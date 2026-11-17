@@ -1,0 +1,326 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "inventoryMethod": "rg --files --no-ignore on the actual fixed model directory, excluding explicit tests/test directories",
+  "productionSourceCount": 38,
+  "productionSourceLines": 7141,
+  "sources": [
+    {
+      "source": "model/chat_decoder.rs",
+      "sourceSha256": "a45f59a905f64d8460ec493c7b5aa0c0a8421aa6937ab5eee7b3886bca157248",
+      "lines": 247,
+      "target": "services/core/src/agent/model/chat-decoder.mts",
+      "targetSha256": "18319adf32e0d3e11ac2c15406228b749fa3d01208ad90523a21534fa3ad2890",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/chat_policy.rs",
+      "sourceSha256": "8bf9587f971d59a50f806fc9cb1d06a158f86a06c12b0ada26472ff9048c67d9",
+      "lines": 97,
+      "target": "services/core/src/agent/model/chat-policy.mts",
+      "targetSha256": "50021b86298d26df42a18825b869cb4f367822f3c3640d9f5e7e9a481057a602",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/chat_request.rs",
+      "sourceSha256": "4165252e1f2b805a9975dced0bdb8ffb57abad038d4adac6fd8b7222de27f148",
+      "lines": 432,
+      "target": "services/core/src/agent/model/chat-request.mts",
+      "targetSha256": "a2c52dd635f0c1b0b2faedcdb210fb14f92c0b61655b56ae827214238de1dcdf",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/chat_transport.rs",
+      "sourceSha256": "7dd4458993c9867d83ed3b90b108b8d068686dbd9b491d7cd5496452a46741f1",
+      "lines": 270,
+      "target": "services/core/src/agent/model/chat-transport.mts",
+      "targetSha256": "2d70bb9d6a65c0339ae1f6ea36043ecad099e31d44e30bd65674a5cf01e76d47",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/mod.rs",
+      "sourceSha256": "e149113a28858a207c82527ced65366977831ba31a0da4af7e2061bc40bac0fd",
+      "lines": 40,
+      "target": "services/core/src/agent/model/index.mts",
+      "targetSha256": "b93f0bc7cf9a697c20a2e1f344edd1d1c292265fc7576fd2f18023c221c7373e",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_accounting.rs",
+      "sourceSha256": "901d1cf5f035441504886e9366def5c27f19b7c2e2de6f96c3ac593e2b83acb1",
+      "lines": 147,
+      "target": "services/core/src/agent/model/responses-accounting.mts",
+      "targetSha256": "e7441c12f043737ed48fb83960683cc26c333105fd4b35e5aac0c93d184bcbeb",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_chat_compatibility.rs",
+      "sourceSha256": "5133a9f6869b55ee296d5f3c68808ebc0c9b4d9cff83b7d7e46b9a8623ff2cd0",
+      "lines": 133,
+      "target": "services/core/src/agent/model/responses-chat-compatibility.mts",
+      "targetSha256": "2229f0f9929c817f6839a9ea7a74c882e459503184726c233e43d3df6c3ec040",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_compaction.rs",
+      "sourceSha256": "d39ffa913839c77b16558e6315e884f83b5baf094d41a7d58260f0ed5018aaa0",
+      "lines": 343,
+      "target": "services/core/src/agent/model/responses-compaction.mts",
+      "targetSha256": "40a14cc8ec9e432c05d6cd0a0fd9d376f0ee5f751d8d3ba8256eef9ee9c02a98",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_continuation.rs",
+      "sourceSha256": "b8c07a98abfdfc3ade7a2cbf29e1c5239d4dda7c36db95766ccb45ed6602ccf3",
+      "lines": 457,
+      "target": "services/core/src/agent/model/responses-continuation.mts",
+      "targetSha256": "82a1096aa43af5df5a4013793b36da25d05ae4f26aaf9e6013a90994272b6a76",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_continuation/captured.rs",
+      "sourceSha256": "7575b4881d3790bfd277d0070aac0a73b02400b05be91f42f47a03f0c47596bb",
+      "lines": 218,
+      "target": "services/core/src/agent/model/responses-continuation/captured.mts",
+      "targetSha256": "cdbb9a23150e2d33eb496c706c8c022f1e2f058733e1d5d7a9778d394d9736dd",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_continuation/compaction.rs",
+      "sourceSha256": "1d86faa6ae6ce298e7b729cc3f4e172af4f10b3fbfd8eb5ae12bb2abb934cd2d",
+      "lines": 206,
+      "target": "services/core/src/agent/model/responses-continuation/compaction.mts",
+      "targetSha256": "995507d85008424fab9495d3202ef56a23a4dbfccc08718f3a141a1ed1f86dc9",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_continuation/inheritance.rs",
+      "sourceSha256": "ce821773b53431070413f8d001c1b9f8ef484c13c17ece43ab483467771f71f6",
+      "lines": 199,
+      "target": "services/core/src/agent/model/responses-continuation/inheritance.mts",
+      "targetSha256": "63551b05af5d0c391c122088fca5ee1c7970db185feaf1298ce628d311e2d182",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_decoder.rs",
+      "sourceSha256": "9276e8b7ffdce04549069e15fc1e2f7013267803571ccf7e82c832dc69248d12",
+      "lines": 317,
+      "target": "services/core/src/agent/model/responses-decoder.mts",
+      "targetSha256": "fbd7d99caf9e1f23b9c4768ab8edddee76804d67156621c7d5a376287c4e890a",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_decoder/compaction.rs",
+      "sourceSha256": "6127966d22bce902d22a2b5b7c0fc689b91c8200623135c5b1426ef572d54a5f",
+      "lines": 142,
+      "target": "services/core/src/agent/model/responses-decoder/compaction.mts",
+      "targetSha256": "d5df11ac4f6c97378b5fa93c3edac56ecc25e1d02322054a446e2b4bb147c24d",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_decoder/failure.rs",
+      "sourceSha256": "7f092dbe980b4a15e3639fa9a28d70523135b465b6a51254ad657851f7c0d433",
+      "lines": 90,
+      "target": "services/core/src/agent/model/responses-decoder/failure.mts",
+      "targetSha256": "04446bf70942776643d0afdeb4b701cd9ebd95be7eb6242b341fa4c05d0e9db9",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_decoder/identity.rs",
+      "sourceSha256": "df07ea6ab6edeb98cfb966006f4e344a896d76056eeac350c57c8544cc7aeb7d",
+      "lines": 96,
+      "target": "services/core/src/agent/model/responses-decoder/identity.mts",
+      "targetSha256": "1d78c938f209ed68e2033680dc3237ede92a17c433033957b8cd07a3f40cf969",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_decoder/items.rs",
+      "sourceSha256": "ec9dec4bc33b004b44c80503eab9ad162553a794ed9031900cad366e55d24104",
+      "lines": 180,
+      "target": "services/core/src/agent/model/responses-decoder/items.mts",
+      "targetSha256": "a818904c1e8a1e040fe851e727ba715b71ac209d46f82aed9d3a196f5567def9",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_decoder/messages.rs",
+      "sourceSha256": "9efc5100da357f19086687b10d6233b6f0b1b77b82c592821b729c7d1a81d5b6",
+      "lines": 98,
+      "target": "services/core/src/agent/model/responses-decoder/messages.mts",
+      "targetSha256": "c3e6433d926c2e5a032398f9afd3ef83122fc6f8644b77693589b00e6445ffa4",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_decoder/reasoning.rs",
+      "sourceSha256": "9496ed1c21680881d41ab23fd154e1f46cfdee89ee177d3fc12856dce48ba528",
+      "lines": 121,
+      "target": "services/core/src/agent/model/responses-decoder/reasoning.mts",
+      "targetSha256": "f4c583f34e3a68a4deed2aa1004650f2b99b6ef7f35eea84d79a1246049e24fb",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_legacy_compaction.rs",
+      "sourceSha256": "a485f3d7000736f9e18b910d9546b634b88b79ced40b1b76fc368ac2470486ae",
+      "lines": 367,
+      "target": "services/core/src/agent/model/responses-legacy-compaction.mts",
+      "targetSha256": "216f0084e9f1b599bffa5541238b1c098aec10aedc859961076b360043c67e6f",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_legacy_retry.rs",
+      "sourceSha256": "1aaf1c924484f7166bbcf4a4ebfbff63c6e9b31478e67aa757e40cdb084e2002",
+      "lines": 52,
+      "target": "services/core/src/agent/model/responses-legacy-retry.mts",
+      "targetSha256": "f9b8515934ee380b09a0fa21942fef638e2af1d93062b84b6d729f7140770d16",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_metadata.rs",
+      "sourceSha256": "521dc8eed3bd9a1f3778c55f63ffc5ba4d12f6163e91da474ef925cf9c899dd1",
+      "lines": 128,
+      "target": "services/core/src/agent/model/responses-metadata.mts",
+      "targetSha256": "478100f2e43a84d460f8578eb2c7626591020ba796a8240fd750fb05239daa21",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_native.rs",
+      "sourceSha256": "548b426153641d252ff4fdf10068e8a7e973e660a2c325f3f653b50b0063c852",
+      "lines": 399,
+      "target": "services/core/src/agent/model/responses-native.mts",
+      "targetSha256": "29cadc1441bf84923c9d313108b0a17d59e99ace4812cd77b19d66e4bd56dfe4",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_native/reasoning.rs",
+      "sourceSha256": "d8ed91f0012f09a336e040ed6cbfc2cbb1a0070fccb5b0a069d8de0b4c833560",
+      "lines": 89,
+      "target": "services/core/src/agent/model/responses-native/reasoning.mts",
+      "targetSha256": "06d07d8a4028d4a4ab8b0a739ae5168dc65da3a0c46e1cbb05262079e71c164d",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_reasoning.rs",
+      "sourceSha256": "3f5f37131f9a69486184f0a436f256dec24272fca621adfeabbe6a94adbbb9ab",
+      "lines": 54,
+      "target": "services/core/src/agent/model/responses-reasoning.mts",
+      "targetSha256": "88b7beead39a36c330f5aa50f8caacf4f2368369e429fcc39478779ae7ddc46a",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_request.rs",
+      "sourceSha256": "711e3ec94a62e3575aaec745e72d4406041ad4577b0cf5be794f699c54e79dd5",
+      "lines": 459,
+      "target": "services/core/src/agent/model/responses-request.mts",
+      "targetSha256": "c3bc2b76bf7360c03f2f9f46739ebba1af7d343c39395b8e4565c45f3ce11333",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_transport.rs",
+      "sourceSha256": "1d7de3c222557f3d3add6baf4dfbfd1cc444d992a41d0b3731cfdbeea29fb2b2",
+      "lines": 642,
+      "target": "services/core/src/agent/model/responses-transport.mts",
+      "targetSha256": "6c4cfb45d7ae8710a3a075b3133705c9489c785ab41190233496c530dc18bcbf",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_transport/compaction_input.rs",
+      "sourceSha256": "6cf29980c5feae2687b89553009b4daf4e379f93e45439fa0cc99fffea4f7626",
+      "lines": 155,
+      "target": "services/core/src/agent/model/responses-transport/compaction-input.mts",
+      "targetSha256": "71c883d1670fc211f0ee460a63086708ca1a7e6a198b312364e922bd704ab67d",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_transport/compaction_input/budget.rs",
+      "sourceSha256": "050fd4004be85186215b19b69859cd0efb0cef6249abf791dda8ac291ccf933e",
+      "lines": 95,
+      "target": "services/core/src/agent/model/responses-transport/compaction-input/budget.mts",
+      "targetSha256": "dbf7bcd6f0e6f9169dda3cf5f9b456dc5e669997561b0c17448e484d633ff1be",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_transport/compaction_output.rs",
+      "sourceSha256": "acbbb6228f9dd336d9b3651d4ce59a79ccc7810ebaacfe21250dd9488f14d6cb",
+      "lines": 140,
+      "target": "services/core/src/agent/model/responses-transport/compaction-output.mts",
+      "targetSha256": "ec63764410cdf9c1310bfb71ed75f2af247949e55c12cf668df8e308dfa1e783",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_transport/compaction_output/validation.rs",
+      "sourceSha256": "c4f0ca817c48e13580a086292d598d59c2f253cfe48758711204a0be195684de",
+      "lines": 134,
+      "target": "services/core/src/agent/model/responses-transport/compaction-output/validation.mts",
+      "targetSha256": "356dc4c253a1d33e4e06959a06075c44bdc31e2a728c2911dbfdb7711836d940",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_transport/compaction_output/validation/discarded.rs",
+      "sourceSha256": "9303f950745a397955eb451e6df13ba323d62938a9e18f28cf6b53ffc8f7e2f8",
+      "lines": 221,
+      "target": "services/core/src/agent/model/responses-transport/compaction-output/validation/discarded.mts",
+      "targetSha256": "469796230d9ad94b3b3a237ee0c4d3fef0fd502198db99c9eea47cce46eeb41f",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_transport/metadata.rs",
+      "sourceSha256": "2ecce5ab0e1cf166f733f7ab9df0c5459dde2ffda4e039e6e56fb85651b169a8",
+      "lines": 30,
+      "target": "services/core/src/agent/model/responses-transport/metadata.mts",
+      "targetSha256": "4b562a3c7fb0754a6ec0ecff0314deed522278e4de79f6a8355ac2b8f86d8fd4",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_transport/receipts.rs",
+      "sourceSha256": "d8b905cff7fadda98abbec6067040cfae97cd06cd02d8499db95a342bcfbf1f2",
+      "lines": 82,
+      "target": "services/core/src/agent/model/responses-transport/receipts.mts",
+      "targetSha256": "fa0223a50b1a5f56c52a361a8880852153ae8f90aa9b4adaf1d590c2f6d77d5f",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_turn_state.rs",
+      "sourceSha256": "341841d460003c737571924a78a5913843cff7469ccf24ca0282da10a582959a",
+      "lines": 26,
+      "target": "services/core/src/agent/model/responses-turn-state.mts",
+      "targetSha256": "a0bf901bcf4a1af1b2a6855cab015efaeb4e03f312d1b45dfcf11f7ac459515a",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/selection.rs",
+      "sourceSha256": "f1b3477237c796171d8f291114d55e6fdeff5b11b94c5d4618be4e64760935de",
+      "lines": 22,
+      "target": "services/core/src/agent/model/selection.mts",
+      "targetSha256": "6e18d98a7056d5c0cce0905f00aff3e6f06ecf14500bb99ea8f765adf5e79e71",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/sse.rs",
+      "sourceSha256": "638a4e33e71f39f13c3ad5950f3888216c1bb9d659fa792c532276c8cd302e41",
+      "lines": 130,
+      "target": "services/core/src/agent/model/sse.mts",
+      "targetSha256": "aa4003d8d760b44bf23ff32df55e39bf63cedebbe2d8f8b75f5f5c51e54ddd2c",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/transport_error.rs",
+      "sourceSha256": "0aa34da3b0dc879e2574440869c17fe22d3315858c7bc7cf159bb09bceef34b3",
+      "lines": 83,
+      "target": "services/core/src/agent/model/transport-error.mts",
+      "targetSha256": "4e856528832944994e31dbeb253d1b57417b0269c0f08554f436b9a858acca76",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "pendingProduction": [],
+  "namespaceBridge": {
+    "path": "services/core/src/agent/model.mts",
+    "sha256": "9eab14344d2a62c850aae2fc148e23c3058afea06c0f19fdaefe042e9db6a038"
+  },
+  "sourceTransferStatus": "all-production-source-transferred-uncompiled-unexecuted",
+  "gates": [
+    "No migrated source was compiled or run.",
+    "undici Agent dispatcher/connect timeout and HttpExchange ownership are candidates pending exact metadata/source/license/API and real Node/Electron integration.",
+    "Actual credential source/ChatGptLease revoked waiters/check/authorize methods and whole runner abort/asyncDispose composition remain central assembly gates.",
+    "Original lazy Future cancellation and Promise scheduling/biased selection differences are not accepted as equivalent.",
+    "Cross-owner ModelIdentity/selection/config DTO casing and .modelError mapping remain one-boundary integration work, not duplicate contracts.",
+    "Original golden/numeric token and budget-byte observations, permission tests and cancellation tests are not yet run."
+  ]
+}

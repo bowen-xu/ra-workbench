@@ -1,0 +1,41 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "productionSourceCount": 3,
+  "productionSourceLines": 1352,
+  "sources": [
+    {
+      "source": "model/responses_transport.rs",
+      "sourceSha256": "1d7de3c222557f3d3add6baf4dfbfd1cc444d992a41d0b3731cfdbeea29fb2b2",
+      "lines": 642,
+      "target": "services/core/src/agent/model/responses-transport.mts",
+      "targetSha256": "6c4cfb45d7ae8710a3a075b3133705c9489c785ab41190233496c530dc18bcbf",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_compaction.rs",
+      "sourceSha256": "d39ffa913839c77b16558e6315e884f83b5baf094d41a7d58260f0ed5018aaa0",
+      "lines": 343,
+      "target": "services/core/src/agent/model/responses-compaction.mts",
+      "targetSha256": "40a14cc8ec9e432c05d6cd0a0fd9d376f0ee5f751d8d3ba8256eef9ee9c02a98",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_legacy_compaction.rs",
+      "sourceSha256": "a485f3d7000736f9e18b910d9546b634b88b79ced40b1b76fc368ac2470486ae",
+      "lines": 367,
+      "target": "services/core/src/agent/model/responses-legacy-compaction.mts",
+      "targetSha256": "216f0084e9f1b599bffa5541238b1c098aec10aedc859961076b360043c67e6f",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "pendingProduction": [],
+  "originalTests": "Not transferred or executed in this production-only slice.",
+  "gates": [
+    "No migrated source was compiled or run.",
+    "undici Agent dispatcher/connect timeout and HttpExchange ownership are candidates pending exact metadata/source/license/API and real Node/Electron integration.",
+    "Actual credential source/ChatGptLease revoked waiters/check/authorize methods and whole runner abort/asyncDispose composition remain central assembly gates.",
+    "Original lazy Future cancellation and Promise scheduling/biased selection differences are not accepted as equivalent.",
+    "Cross-owner ModelIdentity/selection/config DTO casing and .modelError mapping remain one-boundary integration work, not duplicate contracts.",
+    "Original golden/numeric token and budget-byte observations, permission tests and cancellation tests are not yet run."
+  ]
+}
