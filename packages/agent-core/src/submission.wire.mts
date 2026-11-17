@@ -2,6 +2,8 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
+import type {UserInput, ContextText} from '@research-assistant/agent-api';
+import {UserInputSerde, ContextTextSerde} from '@research-assistant/workbench-backend-sdk/agent-shapes';
 import {SkillInstructions, SkillInstructionsSerde} from "./skills/instructions.wire.mts";
 import {ModelIdentity, ModelIdentitySerde} from "./protocol/event.wire.mts";
 import {InstructionFragment, InstructionFragmentSerde} from "./instructions.wire.mts";
