@@ -1,0 +1,315 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "phase": "whole-source-transfer",
+  "reference": "a6b18c075c9b18ef9997e471856f756a9c99a9fc",
+  "compiled": false,
+  "executed": false,
+  "originalSources": 13,
+  "originalLines": 2288,
+  "originalTests": 17,
+  "pendingAssertions": [],
+  "entries": [
+    {
+      "source": "apps/desktop/src-tauri/src/core/hbs_storage.rs",
+      "sha256": "02d1a4b87796f6068094bbfa5b3d4133f521d87f5e90c91127173a4c8d657835",
+      "originalLines": 173,
+      "targets": [
+        {
+          "file": "services/core/src/hbs-storage/index.mts",
+          "sha256": "017e0592741212f911a8bc5ac60381071e8a31bc789ff17031aaf8103df8ce70"
+        },
+        {
+          "file": "services/core/src/hbs-storage.mts",
+          "sha256": "8ef024ebc080f35de911483f4ab8d4870b551af28adef67a97b712231bc8852d"
+        }
+      ],
+      "originalTests": [],
+      "assertions": [],
+      "status": "source-and-original-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "apps/desktop/src-tauri/src/core/hbs_storage/boundary.rs",
+      "sha256": "0709450eba971936e57de5cf2c2ca3f715963d1a08d4e1d6280c3c93ceaf8bd8",
+      "originalLines": 354,
+      "targets": [
+        {
+          "file": "services/core/src/hbs-storage/boundary.mts",
+          "sha256": "967d641838fdea0285ee67c29b2ba89e85c14275314da6b55899da76b7bd8856"
+        }
+      ],
+      "originalTests": [],
+      "assertions": [],
+      "status": "source-and-original-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "apps/desktop/src-tauri/src/core/hbs_storage/preservation.rs",
+      "sha256": "3eed6473f54c068bc15f7b854874987771da6f844af4ff7f87c1309966773bf2",
+      "originalLines": 231,
+      "targets": [
+        {
+          "file": "services/core/src/hbs-storage/preservation.mts",
+          "sha256": "0d7f4802e8f19d3631c58310b607eb88a56cb099a6bd3df1822cd9a7949e23e1"
+        }
+      ],
+      "originalTests": [],
+      "assertions": [],
+      "status": "source-and-original-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "apps/desktop/src-tauri/src/core/hbs_storage/inspection.rs",
+      "sha256": "52b5bfb7ee8491162b805305301b4eaeafab805d304a814589029b4c72d7dc21",
+      "originalLines": 96,
+      "targets": [
+        {
+          "file": "services/core/tests/original/hbs-storage/inspection.mts",
+          "sha256": "73dfdf102eb918b3ee9c52138a5d41cda177720c6cc809da9b85ceb4e674d305"
+        }
+      ],
+      "originalTests": [],
+      "assertions": [],
+      "status": "source-and-original-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "apps/desktop/src-tauri/src/core/hbs_storage/test_sources.rs",
+      "sha256": "05108c995f712e3a0d8044caf39a7bb5a61a1d5ed73b4c58d57b3d0dd40fd466",
+      "originalLines": 238,
+      "targets": [
+        {
+          "file": "services/core/tests/original/hbs-storage/test-sources.mts",
+          "sha256": "89cc660d3b543d1ec0a4bb9589893d98eb1b11f9e263241fda5d4b055f72dac7"
+        }
+      ],
+      "originalTests": [],
+      "assertions": [],
+      "status": "source-and-original-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "apps/desktop/src-tauri/src/core/hbs_storage/tests.rs",
+      "sha256": "79a4bdf7f5b00a1a49393119392192c16827754170ff3ed3e31eb1c95664cce9",
+      "originalLines": 260,
+      "targets": [
+        {
+          "file": "services/core/tests/original/hbs-storage/main.test.mts",
+          "sha256": "f6b1f4b919c7fc66bdc85b786280ee2232c52c8520f915af84fd26aeefa67173"
+        },
+        {
+          "file": "services/core/tests/original/hbs-storage/fixture.mts",
+          "sha256": "4f916350fb95795543fde4f9d98cf571eadc5ef463e1338ca372269da981c61f"
+        }
+      ],
+      "originalTests": [
+        "notes_use_original_blocks_and_atomic_baseline_with_durable_receipts",
+        "migration_upgrade_and_reopen_preserve_receipts",
+        "failure_after_note_save_rolls_back_body_baseline_revision_and_receipt",
+        "structured_authority_uses_real_content_baseline_and_validator"
+      ],
+      "assertions": [
+        {
+          "name": "notes_use_original_blocks_and_atomic_baseline_with_durable_receipts",
+          "imported": true
+        },
+        {
+          "name": "migration_upgrade_and_reopen_preserve_receipts",
+          "imported": true
+        },
+        {
+          "name": "failure_after_note_save_rolls_back_body_baseline_revision_and_receipt",
+          "imported": true
+        },
+        {
+          "name": "structured_authority_uses_real_content_baseline_and_validator",
+          "imported": true
+        }
+      ],
+      "status": "source-and-original-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "apps/desktop/src-tauri/src/core/hbs_storage/preservation_tests.rs",
+      "sha256": "406dccaaccdfee76e52c882ea2f9c01ac1c73db1a4e0b64ae4226a46cf754607",
+      "originalLines": 135,
+      "targets": [
+        {
+          "file": "services/core/tests/original/hbs-storage/preservation.test.mts",
+          "sha256": "6681d8344bad83f81eae8ef539cbedf3169274f84727b8e90bdefa35247be1ee"
+        }
+      ],
+      "originalTests": [
+        "upgrade_189_and_reopen_keep_preservation_even_when_s_rejects_save",
+        "saved_candidate_review_origin_survives_reopen_and_rejects_invalid_update",
+        "note_preservation_pins_real_assets_and_failed_update_rolls_back"
+      ],
+      "assertions": [
+        {
+          "name": "upgrade_189_and_reopen_keep_preservation_even_when_s_rejects_save",
+          "imported": true
+        },
+        {
+          "name": "saved_candidate_review_origin_survives_reopen_and_rejects_invalid_update",
+          "imported": true
+        },
+        {
+          "name": "note_preservation_pins_real_assets_and_failed_update_rolls_back",
+          "imported": true
+        }
+      ],
+      "status": "source-and-original-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "apps/desktop/src-tauri/src/core/hbs_storage/production_tests.rs",
+      "sha256": "1e01513d71c128c90472b418868aca8e8e900af62300b70aff82a120c577c8b2",
+      "originalLines": 236,
+      "targets": [
+        {
+          "file": "services/core/tests/original/hbs-storage/production.test.mts",
+          "sha256": "fd4ed0e2a1499ece784dd1fa7da1f4399302bae22ba0be6995f80248d8a65633"
+        }
+      ],
+      "originalTests": [
+        "structured_agent_repair_draft_cannot_be_overwritten_but_recovery_can_be_preserved",
+        "structured_hbs_save_cancels_changed_verification_and_keep_does_not_verify",
+        "inactive_note_cannot_use_a_baseline_only_write_to_bypass_lifecycle",
+        "navigation_never_accepts_an_outstanding_hbs_body_candidate"
+      ],
+      "assertions": [
+        {
+          "name": "structured_agent_repair_draft_cannot_be_overwritten_but_recovery_can_be_preserved",
+          "imported": true
+        },
+        {
+          "name": "structured_hbs_save_cancels_changed_verification_and_keep_does_not_verify",
+          "imported": true
+        },
+        {
+          "name": "inactive_note_cannot_use_a_baseline_only_write_to_bypass_lifecycle",
+          "imported": true
+        },
+        {
+          "name": "navigation_never_accepts_an_outstanding_hbs_body_candidate",
+          "imported": true
+        }
+      ],
+      "status": "source-and-original-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "apps/desktop/src-tauri/src/core/hbs_storage/kernel_tests.rs",
+      "sha256": "a10363e2cc81aa9847d97df7391165725fad5d78c34f3d4639ebb432459806d6",
+      "originalLines": 174,
+      "targets": [
+        {
+          "file": "services/core/tests/original/hbs-storage/kernel.test.mts",
+          "sha256": "c01b3d593cc58f4a1fe1a338ff1dbc10eed94e4cef36793f69e726f0b54ac7b2"
+        }
+      ],
+      "originalTests": [
+        "source_requirement_is_after_receipt_and_cas_but_before_null_preservation",
+        "later_baseline_pause_has_no_business_write_and_retry_commits_only_once",
+        "native_origin_survives_saved_baseline_retained_and_preservation_wrappers",
+        "actual_none_source_sql_failure_keeps_technical_cause_before_pure_policy"
+      ],
+      "assertions": [
+        {
+          "name": "source_requirement_is_after_receipt_and_cas_but_before_null_preservation",
+          "imported": true
+        },
+        {
+          "name": "later_baseline_pause_has_no_business_write_and_retry_commits_only_once",
+          "imported": true
+        },
+        {
+          "name": "native_origin_survives_saved_baseline_retained_and_preservation_wrappers",
+          "imported": true
+        },
+        {
+          "name": "actual_none_source_sql_failure_keeps_technical_cause_before_pure_policy",
+          "imported": true
+        }
+      ],
+      "status": "source-and-original-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "apps/desktop/src-tauri/src/core/hbs_storage/kernel_tests/fixture.rs",
+      "sha256": "1aac54200f17716a099f73c8a99b5aaaf18f9c48b733ec95c858be69a8422229",
+      "originalLines": 153,
+      "targets": [
+        {
+          "file": "services/core/tests/original/hbs-storage/kernel/fixture.mts",
+          "sha256": "0f0ee1dfb04ab660f97da8189cf4fdae1829e807978279a983d5256047835c2d"
+        }
+      ],
+      "originalTests": [],
+      "assertions": [],
+      "status": "source-and-original-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "apps/desktop/src-tauri/src/core/hbs_storage/kernel_tests/recovery.rs",
+      "sha256": "3ce8fb2fad6e48a17da5ea4333bec6081b687dbdb1eedf8889dd1f92676e0745",
+      "originalLines": 79,
+      "targets": [
+        {
+          "file": "services/core/tests/original/hbs-storage/kernel/recovery.test.mts",
+          "sha256": "1b59eb0d29e0060a4d03312408aaf22a58bddf91e8fa3e91abf0721017c8e9ff"
+        }
+      ],
+      "originalTests": [
+        "denied_rollback_returns_no_pause_and_blocks_original_database_log_owner",
+        "policy_unwind_is_fenced_by_existing_guard_and_cold_reopen_keeps_original_authority"
+      ],
+      "assertions": [
+        {
+          "name": "denied_rollback_returns_no_pause_and_blocks_original_database_log_owner",
+          "imported": true
+        },
+        {
+          "name": "policy_unwind_is_fenced_by_existing_guard_and_cold_reopen_keeps_original_authority",
+          "imported": true
+        }
+      ],
+      "status": "source-and-original-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "apps/desktop/src-tauri/src/core/ai/structured_resource_validation/flow.rs",
+      "sha256": "f15a4775ec1794d836c4b087d2e3dbe8ae65e34985467d3f240955d91a6196aa",
+      "originalLines": 97,
+      "targets": [
+        {
+          "file": "services/core/src/ai/structured-resource-validation/flow.mts",
+          "sha256": "9d6ad0279b14e3e88c372bdb2bc963f0f85e2eb2fbf096ea223da9bf2891d787"
+        }
+      ],
+      "originalTests": [],
+      "assertions": [],
+      "status": "source-and-original-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "apps/desktop/src-tauri/src/core/runtime_plugins/native/safe_database_error.rs",
+      "sha256": "8180ff9d554f157e4c0a0280146b2f359c5c323894803b51b30d76771fc72924",
+      "originalLines": 62,
+      "targets": [
+        {
+          "file": "services/core/src/runtime-plugins/native/safe-database-error.mts",
+          "sha256": "4d03f007a9b0eb11519f93f4e0dff6cd543458e5dc577a4af7cef20d540b3be9"
+        }
+      ],
+      "originalTests": [],
+      "assertions": [],
+      "status": "source-and-original-assertions-imported-not-compiled-not-run"
+    }
+  ],
+  "reused": [
+    "Unique SDK NoteDocument/NoteDocumentSerde",
+    "Original notes/hbs, document-repository and text-change-set owners",
+    "Original numbered migrations and migrateThrough fixture",
+    "Original Database/Coordinator admission and guarded-transaction owners",
+    "Original authored review-selection and reading-evidence SQL fixtures"
+  ],
+  "pendingIntegrationGates": [
+    "No new TypeScript source or test was compiled or executed in this first transfer pass; name coverage is not execution evidence.",
+    "Remaining original ai generation-policy/paper-reading-source/structured-resource-validation parent module and structured-resources owners must be migrated and wired; no local replacement implementations or empty barrels were added.",
+    "Original synchronous Rust HbsSources and validation traits require consistent awaited Node SQL/source calls and owner lifetimes; source phase/settlement/capability ordering must survive those interfaces.",
+    "Confirm actual sqlite3 inTransaction, prepare column metadata, authorizer rollback denial, commit failure, unwind fencing and cold Database/Coordinator reopen against original tests.",
+    "Preserve request fingerprint bytes: original Commit struct field order with nested serde_json Value map order, i64 full-width JSON; compare with fixed original receipts before accepting compatibility.",
+    "Preserve absent reviewAncestor versus explicit Some(null), original DTO numeric shapes versus JsonValue numeric normalization, and full-width revision values without lossy number conversion.",
+    "SafeDatabaseError retains original SQL failure privately and exposes only primary Debug code/extended i32 metadata; verify all Node SQL error variants and original AiError/Knowledge database conversions.",
+    "Notes asset import owner and domain validation remain original Core/plugin injected ports; required capabilities cannot be replaced by test success stubs."
+  ]
+}
