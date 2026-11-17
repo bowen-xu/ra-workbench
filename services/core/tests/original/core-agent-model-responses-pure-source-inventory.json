@@ -1,0 +1,151 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "productionSourceCount": 15,
+  "productionSourceLines": 2398,
+  "sources": [
+    {
+      "source": "model/responses_accounting.rs",
+      "sourceSha256": "901d1cf5f035441504886e9366def5c27f19b7c2e2de6f96c3ac593e2b83acb1",
+      "lines": 147,
+      "target": "services/core/src/agent/model/responses-accounting.mts",
+      "targetSha256": "e7441c12f043737ed48fb83960683cc26c333105fd4b35e5aac0c93d184bcbeb",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_decoder.rs",
+      "sourceSha256": "9276e8b7ffdce04549069e15fc1e2f7013267803571ccf7e82c832dc69248d12",
+      "lines": 317,
+      "target": "services/core/src/agent/model/responses-decoder.mts",
+      "targetSha256": "fbd7d99caf9e1f23b9c4768ab8edddee76804d67156621c7d5a376287c4e890a",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_decoder/compaction.rs",
+      "sourceSha256": "6127966d22bce902d22a2b5b7c0fc689b91c8200623135c5b1426ef572d54a5f",
+      "lines": 142,
+      "target": "services/core/src/agent/model/responses-decoder/compaction.mts",
+      "targetSha256": "d5df11ac4f6c97378b5fa93c3edac56ecc25e1d02322054a446e2b4bb147c24d",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_decoder/failure.rs",
+      "sourceSha256": "7f092dbe980b4a15e3639fa9a28d70523135b465b6a51254ad657851f7c0d433",
+      "lines": 90,
+      "target": "services/core/src/agent/model/responses-decoder/failure.mts",
+      "targetSha256": "04446bf70942776643d0afdeb4b701cd9ebd95be7eb6242b341fa4c05d0e9db9",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_decoder/identity.rs",
+      "sourceSha256": "df07ea6ab6edeb98cfb966006f4e344a896d76056eeac350c57c8544cc7aeb7d",
+      "lines": 96,
+      "target": "services/core/src/agent/model/responses-decoder/identity.mts",
+      "targetSha256": "1d78c938f209ed68e2033680dc3237ede92a17c433033957b8cd07a3f40cf969",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_decoder/items.rs",
+      "sourceSha256": "ec9dec4bc33b004b44c80503eab9ad162553a794ed9031900cad366e55d24104",
+      "lines": 180,
+      "target": "services/core/src/agent/model/responses-decoder/items.mts",
+      "targetSha256": "a818904c1e8a1e040fe851e727ba715b71ac209d46f82aed9d3a196f5567def9",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_decoder/messages.rs",
+      "sourceSha256": "9efc5100da357f19086687b10d6233b6f0b1b77b82c592821b729c7d1a81d5b6",
+      "lines": 98,
+      "target": "services/core/src/agent/model/responses-decoder/messages.mts",
+      "targetSha256": "c3e6433d926c2e5a032398f9afd3ef83122fc6f8644b77693589b00e6445ffa4",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_decoder/reasoning.rs",
+      "sourceSha256": "9496ed1c21680881d41ab23fd154e1f46cfdee89ee177d3fc12856dce48ba528",
+      "lines": 121,
+      "target": "services/core/src/agent/model/responses-decoder/reasoning.mts",
+      "targetSha256": "f4c583f34e3a68a4deed2aa1004650f2b99b6ef7f35eea84d79a1246049e24fb",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_legacy_retry.rs",
+      "sourceSha256": "1aaf1c924484f7166bbcf4a4ebfbff63c6e9b31478e67aa757e40cdb084e2002",
+      "lines": 52,
+      "target": "services/core/src/agent/model/responses-legacy-retry.mts",
+      "targetSha256": "f9b8515934ee380b09a0fa21942fef638e2af1d93062b84b6d729f7140770d16",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_metadata.rs",
+      "sourceSha256": "521dc8eed3bd9a1f3778c55f63ffc5ba4d12f6163e91da474ef925cf9c899dd1",
+      "lines": 128,
+      "target": "services/core/src/agent/model/responses-metadata.mts",
+      "targetSha256": "478100f2e43a84d460f8578eb2c7626591020ba796a8240fd750fb05239daa21",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_native.rs",
+      "sourceSha256": "548b426153641d252ff4fdf10068e8a7e973e660a2c325f3f653b50b0063c852",
+      "lines": 399,
+      "target": "services/core/src/agent/model/responses-native.mts",
+      "targetSha256": "29cadc1441bf84923c9d313108b0a17d59e99ace4812cd77b19d66e4bd56dfe4",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_native/reasoning.rs",
+      "sourceSha256": "d8ed91f0012f09a336e040ed6cbfc2cbb1a0070fccb5b0a069d8de0b4c833560",
+      "lines": 89,
+      "target": "services/core/src/agent/model/responses-native/reasoning.mts",
+      "targetSha256": "06d07d8a4028d4a4ab8b0a739ae5168dc65da3a0c46e1cbb05262079e71c164d",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_reasoning.rs",
+      "sourceSha256": "3f5f37131f9a69486184f0a436f256dec24272fca621adfeabbe6a94adbbb9ab",
+      "lines": 54,
+      "target": "services/core/src/agent/model/responses-reasoning.mts",
+      "targetSha256": "88b7beead39a36c330f5aa50f8caacf4f2368369e429fcc39478779ae7ddc46a",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_request.rs",
+      "sourceSha256": "711e3ec94a62e3575aaec745e72d4406041ad4577b0cf5be794f699c54e79dd5",
+      "lines": 459,
+      "target": "services/core/src/agent/model/responses-request.mts",
+      "targetSha256": "c3bc2b76bf7360c03f2f9f46739ebba1af7d343c39395b8e4565c45f3ce11333",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_turn_state.rs",
+      "sourceSha256": "341841d460003c737571924a78a5913843cff7469ccf24ca0282da10a582959a",
+      "lines": 26,
+      "target": "services/core/src/agent/model/responses-turn-state.mts",
+      "targetSha256": "a0bf901bcf4a1af1b2a6855cab015efaeb4e03f312d1b45dfcf11f7ac459515a",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "pendingProductionInThisBatch": [],
+  "remainingModelProductionOutsideTransferredBatches": [
+    "model/responses_compaction.rs",
+    "model/responses_continuation.rs",
+    "model/responses_continuation/captured.rs",
+    "model/responses_continuation/compaction.rs",
+    "model/responses_continuation/inheritance.rs",
+    "model/responses_legacy_compaction.rs",
+    "model/responses_transport.rs",
+    "model/responses_transport/compaction_input.rs",
+    "model/responses_transport/compaction_input/budget.rs",
+    "model/responses_transport/compaction_output.rs",
+    "model/responses_transport/compaction_output/validation.rs",
+    "model/responses_transport/compaction_output/validation/discarded.rs",
+    "model/responses_transport/metadata.rs",
+    "model/responses_transport/receipts.rs"
+  ],
+  "originalTests": "Inventory/source-first migration only; no original assertions transferred or executed in this batch.",
+  "gates": [
+    "No compiler/test execution.",
+    "Shared ModelIdentity/ModelOutputItem camelCase versus Core AI owned contracts require original-boundary adaptation.",
+    "NativeItemData class/wire validation and public CompletedModelItemSerde/ReasoningSummary exports require central assembly, not DTO duplication.",
+    "Raw i64 summary_index and u64 usage finite Serde probes reuse the unique codec; opaque dynamic JSON float token representation still needs original oracle review."
+  ]
+}

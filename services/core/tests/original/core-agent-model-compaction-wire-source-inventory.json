@@ -1,0 +1,68 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "productionSourceCount": 6,
+  "productionSourceLines": 775,
+  "sources": [
+    {
+      "source": "model/responses_transport/metadata.rs",
+      "sourceSha256": "2ecce5ab0e1cf166f733f7ab9df0c5459dde2ffda4e039e6e56fb85651b169a8",
+      "lines": 30,
+      "target": "services/core/src/agent/model/responses-transport/metadata.mts",
+      "targetSha256": "4b562a3c7fb0754a6ec0ecff0314deed522278e4de79f6a8355ac2b8f86d8fd4",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_transport/compaction_input.rs",
+      "sourceSha256": "6cf29980c5feae2687b89553009b4daf4e379f93e45439fa0cc99fffea4f7626",
+      "lines": 155,
+      "target": "services/core/src/agent/model/responses-transport/compaction-input.mts",
+      "targetSha256": "71c883d1670fc211f0ee460a63086708ca1a7e6a198b312364e922bd704ab67d",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_transport/compaction_input/budget.rs",
+      "sourceSha256": "050fd4004be85186215b19b69859cd0efb0cef6249abf791dda8ac291ccf933e",
+      "lines": 95,
+      "target": "services/core/src/agent/model/responses-transport/compaction-input/budget.mts",
+      "targetSha256": "dbf7bcd6f0e6f9169dda3cf5f9b456dc5e669997561b0c17448e484d633ff1be",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_transport/compaction_output.rs",
+      "sourceSha256": "acbbb6228f9dd336d9b3651d4ce59a79ccc7810ebaacfe21250dd9488f14d6cb",
+      "lines": 140,
+      "target": "services/core/src/agent/model/responses-transport/compaction-output.mts",
+      "targetSha256": "ec63764410cdf9c1310bfb71ed75f2af247949e55c12cf668df8e308dfa1e783",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_transport/compaction_output/validation.rs",
+      "sourceSha256": "c4f0ca817c48e13580a086292d598d59c2f253cfe48758711204a0be195684de",
+      "lines": 134,
+      "target": "services/core/src/agent/model/responses-transport/compaction-output/validation.mts",
+      "targetSha256": "356dc4c253a1d33e4e06959a06075c44bdc31e2a728c2911dbfdb7711836d940",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "model/responses_transport/compaction_output/validation/discarded.rs",
+      "sourceSha256": "9303f950745a397955eb451e6df13ba323d62938a9e18f28cf6b53ffc8f7e2f8",
+      "lines": 221,
+      "target": "services/core/src/agent/model/responses-transport/compaction-output/validation/discarded.mts",
+      "targetSha256": "469796230d9ad94b3b3a237ee0c4d3fef0fd502198db99c9eea47cce46eeb41f",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "pendingProductionInThisBatch": [],
+  "remainingModelProductionOutsideTransferredBatches": [
+    "model/responses_transport.rs",
+    "model/responses_compaction.rs",
+    "model/responses_legacy_compaction.rs"
+  ],
+  "originalTests": "No original assertions transferred or run in this production-only slice.",
+  "gates": [
+    "No compiler/test execution.",
+    "fast-xml-parser is a candidate for the original quick_xml HookPrompt classifier; strict root/text/entity/empty-element equivalence requires source/license/version pin and oracle checks in assembly.",
+    "All filtered wire families preserve original serde shapes/default/alias/custom output checks; dynamic Value numeric token behavior remains a prior explicit gate.",
+    "CLI_SUMMARY and APP_SUMMARY literals were extracted from fixed original source, not reauthored."
+  ]
+}
