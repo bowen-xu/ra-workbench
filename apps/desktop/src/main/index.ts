@@ -1,0 +1,151 @@
+import {app, BrowserWindow, ipcMain, net, protocol, safeStorage, utilityProcess} from 'electron';
+import {readFile, writeFile} from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {CoreProcess} from './core-process.js';
+import type {DesktopProbe} from '../shared/desktop-protocol.js';
+
+const applicationRoot = fileURLToPath(new URL('../../../../', import.meta.url));
+const rendererRoot = path.join(applicationRoot, 'renderer');
+const startedAt = performance.now();
+const verifying = process.env.RA_MIGRATION_VERIFY === '1';
+const output = process.env.RA_MIGRATION_OUTPUT;
+if (!process.env.RA_DEVELOPMENT_DATA_DIRECTORY) throw new Error('DEVELOPMENT_DATA_DIRECTORY_REQUIRED');
+app.setPath('userData', process.env.RA_DEVELOPMENT_DATA_DIRECTORY);
+app.setName('Research Assistant Dev');
+protocol.registerSchemesAsPrivileged([{scheme: 'ra-workbench', privileges: {
+  standard: true, secure: true, supportFetchAPI: true, stream: true,
+}}]);
+
+let core: CoreProcess | undefined;
+let closing = false;
+let unsubscribe: (() => void) | undefined;
+
+function authorize(event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent,
+  window: BrowserWindow, arguments_: readonly unknown[]): void {
+  if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame
+    || !event.senderFrame.url.startsWith('ra-workbench://app/') || arguments_.length !== 0) {
+    throw new Error('DESKTOP_IPC_DENIED');
+  }
+}
+
+async function start(): Promise<void> {
+  await app.whenReady();
+  protocol.handle('ra-workbench', request => {
+    const url = new URL(request.url);
+    const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
+    const resolved = path.resolve(rendererRoot, relative);
+    if (url.hostname !== 'app' || !resolved.startsWith(rendererRoot + path.sep)) {
+      return new Response('DESKTOP_RESOURCE_DENIED', {status: 403});
+    }
+    return net.fetch(pathToFileURL(resolved).href);
+  });
+  core = new CoreProcess(path.join(applicationRoot, 'services/core/src/desktop-probe.js'));
+  const backend = core;
+  const nativeProbe = verifying ? new Promise<unknown>((resolve, reject) => {
+    const worker = utilityProcess.fork(path.join(applicationRoot, 'tests/compatibility/electron-native-worker.js'),
+      [], {serviceName: 'Migration Native Probe', env: {...process.env, ORT_DISABLE_TELEMETRY: '1'}});
+    const timer = setTimeout(() => {worker.kill(); reject(new Error('NATIVE_PROBE_TIMEOUT'));}, 30000);
+    worker.once('message', (message: unknown) => {clearTimeout(timer); resolve(message);});
+    worker.once('exit', code => {
+      clearTimeout(timer);
+      if (code !== 0) reject(new Error(`NATIVE_PROBE_EXITED: ${code}`));
+    });
+    worker.postMessage({directory: path.join(app.getPath('userData'), 'native-probe')});
+  }) : undefined;
+  const window = new BrowserWindow({width: 1280, height: 850, show: !verifying,
+    webPreferences: {preload: path.join(applicationRoot, 'apps/desktop/src/preload/index.cjs'),
+      contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true,
+      backgroundThrottling: false},
+  });
+  window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  window.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
+  window.webContents.on('will-navigate', event => event.preventDefault());
+  let subscriptions = 0;
+  unsubscribe = backend.subscribe(status => {
+    if (subscriptions > 0 && !window.isDestroyed()) window.webContents.send('desktop:status', status);
+  });
+  ipcMain.handle('desktop:ping', async (event, ...arguments_: unknown[]): Promise<DesktopProbe> => {
+    authorize(event, window, arguments_);
+    return {protocolVersion: 1, processId: process.pid, versions: process.versions,
+      core: await backend.ping()};
+  });
+  ipcMain.on('desktop:subscribe', (event, ...arguments_: unknown[]) => {
+    authorize(event, window, arguments_);
+    subscriptions++;
+    void backend.ping().then(status => {
+      if (subscriptions > 0 && !window.isDestroyed()) window.webContents.send('desktop:status', status);
+    }).catch(error => console.error(error instanceof Error ? error.message : 'CORE_SUBSCRIPTION_FAILED'));
+  });
+  ipcMain.on('desktop:unsubscribe', (event, ...arguments_: unknown[]) => {
+    authorize(event, window, arguments_);
+    subscriptions = Math.max(0, subscriptions - 1);
+  });
+  window.webContents.on('did-start-navigation', () => { subscriptions = 0; });
+  await window.loadURL('ra-workbench://app/index.html');
+  const documentLoadedMs = performance.now() - startedAt;
+  if (verifying) {
+    const checks: unknown = await window.webContents.executeJavaScript(`(async () => {
+      const bridge = window.researchAssistantDesktop;
+      const statuses = [];
+      const subscribed = new Promise(resolve => {
+        const dispose = bridge.subscribeStatus(status => { statuses.push(status); dispose(); resolve(true); });
+      });
+      const response = await bridge.ping();
+      await Promise.race([subscribed, new Promise((_, reject) => setTimeout(() => reject(new Error('STATUS_TIMEOUT')), 5000))]);
+      const deadline = performance.now() + 15000;
+      while (!document.querySelector('.app-shell') && performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      return {response, statuses, nodeGlobalsAbsent: typeof require === 'undefined' && typeof process === 'undefined',
+        bridgeMethods: Object.keys(bridge).sort(), productionWorkbenchMounted: !!document.querySelector('.app-shell'),
+        title: document.title, bodyText: document.body.innerText.slice(0, 300)};
+    })()`);
+    const workbenchVerifiedMs = performance.now() - startedAt;
+    const queryChecks: unknown = await window.webContents.executeJavaScript(`new Promise((resolve, reject) => {
+      const worker = new Worker('/migration-query/query-browser-worker.js', {type: 'module'});
+      const timer = setTimeout(() => {worker.terminate(); reject(new Error('QUERY_BROWSER_TIMEOUT'));}, 30000);
+      worker.onmessage = event => {clearTimeout(timer); worker.terminate(); resolve(event.data);};
+      worker.onerror = event => {clearTimeout(timer); worker.terminate(); reject(new Error(event.message));};
+    })`);
+    const rendererManifest: unknown = JSON.parse(await readFile(path.join(rendererRoot, 'source-receipt.json'), 'utf8'));
+    const nativeChecks = await nativeProbe;
+    await window.webContents.executeJavaScript(`document.fonts.ready.then(() =>
+      new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))`);
+    const screenshot = await window.webContents.capturePage();
+    await writeFile(path.join(app.getPath('userData'), 'workbench.png'), screenshot.toPNG());
+    const printed = await window.webContents.printToPDF({pageSize: 'A4', printBackground: true});
+    if (!printed.subarray(0, 5).equals(Buffer.from('%PDF-'))) throw new Error('PRINT_PDF_INVALID');
+    await writeFile(path.join(app.getPath('userData'), 'workbench-print.pdf'), printed);
+    const credentials = {encryptionAvailable: safeStorage.isEncryptionAvailable(), roundtrip: false};
+    if (credentials.encryptionAvailable) {
+      const encrypted = safeStorage.encryptString('synthetic-migration-credential');
+      credentials.roundtrip = safeStorage.decryptString(encrypted) === 'synthetic-migration-credential';
+    }
+    const coreExitCode = await backend.stop();
+    if (!output) throw new Error('MIGRATION_OUTPUT_REQUIRED');
+    await writeFile(output, JSON.stringify({status: 'executed', elapsedMs: performance.now() - startedAt,
+      documentLoadedMs, workbenchVerifiedMs, checks, nativeChecks, queryChecks,
+      printedBytes: printed.length, credentials, rendererManifest, coreExitCode}, null, 2) + '\n');
+    app.quit();
+  }
+}
+
+app.on('before-quit', event => {
+  if (closing) return;
+  event.preventDefault();
+  closing = true;
+  unsubscribe?.();
+  ipcMain.removeHandler('desktop:ping');
+  ipcMain.removeAllListeners('desktop:subscribe');
+  ipcMain.removeAllListeners('desktop:unsubscribe');
+  void (core?.stop() ?? Promise.resolve(0)).then(() => app.quit(), error => {
+    console.error(error instanceof Error ? error.message : 'CORE_SHUTDOWN_FAILED');
+    app.exit(1);
+  });
+});
+app.on('window-all-closed', () => app.quit());
+void start().catch(error => {
+  console.error(error instanceof Error ? error.message : 'DESKTOP_START_FAILED');
+  app.exit(1);
+});

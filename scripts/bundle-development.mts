@@ -1,0 +1,131 @@
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {chmod, cp, mkdir, readFile, readdir, realpath, rm, stat, symlink, writeFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const require = createRequire(path.join(root, 'package.json'));
+const bundle = path.join(root, '.tmp/Research Assistant Dev.app');
+const renderer = path.join(root, '.tmp/stages-1-2/renderer');
+if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('DEVELOPMENT_BUNDLE_PLATFORM_UNVERIFIED');
+await stat(path.join(renderer, 'source-receipt.json'));
+execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'), '-p', 'apps/desktop/tsconfig.json'],
+  {cwd: root, stdio: 'inherit'});
+await rm(bundle, {recursive: true, force: true});
+await mkdir(path.dirname(bundle), {recursive: true});
+await cp(path.join(path.dirname(require.resolve('electron')), 'dist/Electron.app'), bundle,
+  {recursive: true, verbatimSymlinks: true});
+const resources = path.join(bundle, 'Contents/Resources');
+const application = path.join(resources, 'app');
+await cp(path.join(root, '.tmp/desktop-build'), application, {recursive: true});
+await cp(renderer, path.join(application, 'renderer'), {recursive: true});
+await cp(path.join(root, '.dependencies/query-validation'), path.join(application, 'renderer/migration-query'), {recursive: true});
+await cp(path.join(application, 'tests/compatibility/query-browser-worker.js'),
+  path.join(application, 'renderer/migration-query/query-browser-worker.js'));
+await writeFile(path.join(application, 'package.json'), JSON.stringify({
+  name: 'research-assistant-development', version: '0.8.0', type: 'module',
+  main: 'apps/desktop/src/main/index.js',
+}, null, 2) + '\n');
+await rm(path.join(resources, 'default_app.asar'), {force: true});
+
+interface PackageMetadata {
+  readonly name: string;
+  readonly version: string;
+  readonly dependencies?: Readonly<Record<string, string>>;
+  readonly peerDependencies?: Readonly<Record<string, string>>;
+  readonly peerDependenciesMeta?: Readonly<Record<string, {readonly optional?: boolean}>>;
+}
+const dependencies = new Map<string, {readonly name: string; readonly version: string; readonly source: string}>();
+const copied = new Map<string, string>();
+
+async function locatePackage(name: string, resolver: NodeJS.Require): Promise<string> {
+  let directory: string;
+  try {
+    directory = path.dirname(resolver.resolve(`${name}/package.json`));
+  } catch {
+    directory = path.dirname(resolver.resolve(name));
+  }
+  while (directory !== path.dirname(directory)) {
+    try {
+      const metadata: unknown = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8'));
+      if (metadata && typeof metadata === 'object' && 'name' in metadata && metadata.name === name) return directory;
+    } catch (error) {
+      if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') throw error;
+    }
+    directory = path.dirname(directory);
+  }
+  throw new Error(`DEVELOPMENT_DEPENDENCY_MISSING: ${name}`);
+}
+
+async function linkDependency(name: string, modules: string, target: string): Promise<void> {
+  const link = path.join(modules, name);
+  await mkdir(path.dirname(link), {recursive: true});
+  await symlink(path.relative(path.dirname(link), target), link, 'dir');
+}
+
+async function copyDependency(name: string, resolver: NodeJS.Require): Promise<string> {
+  const source = await locatePackage(name, resolver);
+  const metadata = JSON.parse(await readFile(path.join(source, 'package.json'), 'utf8')) as PackageMetadata;
+  const previous = copied.get(source);
+  if (previous) return previous;
+  // Preserve each dependency's own resolved graph, including simultaneous versions.
+  const identity = name.replace(/[@/]/g, '_') + '-' + metadata.version + '-'
+    + createHash('sha256').update(source).digest('hex').slice(0, 8);
+  const destination = path.join(application, 'node_modules/.store', identity);
+  copied.set(source, destination);
+  dependencies.set(identity, {name, version: metadata.version, source});
+  await cp(source, destination, {recursive: true,
+    filter: file => path.relative(source, file).split(path.sep)[0] !== 'node_modules'});
+  const dependencyResolver = createRequire(path.join(source, 'package.json'));
+  const required = new Set(Object.keys(metadata.dependencies ?? {}));
+  for (const peer of Object.keys(metadata.peerDependencies ?? {})) {
+    if (!metadata.peerDependenciesMeta?.[peer]?.optional && !peer.startsWith('@types/')) required.add(peer);
+  }
+  for (const dependency of required) {
+    await linkDependency(dependency, path.join(destination, 'node_modules'),
+      await copyDependency(dependency, dependencyResolver));
+  }
+  return destination;
+}
+
+for (const dependency of ['@appthreat/sqlite3', '@lancedb/lancedb', 'node-pty', 'onnxruntime-node', 'koffi']) {
+  await linkDependency(dependency, path.join(application, 'node_modules'), await copyDependency(dependency, require));
+}
+const lanceResolver = createRequire(path.join(await locatePackage('@lancedb/lancedb', require), 'package.json'));
+await linkDependency('@lancedb/lancedb-darwin-arm64', path.join(application, 'node_modules'),
+  await copyDependency('@lancedb/lancedb-darwin-arm64', lanceResolver));
+// The npm 1.1.0 macOS prebuild publishes its executable helper without execute bits.
+// Apply the executable mode in the owned development artifact before signing.
+await chmod(path.join(application, 'node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper'), 0o755);
+const plist = path.join(bundle, 'Contents/Info.plist');
+for (const [key, value] of Object.entries({CFBundleIdentifier: 'com.bowenxu.research-assistant.dev',
+  CFBundleName: 'Research Assistant Dev', CFBundleDisplayName: 'Research Assistant Dev'})) {
+  execFileSync('/usr/libexec/PlistBuddy', ['-c', `Set :${key} ${value}`, plist]);
+}
+execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', bundle], {stdio: 'inherit'});
+execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', bundle], {stdio: 'inherit'});
+const resolved = await realpath(bundle);
+if (!resolved.startsWith(path.join(root, '.tmp') + path.sep)) throw new Error('DEVELOPMENT_BUNDLE_PATH_INVALID');
+const identifier = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', plist], {encoding: 'utf8'}).trim();
+if (identifier !== 'com.bowenxu.research-assistant.dev') throw new Error('DEVELOPMENT_BUNDLE_ID_INVALID');
+
+async function hashFiles(directory: string, prefix = ''): Promise<{path: string; sha256: string}[]> {
+  const files: {path: string; sha256: string}[] = [];
+  for (const entry of await readdir(directory, {withFileTypes: true})) {
+    const relative = prefix + entry.name;
+    const file = path.join(directory, entry.name);
+    if (entry.isDirectory()) files.push(...await hashFiles(file, relative + '/'));
+    if (entry.isFile() && (entry.name.endsWith('.node') || entry.name.endsWith('.dylib'))) {
+      files.push({path: relative, sha256: createHash('sha256').update(await readFile(file)).digest('hex')});
+    }
+  }
+  return files;
+}
+await writeFile(path.join(root, '.tmp/stages-1-2/development-bundle.json'), JSON.stringify({
+  status: 'passed', bundle: resolved, identifier, platform: process.platform, architecture: process.arch,
+  distribution: 'unpacked-development-app', dependencies: Object.fromEntries(dependencies),
+  nativeFiles: await hashFiles(path.join(application, 'node_modules')),
+}, null, 2) + '\n');
+console.log(`Development bundle verified at ${resolved}`);

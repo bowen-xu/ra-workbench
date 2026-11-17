@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.node.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "../..",
+    "outDir": "../../.tmp/desktop-build",
+    "types": ["node", "electron"],
+    "lib": ["ES2022", "DOM"]
+  },
+  "include": ["src/**/*.ts", "src/**/*.cts", "../../services/core/src/desktop-probe.ts", "../../tests/compatibility/electron-native-worker.ts", "../../tests/compatibility/query-browser-worker.ts"]
+}

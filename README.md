@@ -34,3 +34,36 @@ pnpm check:sqlite-driver
 
 原迁移 SQL 与来源哈希位于 `tests/fixtures/migration-baseline/`。
 驱动探针只使用 `.tmp/stages-1-2/` 中的合成数据，结果记录驱动实际能力及待验证边界。
+
+### 公开 SDK 验证输入
+
+本工程接收 SDK 产物。先在独立 SDK 工程运行
+`node tests/compatibility/query-package.mts`，再将生成的 tarball 交给以下安装入口。
+安装回执记录包名、候选版本与 SHA-256。随后执行固定锁文件安装。
+
+```sh
+node scripts/install-validation-sdk.mts /absolute/path/to/research-assistant-note-query-0.0.0-migration.2.tgz
+pnpm install --frozen-lockfile --ignore-scripts
+```
+
+### Electron 技术验证
+
+`scripts/prepare-legacy-renderer.mts` 消费已隔离恢复并安装原公开 SDK 的基线 Workbench，
+验证原提交与源码，构建相同的 ProductionWorkbenchRoot 和 WorkbenchApp。
+它保留原浏览器数据适配器与归档查询 Wasm，产物仅用于原界面兼容基线。
+Node Core 的有限 ping、状态订阅、退出由新的 Electron 适配器持有。
+
+`scripts/install-query-validation.mts` 接收 SDK 验证工程路径，从公开依赖分发包和
+已固定的 Node 测试向量准备浏览器比较输入。输入进入本工程 `.dependencies/`。
+
+```sh
+node scripts/prepare-legacy-renderer.mts
+node scripts/install-query-validation.mts /absolute/path/to/validated-sdk
+pnpm bundle:dev
+node tests/compatibility/electron-contract.mts
+```
+
+本轮原生验证支持 macOS arm64，Electron 固定为 45.3.3。临时开发应用位于
+`.tmp/Research Assistant Dev.app`，标识为 `com.bowenxu.research-assistant.dev`。
+脚本保留已解析依赖图、复制原生预编译文件，应用 PTY helper 执行权限，再进行 ad-hoc 签名。
+输出含包版本、原生文件哈希、隔离 profile、截图和验证回执。当前采用 unpacked 开发包。
