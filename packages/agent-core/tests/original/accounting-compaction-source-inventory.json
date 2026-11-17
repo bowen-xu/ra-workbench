@@ -1,0 +1,131 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "phase": "whole-source-transfer",
+  "entries": [
+    {
+      "source": "packages/agent-core/src/context/accounting/tests.rs",
+      "sha256": "c7845ab2a13a92c00bd17df100aa88e9cd9436941256253b776349e81ab95f5c",
+      "target": "packages/agent-core/tests/original/accounting.test.mts",
+      "originalTests": [
+        "text_handoff_is_counted_by_the_new_model_without_rebinding_provenance",
+        "explicit_unknown_window_threshold_is_not_a_guessed_hard_capacity",
+        "unknown_window_trigger_does_not_make_unknown_image_usage_zero",
+        "unknown_opaque_state_is_not_zero_and_text_summary_is_not_double_counted",
+        "injected_state_cost_triggers_compaction_and_checks_replacement_without_accumulation",
+        "counts_utf8_json_escaping_rules_calls_and_tool_schemas",
+        "unknown_images_or_windows_do_not_become_zero_or_guessed_capacity",
+        "trigger_and_request_capacity_follow_the_effective_window",
+        "successive_requests_are_estimated_without_accumulating_billed_usage"
+      ],
+      "status": "source-transferred-not-executed"
+    },
+    {
+      "source": "packages/agent-core/src/context/accounting/observed/tests.rs",
+      "sha256": "706a1d5850cd5a109aebd9b21d10bd661c7dc210c5172ccc0ebcaabf65172099",
+      "target": "packages/agent-core/tests/original/accounting-observed.test.mts",
+      "originalTests": [
+        "latest_response_usage_plus_local_tail_replaces_instead_of_accumulating",
+        "window_prefix_and_tool_changes_invalidate_the_observation",
+        "missing_complete_usage_clears_baseline_and_unknown_tail_is_not_zero",
+        "observed_and_tail_overflow_are_explicit_errors",
+        "different_actual_model_cannot_establish_or_reuse_the_exact_model_baseline"
+      ],
+      "status": "source-transferred-not-executed"
+    },
+    {
+      "source": "packages/agent-core/src/context/accounting/prefill/tests.rs",
+      "sha256": "d611cad746a86d7a100aea5dc3e510fabe03255665d56691dd7b88fe186bb864",
+      "target": "packages/agent-core/tests/original/accounting-prefill.test.mts",
+      "originalTests": [
+        "body_growth_triggers_before_full_window_is_exhausted",
+        "unknown_window_body_threshold_counts_growth_without_hard_capacity",
+        "composed_active_usage_counts_first_output_as_body_growth",
+        "installing_a_new_window_resets_estimated_and_observed_prefill",
+        "first_input_observation_replaces_estimate_but_not_with_output",
+        "unknown_input_does_not_freeze_prefill_and_observation_can_come_first",
+        "explicit_body_threshold_is_not_clamped_and_full_window_still_triggers"
+      ],
+      "status": "source-transferred-not-executed"
+    },
+    {
+      "source": "packages/agent-core/src/context/token_budget/tests.rs",
+      "sha256": "a2d55a52cc2b44c597eae1abb06df2e07e7bd5a76a7360d978ad2526787432f0",
+      "target": "packages/agent-core/tests/original/token-budget-window.test.mts",
+      "originalTests": [
+        "abandoned_proposal_preserves_once_claims_and_new_window_request",
+        "stale_proposal_cannot_overwrite_new_request_or_window_identity",
+        "only_one_of_two_prepared_claims_can_commit",
+        "buffered_budget_preserves_unbuffered_remaining_and_forces_at_either_limit",
+        "reminder_and_fallback_are_independent_once_claims_reset_after_installation",
+        "new_context_only_requests_and_natural_end_does_not_consume_it",
+        "fallback_is_suppressed_by_pending_reset_and_hard_or_buffer_exhaustion",
+        "restored_window_has_fresh_runtime_claims_and_rejects_invalid_identity_changes",
+        "configured_buffer_without_prompt_is_inactive_and_prompt_requires_positive_buffer",
+        "message_limits_are_utf8_bytes_and_never_silently_truncated",
+        "exact_model_accounting_and_existing_prefill_port_determine_scoped_remaining",
+        "injected_unknown_capacity_and_usage_remain_distinct_from_zero_remaining",
+        "buffer_arithmetic_saturates_without_turning_hard_capacity_into_spare_space",
+        "guidance_renders_as_an_independent_fragment_without_rewriting_host_text"
+      ],
+      "status": "source-transferred-not-executed"
+    },
+    {
+      "source": "packages/agent-core/src/context/retained_text_tests.rs",
+      "sha256": "ba930674a31ea4fbe54c492a764f1914c68224c9ccaaf6e7dcaeb79e074c9bbb",
+      "target": "packages/agent-core/tests/original/context-retained-text.test.mts",
+      "originalTests": [
+        "newest_then_boundary_preserve_head_tail_and_chronology",
+        "truncates_parts_individually_and_keeps_boundary_attachments",
+        "attachment_only_costs_one_and_invalid_policy_fails",
+        "unicode_truncation_uses_valid_boundaries",
+        "supplier_can_replace_accounting_and_truncation",
+        "byte_guard_truncates_original_newest_text_instead_of_dropping_it",
+        "byte_guard_preserves_boundary_attachments_and_rejects_unfittable_newest",
+        "byte_guard_exact_boundary_and_measurement_failure",
+        "byte_guard_delegates_supplier_units_and_measures_its_marker"
+      ],
+      "status": "source-transferred-not-executed"
+    },
+    {
+      "source": "packages/agent-core/src/context/compaction.rs",
+      "sha256": "46a2e05bdcc84fa14e05f18b6e9578f045252208e8a697f3b10fa9e4773bc73a",
+      "target": "packages/agent-core/tests/original/context-compaction.test.mts",
+      "originalTests": [
+        "preserves_developer_prefix_and_hashes_its_role_independently",
+        "preserves_system_and_newest_complete_user_led_suffix",
+        "never_starts_retained_history_with_a_tool_result",
+        "records_content_sensitive_hash_without_mutating_original",
+        "truncates_summary_on_utf8_boundary",
+        "automatic_policy_only_projects_after_trigger"
+      ],
+      "status": "source-transferred-not-executed"
+    },
+    {
+      "source": "packages/agent-core/src/context/remote_compaction_input.rs",
+      "sha256": "40c1f38de90791a0b5c66c1968018d83222ec80c63ab1a6b3643b8adb9123f3a",
+      "target": "packages/agent-core/tests/original/context-remote-compaction-input.test.mts",
+      "originalTests": [
+        "each_producer_prepares_a_fresh_clone_with_its_own_effective_window",
+        "unknown_producer_capacity_does_not_borrow_a_consumer_window",
+        "trims_only_until_fit_preserving_status_identity_and_original_input",
+        "does_not_search_past_a_non_output_even_when_history_still_exceeds_window",
+        "rewrites_multiple_contiguous_results_without_removing_calls_or_rules",
+        "unknown_modality_costs_do_not_trigger_destructive_rewriting"
+      ],
+      "status": "source-transferred-not-executed"
+    },
+    {
+      "source": "packages/agent-core/src/context/token_budget/tools/tests.rs",
+      "sha256": "49eca9c6511e3de194cca62b23fab792ad0ec19ae98d089ca101f2913c4d87b2",
+      "target": "packages/agent-core/tests/original/token-budget-tools.test.mts",
+      "originalTests": [
+        "registration_is_opt_in_and_rejects_unknown_arguments_or_shadowing",
+        "new_context_sets_only_a_flag_and_rolls_over_at_a_followup_boundary",
+        "remaining_keeps_unknown_and_zero_distinct_and_propagates_host_failure"
+      ],
+      "status": "source-transferred-not-executed"
+    }
+  ],
+  "tests": 59,
+  "execution": "not-run-after-bulk-import"
+}
