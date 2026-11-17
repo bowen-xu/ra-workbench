@@ -1,0 +1,88 @@
+// Original core/runtime_plugins/mod.rs, Workbench c54f796.
+import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {AsyncMutex} from '../storage/synchronization.mts';
+import type {StagingSession} from './native/staging.mts';
+import {OwnedTask} from './native/owned-task.mts';
+import {ManagedPlugins, managedPlugins, installManagedPlugin, setManagedPlugin} from './management.mts';
+import * as files from './files.mts';
+import {discover} from './scan.mts';
+export type {RuntimePluginPackage, RuntimePluginListing} from './index.wire.mts';
+import type {RuntimePluginPackage, RuntimePluginListing} from './index.wire.mts';
+export {RuntimePluginPackageSerde, RuntimePluginListingSerde} from './index.wire.mts';
+const MAX_CATALOG_SNAPSHOTS = 128;
+export class RuntimePluginError extends Error {
+  packageKey: string | null = null; resourcePath: string | null = null;
+  constructor(readonly code: string, message: string) {super(message); this.name = 'RuntimePluginError';}
+  static new(code: string, message: string): RuntimePluginError {return new RuntimePluginError(code, message);}
+  resource(relative: string): this {this.resourcePath = relative; return this;}
+  package(key: string): this {this.packageKey = key; return this;}
+  clone(): RuntimePluginError {const value = new RuntimePluginError(this.code, this.message); value.packageKey = this.packageKey; value.resourcePath = this.resourcePath; return value;}
+  httpStatus(): number {
+    if (['runtime_plugin_package_unknown', 'runtime_plugin_resource_unknown', 'runtime_plugin_resource_missing'].includes(this.code)) return 404;
+    if (this.code === 'runtime_plugin_resource_changed') return 409; if (this.code === 'runtime_plugin_resource_forbidden') return 403;
+    if (['runtime_plugin_resource_limit', 'runtime_plugin_package_limit', 'runtime_plugin_catalog_limit'].includes(this.code)) return 413;
+    if (this.code === 'runtime_plugin_platform_unsupported') return 501;
+    return ['runtime_plugin_path_invalid', 'runtime_plugin_package_key_invalid', 'runtime_plugin_root_invalid', 'runtime_plugin_manifest_invalid', 'runtime_plugin_entry_missing', 'runtime_plugin_resource_unsupported'].includes(this.code) ? 400 : 500;
+  }
+  toJSON(): JsonValue {return {code: this.code, message: this.message, ...(this.packageKey === null ? {} : {packageKey: this.packageKey}), ...(this.resourcePath === null ? {} : {resource: this.resourcePath})};}
+  override toString(): string {return `${this.code}: ${this.message}`;}
+}
+export interface RuntimePluginResource {readonly bytes: Uint8Array; readonly mimeType: string}
+export interface FileSnapshot {readonly realPath: string; readonly sha256: string}
+export interface PackageSnapshot {readonly controlledRoot: string; readonly directory: string; readonly realDirectory: string; readonly files: Map<string, FileSnapshot>}
+export type Discovered = readonly [RuntimePluginPackage, PackageSnapshot][];
+interface SharedCatalog {
+  bundledRoot: string | null; readonly snapshots: AsyncMutex<Map<string, PackageSnapshot>>; readonly discovery: AsyncMutex<void>;
+  management: ManagedPlugins | null; readonly nativeStaging: AsyncMutex<{session: StagingSession | null}>;
+}
+/** Snapshot identities survive rediscovery; construction itself does no filesystem work. */
+export class RuntimePluginCatalog implements AsyncDisposable {
+  nativeWritingPreview = false;
+  readonly shared: SharedCatalog;
+  constructor(readonly root: string | null, shared?: SharedCatalog) {this.shared = shared ?? {bundledRoot: null, snapshots: new AsyncMutex(new Map()), discovery: new AsyncMutex(undefined), management: null, nativeStaging: new AsyncMutex({session: null})};}
+  get nativeStaging() {return this.shared.nativeStaging;}
+  clone(): RuntimePluginCatalog {const value = new RuntimePluginCatalog(this.root, this.shared); value.nativeWritingPreview = this.nativeWritingPreview; return value;}
+  withNativeWritingPreview(enabled: boolean): this {this.nativeWritingPreview = enabled; return this;}
+  attachBundledRoot(root: string): void {if (this.shared.bundledRoot === null) this.shared.bundledRoot = root;}
+  async attachManagedRoot(root: string): Promise<void> {if (this.shared.management === null) this.shared.management = await ManagedPlugins.open(root);}
+  manager(): ManagedPlugins {if (this.shared.management === null) throw RuntimePluginError.new('plugin_management_unavailable', '本地插件管理目录尚未初始化。'); return this.shared.management;}
+  bundledPackages(): Promise<Discovered> {const root = this.root ?? this.shared.bundledRoot; return root === null ? Promise.resolve([]) : discover(root);}
+  discover(): Promise<RuntimePluginListing> {return this.shared.discovery.run(() => this.discoverLocked());}
+  private async discoverLocked(): Promise<RuntimePluginListing> {
+    let discovered = await this.bundledPackages(); if (this.shared.management !== null) discovered = await this.shared.management.select(discovered);
+    return this.shared.snapshots.run(async snapshots => {
+      const additional = new Set(discovered.map(([package_]) => package_.packageKey).filter(key => !snapshots.has(key))).size;
+      if (snapshots.size + additional > MAX_CATALOG_SNAPSHOTS) throw RuntimePluginError.new('runtime_plugin_catalog_limit', 'Core插件包目录最多保留128个内容快照；本次发现未接纳，已有快照保留。');
+      const packages: RuntimePluginPackage[] = []; for (const [package_, snapshot] of discovered) {snapshots.set(package_.packageKey, snapshot); packages.push(package_);}
+      return {packages, nativeWritingPreview: this.nativeWritingPreview};
+    });
+  }
+  async package(packageKey: string): Promise<RuntimePluginPackage> {
+    const known = () => this.shared.snapshots.run(async snapshots => snapshots.has(packageKey));
+    if (!await known()) await this.shared.discovery.run(async () => {if (!await known()) await this.discoverLocked();});
+    const resource = await this.resource(packageKey, 'manifest.json'); let manifest: JsonValue;
+    try {manifest = decodeJsonValue(resource.bytes);} catch {throw RuntimePluginError.new('runtime_plugin_manifest_invalid', '插件包manifest不是有效JSON。').package(packageKey);}
+    return {packageKey, manifest};
+  }
+  async resource(packageKey: string, relative: string): Promise<RuntimePluginResource> {
+    if (!/^[a-f0-9]{64}$/u.test(packageKey)) throw RuntimePluginError.new('runtime_plugin_package_key_invalid', '插件包快照身份无效或尚未发现。');
+    files.relativePath(relative); const snapshot = await this.shared.snapshots.run(async snapshots => snapshots.get(packageKey));
+    if (snapshot === undefined) throw RuntimePluginError.new('runtime_plugin_package_unknown', '插件包快照尚未发现。').package(packageKey);
+    const file = snapshot.files.get(relative); if (file === undefined) throw RuntimePluginError.new('runtime_plugin_resource_unknown', '资源不在已发现的插件包快照中。').package(packageKey).resource(relative);
+    try {
+      const root = await files.controlledRoot(snapshot.controlledRoot); if (root !== snapshot.controlledRoot || await files.directory(snapshot.directory, root) !== snapshot.realDirectory) throw files.changed(relative);
+      const [realPath, bytes] = await files.read(snapshot.directory, snapshot.realDirectory, relative); if (realPath !== file.realPath || files.digest(bytes) !== file.sha256) throw files.changed(relative);
+      return {bytes, mimeType: files.mimeType(relative)};
+    } catch (cause) {if (cause instanceof RuntimePluginError) throw cause.package(packageKey); throw cause;}
+  }
+  managedPlugins() {return managedPlugins(this);}
+  installManagedPlugin(source: string, expectedRevision: string) {return installManagedPlugin(this, source, expectedRevision);}
+  setManagedPlugin(id: string, enabled: boolean, removed: boolean, expectedRevision: string) {return setManagedPlugin(this, id, enabled, removed, expectedRevision);}
+  async [Symbol.asyncDispose](): Promise<void> {await this.shared.nativeStaging.run(async slot => {if (slot.session !== null) {await slot.session[Symbol.asyncDispose](); slot.session = null;}});}
+}
+export async function listRuntimePluginPackages(catalog: RuntimePluginCatalog): Promise<RuntimePluginListing> {
+  const task = new OwnedTask(async () => {try {return {Ok: await catalog.discover()} as const;} catch (cause) {if (cause instanceof RuntimePluginError) return {Err: cause} as const; throw cause;}});
+  let result; try {result = await task.take();} catch {throw RuntimePluginError.new('runtime_plugin_worker_unavailable', '插件包目录读取任务未完成。');}
+  if ('Err' in result) throw result.Err; return result.Ok;
+}

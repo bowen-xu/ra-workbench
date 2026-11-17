@@ -1,0 +1,35 @@
+// Original core/runtime_plugins/metadata_http.rs. Resolver and publisher share one environment-proxy client.
+import {EnvHttpProxyAgent, fetch} from 'undici';
+import type {DoiHttpBodyV1, DoiHttpErrorV1} from '@research-assistant/workbench-backend-sdk/doi-metadata';
+import type {SerdeResult} from '@research-assistant/workbench-backend-sdk/serde';
+export class MetadataHttp implements AsyncDisposable {
+  private readonly client = new EnvHttpProxyAgent();
+  static new(): MetadataHttp {return new MetadataHttp();}
+  async get(resolver: URL, accept: string, limit: number): Promise<SerdeResult<DoiHttpBodyV1, DoiHttpErrorV1>> {
+    const abort = new AbortController(), timer = setTimeout(() => abort.abort(new Error('request timed out')), 20_000);
+    let response: Awaited<ReturnType<typeof fetch>> | undefined;
+    try {
+      let url = resolver;
+      try {
+        for (let redirects = 0;; redirects++) {
+          response = await fetch(url, {dispatcher: this.client, redirect: 'manual', signal: abort.signal, headers: {Accept: accept, 'User-Agent': 'ResearchAssistant/0.1 (local desktop research tool)'}});
+          const location = response.headers.get('location');
+          if (![301, 302, 303, 307, 308].includes(response.status) || location === null) break;
+          if (redirects >= 5) throw new Error('too many redirects');
+          await response.body?.cancel(); url = new URL(location, url);
+        }
+      } catch (cause) {return {Err: {kind: 'send', cause: String(cause)}};}
+      const contentType = response.headers.get('content-type') ?? '', status = response.status;
+      if (status === 404) return {Err: {kind: 'notFound'}};
+      if (status >= 400 && status <= 599) return {Err: {kind: 'status', status, cause: `HTTP status ${status} for url (${url.href})`}};
+      const rawLength = response.headers.get('content-length');
+      if (rawLength !== null && /^[0-9]+$/u.test(rawLength) && BigInt(rawLength) > BigInt(limit)) return {Err: {kind: 'tooLarge', status}};
+      // Preserve full-read then actual-length check, including chunked bodies.
+      let bytes: Uint8Array; try {bytes = new Uint8Array(await response.arrayBuffer());} catch (cause) {return {Err: {kind: 'read', status, cause: String(cause)}};}
+      if (bytes.length > limit) return {Err: {kind: 'tooLarge', status}};
+      let body: string; try {body = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);} catch (cause) {return {Err: {kind: 'utf8', status, cause: String(cause)}};}
+      return {Ok: {contentType, body, finalHttps: url.protocol === 'https:'}};
+    } finally {clearTimeout(timer); if (response?.body !== null && !response?.bodyUsed) await response?.body?.cancel().catch(() => {});}
+  }
+  [Symbol.asyncDispose](): Promise<void> {return this.client.close();}
+}
