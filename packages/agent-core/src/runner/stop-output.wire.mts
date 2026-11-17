@@ -4,14 +4,14 @@ import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-back
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
 
 export interface Universal {
-  readonly "r#continue": boolean;
+  readonly "continue": boolean;
   readonly "stopReason": (string | null);
   readonly "suppressOutput": boolean;
   readonly "systemMessage": (string | null);
 }
 
 export const UniversalSerde = defineSerde<Universal>({kind:'struct',denyUnknown:true,fields:{
-  "r#continue": {shape: {kind: 'bool'}, default: false},
+  "continue": {shape: {kind: 'bool'}, default: true},
   "stopReason": {shape: {kind: 'option', item: {kind: 'string'}}, default: null},
   "suppressOutput": {shape: {kind: 'bool'}, default: false},
   "systemMessage": {shape: {kind: 'option', item: {kind: 'string'}}, default: null}
@@ -24,7 +24,7 @@ export interface OutputWire {
 }
 
 export const OutputWireSerde = defineSerde<OutputWire>({kind:'struct',denyUnknown:true,fields:{
-  "universal": {shape: {kind: 'ref', resolve: () => UniversalSerde.shape}},
+  "universal": {shape: {kind: 'ref', resolve: () => UniversalSerde.shape}, flatten: true},
   "decision": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => BlockDecisionSerde.shape}}, default: null},
   "reason": {shape: {kind: 'option', item: {kind: 'string'}}, default: null}
 }});

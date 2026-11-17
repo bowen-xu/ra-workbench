@@ -1,0 +1,411 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "phase": "whole-source-transfer",
+  "originalSourceFiles": 11,
+  "originalTests": 50,
+  "unmappedTests": [],
+  "entries": [
+    {
+      "source": "packages/agent-core/src/runner/codex_stream_parser/mod.rs",
+      "sha256": "dcc7cc9c35d6e0c05e2c0f6c61ff6df82f6f058e3b8b724c22c8b95d45471d12",
+      "targets": [
+        "packages/agent-core/src/runner/codex-stream-parser/index.mts"
+      ],
+      "originalTests": [],
+      "testAssertions": [],
+      "scope": "whole-source-or-original-test-transfer",
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/runner/codex_stream_parser/citation.rs",
+      "sha256": "8e4179f6e4b3f5510c9a6990aacf0571902c6d76581b62bfd9e4cab2101db532",
+      "targets": [
+        "packages/agent-core/src/runner/codex-stream-parser/citation.mts",
+        "packages/agent-core/tests/original/codex-stream-parser.test.mts"
+      ],
+      "originalTests": [
+        "citation_parser_streams_across_chunk_boundaries",
+        "citation_parser_buffers_partial_open_tag_prefix",
+        "citation_parser_auto_closes_unterminated_tag_on_finish",
+        "citation_parser_preserves_partial_open_tag_at_eof_if_not_a_full_tag",
+        "strip_citations_collects_all_citations",
+        "strip_citations_auto_closes_unterminated_citation_at_eof",
+        "citation_parser_does_not_support_nested_tags"
+      ],
+      "testAssertions": [
+        {
+          "name": "citation_parser_streams_across_chunk_boundaries",
+          "imported": true
+        },
+        {
+          "name": "citation_parser_buffers_partial_open_tag_prefix",
+          "imported": true
+        },
+        {
+          "name": "citation_parser_auto_closes_unterminated_tag_on_finish",
+          "imported": true
+        },
+        {
+          "name": "citation_parser_preserves_partial_open_tag_at_eof_if_not_a_full_tag",
+          "imported": true
+        },
+        {
+          "name": "strip_citations_collects_all_citations",
+          "imported": true
+        },
+        {
+          "name": "strip_citations_auto_closes_unterminated_citation_at_eof",
+          "imported": true
+        },
+        {
+          "name": "citation_parser_does_not_support_nested_tags",
+          "imported": true
+        }
+      ],
+      "scope": "whole-source-or-original-test-transfer",
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/runner/codex_stream_parser/inline_hidden_tag.rs",
+      "sha256": "35cbb59fb8f174f97accd44aba0cadb1e0307c7be6a98eb765e2b5df6c7ab092",
+      "targets": [
+        "packages/agent-core/src/runner/codex-stream-parser/inline-hidden-tag.mts",
+        "packages/agent-core/tests/original/codex-stream-parser.test.mts"
+      ],
+      "originalTests": [
+        "generic_inline_parser_supports_multiple_tag_types",
+        "generic_inline_parser_supports_non_ascii_tag_delimiters",
+        "generic_inline_parser_prefers_longest_opener_at_same_offset",
+        "generic_inline_parser_rejects_empty_open_delimiter",
+        "generic_inline_parser_rejects_empty_close_delimiter"
+      ],
+      "testAssertions": [
+        {
+          "name": "generic_inline_parser_supports_multiple_tag_types",
+          "imported": true
+        },
+        {
+          "name": "generic_inline_parser_supports_non_ascii_tag_delimiters",
+          "imported": true
+        },
+        {
+          "name": "generic_inline_parser_prefers_longest_opener_at_same_offset",
+          "imported": true
+        },
+        {
+          "name": "generic_inline_parser_rejects_empty_open_delimiter",
+          "imported": true
+        },
+        {
+          "name": "generic_inline_parser_rejects_empty_close_delimiter",
+          "imported": true
+        }
+      ],
+      "scope": "whole-source-or-original-test-transfer",
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/runner/codex_stream_parser/stream_text.rs",
+      "sha256": "ced47f54e87c25fbba2186ec3ef1e93048c9c33c6fdcd7281b7e62de41613f3d",
+      "targets": [
+        "packages/agent-core/src/runner/codex-stream-parser/stream-text.mts"
+      ],
+      "originalTests": [],
+      "testAssertions": [],
+      "scope": "whole-source-or-original-test-transfer",
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/runner/stop_message.rs",
+      "sha256": "89cbec85a18d0173d5df876a2ff6c44d707d353d757508590fa677a4520ad54d",
+      "targets": [
+        "packages/agent-core/src/runner/stop-message.mts",
+        "packages/agent-core/tests/original/stop-message.test.mts"
+      ],
+      "originalTests": [
+        "uses_last_visible_item_not_the_concatenated_response",
+        "legacy_text_preserves_whitespace_and_upstream_tag_eof_rules"
+      ],
+      "testAssertions": [
+        {
+          "name": "uses_last_visible_item_not_the_concatenated_response",
+          "imported": true
+        },
+        {
+          "name": "legacy_text_preserves_whitespace_and_upstream_tag_eof_rules",
+          "imported": true
+        }
+      ],
+      "scope": "whole-source-or-original-test-transfer",
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/context/compaction_hooks.rs",
+      "sha256": "ae24971a3945c27ab7440c3429403b79eaa5d30c1325c229af97b586b2a10186",
+      "targets": [
+        "packages/agent-core/tests/original/compaction-hooks-output.test.mts"
+      ],
+      "originalTests": [
+        "only_successful_continue_false_stops_compaction"
+      ],
+      "testAssertions": [
+        {
+          "name": "only_successful_continue_false_stops_compaction",
+          "imported": true
+        }
+      ],
+      "scope": "original inline test only; production owner remains root",
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/context/compaction_hooks/handlers/tests.rs",
+      "sha256": "14f7d2822163df12ad7babf59939721205405cf2c3a30ab853d45ae2ee6ebd2b",
+      "targets": [
+        "packages/agent-core/tests/original/compaction-hooks-handlers.test.mts",
+        "packages/agent-core/tests/original/compaction-hooks-fixture.mts"
+      ],
+      "originalTests": [
+        "admission_and_dispatch_select_the_same_request_handlers",
+        "concurrent_completion_preserves_configuration_order_and_any_stop",
+        "failed_handler_context_is_discarded_without_losing_successful_context",
+        "canceled_invocation_drops_all_started_handlers",
+        "duplicate_and_nil_handler_identities_are_rejected",
+        "other_stages_do_not_dispatch_session_start_handlers"
+      ],
+      "testAssertions": [
+        {
+          "name": "admission_and_dispatch_select_the_same_request_handlers",
+          "imported": true
+        },
+        {
+          "name": "concurrent_completion_preserves_configuration_order_and_any_stop",
+          "imported": true
+        },
+        {
+          "name": "failed_handler_context_is_discarded_without_losing_successful_context",
+          "imported": true
+        },
+        {
+          "name": "canceled_invocation_drops_all_started_handlers",
+          "imported": true
+        },
+        {
+          "name": "duplicate_and_nil_handler_identities_are_rejected",
+          "imported": true
+        },
+        {
+          "name": "other_stages_do_not_dispatch_session_start_handlers",
+          "imported": true
+        }
+      ],
+      "scope": "whole-source-or-original-test-transfer",
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/context/compaction_hooks/output/tests.rs",
+      "sha256": "31a74d220fd170ec8d664abcd07ba31c31d1cc78256eaf6c84f8e3287847bfd8",
+      "targets": [
+        "packages/agent-core/tests/original/compaction-hooks-output.test.mts",
+        "packages/agent-core/tests/original/compaction-hooks-fixture.mts"
+      ],
+      "originalTests": [
+        "session_start_stop_preserves_context_for_later_turns",
+        "plain_stdout_is_context_only_at_session_start",
+        "malformed_or_wrong_stage_structured_output_cannot_become_context",
+        "errors_and_byte_limits_discard_context_without_truncating",
+        "empty_or_diagnostic_output_does_not_inject_context",
+        "default_context_port_preserves_legacy_host_outcome"
+      ],
+      "testAssertions": [
+        {
+          "name": "session_start_stop_preserves_context_for_later_turns",
+          "imported": true
+        },
+        {
+          "name": "plain_stdout_is_context_only_at_session_start",
+          "imported": true
+        },
+        {
+          "name": "malformed_or_wrong_stage_structured_output_cannot_become_context",
+          "imported": true
+        },
+        {
+          "name": "errors_and_byte_limits_discard_context_without_truncating",
+          "imported": true
+        },
+        {
+          "name": "empty_or_diagnostic_output_does_not_inject_context",
+          "imported": true
+        },
+        {
+          "name": "default_context_port_preserves_legacy_host_outcome",
+          "imported": true
+        }
+      ],
+      "scope": "whole-source-or-original-test-transfer",
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/context/text_compaction_tests.rs",
+      "sha256": "e93a3f1f3cc21564574d55474ed40928469c8671f73a68fe24955cd8c19127db",
+      "targets": [
+        "packages/agent-core/tests/original/text-compaction.test.mts",
+        "packages/agent-core/tests/original/text-compaction-fixture.mts"
+      ],
+      "originalTests": [
+        "text_handoff_accepts_another_model_only_with_the_same_codec",
+        "uses_full_snapshot_and_validates_completed_summary_without_installing_history",
+        "incomplete_and_wrong_model_summaries_never_become_candidates",
+        "dropping_compaction_owns_and_drops_the_provider_stream",
+        "rejects_summary_tool_calls_without_executing_them",
+        "completed_summary_function_item_is_rejected_even_without_an_executor_loop",
+        "public_reasoning_never_becomes_the_text_compaction_result",
+        "custom_compact_prompt_replaces_only_the_synthetic_handoff_input",
+        "custom_compact_prompt_rejects_empty_control_and_oversize_without_truncation",
+        "completed_empty_and_whitespace_suffixes_follow_text_supplier_contract"
+      ],
+      "testAssertions": [
+        {
+          "name": "text_handoff_accepts_another_model_only_with_the_same_codec",
+          "imported": true
+        },
+        {
+          "name": "uses_full_snapshot_and_validates_completed_summary_without_installing_history",
+          "imported": true
+        },
+        {
+          "name": "incomplete_and_wrong_model_summaries_never_become_candidates",
+          "imported": true
+        },
+        {
+          "name": "dropping_compaction_owns_and_drops_the_provider_stream",
+          "imported": true
+        },
+        {
+          "name": "rejects_summary_tool_calls_without_executing_them",
+          "imported": true
+        },
+        {
+          "name": "completed_summary_function_item_is_rejected_even_without_an_executor_loop",
+          "imported": true
+        },
+        {
+          "name": "public_reasoning_never_becomes_the_text_compaction_result",
+          "imported": true
+        },
+        {
+          "name": "custom_compact_prompt_replaces_only_the_synthetic_handoff_input",
+          "imported": true
+        },
+        {
+          "name": "custom_compact_prompt_rejects_empty_control_and_oversize_without_truncation",
+          "imported": true
+        },
+        {
+          "name": "completed_empty_and_whitespace_suffixes_follow_text_supplier_contract",
+          "imported": true
+        }
+      ],
+      "scope": "whole-source-or-original-test-transfer",
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/context/text_compaction_retry_tests.rs",
+      "sha256": "49e695bd5f0ee47dc900f463d559396d90873680564bfbcc01fe19ff9293d685",
+      "targets": [
+        "packages/agent-core/tests/original/text-compaction-retry.test.mts",
+        "packages/agent-core/tests/original/text-compaction-fixture.mts"
+      ],
+      "originalTests": [
+        "dropping_backoff_cannot_issue_another_request",
+        "retry_discards_partial_summary_before_success",
+        "context_shrink_preserves_instructions_prompt_and_removes_tool_pairs",
+        "shrinking_resets_transient_retry_budget",
+        "terminal_errors_never_shrink_or_retry_and_transient_errors_are_bounded",
+        "capacity_error_with_only_rules_and_handoff_is_terminal",
+        "known_local_capacity_shrinks_before_network_io",
+        "over_window_shrinking_preserves_developer_authority_and_handoff_prompt"
+      ],
+      "testAssertions": [
+        {
+          "name": "dropping_backoff_cannot_issue_another_request",
+          "imported": true
+        },
+        {
+          "name": "retry_discards_partial_summary_before_success",
+          "imported": true
+        },
+        {
+          "name": "context_shrink_preserves_instructions_prompt_and_removes_tool_pairs",
+          "imported": true
+        },
+        {
+          "name": "shrinking_resets_transient_retry_budget",
+          "imported": true
+        },
+        {
+          "name": "terminal_errors_never_shrink_or_retry_and_transient_errors_are_bounded",
+          "imported": true
+        },
+        {
+          "name": "capacity_error_with_only_rules_and_handoff_is_terminal",
+          "imported": true
+        },
+        {
+          "name": "known_local_capacity_shrinks_before_network_io",
+          "imported": true
+        },
+        {
+          "name": "over_window_shrinking_preserves_developer_authority_and_handoff_prompt",
+          "imported": true
+        }
+      ],
+      "scope": "whole-source-or-original-test-transfer",
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/runner/stop_output/tests.rs",
+      "sha256": "4b3f0fd4ae2260f99757cd07eaeeee62b4ba511edbc6359a951601f05a5a41fd",
+      "targets": [
+        "packages/agent-core/tests/original/stop-output.test.mts"
+      ],
+      "originalTests": [
+        "stop_and_subagent_stop_decode_block_reason_and_universal_fields",
+        "stop_overrides_block_and_retains_reason_even_when_block_reason_is_blank",
+        "invalid_output_and_empty_feedback_fail_without_continuation",
+        "exit_two_uses_only_trimmed_stderr_as_feedback",
+        "aggregate_preserves_declaration_order_and_stop_overrides_all_blocks"
+      ],
+      "testAssertions": [
+        {
+          "name": "stop_and_subagent_stop_decode_block_reason_and_universal_fields",
+          "imported": true
+        },
+        {
+          "name": "stop_overrides_block_and_retains_reason_even_when_block_reason_is_blank",
+          "imported": true
+        },
+        {
+          "name": "invalid_output_and_empty_feedback_fail_without_continuation",
+          "imported": true
+        },
+        {
+          "name": "exit_two_uses_only_trimmed_stderr_as_feedback",
+          "imported": true
+        },
+        {
+          "name": "aggregate_preserves_declaration_order_and_stop_overrides_all_blocks",
+          "imported": true
+        }
+      ],
+      "scope": "whole-source-or-original-test-transfer",
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    }
+  ],
+  "pending": [
+    "No new TypeScript compilation or execution.",
+    "Context/Runner actual AbortSignal forwarding and deterministic stream async disposal are pending: cancellation tests call the real strategy/handlers and inspect the stream owner; no mock dropped flag is set directly by the test.",
+    "prepareCompaction and retry-wait currently lack the signal parameter retained by original Drop adaptation calls; production remains root-owned.",
+    "Concurrent completion order uses the original exact observer sequence assertion; no scheduling rule was relaxed."
+  ]
+}

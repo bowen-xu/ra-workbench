@@ -1,13 +1,14 @@
 // Original token_budget/tools.rs, c54f796; Codex handlers/specs e363b08c, Apache-2.0.
 import type {ToolCall, ToolDefinition} from '../../model/types.mts';
 import {RunError} from '../../runner/index.mts';
-import type {ToolExecutor, ToolOutput} from '../../runner/index.mts';
+import {ToolExecutor} from '../../runner/index.mts';
+import type {ToolOutput} from '../../runner/index.mts';
 import {ToolRegistration} from '../../tool-registry.mts';
 export const NEW_CONTEXT = 'new_context';
 export const GET_CONTEXT_REMAINING = 'get_context_remaining';
 export interface TokenBudgetToolRuntime {requestNewWindow(): Promise<void>; tokensRemaining(): Promise<bigint | null>}
-export class TokenBudgetTools implements ToolExecutor {
-  constructor(readonly runtime: TokenBudgetToolRuntime | null) {}
+export class TokenBudgetTools extends ToolExecutor {
+  constructor(readonly runtime: TokenBudgetToolRuntime | null) {super();}
   static new(runtime: TokenBudgetToolRuntime | null): TokenBudgetTools {return new TokenBudgetTools(runtime);}
   registration(): ToolRegistration {
     const definitions: ToolDefinition[] = this.runtime === null ? [] : [

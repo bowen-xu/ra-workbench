@@ -12,7 +12,7 @@ export interface SessionStartOutput {
 }
 
 export const SessionStartOutputSerde = defineSerde<SessionStartOutput>({kind:'struct',denyUnknown:true,fields:{
-  "continue": {shape: {kind: 'bool'}, default: false},
+  "continue": {shape: {kind: 'bool'}, default: true},
   "stopReason": {shape: {kind: 'option', item: {kind: 'string'}}},
   "suppressOutput": {shape: {kind: 'bool'}, default: false},
   "systemMessage": {shape: {kind: 'option', item: {kind: 'string'}}},
