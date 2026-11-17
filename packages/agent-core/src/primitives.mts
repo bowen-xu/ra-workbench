@@ -41,6 +41,29 @@ export function utf8Prefix(value: string, maxBytes: bigint): string {
   return value.slice(0, end);
 }
 
+/** Rust str::get byte-range semantics, including UTF-8 boundary rejection. */
+export function utf8Slice(value: string, start: bigint, end: bigint): string | undefined {
+  if (start < 0n || end < start) return undefined;
+  let bytes = 0n;
+  let offset = 0;
+  let first: number | undefined = start === 0n ? 0 : undefined;
+  let last: number | undefined = end === 0n ? 0 : undefined;
+  for (const character of value) {
+    if (first !== undefined && last !== undefined) break;
+    bytes += utf8Length(character);
+    offset += character.length;
+    if (bytes === start) first = offset;
+    if (bytes === end) last = offset;
+    if (bytes > end) break;
+  }
+  return first === undefined || last === undefined ? undefined : value.slice(first, last);
+}
+
+export function saturatingUsizeAdd(left: bigint, right: bigint): bigint {
+  const result = left + right;
+  return result > (1n << 64n) - 1n ? (1n << 64n) - 1n : result;
+}
+
 /** UUID fields are already decoded by the receiving original DTO adapter. */
 export function isNilUuid(value: string): boolean {
   return value.replaceAll('-', '').replace(/^urn:uuid:/u, '').replace(/[{}]/gu, '')
