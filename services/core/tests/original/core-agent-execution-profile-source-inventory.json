@@ -1,0 +1,196 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "scope": "core/agent/execution_profile.rs and execution_profile/**",
+  "productionSourceCount": 9,
+  "productionSourceLines": 1600,
+  "sources": [
+    {
+      "source": "execution_profile.rs",
+      "sourceSha256": "6d4df6470d855b26dd4414e6b99f5241a57a3d8850a0438c62135a98ba29dc54",
+      "lines": 549,
+      "target": "services/core/src/agent/execution-profile.mts",
+      "targetSha256": "d2839e430f5779ec51177609a9b6307e48097e4ffba50d716d0c7ff10c560dd8",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "execution_profile/accounting_transport.rs",
+      "sourceSha256": "c16811d8a10e5cc15e1ca36131ed805359681c172f5d08f8e4f9fc09c061f3ab",
+      "lines": 115,
+      "target": "services/core/src/agent/execution-profile/accounting-transport.mts",
+      "targetSha256": "5f40310419e8a0a528fb2e00ef15cb70b13472806d6a6b8109312b7e9cb1d0b0",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "execution_profile/chat_role.rs",
+      "sourceSha256": "424b9c28bf8064e210f7ae77e25ecdb9d229896f14a7f57cf14371afb534e3f4",
+      "lines": 39,
+      "target": "services/core/src/agent/execution-profile/chat-role.mts",
+      "targetSha256": "0ffe28decaddf089b67d28ba81067ec5ad1a6fa3202a2db2abc4de02c92fa7e8",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "execution_profile/compaction.rs",
+      "sourceSha256": "a005c50dfdcccce4ba24a04de0331b8d735e72865a5ae3a4106a3bc77a305bd2",
+      "lines": 247,
+      "target": "services/core/src/agent/execution-profile/compaction.mts",
+      "targetSha256": "c4f6bd6522230df6f9fc3170196195a45dc0e934ba576e30466aa0aef1a9b280",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "execution_profile/context_budget.rs",
+      "sourceSha256": "3f21e0080c7aa6ca509e0bc849b9321941306364b0a68b2bf922a5ccd63343a5",
+      "lines": 125,
+      "target": "services/core/src/agent/execution-profile/context-budget.mts",
+      "targetSha256": "a36fe76ee85ff9529b32f5eb6dbd38938ee3e354ecbf2eb4c9026542b78e2fbf",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "execution_profile/hook_context.rs",
+      "sourceSha256": "8179b01c3d61b446328b3788df41f7c0c55eeec0e4643e633e0342c50720fe86",
+      "lines": 81,
+      "target": "services/core/src/agent/execution-profile/hook-context.mts",
+      "targetSha256": "adf017dfba96d42e2d7582f72a9a4178b4bf03b5b86b146f2dbebf450edbcf13",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "execution_profile/model_policy.rs",
+      "sourceSha256": "6a37034a7b4392e00015d69f0df1d1ec4b660e2ea7e49cc630ce48043de20b55",
+      "lines": 111,
+      "target": "services/core/src/agent/execution-profile/model-policy.mts",
+      "targetSha256": "7a0510657af2c431c9767d8fe2a1ede36d22d1dc7471fb253bb39741ae705ba2",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "execution_profile/model_transition.rs",
+      "sourceSha256": "5fb7dc463046330fe9df8e935f3a513f4681fd3e0e6c0b625ed71aca94a6b224",
+      "lines": 291,
+      "target": "services/core/src/agent/execution-profile/model-transition.mts",
+      "targetSha256": "c3d083661c47fc45bb511c8e607da6f43dbbc4524a765b733f74d9fa6b5e49fc",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "execution_profile/token_budget.rs",
+      "sourceSha256": "7c52589315b1ea1d18b02b2a4798f6e3221179914f0d9628a60435995b197b18",
+      "lines": 42,
+      "target": "services/core/src/agent/execution-profile/token-budget.mts",
+      "targetSha256": "eef33db6f75b9bdd9662268cfa080fbc7aada53f57771f215297ec22a1fba4b6",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "originalTests": {
+    "status": "inventory-only-not-transferred-this-batch",
+    "files": [
+      {
+        "source": "execution_profile.rs",
+        "functions": [
+          "native_catalog_requires_exact_provider_model_and_explicit_mode",
+          "execution_mode_inference_is_shared_across_child_hosts",
+          "chatgpt_profile_is_a_protocol_bound_and_transport_requires_exact_catalog_metadata",
+          "reading_host_enables_vision_only_for_the_reviewed_reading_route"
+        ]
+      },
+      {
+        "source": "execution_profile/chat_role/tests.rs",
+        "functions": [
+          "native_factory_freezes_role_and_restores_it_without_allowing_same_turn_drift"
+        ]
+      },
+      {
+        "source": "execution_profile/context_budget/tests.rs",
+        "functions": [
+          "reasoning_summary_injection_requires_the_reviewed_exact_model",
+          "compatibility_hash_is_trusted_exact_model_metadata",
+          "body_scope_is_frozen_without_clamping_its_explicit_trigger",
+          "injected_policy_changes_actual_trigger_and_preserves_hard_window",
+          "default_retains_reviewed_formula_and_unknown_window_stays_unknown",
+          "model_alias_revision_and_provider_cannot_rebind_frozen_policy"
+        ]
+      },
+      {
+        "source": "execution_profile/hook_context.rs",
+        "functions": [
+          "hook_budget_is_exact_model_native_policy_and_respects_profile_ceilings"
+        ]
+      },
+      {
+        "source": "execution_profile/model_transition/tests.rs",
+        "functions": [
+          "previous_model_preparation_keeps_authority_and_original_transport_failures",
+          "hash_changes_require_both_declared_hashes_and_do_not_need_size_pressure",
+          "downgrade_uses_new_scope_and_never_guesses_unknown_windows_or_usage",
+          "model_revision_alone_does_not_trigger_downshift_without_a_hash_change",
+          "previous_model_threshold_uses_codex_window_and_strict_auto_limit",
+          "same_model_name_with_changed_provider_or_revision_does_not_trigger_downshift",
+          "native_selection_reads_the_exact_previous_snapshot_and_reauthorizes_its_model",
+          "remote_handoff_requires_known_native_codecs_and_codex_authentication"
+        ]
+      },
+      {
+        "source": "execution_profile/model_transition/tests/factory_auth.rs",
+        "functions": [
+          "native_factory_preserves_auth_failure_for_hash_transition_without_remote_fallback",
+          "previous_model_uses_current_codec_without_changing_its_saved_policy"
+        ]
+      },
+      {
+        "source": "execution_profile/model_transition/tests/remote.rs",
+        "functions": [
+          "old_remote_model_generates_both_contracts_without_changing_account_or_output"
+        ]
+      },
+      {
+        "source": "execution_profile/model_transition/tests/sqlite_remote.rs",
+        "functions": [
+          "closed_old_model_reads_installed_window_without_promoting_compaction_output"
+        ]
+      },
+      {
+        "source": "execution_profile/model_transition/tests/task_remote.rs",
+        "functions": [
+          "native_remote_fallback_installs_and_samples_the_current_window"
+        ]
+      },
+      {
+        "source": "execution_profile/model_transition/tests/task_remote/cancel.rs",
+        "functions": [
+          "cancel_pending_remote_fallback_releases_http_and_preserves_window"
+        ]
+      },
+      {
+        "source": "execution_profile/model_transition/tests/task_remote/failure.rs",
+        "functions": [
+          "remote_fallback_auth_failure_keeps_original_error_and_never_samples",
+          "remote_fallback_invalid_candidate_keeps_original_window_and_error",
+          "remote_fallback_account_change_rejects_before_http_and_preserves_original_window",
+          "remote_fallback_revoked_lease_rejects_before_http_and_preserves_original_window"
+        ]
+      },
+      {
+        "source": "execution_profile/reading_budget_tests.rs",
+        "functions": [
+          "main_turn_finishes_after_many_pages_and_explicit_call_budgets_still_apply"
+        ]
+      },
+      {
+        "source": "execution_profile/strategy_tests.rs",
+        "functions": [
+          "reset_opt_in_overrides_summary_policy_without_inference_or_remote_compatibility",
+          "frozen_policy_rejects_another_strategy_even_when_transport_supports_it",
+          "missing_strategy_uses_only_the_explicit_text_policy",
+          "explicit_full_window_policy_keeps_model_admission_and_does_not_change_defaults",
+          "native_remote_read_opt_in_is_scoped_to_known_codex_codecs",
+          "native_read_validates_the_producer_codec_after_strategy_change",
+          "token_budget_settings_reject_invalid_config_and_exact_revision_drift"
+        ]
+      }
+    ]
+  },
+  "pendingProduction": [],
+  "gates": [
+    "No compiler or migrated test executed.",
+    "Public Agent protocol/runner/primitives exports and original concrete Core model, HookContextBudget, prepared native transport APIs require the centralized assembly pass.",
+    "Original spawn_blocking boundary now composes async SQLite; worker failure/admission/cancel owner parity remains an explicit gate.",
+    "TextRetryWait AbortSignal must be connected to actual task cancellation; Promise abandonment is not original Future drop.",
+    "FrozenContextPolicy snapshot must preserve ResolvedTokenBudgetSettings validated wrapper; one unique serde transform is retained here."
+  ]
+}

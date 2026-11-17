@@ -1,0 +1,231 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "inventoryMethod": "rg --files --no-ignore over original workspace.rs and workspace/**; production source and original regression inventory only",
+  "stage": "source-first; no compilation or test execution",
+  "productionFiles": [
+    {
+      "source": "workspace.rs",
+      "sourceSha256": "5c6e20d038adc5513dec733719f53497dabcdc2b0dd9ba3f5e8f54562ec2719f",
+      "lines": 96,
+      "target": "services/core/src/agent/workspace.mts",
+      "targetSha256": "496083febe9bec17384412ef58169c894ad454feefa58bba0a31254cb7a57acf",
+      "status": "production-source-transferred-uncompiled"
+    },
+    {
+      "source": "workspace/storage.rs",
+      "sourceSha256": "0c6026627028ff8d63f98567458c40019c49f5cfb82ba13a6e6e5737a0b6274d",
+      "lines": 243,
+      "target": "services/core/src/agent/workspace/storage.mts",
+      "targetSha256": "6d92f55d9d8c4d6ab4006140a4246f8e53fc3044ff434f40bff5f449b6a9aca3",
+      "status": "production-source-transferred-uncompiled"
+    },
+    {
+      "source": "workspace/tree.rs",
+      "sourceSha256": "c299800d8f60fd015f2bb21cb0041403623f48b8246dc1100749edb41a16c850",
+      "lines": 90,
+      "target": "services/core/src/agent/workspace/tree.mts",
+      "targetSha256": "c1a67729af2f2fd5cfd5470ffb50b8b5a7fd00119c6791ab48a0bf2a010b6e28",
+      "status": "production-source-transferred-uncompiled"
+    },
+    {
+      "source": "workspace/sandbox.rs",
+      "sourceSha256": "506aa3a6b73d80e68645f9bda99249ca7eae7c9543b34eb335b612ccc3164236",
+      "lines": 57,
+      "target": "services/core/src/agent/workspace/sandbox.mts",
+      "targetSha256": "5d5f5ac7f6f46393f52b735c30cf18316482afd94a53ff581117c9e87e1c684d",
+      "status": "production-source-transferred-uncompiled"
+    },
+    {
+      "source": "workspace/lease.rs",
+      "sourceSha256": "feaf0ad3826d6f936e136b64d0b9beea64b1fb8ec3e7e2a8b218f52d32ae427d",
+      "lines": 427,
+      "target": "services/core/src/agent/workspace/lease.mts",
+      "targetSha256": "c524487e90fd48d48d38ed48c75f40155f32c4465889b6dee9e562ad0729d14f",
+      "status": "production-source-transferred-uncompiled"
+    },
+    {
+      "source": "workspace/lease/change_bytes.rs",
+      "sourceSha256": "9691ca2a42f0d7c226d97e23d1d5e16f69121dfe1fa11dcdc516db46b3e812b8",
+      "lines": 125,
+      "target": "services/core/src/agent/workspace/lease/change-bytes.mts",
+      "targetSha256": "a4f0956fd9590430e1f57119b53d1280543269b6e6c422540d787624987fd60f",
+      "status": "production-source-transferred-uncompiled"
+    },
+    {
+      "source": "workspace/lease/review.rs",
+      "sourceSha256": "0e70656e33214dccd657d184c59be0ea2f868b08444c1118f565c9aee4f48d8d",
+      "lines": 61,
+      "target": "services/core/src/agent/workspace/lease/review.mts",
+      "targetSha256": "dddf4ce1b75c5c4485a770413fd3dcd99353a7e26c4295f21f39624a0899ee02",
+      "status": "production-source-transferred-uncompiled"
+    },
+    {
+      "source": "workspace/execution.rs",
+      "sourceSha256": "a7645ad9d09da8bc89b61d12eec3fd364316f1e46a5d500c2b239d9b530f2ed1",
+      "lines": 119,
+      "target": "services/core/src/agent/workspace/execution.mts",
+      "targetSha256": "ec3952e8434069323fcea73f822e09bf32e975d881bafb47e05a11146adbc28b",
+      "status": "production-source-transferred-uncompiled"
+    },
+    {
+      "source": "workspace/discard.rs",
+      "sourceSha256": "f46d64762e06b7be59afb42ec68a45292cb81d06248568dbf0c61c34c59fc346",
+      "lines": 188,
+      "target": "services/core/src/agent/workspace/discard.mts",
+      "targetSha256": "79ee53f16264bf77044231035b38c0b5764e8f06810a26d9288d0e52fc07859b",
+      "status": "production-source-transferred-uncompiled"
+    },
+    {
+      "source": "workspace/objects.rs",
+      "sourceSha256": "be7d9c658da138cbc6af19b07b6be1131df6bc03561b27e6dfd63b85d433a746",
+      "lines": 211,
+      "target": "services/core/src/agent/workspace/objects.mts",
+      "targetSha256": "bfbdc8d76e1cf9472fcef210405aaa4916e8c5c268d33bf7673a1f7e924d496f",
+      "status": "production-source-transferred-uncompiled"
+    },
+    {
+      "source": "workspace/object_staging.rs",
+      "sourceSha256": "e4506a231c93db11c1d0acad1aac82139d3f1c4772c5408ee604910675f3b824",
+      "lines": 169,
+      "target": "services/core/src/agent/workspace/object-staging.mts",
+      "targetSha256": "5489eff9e6e9ccc2d54758fe4b0be9dd28b8ff92ca00545e5fe42ba421b2af39",
+      "status": "production-source-transferred-uncompiled"
+    },
+    {
+      "source": "workspace/disk.rs",
+      "sourceSha256": "688869ede1ff45f959c702df9f8369afc552c508745ddec83b1a8798a4ca812d",
+      "lines": 337,
+      "target": "services/core/src/agent/workspace/disk.mts",
+      "targetSha256": "e8c9c96fc9ffeef652918b51f92c89458c42e7ae7ddeada683af204d4e1bfd7a",
+      "status": "production-source-transferred-uncompiled"
+    },
+    {
+      "source": "workspace/disk/mutate.rs",
+      "sourceSha256": "8944203609f865afea720891160411c0b5981904675d9caacf24de31015e7a5b",
+      "lines": 294,
+      "target": "services/core/src/agent/workspace/disk/mutate.mts",
+      "targetSha256": "a59356eb0ab2c98bcce04bd9346dde297427322c172bb4b91698eee729ed57f2",
+      "status": "production-source-transferred-uncompiled"
+    }
+  ],
+  "originalTests": [
+    {
+      "source": "workspace/disk/tests.rs",
+      "testFunctions": [
+        "publishes_complete_binary_and_mode_without_overwriting_existing_files",
+        "refuses_unsafe_paths_occupied_names_and_replaced_parents",
+        "validates_frozen_bytes_before_any_mutation_and_preserves_existing_stage",
+        "observes_empty_files_but_rejects_hard_links",
+        "reconciles_only_the_verified_redundant_publication_link",
+        "preserves_unrelated_or_modified_staging_artifacts"
+      ],
+      "status": "listed-not-yet-transferred"
+    },
+    {
+      "source": "workspace/lease/tests.rs",
+      "testFunctions": [
+        "delivery_handoff_preserves_the_reader_lock_and_disarms_the_old_writer",
+        "duplicated_descriptor_does_not_retain_released_application_ownership",
+        "creates_independent_files_and_recovers_changes_under_exclusive_ownership",
+        "native_text_patch_checks_before_bytes_and_reports_diff",
+        "native_text_patch_accepts_one_unique_context_hunk",
+        "visits_current_work_bytes_and_rejects_late_changes",
+        "failed_preparation_rolls_back_only_its_new_directory",
+        "rejects_wrong_identity_tampered_baseline_and_incomplete_preparation",
+        "work_links_special_files_and_oversize_files_are_rejected_but_cleanup_never_follows_links",
+        "opened_storage_does_not_follow_a_replaced_root_path",
+        "parent_deletion_journal_recovers_after_child_metadata_is_removed",
+        "deletion_journal_cannot_delete_a_replacement_directory",
+        "hard_links_are_not_collected_and_filesystem_aliases_cannot_publish_a_wrong_baseline",
+        "unauthorized_storage_and_replaced_live_worktree_are_rejected",
+        "execution_guard_blocks_scan_and_cleanup_until_real_process_is_reaped",
+        "abandoned_execution_remains_unrestorable_and_undeletable_after_lock_release",
+        "incomplete_reaping_does_not_release_writer_intent"
+      ],
+      "status": "listed-not-yet-transferred"
+    },
+    {
+      "source": "workspace/disk/tests/mutate.rs",
+      "testFunctions": [
+        "replacement_rollback_never_overwrites_an_occupied_displacement_name",
+        "replacement_rollback_preserves_both_versions_and_refuses_later_edits",
+        "replacement_rollback_resumes_after_displacement_or_before_publication",
+        "replacement_preserves_original_and_cannot_overwrite_backup_on_retry",
+        "removal_can_be_restored_but_never_overwrites_a_new_user_file",
+        "stale_sources_and_invalid_replacement_bytes_do_not_move_original",
+        "failed_publication_keeps_original_and_does_not_consume_old_staging_file",
+        "changed_backup_cannot_be_restored_as_the_frozen_original"
+      ],
+      "status": "listed-not-yet-transferred"
+    },
+    {
+      "source": "workspace/lease/tests/change_bytes.rs",
+      "testFunctions": [
+        "extracts_all_present_versions_including_binary_large_empty_and_deleted_files",
+        "rejects_stale_source_metadata_and_changes_made_during_capture",
+        "validates_links_modes_and_execution_quiescence_before_capture"
+      ],
+      "status": "listed-not-yet-transferred"
+    },
+    {
+      "source": "workspace/lease/tests/discard_receipts.rs",
+      "testFunctions": [
+        "completion_survives_reopen_and_fences_same_identity_recreation",
+        "completed_receipt_never_authorizes_deleting_replacement_even_with_matching_inode",
+        "interrupted_removal_without_child_reaches_durable_completion",
+        "corrupt_or_oversized_receipt_fails_closed",
+        "reviewed_discard_journal_is_published_before_ownership_is_released",
+        "stale_review_never_publishes_a_discard_journal"
+      ],
+      "status": "listed-not-yet-transferred"
+    },
+    {
+      "source": "workspace/lease/tests/review.rs",
+      "testFunctions": [
+        "reads_exact_text_versions_and_distinguishes_absent_empty_and_binary",
+        "refuses_links_and_forged_inventory_and_reports_oversized_text_without_truncation"
+      ],
+      "status": "listed-not-yet-transferred"
+    },
+    {
+      "source": "workspace/execution/tests.rs",
+      "testFunctions": [
+        "hook_pipe_cancellation_reaps_before_releasing_writer_intent",
+        "dropped_hook_supervisor_preserves_intent_without_claiming_quiescence",
+        "drop_cancels_and_clears_intent_only_after_supervised_reaping",
+        "changed_marker_is_preserved_and_release_error_does_not_hide_exit",
+        "mismatched_cwd_never_launches_and_leaves_intent_for_recovery",
+        "bound_terminal_releases_intent_and_preserves_terminal_output"
+      ],
+      "status": "listed-not-yet-transferred"
+    },
+    {
+      "source": "workspace/objects/tests.rs",
+      "testFunctions": [
+        "stages_empty_and_binary_bytes_and_reuses_identical_objects",
+        "refuses_wrong_or_corrupt_bytes_without_overwriting",
+        "accepts_existing_pdf_path_but_rejects_escaping_and_linked_objects",
+        "refuses_symlinked_hash_directories",
+        "review_preserves_empty_text_and_reports_binary_or_large_content"
+      ],
+      "status": "listed-not-yet-transferred"
+    },
+    {
+      "source": "workspace/object_staging/tests.rs",
+      "testFunctions": [
+        "failed_object_registration_commit_fences_the_managed_data_owner",
+        "failed_object_registration_rollback_fences_the_managed_data_owner",
+        "known_registration_failure_rolls_back_without_fencing_and_can_recover",
+        "recovery_reports_an_unconfirmed_commit_instead_of_counting_it_as_a_regular_failure"
+      ],
+      "status": "listed-not-yet-transferred"
+    }
+  ],
+  "gates": [
+    "Wire public DTO/Serde and pure primitives through the existing public Agent package entries; no duplicate types.",
+    "Directory secure handle-relative Koffi owner is shared with physical/instructions slice; no path-only fallback.",
+    "Actual process retention owner must consume/close on startup and cancellation while retaining durable execution marker until trusted drained outcome.",
+    "Object staging must use actual database lock/recovery owner and content-write lease; adapter names await centralized assembly.",
+    "All source is uncompiled/unexecuted; original test assertions remain deferred under owner source-first instruction."
+  ]
+}
