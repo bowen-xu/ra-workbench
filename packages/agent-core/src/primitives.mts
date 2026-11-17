@@ -69,3 +69,15 @@ export function isNilUuid(value: string): boolean {
   return value.replaceAll('-', '').replace(/^urn:uuid:/u, '').replace(/[{}]/gu, '')
     === '00000000000000000000000000000000';
 }
+
+/** Derived Rust PartialEq for owned DTOs/byte slices; no getters, handles or platform objects. */
+export function ownedValueEqual(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') return false;
+  if (left instanceof Uint8Array || right instanceof Uint8Array) return left instanceof Uint8Array && right instanceof Uint8Array
+    && left.length === right.length && left.every((byte, index) => byte === right[index]);
+  if (Array.isArray(left) || Array.isArray(right)) return Array.isArray(left) && Array.isArray(right)
+    && left.length === right.length && left.every((value, index) => ownedValueEqual(value, right[index]));
+  const a = left as Record<string, unknown>, b = right as Record<string, unknown>;
+  return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => Object.hasOwn(b, key) && ownedValueEqual(a[key], b[key]));
+}
