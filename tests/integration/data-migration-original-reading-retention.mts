@@ -1,0 +1,31 @@
+// Original storage_migration_tests/reading_source_retention.rs.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {createHash} from 'node:crypto';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import sqlite3 from '@appthreat/sqlite3';
+import type {Connection} from '../../services/core/src/storage/connection.mts';
+import {LEGACY_MIGRATIONS,MIGRATIONS} from '../../services/core/src/storage/migrations.mts';
+import {migrate} from '../../services/core/src/storage/testing-migrations.mts';
+import {backfillMigrationChecksums} from '../../services/core/src/storage/integrity.mts';
+import {migrateThrough,value} from './data-migration-original-fixture.mts';
+const EARLY='4c772a1ce2bccc8ac95feebf4e0437b4518cedf4dc4f53cec03c5738ec8d7482',CURRENT='0ae1becddfb7faa5f226352dc3004de5ebb68692a29b81ca3082912dece2e087';
+const hash=(db:Connection)=>value(db,'select sha256 from migration_checksums where version=143');
+const fingerprint=(db:Connection)=>Promise.all(['select id,content_json,plain_text from note_blocks order by id','select block_id,page_id,quote_exact from reading_note_sources order by block_id','select id,title,status from note_pages order by id'].map(sql=>db.all(sql)));
+// The original test was #[ignore], requiring an explicitly supplied disposable backup.
+// Its opt-in remains explicit and is constrained to the disposable test workspace.
+test('reading_source_retention_upgrades_disposable_deployed_backup',{skip:!process.env.RA_RETENTION_TEST_BACKUP},async()=>{
+ const filename=path.resolve(process.env.RA_RETENTION_TEST_BACKUP!);const temporary=fileURLToPath(new URL('../../.tmp/',import.meta.url));assert.ok(filename.startsWith(temporary+path.sep),'requires a disposable backup under Workbench/.tmp');let db=await sqlite3.open(filename);const before=await fingerprint(db),recorded=await hash(db);await migrate(db);assert.deepEqual(await fingerprint(db),before,'note/source payload changed');assert.equal(await hash(db),recorded);await db.close();db=await sqlite3.open(filename);await migrate(db);assert.deepEqual(await fingerprint(db),before,'reopened note/source payload changed');assert.equal(await hash(db),recorded);assert.equal(await value(db,'select max(version) from schema_migrations'),MIGRATIONS.at(-1)!.version);await db.close();
+});
+async function fixture(early:boolean){const db=await sqlite3.open(':memory:');await migrateThrough(db,143);await backfillMigrationChecksums(db);if(early){const view=String(await value(db,"select sql from sqlite_master where name='content_object_references'")),suffix="union all\nselect content_sha256, 'reading_note_source'",at=view.lastIndexOf(suffix);assert.ok(at>=0);await db.exec('drop trigger content_object_gc_reading_source_insert;drop trigger content_object_gc_reading_source_delete;drop view content_object_references;');await db.exec(view.slice(0,at));await db.run('update migration_checksums set sha256=?1 where version=143',EARLY);}
+ await db.exec(`insert into note_pages(id,title,created_at,updated_at) values('page','Retained document','now','now');
+insert into reading_note_page_map(legacy_id,page_id) values('alias','page');
+insert into reading_note_sources(block_id,page_id,note_type,color,paper_id_snapshot,paper_title_snapshot,attachment_id_snapshot,attachment_name_snapshot,content_sha256,page_index,rects_json,quote_exact,quote_prefix,quote_suffix,locator_version,created_at,updated_at)
+values('alias','page','annotation','#f4cf65','missing','Retained title','missing','source.pdf','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',0,'[]','Retained quote','','',1,'now','now');`);return db;}
+test('reading_source_retention_freezes_current_143_bytes',()=>{assert.equal(createHash('sha256').update(LEGACY_MIGRATIONS.find(m=>m.version===143)!.sql).digest('hex'),CURRENT);});
+test('reading_source_retention_upgrades_both_known_catalogs_and_preserves_hash_and_sources',async()=>{for(const early of [false,true]){const db=await fixture(early),recorded=await hash(db);await migrate(db);await migrate(db);assert.equal(await hash(db),recorded);assert.deepEqual(Object.values((await db.get("select page_id,quote_exact from reading_note_sources where block_id='alias'"))!),['page','Retained quote']);assert.equal(await value(db,"select count(*) from content_object_references where owner_kind='reading_note_source' and owner_id='page'"),1);assert.equal(await value(db,"select count(*) from sqlite_master where type='trigger' and name in ('content_object_gc_reading_source_insert','content_object_gc_reading_source_delete')"),2);assert.equal(await value(db,'select count(*) from pragma_foreign_key_check'),0);await db.close();}});
+test('reading_source_retention_rejects_unknown_hash_without_publishing_upgrade',async()=>{const db=await fixture(true);await db.run('update migration_checksums set sha256=?1 where version=143','0'.repeat(64));await assert.rejects(migrate(db));assert.equal(await hash(db),'0'.repeat(64));assert.equal(await value(db,'select count(*) from schema_migrations where version=144'),0);await db.close();});
+test('reading_source_retention_failure_rolls_back_views_triggers_and_migration_record',async()=>{const db=await fixture(true);await db.exec(`insert into content_objects(sha256,relative_path,mime_type,byte_size,created_at) values('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','synthetic.pdf','application/pdf',1,'now');
+insert or ignore into content_object_gc_candidates(content_sha256,unreferenced_since,not_before,reason) values('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','now','later','reconciliation');
+create trigger reject_retention_cleanup before delete on content_object_gc_candidates begin select raise(abort,'synthetic cleanup failure'); end;`);await assert.rejects(migrate(db));assert.equal(await hash(db),EARLY);assert.equal(await value(db,'select count(*) from schema_migrations where version=144'),0);assert.equal(await value(db,"select count(*) from content_object_references where owner_kind='reading_note_source'"),0);assert.equal(await value(db,"select count(*) from sqlite_master where name='content_object_gc_reading_source_insert'"),0);await db.exec('drop trigger reject_retention_cleanup');await migrate(db);await db.close();});
