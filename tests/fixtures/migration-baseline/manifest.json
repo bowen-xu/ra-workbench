@@ -1,0 +1,1625 @@
+{
+  "formatVersion": 1,
+  "repository": "ra-workbench",
+  "revision": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "source": "apps/desktop/src-tauri/src/core/storage_migrations.rs",
+  "migrations": [
+    {
+      "version": 1,
+      "file": null,
+      "inlineSql": "create table research_projects (\n             id text primary key,\n             title text not null check(length(title) between 1 and 120),\n             summary text not null check(length(summary) <= 600),\n             created_at text not null\n         );\n         create index research_projects_created_at_idx\n             on research_projects(created_at desc);",
+      "sha256": "1d94a2cbdf14316defa0a700799e05f98a828286ff27f6963ad45708b1673799",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 2,
+      "file": "0002_literature.sql",
+      "inlineSql": null,
+      "sha256": "e4ae331c433fcc1a29b6b0e22aed50a2a59e77e5e33a9346c3c3e6d1aa890133",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 3,
+      "file": "0003_allow_duplicate_identifiers.sql",
+      "inlineSql": null,
+      "sha256": "66d3366e334b2867ae555fbee49e758d965fc68732a3d1cd7aa8e721e458943a",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 4,
+      "file": "0004_full_text_index.sql",
+      "inlineSql": null,
+      "sha256": "17a2c735f7aaba19dd42b281b5c86987ccfb6986d57e06a556b587d12568e688",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 5,
+      "file": "0005_literature_workflows.sql",
+      "inlineSql": null,
+      "sha256": "df27765f97db9c2ff07ebb52ce31b543d5aab1c49a6313b985dfb43e66205ff8",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 6,
+      "file": "0006_import_candidate_jobs.sql",
+      "inlineSql": null,
+      "sha256": "641d982409a6ddefe3832410327fd6a8f43068f1882f107bb02803be7c1d35bb",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 7,
+      "file": "0007_literature_trash.sql",
+      "inlineSql": null,
+      "sha256": "b32a940b831c107ab49e98b71c2f85ec528f0389b22524fdd8df3ef45affb16e",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 8,
+      "file": "0008_manuscripts.sql",
+      "inlineSql": null,
+      "sha256": "51e2067b2c1a5d71c106c9d65c1ae5c3f0dc7ca7aad42f3f623a6224dfd9e785",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 9,
+      "file": "0009_manuscript_compile_runs.sql",
+      "inlineSql": null,
+      "sha256": "8a2ba71f5eeb65f46a11016b22983540147e4df969873ba7ceb0bfbf865e7140",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 10,
+      "file": "0010_manuscript_citations.sql",
+      "inlineSql": null,
+      "sha256": "c8177a08ceb892d5fffe2111dc9129a27ec01654e1a730856164e640f5c8fc0f",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 11,
+      "file": "0011_manuscript_recovery.sql",
+      "inlineSql": null,
+      "sha256": "fc730d6d9ad2090f8b2e8605b7b8e2f9aee179de4090bed10b3acecbfda45fc1",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 12,
+      "file": "0012_notes_core.sql",
+      "inlineSql": null,
+      "sha256": "7ebee8477597d90da5c23b0f9f2fe5f026175fb06ee965d5acc31e5df6861776",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 13,
+      "file": "0013_migrate_annotations_to_reading_notes.sql",
+      "inlineSql": null,
+      "sha256": "79aaf97a7b763a39ca81e57c46f0c9b7da237f0a787d25604cfcc68b10c5a5eb",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 14,
+      "file": "0014_note_search.sql",
+      "inlineSql": null,
+      "sha256": "a76f4ebbaccbee216a254afe0c8a6a54777efacf56168687a183462cf10205e7",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 15,
+      "file": "0015_child_page_blocks.sql",
+      "inlineSql": null,
+      "sha256": "7f0bf9a2233637d7c481e8a77d37cabddc317c59c3ef496da45f8a1465a46140",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 16,
+      "file": "0016_content_object_retention.sql",
+      "inlineSql": null,
+      "sha256": "b9a3e0fe66e4c62475512ed5169bde119ca87c986747204585f687cecded641a",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 17,
+      "file": "0017_research_knowledge.sql",
+      "inlineSql": null,
+      "sha256": "ad94a89a15d03dda865ffc44f0b6f2b3cf845cb196246e9e6090cb1c9b34a34d",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 18,
+      "file": "0018_ai_runtime.sql",
+      "inlineSql": null,
+      "sha256": "d6513f4cbb990825d82b8f6c9c56b7921bb177ee03bcd3f920a3bcc35be108ab",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 19,
+      "file": "0019_ai_review.sql",
+      "inlineSql": null,
+      "sha256": "a627035df29e44541023e5996f3cda0d37ec4901a2bca5365c2ebc353c4c50d7",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 20,
+      "file": "0020_paper_overview_candidates.sql",
+      "inlineSql": null,
+      "sha256": "8bca2ffb1526e64951791f10ca485501f1c95ddfde79c6c15d744807e7f07dc8",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 21,
+      "file": "0021_overview_field_retries.sql",
+      "inlineSql": null,
+      "sha256": "d65c89a344524058f9958f6daa4fc1465146f49f1a450e987e5fa321f5de05d1",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 22,
+      "file": "0022_relation_assertions.sql",
+      "inlineSql": null,
+      "sha256": "ff850dd06ca77dd72db17ef63c8d6b0f056b24662be5ab5c6f5239c06fe7d895",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 23,
+      "file": "0023_reading_profiles.sql",
+      "inlineSql": null,
+      "sha256": "e4feeb49610966b15259f6715d62e5abf64faac8ad1f646b0550628cfcaf6cb6",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 24,
+      "file": "0024_concept_identity_events.sql",
+      "inlineSql": null,
+      "sha256": "fa48718bb3485f9f66adfec168aeafb58fc48377d428b77498c298219a8bdfad",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 25,
+      "file": "0025_ai_overview_profiles.sql",
+      "inlineSql": null,
+      "sha256": "bf35498672482cb43d6f66b4f2e36f4c24f87a3ab9709435a32bcde3ef84359e",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 26,
+      "file": "0026_ai_attention_feedback.sql",
+      "inlineSql": null,
+      "sha256": "6e7192b511c90a2e73bd5bfe04e76c5a872f9938bc9d07bba6dc6fcb9d8743a6",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 27,
+      "file": "0027_ai_paper_suggestion_runtime.sql",
+      "inlineSql": null,
+      "sha256": "623295285387201c2ea774da32fffd8a6b13ab69ecf86dd0bce558570abd1b3c",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 28,
+      "file": "0028_ai_suggestion_item_decisions.sql",
+      "inlineSql": null,
+      "sha256": "a90319e81c82133299b39f2482a3a7fde9a90e8f58ba0c938740f841c114e703",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 29,
+      "file": "0029_reference_records.sql",
+      "inlineSql": null,
+      "sha256": "bd32aadc026ad4d75cdeef76c5bca084ba7571dbf90759cbd7160a0c373f2b3d",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 30,
+      "file": "0030_evidence_matrices.sql",
+      "inlineSql": null,
+      "sha256": "f41d504095963a1d71da3d947e51c1d0719aebf7e7f750deb39ae34b5312211a",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 31,
+      "file": "0031_derived_research_views.sql",
+      "inlineSql": null,
+      "sha256": "0b4ad724bab1795d26be19aa6394d9f2c811c4cf355c5952f25c4d1521b41a5b",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 32,
+      "file": "0032_ai_research_candidates.sql",
+      "inlineSql": null,
+      "sha256": "9c792254b9eb72367ec4c090188b22b3cda7f712741fcef0971a2a90748f9315",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 33,
+      "file": "0033_ai_matrix_synthesis_context.sql",
+      "inlineSql": null,
+      "sha256": "d87c357e62c263a7a47a318cb9f08391acec4921ac85472d073200f4d95b2c6d",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 34,
+      "file": "0034_ai_citation_assessments.sql",
+      "inlineSql": null,
+      "sha256": "e1ba20d122477ef26e929979db6ed7b9ca8a7de438c946a85f7ee093f30a2863",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 35,
+      "file": "0035_share_reading_note_anchors.sql",
+      "inlineSql": null,
+      "sha256": "7e7cabdd572cee594e58187bf1f220e496126996ee914d54cb40093fbc8da138",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 36,
+      "file": "0036_attachment_reading_states.sql",
+      "inlineSql": null,
+      "sha256": "19e0eafc0d7fe2913468d75d8b89f3b39c197c6a7a1573d6caaffef737c9b8ee",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 37,
+      "file": "0037_llm_configuration.sql",
+      "inlineSql": null,
+      "sha256": "53792b1f4a70ed499acb962a509c640481badf7c4ea4a5f44f273d0b3e23e2d9",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 38,
+      "file": "0038_reader_view_state_v2.sql",
+      "inlineSql": null,
+      "sha256": "4262cdf5e793c53675c4eb620c2ad99dae77b43447fad067c92c76bc79de8809",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 39,
+      "file": "0039_source_selector_v2.sql",
+      "inlineSql": null,
+      "sha256": "d75c081caa2c64dfe57e6d25e96b21a19196e7e4cafd4b4a4c053b94b1cfe984",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 40,
+      "file": "0040_chatgpt_model_routing.sql",
+      "inlineSql": null,
+      "sha256": "437a2dca173795bcadda2572dc4a2da3344de5e9ad76248bc900cc9157fc5f06",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 41,
+      "file": "0041_ai_overview_field_confirmations.sql",
+      "inlineSql": null,
+      "sha256": "6dd358a0432da751bea8844691f059cc1f7b7848af3c79b15477a8a27220eada",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 42,
+      "file": "0042_ai_paper_review_confirmations.sql",
+      "inlineSql": null,
+      "sha256": "794c4d92b5425063f87ec144b996fd5c02adf8cf6001d2064e3a7ab0599e8a79",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 43,
+      "file": "0043_expand_literature_item_types.sql",
+      "inlineSql": null,
+      "sha256": "a2200fdeee63f7f9f919551cb2f79f78ae7768dcfb88a07147c0e3eb37a7b8b4",
+      "foreignKeysDisabled": true
+    },
+    {
+      "version": 44,
+      "file": "0044_conference_metadata.sql",
+      "inlineSql": null,
+      "sha256": "ff6cbfe322d33851098cdfaae54daa34d10c95124d753ff4d77ddcb2e04c8269",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 45,
+      "file": "0045_docling_parse_runs.sql",
+      "inlineSql": null,
+      "sha256": "27ffac1657f1e620799df1d8f8833924387277f003b5418f33ffce0a0f566758",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 46,
+      "file": "0046_docling_research_conda_default.sql",
+      "inlineSql": null,
+      "sha256": "5e36dc21a7107de3c1b2f30a87de354db0091248026e4fc2be4f300fc576ac04",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 47,
+      "file": "0047_paper_ai_reading_sessions.sql",
+      "inlineSql": null,
+      "sha256": "3359f054bebfe6867072fe1ec444c12e140065b43a1a543d35ba29be228c975c",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 48,
+      "file": "0048_docling_ai_evidence_context.sql",
+      "inlineSql": null,
+      "sha256": "5c565a356c3bd0f82c87c4bdd2a87ba45208013b19f3cd3da873b8b77be5d208",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 49,
+      "file": "0049_ai_candidate_summary_versions.sql",
+      "inlineSql": null,
+      "sha256": "f5a959e16e7876e328e33d42fce533faa39cfcfbaf85977521481a06460c449e",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 50,
+      "file": "0050_paper_ai_reading_debug_records.sql",
+      "inlineSql": null,
+      "sha256": "272480c07ab785799aea61e85f83028c61e54a7bdfc0f78c54d88589a6867912",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 51,
+      "file": "0051_paper_ai_reading_model_usage.sql",
+      "inlineSql": null,
+      "sha256": "54de4c402fa304dfa8b2dcb3ef6560effa184c2b60e4e9975e6ac3337c32c8b0",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 52,
+      "file": "0052_paper_ai_reading_turn_cancellation.sql",
+      "inlineSql": null,
+      "sha256": "d10b24afb1107ea4865bd367512c77f3b32fa73f884c47be3e6586d79f48bdc9",
+      "foreignKeysDisabled": true
+    },
+    {
+      "version": 53,
+      "file": "0053_paper_ai_reading_turn_messages.sql",
+      "inlineSql": null,
+      "sha256": "cb52b0516501f87257ef6c600c3539a589c8a62638c0ce6f88a450e0a6eb25b1",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 54,
+      "file": "0054_docling_daemon_settings.sql",
+      "inlineSql": null,
+      "sha256": "84732abbce285a1cf5e9475f20539530d60b8e128efcc55981ba22addb083a53",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 55,
+      "file": "0055_semantic_vector_control_plane.sql",
+      "inlineSql": null,
+      "sha256": "aceddad8cda14288c304525911a7ee6fa72910556b7bd5443a4655118462c9f0",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 56,
+      "file": "0056_semantic_generation_identity.sql",
+      "inlineSql": null,
+      "sha256": "c76173db9ea77d22bca090317125198dab1fb20673b65442785b14c3e90a3663",
+      "foreignKeysDisabled": true
+    },
+    {
+      "version": 57,
+      "file": "0057_paper_context_snapshots.sql",
+      "inlineSql": null,
+      "sha256": "9b6562e51995d6b072767488974e1ac1bace942495066df2be96f08b333d2c47",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 58,
+      "file": "0058_paper_analysis_workflows.sql",
+      "inlineSql": null,
+      "sha256": "cf4e74b1b331500d1313605253e30a0a533a352b44b4d681d32ce8767f95ffe9",
+      "foreignKeysDisabled": true
+    },
+    {
+      "version": 59,
+      "file": "0059_paper_concept_acceptance.sql",
+      "inlineSql": null,
+      "sha256": "6c2f56c3b20a3eab112afef22389235c064b9f88d344a3e54c2723ac71f16142",
+      "foreignKeysDisabled": true
+    },
+    {
+      "version": 60,
+      "file": "0060_paper_reading_bootstrap.sql",
+      "inlineSql": null,
+      "sha256": "1e0aa09b36393ccd15a700625c2e0bafa0dc50e690f1069c5e7fdb6492c19c5a",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 61,
+      "file": "0061_concept_retrieval_traces.sql",
+      "inlineSql": null,
+      "sha256": "fee9221d84e7cb10775feee913fb9fea8177b1aae4d869bbd6be9c6d4506d6ce",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 62,
+      "file": "0062_concept_algorithm_runs.sql",
+      "inlineSql": null,
+      "sha256": "eaae20fe78cd14cb11c5840b9a6014e62eff11c070d3f71ff8b55a3d218b7121",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 63,
+      "file": "0063_repair_ai_candidate_summaries.sql",
+      "inlineSql": null,
+      "sha256": "003aa681fdf1c0e44d4bd93b201c5a908c378a69dc8677355d4f05c2208e4551",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 64,
+      "file": "0064_repair_ai_provider_constraint.sql",
+      "inlineSql": null,
+      "sha256": "8e0a8a19754e9d82177d532204a3634d2097283853d607dfaaaf74e19b510c8d",
+      "foreignKeysDisabled": true
+    },
+    {
+      "version": 65,
+      "file": "0065_collection_network.sql",
+      "inlineSql": null,
+      "sha256": "d07d9537ba5bc30ed5d84d61abd247696f6b61f47081bc6742a8ce6c9ec77ce1",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 66,
+      "file": "0066_collection_consistency_triggers.sql",
+      "inlineSql": null,
+      "sha256": "1c4a721cdc16ef7d18bbf948f224f34c57a6f9e17e1a0eaac199d26a407d5056",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 67,
+      "file": "0067_agent_conversation_journal.sql",
+      "inlineSql": null,
+      "sha256": "20e888e4a59788e3b57ba05dfe1f7794d79d0ad083431aa7528084fd3aefeca9",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 68,
+      "file": "0068_agent_conversation_bindings.sql",
+      "inlineSql": null,
+      "sha256": "a5e5c4e55e3ac5ccb463014788179c2e14d7bc4bc91e422ac67037e352706479",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 69,
+      "file": "0069_agent_submissions.sql",
+      "inlineSql": null,
+      "sha256": "ebd65afa3b55759ea3bea1d1a6b38a29267143c2a17b915e5186328374808596",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 70,
+      "file": "0070_agent_responses_checkpoints.sql",
+      "inlineSql": null,
+      "sha256": "650c46164a75e6504c0887b3220ff42cd8fec23a609b895e5ea8303f71fca2b7",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 71,
+      "file": "0071_agent_checkpoint_inheritance.sql",
+      "inlineSql": null,
+      "sha256": "3d34cdfa2e61258b129c6434df25ecb4f057faee3ee062f09ef990da415c5b65",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 72,
+      "file": "0072_agent_steering_inputs.sql",
+      "inlineSql": null,
+      "sha256": "e2edd5c282d944dab4148b49eb1eb71256d312b29700a4373fb27fdb130981dd",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 73,
+      "file": "0073_agent_input_queue.sql",
+      "inlineSql": null,
+      "sha256": "d8f3a8618be101f8a2aa7a0b532ba90e86574f6f46733ed3cf44a65a74e18909",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 74,
+      "file": "0074_agent_queue_admissions.sql",
+      "inlineSql": null,
+      "sha256": "459921d0c3c9c53e1db043e86a9d2d2a20d0ea17d3f81adaecfcf410be23688f",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 75,
+      "file": "0075_agent_queue_previews.sql",
+      "inlineSql": null,
+      "sha256": "61edb8adf9fe7c4361904c5dff19fd2d9b89e8ea901e021190b17df096d04eeb",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 76,
+      "file": "0076_agent_queue_submission_origins.sql",
+      "inlineSql": null,
+      "sha256": "bc48feaaec76c182cdbee5c95fc43c4f808689c04af6162297b9328dfb77cfdf",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 77,
+      "file": "0077_agent_terminal_queue_pause.sql",
+      "inlineSql": null,
+      "sha256": "5683cd59a4bbd183f940fdc4890e10e55f87d0a670e3a01018b5442ef6d9904b",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 78,
+      "file": "0078_agent_manuscript_instruction_trust.sql",
+      "inlineSql": null,
+      "sha256": "f908e93df139ddfa635ec7615b880778a84f741567388280fa3e84ebd1d2e321",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 79,
+      "file": "0079_agent_execution_workspaces.sql",
+      "inlineSql": null,
+      "sha256": "b29c63dbbe74828fdd0a4d798ac99c606dd41285913d5c13dc56966b8bbf4ec7",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 80,
+      "file": "0080_agent_change_sets.sql",
+      "inlineSql": null,
+      "sha256": "524cef841510072b9a915a9b6b59132ca96a0c69e9db5230a9f3261fb95b8693",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 81,
+      "file": "0081_agent_object_staging.sql",
+      "inlineSql": null,
+      "sha256": "b97a531732d5d59f615afc0c69596fcb4113ddc14976675de7acda24013410bb",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 82,
+      "file": "0082_agent_proposal_applications.sql",
+      "inlineSql": null,
+      "sha256": "e2f1f3a9a8a929079d3ca397b83f5a70d195f244ba78881d9f71c73b3eec8897",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 83,
+      "file": "0083_agent_editor_restorations.sql",
+      "inlineSql": null,
+      "sha256": "9873122526ce53814a2a6a5cce6a9f0c74a7490d0b07a45fee06548685c8681e",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 84,
+      "file": "0084_agent_proposal_undos.sql",
+      "inlineSql": null,
+      "sha256": "ae83962980dd8e7e3adca8fe83fb0929366277fef92c4c7bddc079e173d89771",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 85,
+      "file": "0085_agent_search_messages.sql",
+      "inlineSql": null,
+      "sha256": "cb855c1d07031dd70a00275aca895826655bb9c6b31162cb21fd5de29cf03c0c",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 86,
+      "file": "0086_agent_conversation_forks.sql",
+      "inlineSql": null,
+      "sha256": "ad28f3d48987883525c315f6ae1102b12a37f7fa0d8a5f94bb728f1ee15b65fb",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 87,
+      "file": "0087_agent_fork_turn_sources.sql",
+      "inlineSql": null,
+      "sha256": "ac5132657e60b5957f9240019f60d316ae749b7afc8e9def1ec0af03f00b9b62",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 88,
+      "file": "0088_agent_conversation_deletions.sql",
+      "inlineSql": null,
+      "sha256": "45dc3486542947f6d8c583c549400337ac449d838a97e604b3cfd6990fef6d2e",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 89,
+      "file": "0089_agent_workspace_discards.sql",
+      "inlineSql": null,
+      "sha256": "4259d2fd3347faec60c8fc6b2799ace38c8209d5c882913022cd8a84a93608df",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 90,
+      "file": "0090_agent_note_rejections.sql",
+      "inlineSql": null,
+      "sha256": "6a849345a3ea448ce04aabf14422b723125adef7a6a1b681492b89bee59c2866",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 91,
+      "file": "0091_agent_note_applications.sql",
+      "inlineSql": null,
+      "sha256": "268fc1952e875af607f19c58cabce8b72ad020f0041ddf66638c30dc1c5218e4",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 92,
+      "file": "0092_agent_note_undos.sql",
+      "inlineSql": null,
+      "sha256": "4da73615ced373d3d51b8a12f9def4b11883822f8d7a1ba19383670de691e563",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 93,
+      "file": "0093_agent_reading_note_bindings.sql",
+      "inlineSql": null,
+      "sha256": "b0d740c419d9e52886ecdf020feadb338224290aeccfb11963e6f89bef757f79",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 94,
+      "file": "0094_agent_queue_origin_snapshot.sql",
+      "inlineSql": null,
+      "sha256": "97f7fcda64020f7b991abaa26d89d2f749a0fcc0ecc3e816068cc55cd9b089f6",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 95,
+      "file": "0095_agent_submission_images.sql",
+      "inlineSql": null,
+      "sha256": "9c9b4ed4d1c8e057e1ed408fdc8a33ed951aef9eca4c55cae8f1b07dc40e19e4",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 96,
+      "file": "0096_agent_paper_reading_history_migrations.sql",
+      "inlineSql": null,
+      "sha256": "4ebbe7ec77b5afe86f12e770a18cb03d9db7df063a1537c39d9e1d42d0d0f252",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 97,
+      "file": "0097_agent_paper_submission_scopes.sql",
+      "inlineSql": null,
+      "sha256": "dc69eb2c561f62ef2e13b4d32f6c48372dc23f233ce44322749cb5a04507f326",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 98,
+      "file": "0098_agent_git_workspaces.sql",
+      "inlineSql": null,
+      "sha256": "13fe9255adde8f8f0403592882b5c365958999b76181dd5aed0102621c16c591",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 99,
+      "file": "0099_agent_compactions.sql",
+      "inlineSql": null,
+      "sha256": "dd73e56a097f5541b65928fe394d76e1753ef5b1ed724acc6e92f7267a9b13e2",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 100,
+      "file": "0100_agent_mcp_approvals.sql",
+      "inlineSql": null,
+      "sha256": "c4960ce185d69b2a3b2518248da6b69707178f1a72efd418702d905040ca1ddf",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 101,
+      "file": "0101_agent_subtasks.sql",
+      "inlineSql": null,
+      "sha256": "3447819756cf2ad990efee9596bdc1a51eadc2de020fecf5bc8ab81ba913c49d",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 102,
+      "file": "0102_agent_paper_analysis_bindings.sql",
+      "inlineSql": null,
+      "sha256": "4e51c3f931825232b33968539f748e66b37444514a70899835c28ad9c7140a48",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 103,
+      "file": "0103_agent_paper_analysis_submissions.sql",
+      "inlineSql": null,
+      "sha256": "e2c2898906c8c80834f8772dc876eaef10d2e1e542a7cf872fe3598de8ed10e7",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 104,
+      "file": "0104_agent_paper_analysis_terminal_links.sql",
+      "inlineSql": null,
+      "sha256": "2832e2c879cc3ad3d8e7e1057f20f0a53eb4d3a7ae60e7d6e67f2a4adec6f41a",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 105,
+      "file": "0105_agent_legacy_ai_run_bindings.sql",
+      "inlineSql": null,
+      "sha256": "3db138e1aa2222c943732bb541f1e59ef02a429cff3a224c3c79ee11831613ef",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 106,
+      "file": "0106_agent_legacy_ai_run_terminal_status.sql",
+      "inlineSql": null,
+      "sha256": "16bd18f20bae63f85bc2d77e689ddb5a7d43a39cef46022f3798e5d5701bedaf",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 107,
+      "file": "0107_agent_legacy_ai_run_candidate.sql",
+      "inlineSql": null,
+      "sha256": "b405163079d5a0c07f13a6fe9f0f164d96092a38c2447e8cddba18168c111bd4",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 108,
+      "file": "0108_agent_paper_reading_legacy_metadata.sql",
+      "inlineSql": null,
+      "sha256": "2f84086e1698cb45fc832807673da98a4db00748f64613037dee925ae0697db8",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 109,
+      "file": "0109_agent_subtask_mcp_scope.sql",
+      "inlineSql": null,
+      "sha256": "28ca180a81d0d31a68b920091a1cb110ac7fd1493a5c844dbdae24aad31b87f7",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 110,
+      "file": "0110_agent_force_delete.sql",
+      "inlineSql": null,
+      "sha256": "e857097c6392c4d756f5cd4af2a1ef90e255e3b6c290e0e7d03132e86abc0018",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 111,
+      "file": "0111_agent_force_delete_trigger_repair.sql",
+      "inlineSql": null,
+      "sha256": "aaa6f05e31e0532dbcc9c63c2c64dfae4c57bb3c7dd8e587fbc73802294c7000",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 112,
+      "file": "0112_writing_document_checkpoints.sql",
+      "inlineSql": null,
+      "sha256": "6585c46ed8d144e19fa9248aab680bcbb173b400791def698be133e895e41ce5",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 113,
+      "file": "0113_writing_agent_file_deliveries.sql",
+      "inlineSql": null,
+      "sha256": "f145ea9733eaa3c8827683a416e59fcb85b5b6693b960247c1c964d82fbe5000",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 114,
+      "file": "0114_pending_application_editor_targets.sql",
+      "inlineSql": null,
+      "sha256": "db9b6eea85eea41d6e8658d2bf058980f0827b678815cde191bfe089b366c435",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 115,
+      "file": "0115_application_editor_target_guard_repair.sql",
+      "inlineSql": null,
+      "sha256": "7e718b098e6e01aabe221bae5e554fad6b5e61cf18b97af32a402442d0ae93b0",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 116,
+      "file": "0116_pending_undo_editor_targets.sql",
+      "inlineSql": null,
+      "sha256": "10bcec9433a7de929e1de98cc0a436595c1faac7d4d30c7ca9c6dfb7496079c6",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 117,
+      "file": "0117_reconciled_undo_pending_editor_targets.sql",
+      "inlineSql": null,
+      "sha256": "90064d29a1bf0bb054f4f8113a7769f816760fa654bccaef701f9d02b74c81cb",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 118,
+      "file": "0118_checkpointed_undo_editor_restorations.sql",
+      "inlineSql": null,
+      "sha256": "6be120040299e7033fc2a6568e7b6e7cfe23d37fbaf173f8f5fcccc2be139278",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 119,
+      "file": "0119_file_operations_survive_chat_deletion.sql",
+      "inlineSql": null,
+      "sha256": "9dd8c1892f88790743fc0b1b41f9eaddd07ec015c1f38af3a232e7753685e468",
+      "foreignKeysDisabled": true
+    },
+    {
+      "version": 120,
+      "file": "0120_checkpointed_apply_editor_restorations.sql",
+      "inlineSql": null,
+      "sha256": "8eaf69eef9f219017c4b8c32a175b1460b4358cc1a1576f794e32b20c48ce451",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 121,
+      "file": "0121_editor_restoration_guard_repair.sql",
+      "inlineSql": null,
+      "sha256": "1df02c41f42207ff83bb14e06fe456394fa241300bc16b4e989a62b98349ebd4",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 122,
+      "file": "0122_agent_steering_resources.sql",
+      "inlineSql": null,
+      "sha256": "89c5bc6268f82d480c532f27462a176a964179ea1773d5e5f56f8a69f329dd87",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 123,
+      "file": "0123_shared_agent_host_execution.sql",
+      "inlineSql": null,
+      "sha256": "8af5d6d7130c985af8e57c55aed9972051a6aaf198f5a2b0be3d94809a3aa349",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 124,
+      "file": "0124_agent_context_windows.sql",
+      "inlineSql": null,
+      "sha256": "384dc115d1c0ee86bf5f70febb9ea547cde2a558af7ab02b6a61b81e08cdacfc",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 125,
+      "file": "0125_agent_responses_window_bindings.sql",
+      "inlineSql": null,
+      "sha256": "c0e7154cf99a49ac4b2825ee24073bad50a1305442e084389f2641d009365c5a",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 126,
+      "file": "0126_agent_empty_context_windows.sql",
+      "inlineSql": null,
+      "sha256": "02e0b917a8f39d6a966f0d6432957b7076a5d4eac112565199f1f8fb404baa6d",
+      "foreignKeysDisabled": true
+    },
+    {
+      "version": 127,
+      "file": "0127_agent_canonical_context_windows.sql",
+      "inlineSql": null,
+      "sha256": "1fe2d4410af3e1b162143fb9e66c35115029685989e64e8c03277a41a790971b",
+      "foreignKeysDisabled": true
+    },
+    {
+      "version": 128,
+      "file": "0128_agent_rollback_authority.sql",
+      "inlineSql": null,
+      "sha256": "893c3baddb12707441685fd2d0929a8d6c9f53c1d36c650188f00f019e1c37fd",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 129,
+      "file": "0129_agent_prefill_baselines.sql",
+      "inlineSql": null,
+      "sha256": "58418c4d72420366dcf02c55bb796c0e971fe31a1e0cd1fddd5cb02952f2a03c",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 130,
+      "file": "0130_agent_context_policies.sql",
+      "inlineSql": null,
+      "sha256": "b674a61d2c2e22bade7adee9fa21acca506e79236c4ce393dee69a3868baf8df",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 131,
+      "file": "0131_agent_compact_session_start.sql",
+      "inlineSql": null,
+      "sha256": "71c4d756344471f9e5e7be5a6e1916691916cf42566ba0118231b3234d9cc821",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 132,
+      "file": "0132_agent_compaction_prompt_policy.sql",
+      "inlineSql": null,
+      "sha256": "6cd64bb2ba3726749655b71893736568a28d013c8fd846d15706ac52eba65c83",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 133,
+      "file": "0133_agent_compaction_hook_audit.sql",
+      "inlineSql": null,
+      "sha256": "261542798aa21a8082cc25fc23ba0ea5e6d9dbff74b04a891c7f5d0a75250f8a",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 134,
+      "file": "0134_agent_developer_context_windows.sql",
+      "inlineSql": null,
+      "sha256": "ad54150729a8cd83721370264c6c5691e11ebc4301e190a09d84ae060a643102",
+      "foreignKeysDisabled": true
+    },
+    {
+      "version": 135,
+      "file": "0135_agent_initial_context_windows.sql",
+      "inlineSql": null,
+      "sha256": "a1f75db501f2edb69b2e59b1dccce140714d7c8a029bb1dab57dd08eea1d21c7",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 136,
+      "file": "0136_agent_context_fragments.sql",
+      "inlineSql": null,
+      "sha256": "bd3be6e33b9eac03736470114ebf563a55dc8cc698bb64c0c7be038ff4717467",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 137,
+      "file": "0137_agent_initial_window_metadata.sql",
+      "inlineSql": null,
+      "sha256": "c857ead6f7e39478a9d4c0ff331b3b1ed592ccfdab45f11af8d798f240c03e79",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 138,
+      "file": "0138_agent_compact_hook_contexts.sql",
+      "inlineSql": null,
+      "sha256": "18cffd9e8414a1560d90d61973f1c6ca48ce4b33d2a8a2a1fdf6356908dd1452",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 139,
+      "file": "0139_agent_inherited_hook_contexts.sql",
+      "inlineSql": null,
+      "sha256": "f44697296bfa0159104b69d4975df32a436fefae42e0a979bc2897f505733785",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 140,
+      "file": "0140_agent_responses_authority_boundary.sql",
+      "inlineSql": null,
+      "sha256": "a2589f7cc5a2629bcf5d25e8ae0e672d7efe4d1d2c9ed86ab35b775c89b2dd97",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 141,
+      "file": "0141_agent_compaction_hook_handlers.sql",
+      "inlineSql": null,
+      "sha256": "73b5a892c2497542ddfa05ffc2f265175c5068e6a42f7c71586c5a8a98448d01",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 142,
+      "file": "0142_agent_context_fragment_boundaries.sql",
+      "inlineSql": null,
+      "sha256": "5b4c2e0cd006e6722925bb99181f6ab1cc74dece7c491b81d6f0d9509913d127",
+      "foreignKeysDisabled": true
+    },
+    {
+      "version": 143,
+      "file": "0143_reading_note_documents.sql",
+      "inlineSql": null,
+      "sha256": "0ae1becddfb7faa5f226352dc3004de5ebb68692a29b81ca3082912dece2e087",
+      "foreignKeysDisabled": true
+    },
+    {
+      "version": 144,
+      "file": "0144_reading_note_source_retention.sql",
+      "inlineSql": null,
+      "sha256": "fc866c9d1c28b13ccbbcf44832103dca78a8146ec2ed891a053d84acf68c1034",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 145,
+      "file": "0145_agent_provider_window_context.sql",
+      "inlineSql": null,
+      "sha256": "2bfe75a385c423926a761edc0418ba9676049752d12ab84a519f0f9966fd8e45",
+      "foreignKeysDisabled": true
+    },
+    {
+      "version": 146,
+      "file": "0146_agent_compaction_hook_trust.sql",
+      "inlineSql": null,
+      "sha256": "032c21bc3c5dc7b48e307f39922b518a6bc7cdbcd12d2d9501a6cf2920898fbc",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 147,
+      "file": "0147_agent_hook_spill_receipts.sql",
+      "inlineSql": null,
+      "sha256": "bd009123cb810d7d3bba6365186da07df4652aed80a3a7a29dc7c31a2aeb7077",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 148,
+      "file": "0148_agent_hook_spill_cleanup.sql",
+      "inlineSql": null,
+      "sha256": "fd70f0425d52bdca37245fe07d8b490c2f00b6b70cb57c6bf0e3d8b2b33dffe5",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 149,
+      "file": "0149_agent_context_usage_observations.sql",
+      "inlineSql": null,
+      "sha256": "0feef6f08340cb378e510b5f850401b341037a62dacc8134dacdf7dbb11da3e0",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 150,
+      "file": "0150_paper_portraits.sql",
+      "inlineSql": null,
+      "sha256": "7b76b9e76cd49394da14c587317f19af1e66825a9124243106a6e7ca9e78aca8",
+      "foreignKeysDisabled": true
+    },
+    {
+      "version": 151,
+      "file": "0151_paper_portrait_review_targets.sql",
+      "inlineSql": null,
+      "sha256": "18945bddd4e1af6a5afd0ef6c0fd57da2ae300e9dd10e6e73fefea4f8f5ce7d2",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 152,
+      "file": "0152_paper_template_extraction.sql",
+      "inlineSql": null,
+      "sha256": "5b586367e9b3a0e71f2d55b042baee31313c00d1ccb424d83f031424f408d733",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 153,
+      "file": "0153_portrait_catalog_goals.sql",
+      "inlineSql": null,
+      "sha256": "eb9d553f616cda5beb2dec3f3e2466a5498584ef9fe237b7c96add06ede262d9",
+      "foreignKeysDisabled": true
+    },
+    {
+      "version": 154,
+      "file": "0154_reading_field_review_resets.sql",
+      "inlineSql": null,
+      "sha256": "e3c94819a5bb284846516821675b19cdcfbe7b822f05b4971949da4a55dc8d52",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 155,
+      "file": "0155_word_explanations.sql",
+      "inlineSql": null,
+      "sha256": "ec132635edc16f469d68e6c189ecfe828a741edd33986dd573766a1173f1ed19",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 156,
+      "file": "0156_agent_evidence_images.sql",
+      "inlineSql": null,
+      "sha256": "e03f4d38ee7bbb2f8d85b369266dce7017e2d0d46f8e665e95b232b6db318bec",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 157,
+      "file": "0157_agent_text_patches.sql",
+      "inlineSql": null,
+      "sha256": "cec8d9304e3b66d08a397e21afb5c11f48f9f83653f7cf72508079f0960f3077",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 158,
+      "file": "0158_agent_text_tool_contracts.sql",
+      "inlineSql": null,
+      "sha256": "8459fa8a9f1408f6dce9e5ce02d7ed4ec97db08636712a0b11c185264e3a6779",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 159,
+      "file": "0159_agent_text_read_scopes.sql",
+      "inlineSql": null,
+      "sha256": "d17323b4e985baee63d6a2ad62479af142440a1e24894aacda083808677e20fc",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 160,
+      "file": "0160_agent_text_patch_cleanup.sql",
+      "inlineSql": null,
+      "sha256": "7af8ccea0e7d1182b4a6e22a7d6ddcaf067f9243834f86cde327da397d8fef86",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 161,
+      "file": "0161_agent_note_decision_requests.sql",
+      "inlineSql": null,
+      "sha256": "15af4933b1b24b9583e737d3820238f54282ed4c599728f570dcd1d0b85c58cd",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 162,
+      "file": "0162_agent_note_review_receipts.sql",
+      "inlineSql": null,
+      "sha256": "556166ca4d9c35719297a6094f33e6f04ef48a3fd798f7a68252388dabbb6867",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 163,
+      "file": "0163_agent_note_patch_snapshots.sql",
+      "inlineSql": null,
+      "sha256": "bfee203d5f30bece2f8adf2427ba2f3ebf47a78db569c404f2f9842117264295",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 164,
+      "file": "0164_note_review_persistence.sql",
+      "inlineSql": null,
+      "sha256": "251950c637d4259be3baf662c334d22a01eabc00aa6dd56a17f7c2cff80dec73",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 165,
+      "file": "0165_nal_literature_relations.sql",
+      "inlineSql": null,
+      "sha256": "bc69b62366f0f7ac92362aa61136c0e737d1bf0dbf9d1000d84a046aa0e569b4",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 166,
+      "file": "0166_nal_relation_transitivity.sql",
+      "inlineSql": null,
+      "sha256": "704a7840cd386c7f90ba93439fe9d3f4710a1653a33f532eaba3402908c42097",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 167,
+      "file": "0167_nal_concept_kinds.sql",
+      "inlineSql": null,
+      "sha256": "2bb86935ed567740f59ee4b75fb648b7719caf7f782f02f3a1b81ea0565c197f",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 168,
+      "file": "0168_nal_query_collections.sql",
+      "inlineSql": null,
+      "sha256": "6199259909f1793c3b09f83499e3597a448023d9e972550d36c758e8dc13bb09",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 169,
+      "file": "0169_unique_concept_names.sql",
+      "inlineSql": null,
+      "sha256": "f53f82990f193b81100cbb61e83f9139a205bb2a3889b7170735f425886d7541",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 170,
+      "file": "0170_optional_concept_explanations_and_deletion.sql",
+      "inlineSql": null,
+      "sha256": "b32f0f65b3cce2ce4c31bc2d3544fc07f0cf85eebf3ce672c2c894b7eb6b288b",
+      "foreignKeysDisabled": true
+    },
+    {
+      "version": 171,
+      "file": "0171_single_nal_annotation.sql",
+      "inlineSql": null,
+      "sha256": "98c11f5bda08e6e8bdb1e2ac04ae49204eaa5e65996eda36fd7447549840812c",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 172,
+      "file": "0172_managed_project_bibliographies.sql",
+      "inlineSql": null,
+      "sha256": "1be0c11ec8fc96bbfbcf7f9a58172e96d63dd8f4f5f0c30130ac72da939e085b",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 173,
+      "file": "0173_browser_connector.sql",
+      "inlineSql": null,
+      "sha256": "23eb2e199ee98a11177ef46929c948538596cd8fa014e7a45fdc23536d72f3db",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 174,
+      "file": "0174_citation_key_migrations.sql",
+      "inlineSql": null,
+      "sha256": "e415c7283ee95c3d1721cd0898363d7102c666d22c21a4506d1f505bece83b0e",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 175,
+      "file": "0175_completed_agent_message_storage.sql",
+      "inlineSql": null,
+      "sha256": "fc48a6bc445935082ba1decfc31c900276cdb0a4e685352504c267137eef0fdd",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 176,
+      "file": "0176_bounded_message_completion_compaction.sql",
+      "inlineSql": null,
+      "sha256": "038a96c5594c9e7bafe788c1aad4818d828853a68db9a9adbb020f41b7b51379",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 177,
+      "file": "0177_structured_resources.sql",
+      "inlineSql": null,
+      "sha256": "49eeb09f500d7c7e80bd61761f25a19c80a25d16fde97b0f4413fb3d993c6835",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 178,
+      "file": "0178_resource_template_runs.sql",
+      "inlineSql": null,
+      "sha256": "21f695ad35d44794bc792e0a9e18ed272b4bd4f2a5c3190cde2ef2dfa62c8671",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 179,
+      "file": "0179_structured_field_sources.sql",
+      "inlineSql": null,
+      "sha256": "e77157ed6c0c5fb96a4b16dcc857c210e2e5a6452c4374da3fcce3ccb823d258",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 180,
+      "file": "0180_paper_template_resources.sql",
+      "inlineSql": null,
+      "sha256": "ed78c68a85c7da7bc44f4b8832363c30563cd8f1470e4fd5962ad1ae9003a8c6",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 181,
+      "file": "0181_structured_write_intents.sql",
+      "inlineSql": null,
+      "sha256": "fede8152caf1dcd977e94dc1f9f730872c82ce5bbfbaf6d7d66b95c386f12e07",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 182,
+      "file": "0182_paper_template_deletion.sql",
+      "inlineSql": null,
+      "sha256": "a49f2f12b43ef7a5ef04e85bac68523b8c6f134502b7e07c9309b2d8cb4ff4af",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 183,
+      "file": "0183_docling_native_models.sql",
+      "inlineSql": null,
+      "sha256": "6ce6aff2ea920e7614642183ab9ec1d25a6db2fbed90bcb9dba87dc7810d3f5d",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 184,
+      "file": "0184_note_conflict_resolutions.sql",
+      "inlineSql": null,
+      "sha256": "bb2948706fedca09d9229d43d74772c3911ac3ac7f1ef4cde8c7b24d23573cef",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 185,
+      "file": "0185_paper_generation_conversations.sql",
+      "inlineSql": null,
+      "sha256": "6897bf67c779958a5b274e653be3c50ef9267011690006126b9354f20f0e7850",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 186,
+      "file": "0186_hbs_documents.sql",
+      "inlineSql": null,
+      "sha256": "c8fc37658965e32476d9d6e852587ac5d6b8d6f16c0d896305936f062e0c6b09",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 187,
+      "file": "0187_hbs_baseline_assets.sql",
+      "inlineSql": null,
+      "sha256": "f979bcd8d56a18cf200a53cd3626749b382db1821c2ddeccc5314e54f945298e",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 188,
+      "file": "0188_reading_note_origin_links.sql",
+      "inlineSql": null,
+      "sha256": "898f006804a48dd9e5fe796a36079c1c142f193232a6724f7d24d86e302187ab",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 189,
+      "file": "0189_note_favorite_order.sql",
+      "inlineSql": null,
+      "sha256": "aea1b8c2acdb1bc45c9efb8b5d584cc0bb7376ecbe6be3f7c74c56169f0e58d1",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 190,
+      "file": "0190_hbs_preservation.sql",
+      "inlineSql": null,
+      "sha256": "6373507c1d19bd5138febf3a0e9f24f812928559b4e7978b66b76ce43b57bc21",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 191,
+      "file": "0191_note_conflict_receipt_pages.sql",
+      "inlineSql": null,
+      "sha256": "9175f9bed03315b58acdd4b59ecab3153f4d225a418b43b7a0d9ba802a1ea130",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 192,
+      "file": "0192_note_metadata_batch_receipts.sql",
+      "inlineSql": null,
+      "sha256": "5bf8852ed0ac62e0f5fb9417dd69c934a26e032cf80e202d576bc7241fb6c03e",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 193,
+      "file": "0193_note_page_catalog.sql",
+      "inlineSql": null,
+      "sha256": "d6b1886fb1977515d77f4090c220c0f0212ba7c3c488f21f02a265a6de21cfc5",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 194,
+      "file": "0194_note_catalog_title_commit_boundary.sql",
+      "inlineSql": null,
+      "sha256": "48db985bc36ff30448783206fb25a8435a7302d963fd51376ce7a5a78fc9c527",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 195,
+      "file": "0195_note_catalog_title_tree_seek.sql",
+      "inlineSql": null,
+      "sha256": "a55f88a035ea5c95fb06cd5a1f4bd81f52386e1cb2f07b4a8b0d75e07cc5426b",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 196,
+      "file": "0196_note_catalog_incremental_text.sql",
+      "inlineSql": null,
+      "sha256": "8d7de20e9e843ce6e655cc3cb4f9c7889671110e26c5d50f9650212bc2934b0a",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 197,
+      "file": "0197_note_catalog_incremental_search.sql",
+      "inlineSql": null,
+      "sha256": "1518689682265b850623d0d71780af8e130ce7c6aa1729e3d21a92d32949033b",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 198,
+      "file": "0198_note_catalog_order_keys.sql",
+      "inlineSql": null,
+      "sha256": "bac5f8b3066613a1fe2b001d0ef1208f06e7bbecf85a96495f17ff9cc7bb7591",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 199,
+      "file": "0199_note_catalog_explicit_writer_columns.sql",
+      "inlineSql": null,
+      "sha256": "2c00bc23e3809fc1389a2febae4ff78eea1da30913d5046c8a883bc8346b7a35",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 200,
+      "file": "0200_note_catalog_order_projection_boundary.sql",
+      "inlineSql": null,
+      "sha256": "f12115c07aae6e583fdcddc416771beb9e5dfd459bb594f47face3cb0dcaa80f",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 201,
+      "file": "0201_writing_note_catalog.sql",
+      "inlineSql": null,
+      "sha256": "8216efb33d96a160f2ff591aba70e93babb7c44c1037bd85b056468214488b1d",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 202,
+      "file": "0202_writing_note_catalog_query_guards.sql",
+      "inlineSql": null,
+      "sha256": "d9e370b3f9f2690c6d285d059327c04d227887549aaf72c344f163aadfac6184",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 203,
+      "file": "0203_note_catalog_search_metadata.sql",
+      "inlineSql": null,
+      "sha256": "f5422c78ccab1e482f135d351eadcce54d79e4b646adf6b8d3731d6dda22d478",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 204,
+      "file": "0204_note_document_title.sql",
+      "inlineSql": null,
+      "sha256": "e42f27bccc7e8048800ce0575db70e193f1a2173264267a009b567c44d5386fc",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 205,
+      "file": "0205_agent_canonical_item_acceptance.sql",
+      "inlineSql": null,
+      "sha256": "4b9217831614f3fe3a3c1dbf9cb273fac4a63c193e4460ad6057bcc1d828b5d5",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 206,
+      "file": "0206_agent_canonical_item_storage.sql",
+      "inlineSql": null,
+      "sha256": "4d14dc4c5444a4f9c4211fc6690f089b682fbb5716bb92f05e75d4ea681ebe61",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 207,
+      "file": "0207_data_runtime.sql",
+      "inlineSql": null,
+      "sha256": "0cf807e4c7f6463cb687267e2cb48f994527a3c2e160ae7ead5b908ec943da5d",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 208,
+      "file": "0208_agent_reasoning_summary.sql",
+      "inlineSql": null,
+      "sha256": "9a05ad3968bce84d823783318f0f2df7ab16549bf5ecb13655b52eb0f2015b25",
+      "foreignKeysDisabled": true
+    },
+    {
+      "version": 209,
+      "file": "0209_agent_reasoning_part_search.sql",
+      "inlineSql": null,
+      "sha256": "3dad4a960435f1c7067fb0ee88fcf6715fb29c53894100287dbaed575637cca8",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 210,
+      "file": "0210_agent_reasoning_slice_lookup.sql",
+      "inlineSql": null,
+      "sha256": "e4440f8282d2ccc822a5931aca0fda7998edb1014a43f3afd4f30e3c5d4bbe61",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 211,
+      "file": "0211_sql_immediate_receipts.sql",
+      "inlineSql": null,
+      "sha256": "7fe10796a60436d144c7f79f084494b07b89f262e543028b45048ca2a6c29153",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 212,
+      "file": "0212_agent_search_rollback_visibility.sql",
+      "inlineSql": null,
+      "sha256": "596c2cc65a71b8ac999f096d66ff3c0c83f9fe5a6de728630c9852432d0f7182",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 213,
+      "file": "0213_agent_compaction_preparations.sql",
+      "inlineSql": null,
+      "sha256": "8504c5569c9f2f9ffa4d6daed953a5fd4fa067bec98a35f503e55e34f5c8aff4",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 215,
+      "file": "0215_agent_terminal_queue_snapshot_versions.sql",
+      "inlineSql": null,
+      "sha256": "d449b20450b4eacfff0e1e69e0260ecebcf6e5d7737ca7ad65a72844688b1c70",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 216,
+      "file": "0216_agent_legacy_import_recovery_guard.sql",
+      "inlineSql": null,
+      "sha256": "1bd86da4457d24e8865e4337851d23720c8de3558e125918431310d6220fb290",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 217,
+      "file": "0217_agent_legacy_event_intents.sql",
+      "inlineSql": null,
+      "sha256": "75fe8553f29a014d47abe8b61143a4968d165d07e9b0d00ba60125116e83f779",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 218,
+      "file": "0218_agent_interleaved_output_fence.sql",
+      "inlineSql": null,
+      "sha256": "862cbb78001e16712bddd049be937bfb5582a5ed8b6af9940ed1053a8275e794",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 219,
+      "file": "0219_agent_child_cleanup_intents.sql",
+      "inlineSql": null,
+      "sha256": "6555ff6a2b810ada49fd4e0283d5ae598159f12ce215f8de2634197e2573d104",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 220,
+      "file": "0220_agent_steering_handoffs.sql",
+      "inlineSql": null,
+      "sha256": "25505245060ce3e85d04ad23e10173b02c8344933fc65a4978f3744d7d21bf77",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 221,
+      "file": "0221_agent_compact_session_start_queue.sql",
+      "inlineSql": null,
+      "sha256": "9854ca9aa40782ee998ad3bfd61f0c856910e890336ced0718749ab17e5a451d",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 222,
+      "file": "0222_agent_queued_hook_context_owner.sql",
+      "inlineSql": null,
+      "sha256": "0cd3d9de1782c10884690000afebab909deca94c79bc5285d7f5e83db73ab602",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 223,
+      "file": "0223_agent_stop_hook_audit.sql",
+      "inlineSql": null,
+      "sha256": "893a1b08cb47f444fe507a549f28feacaf562a8b98d1ad5b1ecb8c7b21db4560",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 224,
+      "file": "0224_writing_delivery_proofs.sql",
+      "inlineSql": null,
+      "sha256": "1793acc7af9e42062de174e57e96f75db8aaf2d86135d9cef113f8baa2677faf",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 225,
+      "file": "0225_writing_delivery_tool_calls.sql",
+      "inlineSql": null,
+      "sha256": "891c93b1f2c8378cc9732587fcff70ece82a40958e194a1971f7ca1e00995f6e",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 226,
+      "file": "0226_writing_delivery_results.sql",
+      "inlineSql": null,
+      "sha256": "7135116046ed3e1f0e5a781af950796684961366211d6b24b30a9c342070116a",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 227,
+      "file": "0227_writing_workspace_generations.sql",
+      "inlineSql": null,
+      "sha256": "0765605469976187dc16422b3ba3090791d96ca4ef836fa413a65a3765242447",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 228,
+      "file": "0228_writing_generation_delete_guard.sql",
+      "inlineSql": null,
+      "sha256": "f3d1024d35b49d26543a28fd28b9265332886935df75e58a756fe455fc17eaf1",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 229,
+      "file": "0229_writing_proposal_lease_identity.sql",
+      "inlineSql": null,
+      "sha256": "8ddc413a38247e88ff41049f31b131514e84bd37af0efa2f3ddf8967ddeb12bf",
+      "foreignKeysDisabled": true
+    },
+    {
+      "version": 230,
+      "file": "0230_agent_deleted_workspace_gc.sql",
+      "inlineSql": null,
+      "sha256": "82541e22181d26b4cf393086c0a580e69ce8d1dc646c864bcaf10b193fee099d",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 231,
+      "file": "0231_literature_expiry_cleanup.sql",
+      "inlineSql": null,
+      "sha256": "5c5bd8b160b8e6893849248304c3b256a9abaf690ca121f11d88b57ba66302fb",
+      "foreignKeysDisabled": false
+    },
+    {
+      "version": 232,
+      "file": "0232_qwen_provider_compatibility.sql",
+      "inlineSql": null,
+      "sha256": "18cecf53ec72ec4c4fe1949c5b3113aa4849e82c0d2039037833446d6051fa50",
+      "foreignKeysDisabled": true
+    }
+  ]
+}
