@@ -1,0 +1,237 @@
+import {chmod, mkdir, stat} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import path from 'node:path';
+import sqlite3 from '@appthreat/sqlite3';
+import {DataRuntimeError, validIdentity} from './contracts.mts';
+import type {DurableLog, LogEntry, LogHead} from './contracts.mts';
+
+type Connection = Awaited<ReturnType<typeof sqlite3.open>>;
+export type LogFaultPhase = 'beforeAppend' | 'afterAppendCommit' | 'beforeSyncCommit'
+  | 'afterSyncCommit' | 'beforeCompactCommit' | 'afterCompactCommit';
+
+export interface SqliteLogOptions {
+  readonly epoch: string;
+  readonly initialize?: 'fresh' | 'preparing';
+  readonly pageSize?: 1024 | 4096;
+  readonly maxManagedBytes?: number;
+  readonly maintenanceReserveBytes?: number;
+  readonly maintenanceBytes?: number;
+  /** Test hooks surround actual native transactions and never replace storage. */
+  readonly fault?: (phase: LogFaultPhase) => void | Promise<void>;
+}
+
+/** A separately paired WAL database stores the accepted recoverable suffix. */
+export class SqliteLog implements DurableLog {
+  private readonly connection: Connection;
+  private readonly filename: string;
+  private readonly options: SqliteLogOptions;
+  private readonly maxManagedBytes: number;
+  private readonly reserveBytes: number;
+  private readonly maintenanceBytes: number;
+  private pageSize = 4096;
+  private poisoned = false;
+  private closed = false;
+
+  private constructor(connection: Connection, filename: string, options: SqliteLogOptions) {
+    this.connection = connection;
+    this.filename = filename;
+    this.options = options;
+    this.maxManagedBytes = options.maxManagedBytes ?? 256 * 1024 * 1024;
+    this.reserveBytes = options.maintenanceReserveBytes ?? 16 * 1024 * 1024;
+    this.maintenanceBytes = options.maintenanceBytes ?? 4 * 1024 * 1024;
+  }
+
+  static async open(filename: string, options: SqliteLogOptions): Promise<SqliteLog> {
+    if (!validIdentity(options.epoch)) throw new DataRuntimeError('data_epoch_mismatch');
+    const existed = await fileBytes(filename) !== undefined;
+    if (!existed && options.initialize === undefined) throw new DataRuntimeError('data_missing_log');
+    if (existed && options.initialize === 'fresh') throw new DataRuntimeError('data_invalid_pairing');
+    await mkdir(path.dirname(filename), {recursive: true, mode: 0o700});
+    const connection = await sqlite3.open(filename);
+    const owner = new SqliteLog(connection, filename, options);
+    try {
+      owner.validateOptions();
+      connection.configure('integerMode', 'mixed');
+      await connection.exec('pragma busy_timeout=0; pragma locking_mode=exclusive;');
+      // EXCLUSIVE WAL mode keeps the SQLite file lock for this owner lifetime.
+      await connection.exec('begin exclusive; commit;');
+      const tables = await connection.all("select name from sqlite_master where type='table'");
+      if (tables.length === 0 && options.initialize !== undefined) {
+        // BEGIN EXCLUSIVE may already have initialized an empty SQLite header.
+        // VACUUM applies page size and auto-vacuum before enabling the WAL.
+        await connection.exec(`pragma journal_mode=delete; pragma page_size=${options.pageSize ?? 1024};
+          pragma auto_vacuum=incremental; vacuum;`);
+        await connection.exec('pragma journal_mode=wal; pragma synchronous=full;');
+        await connection.transaction(async transaction => {
+          await transaction.exec(`
+            create table log_state (
+              singleton integer primary key check(singleton=1), schema_version integer not null check(schema_version=1),
+              epoch text not null, accepted integer not null check(accepted>=0),
+              synced integer not null check(synced>=0 and synced<=accepted),
+              compacted integer not null check(compacted>=0 and compacted<=accepted)
+            );
+            create table log_entries (position integer primary key check(position>0), payload blob not null,
+              checksum blob not null check(length(checksum)=32));
+          `);
+          await transaction.run('insert into log_state values (1,1,?,0,0,0)', options.epoch);
+        });
+      } else if (tables.length !== 2 || !tables.some(row => row.name === 'log_state')
+        || !tables.some(row => row.name === 'log_entries')) {
+        throw new DataRuntimeError('data_invalid_pairing');
+      }
+      await connection.exec('pragma journal_mode=wal; pragma synchronous=normal; pragma wal_autocheckpoint=0;');
+      owner.pageSize = Number((await connection.get('pragma page_size'))?.page_size);
+      const head = await owner.head();
+      if (head.epoch !== options.epoch || (options.initialize === 'preparing' && head.position !== 0n)) {
+        throw new DataRuntimeError('data_epoch_mismatch');
+      }
+      const row = await connection.get('select min(position) as first, max(position) as last, count(*) as count from log_entries');
+      if (!row || BigInt(row.count as number | bigint) !== head.position - head.compacted
+        || (head.position > head.compacted && (BigInt(row.first as number | bigint) !== head.compacted + 1n
+          || BigInt(row.last as number | bigint) !== head.position))) {
+        throw new DataRuntimeError('data_corrupt_log', {epoch: head.epoch, position: head.position});
+      }
+      await chmod(filename, 0o600);
+      return owner;
+    } catch (cause) {
+      await connection.close();
+      if (cause instanceof DataRuntimeError) throw cause;
+      throw new DataRuntimeError('data_log_open_failed', {epoch: options.epoch, cause});
+    }
+  }
+
+  async head(): Promise<LogHead> {
+    this.ensureReady();
+    const row = await this.connection.get('select * from log_state where singleton=1');
+    if (!row || row.schema_version !== 1 || typeof row.epoch !== 'string') {
+      throw new DataRuntimeError('data_corrupt_log');
+    }
+    return {epoch: row.epoch, position: BigInt(row.accepted as bigint | number),
+      synced: BigInt(row.synced as bigint | number), compacted: BigInt(row.compacted as bigint | number)};
+  }
+
+  async append(position: bigint, payload: Buffer, device: boolean): Promise<void> {
+    this.ensureReady();
+    const head = await this.head();
+    if (position !== head.position + 1n || position > 0x7fff_ffff_ffff_ffffn || payload.length === 0) {
+      throw new DataRuntimeError('data_invalid_fence', {position});
+    }
+    // Reserve both database and WAL page growth before entering a native write.
+    const reservation = (Math.ceil((payload.length + 32) / (this.pageSize - 64)) + 12) * this.pageSize * 2;
+    if (await this.managedBytes() + reservation > this.maxManagedBytes - this.reserveBytes) {
+      throw new DataRuntimeError('data_capacity_not_accepted', {epoch: head.epoch, position});
+    }
+    try {
+      await this.options.fault?.('beforeAppend');
+      if (device) await this.connection.exec('pragma synchronous=full');
+      await this.connection.transaction(async transaction => {
+        await transaction.run('insert into log_entries values (?, ?, ?)', position, payload,
+          createHash('sha256').update(payload).digest());
+        await transaction.run('update log_state set accepted=?, synced=case when ? then ? else synced end',
+          position, device ? 1 : 0, position);
+      });
+      await this.options.fault?.('afterAppendCommit');
+      if (device) await this.connection.exec('pragma synchronous=normal');
+    } catch (cause) {
+      this.poisoned = true;
+      throw new DataRuntimeError('data_commit_unknown', {epoch: head.epoch, position, cause});
+    }
+  }
+
+  async readRange(start: bigint, records: number, bytes: number): Promise<readonly LogEntry[]> {
+    this.ensureReady();
+    if (records < 1 || bytes < 1 || !Number.isSafeInteger(records) || !Number.isSafeInteger(bytes)) {
+      throw new DataRuntimeError('data_invalid_configuration');
+    }
+    const rows = await this.connection.all('select position,payload,checksum from log_entries where position>=? order by position limit ?', start, records);
+    const result: LogEntry[] = [];
+    let used = 0;
+    for (const row of rows) {
+      if (!Buffer.isBuffer(row.payload) || !Buffer.isBuffer(row.checksum)
+        || !createHash('sha256').update(row.payload).digest().equals(row.checksum)) {
+        throw new DataRuntimeError('data_corrupt_record', {position: BigInt(row.position as number | bigint)});
+      }
+      if (used + row.payload.length > bytes) {
+        if (result.length === 0) throw new DataRuntimeError('data_pending_limit', {position: start});
+        break;
+      }
+      result.push({position: BigInt(row.position as number | bigint), payload: row.payload});
+      used += row.payload.length;
+    }
+    return result;
+  }
+
+  async sync(): Promise<bigint> {
+    const head = await this.head();
+    if (head.synced === head.position) return head.position;
+    try {
+      await this.connection.exec('pragma synchronous=full;');
+      await this.connection.transaction(async transaction => {
+        await transaction.run('update log_state set synced=accepted');
+        await this.options.fault?.('beforeSyncCommit');
+      });
+      await this.options.fault?.('afterSyncCommit');
+      await this.connection.exec('pragma synchronous=normal;');
+      return head.position;
+    } catch (cause) {
+      this.poisoned = true;
+      throw new DataRuntimeError('data_log_sync_unknown', {epoch: head.epoch, position: head.position, cause});
+    }
+  }
+
+  async compact(through: bigint): Promise<void> {
+    const head = await this.head();
+    if (through < head.compacted || through > head.position) throw new DataRuntimeError('data_invalid_fence');
+    if (through === head.compacted) return;
+    try {
+      await this.connection.exec('pragma synchronous=full');
+      await this.connection.transaction(async transaction => {
+        await transaction.run('delete from log_entries where position<=?', through);
+        await transaction.run('update log_state set compacted=?,synced=accepted', through);
+        await this.options.fault?.('beforeCompactCommit');
+      });
+      await this.options.fault?.('afterCompactCommit');
+      await this.connection.exec('pragma incremental_vacuum; pragma wal_checkpoint(truncate); pragma synchronous=normal;');
+    } catch (cause) {
+      this.poisoned = true;
+      throw new DataRuntimeError('data_reclaim_unknown', {epoch: head.epoch, position: through, cause});
+    }
+  }
+
+  async managedBytes(): Promise<number> {
+    const sizes = await Promise.all(['', '-wal', '-shm'].map(suffix => fileBytes(this.filename + suffix)));
+    return sizes.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  }
+
+  async maintenanceDue(): Promise<boolean> {
+    return await this.managedBytes() >= this.maintenanceBytes;
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    await this.connection.close();
+  }
+
+  private ensureReady(): void {
+    if (this.poisoned) throw new DataRuntimeError('data_recovery_required');
+    if (this.closed) throw new DataRuntimeError('data_owner_closed');
+  }
+
+  private validateOptions(): void {
+    if (![this.maxManagedBytes, this.reserveBytes, this.maintenanceBytes].every(Number.isSafeInteger)
+      || this.maintenanceBytes < 1024 || this.reserveBytes < 128 * 1024
+      || this.maxManagedBytes <= this.reserveBytes + 128 * 1024) {
+      throw new DataRuntimeError('data_invalid_configuration');
+    }
+  }
+}
+
+async function fileBytes(filename: string): Promise<number | undefined> {
+  try {
+    return (await stat(filename)).size;
+  } catch (cause) {
+    if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') return undefined;
+    throw cause;
+  }
+}
