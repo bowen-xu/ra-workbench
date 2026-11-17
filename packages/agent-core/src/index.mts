@@ -1,0 +1,23 @@
+// Original agent-core/src/lib.rs module surface; whole-source migration is in progress.
+export * as config from './config.mts';
+export * as context from './context/index.mts';
+export * as extensions from './extensions.mts';
+export * as git from './git.mts';
+export * as conversation from './conversation/index.mts';
+export * as input_queue from './input-queue.mts';
+export * as instructions from './instructions.mts';
+export * as mcp from './mcp.mts';
+export * as model from './model/index.mts';
+export * as prompt_template from './prompt-template.mts';
+export * as protocol from './protocol/index.mts';
+export * as resilience from './resilience.mts';
+export * as runner from './runner/index.mts';
+export * as session from './session.mts';
+export * as skills from './skills.mts';
+export * as steering from './steering.mts';
+export * as subtasks from './subtasks.mts';
+export * as text_patch from './text-patch/index.mts';
+export * as tool_registry from './tool-registry.mts';
+export * as submission from './submission.mts';
+export * as user_input from './user-input.mts';
+export * as workspace from './workspace.mts';

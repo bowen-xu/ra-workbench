@@ -1,5 +1,36 @@
 {
   "name": "@research-assistant/agent-core",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.mts",
+    "./config": "./src/config.mts",
+    "./context": "./src/context/index.mts",
+    "./extensions": "./src/extensions.mts",
+    "./git": "./src/git.mts",
+    "./conversation": "./src/conversation/index.mts",
+    "./input-queue": "./src/input-queue.mts",
+    "./instructions": "./src/instructions.mts",
+    "./mcp": "./src/mcp.mts",
+    "./model": "./src/model/index.mts",
+    "./prompt-template": "./src/prompt-template.mts",
+    "./protocol": "./src/protocol/index.mts",
+    "./resilience": "./src/resilience.mts",
+    "./runner": "./src/runner/index.mts",
+    "./session": "./src/session.mts",
+    "./skills": "./src/skills.mts",
+    "./steering": "./src/steering.mts",
+    "./subtasks": "./src/subtasks.mts",
+    "./text-patch": "./src/text-patch/index.mts",
+    "./tool-registry": "./src/tool-registry.mts",
+    "./submission": "./src/submission.mts",
+    "./user-input": "./src/user-input.mts",
+    "./workspace": "./src/workspace.mts"
+  },
+  "dependencies": {
+    "@research-assistant/agent-api": "0.1.0",
+    "@research-assistant/workbench-backend-sdk": "0.1.0"
+  }
 }
