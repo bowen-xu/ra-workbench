@@ -1,0 +1,343 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "scope": "compaction_hook_config.rs/**, compaction_hook_spill.rs/**, compaction_hook_factory.rs",
+  "productionSourceCount": 19,
+  "productionSourceLines": 3089,
+  "sources": [
+    {
+      "source": "compaction_hook_config.rs",
+      "sourceSha256": "22cee411c68e5f2e81635a01ef0de239595a77621fb112dd23ad02888fd250e8",
+      "lines": 353,
+      "target": "services/core/src/agent/compaction-hook-config.mts",
+      "targetSha256": "37b5cdb66176189b5100c47013950ab92142807f3c38b389397aca6fadb10d54",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "compaction_hook_config/consent.rs",
+      "sourceSha256": "7aa4d2c14f895be6d7a54b816afffee46663a1bf5cacb5f4d5dfeb056a3d9781",
+      "lines": 153,
+      "target": "services/core/src/agent/compaction-hook-config/consent.mts",
+      "targetSha256": "6e5819f71455472eea7024adce5d108d34cc90f68f4b0d31684e22a301fa09af",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "compaction_hook_config/factory.rs",
+      "sourceSha256": "fae71458fea7bf8efa1cf1df4a30ddc9677de0b62d95b7b59d280b8b6b9d8145",
+      "lines": 219,
+      "target": "services/core/src/agent/compaction-hook-config/factory.mts",
+      "targetSha256": "f17de5f9e9b5940f534bae78cb94d262760e68bda700827401985ba9e687c1cd",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "compaction_hook_config/factory/consented.rs",
+      "sourceSha256": "b74ad776f223cc80721a9a64d3161b34718440ebc0e2b2d722cdec9a4ffaed8c",
+      "lines": 153,
+      "target": "services/core/src/agent/compaction-hook-config/factory/consented.mts",
+      "targetSha256": "0a2cea5cf70a4936b3d29234049eb541d1b84220da9cf748447402192280ae50",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "compaction_hook_config/factory/sandbox.rs",
+      "sourceSha256": "54a820f2f3ef20e01a8bb2e1a0ae436944a218ee81e22e6da703498a42f14704",
+      "lines": 87,
+      "target": "services/core/src/agent/compaction-hook-config/factory/sandbox.mts",
+      "targetSha256": "a34cbd8eb7e82c3a3475d65c58a73d0caf554090cde10415ab0f7d4363bebb6e",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "compaction_hook_config/native.rs",
+      "sourceSha256": "3931f659ff26e5bcc65f3a5e7c9dbbb53c1ff482dae29d76baa1948e213dcaad",
+      "lines": 257,
+      "target": "services/core/src/agent/compaction-hook-config/native.mts",
+      "targetSha256": "fc33a59437b80c2140599a627a48964b0af56477ddce5195bb51a8a299b9b947",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "compaction_hook_config/native/stop.rs",
+      "sourceSha256": "42893819b8f8b5eaf9f5b676a04f7590c901c75e3edd908abb1e7a7d6484b164",
+      "lines": 540,
+      "target": "services/core/src/agent/compaction-hook-config/native/stop.mts",
+      "targetSha256": "1ded6ea74f2f571e42f67d6a00827d03cf73daa498b263313fb8b24e80d89b5b",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "compaction_hook_config/native/stop/collector.rs",
+      "sourceSha256": "ad61b2f520ed0507078393ab6282db08c7b4089d7ed5240357b716347a88c361",
+      "lines": 96,
+      "target": "services/core/src/agent/compaction-hook-config/native/stop/collector.mts",
+      "targetSha256": "4429fecd29a798f7a60dbdfa4bc8ba4d1be195bf1b79150d33ba8bd417aa7e26",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "compaction_hook_config/native/stop/commit.rs",
+      "sourceSha256": "6ceedbb819c951ce2cc6956a6f7cd7a5f40c6f558623fbac85b225992491fb69",
+      "lines": 82,
+      "target": "services/core/src/agent/compaction-hook-config/native/stop/commit.mts",
+      "targetSha256": "770186c454e0bace660174ff657ff0041470872ce4f32c2b0a1786c4fe145983",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "compaction_hook_config/native/stop/prompt.rs",
+      "sourceSha256": "3434b1c27d14542432e818fcacec040fb40f67d264b27c5a1abcf769815a2c6c",
+      "lines": 108,
+      "target": "services/core/src/agent/compaction-hook-config/native/stop/prompt.mts",
+      "targetSha256": "52f94044716081d61fb8534b3b23472fdf2c003f96476895447667ab4b5e0a93",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "compaction_hook_config/native/stop/runtime.rs",
+      "sourceSha256": "fb32418c44390b432124cb5f50e74854442a2ddb791a453a6d2b80b67fa9a9a5",
+      "lines": 192,
+      "target": "services/core/src/agent/compaction-hook-config/native/stop/runtime.mts",
+      "targetSha256": "2561e712a4df082a40d7519ebb428689ee12725603c8c74268cc55d51f8d474c",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "compaction_hook_config/native/workspace.rs",
+      "sourceSha256": "3bc1b2fb03d9a8687df73ee075979531661f8b58e8c8d82f32ab58cc1550780f",
+      "lines": 81,
+      "target": "services/core/src/agent/compaction-hook-config/native/workspace.mts",
+      "targetSha256": "6579b7da032aa02e683169d92c619a9e44bce195bf36c3cfd28f4b6f7631e55a",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "compaction_hook_config/source.rs",
+      "sourceSha256": "53275c0eaa2da0ceeaceb73154a4dc8560b1e589d5e69689287f2e562789b36e",
+      "lines": 42,
+      "target": "services/core/src/agent/compaction-hook-config/source.mts",
+      "targetSha256": "3953b3de903fbf39040c1e0164e217ee51231b5fa31e3a807048c4d6896a2084",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "compaction_hook_factory.rs",
+      "sourceSha256": "1cd2656800f4186c93230c8aec5c670ce8555d062ea1f8abcd6c1a60878c77b2",
+      "lines": 25,
+      "target": "services/core/src/agent/compaction-hook-factory.mts",
+      "targetSha256": "f49d90c221fcf5886e021b264e990235ef9669eefdbb994718553b7a5a1a7c9f",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "compaction_hook_spill.rs",
+      "sourceSha256": "cae772ca7c28931db5979e26a58aa5da54a252c4029c8481e0ef187ee3b7a244",
+      "lines": 244,
+      "target": "services/core/src/agent/compaction-hook-spill.mts",
+      "targetSha256": "fe3be81761582107d8ede8ee003135ecc1b74faa07986e0780869cc487c94fd6",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "compaction_hook_spill/file.rs",
+      "sourceSha256": "d2320a1ae420647211699fce99770072fac6e448e69c3ec7caf62a5f8b3ec44f",
+      "lines": 73,
+      "target": "services/core/src/agent/compaction-hook-spill/file.mts",
+      "targetSha256": "2b45d8d85556ae6d2d630d0282e54db280e6b8b45d5263c53653a438425a703f",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "compaction_hook_spill/file/unix.rs",
+      "sourceSha256": "6be04a69e3612a9b1bf92dba4f7e1c34bd33f362b1af4c3f0a378bb0d66d791d",
+      "lines": 64,
+      "target": "services/core/src/agent/compaction-hook-spill/file/unix.mts",
+      "targetSha256": "6ecf402073edfc6d605dab27ea04b019ab97e517d7ad7dac5531664d34970186",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "compaction_hook_spill/native.rs",
+      "sourceSha256": "eae088c20669fa0c3e3982585c7fa8433fa3e74e48da53225db361144357fce9",
+      "lines": 168,
+      "target": "services/core/src/agent/compaction-hook-spill/native.mts",
+      "targetSha256": "ca9bfbf20e41327a57277b699dbbe20c890b62b1e4f93affcbd5faebdb4f87b3",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "source": "compaction_hook_spill/tool.rs",
+      "sourceSha256": "94284e95526b3a33fca39ec392d7577696ba26e444483493509d6b35536a04b5",
+      "lines": 152,
+      "target": "services/core/src/agent/compaction-hook-spill/tool.mts",
+      "targetSha256": "02c25f24cb9d0d3b9ba4ff741b550c0c4392dd07b0e9562eb7a02e30e9cc8b6c",
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "pendingProduction": [],
+  "originalTests": {
+    "status": "inventory-only-not-transferred-this-batch",
+    "files": [
+      {
+        "source": "compaction_hook_config/consent/tests.rs",
+        "functions": [
+          "retained_handle_observes_approval_revocation_and_version_changes",
+          "failed_revocation_keeps_database_but_closes_live_admission_until_reload",
+          "pending_storage_operation_denies_without_waiting_and_preserves_other_scopes",
+          "capacity_never_evicts_an_owner_handle_or_writes_an_untracked_grant",
+          "restart_loads_durable_decision_and_reader_contention_fails_closed"
+        ]
+      },
+      {
+        "source": "compaction_hook_config/factory/tests.rs",
+        "functions": [
+          "configured_factory_freezes_authorized_source_and_preserves_live_revocation",
+          "source_denial_precedes_config_parsing_and_missing_config_does_not_grant_commands"
+        ]
+      },
+      {
+        "source": "compaction_hook_config/factory/tests/cancel.rs",
+        "functions": [
+          "canceled_source_preparation_never_grants_commands_or_returns_hooks",
+          "canceled_command_preparation_stops_before_next_grant_and_never_publishes_hooks"
+        ]
+      },
+      {
+        "source": "compaction_hook_config/factory/tests/consent.rs",
+        "functions": [
+          "durable_consent_gates_real_command_and_revokes_already_prepared_owner",
+          "approvals_are_bound_to_host_exact_model_and_opened_root_identity",
+          "changed_file_cannot_inherit_consent_and_host_can_still_refuse"
+        ]
+      },
+      {
+        "source": "compaction_hook_config/factory/tests/sandbox.rs",
+        "functions": [
+          "transcript_path_is_disclosed_only_with_canonical_read_grant",
+          "consented_hook_uses_seatbelt_for_reads_writes_and_symlink_escape",
+          "sandboxed_hook_cannot_connect_to_loopback",
+          "invalid_grants_never_publish_an_unsandboxed_fallback"
+        ]
+      },
+      {
+        "source": "compaction_hook_config/factory/tests/sources.rs",
+        "functions": [
+          "multi_source_factory_preserves_each_revision_order_and_live_revocation",
+          "consented_multi_source_preserves_each_grant_order_and_selective_revocation",
+          "duplicate_handlers_or_denied_sources_never_publish_partial_hooks_or_grant_commands"
+        ]
+      },
+      {
+        "source": "compaction_hook_config/native/stop/collector/tests.rs",
+        "functions": [
+          "rejects_duplicate_identities_and_invalid_transitions",
+          "only_cancellation_allows_unpolled_admission"
+        ]
+      },
+      {
+        "source": "compaction_hook_config/native/stop/prompt/tests.rs",
+        "functions": [
+          "preserves_each_run_identity_and_escapes_xml_in_declaration_order",
+          "stop_and_cancellation_never_create_continuation"
+        ]
+      },
+      {
+        "source": "compaction_hook_config/native/tests.rs",
+        "functions": [
+          "compact_matchers_select_before_request_authorization_and_dispatch",
+          "preparation_never_initializes_a_workspace_and_requires_exact_consent",
+          "real_hook_uses_frozen_command_and_tools_original_lazy_lease",
+          "revoked_hook_or_host_grants_cannot_initialize_or_execute_old_plans",
+          "session_start_context_uses_same_sandbox_and_revocation_is_live",
+          "multiple_handlers_preserve_context_order_without_competing_writer_intents",
+          "revocation_during_lazy_preparation_is_checked_again_before_launch",
+          "cancellation_while_waiting_for_workspace_cannot_start_it_later"
+        ]
+      },
+      {
+        "source": "compaction_hook_config/native/tests/spill.rs",
+        "functions": [
+          "native_factory_requires_frozen_budget_and_exact_model_before_commands_can_run",
+          "native_factory_freezes_preview_budget_and_persists_full_output_before_context"
+        ]
+      },
+      {
+        "source": "compaction_hook_config/native/tests/stop.rs",
+        "functions": [
+          "subagent_matcher_filters_before_consent_and_freezes_target",
+          "stop_ignores_even_invalid_matcher",
+          "stop_config_requires_consent_and_runs_with_original_workspace",
+          "revoked_grant_refuses_prepared_stop_without_opening_workspace",
+          "mixed_stop_handlers_are_selected_and_returned_in_declaration_order",
+          "absent_stop_event_does_not_require_workspace_or_other_event_consent",
+          "cancellation_observes_completed_handler_and_cancels_pending_handler",
+          "recorded_dispatch_commits_admission_before_running_and_result_before_return",
+          "committed_hook_feedback_becomes_model_input_only_after_session_journal_acceptance",
+          "hook_feedback_cannot_use_the_legacy_unmanaged_session_store",
+          "task_owned_stop_runtime_records_feedback_and_preserves_the_current_response",
+          "failed_finish_keeps_admission_incomplete_and_never_returns_feedback",
+          "recorded_cancellation_persists_completed_and_interrupted_handlers"
+        ]
+      },
+      {
+        "source": "compaction_hook_config/tests.rs",
+        "functions": [
+          "subagent_matcher_uses_codex_exact_and_regex_rules",
+          "legacy_compaction_factory_does_not_silently_ignore_matcher",
+          "frozen_config_preserves_native_launcher_and_never_falls_back_after_denial",
+          "frozen_approved_config_runs_only_on_matching_model_without_rereading_source",
+          "disabled_defaults_never_request_command_authorization_and_malformed_fields_reject",
+          "authorized_source_is_bounded_optional_and_rejects_links_before_parsing",
+          "host_rewritten_plan_is_frozen_and_partial_authorization_never_executes"
+        ]
+      },
+      {
+        "source": "compaction_hook_config/tests/native_directory.rs",
+        "functions": [
+          "omitted_directory_requires_explicit_native_binding_and_changes_consent_version",
+          "explicit_directory_must_match_native_scope_and_invalid_values_stay_invalid",
+          "unbound_config_cannot_execute_by_using_process_or_system_cwd",
+          "native_bound_omitted_cwd_reaches_real_sandbox_and_hook_stdin"
+        ]
+      },
+      {
+        "source": "compaction_hook_config/tests/revocation.rs",
+        "functions": [
+          "revoked_authority_blocks_the_frozen_plan_before_spawn_and_rechecks_each_invocation"
+        ]
+      },
+      {
+        "source": "compaction_hook_spill/file/unix/tests.rs",
+        "functions": [
+          "replaced_root_cannot_redirect_output_or_publish_a_locator",
+          "linked_root_and_linked_ancestor_cannot_receive_output",
+          "publication_is_private_complete_and_never_overwrites_existing_names"
+        ]
+      },
+      {
+        "source": "compaction_hook_spill/native/tests.rs",
+        "functions": [
+          "native_output_is_durable_before_preview_and_only_completed_context_can_read_it",
+          "native_reader_denies_wrong_models_cutoffs_offsets_and_revoked_host_permissions",
+          "native_reader_rejects_corrupted_full_body_even_when_requested_prefix_is_unchanged",
+          "failed_native_receipt_never_publishes_preview_and_object_remains_recoverable",
+          "invalid_native_request_cannot_stage_objects_or_receipts",
+          "interrupted_object_staging_uses_shared_recovery_without_inventing_receipt_or_access"
+        ]
+      },
+      {
+        "source": "compaction_hook_spill/tests.rs",
+        "functions": [
+          "unicode_context_spills_full_text_before_bounded_preview_and_preserves_small_fragments",
+          "aggregate_preview_budget_stays_within_sqlite_bound_without_reordering",
+          "failed_storage_or_model_mismatch_cannot_publish_a_recovery_locator",
+          "missing_authorized_root_is_not_created_or_replaced_with_system_temp",
+          "receipts_bind_exact_preview_and_request_without_trusting_inline_locators",
+          "receipt_failure_keeps_full_evidence_but_returns_no_prepared_context"
+        ]
+      },
+      {
+        "source": "compaction_hook_spill/tool/tests.rs",
+        "functions": [
+          "owned_read_tool_requires_completed_context_and_reads_full_unicode_without_a_lease",
+          "read_tool_uses_live_frozen_host_grant_and_rejects_forged_scope",
+          "completed_turn_cannot_reuse_its_owned_output_reader",
+          "read_tool_bounds_serialized_control_text_by_the_frozen_output_profile",
+          "absent_workspace_does_not_register_a_reader_or_grant_access",
+          "original_host_authority_checks_each_resource_without_acquiring_a_lease"
+        ]
+      }
+    ]
+  },
+  "gates": [
+    "No TypeScript compiler, migrated test, install, or runtime probe executed.",
+    "RRegex and XMLBuilder are candidate public calls only: precise versions, licensing/API/Unicode/XML byte parity are deferred to the authorized centralized assembly pass.",
+    "Actual task runner must wire every owned AbortSignal/dispose boundary; Promise abandonment and GC are not equivalent to Rust Future/Arc Drop.",
+    "Original biased cancellation and unpolled handler states require lifecycle consistency review with real process supervisor and storage owners.",
+    "Original blocking-worker error classification and native platform admission remain explicit integration gates.",
+    "AppStore/Database, model, hook-process, stop-process, service, and shell-host public methods still require centralized assembly."
+  ]
+}
