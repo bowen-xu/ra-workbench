@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "2.45.7",
+  "engineCommit": "a90192cd3096b5db26db928ded4d3f024d7e4ed4",
+  "precision": "fp32",
+  "version": "2.45.7-fp32-1",
+  "files": [
+    {
+      "path": "layout_heron.onnx",
+      "sha256": "3b92f33998e87878ea05624043f8092b7f7c5a6e9c484282977845b5f9742a28",
+      "sizeBytes": 172208540
+    },
+    {
+      "path": "ocr_det.onnx",
+      "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f",
+      "sizeBytes": 9929594
+    },
+    {
+      "path": "ocr_rec_v6.onnx",
+      "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884",
+      "sizeBytes": 21234383
+    },
+    {
+      "path": "ocr_rec_v6_dict.txt",
+      "sha256": "b5f2bfe2bdd9448429e3e82b51c789775d9b42f2403d082b00662eb77e401c5d",
+      "sizeBytes": 74947
+    },
+    {
+      "path": "ocr_textline_ori.onnx",
+      "sha256": "54379ae5174d026780215fc748a7f31910dee36818e63d49e17dc598ecc82df7",
+      "sizeBytes": 1018508
+    },
+    {
+      "path": "tableformer/encoder.onnx",
+      "sha256": "f28ca9c405ac55aeac0304e73cd6ce36eb7e47031e2de35f98b208c365419e08",
+      "sizeBytes": 107827334
+    },
+    {
+      "path": "tableformer/decoder.onnx",
+      "sha256": "74398a2df2f5831e9c673b97d875287c4fb9929f1ddf3f2e6a2172b3f5ef98c0",
+      "sizeBytes": 427108
+    },
+    {
+      "path": "tableformer/bbox.onnx",
+      "sha256": "25b2097148afde72d99eb8a23a261c24fb24ea37e141691c6cfc1bc9ef293c13",
+      "sizeBytes": 52225
+    },
+    {
+      "path": "tableformer/decoder.onnx.data",
+      "sha256": "f497d191f3907a2dd0ac9b4a2562e8f52c60f7657a1a714f5a8c4e855f3e39ef",
+      "sizeBytes": 77856768
+    },
+    {
+      "path": "tableformer/bbox.onnx.data",
+      "sha256": "7610e2593bfaecd72a535370f06e8c2468f9bf208bd2abe46cc727dda0a11392",
+      "sizeBytes": 39649280
+    },
+    {
+      "path": "licenses/APACHE-2.0.txt",
+      "sha256": "3e0af25fdd06aa9586ae97adb00ea927ebe5a3805ac77d2d3a81ce5f55693333",
+      "sizeBytes": 11422
+    },
+    {
+      "path": "licenses/HERON-MODEL-CARD.md",
+      "sha256": "175700839bc7808eac6af1d0c23e4f483606ab2276fe01122f4093e61a1a65b6",
+      "sizeBytes": 3219
+    },
+    {
+      "path": "licenses/SOURCES.json",
+      "sha256": "244b5a8bce9dab36cb94388c08a3d1647535da9a37af3c7d26d7b025240c6fb6",
+      "sizeBytes": 2897
+    },
+    {
+      "path": "licenses/TABLEFORMER-MODEL-CARD.md",
+      "sha256": "638053f2c976547e6d3de9f4ff1efb386715f1795e8fe9500a5150245845b591",
+      "sizeBytes": 3428
+    }
+  ]
+}

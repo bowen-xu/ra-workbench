@@ -1,0 +1,379 @@
+{
+  "schemaVersion": 1,
+  "fixtureSha256": "2e88ec43faf57babe901de5b276e8fffda9f07d4bf816cab003808a5f9c1af7c",
+  "generator": "tests/compatibility/docling-fixture.mts",
+  "source": "project-owned synthetic content",
+  "fonts": {
+    "source": "notofonts/noto-cjk@f8d157532fbfaeda587e826d4cd5b21a49186f7c",
+    "renamedStaticFontSha256": "dd235cff1f96cbace4c30f66447a6a044c44af18dd19780d661da79fc642d42f",
+    "license": "OFL-1.1",
+    "mathFont": "KaTeX_Main-Regular",
+    "mathFontSha256": "d0332f52868370fd83ae7fa46470f90c8f2eab2fcf12bc4f88080b340c95a830"
+  },
+  "pages": [
+    {
+      "kind": "digital",
+      "rotation": 0
+    },
+    {
+      "kind": "scan",
+      "rotation": 0
+    },
+    {
+      "kind": "scan",
+      "rotation": 90
+    },
+    {
+      "kind": "scan",
+      "rotation": 180
+    },
+    {
+      "kind": "scan",
+      "rotation": 270
+    }
+  ],
+  "pageBox": [
+    600,
+    800
+  ],
+  "expectedLines": [
+    {
+      "text": "Local document understanding",
+      "bbox": [
+        48,
+        33,
+        389.85,
+        58
+      ],
+      "role": "title"
+    },
+    {
+      "text": "中文研究证据与可追溯来源",
+      "bbox": [
+        48,
+        74,
+        264,
+        92
+      ],
+      "role": "section_header"
+    },
+    {
+      "text": "Left column begins with the first claim.",
+      "bbox": [
+        48,
+        130,
+        216.95000000000002,
+        140
+      ],
+      "role": "text"
+    },
+    {
+      "text": "Right column begins after the left column.",
+      "bbox": [
+        315,
+        130,
+        498.97,
+        140
+      ],
+      "role": "text"
+    },
+    {
+      "text": "A local parser keeps original evidence.",
+      "bbox": [
+        48,
+        150,
+        218.68,
+        160
+      ],
+      "role": "text"
+    },
+    {
+      "text": "Independent resources retain FP32 precision.",
+      "bbox": [
+        315,
+        150,
+        517.3199999999999,
+        160
+      ],
+      "role": "text"
+    },
+    {
+      "text": "Model identity records exact file hashes.",
+      "bbox": [
+        48,
+        170,
+        225.4,
+        180
+      ],
+      "role": "text"
+    },
+    {
+      "text": "A table has row and column structure.",
+      "bbox": [
+        315,
+        170,
+        482.5,
+        180
+      ],
+      "role": "text"
+    },
+    {
+      "text": "Text coordinates remain on the source page.",
+      "bbox": [
+        48,
+        190,
+        244.78,
+        200
+      ],
+      "role": "text"
+    },
+    {
+      "text": "A formula retains its original bounding box.",
+      "bbox": [
+        315,
+        190,
+        503.67,
+        200
+      ],
+      "role": "text"
+    },
+    {
+      "text": "Chinese and English use one OCR model.",
+      "bbox": [
+        48,
+        210,
+        235.86,
+        220
+      ],
+      "role": "text"
+    },
+    {
+      "text": "Rotation changes display coordinates.",
+      "bbox": [
+        315,
+        210,
+        483.52,
+        220
+      ],
+      "role": "text"
+    },
+    {
+      "text": "No network is required during inference.",
+      "bbox": [
+        48,
+        230,
+        225.04,
+        240
+      ],
+      "role": "text"
+    },
+    {
+      "text": "Scanned pages contain image bytes only.",
+      "bbox": [
+        315,
+        230,
+        498.9,
+        240
+      ],
+      "role": "text"
+    },
+    {
+      "text": "Every claim can return to its original PDF.",
+      "bbox": [
+        48,
+        250,
+        230.89000000000001,
+        260
+      ],
+      "role": "text"
+    },
+    {
+      "text": "Reading order needs separate acceptance.",
+      "bbox": [
+        315,
+        250,
+        506.52,
+        260
+      ],
+      "role": "text"
+    },
+    {
+      "text": "The last left line precedes the right.",
+      "bbox": [
+        48,
+        270,
+        203.78,
+        280
+      ],
+      "role": "text"
+    },
+    {
+      "text": "Merged text keeps every source fragment.",
+      "bbox": [
+        315,
+        270,
+        501.45000000000005,
+        280
+      ],
+      "role": "text"
+    },
+    {
+      "text": "Table 1. Controlled observations",
+      "bbox": [
+        48,
+        342,
+        232.6,
+        355
+      ],
+      "role": "caption"
+    },
+    {
+      "text": "Model",
+      "bbox": [
+        59,
+        389,
+        94.399,
+        402
+      ],
+      "role": "table_cell"
+    },
+    {
+      "text": "Precision",
+      "bbox": [
+        227,
+        389,
+        280.456,
+        402
+      ],
+      "role": "table_cell"
+    },
+    {
+      "text": "Runtime",
+      "bbox": [
+        395,
+        389,
+        443.399,
+        402
+      ],
+      "role": "table_cell"
+    },
+    {
+      "text": "Heron",
+      "bbox": [
+        59,
+        421,
+        94.399,
+        434
+      ],
+      "role": "table_cell"
+    },
+    {
+      "text": "FP32",
+      "bbox": [
+        227,
+        421,
+        258.07,
+        434
+      ],
+      "role": "table_cell"
+    },
+    {
+      "text": "CPU",
+      "bbox": [
+        395,
+        421,
+        422.443,
+        434
+      ],
+      "role": "table_cell"
+    },
+    {
+      "text": "OCRv6",
+      "bbox": [
+        59,
+        453,
+        101.614,
+        466
+      ],
+      "role": "table_cell"
+    },
+    {
+      "text": "FP32",
+      "bbox": [
+        227,
+        453,
+        258.07,
+        466
+      ],
+      "role": "table_cell"
+    },
+    {
+      "text": "CPU",
+      "bbox": [
+        395,
+        453,
+        422.443,
+        466
+      ],
+      "role": "table_cell"
+    },
+    {
+      "text": "The displayed mathematical relation is",
+      "bbox": [
+        48,
+        509,
+        268.428,
+        522
+      ],
+      "role": "text"
+    },
+    {
+      "text": "来源坐标保留中文字符范围",
+      "bbox": [
+        48,
+        627,
+        264,
+        645
+      ],
+      "role": "text"
+    },
+    {
+      "text": "Unicode scalar spans preserve source positions.",
+      "bbox": [
+        48,
+        670,
+        305.976,
+        682
+      ],
+      "role": "text"
+    }
+  ],
+  "expectedTable": [
+    [
+      "Model",
+      "Precision",
+      "Runtime"
+    ],
+    [
+      "Heron",
+      "FP32",
+      "CPU"
+    ],
+    [
+      "OCRv6",
+      "FP32",
+      "CPU"
+    ]
+  ],
+  "formula": {
+    "bbox": [
+      158,
+      544,
+      352,
+      592
+    ],
+    "expectedLabel": "formula",
+    "transcriptionRequired": false
+  },
+  "unicodeCharspanUnit": "Unicode scalar values"
+}

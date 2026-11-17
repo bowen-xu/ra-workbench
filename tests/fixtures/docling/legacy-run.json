@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "sourceWorkbenchCommit": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "engineVersion": "2.45.7",
+  "engineCommit": "a90192cd3096b5db26db928ded4d3f024d7e4ed4",
+  "parserRevision": 2,
+  "precision": "fp32",
+  "executionProvider": "cpu",
+  "ocrScale": 3,
+  "workers": 2,
+  "platform": "darwin",
+  "arch": "arm64",
+  "compiler": "rustc 1.95.0",
+  "fixtureSha256": "2e88ec43faf57babe901de5b276e8fffda9f07d4bf816cab003808a5f9c1af7c",
+  "outputSha256": "b1f12950f56b18ef787d5fc34d4583a6daba43f64fdfcf614451e897d0783570",
+  "harnessSha256": "3ae40a38f4eec2be2d4a899884130668518261dbb1dbdaf0bbcbdc10e380ca02",
+  "binarySha256": "5a64bddeaee56f37958226ce8e6910b28849da206e0b1a4fe5321b46c22c7aad",
+  "elapsedSeconds": 7.496628916,
+  "harnessSource": "// Disposable baseline observation harness. The parser source remains the frozen archive.\nfn main() -> Result<(), Box<dyn std::error::Error>> {\n    let mut args = std::env::args().skip(1);\n    let input = args.next().ok_or(\"expected synthetic PDF input\")?;\n    let output = args.next().ok_or(\"expected JSON output\")?;\n    let mut pipeline = docling_pdf::Pipeline::new()?\n        .ocr_engine(Some(docling_pdf::OcrEngine::PpOcr))\n        .ocr_scale(Some(3.0));\n    pipeline.warm_up()?;\n    let started = std::time::Instant::now();\n    let result = pipeline.convert_outcome(&std::fs::read(input)?, None, \"difficult-owned.pdf\")?;\n    std::fs::write(output, serde_json::to_vec_pretty(&result.document.export_to_json_value())?)?;\n    println!(\"baseline_seconds={}\", started.elapsed().as_secs_f64());\n    Ok(())\n}\n",
+  "legacyStatus": "archived parser baseline observation"
+}

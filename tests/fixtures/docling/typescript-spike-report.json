@@ -1,0 +1,3530 @@
+{
+  "schemaVersion": 1,
+  "completeParserParity": false,
+  "parserIdentity": "research-docling-typescript:spike-1",
+  "modelIdentity": "docling-rs:2.45.7:fp32:53423cab99efe16946e6bf692119646d49e191d1a6d08e35cdd325c8c563d6ca",
+  "sourceFiles": [
+    {
+      "path": "services/docling/src/detection-geometry.mts",
+      "sha256": "9e417929b4c734f62ebfe67de4dbdb4fc3b7704a7f8802ee81deee128fb32914"
+    },
+    {
+      "path": "services/docling/src/image-preprocessing.mts",
+      "sha256": "eab66b3c7b4c172d9ae234d4b4c6bf0faa69c43d73862d7f0f3217f7014703bd"
+    },
+    {
+      "path": "services/docling/src/inference-runtime.mts",
+      "sha256": "5e60e47a9273f2d0e4619d598e586a2349c24bce95ce680a6a299535d21c5f9a"
+    },
+    {
+      "path": "services/docling/src/model-inference.mts",
+      "sha256": "0ae5cd1c02099427bc622c4ece52c551d34c8df7223d8f3e661501e2f8a03474"
+    },
+    {
+      "path": "services/docling/src/model-resources.mts",
+      "sha256": "96d8edf8aa745460441b15bc8a2c1550583f0bb148c8c42cff18b5ea1a2fcb5d"
+    },
+    {
+      "path": "services/docling/src/pdfium-source.mts",
+      "sha256": "ffdcf7f9e3141db45cedaf677156fc71e4e3dd655fb3664c5b9c8a10e7c60cef"
+    },
+    {
+      "path": "services/docling/src/source-provenance.mts",
+      "sha256": "8828427027821ba7c0bdf58254237bc15906005eccf2d45d507e2ec179e65913"
+    },
+    {
+      "path": "services/docling/src/tableformer.mts",
+      "sha256": "d488a288d125dcf43fac1dd4c5fe6306c6dbf72e15ede119aa1d95c6ceb37f73"
+    },
+    {
+      "path": "services/docling/src/vertical-slice.mts",
+      "sha256": "6f84c89430974a4714b83f343fc7a65234af7a09246f8343141c5a1548abcbe7"
+    },
+    {
+      "path": "tests/compatibility/docling-vertical-slice.mts",
+      "sha256": "dd5c4d067b749e268d324b25a712f59f9d9928b635a610be66f7357ca1322bb2"
+    },
+    {
+      "path": "tests/compatibility/docling-baseline.mts",
+      "sha256": "7ab488f4e52056a7f1cedf6eda1184b6cc857ed84dab2f693202428779965625"
+    }
+  ],
+  "precision": "fp32",
+  "executionProvider": "cpu",
+  "modelFilesVerified": 14,
+  "modelGraphsLoaded": 7,
+  "graphMetadata": [
+    {
+      "file": "layout_heron.onnx",
+      "inputs": [
+        {
+          "name": "pixel_values",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            "batch",
+            3,
+            640,
+            640
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "logits",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            "batch",
+            "Gatherlogits_dim_1",
+            17
+          ]
+        },
+        {
+          "name": "pred_boxes",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            "batch",
+            "Gatherpred_boxes_dim_1",
+            4
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ocr_det.onnx",
+      "inputs": [
+        {
+          "name": "x",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            "DynamicDimension.0",
+            3,
+            "DynamicDimension.1",
+            "DynamicDimension.2"
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "fetch_name_0",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            "ConvTranspose_459_o0__d0",
+            1,
+            "ConvTranspose_459_o0__d2",
+            "ConvTranspose_459_o0__d3"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ocr_rec_v6.onnx",
+      "inputs": [
+        {
+          "name": "x",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            "DynamicDimension.0",
+            3,
+            48,
+            "DynamicDimension.1"
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "fetch_name_0",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            "DynamicDimension.0",
+            "Reshape_470_o0__d2",
+            18710
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ocr_textline_ori.onnx",
+      "inputs": [
+        {
+          "name": "x",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            "DynamicDimension.0",
+            3,
+            80,
+            160
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "fetch_name_0",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            "DynamicDimension.0",
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "file": "tableformer/encoder.onnx",
+      "inputs": [
+        {
+          "name": "image",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            1,
+            3,
+            448,
+            448
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "cross_k",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            6,
+            1,
+            8,
+            784,
+            64
+          ]
+        },
+        {
+          "name": "cross_v",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            6,
+            1,
+            8,
+            784,
+            64
+          ]
+        },
+        {
+          "name": "enc_out",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            1,
+            28,
+            28,
+            256
+          ]
+        },
+        {
+          "name": "cross_kt_0",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            1,
+            8,
+            64,
+            784
+          ]
+        },
+        {
+          "name": "cross_kt_1",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            1,
+            8,
+            64,
+            784
+          ]
+        },
+        {
+          "name": "cross_kt_2",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            1,
+            8,
+            64,
+            784
+          ]
+        },
+        {
+          "name": "cross_kt_3",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            1,
+            8,
+            64,
+            784
+          ]
+        },
+        {
+          "name": "cross_kt_4",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            1,
+            8,
+            64,
+            784
+          ]
+        },
+        {
+          "name": "cross_kt_5",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            1,
+            8,
+            64,
+            784
+          ]
+        },
+        {
+          "name": "cross_v_0",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            1,
+            8,
+            784,
+            64
+          ]
+        },
+        {
+          "name": "cross_v_1",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            1,
+            8,
+            784,
+            64
+          ]
+        },
+        {
+          "name": "cross_v_2",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            1,
+            8,
+            784,
+            64
+          ]
+        },
+        {
+          "name": "cross_v_3",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            1,
+            8,
+            784,
+            64
+          ]
+        },
+        {
+          "name": "cross_v_4",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            1,
+            8,
+            784,
+            64
+          ]
+        },
+        {
+          "name": "cross_v_5",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            1,
+            8,
+            784,
+            64
+          ]
+        }
+      ]
+    },
+    {
+      "file": "tableformer/decoder.onnx",
+      "inputs": [
+        {
+          "name": "tags",
+          "isTensor": true,
+          "type": "int64",
+          "shape": [
+            "seq",
+            1
+          ]
+        },
+        {
+          "name": "cross_k",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            6,
+            1,
+            8,
+            784,
+            64
+          ]
+        },
+        {
+          "name": "cross_v",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            6,
+            1,
+            8,
+            784,
+            64
+          ]
+        },
+        {
+          "name": "cache",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            6,
+            "past",
+            1,
+            512
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "logits",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            1,
+            13
+          ]
+        },
+        {
+          "name": "hidden",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            1,
+            512
+          ]
+        },
+        {
+          "name": "out_cache",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            6,
+            "past + 1",
+            1,
+            512
+          ]
+        }
+      ]
+    },
+    {
+      "file": "tableformer/bbox.onnx",
+      "inputs": [
+        {
+          "name": "enc_out",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            1,
+            28,
+            28,
+            256
+          ]
+        },
+        {
+          "name": "tag_h",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            "ncells",
+            512
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "boxes",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            "ncells",
+            4
+          ]
+        },
+        {
+          "name": "classes",
+          "isTensor": true,
+          "type": "float32",
+          "shape": [
+            "ncells",
+            3
+          ]
+        }
+      ]
+    }
+  ],
+  "runtime": {
+    "node": "v25.6.1",
+    "onnx": {
+      "common": "1.31.1",
+      "node": "1.31.1"
+    },
+    "telemetryDisabled": true,
+    "platform": "darwin",
+    "arch": "arm64",
+    "renderer": "@embedpdf/pdfium@2.15.1",
+    "intraOpThreads": 1,
+    "interOpThreads": 1
+  },
+  "fixtureSha256": "2e88ec43faf57babe901de5b276e8fffda9f07d4bf816cab003808a5f9c1af7c",
+  "legacyOutputSha256": "b1f12950f56b18ef787d5fc34d4583a6daba43f64fdfcf614451e897d0783570",
+  "loadedMs": 1150.405,
+  "elapsedMs": 32264.972875,
+  "rssBytesAfterClose": 942522368,
+  "passedContracts": [
+    "all declared file hashes and FP32 CPU graph loading",
+    "PDF raster and Heron layout inference",
+    "DB text detection, text-line orientation and PP-OCRv6 CTC",
+    "exact Chinese text on digital and scanned pages",
+    "TableFormer 3x3 cell structure and OCR cell text",
+    "display-coordinate provenance across four rotations",
+    "Unicode-scalar character spans and separate parser identity"
+  ],
+  "remainingGates": [
+    "complete layout cluster postprocessing, reading-order and DoclingDocument assembly parity",
+    "OCR resize/quad warp and TableFormer float preprocessing tensor comparison with the archived engine",
+    "complex merged/table spans and broader licensed difficult-document corpus",
+    "production service leases, progress/cancellation, isolation, packaging and platform/RSS acceptance"
+  ],
+  "comparisons": [
+    {
+      "pageNo": 1,
+      "rotation": 0,
+      "elapsedMs": 6357.484875,
+      "ocrLines": 33,
+      "chineseExactMatches": 2,
+      "tableGridEqualToExpected": true,
+      "tableGridEqualToLegacy": true,
+      "formulaDetections": 1,
+      "legacyFormulaItems": 0,
+      "exactLegacyTextMatches": 22,
+      "legacyTextItems": 23,
+      "maxMatchedTextCoordinateDeltaPoints": 3.393333333333281,
+      "matchingTextCharspansEqualToLegacy": 22,
+      "matchingTextCoordinateDetails": [
+        {
+          "text": "Local document understanding",
+          "source": [
+            48.05,
+            39.059999999999945,
+            390.23,
+            64.05999999999995
+          ],
+          "candidate": [
+            46,
+            35.666666666666664,
+            392,
+            65.33333333333333
+          ],
+          "maxCoordinateDelta": 3.393333333333281,
+          "legacyCharspan": [
+            0,
+            28
+          ],
+          "candidateCharspan": [
+            0,
+            28
+          ]
+        },
+        {
+          "text": "中文研究证据与可追溯来源",
+          "source": [
+            48.05,
+            73.44000000000005,
+            263.67,
+            95.30999999999995
+          ],
+          "candidate": [
+            47.333333333333336,
+            75,
+            265.3333333333333,
+            95
+          ],
+          "maxCoordinateDelta": 1.6633333333332985,
+          "legacyCharspan": [
+            0,
+            12
+          ],
+          "candidateCharspan": [
+            0,
+            12
+          ]
+        },
+        {
+          "text": "Left column begins with the first claim.",
+          "source": [
+            48,
+            132.5,
+            216.95,
+            142.5
+          ],
+          "candidate": [
+            47,
+            131,
+            217.33333333333334,
+            142.33333333333334
+          ],
+          "maxCoordinateDelta": 1.5,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "Right column begins after the left column.",
+          "source": [
+            315,
+            132.5,
+            498.97,
+            142.5
+          ],
+          "candidate": [
+            314.6666666666667,
+            131,
+            499.3333333333333,
+            142.33333333333334
+          ],
+          "maxCoordinateDelta": 1.5,
+          "legacyCharspan": [
+            0,
+            42
+          ],
+          "candidateCharspan": [
+            0,
+            42
+          ]
+        },
+        {
+          "text": "A local parser keeps original evidence.",
+          "source": [
+            48,
+            152.5,
+            219.18,
+            162.5
+          ],
+          "candidate": [
+            46.666666666666664,
+            150.66666666666666,
+            219.66666666666666,
+            162.66666666666666
+          ],
+          "maxCoordinateDelta": 1.8333333333333428,
+          "legacyCharspan": [
+            0,
+            39
+          ],
+          "candidateCharspan": [
+            0,
+            39
+          ]
+        },
+        {
+          "text": "Independent resources retain FP32 precision.",
+          "source": [
+            315,
+            152.5,
+            517.32,
+            162.5
+          ],
+          "candidate": [
+            314,
+            150.66666666666666,
+            518,
+            163
+          ],
+          "maxCoordinateDelta": 1.8333333333333428,
+          "legacyCharspan": [
+            0,
+            44
+          ],
+          "candidateCharspan": [
+            0,
+            44
+          ]
+        },
+        {
+          "text": "Model identity records exact file hashes.",
+          "source": [
+            48,
+            172.5,
+            225.85,
+            182.5
+          ],
+          "candidate": [
+            47.333333333333336,
+            171.33333333333334,
+            225.66666666666666,
+            182.33333333333334
+          ],
+          "maxCoordinateDelta": 1.1666666666666572,
+          "legacyCharspan": [
+            0,
+            41
+          ],
+          "candidateCharspan": [
+            0,
+            41
+          ]
+        },
+        {
+          "text": "A table has row and column structure.",
+          "source": [
+            315,
+            172.5,
+            482.85,
+            182.5
+          ],
+          "candidate": [
+            313.6666666666667,
+            170.66666666666666,
+            483.3333333333333,
+            182.66666666666666
+          ],
+          "maxCoordinateDelta": 1.8333333333333428,
+          "legacyCharspan": [
+            0,
+            37
+          ],
+          "candidateCharspan": [
+            0,
+            37
+          ]
+        },
+        {
+          "text": "Text coordinates remain on the source page.",
+          "source": [
+            48,
+            192.5,
+            246.43,
+            202.5
+          ],
+          "candidate": [
+            47,
+            190.33333333333334,
+            246.66666666666666,
+            203.33333333333334
+          ],
+          "maxCoordinateDelta": 2.166666666666657,
+          "legacyCharspan": [
+            0,
+            43
+          ],
+          "candidateCharspan": [
+            0,
+            43
+          ]
+        },
+        {
+          "text": "A formula retains its original bounding box.",
+          "source": [
+            315,
+            192.5,
+            503.97,
+            202.5
+          ],
+          "candidate": [
+            313.6666666666667,
+            190.33333333333334,
+            504.3333333333333,
+            203.33333333333334
+          ],
+          "maxCoordinateDelta": 2.166666666666657,
+          "legacyCharspan": [
+            0,
+            44
+          ],
+          "candidateCharspan": [
+            0,
+            44
+          ]
+        },
+        {
+          "text": "Chinese and English use one OCR model.",
+          "source": [
+            48,
+            212.5,
+            235.86,
+            222.5
+          ],
+          "candidate": [
+            47,
+            210.66666666666666,
+            236.66666666666666,
+            222.66666666666666
+          ],
+          "maxCoordinateDelta": 1.8333333333333428,
+          "legacyCharspan": [
+            0,
+            38
+          ],
+          "candidateCharspan": [
+            0,
+            38
+          ]
+        },
+        {
+          "text": "Rotation changes display coordinates.",
+          "source": [
+            315,
+            212.5,
+            483.97,
+            222.5
+          ],
+          "candidate": [
+            313.6666666666667,
+            210.66666666666666,
+            484.3333333333333,
+            223.33333333333334
+          ],
+          "maxCoordinateDelta": 1.8333333333333428,
+          "legacyCharspan": [
+            0,
+            37
+          ],
+          "candidateCharspan": [
+            0,
+            37
+          ]
+        },
+        {
+          "text": "No network is required during inference.",
+          "source": [
+            48,
+            232.5,
+            225.29,
+            242.5
+          ],
+          "candidate": [
+            46.666666666666664,
+            230.33333333333334,
+            226,
+            243.33333333333334
+          ],
+          "maxCoordinateDelta": 2.166666666666657,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "Scanned pages contain image bytes only.",
+          "source": [
+            315,
+            232.5,
+            500.1,
+            242.5
+          ],
+          "candidate": [
+            314,
+            230.66666666666666,
+            500.3333333333333,
+            243
+          ],
+          "maxCoordinateDelta": 1.8333333333333428,
+          "legacyCharspan": [
+            0,
+            39
+          ],
+          "candidateCharspan": [
+            0,
+            39
+          ]
+        },
+        {
+          "text": "Every claim can return to its original PDF.",
+          "source": [
+            48,
+            252.5,
+            231.94,
+            262.5
+          ],
+          "candidate": [
+            47.333333333333336,
+            251.33333333333334,
+            232,
+            262.6666666666667
+          ],
+          "maxCoordinateDelta": 1.1666666666666572,
+          "legacyCharspan": [
+            0,
+            43
+          ],
+          "candidateCharspan": [
+            0,
+            43
+          ]
+        },
+        {
+          "text": "Reading order needs separate acceptance.",
+          "source": [
+            315,
+            252.5,
+            506.77,
+            262.5
+          ],
+          "candidate": [
+            313.6666666666667,
+            250.66666666666666,
+            507.3333333333333,
+            263.3333333333333
+          ],
+          "maxCoordinateDelta": 1.8333333333333428,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "The last left line precedes the right.",
+          "source": [
+            48,
+            272.5,
+            203.63,
+            282.5
+          ],
+          "candidate": [
+            47,
+            270.3333333333333,
+            203.66666666666666,
+            283.3333333333333
+          ],
+          "maxCoordinateDelta": 2.1666666666666856,
+          "legacyCharspan": [
+            0,
+            38
+          ],
+          "candidateCharspan": [
+            0,
+            38
+          ]
+        },
+        {
+          "text": "Merged text keeps every source fragment.",
+          "source": [
+            315,
+            272.5,
+            502.3,
+            282.5
+          ],
+          "candidate": [
+            313.6666666666667,
+            271,
+            502.6666666666667,
+            283
+          ],
+          "maxCoordinateDelta": 1.5,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "Table 1. Controlled observations",
+          "source": [
+            48.05,
+            345.31,
+            235.55,
+            357.81
+          ],
+          "candidate": [
+            46.666666666666664,
+            344,
+            235.66666666666666,
+            357.3333333333333
+          ],
+          "maxCoordinateDelta": 1.3833333333333329,
+          "legacyCharspan": [
+            0,
+            32
+          ],
+          "candidateCharspan": [
+            0,
+            32
+          ]
+        },
+        {
+          "text": "The displayed mathematical relation is",
+          "source": [
+            48.05,
+            512.5,
+            269.53,
+            525
+          ],
+          "candidate": [
+            47,
+            510.6666666666667,
+            270,
+            525
+          ],
+          "maxCoordinateDelta": 1.8333333333333144,
+          "legacyCharspan": [
+            0,
+            38
+          ],
+          "candidateCharspan": [
+            0,
+            38
+          ]
+        },
+        {
+          "text": "来源坐标保留中文字符范围",
+          "source": [
+            48.05,
+            626.56,
+            263.67,
+            648.44
+          ],
+          "candidate": [
+            46.666666666666664,
+            628.3333333333334,
+            264.3333333333333,
+            647.3333333333334
+          ],
+          "maxCoordinateDelta": 1.7733333333334258,
+          "legacyCharspan": [
+            0,
+            12
+          ],
+          "candidateCharspan": [
+            0,
+            12
+          ]
+        },
+        {
+          "text": "Unicode scalar spans preserve source positions.",
+          "source": [
+            48,
+            673,
+            306.1,
+            685
+          ],
+          "candidate": [
+            46.666666666666664,
+            671.3333333333334,
+            306.6666666666667,
+            685.6666666666666
+          ],
+          "maxCoordinateDelta": 1.6666666666666288,
+          "legacyCharspan": [
+            0,
+            47
+          ],
+          "candidateCharspan": [
+            0,
+            47
+          ]
+        }
+      ],
+      "matchingTextOrderEqualToLegacy": true,
+      "legacyOrder": [
+        "Local document understanding",
+        "中文研究证据与可追溯来源",
+        "Left column begins with the first claim.",
+        "Right column begins after the left column.",
+        "A local parser keeps original evidence.",
+        "Independent resources retain FP32 precision.",
+        "Model identity records exact file hashes.",
+        "A table has row and column structure.",
+        "Text coordinates remain on the source page.",
+        "A formula retains its original bounding box.",
+        "Chinese and English use one OCR model.",
+        "Rotation changes display coordinates.",
+        "No network is required during inference.",
+        "Scanned pages contain image bytes only.",
+        "Every claim can return to its original PDF.",
+        "Reading order needs separate acceptance.",
+        "The last left line precedes the right.",
+        "Merged text keeps every source fragment.",
+        "Table 1. Controlled observations",
+        "The displayed mathematical relation is",
+        "来源坐标保留中文字符范围",
+        "Unicode scalar spans preserve source positions."
+      ],
+      "candidateOrder": [
+        "Local document understanding",
+        "中文研究证据与可追溯来源",
+        "Left column begins with the first claim.",
+        "Right column begins after the left column.",
+        "A local parser keeps original evidence.",
+        "Independent resources retain FP32 precision.",
+        "Model identity records exact file hashes.",
+        "A table has row and column structure.",
+        "Text coordinates remain on the source page.",
+        "A formula retains its original bounding box.",
+        "Chinese and English use one OCR model.",
+        "Rotation changes display coordinates.",
+        "No network is required during inference.",
+        "Scanned pages contain image bytes only.",
+        "Every claim can return to its original PDF.",
+        "Reading order needs separate acceptance.",
+        "The last left line precedes the right.",
+        "Merged text keeps every source fragment.",
+        "Table 1. Controlled observations",
+        "The displayed mathematical relation is",
+        "来源坐标保留中文字符范围",
+        "Unicode scalar spans preserve source positions."
+      ],
+      "legacyUnmatchedText": [
+        {
+          "text": "∫ f(x) dx = x 2 + C",
+          "label": "text"
+        }
+      ],
+      "uprightRotationRasterInvariant": null
+    },
+    {
+      "pageNo": 2,
+      "rotation": 0,
+      "elapsedMs": 6389.866208,
+      "ocrLines": 34,
+      "chineseExactMatches": 2,
+      "tableGridEqualToExpected": true,
+      "tableGridEqualToLegacy": true,
+      "formulaDetections": 1,
+      "legacyFormulaItems": 0,
+      "exactLegacyTextMatches": 22,
+      "legacyTextItems": 23,
+      "maxMatchedTextCoordinateDeltaPoints": 0.6999999999999886,
+      "matchingTextCharspansEqualToLegacy": 22,
+      "matchingTextCoordinateDetails": [
+        {
+          "text": "Local document understanding",
+          "source": [
+            45.7,
+            35.940000000000055,
+            392.58,
+            65.62
+          ],
+          "candidate": [
+            46,
+            35.666666666666664,
+            392,
+            65.33333333333333
+          ],
+          "maxCoordinateDelta": 0.5799999999999841,
+          "legacyCharspan": [
+            0,
+            28
+          ],
+          "candidateCharspan": [
+            0,
+            28
+          ]
+        },
+        {
+          "text": "中文研究证据与可追溯来源",
+          "source": [
+            46.88,
+            75,
+            264.84,
+            95.30999999999995
+          ],
+          "candidate": [
+            47,
+            75,
+            265.3333333333333,
+            95
+          ],
+          "maxCoordinateDelta": 0.4933333333333394,
+          "legacyCharspan": [
+            0,
+            12
+          ],
+          "candidateCharspan": [
+            0,
+            12
+          ]
+        },
+        {
+          "text": "Left column begins with the first claim.",
+          "source": [
+            46.67,
+            130.33,
+            218,
+            143
+          ],
+          "candidate": [
+            46.666666666666664,
+            130.33333333333334,
+            218,
+            142.66666666666666
+          ],
+          "maxCoordinateDelta": 0.3333333333333428,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "A local parser keeps original evidence.",
+          "source": [
+            46.67,
+            150.67,
+            220,
+            162.67
+          ],
+          "candidate": [
+            46.666666666666664,
+            150.33333333333334,
+            220,
+            163
+          ],
+          "maxCoordinateDelta": 0.3366666666666447,
+          "legacyCharspan": [
+            0,
+            39
+          ],
+          "candidateCharspan": [
+            0,
+            39
+          ]
+        },
+        {
+          "text": "Model identity records exact file hashes.",
+          "source": [
+            46.67,
+            170.33,
+            226.33,
+            182.67
+          ],
+          "candidate": [
+            46.666666666666664,
+            170.66666666666666,
+            226,
+            182.66666666666666
+          ],
+          "maxCoordinateDelta": 0.3366666666666447,
+          "legacyCharspan": [
+            0,
+            41
+          ],
+          "candidateCharspan": [
+            0,
+            41
+          ]
+        },
+        {
+          "text": "Text coordinates remain on the source page.",
+          "source": [
+            46.67,
+            190,
+            246.67,
+            203.33
+          ],
+          "candidate": [
+            46.666666666666664,
+            190,
+            246.66666666666666,
+            203.33333333333334
+          ],
+          "maxCoordinateDelta": 0.003333333333337407,
+          "legacyCharspan": [
+            0,
+            43
+          ],
+          "candidateCharspan": [
+            0,
+            43
+          ]
+        },
+        {
+          "text": "Chinese and English use one OCR model.",
+          "source": [
+            46.33,
+            210,
+            237,
+            223.33
+          ],
+          "candidate": [
+            46.666666666666664,
+            210.66666666666666,
+            236.66666666666666,
+            222.66666666666666
+          ],
+          "maxCoordinateDelta": 0.6666666666666572,
+          "legacyCharspan": [
+            0,
+            38
+          ],
+          "candidateCharspan": [
+            0,
+            38
+          ]
+        },
+        {
+          "text": "No network is required during inference.",
+          "source": [
+            46.67,
+            230.33,
+            226.33,
+            243
+          ],
+          "candidate": [
+            46.666666666666664,
+            230.33333333333334,
+            226.33333333333334,
+            243
+          ],
+          "maxCoordinateDelta": 0.003333333333337407,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "Every claim can return to its original PDF.",
+          "source": [
+            46.67,
+            250.67,
+            232.33,
+            263
+          ],
+          "candidate": [
+            46.666666666666664,
+            250.66666666666666,
+            232.33333333333334,
+            263
+          ],
+          "maxCoordinateDelta": 0.003333333333337407,
+          "legacyCharspan": [
+            0,
+            43
+          ],
+          "candidateCharspan": [
+            0,
+            43
+          ]
+        },
+        {
+          "text": "Right column begins after the left column.",
+          "source": [
+            314.33,
+            130.33,
+            499.67,
+            142.67
+          ],
+          "candidate": [
+            314.3333333333333,
+            130.33333333333334,
+            499.6666666666667,
+            142.66666666666666
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            42
+          ],
+          "candidateCharspan": [
+            0,
+            42
+          ]
+        },
+        {
+          "text": "Independent resources retain FP32 precision.",
+          "source": [
+            314,
+            150.33,
+            518,
+            163
+          ],
+          "candidate": [
+            314,
+            150.33333333333334,
+            518,
+            163
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            44
+          ],
+          "candidateCharspan": [
+            0,
+            44
+          ]
+        },
+        {
+          "text": "A table has row and column structure.",
+          "source": [
+            313.67,
+            170.67,
+            483.33,
+            182.67
+          ],
+          "candidate": [
+            313.6666666666667,
+            170.66666666666666,
+            483.3333333333333,
+            182.66666666666666
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            37
+          ],
+          "candidateCharspan": [
+            0,
+            37
+          ]
+        },
+        {
+          "text": "A formula retains its original bounding box.",
+          "source": [
+            313.33,
+            190.33,
+            504.33,
+            203.33
+          ],
+          "candidate": [
+            313.3333333333333,
+            190.33333333333334,
+            504.3333333333333,
+            203.33333333333334
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            44
+          ],
+          "candidateCharspan": [
+            0,
+            44
+          ]
+        },
+        {
+          "text": "Rotation changes display coordinates.",
+          "source": [
+            313.67,
+            210.33,
+            484.67,
+            223.33
+          ],
+          "candidate": [
+            313.6666666666667,
+            210.33333333333334,
+            484.6666666666667,
+            223.33333333333334
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            37
+          ],
+          "candidateCharspan": [
+            0,
+            37
+          ]
+        },
+        {
+          "text": "Scanned pages contain image bytes only.",
+          "source": [
+            313.67,
+            230.33,
+            500.33,
+            243.33
+          ],
+          "candidate": [
+            313.6666666666667,
+            230.33333333333334,
+            500.3333333333333,
+            243.33333333333334
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            39
+          ],
+          "candidateCharspan": [
+            0,
+            39
+          ]
+        },
+        {
+          "text": "Reading order needs separate acceptance.",
+          "source": [
+            314,
+            250.33,
+            507.67,
+            263.33
+          ],
+          "candidate": [
+            314,
+            250.33333333333334,
+            507,
+            263.3333333333333
+          ],
+          "maxCoordinateDelta": 0.6700000000000159,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "The last left line precedes the right.",
+          "source": [
+            46.33,
+            270.33,
+            204,
+            283.33
+          ],
+          "candidate": [
+            46.333333333333336,
+            270.3333333333333,
+            204,
+            283.3333333333333
+          ],
+          "maxCoordinateDelta": 0.003333333333337407,
+          "legacyCharspan": [
+            0,
+            38
+          ],
+          "candidateCharspan": [
+            0,
+            38
+          ]
+        },
+        {
+          "text": "Merged text keeps every source fragment.",
+          "source": [
+            313.67,
+            271,
+            503.33,
+            283
+          ],
+          "candidate": [
+            313.6666666666667,
+            271,
+            503.3333333333333,
+            283
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "Table 1. Controlled observations",
+          "source": [
+            46.88,
+            343.75,
+            235.55,
+            357.81
+          ],
+          "candidate": [
+            46.666666666666664,
+            344,
+            235.66666666666666,
+            357.3333333333333
+          ],
+          "maxCoordinateDelta": 0.4766666666666879,
+          "legacyCharspan": [
+            0,
+            32
+          ],
+          "candidateCharspan": [
+            0,
+            32
+          ]
+        },
+        {
+          "text": "The displayed mathematical relation is",
+          "source": [
+            46.88,
+            510.94,
+            270.7,
+            525
+          ],
+          "candidate": [
+            46.666666666666664,
+            510.6666666666667,
+            270,
+            525
+          ],
+          "maxCoordinateDelta": 0.6999999999999886,
+          "legacyCharspan": [
+            0,
+            38
+          ],
+          "candidateCharspan": [
+            0,
+            38
+          ]
+        },
+        {
+          "text": "来源坐标保留中文字符范围",
+          "source": [
+            46.88,
+            628.12,
+            264.84,
+            646.87
+          ],
+          "candidate": [
+            46.666666666666664,
+            628.3333333333334,
+            264.3333333333333,
+            647.3333333333334
+          ],
+          "maxCoordinateDelta": 0.5066666666666606,
+          "legacyCharspan": [
+            0,
+            12
+          ],
+          "candidateCharspan": [
+            0,
+            12
+          ]
+        },
+        {
+          "text": "Unicode scalar spans preserve source positions.",
+          "source": [
+            46.67,
+            671,
+            306.67,
+            685.67
+          ],
+          "candidate": [
+            46.666666666666664,
+            671,
+            306.6666666666667,
+            685.3333333333334
+          ],
+          "maxCoordinateDelta": 0.33666666666658784,
+          "legacyCharspan": [
+            0,
+            47
+          ],
+          "candidateCharspan": [
+            0,
+            47
+          ]
+        }
+      ],
+      "matchingTextOrderEqualToLegacy": false,
+      "legacyOrder": [
+        "Local document understanding",
+        "中文研究证据与可追溯来源",
+        "Left column begins with the first claim.",
+        "A local parser keeps original evidence.",
+        "Model identity records exact file hashes.",
+        "Text coordinates remain on the source page.",
+        "Chinese and English use one OCR model.",
+        "No network is required during inference.",
+        "Every claim can return to its original PDF.",
+        "Right column begins after the left column.",
+        "Independent resources retain FP32 precision.",
+        "A table has row and column structure.",
+        "A formula retains its original bounding box.",
+        "Rotation changes display coordinates.",
+        "Scanned pages contain image bytes only.",
+        "Reading order needs separate acceptance.",
+        "The last left line precedes the right.",
+        "Merged text keeps every source fragment.",
+        "Table 1. Controlled observations",
+        "The displayed mathematical relation is",
+        "来源坐标保留中文字符范围",
+        "Unicode scalar spans preserve source positions."
+      ],
+      "candidateOrder": [
+        "Local document understanding",
+        "中文研究证据与可追溯来源",
+        "Left column begins with the first claim.",
+        "Right column begins after the left column.",
+        "A local parser keeps original evidence.",
+        "Independent resources retain FP32 precision.",
+        "Model identity records exact file hashes.",
+        "A table has row and column structure.",
+        "Text coordinates remain on the source page.",
+        "A formula retains its original bounding box.",
+        "Chinese and English use one OCR model.",
+        "Rotation changes display coordinates.",
+        "No network is required during inference.",
+        "Scanned pages contain image bytes only.",
+        "Every claim can return to its original PDF.",
+        "Reading order needs separate acceptance.",
+        "The last left line precedes the right.",
+        "Merged text keeps every source fragment.",
+        "Table 1. Controlled observations",
+        "The displayed mathematical relation is",
+        "来源坐标保留中文字符范围",
+        "Unicode scalar spans preserve source positions."
+      ],
+      "legacyUnmatchedText": [
+        {
+          "text": "2 f(x) dx = X ²+C",
+          "label": "text"
+        }
+      ],
+      "uprightRotationRasterInvariant": null
+    },
+    {
+      "pageNo": 3,
+      "rotation": 90,
+      "elapsedMs": 6093.225999999999,
+      "ocrLines": 34,
+      "chineseExactMatches": 2,
+      "tableGridEqualToExpected": true,
+      "tableGridEqualToLegacy": true,
+      "formulaDetections": 1,
+      "legacyFormulaItems": 0,
+      "exactLegacyTextMatches": 22,
+      "legacyTextItems": 23,
+      "maxMatchedTextCoordinateDeltaPoints": 2.03666666666669,
+      "matchingTextCharspansEqualToLegacy": 22,
+      "matchingTextCoordinateDetails": [
+        {
+          "text": "Local document understanding",
+          "source": [
+            732.81,
+            45.700000000000045,
+            762.5,
+            392.58000000000004
+          ],
+          "candidate": [
+            734.6666666666666,
+            46,
+            764.3333333333334,
+            392
+          ],
+          "maxCoordinateDelta": 1.8566666666666833,
+          "legacyCharspan": [
+            0,
+            28
+          ],
+          "candidateCharspan": [
+            0,
+            28
+          ]
+        },
+        {
+          "text": "中文研究证据与可追溯来源",
+          "source": [
+            703.13,
+            46.870000000000005,
+            723.44,
+            264.84
+          ],
+          "candidate": [
+            705,
+            47,
+            725,
+            265.3333333333333
+          ],
+          "maxCoordinateDelta": 1.8700000000000045,
+          "legacyCharspan": [
+            0,
+            12
+          ],
+          "candidateCharspan": [
+            0,
+            12
+          ]
+        },
+        {
+          "text": "Left column begins with the first claim.",
+          "source": [
+            657,
+            46.67,
+            669.67,
+            218
+          ],
+          "candidate": [
+            657.3333333333334,
+            46.666666666666664,
+            669.6666666666666,
+            218
+          ],
+          "maxCoordinateDelta": 0.33333333333337123,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "A local parser keeps original evidence.",
+          "source": [
+            637.33,
+            46.67,
+            649.33,
+            220
+          ],
+          "candidate": [
+            637,
+            46.666666666666664,
+            649.6666666666666,
+            220
+          ],
+          "maxCoordinateDelta": 0.33666666666658784,
+          "legacyCharspan": [
+            0,
+            39
+          ],
+          "candidateCharspan": [
+            0,
+            39
+          ]
+        },
+        {
+          "text": "Model identity records exact file hashes.",
+          "source": [
+            617.33,
+            46.67,
+            629.67,
+            226.33
+          ],
+          "candidate": [
+            617.3333333333334,
+            46.666666666666664,
+            629.3333333333334,
+            226
+          ],
+          "maxCoordinateDelta": 0.33666666666658784,
+          "legacyCharspan": [
+            0,
+            41
+          ],
+          "candidateCharspan": [
+            0,
+            41
+          ]
+        },
+        {
+          "text": "Text coordinates remain on the source page.",
+          "source": [
+            596.67,
+            46.67,
+            610,
+            246.67
+          ],
+          "candidate": [
+            596.6666666666666,
+            46.666666666666664,
+            610,
+            246.66666666666666
+          ],
+          "maxCoordinateDelta": 0.003333333333337407,
+          "legacyCharspan": [
+            0,
+            43
+          ],
+          "candidateCharspan": [
+            0,
+            43
+          ]
+        },
+        {
+          "text": "Chinese and English use one OCR model.",
+          "source": [
+            576.67,
+            46.33,
+            590,
+            237
+          ],
+          "candidate": [
+            577.3333333333334,
+            46.666666666666664,
+            589.3333333333334,
+            236.66666666666666
+          ],
+          "maxCoordinateDelta": 0.6666666666666288,
+          "legacyCharspan": [
+            0,
+            38
+          ],
+          "candidateCharspan": [
+            0,
+            38
+          ]
+        },
+        {
+          "text": "No network is required during inference.",
+          "source": [
+            557,
+            46.67,
+            569.67,
+            226.33
+          ],
+          "candidate": [
+            557,
+            46.666666666666664,
+            569.6666666666666,
+            226.33333333333334
+          ],
+          "maxCoordinateDelta": 0.003333333333337407,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "Every claim can return to its original PDF.",
+          "source": [
+            537,
+            46.67,
+            549.33,
+            232.33
+          ],
+          "candidate": [
+            537,
+            46.666666666666664,
+            549.3333333333334,
+            232.33333333333334
+          ],
+          "maxCoordinateDelta": 0.003333333333337407,
+          "legacyCharspan": [
+            0,
+            43
+          ],
+          "candidateCharspan": [
+            0,
+            43
+          ]
+        },
+        {
+          "text": "The last left line precedes the right.",
+          "source": [
+            516.67,
+            46.33,
+            529.67,
+            204
+          ],
+          "candidate": [
+            516.6666666666667,
+            46.333333333333336,
+            529.6666666666667,
+            204
+          ],
+          "maxCoordinateDelta": 0.003333333333337407,
+          "legacyCharspan": [
+            0,
+            38
+          ],
+          "candidateCharspan": [
+            0,
+            38
+          ]
+        },
+        {
+          "text": "Right column begins after the left column.",
+          "source": [
+            657.33,
+            314.33,
+            669.67,
+            499.67
+          ],
+          "candidate": [
+            657.3333333333334,
+            314.3333333333333,
+            669.6666666666666,
+            499.6666666666667
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            42
+          ],
+          "candidateCharspan": [
+            0,
+            42
+          ]
+        },
+        {
+          "text": "Independent resources retain FP32 precision.",
+          "source": [
+            637,
+            314,
+            649.67,
+            518
+          ],
+          "candidate": [
+            637,
+            314,
+            649.6666666666666,
+            518
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            44
+          ],
+          "candidateCharspan": [
+            0,
+            44
+          ]
+        },
+        {
+          "text": "A table has row and column structure.",
+          "source": [
+            617.33,
+            313.67,
+            629.33,
+            483.33
+          ],
+          "candidate": [
+            617.3333333333334,
+            313.6666666666667,
+            629.3333333333334,
+            483.3333333333333
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            37
+          ],
+          "candidateCharspan": [
+            0,
+            37
+          ]
+        },
+        {
+          "text": "A formula retains its original bounding box.",
+          "source": [
+            596.67,
+            313.33,
+            609.67,
+            504.33
+          ],
+          "candidate": [
+            596.6666666666666,
+            313.3333333333333,
+            609.6666666666666,
+            504.3333333333333
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            44
+          ],
+          "candidateCharspan": [
+            0,
+            44
+          ]
+        },
+        {
+          "text": "Rotation changes display coordinates.",
+          "source": [
+            576.67,
+            313.67,
+            589.67,
+            484.67
+          ],
+          "candidate": [
+            576.6666666666666,
+            313.6666666666667,
+            589.6666666666666,
+            484.6666666666667
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            37
+          ],
+          "candidateCharspan": [
+            0,
+            37
+          ]
+        },
+        {
+          "text": "Scanned pages contain image bytes only.",
+          "source": [
+            556.67,
+            313.67,
+            569.67,
+            500.33
+          ],
+          "candidate": [
+            556.6666666666666,
+            313.6666666666667,
+            569.6666666666666,
+            500.3333333333333
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            39
+          ],
+          "candidateCharspan": [
+            0,
+            39
+          ]
+        },
+        {
+          "text": "Reading order needs separate acceptance.",
+          "source": [
+            536.67,
+            314,
+            549.67,
+            507
+          ],
+          "candidate": [
+            536.6666666666667,
+            314,
+            549.6666666666666,
+            507
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "Merged text keeps every source fragment.",
+          "source": [
+            517,
+            313.67,
+            529,
+            503.33
+          ],
+          "candidate": [
+            517,
+            313.6666666666667,
+            529,
+            503.3333333333333
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "Table 1. Controlled observations",
+          "source": [
+            440.63,
+            46.870000000000005,
+            454.69,
+            235.55
+          ],
+          "candidate": [
+            442.6666666666667,
+            46.666666666666664,
+            456,
+            235.66666666666666
+          ],
+          "maxCoordinateDelta": 2.03666666666669,
+          "legacyCharspan": [
+            0,
+            32
+          ],
+          "candidateCharspan": [
+            0,
+            32
+          ]
+        },
+        {
+          "text": "The displayed mathematical relation is",
+          "source": [
+            273.44,
+            46.870000000000005,
+            287.5,
+            270.7
+          ],
+          "candidate": [
+            275,
+            46.666666666666664,
+            289.3333333333333,
+            270
+          ],
+          "maxCoordinateDelta": 1.8333333333333144,
+          "legacyCharspan": [
+            0,
+            38
+          ],
+          "candidateCharspan": [
+            0,
+            38
+          ]
+        },
+        {
+          "text": "来源坐标保留中文字符范围",
+          "source": [
+            151.56,
+            46.870000000000005,
+            170.31,
+            264.84
+          ],
+          "candidate": [
+            152.66666666666663,
+            46.666666666666664,
+            171.66666666666663,
+            264.3333333333333
+          ],
+          "maxCoordinateDelta": 1.3566666666666265,
+          "legacyCharspan": [
+            0,
+            12
+          ],
+          "candidateCharspan": [
+            0,
+            12
+          ]
+        },
+        {
+          "text": "Unicode scalar spans preserve source positions.",
+          "source": [
+            114.33,
+            46.67,
+            129,
+            306.67
+          ],
+          "candidate": [
+            114.66666666666663,
+            46.666666666666664,
+            129,
+            306.6666666666667
+          ],
+          "maxCoordinateDelta": 0.3366666666666305,
+          "legacyCharspan": [
+            0,
+            47
+          ],
+          "candidateCharspan": [
+            0,
+            47
+          ]
+        }
+      ],
+      "matchingTextOrderEqualToLegacy": false,
+      "legacyOrder": [
+        "Local document understanding",
+        "中文研究证据与可追溯来源",
+        "Left column begins with the first claim.",
+        "A local parser keeps original evidence.",
+        "Model identity records exact file hashes.",
+        "Text coordinates remain on the source page.",
+        "Chinese and English use one OCR model.",
+        "No network is required during inference.",
+        "Every claim can return to its original PDF.",
+        "The last left line precedes the right.",
+        "Right column begins after the left column.",
+        "Independent resources retain FP32 precision.",
+        "A table has row and column structure.",
+        "A formula retains its original bounding box.",
+        "Rotation changes display coordinates.",
+        "Scanned pages contain image bytes only.",
+        "Reading order needs separate acceptance.",
+        "Merged text keeps every source fragment.",
+        "Table 1. Controlled observations",
+        "The displayed mathematical relation is",
+        "来源坐标保留中文字符范围",
+        "Unicode scalar spans preserve source positions."
+      ],
+      "candidateOrder": [
+        "Local document understanding",
+        "中文研究证据与可追溯来源",
+        "Left column begins with the first claim.",
+        "Right column begins after the left column.",
+        "A local parser keeps original evidence.",
+        "Independent resources retain FP32 precision.",
+        "Model identity records exact file hashes.",
+        "A table has row and column structure.",
+        "Text coordinates remain on the source page.",
+        "A formula retains its original bounding box.",
+        "Chinese and English use one OCR model.",
+        "Rotation changes display coordinates.",
+        "No network is required during inference.",
+        "Scanned pages contain image bytes only.",
+        "Every claim can return to its original PDF.",
+        "Reading order needs separate acceptance.",
+        "The last left line precedes the right.",
+        "Merged text keeps every source fragment.",
+        "Table 1. Controlled observations",
+        "The displayed mathematical relation is",
+        "来源坐标保留中文字符范围",
+        "Unicode scalar spans preserve source positions."
+      ],
+      "legacyUnmatchedText": [
+        {
+          "text": "2 f(x) dx = X ²+C",
+          "label": "text"
+        }
+      ],
+      "uprightRotationRasterInvariant": true
+    },
+    {
+      "pageNo": 4,
+      "rotation": 180,
+      "elapsedMs": 6164.783542000001,
+      "ocrLines": 34,
+      "chineseExactMatches": 2,
+      "tableGridEqualToExpected": true,
+      "tableGridEqualToLegacy": true,
+      "formulaDetections": 1,
+      "legacyFormulaItems": 0,
+      "exactLegacyTextMatches": 22,
+      "legacyTextItems": 23,
+      "maxMatchedTextCoordinateDeltaPoints": 2.046666666666681,
+      "matchingTextCharspansEqualToLegacy": 22,
+      "matchingTextCoordinateDetails": [
+        {
+          "text": "Local document understanding",
+          "source": [
+            206.25,
+            732.81,
+            553.13,
+            762.5
+          ],
+          "candidate": [
+            208,
+            734.6666666666666,
+            554,
+            764.3333333333334
+          ],
+          "maxCoordinateDelta": 1.8566666666666833,
+          "legacyCharspan": [
+            0,
+            28
+          ],
+          "candidateCharspan": [
+            0,
+            28
+          ]
+        },
+        {
+          "text": "中文研究证据与可追溯来源",
+          "source": [
+            333.98,
+            703.12,
+            551.95,
+            723.44
+          ],
+          "candidate": [
+            334.6666666666667,
+            705,
+            553,
+            725
+          ],
+          "maxCoordinateDelta": 1.8799999999999955,
+          "legacyCharspan": [
+            0,
+            12
+          ],
+          "candidateCharspan": [
+            0,
+            12
+          ]
+        },
+        {
+          "text": "Left column begins with the first claim.",
+          "source": [
+            382,
+            657,
+            553.33,
+            669.67
+          ],
+          "candidate": [
+            382,
+            657.3333333333334,
+            553.3333333333334,
+            669.6666666666666
+          ],
+          "maxCoordinateDelta": 0.33333333333337123,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "A local parser keeps original evidence.",
+          "source": [
+            380,
+            637.33,
+            553.33,
+            649.33
+          ],
+          "candidate": [
+            380,
+            637,
+            553.3333333333334,
+            649.6666666666666
+          ],
+          "maxCoordinateDelta": 0.33666666666658784,
+          "legacyCharspan": [
+            0,
+            39
+          ],
+          "candidateCharspan": [
+            0,
+            39
+          ]
+        },
+        {
+          "text": "Model identity records exact file hashes.",
+          "source": [
+            373.67,
+            617.33,
+            553.33,
+            629.67
+          ],
+          "candidate": [
+            374,
+            617.3333333333334,
+            553.3333333333334,
+            629.3333333333334
+          ],
+          "maxCoordinateDelta": 0.33666666666658784,
+          "legacyCharspan": [
+            0,
+            41
+          ],
+          "candidateCharspan": [
+            0,
+            41
+          ]
+        },
+        {
+          "text": "Text coordinates remain on the source page.",
+          "source": [
+            353.33,
+            596.67,
+            553.33,
+            610
+          ],
+          "candidate": [
+            353.33333333333337,
+            596.6666666666666,
+            553.3333333333334,
+            610
+          ],
+          "maxCoordinateDelta": 0.003333333333387145,
+          "legacyCharspan": [
+            0,
+            43
+          ],
+          "candidateCharspan": [
+            0,
+            43
+          ]
+        },
+        {
+          "text": "Chinese and English use one OCR model.",
+          "source": [
+            363,
+            576.67,
+            553.67,
+            590
+          ],
+          "candidate": [
+            363.33333333333337,
+            577.3333333333334,
+            553.3333333333334,
+            589.3333333333334
+          ],
+          "maxCoordinateDelta": 0.6666666666666288,
+          "legacyCharspan": [
+            0,
+            38
+          ],
+          "candidateCharspan": [
+            0,
+            38
+          ]
+        },
+        {
+          "text": "No network is required during inference.",
+          "source": [
+            373.67,
+            557,
+            553.33,
+            569.67
+          ],
+          "candidate": [
+            373.66666666666663,
+            557,
+            553.3333333333334,
+            569.6666666666666
+          ],
+          "maxCoordinateDelta": 0.003333333333387145,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "Every claim can return to its original PDF.",
+          "source": [
+            367.67,
+            537,
+            553.33,
+            549.33
+          ],
+          "candidate": [
+            367.66666666666663,
+            537,
+            553.3333333333334,
+            549.3333333333334
+          ],
+          "maxCoordinateDelta": 0.003333333333387145,
+          "legacyCharspan": [
+            0,
+            43
+          ],
+          "candidateCharspan": [
+            0,
+            43
+          ]
+        },
+        {
+          "text": "Right column begins after the left column.",
+          "source": [
+            100.33,
+            657.33,
+            285.67,
+            669.67
+          ],
+          "candidate": [
+            100.33333333333331,
+            657.3333333333334,
+            285.6666666666667,
+            669.6666666666666
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            42
+          ],
+          "candidateCharspan": [
+            0,
+            42
+          ]
+        },
+        {
+          "text": "Independent resources retain FP32 precision.",
+          "source": [
+            82,
+            637,
+            286,
+            649.67
+          ],
+          "candidate": [
+            82,
+            637,
+            286,
+            649.6666666666666
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            44
+          ],
+          "candidateCharspan": [
+            0,
+            44
+          ]
+        },
+        {
+          "text": "A table has row and column structure.",
+          "source": [
+            116.67,
+            617.33,
+            286.33,
+            629.33
+          ],
+          "candidate": [
+            116.66666666666669,
+            617.3333333333334,
+            286.3333333333333,
+            629.3333333333334
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            37
+          ],
+          "candidateCharspan": [
+            0,
+            37
+          ]
+        },
+        {
+          "text": "A formula retains its original bounding box.",
+          "source": [
+            95.67,
+            596.67,
+            286.67,
+            609.67
+          ],
+          "candidate": [
+            95.66666666666669,
+            596.6666666666666,
+            286.6666666666667,
+            609.6666666666666
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            44
+          ],
+          "candidateCharspan": [
+            0,
+            44
+          ]
+        },
+        {
+          "text": "Rotation changes display coordinates.",
+          "source": [
+            115.33,
+            576.67,
+            286.33,
+            589.67
+          ],
+          "candidate": [
+            115.33333333333331,
+            576.6666666666666,
+            286.3333333333333,
+            589.6666666666666
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            37
+          ],
+          "candidateCharspan": [
+            0,
+            37
+          ]
+        },
+        {
+          "text": "Scanned pages contain image bytes only.",
+          "source": [
+            99.67,
+            556.67,
+            286.33,
+            569.67
+          ],
+          "candidate": [
+            99.66666666666669,
+            556.6666666666666,
+            286.3333333333333,
+            569.6666666666666
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            39
+          ],
+          "candidateCharspan": [
+            0,
+            39
+          ]
+        },
+        {
+          "text": "Reading order needs separate acceptance.",
+          "source": [
+            92.33,
+            536.67,
+            286,
+            549.67
+          ],
+          "candidate": [
+            93,
+            536.6666666666667,
+            286,
+            549.6666666666666
+          ],
+          "maxCoordinateDelta": 0.6700000000000017,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "The last left line precedes the right.",
+          "source": [
+            396,
+            516.67,
+            553.67,
+            529.67
+          ],
+          "candidate": [
+            396,
+            516.6666666666667,
+            553.6666666666666,
+            529.6666666666667
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            38
+          ],
+          "candidateCharspan": [
+            0,
+            38
+          ]
+        },
+        {
+          "text": "Merged text keeps every source fragment.",
+          "source": [
+            96.67,
+            517,
+            286.33,
+            529
+          ],
+          "candidate": [
+            96.66666666666669,
+            517,
+            286.3333333333333,
+            529
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "Table 1. Controlled observations",
+          "source": [
+            363.28,
+            440.62,
+            551.95,
+            454.69
+          ],
+          "candidate": [
+            364.33333333333337,
+            442.6666666666667,
+            553.3333333333334,
+            456
+          ],
+          "maxCoordinateDelta": 2.046666666666681,
+          "legacyCharspan": [
+            0,
+            32
+          ],
+          "candidateCharspan": [
+            0,
+            32
+          ]
+        },
+        {
+          "text": "The displayed mathematical relation is",
+          "source": [
+            328.13,
+            273.44000000000005,
+            551.95,
+            287.5
+          ],
+          "candidate": [
+            330,
+            275,
+            553.3333333333334,
+            289.3333333333333
+          ],
+          "maxCoordinateDelta": 1.8700000000000045,
+          "legacyCharspan": [
+            0,
+            38
+          ],
+          "candidateCharspan": [
+            0,
+            38
+          ]
+        },
+        {
+          "text": "来源坐标保留中文字符范围",
+          "source": [
+            333.98,
+            151.55999999999995,
+            551.95,
+            170.30999999999995
+          ],
+          "candidate": [
+            335.6666666666667,
+            152.66666666666663,
+            553.3333333333334,
+            171.66666666666663
+          ],
+          "maxCoordinateDelta": 1.6866666666666674,
+          "legacyCharspan": [
+            0,
+            12
+          ],
+          "candidateCharspan": [
+            0,
+            12
+          ]
+        },
+        {
+          "text": "Unicode scalar spans preserve source positions.",
+          "source": [
+            293.33,
+            114.33,
+            553.33,
+            129
+          ],
+          "candidate": [
+            293.3333333333333,
+            114.66666666666663,
+            553.3333333333334,
+            129
+          ],
+          "maxCoordinateDelta": 0.3366666666666305,
+          "legacyCharspan": [
+            0,
+            47
+          ],
+          "candidateCharspan": [
+            0,
+            47
+          ]
+        }
+      ],
+      "matchingTextOrderEqualToLegacy": false,
+      "legacyOrder": [
+        "Local document understanding",
+        "中文研究证据与可追溯来源",
+        "Left column begins with the first claim.",
+        "A local parser keeps original evidence.",
+        "Model identity records exact file hashes.",
+        "Text coordinates remain on the source page.",
+        "Chinese and English use one OCR model.",
+        "No network is required during inference.",
+        "Every claim can return to its original PDF.",
+        "Right column begins after the left column.",
+        "Independent resources retain FP32 precision.",
+        "A table has row and column structure.",
+        "A formula retains its original bounding box.",
+        "Rotation changes display coordinates.",
+        "Scanned pages contain image bytes only.",
+        "Reading order needs separate acceptance.",
+        "The last left line precedes the right.",
+        "Merged text keeps every source fragment.",
+        "Table 1. Controlled observations",
+        "The displayed mathematical relation is",
+        "来源坐标保留中文字符范围",
+        "Unicode scalar spans preserve source positions."
+      ],
+      "candidateOrder": [
+        "Local document understanding",
+        "中文研究证据与可追溯来源",
+        "Left column begins with the first claim.",
+        "Right column begins after the left column.",
+        "A local parser keeps original evidence.",
+        "Independent resources retain FP32 precision.",
+        "Model identity records exact file hashes.",
+        "A table has row and column structure.",
+        "Text coordinates remain on the source page.",
+        "A formula retains its original bounding box.",
+        "Chinese and English use one OCR model.",
+        "Rotation changes display coordinates.",
+        "No network is required during inference.",
+        "Scanned pages contain image bytes only.",
+        "Every claim can return to its original PDF.",
+        "Reading order needs separate acceptance.",
+        "The last left line precedes the right.",
+        "Merged text keeps every source fragment.",
+        "Table 1. Controlled observations",
+        "The displayed mathematical relation is",
+        "来源坐标保留中文字符范围",
+        "Unicode scalar spans preserve source positions."
+      ],
+      "legacyUnmatchedText": [
+        {
+          "text": "2 f(x) dx = X ²+C",
+          "label": "text"
+        }
+      ],
+      "uprightRotationRasterInvariant": true
+    },
+    {
+      "pageNo": 5,
+      "rotation": 270,
+      "elapsedMs": 6045.0010839999995,
+      "ocrLines": 34,
+      "chineseExactMatches": 2,
+      "tableGridEqualToExpected": true,
+      "tableGridEqualToLegacy": true,
+      "formulaDetections": 1,
+      "legacyFormulaItems": 0,
+      "exactLegacyTextMatches": 22,
+      "legacyTextItems": 23,
+      "maxMatchedTextCoordinateDeltaPoints": 1.8799999999999955,
+      "matchingTextCharspansEqualToLegacy": 22,
+      "matchingTextCoordinateDetails": [
+        {
+          "text": "Local document understanding",
+          "source": [
+            35.94,
+            206.25,
+            65.63,
+            553.12
+          ],
+          "candidate": [
+            35.666666666666664,
+            208,
+            65.33333333333333,
+            554
+          ],
+          "maxCoordinateDelta": 1.75,
+          "legacyCharspan": [
+            0,
+            28
+          ],
+          "candidateCharspan": [
+            0,
+            28
+          ]
+        },
+        {
+          "text": "中文研究证据与可追溯来源",
+          "source": [
+            75,
+            333.98,
+            95.31,
+            551.95
+          ],
+          "candidate": [
+            75,
+            334.6666666666667,
+            95,
+            553
+          ],
+          "maxCoordinateDelta": 1.0499999999999545,
+          "legacyCharspan": [
+            0,
+            12
+          ],
+          "candidateCharspan": [
+            0,
+            12
+          ]
+        },
+        {
+          "text": "Left column begins with the first claim.",
+          "source": [
+            130.33,
+            382,
+            143,
+            553.33
+          ],
+          "candidate": [
+            130.33333333333334,
+            382,
+            142.66666666666666,
+            553.3333333333334
+          ],
+          "maxCoordinateDelta": 0.3333333333333428,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "A local parser keeps original evidence.",
+          "source": [
+            150.67,
+            380,
+            162.67,
+            553.33
+          ],
+          "candidate": [
+            150.33333333333334,
+            380,
+            163,
+            553.3333333333334
+          ],
+          "maxCoordinateDelta": 0.3366666666666447,
+          "legacyCharspan": [
+            0,
+            39
+          ],
+          "candidateCharspan": [
+            0,
+            39
+          ]
+        },
+        {
+          "text": "Model identity records exact file hashes.",
+          "source": [
+            170.33,
+            373.67,
+            182.67,
+            553.33
+          ],
+          "candidate": [
+            170.66666666666666,
+            374,
+            182.66666666666666,
+            553.3333333333334
+          ],
+          "maxCoordinateDelta": 0.3366666666666447,
+          "legacyCharspan": [
+            0,
+            41
+          ],
+          "candidateCharspan": [
+            0,
+            41
+          ]
+        },
+        {
+          "text": "Text coordinates remain on the source page.",
+          "source": [
+            190,
+            353.33,
+            203.33,
+            553.33
+          ],
+          "candidate": [
+            190,
+            353.33333333333337,
+            203.33333333333334,
+            553.3333333333334
+          ],
+          "maxCoordinateDelta": 0.003333333333387145,
+          "legacyCharspan": [
+            0,
+            43
+          ],
+          "candidateCharspan": [
+            0,
+            43
+          ]
+        },
+        {
+          "text": "Chinese and English use one OCR model.",
+          "source": [
+            210,
+            363,
+            223.33,
+            553.67
+          ],
+          "candidate": [
+            210.66666666666666,
+            363.33333333333337,
+            222.66666666666666,
+            553.3333333333334
+          ],
+          "maxCoordinateDelta": 0.6666666666666572,
+          "legacyCharspan": [
+            0,
+            38
+          ],
+          "candidateCharspan": [
+            0,
+            38
+          ]
+        },
+        {
+          "text": "No network is required during inference.",
+          "source": [
+            230.33,
+            373.67,
+            243,
+            553.33
+          ],
+          "candidate": [
+            230.33333333333334,
+            373.66666666666663,
+            243,
+            553.3333333333334
+          ],
+          "maxCoordinateDelta": 0.003333333333387145,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "Every claim can return to its original PDF.",
+          "source": [
+            250.67,
+            367.67,
+            263,
+            553.33
+          ],
+          "candidate": [
+            250.66666666666666,
+            367.66666666666663,
+            263,
+            553.3333333333334
+          ],
+          "maxCoordinateDelta": 0.003333333333387145,
+          "legacyCharspan": [
+            0,
+            43
+          ],
+          "candidateCharspan": [
+            0,
+            43
+          ]
+        },
+        {
+          "text": "The last left line precedes the right.",
+          "source": [
+            270.33,
+            396,
+            283.33,
+            553.67
+          ],
+          "candidate": [
+            270.3333333333333,
+            396,
+            283.3333333333333,
+            553.6666666666666
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            38
+          ],
+          "candidateCharspan": [
+            0,
+            38
+          ]
+        },
+        {
+          "text": "Right column begins after the left column.",
+          "source": [
+            130.33,
+            100.33,
+            142.67,
+            285.67
+          ],
+          "candidate": [
+            130.33333333333334,
+            100.33333333333331,
+            142.66666666666666,
+            285.6666666666667
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            42
+          ],
+          "candidateCharspan": [
+            0,
+            42
+          ]
+        },
+        {
+          "text": "Independent resources retain FP32 precision.",
+          "source": [
+            150.33,
+            82,
+            163,
+            286
+          ],
+          "candidate": [
+            150.33333333333334,
+            82,
+            163,
+            286
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            44
+          ],
+          "candidateCharspan": [
+            0,
+            44
+          ]
+        },
+        {
+          "text": "A table has row and column structure.",
+          "source": [
+            170.67,
+            116.67,
+            182.67,
+            286.33
+          ],
+          "candidate": [
+            170.66666666666666,
+            116.66666666666669,
+            182.66666666666666,
+            286.3333333333333
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            37
+          ],
+          "candidateCharspan": [
+            0,
+            37
+          ]
+        },
+        {
+          "text": "A formula retains its original bounding box.",
+          "source": [
+            190.33,
+            95.67,
+            203.33,
+            286.67
+          ],
+          "candidate": [
+            190.33333333333334,
+            95.66666666666669,
+            203.33333333333334,
+            286.6666666666667
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            44
+          ],
+          "candidateCharspan": [
+            0,
+            44
+          ]
+        },
+        {
+          "text": "Rotation changes display coordinates.",
+          "source": [
+            210.33,
+            115.33,
+            223.33,
+            286.33
+          ],
+          "candidate": [
+            210.33333333333334,
+            115.33333333333331,
+            223.33333333333334,
+            286.3333333333333
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            37
+          ],
+          "candidateCharspan": [
+            0,
+            37
+          ]
+        },
+        {
+          "text": "Scanned pages contain image bytes only.",
+          "source": [
+            230.33,
+            99.67,
+            243.33,
+            286.33
+          ],
+          "candidate": [
+            230.33333333333334,
+            99.66666666666669,
+            243.33333333333334,
+            286.3333333333333
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            39
+          ],
+          "candidateCharspan": [
+            0,
+            39
+          ]
+        },
+        {
+          "text": "Reading order needs separate acceptance.",
+          "source": [
+            250.33,
+            93,
+            263.33,
+            286
+          ],
+          "candidate": [
+            250.33333333333334,
+            93,
+            263.3333333333333,
+            286
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "Merged text keeps every source fragment.",
+          "source": [
+            271,
+            96.67,
+            283,
+            286.33
+          ],
+          "candidate": [
+            271,
+            96.66666666666669,
+            283,
+            286.3333333333333
+          ],
+          "maxCoordinateDelta": 0.0033333333333303017,
+          "legacyCharspan": [
+            0,
+            40
+          ],
+          "candidateCharspan": [
+            0,
+            40
+          ]
+        },
+        {
+          "text": "Table 1. Controlled observations",
+          "source": [
+            343.75,
+            363.28,
+            357.81,
+            551.95
+          ],
+          "candidate": [
+            344,
+            364.33333333333337,
+            357.3333333333333,
+            553.3333333333334
+          ],
+          "maxCoordinateDelta": 1.3833333333333258,
+          "legacyCharspan": [
+            0,
+            32
+          ],
+          "candidateCharspan": [
+            0,
+            32
+          ]
+        },
+        {
+          "text": "The displayed mathematical relation is",
+          "source": [
+            510.94,
+            328.12,
+            525,
+            551.95
+          ],
+          "candidate": [
+            510.6666666666667,
+            330,
+            525,
+            553.3333333333334
+          ],
+          "maxCoordinateDelta": 1.8799999999999955,
+          "legacyCharspan": [
+            0,
+            38
+          ],
+          "candidateCharspan": [
+            0,
+            38
+          ]
+        },
+        {
+          "text": "来源坐标保留中文字符范围",
+          "source": [
+            628.13,
+            333.98,
+            646.88,
+            551.95
+          ],
+          "candidate": [
+            628.3333333333334,
+            335.6666666666667,
+            647.3333333333334,
+            553.3333333333334
+          ],
+          "maxCoordinateDelta": 1.6866666666666674,
+          "legacyCharspan": [
+            0,
+            12
+          ],
+          "candidateCharspan": [
+            0,
+            12
+          ]
+        },
+        {
+          "text": "Unicode scalar spans preserve source positions.",
+          "source": [
+            671,
+            293.33,
+            685.67,
+            553.33
+          ],
+          "candidate": [
+            671,
+            293.3333333333333,
+            685.3333333333334,
+            553.3333333333334
+          ],
+          "maxCoordinateDelta": 0.33666666666658784,
+          "legacyCharspan": [
+            0,
+            47
+          ],
+          "candidateCharspan": [
+            0,
+            47
+          ]
+        }
+      ],
+      "matchingTextOrderEqualToLegacy": false,
+      "legacyOrder": [
+        "Local document understanding",
+        "中文研究证据与可追溯来源",
+        "Left column begins with the first claim.",
+        "A local parser keeps original evidence.",
+        "Model identity records exact file hashes.",
+        "Text coordinates remain on the source page.",
+        "Chinese and English use one OCR model.",
+        "No network is required during inference.",
+        "Every claim can return to its original PDF.",
+        "The last left line precedes the right.",
+        "Right column begins after the left column.",
+        "Independent resources retain FP32 precision.",
+        "A table has row and column structure.",
+        "A formula retains its original bounding box.",
+        "Rotation changes display coordinates.",
+        "Scanned pages contain image bytes only.",
+        "Reading order needs separate acceptance.",
+        "Merged text keeps every source fragment.",
+        "Table 1. Controlled observations",
+        "The displayed mathematical relation is",
+        "来源坐标保留中文字符范围",
+        "Unicode scalar spans preserve source positions."
+      ],
+      "candidateOrder": [
+        "Local document understanding",
+        "中文研究证据与可追溯来源",
+        "Left column begins with the first claim.",
+        "Right column begins after the left column.",
+        "A local parser keeps original evidence.",
+        "Independent resources retain FP32 precision.",
+        "Model identity records exact file hashes.",
+        "A table has row and column structure.",
+        "Text coordinates remain on the source page.",
+        "A formula retains its original bounding box.",
+        "Chinese and English use one OCR model.",
+        "Rotation changes display coordinates.",
+        "No network is required during inference.",
+        "Scanned pages contain image bytes only.",
+        "Every claim can return to its original PDF.",
+        "Reading order needs separate acceptance.",
+        "The last left line precedes the right.",
+        "Merged text keeps every source fragment.",
+        "Table 1. Controlled observations",
+        "The displayed mathematical relation is",
+        "来源坐标保留中文字符范围",
+        "Unicode scalar spans preserve source positions."
+      ],
+      "legacyUnmatchedText": [
+        {
+          "text": "2 f(x) dx = X ²+C",
+          "label": "text"
+        }
+      ],
+      "uprightRotationRasterInvariant": true
+    }
+  ]
+}
