@@ -1,0 +1,363 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "phase": "whole-source-transfer",
+  "originalSourceFiles": 14,
+  "originalTests": 38,
+  "unmappedTests": [],
+  "entries": [
+    {
+      "source": "packages/agent-core/src/input_queue.rs",
+      "sha256": "02a4bccb6f7bb953198f4400d330f092726e24751d3ad54859726647fb544a30",
+      "targets": [
+        "packages/agent-core/src/input-queue.mts"
+      ],
+      "originalTests": [],
+      "testAssertions": [],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/input_queue.rs",
+      "sha256": "529ad7c2ce2d7610dfa32c392915bc696f77ccfcb2b84686ccc36c9eba8c4ca9",
+      "targets": [
+        "packages/agent-core/tests/original/input-queue.test.mts"
+      ],
+      "originalTests": [
+        "entry_origin_survives_text_edits_preparation_release_and_restore",
+        "origin_is_typed_non_nil_resource_identity_and_cannot_carry_execution_fields",
+        "restore_rejects_invalid_head_duplicates_and_invalid_text",
+        "edits_preserve_order_and_reject_stale_views_without_mutation",
+        "reorder_requires_exact_permutation_and_duplicate_ids_cannot_replace_text",
+        "preparation_locks_head_and_failed_preparation_retains_input_until_resume",
+        "pause_preserves_claim_and_remaining_inputs_after_admission",
+        "validates_utf8_byte_budget_identity_and_capacity",
+        "individual_pause_skips_entries_and_admission_removes_only_the_claimed_entry",
+        "paused_identity_survives_edit_reorder_restore_and_single_resume_after_stop"
+      ],
+      "testAssertions": [
+        {
+          "name": "entry_origin_survives_text_edits_preparation_release_and_restore",
+          "imported": true
+        },
+        {
+          "name": "origin_is_typed_non_nil_resource_identity_and_cannot_carry_execution_fields",
+          "imported": true
+        },
+        {
+          "name": "restore_rejects_invalid_head_duplicates_and_invalid_text",
+          "imported": true
+        },
+        {
+          "name": "edits_preserve_order_and_reject_stale_views_without_mutation",
+          "imported": true
+        },
+        {
+          "name": "reorder_requires_exact_permutation_and_duplicate_ids_cannot_replace_text",
+          "imported": true
+        },
+        {
+          "name": "preparation_locks_head_and_failed_preparation_retains_input_until_resume",
+          "imported": true
+        },
+        {
+          "name": "pause_preserves_claim_and_remaining_inputs_after_admission",
+          "imported": true
+        },
+        {
+          "name": "validates_utf8_byte_budget_identity_and_capacity",
+          "imported": true
+        },
+        {
+          "name": "individual_pause_skips_entries_and_admission_removes_only_the_claimed_entry",
+          "imported": true
+        },
+        {
+          "name": "paused_identity_survives_edit_reorder_restore_and_single_resume_after_stop",
+          "imported": true
+        }
+      ],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/queue_restore.rs",
+      "sha256": "ce21618d44dd18df595a8e49731e9eec5cb88cb56e8df77952e96d4844b73cd6",
+      "targets": [
+        "packages/agent-core/tests/original/queue-restore.test.mts"
+      ],
+      "originalTests": [
+        "atomic_restore_inserts_once_and_preserves_pause_without_mutating_rejected_queues"
+      ],
+      "testAssertions": [
+        {
+          "name": "atomic_restore_inserts_once_and_preserves_pause_without_mutating_rejected_queues",
+          "imported": true
+        }
+      ],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/mcp.rs",
+      "sha256": "53b2decc9342ad8dd581e3bc78daf4c8a7d7f8f5fbfb866336d8290bd536e6fb",
+      "targets": [
+        "packages/agent-core/src/mcp.mts",
+        "packages/agent-core/src/mcp.wire.mts",
+        "packages/agent-core/tests/original/mcp.test.mts"
+      ],
+      "originalTests": [
+        "validates_supported_tool_call_and_rejects_unknown_method",
+        "enforces_jsonrpc_response_shape_and_frame_budget",
+        "decodes_fragmented_crlf_frames_without_merging_messages",
+        "rejects_oversized_partial_frame_before_growth",
+        "default_decoder_keeps_legacy_chunk_budget_and_exact_limit_rejection",
+        "explicit_budget_is_per_frame_inclusive_and_counts_crlf",
+        "projects_tool_list_and_result_without_exposing_mcp_envelope"
+      ],
+      "testAssertions": [
+        {
+          "name": "validates_supported_tool_call_and_rejects_unknown_method",
+          "imported": true
+        },
+        {
+          "name": "enforces_jsonrpc_response_shape_and_frame_budget",
+          "imported": true
+        },
+        {
+          "name": "decodes_fragmented_crlf_frames_without_merging_messages",
+          "imported": true
+        },
+        {
+          "name": "rejects_oversized_partial_frame_before_growth",
+          "imported": true
+        },
+        {
+          "name": "default_decoder_keeps_legacy_chunk_budget_and_exact_limit_rejection",
+          "imported": true
+        },
+        {
+          "name": "explicit_budget_is_per_frame_inclusive_and_counts_crlf",
+          "imported": true
+        },
+        {
+          "name": "projects_tool_list_and_result_without_exposing_mcp_envelope",
+          "imported": true
+        }
+      ],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/mcp/model_names.rs",
+      "sha256": "43b37c4ff16e66d2d0242f1ccb372561b4ccf0eb682f8ff66239955be3248c26",
+      "targets": [
+        "packages/agent-core/src/mcp/model-names.mts"
+      ],
+      "originalTests": [],
+      "testAssertions": [],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/mcp/thread_hint.rs",
+      "sha256": "a33814a480a6ac5bc22662768da05c11ed0b5638c90bec5191447b40c864b5ff",
+      "targets": [
+        "packages/agent-core/src/mcp/thread-hint.mts",
+        "packages/agent-core/tests/original/mcp.test.mts"
+      ],
+      "originalTests": [
+        "selects_only_text_preserving_order_and_whitespace",
+        "oversize_and_rpc_failure_do_not_produce_partial_hints"
+      ],
+      "testAssertions": [
+        {
+          "name": "selects_only_text_preserving_order_and_whitespace",
+          "imported": true
+        },
+        {
+          "name": "oversize_and_rpc_failure_do_not_produce_partial_hints",
+          "imported": true
+        }
+      ],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/mcp/model_names/tests.rs",
+      "sha256": "2020291756631fff5c834b9ba5ed2f06d4975fbfd3c206bc4b031d08eeec293a",
+      "targets": [
+        "packages/agent-core/tests/original/mcp-model-names.test.mts"
+      ],
+      "originalTests": [
+        "sanitized_names_keep_raw_server_and_tool_for_routing",
+        "collisions_and_long_names_are_unique_bounded_and_input_order_independent",
+        "duplicate_identity_is_skipped_and_connector_identity_participates_in_disambiguation",
+        "hash_suffix_matches_upstream_sha1_encoding"
+      ],
+      "testAssertions": [
+        {
+          "name": "sanitized_names_keep_raw_server_and_tool_for_routing",
+          "imported": true
+        },
+        {
+          "name": "collisions_and_long_names_are_unique_bounded_and_input_order_independent",
+          "imported": true
+        },
+        {
+          "name": "duplicate_identity_is_skipped_and_connector_identity_participates_in_disambiguation",
+          "imported": true
+        },
+        {
+          "name": "hash_suffix_matches_upstream_sha1_encoding",
+          "imported": true
+        }
+      ],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/text_patch/mod.rs",
+      "sha256": "8052b31de7b74c5e33ac6fa978c8cee0249de369306424113e9d0ad1c7889fcf",
+      "targets": [
+        "packages/agent-core/src/text-patch/index.mts",
+        "packages/agent-core/src/text-patch/index.wire.mts"
+      ],
+      "originalTests": [],
+      "testAssertions": [],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/text_patch/backend.rs",
+      "sha256": "d011efba2cb41a54045543d1a7d4a0a18c9617649fa922d49d2835f3aeaced73",
+      "targets": [
+        "packages/agent-core/src/text-patch/backend.mts",
+        "packages/agent-core/src/text-patch/backend.wire.mts",
+        "packages/agent-core/tests/original/text-patch.test.mts"
+      ],
+      "originalTests": [
+        "legacy_proposal_identity_is_read_but_only_change_id_is_written"
+      ],
+      "testAssertions": [
+        {
+          "name": "legacy_proposal_identity_is_read_but_only_change_id_is_written",
+          "imported": true
+        }
+      ],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/text_patch/parser.rs",
+      "sha256": "4de71d2e3f9be3dad7d2b9bba0385ea0239d100d1b87bd3ba122b824abdfcee8",
+      "targets": [
+        "packages/agent-core/src/text-patch/parser.mts"
+      ],
+      "originalTests": [],
+      "testAssertions": [],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/text_patch/matching.rs",
+      "sha256": "5511b5d1711827a9d95e953e73826762250d0da7acc01cbc14cc8d3356596acb",
+      "targets": [
+        "packages/agent-core/src/text-patch/matching.mts",
+        "packages/agent-core/src/text-patch/matching.wire.mts"
+      ],
+      "originalTests": [],
+      "testAssertions": [],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/text_patch/streaming_parser.rs",
+      "sha256": "3fb2db4a42b6acafa0a448a00b6fbdd76287487ca54e2cbc26fdff8142940e12",
+      "targets": [
+        "packages/agent-core/src/text-patch/streaming-parser.mts"
+      ],
+      "originalTests": [],
+      "testAssertions": [],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/text_patch/tests.rs",
+      "sha256": "46b39c865596b060b77a31fae8049b547540a2add22eca7c72ee9f7e027900b0",
+      "targets": [
+        "packages/agent-core/tests/original/text-patch.test.mts"
+      ],
+      "originalTests": [
+        "parses_codex_add_delete_move_and_multiple_files",
+        "applies_multiple_chunks_without_position_drift",
+        "rejects_duplicate_matches_and_whitespace_or_punctuation_fuzz",
+        "missing_context_diagnostic_is_bounded_and_suggests_prefix_check_before_reread",
+        "resolves_duplicate_anchor_only_when_entire_context_is_unique",
+        "keeps_unicode_and_normalizes_crlf_only",
+        "rejects_entire_patch_before_any_backend_when_grammar_or_paths_are_invalid",
+        "handles_eof_and_chained_contexts"
+      ],
+      "testAssertions": [
+        {
+          "name": "parses_codex_add_delete_move_and_multiple_files",
+          "imported": true
+        },
+        {
+          "name": "applies_multiple_chunks_without_position_drift",
+          "imported": true
+        },
+        {
+          "name": "rejects_duplicate_matches_and_whitespace_or_punctuation_fuzz",
+          "imported": true
+        },
+        {
+          "name": "missing_context_diagnostic_is_bounded_and_suggests_prefix_check_before_reread",
+          "imported": true
+        },
+        {
+          "name": "resolves_duplicate_anchor_only_when_entire_context_is_unique",
+          "imported": true
+        },
+        {
+          "name": "keeps_unicode_and_normalizes_crlf_only",
+          "imported": true
+        },
+        {
+          "name": "rejects_entire_patch_before_any_backend_when_grammar_or_paths_are_invalid",
+          "imported": true
+        },
+        {
+          "name": "handles_eof_and_chained_contexts",
+          "imported": true
+        }
+      ],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/tool_registry.rs",
+      "sha256": "1a3e365bfcb0422946a5d9e066c09dd77df706a1a1fc80e2b01363b8bed8fd76",
+      "targets": [
+        "packages/agent-core/src/tool-registry.mts",
+        "packages/agent-core/tests/original/tool-registry.test.mts"
+      ],
+      "originalTests": [
+        "definitions_and_all_execution_phases_share_exact_name_ownership",
+        "duplicate_or_invalid_definitions_fail_registry_construction",
+        "registry_keeps_executor_validation_after_name_routing",
+        "same_name_in_separate_namespaces_uses_its_exact_owner",
+        "namespaced_registration_cannot_grant_a_flat_only_owner"
+      ],
+      "testAssertions": [
+        {
+          "name": "definitions_and_all_execution_phases_share_exact_name_ownership",
+          "imported": true
+        },
+        {
+          "name": "duplicate_or_invalid_definitions_fail_registry_construction",
+          "imported": true
+        },
+        {
+          "name": "registry_keeps_executor_validation_after_name_routing",
+          "imported": true
+        },
+        {
+          "name": "same_name_in_separate_namespaces_uses_its_exact_owner",
+          "imported": true
+        },
+        {
+          "name": "namespaced_registration_cannot_grant_a_flat_only_owner",
+          "imported": true
+        }
+      ],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+// Original tests/queue_restore.rs at c54f796.
+import assert from 'node:assert/strict';import {test} from 'node:test';
+import {InputQueue,QueueError} from '@research-assistant/agent-core/input-queue';import type {QueuedInput,QueueEdit} from '@research-assistant/agent-core/input-queue';
+import {uuid as id} from './model-history-fixture.mts';
+const item=(n:number):QueuedInput=>({id:id(n),text:'input '+n,userInput:[],origin:null});const code=(expected:string)=>(error:unknown)=>error instanceof QueueError&&error.code===expected;
+test('atomic_restore_inserts_once_and_preserves_pause_without_mutating_rejected_queues',()=>{
+ const queue=new InputQueue(id(100)).apply(0n,{kind:'add',input:item(1)}),restore:QueueEdit={kind:'restore',input:item(3),sourceId:id(2),index:0n,paused:true},restored=queue.apply(1n,restore);assert.deepEqual(restored.inputs().map(input=>input.id),[id(3),id(1)]);assert.equal(restored.inputPaused(id(3)),true);assert.equal(restored.nextInput()?.id,id(1));assert.throws(()=>restored.apply(1n,restore),code('Conflict'));assert.throws(()=>restored.apply(2n,restore),code('Conflict'));const preparing=queue.apply(1n,{kind:'prepare',id:id(1)});assert.throws(()=>preparing.apply(2n,restore),code('Busy'));assert.deepEqual(preparing.inputs(),queue.inputs());const append=queue.apply(1n,{kind:'restore',input:item(4),sourceId:id(2),index:64n,paused:false});assert.equal(append.inputs().at(-1)?.id,id(4));assert.throws(()=>queue.apply(1n,{kind:'restore',input:item(4),sourceId:id(1),index:0n,paused:false}),code('Conflict'));assert.throws(()=>queue.apply(1n,{kind:'restore',input:item(4),sourceId:id(2),index:65n,paused:false}),code('Invalid'));
+});

@@ -1,3 +1,4 @@
+import type {JsonOption} from '@research-assistant/workbench-backend-sdk/serde';
 /** One-time generated Serde boundary from packages/agent-core/src/mcp.rs at c54f79601cc6bd5fb778b939535a4ef95dd32d70. */
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
@@ -14,20 +15,20 @@ export const RequestSerde = defineSerde<Request>({kind:'struct',denyUnknown:true
   "jsonrpc": {shape: {kind: 'string'}},
   "id": {shape: {kind: 'u64'}},
   "method": {shape: {kind: 'string'}},
-  "params": {shape: {kind: 'json'}, default: 0}
+  "params": {shape: {kind: 'json'}, default: null}
 }});
 
 export interface Response {
   readonly "jsonrpc": string;
   readonly "id": bigint;
-  readonly "result": (JsonValue | null);
+  readonly "result": JsonOption;
   readonly "error": (ErrorObject | null);
 }
 
 export const ResponseSerde = defineSerde<Response>({kind:'struct',denyUnknown:true,fields:{
   "jsonrpc": {shape: {kind: 'string'}},
   "id": {shape: {kind: 'u64'}},
-  "result": {shape: {kind: 'option', item: {kind: 'json'}}},
+  "result": {shape: {kind:'jsonOption',binaryTagged:false}},
   "error": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => ErrorObjectSerde.shape}}}
 }});
 

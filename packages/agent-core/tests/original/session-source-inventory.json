@@ -1,0 +1,153 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "phase": "whole-source-transfer",
+  "originalSourceFiles": 5,
+  "originalTests": 14,
+  "unmappedTests": [],
+  "entries": [
+    {
+      "source": "packages/agent-core/src/session.rs",
+      "sha256": "5a4df88fd3ba7f5ec7e2d1d0591caed5fb66b9c256d6d49781661b673a2992b5",
+      "targets": [
+        "packages/agent-core/src/session.mts",
+        "packages/agent-core/src/session/error.mts"
+      ],
+      "originalTests": [],
+      "testAssertions": [],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/session/token_budget.rs",
+      "sha256": "81cd231d1a4d7d0edc43d00a1e8bf6cf9112cd52d1ac0bf73d6a28fd4e8e8d41",
+      "targets": [
+        "packages/agent-core/src/session/token-budget.mts"
+      ],
+      "originalTests": [],
+      "testAssertions": [],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/subtasks.rs",
+      "sha256": "95fa72d0c307a7b829583e059ddaffe013a9bad90079ab37e86c14627469d433",
+      "targets": [
+        "packages/agent-core/src/subtasks.mts",
+        "packages/agent-core/src/subtasks.wire.mts",
+        "packages/agent-core/tests/original/subtasks.test.mts"
+      ],
+      "originalTests": [
+        "child_can_narrow_but_not_expand_scope",
+        "depth_and_identity_are_bounded",
+        "spawn_request_is_bounded_before_host_execution"
+      ],
+      "testAssertions": [
+        {
+          "name": "child_can_narrow_but_not_expand_scope",
+          "imported": true
+        },
+        {
+          "name": "depth_and_identity_are_bounded",
+          "imported": true
+        },
+        {
+          "name": "spawn_request_is_bounded_before_host_execution",
+          "imported": true
+        }
+      ],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "apps/desktop/src-tauri/src/core/agent/repository/session_tests.rs",
+      "sha256": "272e76c78c5db485aae41091bea85409c404e7f94365825940014110b515fbf7",
+      "targets": [
+        "services/core/tests/original/agent/repository/session.test.mts",
+        "services/core/tests/original/agent/repository/session-fixture.mts"
+      ],
+      "originalTests": [
+        "invalid_batch_is_rejected_before_storage_or_projection_changes",
+        "failed_flush_publishes_nothing_and_requires_reopening_before_new_writes",
+        "canceling_commit_keeps_recovery_barrier_even_if_owner_remains_alive",
+        "recovery_marks_active_turn_interrupted_once_without_reexecuting_it",
+        "resume_replays_all_pages_before_allowing_new_commits",
+        "recovery_preserves_a_terminal_diagnostic_if_the_process_stopped_before_turn_finished"
+      ],
+      "testAssertions": [
+        {
+          "name": "invalid_batch_is_rejected_before_storage_or_projection_changes",
+          "imported": true
+        },
+        {
+          "name": "failed_flush_publishes_nothing_and_requires_reopening_before_new_writes",
+          "imported": true
+        },
+        {
+          "name": "canceling_commit_keeps_recovery_barrier_even_if_owner_remains_alive",
+          "imported": true
+        },
+        {
+          "name": "recovery_marks_active_turn_interrupted_once_without_reexecuting_it",
+          "imported": true
+        },
+        {
+          "name": "resume_replays_all_pages_before_allowing_new_commits",
+          "imported": true
+        },
+        {
+          "name": "recovery_preserves_a_terminal_diagnostic_if_the_process_stopped_before_turn_finished",
+          "imported": true
+        }
+      ],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "apps/desktop/src-tauri/src/core/agent/service/tests/token_budget_window.rs",
+      "sha256": "5619bd15fc7894d8834d750704697652e7a7de122a6d6b0156b21002c3b3dd97",
+      "targets": [
+        "services/core/tests/original/agent/service/token-budget-window.test.mts",
+        "services/core/tests/original/agent/repository/session-fixture.mts"
+      ],
+      "originalTests": [
+        "persisted_claim_requires_acknowledgement_and_ambiguous_writes_fence_the_owner",
+        "prepared_claim_is_bound_to_its_writer_lease_not_only_turn_and_window",
+        "prepared_claim_cannot_cross_turn_ownership_and_failed_write_leaves_it_due",
+        "ended_turn_does_not_reset_claims_but_reopening_owner_does",
+        "session_window_claims_survive_repeat_preparation_and_failed_identity_changes"
+      ],
+      "testAssertions": [
+        {
+          "name": "persisted_claim_requires_acknowledgement_and_ambiguous_writes_fence_the_owner",
+          "imported": true
+        },
+        {
+          "name": "prepared_claim_is_bound_to_its_writer_lease_not_only_turn_and_window",
+          "imported": true
+        },
+        {
+          "name": "prepared_claim_cannot_cross_turn_ownership_and_failed_write_leaves_it_due",
+          "imported": true
+        },
+        {
+          "name": "ended_turn_does_not_reset_claims_but_reopening_owner_does",
+          "imported": true
+        },
+        {
+          "name": "session_window_claims_survive_repeat_preparation_and_failed_identity_changes",
+          "imported": true
+        }
+      ],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    }
+  ],
+  "partialHelperSources": [
+    {
+      "source": "apps/desktop/src-tauri/src/core/agent/service/tests.rs",
+      "sha256": "2c2ca4448e41d8324c71514f41a8c09d4d8bd073a5fe3abf91abe64ebcdd3952",
+      "scope": "setup/event/start only; other service tests remain with their owners"
+    }
+  ],
+  "pending": [
+    "No TypeScript compilation or execution in the whole-source-transfer phase.",
+    "Real SqliteConversationStore and AgentSessionService are not transferred in this slice; fixture imports remain their actual owners.",
+    "Per-operation commit AbortSignal must reach the actual store Ticket begin gate; session.commit currently has no signal parameter. Original cancellation assertion is retained, not replaced with Promise.race or mock drop flags.",
+    "Host must retain original exclusive session Slot lock across awaited methods; actual Core callers and abandonment disposal remain consistency gates."
+  ]
+}
