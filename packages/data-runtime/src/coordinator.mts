@@ -1,6 +1,10 @@
-import {commandFingerprint, decodeRecord, encodeRecord} from './codec.mts';
+import {MAX_POSITION} from './envelope.mts';
+import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {LogError} from './error.mts';
+import type {CodecCounters} from './codec-counters.mts';
+import {commandFingerprint, commandValue, decodeRecord, encodeRecord, resultValue} from './codec.mts';
 import {DataRuntimeError, DEFAULT_COORDINATOR_CONFIG, validIdentity} from './contracts.mts';
-import type {Accepted, CoordinatorConfig, DurableLog, OperationReceipt, Projector,
+import type {Accepted, AdmissionGuard, CoordinatorConfig, DurableLog, InspectionSnapshot, Maintenance, OperationReceipt, Projector,
   ReadFence, ReclaimFence, WriteOptions, WriteReceipt} from './contracts.mts';
 
 /** One asynchronous admission owner joins the durable suffix to its SQL prefix. */
@@ -18,16 +22,26 @@ export class Coordinator<Command, Result> {
   private closed = false;
   private queue: Promise<void> = Promise.resolve();
   private lastReclaimAttempt = 0n;
+  private lastReclaimExtent: number | undefined;
+  private readonly counters: CodecCounters | undefined;
+  private transferred = false;
+  private logClosed = false;
 
-  private constructor(log: DurableLog, projector: Projector<Command, Result>, config: CoordinatorConfig) {
+  private constructor(log: DurableLog, projector: Projector<Command, Result>, config: CoordinatorConfig, counters?: CodecCounters) {
     this.log = log;
     this.projector = projector;
     this.config = config;
+    this.counters = counters;
   }
 
   static async open<Command, Result>(log: DurableLog, projector: Projector<Command, Result>,
     configuration: Partial<CoordinatorConfig> = {}): Promise<Coordinator<Command, Result>> {
-    const owner = new Coordinator(log, projector, {...DEFAULT_COORDINATOR_CONFIG, ...configuration});
+    return Coordinator.openObserved(log, projector, configuration);
+  }
+
+  static async openObserved<Command, Result>(log: DurableLog, projector: Projector<Command, Result>,
+    configuration: Partial<CoordinatorConfig> = {}, counters?: CodecCounters): Promise<Coordinator<Command, Result>> {
+    const owner = new Coordinator(log, projector, {...DEFAULT_COORDINATOR_CONFIG, ...configuration}, counters);
     try {
       owner.validateConfig();
       const head = await log.head();
@@ -45,7 +59,7 @@ export class Coordinator<Command, Result> {
         for (const entry of records) {
           const expected = owner.materialized + BigInt(owner.pending.length) + 1n;
           if (entry.position !== expected || entry.position > owner.accepted) throw new DataRuntimeError('data_corrupt_log');
-          const record = decodeRecord(entry.payload, entry.position, owner.epoch, owner.config.maxCommandBytes, projector);
+          const record = decodeRecord(entry.payload, entry.position, owner.epoch, owner.config.maxCommandBytes, projector, counters);
           if (owner.pending.some(old => old.operationId === record.operationId) || await projector.lookup(record.operationId)) {
             throw new DataRuntimeError('data_corrupt_record', {position: entry.position, phase: 'duplicate_operation'});
           }
@@ -55,7 +69,7 @@ export class Coordinator<Command, Result> {
         }
         const through = owner.pending.at(-1)?.position;
         if (through === undefined) throw new DataRuntimeError('data_corrupt_log');
-        await owner.materialize(through);
+        await owner.materializeThrough(through);
       }
       return owner;
     } catch (cause) {
@@ -67,20 +81,23 @@ export class Coordinator<Command, Result> {
   write(command: Command, options: WriteOptions = {}): Promise<WriteReceipt<Result>> {
     let encoded: ReturnType<typeof commandFingerprint>;
     try {
-      encoded = commandFingerprint(command);
+      encoded = commandFingerprint(commandValue(this.projector, command));
     } catch (cause) {
       return Promise.reject(cause);
     }
     const frozenOptions = {...options};
     return this.exclusive(async () => {
       this.ensureReady();
+      this.counters?.commandEncoded(encoded.bytes.length);
       // Capture before queueing so mutation of a caller-owned DTO cannot change
       // a waiting operation's identity, payload or selected durability.
-      const frozenCommand = this.projector.decodeCommand(JSON.parse(encoded.bytes.toString('utf8')) as unknown);
+      const frozenCommand = this.projector.decodeCommand(decodeJsonValue(encoded.bytes));
+      this.counters?.commandRoundTrip(encoded.bytes.length);
+      this.counters?.fingerprint(encoded.bytes.length);
       const operationId = this.projector.operationId(frozenCommand);
       const position = this.accepted + 1n;
       if (!validIdentity(operationId)) throw new DataRuntimeError('data_invalid_operation_id', {position});
-      if (encoded.bytes.length > this.config.maxCommandBytes || position > 0x7fff_ffff_ffff_ffffn) {
+      if (encoded.bytes.length > this.config.maxCommandBytes || position > MAX_POSITION) {
         throw new DataRuntimeError('data_pending_limit', {operationId, position});
       }
       const pending = this.pending.find(record => record.operationId === operationId);
@@ -101,7 +118,7 @@ export class Coordinator<Command, Result> {
         return this.existing(saved, encoded.fingerprint, frozenOptions);
       }
       const admission = await this.projector.validate(frozenCommand, this.pending);
-      const frozenResult = this.projector.decodeResult(JSON.parse(commandFingerprint(admission.result).bytes.toString('utf8')) as unknown);
+      const frozenResult = this.projector.decodeResult(decodeJsonValue(commandFingerprint(resultValue(this.projector, admission.result)).bytes));
       if (admission.kind === 'legacy') {
         await this.completeAccepted(operationId, this.materialized, frozenOptions, true);
         return {epoch: this.epoch, position: this.materialized, operationId, result: frozenResult,
@@ -109,11 +126,11 @@ export class Coordinator<Command, Result> {
       }
       const prepared: Accepted<Command, Result> = {epoch: this.epoch, position, operationId,
         fingerprint: encoded.fingerprint, command: frozenCommand, result: frozenResult};
-      const payload = encodeRecord(prepared);
-      const record = decodeRecord(payload, position, this.epoch, this.config.maxCommandBytes, this.projector);
+      const payload = encodeRecord(prepared, this.counters, this.projector);
+      const record = decodeRecord(payload, position, this.epoch, this.config.maxCommandBytes, this.projector, this.counters);
       if (payload.length > this.config.maxPendingBytes) throw new DataRuntimeError('data_pending_limit', {operationId, position});
       if (this.pending.length >= this.config.maxPendingRecords || this.pendingBytes + payload.length > this.config.maxPendingBytes) {
-        await this.materialize(this.accepted);
+        await this.materializeThrough(this.accepted);
       }
       await this.append(record, payload, frozenOptions.durability === 'device');
       this.accepted = position;
@@ -122,7 +139,7 @@ export class Coordinator<Command, Result> {
       this.pendingBytes += payload.length;
       try {
         if (frozenOptions.mode === 'immediate' || this.pending.length >= this.config.materializeRecords
-          || this.pendingBytes >= this.config.materializeBytes) await this.materialize(position);
+          || this.pendingBytes >= this.config.materializeBytes) await this.materializeThrough(position);
         await this.reclaim(false);
       } catch (cause) {
         this.blocked = true;
@@ -133,14 +150,48 @@ export class Coordinator<Command, Result> {
     });
   }
 
-  read<Value>(query: (fence: ReadFence) => Promise<Value>): Promise<{fence: ReadFence; value: Value}> {
+  acceptedFence(): Promise<ReadFence> {
+    return this.exclusive(async () => {this.ensureReady(); return this.fence();});
+  }
+
+  materialize(target: ReadFence): Promise<ReadFence> {
+    return this.exclusive(async () => {
+      this.ensureReady(); this.checkFence(target);
+      await this.materializeThrough(target.position);
+      return {epoch: this.epoch, position: this.materialized};
+    });
+  }
+
+  materializeGuard<Value>(operation: (guard: AdmissionGuard<Command, Result>) => Promise<Value>): Promise<Value> {
     return this.exclusive(async () => {
       this.ensureReady();
       const fence = this.fence();
-      await this.materialize(fence.position);
-      // Admission remains held through the complete application SQL guard.
-      return {fence, value: await query(fence)};
+      await this.materializeThrough(fence.position);
+      await this.reclaim(false);
+      let active = true;
+      const ensureActive = (): void => {if (!active) throw new DataRuntimeError('data_guard_released');};
+      const guard: AdmissionGuard<Command, Result> = {
+        projector: () => {ensureActive(); return this.projector;},
+        fence: () => {ensureActive(); return {...fence};},
+        block: () => {ensureActive(); this.blocked = true;},
+      };
+      try {return await operation(guard);} finally {active = false;}
     });
+  }
+
+  query<Value>(query: (projector: Projector<Command, Result>, fence: ReadFence) => Promise<Value>): Promise<{fence: ReadFence; value: Value}> {
+    return this.materializeGuard(async guard => {
+      const fence = guard.fence();
+      try {return {fence, value: await query(guard.projector(), fence)};}
+      catch (cause) {
+        guard.block();
+        throw new DataRuntimeError('data_projection_failed', {phase: 'query', epoch: fence.epoch, position: fence.position, cause});
+      }
+    });
+  }
+
+  read<Value>(query: (fence: ReadFence) => Promise<Value>): Promise<{fence: ReadFence; value: Value}> {
+    return this.query(async (_projector, fence) => query(fence));
   }
 
   barrier(fence?: ReadFence): Promise<ReadFence> {
@@ -148,20 +199,32 @@ export class Coordinator<Command, Result> {
       this.ensureReady();
       const target = fence ?? this.fence();
       this.checkFence(target);
-      await this.materialize(target.position);
-      return {...target};
+      await this.materializeThrough(target.position);
+      return {epoch: this.epoch, position: this.materialized};
     });
   }
 
-  sync(): Promise<bigint> {
+  sync(): Promise<ReadFence> {
     return this.exclusive(async () => {
       this.ensureReady();
-      try {
-        return await this.log.sync();
-      } catch (cause) {
-        this.blocked = true;
-        throw cause;
-      }
+      try {return {epoch: this.epoch, position: await this.log.sync()};}
+      catch (cause) {this.blocked = true; throw cause;}
+    });
+  }
+
+  compactPrefix(permission: ReclaimFence): Promise<void> {
+    const captured = {...permission};
+    return this.exclusive(async () => {
+      this.ensureReady(); this.validateReclaim(captured);
+      try {await this.log.compact(captured.position);}
+      catch (cause) {this.blocked = true; throw cause;}
+    });
+  }
+
+  purge(): Promise<Maintenance> {
+    return this.exclusive(async () => {
+      this.ensureReady();
+      try {return await this.log.purge();} catch (cause) {this.blocked = true; throw cause;}
     });
   }
 
@@ -169,25 +232,47 @@ export class Coordinator<Command, Result> {
     return this.exclusive(async () => {this.ensureReady(); return this.reclaim(true);});
   }
 
-  inspect(): Promise<{accepted: ReadFence; materialized: bigint; pendingRecords: number; pendingBytes: number; blocked: boolean}> {
-    return this.exclusive(async () => ({accepted: this.fence(), materialized: this.materialized,
-      pendingRecords: this.pending.length, pendingBytes: this.pendingBytes, blocked: this.blocked}));
+  inspectionGuard<Value>(inspect: (snapshot: InspectionSnapshot) => Promise<Value>): Promise<Value> {
+    // This is available when blocked/closed and performs no storage callbacks.
+    return this.exclusive(async () => inspect({accepted: this.fence(), materialized: this.materialized,
+      pendingRecords: this.pending.length, pendingBytes: this.pendingBytes, blocked: this.blocked, closed: this.closed}));
+  }
+
+  inspect(): Promise<InspectionSnapshot> {
+    return this.inspectionGuard(async snapshot => snapshot);
+  }
+
+  shutdown(): Promise<ReadFence> {
+    return this.exclusive(async () => this.shutdownState());
+  }
+
+  shutdownIntoParts(): Promise<{log: DurableLog; projector: Projector<Command, Result>}> {
+    return this.exclusive(async () => {
+      if (this.transferred || this.logClosed) throw new DataRuntimeError('data_owner_closed');
+      await this.shutdownState();
+      this.transferred = true;
+      return {log: this.log, projector: this.projector};
+    });
   }
 
   close(drain = true): Promise<void> {
     return this.exclusive(async () => {
-      if (this.closed) return;
-      try {
-        if (drain) {
-          this.ensureReady();
-          await this.materialize(this.accepted);
-          await this.log.sync();
-        }
-      } finally {
-        this.closed = true;
-        await this.log.close();
-      }
+      if (this.logClosed || this.transferred) return;
+      try {if (drain) await this.shutdownState();}
+      finally {this.closed = true; this.logClosed = true; await this.log.close();}
     });
+  }
+
+  private async shutdownState(): Promise<ReadFence> {
+    if (this.blocked) throw new DataRuntimeError('data_recovery_required', {epoch: this.epoch});
+    if (this.closed) return this.fence();
+    this.closed = true;
+    try {
+      await this.materializeThrough(this.accepted);
+      await this.reclaim(true);
+      await this.log.sync();
+      return this.fence();
+    } catch (cause) {this.blocked = true; throw cause;}
   }
 
   private async existing(receipt: OperationReceipt<Result>, fingerprint: string,
@@ -202,8 +287,13 @@ export class Coordinator<Command, Result> {
 
   private async completeAccepted(operationId: string, position: bigint, options: WriteOptions, legacy: boolean): Promise<void> {
     try {
-      if (options.durability === 'device') await this.log.sync();
-      if (options.mode === 'immediate') await this.materialize(legacy ? this.accepted : position);
+      if (legacy) {
+        if (options.mode === 'immediate') await this.materializeThrough(this.accepted);
+        if (options.durability === 'device') await this.log.sync();
+      } else {
+        if (options.durability === 'device') await this.log.sync();
+        if (options.mode === 'immediate') await this.materializeThrough(position);
+      }
     } catch (cause) {
       this.blocked = true;
       throw new DataRuntimeError('data_accepted_incomplete', {epoch: this.epoch, position, operationId, cause});
@@ -233,15 +323,17 @@ export class Coordinator<Command, Result> {
           }
         }
       }
-      const rejected = cause instanceof DataRuntimeError && cause.code === 'data_capacity_not_accepted';
-      if (!rejected) this.blocked = true;
-      throw new DataRuntimeError(rejected ? 'data_write_not_accepted' : 'data_commit_unknown', {
+      const unknown = cause instanceof LogError ? cause.kind === 'Engine' || cause.kind === 'EnginePanic'
+        : cause instanceof DataRuntimeError && cause.code === 'data_commit_unknown';
+      if (unknown || (cause instanceof LogError && (cause.kind === 'Poisoned' || cause.kind === 'Corrupt'))
+        || (cause instanceof DataRuntimeError && ['data_recovery_required', 'data_corrupt_log', 'data_corrupt_record'].includes(cause.code))) this.blocked = true;
+      throw new DataRuntimeError(unknown ? 'data_commit_unknown' : 'data_write_not_accepted', {
         epoch: this.epoch, position: record.position, operationId: record.operationId, cause,
       });
     }
   }
 
-  private async materialize(target: bigint): Promise<void> {
+  private async materializeThrough(target: bigint): Promise<void> {
     await this.checkSqlState();
     while (this.materialized < target) {
       const records = this.pending.filter(record => record.position <= target).slice(0, this.config.replayBatchRecords);
@@ -275,9 +367,13 @@ export class Coordinator<Command, Result> {
   }
 
   private async reclaim(force: boolean): Promise<boolean> {
-    if (!force && (!await this.log.maintenanceDue() || this.accepted - this.lastReclaimAttempt < 256n)) return false;
-    await this.materialize(this.accepted);
-    this.lastReclaimAttempt = this.accepted;
+    const hint = await this.log.maintenanceHint();
+    if (!force && (!hint.due || (this.lastReclaimExtent !== undefined
+      && hint.extent < this.lastReclaimExtent + hint.stepBytes
+      && this.materialized - this.lastReclaimAttempt < BigInt(this.config.reclaimAfterRecords)))) return false;
+    await this.materializeThrough(this.accepted);
+    this.lastReclaimAttempt = this.materialized;
+    this.lastReclaimExtent = hint.extent;
     try {
       const proof = await this.projector.reclaimFence(this.fence());
       if (proof === undefined) return false;
@@ -285,6 +381,8 @@ export class Coordinator<Command, Result> {
       const head = await this.log.head();
       if (proof.position <= head.compacted) return false;
       await this.log.compact(proof.position);
+      await this.log.purge();
+      this.lastReclaimExtent = (await this.log.maintenanceHint()).extent;
       return true;
     } catch (cause) {
       this.blocked = true;
@@ -319,7 +417,7 @@ export class Coordinator<Command, Result> {
 
   private fence(): ReadFence {return {epoch: this.epoch, position: this.accepted};}
   private copyResult(result: Result): Result {
-    return this.projector.decodeResult(JSON.parse(commandFingerprint(result).bytes.toString('utf8')) as unknown);
+    return this.projector.decodeResult(decodeJsonValue(commandFingerprint(resultValue(this.projector, result)).bytes));
   }
 
   private exclusive<Value>(operation: () => Promise<Value>): Promise<Value> {

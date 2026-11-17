@@ -1,0 +1,55 @@
+import type {AppStoreApplication} from './application.mts';
+import type {WritingContextSource} from '../agent/writing-context.mts';
+import type {WritingResourceSource} from '../agent/writing-resources.mts';
+import type {PaperMetadataSource} from '../agent/paper-metadata.mts';
+import type {RetrievalTraceSource} from '../agent/retrieval-context.mts';
+import type {RetrievalPreviewSource} from '../runtime-plugins/literature-retrieval/source.mts';
+import type {SemanticIndexSource} from '../runtime-plugins/literature-index/source.mts';
+import type {PaperPortraitSource} from '../agent/paper-portrait.mts';
+import type {ContextCatalogSource} from '../agent/context-catalog.mts';
+import type {GenerationPolicySource} from '../ai/generation-policy.mts';
+import type {PaperGenerationSource} from '../ai/paper-generation-admission.mts';
+import type {PaperReadingSource} from '../ai/paper-reading-source.mts';
+import type {PaperAnalysisSource} from '../ai/analysis-source.mts';
+import type {WritingCompileFeedbackSource} from '../agent/compile-feedback.mts';
+import type {WritingWorkspaceSource} from '../agent/writing-workspace.mts';
+import type {WritingWorkspaceCompileSource} from '../agent/workspace-compile.mts';
+import type {NativeNoteTraceBinding, CandidateRecoverySource} from './migration-execution.mts';
+import {RuntimeEvents} from '../runtime-events.mts';
+import {EditorBarrier} from '../agent/text-tools/editor-barrier.mts';
+import {DeliveryTools} from '../agent/writing-delivery-tool.mts';
+
+export interface AppStorePaths {readonly dataDirectory: string; readonly agentConfigurationDirectory: string;}
+/** Original App-selected typed providers. No resolver or runtime owner lives here. */
+export interface AppStoreSources {
+  nativeNoteTrace?: NativeNoteTraceBinding;
+  writingContextSource?: WritingContextSource;
+  writingResourceSource?: WritingResourceSource;
+  paperMetadataSource?: PaperMetadataSource;
+  retrievalTraceSource?: RetrievalTraceSource;
+  retrievalPreviewSource?: RetrievalPreviewSource;
+  semanticIndexSource?: SemanticIndexSource;
+  paperPortraitSource?: PaperPortraitSource;
+  contextCatalogSource: ContextCatalogSource;
+  generationPolicySource?: GenerationPolicySource;
+  paperGenerationSource?: PaperGenerationSource;
+  paperReadingSource?: PaperReadingSource;
+  paperAnalysisSource?: PaperAnalysisSource;
+  candidateRecoverySource?: CandidateRecoverySource;
+  writingCompileFeedbackSource?: WritingCompileFeedbackSource;
+  writingWorkspaceSource?: WritingWorkspaceSource;
+  writingWorkspaceCompileSource?: WritingWorkspaceCompileSource;
+}
+export interface AppStorePorts extends AppStoreSources {
+  readonly events: RuntimeEvents;
+  readonly textEditors: EditorBarrier;
+  readonly writingDeliveryTools: DeliveryTools;
+}
+export const AppStorePorts = {
+  forApp(app: AppStoreApplication, sources: AppStoreSources): AppStorePorts {
+    return {...sources, events: app.runtimeEvents, textEditors: EditorBarrier.forApp(app), writingDeliveryTools: DeliveryTools.forApp(app)};
+  },
+  withEvents(events: RuntimeEvents, sources: AppStoreSources): AppStorePorts {
+    return {...sources, events, textEditors: EditorBarrier.forEvents(events), writingDeliveryTools: DeliveryTools.forEvents(events)};
+  },
+};

@@ -1,0 +1,58 @@
+import {createHash} from 'node:crypto';
+import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import type {ReadFence} from '@research-assistant/data-runtime';
+import type {ConversationBinding} from '@research-assistant/agent-core/conversation';
+import type {CatalogError} from '@research-assistant/agent-core/conversation';
+
+export const KIND = 'agent.rollback_authority';
+export const VERSION = 1;
+export interface ReceiptIdentity {readonly operationId: string; readonly kind: string; readonly version: number; readonly fingerprint: Buffer;}
+export class AuthorizeRollback {
+  constructor(readonly operationId: string, readonly conversationId: string, readonly binding: ConversationBinding) {}
+  fingerprint(): Buffer {
+    if (this.operationId === '00000000-0000-0000-0000-000000000000' || this.conversationId === '00000000-0000-0000-0000-000000000000'
+      || !this.binding.resourceId.trim() || [...this.binding.resourceId].length > 256 || this.binding.resourceId.includes('\0')) {
+      throw new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(this.operationId, undefined, 'validate', 'invalid_authorization_identity'));
+    }
+    try {
+      return createHash('sha256').update(encodeJsonValue({kind: KIND, version: 1n, operation_id: this.operationId,
+        conversation_id: this.conversationId, binding: this.binding})).digest();
+    } catch (cause) {throw new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(this.operationId, undefined, 'validate', 'authorization_encoding_failed'), cause);}
+  }
+}
+export interface SqlImmediateReceipt {readonly operationId: string; readonly epoch: string; readonly sqlFence: ReadFence; readonly fingerprint: Buffer; readonly result: null; readonly replayed: boolean;}
+export type SqlImmediateStatus = {readonly kind: 'committed'; readonly receipt: SqlImmediateReceipt}
+  | {readonly kind: 'noSqlReceipt'; readonly epoch: string; readonly sqlFence: ReadFence; readonly closed: boolean}
+  | {readonly kind: 'unconfirmed'; readonly epoch: string; readonly sqlFence: ReadFence; readonly blocked: boolean; readonly closed: boolean; readonly reason: string};
+
+/** Safe numeric/code diagnostics exclude SQL messages, statement text and bindings. */
+export class SqlImmediateDiagnostic {
+  sqliteCode: string | null = null;
+  sqliteExtendedCode: number | null = null;
+  private constructor(readonly operationId: string, readonly epoch: string | null, readonly sqlFence: string | null,
+    readonly phase: string, public safeCause: string) {}
+  static forOperation(operationId: string, fence: ReadFence | undefined, phase: string, safeCause: string): SqlImmediateDiagnostic {
+    return new SqlImmediateDiagnostic(operationId, fence?.epoch ?? null, fence?.position.toString() ?? null, phase, safeCause);
+  }
+  sqlite(error: unknown): this {
+    if (typeof error === 'object' && error !== null) {
+      if ('code' in error && typeof error.code === 'string' && /^SQLITE_[A-Z_]+$/.test(error.code)) this.sqliteCode = error.code;
+      if ('errno' in error && typeof error.errno === 'number' && Number.isSafeInteger(error.errno)) this.sqliteExtendedCode = error.errno;
+    }
+    return this;
+  }
+}
+export type SqlFailureKind = 'Domain' | 'Invalid' | 'Unmanaged' | 'Conflict' | 'Unknown' | 'RecoveryRequired' | 'Unavailable' | 'Corrupt';
+const CODES: Record<SqlFailureKind, string> = {Domain: 'DATA_SQL_DOMAIN', Invalid: 'DATA_SQL_INVALID', Unmanaged: 'DATA_SQL_UNMANAGED',
+  Conflict: 'DATA_SQL_OPERATION_CONFLICT', Unknown: 'DATA_SQL_COMMIT_UNKNOWN', RecoveryRequired: 'DATA_SQL_RECOVERY_REQUIRED', Unavailable: 'DATA_SQL_UNAVAILABLE', Corrupt: 'DATA_SQL_CORRUPT'};
+export class SqlImmediateFailure extends Error {
+  readonly code: string;
+  constructor(readonly kind: SqlFailureKind, readonly reason: SqlImmediateDiagnostic | CatalogError, cause?: unknown) {
+    super(CODES[kind], {cause}); this.name = 'SqlImmediateFailure'; this.code = CODES[kind];
+  }
+  diagnostic(): SqlImmediateDiagnostic | undefined {return this.reason instanceof SqlImmediateDiagnostic ? this.reason : undefined;}
+  toJSON() {return {code: this.code, reason: this.kind === 'Domain' ? String(this.reason) : this.reason};}
+}
+export class SqlMutationError extends Error {constructor(readonly kind: 'Domain' | 'Sql', readonly original: unknown) {super('SQL_MUTATION_' + kind.toUpperCase(), {cause: original});}}
+export class SqlAuthorizationError extends Error {constructor(readonly kind: 'Domain' | 'Sql', readonly original: unknown) {super('SQL_AUTHORIZATION_' + kind.toUpperCase(), {cause: original});}}
+export function diagnostic(operationId: string, fence: ReadFence, phase: string, cause: string): SqlImmediateDiagnostic {return SqlImmediateDiagnostic.forOperation(operationId, fence, phase, cause);}

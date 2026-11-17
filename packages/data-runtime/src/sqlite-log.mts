@@ -3,7 +3,10 @@ import {createHash} from 'node:crypto';
 import path from 'node:path';
 import sqlite3 from '@appthreat/sqlite3';
 import {DataRuntimeError, validIdentity} from './contracts.mts';
-import type {DurableLog, LogEntry, LogHead} from './contracts.mts';
+import type {DurableLog, LogEntry, LogHead, Maintenance} from './contracts.mts';
+import {migrateLogSchema} from './sqlite-log-schema.mts';
+import {MAX_POSITION, decodeState, decodePosition, positionKey, validateEnvelope} from './envelope.mts';
+import {LogError} from './error.mts';
 
 type Connection = Awaited<ReturnType<typeof sqlite3.open>>;
 export type LogFaultPhase = 'beforeAppend' | 'afterAppendCommit' | 'beforeSyncCommit'
@@ -18,6 +21,21 @@ export interface SqliteLogOptions {
   readonly maintenanceBytes?: number;
   /** Test hooks surround actual native transactions and never replace storage. */
   readonly fault?: (phase: LogFaultPhase) => void | Promise<void>;
+}
+
+export interface MaterializedPrefixProof {
+  readonly epoch: string;
+  readonly position: bigint;
+  readonly sqlDurablePosition: bigint;
+  readonly retentionSafePosition: bigint;
+  readonly migrationId: string;
+  readonly snapshotSha256: string;
+}
+
+export interface MaterializedPrefixAnchor {
+  readonly migrationId: string;
+  readonly snapshotSha256: string;
+  readonly position: bigint;
 }
 
 /** A separately paired WAL database stores the accepted recoverable suffix. */
@@ -75,8 +93,8 @@ export class SqliteLog implements DurableLog {
           `);
           await transaction.run('insert into log_state values (1,1,?,0,0,0)', options.epoch);
         });
-      } else if (tables.length !== 2 || !tables.some(row => row.name === 'log_state')
-        || !tables.some(row => row.name === 'log_entries')) {
+      } else if (!tables.some(row => row.name === 'log_state') || !tables.some(row => row.name === 'log_entries')
+        || tables.some(row => !['log_state', 'log_entries', 'log_schema_migrations'].includes(String(row.name)))) {
         throw new DataRuntimeError('data_invalid_pairing');
       }
       await connection.exec('pragma journal_mode=wal; pragma synchronous=normal; pragma wal_autocheckpoint=0;');
@@ -85,6 +103,7 @@ export class SqliteLog implements DurableLog {
       if (head.epoch !== options.epoch || (options.initialize === 'preparing' && head.position !== 0n)) {
         throw new DataRuntimeError('data_epoch_mismatch');
       }
+      await migrateLogSchema(connection);
       const row = await connection.get('select min(position) as first, max(position) as last, count(*) as count from log_entries');
       if (!row || BigInt(row.count as number | bigint) !== head.position - head.compacted
         || (head.position > head.compacted && (BigInt(row.first as number | bigint) !== head.compacted + 1n
@@ -100,20 +119,63 @@ export class SqliteLog implements DurableLog {
     }
   }
 
-  async head(): Promise<LogHead> {
+  /** Restore only a proven FULL SQL prefix. Repeated recovery binds to its original identity. */
+  static async restoreMaterializedPrefix(filename: string, proof: MaterializedPrefixProof): Promise<SqliteLog> {
+    if (!validIdentity(proof.epoch) || !validIdentity(proof.migrationId)
+      || !/^[0-9a-f]{64}$/.test(proof.snapshotSha256) || proof.position < 0n
+      || proof.position > MAX_POSITION || proof.sqlDurablePosition < proof.position
+      || proof.retentionSafePosition < proof.position) throw new DataRuntimeError('data_invalid_prefix_proof');
+    const existed = await fileBytes(filename) !== undefined;
+    const log = await SqliteLog.open(filename, {epoch: proof.epoch, ...(existed ? {} : {initialize: 'fresh' as const})});
+    try {
+      const anchor = await log.importAnchor();
+      if (anchor) {
+        if (anchor.migrationId !== proof.migrationId || anchor.snapshotSha256 !== proof.snapshotSha256
+          || anchor.position !== proof.position) throw new DataRuntimeError('data_import_identity_conflict');
+        return log;
+      }
+      const head = await log.head();
+      if (head.position !== 0n || head.compacted !== 0n) throw new DataRuntimeError('data_invalid_prefix_proof');
+      await log.connection.exec('pragma synchronous=full');
+      await log.connection.transaction(async transaction => {
+        await transaction.run(`update log_state set accepted=?,synced=?,compacted=?,import_position=?,
+          import_migration_id=?,import_snapshot_sha256=? where singleton=1`, positionKey(proof.position), positionKey(proof.position),
+        positionKey(proof.position), positionKey(proof.position), proof.migrationId, proof.snapshotSha256);
+      });
+      await log.connection.exec('pragma synchronous=normal');
+      return log;
+    } catch (cause) {
+      await log.close();
+      throw cause;
+    }
+  }
+
+  async importAnchor(): Promise<MaterializedPrefixAnchor | undefined> {
     this.ensureReady();
-    const row = await this.connection.get('select * from log_state where singleton=1');
-    if (!row || row.schema_version !== 1 || typeof row.epoch !== 'string') {
+    const row = await this.connection.get('select import_migration_id,import_snapshot_sha256,import_position from log_state where singleton=1');
+    if (!row || row.import_migration_id === null) return undefined;
+    if (typeof row.import_migration_id !== 'string' || !validIdentity(row.import_migration_id)
+      || typeof row.import_snapshot_sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(row.import_snapshot_sha256)) {
       throw new DataRuntimeError('data_corrupt_log');
     }
-    return {epoch: row.epoch, position: BigInt(row.accepted as bigint | number),
-      synced: BigInt(row.synced as bigint | number), compacted: BigInt(row.compacted as bigint | number)};
+    return {migrationId: row.import_migration_id, snapshotSha256: row.import_snapshot_sha256,
+      position: decodePosition(row.import_position)};
+  }
+
+  async head(): Promise<LogHead> {
+    this.ensureReady();
+    try {
+      const row = await this.connection.get('select * from log_state where singleton=1');
+      if (!row || typeof row.epoch !== 'string') throw new Error('invalid runtime state');
+      return decodeState({schemaVersion: Number(row.schema_version), storeEpoch: row.epoch, acceptedPosition: decodePosition(row.accepted),
+        syncedPosition: decodePosition(row.synced), compactedPosition: decodePosition(row.compacted)});
+    } catch (cause) {this.poisoned = true; throw new DataRuntimeError('data_corrupt_log', {cause});}
   }
 
   async append(position: bigint, payload: Buffer, device: boolean): Promise<void> {
     this.ensureReady();
     const head = await this.head();
-    if (position !== head.position + 1n || position > 0x7fff_ffff_ffff_ffffn || payload.length === 0) {
+    if (position !== head.position + 1n || position > MAX_POSITION) {
       throw new DataRuntimeError('data_invalid_fence', {position});
     }
     // Reserve both database and WAL page growth before entering a native write.
@@ -125,10 +187,10 @@ export class SqliteLog implements DurableLog {
       await this.options.fault?.('beforeAppend');
       if (device) await this.connection.exec('pragma synchronous=full');
       await this.connection.transaction(async transaction => {
-        await transaction.run('insert into log_entries values (?, ?, ?)', position, payload,
+        await transaction.run('insert into log_entries values (?, ?, ?)', positionKey(position), payload,
           createHash('sha256').update(payload).digest());
         await transaction.run('update log_state set accepted=?, synced=case when ? then ? else synced end',
-          position, device ? 1 : 0, position);
+          positionKey(position), device ? 1 : 0, positionKey(position));
       });
       await this.options.fault?.('afterAppendCommit');
       if (device) await this.connection.exec('pragma synchronous=normal');
@@ -140,25 +202,33 @@ export class SqliteLog implements DurableLog {
 
   async readRange(start: bigint, records: number, bytes: number): Promise<readonly LogEntry[]> {
     this.ensureReady();
-    if (records < 1 || bytes < 1 || !Number.isSafeInteger(records) || !Number.isSafeInteger(bytes)) {
-      throw new DataRuntimeError('data_invalid_configuration');
+    if (start < 1n || start > MAX_POSITION || records < 1 || bytes < 1 || !Number.isSafeInteger(records) || !Number.isSafeInteger(bytes)) {
+      throw new LogError('InvalidArgument', {reason: 'read bounds must be nonzero'});
     }
-    const rows = await this.connection.all('select position,payload,checksum from log_entries where position>=? order by position limit ?', start, records);
-    const result: LogEntry[] = [];
-    let used = 0;
-    for (const row of rows) {
-      if (!Buffer.isBuffer(row.payload) || !Buffer.isBuffer(row.checksum)
-        || !createHash('sha256').update(row.payload).digest().equals(row.checksum)) {
-        throw new DataRuntimeError('data_corrupt_record', {position: BigInt(row.position as number | bigint)});
+    const head = await this.head();
+    if (start <= head.compacted) throw new LogError('Compacted');
+    if (start > head.position) return [];
+    try {
+      const rows = await this.connection.all('select position,payload,checksum from log_entries where position>=? order by position limit ?', positionKey(start), records);
+      const result: LogEntry[] = []; let used = 0;
+      const end = start + BigInt(records) < head.position + 1n ? start + BigInt(records) : head.position + 1n;
+      for (let position = start; position < end; position++) {
+        const row = rows[result.length];
+        if (!row || decodePosition(row.position) !== position) throw new LogError('Corrupt', {reason: 'retained entry is missing'});
+        if (!Buffer.isBuffer(row.payload) || !Buffer.isBuffer(row.checksum)
+          || !createHash('sha256').update(row.payload).digest().equals(row.checksum)) throw new LogError('Corrupt', {reason: 'retained entry checksum differs'});
+        if (row.payload.length > bytes - used) {
+          if (result.length === 0) throw new LogError('RecordTooLarge');
+          break;
+        }
+        result.push(validateEnvelope({schemaVersion: 1, storeEpoch: head.epoch, position: decodePosition(row.position), payload: row.payload}, head, position));
+        used += row.payload.length;
       }
-      if (used + row.payload.length > bytes) {
-        if (result.length === 0) throw new DataRuntimeError('data_pending_limit', {position: start});
-        break;
-      }
-      result.push({position: BigInt(row.position as number | bigint), payload: row.payload});
-      used += row.payload.length;
+      return result;
+    } catch (cause) {
+      if (!(cause instanceof LogError) || cause.kind !== 'RecordTooLarge') this.poisoned = true;
+      throw cause instanceof LogError ? cause : new LogError('Engine', {operation: 'read entry', cause});
     }
-    return result;
   }
 
   async sync(): Promise<bigint> {
@@ -186,8 +256,8 @@ export class SqliteLog implements DurableLog {
     try {
       await this.connection.exec('pragma synchronous=full');
       await this.connection.transaction(async transaction => {
-        await transaction.run('delete from log_entries where position<=?', through);
-        await transaction.run('update log_state set compacted=?,synced=accepted', through);
+        await transaction.run('delete from log_entries where position<=?', positionKey(through));
+        await transaction.run('update log_state set compacted=?,synced=accepted', positionKey(through));
         await this.options.fault?.('beforeCompactCommit');
       });
       await this.options.fault?.('afterCompactCommit');
@@ -198,6 +268,20 @@ export class SqliteLog implements DurableLog {
     }
   }
 
+  path(): string {return this.filename;}
+
+  /** A held owner produces a self-contained native SQLite backup, including its WAL suffix. */
+  async backup(destination: string): Promise<void> {
+    this.ensureReady();
+    const backup = this.connection.backup(destination);
+    try {while (!await backup.step(256)) await new Promise<void>(resolve => setTimeout(resolve, 5));}
+    finally {await backup.finish();}
+    await chmod(destination, 0o600);
+    const {open} = await import('node:fs/promises');
+    const file = await open(destination, 'r+');
+    try {await file.sync();} finally {await file.close();}
+  }
+
   async managedBytes(): Promise<number> {
     const sizes = await Promise.all(['', '-wal', '-shm'].map(suffix => fileBytes(this.filename + suffix)));
     return sizes.reduce<number>((sum, value) => sum + (value ?? 0), 0);
@@ -205,6 +289,35 @@ export class SqliteLog implements DurableLog {
 
   async maintenanceDue(): Promise<boolean> {
     return await this.managedBytes() >= this.maintenanceBytes;
+  }
+
+  async maintenanceHint(): Promise<{due: boolean; extent: number; stepBytes: number}> {
+    const extent = await this.managedBytes();
+    return {due: extent >= this.maintenanceBytes, extent, stepBytes: this.maintenanceBytes};
+  }
+
+  async purge(): Promise<Maintenance> {
+    this.ensureReady();
+    try {
+      await this.connection.exec('pragma incremental_vacuum; pragma wal_checkpoint(truncate);');
+      let logicalBytes = 0;
+      let bytesOnDisk = 0;
+      let files = 0;
+      for (const suffix of ['', '-wal', '-shm']) {
+        try {
+          const metadata = await stat(this.filename + suffix);
+          files++;
+          logicalBytes += metadata.size;
+          bytesOnDisk += Math.max(metadata.size, metadata.blocks * 512);
+        } catch (cause) {
+          if (typeof cause !== 'object' || cause === null || !('code' in cause) || cause.code !== 'ENOENT') throw cause;
+        }
+      }
+      return {compactionSuggested: await this.maintenanceDue(), logicalBytes, bytesOnDisk, files};
+    } catch (cause) {
+      this.poisoned = true;
+      throw new DataRuntimeError('data_reclaim_unknown', {phase: 'purge', cause});
+    }
   }
 
   async close(): Promise<void> {

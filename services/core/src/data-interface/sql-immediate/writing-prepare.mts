@@ -1,0 +1,86 @@
+import type {ReadFence} from '@research-assistant/data-runtime';
+import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
+import {CatalogError} from '@research-assistant/agent-core/conversation';
+import * as submissions from '../../agent/repository/submissions.mts';
+import * as writingSubmission from '../../agent/writing-submission.mts';
+import type {WritingContextReader} from '../../agent/writing-context.mts';
+import {Flow} from '../../ai/structured-resource-validation.mts';
+import type {Connection} from '../../storage/connection.mts';
+import type {Database} from '../database.mts';
+import {SqlImmediateFailure, diagnostic} from './types.mts';
+import type {SqlImmediateReceipt} from './types.mts';
+import {admissionError, executeSql, unmanaged} from './kernel.mts';
+import * as receipts from './receipts.mts';
+import {SourcePause} from './writing-source.mts';
+import {identity, WritingPrepareIntent, WritingPrepareSource} from './writing-prepare/types.mts';
+import {prepareIn, materializationError} from './writing-prepare/mutation.mts';
+export {WritingPrepareIntent, WritingPrepareSource, WRITING_PREPARE_FAMILY} from './writing-prepare/types.mts';
+export type {WritingPrepareStatus} from './writing-prepare/types.mts';
+export {writingPrepareStatus} from './writing-prepare/status.mts';
+export type PreparedFact = {readonly kind: 'present'; readonly record: SubmissionRecord} | {readonly kind: 'deleted'};
+export function failure(command: WritingPrepareIntent, fence: ReadFence, phase: string, reason: string): SqlImmediateFailure {return new SqlImmediateFailure('Corrupt', diagnostic(command.operation(), fence, phase, reason));}
+export async function recordIn(database: Connection, command: WritingPrepareIntent, fence: ReadFence): Promise<SubmissionRecord | undefined> {
+  try {return await submissions.readSql(database, command.conversation(), command.operation());}
+  catch (cause) {if (cause.kind === 'Sql') throw receipts.storage(command.operation(), fence, 'writing-prepare-read', cause.original); throw failure(command, fence, 'writing-prepare-read', 'writing_prepare_record_invalid');}
+}
+export async function committedIn(database: Connection, command: WritingPrepareIntent, fence: ReadFence): Promise<PreparedFact> {
+  const record = await recordIn(database, command, fence);
+  if (!record) {
+    let deleted: boolean;
+    try {deleted = (await database.get('select exists(select 1 from agent_conversation_deletions where conversation_id=?1) and not exists(select 1 from agent_conversations where id=?1) as deleted', command.conversation()))?.deleted === 1;}
+    catch (cause) {throw receipts.storage(command.operation(), fence, 'writing-prepare-replay', cause);}
+    if (deleted) return {kind: 'deleted'};
+    throw failure(command, fence, 'writing-prepare-replay', 'writing_prepare_record_missing');
+  }
+  try {writingSubmission.validateScope(record, command.manuscript());} catch {throw failure(command, fence, 'writing-prepare-replay', 'writing_prepare_scope_invalid');}
+  let compact: bigint | null;
+  try {compact = await writingSubmission.readCompactionRevisionIn(database, command.conversation(), command.operation());}
+  catch (cause) {if (cause.kind === 'Sql') throw receipts.storage(command.operation(), fence, 'writing-prepare-replay', cause.original); throw failure(command, fence, 'writing-prepare-replay', 'writing_prepare_purpose_invalid');}
+  let grants: boolean;
+  try {grants = (await database.get('select exists(select 1 from agent_turn_resource_grants where turn_id=?1) as grants', record.turnId))?.grants === 1;}
+  catch (cause) {throw receipts.storage(command.operation(), fence, 'writing-prepare-replay', cause);}
+  if (compact !== command.compactRevision || record.input.text !== command.request.text || !grants) throw failure(command, fence, 'writing-prepare-replay', 'writing_prepare_result_invalid');
+  return {kind: 'present', record};
+}
+export async function authorize(database: Connection, command: WritingPrepareIntent, fence: ReadFence): Promise<void> {
+  try {await writingSubmission.checkBinding(database, command.conversation(), command.manuscript());}
+  catch (cause) {throw materializationError(command, fence, cause);}
+}
+async function replayIn(database: Connection, command: WritingPrepareIntent, fence: ReadFence, receipt?: SqlImmediateReceipt): Promise<SubmissionRecord | undefined> {
+  if (receipt) {const fact = await committedIn(database, command, fence); if (fact.kind === 'deleted') throw new SqlImmediateFailure('Domain', new CatalogError('NotFound')); return fact.record;}
+  if (await recordIn(database, command, fence)) throw new SqlImmediateFailure('Conflict', diagnostic(command.operation(), fence, 'writing-prepare-replay', 'legacy_prepare_without_intent_proof'));
+  await authorize(database, command, fence); return undefined;
+}
+export async function replayWritingPrepare(database: Database, command: WritingPrepareIntent): Promise<SubmissionRecord | undefined> {
+  const intent = identity(command); const owner = database.owner; if (!owner) throw unmanaged(command.operation()); let entered = false;
+  try {return await owner.materializeGuard(async guard => {
+    entered = true; const fence = guard.fence();
+    return database.raw.run(async connection => {
+      if (connection.inTransaction) {guard.block(); throw new SqlImmediateFailure('RecoveryRequired', diagnostic(command.operation(), fence, 'writing-prepare-replay', 'sql_transaction_already_open'));}
+      try {
+        await receipts.checkState(connection, command.operation(), fence, 'writing-prepare-replay'); await receipts.checkCrossKind(connection, command.operation(), fence, 'writing-prepare-replay');
+        return await replayIn(connection, command, fence, await receipts.lookup(connection, intent, fence, 'writing-prepare-replay'));
+      } catch (cause) {if (cause instanceof SqlImmediateFailure && cause.kind === 'Corrupt') guard.block(); throw cause;}
+    });
+  });} catch (cause) {if (entered) throw cause; throw admissionError(command.operation(), cause);}
+}
+export async function prepareWriting(database: Database, command: WritingPrepareIntent, source: WritingPrepareSource): Promise<SubmissionRecord> {
+  try {return await prepareWritingAttempt(database, command, source);} catch (flow) {
+    if (flow instanceof Flow && flow.kind === 'fail') throw flow.failure.error;
+    if (flow instanceof Flow && flow.kind === 'need') throw new Error('static writing preparation cannot need Native'); throw flow;
+  }
+}
+export function prepareWritingContext(database: Database, command: WritingPrepareIntent, source: WritingPrepareSource, writing: WritingContextReader): Promise<SubmissionRecord> {return prepareWritingAttempt(database, command, source, writing);}
+async function prepareWritingAttempt(database: Database, command: WritingPrepareIntent, source: WritingPrepareSource, writing?: WritingContextReader): Promise<SubmissionRecord> {
+  let intent;
+  try {intent = identity(command);} catch (cause) {throw Flow.original(cause);}
+  let record: SubmissionRecord | undefined; const pause = new SourcePause(command.operation(), 'writing-prepare-source-pause');
+  const executed = executeSql(database, command.operation(), async (transaction, fence) => {
+    await receipts.checkState(transaction, command.operation(), fence, 'writing-prepare'); await receipts.checkCrossKind(transaction, command.operation(), fence, 'writing-prepare');
+    const receipt = await receipts.lookup(transaction, intent, fence, 'writing-prepare'); const saved = await replayIn(transaction, command, fence, receipt);
+    if (saved) {record = saved; if (!receipt) throw new Error('replay requires an exact receipt'); return receipt;}
+    record = await pause.capture(prepareIn(transaction, command, source, fence, writing), fence);
+    return receipts.insert(transaction, intent, fence);
+  });
+  return pause.finish(executed.then(() => {if (!record) throw new Error('successful preparation stores its immutable record'); return record;}));
+}

@@ -33,6 +33,9 @@ export interface ReclaimFence extends ReadFence {
 
 /** Business validation and atomic SQL projection remain application-owned. */
 export interface Projector<Command, Result> {
+  /** Pure replacements for the original typed Serde bounds, never business validation. */
+  commandValue?(command: Command): unknown;
+  resultValue?(result: Result): unknown;
   operationId(command: Command): string;
   decodeCommand(value: unknown): Command;
   decodeResult(value: unknown): Result;
@@ -63,6 +66,7 @@ export interface CoordinatorConfig {
   readonly maxPendingBytes: number;
   readonly maxCommandBytes: number;
   readonly replayBatchRecords: number;
+  readonly reclaimAfterRecords: number;
 }
 
 export const DEFAULT_COORDINATOR_CONFIG: CoordinatorConfig = {
@@ -72,7 +76,31 @@ export const DEFAULT_COORDINATOR_CONFIG: CoordinatorConfig = {
   maxPendingBytes: 64 * 1024 * 1024,
   maxCommandBytes: 32 * 1024 * 1024,
   replayBatchRecords: 4096,
+  reclaimAfterRecords: 256,
 };
+
+export interface InspectionSnapshot {
+  readonly accepted: ReadFence;
+  readonly materialized: bigint;
+  readonly pendingRecords: number;
+  readonly pendingBytes: number;
+  readonly blocked: boolean;
+  readonly closed: boolean;
+}
+
+/** Callback scope keeps admission held while the caller owns its SQL guard. */
+export interface AdmissionGuard<Command, Result> {
+  projector(): Projector<Command, Result>;
+  fence(): ReadFence;
+  block(): void;
+}
+
+export interface Maintenance {
+  readonly compactionSuggested: boolean;
+  readonly bytesOnDisk: number;
+  readonly logicalBytes: number;
+  readonly files: number;
+}
 
 export interface LogEntry {
   readonly position: bigint;
@@ -86,6 +114,8 @@ export interface DurableLog {
   sync(): Promise<bigint>;
   compact(through: bigint): Promise<void>;
   maintenanceDue(): Promise<boolean>;
+  maintenanceHint(): Promise<{readonly due: boolean; readonly extent: number; readonly stepBytes: number}>;
+  purge(): Promise<Maintenance>;
   close(): Promise<void>;
 }
 

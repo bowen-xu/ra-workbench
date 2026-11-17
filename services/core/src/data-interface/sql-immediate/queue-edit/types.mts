@@ -1,0 +1,65 @@
+import {rustTrim} from '../../value-functions.mts';
+import {createHash} from 'node:crypto';
+import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import type {InputQueue, QueueEdit} from '@research-assistant/agent-core/input-queue';
+import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../types.mts';
+import type {ReceiptIdentity, SqlImmediateReceipt} from '../types.mts';
+export const QUEUE_EDIT_FAMILY = 'agent.input_queue.edit';
+export type QueueEditScope = {readonly kind: 'context'} | {readonly kind: 'manuscript'; readonly manuscriptId: string}
+  | {readonly kind: 'paper'; readonly paperId: string} | {readonly kind: 'note' | 'readingNote'; readonly resourceId: string};
+export function wireEdit(edit: QueueEdit): JsonValue | undefined {
+  let value: Record<string, JsonValue>;
+  switch (edit.kind) {
+    case 'add': value = {type: 'add', inputId: edit.input.id, text: edit.input.text, userInput: edit.input.userInput}; break;
+    case 'restore': value = {type: 'restore', inputId: edit.input.id, sourceInputId: edit.sourceId, index: BigInt(edit.index), text: edit.input.text, userInput: edit.input.userInput}; break;
+    case 'update': value = {type: 'update', inputId: edit.id, text: edit.text, userInput: edit.userInput}; break;
+    case 'remove': value = {type: 'remove', inputId: edit.id}; break;
+    case 'reorder': value = {type: 'reorder', inputIds: edit.ids}; break;
+    case 'pause': value = {type: 'pause'}; break;
+    case 'resume': value = {type: 'resume'}; break;
+    case 'pauseInput': value = {type: 'pauseInput', inputId: edit.id}; break;
+    case 'resumeInput': value = {type: 'resumeInput', inputId: edit.id}; break;
+    case 'prepare': case 'release': case 'admitted': return undefined;
+  }
+  // json! constructs a serde_json::Value map; the frozen outer intent is a struct.
+  return Object.fromEntries(Object.entries(value).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0));
+}
+export class QueueEditIntent {
+  constructor(readonly conversationId: string, readonly requestId: string, readonly expectedRevision: bigint,
+    readonly expectedEpoch: string | null, readonly scope: QueueEditScope, readonly edit: QueueEdit) {}
+  identity(): ReceiptIdentity {
+    const nil = '00000000-0000-0000-0000-000000000000';
+    const invalidScope = this.scope.kind === 'manuscript' ? this.scope.manuscriptId === nil
+      : this.scope.kind === 'note' || this.scope.kind === 'readingNote' ? this.scope.resourceId === nil
+      : this.scope.kind === 'paper' ? !rustTrim(this.scope.paperId) || Buffer.byteLength(this.scope.paperId) > 256 || this.scope.paperId.includes('\0') : false;
+    const edit = wireEdit(this.edit);
+    if (this.conversationId === nil || this.requestId === nil || this.expectedEpoch === nil || this.expectedRevision < 0n
+      || this.expectedRevision >= 9007199254740991n || invalidScope || edit === undefined) {
+      throw new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(this.requestId, undefined, 'validate', 'invalid_queue_edit_identity'));
+    }
+    const intent: Record<string, JsonValue> = {conversationId: this.conversationId, requestId: this.requestId, expectedRevision: this.expectedRevision};
+    if (this.expectedEpoch !== null) intent.expectedEpoch = this.expectedEpoch;
+    intent.scope = this.scope; intent.edit = edit;
+    let bytes: Uint8Array;
+    try {bytes = encodeJsonValue([QUEUE_EDIT_FAMILY, 1n, intent]);}
+    catch {throw new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(this.requestId, undefined, 'validate', 'queue_edit_encoding_failed'));}
+    return {operationId: this.requestId, kind: QUEUE_EDIT_FAMILY, version: 1, fingerprint: createHash('sha256').update(bytes).digest()};
+  }
+  lowered(): QueueEdit {
+    if (this.edit.kind !== 'add') return structuredClone(this.edit);
+    const scope = this.scope;
+    const origin = scope.kind === 'context' ? null : scope.kind === 'manuscript' ? {kind: 'manuscript', resourceId: scope.manuscriptId}
+      : scope.kind === 'paper' ? {kind: 'paper', resourceId: scope.paperId} : {kind: scope.kind, resourceId: scope.resourceId};
+    return {...this.edit, input: {...this.edit.input, origin}};
+  }
+}
+export type QueueEditOutcome = {readonly kind: 'committed'; readonly queue: InputQueue; readonly receipt: SqlImmediateReceipt}
+  | {readonly kind: 'legacyReplay'; readonly queue: InputQueue};
+export function intoQueue(outcome: QueueEditOutcome): InputQueue {return outcome.queue;}
+export type QueueEditStatus = {readonly kind: 'committed'; readonly queue: InputQueue; readonly receipt: SqlImmediateReceipt}
+  | {readonly kind: 'deleted'; readonly receipt: SqlImmediateReceipt; readonly detail: SqlImmediateDiagnostic}
+  | {readonly kind: 'notFound'} | {readonly kind: 'unconfirmed'; readonly detail: SqlImmediateDiagnostic};
+export class QueueEditFailure extends Error {
+  constructor(readonly kind: 'Domain' | 'Storage', readonly original: unknown) {super(String(original), {cause: original}); this.name = 'QueueEditFailure';}
+}
