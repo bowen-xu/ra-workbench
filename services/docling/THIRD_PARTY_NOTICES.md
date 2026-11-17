@@ -10,7 +10,16 @@ upstream implementation and is checked against its recorded Pillow reference has
 Models retain their separately distributed license files and SHA-256 identity.
 The installed ONNX Runtime and PDFium packages retain their own bundled notices.
 
-## docling-pdf
+The application patch modules in `src/patches/` adapt the exact project additions
+to docling-pdf and docling-core at this same pinned upstream commit. Their
+assembly, Unicode provenance, JSON wrapper, transparent visitor and buffered
+cancellation behavior retain the upstream MIT attribution below. Byte comparison
+and exact changed hunks are recorded in
+`docs/migration/stages-3/docling-vendor-patches.json` in the coordinating repository.
+These modules do not claim that the complete upstream engine has been bound or
+that inference, serialization or quality parity has been verified.
+
+## docling-pdf and docling-core
 
 MIT License
 
