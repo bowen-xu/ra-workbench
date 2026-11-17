@@ -1,0 +1,48 @@
+/** One-time generated Serde boundary from apps/desktop/src-tauri/src/core/ai/llm_configuration.rs at c54f79601cc6bd5fb778b939535a4ef95dd32d70. */
+import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
+import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
+import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
+
+export interface ProviderCatalog {
+  readonly "schemaVersion": number;
+  readonly "providers": readonly (ProviderCatalogEntry)[];
+}
+
+export const ProviderCatalogSerde = defineSerde<ProviderCatalog>({kind:'struct',denyUnknown:true,fields:{
+  "schemaVersion": {shape: {kind: 'u32'}},
+  "providers": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => ProviderCatalogEntrySerde.shape}}}
+}});
+
+export interface ProviderCatalogEntry {
+  readonly "id": string;
+  readonly "displayName": string;
+  readonly "authMode": string;
+  readonly "protocol": string;
+  readonly "defaultBaseUrls": readonly (string)[];
+  readonly "modelKinds": readonly (string)[];
+}
+
+export const ProviderCatalogEntrySerde = defineSerde<ProviderCatalogEntry>({kind:'struct',denyUnknown:true,fields:{
+  "id": {shape: {kind: 'string'}},
+  "displayName": {shape: {kind: 'string'}},
+  "authMode": {shape: {kind: 'string'}},
+  "protocol": {shape: {kind: 'string'}},
+  "defaultBaseUrls": {shape: {kind: 'array', item: {kind: 'string'}}},
+  "modelKinds": {shape: {kind: 'array', item: {kind: 'string'}}}
+}});
+
+export interface ModelsResponse {
+  readonly "data": readonly (ModelEntry)[];
+}
+
+export const ModelsResponseSerde = defineSerde<ModelsResponse>({kind:'struct',denyUnknown:false,fields:{
+  "data": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => ModelEntrySerde.shape}}}
+}});
+
+export interface ModelEntry {
+  readonly "id": string;
+}
+
+export const ModelEntrySerde = defineSerde<ModelEntry>({kind:'struct',denyUnknown:false,fields:{
+  "id": {shape: {kind: 'string'}}
+}});
