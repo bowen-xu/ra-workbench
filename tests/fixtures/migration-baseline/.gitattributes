@@ -1,0 +1,2 @@
+# Preserve deployed SQL bytes, including their original terminal blank lines.
+*.sql whitespace=-blank-at-eof
