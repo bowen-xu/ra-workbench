@@ -1,0 +1,17 @@
+// Direct port: data_interface/service_tests.rs. Store/service/subscriber use one real logged database.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {randomUUID} from 'node:crypto';
+import sqlite3 from '@appthreat/sqlite3';
+import {AgentEvent,ConversationProjection} from '@research-assistant/agent-core/protocol';
+import type {Connection} from '../../services/core/src/storage/connection.mts';
+import {SqliteConversationStore} from '../../services/core/src/agent/repository/index.mts';
+import {AgentSessionService} from '../../services/core/src/agent/service/index.mts';
+import {RecoveryFixture} from './data-migration-original-journal-recovery-fixture.mts';
+async function sqlWatermarks(observer:Connection,id:string){const row=await observer.get('select c.durable_count,s.materialized_position from agent_conversations c cross join data_runtime_state s where c.id=?1 and s.singleton=1',id);return [BigInt(String(row?.durable_count)),BigInt(String(row?.materialized_position))] as const;}
+async function applyAccepted(service:AgentSessionService,id:string,projection:ConversationProjection,received:AgentEvent[]){const update=await service.waitForAcceptedHistory(id,projection.seq(),0);assert.equal(update.resync_required,false,'an active bounded subscriber must keep its sequence');assert.ok(update.events.length>0);for(const event of update.events){assert.equal(projection.apply(event),'applied');received.push(event);}assert.equal(update.watermark,projection.seq());}
+test('accepted_service_feed_does_not_materialize_each_streamed_fragment',async()=>{
+ const FRAGMENTS=128,fixture=await RecoveryFixture.create(),observer=await sqlite3.open(fixture.file,sqlite3.OPEN_READONLY),store=new SqliteConversationStore<AgentEvent>(fixture.db,'service fixture'),service=new AgentSessionService(store),id=randomUUID(),turn=randomUUID(),request=randomUUID(),item=randomUUID();await service.create(id);await service.commitPayload(id,request,{type:'turnStarted',taskKind:'regular',turnId:turn,contextSnapshotId:randomUUID(),model:{providerId:'fixture',modelId:'fixture',revision:null}});const boundary=await sqlWatermarks(observer,id);assert.equal(boundary[0],1n);const projection=new ConversationProjection(id),received:AgentEvent[]=[];await applyAccepted(service,id,projection,received);await service.commitPayloads(id,request,[{type:'phaseChanged',turnId:turn,phase:'runningModel'},{type:'itemStarted',turnId:turn,itemId:item,kind:{type:'assistantMessage'}}]);let expectedBody='';
+ for(let index=0;index<FRAGMENTS;index++){const text=`片段${index}🙂\0`;expectedBody+=text;await service.commitPayload(id,request,{type:'textDelta',turnId:turn,itemId:item,text});await applyAccepted(service,id,projection,received);assert.deepEqual(await sqlWatermarks(observer,id),boundary);}
+ assert.equal(projection.seq(),BigInt(FRAGMENTS+3));assert.equal(projection.turn(turn)!.items.get(item)!.text,expectedBody);const page=await service.readSince(id,0n,500);assert.deepEqual(page.items,received);assert.equal(page.durable_count,projection.seq());assert.equal(page.next_offset,null);const materialized=await sqlWatermarks(observer,id);assert.equal(materialized[0],projection.seq());assert.ok(materialized[1]>boundary[1]);assert.equal((await observer.get('select body from agent_messages where conversation_id=?1 and item_id=?2',id,item))?.body,expectedBody);const replay=new ConversationProjection(id);for(const event of page.items)replay.apply(event);assert.equal(replay.equals(projection),true);await observer.close();await fixture.close();
+});
