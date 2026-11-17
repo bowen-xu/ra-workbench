@@ -1,0 +1,8 @@
+// Original no-follow absence observation: an unregistered file/link/directory still conflicts.
+import koffi from 'koffi';
+import {validateRelativePath} from '@research-assistant/workbench-backend-sdk';
+import {Directory} from '../instructions/directory.mts';
+import {normalComponents} from '../instructions.mts';
+import {WritingContextError as Error} from '../writing-context.mts';
+import {manuscriptSourceDirectory} from '../../scoped-text-files/legacy.mts';
+export async function checkAbsent(root:string,manuscript:string,path:string){let source:string,parts:string[];try{validateRelativePath(path);parts=normalComponents(path);}catch{throw new Error('InvalidInput');}try{source=manuscriptSourceDirectory(root,manuscript);}catch{throw new Error('Unavailable');}let directory:Directory;try{directory=await Directory.root(source);}catch{throw new Error('Unavailable');}try{let device:bigint;try{[device]=await directory.identity();}catch{throw new Error('Unavailable');}for(let index=0;index<parts.length;index++){const name=parts[index]!;if(index===parts.length-1){try{if(await directory.presentNoFollow(name))throw new Error('Conflict');return;}catch(cause){if(cause instanceof Error)throw cause;throw new Error('Unavailable');}}let child;try{child=await directory.optionalChild(name);}catch{throw new Error('Conflict');}if(child===null)return;try{if((await child.identity())[0]!==device)throw new Error('Conflict');}catch(cause){await child.close();if(cause instanceof Error)throw cause;throw new Error('Unavailable');}await directory.close();directory=child;}throw new Error('InvalidInput');}finally{await directory.close();}}
