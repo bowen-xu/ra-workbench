@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.node.json",
+  "compilerOptions": {"allowImportingTsExtensions": true},
+  "include": ["src/content/**/*.mts", "../../tests/contracts/content-stored-read.mts"]
+}
