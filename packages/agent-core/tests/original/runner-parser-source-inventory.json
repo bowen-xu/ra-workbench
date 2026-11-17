@@ -406,6 +406,7 @@
     "No new TypeScript compilation or execution.",
     "Context/Runner actual AbortSignal forwarding and deterministic stream async disposal are pending: cancellation tests call the real strategy/handlers and inspect the stream owner; no mock dropped flag is set directly by the test.",
     "prepareCompaction and retry-wait currently lack the signal parameter retained by original Drop adaptation calls; production remains root-owned.",
-    "Concurrent completion order uses the original exact observer sequence assertion; no scheduling rule was relaxed."
+    "Concurrent completion order uses the original exact observer sequence assertion; no scheduling rule was relaxed.",
+    "Frozen text-compaction reasoning part index 0 requires central alignment to original signed string ReasoningSummaryIndex, as reported to root."
   ]
 }

@@ -1,0 +1,948 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "phase": "whole-source-transfer",
+  "originalSourceFiles": 30,
+  "originalTests": 123,
+  "importedSourceFiles": 30,
+  "importedTests": 123,
+  "pendingTests": [],
+  "entries": [
+    {
+      "source": "packages/agent-core/tests/runner.rs",
+      "sha256": "4ab2e041a2c1d5f6c6d5c64671c2571a29a5f94b68fd7ae2b08e9d383540d157",
+      "target": "packages/agent-core/tests/original/runner/main.test.mts",
+      "originalTests": [
+        "model_tool_model_continuation_persists_intent_and_supplies_matching_history",
+        "rejected_later_tool_preserves_already_accepted_first_effect_and_result",
+        "exhausted_model_budget_does_not_start_tools_that_cannot_continue",
+        "incomplete_stream_keeps_partial_text_and_never_executes_tools",
+        "sink_failure_prevents_model_work",
+        "dropping_run_releases_a_pending_model_stream"
+      ],
+      "testAssertions": [
+        {
+          "name": "model_tool_model_continuation_persists_intent_and_supplies_matching_history",
+          "imported": true
+        },
+        {
+          "name": "rejected_later_tool_preserves_already_accepted_first_effect_and_result",
+          "imported": true
+        },
+        {
+          "name": "exhausted_model_budget_does_not_start_tools_that_cannot_continue",
+          "imported": true
+        },
+        {
+          "name": "incomplete_stream_keeps_partial_text_and_never_executes_tools",
+          "imported": true
+        },
+        {
+          "name": "sink_failure_prevents_model_work",
+          "imported": true
+        },
+        {
+          "name": "dropping_run_releases_a_pending_model_stream",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/argument_feedback.rs",
+      "sha256": "572efd7e5676ef6dc34c975fdccf10c542f35f8bafd1e0f3289f268f90665a9f",
+      "target": "packages/agent-core/tests/original/runner/argument-feedback.test.mts",
+      "originalTests": [
+        "raw_parameter_errors_are_accepted_then_paired_before_the_model_corrects_them",
+        "an_array_capable_target_can_execute_valid_non_object_json",
+        "invalid_arguments_are_durable_feedback_then_corrected_without_executing_invalid_call",
+        "fatal_later_validation_retains_accepted_calls_and_feedback",
+        "duplicate_call_keeps_a_durable_diagnostic_without_starting_the_batch",
+        "repeated_argument_errors_stop_at_the_existing_budget_with_a_durable_reason"
+      ],
+      "testAssertions": [
+        {
+          "name": "raw_parameter_errors_are_accepted_then_paired_before_the_model_corrects_them",
+          "imported": true
+        },
+        {
+          "name": "an_array_capable_target_can_execute_valid_non_object_json",
+          "imported": true
+        },
+        {
+          "name": "invalid_arguments_are_durable_feedback_then_corrected_without_executing_invalid_call",
+          "imported": true
+        },
+        {
+          "name": "fatal_later_validation_retains_accepted_calls_and_feedback",
+          "imported": true
+        },
+        {
+          "name": "duplicate_call_keeps_a_durable_diagnostic_without_starting_the_batch",
+          "imported": true
+        },
+        {
+          "name": "repeated_argument_errors_stop_at_the_existing_budget_with_a_durable_reason",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/canonical_message.rs",
+      "sha256": "ef67095a9710b0992c8e8f259d8c5768fe237382138ce1da7fe843ff3ad59ff5",
+      "target": "packages/agent-core/tests/original/runner/canonical-message.test.mts",
+      "originalTests": [
+        "corrected_completion_enters_one_item_and_model_history_without_draft_concatenation",
+        "corrected_completion_still_counts_both_observed_draft_and_new_body_against_turn_budget"
+      ],
+      "testAssertions": [
+        {
+          "name": "corrected_completion_enters_one_item_and_model_history_without_draft_concatenation",
+          "imported": true
+        },
+        {
+          "name": "corrected_completion_still_counts_both_observed_draft_and_new_body_against_turn_budget",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/canonical_tool.rs",
+      "sha256": "c76f7d47a23282afa07e28e895a2a535fbaaabee1a4ec975d1ea0ff1c9e17f0e",
+      "target": "packages/agent-core/tests/original/runner/canonical-tool.test.mts",
+      "originalTests": [
+        "canonical_done_parameters_are_recorded_and_authorized_once_before_followup",
+        "invalid_canonical_parameters_get_feedback_without_executing_valid_draft",
+        "canonical_done_name_selects_only_the_final_registered_handler_and_receipt",
+        "canonical_unknown_name_or_namespace_cannot_reuse_the_draft_route",
+        "canonical_changed_name_still_obeys_its_final_schema_and_authorization"
+      ],
+      "testAssertions": [
+        {
+          "name": "canonical_done_parameters_are_recorded_and_authorized_once_before_followup",
+          "imported": true
+        },
+        {
+          "name": "invalid_canonical_parameters_get_feedback_without_executing_valid_draft",
+          "imported": true
+        },
+        {
+          "name": "canonical_done_name_selects_only_the_final_registered_handler_and_receipt",
+          "imported": true
+        },
+        {
+          "name": "canonical_unknown_name_or_namespace_cannot_reuse_the_draft_route",
+          "imported": true
+        },
+        {
+          "name": "canonical_changed_name_still_obeys_its_final_schema_and_authorization",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/child_creation_intent.rs",
+      "sha256": "3b72c4ac68bde14dc14c0505203ca30157563ac9d3e0f2e8016605a897b6bc52",
+      "target": "packages/agent-core/tests/original/runner/child-creation-intent.test.mts",
+      "originalTests": [
+        "intent_is_durable_before_child_creation_and_failure_prevents_execution"
+      ],
+      "testAssertions": [
+        {
+          "name": "intent_is_durable_before_child_creation_and_failure_prevents_execution",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/codex_response.rs",
+      "sha256": "39159cae7f97b54116924b1a19504e24aece4043de9a833ce090ceb358494578",
+      "target": "packages/agent-core/tests/original/runner/codex-response.test.mts",
+      "originalTests": [
+        "explicit_end_turn_false_continues_without_tools_and_retains_native_phase",
+        "commentary_and_unknown_phase_do_not_force_another_request",
+        "accepted_item_order_survives_tools_history_and_explicit_end_turn_true",
+        "failed_response_keeps_done_native_messages_but_interrupts_unfinished_drafts",
+        "text_between_two_calls_keeps_native_order_and_both_result_pairs",
+        "legacy_chat_text_before_tools_keeps_replay_equivalent_to_live_request"
+      ],
+      "testAssertions": [
+        {
+          "name": "explicit_end_turn_false_continues_without_tools_and_retains_native_phase",
+          "imported": true
+        },
+        {
+          "name": "commentary_and_unknown_phase_do_not_force_another_request",
+          "imported": true
+        },
+        {
+          "name": "accepted_item_order_survives_tools_history_and_explicit_end_turn_true",
+          "imported": true
+        },
+        {
+          "name": "failed_response_keeps_done_native_messages_but_interrupts_unfinished_drafts",
+          "imported": true
+        },
+        {
+          "name": "text_between_two_calls_keeps_native_order_and_both_result_pairs",
+          "imported": true
+        },
+        {
+          "name": "legacy_chat_text_before_tools_keeps_replay_equivalent_to_live_request",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/finalization.rs",
+      "sha256": "b945b3cac92ba708f85a845e7769dae69566a8450ce012189512bf2855702324",
+      "target": "packages/agent-core/tests/original/runner/finalization.test.mts",
+      "originalTests": [
+        "host_finalization_uses_durable_tool_feedback_and_model_continuation_before_finishing"
+      ],
+      "testAssertions": [
+        {
+          "name": "host_finalization_uses_durable_tool_feedback_and_model_continuation_before_finishing",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/plugin_extensions.rs",
+      "sha256": "245d1160a43dfbb24c0122755992ca17d4787860cb18a2ec286052362d7c431e",
+      "target": "packages/agent-core/tests/original/runner/plugin-extensions.test.mts",
+      "originalTests": [
+        "selected_provider_registrations_freeze_the_actual_request_without_granting_every_available_tool"
+      ],
+      "testAssertions": [
+        {
+          "name": "selected_provider_registrations_freeze_the_actual_request_without_granting_every_available_tool",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/reasoning_identity.rs",
+      "sha256": "19b010126d96f90c0b200dc8e3774b692997faa82a85d5bc17fce6adb5273638",
+      "target": "packages/agent-core/tests/original/runner/reasoning-identity.test.mts",
+      "originalTests": [
+        "fresh_source_identity_capacity_is_a_model_budget_error_and_counts_unicode_characters"
+      ],
+      "testAssertions": [
+        {
+          "name": "fresh_source_identity_capacity_is_a_model_budget_error_and_counts_unicode_characters",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/reasoning_summary.rs",
+      "sha256": "1292b8649347cea2101c7a16adf957084a4a39fb7890e424c0c67f183bfd53f2",
+      "target": "packages/agent-core/tests/original/runner/reasoning-summary.test.mts",
+      "originalTests": [
+        "public_summary_is_canonical_context_and_process_history_without_a_final_answer_fallback",
+        "sparse_completed_summary_keeps_its_closed_identity_when_start_and_delta_arrive_late",
+        "cross_kind_duplicate_provider_identity_is_a_model_failure_after_preserving_the_first_fact"
+      ],
+      "testAssertions": [
+        {
+          "name": "public_summary_is_canonical_context_and_process_history_without_a_final_answer_fallback",
+          "imported": true
+        },
+        {
+          "name": "sparse_completed_summary_keeps_its_closed_identity_when_start_and_delta_arrive_late",
+          "imported": true
+        },
+        {
+          "name": "cross_kind_duplicate_provider_identity_is_a_model_failure_after_preserving_the_first_fact",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/receipts.rs",
+      "sha256": "eecb7e2d06851b328603502b864e7f3018b6d4f6f9a0eae854703fbe50f96a54",
+      "target": "packages/agent-core/tests/original/runner/receipts.test.mts",
+      "originalTests": [
+        "receipt_runs_only_after_durable_result_and_before_model_continuation",
+        "failed_result_commit_retains_resources_and_never_reexecutes_tool",
+        "explicitly_receipt_free_tool_needs_no_confirmation_event_or_owner_callback",
+        "receipt_free_result_survives_interruption_without_a_spurious_recovery_barrier",
+        "failed_confirmation_record_keeps_barrier_after_owner_acknowledged"
+      ],
+      "testAssertions": [
+        {
+          "name": "receipt_runs_only_after_durable_result_and_before_model_continuation",
+          "imported": true
+        },
+        {
+          "name": "failed_result_commit_retains_resources_and_never_reexecutes_tool",
+          "imported": true
+        },
+        {
+          "name": "explicitly_receipt_free_tool_needs_no_confirmation_event_or_owner_callback",
+          "imported": true
+        },
+        {
+          "name": "receipt_free_result_survives_interruption_without_a_spurious_recovery_barrier",
+          "imported": true
+        },
+        {
+          "name": "failed_confirmation_record_keeps_barrier_after_owner_acknowledged",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/retry/partial.rs",
+      "sha256": "3f8e6830094bb2b283eb8de5b90ae391b857193831e7aa647e030906fb5c66c1",
+      "target": "packages/agent-core/tests/original/runner/retry/partial.test.mts",
+      "originalTests": [
+        "streamed_failure_and_eof_retry_from_completed_tool_history_without_draft_or_reexecution",
+        "partial_failure_exhaustion_keeps_original_error_and_no_synthetic_continuation",
+        "completed_call_before_stream_failure_is_paired_before_retry_without_reexecution",
+        "committed_tool_before_stream_retry_prepares_its_requested_context_window_first",
+        "received_text_resets_backoff_before_the_response_finishes",
+        "exhaustion_does_not_erase_previously_completed_tool_history_on_reopen"
+      ],
+      "testAssertions": [
+        {
+          "name": "streamed_failure_and_eof_retry_from_completed_tool_history_without_draft_or_reexecution",
+          "imported": true
+        },
+        {
+          "name": "partial_failure_exhaustion_keeps_original_error_and_no_synthetic_continuation",
+          "imported": true
+        },
+        {
+          "name": "completed_call_before_stream_failure_is_paired_before_retry_without_reexecution",
+          "imported": true
+        },
+        {
+          "name": "committed_tool_before_stream_retry_prepares_its_requested_context_window_first",
+          "imported": true
+        },
+        {
+          "name": "received_text_resets_backoff_before_the_response_finishes",
+          "imported": true
+        },
+        {
+          "name": "exhaustion_does_not_erase_previously_completed_tool_history_on_reopen",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/retry/reasoning.rs",
+      "sha256": "57194166497aa59a3cebdfa60f323e83c5ce8b617b66ad416f0292cab5cecbae",
+      "target": "packages/agent-core/tests/original/runner/retry/reasoning.test.mts",
+      "originalTests": [
+        "public_summary_output_uses_local_visible_output_retry_reset_but_empty_parts_do_not"
+      ],
+      "testAssertions": [
+        {
+          "name": "public_summary_output_uses_local_visible_output_retry_reset_but_empty_parts_do_not",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/retry/steering.rs",
+      "sha256": "bc76bf2b0d97f84312de7043d552bda6fd374b78fb4f6f1929dfc1495585f57a",
+      "target": "packages/agent-core/tests/original/runner/retry/steering.test.mts",
+      "originalTests": [
+        "input_arriving_during_backoff_waits_until_the_retried_sample_completes",
+        "incomplete_unexecuted_tool_arguments_are_discarded_before_safe_stream_retry"
+      ],
+      "testAssertions": [
+        {
+          "name": "input_arriving_during_backoff_waits_until_the_retried_sample_completes",
+          "imported": true
+        },
+        {
+          "name": "incomplete_unexecuted_tool_arguments_are_discarded_before_safe_stream_retry",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/retry.rs",
+      "sha256": "8744388ff2845c7bb2d887ece24542c54723bd7666639e163f2aed54480dc7b5",
+      "target": "packages/agent-core/tests/original/runner/retry.test.mts",
+      "originalTests": [
+        "transient_model_failure_uses_host_backoff_before_retrying",
+        "incomplete_stream_without_output_can_retry_without_replaying_text",
+        "overload_after_six_tools_retries_only_generation_with_identical_saved_results",
+        "successful_sampling_resets_the_next_requests_retry_allowance",
+        "retry_exhaustion_and_total_budget_preserve_the_provider_failure",
+        "nontransient_errors_never_retry_and_drain_already_accepted_tools",
+        "dropping_backoff_releases_owned_stream_and_does_not_start_another_request"
+      ],
+      "testAssertions": [
+        {
+          "name": "transient_model_failure_uses_host_backoff_before_retrying",
+          "imported": true
+        },
+        {
+          "name": "incomplete_stream_without_output_can_retry_without_replaying_text",
+          "imported": true
+        },
+        {
+          "name": "overload_after_six_tools_retries_only_generation_with_identical_saved_results",
+          "imported": true
+        },
+        {
+          "name": "successful_sampling_resets_the_next_requests_retry_allowance",
+          "imported": true
+        },
+        {
+          "name": "retry_exhaustion_and_total_budget_preserve_the_provider_failure",
+          "imported": true
+        },
+        {
+          "name": "nontransient_errors_never_retry_and_drain_already_accepted_tools",
+          "imported": true
+        },
+        {
+          "name": "dropping_backoff_releases_owned_stream_and_does_not_start_another_request",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/sampling/end_turn.rs",
+      "sha256": "645faa5c42433f9118a7d4b25f968acbbe2e32400d19f7c250c8a9322b017f12",
+      "target": "packages/agent-core/tests/original/runner/sampling/end-turn.test.mts",
+      "originalTests": [
+        "explicit_no_tool_followup_after_compaction_precedes_pending_steer",
+        "pending_steer_precedes_finalization_then_sealed_tool_followup_can_compact",
+        "sealed_input_is_not_reopened_while_finalization_correction_continues_sampling"
+      ],
+      "testAssertions": [
+        {
+          "name": "explicit_no_tool_followup_after_compaction_precedes_pending_steer",
+          "imported": true
+        },
+        {
+          "name": "pending_steer_precedes_finalization_then_sealed_tool_followup_can_compact",
+          "imported": true
+        },
+        {
+          "name": "sealed_input_is_not_reopened_while_finalization_correction_continues_sampling",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/sampling/natural_end.rs",
+      "sha256": "2dbec21c59c245e2366178592e3c7fea3a9228af5cabd391c7acac577edc5c83",
+      "target": "packages/agent-core/tests/original/runner/sampling/natural-end.test.mts",
+      "originalTests": [
+        "natural_end_occurs_once_after_pending_steer_and_before_terminal_commit",
+        "terminal_contributor_failure_cannot_be_reported_as_success",
+        "unfinished_tool_batch_does_not_reach_natural_end",
+        "incomplete_stream_never_seals_input_or_records_terminal_context"
+      ],
+      "testAssertions": [
+        {
+          "name": "natural_end_occurs_once_after_pending_steer_and_before_terminal_commit",
+          "imported": true
+        },
+        {
+          "name": "terminal_contributor_failure_cannot_be_reported_as_success",
+          "imported": true
+        },
+        {
+          "name": "unfinished_tool_batch_does_not_reach_natural_end",
+          "imported": true
+        },
+        {
+          "name": "incomplete_stream_never_seals_input_or_records_terminal_context",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/sampling.rs",
+      "sha256": "4372ab6f5417a9cf2d580ebdf42e7a2fdc1834cc301c274261e3debc404a484e",
+      "target": "packages/agent-core/tests/original/runner/sampling.test.mts",
+      "originalTests": [
+        "compaction_without_old_followup_allows_new_input_before_sampling",
+        "installed_mid_turn_window_resumes_tool_result_before_consuming_pending_steer",
+        "safe_retry_does_not_recompact_or_unlock_steer_before_the_old_followup",
+        "failed_or_canceled_compaction_preserves_pending_input_and_durable_tool_result",
+        "context_adapter_cannot_change_frozen_model_tools_or_execution_policy",
+        "final_answer_without_pending_input_does_not_compact",
+        "failed_steer_only_compaction_does_not_consume_or_commit_pending_input"
+      ],
+      "testAssertions": [
+        {
+          "name": "compaction_without_old_followup_allows_new_input_before_sampling",
+          "imported": true
+        },
+        {
+          "name": "installed_mid_turn_window_resumes_tool_result_before_consuming_pending_steer",
+          "imported": true
+        },
+        {
+          "name": "safe_retry_does_not_recompact_or_unlock_steer_before_the_old_followup",
+          "imported": true
+        },
+        {
+          "name": "failed_or_canceled_compaction_preserves_pending_input_and_durable_tool_result",
+          "imported": true
+        },
+        {
+          "name": "context_adapter_cannot_change_frozen_model_tools_or_execution_policy",
+          "imported": true
+        },
+        {
+          "name": "final_answer_without_pending_input_does_not_compact",
+          "imported": true
+        },
+        {
+          "name": "failed_steer_only_compaction_does_not_consume_or_commit_pending_input",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/scheduling/failure_tests.rs",
+      "sha256": "5eebaf91c9941e5f2f9f18336e2a56495b6e219f3239d89766e5f218610ff7ec",
+      "target": "packages/agent-core/tests/original/runner/scheduling/failure-tests.test.mts",
+      "originalTests": [
+        "stream_cancellation_does_not_start_waiting_tools",
+        "failed_interleaving_marker_never_starts_model_or_tools",
+        "in_stream_receipt_failure_never_starts_a_conflicting_successor",
+        "in_stream_receipt_diagnostic_keeps_persistence_barrier_and_original_detail",
+        "in_stream_cancellation_drains_started_work_without_starting_waiting_effects",
+        "later_parallel_cancellation_closes_stream_before_waiting_for_earlier_owner",
+        "in_stream_unknown_outcome_drains_started_work_and_blocks_conflicting_successor"
+      ],
+      "testAssertions": [
+        {
+          "name": "stream_cancellation_does_not_start_waiting_tools",
+          "imported": true
+        },
+        {
+          "name": "failed_interleaving_marker_never_starts_model_or_tools",
+          "imported": true
+        },
+        {
+          "name": "in_stream_receipt_failure_never_starts_a_conflicting_successor",
+          "imported": true
+        },
+        {
+          "name": "in_stream_receipt_diagnostic_keeps_persistence_barrier_and_original_detail",
+          "imported": true
+        },
+        {
+          "name": "in_stream_cancellation_drains_started_work_without_starting_waiting_effects",
+          "imported": true
+        },
+        {
+          "name": "later_parallel_cancellation_closes_stream_before_waiting_for_earlier_owner",
+          "imported": true
+        },
+        {
+          "name": "in_stream_unknown_outcome_drains_started_work_and_blocks_conflicting_successor",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/scheduling/gate_tests.rs",
+      "sha256": "b2ad1f52c12dcdb18e5f1fa021175bd35a3deaf16c9e578fc51cb2b702fb9707",
+      "target": "packages/agent-core/tests/original/runner/scheduling/gate-tests.test.mts",
+      "originalTests": [
+        "parallel_large_results_preserve_full_facts_and_ordered_receipts",
+        "tools_advance_during_pending_stream_read_with_fair_shared_exclusive_gate"
+      ],
+      "testAssertions": [
+        {
+          "name": "parallel_large_results_preserve_full_facts_and_ordered_receipts",
+          "imported": true
+        },
+        {
+          "name": "tools_advance_during_pending_stream_read_with_fair_shared_exclusive_gate",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/scheduling/terminal_dispatch.rs",
+      "sha256": "9318c7bdba017f79823773e6e49bd57b3dbeb5ec8b4859b3e045e5ee39508a7e",
+      "target": "packages/agent-core/tests/original/runner/scheduling/terminal-dispatch.test.mts",
+      "originalTests": [
+        "unknown_prevents_new_parallel_effect_and_keeps_unstarted_history",
+        "cancellation_prevents_new_parallel_effect_and_keeps_unstarted_history",
+        "fatal_prevents_new_parallel_effect_and_keeps_unstarted_history"
+      ],
+      "testAssertions": [
+        {
+          "name": "unknown_prevents_new_parallel_effect_and_keeps_unstarted_history",
+          "imported": true
+        },
+        {
+          "name": "cancellation_prevents_new_parallel_effect_and_keeps_unstarted_history",
+          "imported": true
+        },
+        {
+          "name": "fatal_prevents_new_parallel_effect_and_keeps_unstarted_history",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/scheduling.rs",
+      "sha256": "6394d0ab96c84a8d8bc20ce6b497ed3fba10264f7a7071063bd82b94322ae817",
+      "target": "packages/agent-core/tests/original/runner/scheduling.test.mts",
+      "originalTests": [
+        "conflicting_tools_finish_before_the_model_stream_closes",
+        "in_stream_results_preserve_response_usage_baseline_and_live_context",
+        "dependent_exclusive_queries_are_seeded_then_observe_committed_predecessor_results"
+      ],
+      "testAssertions": [
+        {
+          "name": "conflicting_tools_finish_before_the_model_stream_closes",
+          "imported": true
+        },
+        {
+          "name": "in_stream_results_preserve_response_usage_baseline_and_live_context",
+          "imported": true
+        },
+        {
+          "name": "dependent_exclusive_queries_are_seeded_then_observe_committed_predecessor_results",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/steering/stop_hooks.rs",
+      "sha256": "7f55e2276db89cc8630127788aff543933bfad73eee608f2b4a15461a42c978e",
+      "target": "packages/agent-core/tests/original/runner/steering/stop-hooks.test.mts",
+      "originalTests": [
+        "input_arriving_during_hook_is_checked_again_before_seal",
+        "hook_feedback_precedes_input_and_marks_next_hook_active",
+        "pending_input_is_sampled_before_the_first_stop_hook",
+        "tool_followup_finishes_before_stop_hook_runs",
+        "stop_fences_pending_input_and_completes_delivery_without_resampling"
+      ],
+      "testAssertions": [
+        {
+          "name": "input_arriving_during_hook_is_checked_again_before_seal",
+          "imported": true
+        },
+        {
+          "name": "hook_feedback_precedes_input_and_marks_next_hook_active",
+          "imported": true
+        },
+        {
+          "name": "pending_input_is_sampled_before_the_first_stop_hook",
+          "imported": true
+        },
+        {
+          "name": "tool_followup_finishes_before_stop_hook_runs",
+          "imported": true
+        },
+        {
+          "name": "stop_fences_pending_input_and_completes_delivery_without_resampling",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/steering.rs",
+      "sha256": "5afc43c067c7b946ea2504b043a379fba1b1ef0ad7ad1bab7cf57d5db00e1830",
+      "target": "packages/agent-core/tests/original/runner/steering.test.mts",
+      "originalTests": [
+        "input_at_answer_boundary_continues_same_turn_before_sealing",
+        "steering_cannot_inject_assistant_history",
+        "steering_after_tools_preserves_call_result_order",
+        "multiple_pending_steers_share_the_next_model_request_in_order"
+      ],
+      "testAssertions": [
+        {
+          "name": "input_at_answer_boundary_continues_same_turn_before_sealing",
+          "imported": true
+        },
+        {
+          "name": "steering_cannot_inject_assistant_history",
+          "imported": true
+        },
+        {
+          "name": "steering_after_tools_preserves_call_result_order",
+          "imported": true
+        },
+        {
+          "name": "multiple_pending_steers_share_the_next_model_request_in_order",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/tool_cleanup.rs",
+      "sha256": "11fdb4f8ec3561168342da68e50a17f7780be1c4238c7dfb019eb6c3625f4010",
+      "target": "packages/agent-core/tests/original/runner/tool-cleanup.test.mts",
+      "originalTests": [
+        "oversized_result_write_failure_keeps_owner_and_blocks_waiting_tool",
+        "persistence_failure_drains_running_owner_without_starting_waiting_effects_or_acknowledging",
+        "explicit_owner_cancellation_is_paired_but_never_receipted_or_resampled",
+        "failed_tool_result_stays_failed_in_durable_projection_and_model_history",
+        "execution_rejection_becomes_a_tool_result_for_model_continuation"
+      ],
+      "testAssertions": [
+        {
+          "name": "oversized_result_write_failure_keeps_owner_and_blocks_waiting_tool",
+          "imported": true
+        },
+        {
+          "name": "persistence_failure_drains_running_owner_without_starting_waiting_effects_or_acknowledging",
+          "imported": true
+        },
+        {
+          "name": "explicit_owner_cancellation_is_paired_but_never_receipted_or_resampled",
+          "imported": true
+        },
+        {
+          "name": "failed_tool_result_stays_failed_in_durable_projection_and_model_history",
+          "imported": true
+        },
+        {
+          "name": "execution_rejection_becomes_a_tool_result_for_model_continuation",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/unknown_diagnostic.rs",
+      "sha256": "a079258222c8af31c4bcf1d41bc62db59b3d4504eb77030ad710553b7a11a889",
+      "target": "packages/agent-core/tests/original/runner/unknown-diagnostic.test.mts",
+      "originalTests": [
+        "detailed_unknown_early_exit_persists_safe_cause_without_a_tool_result_or_resampling",
+        "child_archive_intent_survives_terminal_history_replay",
+        "child_tracking_identity_survives_terminal_history_replay",
+        "longest_safe_unknown_still_commits_a_recovery_terminal_without_resampling",
+        "concurrent_unknown_outcomes_retain_available_recovery_diagnostic"
+      ],
+      "testAssertions": [
+        {
+          "name": "detailed_unknown_early_exit_persists_safe_cause_without_a_tool_result_or_resampling",
+          "imported": true
+        },
+        {
+          "name": "child_archive_intent_survives_terminal_history_replay",
+          "imported": true
+        },
+        {
+          "name": "child_tracking_identity_survives_terminal_history_replay",
+          "imported": true
+        },
+        {
+          "name": "longest_safe_unknown_still_commits_a_recovery_terminal_without_resampling",
+          "imported": true
+        },
+        {
+          "name": "concurrent_unknown_outcomes_retain_available_recovery_diagnostic",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/unknown_outcome.rs",
+      "sha256": "f8a0bf8582bf684af8a5d15d969c1bc228c943c152f1479732f539e70302fd87",
+      "target": "packages/agent-core/tests/original/runner/unknown-outcome.test.mts",
+      "originalTests": [
+        "oversized_result_keeps_full_history_and_delivers_bounded_model_view",
+        "unrepresentable_model_view_preserves_known_result_and_receipt",
+        "unknown_effect_holds_intents_blocks_dependent_work_and_survives_replay_and_crash"
+      ],
+      "testAssertions": [
+        {
+          "name": "oversized_result_keeps_full_history_and_delivers_bounded_model_view",
+          "imported": true
+        },
+        {
+          "name": "unrepresentable_model_view_preserves_known_result_and_receipt",
+          "imported": true
+        },
+        {
+          "name": "unknown_effect_holds_intents_blocks_dependent_work_and_survives_replay_and_crash",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/runner/unknown_tools.rs",
+      "sha256": "3d40f129e41a6b36c66c388c44bf3fa03b75acce3b4cf6ef923e88476a2dac86",
+      "target": "packages/agent-core/tests/original/runner/unknown-tools.test.mts",
+      "originalTests": [
+        "unknown_malformed_name_is_feedback_before_parse_then_correction_executes_once",
+        "selected_handler_authorization_is_fatal_and_never_becomes_unknown_routing",
+        "explicit_route_disappearance_during_validation_is_recoverable_without_execution",
+        "route_disappearance_before_dispatch_has_feedback_and_no_effect_receipt",
+        "foreign_and_empty_namespaces_never_resolve_a_registered_bare_name_then_correct",
+        "namespace_rejection_precedes_lookup_and_json_parse_without_an_execution_receipt",
+        "registered_namespace_routes_the_done_intent_to_its_own_handler",
+        "fatal_qualified_rejection_reports_only_the_exact_advertised_tool"
+      ],
+      "testAssertions": [
+        {
+          "name": "unknown_malformed_name_is_feedback_before_parse_then_correction_executes_once",
+          "imported": true
+        },
+        {
+          "name": "selected_handler_authorization_is_fatal_and_never_becomes_unknown_routing",
+          "imported": true
+        },
+        {
+          "name": "explicit_route_disappearance_during_validation_is_recoverable_without_execution",
+          "imported": true
+        },
+        {
+          "name": "route_disappearance_before_dispatch_has_feedback_and_no_effect_receipt",
+          "imported": true
+        },
+        {
+          "name": "foreign_and_empty_namespaces_never_resolve_a_registered_bare_name_then_correct",
+          "imported": true
+        },
+        {
+          "name": "namespace_rejection_precedes_lookup_and_json_parse_without_an_execution_receipt",
+          "imported": true
+        },
+        {
+          "name": "registered_namespace_routes_the_done_intent_to_its_own_handler",
+          "imported": true
+        },
+        {
+          "name": "fatal_qualified_rejection_reports_only_the_exact_advertised_tool",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/runner/tools/queue_tests.rs",
+      "sha256": "81c34c68ec9bffa83addc5ebc2dd6d24ec443f62f2b3a3242d7e57c6e96c5900",
+      "target": "packages/agent-core/tests/original/runner/tools/queue.test.mts",
+      "originalTests": [
+        "unknown_ready_owner_is_observed_before_dispatching_new_parallel_work",
+        "canceled_ready_owner_is_observed_before_dispatching_new_parallel_work",
+        "fatal_later_owner_stops_dispatch_even_while_an_earlier_owner_is_pending",
+        "fatal_validation_feedback_stops_later_dispatch",
+        "persistence_failure_takes_precedence_over_an_earlier_fatal_result",
+        "equal_priority_fatal_results_keep_original_call_order",
+        "fatal_result_does_not_start_an_admitted_but_unpolled_parallel_future",
+        "fatal_stop_preserves_already_prepared_feedback_without_executing_it"
+      ],
+      "testAssertions": [
+        {
+          "name": "unknown_ready_owner_is_observed_before_dispatching_new_parallel_work",
+          "imported": true
+        },
+        {
+          "name": "canceled_ready_owner_is_observed_before_dispatching_new_parallel_work",
+          "imported": true
+        },
+        {
+          "name": "fatal_later_owner_stops_dispatch_even_while_an_earlier_owner_is_pending",
+          "imported": true
+        },
+        {
+          "name": "fatal_validation_feedback_stops_later_dispatch",
+          "imported": true
+        },
+        {
+          "name": "persistence_failure_takes_precedence_over_an_earlier_fatal_result",
+          "imported": true
+        },
+        {
+          "name": "equal_priority_fatal_results_keep_original_call_order",
+          "imported": true
+        },
+        {
+          "name": "fatal_result_does_not_start_an_admitted_but_unpolled_parallel_future",
+          "imported": true
+        },
+        {
+          "name": "fatal_stop_preserves_already_prepared_feedback_without_executing_it",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/runner/tools/diagnostic_tests.rs",
+      "sha256": "4a130925091eea8c16ddacb5fec6548005e95c6b64b0921aaae7a5e90c3be7f7",
+      "target": "packages/agent-core/tests/original/runner/tools/diagnostic.test.mts",
+      "originalTests": [
+        "diagnostic_identifiers_are_bounded_and_do_not_embed_arbitrary_text",
+        "rejection_reports_exact_qualified_identity_without_exposing_unsafe_names",
+        "detailed_unknown_retains_the_original_recovery_priority"
+      ],
+      "testAssertions": [
+        {
+          "name": "diagnostic_identifiers_are_bounded_and_do_not_embed_arbitrary_text",
+          "imported": true
+        },
+        {
+          "name": "rejection_reports_exact_qualified_identity_without_exposing_unsafe_names",
+          "imported": true
+        },
+        {
+          "name": "detailed_unknown_retains_the_original_recovery_priority",
+          "imported": true
+        }
+      ],
+      "status": "assertions-imported-not-compiled-not-run"
+    }
+  ],
+  "reusedSources": [
+    {
+      "source": "packages/agent-core/tests/support/mod.rs",
+      "target": "packages/agent-core/tests/original/conversation-store-fixture.mts",
+      "reason": "Already migrated in conversation batch; Runner test tree does not import support::TestStore."
+    },
+    {
+      "source": "packages/agent-core/tests/native_item_history/runner.rs",
+      "reason": "Already migrated in model-source-inventory.json."
+    },
+    {
+      "source": "packages/agent-core/tests/native_item_history/runner_unknown.rs",
+      "reason": "Already migrated in model-source-inventory.json."
+    }
+  ],
+  "pendingIntegrationGates": [
+    "No new TypeScript test has been compiled or run during whole-source transfer. Original function-name mapping proves source coverage only.",
+    "Original Future Drop cancellation at model read, retry wait and tool owner boundaries requires real AbortSignal/dispose wiring through Runner and transports; assertions keep the original ownership order.",
+    "Original crate-private ToolQueue.poll and diagnosticIdentifier test access awaits package-local test visibility; do not copy their implementation into a test helper.",
+    "GatedStream streamClosed/abandonedReads are updated by actual asyncDispose or pending next unwinding; production must release the current stream before draining dependent owners.",
+    "Original Rust poll ordering, single-thread Promise scheduling, large UTF-8 byte budgets, and ordered durable receipts must be reviewed against all ported assertions after centralized type/import fixes."
+  ]
+}
