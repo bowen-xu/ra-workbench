@@ -1,0 +1,33 @@
+// All original tests/conversation_lifecycle.rs assertions, Workbench c54f796.
+import assert from 'node:assert/strict';import {test} from 'node:test';
+import {LiveConversation,LiveShutdownError,HistoryQuery,StoreError,ConversationId} from '@research-assistant/agent-core/conversation';
+import type {WriterLease} from '@research-assistant/agent-core/conversation';
+import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
+import {uuid} from './model-history-fixture.mts';import {TestStore} from './conversation-store-fixture.mts';
+const lease=(conversation:number,writer:number):WriterLease=>({conversation_id:uuid(conversation),writer_id:uuid(writer)});
+const page=(lease:WriterLease,offset:bigint,limit:number)=>new HistoryQuery(lease.conversation_id,offset,limit);
+const code=(expected:string)=>(error:unknown)=>error instanceof StoreError&&error.code===expected;
+test('pending_items_are_not_history_until_persisted_and_discard_keeps_durable_prefix',async()=>{
+ const store=new TestStore(),id=lease(1,1),live=await LiveConversation.create(store,id);await live.append(['user','assistant']);await assert.rejects(()=>store.history(page(id,0n,20)),error=>error instanceof StoreError&&error.code==='NotFound'&&error.conversation_id===id.conversation_id);assert.equal(await live.persist(),2n);await live.append(['unconfirmed tail']);live.discard();const history=await store.history(page(id,0n,20));assert.deepEqual(history.items,['user','assistant']);assert.equal(history.durable_count,2n);assert.equal(store.hasWriter(id),false);
+});
+test('empty_append_is_not_a_persistence_batch',async()=>{const store=new TestStore(),live=await LiveConversation.create(store,lease(1,1));await live.append([]);assert.equal(store.appendCalls(),0);live[Symbol.dispose]();});
+test('failed_open_discards_reserved_writer_without_materializing_a_conversation',async()=>{const store=new TestStore(),id=lease(1,1);store.failCreateAfterReservation=true;await assert.rejects(()=>LiveConversation.create(store,id),code('Unavailable'));assert.equal(store.hasWriter(id),false);await assert.rejects(()=>store.history(page(id,0n,20)),code('NotFound'));const next=await LiveConversation.create(store,lease(1,2));next[Symbol.dispose]();});
+test('canceled_initialization_releases_writer_without_an_async_drop_task',async()=>{
+ const store=new TestStore(),unblock=store.pauseNextCreate(),id=lease(1,1),controller=new AbortController(),task=LiveConversation.create(store,id,controller.signal);await store.createReserved.promise;assert.equal(store.hasWriter(id),true);controller.abort();assert.equal(store.hasWriter(id),false,'abort performs synchronous discard');await assert.rejects(()=>task,error=>error instanceof DOMException&&error.name==='AbortError');assert.equal(unblock.send(),false);const next=await LiveConversation.create(store,lease(1,2));next[Symbol.dispose]();
+});
+test('resume_history_failure_releases_writer_and_preserves_saved_data',async()=>{
+ const store=new TestStore(),live=await LiveConversation.create(store,lease(1,1));await live.append(['saved']);await live.shutdown();const next=lease(1,2);store.failHistory=true;await assert.rejects(()=>LiveConversation.resume(store,next,20),code('CorruptHistory'));assert.equal(store.hasWriter(next),false);const [current,history]=await LiveConversation.resume(store,lease(1,3),20);assert.deepEqual(history.items,['saved']);current[Symbol.dispose]();
+});
+test('failed_flush_retains_batch_and_retry_does_not_duplicate_items',async()=>{const store=new TestStore(),id=lease(1,1),live=await LiveConversation.create(store,id);await live.append(['one','two']);store.failFlush=true;await assert.rejects(()=>live.flush(),code('Unavailable'));assert.equal(await live.flush(),2n);assert.equal(await live.flush(),2n);assert.deepEqual((await store.history(page(id,0n,20))).items,['one','two']);live[Symbol.dispose]();});
+test('failed_shutdown_returns_live_owner_for_explicit_retry',async()=>{
+ const store=new TestStore(),id=lease(1,1),live=await LiveConversation.create(store,id);await live.append(['pending']);store.failFlush=true;let owner:LiveConversation<string>|null=null;
+ try{await live.shutdown();assert.fail('expected retained owner');}catch(error){assert.ok(error instanceof LiveShutdownError);assert.equal(error.error.code,'Unavailable');owner=error.owner;assert.equal(owner,live);}assert.equal(store.hasWriter(id),true);assert.notEqual(owner,null);if(owner===null)throw new Error('original retained owner');assert.equal(await owner.shutdown(),1n);assert.equal(store.hasWriter(id),false);assert.deepEqual((await store.history(page(id,0n,20))).items,['pending']);
+});
+test('stale_drop_and_competing_open_cannot_close_the_current_writer',async()=>{
+ const store=new TestStore(),first=await LiveConversation.create(store,lease(1,1));await first.persist();store.discard(first.lease());const currentId=lease(1,2),[current]=await LiveConversation.resume(store,currentId,20);first[Symbol.dispose]();await assert.rejects(()=>LiveConversation.resume(store,lease(1,3),20),code('WriterConflict'));assert.equal(store.hasWriter(currentId),true);await current.append(['current']);assert.equal(await current.flush(),1n);current[Symbol.dispose]();
+});
+test('history_pages_have_stable_ordinals_and_conversations_are_isolated',async()=>{
+ const store=new TestStore(),a=await LiveConversation.create(store,lease(1,1)),b=await LiveConversation.create(store,lease(2,2));await a.append(['a1','a2','a3']);await b.append(['b1']);await a.flush();await b.flush();const first=await store.history(page(a.lease(),0n,2));assert.deepEqual(first.items,['a1','a2']);assert.equal(first.next_offset,2n);if(first.next_offset===null)throw new Error('original continuation');const last=await store.history(page(a.lease(),first.next_offset,2));assert.deepEqual(last.items,['a3']);assert.equal(last.next_offset,null);assert.deepEqual((await store.history(page(b.lease(),0n,2))).items,['b1']);a[Symbol.dispose]();b[Symbol.dispose]();
+});
+test('ids_are_uuid_values_and_page_limits_are_bounded',()=>{const codec=defineSerde<string>({kind:'uuid'});assert.throws(()=>codec.decode(new TextEncoder().encode('"not-an-id"')));const id=lease(1,1).conversation_id;assert.equal(codec.decode(codec.encode(id)),id);assert.equal(ConversationId.fromUuid(id),id);assert.throws(()=>new HistoryQuery(id,0n,0));assert.throws(()=>new HistoryQuery(id,0n,501));});
+test('duplicate_open_id_does_not_discard_the_incumbent_writer',async()=>{const store=new TestStore(),id=lease(1,1),live=await LiveConversation.create(store,id);await assert.rejects(()=>LiveConversation.create(store,id),code('WriterConflict'));assert.equal(store.hasWriter(id),true);await live.append(['original owner']);assert.equal(await live.flush(),1n);live[Symbol.dispose]();});

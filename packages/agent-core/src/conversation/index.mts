@@ -1,4 +1,4 @@
-// Original conversation/mod.rs public surface; first whole-source migration pass.
+// Original conversation/mod.rs at Workbench c54f796, storage-neutral public owners.
 export * from './catalog.mts';
 export * from './identity.mts';
 export * from './error.mts';

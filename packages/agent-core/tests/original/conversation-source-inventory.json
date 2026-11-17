@@ -1,0 +1,181 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "phase": "whole-source-transfer",
+  "originalSourceFiles": 9,
+  "originalTests": 14,
+  "unmappedTests": [],
+  "entries": [
+    {
+      "source": "packages/agent-core/src/conversation/mod.rs",
+      "sha256": "5eba2b4fbc875762ef64f573ba835ba73aec25aedba9f7f3492ef96d75b11d4e",
+      "targets": [
+        "packages/agent-core/src/conversation/index.mts"
+      ],
+      "originalTests": [],
+      "testAssertions": [],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/conversation/store.rs",
+      "sha256": "6613dbf0baabbb6c2d3341e2bb80ba888325b350f8185e3de72d887d4f7fd84f",
+      "targets": [
+        "packages/agent-core/src/conversation/store.mts"
+      ],
+      "originalTests": [],
+      "testAssertions": [],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/conversation/live.rs",
+      "sha256": "3acabb3b763d87c772390586a66b5e0b6cc66351ef3fe316700e08266c557397",
+      "targets": [
+        "packages/agent-core/src/conversation/live.mts"
+      ],
+      "originalTests": [],
+      "testAssertions": [],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/conversation/search.rs",
+      "sha256": "e8ea17264216855d20b108b48265fc3ef6d002c8d1df1d84f3eee7e30820eb58",
+      "targets": [
+        "packages/agent-core/src/conversation/search.mts"
+      ],
+      "originalTests": [],
+      "testAssertions": [],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/conversation/deletion.rs",
+      "sha256": "44b9f9d79658e6c17d45a76f9615bed9d7693065276ce18cab48307b01513e01",
+      "targets": [
+        "packages/agent-core/src/conversation/deletion.mts",
+        "packages/agent-core/tests/original/conversation-contracts.test.mts"
+      ],
+      "originalTests": [
+        "unsupported_epoch_never_calls_unfenced_deletion"
+      ],
+      "testAssertions": [
+        {
+          "name": "unsupported_epoch_never_calls_unfenced_deletion",
+          "imported": true
+        }
+      ],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/conversation/export.rs",
+      "sha256": "8dc981fc0bec23d691f25bff2470d4fabec2862e73af166fa116fd91453dd1b9",
+      "targets": [
+        "packages/agent-core/src/conversation/export.mts",
+        "packages/agent-core/tests/original/conversation-contracts.test.mts"
+      ],
+      "originalTests": [
+        "metadata_must_match_the_projection_identity_and_watermark"
+      ],
+      "testAssertions": [
+        {
+          "name": "metadata_must_match_the_projection_identity_and_watermark",
+          "imported": true
+        }
+      ],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/src/conversation/fork.rs",
+      "sha256": "a8e48062867c2762aad8560257e101ed97f5a7f041a814bd2b60f9dbc847bcd4",
+      "targets": [
+        "packages/agent-core/src/conversation/fork.mts",
+        "packages/agent-core/tests/original/conversation-contracts.test.mts"
+      ],
+      "originalTests": [
+        "requires_an_exact_completed_prefix_without_inheriting_the_active_tail"
+      ],
+      "testAssertions": [
+        {
+          "name": "requires_an_exact_completed_prefix_without_inheriting_the_active_tail",
+          "imported": true
+        }
+      ],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/conversation_lifecycle.rs",
+      "sha256": "3a8c724c1fc417a7fe74cfd2118074fe523e20734f5f4215c1c4829b6f799475",
+      "targets": [
+        "packages/agent-core/tests/original/conversation-lifecycle.test.mts"
+      ],
+      "originalTests": [
+        "pending_items_are_not_history_until_persisted_and_discard_keeps_durable_prefix",
+        "empty_append_is_not_a_persistence_batch",
+        "failed_open_discards_reserved_writer_without_materializing_a_conversation",
+        "canceled_initialization_releases_writer_without_an_async_drop_task",
+        "resume_history_failure_releases_writer_and_preserves_saved_data",
+        "failed_flush_retains_batch_and_retry_does_not_duplicate_items",
+        "failed_shutdown_returns_live_owner_for_explicit_retry",
+        "stale_drop_and_competing_open_cannot_close_the_current_writer",
+        "history_pages_have_stable_ordinals_and_conversations_are_isolated",
+        "ids_are_uuid_values_and_page_limits_are_bounded",
+        "duplicate_open_id_does_not_discard_the_incumbent_writer"
+      ],
+      "testAssertions": [
+        {
+          "name": "pending_items_are_not_history_until_persisted_and_discard_keeps_durable_prefix",
+          "imported": true
+        },
+        {
+          "name": "empty_append_is_not_a_persistence_batch",
+          "imported": true
+        },
+        {
+          "name": "failed_open_discards_reserved_writer_without_materializing_a_conversation",
+          "imported": true
+        },
+        {
+          "name": "canceled_initialization_releases_writer_without_an_async_drop_task",
+          "imported": true
+        },
+        {
+          "name": "resume_history_failure_releases_writer_and_preserves_saved_data",
+          "imported": true
+        },
+        {
+          "name": "failed_flush_retains_batch_and_retry_does_not_duplicate_items",
+          "imported": true
+        },
+        {
+          "name": "failed_shutdown_returns_live_owner_for_explicit_retry",
+          "imported": true
+        },
+        {
+          "name": "stale_drop_and_competing_open_cannot_close_the_current_writer",
+          "imported": true
+        },
+        {
+          "name": "history_pages_have_stable_ordinals_and_conversations_are_isolated",
+          "imported": true
+        },
+        {
+          "name": "ids_are_uuid_values_and_page_limits_are_bounded",
+          "imported": true
+        },
+        {
+          "name": "duplicate_open_id_does_not_discard_the_incumbent_writer",
+          "imported": true
+        }
+      ],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    },
+    {
+      "source": "packages/agent-core/tests/support/mod.rs",
+      "sha256": "b3b31e8a530bf6e708e319bd8d10649c1c3999c498828a38d23f18d0eaead864",
+      "targets": [
+        "packages/agent-core/tests/original/conversation-store-fixture.mts"
+      ],
+      "originalTests": [],
+      "testAssertions": [],
+      "status": "source-and-assertions-imported-not-compiled-not-run"
+    }
+  ],
+  "cancellationBoundary": "Explicit Symbol.dispose and AbortSignal replace deterministic Rust Future/LiveConversation Drop. All runtime open/await owners must attach cancellation and deterministic cleanup; GC is not equivalent. Actual Core/runner compositions remain pending."
+}
