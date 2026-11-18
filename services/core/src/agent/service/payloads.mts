@@ -1,0 +1,11 @@
+// Original service/payloads.rs: the caller retains the same exclusive session owner.
+import {AgentEvent, type EventPayload} from '@research-assistant/agent-core/protocol';
+import type {ConversationId} from '@research-assistant/agent-core/conversation';
+import {SessionError, type DurableConversation, type CommittedBatch} from '@research-assistant/agent-core/session';
+import {nowMs, type AgentSessionService} from '../service.mts';
+export async function commitPayloadsOwned(this: AgentSessionService, id: ConversationId, requestId: string, payloads: readonly EventPayload[], session: DurableConversation): Promise<CommittedBatch> {
+  if (payloads.length === 0 || payloads.length > 500) throw new SessionError('InvalidBatch');
+  const timestamp = nowMs(); let seq = session.projection().seq();
+  const events = payloads.map(payload => {if (seq === 0xffff_ffff_ffff_ffffn) throw new SessionError('InvalidBatch'); seq++; try {return AgentEvent.new(id, seq, timestamp, requestId, payload);} catch {throw new SessionError('InvalidBatch');}});
+  const receipt = await session.commit(events); this.notify(id, receipt); return receipt;
+}
