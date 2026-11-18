@@ -1,0 +1,15 @@
+// Original factory/tests.rs Authority, record, request and configuration fixture helpers.
+import assert from 'node:assert/strict';import {mkdirSync,writeFileSync,realpathSync} from 'node:fs';import {join} from 'node:path';import {randomUUID} from 'node:crypto';import type {TestContext} from 'node:test';
+import type {SubmissionRecord} from '@research-assistant/agent-core/submission';import type {InstructionRootIdentity} from '../../../../src/agent/instructions.mts';import type {AgentHost} from '../../../../src/agent/model.mts';import {HookConfigError,type ConfiguredHook} from '../../../../src/agent/compaction-hook-config.mts';
+import {hooks,Observer,temporary} from '../hook-original/fixture.mts';export {hooks,Observer,temporary};
+export class Authority{
+  sourceAllowed=true;invocationAllowed=true;grants=0;checks=0;constructor(readonly root:string,readonly record:SubmissionRecord,readonly revision:string){}
+  authorizeSource(root:InstructionRootIdentity,host:AgentHost,record:SubmissionRecord){assert.equal(root.canonicalPath,this.root);assert.equal(host,'notes');assert.deepEqual(record,this.record);if(!this.sourceAllowed)throw new HookConfigError();}
+  authorizeCommand(root:InstructionRootIdentity,hook:ConfiguredHook,revision:string,_host:AgentHost,record:SubmissionRecord){assert.equal(root.canonicalPath,this.root);assert.deepEqual(record,this.record);this.grants++;if(revision!==this.revision)throw new HookConfigError();return{process:hook.candidate(),transcript_path:null,launcher:null};}
+  check(_id:string,revision:string,request:hooks.CompactionHookRequest){this.checks++;assert.deepEqual(request.model,this.record.input.model);assert.equal(request.turn_id,this.record.turn_id);assert.equal(request.conversation_id,this.record.conversation_id);if(revision!==this.revision||!this.invocationAllowed)throw new HookConfigError();}
+}
+export const record=():SubmissionRecord=>({conversation_id:randomUUID(),request_id:randomUUID(),turn_id:randomUUID(),context_snapshot_id:randomUUID(),input:{remoteCompactionV2:null,userInput:[],skillInstructions:[],instructions:[],instructionConfigs:[],skills:[],text:'/compact',model:{providerId:'fixture',modelId:'model',revision:'1'},reasoningEffort:null,serviceTier:null,context:[]}});
+export const request=(record:SubmissionRecord):hooks.CompactionHookRequest=>({operation_id:randomUUID(),conversation_id:record.conversation_id,turn_id:record.turn_id,stage:'sessionStartCompact',phase:'manual',model:structuredClone(record.input.model)});
+export const text=(root:string)=>`schema_version=1\n[[handlers]]\nid='00000000-0000-0000-0000-000000000012'\nstage='session_start_compact'\nenabled=true\nprogram='/bin/sh'\ndirectory='${root}'\narguments=['-c','cat >/dev/null; touch executed; printf frozen-context']\ntimeout_ms=2000\nmax_output_bytes=1024\n`;
+export const write=(root:string,body:string)=>{mkdirSync(join(root,'agent'),{recursive:true});writeFileSync(join(root,'agent/hooks.toml'),body);};
+export const root=(t:TestContext)=>realpathSync(temporary(t));

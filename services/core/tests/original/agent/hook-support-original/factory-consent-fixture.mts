@@ -1,0 +1,11 @@
+// Original factory/tests/consent.rs fixture; one real SQL consent owner.
+import {mkdirSync,writeFileSync,realpathSync} from 'node:fs';import {join} from 'node:path';import sqlite3 from '@appthreat/sqlite3';import type {TestContext} from 'node:test';
+import {migrate} from '../../../../src/storage/testing-migrations.mts';import {Database} from '../../../../src/data-interface/database.mts';import {ConfiguredHookFactory} from '../../../../src/agent/compaction-hook-config/factory.mts';import {SqliteHookConsent} from '../../../../src/agent/compaction-hook-config/consent.mts';import {GrantKey} from '../../../../src/agent/repository/compaction-hook-trust.mts';import {inspectInstructionRoot} from '../../../../src/agent/instructions.mts';import {parse} from '../../../../src/agent/compaction-hook-config.mts';
+import {Authority,Observer,record,text,temporary} from './factory-fixture.mts';import type {AgentHost} from '../../../../src/agent/model.mts';import type {ModelIdentity} from '@research-assistant/agent-core/protocol';
+export class ConsentFixture{
+  private constructor(readonly directory:string,readonly root:string,readonly record:ReturnType<typeof record>,readonly authority:Authority,readonly consent:SqliteHookConsent,readonly factory:ReturnType<ConfiguredHookFactory['withConsent']>){}
+  static async create(t:TestContext){const directory=temporary(t),root=realpathSync(directory),body=text(root);mkdirSync(join(root,'agent'));writeFileSync(join(root,'agent/hooks.toml'),body);const saved=record(),authority=new Authority(root,structuredClone(saved),parse(body).revision()),db=await sqlite3.open(join(directory,'native.sqlite'));await migrate(db);const consent=new SqliteHookConsent(Database.forCompatibilityFixture(db)),factory=ConfiguredHookFactory.new(root,authority,new Observer()).withConsent(consent);return new ConsentFixture(directory,root,saved,authority,consent,factory);}
+  key(host:AgentHost,model:ModelIdentity){return GrantKey.new(this.root,'00000000-0000-0000-0000-000000000012',host,model);}
+  async approve(host:AgentHost,model:ModelIdentity,revision:string,expected:bigint){const key=this.key(host,model);return inspectInstructionRoot(this.root,identity=>this.consent.update(key,expected,identity,revision,true));}
+  prepare(){return this.factory.prepare('notes',this.record);}
+}
