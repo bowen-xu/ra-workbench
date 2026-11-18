@@ -1,0 +1,103 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "sourceProductionCount": 10,
+  "pendingBatchProductionSources": [],
+  "mapping": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools.rs",
+      "target": "services/core/src/agent/context-session/resource-tools.mts",
+      "sourceSha256": "17bf34ea2c58b1e7504c75b025b73907b0dd9e67ef2a932a3818c3072d8eddbf",
+      "targetSha256": "d662872242be1a381701b58ef7dce1f28cbc4f59f1f19a70e6666bcd5fdd968b",
+      "originalLines": 540,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools/file_handle.rs",
+      "target": "services/core/src/agent/context-session/resource-tools/file-handle.mts",
+      "sourceSha256": "240560ca4e6c84dd42c0a2613d4ebaf796ce2000f4794edaffa6e7aad851b2e4",
+      "targetSha256": "2014d17d4c09b30a3aa9cef80f59f3d4e71035f032c12c5e21a6ddcd3f7f16d5",
+      "originalLines": 47,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools/source_link.rs",
+      "target": "services/core/src/agent/context-session/resource-tools/source-link.mts",
+      "sourceSha256": "6f1c6ba15ccffb8b3fc5ea000970bb66c3a70c3b35c0ef0a22769ae39a634e88",
+      "targetSha256": "066b4e4ccfa64f0ad4e96b22533a2760a19a417d95146c854b65502476aaf9f7",
+      "originalLines": 63,
+      "inlineOriginalTests": [
+        "segments_preserve_opaque_ids_and_unicode"
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools/preparation.rs",
+      "target": "services/core/src/agent/context-session/resource-tools/preparation.mts",
+      "sourceSha256": "1f679a30f80c1b9858a03ea23c0988567ea7f9c59621a407fc24e641885f8c0c",
+      "targetSha256": "1dccfa11584e191f8472ac93c3684a6ad0cd26f0044f1f1c50aae4ce8a7c3062",
+      "originalLines": 112,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools/directory.rs",
+      "target": "services/core/src/agent/context-session/resource-tools/directory.mts",
+      "sourceSha256": "90157bda5b935d10251c1644c46d66d14ad6b392f57441d2d5d23e4bfbe4f439",
+      "targetSha256": "3e38e6974ebbb210ac9b54cb5a81e87a6d8e333f3d2c82c3b95273d47368b746",
+      "originalLines": 262,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools/discovery.rs",
+      "target": "services/core/src/agent/context-session/resource-tools/discovery.mts",
+      "sourceSha256": "a665334acb857ff3990d40ef7a82b8f537faa50cb9edc2be92166098ac2a394d",
+      "targetSha256": "1374d11d21894b1b22c08e7446048c8594bb680fe71ffddf62d85ab046648a00",
+      "originalLines": 363,
+      "inlineOriginalTests": [
+        "glob_contract_matches_zero_or_more_nested_directories",
+        "content_result_byte_budget_preserves_whole_matches_and_next_offset"
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools/evidence.rs",
+      "target": "services/core/src/agent/context-session/resource-tools/evidence.mts",
+      "sourceSha256": "0af55b877158956d4e4c8bdfccc9c68f6b63abbdc61ed7fd3572d7eacf67a07c",
+      "targetSha256": "635aa3beed684cab8943586beba7183dbd1346181048376ba0df885698a3da0c",
+      "originalLines": 248,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools/metadata_runtime.rs",
+      "target": "services/core/src/agent/context-session/resource-tools/metadata-runtime.mts",
+      "sourceSha256": "0389166eec041cd4d0a0cab231e3c206eab7eae506a7459f03b474d4ba6a3c01",
+      "targetSha256": "18a454d5632faa50ca7f9a28ce11721d68a1501aa0fbd62eaf728fc36557642d",
+      "originalLines": 293,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools/writing_runtime.rs",
+      "target": "services/core/src/agent/context-session/resource-tools/writing-runtime.mts",
+      "sourceSha256": "50ba0b63b6896412f8729ef15f323c5510a8b903f27d0c755955d592930b6b0d",
+      "targetSha256": "69d651a9c53e3b95391ca8fbd5dae0971dc0aba96aef92f6163294acade8d38e",
+      "originalLines": 99,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools/structured_runtime.rs",
+      "target": "services/core/src/agent/context-session/resource-tools/structured-runtime.mts",
+      "sourceSha256": "98534077b27d313402945118a7588db2f9a4b5a91ee5c0382f3c9306082c87d1",
+      "targetSha256": "5a0667a4f152feec4d2e3e92737ec8ed32275e4368016061daef01789a03e16f",
+      "originalLines": 151,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "originalTestsStatus": "inventoried-in-resource-scope-record-only"
+}
