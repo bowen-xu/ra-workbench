@@ -1,13 +1,13 @@
 // Original core/ai/paper_reading_contracts.rs, Workbench c54f796.
 import type {LlmModelSelection, LlmModelSelectionDraft} from './reading-contracts.mts';
-import type {PaperAiReadingAttachmentStatus, PaperAiReadingContextItem, PaperAiReadingImageRequest, PaperAiReadingRegion, PaperContextAttachment, PaperContextItem, PreparedPaperContextV1} from '@research-assistant/workbench-backend-sdk/paper-context';
+import type {PaperAiReadingAttachmentStatus, PaperAiReadingContextItem, PaperAiReadingImageRequest, PaperAiReadingRect, PaperAiReadingRegion, PaperContextAttachment, PaperContextItem, PreparedPaperContextV1} from '@research-assistant/workbench-backend-sdk/paper-context';
 import {identity} from '@research-assistant/workbench-backend-sdk/paper-context-preview';
 import type {PaperAiReadingSessionSummary} from '@research-assistant/workbench-backend-sdk/paper-context-prepare';
-import type {PaperAiReadingMessage} from '@research-assistant/workbench-backend-sdk/reading-history';
-export type {PaperAiReadingAttachmentStatus, PaperAiReadingContextItem, PaperAiReadingImageRequest, PaperAiReadingRegion, PaperContextAttachment, PaperContextItem};
+import type {PaperAiReadingMessage} from '@research-assistant/workbench-backend-sdk/reading-history/contracts';
+export type {PaperAiReadingAttachmentStatus, PaperAiReadingContextItem, PaperAiReadingImageRequest, PaperAiReadingRect, PaperAiReadingRegion, PaperContextAttachment, PaperContextItem};
 export * from '@research-assistant/workbench-backend-sdk/paper-context-preview';
 export type {PaperAiReadingSessionSummary};
-export type {PaperAiReadingMessage, PaperAiReadingTurn, PaperReadingStructuredHistoryOption} from '@research-assistant/workbench-backend-sdk/reading-history';
+export type {PaperAiReadingMessage, PaperAiReadingTurn, PaperReadingStructuredHistoryOption} from '@research-assistant/workbench-backend-sdk/reading-history/contracts';
 export class PreparedPaperContext {
   constructor(readonly attachmentStatuses: readonly PaperAiReadingAttachmentStatus[], readonly contextItems: readonly PaperAiReadingContextItem[], readonly imageRequests: readonly PaperAiReadingImageRequest[], readonly textItemCount: bigint, readonly tableItemCount: bigint, readonly pictureItemCount: bigint) {}
   static from(value: PreparedPaperContextV1): PreparedPaperContext {return new PreparedPaperContext(value.attachmentStatuses, value.contextItems, value.imageRequests, value.textItemCount, value.tableItemCount, value.pictureItemCount);}

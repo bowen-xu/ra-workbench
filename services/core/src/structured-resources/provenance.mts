@@ -1,7 +1,7 @@
 // Original provenance.rs. Exact field source identities follow content versions and active/retained aliases.
 import {isDeepStrictEqual} from 'node:util';
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {AiEvidenceItemSerde} from '../ai/model.mts';
+import {AiEvidenceItemSerde} from '@research-assistant/workbench-backend-sdk/candidate-review/contracts';
 import {explicitEvidence, type ExplicitReadingEvidence, ExplicitEvidenceError} from '../ai/structured-resource-validation/explicit.mts';
 import type {Connection} from '../storage/connection.mts';
 import {Error, decode, encode} from './index.mts';

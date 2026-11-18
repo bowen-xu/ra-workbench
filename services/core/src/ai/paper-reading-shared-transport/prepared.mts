@@ -6,7 +6,7 @@ import type {PreparedAgentModel} from '../../agent/model.mts';
 import {ResponsesContinuation} from '../../agent/model/responses-continuation.mts';
 import {RejectingToolExecutor} from '../../agent/composed-tools.mts';
 import {AgentCancellation} from '../../agent/cancellation.mts';
-import type {TaskCompletion} from '../../agent/service.mts';
+import type {TaskCompletion} from '../../agent/tasks.mts';
 import type {CancellationSignal} from '../provider/cancellation.mts';
 import type {ProviderInput,VisionGenerationResponse} from '../generation-contracts.mts';
 import {AiError} from '../error.mts';

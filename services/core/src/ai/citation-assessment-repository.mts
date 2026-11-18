@@ -4,7 +4,7 @@ import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wir
 import {candidatePayloadCitationReferences} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import type {Connection} from '../storage/connection.mts';
 import type {GenerationPolicySource} from './generation-policy.mts';
-import {AiCitationAssessmentDraftSerde, type AiCandidate, type AiCitationAssessment, type AiCitationAssessmentDraft} from './model.mts';
+import {AiCitationAssessmentDraftSerde, type AiCandidate, type AiCitationAssessment, type AiCitationAssessmentDraft} from '@research-assistant/workbench-backend-sdk/candidate-review/contracts';
 import {getCandidate} from './candidate-repository.mts';
 import {decodeCandidateValue, type CandidatePayload} from './candidate-schema.mts';
 import {AiError} from './error.mts';
