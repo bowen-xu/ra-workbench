@@ -2,7 +2,7 @@
 import type {Connection} from '../storage/connection.mts';
 import type {TemplateInputV1} from '@research-assistant/workbench-native-sdk/analysis-workflow/template';
 import type {PaperTemplateRef} from './candidate-contracts.mts';
-import {paperTemplateRefId, paperTemplateRefRevision} from '@research-assistant/workbench-backend-sdk/candidate-contracts/template';
+import {paperTemplateRefId, paperTemplateRefRevision} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import type {AiCandidate} from './model.mts';
 import {AiError} from './error.mts';
 import {getCandidate} from './candidate-repository.mts';

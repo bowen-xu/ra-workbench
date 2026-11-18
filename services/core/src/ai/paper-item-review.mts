@@ -2,7 +2,7 @@
 import type {PaperReviewInputV1, PaperReviewDecisionV1} from '@research-assistant/workbench-backend-sdk/candidate-review/paper';
 import {paperItemCitationIds} from '@research-assistant/workbench-backend-sdk/candidate-review/paper';
 import type {AiSuggestionItemDecisionDraft} from '@research-assistant/workbench-backend-sdk/candidate-review/items';
-import {CandidatePayloadSerde} from '@research-assistant/workbench-backend-sdk/candidate-contracts/payloads';
+import {CandidatePayloadSerde} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {Connection} from '../storage/connection.mts';
 import {OwnedTransaction, settleWith, type Outcome} from '../hbs-storage/boundary.mts';

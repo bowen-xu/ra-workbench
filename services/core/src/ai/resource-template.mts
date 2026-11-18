@@ -1,6 +1,6 @@
 // Original core/ai/resource_template.rs. Global template references do not overload historical portrait IDs.
 import type {Connection} from '../storage/connection.mts';
-import {PaperTemplateSnapshotSerde, paperTemplateRefId, paperTemplateRefRevision} from '@research-assistant/workbench-backend-sdk/candidate-contracts/template';
+import {PaperTemplateSnapshotSerde, paperTemplateRefId, paperTemplateRefRevision} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import type {AiOverviewProfileContext} from './model.mts';
 import type {PaperTemplateSnapshot} from './paper-template.mts';
 import {validSnapshot} from './paper-template.mts';

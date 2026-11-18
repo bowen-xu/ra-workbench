@@ -1,6 +1,6 @@
 // Original core/ai/item_review.rs. Per-item finite decisions retain original reads, checks and one transaction.
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {CandidatePayloadSerde} from '@research-assistant/workbench-backend-sdk/candidate-contracts/payloads';
+import {CandidatePayloadSerde} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import {suggestionEvidenceIds, type ItemReviewInputV1, type ItemReviewDecisionV1, type AiSuggestionItemDecisionDraft} from '@research-assistant/workbench-backend-sdk/candidate-review/items';
 import type {KnowledgePromotionV1} from '@research-assistant/workbench-backend-sdk/knowledge-promotion';
 import type {Connection} from '../storage/connection.mts';

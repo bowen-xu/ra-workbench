@@ -1,7 +1,7 @@
 // Original core/ai/citation_assessment_repository.rs. Human citation judgments retain revision/idempotency authority.
 import {createHash, randomUUID} from 'node:crypto';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {candidatePayloadCitationReferences} from '@research-assistant/workbench-backend-sdk/candidate-contracts/payloads';
+import {candidatePayloadCitationReferences} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import type {Connection} from '../storage/connection.mts';
 import type {GenerationPolicySource} from './generation-policy.mts';
 import {AiCitationAssessmentDraftSerde, type AiCandidate, type AiCitationAssessment, type AiCitationAssessmentDraft} from './model.mts';

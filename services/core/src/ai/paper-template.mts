@@ -1,6 +1,6 @@
 // Original core/ai/paper_template.rs. Native policy resolves new references; historical snapshots remain immutable.
 import type {Connection} from '../storage/connection.mts';
-import {PaperTemplateSnapshotSerde, paperTemplateRefId, paperTemplateRefRevision} from '@research-assistant/workbench-backend-sdk/candidate-contracts/template';
+import {PaperTemplateSnapshotSerde, paperTemplateRefId, paperTemplateRefRevision} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import type {AiOverviewProfileContext} from './model.mts';
 import type {GenerationPolicySource} from './generation-policy.mts';
 import type {PaperTemplateRef} from './paper-analysis-contracts.mts';
