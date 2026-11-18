@@ -43,7 +43,10 @@ export async function migrateWithRecoverySources(connection: Connection, sources
 }
 export async function migrateWithCatalogFunctions(connection: Connection, paperAnalysisSource?: PaperAnalysisSource,
   candidateRecoverySource?: CandidateRecoverySource): Promise<void> {
-  await migrateWithRecoverySources(connection, {paperAnalysisSource, candidateRecoverySource});
+  await migrateWithRecoverySources(connection, {
+    ...(paperAnalysisSource === undefined ? {} : {paperAnalysisSource}),
+    ...(candidateRecoverySource === undefined ? {} : {candidateRecoverySource}),
+  });
 }
 export async function applyMigration(connection: Connection, version: number, statements: string): Promise<void> {
   const row = await connection.get('select exists(select 1 from schema_migrations where version = ?1) as present', version);
