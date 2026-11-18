@@ -1,7 +1,7 @@
 import {rustTrim} from '../../value-functions.mts';
 import {createHash} from 'node:crypto';
 import {encodeJsonValue, encodeCanonicalJsonValue, decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {writeShape} from '@research-assistant/workbench-backend-sdk/serde';
+import {defineSerde, writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import {UserInputSerde} from '@research-assistant/workbench-backend-sdk/agent-shapes';
 import type {UserInput} from '@research-assistant/agent-api';
 import type {ConversationBinding} from '@research-assistant/agent-core/conversation';
@@ -12,6 +12,14 @@ import type {ReceiptIdentity, SqlImmediateReceipt} from '../types.mts';
 export const QUEUE_EDIT_FAMILY = 'agent.input_queue.edit';
 export type QueueEditScope = {readonly kind: 'context'} | {readonly kind: 'manuscript'; readonly manuscriptId: string}
   | {readonly kind: 'paper'; readonly paperId: string} | {readonly kind: 'note' | 'readingNote'; readonly resourceId: string};
+/** Original tagged enum, including deny_unknown_fields on every variant. */
+export const QueueEditScopeSerde = defineSerde<QueueEditScope>({kind: 'enum', tag: 'kind', denyUnknown: true, variants: [
+  {name: 'context', unit: true, shape: {kind: 'unit'}},
+  {name: 'manuscript', shape: {kind: 'struct', denyUnknown: true, fields: {manuscriptId: {shape: {kind: 'uuid'}}}}},
+  {name: 'paper', shape: {kind: 'struct', denyUnknown: true, fields: {paperId: {shape: {kind: 'string'}}}}},
+  {name: 'note', shape: {kind: 'struct', denyUnknown: true, fields: {resourceId: {shape: {kind: 'uuid'}}}}},
+  {name: 'readingNote', shape: {kind: 'struct', denyUnknown: true, fields: {resourceId: {shape: {kind: 'uuid'}}}}},
+]});
 function userValues(inputs: readonly UserInput[]): JsonValue[] {return inputs.map(input => writeShape(UserInputSerde.shape, input));}
 export function wireEdit(edit: QueueEdit): JsonValue | undefined {
   let value: Record<string, JsonValue>;

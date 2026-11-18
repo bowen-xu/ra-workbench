@@ -3,6 +3,8 @@ import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wi
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {Database} from '../database.mts';
 import type {Connection} from '../../storage/connection.mts';
+import {SteeringError} from '@research-assistant/agent-core/steering';
+import {SqlRepositoryError} from '../../agent/repository/sql-error.mts';
 import * as steering from '../../agent/repository/steering.mts';
 import * as inputQueue from '../../agent/repository/input-queue.mts';
 import {SqlImmediateFailure, SqlImmediateDiagnostic, diagnostic} from './types.mts';
@@ -27,7 +29,7 @@ export function resolutionIdentity(request: FinishSteeringHandoff, family: strin
   request.intent.identity();
   if (request.expectedEpoch === '00000000-0000-0000-0000-000000000000') throw new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(request.intent.operationId, undefined, phase, 'invalid_handoff_epoch'));
   const id = createHash('sha256').update(family).update(Buffer.from(request.intent.operationId.replaceAll('-', ''), 'hex')).digest().subarray(0,16);
-  id[6] = (id[6] & 0x0f) | 0x80; id[8] = (id[8] & 0x3f) | 0x80;
+  id[6] = (id.readUInt8(6) & 0x0f) | 0x80; id[8] = (id.readUInt8(8) & 0x3f) | 0x80;
   const hex = id.toString('hex'); const operationId = `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
   let bytes; try {bytes = encodeJsonValue([family, 1n, request.wire()]);}
   catch {throw new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(request.intent.operationId, undefined, phase, 'handoff_encoding_failed'));}
@@ -39,6 +41,7 @@ export async function authorizeResolution(tx: Connection, fence: ReadFence, requ
   try {await authorize(tx, new QueueEditIntent(intent.conversationId, operation, intent.expectedRevision, request.expectedEpoch, intent.scope,
     edit === 'remove' ? {kind: 'remove', id: intent.queueInputId} : {kind: 'pause'}));}
   catch (cause) {
+    if (!(cause instanceof SqlRepositoryError)) throw cause;
     if (cause.kind === 'Sql') throw receipts.storage(operation, fence, phase, cause.original);
     throw new SqlImmediateFailure('Conflict', diagnostic(operation, fence, phase, 'handoff_scope_unavailable'));
   }
@@ -66,7 +69,7 @@ async function finish(tx: Connection, fence: ReadFence, request: FinishSteeringH
   if (!admitted || admitted.turn_id !== intent.turnId || admitted.text !== intent.text) throw conflict('handoff_admission_changed');
   let resources;
   try {resources = await steering.resources.read(tx, intent.steeringInputId);}
-  catch (cause) {if (cause.kind === 'Invalid') throw conflict('handoff_admission_invalid'); throw new SqlImmediateFailure('Unavailable', diagnostic(operation, fence, 'steering-handoff-admission', 'handoff_admission_unavailable'));}
+  catch (cause) {if (cause instanceof SteeringError && cause.code === 'Invalid') throw conflict('handoff_admission_invalid'); throw new SqlImmediateFailure('Unavailable', diagnostic(operation, fence, 'steering-handoff-admission', 'handoff_admission_unavailable'));}
   if (!equalValue(resources[0], intent.userInput)) throw conflict('handoff_admission_changed');
   let queue; try {queue = await inputQueue.loadSql(tx, intent.conversationId);} catch (cause) {throw queueFailure(operation, fence, 'queue', cause, 'handoff_queue_unavailable');}
   if (queue.preparing() !== null || !queue.inputs().some(entry => entry.id === intent.queueInputId && entry.text === intent.text

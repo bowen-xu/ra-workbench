@@ -1,6 +1,7 @@
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {Database} from '../database.mts';
 import type {Connection} from '../../storage/connection.mts';
+import {SteeringError} from '@research-assistant/agent-core/steering';
 import * as steering from '../../agent/repository/steering.mts';
 import * as inputQueue from '../../agent/repository/input-queue.mts';
 import {SqlImmediateFailure, diagnostic} from './types.mts';
@@ -27,9 +28,9 @@ async function release(tx: Connection, fence: ReadFence, request: FinishSteering
   catch (cause) {throw receipts.storage(operation, fence, 'steering-handoff-release', cause);}
   let encoded; try {encoded = intent.encoded();} catch {throw conflict('handoff_encoding_failed');}
   if (!saved || saved.epoch !== fence.epoch || saved.intent_json !== encoded) throw conflict('handoff_identity_changed');
-  const scope = {conversationId: intent.conversationId, turnId: intent.turnId};
+  const scope = {conversation_id: intent.conversationId, turn_id: intent.turnId};
   try {await steering.requireTerminal(tx, scope);} catch (cause) {
-    if (cause.kind === 'Unavailable') throw new SqlImmediateFailure('Unavailable', diagnostic(operation, fence, 'steering-handoff-turn', 'handoff_turn_unavailable'));
+    if (cause instanceof SteeringError && cause.code === 'Unavailable') throw new SqlImmediateFailure('Unavailable', diagnostic(operation, fence, 'steering-handoff-turn', 'handoff_turn_unavailable'));
     throw conflict('handoff_turn_not_terminal');
   }
   let observed; try {observed = await history(tx, intent.input());} catch {throw new SqlImmediateFailure('Unavailable', diagnostic(operation, fence, 'steering-handoff-history', 'handoff_history_unavailable'));}
@@ -39,7 +40,7 @@ async function release(tx: Connection, fence: ReadFence, request: FinishSteering
   if (pending) {
     if (pending.turn_id !== intent.turnId || pending.text !== intent.text) throw conflict('handoff_admission_changed');
     let resources; try {resources = await steering.resources.read(tx, intent.steeringInputId);}
-    catch (cause) {if (cause.kind === 'Invalid') throw conflict('handoff_admission_invalid'); throw new SqlImmediateFailure('Unavailable', diagnostic(operation, fence, 'steering-handoff-admission', 'handoff_admission_unavailable'));}
+    catch (cause) {if (cause instanceof SteeringError && cause.code === 'Invalid') throw conflict('handoff_admission_invalid'); throw new SqlImmediateFailure('Unavailable', diagnostic(operation, fence, 'steering-handoff-admission', 'handoff_admission_unavailable'));}
     if (!equalValue(resources[0], intent.userInput)) throw conflict('handoff_admission_changed');
     let removed; try {removed = await tx.run('delete from agent_steering_inputs where input_id=?1 and turn_id=?2', intent.steeringInputId, intent.turnId);}
     catch (cause) {throw receipts.storage(operation, fence, 'steering-handoff-admission', cause);}
@@ -51,7 +52,7 @@ async function release(tx: Connection, fence: ReadFence, request: FinishSteering
   let existing; try {existing = await inputQueue.readEditReceiptSql(tx, intent.conversationId, operation);} catch (cause) {throw queueFailure(operation, fence, 'receipt', cause, 'handoff_operation_already_used');}
   if (existing) throw conflict('handoff_operation_already_used');
   if (!queue.paused()) {
-    try {await inputQueue.applyInTxSql(tx, intent.conversationId, operation, queue.revision(), {kind: 'pause'}, () => undefined);}
+    try {await inputQueue.applyInTxSql(tx, intent.conversationId, operation, queue.revision(), {kind: 'pause'}, async () => {});}
     catch (cause) {throw queueFailure(operation, fence, 'pause', cause, 'handoff_queue_changed');}
   }
   let removed; try {removed = await tx.run('delete from agent_steering_handoffs where steering_input_id=?1', intent.steeringInputId);}

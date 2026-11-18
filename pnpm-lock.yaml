@@ -37,12 +37,18 @@ importers:
       '@pdf-lib/fontkit':
         specifier: 1.1.1
         version: 1.1.1
+      '@research-assistant/agent-core':
+        specifier: workspace:*
+        version: link:packages/agent-core
       '@research-assistant/data-runtime':
         specifier: workspace:*
         version: link:packages/data-runtime
       '@research-assistant/note-query':
         specifier: file:.dependencies/sdk/web/note-query-0.1.0.tgz
         version: file:.dependencies/sdk/web/note-query-0.1.0.tgz
+      '@research-assistant/workbench-backend-sdk':
+        specifier: file:.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz
+        version: file:.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz
       '@types/emscripten':
         specifier: 1.41.6
         version: 1.41.6

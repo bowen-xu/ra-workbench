@@ -12,7 +12,7 @@ test('history_requires_complete_matching_events_and_reports_storage_failure',asy
  const input: SteeringInput={scope:{conversation_id:randomUUID(),turn_id:randomUUID()},input_id:randomUUID(),text:'frozen input',user_input:[],skill_instructions:[]};
  assert.equal(await history(db,input),'unconfirmed');
  const append=async(ordinal: bigint,payload: EventPayload)=>{const event=AgentEvent.new(input.scope.conversation_id,ordinal,0n,randomUUID(),payload);await db.run('insert into agent_items values(?1,?2,?3)',input.scope.conversation_id,ordinal,Buffer.from(encodeAgentEvent(event)).toString());};
- await append(1n,{type:'itemStarted',turnId:input.scope.turn_id,itemId:input.input_id,kind:'userMessage'});assert.equal(await history(db,input),'incompleteOrConflicting');
+ await append(1n,{type:'itemStarted',turnId:input.scope.turn_id,itemId:input.input_id,kind:{type:'userMessage'}});assert.equal(await history(db,input),'incompleteOrConflicting');
  await append(2n,{type:'textDelta',turnId:input.scope.turn_id,itemId:input.input_id,text:input.text});await append(3n,{type:'itemCompleted',turnId:input.scope.turn_id,itemId:input.input_id});assert.equal(await history(db,input),'confirmed');
  assert.equal(await history(db,{...input,text:'different'}),'incompleteOrConflicting');assert.equal(await history(db,{...input,scope:{...input.scope,turn_id:randomUUID()}}),'incompleteOrConflicting');await db.exec('drop table agent_items');await assert.rejects(history(db,input));await db.close();
 });

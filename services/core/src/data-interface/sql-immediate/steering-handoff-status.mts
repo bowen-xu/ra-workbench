@@ -22,8 +22,8 @@ export async function inspectSteeringHandoffResolution(database: Database, reque
       await authorizeResolution(db, fence, request, operation, 'remove', phase);
       await receipts.checkCrossKind(db, operation, fence, phase); const prepared = !!await receipts.lookup(db, original, fence, phase);
       let result: SteeringHandoffResolution | undefined;
-      for (let index = 0; index < identities.length; index++) {
-        const id = identities[index]; await receipts.checkCrossKind(db, id.operationId, fence, phase);
+      for (const [index, id] of identities.entries()) {
+        await receipts.checkCrossKind(db, id.operationId, fence, phase);
         const receipt = await receipts.lookup(db, id, fence, phase);
         if (receipt) {
           if (result || (index < 2) !== prepared) throw new SqlImmediateFailure('Corrupt', diagnostic(operation, fence, phase, 'handoff_resolution_inconsistent'));
