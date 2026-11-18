@@ -2,8 +2,11 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import type {Outcome} from "../../agent/repository/stop-hook-audit.wire.mts";
-import {OutcomeSerde} from "../../agent/repository/stop-hook-audit.wire.mts";
+import type {StorageMutationDiagnostic, StorageMutationOutcome} from './storage-mutation.wire.mts';
+import {StorageMutationDiagnosticSerde, StorageMutationOutcomeSerde, storageMutationDiagnosticSerde} from './storage-mutation.wire.mts';
+export type {StorageMutationDiagnostic, StorageMutationOutcome} from './storage-mutation.wire.mts';
+export {StorageMutationDiagnosticSerde, StorageMutationOutcomeSerde} from './storage-mutation.wire.mts';
+import type {MatrixDiagnostic} from '../literature-matrix/error.mts';
 import type {SafeDatabaseError} from "./safe-database-error.wire.mts";
 import {SafeDatabaseErrorSerde} from "./safe-database-error.wire.mts";
 import type {PluginDataError} from "../../data-interface/plugin-resources.wire.mts";
@@ -51,23 +54,7 @@ import {PreparationDiagnosticSerde} from "../literature-context/preparation.wire
 import type {ReadingUnitFailure} from "../literature-reading-units/failure.wire.mts";
 import {ReadingUnitFailureSerde} from "../literature-reading-units/failure.wire.mts";
 
-export interface StorageMutationDiagnostic {
-  readonly "phase": string;
-  readonly "outcome": Outcome;
-  readonly "objectId": (string | null);
-  readonly "revision": (bigint | null);
-  readonly "databaseError": (SafeDatabaseError | null);
-  readonly "rollbackError": (SafeDatabaseError | null);
-}
-
-export const StorageMutationDiagnosticSerde = defineSerde<StorageMutationDiagnostic>({kind:'struct',denyUnknown:false,fields:{
-  "phase": {shape: {kind: 'string'}},
-  "outcome": {shape: {kind: 'ref', resolve: () => OutcomeSerde.shape}},
-  "objectId": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
-  "revision": {shape: {kind: 'option', item: {kind: 'i64'}}, skipNone: true},
-  "databaseError": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => SafeDatabaseErrorSerde.shape}}, skipNone: true},
-  "rollbackError": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => SafeDatabaseErrorSerde.shape}}, skipNone: true}
-}});
+const MatrixDiagnosticSerde = StorageMutationDiagnosticSerde;
 
 export interface NativeTerminationDiagnostic {
   readonly "operation": string;
@@ -176,7 +163,7 @@ export const NativeHostErrorSerde = defineSerde<NativeHostError>({kind:'struct',
   "derivedView": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => StorageMutationDiagnosticSerde.shape}}, skipNone: true},
   "relations": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => StorageMutationDiagnosticSerde.shape}}, skipNone: true},
   "conceptIdentity": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => StorageMutationDiagnosticSerde.shape}}, skipNone: true},
-  "conceptAlgorithm": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => StorageMutationDiagnosticSerde({kind: 'ref', resolve: () => StorageMutationOutcomeSerde.shape}).shape}}, skipNone: true},
+  "conceptAlgorithm": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => storageMutationDiagnosticSerde(StorageMutationOutcomeSerde).shape}}, skipNone: true},
   "evidenceMatrix": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => MatrixDiagnosticSerde.shape}}, skipNone: true},
   "referenceRecords": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => ReferenceFailureSerde.shape}}, skipNone: true},
   "attachments": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => AttachmentFailureSerde.shape}}, skipNone: true},
@@ -186,18 +173,3 @@ export const NativeHostErrorSerde = defineSerde<NativeHostError>({kind:'struct',
   "readingUnits": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => ReadingUnitFailureSerde.shape}}, skipNone: true},
   "paperConfirmation": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => StorageMutationDiagnosticSerde.shape}}, skipNone: true}
 }});
-
-export type StorageMutationOutcome =
-  "notStarted"
-  | "rolledBack"
-  | "committed"
-  | "unknown"
-  | "statementFailed";
-
-export const StorageMutationOutcomeSerde = defineSerde<StorageMutationOutcome>({kind:'enum',variants:[
-{name:"notStarted",shape:{kind:'unit'},unit:true},
-{name:"rolledBack",shape:{kind:'unit'},unit:true},
-{name:"committed",shape:{kind:'unit'},unit:true},
-{name:"unknown",shape:{kind:'unit'},unit:true},
-{name:"statementFailed",shape:{kind:'unit'},unit:true}
-]});
