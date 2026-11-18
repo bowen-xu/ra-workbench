@@ -27,14 +27,4 @@ export const CompactionHookOutcome = {fromProcessOutput: compactionHookOutcomeFr
 export type CompactionHookNotification = {readonly kind: 'started'} | {readonly kind: 'completed'; readonly outcome: CompactionHookOutcome};
 export type CompactionHookFuture = Promise<CompactionHookOutcome>;
 /** Optional AbortSignal expresses the original task-owned Future drop; adapters own teardown. */
-export abstract class CompactionHooks {
-  abstract notify(request: CompactionHookRequest, notification: CompactionHookNotification): void;
-  abstract run(request: CompactionHookRequest, signal?: AbortSignal): Promise<CompactionHookOutcome>;
-  async runWithContext(request: CompactionHookRequest, signal?: AbortSignal): Promise<CompactionHookResult> {return CompactionHookResult.withoutContext(await this.run(request, signal));}
-  handlerIds(_stage: CompactionHookStage): string[] {return [];}
-  acceptsRequest(_request: CompactionHookRequest): boolean {return true;}
-  handlerIdsFor(request: CompactionHookRequest): string[] {return this.handlerIds(request.stage);}
-  validateRequest(_request: CompactionHookRequest): void {}
-  runWithHandlerObserver(request: CompactionHookRequest, _observer: HookHandlerObserver, signal?: AbortSignal): Promise<CompactionHookResult> {return this.runWithContext(request, signal);}
-  async prepareContext(_request: CompactionHookRequest, result: CompactionHookResult): Promise<CompactionHookResult> {return result;}
-}
+export {CompactionHooks} from './compaction-hooks/base.mts';

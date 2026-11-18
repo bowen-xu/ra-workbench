@@ -1,5 +1,5 @@
 // Original accounting/prefill.rs, c54f796; Codex e363b08c9, Apache-2.0.
-import {ContextTokenEstimator} from '../accounting.mts';
+import {ContextTokenEstimator} from './estimator.mts';
 import type {AutoCompactionScope} from '../accounting.mts';
 import type {CompactionOutput} from '../compaction-strategy.mts';
 import type {ContextCheckpoint} from '../checkpoint.mts';

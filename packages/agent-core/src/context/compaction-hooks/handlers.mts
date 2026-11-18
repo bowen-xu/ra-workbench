@@ -1,5 +1,5 @@
 // Original declaration-ordered concurrent hook owner from handlers.rs, c54f796; Codex e363b08c, Apache-2.0.
-import {CompactionHooks} from '../compaction-hooks.mts';
+import {CompactionHooks} from './base.mts';
 import type {CompactionHookNotification, CompactionHookOutcome, CompactionHookRequest, CompactionHookStage} from '../compaction-hooks.mts';
 import {CompactionHookResult} from './output.mts';
 import {isNilUuid} from '../../primitives.mts';

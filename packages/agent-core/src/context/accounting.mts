@@ -14,24 +14,9 @@ export {AutoCompactionScopeSerde} from './accounting.wire.mts';
 export {ServerObservedEstimator} from './accounting/observed.mts';
 export {PrefillScopedEstimator} from './accounting/prefill.mts';
 export type {PrefillBaseline} from './accounting/prefill.mts';
-const U64_MAX = (1n << 64n) - 1n;
+import {ContextTokenEstimator,U64_MAX} from './accounting/estimator.mts';
+export {ContextTokenEstimator} from './accounting/estimator.mts';
 function sameModel(a: ModelIdentity, b: ModelIdentity): boolean {return a.providerId === b.providerId && a.modelId === b.modelId && a.revision === b.revision;}
-export abstract class ContextTokenEstimator {
-  async prepareAutoCompaction(_active: bigint | null, _checkpoint: ContextCheckpoint | null): Promise<void> {}
-  async persistAutoCompaction(_checkpoint: ContextCheckpoint | null): Promise<void> {}
-  autoCompactionScope(): AutoCompactionScope {return 'total';}
-  autoCompactionTokens(activeTokens: bigint | null, _checkpoint: ContextCheckpoint | null): bigint | null {return activeTokens;}
-  abstract estimate(messages: readonly ModelMessage[], tools: readonly ToolDefinition[]): bigint | null;
-  estimateWindow(messages: readonly ModelMessage[], tools: readonly ToolDefinition[], checkpoint: ContextCheckpoint | null): bigint | null {
-    const extra = checkpoint === null ? 0n : this.estimateCompaction(checkpoint.output), base = this.estimate(messages, tools);
-    if (base === null || extra === null) return null;
-    if (base + extra > U64_MAX) throw new ModelError('BudgetExceeded');
-    return base + extra;
-  }
-  observe(_messages: readonly ModelMessage[], _tools: readonly ToolDefinition[], _usage: ModelUsage, _checkpoint: ContextCheckpoint | null): void {}
-  estimateCompaction(output: CompactionOutput): bigint | null {return ['text_summary', 'reset_window'].includes(output.kind) ? 0n : null;}
-  textByteBudget(_tokens: bigint): bigint | null {return null;}
-}
 export interface ContextAccountingOptions {
   readonly model: ModelIdentity; readonly budget: CompactionBudget | null;
   readonly unknown_window_trigger_tokens: bigint | null; readonly estimator: ContextTokenEstimator;
