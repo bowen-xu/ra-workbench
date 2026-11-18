@@ -1,0 +1,32 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "sourceProductionCount": 1,
+  "pendingProductionSources": [],
+  "mapping": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/authentication/mod.rs",
+      "target": "services/core/src/agent/authentication/index.mts",
+      "sourceSha256": "7751004367548ad8b9f4455f921d41974d4e6a9d3200d34cbafad6117c7181cf",
+      "targetSha256": "9cfdf322165262195404e30ea90b3fce029b9e82671b7e700f6ea999d65f2be9",
+      "originalLines": 289,
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "tests": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/authentication/tests.rs",
+      "originalTests": [
+        "model_catalog_credentials_are_bound_to_exact_get_and_revocation",
+        "credentials_are_destination_bound_and_redacted",
+        "account_changes_and_bridge_loss_revoke_existing_leases",
+        "admission_expiry_does_not_cancel_an_already_admitted_stream",
+        "rejects_unsupported_or_expired_credentials_without_echoing_them",
+        "revocation_wakes_a_live_waiter",
+        "rejects_missing_account_or_unsupported_routing",
+        "stable_account_scope_survives_epochs_but_isolated_between_accounts",
+        "catalog_version_selection_keeps_exact_destination_and_query_authorization"
+      ],
+      "status": "inventoried-not-transferred"
+    }
+  ]
+}
