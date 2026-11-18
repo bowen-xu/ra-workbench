@@ -1,12 +1,12 @@
 // Original literature_reading_units/resources.rs, Workbench c54f796. Fixed grants retain the caller's transaction and conversion order.
 import {isDeepStrictEqual} from 'node:util';
-import type {DataCall, DataField, DataRows, DataValue} from '@research-assistant/workbench-backend-sdk/data';
+import type {DataCall, DataRows, DataValue} from '@research-assistant/workbench-backend-sdk/data';
 import {readOnConnection, readOnConnectionInOrder, readOnConnectionMapped, writeIn, writeOnConnection, field, sqlFailure, PluginDataError, type RowPolicy, type ColumnCodec} from '../../data-interface/plugin-resources.mts';
 import type {Connection} from '../../storage/connection.mts';
 import type {RuntimePluginCatalog, RuntimePluginPackage} from '../index.mts';
 import {AcceptedDataResource} from '../data.mts';
 import {SPECS} from './resources/specs.mts';
-export const T: DataField = {dataType: 'text', nullable: false}, N: DataField = {dataType: 'text', nullable: true}, I: DataField = {dataType: 'integer', nullable: false};
+export {T, N, I} from './resources/specs.mts';
 export class ReadingUnitResources {
   private constructor(private readonly key: string, private readonly resources: ReadonlyMap<string, AcceptedDataResource>) {}
   static async load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<ReadingUnitResources> {

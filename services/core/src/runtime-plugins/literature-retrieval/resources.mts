@@ -1,12 +1,12 @@
 // Original literature_retrieval/resources.rs, Workbench c54f796. Fixed grants retain the caller's transaction and conversion order.
 import {isDeepStrictEqual} from 'node:util';
-import type {DataCall, DataField, DataRows, DataValue} from '@research-assistant/workbench-backend-sdk/data';
+import type {DataCall, DataRows, DataValue} from '@research-assistant/workbench-backend-sdk/data';
 import {readOnConnection, readOnConnectionInOrder, readOnConnectionMapped, writeIn, writeOnConnection, field, sqlFailure, PluginDataError, type RowPolicy, type ColumnCodec} from '../../data-interface/plugin-resources.mts';
 import type {Connection} from '../../storage/connection.mts';
 import type {RuntimePluginCatalog, RuntimePluginPackage} from '../index.mts';
 import {AcceptedDataResource} from '../data.mts';
 import {SPECS} from './resources/specs.mts';
-export const T: DataField = {dataType: 'text', nullable: false}, N: DataField = {dataType: 'text', nullable: true}, I: DataField = {dataType: 'integer', nullable: false}, NI: DataField = {dataType: 'integer', nullable: true}, R: DataField = {dataType: 'real', nullable: false}, NR: DataField = {dataType: 'real', nullable: true};
+export {T, N, I, NI, R, NR} from './resources/specs.mts';
 interface Observed {readonly key: string; readonly arguments: DataValue[]; readonly rows: DataRows}
 export class ReadSet {readonly observations: Observed[] = [];}
 export class RetrievalResources {
