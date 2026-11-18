@@ -1,0 +1,479 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "scope": "Original complete missing Agent writing command production closure after existing frozen WritingSubmission62/physical/workspace; 34 assigned source modules plus 3 separately handed-over lifecycle modules.",
+  "sourceProductionCount": 34,
+  "originalLines": 6635,
+  "overallWritingClosureProduction": 37,
+  "overallWritingClosureOriginalLines": 7282,
+  "mapping": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_checkpoint_contracts.rs",
+      "target": "services/core/src/agent/writing-checkpoint-contracts.mts",
+      "sourceSha256": "95a610fbe78aa9a53d902eb37ffffe0497a3d2a6e6017bf5bcfcdc4572b00091",
+      "targetSha256": "af49d6683ef16b5693502e631a7b608443932a9473e012adb3c83a001ebb1515",
+      "originalLines": 4,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-shared-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_compile_contracts.rs",
+      "target": "services/core/src/agent/writing-compile-contracts.mts",
+      "sourceSha256": "8d046fe9ce9b93304247cde3ce0801d955ad1a976cdc55e60bbc0131d714fb68",
+      "targetSha256": "6d097b6a7b9f700d0623d4e6f1bbdc3794ccb3c1e50092b371bdb16c571e850c",
+      "originalLines": 73,
+      "inlineOriginalTests": [
+        "toolchain_keeps_original_camel_case_and_nullable_tool_fields",
+        "diagnostics_keep_original_fields_and_nullable_locations"
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-shared-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_context.rs",
+      "target": "services/core/src/agent/writing-context.mts",
+      "sourceSha256": "6ce1f280fa1b8645a0f73f421a7b3b8384e324db89b9b4e18262d724e8e74c9e",
+      "targetSha256": "c118ce4af0e320aff44311d43b2dfcfed85ccbe94dec67c12ba32e51c4661b7b",
+      "originalLines": 52,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-shared-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_resources.rs",
+      "target": "services/core/src/agent/writing-resources.mts",
+      "sourceSha256": "009aecab5085965a997fad03146eee370146f38cb9bc78688a9da675bc736e89",
+      "targetSha256": "871cf64bd107a23cbf446c5ae584062884f7b677a3232c6ddcc1ed34e0630d57",
+      "originalLines": 108,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-shared-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_instructions.rs",
+      "target": "services/core/src/agent/writing-instructions.mts",
+      "sourceSha256": "646c110f1816e2d4d95842c15c3ab6e462a7f6bcfed14f3ce8702ffb63213fea",
+      "targetSha256": "5958b269672c31a177d07eec186b516c5c59ca85a5763c4ced44c789fdfc4e11",
+      "originalLines": 270,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-shared-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_commands.rs",
+      "target": "services/core/src/agent/writing-commands.mts",
+      "sourceSha256": "8ba5884347b2d77a5f4fa0eb907ae9a4d711b778bebef1d9b14779e1d284f913",
+      "targetSha256": "8b9ad2357036a044e5c1a59489f651c5f141cc2aa483accc1ed58ec215a346ee",
+      "originalLines": 177,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-start-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_commands/prepare_status.rs",
+      "target": "services/core/src/agent/writing-commands/prepare-status.mts",
+      "sourceSha256": "259663635e825af05744a58c1ed2cabcedf56a16d8a0c2f7634a15a46166ae4d",
+      "targetSha256": "5c26daae754ccccd7917a525bc60e0d51d85c7d9cc66bd9afe63572f844ae187",
+      "originalLines": 191,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-start-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_start.rs",
+      "target": "services/core/src/agent/writing-start.mts",
+      "sourceSha256": "c86f00451a090dd7b6a4edae86366babe65800df35c53e341aded132fb54112f",
+      "targetSha256": "84f3f9523941bd212d71f197fc5c5e53b1b959a024bd2079bda866bad830237f",
+      "originalLines": 191,
+      "inlineOriginalTests": [
+        "queue_start_does_not_accept_execution_overrides"
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-start-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_start/status.rs",
+      "target": "services/core/src/agent/writing-start/status.mts",
+      "sourceSha256": "0993b59ecb9cd6e2503ed379a23dd375d7e1acfd2b9f9e39e809840da757a133",
+      "targetSha256": "7c0bea45b4db925bffd167bf9d00a43c2e07a690f1e8df22c1346de19d04b341",
+      "originalLines": 115,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-start-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_start/queued_status.rs",
+      "target": "services/core/src/agent/writing-start/queued-status.mts",
+      "sourceSha256": "d92cc1c45d3e5a0d6ed430a39b21ce723fe6b2c2406dcd2b385b05f1850d24d5",
+      "targetSha256": "63644436e878fc75a3cc88fe80df8549d8b9d16023dcae1ccac81313d30de0b0",
+      "originalLines": 95,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-start-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_queue.rs",
+      "target": "services/core/src/agent/writing-queue.mts",
+      "sourceSha256": "12fe0173c7106e8bd189b1e111fcb40466bc15b8ffe8174abb1b2c72826b91c9",
+      "targetSha256": "f313b5500c774f8c88261c9b762a564521f5bb4c65ac2c650f214c35f3e88036",
+      "originalLines": 163,
+      "inlineOriginalTests": [
+        "wire_edits_exclude_execution_and_unknown_fields",
+        "response_keeps_full_scope_and_preparation_identity"
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-queue-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_queue_admissions.rs",
+      "target": "services/core/src/agent/writing-queue-admissions.mts",
+      "sourceSha256": "6230b119ec016245aef37019257ecf53e1aba83bc3304d0254619388275531fb",
+      "targetSha256": "f799fc59505b1eb20b3c8ec732ba252765c59a2b0ed89f9421f19b7a97cbd6c3",
+      "originalLines": 96,
+      "inlineOriginalTests": [
+        "request_accepts_only_scoped_pagination"
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-queue-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_queue_preview.rs",
+      "target": "services/core/src/agent/writing-queue-preview.mts",
+      "sourceSha256": "1089f6cbdc539929467a5c72029f82899feb8a5ec28f23eafe5193f6dda9b219",
+      "targetSha256": "3519cb0267308b3d3db64a85def61c95007428b836aee581dba7b49075f770fd",
+      "originalLines": 123,
+      "inlineOriginalTests": [
+        "cancel_wire_cannot_change_model_scope_or_start_execution"
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-queue-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_queue_preview/cancel.rs",
+      "target": "services/core/src/agent/writing-queue-preview/cancel.mts",
+      "sourceSha256": "70ecc2243c632b621c4012900daa370274cdc4b9c4d8445b6e6d5d753a68171b",
+      "targetSha256": "0baf61ace9bef10f2ce9d40439d3ee69958afd1ee0974ba5261e703c93b18819",
+      "originalLines": 145,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-queue-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_queue_preview/prepare.rs",
+      "target": "services/core/src/agent/writing-queue-preview/prepare.mts",
+      "sourceSha256": "c2d934388d7067fcc467d05deffa70e34fdc68321ab5a6b73bf2c9403f225997",
+      "targetSha256": "1d1ea504bff3ad90c69edbed08be93c077610693e5bf4fbe4f8384513306ca91",
+      "originalLines": 179,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-queue-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_queued_compaction.rs",
+      "target": "services/core/src/agent/writing-queued-compaction.mts",
+      "sourceSha256": "46f07c68accb7a5daebd62c605a59a20aa25464bbff480c46c75ccb72d0b133c",
+      "targetSha256": "7867cb7cd9698b067daf5b314e3b9e5c7548945bfbcec6fc62d11f57c686dfdf",
+      "originalLines": 310,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-queue-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_application_commands.rs",
+      "target": "services/core/src/agent/writing-application-commands.mts",
+      "sourceSha256": "b7adf3e1698bc1305635bc09fe0231a76cce4843e3c8eec571157e1490b0fc0b",
+      "targetSha256": "9c3f28ecfddcfdb9c757e1275fee337f23fba57d39ee3fea6e95db10634e4607",
+      "originalLines": 182,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-application-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_application_commands/discovery.rs",
+      "target": "services/core/src/agent/writing-application-commands/discovery.mts",
+      "sourceSha256": "a08e270b2a6a05b3f153496042b41ddd817372f5456f9f6789275b87e86a5f61",
+      "targetSha256": "41a43bcbf27cc5125224b154fa271b620c8e7fd9672ff6c3c9afc78281a51698",
+      "originalLines": 233,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-application-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_application_commands/native.rs",
+      "target": "services/core/src/agent/writing-application-commands/native.mts",
+      "sourceSha256": "d22330303781c24dcb638cd6c0a68313d5ddce34ec7153acc45181fb21b7442e",
+      "targetSha256": "dbfa0f11d2defb6a335b970e61bc84b6d0c754a898c9eebf898d4e4b35442dd3",
+      "originalLines": 383,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-application-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_application_commands/pending_save.rs",
+      "target": "services/core/src/agent/writing-application-commands/pending-save.mts",
+      "sourceSha256": "71eb703c097f0c0901e35ccea04cfea18bff43ddfb82896883e61efdb958d67a",
+      "targetSha256": "a2c5390c1f3edff9f22b6bf1b2a320a2fa54fbd8cccb60594aeb2e4bda489197",
+      "originalLines": 111,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-application-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_application_commands/restoration.rs",
+      "target": "services/core/src/agent/writing-application-commands/restoration.mts",
+      "sourceSha256": "9aa78dd8e0573140734ae899c736fc5ded75a288d16afa6be8a5fe607d1dcd3e",
+      "targetSha256": "8c40b7cd1945e35b7569bd121ef5b19c300bd0b59486d575f12569be79c5d6bd",
+      "originalLines": 228,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-application-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_application_commands/undo.rs",
+      "target": "services/core/src/agent/writing-application-commands/undo.mts",
+      "sourceSha256": "63232d4913fdcb2b6ebfe227ddae2032f65ee505815e91e801782b62451b1817",
+      "targetSha256": "7df43d0d18a9e95da371f0443f97daf4993e3e31b07750c13e552f7bb896124d",
+      "originalLines": 307,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-application-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_application_commands/undo/discovery.rs",
+      "target": "services/core/src/agent/writing-application-commands/undo/discovery.mts",
+      "sourceSha256": "7dca9e9b89e0e23ba5de44a7ebe85a9b95661386440d01d10a4127ce2e629caa",
+      "targetSha256": "eac15975d9e8c8bf73efff4c8976c2a7552a0baf472fa46a685289b68c13dfec",
+      "originalLines": 250,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-application-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_application_commands/undo_restoration.rs",
+      "target": "services/core/src/agent/writing-application-commands/undo-restoration.mts",
+      "sourceSha256": "ad84a6e3e8fa752d33ea689d85d92840e699af133ac9653d5738904f6d9249ef",
+      "targetSha256": "2d3c6fed7427106e2017e21736b94a3e9ef6e41589bc02f954666ffc64bb9be8",
+      "originalLines": 64,
+      "inlineOriginalTests": [
+        "undo_restoration_rejects_unknown_fields_at_both_levels"
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-application-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_workspace_commands.rs",
+      "target": "services/core/src/agent/writing-workspace-commands.mts",
+      "sourceSha256": "4ebaffcaee6d9b1350005ff640ada292afceae3df9432b2516a182b83b73839c",
+      "targetSha256": "8fe93f3354fff7a0dd028b5e73ffc487b4e87357234581945c9d4f1411509ecd",
+      "originalLines": 526,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-review-workspace-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_proposal_commands.rs",
+      "target": "services/core/src/agent/writing-proposal-commands.mts",
+      "sourceSha256": "cf5062b261cea1880c9b2aa6d5fe60fa0f80cc0720271d0a39542ad6ee72ab82",
+      "targetSha256": "a1f09ccb0549942476590fb0adf520108204c5d9fb41c14d9c49d0d2d876691b",
+      "originalLines": 317,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-review-workspace-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_review_commands.rs",
+      "target": "services/core/src/agent/writing-review-commands.mts",
+      "sourceSha256": "2f81bf373d4b56a1b648601feda8ec52bbd8702a604ce319763cff51a7035762",
+      "targetSha256": "ba75d529becaf4ac4094191e63fdd4a7f20cbafd57495b70fe74a77a2d13f38d",
+      "originalLines": 283,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-review-workspace-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_discard_commands.rs",
+      "target": "services/core/src/agent/writing-discard-commands.mts",
+      "sourceSha256": "6fbda1e9ef8d4094581fc200a6ed0d6b20a46e7c1491e942c8539c6afbf2d6f1",
+      "targetSha256": "fadcaeeb1105ef876c400c81fd31c63dde8befdf4a5aa06a1d5697655728012c",
+      "originalLines": 106,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-review-workspace-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_discard_commands/actions.rs",
+      "target": "services/core/src/agent/writing-discard-commands/actions.mts",
+      "sourceSha256": "8622cc6dd12bbc5028bd2120c4b6d67a1818025db3dfff222cd404bdd906b1a1",
+      "targetSha256": "96d27a88d166b2659be3c394840a2d273d39fbc845fe01cb409e7f8c269cea84",
+      "originalLines": 116,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-review-workspace-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_delivery_commands.rs",
+      "target": "services/core/src/agent/writing-delivery-commands.mts",
+      "sourceSha256": "c178f836b1d48de0ffec49a606dd66d55c47b09c27d67da851845c6ebab5dba5",
+      "targetSha256": "e82213c2c97c9655ec060d942a224ebc477073730e0c84073beef53eb9689f3b",
+      "originalLines": 320,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-delivery-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_delivery_commands/repository.rs",
+      "target": "services/core/src/agent/writing-delivery-commands/repository.mts",
+      "sourceSha256": "e5f406e973dbb1645b6aa5f55994566473eb94031c6939d72bfb798724495e91",
+      "targetSha256": "1162aaba281ea898ed5a02225a48742603d653211449b1397af75e1c176fb8b3",
+      "originalLines": 347,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-delivery-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_delivery_commands/repository/running.rs",
+      "target": "services/core/src/agent/writing-delivery-commands/repository/running.mts",
+      "sourceSha256": "fd346bc3ec0bf721e200eb4f8fee06f999580b024cd8c247cee69fe91a8734d0",
+      "targetSha256": "4af4618b8b820f6de61d3faeb14a981142addbd499201349eb6887bba1568e94",
+      "originalLines": 167,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-delivery-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_delivery_commands/terminal.rs",
+      "target": "services/core/src/agent/writing-delivery-commands/terminal.mts",
+      "sourceSha256": "005ebc57deb6cf7c6851972a6ea995dd938c5afa19fc2f9d0760201674621745",
+      "targetSha256": "62cf7f41de0f0d475170c07a61effab44dde4432e2409bc7f4041cd9af46da9b",
+      "originalLines": 51,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-delivery-production-source-inventory.json"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_delivery_tool.rs",
+      "target": "services/core/src/agent/writing-delivery-tool.mts",
+      "sourceSha256": "2f07afba44d98c8f028e0eef274e2f92eba569bf5f080242456b84ef3016209c",
+      "targetSha256": "b40534bb4f1a022910af5ba17106b813c39334163972db938071e1f87cae7eb8",
+      "originalLines": 352,
+      "inlineOriginalTests": [
+        "scope_bound_receipt_cannot_be_retargeted_or_consumed_twice",
+        "cancellation_removes_only_the_waiter"
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted",
+      "batchInventory": "services/core/tests/original/core-agent-writing-commands-delivery-production-source-inventory.json"
+    }
+  ],
+  "batches": [
+    {
+      "name": "core-agent-writing-commands-shared-production",
+      "productionSources": 5,
+      "inventory": "services/core/tests/original/core-agent-writing-commands-shared-production-source-inventory.json",
+      "inventorySha256": "142edc3be6855a0964f5a5487b034a27974c1eed7d2b48c6a1984b8f465d1abc",
+      "receipt": ".tmp/stages-3/core-agent-writing-commands-shared-production-frozen-files.json",
+      "receiptSha256": "4571fde95561469f13d84df0522e5cb6b1e3e94c5ca40b3a4b00b7c46c96295d"
+    },
+    {
+      "name": "core-agent-writing-commands-start-production",
+      "productionSources": 5,
+      "inventory": "services/core/tests/original/core-agent-writing-commands-start-production-source-inventory.json",
+      "inventorySha256": "df3ef574ead77b1a22a8d3a2b1b78bfac3d3a080a1d887f6796fb5b6443a7573",
+      "receipt": ".tmp/stages-3/core-agent-writing-commands-start-production-frozen-files.json",
+      "receiptSha256": "03535cfa5307c5b7291c8dba640c0707b9f9b4360673bb3a11b11fe018f5a686"
+    },
+    {
+      "name": "core-agent-writing-commands-queue-production",
+      "productionSources": 6,
+      "inventory": "services/core/tests/original/core-agent-writing-commands-queue-production-source-inventory.json",
+      "inventorySha256": "da983f7750ebe353073b36effe8a7994d55f8d5d1356cc3de360e2d39d2bd033",
+      "receipt": ".tmp/stages-3/core-agent-writing-commands-queue-production-frozen-files.json",
+      "receiptSha256": "7770d4716efb5bd7f228ab54a0ef25b66fa29552a7cd970a7c9d2d40c43dedb1"
+    },
+    {
+      "name": "core-agent-writing-commands-application-production",
+      "productionSources": 8,
+      "inventory": "services/core/tests/original/core-agent-writing-commands-application-production-source-inventory.json",
+      "inventorySha256": "9ef0bd039563dbbffe79d702a122e323dbbfda93a67b4e94a633c199424a52b4",
+      "receipt": ".tmp/stages-3/core-agent-writing-commands-application-production-frozen-files.json",
+      "receiptSha256": "1e3a01bb6ceb1718bcd5cef90da4acd838b7ed92677b0d8517afe5b78660acbf"
+    },
+    {
+      "name": "core-agent-writing-commands-review-workspace-production",
+      "productionSources": 5,
+      "inventory": "services/core/tests/original/core-agent-writing-commands-review-workspace-production-source-inventory.json",
+      "inventorySha256": "b84917de6a590fd5a61fa62eb7261cda5b28cf091c71c563dc1570b5bfbd3efa",
+      "receipt": ".tmp/stages-3/core-agent-writing-commands-review-workspace-production-frozen-files.json",
+      "receiptSha256": "ad75464c4f4a1fb47fd35343b62cc3ee50a90fcf99a46d6bbf110d1d8c15a9ee"
+    },
+    {
+      "name": "core-agent-writing-commands-delivery-production",
+      "productionSources": 5,
+      "inventory": "services/core/tests/original/core-agent-writing-commands-delivery-production-source-inventory.json",
+      "inventorySha256": "e98210dd4995df552098ed4d243316f2ed6d48bc6485ba5a753a53f0ec911f5d",
+      "receipt": ".tmp/stages-3/core-agent-writing-commands-delivery-production-frozen-files.json",
+      "receiptSha256": "85d59bfeeed715129b48c4f8c4b216f61ca138649685eb82fd30dd54a72a7561"
+    }
+  ],
+  "externallyOwned": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_child_commands.rs",
+      "target": "ra-workbench/services/core/src/agent/writing-child-commands.mts",
+      "sourceSha256": "0c309fbc0b185c1dd441df2f174f2640ec312b2608d0144f6d0b11e78c12f7c0",
+      "targetSha256": "9c2fb3ec34d4958897dfb28e2367700ea3d98fad27d04f62e1a5c8aefb57bcfa",
+      "owner": "journal_probe",
+      "sourceMap": "../docs/migration/stages-3/core-agent-writing-final-lifecycle-map.json",
+      "disposition": "Separate frozen owner; referred to without editing or duplicating its implementation"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_steer.rs",
+      "target": "ra-workbench/services/core/src/agent/writing-steer.mts",
+      "sourceSha256": "193166dbfc428d41b35cb937c2e1a8c8cd48b5398a300f806f212f967b34645d",
+      "targetSha256": "dc823e1f1bafabbbd9466257ab9176b063635490b17b1ee38b5fde6078d3daaf",
+      "owner": "journal_probe",
+      "sourceMap": "../docs/migration/stages-3/core-agent-writing-final-lifecycle-map.json",
+      "disposition": "Separate frozen owner; referred to without editing or duplicating its implementation"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_steering_recovery.rs",
+      "target": "ra-workbench/services/core/src/agent/writing-steering-recovery.mts",
+      "sourceSha256": "4314e713ab054207ac388bff9e4301b2e5f3dbabc97dd470f61eb2f9f10dfe79",
+      "targetSha256": "980a51020a7d140305a84ef1bdcfe39b021530e8526564a178bda8334badbf87",
+      "owner": "journal_probe",
+      "sourceMap": "../docs/migration/stages-3/core-agent-writing-final-lifecycle-map.json",
+      "disposition": "Separate frozen owner; referred to without editing or duplicating its implementation"
+    }
+  ],
+  "externalSourceMapSha256": "fb449501f46b3eb114ae0725ec1858cfc8061fb08e63389a1040398cf55a1f53",
+  "excludedSources": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_resources/test_sources.rs",
+      "reason": "Actual cfg(test) module; original test source stays deferred."
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_submission/**",
+      "reason": "Already frozen independent WritingSubmission62; consumed unchanged."
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_workspace.rs + writing_workspace/**",
+      "reason": "Already frozen physical/writing workspace owner; consumed unchanged."
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_delivery_commands.rs::verify_running",
+      "reason": "Individual cfg(test) wrapper; all following production is included."
+    }
+  ],
+  "pendingProductionSources": [],
+  "previousHashChanges": [],
+  "status": "all-assigned-production-source-transferred-uncompiled-unexecuted",
+  "notRun": [
+    "compilation",
+    "tests",
+    "transferred code",
+    "SQL",
+    "Native/process",
+    "installation",
+    "manifest/lock changes",
+    "Git"
+  ],
+  "acceptance": "Source presence and frozen byte identity only; compile/runtime/behavior/ownership consistency not accepted."
+}
