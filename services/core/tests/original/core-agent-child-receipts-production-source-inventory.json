@@ -1,0 +1,108 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "sourceProductionCount": 4,
+  "mapping": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_archive.rs",
+      "target": "services/core/src/agent/child-archive.mts",
+      "sourceSha256": "e7500ef9715f2b2ff05fddbce41c4c36d3e3ffe5fdd8f972d95483d226e67e89",
+      "targetSha256": "65677b156ad4c1b71d414051e2ccf6467c48dc08e0ee0f7349bdd597bf8bfcde",
+      "originalLines": 258,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_creation.rs",
+      "target": "services/core/src/agent/child-creation.mts",
+      "sourceSha256": "abd91a69d4e89fa8430d6185e76541b0f91b9d6f3ff5d8c20095cc3cfe888ed4",
+      "targetSha256": "39a39038a388d00328c7292c8bbbdf7da88a2101d4fe33ee8a1c8cc496335039",
+      "originalLines": 145,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_creation/status.rs",
+      "target": "services/core/src/agent/child-creation/status.mts",
+      "sourceSha256": "cf9e86eeda8a50aed0bd23591747c3d061ceeb00336a1d739bc8f55e95432767",
+      "targetSha256": "2d953b8bc5004e75e8a1124c231b69a484b19b0a5b9240e4e377fe07defab64c",
+      "originalLines": 418,
+      "inlineOriginalTests": [
+        "cleanup_intent_is_bound_to_the_original_child_and_version"
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_submission.rs",
+      "target": "services/core/src/agent/child-submission.mts",
+      "sourceSha256": "cb422e4bc7e67bc641e19ad331f0f7879c4453b052a6639979bf6d8ae92c0447",
+      "targetSha256": "9f3b99e68590ccf3776d87c89cc34f856f0903f2089de52d5651ce9ebb0b443e",
+      "originalLines": 127,
+      "inlineOriginalTests": [
+        "validation_before_receipt_lookup_does_not_authorize_cleanup",
+        "recovery_diagnostic_is_bound_to_the_original_child_request_and_operation"
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "tests": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_archive/tests.rs",
+      "originalTests": [
+        "cleanup_without_constructed_command_does_not_invent_an_archive_intent",
+        "original_submission_terminal_is_frozen_even_when_later_turns_advance_current_head",
+        "malformed_frozen_submission_is_rejected_instead_of_reinterpreted_as_w0",
+        "preview_uses_original_terminal_watermark_before_mocking_archive",
+        "failed_preparation_never_dispatches_archive",
+        "cleanup_unknown_retains_original_request_and_phase_for_separate_reopen_inspection"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_creation/tests.rs",
+      "originalTests": [
+        "writing_tool_child_identity_is_rebuilt_from_the_accepted_call",
+        "paper_and_note_tool_child_identities_are_stable_and_host_scoped",
+        "child_creation_phases_are_stable_distinct_and_preserve_raw_binding",
+        "managed_child_creation_returns_its_phase_proof_and_replays_without_submitting"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_creation/tests/recovery.rs",
+      "originalTests": [
+        "writing_tool_original_creation_identity_survives_unknown_and_reopen",
+        "real_commit_unknown_keeps_complete_creation_intent_for_reopen_inspection"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_creation/tests/wire.rs",
+      "originalTests": [
+        "three_host_error_variants_preserve_complete_creation_and_safe_diagnostic",
+        "paper_and_note_tool_errors_preserve_recovery_intent_instead_of_a_generic_failure",
+        "unknown_tool_creation_preserves_verified_identity_and_blocks_mismatch"
+      ],
+      "status": "inventoried-not-transferred"
+    }
+  ],
+  "excludedTestOnlyItems": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_archive.rs",
+      "items": [
+        "preview_unconfirmed",
+        "preview_archive_unconfirmed",
+        "Dispatch::PreviewUnconfirmed"
+      ],
+      "cfg": "all(test,debug_assertions,feature=development-data)"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_creation.rs",
+      "items": [
+        "unknown_tool_error"
+      ],
+      "cfg": "test"
+    }
+  ],
+  "pendingProductionSources": [],
+  "status": "source-transfer-only; no compilation/test/runtime/installation/Git"
+}

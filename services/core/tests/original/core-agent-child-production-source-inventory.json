@@ -1,0 +1,182 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "sourceProductionCount": 7,
+  "totalOriginalLines": 2105,
+  "mapping": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_archive.rs",
+      "target": "services/core/src/agent/child-archive.mts",
+      "sourceSha256": "e7500ef9715f2b2ff05fddbce41c4c36d3e3ffe5fdd8f972d95483d226e67e89",
+      "targetSha256": "65677b156ad4c1b71d414051e2ccf6467c48dc08e0ee0f7349bdd597bf8bfcde",
+      "originalLines": 258,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_creation.rs",
+      "target": "services/core/src/agent/child-creation.mts",
+      "sourceSha256": "abd91a69d4e89fa8430d6185e76541b0f91b9d6f3ff5d8c20095cc3cfe888ed4",
+      "targetSha256": "39a39038a388d00328c7292c8bbbdf7da88a2101d4fe33ee8a1c8cc496335039",
+      "originalLines": 145,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_creation/status.rs",
+      "target": "services/core/src/agent/child-creation/status.mts",
+      "sourceSha256": "cf9e86eeda8a50aed0bd23591747c3d061ceeb00336a1d739bc8f55e95432767",
+      "targetSha256": "2d953b8bc5004e75e8a1124c231b69a484b19b0a5b9240e4e377fe07defab64c",
+      "originalLines": 418,
+      "inlineOriginalTests": [
+        "cleanup_intent_is_bound_to_the_original_child_and_version"
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_submission.rs",
+      "target": "services/core/src/agent/child-submission.mts",
+      "sourceSha256": "cb422e4bc7e67bc641e19ad331f0f7879c4453b052a6639979bf6d8ae92c0447",
+      "targetSha256": "9f3b99e68590ccf3776d87c89cc34f856f0903f2089de52d5651ce9ebb0b443e",
+      "originalLines": 127,
+      "inlineOriginalTests": [
+        "validation_before_receipt_lookup_does_not_authorize_cleanup",
+        "recovery_diagnostic_is_bound_to_the_original_child_request_and_operation"
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_runtime.rs",
+      "target": "services/core/src/agent/child-runtime.mts",
+      "sourceSha256": "336d8b54a3150b7c682e434ac61ad5322a3c90f9b14899925b174e59b441799b",
+      "targetSha256": "43b7ac4e6c263ff60606364694d452f0fcbef849e211e16a6a61bccc0b152a45",
+      "originalLines": 476,
+      "inlineOriginalTests": [
+        "identity_comparison_is_order_independent_and_revision_bound"
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_runtime/notifications.rs",
+      "target": "services/core/src/agent/child-runtime/notifications.mts",
+      "sourceSha256": "1d77c1d9ab7703b05b0cb7a27c3385b2c4202907a4e4699d5fa15e1e3c946471",
+      "targetSha256": "35d9ad20450583c549f15694aecf8277f021265e30322f53fc4b83ebd8bc6d20",
+      "originalLines": 178,
+      "inlineOriginalTests": [
+        "committed_transitions_notify_after_unlock_and_noops_do_not",
+        "failed_transaction_rolls_back_without_notification"
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/reading_child_commands.rs",
+      "target": "services/core/src/agent/reading-child-commands.mts",
+      "sourceSha256": "afbf066a805cb308836e6e66458f8ac3981fbcfc3e2bab7bc164843795dff2cb",
+      "targetSha256": "f0222ecbf71c013d19772117dd1d53fafd92592e51e7f1c780ce24b1afb90466",
+      "originalLines": 503,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "tests": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_archive/tests.rs",
+      "originalTests": [
+        "cleanup_without_constructed_command_does_not_invent_an_archive_intent",
+        "original_submission_terminal_is_frozen_even_when_later_turns_advance_current_head",
+        "malformed_frozen_submission_is_rejected_instead_of_reinterpreted_as_w0",
+        "preview_uses_original_terminal_watermark_before_mocking_archive",
+        "failed_preparation_never_dispatches_archive",
+        "cleanup_unknown_retains_original_request_and_phase_for_separate_reopen_inspection"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_creation/tests.rs",
+      "originalTests": [
+        "writing_tool_child_identity_is_rebuilt_from_the_accepted_call",
+        "paper_and_note_tool_child_identities_are_stable_and_host_scoped",
+        "child_creation_phases_are_stable_distinct_and_preserve_raw_binding",
+        "managed_child_creation_returns_its_phase_proof_and_replays_without_submitting"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_creation/tests/recovery.rs",
+      "originalTests": [
+        "writing_tool_original_creation_identity_survives_unknown_and_reopen",
+        "real_commit_unknown_keeps_complete_creation_intent_for_reopen_inspection"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_creation/tests/wire.rs",
+      "originalTests": [
+        "three_host_error_variants_preserve_complete_creation_and_safe_diagnostic",
+        "paper_and_note_tool_errors_preserve_recovery_intent_instead_of_a_generic_failure",
+        "unknown_tool_creation_preserves_verified_identity_and_blocks_mismatch"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_runtime/tests.rs",
+      "originalTests": [
+        "failed_lineage_requests_cancel_but_keeps_started_child_owned_until_completion",
+        "ordinary_root_without_call_caps_still_delegates_a_finite_allowance",
+        "bounded_specs_preserve_frozen_scope_and_narrow_budgets",
+        "prepare_resume_requires_matching_parent_binding_and_frozen_submission",
+        "recovered_child_scope_reuses_runtime_without_global_expansion"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/reading_child_commands_tests.rs",
+      "originalTests": [
+        "failed_paper_preparation_and_creation_replay_preserve_child"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/reading_child_tool.rs",
+      "originalTests": [
+        "preparation_diagnostic_preserves_original_identity"
+      ],
+      "status": "inventoried-not-transferred",
+      "moduleCfg": "test",
+      "originalModuleDeclaration": "apps/desktop/src-tauri/src/core/agent/mod.rs:151-154"
+    }
+  ],
+  "excludedTestOnlyItems": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_archive.rs",
+      "items": [
+        "preview_unconfirmed",
+        "preview_archive_unconfirmed",
+        "Dispatch::PreviewUnconfirmed"
+      ],
+      "cfg": "all(test,debug_assertions,feature=development-data)"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/child_creation.rs",
+      "items": [
+        "unknown_tool_error"
+      ],
+      "cfg": "test"
+    }
+  ],
+  "excludedModules": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/reading_child_tool.rs",
+      "reason": "Entire module is cfg(test), with allow(dead_code) comment: archived tool implementation for legacy wire tests",
+      "declaration": {
+        "original": "apps/desktop/src-tauri/src/core/agent/mod.rs",
+        "sourceSha256": "1de77e6d53a054f07b9bc5f34a473ab42ce07a6301ee9e44f9766eb9a2022ba7",
+        "startLine": 151,
+        "endLine": 154,
+        "source": "#[cfg(test)]\n#[allow(dead_code)] // Archived tool implementation remains available to legacy wire tests.\n#[path = \"reading_child_tool.rs\"]\nmod reading_child_tool;"
+      }
+    }
+  ],
+  "pendingProductionSources": [],
+  "previousHashChanges": [],
+  "status": "production-source-transferred-uncompiled-unexecuted"
+}

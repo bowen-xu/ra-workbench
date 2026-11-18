@@ -1,0 +1,87 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "sourceProductionCount": 5,
+  "mapping": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/catalog_commands.rs",
+      "target": "services/core/src/agent/catalog-commands.mts",
+      "sourceSha256": "9b94b80ec5b164f52c0186d1d73de5efc8c92b1d5849b9409d24cffe9315b20c",
+      "targetSha256": "46778b22dc7952693342a843e10b1a0ec83764d187082060d32756c18332901a",
+      "originalLines": 296,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/catalog_commands/archive.rs",
+      "target": "services/core/src/agent/catalog-commands/archive.mts",
+      "sourceSha256": "96aa5f98c1e9bfb3b23cc149ec5720b242992548e86479a44a65a493d98a7a13",
+      "targetSha256": "2cded1bc86dcd7b82bf3a1530c40bc6bf9def702889ab710bae6f7e18338cbc1",
+      "originalLines": 117,
+      "inlineOriginalTests": [
+        "archive_wire_requires_original_identity_and_exact_watermark_shape"
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/catalog_commands/creation.rs",
+      "target": "services/core/src/agent/catalog-commands/creation.mts",
+      "sourceSha256": "7cf907714ed86bb4fd87cff073e46121265d6010d2a2496c35652213aa44535b",
+      "targetSha256": "4281e7a3145313b265a2afe675af592514138b56bb7744eac62ea0fa21526b35",
+      "originalLines": 60,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/catalog_commands/mutation.rs",
+      "target": "services/core/src/agent/catalog-commands/mutation.mts",
+      "sourceSha256": "186c423b2f5ba466e871b324b678ec7440058454ffc5cdfd354f617e57446fc2",
+      "targetSha256": "805ce21688b49a37300b4dfe6237ab50945004f5d6071c7836a373bc34e6a59d",
+      "originalLines": 138,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/catalog_commands/rename.rs",
+      "target": "services/core/src/agent/catalog-commands/rename.mts",
+      "sourceSha256": "085ce2315973739a7799f03f4d6189e00a8ab7b25e766590f32558ef6757c75f",
+      "targetSha256": "5c27f59192cf421db7f0f36c4f77ff1372d7941d74fdd6cdcfe54def0792a91b",
+      "originalLines": 65,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "tests": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/catalog_commands/tests.rs",
+      "originalTests": [
+        "activity_wire_exposes_only_ids_and_classification_and_rejects_extra_capabilities",
+        "exact_metadata_request_exposes_only_identity_and_optional_binding",
+        "archive_requests_use_explicit_boolean_state_and_reject_extra_capabilities",
+        "metadata_wire_matches_shared_fixture_and_rejects_lossy_counts",
+        "metadata_requests_reject_unknown_fields_invalid_ids_and_unbounded_pages",
+        "binding_requests_validate_kind_identity_and_optional_filter",
+        "catalog_scope_defaults_to_user_and_explicit_internal_scope_is_preserved"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/catalog_commands/creation/tests.rs",
+      "originalTests": [
+        "request_requires_independent_operation_identity_and_preserves_raw_binding",
+        "proof_and_status_use_creation_family_and_exact_decimal_fence_without_metadata"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/catalog_commands/rename/tests.rs",
+      "originalTests": [
+        "request_requires_operation_identity_keeps_raw_text_and_allows_opaque_expected_title",
+        "proof_has_only_immutable_identity_and_decimal_fence_without_current_metadata",
+        "data_diagnostic_preserves_existing_sql_failure_wire_and_domain_literals"
+      ],
+      "status": "inventoried-not-transferred"
+    }
+  ],
+  "pendingProductionSources": [],
+  "status": "source-transfer-only; no compilation/test/runtime/installation/Git"
+}
