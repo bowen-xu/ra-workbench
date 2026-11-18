@@ -3,7 +3,8 @@ import type {AgentModelResolver} from '../agent/model.mts';
 import type {GenerationProvider,GenerationRequest,GenerationResponse} from './provider/index.mts';
 import {ProviderError} from './provider/model.mts';
 import type {CancellationSignal} from './provider/cancellation.mts';
-import {AiError} from './error.mts';
+import type {AiError} from './error.mts';
+import {ModelError} from '@research-assistant/agent-core/model';
 import {callPreparedText} from './paper-reading-shared-transport.mts';
 import type {ProviderInput} from './generation-contracts.mts';
 import {withTimeout} from './owned-call.mts';
@@ -15,5 +16,5 @@ export class SharedResponsesGenerationProvider implements GenerationProvider {
 }
 export {SharedResponsesGenerationProvider as CodexCliGenerationProvider};
 export function providerInput(request:GenerationRequest):ProviderInput{return providerMessagesInput(request.messages);}
-export function providerMessagesInput(sourceMessages:GenerationRequest['messages']):ProviderInput {let systemText=sourceMessages.length===0?'':BOUNDED_INSTRUCTIONS;const messages=[];for(const message of sourceMessages){if(message.role==='system')systemText+='\n\n'+message.content;else messages.push({role:'User' as const,text:message.content,images:[]});}return {auditText:'shared-agent-responses:text-generation',systemText:systemText===''?null:systemText,messages};}
-export function providerError(error:AiError):ProviderError {const code=error.code(),kind=['authentication','credential_missing','credential_invalid'].includes(code)?'Authentication':code==='rate_limited'?'RateLimited':['invalid_input','invalid_request'].includes(code)?'InvalidRequest':code==='timeout'?'Timeout':code==='canceled'?'Canceled':code==='truncated_output'?'TruncatedOutput':code==='content_filtered'?'ContentFiltered':code==='forbidden_tool_call'?'ForbiddenToolCall':code==='invalid_response'?'InvalidResponse':'TemporaryUnavailable';const value=new ProviderError(kind);if(error.kind==='Model')value.modelError=error.modelError??null;return value;}
+export function providerMessagesInput(sourceMessages:GenerationRequest['messages']):ProviderInput {let systemText=sourceMessages.length===0?'':BOUNDED_INSTRUCTIONS;const messages=[];for(const message of sourceMessages){if(message.role==='system')systemText+='\n\n'+message.content;else messages.push({role:'user' as const,text:message.content,images:[]});}return {auditText:'shared-agent-responses:text-generation',systemText:systemText===''?null:systemText,messages};}
+export function providerError(error:AiError):ProviderError {const code=error.code(),kind=['authentication','credential_missing','credential_invalid'].includes(code)?'Authentication':code==='rate_limited'?'RateLimited':['invalid_input','invalid_request'].includes(code)?'InvalidRequest':code==='timeout'?'Timeout':code==='canceled'?'Canceled':code==='truncated_output'?'TruncatedOutput':code==='content_filtered'?'ContentFiltered':code==='forbidden_tool_call'?'ForbiddenToolCall':code==='invalid_response'?'InvalidResponse':'TemporaryUnavailable';const detail=error.detail;const cause=error.kind==='Model'&&typeof detail==='object'&&detail!==null&&'cause' in detail&&detail.cause instanceof ModelError?detail.cause:null;return new ProviderError(kind,null,cause);}

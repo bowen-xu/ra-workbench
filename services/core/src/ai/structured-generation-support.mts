@@ -18,7 +18,7 @@ export interface StructuredTarget{id:string;sourceUri:string}
 export type PromptResource=PromptResourceV1;
 export function promptResource(source:ContextText):PromptResource|null{const value=resource(source);if(value===null)return null;if(value.kind==='Paper')return {paper:{resourceId:value.resourceId,attachmentId:value.attachmentId}};return value.kind==='TemplateCatalog'?'templateCatalog':'other';}
 export function initialContext(context:readonly ContextText[]):string|null{try{return initial(context);}catch{throw new AiError('TemporaryUnavailable');}}
-export function decorateSubmission(input:ProviderInput,submission:SubmissionInput,system:string):void {input.auditText=submission.text;input.messages=[{role:'User',text:submission.text,images:[]}];input.systemText=system;const scope=initialContext(submission.context);if(scope!==null)input.systemText+=`\n\n${scope}`;}
+export function decorateSubmission(input:ProviderInput,submission:SubmissionInput,system:string):void {input.auditText=submission.text;input.messages=[{role:'user',text:submission.text,images:[]}];input.systemText=system;const scope=initialContext(submission.context);if(scope!==null)input.systemText+=`\n\n${scope}`;}
 export const requireWritableTarget=checkTarget;
 export class StructuredGenerationFacts {
   constructor(private readonly db:Connection,private readonly store:AppStore){}
