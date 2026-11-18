@@ -1,0 +1,3 @@
+// Original admission/tests.rs setup; migration 95 is deliberate.
+import {id,migrateThrough,createConversation,apply,submission,type Connection} from './fixture.mts';
+export async function setup(db:Connection){await migrateThrough(db,95);const scope=id(),inputId=id();await createConversation(db,scope,'admission fixture');const input={...submission('queued source request'),model:{providerId:'fixture',modelId:'test',revision:null}};await apply(db,scope,id(),0n,{kind:'add',input:{userInput:[],origin:null,id:inputId,text:input.text}});await apply(db,scope,id(),1n,{kind:'prepare',id:inputId});return{scope,inputId,input};}

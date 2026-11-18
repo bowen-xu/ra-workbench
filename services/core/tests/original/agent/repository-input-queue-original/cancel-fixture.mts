@@ -1,0 +1,3 @@
+// Exact original cancel_preview setup, with unique submission/queue producers.
+import {id,migrateThrough,createConversation,apply,submission,queue,authorize,type Connection} from './fixture.mts';
+export async function setup(db:Connection){await migrateThrough(db,94);const scope=id(),inputId=id(),preview=id();await createConversation(db,scope,'cancel fixture');const input={...submission('retained input'),model:{providerId:'fixture',modelId:'test',revision:null}};await apply(db,scope,id(),0n,{kind:'add',input:{userInput:[],origin:null,id:inputId,text:input.text}});await queue.preparePreviewChecked(db,scope,preview,1n,inputId,structuredClone(input),authorize);return{scope,inputId,preview,input};}
