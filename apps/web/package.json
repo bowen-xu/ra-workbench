@@ -70,7 +70,7 @@
     "mdast-util-from-markdown": "2.0.3",
     "mdast-util-math": "3.0.0",
     "micromark-util-types": "2.0.2",
-    "typescript": "5.9.3",
+    "typescript": "7.0.2",
     "vite": "8.2.0"
   }
 }

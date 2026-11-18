@@ -1,0 +1,10 @@
+--- a/types/src/editor/BlockNoteView.d.ts
++++ b/types/src/editor/BlockNoteView.d.ts
+@@ -1,7 +1,6 @@
+ import { BlockNoteEditor, BlockSchema, InlineContentSchema, StyleSchema } from "@blocknote/core";
+ import React, { HTMLAttributes, ReactNode, Ref } from "react";
+ import { BlockNoteDefaultUIProps } from "./BlockNoteDefaultUI.js";
+-import "./styles.css";
+ export type BlockNoteViewProps<BSchema extends BlockSchema, ISchema extends InlineContentSchema, SSchema extends StyleSchema> = {
+     /**
+      * The {@link BlockNoteEditor} instance to render.

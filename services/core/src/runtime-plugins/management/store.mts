@@ -3,7 +3,7 @@ import {constants} from 'node:fs';
 import {open, mkdir, lstat, stat, opendir, rename, unlink, rm, type FileHandle} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {flock} from 'fs-ext';
+import {lockDescriptor} from '../../runtime/file-lock.mts';
 import {RuntimePluginError} from '../index.mts';
 import * as files from '../files.mts';
 import {RegistrySerde, type Selection} from './store.wire.mts';
@@ -25,7 +25,7 @@ async function lockFile(path: string): Promise<FileHandle> {
   try {if (!(await file.stat()).isFile()) throw files.unsupported(); return file;} catch (cause) {await file.close(); throw cause instanceof RuntimePluginError ? cause : files.io('管理锁检查', cause);}
 }
 function lock(file: FileHandle, mode: 'ex' | 'sh' | 'exnb'): Promise<void> {
-  return new Promise((resolve, reject) => flock(file.fd, mode, cause => cause ? reject(cause) : resolve()));
+  return lockDescriptor(file.fd, mode === 'sh' ? 'shared' : 'exclusive', mode === 'exnb');
 }
 async function exists(path: string): Promise<boolean> {
   try {await stat(path); return true;} catch (cause) {if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return false; throw files.io('安装记录定位', cause);}

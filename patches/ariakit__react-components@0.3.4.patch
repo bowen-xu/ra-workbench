@@ -1,0 +1,142 @@
+--- a/dist/combobox/combobox-item.d.ts
++++ b/dist/combobox/combobox-item.d.ts
+@@ -141,7 +141,7 @@
+   /**
+    * @default false
+    */
+-  focusOnHover?: CompositeHoverOptions["focusOnHover"];
++  focusOnHover?: Required<CompositeHoverOptions>["focusOnHover"];
+ }
+ type ComboboxItemProps<T extends ElementType = TagName> = Props<T, ComboboxItemOptions<T>>;
+ //#endregion
+--- a/dist/combobox/combobox.d.ts
++++ b/dist/combobox/combobox.d.ts
+@@ -137,7 +137,7 @@
+    * - [ComboboxGroup](https://ariakit.com/examples/combobox-group)
+    * @default "list"
+    */
+-  autoComplete?: StringWithValue<Required<AriaAttributes>["aria-autocomplete"]>;
++  autoComplete?: StringWithValue<Exclude<AriaAttributes["aria-autocomplete"], undefined>>;
+   /**
+    * Determines if the highlighted item should lose focus when the user clicks
+    * on the combobox input element. By default, this prop's value is set
+--- a/dist/composite-B1_23jQo.d.ts
++++ b/dist/composite-B1_23jQo.d.ts
+@@ -124,7 +124,7 @@
+    *
+    * @see https://ariakit.com/reference/focusable
+    */
+-  focusable?: FocusableOptions<T>["focusable"];
++  focusable?: Required<FocusableOptions<T>>["focusable"];
+ }
+ type CompositeProps<T extends ElementType = TagName> = Props<T, CompositeOptions<T>>;
+ //#endregion
+--- a/dist/composite-item-DSttKbKo.d.ts
++++ b/dist/composite-item-DSttKbKo.d.ts
+@@ -57,7 +57,7 @@
+    * Determines if the item should be registered as part of the collection. If
+    * this is set to `false`, the item won't be accessible via arrow keys.
+    */
+-  shouldRegisterItem?: CollectionItemOptions<T>["shouldRegisterItem"];
++  shouldRegisterItem?: Required<CollectionItemOptions<T>>["shouldRegisterItem"];
+   /**
+    * The id that will be used to group items in the same row. This is usually
+    * retrieved by the
+--- a/dist/composite/composite-separator.d.ts
++++ b/dist/composite/composite-separator.d.ts
+@@ -52,7 +52,7 @@
+    * state of the composite widget. Which means it doesn't need to be explicitly
+    * set in most cases.
+    */
+-  orientation?: SeparatorOptions<T>["orientation"];
++  orientation?: Required<SeparatorOptions<T>>["orientation"];
+ }
+ type CompositeSeparatorProps<T extends ElementType = TagName> = Props<T, CompositeSeparatorOptions<T>>;
+ //#endregion
+--- a/dist/form/form-submit.d.ts
++++ b/dist/form/form-submit.d.ts
+@@ -48,7 +48,7 @@
+   /**
+    * @default true
+    */
+-  accessibleWhenDisabled?: ButtonOptions<T>["accessibleWhenDisabled"];
++  accessibleWhenDisabled?: Required<ButtonOptions<T>>["accessibleWhenDisabled"];
+ }
+ type FormSubmitProps<T extends ElementType = TagName> = Props<T, FormSubmitOptions<T>>;
+ //#endregion
+--- a/dist/menu/menu-item-checkbox.d.ts
++++ b/dist/menu/menu-item-checkbox.d.ts
+@@ -95,7 +95,7 @@
+   /**
+    * @default false
+    */
+-  hideOnClick?: MenuItemOptions<T>["hideOnClick"];
++  hideOnClick?: Required<MenuItemOptions<T>>["hideOnClick"];
+ }
+ type MenuItemCheckboxProps<T extends ElementType = TagName> = Props<T, MenuItemCheckboxOptions<T>>;
+ //#endregion
+--- a/dist/menu/menu-item-radio.d.ts
++++ b/dist/menu/menu-item-radio.d.ts
+@@ -82,7 +82,7 @@
+   /**
+    * @default false
+    */
+-  hideOnClick?: MenuItemOptions<T>["hideOnClick"];
++  hideOnClick?: Required<MenuItemOptions<T>>["hideOnClick"];
+ }
+ type MenuItemRadioProps<T extends ElementType = TagName> = Props<T, MenuItemRadioOptions<T>>;
+ //#endregion
+--- a/dist/popover-ogM2HryK.d.ts
++++ b/dist/popover-ogM2HryK.d.ts
+@@ -68,11 +68,11 @@
+   /**
+    * @default false
+    */
+-  modal?: DialogOptions<T>["modal"];
++  modal?: Required<DialogOptions<T>>["modal"];
+   /**
+    * @default false
+    */
+-  portal?: DialogOptions<T>["portal"];
++  portal?: Required<DialogOptions<T>>["portal"];
+   /**
+    * The distance, in pixels, between the popover and the anchor element.
+    *
+--- a/dist/tab/tab.d.ts
++++ b/dist/tab/tab.d.ts
+@@ -47,7 +47,7 @@
+   /**
+    * @default true
+    */
+-  accessibleWhenDisabled?: CompositeItemOptions["accessibleWhenDisabled"];
++  accessibleWhenDisabled?: Required<CompositeItemOptions>["accessibleWhenDisabled"];
+ }
+ type TabProps<T extends ElementType = TagName> = Props<T, TabOptions<T>>;
+ //#endregion
+--- a/dist/tooltip/tooltip.d.ts
++++ b/dist/tooltip/tooltip.d.ts
+@@ -48,11 +48,11 @@
+   /**
+    * @default true
+    */
+-  portal?: HovercardOptions<T>["portal"];
++  portal?: Required<HovercardOptions<T>>["portal"];
+   /**
+    * @default 8
+    */
+-  gutter?: HovercardOptions<T>["gutter"];
++  gutter?: Required<HovercardOptions<T>>["gutter"];
+ }
+ type TooltipProps<T extends ElementType = TagName> = Props<T, TooltipOptions<T>>;
+ //#endregion
+--- a/dist/hovercard/hovercard.d.ts
++++ b/dist/hovercard/hovercard.d.ts
+@@ -71,7 +71,7 @@
+   /**
+    * @default false
+    */
+-  modal?: PopoverOptions<T>["modal"];
++  modal?: Required<PopoverOptions<T>>["modal"];
+ }
+ type HovercardProps<T extends ElementType = TagName> = Props<T, HovercardOptions<T>>;
+ //#endregion

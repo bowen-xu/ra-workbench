@@ -4,12 +4,12 @@ import os from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {constants} from 'node:fs';
 import {mkdir, mkdtemp, chmod, lstat, realpath, opendir, open, unlink, rmdir, rm, type FileHandle} from 'node:fs/promises';
-import {flock} from 'fs-ext';
+import {lockDescriptor} from '../../runtime/file-lock.mts';
 import {readShape} from '@research-assistant/workbench-backend-sdk/serde';
 import type {RuntimePluginCatalog} from '../index.mts';
 const NAMESPACE = 'research-assistant-native-v1', OWNER = 'owner.lock', REGISTRY = 'registry.lock', ENTRY_LIMIT = 4096;
 function invalid(): Error {return Object.assign(new Error('native staging ownership changed'), {code: 'EINVAL', ioKind: 'InvalidData'});}
-function locked(file: FileHandle, operation: 'ex' | 'exnb' | 'un'): Promise<void> {return new Promise((resolve, reject) => flock(file.fd, operation, error => error ? reject(error) : resolve()));}
+function locked(file: FileHandle, operation: 'ex' | 'exnb' | 'un'): Promise<void> {return lockDescriptor(file.fd, operation === 'un' ? 'unlock' : 'exclusive', operation === 'exnb');}
 function code(error: unknown): unknown {return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;}
 interface Entry {readonly name: Buffer; readonly filename: string | null; readonly absolute: Buffer; readonly isDirectory: boolean}
 async function entries(directory: string): Promise<Entry[]> {

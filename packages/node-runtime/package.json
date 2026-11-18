@@ -1,0 +1,21 @@
+{
+  "name": "@research-assistant/node-runtime",
+  "version": "0.8.0",
+  "private": true,
+  "type": "module",
+  "files": [
+    "lib"
+  ],
+  "exports": {
+    "./file-lock": {
+      "types": "./lib/file-lock.d.mts",
+      "import": "./lib/file-lock.mjs"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "koffi": "2.15.2"
+  }
+}

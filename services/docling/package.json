@@ -1,5 +1,25 @@
 {
   "name": "@research-assistant/docling-service",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "ws": "8.23.0",
+    "@research-assistant/workbench-backend-sdk": "0.1.0",
+    "@embedpdf/pdfium": "2.15.1",
+    "onnxruntime-node": "1.31.1",
+    "@research-assistant/node-runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/ws": "8.18.2",
+    "electron": "45.3.3",
+    "@types/node": "24.19.2"
+  },
+  "version": "0.8.0",
+  "exports": {
+    ".": "./src/main.mts",
+    "./model-resources": "./src/model-resources.mts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
 }

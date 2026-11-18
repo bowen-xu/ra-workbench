@@ -1,5 +1,15 @@
 {
   "name": "@research-assistant/data-runtime",
+  "version": "0.8.0",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "files": ["lib"],
+  "exports": {
+    ".": {"types": "./lib/index.d.mts", "import": "./lib/index.mjs"},
+    "./sqlite": {"types": "./lib/sqlite-log.d.mts", "import": "./lib/sqlite-log.mjs"}
+  },
+  "dependencies": {
+    "@appthreat/sqlite3": "9.1.0",
+    "@research-assistant/workbench-backend-sdk": "0.1.0"
+  }
 }

@@ -3,3 +3,20 @@ packages:
   - 'services/*'
   - 'packages/*'
 storeDir: .cache/pnpm-store
+
+overrides:
+  '@research-assistant/core': "file:./.dependencies/sdk/web/core-0.1.0.tgz"
+  '@research-assistant/data': "file:./.dependencies/sdk/web/data-0.1.0.tgz"
+  '@research-assistant/writing': "file:./.dependencies/sdk/web/writing-0.1.0.tgz"
+  '@research-assistant/workbench-sdk': "file:./.dependencies/sdk/web/workbench-sdk-0.1.0.tgz"
+  '@research-assistant/agent-api': "file:./.dependencies/sdk/web/agent-api-0.1.0.tgz"
+  '@research-assistant/semantic-engine-api': "file:./.dependencies/sdk/web/semantic-engine-api-0.1.0.tgz"
+  '@research-assistant/workbench-backend-sdk': "file:./.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz"
+  '@research-assistant/note-query': "file:./.dependencies/sdk/web/note-query-0.1.0.tgz"
+
+patchedDependencies:
+  'icu@2.4.0': patches/icu@2.4.0.patch
+  '@ariakit/components@0.1.8': patches/ariakit__components@0.1.8.patch
+  '@ariakit/react-components@0.3.4': patches/ariakit__react-components@0.3.4.patch
+  '@blocknote/core@0.52.1': patches/blocknote__core@0.52.1.patch
+  '@blocknote/react@0.52.1': patches/blocknote__react@0.52.1.patch

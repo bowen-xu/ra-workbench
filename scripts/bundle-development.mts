@@ -4,6 +4,7 @@ import {chmod, cp, mkdir, readFile, readdir, realpath, rm, stat, symlink, writeF
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {compilerExecutable} from './typescript-compiler.mts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const require = createRequire(path.join(root, 'package.json'));
@@ -11,7 +12,7 @@ const bundle = path.join(root, '.tmp/Research Assistant Dev.app');
 const renderer = path.join(root, '.tmp/stages-1-2/renderer');
 if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('DEVELOPMENT_BUNDLE_PLATFORM_UNVERIFIED');
 await stat(path.join(renderer, 'source-receipt.json'));
-execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'), '-p', 'apps/desktop/tsconfig.json'],
+execFileSync(compilerExecutable(), ['-p', 'apps/desktop/tsconfig.json'],
   {cwd: root, stdio: 'inherit'});
 await rm(bundle, {recursive: true, force: true});
 await mkdir(path.dirname(bundle), {recursive: true});

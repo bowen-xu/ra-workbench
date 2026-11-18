@@ -1,0 +1,22 @@
+--- a/dist/menu/menu-store.d.ts
++++ b/dist/menu/menu-store.d.ts
+@@ -14,7 +14,7 @@
+   /** @default "bottom-start" */
+   placement: HovercardStoreState["placement"];
+   /** @default 0 */
+-  hideTimeout?: HovercardStoreState["hideTimeout"];
++  hideTimeout?: Required<HovercardStoreState>["hideTimeout"];
+   /**
+    * Determines the element that should be focused when the menu is opened.
+    */
+--- a/dist/tooltip/tooltip-store.d.ts
++++ b/dist/tooltip/tooltip-store.d.ts
+@@ -9,7 +9,7 @@
+   /** @default "top" */
+   placement: HovercardStoreState["placement"];
+   /** @default 0 */
+-  hideTimeout?: HovercardStoreState["hideTimeout"];
++  hideTimeout?: Required<HovercardStoreState>["hideTimeout"];
+   /**
+    * Determines whether the tooltip is being used as a label or a description
+    * for the anchor element.

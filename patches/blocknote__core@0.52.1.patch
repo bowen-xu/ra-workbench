@@ -1,0 +1,87 @@
+--- a/types/src/blocks/Heading/block.d.ts
++++ b/types/src/blocks/Heading/block.d.ts
+@@ -23,7 +23,7 @@
+     readonly isToggleable?: {
+         readonly default: false;
+         readonly optional: true;
+-    } | undefined;
++    };
+ }, "inline">) | ((options: HeadingOptions) => import("../../index.js").BlockConfig<"heading", {
+     readonly backgroundColor: {
+         default: "default";
+@@ -42,7 +42,7 @@
+     readonly isToggleable?: {
+         readonly default: false;
+         readonly optional: true;
+-    } | undefined;
++    };
+ }, "inline">);
+ export declare const createHeadingBlockSpec: (options?: Partial<{
+     defaultLevel: (typeof HEADING_LEVELS)[number];
+@@ -66,6 +66,6 @@
+     readonly isToggleable?: {
+         readonly default: false;
+         readonly optional: true;
+-    } | undefined;
++    };
+ }, "inline">;
+ export {};
+--- a/types/src/api/nodeConversions/blockToNode.d.ts
++++ b/types/src/api/nodeConversions/blockToNode.d.ts
+@@ -1,6 +1,6 @@
+ import { Node, Schema } from "@tiptap/pm/model";
+-import type { InlineContentSchema, PartialInlineContent, PartialTableContent, StyleSchema } from "../../schema";
+-import type { PartialBlock } from "../../blocks/defaultBlocks";
++import type { InlineContentSchema, PartialInlineContent, PartialTableContent, StyleSchema } from "../../schema/index.js";
++import type { PartialBlock } from "../../blocks/defaultBlocks.js";
+ /**
+  * converts an array of inline content elements to prosemirror nodes
+  */
+--- a/types/src/util/table.d.ts
++++ b/types/src/util/table.d.ts
+@@ -1,4 +1,4 @@
+-import type { InlineContentSchema, StyleSchema, PartialInlineContent } from "../schema";
++import type { InlineContentSchema, StyleSchema, PartialInlineContent } from "../schema/index.js";
+ import { PartialTableCell, TableCell } from "../schema/blocks/types.js";
+ /**
+  * This will map a table cell to a TableCell object.
+--- a/types/src/blocks/defaultBlocks.d.ts
++++ b/types/src/blocks/defaultBlocks.d.ts
+@@ -83,7 +83,7 @@
+         readonly isToggleable?: {
+             readonly default: false;
+             readonly optional: true;
+-        } | undefined;
++        };
+     }, "inline">;
+     readonly image: import("../index.js").BlockSpec<"image", {
+         readonly textAlignment: {
+--- a/types/src/editor/BlockNoteEditor.d.ts
++++ b/types/src/editor/BlockNoteEditor.d.ts
+@@ -6,7 +6,6 @@
+ import { DropCursorOptions } from "../extensions/index.js";
+ import type { Dictionary } from "../i18n/dictionary.js";
+ import type { BlockIdentifier, BlockNoteDOMAttributes, BlockSchema, BlockSpecs, CustomBlockNoteSchema, InlineContentSchema, InlineContentSpecs, PartialInlineContent, Styles, StyleSchema, StyleSpecs } from "../schema/index.js";
+-import "../style.css";
+ import { EventEmitter } from "../util/EventEmitter.js";
+ import type { NoInfer } from "../util/typescript.js";
+ import { ExtensionFactoryInstance } from "./BlockNoteExtension.js";
+--- a/types/src/comments/threadstore/ThreadStore.d.ts
++++ b/types/src/comments/threadstore/ThreadStore.d.ts
+@@ -16,14 +16,14 @@
+      * If not implemented, default behavior will apply (creating the mark via TipTap)
+      * See CommentsPlugin.ts for more details.
+      */
+-    abstract addThreadToDocument?(options: {
++    abstract addThreadToDocument?: ((options: {
+         threadId: string;
+         selection: {
+             head: number;
+             anchor: number;
+         };
+         editor: BlockNoteEditor<any, any, any>;
+-    }): Promise<void>;
++    }) => Promise<void>) | undefined;
+     /**
+      * Creates a new thread with an initial comment.
+      */
