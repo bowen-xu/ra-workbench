@@ -2,22 +2,14 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import {OriginalSqlFailure, OriginalSqlFailureSerde} from "../../data-interface/original-sql-failure.wire.mts";
 
-export interface SafeDatabaseError {
-  readonly "code": string;
-  readonly "phase": string;
-  readonly "safeCause": string;
-  readonly "sqliteCode": (string | null);
-  readonly "sqliteExtendedCode": (number | null);
-  readonly "originalSqlFailure": (OriginalSqlFailure | null);
-}
+import type {SafeDatabaseError} from './safe-database-error.mts';
+export type {SafeDatabaseError} from './safe-database-error.mts';
 
 export const SafeDatabaseErrorSerde = defineSerde<SafeDatabaseError>({kind:'struct',denyUnknown:false,fields:{
   "code": {shape: {kind: 'string'}},
   "phase": {shape: {kind: 'string'}},
   "safeCause": {shape: {kind: 'string'}},
   "sqliteCode": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
-  "sqliteExtendedCode": {shape: {kind: 'option', item: {kind: 'i32'}}, skipNone: true},
-  "originalSqlFailure": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => OriginalSqlFailureSerde.shape}}}
+  "sqliteExtendedCode": {shape: {kind: 'option', item: {kind: 'i32'}}, skipNone: true}
 }});

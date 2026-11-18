@@ -2,10 +2,14 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import {HbsOutcome, HbsOutcomeSerde} from "../../hbs-storage/boundary.wire.mts";
-import {PluginDataError, PluginDataErrorSerde} from "../../data-interface/plugin-resources.wire.mts";
-import {SafeDatabaseError, SafeDatabaseErrorSerde} from "../native/safe-database-error.wire.mts";
-import {NativeTerminationDiagnostic, NativeTerminationDiagnosticSerde} from "../native/diagnostics.wire.mts";
+import type {HbsOutcome} from "../../hbs-storage/boundary.wire.mts";
+import {HbsOutcomeSerde} from "../../hbs-storage/boundary.wire.mts";
+import type {PluginDataError} from "../../data-interface/plugin-resources.wire.mts";
+import {PluginDataErrorSerde} from "../../data-interface/plugin-resources.wire.mts";
+import type {SafeDatabaseError} from "../native/safe-database-error.wire.mts";
+import {SafeDatabaseErrorSerde} from "../native/safe-database-error.wire.mts";
+import type {NativeTerminationDiagnostic} from "../native/diagnostics.wire.mts";
+import {NativeTerminationDiagnosticSerde} from "../native/diagnostics.wire.mts";
 
 export interface NativeFailure {
   readonly "kind": string;
