@@ -25,7 +25,14 @@ export {AiCommandError};
 export {AnalysisResources} from './analysis-support/resources.mts';
 import type {AnalysisResources} from './analysis-support/resources.mts';
 export * from './analysis-support/runner.mts';
-export class AnalysisSupportError extends Error {constructor(readonly error:AiError){super(error.message);}intoAiError(){return this.error;}intoCommandError(){return AiCommandError.from(this.error);}static canceled(){return new AnalysisSupportError(new AiError('Canceled'));}}
+export class AnalysisSupportError extends Error {
+  static paperContext(error: import('./paper-reading-contracts.mts').PaperContextError): AnalysisSupportError {
+    switch (error) {
+      case 'invalidInput': case 'conflict': case 'budget': return new AnalysisSupportError(new AiError('InvalidInput', '论文分析共享上下文无效或超过预算'));
+      case 'unavailable': case 'corrupt': return new AnalysisSupportError(new AiError('TemporaryUnavailable'));
+    }
+  }
+constructor(readonly error:AiError){super(error.message);}intoAiError(){return this.error;}intoCommandError(){return AiCommandError.from(this.error);}static canceled(){return new AnalysisSupportError(new AiError('Canceled'));}}
 export type FrozenResources=readonly[readonly SubmissionSkill[],readonly SkillInstructions[],readonly UserInput[]];
 export interface CandidateOutcome{candidateId:string;inputHash:string;outputHash:string;inputTokens:bigint|null;outputTokens:bigint|null}
 export class AnalysisJournal {
