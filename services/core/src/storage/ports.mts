@@ -15,6 +15,7 @@ import type {WritingCompileFeedbackSource} from '../agent/compile-feedback.mts';
 import type {WritingWorkspaceSource} from '../agent/writing-workspace.mts';
 import type {WritingWorkspaceCompileSource} from '../agent/workspace-compile.mts';
 import type {NativeNoteTraceBinding, CandidateRecoverySource} from './migration-execution.mts';
+import type {ProjectionRuntime} from '../notes/projection-functions.mts';
 import {RuntimeEvents} from '../runtime-events.mts';
 import {EditorBarrier} from '../agent/text-tools/editor-barrier.mts';
 import {DeliveryTools} from '../agent/writing-delivery-tool.mts';
@@ -22,6 +23,8 @@ import {DeliveryTools} from '../agent/writing-delivery-tool.mts';
 export interface AppStorePaths {readonly dataDirectory: string; readonly agentConfigurationDirectory: string;}
 /** Original App-selected typed providers. No resolver or runtime owner lives here. */
 export interface AppStoreSources {
+  /** Borrowed App owner; it must outlive every connection and projection callback. */
+  readonly noteProjectionRuntime?: ProjectionRuntime;
   nativeNoteTrace?: NativeNoteTraceBinding;
   writingContextSource?: WritingContextSource;
   writingResourceSource?: WritingResourceSource;
@@ -47,7 +50,7 @@ export interface AppStorePorts extends AppStoreSources {
 }
 export const AppStorePorts = {
   forApp(app: AppStoreApplication, sources: AppStoreSources): AppStorePorts {
-    return {...sources, events: app.runtimeEvents, textEditors: EditorBarrier.forApp(app), writingDeliveryTools: DeliveryTools.forApp(app)};
+    return AppStorePorts.withEvents(app.runtimeEvents, sources);
   },
   withEvents(events: RuntimeEvents, sources: AppStoreSources): AppStorePorts {
     return {...sources, events, textEditors: EditorBarrier.forEvents(events), writingDeliveryTools: DeliveryTools.forEvents(events)};

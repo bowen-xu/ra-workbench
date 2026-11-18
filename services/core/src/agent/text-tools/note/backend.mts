@@ -17,7 +17,7 @@ import * as persistence from '../note-review/persistence.mts';
 import {jsonText,errorText} from '../json.mts';
 import {TEXT_SQL} from '../original-sql.mts';
 const ChangesSerde=defineSerde<readonly TextChange[]>({kind:'array',item:TextChangeSerde.shape});
-const optionalStored=defineSerde({kind:'option',item:StoredNoteSerde.shape});
+const optionalStored=defineSerde({kind:'option',item:{kind:'ref',resolve:()=>StoredNoteSerde.shape}});
 const scalar=(row:Record<string,unknown>|undefined)=>{if(!row)throw new Error('QueryReturnedNoRows');return BigInt(Object.values(row)[0] as bigint);};
 export async function read(self:NoteBackend,path:string,saved:boolean,remember:boolean){const db=await self.store.connection();try{await self.modelEligible(db.raw);const snapshot=await self.snapshot(db.raw,path,saved);if(remember)await journal.remember(db.raw,self.record,snapshot);return snapshot;}finally{await db.close();}}
 export async function preflight(self:NoteBackend,changes:readonly TextChange[]){const db=await self.store.connection();try{await self.prepare(db.raw,changes,'preflight');}finally{await db.close();}}

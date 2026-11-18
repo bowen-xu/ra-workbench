@@ -2,7 +2,6 @@ import {sources as coreSources} from '../core-sources.mts';
 import {EditorBarrier} from '../agent/text-tools/editor-barrier.mts';
 import {DeliveryTools} from '../agent/writing-delivery-tool.mts';
 import {source as testWritingResourceSource} from '../agent/writing-resources/test-sources.mts';
-import {attach} from './runtime-test-sources.mts';
 import type {AppStoreApplication} from './application.mts';
 import {validateDataEnvironment, developmentDataDirectoryOverride} from './environment.mts';
 import type {WorkspaceIdentity, FileVersion} from '@research-assistant/agent-core/workspace';
@@ -32,6 +31,7 @@ import {AsyncMutex, AsyncRwLock} from './synchronization.mts';
 import {AppStorePorts} from './ports.mts';
 import type {AppStorePaths, AppStoreSources} from './ports.mts';
 import type {Connection} from './connection.mts';
+import {registerProjectionFunctions} from '../notes/projection-functions.mts';
 
 type StorePorts = {-readonly [K in keyof Omit<AppStorePorts, 'events'>]: AppStorePorts[K]} & {events?: AppStorePorts['events']};
 interface SharedStoreState {
@@ -64,6 +64,8 @@ export class AppStore {
     return AppStore.openWithPaths({dataDirectory, agentConfigurationDirectory}, AppStorePorts.forApp(app, sources));
   }
   static async openWithPaths(paths: AppStorePaths, ports: AppStorePorts): Promise<AppStore> {
+    const projectionRuntime = ports.noteProjectionRuntime;
+    if (projectionRuntime === undefined) throw new Error('note_catalog_projection_runtime_missing');
     const directories = [path.join(paths.dataDirectory, 'objects'), path.join(paths.dataDirectory, 'manuscripts'),
       path.join(paths.dataDirectory, 'semantic-indexes'), path.join(paths.dataDirectory, 'cache', 'writing'), paths.agentConfigurationDirectory];
     try {for (const directory of directories) await mkdir(directory, {recursive: true});}
@@ -79,6 +81,8 @@ export class AppStore {
     const databaseExisted = await exists(databasePath);
     if (!databaseExisted && await exists(logPath)) throw new DataError('Pair', 'SQL database missing beside existing log');
     const connection = await sqlite3.open(databasePath); connection.configure('integerMode', 'mixed');
+    try {registerProjectionFunctions(connection, projectionRuntime);}
+    catch (cause) {await connection.close(); throw cause;}
     const lockedLog = await Database.lockExistingPair(connection, logPath);
     if (databaseExisted) await backupBeforePendingMigrationsLocked(connection, path.join(paths.dataDirectory, 'backups'), lockedLog);
     const prepared = await prepare(connection, logPath, lockedLog);
@@ -92,6 +96,7 @@ export class AppStore {
     return AppStore.forTestDatabase(Database.forCompatibilityFixture(connection), contentDirectory);
   }
   static async forTestDatabase(connection: SharedDatabase, contentDirectory: string): Promise<AppStore> {
+    const {attach} = await import('./runtime-test-sources.mts');
     const dataDirectory = path.dirname(contentDirectory); const selected = coreSources();
     const store = new AppStore({dataDirectory, agentConfigurationDirectory: path.join(dataDirectory, 'test-config')},
       {...selected, nativeNoteTrace: undefined, writingResourceSource: testWritingResourceSource(),

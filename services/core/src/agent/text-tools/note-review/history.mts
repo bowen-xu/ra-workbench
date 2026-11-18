@@ -8,7 +8,7 @@ import * as decisions from '../decisions.mts';
 import * as chunks from './chunks.mts';
 import * as persistence from './persistence.mts';
 import {TEXT_SQL} from '../original-sql.mts';
-const StoredNotesSerde=defineSerde<StoredNote[]>({kind:'array',item:StoredNoteSerde.shape});
+const StoredNotesSerde=defineSerde<StoredNote[]>({kind:'array',item:{kind:'ref',resolve:()=>StoredNoteSerde.shape}});
 function fingerprint(request:Request){return createHash('sha256').update(RequestSerde.encode(request)).digest('hex');}
 export async function existing(db:Connection,request:Request):Promise<Receipt|null>{await decisions.active(db,request.conversationId);const row=await db.get(TEXT_SQL['note_review/history.rs:existing'][0],[request.requestId]);if(!row)return null;if(row.input_sha256!==fingerprint(request))throw new Error('request identity belongs to another rich review operation');return ReceiptSerde.decode(Buffer.from(String(row.result_json)));}
 export async function persist(db:Connection,request:Request,receipt:Receipt,before:readonly PendingNote[],after:readonly PendingNote[]){const formal:StoredNote[]=[];for(const note of after)try{formal.push(await load(db,id(note)));}catch(cause){if(note.baseline!==null)throw cause;}await db.run(TEXT_SQL['note_review/history.rs:persist'][0],[request.requestId,request.conversationId,request.proposalId,fingerprint(request),new TextDecoder().decode(ReceiptSerde.encode(receipt)),new TextDecoder().decode(PendingNotesSerde.encode([...before])),new TextDecoder().decode(PendingNotesSerde.encode([...after])),new TextDecoder().decode(StoredNotesSerde.encode(formal))]);}
