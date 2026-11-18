@@ -1,0 +1,34 @@
+// All nine original repository/subtasks.rs tests, including its exact narrow SQL fixture.
+import test from 'node:test';import assert from 'node:assert/strict';
+import type {SubtaskSpec} from '@research-assistant/agent-core/subtasks';
+import * as tasks from '../../../../src/agent/repository/subtasks.mts';
+import {raw,id,kind,wire} from './fixture.mts';
+async function database(){const db=await raw();await db.exec("create table agent_subtasks (child_conversation_id text not null,parent_conversation_id text not null,parent_context_snapshot_id text not null,child_context_snapshot_id text not null,depth integer not null,model_calls integer not null,tool_calls integer not null,approved_servers_json text not null default '[]',status text not null,created_at text not null default 'now',finished_at text); create table agent_items (conversation_id text not null, ordinal integer not null, payload_json text not null);");return db;}
+function spec(modelCalls=1,toolCalls=1):SubtaskSpec{return {parent_conversation_id:id(),child_conversation_id:id(),parent_context_snapshot_id:id(),child_context_snapshot_id:id(),depth:1,model_calls:modelCalls,tool_calls:toolCalls,approved_servers:new Set()};}
+test('records_one_terminal_transition',async()=>{const db=await database(),value=spec(2,3);await tasks.insert(db,value);await tasks.finish(db,value.child_conversation_id,'completed');await assert.rejects(tasks.finish(db,value.child_conversation_id,'failed'),kind('Invalid'));});
+test('claimed_retry_rebinds_only_the_expected_context',async()=>{
+ const db=await database(),original=id(),retry=id(),value={...spec(),child_context_snapshot_id:original};await tasks.insert(db,value);await tasks.finish(db,value.child_conversation_id,'recovery_required');assert.equal(await tasks.claimForResume(db,value.child_conversation_id),true);assert.equal(await tasks.bindRetryContext(db,value.child_conversation_id,id(),retry),false);assert.equal(await tasks.bindRetryContext(db,value.child_conversation_id,original,retry),true);assert.equal((await tasks.findByChild(db,value.child_conversation_id))!.child_context_snapshot_id,retry);
+});
+test('approved_server_scope_survives_round_trip',async()=>{
+ const db=await database(),value={...spec(2,3),approved_servers:new Set(['literature'])};await tasks.insert(db,value);const restored=await tasks.findByChild(db,value.child_conversation_id);assert.ok(restored,'stored child');assert.deepEqual(restored.approved_servers,value.approved_servers);const listed=await tasks.listForParent(db,value.parent_conversation_id,10);assert.equal(listed.length,1);assert.deepEqual(listed[0]!.approved_servers,value.approved_servers);assert.equal(await tasks.recoverOnStartup(db),1n);const recovered=await tasks.findByChild(db,value.child_conversation_id);assert.ok(recovered,'recovered child');assert.equal(recovered.status,'recovery_required');assert.deepEqual(recovered.approved_servers,value.approved_servers);
+});
+test('lists_only_bounded_children_for_the_requested_parent',async()=>{
+ const db=await database(),parent=id(),value={...spec(2,3),parent_conversation_id:parent},other=spec();await tasks.insert(db,value);await tasks.insert(db,other);const records=await tasks.listForParent(db,parent,10);assert.equal(records.length,1);assert.equal(records[0]!.child_conversation_id,value.child_conversation_id);assert.equal(records[0]!.status,'running');
+});
+test('startup_reconciles_only_committed_terminal_events',async()=>{
+ const db=await database(),completed={...spec(1,0),parent_conversation_id:id()},unknown={...completed,child_conversation_id:id()};await tasks.insert(db,completed);await tasks.insert(db,unknown);await db.run('insert into agent_items(conversation_id,ordinal,payload_json) values(?1,0,?2)',[completed.child_conversation_id,wire({payload:{type:'turnFinished',outcome:'completed'}})]);assert.equal(await tasks.recoverOnStartup(db),2n);assert.equal((await tasks.findByChild(db,completed.child_conversation_id))!.status,'completed');assert.equal((await tasks.findByChild(db,unknown.child_conversation_id))!.status,'recovery_required');
+});
+test('startup_reconciles_each_known_terminal_outcome_without_guessing_unknowns',async()=>{
+ const db=await database(),parent=id(),outcomes=['completed','canceled','failed'] as const,children:string[]=[];
+ for(const outcome of outcomes){const value={...spec(),parent_conversation_id:parent};await tasks.insert(db,value);await db.run('insert into agent_items(conversation_id,ordinal,payload_json) values(?1,0,?2)',[value.child_conversation_id,wire({payload:{type:'turnFinished',outcome}})]);children.push(value.child_conversation_id);}
+ const unknown={...spec(),parent_conversation_id:parent};await tasks.insert(db,unknown);await db.run('insert into agent_items(conversation_id,ordinal,payload_json) values(?1,0,?2)',[unknown.child_conversation_id,wire({payload:{type:'turnFinished',outcome:'future_status'}})]);assert.equal(await tasks.recoverOnStartup(db),4n);for(const [index,child]of children.entries())assert.equal((await tasks.findByChild(db,child))!.status,outcomes[index]);assert.equal((await tasks.findByChild(db,unknown.child_conversation_id))!.status,'recovery_required');
+});
+test('startup_marks_running_children_recoverable_without_touching_terminal_rows',async()=>{
+ const db=await database(),running=spec(),completed=spec();await tasks.insert(db,running);await tasks.insert(db,completed);await tasks.finish(db,completed.child_conversation_id,'completed');assert.equal(await tasks.recoverOnStartup(db),1n);assert.equal((await tasks.listForParent(db,running.parent_conversation_id,10))[0]!.status,'recovery_required');assert.equal((await tasks.listForParent(db,completed.parent_conversation_id,10))[0]!.status,'completed');
+});
+test('recovery_claim_is_single_owner_and_can_be_released',async()=>{
+ const db=await database(),value=spec();await tasks.insert(db,value);await tasks.recoverOnStartup(db);assert.equal(await tasks.claimForResume(db,value.child_conversation_id),true);assert.equal(await tasks.claimForResume(db,value.child_conversation_id),false);assert.equal((await tasks.findByChild(db,value.child_conversation_id))!.status,'running');assert.equal(await tasks.releaseResumeClaim(db,value.child_conversation_id),true);assert.equal(await tasks.releaseResumeClaim(db,value.child_conversation_id),false);assert.equal(await tasks.claimForResume(db,value.child_conversation_id),true);await tasks.finish(db,value.child_conversation_id,'completed');assert.equal(await tasks.claimForResume(db,value.child_conversation_id),false);
+});
+test('finds_parent_bounds_by_child_identity',async()=>{
+ const db=await database(),value={...spec(1,2),depth:2};await tasks.insert(db,value);const found=await tasks.findByChild(db,value.child_conversation_id);assert.ok(found);assert.equal(found.depth,2);assert.equal(found.child_context_snapshot_id,value.child_context_snapshot_id);assert.equal(found.model_calls,1);assert.equal(await tasks.findByChild(db,id()),null);
+});
