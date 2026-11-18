@@ -1,0 +1,21 @@
+// Original IPC source selection and diagnostics. Electron assembly supplies the same owned state parameters.
+import type {AppStore} from '../../storage.mts';
+import type {EmbeddingAccess} from '../../ai/embedding.mts';
+import {SemanticIndexError} from '../../ai/knowledge-contracts.mts';
+import {OwnedTask} from '../native/owned-task.mts';
+import type {Output} from './execute.mts';
+import {Error,original} from './failure.mts';
+import type {SemanticIndexManager} from './manager.mts';
+import type {SemanticIndexCommandError} from './model.wire.mts';
+export type IndexRead={kind:'Status'}|{kind:'Job'|'Rebuild';id:string};
+async function worker<T>(run:()=>Promise<T>,operation:string){const task=new OwnedTask(async()=>{try{return{Ok:await run()} as const;}catch(cause){return{Err:cause} as const;}});let result;try{result=await task.take();}catch{throw new Error('Unsettled').intoWire(operation,null);}if('Err'in result)throw result.Err;return result.Ok;}
+export async function readSelected(store:AppStore,read:IndexRead):Promise<Output>{const binding=store.nativeNoteTrace();if(binding!==null){const name=read.kind==='Status'?'status':read.kind==='Job'?'job':'rebuild',id=read.kind==='Status'?null:read.id;try{return await binding.service.semanticIndexRequest(store,binding.packageKey,read);}catch(cause){throw Error.from(cause).intoWire(name,id);}}const source=store.semanticIndexSource();if(source===null)throw original(new SemanticIndexError('WorkerUnavailable'));return worker(async()=>{let guard;try{guard=await store.connection();}catch(cause){throw original(SemanticIndexError.fromStorage(cause));}try{try{if(read.kind==='Status')return{kind:'Status',value:await source.status(guard.raw)};if(read.kind==='Job')return{kind:'Job',value:await source.job(guard.raw,read.id)};return{kind:'Generation',value:await source.rebuild(guard.raw,read.id)};}catch(cause){throw staticError(cause);}}finally{await guard.close();}},'execution');}
+function staticError(error:SemanticIndexCommandError){return{code:error.code,message:error.message};}
+export async function getSemanticIndexStatus(store:AppStore){const output=await readSelected(store,{kind:'Status'});if(output.kind!=='Status')throw Error.mismatch().intoWire('status',null);return output.value;}
+export async function getSemanticEmbeddingJob(store:AppStore,jobId:string){const output=await readSelected(store,{kind:'Job',id:jobId});if(output.kind!=='Job')throw Error.mismatch().intoWire('job',jobId);return output.value;}
+export async function retrySelected(store:AppStore,embedding:EmbeddingAccess,manager:SemanticIndexManager,representation:string){const binding=store.nativeNoteTrace();if(binding!==null){try{return await binding.service.startSemanticIndexJob(store,binding.packageKey,embedding,manager,representation);}catch(cause){throw Error.from(cause).intoWire('retry',representation);}}const source=store.semanticIndexSource();if(source===null)throw original(new SemanticIndexError('WorkerUnavailable'));return worker(async()=>{try{return await source.retry(store,embedding,manager,representation);}catch(cause){throw staticError(cause);}},'retry');}
+export function retrySemanticRepresentation(store:AppStore,embedding:EmbeddingAccess,manager:SemanticIndexManager,id:string){return retrySelected(store,embedding,manager,id);}
+export async function cancelSemanticIndexJob(manager:SemanticIndexManager,id:string){try{return await manager.cancel(id);}catch(cause){throw original(cause);}}
+export async function rebuildSemanticIndex(store:AppStore,id:string){const output=await readSelected(store,{kind:'Rebuild',id});if(output.kind!=='Generation')throw Error.mismatch().intoWire('rebuild',id);return output.value;}
+export async function reconcileSelected(store:AppStore,manager:SemanticIndexManager){const binding=store.nativeNoteTrace();if(binding!==null){try{return await binding.service.reconcileSemanticIndex(store,binding.packageKey,manager);}catch(cause){throw Error.from(cause).intoWire('reconcile',null);}}const source=store.semanticIndexSource();if(source===null)throw original(new SemanticIndexError('WorkerUnavailable'));return worker(async()=>{try{return await source.reconcile(store,manager);}catch(cause){throw staticError(cause);}},'reconcile');}
+export function runSemanticIndexReconciliation(store:AppStore,manager:SemanticIndexManager){return reconcileSelected(store,manager);}
