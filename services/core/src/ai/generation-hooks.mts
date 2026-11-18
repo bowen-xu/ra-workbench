@@ -3,7 +3,7 @@ import type {ContextText, SubmissionInput} from '@research-assistant/agent-core/
 import type {UserInput} from '@research-assistant/agent-core/user-input';
 import type {AppStore} from '../storage/app-store.mts';
 import type {ProviderInput, VisionGenerationResponse} from './generation-support.mts';
-export type {PaperTaskPrompt} from '@research-assistant/workbench-native-sdk/analysis-workflow/prompt';
+export type {PaperTaskPrompt} from '@research-assistant/workbench-backend-sdk/analysis-workflow/prompt';
 export type PaperCompletionFuture = Promise<VisionGenerationResponse>;
 export interface PreparedPaperWorkflow {
   kind(): string;

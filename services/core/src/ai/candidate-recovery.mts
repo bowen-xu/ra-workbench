@@ -2,7 +2,7 @@
 import {randomUUID} from 'node:crypto';
 import {normalizeUuid} from '@research-assistant/agent-core/conversation';
 import {toI64} from '@research-assistant/workbench-backend-sdk/integers';
-import type {CandidateRecoveryInputV1, CandidateRecoveryPolicyV1} from '@research-assistant/workbench-native-sdk/analysis-workflow/recovery';
+import type {CandidateRecoveryInputV1, CandidateRecoveryPolicyV1} from '@research-assistant/workbench-backend-sdk/analysis-workflow/recovery';
 import type {Connection} from '../storage/connection.mts';
 import {StorageError} from '../storage/error.mts';
 import {readTurnOutcome} from '../agent/repository/projection.mts';

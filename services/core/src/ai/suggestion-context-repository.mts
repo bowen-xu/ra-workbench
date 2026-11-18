@@ -1,6 +1,6 @@
 // Original core/ai/suggestion_context_repository.rs.
 import type {Connection} from '../storage/connection.mts';
-import {SUGGESTION_CANDIDATE_KINDS} from '@research-assistant/workbench-native-sdk/generation';
+import {SUGGESTION_CANDIDATE_KINDS} from '@research-assistant/workbench-backend-sdk/generation';
 import {AiError} from './error.mts';
 import {text, type SqlRow} from './sql-values.mts';
 export {SUGGESTION_CANDIDATE_KINDS};

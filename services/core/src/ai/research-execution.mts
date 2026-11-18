@@ -1,6 +1,6 @@
 // Original core/ai/research_execution.rs. Original research stage and failure ordering.
 import {AiEvidenceBundleSerde} from '@research-assistant/workbench-backend-sdk/candidate-review/contracts';
-import type {ResearchPromptInputV1} from '@research-assistant/workbench-native-sdk/analysis-workflow/research';
+import type {ResearchPromptInputV1} from '@research-assistant/workbench-backend-sdk/analysis-workflow/research';
 import type {OverviewHost} from './overview-execution.mts';
 import type {AiRun} from './generation-support.mts';
 import type {AiEvidenceBundle} from './candidate-contracts.mts';

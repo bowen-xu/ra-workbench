@@ -8,7 +8,7 @@ import {isNilUuid, rustTrim} from '@research-assistant/agent-core/primitives';
 import type {ContextText} from '@research-assistant/agent-core/submission';
 import {UserInputSerde, type UserInput} from '@research-assistant/agent-core/user-input';
 import {object, SourceRoot} from '@research-assistant/agent-core/text-patch/address';
-import type {Input} from '@research-assistant/workbench-native-sdk/writing-project';
+import type {Input} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {AppStore} from '../storage/index.mts';
 import type {Connection} from '../storage/connection.mts';
 import type {PaperReadingSource} from '../ai/paper-reading-source.mts';
