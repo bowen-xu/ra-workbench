@@ -1,0 +1,2 @@
+/** Exact original execution/tests.rs MCP fixture shell bytes; not executed during transfer. */
+export const mcpScript = "while IFS= read line; do case \"$line\" in *initialize*) printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}' ;; *tools/list*) printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"search\",\"description\":\"search\",\"inputSchema\":{\"type\":\"object\"}}]}}' ;; *tools/call*) printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"mcp evidence\"}]}}' ;; esac; done";
