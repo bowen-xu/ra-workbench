@@ -8,7 +8,8 @@ export function selectInputs(catalog: readonly SkillDescriptor[], text: string, 
   for (const item of input) {
     if (item.type !== 'skill') continue;
     const index = selected.findIndex(skill => sameSkillIdentity(skill.descriptor.identity, item.identity) && skill.descriptor.name === item.name);
-    if (index !== -1) selected[index] = {...selected[index], explicit: true};
+    const existing = selected[index];
+    if (existing !== undefined) selected[index] = {...existing, explicit: true};
   }
   const position = (skill: SubmissionSkill): number => {
     const index = input.findIndex(item => item.type === 'skill' && sameSkillIdentity(item.identity, skill.descriptor.identity));

@@ -4,6 +4,9 @@
 import {WorkspaceError, validatePath} from '@research-assistant/agent-api/workspace';
 import {compareRustStrings as lexical, isNilUuid, validIdentity} from './primitives.mts';
 export {WorkspaceError, validatePath, isRecoveryFileName} from '@research-assistant/agent-api/workspace';
+export {WorkspaceIdentitySerde, FileVersionSerde, EditorVersionSerde, SourceVersionSerde,
+  WorkspaceFileSerde, BaselineFileSerde, WorkspaceManifestSerde, FileChangeKindSerde,
+  FileChangeSerde} from './workspace.wire.mts';
 
 export const MAX_FILES = 10_000;
 export const MAX_FILE_BYTES = 256n * 1024n * 1024n;
@@ -60,15 +63,6 @@ export function validateFiles(files: Iterable<WorkspaceFile>): void {
   }
 }
 
-/** BTree iteration uses UTF-8 lexical order, independent of locale collation. */
-function lexical(left: string, right: string): number {
-  const a = Array.from(left, character => character.codePointAt(0) ?? 0);
-  const b = Array.from(right, character => character.codePointAt(0) ?? 0);
-  for (let index = 0; index < Math.min(a.length, b.length); index++) {
-    if (a[index] !== b[index]) return (a[index] ?? 0) - (b[index] ?? 0);
-  }
-  return a.length - b.length;
-}
 function sameVersion(left: FileVersion, right: FileVersion): boolean {
   return left.sha256 === right.sha256 && left.byte_size === right.byte_size && left.executable === right.executable;
 }

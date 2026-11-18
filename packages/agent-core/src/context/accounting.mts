@@ -12,7 +12,8 @@ import type {AutoCompactionScope} from './accounting.wire.mts';
 export type {AutoCompactionScope} from './accounting.wire.mts';
 export {AutoCompactionScopeSerde} from './accounting.wire.mts';
 export {ServerObservedEstimator} from './accounting/observed.mts';
-export {PrefillBaseline, PrefillScopedEstimator} from './accounting/prefill.mts';
+export {PrefillScopedEstimator} from './accounting/prefill.mts';
+export type {PrefillBaseline} from './accounting/prefill.mts';
 const U64_MAX = (1n << 64n) - 1n;
 function sameModel(a: ModelIdentity, b: ModelIdentity): boolean {return a.providerId === b.providerId && a.modelId === b.modelId && a.revision === b.revision;}
 export abstract class ContextTokenEstimator {
@@ -78,7 +79,7 @@ export class ContextAccounting implements ContextAccountingOptions {
 }
 /** Original text-only UTF-8 JSON heuristic, not billed usage or a tokenizer. */
 export class Utf8JsonTokenEstimator extends ContextTokenEstimator {
-  textByteBudget(tokens: bigint): bigint | null {return tokens * 4n > U64_MAX ? null : tokens * 4n;}
+  override textByteBudget(tokens: bigint): bigint | null {return tokens * 4n > U64_MAX ? null : tokens * 4n;}
   estimate(messages: readonly ModelMessage[], tools: readonly ToolDefinition[]): bigint | null {
     let total = 0n;
     const add = (value: JsonValue): boolean => {try {total += (BigInt(encodeCanonicalJsonValue(value).length) + 3n) / 4n; return total <= U64_MAX;} catch {return false;}};
@@ -102,7 +103,7 @@ export class Utf8JsonTokenEstimator extends ContextTokenEstimator {
           const calls: JsonValue[] = [];
           for (const call of message.toolCalls) {try {calls.push(callValue(call.callId, call.name, argumentsJson(call), call.namespace));} catch {return null;}}
           const content = parts(message.content); if (content === null) return null;
-          value = {role: 'assistant', content, tool_calls: calls}; if (message.phase !== null) value.phase = message.phase; break;
+          value = {role: 'assistant', content, tool_calls: calls, ...(message.phase === null ? {} : {phase: message.phase})}; break;
         }
         case 'toolResult': value = {role: 'tool', tool_call_id: message.callId, content: message.content, is_error: message.isError}; break;
       }

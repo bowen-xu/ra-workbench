@@ -17,12 +17,13 @@ import {validateImageReferences} from './submission/image-references.mts';
 import type {SubmissionImageReference} from './submission/image-references.mts';
 import {rustTrim, utf8Length} from './primitives.mts';
 export type {ContextText, ContextSourceKind} from '@research-assistant/agent-api';
+export {ContextTextSerde, ContextSourceKindSerde} from '@research-assistant/workbench-backend-sdk/agent-shapes';
 export {SubmissionError, retrievalContext} from '@research-assistant/agent-api';
 export type {SubmissionInput} from './submission.wire.mts';
 export {SubmissionInputSerde} from './submission.wire.mts';
 export {HistoricalTurnInput, validateImageReferences};
 export type {SubmissionImageReference};
-const invalid = (): never => {throw new SubmissionError('InvalidInput');};
+function invalid(): never {throw new SubmissionError('InvalidInput');}
 const userInputArray = defineSerde<readonly UserInput[]>({kind: 'array', item: {kind: 'ref', resolve: () => UserInputSerde.shape}});
 const configsArray = defineSerde<SubmissionInput['instructionConfigs']>({kind: 'array', item: {kind: 'ref', resolve: () => InstructionConfigSnapshotSerde.shape}});
 export function validateSubmissionInput(input: SubmissionInput): void {validateSubmissionInputWithImageReferences(input, []);}

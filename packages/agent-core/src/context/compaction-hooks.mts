@@ -8,6 +8,7 @@ import type {HookHandlerObserver} from './compaction-hooks/handlers.mts';
 export {ConcurrentCompactionHooks, InvalidHookHandlers} from './compaction-hooks/handlers.mts';
 export type {CompactionHookHandler, HookHandlerObserver} from './compaction-hooks/handlers.mts';
 export {CompactionHookResult, HookContextError} from './compaction-hooks/output.mts';
+export const withoutContext = CompactionHookResult.withoutContext;
 export type {CompactionHookResultFuture, HookContextPreparation} from './compaction-hooks/output.mts';
 export type CompactionHookStage = 'preCompact' | 'postCompact' | 'sessionStartCompact';
 export interface CompactionHookRequest {

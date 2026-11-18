@@ -1,7 +1,8 @@
 // Port of protocol/reasoning.rs at Workbench c54f796; signed indexes never use JS numbers.
 import {saturatingUsizeAdd, utf8Length, utf8Slice} from '../primitives.mts';
-export type {ReasoningSummaryPart, ReasoningSummaryIndex} from './reasoning.wire.mts';
-import type {ReasoningSummaryPart, ReasoningSummaryIndex} from './reasoning.wire.mts';
+export type {ReasoningSummaryPart} from './reasoning.wire.mts';
+import type {ReasoningSummaryPart, ReasoningSummaryIndex as IndexData} from './reasoning.wire.mts';
+export type ReasoningSummaryIndex = IndexData;
 
 export class ReasoningSummaryIndexError extends Error {
   constructor() {super('invalid reasoning summary index'); this.name = 'ReasoningSummaryIndexError';}

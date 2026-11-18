@@ -2,10 +2,10 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import {ReasoningSummaryPart, ReasoningSummaryPartSerde} from "./reasoning.wire.mts";
-import {ReasoningSummaryIndex, ReasoningSummaryIndexSerde} from "./reasoning.wire.mts";
-import {ConversationBinding, ConversationBindingSerde} from "../conversation/catalog.wire.mts";
-import {ConversationId, ConversationIdSerde} from "../conversation/identity.wire.mts";
+import {type ReasoningSummaryPart, ReasoningSummaryPartSerde} from "./reasoning.wire.mts";
+import {type ReasoningSummaryIndex, ReasoningSummaryIndexSerde} from "./reasoning.wire.mts";
+import {type ConversationBinding, ConversationBindingSerde} from "../conversation/catalog.wire.mts";
+import {type ConversationId, ConversationIdSerde} from "../conversation/identity.wire.mts";
 
 export const MAX_EVENT_NAME_CHARS = 256;
 

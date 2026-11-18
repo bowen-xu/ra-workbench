@@ -2,9 +2,9 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import {AssistantMessagePhase, AssistantMessagePhaseSerde} from "../protocol/event.wire.mts";
-import {ReasoningSummary, ReasoningSummarySerde} from "./reasoning.wire.mts";
-import {NativeItemData, NativeItemDataSerde} from "../protocol/native-item.wire.mts";
+import {type AssistantMessagePhase, AssistantMessagePhaseSerde} from "../protocol/event.wire.mts";
+import {type ReasoningSummary, ReasoningSummarySerde} from "./reasoning.wire.mts";
+import {type NativeItemData, NativeItemDataSerde} from "../protocol/native-item.wire.mts";
 
 export interface ToolCall {
   readonly "callId": string;

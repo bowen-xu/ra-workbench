@@ -5,33 +5,186 @@
   "version": "0.1.0",
   "license": "Apache-2.0",
   "exports": {
-    ".": "./src/index.mts",
-    "./config": "./src/config.mts",
-    "./context": "./src/context/index.mts",
-    "./extensions": "./src/extensions.mts",
-    "./git": "./src/git.mts",
-    "./conversation": "./src/conversation/index.mts",
-    "./input-queue": "./src/input-queue.mts",
-    "./instructions": "./src/instructions.mts",
-    "./mcp": "./src/mcp.mts",
-    "./model": "./src/model/index.mts",
-    "./prompt-template": "./src/prompt-template.mts",
-    "./protocol": "./src/protocol/index.mts",
-    "./resilience": "./src/resilience.mts",
-    "./runner": "./src/runner/index.mts",
-    "./session": "./src/session.mts",
-    "./skills": "./src/skills.mts",
-    "./steering": "./src/steering.mts",
-    "./subtasks": "./src/subtasks.mts",
-    "./text-patch": "./src/text-patch/index.mts",
-    "./tool-registry": "./src/tool-registry.mts",
-    "./submission": "./src/submission.mts",
-    "./user-input": "./src/user-input.mts",
-    "./workspace": "./src/workspace.mts"
+    ".": {
+      "types": "./lib/index.d.mts",
+      "import": "./lib/index.mjs"
+    },
+    "./config": {
+      "types": "./lib/config.d.mts",
+      "import": "./lib/config.mjs"
+    },
+    "./context": {
+      "types": "./lib/context/index.d.mts",
+      "import": "./lib/context/index.mjs"
+    },
+    "./context/accounting": {
+      "types": "./lib/context/accounting.d.mts",
+      "import": "./lib/context/accounting.mjs"
+    },
+    "./context/checkpoint": {
+      "types": "./lib/context/checkpoint.d.mts",
+      "import": "./lib/context/checkpoint.mjs"
+    },
+    "./context/checkpoint-store": {
+      "types": "./lib/context/checkpoint-store.d.mts",
+      "import": "./lib/context/checkpoint-store.mjs"
+    },
+    "./context/compaction": {
+      "types": "./lib/context/compaction.d.mts",
+      "import": "./lib/context/compaction.mjs"
+    },
+    "./context/compaction-hooks": {
+      "types": "./lib/context/compaction-hooks.d.mts",
+      "import": "./lib/context/compaction-hooks.mjs"
+    },
+    "./context/compaction-strategy": {
+      "types": "./lib/context/compaction-strategy.d.mts",
+      "import": "./lib/context/compaction-strategy.mjs"
+    },
+    "./context/remote-compaction-input": {
+      "types": "./lib/context/remote-compaction-input.d.mts",
+      "import": "./lib/context/remote-compaction-input.mjs"
+    },
+    "./context/retained-text": {
+      "types": "./lib/context/retained-text.d.mts",
+      "import": "./lib/context/retained-text.mjs"
+    },
+    "./context/text-compaction": {
+      "types": "./lib/context/text-compaction.d.mts",
+      "import": "./lib/context/text-compaction.mjs"
+    },
+    "./context/token-budget": {
+      "types": "./lib/context/token-budget.d.mts",
+      "import": "./lib/context/token-budget.mjs"
+    },
+    "./context/token-budget/reset": {
+      "types": "./lib/context/token-budget/reset.d.mts",
+      "import": "./lib/context/token-budget/reset.mjs"
+    },
+    "./context/token-budget/tools": {
+      "types": "./lib/context/token-budget/tools.d.mts",
+      "import": "./lib/context/token-budget/tools.mjs"
+    },
+    "./conversation": {
+      "types": "./lib/conversation/index.d.mts",
+      "import": "./lib/conversation/index.mjs"
+    },
+    "./extensions": {
+      "types": "./lib/extensions.d.mts",
+      "import": "./lib/extensions.mjs"
+    },
+    "./git": {
+      "types": "./lib/git.d.mts",
+      "import": "./lib/git.mjs"
+    },
+    "./input-queue": {
+      "types": "./lib/input-queue.d.mts",
+      "import": "./lib/input-queue.mjs"
+    },
+    "./instructions": {
+      "types": "./lib/instructions.d.mts",
+      "import": "./lib/instructions.mjs"
+    },
+    "./mcp": {
+      "types": "./lib/mcp.d.mts",
+      "import": "./lib/mcp.mjs"
+    },
+    "./model": {
+      "types": "./lib/model/index.d.mts",
+      "import": "./lib/model/index.mjs"
+    },
+    "./model/tool-output": {
+      "types": "./lib/model/tool-output.d.mts",
+      "import": "./lib/model/tool-output.mjs"
+    },
+    "./primitives": {
+      "types": "./lib/primitives.d.mts",
+      "import": "./lib/primitives.mjs"
+    },
+    "./prompt-template": {
+      "types": "./lib/prompt-template.d.mts",
+      "import": "./lib/prompt-template.mjs"
+    },
+    "./protocol": {
+      "types": "./lib/protocol/index.d.mts",
+      "import": "./lib/protocol/index.mjs"
+    },
+    "./resilience": {
+      "types": "./lib/resilience.d.mts",
+      "import": "./lib/resilience.mjs"
+    },
+    "./runner": {
+      "types": "./lib/runner/index.d.mts",
+      "import": "./lib/runner/index.mjs"
+    },
+    "./session": {
+      "types": "./lib/session.d.mts",
+      "import": "./lib/session.mjs"
+    },
+    "./skills": {
+      "types": "./lib/skills.d.mts",
+      "import": "./lib/skills.mjs"
+    },
+    "./skills/instructions": {
+      "types": "./lib/skills/instructions.d.mts",
+      "import": "./lib/skills/instructions.mjs"
+    },
+    "./skills/selection": {
+      "types": "./lib/skills/selection.d.mts",
+      "import": "./lib/skills/selection.mjs"
+    },
+    "./steering": {
+      "types": "./lib/steering.d.mts",
+      "import": "./lib/steering.mjs"
+    },
+    "./submission": {
+      "types": "./lib/submission.d.mts",
+      "import": "./lib/submission.mjs"
+    },
+    "./subtasks": {
+      "types": "./lib/subtasks.d.mts",
+      "import": "./lib/subtasks.mjs"
+    },
+    "./text-patch": {
+      "types": "./lib/text-patch/index.d.mts",
+      "import": "./lib/text-patch/index.mjs"
+    },
+    "./text-patch/address": {
+      "types": "./lib/text-patch/address.d.mts",
+      "import": "./lib/text-patch/address.mjs"
+    },
+    "./text-patch/backend": {
+      "types": "./lib/text-patch/backend.d.mts",
+      "import": "./lib/text-patch/backend.mjs"
+    },
+    "./tool-registry": {
+      "types": "./lib/tool-registry.d.mts",
+      "import": "./lib/tool-registry.mjs"
+    },
+    "./user-input": {
+      "types": "./lib/user-input.d.mts",
+      "import": "./lib/user-input.mjs"
+    },
+    "./user-input/evidence": {
+      "types": "./lib/user-input/evidence.d.mts",
+      "import": "./lib/user-input/evidence.mjs"
+    },
+    "./workspace": {
+      "types": "./lib/workspace.d.mts",
+      "import": "./lib/workspace.mjs"
+    }
   },
   "dependencies": {
     "@research-assistant/agent-api": "0.1.0",
     "@research-assistant/workbench-backend-sdk": "0.1.0",
     "@noble/hashes": "2.4.0"
+  },
+  "files": [
+    "lib",
+    "third-party"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json"
   }
 }

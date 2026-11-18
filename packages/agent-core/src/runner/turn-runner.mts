@@ -16,6 +16,7 @@ import {retryModelFailure} from './retry.mts';
 import {asRunError, finalize} from './tools.mts';
 import {emitText, emitReasoningSummaryDelta} from './text.mts';
 export interface TurnRunnerPorts {readonly transport: ModelTransport; readonly tools: ToolExecutor; readonly sink: TurnEventSink; readonly ids: RunIdSource; readonly limits: RunLimits}
+function ownedRequest(request: ModelRequest): RunRequest {const owned = structuredClone(request); return {...owned, messages: [...owned.messages]};}
 export class TurnRunner implements TurnRunnerPorts {
   readonly transport: ModelTransport; readonly tools: ToolExecutor; readonly sink: TurnEventSink; readonly ids: RunIdSource; readonly limits: RunLimits;
   constructor(ports: TurnRunnerPorts) {this.transport = ports.transport; this.tools = ports.tools; this.sink = ports.sink; this.ids = ports.ids; this.limits = ports.limits;}
@@ -24,7 +25,7 @@ export class TurnRunner implements TurnRunnerPorts {
   runWithRetryWait(turnId: string, request: ModelRequest, input: TurnInputSource, retryWait: RetryWait): Promise<TurnRunResult> {return this.runWithSamplingContext(turnId, request, input, retryWait, null);}
   async runWithSamplingContext(turnId: string, request: ModelRequest, input: TurnInputSource, retryWait: RetryWait, context: SamplingContext | null): Promise<TurnRunResult> {
     let result: TurnRunResult | null = null, failure: RunError | null = null, outcome: TurnOutcome;
-    try {result = await this.runInner(turnId, structuredClone(request), input, retryWait, context); outcome = 'completed';} catch (cause) {
+    try {result = await this.runInner(turnId, ownedRequest(request), input, retryWait, context); outcome = 'completed';} catch (cause) {
       failure = asRunError(cause); if (failure.isEventSink()) throw failure;
       outcome = failure.code === 'Model' && failure.modelError?.code === 'Canceled' ? 'canceled' : 'failed';
     }
@@ -47,7 +48,7 @@ export class TurnRunner implements TurnRunnerPorts {
       if (prepareSampling) {
         const prepared = await prepareSamplingContext(context, turnId, request, modelNeedsFollowUp);
         canDrainPendingInput = !prepared.compacted || !modelNeedsFollowUp;
-        request = structuredClone(prepared.request);
+        request = ownedRequest(prepared.request);
         if (!boundToolResults(request.messages, this.limits.tool_output_bytes)) throw new RunError('Budget'); prepareSampling = false;
       }
       if (!inputSealed && canDrainPendingInput && state.failedAttempts === 0) appendInput(request, await input.drain(turnId, false));

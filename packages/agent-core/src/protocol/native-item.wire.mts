@@ -2,7 +2,7 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import {ModelIdentity, ModelIdentitySerde} from "./event.wire.mts";
+import {type ModelIdentity, ModelIdentitySerde} from "./event.wire.mts";
 
 export const NATIVE_ITEM_SCHEMA_VERSION = 1;
 

@@ -9,7 +9,7 @@ export function removeOldest(request: MutableCompactionRequest): boolean {
   const calls = new Set([...toolCallIdentities(removed)].map(([id]) => id));
   if (calls.size !== 0) request.messages = request.messages.filter(item => !(item.kind === 'toolResult' && calls.has(item.callId)));
   else if (removed.kind === 'toolResult') {
-    request.messages = request.messages.flatMap(item => {
+    request.messages = request.messages.flatMap<ModelMessage>(item => {
       if (item.kind === 'assistant') return [{...item, toolCalls: item.toolCalls.filter(call => call.callId !== removed.callId)}];
       if (item.kind === 'canonicalOutput' && item.item.normalized?.type === 'toolCall' && item.item.normalized.callId === removed.callId) return [];
       return [item];

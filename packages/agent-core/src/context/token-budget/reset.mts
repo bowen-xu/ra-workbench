@@ -10,7 +10,7 @@ export class TokenBudgetResetStrategy extends CompactionStrategy {
   }
   static new(model: ModelIdentity): TokenBudgetResetStrategy {return new TokenBudgetResetStrategy(model);}
   binding(): CompactionBinding {return structuredClone(this.#binding);}
-  retentionPolicy(): CompactionRetention {return 'resetWindow';}
+  override retentionPolicy(): CompactionRetention {return 'resetWindow';}
   validateOutput(output: CompactionOutput): void {if (output.kind !== 'reset_window') throw new CompactionFailure('InvalidOutput');}
   async compact(request: CompactionRequest): Promise<CompactionCandidate> {
     const source = request.source.model, model = this.#binding.model;

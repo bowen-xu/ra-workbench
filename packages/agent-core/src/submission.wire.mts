@@ -4,11 +4,11 @@ import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-back
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
 import type {UserInput, ContextText} from '@research-assistant/agent-api';
 import {UserInputSerde, ContextTextSerde} from '@research-assistant/workbench-backend-sdk/agent-shapes';
-import {SkillInstructions, SkillInstructionsSerde} from "./skills/instructions.wire.mts";
-import {ModelIdentity, ModelIdentitySerde} from "./protocol/event.wire.mts";
-import {InstructionFragment, InstructionFragmentSerde} from "./instructions.wire.mts";
-import {InstructionConfigSnapshot, InstructionConfigSnapshotSerde} from "./config.wire.mts";
-import {SubmissionSkill, SubmissionSkillSerde} from "./skills.wire.mts";
+import {type SkillInstructions, SkillInstructionsSerde} from "./skills/instructions.wire.mts";
+import {type ModelIdentity, ModelIdentitySerde} from "./protocol/event.wire.mts";
+import {type InstructionFragment, InstructionFragmentSerde} from "./instructions.wire.mts";
+import {type InstructionConfigSnapshot, InstructionConfigSnapshotSerde} from "./config.wire.mts";
+import {type SubmissionSkill, SubmissionSkillSerde} from "./skills.wire.mts";
 
 export interface SubmissionInput {
   readonly "text": string;

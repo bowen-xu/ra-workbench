@@ -1,8 +1,10 @@
 // Original shared context assembly from context/mod.rs, Workbench c54f796.
-import type {ContextIdentity, ContextFragment, ContextSnapshot} from './index.wire.mts';
+import type {ContextIdentity as IdentityData, ContextFragment as FragmentData, ContextSnapshot} from './index.wire.mts';
 import type {ContextText} from '../submission.mts';
 import {compareRustStrings, hasControl, rustTrim, utf8Length} from '../primitives.mts';
-export type {ContextIdentity, ContextFragment, ContextSnapshot} from './index.wire.mts';
+export type ContextIdentity = IdentityData;
+export type ContextFragment = FragmentData;
+export type {ContextSnapshot} from './index.wire.mts';
 export {ContextIdentitySerde, ContextFragmentSerde, ContextSnapshotSerde} from './index.wire.mts';
 export * as accounting from './accounting.mts';
 export * as checkpoint from './checkpoint.mts';

@@ -7,7 +7,7 @@ import type {AutoCompactionScope} from './accounting.wire.mts';
 import type {RetainedTextPolicy} from './retained-text.mts';
 import {CompactionOutputSerde} from './compaction-strategy.wire.mts';
 import type {CompactionBinding, CompactionBudget, CompactionKind, CompactionOutput, CompactionPhase} from './compaction-strategy.wire.mts';
-import {hasControl, isNilUuid, rustTrim, utf8Length} from '../primitives.mts';
+import {hasControl, isNilUuid, isJsonObject, rustTrim, utf8Length} from '../primitives.mts';
 export type {CompactionBinding, CompactionBudget, CompactionKind, CompactionOutput, CompactionPhase} from './compaction-strategy.wire.mts';
 export {CompactionBindingSerde, CompactionBudgetSerde, CompactionKindSerde, CompactionOutputSerde, CompactionPhaseSerde} from './compaction-strategy.wire.mts';
 const MESSAGES = {InvalidBinding: 'invalid compaction strategy binding', Incompatible: 'compaction strategy is incompatible with the frozen model',
@@ -80,9 +80,8 @@ export async function prepareCompaction(strategy: CompactionStrategy, request: C
   validateCompactionOutput(candidate.output, binding.kind, maxBytes); strategy.validateOutput(candidate.output); return candidate;
 }
 export function validateCompactionOutput(output: CompactionOutput, kind: CompactionKind, maxBytes: bigint): void {
-  const object = (value: unknown): boolean => value !== null && typeof value === 'object' && !Array.isArray(value);
-  const valid = output.kind === kind && (output.kind === 'remote_opaque' ? object(output.value) && Object.keys(output.value).length !== 0
-    : output.kind === 'remote_window' ? output.value.every(object) : true);
+  const valid = output.kind === kind && (output.kind === 'remote_opaque' ? isJsonObject(output.value) && Object.keys(output.value).length !== 0
+    : output.kind === 'remote_window' ? output.value.every(isJsonObject) : true);
   if (!valid) throw new CompactionFailure('InvalidOutput');
   let bytes: bigint; try {bytes = BigInt(CompactionOutputSerde.encode(output).length);} catch {throw new CompactionFailure('InvalidOutput');}
   if (bytes > maxBytes) throw new CompactionFailure('OutputBudget');

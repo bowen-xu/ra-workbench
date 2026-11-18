@@ -11,9 +11,9 @@ export class ServerObservedEstimator extends ContextTokenEstimator {
   constructor(readonly inner: ContextTokenEstimator) {super();}
   static new(inner: ContextTokenEstimator): ServerObservedEstimator {return new ServerObservedEstimator(inner);}
   estimate(messages: readonly ModelMessage[], tools: readonly ToolDefinition[]): bigint | null {return this.inner.estimate(messages, tools);}
-  estimateCompaction(output: CompactionOutput): bigint | null {return this.inner.estimateCompaction(output);}
-  textByteBudget(tokens: bigint): bigint | null {return this.inner.textByteBudget(tokens);}
-  estimateWindow(messages: readonly ModelMessage[], tools: readonly ToolDefinition[], checkpoint: ContextCheckpoint | null): bigint | null {
+  override estimateCompaction(output: CompactionOutput): bigint | null {return this.inner.estimateCompaction(output);}
+  override textByteBudget(tokens: bigint): bigint | null {return this.inner.textByteBudget(tokens);}
+  override estimateWindow(messages: readonly ModelMessage[], tools: readonly ToolDefinition[], checkpoint: ContextCheckpoint | null): bigint | null {
     const saved = this.#baseline;
     if (saved !== null && saved.window === (checkpoint?.window_id ?? null) && ownedValueEqual(saved.tools, tools)
       && messages.length >= saved.messages.length && saved.messages.every((message, index) => ownedValueEqual(message, messages[index]))) {
@@ -22,7 +22,7 @@ export class ServerObservedEstimator extends ContextTokenEstimator {
     }
     return this.inner.estimateWindow(messages, tools, checkpoint);
   }
-  observe(messages: readonly ModelMessage[], tools: readonly ToolDefinition[], usage: ModelUsage, checkpoint: ContextCheckpoint | null): void {
+  override observe(messages: readonly ModelMessage[], tools: readonly ToolDefinition[], usage: ModelUsage, checkpoint: ContextCheckpoint | null): void {
     let total: bigint | null = null;
     if (usage.inputTokens !== null && usage.outputTokens !== null) {
       total = usage.inputTokens + usage.outputTokens; if (total > (1n << 64n) - 1n) throw new ModelError('BudgetExceeded');

@@ -7,6 +7,7 @@ import type {SkillDescriptor, SubmissionSkill} from './skills.wire.mts';
 import {hasControl, rustTrim, utf8Length} from './primitives.mts';
 export type {SkillIdentity, SkillErrorCode} from '@research-assistant/agent-api';
 export {SkillError} from '@research-assistant/agent-api';
+export {SkillIdentitySerde} from '@research-assistant/workbench-backend-sdk/agent-shapes';
 export type {SkillDescriptor, SubmissionSkill, CatalogEntry} from './skills.wire.mts';
 export {SkillDescriptorSerde, SubmissionSkillSerde, CatalogEntrySerde} from './skills.wire.mts';
 export * as instructions from './skills/instructions.mts';

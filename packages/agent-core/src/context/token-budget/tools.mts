@@ -11,10 +11,11 @@ export class TokenBudgetTools extends ToolExecutor {
   constructor(readonly runtime: TokenBudgetToolRuntime | null) {super();}
   static new(runtime: TokenBudgetToolRuntime | null): TokenBudgetTools {return new TokenBudgetTools(runtime);}
   registration(): ToolRegistration {
-    const definitions: ToolDefinition[] = this.runtime === null ? [] : [
+    const specifications: readonly (readonly [string, string])[] = [
       [NEW_CONTEXT, 'Start a new context window. Does not clear, reset, or otherwise affect environment state.'],
       [GET_CONTEXT_REMAINING, 'Get the remaining tokens in the current context window.'],
-    ].map(([name, description]) => ({namespace: null, name, description, parameters: {type: 'object', properties: {}, additionalProperties: false}}));
+    ];
+    const definitions: ToolDefinition[] = this.runtime === null ? [] : specifications.map(([name, description]) => ({namespace: null, name, description, parameters: {type: 'object', properties: {}, additionalProperties: false}}));
     return ToolRegistration.new(definitions, this);
   }
   validate(call: ToolCall): void {

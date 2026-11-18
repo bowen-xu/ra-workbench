@@ -2,11 +2,11 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import {ModelIdentity, ModelIdentitySerde} from "../protocol/event.wire.mts";
-import {TurnPhase, TurnPhaseSerde} from "../protocol/event.wire.mts";
-import {TurnOutcome, TurnOutcomeSerde} from "../protocol/event.wire.mts";
-import {HookPromptFragment, HookPromptFragmentSerde} from "../protocol/event.wire.mts";
-import {ReasoningSummaryPart, ReasoningSummaryPartSerde} from "../protocol/reasoning.wire.mts";
+import {type ModelIdentity, ModelIdentitySerde} from "../protocol/event.wire.mts";
+import {type TurnPhase, TurnPhaseSerde} from "../protocol/event.wire.mts";
+import {type TurnOutcome, TurnOutcomeSerde} from "../protocol/event.wire.mts";
+import {type HookPromptFragment, HookPromptFragmentSerde} from "../protocol/event.wire.mts";
+import {type ReasoningSummaryPart, ReasoningSummaryPartSerde} from "../protocol/reasoning.wire.mts";
 
 export interface ConversationExport {
   readonly "format": string;

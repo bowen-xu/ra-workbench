@@ -15,5 +15,5 @@ export function decideRetry(policy: RetryPolicy, error: ModelError, completedAtt
 function retryable(error: ModelError): boolean {
   return ['RateLimited', 'HttpRateLimited', 'Unavailable', 'TimedOut', 'ConnectionFailed', 'ResponseReadFailed',
     'IncompleteStream', 'ServerOverloaded', 'InternalServerError'].includes(error.code)
-    || error.code === 'UnexpectedStatus' && error.status >= 500 && error.status <= 599;
+    || error.code === 'UnexpectedStatus' && error.status !== undefined && error.status >= 500 && error.status <= 599;
 }

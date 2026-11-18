@@ -34,7 +34,7 @@ export abstract class TurnInputSource {
   abstract drain(turnId: string, finishIfEmpty: boolean): Promise<ModelMessage[]>;
 }
 export class NoAdditionalInput extends TurnInputSource {
-  async sealForStop(_turnId: string): Promise<void> {}
+  override async sealForStop(_turnId: string): Promise<void> {}
   async hasPending(_turnId: string): Promise<boolean> {return false;}
   async hasPendingOrSeal(_turnId: string): Promise<boolean> {return false;}
   async drain(_turnId: string, _finishIfEmpty: boolean): Promise<ModelMessage[]> {return [];}

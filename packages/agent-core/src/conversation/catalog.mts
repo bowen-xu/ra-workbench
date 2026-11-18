@@ -4,6 +4,7 @@ import type {ArchiveConversation, ArchiveProof, ArchiveStatus, CreateBoundConver
   CreateBoundStatus, RenameConversation, RenameProof, RenameStatus} from './catalog/mutation.mts';
 export * from './catalog/mutation.mts';
 export type {BindingKind, ConversationBinding} from './catalog.wire.mts';
+export {BindingKindSerde, ConversationBindingSerde} from './catalog.wire.mts';
 import type {ConversationBinding} from './catalog.wire.mts';
 
 export interface ConversationSummary {

@@ -2,6 +2,13 @@
 // Adapted from OpenAI Codex git-utils e363b08c9175ac1cbe5893615dd2cb9ddf95043b, Apache-2.0.
 // Pure parsers; filesystem and command execution remain with the original host.
 import {compareRustStrings, hasControl, rustTrim, utf8Length} from './primitives.mts';
+import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
+import {GitShaSerde as WireGitShaSerde, GitRepositorySerde as WireGitRepositorySerde,
+  GitWorktreeSerde as WireGitWorktreeSerde, GitCommitSummarySerde as WireGitCommitSummarySerde} from './git.wire.mts';
+import type {GitRepository as WireGitRepository, GitWorktree as WireGitWorktree,
+  GitCommitSummary as WireGitCommitSummary} from './git.wire.mts';
+export {GitChangeKindSerde, GitStatusEntrySerde} from './git.wire.mts';
+const SERIALIZED_GIT_SHA = Symbol('original transparent GitSha deserialization');
 
 const MESSAGES = {NotRepository: 'not a git repository', Invalid: 'invalid git value',
   Malformed: 'git output is malformed'} as const;
@@ -11,13 +18,16 @@ export class GitError extends Error {
 }
 export class GitSha {
   readonly #value: string;
-  constructor(input: string) {
+  constructor(input: string, serialized?: typeof SERIALIZED_GIT_SHA) {
+    if (serialized === SERIALIZED_GIT_SHA) {this.#value = input; return;}
     const value = rustTrim(input);
     if (value.length !== 40 && value.length !== 64 || /[^0-9a-fA-F]/u.test(value)) throw new GitError('Invalid');
     this.#value = value.toLowerCase();
   }
   asStr(): string {return this.#value;}
   toJSON(): string {return this.#value;}
+  // Rust derives transparent Deserialize; it does not call the validating new().
+  static fromSerialized(value: string): GitSha {return new GitSha(value, SERIALIZED_GIT_SHA);}
 }
 export interface GitRepository {
   readonly root: string; readonly git_dir: string; readonly worktree: string | null;
@@ -32,6 +42,17 @@ export interface GitStatusEntry {
   readonly path: string; readonly original_path: string | null; readonly kind: GitChangeKind;
   readonly staged: boolean; readonly unstaged: boolean;
 }
+export const GitShaSerde = defineSerde<GitSha>({kind: 'transform', shape: WireGitShaSerde.shape,
+  decode(value) {return GitSha.fromSerialized(value as string);}, encode(value) {return (value as GitSha).asStr();}});
+export const GitRepositorySerde = defineSerde<GitRepository>({kind: 'transform', shape: WireGitRepositorySerde.shape,
+  decode(value) {const wire = value as WireGitRepository; return {...wire, head: wire.head === null ? null : GitSha.fromSerialized(wire.head), remotes: new Map(Object.entries(wire.remotes))};},
+  encode(value) {const repository = value as GitRepository; return {...repository, head: repository.head?.asStr() ?? null, remotes: Object.fromEntries([...repository.remotes].sort(([a], [b]) => compareRustStrings(a, b)))};}});
+export const GitWorktreeSerde = defineSerde<GitWorktree>({kind: 'transform', shape: WireGitWorktreeSerde.shape,
+  decode(value) {const wire = value as WireGitWorktree; return {...wire, head: wire.head === null ? null : GitSha.fromSerialized(wire.head)};},
+  encode(value) {const worktree = value as GitWorktree; return {...worktree, head: worktree.head?.asStr() ?? null};}});
+export const GitCommitSummarySerde = defineSerde<GitCommitSummary>({kind: 'transform', shape: WireGitCommitSummarySerde.shape,
+  decode(value) {const wire = value as WireGitCommitSummary; return {...wire, sha: GitSha.fromSerialized(wire.sha)};},
+  encode(value) {const summary = value as GitCommitSummary; return {...summary, sha: summary.sha.asStr()};}});
 
 function decode(bytes: Uint8Array): string {
   try {return new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);}

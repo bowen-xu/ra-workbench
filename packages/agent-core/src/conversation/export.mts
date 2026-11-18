@@ -3,7 +3,8 @@ import type {ConversationSummary} from './catalog.mts';
 import type {ConversationProjection} from '../protocol/projection.mts';
 import type {ConversationExport as ExportData,ExportTurn,ExportItem,ExportItemKind,ExportAttempt} from './export.wire.mts';
 import {isNilUuid,rustTrim} from '../primitives.mts';
-export type {ConversationExport,ExportMetadata,ExportTurn,ExportItem,ExportItemKind,ExportAttempt} from './export.wire.mts';
+export type ConversationExport = ExportData;
+export type {ExportMetadata,ExportTurn,ExportItem,ExportItemKind,ExportAttempt} from './export.wire.mts';
 export {ConversationExportSerde,ExportMetadataSerde,ExportTurnSerde,ExportItemSerde,ExportItemKindSerde,ExportAttemptSerde} from './export.wire.mts';
 export class ConversationExportError extends Error{
  readonly code:'Mismatch'|'InvalidMetadata';

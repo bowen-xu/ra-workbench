@@ -17,18 +17,18 @@ export class PrefillScopedEstimator extends ContextTokenEstimator {
   restoreBaseline(baseline: PrefillBaseline | null): void {
     if (baseline?.window != null && isNilUuid(baseline.window)) throw new ModelError('InvalidRequest'); this.#baseline = structuredClone(baseline);
   }
-  autoCompactionScope(): AutoCompactionScope {return 'body_after_prefix';}
-  autoCompactionTokens(active: bigint | null, checkpoint: ContextCheckpoint | null): bigint | null {
+  override autoCompactionScope(): AutoCompactionScope {return 'body_after_prefix';}
+  override autoCompactionTokens(active: bigint | null, checkpoint: ContextCheckpoint | null): bigint | null {
     if (active === null) return null;
     const window = checkpoint?.window_id ?? null;
     if (this.#baseline === null || this.#baseline.window !== window) this.#baseline = {window, tokens: active, observed: false};
     return active > this.#baseline.tokens ? active - this.#baseline.tokens : 0n;
   }
   estimate(messages: readonly ModelMessage[], tools: readonly ToolDefinition[]): bigint | null {return this.inner.estimate(messages, tools);}
-  estimateWindow(messages: readonly ModelMessage[], tools: readonly ToolDefinition[], checkpoint: ContextCheckpoint | null): bigint | null {return this.inner.estimateWindow(messages, tools, checkpoint);}
-  estimateCompaction(output: CompactionOutput): bigint | null {return this.inner.estimateCompaction(output);}
-  textByteBudget(tokens: bigint): bigint | null {return this.inner.textByteBudget(tokens);}
-  observe(messages: readonly ModelMessage[], tools: readonly ToolDefinition[], usage: ModelUsage, checkpoint: ContextCheckpoint | null): void {
+  override estimateWindow(messages: readonly ModelMessage[], tools: readonly ToolDefinition[], checkpoint: ContextCheckpoint | null): bigint | null {return this.inner.estimateWindow(messages, tools, checkpoint);}
+  override estimateCompaction(output: CompactionOutput): bigint | null {return this.inner.estimateCompaction(output);}
+  override textByteBudget(tokens: bigint): bigint | null {return this.inner.textByteBudget(tokens);}
+  override observe(messages: readonly ModelMessage[], tools: readonly ToolDefinition[], usage: ModelUsage, checkpoint: ContextCheckpoint | null): void {
     this.inner.observe(messages, tools, usage, checkpoint);
     if (usage.inputTokens === null) return;
     const window = checkpoint?.window_id ?? null;

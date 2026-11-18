@@ -47,9 +47,9 @@ export class TextCompactionStrategy extends CompactionStrategy {
       return {binding: structuredClone(this.#binding), credential_scope_id: null, output: {kind: 'text_summary', value: response.text}, usage: response.usage, response_id: response.responseId};
     } catch (error) {if (error instanceof ModelError) throw new CompactionFailure('Model', error); throw error;}
   }
-  textCompactionPrompt(): string {return this.#prompt;}
+  override textCompactionPrompt(): string {return this.#prompt;}
   binding(): CompactionBinding {return structuredClone(this.#binding);}
-  acceptsBinding(stored: CompactionBinding): boolean {
+  override acceptsBinding(stored: CompactionBinding): boolean {
     try {validateCompactionBinding(stored);} catch {return false;}
     return stored.kind === 'text_summary' && stored.strategy_id === this.#binding.strategy_id && stored.state_schema === this.#binding.state_schema;
   }

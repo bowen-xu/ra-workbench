@@ -4,6 +4,8 @@
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {candidateFilenames} from './instructions.mts';
 import {utf8Length, validIdentity} from './primitives.mts';
+export {ConfigTierSerde, ConfigOriginSerde, InstructionConfigPatchSerde, ConfigLayerSerde,
+  InstructionConfigSnapshotSerde, ResolvedSettingSerde, ResolvedInstructionConfigSerde} from './config.wire.mts';
 
 export const DEFAULT_INSTRUCTION_BYTES = 32n * 1024n;
 export const MAX_INSTRUCTION_BYTES = 1024n * 1024n;

@@ -6,7 +6,7 @@ import {NativeItemData, NativeItemError, MAX_NATIVE_ITEM_BYTES} from '../protoco
 import {NativeItemDataSerde} from '../protocol/native-item.wire.mts';
 import {ReasoningSummaryPartSerde} from '../protocol/reasoning.wire.mts';
 import {validateSummaryParts} from '../protocol/reasoning.mts';
-import {isNilUuid, utf8Length} from '../primitives.mts';
+import {isNilUuid, isJsonObject, utf8Length} from '../primitives.mts';
 import {ModelError} from './types.mts';
 import type {ModelMessage} from './types.mts';
 import type {ToolCall, CompletedModelItem, CapturedHistoryRef} from './types.wire.mts';
@@ -17,8 +17,11 @@ export function jsonValueEqual(left: JsonValue, right: JsonValue): boolean {
   if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') return false;
   if (Array.isArray(left) || Array.isArray(right)) return Array.isArray(left) && Array.isArray(right)
     && left.length === right.length && left.every((value, index) => jsonValueEqual(value, right[index] ?? null));
-  const keys = Object.keys(left);
-  return keys.length === Object.keys(right).length && keys.every(key => Object.hasOwn(right, key) && jsonValueEqual(left[key], right[key]));
+  if (!isJsonObject(left) || !isJsonObject(right)) return false;
+  const entries = Object.entries(left);
+  return entries.length === Object.keys(right).length && entries.every(([key, value]) => {
+    const other = right[key]; return Object.hasOwn(right, key) && other !== undefined && jsonValueEqual(value, other);
+  });
 }
 export function argumentsJson(call: ToolCall): string {
   if (call.rawArgumentsJson !== null) {

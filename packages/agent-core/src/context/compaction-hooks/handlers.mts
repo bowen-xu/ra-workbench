@@ -54,9 +54,9 @@ export class ConcurrentCompactionHooks extends CompactionHooks {
   }
   notify(_request: CompactionHookRequest, _notification: CompactionHookNotification): void {}
   async run(request: CompactionHookRequest, signal?: AbortSignal): Promise<CompactionHookOutcome> {return (await this.#execute(request, null, signal)).outcome;}
-  runWithContext(request: CompactionHookRequest, signal?: AbortSignal): Promise<CompactionHookResult> {return this.#execute(request, null, signal);}
-  handlerIds(stage: CompactionHookStage): string[] {return this.#handlers.filter(handler => handler.stage === stage).map(handler => handler.id);}
-  handlerIdsFor(request: CompactionHookRequest): string[] {return this.#handlers.filter(handler => handler.stage === request.stage && handler.hooks.acceptsRequest(request)).map(handler => handler.id);}
-  validateRequest(request: CompactionHookRequest): void {for (const handler of this.#handlers) if (handler.stage === request.stage && handler.hooks.acceptsRequest(request)) handler.hooks.validateRequest(request);}
-  runWithHandlerObserver(request: CompactionHookRequest, observer: HookHandlerObserver, signal?: AbortSignal): Promise<CompactionHookResult> {return this.#execute(request, observer, signal);}
+  override runWithContext(request: CompactionHookRequest, signal?: AbortSignal): Promise<CompactionHookResult> {return this.#execute(request, null, signal);}
+  override handlerIds(stage: CompactionHookStage): string[] {return this.#handlers.filter(handler => handler.stage === stage).map(handler => handler.id);}
+  override handlerIdsFor(request: CompactionHookRequest): string[] {return this.#handlers.filter(handler => handler.stage === request.stage && handler.hooks.acceptsRequest(request)).map(handler => handler.id);}
+  override validateRequest(request: CompactionHookRequest): void {for (const handler of this.#handlers) if (handler.stage === request.stage && handler.hooks.acceptsRequest(request)) handler.hooks.validateRequest(request);}
+  override runWithHandlerObserver(request: CompactionHookRequest, observer: HookHandlerObserver, signal?: AbortSignal): Promise<CompactionHookResult> {return this.#execute(request, observer, signal);}
 }

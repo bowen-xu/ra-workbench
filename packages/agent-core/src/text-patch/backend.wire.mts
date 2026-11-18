@@ -2,7 +2,7 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import {TextEdit, TextEditSerde} from "./matching.wire.mts";
+import {type TextEdit, TextEditSerde} from "./matching.wire.mts";
 
 export interface TextSnapshot {
   readonly "path": string;

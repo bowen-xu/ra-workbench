@@ -2,11 +2,11 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import {AssistantMessagePhase, AssistantMessagePhaseSerde} from "../protocol/event.wire.mts";
-import {CompletedModelItem, CompletedModelItemSerde} from "../model/types.wire.mts";
-import {CompactionBinding, CompactionBindingSerde} from "./compaction-strategy.wire.mts";
-import {CompactionPhase, CompactionPhaseSerde} from "./compaction-strategy.wire.mts";
-import {CompactionOutput, CompactionOutputSerde} from "./compaction-strategy.wire.mts";
+import {type AssistantMessagePhase, AssistantMessagePhaseSerde} from "../protocol/event.wire.mts";
+import {type CompletedModelItem, CompletedModelItemSerde} from "../model/types.wire.mts";
+import {type CompactionBinding, CompactionBindingSerde} from "./compaction-strategy.wire.mts";
+import {type CompactionPhase, CompactionPhaseSerde} from "./compaction-strategy.wire.mts";
+import {type CompactionOutput, CompactionOutputSerde} from "./compaction-strategy.wire.mts";
 
 export type StoredContent =
   {readonly "type": "text"; readonly "text": string}
