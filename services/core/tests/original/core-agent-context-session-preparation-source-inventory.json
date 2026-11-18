@@ -1,0 +1,66 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "sourceProductionCount": 6,
+  "pendingBatchProductionSources": [],
+  "mapping": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/catalog.rs",
+      "target": "services/core/src/agent/context-session/catalog.mts",
+      "sourceSha256": "eddc2d9aa0fc5d82fe261c4b7b0e204167f2ff1911dc4a4708a12c93b814ab7c",
+      "targetSha256": "169bdac1a9fa7660f7256d67fdfadac61755f82e202c3706142d45b4bea279a5",
+      "originalLines": 405,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/recommendation.rs",
+      "target": "services/core/src/agent/context-session/recommendation.mts",
+      "sourceSha256": "c6cebb830847df029c7abdd149f11eb01d1e99e9d763f6f95c0351c41ee45e25",
+      "targetSha256": "f6e7f953c24b40635c1763f81dbd66fc7f1e24f5f6aeddca5698ac5d314af9d7",
+      "originalLines": 63,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/preparation.rs",
+      "target": "services/core/src/agent/context-session/preparation.mts",
+      "sourceSha256": "42aad6500657b0aa797b5bd18a6a07d61337676376159e4abdad1cf66350cdad",
+      "targetSha256": "c0bcec88970b6d27dad8359250624733afccb45942305555ad5c6ffe8e97e61a",
+      "originalLines": 113,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/references.rs",
+      "target": "services/core/src/agent/context-session/references.mts",
+      "sourceSha256": "a6f1bf9cb1ebb3fb6af8a1af90cd10bcda20119ab54a3b95762d25c823b71e9c",
+      "targetSha256": "6c677b020b81984841f5aaac71c79621fccdf53e056d8acd3ba206c110f61d19",
+      "originalLines": 127,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/prepare_status.rs",
+      "target": "services/core/src/agent/context-session/prepare-status.mts",
+      "sourceSha256": "9c94adc8e691c441a5c1c6ff25b37ef9cb18c57167f55425cf84a1741bd9efd4",
+      "targetSha256": "168eddb0f533bc3b6f63a445958e1970b0ae569f02759acd5d8f529bf1d1b149",
+      "originalLines": 209,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/prepare_status/source_error.rs",
+      "target": "services/core/src/agent/context-session/prepare-status/source-error.mts",
+      "sourceSha256": "9eb601d0dc5a97be3a6d618fae14c06576af26bc0c26308684e94ca132cbb3c9",
+      "targetSha256": "a48be37f82382393a7242b3aab75b82940bbf3940f45653e219ea3e4db3da14e",
+      "originalLines": 64,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "excludedCfgTestHelpers": [
+    "catalog.rs::validate_parts",
+    "references.rs::resolve"
+  ],
+  "originalTestsStatus": "inventoried-in-resource-scope-record-only"
+}

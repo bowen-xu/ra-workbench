@@ -1,0 +1,31 @@
+// Original context_session/preparation.rs: caller transaction owns complete frozen submission/receipt.
+import {SubmissionInput} from '@research-assistant/agent-core/submission';
+import type {ModelIdentity} from '@research-assistant/agent-core/protocol';
+import type {Connection} from '../../storage/connection.mts';
+import type {AppStore} from '../../storage/index.mts';
+import type {WritingContextReader} from '../writing-context.mts';
+import {contextScope} from '../writing-resources.mts';
+import {consumeIn, RetrievalScope} from '../retrieval-context.mts';
+import {freezeApplication, validateMentions} from '../skills/injection.mts';
+import {freezeRemoteCompaction} from '../config.mts';
+import {insertIn} from '../repository/submissions.mts';
+import {prepareResolvedPreviewIn} from '../repository/input-queue.mts';
+import {Error, checkConversation, preview, type PrepareRequest, type Preview} from './index.mts';
+import {MaterializationError} from './sources.mts';
+import {grantsWithScope} from './resource-grants.mts';
+import {resolveWithContext} from './references.mts';
+export async function materializeIn(tx: Connection, store: AppStore, request: PrepareRequest, model: readonly [ModelIdentity, string | null, string | null]): Promise<Preview> {try {return await materializeWithContext(tx, store, request, model, null);} catch (cause) {if (cause instanceof MaterializationError) throw cause.kind === 'Source' ? cause.original : new Error('SourceUnavailable'); throw cause;}}
+export async function materializeWithContext(tx: Connection, store: AppStore, request: PrepareRequest, model: readonly [ModelIdentity, string | null, string | null], writing: WritingContextReader | null): Promise<Preview> {
+  try {
+    await checkConversation(tx, request.conversationId); const context = await grantsWithScope(tx, request.resources, contextScope(store.writingResourceSource(), writing));
+    if (request.retrieval !== null) {const source = store.retrievalTraceSource(); if (source === null) throw new Error('SourceUnavailable'); try {context.push(await consumeIn(source, tx, request.retrieval, RetrievalScope.Conversation(request.conversationId)));} catch {throw new Error('SourceUnavailable');}}
+    const queuedInput = structuredClone(request.userInput), userInput = [...request.userInput]; await resolveWithContext(tx, store, userInput, context, writing); let skills, instructions;
+    try {[skills, instructions] = await freezeApplication(store.agentConfigurationDirectory(), request.text, userInput); await validateMentions(store, tx, userInput, context);} catch {throw new Error('InvalidInput');}
+    let remote; try {remote = await freezeRemoteCompaction(store.agentConfigurationDirectory(), model[0]);} catch {throw new Error('Unavailable');}
+    const input = new SubmissionInput({remote_compaction_v2: remote, text: request.text, user_input: userInput, skill_instructions: instructions, model: model[0], reasoning_effort: model[1], service_tier: model[2], context, instructions: [], instruction_configs: [], skills});
+    let record, confirmation = null;
+    if (request.queue !== null) {let state; try {[record, state] = await prepareResolvedPreviewIn(tx, request.conversationId, request.requestId, request.queue.expectedRevision, request.queue.inputId, input, queuedInput);} catch {throw new Error('ConfirmationMismatch');} confirmation = {inputId: request.queue.inputId, expectedRevision: state.revision()};}
+    else try {record = await insertIn(tx, request.conversationId, request.requestId, input);} catch {throw new Error('InvalidInput');}
+    return {...preview(record), queue: confirmation};
+  } catch (cause) {if (cause instanceof Error) throw new MaterializationError('Source', cause); throw cause;}
+}

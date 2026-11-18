@@ -1,0 +1,372 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "sourceProductionCount": 8,
+  "totalContextSessionProduction": 30,
+  "pendingProductionSources": [
+    "resource_tools.rs",
+    "recommendation.rs",
+    "queue/admission_managed.rs",
+    "workspace.rs",
+    "preparation.rs",
+    "catalog.rs",
+    "queue.rs",
+    "resource_tools/file_handle.rs",
+    "resource_tools/metadata_runtime.rs",
+    "resource_tools/writing_runtime.rs",
+    "resource_tools/directory.rs",
+    "resource_tools/preparation.rs",
+    "resource_tools/evidence.rs",
+    "resource_tools/source_link.rs",
+    "resource_tools/discovery.rs",
+    "resource_tools/structured_runtime.rs",
+    "configuration.rs",
+    "references.rs",
+    "prepare_status/source_error.rs",
+    "steering.rs",
+    "prepare_status.rs",
+    "start.rs"
+  ],
+  "mapping": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/mod.rs",
+      "target": "services/core/src/agent/context-session/index.mts",
+      "sourceSha256": "6ce035846e0e7f6604d64490a8663303d31572503f75f53fa8ecdca1b0f4a320",
+      "targetSha256": "31a39b516b9e275c12af81ca92bee806bd92565a8ba2714a2d8b75e035b7ee6c",
+      "originalLines": 366,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/sources.rs",
+      "target": "services/core/src/agent/context-session/sources.mts",
+      "sourceSha256": "5553535371a1cf4c0d80b9a53f0dedbfbe02ffb80e6b9fa120a4a5f3696819d2",
+      "targetSha256": "5903e47c23dd2f7c6cae9fcc84ff2d8959b7dfdeffe23eede6562bdd6a716821",
+      "originalLines": 201,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/sources/materialization.rs",
+      "target": "services/core/src/agent/context-session/sources/materialization.mts",
+      "sourceSha256": "32b35d7e5bc8285e5cbb6a986d732324969d3748f9899f2797b7e3e1d4f66758",
+      "targetSha256": "d7ed786d57de0d99b663ca728bebd8d88f687336d4d84a8811c6ec7f9c1331c9",
+      "originalLines": 184,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_grants.rs",
+      "target": "services/core/src/agent/context-session/resource-grants.mts",
+      "sourceSha256": "1e1dfcebd6bc7edfd59c7ad7ec65caa90011884ddb2f56069fe0995bc66526d3",
+      "targetSha256": "f1842290f549d4b57142ff4a47abb923918b3a08dde8e5f088ef1b57abae7fc8",
+      "originalLines": 291,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/group_scope.rs",
+      "target": "services/core/src/agent/context-session/group-scope.mts",
+      "sourceSha256": "36cc1ef6c0786e000405c141476a7c3b660dc251eae944b5dd09008af5870515",
+      "targetSha256": "8348be00757c57ae9da1fc6d48416da1b243809a0fa4f166125a03aeea727c06",
+      "originalLines": 354,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/permissions.rs",
+      "target": "services/core/src/agent/context-session/permissions.mts",
+      "sourceSha256": "3c287c6d812fc4fda5a1f90c55af102cc5e295088353736be92e1795d45d2206",
+      "targetSha256": "6d11c43f20b75312288f75477c629e81b0bc566cbef79aca39257a264dc7e73b",
+      "originalLines": 79,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/structured.rs",
+      "target": "services/core/src/agent/context-session/structured.mts",
+      "sourceSha256": "7de4379c0ee8eba0cfea694f291a9d7e48ecc9d1499280098c538430db689158",
+      "targetSha256": "4232727da83727281bf6add5e297b58ad910d31755c67d9a159ba16ac099403b",
+      "originalLines": 104,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/docling_source.rs",
+      "target": "services/core/src/agent/context-session/docling-source.mts",
+      "sourceSha256": "c01b4e9ec26dc01343dc9b68258a9063f5cbb7866a548ac21786ced1942ed0fe",
+      "targetSha256": "aa1b3648541f5571719ecd07c65394c41e702922543b016b58bc51433b1350d1",
+      "originalLines": 56,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "tests": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/catalog_tests/test_sources.rs",
+      "originalTests": [],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/portrait_context_tests.rs",
+      "originalTests": [
+        "portrait_materialize_uses_current_exclusive_revisions_and_the_original_transaction_identity",
+        "portrait_materialize_preserves_metadata_sql_row_and_json_error_stages"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/group_scope/tests.rs",
+      "originalTests": [
+        "group_read_only_ceiling_blocks_explicit_and_future_project_writes_without_erasing_preferences",
+        "attachments_are_live_with_stable_exclusions_and_foreign_ownership_checks",
+        "project_new_members_inherit_while_legacy_and_path_overrides_remain_narrow"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/catalog_tests.rs",
+      "originalTests": [
+        "focused_note_recommendation_uses_only_identity_metadata",
+        "catalog_groups_metadata_and_portrait_even_without_pdf_and_rechecks_child_ownership",
+        "unchecked_sources_are_not_read_and_permissions_survive_native_freezing",
+        "metadata_source_keeps_core_identity_revision_and_the_callers_transaction",
+        "full_metadata_preflight_precedes_portrait_and_reading_note_checks",
+        "pdf_write_and_nested_groups_are_rejected_even_when_unchecked"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/tests.rs",
+      "originalTests": [
+        "independent_preparation_follows_the_callers_transaction_boundary",
+        "independent_queued_preparation_rolls_back_with_the_submission",
+        "conversations_do_not_require_resources_and_directory_configuration_selects_the_adapter",
+        "pdf_grants_load_only_current_docling_on_read_without_index_fallback",
+        "source_deserialization_rejects_client_content_or_arbitrary_paths",
+        "reopening_restores_frozen_note_content_and_isolates_receipts"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/queue/tests.rs",
+      "originalTests": [
+        "managed_admission_commit_failure_blocks_owner_and_reopen_retains_original_head",
+        "managed_admission_known_conflict_keeps_owner_but_failed_rollback_fences_it",
+        "managed_admission_proves_resume_policy_and_replays_after_reopen",
+        "managed_admission_does_not_invent_proof_for_legacy_admission",
+        "managed_admission_receipt_failure_rolls_back_queue_removal",
+        "managed_resume_is_atomic_and_exact_retry_does_not_resume_later_pause",
+        "context_queue_edit_preserves_and_validates_expected_epoch",
+        "independent_queue_freezes_consumes_and_replays_exactly_once",
+        "queue_cannot_bypass_archive_binding_or_another_conversation",
+        "queue_preparation_rejects_changed_input_and_admission_failure_retains_head",
+        "explicit_resume_admits_a_recovered_claim_without_resuming_a_later_pause_on_retry",
+        "queued_mentions_resolve_to_frozen_sources_without_changing_the_original_queue_payload"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools/tests.rs",
+      "originalTests": [
+        "a_note_group_discovers_new_notes_and_reads_latest_content_without_preloading_or_bypassing_exclusions",
+        "rejects_foreign_exclusions_and_archived_conversations",
+        "schemas_route_live_reads_through_the_existing_registration",
+        "shared_agent_loop_recovers_oversized_read_and_records_current_content_without_preloading_bodies",
+        "note_codec_failure_keeps_safe_identity_without_claiming_source_changed"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools/tests/frozen.rs",
+      "originalTests": [
+        "internal_frozen_source_ids_remain_writable_and_page_scopes_cannot_expand"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools/tests/dynamic.rs",
+      "originalTests": [
+        "group_ceiling_controls_discovery_and_the_real_note_patch_tool",
+        "a_temporary_note_reference_does_not_duplicate_or_downgrade_its_group_grant",
+        "whole_paper_notes_follow_current_turn_access_and_exclusions_without_annotation_sources",
+        "a_saved_item_scope_discovers_new_pdfs_reads_only_docling_and_observes_deletion",
+        "selecting_one_pdf_does_not_authorize_later_attachments",
+        "deleting_unselected_note_inventory_does_not_revoke_the_item_scope"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools/tests/file_id.rs",
+      "originalTests": [
+        "one_file_id_reads_and_searches_current_database_content_without_exporting_or_reparsing",
+        "file_id_cannot_bypass_page_scopes_exclusions_or_current_attachment_version",
+        "ambiguous_file_scopes_require_an_exact_source_handle_and_arguments_stay_recoverable"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools/tests/structured.rs",
+      "originalTests": [
+        "paper_objects_have_distinct_paths_and_inherit_effective_group_permissions_without_bodies",
+        "global_template_catalog_does_not_expose_paper_owned_templates",
+        "source_directory_reads_metadata_without_parsing_saved_structured_bodies",
+        "structured_pdf_view_discloses_only_authorized_file_and_keeps_a_native_submission_proof",
+        "legacy_portrait_read_only_override_is_preserved_when_object_ids_are_introduced",
+        "exact_object_discovery_can_filter_its_paper_without_reading_siblings"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools/tests/auto_docling/cancellation.rs",
+      "originalTests": [
+        "canceled_pdf_tool_detaches_its_waiter_without_restarting_a_shared_conversion",
+        "only_raw_pdf_tools_opt_in_without_parallel_or_other_resource_permissions"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools/tests/auto_docling.rs",
+      "originalTests": [
+        "structured_reads_with_a_bound_source_still_prepare_the_document",
+        "discovery_is_lazy_and_read_and_search_prepare_only_once",
+        "content_search_can_prepare_an_unparsed_pdf_without_a_prior_read",
+        "ungranted_files_are_rejected_before_starting_a_conversion",
+        "parsing_failure_is_actionable_and_does_not_expose_raw_service_details",
+        "conversation_closed_while_parsing_cannot_read_the_result"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools/tests/discovery.rs",
+      "originalTests": [
+        "thousands_of_resources_are_found_without_bodies_or_inventory_in_the_result",
+        "name_search_and_filtered_content_search_use_current_titles_and_exact_authority",
+        "invalid_discovery_arguments_are_recoverable_and_unicode_names_are_preserved",
+        "project_paths_are_found_with_permissions_and_byte_bound_pagination_without_file_reads"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/resource_tools/tests/compact.rs",
+      "originalTests": [
+        "item_id_grant_does_not_grow_with_inventory_and_tools_discover_readable_notes",
+        "listing_reflects_note_permission_overrides_without_publishing_unreadable_members"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/references/tests.rs",
+      "originalTests": [
+        "grouped_note_reference_resolves_and_validates_without_a_duplicate_grant_or_body_snapshot",
+        "excluded_or_foreign_notes_cannot_resolve_through_group_authority",
+        "unresolved_tags_do_not_block_submission_or_create_grants",
+        "standalone_note_reference_keeps_its_existing_binding",
+        "display_address_cannot_replace_the_frozen_resource_identity"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/references/tests/qualification.rs",
+      "originalTests": [
+        "current_mentions_prepare_identity_only_grants_without_domain_sources"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/references/tests/qualification_queue.rs",
+      "originalTests": [
+        "queued_context_resolution_preserves_raw_identity_and_atomic_preview"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/references/tests/qualification_restore.rs",
+      "originalTests": [
+        "reopened_saved_legacy_sources_are_restored_and_read_without_rematerializing"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/references/tests/qualification_fixture.rs",
+      "originalTests": [],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/prepare_status/runtime_tests.rs",
+      "originalTests": [
+        "actual_package_prepares_readonly_manuscript_with_core_note_and_original_reference_semantics",
+        "actual_package_keeps_epoch_precedence_and_core_only_preparation_independent",
+        "actual_package_keeps_unavailable_file_mentions_as_original_text_without_new_authority",
+        "actual_package_ordinary_queue_preserves_original_claim_and_replay"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/prepare_status/runtime_tests/mixed.rs",
+      "originalTests": [
+        "actual_package_mixed_reads_keep_core_note_proofs_and_current_authorization"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/prepare_status/runtime_tests/mixed/structured.rs",
+      "originalTests": [
+        "actual_package_mixed_structured_reads_preserve_original_bodies_and_proofs"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/prepare_status/runtime_tests/mixed/pdf.rs",
+      "originalTests": [
+        "actual_package_mixed_pdf_reads_reuse_parse_and_recheck_current_attachment"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/catalog_domain_tests.rs",
+      "originalTests": [
+        "search_catalog_uses_domain_queries_with_original_bounds_order_and_parts",
+        "catalog_candidate_errors_and_optional_paths_keep_original_validation_order"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/configuration_tests.rs",
+      "originalTests": [
+        "native_explicit_empty_wins_over_legacy_choices_without_validation",
+        "archived_configuration_recovers_temporary_selections_without_write_authority",
+        "deleted_conversations_are_skipped_without_creating_configuration",
+        "invalid_foreign_scope_is_reported_and_same_client_selection_can_be_repaired"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/recommendation_tests.rs",
+      "originalTests": [
+        "exact_recommendations_need_only_identity_metadata_and_preserve_membership",
+        "open_project_recommendation_needs_no_file_tab_or_file_inventory",
+        "focused_groups_match_catalog_defaults_without_reading_bodies"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/catalog_writing_runtime_tests.rs",
+      "originalTests": [
+        "actual_package_manuscript_directory_preserves_original_inventory_and_live_snapshot",
+        "actual_package_manuscript_directory_retains_safe_data_diagnostics",
+        "actual_package_manuscript_directory_does_not_fall_back_after_selection_failure"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/context_session/catalog_runtime_tests.rs",
+      "originalTests": [
+        "runtime_catalog_uses_original_search_groups_bounds_order_and_configuration",
+        "runtime_catalog_missing_selection_never_falls_back_and_query_budget_precedes_acceptance",
+        "runtime_catalog_requires_catalog_capability_and_exact_inventory_bytes",
+        "runtime_catalog_two_column_codecs_and_safe_sql_errors_keep_read_order"
+      ],
+      "status": "inventoried-not-transferred"
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+// Original context_session/catalog.rs: application-owned hierarchy, every child owner rechecked.
+import {createHash} from 'node:crypto';
+import {normalizeUuid} from '@research-assistant/workbench-backend-sdk/serde';
+import {encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {rustTrim} from '@research-assistant/agent-core/primitives';
+import {validatePath} from '@research-assistant/agent-core/workspace';
+import type {ContextText} from '@research-assistant/agent-core/submission';
+import type {Connection} from '../../storage/connection.mts';
+import type {AppStore} from '../../storage/index.mts';
+import {listHeaders} from '../../structured-resources.mts';
+import {StaticManuscriptCatalog, type ContextCatalogSource, type PaperCatalogReader, type ManuscriptCatalogReader} from '../context-catalog.mts';
+import type {WritingResourceSource, WritingScope} from '../writing-resources.mts';
+import type {PaperMetadataSource} from '../paper-metadata.mts';
+import type {PaperPortraitSource} from '../paper-portrait.mts';
+import {Error} from './index.mts';
+import {ResourceSerde, type Part, type Resource, type Selection, materialize} from './sources.mts';
+import * as group from './group-scope.mts';
+import * as structured from './structured.mts';
+const part = (resource: Resource, label: string): Part => ({resource, label, selected: true, access: resource.kind === 'paper' ? 'readOnly' : 'readWrite'});
+async function pairs(db: Connection, sql: string, key: string): Promise<[string, string][]> {try {const rows = await db.all(sql, [key]); return rows.map(row => {const values = Object.values(row); if (typeof values[0] !== 'string' || typeof values[1] !== 'string') throw new Error('Unavailable'); return [values[0], values[1]];});} catch {throw new Error('Unavailable');}}
+export function paperNotePages(db: Connection, paper: string): Promise<[string, string][]> {return pairs(db, "select n.id,n.title from note_pages n where n.status='active' and (\n        exists(select 1 from reading_note_sources s where s.page_id=n.id and s.paper_id_snapshot=?1)\n        or exists(select 1 from note_links l where l.source_page_id=n.id and l.source_block_id is null\n            and l.target_kind='paper' and l.target_id=?1 and l.relation_type='derived_from'))\n        order by n.created_at,n.id", paper);}
+export async function recommendNote(db: Connection, candidate: Selection): Promise<Selection> {if (candidate.resource.kind !== 'note') throw new Error('InvalidInput'); const id = candidate.resource.resourceId; let row; try {row = await db.get("select title,exists(select 1 from reading_note_sources where page_id=n.id) as reading from note_pages n where id=?1 and status='active'", [id]);} catch {throw new Error('Unavailable');} if (row === undefined || Boolean(row.reading)) return candidate; return {label: `笔记 · ${row.title}`, resource: {kind: 'noteGroup', resourceId: id, newMemberAccess: 'readWrite', groupAccess: 'readWrite', parts: [part(candidate.resource, '正文')]}};}
+export function search(source: ContextCatalogSource, db: Connection, query: string, writing: WritingResourceSource | null): Promise<Selection[]> {return searchWithPapers(source, db, query, writing, source.searchPapers === null ? null : source);}
+export function searchWithPapers(source: ContextCatalogSource, db: Connection, query: string, writing: WritingResourceSource | null, papers: PaperCatalogReader | null): Promise<Selection[]> {const manuscripts = new StaticManuscriptCatalog(source, writing); return searchWithReaders(db, query, papers, source.searchManuscripts === null ? null : manuscripts);}
+export async function searchWithReaders(db: Connection, query: string, papers: PaperCatalogReader | null, manuscripts: ManuscriptCatalogReader | null): Promise<Selection[]> {
+  if (Buffer.byteLength(query) > 512) throw new Error('InvalidInput'); const rows: Selection[] = [];
+  if (papers !== null) for (const [id, title] of await papers.searchPapers(db, query)) {
+    const parts = [part({kind: 'paperMetadata', resourceId: id}, '元数据')]; for (const [attachment, name] of await papers.listPdfAttachments(db, id)) parts.push(part({kind: 'paper', resourceId: id, attachmentId: attachment, pageIndex: null}, name)); parts.push(part({kind: 'paperNotes', resourceId: id, excludedNoteIds: []}, '阅读笔记'));
+    for (const [page, label] of await paperNotePages(db, id)) {let identity; try {identity = normalizeUuid(page);} catch {throw new Error('Unavailable');} parts.push({...part({kind: 'note', resourceId: identity}, label), selected: false});} parts.push(...await structured.paperParts(db, id)); rows.push({label: title, resource: {kind: 'paperGroup', resourceId: id, parts, newMemberAccess: 'readWrite', groupAccess: 'readWrite'}});
+  }
+  for (const [id, title] of await pairs(db, "select id,title from note_pages n where status='active' and not exists(select 1 from reading_note_sources s where s.page_id=n.id) and instr(lower(title),lower(?1))>0 order by updated_at desc,id limit 60", query)) {let identity; try {identity = normalizeUuid(id);} catch {throw new Error('Unavailable');} rows.push({label: `笔记 · ${title}`, resource: {kind: 'noteGroup', resourceId: id, parts: [part({kind: 'note', resourceId: identity}, '正文')], newMemberAccess: 'readWrite', groupAccess: 'readWrite'}});}
+  if (manuscripts !== null) for (const [id, title] of await manuscripts.searchManuscripts(db, query)) {const parts: Part[] = []; for (const path of await manuscripts.listTextPaths(db, id)) {let identity; try {identity = normalizeUuid(id);} catch {throw new Error('Unavailable');} parts.push(part({kind: 'manuscriptFile', resourceId: identity, path}, path));} rows.push({label: title, resource: {kind: 'manuscript', resourceId: id, parts, newMemberAccess: 'readWrite', groupAccess: 'readWrite'}});}
+  if (papers !== null) {const label = '全局阅读模板（新建草稿）'; if (query === '' || label.includes(query)) rows.push({label, resource: {kind: 'templateCatalog', resourceId: structured.TEMPLATE_CATALOG_ID, access: 'readOnly'}}); let headers; try {headers = await listHeaders(db, null);} catch {throw new Error('Unavailable');} for (const template of headers.filter(resource => resource.kind === 'readingTemplate' && resource.paper_id === null && resource.revision > 0n && resource.title.toLowerCase().includes(query.toLowerCase()))) rows.push({label: template.title, resource: {kind: 'structuredObject', resourceId: template.id, access: 'readOnly'}});}
+  return rows;
+}
+export async function validatePartsWithScope(db: Connection, owner: Resource, id: string, parts: readonly Part[], writing: WritingScope | null): Promise<void> {
+  if (parts.length === 0 && !group.isDynamic(owner) || parts.length > 256 || owner.kind === 'noteGroup' && owner.newMemberAccess !== null && owner.groupAccess === null) throw new Error('InvalidInput');
+  if (owner.kind === 'manuscript') {if (writing === null) throw new Error('Unavailable'); writing = await writing.require();} const keys = new Set<string>();
+  for (const part of parts) {let key; try {key = Buffer.from(ResourceSerde.encode(part.resource)).toString();} catch {throw new Error('InvalidInput');} if (rustTrim(part.label) === '' || Buffer.byteLength(part.label) > 4096 || keys.has(key)) throw new Error('InvalidInput'); keys.add(key); let valid = false; const resource = part.resource;
+    if (owner.kind === 'paperGroup') {
+      if (resource.kind === 'paper' && resource.attachmentId !== null && resource.pageIndex === null) valid = resource.resourceId === id && part.access === 'readOnly' && await group.attachmentOverride(db, id, resource.attachmentId);
+      else if (resource.kind === 'paperNotes') valid = resource.resourceId === id && await validExclusions(db, id, resource.excludedNoteIds);
+      else if (resource.kind === 'paperMetadata' || resource.kind === 'paperPortrait') valid = resource.resourceId === id;
+      else if (resource.kind === 'structuredObject') valid = await structured.belongs(db, resource.resourceId, id);
+      else if (resource.kind === 'note') {let row; try {row = await db.get("select exists(select 1 from reading_note_sources where page_id=?1 and paper_id_snapshot=?2) or exists(select 1 from note_links where source_page_id=?1 and source_block_id is null and target_kind='paper' and target_id=?2 and relation_type='derived_from') or (?3 and not exists(select 1 from reading_note_sources where page_id=?1)) as valid", [resource.resourceId, id, !part.selected && group.isDynamic(owner) ? 1 : 0]);} catch {throw new Error('Unavailable');} valid = Boolean(row?.valid);}
+    } else if (owner.kind === 'manuscript' && resource.kind === 'manuscriptFile' && resource.resourceId === id) {let pathValid = true; try {validatePath(resource.path);} catch {pathValid = false;} if (pathValid) {if (writing === null) throw new Error('Unavailable'); valid = await writing.isTextPath(resource.path);}}
+    else if (owner.kind === 'noteGroup' && resource.kind === 'note') valid = resource.resourceId === id;
+    if (!valid) throw new Error('InvalidInput');
+  }
+}
+export function source(id: string, role: string, text: string): ContextText {return {source_id: `paper:${id}:${role}`, kind: 'paper', resource_id: id, revision: 'sha256:' + createHash('sha256').update(text).digest('hex'), anchor: Buffer.from(encodeCanonicalJsonValue({content: role})).toString(), text};}
+export async function metadata(db: Connection, id: string, producer: PaperMetadataSource): Promise<ContextText> {try {return source(id, 'metadata', await producer(db, id));} catch (cause) {throw new Error(cause.kind === 'SourceUnavailable' ? 'SourceUnavailable' : 'Unavailable');}}
+export async function portrait(db: Connection, id: string, metadataSource: PaperMetadataSource, producer: PaperPortraitSource): Promise<ContextText> {await metadata(db, id, metadataSource); try {return source(id, 'portrait', await producer(db, id));} catch (cause) {throw new Error(cause.kind === 'SourceUnavailable' ? 'SourceUnavailable' : 'Unavailable');}}
+export async function validExclusions(db: Connection, paper: string, ids: readonly string[]): Promise<boolean> {if (ids.length > 256 || new Set(ids).size !== ids.length) return false; for (const id of ids) try {normalizeUuid(id);} catch {return false;}
+  for (const id of ids) {let row; try {row = await db.get("select not exists(select 1 from reading_note_sources where page_id=?1 and paper_id_snapshot<>?2)\n            and not exists(select 1 from note_links where source_page_id=?1 and source_block_id is null\n                and target_kind='paper' and target_id<>?2 and relation_type='derived_from') as owned", [id, paper]);} catch {throw new Error('Unavailable');} if (!Boolean(row?.owned)) return false;} return true;
+}
+export async function readingNotes(db: Connection, store: AppStore, paper: string, excluded: readonly string[]): Promise<ContextText[]> {const producer = store.paperMetadataSource(); if (producer === null) throw new Error('SourceUnavailable'); await metadata(db, paper, producer); if (!await validExclusions(db, paper, excluded)) throw new Error('InvalidInput'); const result: ContextText[] = []; for (const [id] of await paperNotePages(db, paper)) {if (excluded.includes(id)) continue; let identity; try {identity = normalizeUuid(id);} catch {throw new Error('Unavailable');} result.push(...await materialize(db, store, [{kind: 'note', resourceId: identity}])); if (result.length > 256 || result.reduce((sum, source) => sum + Buffer.byteLength(source.text), 0) > 8 * 1024 * 1024) throw new Error('Budget');} return result;}
