@@ -1,0 +1,20 @@
+/** All four original inline tests in discovery.rs/source_link.rs/workspace.rs. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import {encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import * as address from '@research-assistant/agent-core/text-patch/address';
+import {glob, boundMatches, PAGE_BYTES} from '../../../../src/agent/context-session/resource-tools/discovery.mts';
+import {changeIn} from '../../../../src/agent/context-session/workspace.mts';
+import {database, id, values, kind} from './fixture.mts';
+import {SQL} from './catalog-configuration-original-resources.mts';
+test('glob_contract_matches_zero_or_more_nested_directories', () => {
+  const nested = glob('sections/**/*.tex'); assert.equal(nested.isMatch('sections/methods.tex'), true); assert.equal(nested.isMatch('sections/parts/METHODS.tex'), true); assert.equal(nested.isMatch('other/methods.tex'), false); assert.equal(glob('sections/*.tex').isMatch('sections/parts/a.tex'), false); assert.equal(glob('?.tex').isMatch('文.tex'), true); for (const invalid of ['../*.tex', '/private/*', '[ab].tex', '{a,b}.tex']) assert.throws(() => glob(invalid));
+});
+test('content_result_byte_budget_preserves_whole_matches_and_next_offset', () => {
+  const matches = Array.from({length: 20}, (_, index) => ({sourceId: `source-${index}`, snippet: '文'.repeat(1000), anchor: 'never sent'})), value = boundMatches({total: 20n, nextOffset: null, matches}, 0n); assert.ok(value !== null && typeof value === 'object' && !Array.isArray(value)); assert.ok(Array.isArray(value.matches)); const length = value.matches.length; assert.ok(length > 0 && length < 20); assert.equal(value.nextOffset, BigInt(length)); const bytes = encodeCanonicalJsonValue(value); assert.ok(bytes.length <= PAGE_BYTES); assert.equal(Buffer.from(bytes).toString().includes('anchor'), false); const first = value.matches[0]; assert.ok(first !== null && typeof first === 'object' && !Array.isArray(first)); assert.equal(typeof first.snippet, 'string'); assert.equal(Array.from(first.snippet).length, 1000);
+});
+test('segments_preserve_opaque_ids_and_unicode', () => {assert.equal(address.object('notes', ['a/b #引']), 'source://notes/a%2Fb%20%23%E5%BC%95');});
+test('directory_configuration_keeps_identity_and_history_and_checks_stale_changes', async t => {
+  const db = await database(t), chat = id(), folder = id(); await db.run(SQL['workspace.rs'][6]!); await db.run(SQL['workspace.rs'][7]!, [folder]); await db.run(SQL['workspace.rs'][8]!, [chat]); const request = (expected: string | null, next: string | null) => ({conversationId: chat, expectedDirectoryId: expected, directoryId: next}), root = 'managed', selected = await changeIn(db, request(null, folder), 3n, root); assert.ok(selected); assert.equal(selected.path, path.join(root, folder, 'source')); await assert.rejects(changeIn(db, request(null, null), 3n, root), kind('Conflict')); await assert.rejects(changeIn(db, request(folder, null), 2n, root), kind('Conflict')); assert.equal(await changeIn(db, request(folder, null), 3n, root), null); assert.deepEqual(await values(db, SQL['workspace.rs'][9]!, [chat]), ['Preserved', 3n]); await db.run(SQL['workspace.rs'][10]!); await assert.rejects(changeIn(db, request(null, folder), 3n, root), kind('Conflict'));
+});
