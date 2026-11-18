@@ -360,9 +360,39 @@ importers:
       koffi:
         specifier: 2.15.2
         version: 2.15.2
+      mdast-util-from-markdown:
+        specifier: 2.0.3
+        version: 2.0.3
+      mdast-util-gfm-strikethrough:
+        specifier: 2.0.1
+        version: 2.0.1
+      mdast-util-gfm-table:
+        specifier: 2.0.1
+        version: 2.0.1
+      mdast-util-gfm-task-list-item:
+        specifier: 2.0.1
+        version: 2.0.1
+      mdast-util-math:
+        specifier: 3.0.0
+        version: 3.0.0
+      micromark-extension-gfm-strikethrough:
+        specifier: 2.1.0
+        version: 2.1.0
+      micromark-extension-gfm-table:
+        specifier: 2.1.2
+        version: 2.1.2
+      micromark-extension-gfm-task-list-item:
+        specifier: 2.1.0
+        version: 2.1.0
+      micromark-extension-math:
+        specifier: 3.1.0
+        version: 3.1.0
       rregex:
         specifier: 1.13.5
         version: 1.13.5
+      saxes:
+        specifier: 6.0.0
+        version: 6.0.0
       undici:
         specifier: 7.30.2
         version: 7.30.2
@@ -2632,6 +2662,10 @@ packages:
   rregex@1.13.5:
     resolution: {integrity: sha512-xKsP82KuwIIcIUI0ONqriY4pfS5Ym6gePrnQIaf1A6W3f0JFtkE+sDuABpbIeJPoRWjisepBfUaEbbOEzKK9eQ==}
 
+  saxes@6.0.0:
+    resolution: {integrity: sha512-xAg7SOnEhrm5zI3puOOKyy1OMcMlIJZYNJY7xLBwSze0UjhPLnWfj2GF2EpT0jmzaJKIWKHLsaSSajf35bcYnA==}
+    engines: {node: '>=v12.22.7'}
+
   scheduler@0.19.1:
     resolution: {integrity: sha512-n/zwRWRYSUj0/3g/otKDRPMh6qv2SYMWNq85IEa8iZyAv8od9zDYpGSnpBEjNgcMNq6Scbu5KfIPxNF72R/2EA==}
 
@@ -2983,6 +3017,9 @@ packages:
   xml-naming@0.3.0:
     resolution: {integrity: sha512-ghig2TBE/H11aOVgmahA3MhimvkBr6JIYknH/Dhdk10nXwdbIqBJsbfMxpvFPG8bAw77gN29aQWvKpmVoPlvPQ==}
     engines: {node: '>=16.0.0'}
+
+  xmlchars@2.2.0:
+    resolution: {integrity: sha512-JZnDKK8B0RCDw84FNdDAIpZK+JuJw+s7Lz8nksI7SIuU3UXJJslUthsi+uWBUYOwPFwW7W7PRLRfUKpxjtjFCw==}
 
   yallist@3.1.1:
     resolution: {integrity: sha512-a4UGQaWPH59mOXUYnAG2ewncQS4i4F43Tv3JoAM+s2VDAmS9NsK8GpDMLrCHPksFT7h3K6TOoUNn2pb7RoXx4g==}
@@ -5585,6 +5622,10 @@ snapshots:
 
   rregex@1.13.5: {}
 
+  saxes@6.0.0:
+    dependencies:
+      xmlchars: 2.2.0
+
   scheduler@0.19.1:
     dependencies:
       loose-envify: 1.4.0
@@ -5924,6 +5965,8 @@ snapshots:
   ws@8.23.0: {}
 
   xml-naming@0.3.0: {}
+
+  xmlchars@2.2.0: {}
 
   yallist@3.1.1: {}
 
