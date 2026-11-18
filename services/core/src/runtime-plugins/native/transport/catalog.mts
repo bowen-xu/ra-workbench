@@ -7,8 +7,8 @@ import {readJson, PayloadError} from '@research-assistant/workbench-backend-sdk/
 import type {SnapshotRef} from '@research-assistant/workbench-backend-sdk/native-snapshot';
 import type {CatalogInput, CatalogOutput, CatalogOperation} from '@research-assistant/workbench-backend-sdk/catalog';
 import {CatalogOutputSerde} from '@research-assistant/workbench-backend-sdk/catalog';
-import {catalogInputOperation} from '@research-assistant/workbench-backend-sdk/catalog/input';
-import {catalogOutputOperation} from '@research-assistant/workbench-backend-sdk/catalog/output';
+import {catalogInputOperation} from '@research-assistant/workbench-backend-sdk/catalog';
+import {catalogOutputOperation} from '@research-assistant/workbench-backend-sdk/catalog';
 import {NativeHostError} from '../diagnostics.mts';
 import {NativeProfile} from '../profile.mts';
 import type {WireResponse} from '../wire.mts';
