@@ -8,7 +8,7 @@ import {readOnConnection} from '../../../data-interface/plugin-resources.mts';
 import {CollectionMembershipSerde,CollectionAssignmentSerde,type CollectionMembership,type CollectionAssignment,type MergeClassificationSnapshot,type MergeNalSnapshot} from '@research-assistant/workbench-backend-sdk/duplicate-merge';
 import {NalStatementSerde,type NalStatement} from '@research-assistant/workbench-backend-sdk/nal-state';
 import {NalAnnotationSerde,type NalAnnotation} from '@research-assistant/workbench-backend-sdk/nal-annotation';
-import {TermSerde} from '@research-assistant/workbench-backend-sdk/nal';
+import {NalTermSerde as TermSerde} from '@research-assistant/workbench-backend-sdk/nal-state';
 import {defineSerde,type Serde} from '@research-assistant/workbench-backend-sdk/serde';
 const vector=<T>(serde:Serde<T>)=>defineSerde<readonly T[]>({kind:'array',item:serde.shape});
 function nalProblem(cause:unknown){if(cause instanceof CompleteNalLoadError){if(cause.kind==='Read')return new MergeProblem('nal',{kind:'nal',diagnostic:cause.cause});if(cause.kind==='Capture')return new MergeProblem('nal',{kind:'nal',diagnostic:{phase:cause.phase,context:'network',cause:{kind:'capture',diagnostic:cause.cause}}});}return new MergeProblem('nal',{kind:'nal',diagnostic:{phase:'finalLoad',context:'network',cause:{kind:'invalidStructure'}}});}
