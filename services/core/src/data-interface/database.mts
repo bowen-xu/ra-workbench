@@ -72,13 +72,32 @@ export class Database implements AsyncDisposable {
   private closeTask: Promise<void> | undefined;
   private constructor(readonly raw: AsyncMutex<Connection>, readonly owner: Coordinator<JournalCommand, bigint> | undefined) {}
   static async open(connection: Connection, filename: string, locked?: SqliteLog, counters?: CodecCounters): Promise<Database> {
-    register(connection); await connection.exec('pragma synchronous=full;');
-    const raw = new AsyncMutex(connection);
-    const log = await bootstrap.openPair(connection, filename, locked);
-    let owner: Coordinator<JournalCommand, bigint>;
-    try {owner = await Coordinator.openObserved(log, new SqlProjector(raw), {}, counters);}
-    catch (cause) {await connection.close(); throw new DataError('Admission', String(cause), cause);}
-    return new Database(raw, owner);
+    // This factory consumes SQL and any prelocked log, including setup failures.
+    let log = locked;
+    try {
+      register(connection); await connection.exec('pragma synchronous=full;');
+      const raw = new AsyncMutex(connection);
+      log = await bootstrap.openPair(connection, filename, acquired => {log = acquired;}, locked);
+      let owner: Coordinator<JournalCommand, bigint>;
+      try {owner = await Coordinator.openObserved(log, new SqlProjector(raw), {}, counters, 'caller');}
+      catch (cause) {throw new DataError('Admission', String(cause), cause);}
+      return new Database(raw, owner);
+    } catch (cause) {
+      const errors: unknown[] = [cause];
+      let sqlClosed = !connection.open;
+      if (!sqlClosed) {
+        try {await connection.close(); sqlClosed = true;}
+        catch (cleanup) {errors.push(cleanup);}
+      }
+      // Unknown SQL closure must retain the log's exclusive ownership.
+      if (sqlClosed) {
+        try {await log?.close();}
+        catch (cleanup) {errors.push(cleanup);}
+      }
+      if (errors.length === 1) throw cause;
+      throw new DataError('Admission', 'DATA_RUNTIME_OPEN_CLEANUP_FAILED: ' + errors.map(String).join('; '),
+        new AggregateError(errors, 'database startup and cleanup failed'));
+    }
   }
   static forCompatibilityFixture(connection: Connection): Database {return new Database(new AsyncMutex(connection), undefined);}
   static lockExistingPair(connection: Connection, filename: string): Promise<SqliteLog | undefined> {return bootstrap.lockExistingPair(connection, filename);}

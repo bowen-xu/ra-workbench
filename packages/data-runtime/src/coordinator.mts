@@ -40,7 +40,8 @@ export class Coordinator<Command, Result> {
   }
 
   static async openObserved<Command, Result>(log: DurableLog, projector: Projector<Command, Result>,
-    configuration: Partial<CoordinatorConfig> = {}, counters?: CodecCounters): Promise<Coordinator<Command, Result>> {
+    configuration: Partial<CoordinatorConfig> = {}, counters?: CodecCounters,
+    failureOwnership: 'coordinator' | 'caller' = 'coordinator'): Promise<Coordinator<Command, Result>> {
     const owner = new Coordinator(log, projector, {...DEFAULT_COORDINATOR_CONFIG, ...configuration}, counters);
     try {
       owner.validateConfig();
@@ -73,7 +74,15 @@ export class Coordinator<Command, Result> {
       }
       return owner;
     } catch (cause) {
-      await log.close();
+      // A paired SQL owner must confirm SQL closure before releasing log exclusion.
+      // On success the coordinator always takes ownership of the supplied log.
+      if (failureOwnership === 'coordinator') {
+        try {await log.close();}
+        catch (cleanup) {
+          throw new DataRuntimeError('data_open_cleanup_failed', {phase: 'open',
+            cause: new AggregateError([cause, cleanup], 'coordinator startup and log cleanup failed')});
+        }
+      }
       throw cause;
     }
   }

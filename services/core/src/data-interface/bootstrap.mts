@@ -38,7 +38,7 @@ export async function lockExistingPair(database: Connection, filename: string): 
   }
   throw new DataError('Pair', 'invalid incomplete pair bootstrap');
 }
-export async function openPair(database: Connection, filename: string, locked?: SqliteLog): Promise<SqliteLog> {
+export async function openPair(database: Connection, filename: string, claimLog: (log: SqliteLog) => void, locked?: SqliteLog): Promise<SqliteLog> {
   const row = await database.get('select epoch,materialized_position,bootstrap_state from data_runtime_state where singleton=1');
   const hasLog = await logHasFiles(filename);
   let identity: string; let preparing: boolean;
@@ -57,6 +57,8 @@ export async function openPair(database: Connection, filename: string, locked?: 
     if ((await locked.head()).epoch !== identity) throw new DataError('Pair', 'startup log epoch changed');
     log = locked;
   } else log = await SqliteLog.open(filename, {epoch: identity, ...(preparing ? {initialize: 'preparing' as const} : {})});
+  // Publish ownership before any later validation or bootstrap publication can fail.
+  claimLog(log);
   if (preparing) {
     if ((await log.head()).position !== 0n) throw new DataError('Pair', 'bootstrap log contains business records');
     await database.run("update data_runtime_state set bootstrap_state='ready' where singleton=1 and epoch=?1", identity);
