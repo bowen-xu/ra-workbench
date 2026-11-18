@@ -1,0 +1,5 @@
+/** Original native_acceptance.rs three test entries and their original ignored status. */
+import assert from 'node:assert/strict'; import {test} from 'node:test'; import {produceFixture, FixtureCase} from './execution-native-original-fixture.mts';
+test('produce_native_multifile_delivery_fixture', {skip: 'Creates retained synthetic data for native multi-file delivery acceptance; run with --exact --ignored --nocapture'}, async t => {await produceFixture(t, FixtureCase.Standard, true);});
+test('produce_native_special_file_delivery_fixture', {skip: 'Creates isolated special-file native acceptance data; requires an explicit fixture case'}, async t => {const value = process.env.RESEARCH_ASSISTANT_NATIVE_SPECIAL_FILE_CASE; assert.ok(value !== undefined, 'an explicit special-file case is required'); const selected = FixtureCase.special(value); assert.ok(selected, 'unsupported special-file case'); await produceFixture(t, selected, true);});
+test('shell_changes_remain_reviewable_before_the_owned_turn_finishes', {skip: process.platform !== 'darwin'}, async t => {await produceFixture(t, FixtureCase.MixedFiles, false);});

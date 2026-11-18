@@ -1,0 +1,3 @@
+/** Original native_acceptance/transport.rs exact explicit special-case selection. */
+import assert from 'node:assert/strict'; import {test} from 'node:test'; import {FixtureCase} from './execution-native-transport-original.mts';
+test('special_case_selection_requires_an_exact_explicit_name', {skip: process.platform !== 'darwin'}, () => {for (const name of ['mixed-files', 'editor-delete', 'editor-binary', 'editor-oversized', 'editor-mode']) {const selected = FixtureCase.special(name); assert.ok(selected); assert.equal(selected.name(), name); assert.notEqual(selected.shellCommand(), null);} for (const name of ['', 'standard', '../mixed-files', 'editor-binary ', 'unknown']) assert.equal(FixtureCase.special(name), null);});
