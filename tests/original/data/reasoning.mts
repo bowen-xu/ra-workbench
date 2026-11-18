@@ -1,0 +1,25 @@
+/** Both complete original reasoning journal/coalescing/storage regressions. */
+import assert from'node:assert/strict';import{test}from'node:test';import{randomUUID}from'node:crypto';import path from'node:path';import sqlite3 from'@appthreat/sqlite3';
+import{migrate}from'../../../services/core/src/storage/testing-migrations.mts';import{accepted,added,delta,summaryKind,part,events,write,history,assertEvents,openLogged,rootDir,assertFk,scalar,rows,search}from'./reasoning-fixture.mts';
+import type{EventPayload}from'@research-assistant/agent-core/protocol';
+test('summary_deltas_coalesce_then_reopen_and_search_as_public_text',async()=>{
+ const root=await rootDir();let database=await openLogged(root);const observer=await sqlite3.open(path.join(root,'research-assistant.sqlite3')),id=randomUUID(),turn=randomUUID(),item=randomUUID(),index='9007199254740993';
+ const expected=await write(database,id,0n,[{type:'itemStarted',turnId:turn,itemId:item,kind:summaryKind([])},added(turn,item,index)],'summary fixture','immediate');
+ await observer.exec('create table summary_updates(value integer); insert into summary_updates values(0);\n        create trigger count_summary_updates after update of body on agent_messages begin update summary_updates set value=value+1; end;');
+ const text='needle你🙂\0'.repeat(128),tail=Array.from({length:128},()=>delta(turn,item,index,'needle你🙂\0'));tail.push(accepted(turn,item,text,[part(index,0,Buffer.byteLength(text))]));
+ expected.push(...await write(database,id,2n,tail,null,'automatic'));assert.equal(Number(await scalar(observer,'select value from summary_updates')),0);
+ await database.withGuard(async guard=>{const sql=guard.raw;assertEvents(await history(sql,id),expected);const result=await rows(sql,'select role,body,completed from agent_messages where item_id=?1',[item]);assert.deepEqual([result[0][0],result[0][1],Boolean(result[0][2])],['reasoningSummary',text,true]);assert.equal(Number(await scalar(sql,'select value from summary_updates')),2);assert.equal(Number(await scalar(sql,"select count(*) from agent_journal_records where json_extract(payload_json,'$.payload.type')='storedReasoningSlice'")),128);await assertFk(sql);});
+ const result=await search(database,'needle');assert.equal(result.hits.length,1);assert.equal(result.hits[0].itemId,item);assert.equal(result.hits[0].completed,true);
+ await database.shutdown();database=await openLogged(root);await database.withGuard(async guard=>assertEvents(await history(guard.raw,id),expected));await database.shutdown();await observer.close();
+});
+test('summary_part_byte_proofs_preserve_interleaving_and_replaced_drafts',async()=>{
+ const sql=await sqlite3.open(':memory:');await migrate(sql);const id=randomUUID(),turn=randomUUID();await import('./reasoning-fixture.mts').then(({journal})=>journal.createConversation(sql,id,'summary compatibility'));
+ const item=randomUUID(),finalText='你\0🙂tail',payloads:EventPayload[]=[{type:'itemStarted',turnId:turn,itemId:item,kind:summaryKind([])},added(turn,item,'0'),delta(turn,item,'0','你\0'),added(turn,item,'9223372036854775807'),delta(turn,item,'9223372036854775807','tail'),delta(turn,item,'0','🙂'),accepted(turn,item,finalText,[part('0',0,8),part('9223372036854775807',8,4)])];
+ const replacement=randomUUID();payloads.push({type:'itemStarted',turnId:turn,itemId:replacement,kind:summaryKind([])},delta(turn,replacement,'-1','draft'),accepted(turn,replacement,'final',[part('-1',0,5)]));
+ const partial=randomUUID();payloads.push({type:'itemStarted',turnId:turn,itemId:partial,kind:summaryKind([])},delta(turn,partial,'0','same'),delta(turn,partial,'0','wrong'),accepted(turn,partial,'samefixed',[part('0',0,9)]));
+ const empty=randomUUID();payloads.push({type:'itemStarted',turnId:turn,itemId:empty,kind:summaryKind([])},delta(turn,empty,'0','discard'),accepted(turn,empty,'',[]));const sparse=randomUUID();payloads.push(accepted(turn,sparse,'done',[part('5',0,4)]));
+ const expected=events(id,0n,payloads);await import('./reasoning-fixture.mts').then(({journal})=>journal.appendBatch(sql,id,randomUUID(),0n,expected));assertEvents(await history(sql,id),expected);
+ for(const[object,text]of[[item,finalText],[replacement,'final'],[partial,'samefixed'],[empty,''],[sparse,'done']])assert.equal(await scalar(sql,'select body from agent_messages where item_id=?1',[object]),text);
+ const types=async(object:string)=>(await rows(sql,"select json_extract(payload_json,'$.payload.type') from agent_journal_records where json_extract(payload_json,'$.payload.itemId')=?1 and json_extract(payload_json,'$.payload.summaryIndex') is not null order by ordinal",[object])).map(row=>row[0]);
+ assert.deepEqual(await types(item),['reasoningSummaryPartAdded','storedReasoningSlice','reasoningSummaryPartAdded','storedReasoningSlice','storedReasoningSlice']);assert.deepEqual(await types(replacement),['reasoningSummaryDelta']);assert.deepEqual(await types(partial),['storedReasoningSlice','reasoningSummaryDelta']);assert.deepEqual(await types(empty),['reasoningSummaryDelta']);await assertFk(sql);await sql.close();
+});
