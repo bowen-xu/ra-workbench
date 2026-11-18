@@ -2,7 +2,7 @@
 import type {RelationAssertion,RelationAssertionDraft} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/relation';
 import type {RelationNodeSummary} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/models';
 import {rustTrim} from '@research-assistant/workbench-backend-sdk/rust-values';
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import {AiError} from '../../../ai/error.mts';
 import {Flow} from '../../../ai/structured-resource-validation/flow.mts';
 import * as guardedTransaction from '../../../data-interface/guarded-transaction.mts';

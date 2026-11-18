@@ -2,7 +2,7 @@
 import type {DefinitionClaim} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/models';
 import type {ResearchObjectRevision} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/manual';
 import {AiError} from '../../../ai/error.mts';
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import {KnowledgeSql,PromotionError,validationRejection} from '../../literature-knowledge-promotion/index.mts';
 import * as manual from '../../literature-knowledge-promotion/manual.mts';
 import {OwnedTask} from '../../native/owned-task.mts';

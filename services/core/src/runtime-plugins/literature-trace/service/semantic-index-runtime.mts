@@ -1,7 +1,7 @@
 // Original literature lifetime drains real index work and retains manager registration through terminal writes.
 import type {EmbeddingAccess} from '../../../ai/embedding.mts';
 import type {CancellationSignal} from '../../../ai/provider/cancellation.mts';
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import type {Connection} from '../../../storage/connection.mts';
 import type {EmbeddingJobSummary} from '@research-assistant/workbench-backend-sdk/semantic-index';
 import {IndexError,IndexResources,RuntimeIndexHost,backfillIn,type IndexOperation} from '../../literature-index/index.mts';

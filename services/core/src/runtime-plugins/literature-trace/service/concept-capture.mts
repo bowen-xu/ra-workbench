@@ -3,7 +3,7 @@ import type {ConceptCaptureDraft,ConceptCaptureResult} from '@research-assistant
 import type {DefinitionClaimDraft} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/manual';
 import type {DefinitionClaim} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/models';
 import type {KnowledgeValidationInputV1} from '@research-assistant/workbench-backend-sdk/knowledge-promotion';
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import type {Connection} from '../../../storage/connection.mts';
 import {AiError} from '../../../ai/error.mts';
 import {Flow,type DecisionOrigin} from '../../../ai/structured-resource-validation/flow.mts';

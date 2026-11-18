@@ -9,7 +9,7 @@ import type {StructuredPolicy} from '../ai/structured-resource-validation.mts';
 import {Failure, Flow} from '../ai/structured-resource-validation/flow.mts';
 import {NoteDocumentSerde, type NoteDocument} from '../notes/model.mts';
 import {validateDocument} from '../notes/document-validation.mts';
-import {legacyHbsCheckpoint} from '../agent/text-tools/note-review.mts';
+import {legacyHbsCheckpoint} from '../agent/text-tools/note-review/index.mts';
 import * as structuredHbs from '../structured-resources/hbs.mts';
 import {read as readAuthority, readFailure, parse, stringify, field} from './index.mts';
 import {BoundaryError, StaticHbsSources, OwnedTransaction, failure, settle, confirm, readResult, message, type HbsSources, type Outcome} from './boundary.mts';

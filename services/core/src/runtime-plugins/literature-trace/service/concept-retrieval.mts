@@ -3,7 +3,7 @@ import type {ConceptRetrievalDecisionV1,ConceptRetrievalInputV1,ConceptRetrieval
 import {ConceptRetrievalDecisionV1Serde,ConceptRetrievalInputV1Serde} from '@research-assistant/workbench-backend-sdk/concept-retrieval';
 import {encodePayload,decodePayload} from '@research-assistant/workbench-backend-sdk/paper-context-wire';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import type {EmbeddingAccess} from '../../../ai/embedding.mts';
 import type {CancellationSignal} from '../../../ai/provider/cancellation.mts';
 import {ConceptRetrievalError} from '../../../ai/knowledge-contracts.mts';
