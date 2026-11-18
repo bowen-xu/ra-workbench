@@ -1,0 +1,3 @@
+// Original repository/git_workspaces/startup.rs one inline test.
+import test from 'node:test';import assert from 'node:assert/strict';import {raw} from './fixture.mts';import {markMissingOnStartup} from '../../../../src/agent/repository/git-workspaces/startup.mts';
+test('startup_marks_missing_without_deleting_inventory',async()=>{const db=await raw();await db.exec("create table agent_git_workspaces(id text primary key, worktree_path text, state text);\n            insert into agent_git_workspaces values ('missing','/path/that/does/not/exist','active');");assert.equal(await markMissingOnStartup(db),1);assert.equal((await db.get("select state from agent_git_workspaces where id='missing'")).state,'recovery_required');});
