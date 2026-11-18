@@ -19,6 +19,14 @@ and exact changed hunks are recorded in
 These modules do not claim that the complete upstream engine has been bound or
 that inference, serialization or quality parity has been verified.
 
+The complete engine source transfer under `src/engine/` additionally adapts the
+original pipeline, page assembly, document/JSON model, model stages, OCR and
+Tesseract orchestration from these same pinned MIT sources. Image resampling
+adaptations retain the separate image-rs MIT notice in `src/engine/IMAGE-LICENSE-MIT`.
+New external format-codec and tokenizer imports are still source-stage integration
+work; their dependency pins, notices and exact output compatibility must be
+resolved before those paths are accepted as runnable application functionality.
+
 ## docling-pdf and docling-core
 
 MIT License
