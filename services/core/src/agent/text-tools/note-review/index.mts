@@ -1,8 +1,8 @@
 // User-only rich review. D/B remain distinct from the formal saved CAS credential S.
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import type {Connection} from '../../../storage/connection.mts';
 import {NoteDocumentSerde,validateTitle,type NoteDocument} from '../../../notes/model.mts';
-import * as textView from '../../../notes/text-view.mts';
+import * as textView from '../../../notes/text-view/index.mts';
 import {validatePreserving} from '../../../notes/document-validation.mts';
 import {PendingNoteSerde,StoredNoteSerde,ReviewMetadataSerde,type PendingNote,type StoredNote,type ReviewMetadata} from '../note/storage.mts';
 import * as decisions from '../decisions.mts';

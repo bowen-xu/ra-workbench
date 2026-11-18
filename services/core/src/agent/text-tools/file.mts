@@ -1,17 +1,17 @@
 // Authorized execution-copy file backend. Receipt replay precedes CAS and every physical mutation.
 import {createHash} from 'node:crypto';
-import type {AppStore} from '../../storage.mts';
+import type {AppStore} from '../../storage/index.mts';
 import type {Connection} from '../../storage/connection.mts';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import {TextChangeSerde,type TextBackend,type TextChange,type TextSnapshot,type TargetResult} from '@research-assistant/agent-core/text-patch/backend';
 import {validatePath} from '@research-assistant/agent-core/workspace';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {encodeJsonValue,decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import type {WorkspaceLease,TextPatchOperation} from '../workspace/index.mts';
+import type {WorkspaceLease,TextPatchOperation} from '../workspace.mts';
 import type {Binding} from '../repository/execution-workspaces.mts';
 import * as executionWorkspaces from '../repository/execution-workspaces.mts';
 import type {WritingSubmissionReceipt} from '../writing-submission.mts';
-import type {OwnedWritingScope} from '../writing-resources.mts';
+import {WritingScope, type OwnedWritingScope} from '../writing-resources.mts';
 import * as permissions from '../context-session/permissions.mts';
 import * as groupScope from '../context-session/group-scope.mts';
 import type {FileWorkspaceHandle} from './file-workspace.mts';
@@ -30,7 +30,7 @@ export class FileBackend implements TextBackend{
  clone(){return new FileBackend(this.store,this.record,this.scope,this.workspace);}
  async receipt(){const db=await this.store.connection();try{return await this.receiptIn(db.raw);}finally{await db.close();}}
  async receiptIn(db:Connection):Promise<WritingSubmissionReceipt>{const found=await executionWorkspaces.readForReview(db,this.record.conversation_id,this.record.request_id);if(!found)throw new Error('no approved execution workspace');const[binding]=found;if(binding.turn_id!==this.record.turn_id||binding.context_snapshot_id!==this.record.context_snapshot_id)throw new Error('workspace binding changed');return{conversation_id:this.record.conversation_id,request_id:this.record.request_id,manuscript_id:binding.manuscript_id};}
- async pathIn(db:Connection,path:string,write:boolean){const receipt=await this.receiptIn(db),prefix=`workspace/${receipt.manuscript_id}/`;let relative:string;if(path.startsWith('source://')){const target=await addresses.resolve(db,this.record,path);if(target.kind!=='File')throw new Error('source is not a project file');if(target.project!==receipt.manuscript_id)throw new Error('project is not registered for this submission');relative=target.path;}else{if(!path.startsWith(prefix))throw new Error('workspace is not registered for this submission');relative=path.slice(prefix.length);}validatePath(relative);let allowed:boolean;const scope=permissions.writingScope(this.record);if(scope!==null){const source=this.scope!==null?{kind:'Native',scope:this.scope}:this.store.writingResourceSource()===null?null:{kind:'Static',source:this.store.writingResourceSource()};allowed=await groupScope.pathAccessWithScope(scope,relative,write,source);}else{const paths=write?permissions.writingPaths(this.record):permissions.selectedWritingPaths(this.record);allowed=paths===null||paths.has(relative);}if(!allowed)throw new Error('file is outside the selected access scope');return relative;}
+ async pathIn(db:Connection,path:string,write:boolean){const receipt=await this.receiptIn(db),prefix=`workspace/${receipt.manuscript_id}/`;let relative:string;if(path.startsWith('source://')){const target=await addresses.resolve(db,this.record,path);if(target.kind!=='File')throw new Error('source is not a project file');if(target.project!==receipt.manuscript_id)throw new Error('project is not registered for this submission');relative=target.path;}else{if(!path.startsWith(prefix))throw new Error('workspace is not registered for this submission');relative=path.slice(prefix.length);}validatePath(relative);let allowed:boolean;const scope=permissions.writingScope(this.record);if(scope!==null){const stored=this.store.writingResourceSource(),source=this.scope!==null?WritingScope.Native(this.scope):stored===null?null:WritingScope.Static(stored);allowed=await groupScope.pathAccessWithScope(scope,relative,write,source);}else{const paths=write?permissions.writingPaths(this.record):permissions.selectedWritingPaths(this.record);allowed=paths===null||paths.has(relative);}if(!allowed)throw new Error('file is outside the selected access scope');return relative;}
  async preflightIn(db:Connection,lease:WorkspaceLease,changes:readonly TextChange[]){const paths:[string,string|null][]=[];for(const change of changes)paths.push([await this.pathIn(db,change.path,true),change.destination===null?null:await this.pathIn(db,change.destination,true)]);for(const[index,change]of changes.entries()){const[relative,destination]=paths[index]!;if(await lease.readText(relative)!==(change.before?.text??null))throw new Error('file changed or creation target already exists');if(destination!==null&&await lease.readText(destination)!==null)throw new Error('move destination exists');}return paths;}
  read(path:string,_saved:boolean,remember:boolean):Promise<TextSnapshot>{return this.withLease(async(backend,db,lease)=>{const relative=await backend.pathIn(db,path,false),text=await lease.readText(relative);if(text===null)throw new Error('file does not exist');const snapshot={path,name:relative.split('/').at(-1)??null,version:'sha256:'+createHash('sha256').update(text).digest('hex'),text};if(remember)await journal.remember(db,backend.record,snapshot);return snapshot;});}
  async preflight(changes:readonly TextChange[]){await this.withLease(async(backend,db,lease)=>{await backend.preflightIn(db,lease,changes);});}

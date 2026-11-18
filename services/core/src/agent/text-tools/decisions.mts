@@ -1,5 +1,5 @@
 // User-only proposal review/application; a model tool cannot accept a note proposal.
-import type {AppStore} from '../../storage.mts';
+import type {AppStore} from '../../storage/index.mts';
 import type {Connection} from '../../storage/connection.mts';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {NoteDocumentSerde,type NoteDocument} from '../../notes/model.mts';

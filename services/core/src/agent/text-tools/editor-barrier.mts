@@ -5,7 +5,7 @@ import {decodeJsonValue,encodeJsonValue,type JsonValue} from '@research-assistan
 import {RuntimeEvents,type ApplicationEventTransport} from '../../runtime-events.mts';
 import {NoteDocumentSerde,type NoteDocument} from '../../notes/model.mts';
 import {PageStateSerde,type PageState} from '../../notes/text-change-set.mts';
-import type {AppStore} from '../../storage.mts';
+import type {AppStore} from '../../storage/index.mts';
 export interface ReviewInstall{baseline:NoteDocument;origin:string;requestId:string|null;addToHistory:boolean}
 const ReviewInstallSerde=defineSerde<ReviewInstall>({kind:'struct',denyUnknown:false,fields:{baseline:{shape:NoteDocumentSerde.shape},origin:{shape:{kind:'string'}},requestId:{shape:{kind:'option',item:{kind:'uuid'}}},addToHistory:{shape:{kind:'bool'}}}});
 function released(pages:readonly PageState[],reviews:ReadonlyMap<string,ReviewInstall>):JsonValue[]{return pages.map(page=>{const value=decodeJsonValue(PageStateSerde.encode(page)) as Record<string,JsonValue>,review=reviews.get(page.pageId);return review?{...value,review:decodeJsonValue(ReviewInstallSerde.encode(review))}:value;});}

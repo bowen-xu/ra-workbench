@@ -1,5 +1,12 @@
 // Exact original text-tools production SQL literal bytes, Workbench c54f796.
 export const TEXT_SQL={
+  "note/effects.rs:expand": [
+    "with recursive subtree(id) as(select ?1 union all select p.id from note_pages p join subtree s on p.parent_page_id=s.id where p.status='active') select id from subtree",
+    "select parent_page_id from note_pages where id=?1 and status='active'"
+  ],
+  "note_review/hbs.rs:legacy_hbs_checkpoint": [
+    "select notes_json from agent_note_patch_snapshots where conversation_id=?1 and proposal_id=?2 order by generation desc limit 1"
+  ],
   "addresses.rs:note_node": [
     "select id,parent_page_id from note_pages where id=?1"
   ],

@@ -1,5 +1,5 @@
 // Retire an obsolete published-identity button without accepting content or restoring a cut page.
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import {NoteDocumentSerde} from '../../../notes/model.mts';
 import * as hbs from '../../../notes/hbs.mts';
 import {PendingNoteSerde,load} from '../note/storage.mts';

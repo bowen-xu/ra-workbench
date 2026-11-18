@@ -1,5 +1,5 @@
 // Original and latest resource scopes gate every review/storage transition.
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import type {Connection} from '../../../storage/connection.mts';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';

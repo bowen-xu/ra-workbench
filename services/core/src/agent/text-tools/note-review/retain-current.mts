@@ -1,5 +1,5 @@
 // H/B/S must first settle through HBS. This transaction only settles the stale mirror, never a body/lifecycle writer.
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import {NoteDocumentSerde} from '../../../notes/model.mts';
 import * as hbs from '../../../notes/hbs.mts';
 import {PendingNoteSerde,load} from '../note/storage.mts';

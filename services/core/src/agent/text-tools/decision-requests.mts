@@ -1,6 +1,6 @@
 // One process/boot execution owner per exact user decision; definitive failures remain definitive.
 import {createHash} from 'node:crypto';
-import type {AppStore} from '../../storage.mts';
+import type {AppStore} from '../../storage/index.mts';
 import * as decisions from './decisions.mts';
 import type {Decision,Receipt} from './decisions.mts';
 import {TEXT_SQL} from './original-sql.mts';

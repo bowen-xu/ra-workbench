@@ -1,6 +1,6 @@
 // UI rich-document projection. Model-facing tools expose only authoring text.
 import type {Connection} from '../../../storage/connection.mts';
-import * as textView from '../../../notes/text-view.mts';
+import * as textView from '../../../notes/text-view/index.mts';
 import {load,type PendingNote} from '../note/storage.mts';
 import type {PageReview} from '../decisions.mts';
 import {baselineDocument,baselineMetadata,metadata,metadataPending} from './index.mts';

@@ -1,7 +1,7 @@
 // Original versioned registration, preserving historical version-one ownership.
 import {OwnedToolRegistration} from '@research-assistant/agent-core/tool-registry';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
-import type {AppStore} from '../../storage.mts';
+import type {AppStore} from '../../storage/index.mts';
 import {TextTools,READ,PATCH} from './index.mts';
 import type {FileWorkspaceHandle} from './file-workspace.mts';
 import {TEXT_SQL} from './original-sql.mts';
