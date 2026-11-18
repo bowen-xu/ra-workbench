@@ -24,7 +24,7 @@ export async function capture(db: Connection, resources: MetadataResources, cata
       const rows = await readHeader(db, resources, request.candidateId), row = rows.rows[0]; if (row === undefined) throw missing();
       const header: MetadataCandidateHeaderV1 = {itemId: optionalText(row[1]), sourceKind: text(row[2]), sourceReference: optionalText(row[3]), importResultId: optionalText(row[4])};
       if (request.kind === 'fieldsApply' && header.itemId === null) throw domain({kind: 'invalidFields', reason: '候选未关联已有文献'});
-      let candidate; try {candidate = CatalogDraftSerde.decode(Buffer.from(text(row[0])));} catch (cause) {const d = jsonErrorDiagnostic(cause); throw new MetadataFailure('candidate-codec', {kind: 'connector', diagnostic: `metadata_candidate_json_${d.category}: line ${d.line}, column ${d.column}`}, {state: 'notStarted'});}
+      let candidate; try {candidate = CatalogDraftSerde.decode(Buffer.from(text(row[0])));} catch (cause) {const d = jsonErrorDiagnostic(cause), category = {io: 'Io', syntax: 'Syntax', data: 'Data', eof: 'Eof'}[d.category]; throw new MetadataFailure('candidate-codec', {kind: 'connector', diagnostic: `metadata_candidate_json_${category}: line ${d.line}, column ${d.column}`}, {state: 'notStarted'});}
       if (request.kind === 'fieldsApply') {if (header.itemId === null) throw binding(); try {observed.currentRows = await captureItems(db, catalog, [header.itemId]);} catch (cause) {throw data(cause);}}
       observed.headerRows = rows; observed.header = header; observed.candidate = candidate; break;
     }
@@ -45,7 +45,7 @@ export function optionalText(value: DataValue | undefined): string | null {retur
 function domain(error: import('@research-assistant/workbench-backend-sdk/metadata').MetadataRejectionV1): MetadataFailure {return new MetadataFailure('capture', {kind: 'domain', diagnostic: error}, {state: 'notStarted'});}
 export function missing(): MetadataFailure {return domain({kind: 'notFound'});}
 export function binding(): MetadataFailure {return new MetadataFailure('capture', {kind: 'binding'}, {state: 'notStarted'});}
-function data(cause: PluginDataError): MetadataFailure {return new MetadataFailure('capture', {kind: 'data', diagnostic: cause}, {state: 'notStarted'});}
+function data(cause: unknown): MetadataFailure {if (!(cause instanceof PluginDataError)) throw cause; return new MetadataFailure('capture', {kind: 'data', diagnostic: cause}, {state: 'notStarted'});}
 function catalogDifference(previous: readonly CatalogItemRows[], current: readonly CatalogItemRows[]): string {
   const left = previous[0], right = current[0];
   if (left !== undefined && right !== undefined && isDeepStrictEqual(left.main, right.main) && left.related !== null && right.related !== null) for (const [field, resource] of [['creators', 'item-creators'], ['tags', 'item-tags'], ['attachments', 'item-attachments'], ['projectIds', 'item-project-ids'], ['metadataSources', 'item-metadata-sources']] as const) if (!isDeepStrictEqual(left.related[field], right.related[field])) return 'literature.catalog.' + resource;
