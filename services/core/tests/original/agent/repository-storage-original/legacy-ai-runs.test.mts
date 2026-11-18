@@ -4,7 +4,7 @@ import {AgentEvent,type EventPayload,encodeAgentEvent} from '@research-assistant
 import {Database} from '../../../../src/data-interface/database.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import {reconcileLegacyRunsOnStartup} from '../../../../src/ai/index.mts';
-import * as runs from '../../../../src/agent/repository/legacy-ai-runs.mts';
+import * as runs from '../../cfg-test-helpers/legacy-ai-runs.mts';
 import {raw,id,temporary} from './fixture.mts';
 test('binding_ids_are_independent_and_round_trip',async()=>{
  const connection=await raw();await connection.exec('create table ai_runs(id text primary key);\n                 create table agent_conversations(id text primary key,title text not null);\n                 create table agent_legacy_ai_run_bindings(\n                   ai_run_id text primary key, conversation_id text not null,\n                   request_id text not null, task_kind text not null,\n                   candidate_id text, terminal_status text,\n                   unique(conversation_id,request_id));');
