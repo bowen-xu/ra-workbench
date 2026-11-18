@@ -2,7 +2,7 @@
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {ownedValueEqual} from '@research-assistant/agent-core/primitives';
 import {validatePath} from '@research-assistant/agent-core/workspace';
-import {parse as parseUuid, stringify as stringifyUuid} from 'uuid';
+import {parse as parseUuid, stringify as stringifyUuid} from '../runtime/uuid.mts';
 import type {AppStore} from '../storage/index.mts';
 import {Version, VersionSerde, ReviewSerde, FileReviewSerde, changeFrom, contentFrom, type Review, type FileReview} from './writing-review-commands.mts';
 import {Scope, Confirmation, ConfirmationSerde, Error as CommandError, error} from './writing-workspace-commands.mts';

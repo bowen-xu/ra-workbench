@@ -1,5 +1,5 @@
 // Original core/agent/message_data_commands.rs, c54f796. Read-only inspection retains every bound and SQL byte.
-import {parse as parseUuid, stringify as stringifyUuid} from 'uuid';
+import {parse as parseUuid, stringify as stringifyUuid} from '../runtime/uuid.mts';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {decodeJsonValue, encodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {UserInputSerde} from '@research-assistant/workbench-backend-sdk/agent-shapes';

@@ -1,6 +1,6 @@
 // Original service/history_snapshot.rs, c54f796: immutable transaction snapshots, bounded cache.
 import {randomUUID} from 'node:crypto';
-import {parse as parseUuid, stringify as stringifyUuid} from 'uuid';
+import {parse as parseUuid, stringify as stringifyUuid} from '../../runtime/uuid.mts';
 import {HistoryQuery, StoreError, type ConversationId, type HistoryPage} from '@research-assistant/agent-core/conversation';
 import {encodeAgentEvent, type AgentEvent} from '@research-assistant/agent-core/protocol';
 import {AsyncMutex} from '../../storage/synchronization.mts';

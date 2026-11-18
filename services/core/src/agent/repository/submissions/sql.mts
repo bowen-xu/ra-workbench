@@ -1,5 +1,5 @@
 // Original submissions/sql.rs, c54f796: admission SQL retains domain versus SQLite errors.
-import {v4 as newUuid, parse as parseUuid, stringify as stringifyUuid} from 'uuid';
+import {v4 as newUuid, parse as parseUuid, stringify as stringifyUuid} from '../../../runtime/uuid.mts';
 import {SubmissionError, SubmissionInputSerde, validateSubmissionInput, validateSubmissionInputWithImageReferences, validateImageReferences, type SubmissionInput, type SubmissionRecord, type SubmissionImageReference} from '@research-assistant/agent-core/submission';
 import {ownedValueEqual, rustTrim} from '@research-assistant/agent-core/primitives';
 import type {Connection} from '../../../storage/connection.mts'; import {SqlRepositoryError as E} from '../sql-error.mts';

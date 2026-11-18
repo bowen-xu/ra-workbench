@@ -1,5 +1,5 @@
 // Original repository.rs: immutable journal pairing and exact durable delivery evidence.
-import {parse as parseUuid, stringify as stringifyUuid} from 'uuid';
+import {parse as parseUuid, stringify as stringifyUuid} from '../../runtime/uuid.mts';
 import {decodeAgentEvent, ConversationProjection, type AgentEvent} from '@research-assistant/agent-core/protocol';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {ConversationId} from '@research-assistant/agent-core/conversation';

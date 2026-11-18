@@ -1,5 +1,5 @@
 // Original repository/git_workspaces.rs, c54f796: durable inventory, never physical Git removal authority.
-import {parse as parseUuid, stringify as stringifyUuid} from 'uuid'; import {isNilUuid} from '@research-assistant/agent-core/primitives'; import type {Connection} from '../../storage/connection.mts'; export * as startup from './git-workspaces/startup.mts';
+import {parse as parseUuid, stringify as stringifyUuid} from '../../runtime/uuid.mts'; import {isNilUuid} from '@research-assistant/agent-core/primitives'; import type {Connection} from '../../storage/connection.mts'; export * as startup from './git-workspaces/startup.mts';
 export class GitWorkspaceError extends Error {constructor(readonly code: 'Conflict' | 'Storage') {super(code === 'Conflict' ? 'git worktree metadata conflict' : 'git worktree metadata unavailable');}}
 export type State = 'active' | 'released' | 'recovery_required'; export interface Record {readonly id: string; readonly manuscript_id: string; readonly repository_root: string; readonly worktree_path: string; readonly revision: string; readonly state: State}
 function state(value: unknown): State {if (value !== 'active' && value !== 'released' && value !== 'recovery_required') throw new Error('InvalidQuery'); return value;}

@@ -1,5 +1,5 @@
 // Original submissions/history.rs, c54f796: inherited turns read their immutable source submission.
-import {parse as parseUuid, stringify as stringifyUuid} from 'uuid';
+import {parse as parseUuid, stringify as stringifyUuid} from '../../../runtime/uuid.mts';
 import {HistoricalTurnInput, SubmissionError, type SubmissionRecord} from '@research-assistant/agent-core/submission';
 import {isNilUuid} from '@research-assistant/agent-core/primitives'; import type {Connection} from '../../../storage/connection.mts';
 import {read, type SqliteSubmissionStore} from '../submissions.mts';

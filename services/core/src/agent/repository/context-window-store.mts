@@ -1,5 +1,5 @@
 // Original agent/repository/context_window_store.rs, c54f796: Core Database adapter for the unique shared checkpoint port.
-import {v7 as nowV7} from 'uuid';
+import {v7 as nowV7} from '../../runtime/uuid.mts';
 import {checkpoint, checkpoint_store} from '@research-assistant/agent-core/context';
 import {ModelError} from '@research-assistant/agent-core/model'; import {RunError} from '@research-assistant/agent-core/runner';
 import type {Connection} from '../../storage/connection.mts'; import {Database, type DatabaseGuard} from '../../data-interface/database.mts';

@@ -1,6 +1,6 @@
 // Original execution/compaction.rs: whole frozen history to injected strategy; durable journal stays intact.
 import {randomUUID} from 'node:crypto';
-import {v7 as nowV7} from 'uuid';
+import {v7 as nowV7} from '../../runtime/uuid.mts';
 import {AgentEvent, type EventPayload, type ConversationProjection} from '@research-assistant/agent-core/protocol';
 import {ModelError, validateModelRequest, type ModelMessage, type ModelRequest, type ToolDefinition} from '@research-assistant/agent-core/model';
 import {RunError} from '@research-assistant/agent-core/runner';

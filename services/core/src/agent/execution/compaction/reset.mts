@@ -1,7 +1,7 @@
 // Original execution/compaction/reset.rs; Apache-2.0 Codex e363b08c token-budget reset.
 // Copyright 2025 OpenAI. Durable CAS/commit gate remains the application owner.
 import {randomUUID} from 'node:crypto';
-import {v7 as nowV7} from 'uuid';
+import {v7 as nowV7} from '../../../runtime/uuid.mts';
 import {ModelError, type ModelMessage, type ToolDefinition, type ModelRequest} from '@research-assistant/agent-core/model';
 import {RunError} from '@research-assistant/agent-core/runner';
 import {prepareCompaction, type CompactionPhase, type CompactionStrategy} from '@research-assistant/agent-core/context/compaction-strategy';

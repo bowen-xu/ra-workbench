@@ -1,5 +1,5 @@
 // Original repository/compactions.rs, c54f796: derived summaries never replace the journal.
-import {parse as parseUuid, stringify as stringifyUuid} from 'uuid'; import type {compaction} from '@research-assistant/agent-core/context'; import {isNilUuid, rustTrim, utf8Length} from '@research-assistant/agent-core/primitives'; import type {Connection} from '../../storage/connection.mts';
+import {parse as parseUuid, stringify as stringifyUuid} from '../../runtime/uuid.mts'; import type {compaction} from '@research-assistant/agent-core/context'; import {isNilUuid, rustTrim, utf8Length} from '@research-assistant/agent-core/primitives'; import type {Connection} from '../../storage/connection.mts';
 export class CompactionStorageError extends Error {constructor(readonly code: 'Storage' | 'Invalid') {super(code === 'Storage' ? 'compaction storage unavailable' : 'invalid compaction identity or record');}}
 export type State = 'projected' | 'summarized' | 'failed';
 export interface Record {readonly id: string; readonly conversation_id: string; readonly turn_id: string; readonly projection: compaction.CompactionRecord; readonly summary_text: string | null; readonly state: State}
