@@ -10,7 +10,8 @@ import type {DecisionOrigin} from '../../ai/structured-resource-validation/flow.
 import * as guardedTransaction from '../../data-interface/guarded-transaction.mts';
 import {PluginDataError} from '../../data-interface/plugin-resources.mts';
 import {VectorAccess,type SemanticVectorSearchHit} from '../../semantic-engine/index.mts';
-import {NativeHostError,NativeProfile} from '../native/diagnostics.mts';
+import {NativeHostError} from '../native/diagnostics.mts';
+import {NativeProfile} from '../native/profile.mts';
 import {OwnedTask} from '../native/owned-task.mts';
 import type {LiteratureTraceService} from '../literature-trace/service.mts';
 import {ReadSet,RetrievalResources} from './resources.mts';

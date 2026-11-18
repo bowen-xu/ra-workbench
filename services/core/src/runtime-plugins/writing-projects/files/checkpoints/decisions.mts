@@ -1,7 +1,8 @@
 // Original core/runtime_plugins/writing_projects/files/checkpoints/decisions.rs, Workbench c54f796.
 import {isDeepStrictEqual} from 'node:util';
 import type {DataRows} from '@research-assistant/workbench-backend-sdk/data';
-import {DocumentCheckpointSerde,rejectionCode,rejectionMessage,type CheckpointInput,type CheckpointDecision,type CheckpointWrite,type CheckpointRecord,type CheckpointPlan} from '@research-assistant/workbench-backend-sdk/writing-checkpoint';
+import {DocumentCheckpointSerde,type CheckpointInput,type CheckpointDecision,type CheckpointWrite,type CheckpointRecord,type CheckpointPlan} from '@research-assistant/workbench-backend-sdk/writing-checkpoint';
+import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {FileOperation} from '../../files.mts';
 import {failure,projectReply} from '../../index.mts';
 import {Origin,type Ready,checkpointMismatch} from '../checkpoints.mts';

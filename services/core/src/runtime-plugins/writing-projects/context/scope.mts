@@ -7,7 +7,7 @@ import {WritingSubmissionError} from '../../../agent/writing-submission.mts';
 import type {ContextCatalogFailure,ContextCatalogReadError} from '../../../agent/context-catalog.mts';
 import {PluginDataError} from '../../../data-interface/plugin-resources.mts';
 import {NativeHostError,NativeProfile} from '../../native/index.mts';
-import {FileKindPolicyV1Serde,isTextPath,type FileKindPolicyV1} from '@research-assistant/workbench-backend-sdk/writing-file';
+import {FileKindPolicyV1Serde,fileKindPolicyIsTextPath as isTextPath,type FileKindPolicyV1} from '@research-assistant/workbench-backend-sdk/writing-file';
 import type {Binding} from '../context.mts';
 import {ManuscriptCatalogResources,failure} from './catalog.mts';
 export function scopeResources(binding:Binding){return binding.loadContextResources(ScopeResources.load);}

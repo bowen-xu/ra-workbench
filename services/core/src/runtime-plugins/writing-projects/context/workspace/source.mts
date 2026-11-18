@@ -10,7 +10,7 @@ import {readWith} from '../../../../agent/writing-submission/workspace/undo-chec
 import {validateScope,fromFiles} from '../../../../agent/writing-workspace/snapshot.mts';
 import type {WorkspaceIdentity} from '@research-assistant/agent-core/workspace';
 import type {Input} from '@research-assistant/workbench-backend-sdk/writing-project';
-import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-checkpoint';
+import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {CheckpointRecord} from '@research-assistant/workbench-backend-sdk/writing-checkpoint';
 import {Flow,Failure} from '../../../../ai/structured-resource-validation/flow.mts';
 import type {WritingContextError,ContextNeed} from '../../../../agent/writing-context.mts';

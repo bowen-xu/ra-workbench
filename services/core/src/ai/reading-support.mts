@@ -4,7 +4,7 @@ import {mkdir, realpath, writeFile, access} from 'node:fs/promises';
 import {join, dirname} from 'node:path';
 import type {Connection} from '../storage/connection.mts';
 import type {AppStore} from '../storage/app-store.mts';
-import {Directory, readBounded} from '../agent/instructions/directory.mts';
+import {Directory, readBoundedFile as readBounded} from '../agent/instructions/directory.mts';
 import {AiError} from './error.mts';
 import {selectionForRoute} from './llm-configuration.mts';
 import {text, integer, optionalText, type SqlRow} from './sql-values.mts';
