@@ -1,0 +1,3 @@
+// Original literature_nal_annotation/commands.rs, Workbench c54f796.
+import type {LiteratureTraceService} from '../literature-trace/service.mts';import {ensureNalAnnotation} from '../literature-trace/service/nal-annotation.mts';import type {AppStore} from '../../storage/app-store.mts';import type {NalAnnotationRequest} from '@research-assistant/workbench-backend-sdk/nal-annotation';
+export function ensureRuntimeNalAnnotation(store:AppStore,service:LiteratureTraceService,packageKey:string,request:NalAnnotationRequest){return ensureNalAnnotation(service,store.sharedAgentConnection(),packageKey,request);}

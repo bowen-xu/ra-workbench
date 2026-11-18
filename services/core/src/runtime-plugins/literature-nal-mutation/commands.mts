@@ -1,0 +1,3 @@
+// Original literature_nal_mutation/commands.rs, Workbench c54f796.
+import type {LiteratureTraceService} from '../literature-trace/service.mts';import {mutateNalNetwork} from '../literature-trace/service/nal-mutation.mts';import type {AppStore} from '../../storage/app-store.mts';import type {NalMutation} from '@research-assistant/workbench-backend-sdk/nal-mutation';
+export function mutateRuntimeNalNetwork(store:AppStore,service:LiteratureTraceService,packageKey:string,mutation:NalMutation,expectedRevision:bigint){return mutateNalNetwork(service,store.sharedAgentConnection(),packageKey,mutation,expectedRevision);}
