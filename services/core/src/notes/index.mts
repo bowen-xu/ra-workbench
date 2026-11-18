@@ -1,6 +1,6 @@
 // Original Core notes/mod.rs public and internal forwarding; all implementations retain their existing owners.
 export {NoteExportAssetReader} from "./export-assets.mts";
-export {NoteExportAssets} from "./export-assets.mts";
+export type {NoteExportAssets} from "./export-assets.mts";
 export {NotesError} from "./error.mts";
 export {documentText as projectCatalogDocumentText} from "./catalog/index.mts";
 export {queryNotePageCatalog} from "./catalog/index.mts";
@@ -9,11 +9,11 @@ export {loadNoteRevision} from "./conflict-resolution.mts";
 export {resolveNoteConflict} from "./conflict-resolution.mts";
 export {loadDocumentValue} from "./document-repository.mts";
 export {saveDocumentIn} from "./document-repository.mts";
-export {NotePageDraft} from "./model.mts";
+export type {NotePageDraft} from "./model.mts";
 export {validateTitle} from "./model.mts";
-export {NoteDocument} from "./model.mts";
-export {NoteDocumentBlock} from "./model.mts";
-export {NoteDocumentSaveRequest} from "./model.mts";
+export type {NoteDocument} from "./model.mts";
+export type {NoteDocumentBlock} from "./model.mts";
+export type {NoteDocumentSaveRequest} from "./model.mts";
 export {createPageWithPaperIn} from "./page-creation.mts";
 export {loadNoteIndexDocuments} from "./index-documents.mts";
 export {listNoteSourceLabels} from "./source-labels.mts";
