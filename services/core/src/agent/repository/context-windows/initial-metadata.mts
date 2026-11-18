@@ -30,3 +30,21 @@ export async function record(db: Connection, snapshot: Snapshot, signal: AgentCa
     if (!permitted.ok) throw new ContextWindowError('Canceled'); if (!permitted.value.ok) throw permitted.value.error; return snapshot.body;
   } finally {if (db.inTransaction) {try {await db.exec('ROLLBACK');} catch { /* Original Transaction Drop. */ }}}} catch (cause) {throw sqlError(cause);}
 }
+
+/** Original inherit_for_fork: caller retains the child publication transaction. Old fixtures cannot have a snapshot without this table. */
+export async function inheritForFork(db: Connection, parent: string, root: string, child: string, childRoot: string, end: bigint): Promise<void> {
+  let supported: boolean;
+  try {supported = await db.getScalar<boolean>("select exists(select 1 from sqlite_master where type='table' and name='agent_initial_window_metadata')", []);} catch (cause) {throw sqlError(cause);}
+  if (!supported) return;
+  const snapshot = await read(db, parent, root, end); if (snapshot === null) return;
+  if ((await readProjection(db, child)).turn(snapshot.turn) === undefined) throw new ContextWindowError('Invalid');
+  let previous; try {previous = token_budget.TokenBudgetContext.fromBody(snapshot.body);} catch {throw new ContextWindowError('Invalid');}
+  if (previous === null) throw new ContextWindowError('Invalid');
+  const metadata = new token_budget.TokenBudgetContext({...previous, conversation_id: child, first_window_id: childRoot, window_id: childRoot});
+  const message = metadata.intoMessage(); if (message.kind !== 'developer') throw new ContextWindowError('Invalid');
+  await txInsert(db, child, childRoot, snapshot.boundary, snapshot.turn, message.text);
+}
+async function txInsert(db: Connection, conversation: string, window: string, boundary: bigint, turn: string, body: string): Promise<void> {
+  if (boundary > 0x7fff_ffff_ffff_ffffn) throw new ContextWindowError('Invalid');
+  try {await db.run('insert into agent_initial_window_metadata(conversation_id,window_id,boundary_seq,turn_id,body) values(?1,?2,?3,?4,?5)', [conversation, window, boundary, turn, body]);} catch (cause) {throw sqlError(cause);}
+}
