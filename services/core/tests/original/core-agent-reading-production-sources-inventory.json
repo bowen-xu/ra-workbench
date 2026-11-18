@@ -1,0 +1,41 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "sourceProductionCount": 2,
+  "totalScopeProduction": 7,
+  "mapping": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/reading_context.rs",
+      "target": "services/core/src/agent/reading-context.mts",
+      "sourceSha256": "37fb8c5cad3e298a80982078b0e779257a702208c40bc03c516e42d72f65c64f",
+      "targetSha256": "a4440fb8c7b8bc8a871c9ff2372075c8e1b6d745dc8e51785d62c79090789bdf",
+      "originalLines": 74,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/reading_sources.rs",
+      "target": "services/core/src/agent/reading-sources.mts",
+      "sourceSha256": "08f2ec83e2bf9fbe3c9b5af2676d3518e2d9b222e8311601300857592da839c9",
+      "targetSha256": "5da23352003540dc6384555d3b54477c0f3324e092aeb7d75de2008cac8f4c8e",
+      "originalLines": 386,
+      "inlineOriginalTests": [
+        "accepts_one_retrieval_trace_alongside_paper_sources",
+        "rejects_retrieval_from_another_snapshot"
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "pendingProductionSources": [
+    "apps/desktop/src-tauri/src/core/agent/reading_submission.rs",
+    "apps/desktop/src-tauri/src/core/agent/reading_submission/materialize.rs",
+    "apps/desktop/src-tauri/src/core/agent/reading_submission/source_failure.rs",
+    "apps/desktop/src-tauri/src/core/agent/reading_submission/prepare_status.rs",
+    "apps/desktop/src-tauri/src/core/agent/reading_submission/transaction.rs"
+  ],
+  "tests": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/reading_submission/tests.rs",
+      "status": "inventoried-not-transferred"
+    }
+  ]
+}
