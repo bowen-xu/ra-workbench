@@ -1,6 +1,7 @@
 import type { ConversionPipeline } from './service.mts';
 import type { ApplicationPatches } from './patches/index.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import type {ModelManifest} from './model-resources.mts';
 
 /** Complete upstream Pipeline API used by the original daemon, not a parallel parser. */
 export interface OriginalPipelinePort {
@@ -16,6 +17,29 @@ export interface OriginalPipelineFactory {
   open(modelDirectory: string, options: {
     ocrEngine: 'ppocr'; ocrScale: 3; precision: 'fp32'; executionProvider: 'cpu'; applicationPatches: ApplicationPatches;
   }): Promise<OriginalPipelinePort>;
+}
+
+/** The daemon has already verified this exact manifest before opening models.
+ * The complete original engine owns workers, assembly, hooks and JSON export. */
+export function createOriginalPipelineFactory(verifiedManifest?: ModelManifest): OriginalPipelineFactory {
+  return {
+    async open(modelDirectory, options) {
+      const [{Pipeline}, {ModelContext}] = await Promise.all([
+        import('./engine/pipeline.mts'), import('./engine/model-context.mts'),
+      ]);
+      const context = verifiedManifest === undefined ? await ModelContext.open(modelDirectory) : new ModelContext(modelDirectory, verifiedManifest);
+      const pipeline = await Pipeline.new(context, options.applicationPatches);
+      try {
+        pipeline.ocrEngine(options.ocrEngine).ocrScale(options.ocrScale);
+        await pipeline.warmUp();
+        return pipeline;
+      } catch (cause) {
+        // Rust drops any partially loaded worker/slot before returning its error.
+        await pipeline.close().catch(() => undefined);
+        throw cause;
+      }
+    },
+  };
 }
 
 export async function loadOriginalPipeline(factory: OriginalPipelineFactory, modelDirectory: string,

@@ -1,4 +1,4 @@
-/** Original docling-daemon main owner. Inference remains an explicit engine port. */
+/** Original daemon owner with concrete preflight and engine-factory bindings. */
 import { randomUUID } from 'node:crypto';
 import { chmod, mkdir, open, readFile, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -13,6 +13,7 @@ import type { ModelManifest } from './model-resources.mts';
 import { createApplicationPatches } from './patches/index.mts';
 import type { ApplicationPatches } from './patches/index.mts';
 import {decodeJsonValue, encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {acquireOwnedFileLock} from '@research-assistant/node-runtime/file-lock';
 
 export interface DaemonEnginePorts {
   /** Shared OS file lock, held through verification, sessions and shutdown. */
@@ -22,6 +23,26 @@ export interface DaemonEnginePorts {
   loadPipeline(modelDirectory: string, manifest: ModelManifest,
     config: { ocrEngine: 'ppocr'; ocrScale: 3; precision: 'fp32'; executionProvider: 'cpu'; applicationPatches: ApplicationPatches }): Promise<ConversionPipeline & { close(): Promise<void> }>;
   output(message: string): void;
+}
+/** Concrete production ports for the original daemon preflight and engine.
+ * No model download, alternate parser, or application data owner is introduced. */
+export function createDaemonEnginePorts(): DaemonEnginePorts {
+  return {
+    async acquireModelUsage(path) {
+      const file = await acquireOwnedFileLock(open(path, 'a+', 0o666), 'shared', false);
+      return {close: () => file.close()};
+    },
+    async preloadOnnx(path) {
+      const {runtime} = await import('./inference-runtime.mts');
+      const session = await runtime.InferenceSession.create(path, {executionProviders: ['cpu'], intraOpNumThreads: 1, interOpNumThreads: 1, logSeverityLevel: 3});
+      await session.release();
+    },
+    async loadPipeline(directory, manifest, config) {
+      const {createOriginalPipelineFactory, loadOriginalPipeline} = await import('./engine-adapter.mts');
+      return loadOriginalPipeline(createOriginalPipelineFactory(manifest), directory, config);
+    },
+    output(message) {console.log(message);},
+  };
 }
 export async function privateWrite(path: string, bytes: Uint8Array): Promise<void> {
   const parent = dirname(path); await mkdir(parent, { recursive: true, mode: 0o700 });
@@ -129,4 +150,8 @@ export async function runDaemonMain(arguments_: readonly string[], ports: Daemon
   if (process.platform === 'darwin' && !cli) {
     const { run } = await import('./tray.mts'); await run(control, () => runRuntime(arguments_, control, ports));
   } else await runRuntime(arguments_, control, ports);
+}
+if (import.meta.main) {
+  try {await runDaemonMain(process.argv.slice(2), createDaemonEnginePorts());}
+  catch (cause) {console.error(cause); process.exitCode = 1;}
 }
