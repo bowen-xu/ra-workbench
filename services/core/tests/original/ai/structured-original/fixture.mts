@@ -1,0 +1,17 @@
+/** Original structured_generation/{tests,completion_tests}.rs database fixture. */
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import sqlite3 from '@appthreat/sqlite3';
+import {isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {migrate} from '../../../../src/storage/testing-migrations.mts';
+export {json, object} from '../provider-original/fixture.mts';
+export {source as writingSource} from '../../writing-resources/test-sources.mts';
+export function array(value: JsonValue | undefined): JsonValue[] {assert.ok(Array.isArray(value)); return value;}
+/** Unit tests own the mutable clone before editing saved configuration fields. */
+export function mutable(value: JsonValue | undefined): Record<string, JsonValue> {assert.ok(isJsonObject(value)); return value;}
+export async function database() {
+  const db = await sqlite3.open(':memory:'); await migrate(db);
+  await db.run("insert into bibliographic_items(id,item_type,title,created_at,updated_at) values('paper','journalArticle','Paper','now','now')");
+  const conversation = randomUUID(); await db.run("insert into agent_conversations(id,title) values(?1,'Internal task')", [conversation]);
+  return {db, conversation};
+}
