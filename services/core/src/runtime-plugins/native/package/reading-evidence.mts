@@ -4,7 +4,7 @@ import * as readingEvidence from '../../reading-evidence.mts';
 import type {RuntimePluginCatalog, RuntimePluginPackage} from '../../index.mts';
 import {NativeHostError} from '../diagnostics.mts';
 import {NativeProfile} from '../profile.mts';
-import {accept, hasCapability, acceptPaperContext} from '../package.mts';
+import {accept, hasCapability} from '../package.mts';
 export function acceptReadingEvidence(catalog: RuntimePluginCatalog, key: string): RuntimePluginPackage {
   const package_ = accept(catalog, key, NativeProfile.NoteTraceDecision);
   for (const id of [readingEvidence.CAPABILITY_ID]) if (!hasCapability(package_, id, 1)) throw NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'plugin_host_capability_unavailable', "所选文献包未声明显式冻结来源读取方法。").package(key);
