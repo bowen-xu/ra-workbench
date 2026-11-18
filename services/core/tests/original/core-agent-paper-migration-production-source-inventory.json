@@ -1,0 +1,310 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "sourceProductionCount": 9,
+  "mapping": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration.rs",
+      "target": "services/core/src/agent/paper-migration.mts",
+      "sourceSha256": "da4f99e306d7b59dd2edc464b7538fa5f9510aac0126632810fbea30a18ed261",
+      "targetSha256": "88b1d1d3a5b0e7fcfe2ee641ef9bc8414993de455e6a7df3f1ac3a4d2167b51d",
+      "originalLines": 557,
+      "inlineOriginalTests": [],
+      "fixedSqlQueries": [
+        {
+          "sha256": "3e4845b4eb8e7014bd93103cce07d6f8dc9205a6248958e30ba3ed45332ed5e7",
+          "bytes": 329
+        },
+        {
+          "sha256": "176bab20fc45e47b6d72320aca6daab0e526871271e53f3afd24e496d7bfbbfe",
+          "bytes": 428
+        },
+        {
+          "sha256": "5c07fb81a230be54c9a894304dddbe3ee93bd3fb8f72e8f5465e9435c52bfcc6",
+          "bytes": 139
+        },
+        {
+          "sha256": "2074300f4af23be9340739287d2c7dff945aa43c81c844f0da44cd46540530f2",
+          "bytes": 64
+        },
+        {
+          "sha256": "2e8ed893ba94946b349146f1d0f5d6c2c044cb709ee3d45ba85710ad842d0a98",
+          "bytes": 113
+        },
+        {
+          "sha256": "b9acc42e0510de86a754b7afb19033222ffe1e042f90aaf21e870565d9dedce5",
+          "bytes": 174
+        },
+        {
+          "sha256": "d2ebfcae01926e80d580d18f799c93d8ad22f625bb74e21260c1d79ef03c5881",
+          "bytes": 160
+        },
+        {
+          "sha256": "7f9b02712faf652f0544223011c301848070020034bc3d53987c00a888540679",
+          "bytes": 235
+        },
+        {
+          "sha256": "a3334569424cab01f79030a6ea200ab29c27b979f0750faea7b44315ef630de6",
+          "bytes": 122
+        },
+        {
+          "sha256": "2c6967c98c41e0101f9ec0c849d364b58edc101fce97277442b5b4cf3ed18699",
+          "bytes": 174
+        },
+        {
+          "sha256": "61ca105a5a98d4743859ecde1f49c712f6dad3f752f2b331523d88f18fa81b31",
+          "bytes": 374
+        },
+        {
+          "sha256": "b2ce37c5002d2f195df5132632e35853f4c8b8d2381b61d5baf0624e740fb064",
+          "bytes": 116
+        }
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration/archive.rs",
+      "target": "services/core/src/agent/paper-migration/archive.mts",
+      "sourceSha256": "b4b7be475c84d5c4b70e3e255c4a063d36d2ff6cecb1089d020fb807d624d91f",
+      "targetSha256": "e27cc348a7261ee3445f29cc485f6b4c3a85691fb87dd6b1cc2faecaf75c4ab8",
+      "originalLines": 32,
+      "inlineOriginalTests": [],
+      "fixedSqlQueries": [
+        {
+          "sha256": "56ac5b0180c62d4fcdaa4e034f406732131cb9fdb8430a872e4eef98e015374c",
+          "bytes": 286
+        }
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration/creation.rs",
+      "target": "services/core/src/agent/paper-migration/creation.mts",
+      "sourceSha256": "2278f4a80ecf244f53ecb220eaebc540721098ede766433d4270ea7341b4ac20",
+      "targetSha256": "b30e14c22f93ad1fc565615006c6af872c542e3bb2a1d418649cfa2c6a19ff25",
+      "originalLines": 47,
+      "inlineOriginalTests": [
+        "creation_phase_is_stable_independent_and_keeps_original_binding"
+      ],
+      "fixedSqlQueries": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration/error.rs",
+      "target": "services/core/src/agent/paper-migration/error.mts",
+      "sourceSha256": "29db08c2776ba19013600965843d44f677cff88695a84d2e9c67da84f0ac0319",
+      "targetSha256": "0e53d995978f7acf1cae7fe46b6fc7a3604b5cdc682a4e1db0a2a75f3b6d048b",
+      "originalLines": 23,
+      "inlineOriginalTests": [],
+      "fixedSqlQueries": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration/event_intent.rs",
+      "target": "services/core/src/agent/paper-migration/event-intent.mts",
+      "sourceSha256": "213844ac9a0588163868e5ea7d149e308a58e57d45a19a8dda7eb4b7b2d6a856",
+      "targetSha256": "7d6f0284a5af8eb898815aae74ea8e63d2214befacf6058d6d838f6c4c152414",
+      "originalLines": 120,
+      "inlineOriginalTests": [],
+      "fixedSqlQueries": [
+        {
+          "sha256": "192028f3f1632b54184affd965fad91de0b5f771476553423c0334e76d0b3b35",
+          "bytes": 54
+        },
+        {
+          "sha256": "226662e8b7dfe29927b96d1837482df2f887e5a7228665c676a207e9146f4aff",
+          "bytes": 207
+        },
+        {
+          "sha256": "3e0ee856e0fc5a5b206af9e4268b6ca597e1264f0340472569bc125a7ecb515c",
+          "bytes": 176
+        },
+        {
+          "sha256": "1623e65eb6ba856162682b924f00c1c1d1a2fc7fbd6dbcb41c532abb45a3cbea",
+          "bytes": 138
+        },
+        {
+          "sha256": "192028f3f1632b54184affd965fad91de0b5f771476553423c0334e76d0b3b35",
+          "bytes": 54
+        }
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration/events.rs",
+      "target": "services/core/src/agent/paper-migration/events.mts",
+      "sourceSha256": "c1ac8d3a2a0fffe16cfa46b9b96d62e3ebe751a0483078a6db9c87766bd5ea9f",
+      "targetSha256": "9266c84658bb77ba6b31a5390b08845547f8548082d0978830e4749f36f9b4af",
+      "originalLines": 185,
+      "inlineOriginalTests": [],
+      "fixedSqlQueries": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration/metadata.rs",
+      "target": "services/core/src/agent/paper-migration/metadata.mts",
+      "sourceSha256": "dc1406d0908533272be29011d93df91cd68feae1d7585a256651939e1654d717",
+      "targetSha256": "0e61e2e132d41bc03ed2e5c48dae179fcbf2ffeaa4395309a0e903a0a03522db",
+      "originalLines": 224,
+      "inlineOriginalTests": [],
+      "fixedSqlQueries": [
+        {
+          "sha256": "4682d6f195b5cad822b4ed8189b5329ce952b91b1ec617bd024088982a2ae0e6",
+          "bytes": 132
+        },
+        {
+          "sha256": "ea8e4bc896b2c49c36cce09587dfe789124fd0db8c68026806eaaed7e5dbdb88",
+          "bytes": 1872
+        },
+        {
+          "sha256": "48a20b7ecb0046fd428905789a13c53f4ce75801f6f85ba421af6a35189e23e7",
+          "bytes": 1623
+        },
+        {
+          "sha256": "dc76f947906f567beddf9b53b4388650c72b9dc7c29a1555fc9dc05e785cfb03",
+          "bytes": 78
+        }
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration/rename.rs",
+      "target": "services/core/src/agent/paper-migration/rename.mts",
+      "sourceSha256": "94fb9d1dfb4c565cc4161df7f92f797e6fb22090f337702f9ee41a068ddfb601",
+      "targetSha256": "190f933ed371b532a3111855da26af433296074fee3b36a8010a61fd01e862e8",
+      "originalLines": 65,
+      "inlineOriginalTests": [
+        "migration_rename_phase_is_stable_and_does_not_reuse_the_mapping_identity"
+      ],
+      "fixedSqlQueries": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration/submissions.rs",
+      "target": "services/core/src/agent/paper-migration/submissions.mts",
+      "sourceSha256": "04b17aec77ce894efee02c93747b2da827a5a1e99518b84f66cc65c52971cfb0",
+      "targetSha256": "61891154672891de97ee8ed6633312f0dffac18ede63f1456cb90157b0c08e76",
+      "originalLines": 227,
+      "inlineOriginalTests": [],
+      "fixedSqlQueries": [
+        {
+          "sha256": "db9477a5599ba65f242e6643235e89ba3853d3375a2619e8b9fc03439199765c",
+          "bytes": 111
+        },
+        {
+          "sha256": "85b8e53efd425bf1d801b068e413b2d259874d17f458a6c4904d8371f8f2050c",
+          "bytes": 136
+        },
+        {
+          "sha256": "d7d6ce49f0ccfd325c449d505af870fa1adf3f3fa7a47ba5749ff0795a5c6b55",
+          "bytes": 140
+        },
+        {
+          "sha256": "266f113e3752f04abbd8b322d5b8e9054f8988573e1a02a0c2ea6ff8461e78f3",
+          "bytes": 151
+        },
+        {
+          "sha256": "4193353e3f5652c3ec3a9953e99ec9e7fbfb7d5962a412a639d472deb8bc3fbe",
+          "bytes": 149
+        },
+        {
+          "sha256": "5a5751579a74d34b315e7092aab7ab114fda0d624ebe46909c0155aa325dddf5",
+          "bytes": 80
+        },
+        {
+          "sha256": "f73c606cff0cc694b9bfb0708058cd5a7b004e9871e4fc16f1d50758ddfb52d2",
+          "bytes": 146
+        }
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "tests": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration/tests/events.rs",
+      "originalTests": [
+        "legacy_messages_fallback_and_event_shape_are_stable",
+        "legacy_structured_messages_do_not_drop_denormalized_assistant_text"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration/tests/history.rs",
+      "originalTests": [
+        "migrates_a_legacy_session_into_the_shared_journal_once"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration/tests/images.rs",
+      "originalTests": [
+        "migrates_legacy_picture_context_into_the_submission_image_manifest"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration/tests/images_source.rs",
+      "originalTests": [],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration/tests/metadata.rs",
+      "originalTests": [
+        "legacy_metadata_projection_is_idempotent_and_keeps_debug_provenance",
+        "migration_claim_is_unique_and_releasable_after_catalog_failure",
+        "release_keeps_mapping_and_binding_when_conversation_is_no_longer_empty"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration/tests/reconciliation.rs",
+      "originalTests": [
+        "migrated_journal_reconciliation_checks_event_content_not_only_count",
+        "does_not_migrate_an_active_session_with_a_running_turn"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration/tests/rename_retry/archive_retry.rs",
+      "originalTests": [
+        "each_pending_or_fresh_branch_freezes_archive_and_completes_only_after_its_receipt",
+        "malformed_frozen_legacy_status_is_not_coerced_to_an_archive_decision"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration/tests/rename_retry/partial_resume.rs",
+      "originalTests": [
+        "changed_legacy_metadata_retries_using_the_claimed_source",
+        "fresh_claim_freezes_source_and_rolls_back_if_source_or_intent_changes",
+        "fresh_claim_evidence_survives_same_database_and_log_reopen",
+        "fresh_import_over_one_batch_preserves_all_original_events",
+        "oversized_unicode_legacy_answer_migrates_and_replays_without_text_loss",
+        "partial_import_ending_at_a_turn_boundary_cannot_open_a_normal_writer",
+        "completion_refuses_incomplete_durable_history_and_keeps_recovery_guard",
+        "ignored_completion_does_not_report_success_and_the_same_import_can_retry",
+        "completion_requires_the_same_pending_claim_and_an_actual_update",
+        "partial_migration_is_preserved_across_cold_reopen_and_normal_recovery",
+        "ordinary_recovered_turn_is_still_interrupted"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration/tests/rename_retry.rs",
+      "originalTests": [
+        "release_preserves_a_managed_claim_with_committed_history",
+        "pending_retry_replays_frozen_title_after_source_and_current_titles_change",
+        "stale_pending_capture_after_completion_never_renames_appends_or_overwrites_raw_metadata",
+        "invalid_legacy_titles_preserve_full_metadata_and_history_without_a_rename_receipt",
+        "unknown_creation_commit_keeps_mapping_and_retries_same_phase_after_reopen"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/paper_migration/tests.rs",
+      "originalTests": [],
+      "status": "inventoried-not-transferred"
+    }
+  ],
+  "pendingProductionSources": [],
+  "status": "source-transfer-only; no compilation/test/runtime/installation/Git"
+}
