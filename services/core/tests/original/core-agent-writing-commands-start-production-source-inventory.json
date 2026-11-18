@@ -1,0 +1,65 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "sourceProductionCount": 5,
+  "totalWritingCommandScopeProduction": 37,
+  "mapping": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_commands.rs",
+      "target": "services/core/src/agent/writing-commands.mts",
+      "sourceSha256": "8ba5884347b2d77a5f4fa0eb907ae9a4d711b778bebef1d9b14779e1d284f913",
+      "targetSha256": "8b9ad2357036a044e5c1a59489f651c5f141cc2aa483accc1ed58ec215a346ee",
+      "originalLines": 177,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_commands/prepare_status.rs",
+      "target": "services/core/src/agent/writing-commands/prepare-status.mts",
+      "sourceSha256": "259663635e825af05744a58c1ed2cabcedf56a16d8a0c2f7634a15a46166ae4d",
+      "targetSha256": "5c26daae754ccccd7917a525bc60e0d51d85c7d9cc66bd9afe63572f844ae187",
+      "originalLines": 191,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_start.rs",
+      "target": "services/core/src/agent/writing-start.mts",
+      "sourceSha256": "c86f00451a090dd7b6a4edae86366babe65800df35c53e341aded132fb54112f",
+      "targetSha256": "84f3f9523941bd212d71f197fc5c5e53b1b959a024bd2079bda866bad830237f",
+      "originalLines": 191,
+      "inlineOriginalTests": [
+        "queue_start_does_not_accept_execution_overrides"
+      ],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_start/status.rs",
+      "target": "services/core/src/agent/writing-start/status.mts",
+      "sourceSha256": "0993b59ecb9cd6e2503ed379a23dd375d7e1acfd2b9f9e39e809840da757a133",
+      "targetSha256": "7c0bea45b4db925bffd167bf9d00a43c2e07a690f1e8df22c1346de19d04b341",
+      "originalLines": 115,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/writing_start/queued_status.rs",
+      "target": "services/core/src/agent/writing-start/queued-status.mts",
+      "sourceSha256": "d92cc1c45d3e5a0d6ed430a39b21ce723fe6b2c2406dcd2b385b05f1850d24d5",
+      "targetSha256": "63644436e878fc75a3cc88fe80df8549d8b9d16023dcae1ccac81313d30de0b0",
+      "originalLines": 95,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "originalExternalTestModules": [
+    "writing_commands/prepare_status/tests.rs"
+  ],
+  "pendingProductionSources": [],
+  "assemblyGates": [
+    "Existing frozen submission/model/config field and public entry compatibility; prepared model disposal and true worker/task cancellation ownership remain centralized pass.",
+    "Frozen WritingSubmission.inspectQueuedStart catch currently returns Uppercase Unconfirmed/diagnostic while unique Database inspection contract is lowercase unconfirmed/detail; not repaired in source-transfer round.",
+    "Original historical and admission status claims do not grant execution; tests inventoried only.",
+    "Public codec module cycles and exact safe nested error serialization remain centralized checks."
+  ],
+  "status": "source-transfer-only; no compilation/test/runtime/installation/Git"
+}
