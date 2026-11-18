@@ -1,0 +1,4 @@
+// Original compile_synctex.rs both original SDK-only wire-shape tests.
+import test from'node:test';import assert from'node:assert/strict';import{SynctexPdfLocationSerde,SynctexSourceLocationSerde}from'@research-assistant/workbench-backend-sdk/writing-compile';import{decodeJsonValue}from'@research-assistant/workbench-backend-sdk/json-wire';
+test('pdf_locations_preserve_the_existing_ipc_shape',()=>{assert.deepEqual(decodeJsonValue(SynctexPdfLocationSerde.encode({page:2,x:12.5,y:44,width:18,height:9})),{page:2n,x:12.5,y:44,width:18,height:9});});
+test('source_locations_preserve_camel_case_and_nullable_column',()=>{for(const column of[3,null])assert.deepEqual(decodeJsonValue(SynctexSourceLocationSerde.encode({relativePath:'sections/a.tex',line:7,column})),{relativePath:'sections/a.tex',line:7n,column:column===null?null:BigInt(column)});});

@@ -1,0 +1,8 @@
+// Original authentication/tests.rs synthetic credential fixtures; no real credentials.
+import{randomUUID}from'node:crypto';import{WatchValue}from'../../../../src/runtime/watch-value.mts';import{ChatGptLease}from'../../../../src/agent/authentication/index.mts';import{encodeJsonValue,type JsonValue}from'@research-assistant/workbench-backend-sdk/json-wire';
+export function responseFor(exp:bigint,account:string):Record<string,JsonValue>{const payload=Buffer.from(encodeJsonValue({exp,'https://api.openai.com/auth':{chatgpt_account_id:account}})).toString('base64url');return{authMethod:'chatgpt',requiresOpenaiAuth:true,authToken:`fixture.${payload}.synthetic-signature`};}
+export function response(exp:bigint):Record<string,JsonValue>{return responseFor(exp,'fixture-account');}
+export function lease(sender:WatchValue<string>):ChatGptLease{return ChatGptLease.fromResponse(response(5000n),sender,sender.borrow(),1000n*1000n);}
+export function syntheticLease():readonly[ChatGptLease,WatchValue<string>]{return syntheticLeaseForAccount('fixture-account');}
+export function syntheticLeaseForAccount(account:string):readonly[ChatGptLease,WatchValue<string>]{const sender=new WatchValue(randomUUID());return[ChatGptLease.fromResponse(responseFor(5000n,account),sender,sender.borrow(),1000n*1000n),sender];}
+export async function withinSecond<T>(promise:Promise<T>):Promise<T>{let timer:ReturnType<typeof setTimeout>|undefined;try{return await Promise.race([promise,new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error('original one-second timeout elapsed')),1000);})]);}finally{clearTimeout(timer);}}
