@@ -66,9 +66,10 @@ export class DatabaseGuard implements AsyncDisposable {
 }
 
 /** Owns the one paired coordinator, private SQL mutex and outer maintenance order. */
-export class Database {
+export class Database implements AsyncDisposable {
   private readonly maintenance = new AsyncMutex(undefined);
   private shared = false;
+  private closeTask: Promise<void> | undefined;
   private constructor(readonly raw: AsyncMutex<Connection>, readonly owner: Coordinator<JournalCommand, bigint> | undefined) {}
   static async open(connection: Connection, filename: string, locked?: SqliteLog, counters?: CodecCounters): Promise<Database> {
     register(connection); await connection.exec('pragma synchronous=full;');
@@ -91,6 +92,7 @@ export class Database {
     return {connection, log: log as SqliteLog};
   }
   async lock(): Promise<DatabaseGuard> {
+    if (this.closeTask !== undefined) throw new DataError('Unavailable');
     let resolveReady: ((guard: DatabaseGuard) => void) | undefined;
     let rejectReady: ((cause: unknown) => void) | undefined;
     let release: (() => void) | undefined;
@@ -203,11 +205,28 @@ export class Database {
   writingPrepareStatus(...args: Tail<Parameters<typeof migrationOperation20.writingPrepareStatus>>) {return migrationOperation20.writingPrepareStatus(this, ...args);}
   logged(): boolean {return this.owner !== undefined;}
   write(command: JournalCommand, options: WriteOptions): Promise<WriteReceipt<bigint>> {
-    if (!this.owner) return Promise.reject(new DataError('Unavailable'));
+    if (this.closeTask !== undefined || !this.owner) return Promise.reject(new DataError('Unavailable'));
     return this.owner.write(command, options).catch(cause => {throw new DataError('Admission', String(cause), cause);});
   }
   async materialize(): Promise<void> {const guard = await this.lock(); await guard.close();}
   shutdown(): Promise<void> {
     return this.maintenance.run(async () => {try {await this.owner?.shutdown();} catch (cause) {throw new DataError('Admission', String(cause), cause);}});
   }
+  /** Final App-owned teardown, after task shutdown. Keep log exclusion until SQL is known closed. */
+  close(): Promise<void> {
+    if (this.closeTask !== undefined) return this.closeTask;
+    this.closeTask = this.maintenance.run(async () => {
+      const errors: DataError[] = [];
+      try {await this.owner?.shutdown();} catch (cause) {errors.push(new DataError('Admission', String(cause), cause));}
+      let sqlClosed = false;
+      try {await this.raw.run(connection => connection.close()); sqlClosed = true;}
+      catch (cause) {errors.push(new DataError('Sql', String(cause), cause));}
+      // An unknown SQL close must not admit a second owner of the same pair.
+      if (sqlClosed) try {await this.owner?.close(false);} catch (cause) {errors.push(new DataError('Log', String(cause), cause));}
+      if (errors.length > 1) throw new DataError('Admission', 'DATA_RUNTIME_CLOSE_FAILED: ' + errors.map(error => error.message).join('; '), new AggregateError(errors, 'DATA_RUNTIME_CLOSE_FAILED'));
+      const failure = errors[0]; if (failure !== undefined) throw failure;
+    });
+    return this.closeTask;
+  }
+  [Symbol.asyncDispose](): Promise<void> {return this.close();}
 }

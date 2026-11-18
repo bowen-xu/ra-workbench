@@ -12,14 +12,12 @@ import {openNoteProjectionRuntime} from '../../src/notes/catalog/node-runtime.mt
 import {projectionRuntimeFor} from '../../src/notes/catalog/text-projection.mts';
 import {checkReady} from '../../src/notes/catalog/order-keys.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {randomUUID} from 'node:crypto';
+import sqlite3 from '@appthreat/sqlite3';
+import {JournalCommand} from '../../src/data-interface/journal/command.mts';
 
 async function closeStore(store: AppStore): Promise<void> {
-  const database = store.sharedAgentConnection();
-  try {await database.shutdown();}
-  finally {
-    try {await database.owner?.close(false);}
-    finally {await database.raw.run(sql => sql.close());}
-  }
+  await store.sharedAgentConnection().close();
 }
 
 test('AppStore open and paired reopen borrow the App-selected real projection runtime', async () => {
@@ -71,4 +69,46 @@ test('AppStore rejects an absent runtime before creating a database or directori
     await assert.rejects(AppStore.openWithPaths(paths, ports), /note_catalog_projection_runtime_missing/u);
     assert.deepEqual(await readdir(directory), []);
   } finally {await rm(directory, {recursive: true, force: true});}
+});
+
+test('final AppStore close materializes an accepted Agent command before physical reopen', async () => {
+  const directory = await mkdtemp(fileURLToPath(new URL('../../../../.tmp/app-store-close-pending-', import.meta.url)));
+  using runtime = await openNoteProjectionRuntime();
+  const dataDirectory = path.join(directory, 'data');
+  const paths = {dataDirectory, agentConfigurationDirectory: path.join(directory, 'configuration')};
+  const ports = AppStorePorts.withEvents(new RuntimeEvents(() => {}), {...sources(), noteProjectionRuntime: runtime});
+  let store: AppStore | undefined;
+  try {
+    store = await AppStore.openWithPaths(paths, ports);
+    const database = store.sharedAgentConnection();
+    const conversation = randomUUID();
+    const command = JournalCommand.new(conversation, randomUUID(), 0n, [], '待物化的会话', 0n);
+    const receipt = await database.write(command, {mode: 'automatic', durability: 'device'});
+    assert.equal(receipt.materialized, false);
+    // Direct physical observation avoids making the read barrier materialize first.
+    await database.raw.run(async sql => {
+      assert.equal(await sql.get('select title from agent_conversations where id=?1', conversation), undefined);
+      assert.equal(BigInt(String((await sql.get('select materialized_position from data_runtime_state'))?.materialized_position)), 0n);
+    });
+    await database.close(); store = undefined;
+    // Inspect before opening a coordinator, so replay cannot conceal a missed final drain.
+    const sql = await sqlite3.open(path.join(dataDirectory, 'research-assistant.sqlite3'));
+    try {
+      assert.deepEqual(await sql.get('select title,durable_count from agent_conversations where id=?1', conversation), {title: '待物化的会话', durable_count: 0});
+      const state = await sql.get('select epoch,materialized_position from data_runtime_state');
+      assert.equal(state?.epoch, receipt.epoch);
+      assert.equal(BigInt(String(state?.materialized_position)), receipt.position);
+      const saved = await sql.get('select epoch,position from data_operation_receipts where operation_id=?1', receipt.operationId);
+      assert.equal(saved?.epoch, receipt.epoch);
+      assert.equal(BigInt(String(saved?.position)), receipt.position);
+    } finally {await sql.close();}
+    store = await AppStore.openWithPaths(paths, ports);
+    const replayed = await store.sharedAgentConnection().write(command, {mode: 'immediate', durability: 'device'});
+    assert.equal(replayed.replayed, true);
+    assert.equal(replayed.position, receipt.position);
+    assert.equal(replayed.epoch, receipt.epoch);
+  } finally {
+    try {if (store !== undefined) await closeStore(store);}
+    finally {await rm(directory, {recursive: true, force: true});}
+  }
 });
