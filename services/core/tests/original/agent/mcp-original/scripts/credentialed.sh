@@ -1,0 +1,1 @@
+test "$RESEARCH_ASSISTANT_MCP_SECRET" = "fixture-secret" || exit 17; while IFS= read line; do case "$line" in *initialize*) printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{}}' ;; *tools/list*) printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"search","description":"credential-backed search","inputSchema":{"type":"object"}}]}}' ;; esac; done
