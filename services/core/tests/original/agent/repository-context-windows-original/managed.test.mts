@@ -1,0 +1,22 @@
+// Original install_managed/tests.rs and identity/managed_tests.rs settlement assertions.
+import test from 'node:test';import assert from 'node:assert/strict';import {join} from 'node:path';
+import {Database} from '../../../../src/data-interface/database.mts';
+import {install} from '../../../../src/agent/repository/context-windows/install-managed.mts';
+import {readOrCreateManaged} from '../../../../src/agent/repository/context-windows/identity.mts';
+import {v7} from '../../../../src/runtime/uuid.mts';
+import {fixture,open,count,kind,temporary,migrate,persistence,denyRollback,AgentCancellation} from './fixture.mts';
+test('commit_failure_blocks_owner_and_reopen_preserves_preinstallation_state',async t=>{
+ const root=temporary(t),path=join(root,'data.sqlite'),log=join(root,'log'),sql=await open(path),saved=await fixture(sql);await migrate(sql);await sql.exec('pragma foreign_keys=on;create table fixture_parent(id integer primary key); create table fixture_child(id integer references fixture_parent(id) deferrable initially deferred); create trigger fixture_fail after insert on agent_compact_session_start begin insert into fixture_child values(1); end;');const db=await Database.open(sql,log),guard=await db.lock();try{await assert.rejects(install(guard,saved,1n,null),persistence(saved.conversation_id,'commit','sql_commit_outcome_unknown',787));}finally{await guard.close();}await assert.rejects(db.lock());await db.close();const reopened=await Database.open(await open(path),log),again=await reopened.lock();try{for(const table of ['agent_context_checkpoints','agent_active_context_windows','agent_compact_session_start'])assert.equal(await count(again.raw,table),0n);}finally{await again.close();await reopened.close();}
+});
+test('canceled_or_exact_replay_keeps_owner_available',async t=>{
+ const root=temporary(t),sql=await open(join(root,'data.sqlite')),saved=await fixture(sql);await migrate(sql);const db=await Database.open(sql,join(root,'log')),cancellation=new AgentCancellation();await cancellation.cancel();let guard=await db.lock();try{await assert.rejects(install(guard,saved,1n,cancellation),kind('Canceled'));}finally{await guard.close();}guard=await db.lock();try{assert.deepEqual(await install(guard,saved,1n,null),{kind:'installed'});assert.deepEqual(await install(guard,saved,1n,null),{kind:'alreadyInstalled',active:true});}finally{await guard.close();}guard=await db.lock();await guard.close();
+});
+test('canceled_install_with_unconfirmed_rollback_fences_owner',async t=>{
+ const root=temporary(t),sql=await open(join(root,'data.sqlite')),saved=await fixture(sql);await migrate(sql);const db=await Database.open(sql,join(root,'log')),cancellation=new AgentCancellation();await cancellation.cancel();const guard=await db.lock();try{denyRollback(guard.raw);await assert.rejects(install(guard,saved,1n,cancellation),persistence(saved.conversation_id,'rollback','sql_transaction_remains_open'));}finally{await guard.close();}await assert.rejects(db.lock());
+});
+test('failed_install_releases_owner_only_after_confirmed_rollback',async t=>{
+ const root=temporary(t),sql=await open(join(root,'data.sqlite')),saved=await fixture(sql);await migrate(sql);await sql.exec("create trigger fixture_fail before insert on agent_compact_session_start begin select raise(abort,'synthetic error'); end;");const db=await Database.open(sql,join(root,'log'));let guard=await db.lock();try{await assert.rejects(install(guard,saved,1n,null),kind('Unavailable'));}finally{await guard.close();}guard=await db.lock();try{denyRollback(guard.raw);await assert.rejects(install(guard,saved,1n,null),persistence(saved.conversation_id,'rollback','sql_rollback_failed'));}finally{await guard.close();}await assert.rejects(db.lock());
+});
+test('known_rejection_releases_owner_but_failed_rollback_fences_it',async t=>{
+ const root=temporary(t),sql=await open(join(root,'identity.sqlite'));await migrate(sql);const db=await Database.open(sql,join(root,'log'));let guard=await db.lock();try{await assert.rejects(readOrCreateManaged(guard,'00000000-0000-0000-0000-000000000000',v7()),error=>error.kind==='domain'&&error.domain.code==='Invalid');}finally{await guard.close();}guard=await db.lock();try{denyRollback(guard.raw);await assert.rejects(readOrCreateManaged(guard,'00000000-0000-0000-0000-000000000000',v7()),error=>error.kind==='persistence'&&error.diagnostic.phase==='rollback'&&error.diagnostic.safe_cause==='sql_rollback_failed');}finally{await guard.close();}await assert.rejects(db.lock());
+});
