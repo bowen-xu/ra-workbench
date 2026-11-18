@@ -58,6 +58,10 @@ export class OwnedTransaction implements AsyncDisposable {
   #consumed = false; #ignoreDrop = false;
   private constructor(readonly connection: Connection) {}
   static async begin(connection: Connection): Promise<OwnedTransaction> {await connection.exec('BEGIN DEFERRED'); return new OwnedTransaction(connection);}
+  /** Original Connection::unchecked_transaction: shared borrow, same non-nesting deferred SQL. */
+  static beginUnchecked(connection: Connection): Promise<OwnedTransaction> {return OwnedTransaction.begin(connection);}
+  /** Original transaction_with_behavior(Immediate) acquires the writer before resource reads. */
+  static async beginImmediate(connection: Connection): Promise<OwnedTransaction> {await connection.exec('BEGIN IMMEDIATE'); return new OwnedTransaction(connection);}
   ignoreDrop(): void {this.#ignoreDrop = true;}
   async #finish(sql: string): Promise<void> {
     if (this.#consumed) throw new Error('transaction already consumed');
