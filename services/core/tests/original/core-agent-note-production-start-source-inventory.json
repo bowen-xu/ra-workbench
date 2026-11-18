@@ -1,0 +1,65 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "sourceProductionCount": 5,
+  "totalNoteScopeProduction": 22,
+  "mapping": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_scope.rs",
+      "target": "services/core/src/agent/note-scope.mts",
+      "sourceSha256": "5a00e29e039d18746077cf6b077130cfac3e11e556b2aba41cfebb85363b2dc3",
+      "targetSha256": "73039534ee3365ccb2236d2699689608de704347081197559771d8f564f78b11",
+      "originalLines": 32,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_commands.rs",
+      "target": "services/core/src/agent/note-commands.mts",
+      "sourceSha256": "e7539ad7184eaf68003f0eab6a4905880eaf7446cdd4d3589628bf0dccad07a9",
+      "targetSha256": "97b57ba6f35da7d75cfb3d9718b95ec2d63bc4538f9a2e8e57ca2d642e2b1242",
+      "originalLines": 67,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_tools.rs",
+      "target": "services/core/src/agent/note-tools.mts",
+      "sourceSha256": "11ad700b59a6a8cf169f59a2c7808f01624db63418a48f206996ee69d2991476",
+      "targetSha256": "3653c51799c7e03007959d44a6c907e869bc86be8c9508d0e5dc565622141c6d",
+      "originalLines": 102,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_steering.rs",
+      "target": "services/core/src/agent/note-steering.mts",
+      "sourceSha256": "9d83483dd57a0917a8834e9cbae1458109fd87d9c1630208883f568e1c9b4808",
+      "targetSha256": "dad7a75fa604d51bfb6a278d5c03b4501593855ce41038d79db747108339092c",
+      "originalLines": 142,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_start.rs",
+      "target": "services/core/src/agent/note-start.mts",
+      "sourceSha256": "0c3d40dc4562f24e5070e07cf313e543d276b3e12fb29abc27e91bf9f287fca7",
+      "targetSha256": "ad6b0834bd5601ac942a5cbbe802cdb8de1b628d2c183d25991e044ac53282ac",
+      "originalLines": 537,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "excludedTestOnlyItems": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_start.rs",
+      "items": [
+        "start_with_factory",
+        "start_selected_with_factory",
+        "start_selected_with_tools_factory"
+      ],
+      "reason": "Each individually cfg(test); subsequent start_selected_checked and actual transport/tool bodies retained"
+    }
+  ],
+  "pendingProductionSources": [],
+  "status": "source-transfer-only; no compilation/test/runtime/installation/Git"
+}

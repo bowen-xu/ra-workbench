@@ -1,0 +1,69 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "sourceProductionCount": 5,
+  "totalNoteScopeProduction": 22,
+  "mapping": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_queue.rs",
+      "target": "services/core/src/agent/note-queue.mts",
+      "sourceSha256": "4bc0ac115b63c568111b58c889997919076f99abecba5634c9e80036d135ada7",
+      "targetSha256": "b05dea2d7c5723451789f07abedc17fd68a6b85a300ca9a5540604a11c6ff6fb",
+      "originalLines": 148,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_queue_admission.rs",
+      "target": "services/core/src/agent/note-queue-admission.mts",
+      "sourceSha256": "91afaed7f23add578c45d99fffa4aa04cb49fc24be7ac04d8f84171cb0a3ab26",
+      "targetSha256": "dc784cd51ee153dba77e0ea8387b9a16f8264051a6c738e49c1575aaf0ffc7d1",
+      "originalLines": 91,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_queue_preview.rs",
+      "target": "services/core/src/agent/note-queue-preview.mts",
+      "sourceSha256": "dbcd6743eb5c0e7c4c0d1da92e315a52bb88c31ded389adf337f095c6f9132de",
+      "targetSha256": "0ae84064dd3a3ff216f0701b66849b5b56394511a27882228672318c9753ebad",
+      "originalLines": 256,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_queue_recovery.rs",
+      "target": "services/core/src/agent/note-queue-recovery.mts",
+      "sourceSha256": "a063dad0a988e5fe4ea25ff627a118a8882b017bcda79b8a651ac24aeb921c50",
+      "targetSha256": "a52374a861a85eaeff39b138b1175efc9c392b80bf9258a58c3b4cae850150c1",
+      "originalLines": 56,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_queue_start.rs",
+      "target": "services/core/src/agent/note-queue-start.mts",
+      "sourceSha256": "fe3c58c351b852925f3a74e720b84f865ae97f2b93f444d433cfd06c310974ee",
+      "targetSha256": "2126955002bd8f87c7e9fe7a0beed296296035fe71c92570e52d82dfce3f0371",
+      "originalLines": 69,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "tests": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_queue/tests.rs",
+      "originalTests": [
+        "guarded_note_edits_preserve_epoch_across_reopen_and_reject_other_environments",
+        "both_note_hosts_share_one_conversation_queue_and_reopen_without_model_configuration",
+        "revoked_binding_blocks_reads_and_idempotent_replays_even_with_same_id_in_other_note_table",
+        "archived_notes_and_conversations_cannot_read_or_write_queues",
+        "concurrent_hosts_use_revision_conflicts_and_retry_receipts_instead_of_overwriting",
+        "invalid_identifiers_and_unsafe_javascript_revisions_are_rejected",
+        "queue_wire_excludes_runtime_authority_and_requires_explicit_note_kind"
+      ],
+      "status": "inventoried-not-transferred"
+    }
+  ],
+  "pendingProductionSources": [],
+  "status": "source-transfer-only; no compilation/test/runtime/installation/Git"
+}

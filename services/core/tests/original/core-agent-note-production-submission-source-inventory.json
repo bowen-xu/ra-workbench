@@ -1,0 +1,286 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "sourceProductionCount": 7,
+  "totalNoteScopeProduction": 22,
+  "mapping": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission.rs",
+      "target": "services/core/src/agent/note-submission.mts",
+      "sourceSha256": "dd5117be50e8b67553a767b098a10add1585ae709664e8bf28b48d1139074954",
+      "targetSha256": "0b6df170986834821be081e4bce21d814ae090bb538d96439a23ee4cfc6560a0",
+      "originalLines": 457,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/native_diagnostic.rs",
+      "target": "services/core/src/agent/note-submission/native-diagnostic.mts",
+      "sourceSha256": "e3d85d9e7fedc2927ec1b23f5704527c66a05ae320ee2fca9d1db08006ab98be",
+      "targetSha256": "1b29490dc5b1eda624481678837ea3f39931d0da3a6f15d1c2877f2c99aa65ab",
+      "originalLines": 126,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/native_trace.rs",
+      "target": "services/core/src/agent/note-submission/native-trace.mts",
+      "sourceSha256": "c73e483b99f2481d30726f254f730e8e97ef0339e80613d816954e122a99c44f",
+      "targetSha256": "0ef6e12f28065bf07983dc1bbe5c37a6833eb6994a88cc2dba4f0c6ff83e7b2d",
+      "originalLines": 124,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/profile.rs",
+      "target": "services/core/src/agent/note-submission/profile.mts",
+      "sourceSha256": "b9722368cf5f6299f4d1a8a66d2b25fd369c762b7713909169544585074e99ac",
+      "targetSha256": "b72f8e8366277f84f8557866d06d9b2d24eeda67de3d5abea42fd181cda2ed43",
+      "originalLines": 31,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/recovery.rs",
+      "target": "services/core/src/agent/note-submission/recovery.mts",
+      "sourceSha256": "1f3aa0ffef4f4f71c6c631c2bdd70985b7428b7781dee7b10e07c978f0af6c7e",
+      "targetSha256": "af58016973a257d2c03d7263491f73dbd8c4e3d1d6eaafe1815fcb8400f3829e",
+      "originalLines": 142,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/source.rs",
+      "target": "services/core/src/agent/note-submission/source.mts",
+      "sourceSha256": "ec5e27d3e6b3518450e6db3d22e9b9b504d6a5b7deb7a7db577203f8ffeeaf13",
+      "targetSha256": "f09108f96e60579c712d58a08510327e76390ce1a78b366b52345db5ba7463be",
+      "originalLines": 131,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/source/text_view.rs",
+      "target": "services/core/src/agent/note-submission/source/text-view.mts",
+      "sourceSha256": "977462b06464e894df8bc0114b6d457dc5d59aa1f2091facb86ef93cd795d1c8",
+      "targetSha256": "9043372f072358a9d24c6fbce7eb6fcac0ed8435799528b47e447247dd394de8",
+      "originalLines": 55,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "tests": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/native_diagnostic/tests.rs",
+      "originalTests": [
+        "forwards_confirmed_termination_metadata_without_replacing_receipt_or_native_identity",
+        "missing_termination_metadata_preserves_legacy_host_and_data_diagnostics"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/tests/application.rs",
+      "originalTests": [
+        "acceptance_saves_the_full_page_and_durable_receipt_exactly_once",
+        "failed_receipt_or_dependent_write_rolls_back_the_entire_acceptance",
+        "stale_forged_incomplete_or_revoked_proposals_cannot_be_applied",
+        "accept_and_reject_are_mutually_exclusive_in_either_order_and_when_concurrent",
+        "simultaneous_acceptance_and_recovery_do_not_reapply_or_replace_later_edits",
+        "acceptance_request_rejects_document_bytes_and_unknown_authority",
+        "acceptance_preserves_child_pages_and_assets_outside_the_selected_source",
+        "database_itself_blocks_opposite_decisions"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/tests/child_submission.rs",
+      "originalTests": [
+        "note_child_submission_commit_unknown_stops_and_reopens_original_call"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/tests/native_trace/fixture.rs",
+      "originalTests": [],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/tests/native_trace.rs",
+      "originalTests": [
+        "real_host_commits_the_original_note_trace_and_lost_reply_restores_without_reconsumption",
+        "original_submission_failure_rolls_back_native_trace_consumption_and_allows_explicit_retry",
+        "an_explicit_native_package_failure_does_not_fall_back_to_the_valid_static_trace",
+        "pending_native_decision_releases_the_database_for_another_core_note_save",
+        "t0_to_t1_sent_or_sql_expiry_changes_are_rejected_after_a_real_child_wait",
+        "note_and_selection_errors_precede_a_missing_native_package",
+        "the_generic_queued_preparation_retains_its_existing_trace_route"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/tests/proposals.rs",
+      "originalTests": [
+        "oversized_before_content_is_rejected_instead_of_truncating_the_proposal",
+        "rewrite_tool_uses_original_snapshot_and_never_saves_the_note",
+        "rewrite_rechecks_binding_and_rejects_unknown_tools_fields_and_scope"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/tests/reading_note/profiles.rs",
+      "originalTests": [
+        "profiles_are_scoped_frozen_and_restored_without_current_configuration",
+        "profile_budget_is_utf8_safe_and_omissions_keep_provenance",
+        "invalid_profiles_fail_before_submission_and_never_echo_configuration",
+        "profiles_reject_symlinks_and_do_not_read_ambient_agents",
+        "runner_uses_original_profile_as_user_content_without_expanding_tools"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/tests/reading_note/queue.rs",
+      "originalTests": [
+        "frozen_queue_previews_retain_head_and_recover_original_note_content_at_current_queue_revision",
+        "cancelled_preview_cannot_start_through_normal_or_queued_paths_and_is_not_normal_recovery",
+        "admitted_but_unstarted_queue_recovers_once_and_duplicate_start_never_refreshes_transport",
+        "failed_auth_or_binding_revocation_retains_head_without_admission",
+        "failed_preview_transaction_rolls_back_submission_and_queue_claim",
+        "queue_confirmation_and_cancellation_do_not_accept_model_or_resource_overrides",
+        "cancelling_and_admitting_the_same_note_preview_have_one_durable_winner"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/tests/reading_note/recovery.rs",
+      "originalTests": [
+        "recovery_pages_isolate_same_id_resources_and_keep_original_receipts_after_reopen",
+        "discovery_filters_started_and_wrong_source_identity_and_rechecks_live_access",
+        "reading_discovery_rejects_invalid_pagination_and_renderer_authority_fields"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/tests/reading_note/start.rs",
+      "originalTests": [
+        "invalid_reading_confirmation_and_revoked_binding_never_admit_a_turn",
+        "reading_stop_and_duplicate_start_share_durable_task_state_without_refreshing_auth",
+        "reading_binding_revocation_during_model_call_blocks_next_disclosure",
+        "reading_source_loop_keeps_frozen_content_and_completed_run_is_not_replayed",
+        "reading_note_registers_the_shared_bounded_child_tool",
+        "unknown_reading_note_child_creation_stops_model_continuation",
+        "reading_run_rejects_page_rewrite_calls_without_changing_either_entity"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/tests/reading_note/steering.rs",
+      "originalTests": [
+        "text_admission_is_idempotent_frozen_and_same_turn_for_both_note_types",
+        "unconsumed_input_is_recoverable_only_after_terminal_and_never_automatically_requeued",
+        "retries_recheck_binding_and_original_turn_in_the_admission_transaction",
+        "active_gate_sealing_race_never_loses_an_accepted_note_instruction",
+        "note_steering_wire_cannot_override_model_context_or_authority"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/tests/reading_note.rs",
+      "originalTests": [
+        "reading_note_profile_overrides_are_frozen_in_submission",
+        "reading_preparation_is_shared_idempotent_and_preserves_distinct_evidence",
+        "reading_restore_keeps_original_after_edits_route_disable_and_database_reopen",
+        "receipts_cannot_be_relabeled_between_reading_note_and_same_id_page",
+        "reading_lifecycle_and_binding_are_rechecked_before_returning_frozen_receipts",
+        "invalid_requests_and_failed_commit_never_publish_partial_reading_submissions",
+        "a_mapped_reading_document_cannot_gain_ordinary_note_write_authority"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/tests/recovery.rs",
+      "originalTests": [
+        "discovers_original_receipts_after_reopen_without_auth_or_current_note_refresh",
+        "filters_other_sources_and_started_turns_and_rechecks_binding",
+        "rejects_invalid_cursor_and_limits_before_reading"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/tests/rejection.rs",
+      "originalTests": [
+        "rejection_is_durable_idempotent_and_does_not_modify_the_note_or_journal",
+        "rejects_unverified_or_revoked_decisions_without_inserting_a_row",
+        "concurrent_rejection_uses_one_canonical_decision_and_failed_insert_can_retry",
+        "rejection_request_cannot_supply_proposal_or_content_or_acceptance_authority",
+        "request_identity_cannot_be_reused_and_chat_deletion_does_not_delete_notes"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/tests/review.rs",
+      "originalTests": [
+        "native_review_recovers_exact_proposal_and_reports_revision_conflict_without_writes",
+        "review_checks_content_hash_even_if_the_live_revision_was_not_incremented",
+        "refuses_incomplete_wrong_scope_and_revoked_review_without_new_runtime_events",
+        "rejects_forged_result_role_arguments_identity_and_broken_journal",
+        "review_scope_rejects_renderer_content_and_permission_overrides"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/tests/runner.rs",
+      "originalTests": [
+        "note_rewrite_proposal_is_journaled_and_recovers_without_applying_or_replaying",
+        "prepared_note_runs_shared_source_tool_loop_without_live_scope_expansion_or_replay"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/tests/start.rs",
+      "originalTests": [
+        "note_task_runs_authorized_stop_on_its_own_workspace",
+        "child_note_runs_subagent_stop_with_default_role_and_child_identity",
+        "child_task_does_not_prepare_parent_stop_hooks",
+        "unknown_page_note_child_creation_stops_model_continuation",
+        "mismatched_confirmation_and_unsupported_profile_never_prepare_transport",
+        "binding_change_while_preparing_transport_rejects_before_durable_admission",
+        "shared_stop_cancels_note_and_retries_do_not_refresh_disabled_model",
+        "missing_model_configuration_fails_without_starting_a_note_turn",
+        "start_wire_rejects_renderer_execution_overrides",
+        "binding_removal_during_request_blocks_subsequent_model_disclosure"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/tests/undo.rs",
+      "originalTests": [
+        "undo_request_does_not_accept_renderer_document_or_extra_authority",
+        "undo_restores_whole_page_and_survives_reopen_without_rewriting_history",
+        "undo_receipt_and_dependent_save_failures_roll_back_every_write",
+        "later_revision_or_same_revision_changed_bytes_block_undo",
+        "concurrent_undo_and_old_retries_never_overwrite_later_edits",
+        "wrong_application_scope_revision_or_revoked_binding_cannot_undo",
+        "sql_checks_bind_the_original_hashes_and_receipt_is_queryable",
+        "request_id_collision_does_not_write_and_page_deletion_cascades_receipts",
+        "undo_preserves_child_pages_assets_and_their_history_ownership"
+      ],
+      "status": "inventoried-not-transferred"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_submission/tests.rs",
+      "originalTests": [
+        "note_submission_consumes_a_global_retrieval_trace",
+        "session_and_turn_profile_overrides_are_frozen_for_note_submission",
+        "native_note_route_and_source_are_one_idempotent_shared_submission",
+        "restore_rejects_extra_context_sources_outside_note_and_retrieval",
+        "conflicting_retry_never_overwrites_and_restore_ignores_current_source_and_model_defaults",
+        "binding_is_checked_before_model_configuration_and_after_note_lifecycle_changes",
+        "another_note_binding_does_not_authorize_relabeling_a_saved_receipt",
+        "failed_commit_creates_no_partial_submission_and_can_retry",
+        "serialized_preview_exposes_frozen_input_without_credentials_or_tool_grants",
+        "note_command_contracts_refuse_renderer_authority_fields"
+      ],
+      "status": "inventoried-not-transferred"
+    }
+  ],
+  "pendingProductionSources": [],
+  "status": "source-transfer-only; no compilation/test/runtime/installation/Git"
+}
