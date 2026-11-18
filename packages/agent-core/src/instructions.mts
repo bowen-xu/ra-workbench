@@ -1,6 +1,9 @@
 // Port of agent-core/src/instructions.rs at Workbench c54f796.
 // Adapted from OpenAI Codex core/src/agents_md.rs at e363b08c9175ac1cbe5893615dd2cb9ddf95043b.
 // Copyright 2025 OpenAI, Apache-2.0. See third-party/codex/{LICENSE,NOTICE}.
+import type {InstructionDisposition, InstructionFragment} from './instructions.wire.mts';
+export type {InstructionDisposition, InstructionFragment} from './instructions.wire.mts';
+export {InstructionDispositionSerde, InstructionFragmentSerde} from './instructions.wire.mts';
 import {hasControl, rustTrim, utf8Length, utf8Prefix} from './primitives.mts';
 
 export class InstructionError extends Error {
@@ -32,12 +35,6 @@ export interface InstructionDocument {
   readonly revision: string;
   readonly text: string;
 }
-export type InstructionDisposition = 'included' | 'truncated' | 'empty' | 'budgetExcluded';
-export interface InstructionFragment extends InstructionDocument {
-  readonly original_bytes: bigint;
-  readonly disposition: InstructionDisposition;
-}
-
 /** Preserve provenance and reserve unusable trailing UTF-8 bytes for the earlier source. */
 export function assembleInstructions(documents: readonly InstructionDocument[], maxBytes: bigint): InstructionFragment[] {
   let remaining = maxBytes;
@@ -55,7 +52,7 @@ export function assembleInstructions(documents: readonly InstructionDocument[], 
       disposition = utf8Length(text) === original_bytes ? 'included' : 'truncated';
       remaining = remaining > original_bytes ? remaining - original_bytes : 0n;
     }
-    fragments.push({...document, original_bytes, text, disposition});
+    fragments.push({environmentId:document.environment_id,scopeId:document.scope_id,sourceId:document.source_id,revision:document.revision,originalBytes:original_bytes,text,disposition});
   }
   return fragments;
 }
