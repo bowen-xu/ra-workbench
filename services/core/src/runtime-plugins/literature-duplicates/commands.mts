@@ -1,5 +1,5 @@
 // Original desktop adapters forward the same owned host/database service and check the exact result kind.
-import type {AppStore} from '../../storage.mts';
+import type {AppStore} from '../../storage/index.mts';
 import type {LiteratureTraceService} from '../literature-trace/service.mts';
 import {NativeHostError} from '../native/diagnostics.mts';
 import {NativeProfile} from '../native/profile.mts';

@@ -1,6 +1,6 @@
 // Original fixed Core host: manager/worker/reconciler share the same existing VectorAccess owner.
 import type {EmbeddingAccess} from '../../ai/embedding.mts';
-import type {AppStore} from '../../storage.mts';
+import type {AppStore} from '../../storage/index.mts';
 import {VectorAccess} from '../../semantic-engine/index.mts';
 import type {SemanticNamespace} from '../../semantic-engine/index.mts';
 import {SemanticIndexError} from '../../ai/knowledge-contracts.mts';

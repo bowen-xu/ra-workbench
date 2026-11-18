@@ -4,7 +4,7 @@ import {dirname,join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {AppStore} from '../storage/index.mts';
-import type {CaptureFailure} from '../runtime-plugins/literature-browser-capture.mts';
+import type {CaptureFailure} from '../runtime-plugins/literature-browser-capture/index.mts';
 import {ReceiverIdentity,newConnectionToken} from './identity.mts';
 import {run} from './server.mts';
 import {CaptureRequest} from './request.mts';

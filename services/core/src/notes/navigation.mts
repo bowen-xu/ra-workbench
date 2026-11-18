@@ -6,7 +6,7 @@ import {loadDocumentFrom, savePreservingIn} from './document-repository.mts';
 import {updatePageIn} from './page-repository.mts';
 import {listFrom} from './favorites.mts';
 import {read} from './text-change-set.mts';
-import {checkNavigation, synchronizeNavigation} from '../agent/text-tools/note-review.mts';
+import {checkNavigation, synchronizeNavigation} from '../agent/text-tools/note-review/index.mts';
 import {NotesError} from './error.mts';
 import {command} from './command-boundary.mts';
 import {deferredTransaction} from './transaction.mts';

@@ -9,7 +9,7 @@ import {NotesError} from './error.mts';
 import {validateDocument} from './document-validation.mts';
 import {read as readPageState, type PageState} from './text-change-set.mts';
 import {createPageWithPaperIn} from './page-creation.mts';
-import {legacyHbsBaseline, synchronizeHbsCommit} from '../agent/text-tools/note-review.mts';
+import {legacyHbsBaseline, synchronizeHbsCommit} from '../agent/text-tools/note-review/index.mts';
 import {readText, readBoolean, requiredRow, jsonParse, jsonValueEqual, type SqlRow} from './sql-values.mts';
 import {deferredTransaction} from './transaction.mts';
 function storageError(cause: unknown): Error {

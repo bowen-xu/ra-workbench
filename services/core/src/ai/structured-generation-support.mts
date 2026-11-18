@@ -7,7 +7,7 @@ import type {CompletionTemplateV1} from '@research-assistant/workbench-backend-s
 import {resource} from '../agent/context-session/resource-grants.mts';
 import {initial} from '../agent/execution/resource-context.mts';
 import * as resources from '../structured-resources/index.mts';
-import {prompt} from '../system-documents.mts';
+import {prompt} from '../system-documents/index.mts';
 import {paperGrants,requireWritableTarget as checkTarget} from './structured-generation.mts';
 import {getRun} from './run-repository.mts';
 import {loadBundle} from './evidence-repository.mts';

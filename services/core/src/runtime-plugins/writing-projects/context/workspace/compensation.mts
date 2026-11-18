@@ -4,7 +4,7 @@ import type {AppStore} from '../../../../storage/app-store.mts';
 import type {WorkerRetention} from '../../../../agent/repository/index.mts';
 import type {ApplicationScope} from '../../../../agent/repository/proposal-applications.mts';
 import type {WritingWorkspaceRequest} from '../../../../agent/writing-workspace.mts';
-import type {UndoCheckpointVersion} from '../../../../agent/writing-submission/workspace/index.mts';
+import type {UndoCheckpointVersion} from '../../../../agent/writing-submission/workspace.mts';
 import {checkWithSource as checkApplication,type RollbackStage} from '../../../../agent/writing-submission/workspace/application-rollback-check.mts';
 import {checkWithSource as checkUndo,type UndoRollbackCheck} from '../../../../agent/writing-submission/workspace/undo-rollback-plan.mts';
 import {rollbackWithIndex as rollbackApplication,type RollbackKind} from '../../../../agent/writing-submission/workspace/rollback-removed.mts';

@@ -4,7 +4,7 @@ import type {NoteDocument, NoteDocumentBlock} from './model.mts';
 import {NotesError} from './error.mts';
 import {loadDocumentValue} from './document-repository.mts';
 import {read as readPageState} from './text-change-set.mts';
-import {synchronizeMetadata} from '../agent/text-tools/note-review.mts';
+import {synchronizeMetadata} from '../agent/text-tools/note-review/index.mts';
 import {jsonText, jsonField, readText, readOptionalText, readBoolean, requiredRow, type SqlRow} from './sql-values.mts';
 const sorted = (ids: Iterable<string>): string[] => [...ids].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
 export function targets(blocks: readonly NoteDocumentBlock[]): Set<string> {

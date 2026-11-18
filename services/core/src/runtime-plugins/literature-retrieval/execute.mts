@@ -1,7 +1,7 @@
 // Original retrieval stage order over real providers/vectors and fixed SQL; all Native consumes recheck the full live prefix.
 import {randomUUID} from 'node:crypto';
 import type {ConceptRetrievalDecisionV1 as Decision,ConceptRetrievalInputV1 as Input,ConceptRetrievalPreview,ConceptRetrievalPreviewDraft,VectorTargetV1} from '@research-assistant/workbench-backend-sdk/concept-retrieval';
-import type {AppStore} from '../../storage.mts';
+import type {AppStore} from '../../storage/index.mts';
 import type {Connection} from '../../storage/connection.mts';
 import {EmbeddingCallError,type EmbeddingAccess,type PreparedEmbedding} from '../../ai/embedding.mts';
 import type {CancellationSignal} from '../../ai/provider/cancellation.mts';

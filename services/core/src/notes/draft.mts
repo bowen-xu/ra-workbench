@@ -10,7 +10,7 @@ import {validateDocument} from './document-validation.mts';
 import {createPageWithPaperIn} from './page-creation.mts';
 import {commit} from './hbs.mts';
 import {read} from './text-change-set.mts';
-import {checkNavigation, synchronizeNavigation} from '../agent/text-tools/note-review.mts';
+import {checkNavigation, synchronizeNavigation} from '../agent/text-tools/note-review/index.mts';
 import {loadDocumentFrom, savePreservingIn} from './document-repository.mts';
 import {deferredTransaction} from './transaction.mts';
 import {jsonParse, jsonString, jsonField, readText, readBoolean, requiredRow, type SqlRow} from './sql-values.mts';

@@ -6,7 +6,7 @@ import {checkpointSourceError} from '../../../../agent/writing-application-comma
 import * as discovery from '../../../../agent/writing-application-commands/discovery.mts';
 import * as undoDiscovery from '../../../../agent/writing-application-commands/undo/discovery.mts';
 import {proofWithCheckpoints,type Acknowledge} from '../../../../agent/writing-delivery-commands.mts';
-import type {WorkspaceReview,Error as WorkspaceError} from '../../../../agent/writing-submission/workspace/index.mts';
+import type {WorkspaceReview,Error as WorkspaceError} from '../../../../agent/writing-submission/workspace.mts';
 import {withMappedSource} from '../workspace.mts';
 import {WorkspaceSource} from './source.mts';
 function commandError(source:WorkspaceSource|null,cause:WorkspaceError){return checkpointSourceError(cause,source?.commandScope??null);}

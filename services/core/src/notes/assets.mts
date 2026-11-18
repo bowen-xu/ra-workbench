@@ -4,7 +4,7 @@ import {mkdir, open, access, rename, rm, realpath, readFile} from 'node:fs/promi
 import path from 'node:path';
 import type {AppStore} from '../storage/app-store.mts';
 import type {Connection} from '../storage/connection.mts';
-import {noteImageDisplayName} from '../content.mts';
+import {noteImageDisplayName} from '../content/index.mts';
 import {NotesError} from './error.mts';
 import {command} from './command-boundary.mts';
 import {NoteTransferManager} from './transfer-manager.mts';

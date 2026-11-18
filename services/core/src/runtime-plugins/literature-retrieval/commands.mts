@@ -1,7 +1,7 @@
 // Original retrieval IPC names and explicitly assembled static/Native source selection.
 import {validateTraceId,type ConceptRetrievalPreview,type ConceptRetrievalPreviewDraft} from '@research-assistant/workbench-backend-sdk/concept-retrieval';
 import {rustTrim} from '@research-assistant/workbench-backend-sdk/rust-values';
-import type {AppStore} from '../../storage.mts';
+import type {AppStore} from '../../storage/index.mts';
 import type {EmbeddingAccess} from '../../ai/embedding.mts';
 import {ConceptRetrievalError} from '../../ai/knowledge-contracts.mts';
 import {OwnedTask} from '../native/owned-task.mts';

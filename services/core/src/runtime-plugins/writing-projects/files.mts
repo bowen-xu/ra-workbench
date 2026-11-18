@@ -12,7 +12,7 @@ import type {Migration} from '@research-assistant/workbench-backend-sdk/writing-
 import type {NoteAsset} from '@research-assistant/workbench-backend-sdk/writing-note-asset';
 import type {CheckpointRecord} from '@research-assistant/workbench-backend-sdk/writing-checkpoint';
 import type {CompileManager} from '../../compile-activity.mts';
-import type {TextFileError} from '../../scoped-text-files/index.mts';
+import type {TextFileError} from '../../scoped-text-files.mts';
 import {WritingError} from '../../agent/writing-error.mts';
 import {failure,dataFailure,decidedFailure,projectReply} from './index.mts';
 import type {PluginDataError} from '../../data-interface/plugin-resources.mts';

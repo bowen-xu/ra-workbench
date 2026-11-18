@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import type {AppStore} from './app-store.mts';
 import {RuntimePluginCatalog} from '../runtime-plugins/catalog.mts';
 import {LiteratureTraceService} from '../runtime-plugins/literature-trace/service.mts';
-import {NativePreviewService} from '../runtime-plugins/native.mts';
+import {NativePreviewService} from '../runtime-plugins/native/index.mts';
 /** Original opt-in compiled package fixture; no default package or real data lookup. */
 async function selectedDirectory(variable: string): Promise<string | undefined> {
   const selected = process.env[variable]; if (selected === undefined) return undefined;

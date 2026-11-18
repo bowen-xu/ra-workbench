@@ -3,7 +3,7 @@ import type {Binding} from '../../context.mts';
 import type {AppStore} from '../../../../storage/app-store.mts';
 import type {WorkerRetention} from '../../../../agent/repository/index.mts';
 import type {ApplicationScope} from '../../../../agent/repository/proposal-applications.mts';
-import type {EditorObservation,UndoCheckpointVersion} from '../../../../agent/writing-submission/workspace/index.mts';
+import type {EditorObservation,UndoCheckpointVersion} from '../../../../agent/writing-submission/workspace.mts';
 import {prepareWithSource as restore} from '../../../../agent/writing-submission/workspace/restore-editor.mts';
 import {prepareWithSource as undoRestore} from '../../../../agent/writing-submission/workspace/undo-restore-editor.mts';
 import {withSource} from '../workspace.mts';

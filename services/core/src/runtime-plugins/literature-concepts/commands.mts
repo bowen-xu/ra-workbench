@@ -1,7 +1,7 @@
 // Original desktop command adapters; the service owns finite package validation and physical writes.
 import type {Concept,ConceptDraft} from '@research-assistant/workbench-backend-sdk/concepts';
 import type {ConceptCaptureDraft,ConceptCaptureResult} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/capture';
-import type {AppStore} from '../../storage.mts';
+import type {AppStore} from '../../storage/index.mts';
 import type {LiteratureTraceService} from '../literature-trace/service.mts';
 import {NativeHostError} from '../native/diagnostics.mts';
 import {NativeProfile} from '../native/profile.mts';

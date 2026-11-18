@@ -1,5 +1,5 @@
 // Original IPC source selection and diagnostics. Electron assembly supplies the same owned state parameters.
-import type {AppStore} from '../../storage.mts';
+import type {AppStore} from '../../storage/index.mts';
 import type {EmbeddingAccess} from '../../ai/embedding.mts';
 import {SemanticIndexError} from '../../ai/knowledge-contracts.mts';
 import {OwnedTask} from '../native/owned-task.mts';

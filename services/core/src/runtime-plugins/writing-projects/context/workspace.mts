@@ -5,7 +5,7 @@ import type {WorkerRetention} from '../../../agent/repository/index.mts';
 import type {WritingSubmissionReceipt} from '../../../agent/writing-submission.mts';
 import type {WritingWorkspaceRequest} from '../../../agent/writing-workspace.mts';
 import type {ApplicationScope} from '../../../agent/repository/proposal-applications.mts';
-import {Error as WorkspaceError} from '../../../agent/writing-submission/workspace/index.mts';
+import {Error as WorkspaceError} from '../../../agent/writing-submission/workspace.mts';
 import type {Successor} from '../../../agent/writing-submission/workspace/successor-preparation.mts';
 import * as preparation from '../../../agent/writing-submission/workspace/preparation.mts';
 import * as successors from '../../../agent/writing-submission/workspace/successor-preparation.mts';

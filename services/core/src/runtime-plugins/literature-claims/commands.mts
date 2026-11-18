@@ -1,7 +1,7 @@
 // Original three finite command adapters. Desktop argument decoding keeps the public SDK's one DTO producer.
 import type {Claim,EvidenceLink} from '@research-assistant/workbench-backend-sdk/evidence';
 import type {ClaimDraft,EvidenceLinkDraft,NewEvidenceDraft} from '@research-assistant/workbench-backend-sdk/evidence-write';
-import type {AppStore} from '../../storage.mts';
+import type {AppStore} from '../../storage/index.mts';
 import type {LiteratureTraceService} from '../literature-trace/service.mts';
 import {NativeHostError} from '../native/diagnostics.mts';
 import {NativeProfile} from '../native/profile.mts';

@@ -5,7 +5,7 @@ import type {TextBackend,TextSnapshot,TextChange,TargetResult} from '@research-a
 import type {AgentCancellation} from '../agent/cancellation.mts';
 import {remember} from '../agent/text-tools/journal.mts';
 import * as registry from './registry.mts';
-import * as storage from './storage/index.mts';
+import * as storage from './storage.mts';
 export class Backend implements TextBackend{
  constructor(readonly store:AppStore,readonly record:SubmissionRecord,readonly cancellation:AgentCancellation){}
  async read(path:string,_saved:boolean,rememberRead:boolean):Promise<TextSnapshot>{const id=registry.idFromPath(path),document=await storage.read(this.store.agentConfigurationDirectory(),id),snapshot={path:document.path,name:document.name,text:document.content,version:document.revision};const db=await this.store.connection();try{if(rememberRead)await remember(db,this.record,snapshot);}finally{db.close();}return snapshot;}

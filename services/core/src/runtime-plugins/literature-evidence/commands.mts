@@ -1,6 +1,6 @@
 // Original finite evidence read commands; matching the result never expands package SQL authority.
 import type {Claim,EvidenceLink,SourceAnchorSummary} from '@research-assistant/workbench-backend-sdk/evidence';
-import type {AppStore} from '../../storage.mts';
+import type {AppStore} from '../../storage/index.mts';
 import type {LiteratureTraceService} from '../literature-trace/service.mts';
 import {NativeHostError} from '../native/diagnostics.mts';
 import {NativeProfile} from '../native/profile.mts';

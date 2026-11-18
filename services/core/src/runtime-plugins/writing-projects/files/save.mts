@@ -11,7 +11,7 @@ import type {SaveFileRequest} from '@research-assistant/workbench-backend-sdk/wr
 import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-project/operations';
 import type {DataRows} from '@research-assistant/workbench-backend-sdk/data';
 import type {PluginDataError} from '../../../data-interface/plugin-resources.mts';
-import type {TextFileError} from '../../../scoped-text-files/index.mts';
+import type {TextFileError} from '../../../scoped-text-files.mts';
 import {operateFiles,type FileOperation,type FileResult,type WriteMode} from '../files.mts';
 import {dataFailure,decidedFailure,failure,sqlError} from '../index.mts';
 import type {CatalogResources} from './catalog.mts';

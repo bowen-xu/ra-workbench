@@ -2,8 +2,8 @@
 import type {Connection} from '../../../../storage/connection.mts';
 import type {WritingWorkspaceRequest,WritingWorkspaceSnapshot} from '../../../../agent/writing-workspace.mts';
 import {WritingSubmissionError} from '../../../../agent/writing-submission.mts';
-import {Error as WorkspaceError} from '../../../../agent/writing-submission/workspace/index.mts';
-import type {EditorObservation,UndoCheckpointVersion} from '../../../../agent/writing-submission/workspace/index.mts';
+import {Error as WorkspaceError} from '../../../../agent/writing-submission/workspace.mts';
+import type {EditorObservation,UndoCheckpointVersion} from '../../../../agent/writing-submission/workspace.mts';
 import type {ApplicationScope} from '../../../../agent/repository/proposal-applications.mts';
 import {checkpointSourceError} from '../../../../agent/writing-application-commands.mts';
 import {readWith} from '../../../../agent/writing-submission/workspace/undo-checkpoint.mts';

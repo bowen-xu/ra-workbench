@@ -1,5 +1,5 @@
 // The two original private App callbacks, not a generic plugin API.
-import type {AppStore} from '../../storage.mts';
+import type {AppStore} from '../../storage/index.mts';
 import type {Connection} from '../../storage/connection.mts';
 import type {EmbeddingAccess} from '../../ai/embedding.mts';
 import type {CancellationSignal} from '../../ai/provider/cancellation.mts';

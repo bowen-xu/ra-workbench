@@ -1,6 +1,6 @@
 // Original fixed stages and complete SQL-prefix replay, with no database guard across Native waits.
 import type {EmbeddingAccess,PreparedEmbedding} from '../../ai/embedding.mts';
-import type {AppStore} from '../../storage.mts';
+import type {AppStore} from '../../storage/index.mts';
 import type {Connection} from '../../storage/connection.mts';
 import * as guardedTransaction from '../../data-interface/guarded-transaction.mts';
 import {SemanticIndexError} from '../../ai/knowledge-contracts.mts';
