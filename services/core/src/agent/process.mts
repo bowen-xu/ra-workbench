@@ -14,8 +14,8 @@ export class ProcessError extends Error{
  static operationIo(operation:ProcessIoOperation,error:unknown){return new ProcessError('OperationIo',new ProcessIoFailure(operation,error));}
  static terminationRecovery(initial:unknown,operation:ProcessIoOperation,recovery:unknown){return new ProcessError('TerminationRecovery',{initial:new ProcessIoFailure(ProcessIoOperation.GroupTerminate,initial),recovery:new ProcessIoFailure(operation,recovery)});}
 }
-export interface ProcessSpec{program:string;arguments:readonly string[];directory:string;environment:ReadonlyMap<string,string>}
-export function validateProcessSpec(spec:ProcessSpec){if(!isAbsolute(spec.program)||!isAbsolute(spec.directory))throw new ProcessError('Invalid');}
+export interface ProcessSpec{program:string;arguments:readonly (string|Uint8Array)[];directory:string;environment:ReadonlyMap<string,string>}
+export function validateProcessSpec(spec:ProcessSpec){if(!isAbsolute(spec.program)||!isAbsolute(spec.directory))throw new ProcessError('Invalid');if(spec.program.includes('\0')||spec.directory.includes('\0')||spec.arguments.some(argument=>typeof argument==='string'?argument.includes('\0'):argument.includes(0))||[...spec.environment].some(([key,value])=>key.includes('=')||key.includes('\0')||value.includes('\0')))throw new ProcessError('Io','InvalidInput');}
 export const OutputStream={Stdout:'stdout',Stderr:'stderr'} as const;
 export type OutputStream=typeof OutputStream[keyof typeof OutputStream];
 export interface OutputChunk{stream:OutputStream;bytes:Uint8Array}
@@ -26,7 +26,7 @@ export class PipeInput{
  close(){if(this.fd!==null){closeFd(this.fd);this.fd=null;}}
  [Symbol.dispose](){this.close();}
 }
-export {RetainedOutput,HeadTailBuffer} from './process/output.mts';
+export {type RetainedOutput,HeadTailBuffer} from './process/output.mts';
 export {PipeProcess} from './process/pipe.mts';
 export {PtyProcess,validateTerminalSize} from './process/pty.mts';export type {TerminalSize} from './process/pty.mts';
 export {PtyInput} from './process/pty-io.mts';

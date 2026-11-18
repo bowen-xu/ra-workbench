@@ -18,4 +18,4 @@ export class PtyInput{
  close(){this.master?.close();this.master=null;}
  [Symbol.dispose](){this.close();}
 }
-export function resize(master:PtyMaster,size:TerminalSize){try{checked(posix().ioctl(master.fd,process.platform==='darwin'?0x80087467:0x5414,nativeSize(size)));}catch(cause){throw cause instanceof ProcessError?cause:ProcessError.fromIo(cause);}}
+export function resize(master:PtyMaster,size:TerminalSize){try{checked(posix().ioctl(master.fd,process.platform==='darwin'?0x80087467:0x5414,'void *',nativeSize(size)));}catch(cause){throw cause instanceof ProcessError?cause:ProcessError.fromIo(cause);}}
