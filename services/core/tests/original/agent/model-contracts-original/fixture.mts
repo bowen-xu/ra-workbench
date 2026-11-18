@@ -1,0 +1,17 @@
+// Original responses_native.rs cfg(test) NativeScope::fixture; test-only mutable borrows.
+import type {NativeScope} from '../../../../src/agent/model/responses-native.mts';
+import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+export type Mutable<T> = {-readonly [K in keyof T]: Mutable<T[K]>};
+export const mutable = <T,>(value:T):Mutable<T> => structuredClone(value) as Mutable<T>;
+export const record = (value:JsonValue):Record<string,JsonValue> => {
+  if (value===null || typeof value!=='object' || Array.isArray(value)) throw new Error('fixture object');
+  return value;
+};
+export const array = (value:JsonValue):JsonValue[] => {
+  if (!Array.isArray(value)) throw new Error('fixture array');
+  return value;
+};
+export function nativeScope():NativeScope {
+  return {model:{providerId:'fixture',modelId:'fixture',revision:null},
+    account_scope:'00000000-0000-0000-0000-000000000001'};
+}
