@@ -48,8 +48,9 @@ export class ParseTasks {
 }
 
 export function start(store: AppStore, item: string, attachment: string, force: boolean): ParseTaskStatus {
-  const preparation = store.doclingPreparation();
-  if (!preparation) throw new DoclingError('Disconnected');
+  const selected = store.doclingPreparation();
+  if (!selected) throw new DoclingError('Disconnected');
+  const preparation = selected;
   const task = preparation.tasks.add();
   const initial = task.status();
   void runTask();

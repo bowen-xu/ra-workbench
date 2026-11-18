@@ -1,10 +1,14 @@
 import { randomUUID } from 'node:crypto';
+import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 
-export interface ParseProgress { stage: string; completedPages: number; totalPages: number }
+export interface ParseProgress { stage: string; completedPages: bigint; totalPages: bigint }
+export const ParseProgressSerde = defineSerde<ParseProgress>({kind: 'struct', denyUnknown: false, fields: {
+  stage: {shape: {kind: 'string'}}, completedPages: {shape: {kind: 'usize'}}, totalPages: {shape: {kind: 'usize'}},
+}});
 export function isValidProgress(progress: ParseProgress): boolean {
   return ['queued', 'parsing', 'exporting', 'cancelling'].includes(progress.stage)
-    && Number.isSafeInteger(progress.completedPages) && progress.completedPages >= 0
-    && Number.isSafeInteger(progress.totalPages) && progress.totalPages >= 0
+    && typeof progress.completedPages === 'bigint' && progress.completedPages >= 0n && progress.completedPages <= 18446744073709551615n
+    && typeof progress.totalPages === 'bigint' && progress.totalPages >= 0n && progress.totalPages <= 18446744073709551615n
     && progress.completedPages <= progress.totalPages;
 }
 
@@ -13,7 +17,7 @@ export class ParseControl {
   readonly id = randomUUID();
   private readonly abort = new AbortController();
   private readonly cancellation: Promise<void>;
-  private progress: ParseProgress = { stage: 'preparing', completedPages: 0, totalPages: 0 };
+  private progress: ParseProgress = { stage: 'preparing', completedPages: 0n, totalPages: 0n };
   private source?: WeakRef<ParseControl>;
   constructor() {
     this.cancellation = new Promise(resolve => this.abort.signal.addEventListener('abort', () => resolve(), { once: true }));
@@ -27,8 +31,8 @@ export class ParseControl {
   update(progress: ParseProgress): void {
     if (!isValidProgress(progress)) return;
     this.progress = {
-      completedPages: Math.max(this.progress.completedPages, progress.completedPages),
-      totalPages: Math.max(this.progress.totalPages, progress.totalPages), stage: progress.stage,
+      completedPages: this.progress.completedPages > progress.completedPages ? this.progress.completedPages : progress.completedPages,
+      totalPages: this.progress.totalPages > progress.totalPages ? this.progress.totalPages : progress.totalPages, stage: progress.stage,
     };
   }
   snapshot(): ParseProgress { return this.source?.deref()?.snapshot() ?? { ...this.progress }; }

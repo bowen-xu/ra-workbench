@@ -5,8 +5,17 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { modelBundleName } from '../../../scripts/docling-models.mts';
 import { REQUIRED_FILES, SOURCE_ENGINE_COMMIT, SOURCE_ENGINE_VERSION, PARSER_REVISION, SERVICE_REVISION,
-  decodeModelManifest, hashFile, modelIdentity, modelDirectoryName, executionIdentity, instanceDirectoryName, verifyModelResources } from './model-resources.mts';
+  decodeModelManifest, ModelManifestSerde, hashFile, modelIdentity, modelDirectoryName, executionIdentity, instanceDirectoryName, verifyModelResources } from './model-resources.mts';
 import type { ModelManifest } from './model-resources.mts';
+
+test('original manifest Serde preserves u64 before budget validation and refuses duplicate typed fields', () => {
+  const wire = '{"schemaVersion":1,"engineVersion":"2.45.7","engineCommit":"a90192cd3096b5db26db928ded4d3f024d7e4ed4","precision":"fp32","version":"synthetic","files":[{"path":"layout_heron.onnx","sha256":"' + 'a'.repeat(64) + '","sizeBytes":18446744073709551615}]}';
+  const parsed = ModelManifestSerde.decode(Buffer.from(wire));
+  assert.equal(parsed.files[0]?.sizeBytes, 18446744073709551615n);
+  assert.throws(() => decodeModelManifest(parsed), /invalid file entry/);
+  assert.throws(() => ModelManifestSerde.decode(Buffer.from(wire.replace('"schemaVersion":1', '"schemaVersion":1,"schemaVersion":1'))));
+  assert.throws(() => ModelManifestSerde.decode(Buffer.from(wire.replace('"schemaVersion":1', '"schemaVersion":1.0'))));
+});
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'docling-runtime-')); const files = [];

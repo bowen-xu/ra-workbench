@@ -11,7 +11,7 @@ import { STARTUP_TIMEOUT_MS, acquireStartLock, cleanupFailedStart, createPrivate
 import { openLease, runLeaseLoop } from './lease.mts';
 import type { DoclingPingResult, DoclingServiceStatus, DoclingSettings, JsonValue } from './model.mts';
 import { ModelResources } from './models.mts';
-import { PROTOCOL_VERSION, SCHEMA_VERSION, STATUS_PATH, decodeStatus, readRegistry,
+import { PROTOCOL_VERSION, SCHEMA_VERSION, STATUS_PATH, DaemonStatusSerde, readRegistry,
   validateModelIdentity, validateRegistry, validateStatus } from './protocol.mts';
 import type { DaemonStatus, RegistryRecord } from './protocol.mts';
 import type { ParseControl } from './task-control.mts';
@@ -76,11 +76,12 @@ export class DoclingServiceManager {
   }
   async ping(): Promise<DoclingPingResult> {
     const service = await this.currentConnected(); if (!service) throw new DoclingError('Disconnected');
-    const started = performance.now(); const status = await this.fetchStatusAt(service.baseUrl, service.token);
+    const started = process.hrtime.bigint(); const status = await this.fetchStatusAt(service.baseUrl, service.token);
     if (status.schemaVersion !== SCHEMA_VERSION || status.protocolVersion !== PROTOCOL_VERSION) throw new DoclingError('Incompatible', 'Docling daemon Ping 返回了不兼容的协议版本');
     if (status.serviceInstanceId !== service.instanceId || status.state !== 'ready') throw new DoclingError('Unresponsive', 'Docling daemon Ping 返回了不匹配的实例或状态');
     this.updateInstanceCounts(service.instanceId, status.activeClientCount, status.activeRequestCount);
-    return { status: this.status(), latencyMs: Math.floor(performance.now() - started) };
+    const milliseconds = (process.hrtime.bigint() - started) / 1_000_000n;
+    return { status: this.status(), latencyMs: milliseconds > 18446744073709551615n ? 18446744073709551615n : milliseconds };
   }
   async requireConnected(settings: DoclingSettings): Promise<RunningDoclingService> {
     if (!settings.enabled) throw new DoclingError('Disabled');
@@ -166,7 +167,7 @@ export class DoclingServiceManager {
     try { response = await fetch(`${baseUrl}${STATUS_PATH}`, { headers: { 'X-Api-Key': token }, signal: AbortSignal.timeout(2000) }); }
     catch (cause) { throw new DoclingError('Request', String(cause), { cause }); }
     if (!response.ok) throw new DoclingError('Request', `Docling daemon status HTTP ${response.status}`);
-    try { return decodeStatus(await response.json() as unknown); }
+    try { return DaemonStatusSerde.decode(new Uint8Array(await response.arrayBuffer())); }
     catch (cause) { throw new DoclingError('InvalidResponse', String(cause), { cause }); }
   }
   async openLease(record: RegistryRecord, token: string, settings: DoclingSettings): Promise<RunningDoclingService> {
@@ -217,7 +218,7 @@ export class DoclingServiceManager {
   updateInstanceCounts(instanceId: string, clients: number | null, requests: number | null) { lifecycle.updateInstanceCounts(this, instanceId, clients, requests); }
   clearStaleFiles() { return lifecycle.clearStaleFiles(this); }
   deleteModels() { return deleteModels(this); }
-  convertPdf(service: RunningDoclingService, filePath: string, displayName: string, timeoutMs: number, control: ParseControl): Promise<JsonValue> {
+  convertPdf(service: RunningDoclingService, filePath: string, displayName: string, timeoutMs: bigint, control: ParseControl): Promise<JsonValue> {
     return convertPdf(this, service, filePath, displayName, timeoutMs, control);
   }
   dispose(): void { this.session?.stop.abort(); this.session = null; }

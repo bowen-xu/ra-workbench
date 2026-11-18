@@ -73,12 +73,12 @@ test('last manual waiter confirms cancellation only after processing boundary', 
   const f = await fixture(); t.after(() => f.close()); const started = new Semaphore(), sawCancel = new Semaphore(), boundary = new Semaphore();
   const preparation = DoclingPreparation.withParser({ async parse() { throw new Error('controlled dispatch required'); },
     async parseControlled(_store, _item, _attachment, control) {
-      control.update({ stage: 'parsing', completedPages: 1, totalPages: 12 }); started.add(); await control.cancelled(); sawCancel.add();
+      control.update({ stage: 'parsing', completedPages: 1n, totalPages: 12n }); started.add(); await control.cancelled(); sawCancel.add();
       await boundary.acquire(); throw new DoclingError('Cancelled');
     } });
   const observer = new ParseControl(); let finished = false;
   const work = preparation.prepareControlled(f.store, 'paper', 'pdf', true, observer).finally(() => { finished = true; });
-  const result = assert.rejects(work, { kind: 'Cancelled' }); await started.acquire(); assert.equal(observer.snapshot().completedPages, 1);
+  const result = assert.rejects(work, { kind: 'Cancelled' }); await started.acquire(); assert.equal(observer.snapshot().completedPages, 1n);
   observer.cancel(); await sawCancel.acquire(); await new Promise<void>(resolve => setImmediate(resolve)); assert.equal(finished, false);
   boundary.add(); await result; assert.equal((await f.db.get<{ count: number }>('select count(*) as count from docling_parse_runs'))?.count, 0);
 });

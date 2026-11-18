@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { decodeModelManifest, modelDirectoryName, modelIdentity, verifyModelResources } from '@research-assistant/docling-service/model-resources';
+import { decodeModelManifest, ModelManifestSerde, modelDirectoryName, modelIdentity, verifyModelResources } from '@research-assistant/docling-service/model-resources';
 import type { ModelManifest } from '@research-assistant/docling-service/model-resources';
 import { DoclingError } from './error.mts';
 import { prepareExecutable } from './executable.mts';
@@ -16,11 +16,11 @@ export type { ModelStorageReport } from './models/storage.mts';
 export interface ModelStatus {
   state: string; installedVersion: string | null; availableVersion: string | null;
   installedIdentity: string | null; availableIdentity: string | null;
-  downloadedBytes: number; totalBytes: number; lastError: string | null;
+  downloadedBytes: bigint; totalBytes: bigint; lastError: string | null;
 }
 export function initialModelStatus(): ModelStatus {
   return { state: 'not_installed', installedVersion: null, availableVersion: null, installedIdentity: null,
-    availableIdentity: null, downloadedBytes: 0, totalBytes: 0, lastError: null };
+    availableIdentity: null, downloadedBytes: 0n, totalBytes: 0n, lastError: null };
 }
 export class ModelResources {
   private progress = initialModelStatus();
@@ -61,7 +61,7 @@ export class ModelResources {
     let lock: FileLock;
     try { lock = await FileLock.acquire(join(this.root, 'download.lock'), 'exclusive', true); }
     catch (cause) { throw new DoclingError('Models', '另一个客户端正在下载模型', { cause }); }
-    this.update(state => { state.state = 'downloading'; state.lastError = null; state.downloadedBytes = 0; state.totalBytes = 0; });
+    this.update(state => { state.state = 'downloading'; state.lastError = null; state.downloadedBytes = 0n; state.totalBytes = 0n; });
     try {
       await this.installInner(url); this.update(state => { state.state = 'ready'; }); return this.status();
     } catch (cause) {
@@ -71,7 +71,7 @@ export class ModelResources {
   }
   private async installInner(url: string): Promise<void> {
     const manifest = await fetchManifest(url); const identity = modelIdentity(manifest); const name = modelDirectoryName(manifest);
-    this.update(state => { state.availableVersion = manifest.version; state.availableIdentity = identity; state.totalBytes = manifest.files.reduce((sum, file) => sum + file.sizeBytes, 0); });
+    this.update(state => { state.availableVersion = manifest.version; state.availableIdentity = identity; state.totalBytes = manifest.files.reduce((sum, file) => sum + BigInt(file.sizeBytes), 0n); });
     const staging = await mkdtemp(join(this.root, '.download-'));
     try {
       const base = validatedUrl(url);
@@ -85,7 +85,7 @@ export class ModelResources {
             const chunk = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
             received += chunk.length;
             if (received > file.sizeBytes) { response.destroy(); throw new DoclingError('Models', '模型下载超过清单大小'); }
-            await output.writeFile(chunk); this.update(state => { state.downloadedBytes += chunk.length; });
+            await output.writeFile(chunk); this.update(state => { state.downloadedBytes += BigInt(chunk.length); });
           }
           await output.sync();
         } finally { await output.close(); }
@@ -135,10 +135,11 @@ async function validateModels(executable: string, directory: string): Promise<vo
 }
 export async function atomicWrite(path: string, bytes: Uint8Array): Promise<void> {
   const temporary = join(dirname(path), `.atomic-${randomUUID()}`); const file = await open(temporary, 'wx', 0o600);
-  try { await file.writeFile(bytes); await file.sync(); }
-  finally { await file.close(); }
-  try { await rename(temporary, path); }
-  finally { await rm(temporary, { force: true }); }
+  try {
+    try { await file.writeFile(bytes); await file.sync(); }
+    finally { await file.close(); }
+    await rename(temporary, path);
+  } finally { await rm(temporary, { force: true }).catch(() => undefined); }
 }
 export function validatedUrl(value: string): URL {
   let url: URL;
@@ -161,7 +162,7 @@ async function fetchManifest(url: string): Promise<ModelManifest> {
 }
 function manifestFromBytes(bytes: Buffer): ModelManifest {
   let value: unknown;
-  try { value = JSON.parse(bytes.toString('utf8')) as unknown; }
+  try { value = ModelManifestSerde.decode(bytes); }
   catch (cause) { throw new DoclingError('InvalidResponse', String(cause), { cause }); }
   try { return decodeModelManifest(value); }
   catch (cause) { throw new DoclingError('Models', String(cause), { cause }); }

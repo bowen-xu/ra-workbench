@@ -12,14 +12,14 @@ import { FileLock } from '../file-lock.mts';
 
 test('storage counts all model versions and removes only when unused', async t => {
   const root = await mkdtemp(join(tmpdir(), 'docling-models-')); t.after(() => rm(root, { recursive: true, force: true }));
-  const resources = new ModelResources(join(root, 'models')); assert.equal((await resources.storageReport()).totalBytes, 0);
+  const resources = new ModelResources(join(root, 'models')); assert.equal((await resources.storageReport()).totalBytes, 0n);
   const guard = await resources.beginRemoval(); await assert.rejects(resources.beginRemoval()); assert.equal((await resources.storageReport()).downloading, true);
   await mkdir(join(resources.root, 'old')); await mkdir(join(resources.root, 'new'));
   await writeFile(join(resources.root, 'old/model.onnx'), 'old'); await writeFile(join(resources.root, 'new/model.onnx'), 'new-model');
-  assert.equal((await resources.storageReport()).totalBytes, 12);
+  assert.equal((await resources.storageReport()).totalBytes, 12n);
   const usage = await FileLock.acquire(join(resources.root, 'usage.lock'), 'shared'); await assert.rejects(resources.removeModels());
   assert.equal(await readFile(join(resources.root, 'old/model.onnx'), 'utf8'), 'old'); await usage.close();
-  assert.equal((await resources.removeModels()).totalBytes, 0); await guard.close(); assert.equal((await resources.storageReport()).totalBytes, 0);
+  assert.equal((await resources.removeModels()).totalBytes, 0n); await guard.close(); assert.equal((await resources.storageReport()).totalBytes, 0n);
   assert.equal((await resources.storageReport()).downloading, false); assert.equal((await resources.status()).state, 'not_installed');
 });
 test('model cleanup rejects symlinks before deleting files', { skip: process.platform === 'win32' }, async t => {

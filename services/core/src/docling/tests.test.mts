@@ -10,7 +10,7 @@ import { acquireStartLock } from './launcher.mts';
 import { DoclingServiceManager } from './manager.mts';
 import { buildConvertPdfPayload } from './manager/conversion.mts';
 import { shouldStartOnAppStart } from './index.mts';
-import { decodeStatus, decodeLeaseGranted, decodeHeartbeatAck, validateModelIdentity, validateRegistry, validateStatus } from './protocol.mts';
+import { RegistryRecordSerde, decodeStatus, decodeLeaseGranted, decodeHeartbeatAck, validateModelIdentity, validateRegistry, validateStatus } from './protocol.mts';
 import { getSettings, listParseRuns, saveParseResponse, saveSettings } from './repository.mts';
 import { readPage } from './overlay-repository.mts';
 import { migratedConnection, insertAttachmentFixture, saveRun, registryRecord, settings, migrateThrough } from './tests/fixture.mts';
@@ -52,10 +52,11 @@ test('parsing never starts disconnected service and startup is attempted once', 
 test('live unresponsive registry is not replaced', async t => {
   const root = await mkdtemp(join(tmpdir(), 'docling-manager-')); t.after(() => rm(root, { recursive: true, force: true }));
   const record = { ...registryRecord(), pid: process.pid, httpBaseUrl: 'http://127.0.0.1:9', websocketUrl: 'ws://127.0.0.1:9/local-service/v1/lease' };
-  const path = join(root, 'docling-service.json'); await writeFile(path, JSON.stringify(record)); await writeFile(join(root, 'docling-service.token'), 'synthetic-fixture-token');
+  const serialized = Buffer.from(RegistryRecordSerde.encode(record)).toString('utf8');
+  const path = join(root, 'docling-service.json'); await writeFile(path, serialized); await writeFile(join(root, 'docling-service.token'), 'synthetic-fixture-token');
   const manager = DoclingServiceManager.fromPaths(root, join(root, 'daemon.mjs'));
   await assert.rejects(manager.discoverAndConnect(settings(), false), { kind: 'ManualStartRequired' });
-  await assert.rejects(manager.discoverAndConnect(settings(), true), { kind: 'Unresponsive' }); assert.equal(await readFile(path, 'utf8'), JSON.stringify(record));
+  await assert.rejects(manager.discoverAndConnect(settings(), true), { kind: 'Unresponsive' }); assert.equal(await readFile(path, 'utf8'), serialized);
 });
 test('startup lock serializes concurrent clients', async t => {
   const root = await mkdtemp(join(tmpdir(), 'docling-manager-')); t.after(() => rm(root, { recursive: true, force: true }));
@@ -82,7 +83,7 @@ test('native model settings upgrade preserves old config parse and reopens', asy
   const db = await sqlite3.open(path); await migrateThrough(db, 182);
   await db.run("update docling_settings set conda_environment='legacy-research',request_timeout_ms=120000 where id=1");
   await insertAttachmentFixture(db); await saveRun(db, 'success', '2026-10-01T00:00:00Z'); await migrate(db);
-  assert.equal((await getSettings(db)).modelManifestUrl, 'http://127.0.0.1:4174/models/docling/latest.json'); assert.equal((await getSettings(db)).requestTimeoutMs, 120000); assert.equal((await listParseRuns(db, 'paper-1')).length, 1);
+  assert.equal((await getSettings(db)).modelManifestUrl, 'http://127.0.0.1:4174/models/docling/latest.json'); assert.equal((await getSettings(db)).requestTimeoutMs, 120000n); assert.equal((await listParseRuns(db, 'paper-1')).length, 1);
   assert.equal((await db.get<{ conda_environment: string }>('select conda_environment from docling_settings where id=1'))?.conda_environment, 'legacy-research'); await db.close();
   const reopened = await sqlite3.open(path); t.after(() => reopened.close()); await migrate(reopened); assert.equal((await listParseRuns(reopened, 'paper-1')).length, 1);
 });

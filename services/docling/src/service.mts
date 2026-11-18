@@ -7,10 +7,12 @@ import { Lifecycle } from "./lifecycle.mts";
 import { TaskError } from "./conversion-tasks.mts";
 import { PROTOCOL_VERSION, PARSER_REVISION, SERVICE_REVISION, SOURCE_ENGINE_VERSION, executionIdentity } from "./model-resources.mts";
 import type { ModelManifest } from "./model-resources.mts";
+import {decodeJsonValue, encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 
 export interface ConversionPipeline {
   convert(bytes: Uint8Array, signal: AbortSignal, progress: (done: number, total: number) => void): Promise<{
-    document: unknown; timedOut: boolean;
+    document: JsonValue; timedOut: boolean;
   }>;
 }
 export interface ServiceState {
@@ -21,19 +23,21 @@ export interface ServiceState {
   pipeline: ConversionPipeline;
 }
 
-function json(response: ServerResponse, status: number, body?: unknown): void {
+function json(response: ServerResponse, status: number, body?: JsonValue): void {
   response.writeHead(status, { "Content-Type": "application/json" });
-  response.end(body === undefined ? undefined : JSON.stringify(body));
+  response.end(body === undefined ? undefined : encodeJsonValue(body));
 }
 function authorized(state: ServiceState, request: IncomingMessage): boolean {
   const candidate = request.headers["x-api-key"];
   return typeof candidate === "string" && Buffer.byteLength(candidate) === Buffer.byteLength(state.token) &&
     timingSafeEqual(Buffer.from(candidate), Buffer.from(state.token));
 }
-export function serviceSnapshot(state: ServiceState): Record<string, unknown> {
-  return { schemaVersion: 1, protocolVersion: PROTOCOL_VERSION, serviceInstanceId: state.instance,
-    serviceRevision: SERVICE_REVISION, engineVersion: SOURCE_ENGINE_VERSION,
-    modelIdentity: executionIdentity(state.model), precision: "fp32", ...state.lifecycle.snapshot() };
+export function serviceSnapshot(state: ServiceState): Record<string, JsonValue> {
+  const snapshot = state.lifecycle.snapshot();
+  return { schemaVersion: 1n, protocolVersion: BigInt(PROTOCOL_VERSION), serviceInstanceId: state.instance,
+    serviceRevision: BigInt(SERVICE_REVISION), engineVersion: SOURCE_ENGINE_VERSION,
+    modelIdentity: executionIdentity(state.model), precision: "fp32", ...snapshot,
+    activeClientCount: BigInt(snapshot.activeClientCount), activeRequestCount: BigInt(snapshot.activeRequestCount) };
 }
 function owner(state: ServiceState, request: IncomingMessage): string {
   if (!authorized(state, request)) throw new TaskError(401);
@@ -53,7 +57,7 @@ async function body(request: IncomingMessage): Promise<unknown> {
     if (size > 256 * 1024 * 1024) throw new TaskError(413);
     chunks.push(bytes);
   }
-  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown; }
+  try { return decodeJsonValue(Buffer.concat(chunks)); }
   catch (cause) { throw new TaskError(400); }
 }
 function record(value: unknown): Record<string, unknown> {
@@ -114,7 +118,8 @@ export function createDoclingServer(state: ServiceState): { server: Server; clos
     if (taskPath && (request.method === "GET" || request.method === "DELETE")) {
       const id = taskPath[1];
       if (!uuid(id)) throw new TaskError(400);
-      json(response, 200, state.lifecycle.tasks.owned(id, owner(state, request), request.method === "DELETE").snapshot()); return;
+      const progress = state.lifecycle.tasks.owned(id, owner(state, request), request.method === "DELETE").snapshot();
+      json(response, 200, {...progress, completedPages: BigInt(progress.completedPages), totalPages: BigInt(progress.totalPages)}); return;
     }
     if (path !== "/v1/convert/source" || request.method !== "POST") { json(response, 404); return; }
     const payload = record(await body(request));
@@ -141,7 +146,7 @@ export function createDoclingServer(state: ServiceState): { server: Server; clos
       json(response, 200, { status: outcome.timedOut ? "partial_success" : "success",
         document: { json_content: outcome.document }, errors: [], processing_time: (performance.now() - start) / 1000,
         runtime: { engine: "docling-rs", engineVersion: SOURCE_ENGINE_VERSION, precision: "fp32",
-          modelVersion: state.model.version, parserRevision: PARSER_REVISION, identity: executionIdentity(state.model) } });
+          modelVersion: state.model.version, parserRevision: BigInt(PARSER_REVISION), identity: executionIdentity(state.model) } });
     } catch (cause) {
       if (admission.task.controller.signal.aborted || cause instanceof TaskError && cause.status === 410) json(response, 410, { error: "cancelled" });
       else json(response, 422, { error: "PDF conversion failed" });
@@ -157,17 +162,20 @@ export function createDoclingServer(state: ServiceState): { server: Server; clos
     socket.on("message", (data, binary) => {
       if (binary) return;
       let message: Record<string, unknown>;
-      try { message = record(JSON.parse(data.toString()) as unknown); }
+      try {
+        const bytes = Buffer.isBuffer(data) ? data : data instanceof ArrayBuffer ? new Uint8Array(data) : Buffer.concat(data);
+        message = record(decodeJsonValue(bytes));
+      }
       catch { socket.close(); return; }
       if (!leaseId) {
-        if (message.type !== "hello" || message.protocolVersion !== PROTOCOL_VERSION || typeof message.clientId !== "string" ||
+        if (message.type !== "hello" || message.protocolVersion !== BigInt(PROTOCOL_VERSION) || typeof message.clientId !== "string" ||
             Buffer.byteLength(message.clientId) === 0 || Buffer.byteLength(message.clientId) >= 200) { socket.close(); return; }
         try { leaseId = state.lifecycle.grant(message.clientId); } catch { socket.close(); return; }
-        socket.send(JSON.stringify({ type: "lease", leaseId, serviceInstanceId: state.instance,
-          heartbeatIntervalMs: 10_000, leaseTimeoutMs: 30_000, activeClientCount: state.lifecycle.counts().activeClientCount, activeRequestCount: 0 }));
+        socket.send(encodeJsonValue({ type: "lease", leaseId, serviceInstanceId: state.instance,
+          heartbeatIntervalMs: 10_000n, leaseTimeoutMs: 30_000n, activeClientCount: BigInt(state.lifecycle.counts().activeClientCount), activeRequestCount: 0n }), {binary: false});
       } else {
         if (message.type !== "heartbeat" || message.leaseId !== leaseId || !state.lifecycle.heartbeat(leaseId)) { socket.close(); return; }
-        socket.send(JSON.stringify({ ...serviceSnapshot(state), type: "heartbeatAck", leaseId }));
+        socket.send(encodeJsonValue({ ...serviceSnapshot(state), type: "heartbeatAck", leaseId }), {binary: false});
       }
       arm(30_000);
     });

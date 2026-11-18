@@ -71,7 +71,11 @@ export function mergeContinuations(nodes: PatchedNode[]): void {
     const head = nodes[index]; if (!head) break; const value = paragraph(head);
     if (value === null || looksLikeCaption(value) || !paragraphIsOpen(value)) { index++; continue; }
     let next = index + 1;
-    while (nodes[next] && isMergeTrailer(nodes[next])) next++;
+    for (;;) {
+      const trailer = nodes[next];
+      if (trailer === undefined || !isMergeTrailer(trailer)) break;
+      next++;
+    }
     const tail = nodes[next], text = tail ? paragraph(tail) : null;
     const first = text === null ? '' : Array.from(text.replace(/^\p{White_Space}+/u, ''))[0] ?? '';
     if (!tail || text === null || !/\p{Lowercase}/u.test(first)) { index++; continue; }

@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import type {Dirent} from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DoclingError } from '../error.mts';
@@ -13,7 +14,7 @@ export async function deleteModels(manager: DoclingServiceManager): Promise<Mode
     const download = await manager.models.beginRemoval();
     try {
       await manager.disconnect();
-      let entries;
+      let entries: Dirent[];
       try { entries = await readdir(join(manager.serviceDirectory, 'instances'), { withFileTypes: true }); }
       catch (cause) { if (cause && typeof cause === 'object' && 'code' in cause && cause.code === 'ENOENT') entries = []; else throw cause; }
       for (const entry of entries) {

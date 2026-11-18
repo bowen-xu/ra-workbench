@@ -12,6 +12,7 @@ import { PROTOCOL_VERSION, PARSER_REVISION, SERVICE_REVISION, SOURCE_ENGINE_VERS
 import type { ModelManifest } from './model-resources.mts';
 import { createApplicationPatches } from './patches/index.mts';
 import type { ApplicationPatches } from './patches/index.mts';
+import {decodeJsonValue, encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 
 export interface DaemonEnginePorts {
   /** Shared OS file lock, held through verification, sessions and shutdown. */
@@ -26,10 +27,14 @@ export async function privateWrite(path: string, bytes: Uint8Array): Promise<voi
   const parent = dirname(path); await mkdir(parent, { recursive: true, mode: 0o700 });
   if (process.platform !== 'win32') await chmod(parent, 0o700);
   const temporary = join(parent, `.docling-${randomUUID()}`), file = await open(temporary, 'wx', 0o600);
-  try { await file.writeFile(bytes); await file.sync(); }
-  finally { await file.close(); }
-  try { await rename(temporary, path); }
-  finally { await rm(temporary, { force: true }); }
+  try {
+    try { await file.writeFile(bytes); await file.sync(); }
+    finally { await file.close(); }
+    await rename(temporary, path);
+  } finally {
+    // NamedTempFile's original drop also removes a failed write/sync; cleanup must not replace its cause.
+    await rm(temporary, { force: true }).catch(() => undefined);
+  }
 }
 export async function bind(server: Server, defaultPort: number, start: number, end: number): Promise<number> {
   const ports = function* () { yield defaultPort; for (let port = start; port <= end; port++) yield port; yield 0; };
@@ -55,7 +60,14 @@ function argumentsMap(arguments_: readonly string[]): Map<string, string> {
 function required(args: Map<string, string>, key: string): string { const value = args.get(key); if (value === undefined) throw new Error('missing daemon argument'); return value; }
 function unsigned(args: Map<string, string>, key: string, max = Number.MAX_SAFE_INTEGER): number {
   const value = required(args, key); const parsed = Number(value);
-  if (!/^\d+$/.test(value) || !Number.isSafeInteger(parsed) || parsed < 0 || parsed > max) throw new Error(`invalid daemon argument ${key}`);
+  if (!/^\+?\d+$/.test(value) || !Number.isSafeInteger(parsed) || parsed < 0 || parsed > max) throw new Error(`invalid daemon argument ${key}`);
+  return parsed;
+}
+function unsigned64(args: Map<string, string>, key: string): bigint {
+  const value = required(args, key);
+  if (!/^\+?\d+$/.test(value)) throw new Error(`invalid daemon argument ${key}`);
+  const parsed = BigInt(value);
+  if (parsed > 18446744073709551615n) throw new Error(`invalid daemon argument ${key}`);
   return parsed;
 }
 export async function runRuntime(arguments_: readonly string[], control: ServiceControl, ports: DaemonEnginePorts): Promise<void> {
@@ -76,17 +88,17 @@ export async function runRuntime(arguments_: readonly string[], control: Service
     try {
       if (args.has('--validate-models') || control.stopping()) return;
       const registry = required(args, '--registry-path'), tokenPath = required(args, '--token-path');
-      const idleMs = unsigned(args, '--idle-shutdown-ms'); const lifecycle = new Lifecycle(idleMs, control);
+      const idleMs = unsigned64(args, '--idle-shutdown-ms'); const lifecycle = new Lifecycle(idleMs, control);
       const state = { token: randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', ''), instance: randomUUID(), model: manifest, lifecycle, pipeline };
       const service = createDoclingServer(state);
       const port = await bind(service.server, unsigned(args, '--default-port', 0xffff), unsigned(args, '--fallback-start-port', 0xffff), unsigned(args, '--fallback-end-port', 0xffff));
       control.update({ ready: true, stopping: false, clients: 0, requests: 0, port });
       await privateWrite(tokenPath, Buffer.from(state.token));
-      await privateWrite(registry, Buffer.from(JSON.stringify({ schemaVersion: 1, protocolVersion: PROTOCOL_VERSION,
+      await privateWrite(registry, encodeCanonicalJsonValue({ schemaVersion: 1n, protocolVersion: BigInt(PROTOCOL_VERSION),
         serviceInstanceId: state.instance, state: 'ready', httpBaseUrl: `http://127.0.0.1:${port}`,
-        websocketUrl: `ws://127.0.0.1:${port}/local-service/v1/lease`, pid: process.pid,
+        websocketUrl: `ws://127.0.0.1:${port}/local-service/v1/lease`, pid: BigInt(process.pid),
         startedAt: Math.floor(Date.now() / 1000).toString(), wrapperVersion: '2', doclingServeVersion: SOURCE_ENGINE_VERSION,
-        heartbeatIntervalMs: 10_000, leaseTimeoutMs: 30_000, idleShutdownMs: idleMs, modelIdentity: executionIdentity(manifest), precision: 'fp32' })));
+        heartbeatIntervalMs: 10_000n, leaseTimeoutMs: 30_000n, idleShutdownMs: idleMs, modelIdentity: executionIdentity(manifest), precision: 'fp32' }));
       const interrupt = (): void => { control.requestStop(); }; process.on('SIGINT', interrupt);
       try {
         await new Promise<void>(resolve => {
@@ -103,7 +115,7 @@ export async function runRuntime(arguments_: readonly string[], control: Service
       } finally {
         process.off('SIGINT', interrupt);
         // An older process never removes a newer process's discovery state.
-        const current: unknown = await readFile(registry, 'utf8').then(value => JSON.parse(value) as unknown, () => null);
+        const current: unknown = await readFile(registry).then(value => decodeJsonValue(value)).catch(() => null);
         if (current && typeof current === 'object' && 'serviceInstanceId' in current && current.serviceInstanceId === state.instance) {
           await rm(registry, { force: true }); await rm(tokenPath, { force: true });
         }

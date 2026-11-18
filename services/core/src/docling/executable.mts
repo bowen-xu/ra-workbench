@@ -18,10 +18,11 @@ export async function prepareExecutable(source: string, serviceRoot: string): Pr
     try { if ((await readFile(path)).equals(bytes)) return path; }
     catch (cause) { if (!(cause && typeof cause === 'object' && 'code' in cause && cause.code === 'ENOENT')) throw cause; }
     const temporary = join(directory, `.publish-${randomUUID()}`); const file = await open(temporary, 'wx', 0o600);
-    try { await file.writeFile(bytes); if (process.platform !== 'win32') await chmod(temporary, 0o755); await file.sync(); }
-    finally { await file.close(); }
-    try { await rename(temporary, path); }
-    finally { await rm(temporary, { force: true }); }
+    try {
+      try { await file.writeFile(bytes); if (process.platform !== 'win32') await chmod(temporary, 0o755); await file.sync(); }
+      finally { await file.close(); }
+      await rename(temporary, path);
+    } finally { await rm(temporary, { force: true }).catch(() => undefined); }
     return path;
   } catch (cause) { if (cause instanceof DoclingError) throw cause; throw new DoclingError('File', String(cause), { cause }); }
   finally { await publication.close(); }

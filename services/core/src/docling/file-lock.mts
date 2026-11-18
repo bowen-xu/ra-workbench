@@ -9,7 +9,7 @@ export class FileLock {
     const file = await open(path, 'a+', 0o600);
     try {
       await new Promise<void>((resolve, reject) => flock(file.fd, `${mode === 'exclusive' ? 'ex' : 'sh'}${nonBlocking ? 'nb' : ''}`,
-        error => error ? reject(error) : resolve()));
+        (error: Error | null) => error ? reject(error) : resolve()));
       return new FileLock(file);
     } catch (cause) { await file.close(); throw cause; }
   }

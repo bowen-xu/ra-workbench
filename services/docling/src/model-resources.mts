@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 
 export const SOURCE_ENGINE_VERSION = "2.45.7";
 export const SOURCE_ENGINE_COMMIT = "a90192cd3096b5db26db928ded4d3f024d7e4ed4";
@@ -32,6 +33,26 @@ export interface ModelManifest {
   files: ModelFile[];
 }
 
+/** Deserialize before policy validation: Rust's u64 may be larger than the admitted 2 GiB file budget. */
+export interface ModelManifestWire {
+  schemaVersion: number; engineVersion: string; engineCommit: string; precision: string; version: string;
+  files: Array<{path: string; sha256: string; sizeBytes: bigint}>;
+}
+
+/** Original docling-runtime Serde layout, including denied unknown/duplicate fields and exact u64 syntax. */
+export const ModelManifestSerde = defineSerde<ModelManifestWire>({kind: 'struct', denyUnknown: true, fields: {
+  schemaVersion: {shape: {kind: 'u32'}},
+  engineVersion: {shape: {kind: 'string'}},
+  engineCommit: {shape: {kind: 'string'}},
+  precision: {shape: {kind: 'string'}},
+  version: {shape: {kind: 'string'}},
+  files: {shape: {kind: 'array', item: {kind: 'struct', denyUnknown: true, fields: {
+    path: {shape: {kind: 'string'}},
+    sha256: {shape: {kind: 'string'}},
+    sizeBytes: {shape: {kind: 'u64'}},
+  }}}},
+}});
+
 function record(value: unknown): Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("DOCLING_MODEL_MANIFEST_INVALID expected an object");
@@ -57,15 +78,19 @@ export function decodeModelManifest(value: unknown): ModelManifest {
   const files = input.files.map((value: unknown): ModelFile => {
     const file = record(value);
     rejectUnknownFields(file, ["path", "sha256", "sizeBytes"]);
+    // Number is the bounded filesystem view only after the original u64 policy admits this size.
+    const sizeBytes = typeof file.sizeBytes === 'bigint'
+      ? file.sizeBytes >= 0n && file.sizeBytes <= 2n * 1024n ** 3n ? Number(file.sizeBytes) : null
+      : file.sizeBytes;
     if (typeof file.path !== "string" || typeof file.sha256 !== "string" ||
-        typeof file.sizeBytes !== "number" || !Number.isSafeInteger(file.sizeBytes) ||
-        file.sizeBytes <= 0 || file.sizeBytes > 2 * 1024 ** 3 ||
+        typeof sizeBytes !== "number" || !Number.isSafeInteger(sizeBytes) ||
+        sizeBytes <= 0 || sizeBytes > 2 * 1024 ** 3 ||
         !/^[a-f0-9]{64}$/.test(file.sha256) ||
         !(REQUIRED_FILES.includes(file.path) || /^tableformer\/(encoder|decoder|bbox)\.onnx\.data$/.test(file.path) ||
           /^licenses\/[A-Za-z0-9._-]+$/.test(file.path) && !["licenses/.", "licenses/.."].includes(file.path))) {
       throw new Error("DOCLING_MODEL_MANIFEST_INVALID invalid file entry");
     }
-    return { path: file.path, sha256: file.sha256, sizeBytes: file.sizeBytes };
+    return { path: file.path, sha256: file.sha256, sizeBytes };
   });
   const paths = new Set(files.map((file) => file.path));
   if (files.length > 32 || paths.size !== files.length || REQUIRED_FILES.some((path) => !paths.has(path)) ||
@@ -102,7 +127,7 @@ export function instanceDirectoryName(manifest: ModelManifest): string {
 export async function readManifest(path: string): Promise<ModelManifest> {
   const size = (await stat(path)).size;
   if (size > 64 * 1024) throw new Error("DOCLING_MODEL_MANIFEST_INVALID exceeds 64 KiB");
-  return decodeModelManifest(JSON.parse(await readFile(path, "utf8")) as unknown);
+  return decodeModelManifest(ModelManifestSerde.decode(await readFile(path)));
 }
 
 export async function verifyModelResources(root: string, manifest: ModelManifest): Promise<void> {

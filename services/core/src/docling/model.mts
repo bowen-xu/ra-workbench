@@ -1,5 +1,8 @@
 /** Original core/docling/model.rs DTOs; names retain the serialized camelCase contract. */
-export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
+export type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
+import type {Shape} from '@research-assistant/workbench-backend-sdk/serde';
 
 export interface DoclingSettingsDraft {
   enabled: boolean;
@@ -7,11 +10,23 @@ export interface DoclingSettingsDraft {
   defaultPort: number;
   fallbackStartPort: number;
   fallbackEndPort: number;
-  idleShutdownMs: number;
-  requestTimeoutMs: number;
+  idleShutdownMs: bigint;
+  requestTimeoutMs: bigint;
 }
 
 export interface DoclingSettings extends DoclingSettingsDraft { updatedAt: string }
+
+const port: Shape = {kind: 'validated', shape: {kind: 'u32'}, validate(value) {
+  if (typeof value !== 'number' || value > 65535) throw new RangeError('invalid u16 port');
+}};
+const settingsFields = {
+  enabled: {shape: {kind: 'bool'}}, modelManifestUrl: {shape: {kind: 'string'}},
+  defaultPort: {shape: port}, fallbackStartPort: {shape: port}, fallbackEndPort: {shape: port},
+  idleShutdownMs: {shape: {kind: 'u64'}}, requestTimeoutMs: {shape: {kind: 'u64'}},
+} as const;
+export const DoclingSettingsDraftSerde = defineSerde<DoclingSettingsDraft>({kind: 'struct', denyUnknown: false, fields: settingsFields});
+export const DoclingSettingsSerde = defineSerde<DoclingSettings>({kind: 'struct', denyUnknown: false,
+  fields: {...settingsFields, updatedAt: {shape: {kind: 'string'}}}});
 
 export interface DoclingServiceStatus {
   state: string;
@@ -25,7 +40,7 @@ export interface DoclingServiceStatus {
   activeRequestCount: number | null;
 }
 
-export interface DoclingPingResult { status: DoclingServiceStatus; latencyMs: number }
+export interface DoclingPingResult { status: DoclingServiceStatus; latencyMs: bigint }
 
 export function unavailable(message: string): DoclingServiceStatus {
   return {

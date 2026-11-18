@@ -6,10 +6,18 @@ export const ITEM_COLLECTIONS = [
   ['texts', 'text'], ['tables', 'table'], ['pictures', 'picture'], ['groups', 'group'],
   ['key_value_items', 'key_value'], ['form_items', 'form'], ['field_items', 'field'], ['field_regions', 'field_region'],
 ] as const;
-function object(value: JsonValue | undefined): Record<string, JsonValue> | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;
+function object(value: JsonValue | undefined): Readonly<Record<string, JsonValue>> | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Readonly<Record<string, JsonValue>> : null;
 }
-function unsigned(value: JsonValue | undefined): value is number { return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0; }
+function unsigned(value: JsonValue | undefined): value is bigint {
+  return typeof value === 'bigint' && value >= 0n && value <= 18446744073709551615n;
+}
+/** serde_json::Value::as_f64 accepts both integer and floating-point JSON numbers. */
+function float(value: JsonValue | undefined): number | null {
+  if (typeof value !== 'number' && typeof value !== 'bigint') return null;
+  const result = Number(value); return Number.isFinite(result) ? result : null;
+}
 
 export function buildPageOverlay(run: DoclingParseRunDetail, attachmentId: string, pageIndex: number): DoclingPageOverlay {
   if (run.attachmentId !== attachmentId) throw new DoclingError('Attachment', 'Docling 解析记录不属于当前附件');
@@ -41,7 +49,7 @@ function doclingItemRegions(item: JsonValue, pageIndex: number, pageSize: Doclin
   if (!Array.isArray(provenance)) return [];
   return provenance.flatMap(entry => {
     const row = object(entry); const pageNo = row?.page_no;
-    if (!unsigned(pageNo) || pageNo === 0 || pageNo - 1 !== pageIndex) return [];
+    if (!unsigned(pageNo) || pageNo === 0n || pageNo - 1n !== BigInt(pageIndex)) return [];
     const rect = normalizeDoclingBbox(row?.bbox, pageSize);
     return rect ? [{ pageIndex, rect }] : [];
   });
@@ -51,19 +59,17 @@ function doclingPageSize(document: JsonValue, pageIndex: number): DoclingPageSiz
   const map = object(pages);
   if (map && String(pageNo) in map) return pageSizeFromValue(map[String(pageNo)]);
   const values = Array.isArray(pages) ? pages : map ? Object.values(map) : [];
-  return pageSizeFromValue(values.find(page => object(page)?.page_no === pageNo));
+  return pageSizeFromValue(values.find(page => object(page)?.page_no === BigInt(pageNo)));
 }
 function pageSizeFromValue(page: JsonValue | undefined): DoclingPageSize | null {
-  const size = object(object(page)?.size); const width = size?.width; const height = size?.height;
-  return typeof width === 'number' && typeof height === 'number' && Number.isFinite(width) && Number.isFinite(height)
-    && width > 0 && height > 0 ? { width, height } : null;
+  const size = object(object(page)?.size); const width = float(size?.width); const height = float(size?.height);
+  return width !== null && height !== null && width > 0 && height > 0 ? { width, height } : null;
 }
 function normalizeDoclingBbox(value: JsonValue | undefined, pageSize: DoclingPageSize): DoclingOverlayRect | null {
   const bbox = object(value);
   if (!bbox) return null;
-  const { l: left, t: top, r: right, b: bottom } = bbox;
-  if (typeof left !== 'number' || typeof top !== 'number' || typeof right !== 'number' || typeof bottom !== 'number'
-    || ![left, top, right, bottom].every(Number.isFinite)) return null;
+  const left = float(bbox.l), top = float(bbox.t), right = float(bbox.r), bottom = float(bbox.b);
+  if (left === null || top === null || right === null || bottom === null) return null;
   const x0 = Math.min(left, right), x1 = Math.max(left, right), y0 = Math.min(top, bottom), y1 = Math.max(top, bottom);
   if (x1 <= x0 || y1 <= y0) return null;
   const normalizedY = bbox.coord_origin === 'BOTTOMLEFT' ? (pageSize.height - y1) / pageSize.height : y0 / pageSize.height;

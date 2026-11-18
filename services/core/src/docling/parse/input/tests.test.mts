@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AppStore } from '../../../storage/app-store.mts';
 import { AppStorePorts } from '../../../storage/ports.mts';
-import { sources } from '../../../core-sources.mts';
+import { sources } from '../../../app/core-sources.mts';
 import type { PaperReadingSource } from '../../../ai/paper-reading-source.mts';
 import { RuntimeEvents } from '../../../runtime-events.mts';
 import { RuntimePluginCatalog } from '../../../runtime-plugins/index.mts';
@@ -27,7 +27,7 @@ async function fixture(source?: PaperReadingSource) {
   const catalog = new RuntimePluginCatalog(packageRoot).withNativeWritingPreview(true);
   const key = (await catalog.discover()).packages[0]?.packageKey; assert.ok(key);
   const store = (await AppStore.openWithPaths({ dataDirectory: join(root, 'store'), agentConfigurationDirectory: join(root, 'configuration') },
-    AppStorePorts.withEvents(new RuntimeEvents(() => {}), { ...sources(), paperReadingSource: source })))
+    AppStorePorts.withEvents(new RuntimeEvents(() => {}), { ...sources(), ...(source === undefined ? {} : {paperReadingSource: source}) })))
     .withNativeNoteTrace({ service: new LiteratureTraceService(catalog), packageKey: key });
   const bytes = Buffer.from('%PDF-1.7\nSynthetic path-only fixture.\n'), hash = createHash('sha256').update(bytes).digest('hex');
   const object = join(store.contentDirectory(), 'synthetic.pdf'); await writeFile(object, bytes);

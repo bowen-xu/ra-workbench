@@ -22,37 +22,37 @@ class Clock implements WaitClock {
     this.time = target; await this.flush();
   }
 }
-const progress = () => ({ stage: 'parsing', completedPages: 2, totalPages: 16 });
+const progress = () => ({ stage: 'parsing', completedPages: 2n, totalPages: 16n });
 const pending = <Value,>(): Promise<Value> => new Promise(() => {});
 test('unchanged page responses keep a long conversion alive', async () => {
   const clock = new Clock(), control = new ParseControl();
-  const work = forResponse(clock.sleep(35_000).then(() => ({ status: 'success' })), async () => progress(), async () => {}, control, 10_000, clock);
-  await clock.advance(35_000); assert.deepEqual(await work, { status: 'success' }); assert.equal(clock.now(), 35_000); assert.equal(control.snapshot().completedPages, 2);
+  const work = forResponse(clock.sleep(35_000).then(() => ({ status: 'success' })), async () => progress(), async () => {}, control, 10_000n, clock);
+  await clock.advance(35_000); assert.deepEqual(await work, { status: 'success' }); assert.equal(clock.now(), 35_000); assert.equal(control.snapshot().completedPages, 2n);
 });
 test('failed polls time out since last valid response with diagnostics', async () => {
   const clock = new Clock(), control = new ParseControl(); let calls = 0;
-  const work = forResponse(pending(), async () => { if (++calls <= 2) return progress(); throw new DoclingError('Request', 'Docling status HTTP 503'); }, async () => {}, control, 10_000, clock);
+  const work = forResponse(pending(), async () => { if (++calls <= 2) return progress(); throw new DoclingError('Request', 'Docling status HTTP 503'); }, async () => {}, control, 10_000n, clock);
   const result = work.catch(cause => cause); await clock.advance(10_300); const error = await result;
   assert.ok(error instanceof DoclingError); assert.equal(clock.now(), 10_300); const command = new DoclingCommandError(error); assert.equal(command.code, 'response_timeout');
   for (const expected of ['连续 10000 毫秒', '有效任务状态响应', control.id, 'HTTP 503']) assert.ok(command.message.includes(expected));
 });
 test('invalid status does not extend deadline', async () => {
-  for (const invalid of [{ ...progress(), stage: 'unknown' }, { ...progress(), completedPages: 17 }]) {
-    const clock = new Clock(); const work = assert.rejects(forResponse(pending(), async () => invalid, async () => {}, new ParseControl(), 10_000, clock), { kind: 'ResponseTimeout' });
+  for (const invalid of [{ ...progress(), stage: 'unknown' }, { ...progress(), completedPages: 17n }]) {
+    const clock = new Clock(); const work = assert.rejects(forResponse(pending(), async () => invalid, async () => {}, new ParseControl(), 10_000n, clock), { kind: 'ResponseTimeout' });
     await clock.advance(10_000); await work; assert.equal(clock.now(), 10_000);
   }
 });
 test('stuck poll cannot block deadline', async () => {
-  const clock = new Clock(); const work = assert.rejects(forResponse(pending(), pending, async () => {}, new ParseControl(), 10_000, clock), { kind: 'ResponseTimeout' });
+  const clock = new Clock(); const work = assert.rejects(forResponse(pending(), pending, async () => {}, new ParseControl(), 10_000n, clock), { kind: 'ResponseTimeout' });
   await clock.advance(10_000); await work;
 });
 test('stuck poll cannot block completed conversion', async () => {
-  const clock = new Clock(); const work = forResponse(clock.sleep(1000).then(() => ({ status: 'success' })), pending, async () => {}, new ParseControl(), 10_000, clock);
+  const clock = new Clock(); const work = forResponse(clock.sleep(1000).then(() => ({ status: 'success' })), pending, async () => {}, new ParseControl(), 10_000n, clock);
   await clock.advance(1000); assert.deepEqual(await work, { status: 'success' });
 });
 test('cancellation interrupts polling but waits for conversion confirmation', async () => {
   const clock = new Clock(), control = new ParseControl(); control.cancel(); let release: (() => void) | undefined, calls = 0;
   const request = new Promise<void>(resolve => { release = resolve; }).then(() => clock.sleep(1000)).then(() => { throw new DoclingError('Cancelled'); });
-  const work = assert.rejects(forResponse(request, pending, async () => { assert.equal(++calls, 1); release?.(); }, control, 10_000, clock), { kind: 'Cancelled' });
+  const work = assert.rejects(forResponse(request, pending, async () => { assert.equal(++calls, 1); release?.(); }, control, 10_000n, clock), { kind: 'Cancelled' });
   await clock.advance(1000); await work; assert.equal(clock.now(), 1000);
 });

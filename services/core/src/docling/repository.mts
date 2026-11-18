@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import {decodeJsonValue, encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {toI64, toU64} from '@research-assistant/workbench-backend-sdk/integers';
 import type { Connection } from '../storage/connection.mts';
 import { DoclingError } from './error.mts';
 import type { DoclingParseRunDetail, DoclingParseRunSummary, DoclingSettings, DoclingSettingsDraft, JsonValue } from './model.mts';
@@ -10,8 +12,8 @@ export interface ParsedDoclingResponse {
   errorMessage: string | null; processingTimeSeconds: number | null;
 }
 interface SettingsRow {
-  enabled: number; model_manifest_url: string; default_port: number; fallback_start_port: number;
-  fallback_end_port: number; idle_shutdown_ms: number; request_timeout_ms: number; updated_at: string;
+  enabled: number | bigint; model_manifest_url: string; default_port: number | bigint; fallback_start_port: number | bigint;
+  fallback_end_port: number | bigint; idle_shutdown_ms: number | bigint; request_timeout_ms: number | bigint; updated_at: string;
 }
 interface SummaryRow {
   id: string; item_id: string; attachment_id: string; content_sha256: string; service_base_url: string;
@@ -22,14 +24,25 @@ interface DetailRow extends SummaryRow { json_content: string | null; raw_respon
 const SUMMARY_COLUMNS = `id, item_id, attachment_id, content_sha256, service_base_url,
   docling_status, parse_status, error_message, processing_time_seconds, created_at, finished_at`;
 function databaseError(cause: unknown): never { throw new DoclingError('Database', String(cause), { cause }); }
+function sqliteInteger(value: unknown): number | bigint {
+  if (typeof value !== 'number' && typeof value !== 'bigint') throw new TypeError('expected a SQLite integer');
+  return value;
+}
+function sqlitePort(value: unknown): number {
+  const integer = toU64(sqliteInteger(value));
+  if (integer > 65535n) throw new RangeError('SQLite integer is outside u16');
+  return Number(integer);
+}
 
 export async function getSettings(connection: Connection): Promise<DoclingSettings> {
   const row = await connection.get<SettingsRow>(`select enabled, model_manifest_url, default_port, fallback_start_port, fallback_end_port,
     idle_shutdown_ms, request_timeout_ms, updated_at from docling_settings where id = 1`).catch(databaseError);
   if (!row) databaseError('Query returned no rows');
-  return { enabled: row.enabled !== 0, modelManifestUrl: row.model_manifest_url, defaultPort: row.default_port,
-    fallbackStartPort: row.fallback_start_port, fallbackEndPort: row.fallback_end_port,
-    idleShutdownMs: row.idle_shutdown_ms, requestTimeoutMs: row.request_timeout_ms, updatedAt: row.updated_at };
+  try {
+    return { enabled: toI64(sqliteInteger(row.enabled)) !== 0n, modelManifestUrl: row.model_manifest_url, defaultPort: sqlitePort(row.default_port),
+      fallbackStartPort: sqlitePort(row.fallback_start_port), fallbackEndPort: sqlitePort(row.fallback_end_port),
+      idleShutdownMs: toU64(sqliteInteger(row.idle_shutdown_ms)), requestTimeoutMs: toU64(sqliteInteger(row.request_timeout_ms)), updatedAt: row.updated_at };
+  } catch (cause) { return databaseError(cause); }
 }
 export async function saveSettings(connection: Connection, draft: DoclingSettingsDraft): Promise<DoclingSettings> {
   validateSettings(draft);
@@ -60,7 +73,10 @@ export async function saveParseResponse(connection: Connection, response: Parsed
   const id = randomUUID();
   let rawResponse: string;
   let jsonContent: string | null;
-  try { rawResponse = JSON.stringify(response.rawResponse); jsonContent = response.jsonContent === null ? null : JSON.stringify(response.jsonContent); }
+  try {
+    rawResponse = Buffer.from(encodeCanonicalJsonValue(response.rawResponse)).toString('utf8');
+    jsonContent = response.jsonContent === null ? null : Buffer.from(encodeCanonicalJsonValue(response.jsonContent)).toString('utf8');
+  }
   catch (cause) { throw new DoclingError('InvalidResponse', String(cause), { cause }); }
   await connection.run(`insert into docling_parse_runs (
     id, item_id, attachment_id, content_sha256, service_base_url, docling_status, parse_status,
@@ -80,8 +96,8 @@ export async function getParseRun(connection: Connection, runId: string): Promis
   const row = await connection.get<DetailRow>(`select ${SUMMARY_COLUMNS}, json_content, raw_response from docling_parse_runs where id = ?1`, [runId]).catch(databaseError);
   if (!row) throw new DoclingError('ParseRunNotFound');
   try {
-    return { ...readSummary(row), jsonContent: row.json_content === null ? null : JSON.parse(row.json_content) as JsonValue,
-      rawResponse: JSON.parse(row.raw_response) as JsonValue };
+    return { ...readSummary(row), jsonContent: row.json_content === null ? null : decodeJsonValue(Buffer.from(row.json_content, 'utf8')),
+      rawResponse: decodeJsonValue(Buffer.from(row.raw_response, 'utf8')) };
   } catch (cause) { throw new DoclingError('InvalidResponse', String(cause), { cause }); }
 }
 function readSummary(row: SummaryRow): DoclingParseRunSummary {

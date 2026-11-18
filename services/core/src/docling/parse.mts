@@ -1,5 +1,6 @@
 /** Original conversion boundary; preparation owns cache and concurrent requests. */
 import { setTimeout as delay } from 'node:timers/promises';
+import {encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type { AppStore } from '../storage/app-store.mts';
 import { DoclingError } from './error.mts';
 import type { DoclingServiceManager } from './manager.mts';
@@ -30,8 +31,10 @@ export async function convert(store: AppStore, manager: DoclingServiceManager, i
   const doclingStatus = typeof response?.status === 'string' ? response.status : 'unknown';
   const [parseStatus, jsonContent] = parsedDocument(rawResponse);
   const errors = response?.errors;
-  const errorMessage = Array.isArray(errors) && errors.length ? errors.map(error => JSON.stringify(error)).join('\n') : null;
-  const processingTimeSeconds = typeof response?.processing_time === 'number' ? response.processing_time : null;
+  const errorMessage = Array.isArray(errors) && errors.length
+    ? errors.map(error => Buffer.from(encodeCanonicalJsonValue(error)).toString('utf8')).join('\n') : null;
+  const time = response?.processing_time;
+  const processingTimeSeconds = typeof time === 'number' || typeof time === 'bigint' ? Number(time) : null;
   if (control.isCancelled()) throw new DoclingError('Cancelled');
   control.stage('saving');
   const guard = await store.connection();
@@ -43,8 +46,9 @@ export async function convert(store: AppStore, manager: DoclingServiceManager, i
   } finally { await guard.close(); }
 }
 
-function jsonObject(value: JsonValue | undefined): { [key: string]: JsonValue } | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;
+function jsonObject(value: JsonValue | undefined): Readonly<Record<string, JsonValue>> | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Readonly<Record<string, JsonValue>> : null;
 }
 
 export function parsedDocument(response: JsonValue): readonly [string, JsonValue | null] {

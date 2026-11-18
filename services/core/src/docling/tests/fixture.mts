@@ -27,12 +27,12 @@ export async function saveRun(db: Connection, status: string, createdAt: string)
 export function registryRecord(): RegistryRecord {
   return { modelIdentity: null, precision: null, schemaVersion: 1, protocolVersion: 2, serviceInstanceId: 'service-1', state: 'ready',
     httpBaseUrl: 'http://127.0.0.1:5001', websocketUrl: 'ws://127.0.0.1:5001/local-service/v1/lease', pid: 123,
-    startedAt: '2026-08-10T00:00:00Z', wrapperVersion: '1', doclingServeVersion: '1.30.0', heartbeatIntervalMs: 10_000,
-    leaseTimeoutMs: 30_000, idleShutdownMs: 1_200_000 };
+    startedAt: '2026-08-10T00:00:00Z', wrapperVersion: '1', doclingServeVersion: '1.30.0', heartbeatIntervalMs: 10_000n,
+    leaseTimeoutMs: 30_000n, idleShutdownMs: 1_200_000n };
 }
 export function settings(): DoclingSettings {
   return { enabled: true, modelManifestUrl: 'http://127.0.0.1:4174/models/docling/latest.json', defaultPort: 5001,
-    fallbackStartPort: 5010, fallbackEndPort: 5099, idleShutdownMs: 60_000, requestTimeoutMs: 300_000, updatedAt: '2026-08-10T00:00:00Z' };
+    fallbackStartPort: 5010, fallbackEndPort: 5099, idleShutdownMs: 60_000n, requestTimeoutMs: 300_000n, updatedAt: '2026-08-10T00:00:00Z' };
 }
 /** Original storage_migration_tests::migrate_through, preserving deployed bytes. */
 export async function migrateThrough(db: Connection, maximum: number): Promise<void> {

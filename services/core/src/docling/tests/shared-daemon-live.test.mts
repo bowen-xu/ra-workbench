@@ -25,7 +25,7 @@ test('concurrent clients share daemon and allow idle exit', { skip: 'requires bu
     const bytes = JSON.stringify(manifest); await writeFile(join(target, 'manifest.json'), bytes); await writeFile(join(directory, 'models/active.json'), bytes);
   }
   const first = DoclingServiceManager.fromPaths(directory, program), second = DoclingServiceManager.fromPaths(directory, program);
-  const value = { ...settings(), defaultPort: 0, fallbackStartPort: 1, fallbackEndPort: 1, idleShutdownMs: 250 };
+  const value = { ...settings(), defaultPort: 0, fallbackStartPort: 1, fallbackEndPort: 1, idleShutdownMs: 250n };
   const [a, b] = await Promise.all([first.startService(value), second.startService(value)]); assert.equal(a.instanceId, b.instanceId);
   assert.notEqual(first.status().activeClientCount, null); assert.notEqual(second.status().activeClientCount, null);
   assert.equal((await first.refreshedStatus()).activeClientCount, 2); assert.equal((await first.ping()).status.activeClientCount, 2);

@@ -1,5 +1,6 @@
 /** Page-local projection; never hydrates the raw response audit payload. */
 import type { Connection } from '../storage/connection.mts';
+import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import { DoclingError } from './error.mts';
 import type { DoclingPageOverlay, JsonValue } from './model.mts';
 import { ITEM_COLLECTIONS, buildDocumentOverlay } from './overlay.mts';
@@ -48,6 +49,6 @@ export async function pageDocument(db: Connection, runId: string, pageIndex: num
     if (String(cause).includes('malformed JSON')) throw new DoclingError('InvalidResponse', `docling_overlay_invalid_json：run=${runId}；${String(cause)}`, { cause });
     throw new DoclingError('Database', String(cause), { cause });
   }
-  try { return JSON.parse(projected) as JsonValue; }
+  try { return decodeJsonValue(Buffer.from(projected, 'utf8')); }
   catch (cause) { throw new DoclingError('InvalidResponse', String(cause), { cause }); }
 }

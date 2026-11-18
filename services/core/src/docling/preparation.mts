@@ -94,7 +94,8 @@ export class DoclingPreparation {
   }
 }
 function field(value: JsonValue | undefined, name: string): JsonValue | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value[name] : undefined;
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Readonly<Record<string, JsonValue>>)[name] : undefined;
 }
 async function currentHash(store: AppStore, item: string, attachment: string): Promise<string> {
   const guard = await store.connection();

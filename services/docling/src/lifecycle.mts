@@ -8,12 +8,12 @@ export class Lifecycle {
   readonly leases = new Map<string, { client: string; seen: number }>();
   readonly tasks: ConversionTasks;
   readonly control: ServiceControl;
-  readonly idleMs: number;
+  readonly idleMs: bigint;
   readonly #now: () => number;
   #idle: number | undefined;
   #requests = 0;
   #draining = false;
-  constructor(idleMs: number, control = new ServiceControl(), now: () => number = () => performance.now()) {
+  constructor(idleMs: bigint, control = new ServiceControl(), now: () => number = () => performance.now()) {
     this.idleMs = idleMs; this.control = control; this.#now = now;
     this.tasks = new ConversionTasks(now);
   }
@@ -70,7 +70,7 @@ export class Lifecycle {
   expire(): void {
     for (const [id, lease] of this.leases) if (this.#now() - lease.seen >= 30_000) this.leases.delete(id);
   }
-  snapshot(): Record<string, unknown> {
+  snapshot() {
     this.expire();
     return { state: this.#draining || this.control.stopping() ? "draining" : "ready", ...this.counts(),
       shutdownOperationId: this.control.operationId() ?? null };
@@ -88,7 +88,7 @@ export class Lifecycle {
     if (this.#draining) return this.#requests === 0;
     if (this.leases.size || this.#requests) { this.#idle = undefined; return false; }
     this.#idle ??= this.#now();
-    if (this.#now() - this.#idle < this.idleMs) return false;
+    if (BigInt(Math.floor(this.#now() - this.#idle)) < this.idleMs) return false;
     this.#draining = true;
     return true;
   }

@@ -5,7 +5,7 @@ export type DoclingErrorKind =
   | 'StartupTimeout' | 'Request' | 'ResponseTimeout' | 'InvalidRegistry'
   | 'Incompatible' | 'Unresponsive' | 'InvalidResponse' | 'ParseRunNotFound' | 'Attachment';
 
-export interface ResponseTimeout { timeoutMs: number; requestId: string; lastError: string }
+export interface ResponseTimeout { timeoutMs: bigint; requestId: string; lastError: string }
 
 const COMMAND_CODES: Record<DoclingErrorKind, string> = {
   Cancelled: 'cancelled', InvalidSettings: 'invalid_settings', Models: 'models_unavailable',

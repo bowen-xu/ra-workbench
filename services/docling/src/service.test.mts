@@ -9,7 +9,7 @@ import { REQUIRED_FILES, SOURCE_ENGINE_COMMIT, SOURCE_ENGINE_VERSION } from './m
 function state(pipeline: ConversionPipeline = { async convert() { throw new Error('fixture inference must not run'); } }, now?: () => number): ServiceState {
   return { token: 'fixture-token', instance: 'fixture-instance', model: { schemaVersion: 1, engineVersion: SOURCE_ENGINE_VERSION,
     engineCommit: SOURCE_ENGINE_COMMIT, precision: 'fp32', version: 'fixture', files: [...REQUIRED_FILES, 'licenses/NOTICE'].map(path => ({ path, sha256: 'a'.repeat(64), sizeBytes: 1 })) },
-    lifecycle: new Lifecycle(1_200_000, undefined, now), pipeline };
+    lifecycle: new Lifecycle(1_200_000n, undefined, now), pipeline };
 }
 async function app(state: ServiceState) {
   const running = createDoclingServer(state); await new Promise<void>(resolve => running.server.listen(0, '127.0.0.1', resolve));
@@ -47,7 +47,7 @@ test('status and conversion require authentication and live lease', async t => {
 test('heartbeat expiry removes only stale leases and keeps active work', () => {
   let now = 0; const current = state(undefined, () => now), old = current.lifecycle.grant('old-client');
   const active = current.lifecycle.admit('request', old); now = 31_000; current.lifecycle.grant('live-client');
-  const snapshot = serviceSnapshot(current); assert.equal(snapshot.activeClientCount, 1); assert.equal(snapshot.activeRequestCount, 1); active.release();
+  const snapshot = serviceSnapshot(current); assert.equal(snapshot.activeClientCount, 1n); assert.equal(snapshot.activeRequestCount, 1n); active.release();
 });
 test('queued conversion cancels without waiting for inference slot', async t => {
   let started: (() => void) | undefined, release: (() => void) | undefined;

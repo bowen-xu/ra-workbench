@@ -4,20 +4,19 @@ import { DoclingError } from '../error.mts';
 import { FileLock, wouldBlock } from '../file-lock.mts';
 import type { ModelResources } from '../models.mts';
 
-export interface ModelStorageReport { totalBytes: number; installedVersion: string | null; downloading: boolean }
-async function size(path: string): Promise<number> {
-  const metadata = await lstat(path);
+export interface ModelStorageReport { totalBytes: bigint; installedVersion: string | null; downloading: boolean }
+async function size(path: string): Promise<bigint> {
+  const metadata = await lstat(path, {bigint: true});
   if (metadata.isSymbolicLink()) throw new DoclingError('Models', '模型目录含符号链接，无法安全清理');
   if (metadata.isFile()) return metadata.size;
-  let total = 0;
+  let total = 0n;
   for (const entry of await readdir(path)) total += await size(join(path, entry));
-  if (!Number.isSafeInteger(total)) throw new DoclingError('Models', '模型目录大小超过精确整数范围');
   return total;
 }
 export async function storageReport(resources: ModelResources): Promise<ModelStorageReport> {
-  let totalBytes: number;
+  let totalBytes: bigint;
   try { totalBytes = await size(resources.root); }
-  catch (cause) { if (cause && typeof cause === 'object' && 'code' in cause && cause.code === 'ENOENT') totalBytes = 0; else throw cause; }
+  catch (cause) { if (cause && typeof cause === 'object' && 'code' in cause && cause.code === 'ENOENT') totalBytes = 0n; else throw cause; }
   let downloading = false;
   if (totalBytes || await lstat(resources.root).then(() => true, () => false)) {
     try { const lock = await FileLock.acquire(join(resources.root, 'download.lock'), 'exclusive', true); await lock.close(); }
@@ -51,6 +50,6 @@ export async function removeModels(resources: ModelResources): Promise<ModelStor
       await rm(join(resources.root, entry), { recursive: true });
     }
     resources.reset();
-    return { totalBytes: 0, installedVersion: null, downloading: false };
+    return { totalBytes: 0n, installedVersion: null, downloading: false };
   } finally { await usage.close(); }
 }

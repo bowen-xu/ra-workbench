@@ -1,12 +1,13 @@
 import type { ConversionPipeline } from './service.mts';
 import type { ApplicationPatches } from './patches/index.mts';
+import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 
 /** Complete upstream Pipeline API used by the original daemon, not a parallel parser. */
 export interface OriginalPipelinePort {
   setCancelFlag(flag: AbortSignal | null): void;
   setProgress(progress: ((done: number, total: number) => void) | null): void;
   convertOutcome(bytes: Uint8Array, password: string | null, name: string): Promise<{
-    document: { exportToJsonValue(): unknown };
+    document: { exportToJsonValue(): JsonValue };
     completion: { timedOut(): boolean };
   }>;
   close(): Promise<void>;
