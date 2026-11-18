@@ -1,6 +1,6 @@
 // Original repository.rs. Core owns the original resource/revision/draft SQL on the supplied connection.
 import {randomUUID} from 'node:crypto';
-import {object, type SourceRoot} from '@research-assistant/agent-core/text-patch/address';
+import {object} from '@research-assistant/agent-core/text-patch/address';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {Connection} from '../storage/connection.mts';
 import {Error, decode, encode, encodeOption} from './index.mts';
@@ -52,4 +52,4 @@ export async function persistRevision(db: Connection, resource: Resource, editor
   await execute(db, sql[12]!, [resource.id, resource.revision, content, baseline, reviewed, protectedJson, editor, source, resource.templateRef?.resourceId ?? null, resource.templateRef?.revision ?? null]);
   await provenance.persist(db, resource, requestedSource, source);
 }
-function resourcePath(paper: string | null, id: string): string {return paper !== null ? object(SourceRoot.Library, [paper, id]) : object(SourceRoot.Agents, ['skills', 'edit-structured-resources', 'assets', 'reading', `${id}.json`]);}
+function resourcePath(paper: string | null, id: string): string {return paper !== null ? object('library', [paper, id]) : object('agents', ['skills', 'edit-structured-resources', 'assets', 'reading', `${id}.json`]);}

@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import type {GenerationRequest, GenerationResponseFormat} from '../../../../src/ai/provider/model.mts';
-import {decodeJsonValue, encodeCanonicalJsonValue, isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {decodeJsonValue, encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {isJsonObject} from '@research-assistant/agent-core/primitives';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 
 export function json(value: JsonValue): string {return new TextDecoder().decode(encodeCanonicalJsonValue(value));}
-export function object(value: JsonValue | undefined): Readonly<Record<string, JsonValue>> {assert.ok(isJsonObject(value)); return value;}
+export function object(value: JsonValue | undefined): Readonly<Record<string, JsonValue>> {assert.ok(value !== undefined && isJsonObject(value)); return value;}
 export async function assertFrozenFixture(kind: string, content: string): Promise<void> {
   const path = new URL(`../../../../../../tests/fixtures/provider-output-v1/${kind}.json`, import.meta.url);
   const expected = decodeJsonValue(await readFile(path));
