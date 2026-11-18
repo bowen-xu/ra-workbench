@@ -12,7 +12,7 @@ export interface ProjectionRuntime {readonly text: NoteTextProjection; readonly 
 // Bootstrap retains its physical lifetime; queries cannot choose another key engine.
 const registered = new WeakMap<Connection, ProjectionRuntime>();
 export function projectionRuntimeFor(connection: Connection): ProjectionRuntime {
-  const runtime = registered.get(connection); if (runtime === undefined) throw new Error('note catalog projection runtime is not registered'); return runtime;
+  const runtime = registered.get(connection); if (runtime === undefined) throw new Error('note_catalog_projection_runtime_missing'); return runtime;
 }
 interface Projection {readonly text: string; readonly foldedText: string; readonly firstLine: string; readonly errorCode: string | null; readonly cause: string | null}
 const ProjectionSerde = defineSerde<Projection>({kind: 'struct', denyUnknown: false, fields: {
@@ -60,7 +60,12 @@ export function project(type: string, props: string, content: string, textRuntim
   return {text, foldedText: textRuntime.fold(text), firstLine: textRuntime.displayTitle(text, '', ''), errorCode: null, cause: null};
 }
 /** Original v1 names retain version identity. Composition must supply the real warmed query runtime. */
-export function registerProjectionFunctions(connection: Connection, runtime: ProjectionRuntime): void {
+export function registerProjectionFunctions(connection: Connection, runtime: ProjectionRuntime = projectionRuntimeFor(connection)): void {
+  const current = registered.get(connection);
+  if (current !== undefined) {
+    if (current !== runtime) throw new Error('note_catalog_projection_runtime_conflict');
+    return;
+  }
   registerOrderKeys(connection, runtime.collation); const flags = {deterministic: true, innocuous: true, directOnly: false};
   const text = (value: unknown): string => {if (typeof value !== 'string') throw new TypeError('SQL_TEXT_REQUIRED'); return value;};
   connection.function('ra_note_display_title_v1', flags, (body: unknown, quote: unknown, fallback: unknown) => runtime.text.displayTitle(text(body), text(quote), text(fallback)));

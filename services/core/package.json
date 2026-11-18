@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@duckdb/duckdb-wasm": "1.32.0",
     "@research-assistant/agent-api": "0.1.0",
     "@research-assistant/agent-core": "workspace:*",
     "@research-assistant/core": "0.1.0",
@@ -10,6 +11,7 @@
     "@research-assistant/data-runtime": "workspace:*",
     "@research-assistant/docling-service": "workspace:*",
     "@research-assistant/node-runtime": "workspace:*",
+    "@research-assistant/note-query": "0.1.0",
     "@research-assistant/semantic-engine-api": "0.1.0",
     "@research-assistant/workbench-backend-sdk": "0.1.0",
     "@research-assistant/writing": "0.1.0",
@@ -36,6 +38,7 @@
     "yazl": "3.3.1"
   },
   "devDependencies": {
+    "@types/emscripten": "1.39.10",
     "@types/ws": "8.18.2",
     "@types/yauzl": "3.4.0",
     "@types/yazl": "3.3.1"
