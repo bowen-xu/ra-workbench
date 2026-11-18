@@ -55,13 +55,14 @@ export type SharedDatabase = Database;
 export type IntoDatabase = Database | Connection;
 
 /** SQL is released before admission, including rollback at the caller boundary. */
-export class DatabaseGuard {
+export class DatabaseGuard implements AsyncDisposable {
   private closed = false;
   constructor(readonly raw: Connection, private readonly admission: AdmissionGuard<JournalCommand, bigint> | undefined,
     private readonly release: () => void, private readonly finished: Promise<void>) {}
   fence(): ReadFence | undefined {return this.admission?.fence();}
   requireRecovery(): void {this.admission?.block();}
   async close(): Promise<void> {if (this.closed) return; this.closed = true; this.release(); await this.finished;}
+  [Symbol.asyncDispose](): Promise<void> {return this.close();}
 }
 
 /** Owns the one paired coordinator, private SQL mutex and outer maintenance order. */
