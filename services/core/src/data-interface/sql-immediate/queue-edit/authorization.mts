@@ -1,6 +1,6 @@
 import type {Connection} from '../../../storage/connection.mts';
-import {SqlRepositoryError} from '../../../agent/repository/index.mts';
-import {QueueError} from '../../../agent/repository/input-queue.mts';
+import {SqlRepositoryError} from '../../../agent/repository/sql-error.mts';
+import {QueueStorageError} from '../../../agent/repository/input-queue/error.mts';
 import type {QueueEditIntent} from './types.mts';
 const QUERIES = [
   "select exists(select 1 from agent_conversations c where c.id=?1 and c.archived=0 and not exists(select 1 from agent_conversation_bindings b where b.conversation_id=c.id and b.resource_kind='manuscript'))",
@@ -20,7 +20,7 @@ export async function authorize(database: Connection, intent: QueueEditIntent): 
     case 'readingNote': sql = QUERIES[4]; resource = scope.resourceId; break;
   }
   let allowed: boolean;
-  try {const row = await database.get(sql, ...(resource === undefined ? [intent.conversationId] : [intent.conversationId, resource])); allowed = row !== undefined && Object.values(row)[0] === 1;}
-  catch (cause) {throw new SqlRepositoryError('Sql', cause);}
-  if (!allowed) throw new SqlRepositoryError('Domain', new QueueError('Closed'));
+  try {const row = await database.get(sql, ...(resource === undefined ? [intent.conversationId] : [intent.conversationId, resource])); const value = row === undefined ? undefined : Object.values(row)[0]; allowed = value === 1 || value === 1n;}
+  catch (cause) {if (!(cause instanceof Error)) throw cause; throw SqlRepositoryError.sql<QueueStorageError>(cause);}
+  if (!allowed) throw SqlRepositoryError.domain(new QueueStorageError('Closed'));
 }

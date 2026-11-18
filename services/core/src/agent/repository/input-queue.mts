@@ -15,12 +15,8 @@ export * as startInspection from './input-queue/start-inspection.mts'; export {r
 export {cancelPreviewChecked, cancelPreviewIn, readCancelPreviewReceipt} from './input-queue/cancel-preview.mts';
 export {applyInTxSql, applyHandoffRemovalInTxSql, loadSql, requireOpenSql, readFrozenEditSql, readLegacyEditSql, readEditReceiptSql} from './input-queue/edit.mts';
 export type QueueSqlError = SqlRepositoryError<QueueStorageError>; export const QueueSqlError = SqlRepositoryError;
-const MESSAGES = {Storage: 'queue storage unavailable', Closed: 'queue conversation unavailable', Corrupt: 'invalid persisted queue'} as const;
-export class QueueStorageError extends Error {
-  constructor(readonly kind: keyof typeof MESSAGES | 'Queue', readonly queueError?: QueueError) {super(kind === 'Queue' ? queueError?.message : MESSAGES[kind]); this.name = 'QueueStorageError';}
-  get code() {return this.kind;} static fromQueue(error: QueueError): QueueStorageError {return new QueueStorageError('Queue', error);}
-}
-export {QueueStorageError as Error};
+import {QueueStorageError} from './input-queue/error.mts';
+export {QueueStorageError, QueueStorageError as Error} from './input-queue/error.mts';
 interface SnapshotWire {readonly version: number; readonly conversation: string; readonly revision: bigint; readonly paused: boolean; readonly inputs: readonly (readonly [string, string])[]; readonly origins: readonly (readonly [string, ConversationBinding])[]; readonly user_inputs: readonly (readonly [string, readonly UserInput[]])[]; readonly paused_inputs: readonly string[]; readonly preparing: string | null}
 const SnapshotSerde = defineSerde<SnapshotWire>({kind: 'struct', denyUnknown: true, fields: {
   version: {shape: {kind: 'u32'}}, conversation: {shape: {kind: 'uuid'}}, revision: {shape: {kind: 'u64'}}, paused: {shape: {kind: 'bool'}},
