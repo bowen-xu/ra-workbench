@@ -31,6 +31,7 @@ import {AsyncMutex, AsyncRwLock} from './synchronization.mts';
 import {AppStorePorts} from './ports.mts';
 import type {AppStorePaths, AppStoreSources} from './ports.mts';
 import type {Connection} from './connection.mts';
+import type {SqliteLog} from '@research-assistant/data-runtime/sqlite';
 import {registerProjectionFunctions} from '../notes/projection-functions.mts';
 
 type StorePorts = {-readonly [K in keyof Omit<AppStorePorts, 'events'>]: AppStorePorts[K]} & {events?: AppStorePorts['events']};
@@ -80,17 +81,34 @@ export class AppStore {
     };
     const databaseExisted = await exists(databasePath);
     if (!databaseExisted && await exists(logPath)) throw new DataError('Pair', 'SQL database missing beside existing log');
-    const connection = await sqlite3.open(databasePath); connection.configure('integerMode', 'mixed');
-    try {registerProjectionFunctions(connection, projectionRuntime);}
-    catch (cause) {await connection.close(); throw cause;}
-    const lockedLog = await Database.lockExistingPair(connection, logPath);
-    if (databaseExisted) await backupBeforePendingMigrationsLocked(connection, path.join(paths.dataDirectory, 'backups'), lockedLog);
-    const prepared = await prepare(connection, logPath, lockedLog);
-    await migrateWithRecoverySources(prepared.connection, {paperAnalysisSource: ports.paperAnalysisSource,
-      candidateRecoverySource: ports.candidateRecoverySource, native: ports.nativeNoteTrace});
-    const database = await Database.open(prepared.connection, logPath, prepared.log);
-    return new AppStore(paths, ports, {connection: database, contentIo: new AsyncRwLock(), retained: new Set(),
-      bibliographyIo: new AsyncMutex(undefined), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals()});
+    const connection = await sqlite3.open(databasePath);
+    let startupLog: SqliteLog | undefined, database: Database | undefined;
+    try {
+      connection.configure('integerMode', 'mixed');
+      registerProjectionFunctions(connection, projectionRuntime);
+      startupLog = await Database.lockExistingPair(connection, logPath);
+      if (databaseExisted) await backupBeforePendingMigrationsLocked(connection, path.join(paths.dataDirectory, 'backups'), startupLog);
+      const prepared = await prepare(connection, logPath, startupLog);
+      startupLog = prepared.log ?? startupLog;
+      await migrateWithRecoverySources(prepared.connection, {paperAnalysisSource: ports.paperAnalysisSource,
+        candidateRecoverySource: ports.candidateRecoverySource, native: ports.nativeNoteTrace});
+      database = await Database.open(prepared.connection, logPath, prepared.log);
+      return new AppStore(paths, ports, {connection: database, contentIo: new AsyncRwLock(), retained: new Set(),
+        bibliographyIo: new AsyncMutex(undefined), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals()});
+    } catch (cause) {
+      const errors: unknown[] = [cause];
+      if (database !== undefined) {
+        try {await database.close();} catch (cleanup) {errors.push(cleanup);}
+      } else {
+        // A lower startup owner may already have closed SQL on rejection.
+        let sqlClosed = !connection.open;
+        if (!sqlClosed) try {await connection.close(); sqlClosed = true;} catch (cleanup) {errors.push(cleanup);}
+        if (sqlClosed) try {await startupLog?.close();} catch (cleanup) {errors.push(cleanup);}
+      }
+      if (errors.length === 1) throw cause;
+      throw new StorageError('Database', 'DATA_RUNTIME_STARTUP_CLEANUP_FAILED: ' + errors.map(String).join('; '),
+        new AggregateError(errors, 'DATA_RUNTIME_STARTUP_CLEANUP_FAILED'));
+    }
   }
   static async forTest(connection: Connection, contentDirectory: string): Promise<AppStore> {
     return AppStore.forTestDatabase(Database.forCompatibilityFixture(connection), contentDirectory);
