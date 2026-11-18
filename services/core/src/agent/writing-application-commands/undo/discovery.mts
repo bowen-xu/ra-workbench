@@ -16,9 +16,9 @@ import * as pendingSave from '../pending-save.mts';
 export interface ListRequest {manuscriptId: string; after: bigint | null; limit: number}
 export const ListRequestSerde = defineSerde<ListRequest>({kind: 'struct', denyUnknown: true, fields: {manuscriptId: {shape: {kind: 'uuid'}}, after: {shape: {kind: 'option', item: {kind: 'u64'}}}, limit: {shape: {kind: 'u8'}}}});
 export interface Entry {id: bigint; undo: Response}
-export const EntrySerde = defineSerde<Entry>({kind: 'struct', denyUnknown: false, fields: {id: {shape: {kind: 'u64'}}, undo: {shape: ResponseSerde.shape}}});
+export const EntrySerde = defineSerde<Entry>({kind: 'struct', denyUnknown: false, fields: {id: {shape: {kind: 'u64'}}, undo: {shape: {kind: 'ref', resolve: () => ResponseSerde.shape}}}});
 export interface Page {schemaVersion: number; manuscriptId: string; items: readonly Entry[]; nextCursor: bigint | null}
-export const PageSerde = defineSerde<Page>({kind: 'struct', denyUnknown: false, fields: {schemaVersion: {shape: {kind: 'u8'}}, manuscriptId: {shape: {kind: 'uuid'}}, items: {shape: {kind: 'array', item: EntrySerde.shape}}, nextCursor: {shape: {kind: 'option', item: {kind: 'u64'}}}}});
+export const PageSerde = defineSerde<Page>({kind: 'struct', denyUnknown: false, fields: {schemaVersion: {shape: {kind: 'u8'}}, manuscriptId: {shape: {kind: 'uuid'}}, items: {shape: {kind: 'array', item: {kind: 'ref', resolve: () => EntrySerde.shape}}}, nextCursor: {shape: {kind: 'option', item: {kind: 'u64'}}}}});
 export async function list(store: AppStore, request: ListRequest): Promise<Page> {
  if (request.manuscriptId === '00000000-0000-0000-0000-000000000000' || request.limit < 1 || request.limit > 64 || request.after !== null && (request.after === 0n || request.after > 9_007_199_254_740_991n)) throw new CommandError('InvalidInput');
  if (store.writingWorkspaceSource() === null) {const binding = store.nativeWritingContext(); if (binding !== null) return binding.listPendingUndos(store, request);}

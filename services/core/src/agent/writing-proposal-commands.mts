@@ -12,18 +12,18 @@ import {WritingSubmissionService} from './writing-submission.mts';
 import {latestBindingForScope} from './writing-delivery-commands.mts';
 import {WorkerRetention} from './repository/catalog/worker-retention.mts';
 export interface ExpectedFile {path: string; before: Version | null; after: Version | null}
-export const ExpectedFileSerde = defineSerde<ExpectedFile>({kind: 'struct', denyUnknown: true, fields: {path: {shape: {kind: 'string'}}, before: {shape: {kind: 'option', item: VersionSerde.shape}}, after: {shape: {kind: 'option', item: VersionSerde.shape}}}});
+export const ExpectedFileSerde = defineSerde<ExpectedFile>({kind: 'struct', denyUnknown: true, fields: {path: {shape: {kind: 'string'}}, before: {shape: {kind: 'option', item: {kind: 'ref', resolve: () => VersionSerde.shape}}}, after: {shape: {kind: 'option', item: {kind: 'ref', resolve: () => VersionSerde.shape}}}}});
 export interface PublishRequest {binding: Confirmation; changes: readonly ExpectedFile[]}
-export const PublishRequestSerde = defineSerde<PublishRequest>({kind: 'struct', denyUnknown: true, fields: {binding: {shape: ConfirmationSerde.shape}, changes: {shape: {kind: 'array', item: ExpectedFileSerde.shape}}}});
+export const PublishRequestSerde = defineSerde<PublishRequest>({kind: 'struct', denyUnknown: true, fields: {binding: {shape: {kind: 'ref', resolve: () => ConfirmationSerde.shape}}, changes: {shape: {kind: 'array', item: {kind: 'ref', resolve: () => ExpectedFileSerde.shape}}}}});
 export interface ProposalRequest {conversationId: string; manuscriptId: string; proposalId: string}
 export const ProposalRequestSerde = defineSerde<ProposalRequest>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, manuscriptId: {shape: {kind: 'uuid'}}, proposalId: {shape: {kind: 'uuid'}}}});
 export function validate(request: ProposalRequest): void {if ([request.conversationId, request.manuscriptId, request.proposalId].includes('00000000-0000-0000-0000-000000000000')) throw new CommandError('InvalidInput');}
 export interface ProposalFileRequest {proposal: ProposalRequest; path: string}
-export const ProposalFileRequestSerde = defineSerde<ProposalFileRequest>({kind: 'struct', denyUnknown: true, fields: {proposal: {shape: ProposalRequestSerde.shape}, path: {shape: {kind: 'string'}}}});
+export const ProposalFileRequestSerde = defineSerde<ProposalFileRequest>({kind: 'struct', denyUnknown: true, fields: {proposal: {shape: {kind: 'ref', resolve: () => ProposalRequestSerde.shape}}, path: {shape: {kind: 'string'}}}});
 export interface ProposalReview {schemaVersion: number; proposalId: string; status: ChangeSetStatus; review: Review}
-export const ProposalReviewSerde = defineSerde<ProposalReview>({kind: 'struct', denyUnknown: false, fields: {schemaVersion: {shape: {kind: 'u8'}}, proposalId: {shape: {kind: 'uuid'}}, status: {shape: {kind: 'enum', variants: ['pending', 'rejected', 'applying', 'applied', 'conflict', 'recovery_required', 'undone'].map(name => ({name, unit: true, shape: {kind: 'unit'}}))}}, review: {shape: ReviewSerde.shape}}});
+export const ProposalReviewSerde = defineSerde<ProposalReview>({kind: 'struct', denyUnknown: false, fields: {schemaVersion: {shape: {kind: 'u8'}}, proposalId: {shape: {kind: 'uuid'}}, status: {shape: {kind: 'enum', variants: ['pending', 'rejected', 'applying', 'applied', 'conflict', 'recovery_required', 'undone'].map(name => ({name, unit: true, shape: {kind: 'unit'}}))}}, review: {shape: {kind: 'ref', resolve: () => ReviewSerde.shape}}}});
 export interface ProposalFileReview {schemaVersion: number; proposalId: string; file: FileReview}
-export const ProposalFileReviewSerde = defineSerde<ProposalFileReview>({kind: 'struct', denyUnknown: false, fields: {schemaVersion: {shape: {kind: 'u8'}}, proposalId: {shape: {kind: 'uuid'}}, file: {shape: FileReviewSerde.shape}}});
+export const ProposalFileReviewSerde = defineSerde<ProposalFileReview>({kind: 'struct', denyUnknown: false, fields: {schemaVersion: {shape: {kind: 'u8'}}, proposalId: {shape: {kind: 'uuid'}}, file: {shape: {kind: 'ref', resolve: () => FileReviewSerde.shape}}}});
 export function confirmation(binding: Binding): Confirmation {return new Confirmation(new Scope(binding.conversation_id, binding.request_id, binding.manuscript_id, binding.context_snapshot_id), binding.turn_id, binding.lease_id, binding.manifest_hash);}
 export const project = (frozen: StoredChangeSet): ProposalReview => ({schemaVersion: 1, proposalId: frozen.id, status: frozen.status, review: {schemaVersion: 1, binding: confirmation(frozen.binding), changes: frozen.changes.map(changeFrom)}});
 const via = async <T>(body: () => Promise<T>): Promise<T> => {try {return await body();} catch (cause) {throw error(cause);}};

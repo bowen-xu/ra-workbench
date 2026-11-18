@@ -7,7 +7,8 @@ import {Error} from './index.mts';
 import {resource} from './resource-grants.mts';
 import {parts} from './group-scope.mts';
 import type {Part} from './sources.mts';
-export const TEMPLATE_CATALOG_ID = objects.TEMPLATE_CATALOG_ID;
+import {TEMPLATE_CATALOG_ID} from '../../structured-resources.mts';
+export {TEMPLATE_CATALOG_ID} from '../../structured-resources.mts';
 export async function label(db: Connection, id: string): Promise<string> {try {return (await objects.getHeader(db, id)).title;} catch {throw new Error('SourceUnavailable');}}
 export async function paperParts(db: Connection, paper: string): Promise<Part[]> {let headers; try {headers = await objects.listHeaders(db, paper);} catch {throw new Error('Unavailable');} return headers.map(value => ({resource: {kind: 'structuredObject', resourceId: value.id, access: null}, label: value.title, selected: true, access: 'readWrite'}));}
 export async function belongs(db: Connection, id: string, paper: string): Promise<boolean> {try {return (await objects.getHeader(db, id)).paper_id === paper;} catch {return false;}}

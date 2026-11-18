@@ -17,11 +17,11 @@ export const latestBindingForScope = (db: Connection, scope: Scope): Promise<Con
 export interface Request {manuscriptId: string; after: bigint | null; limit: number}
 export const RequestSerde = defineSerde<Request>({kind: 'struct', denyUnknown: true, fields: {manuscriptId: {shape: {kind: 'uuid'}}, after: {shape: {kind: 'option', item: {kind: 'u64'}}}, limit: {shape: {kind: 'u8'}}}});
 export interface Entry {id: bigint; scope: Scope; turnId: string}
-export const EntrySerde = defineSerde<Entry>({kind: 'struct', denyUnknown: false, fields: {id: {shape: {kind: 'u64'}}, scope: {shape: ScopeSerde.shape}, turnId: {shape: {kind: 'uuid'}}}});
+export const EntrySerde = defineSerde<Entry>({kind: 'struct', denyUnknown: false, fields: {id: {shape: {kind: 'u64'}}, scope: {shape: {kind: 'ref', resolve: () => ScopeSerde.shape}}, turnId: {shape: {kind: 'uuid'}}}});
 export interface Page {schemaVersion: number; manuscriptId: string; items: readonly Entry[]; nextCursor: bigint | null}
 export const PageSerde = defineSerde<Page>({kind: 'struct', denyUnknown: false, fields: {schemaVersion: {shape: {kind: 'u8'}}, manuscriptId: {shape: {kind: 'uuid'}}, items: {shape: {kind: 'array', item: EntrySerde.shape}}, nextCursor: {shape: {kind: 'option', item: {kind: 'u64'}}}}});
 export interface Acknowledge {scope: Scope; turnId: string}
-export const AcknowledgeSerde = defineSerde<Acknowledge>({kind: 'struct', denyUnknown: true, fields: {scope: {shape: ScopeSerde.shape}, turnId: {shape: {kind: 'uuid'}}}});
+export const AcknowledgeSerde = defineSerde<Acknowledge>({kind: 'struct', denyUnknown: true, fields: {scope: {shape: {kind: 'ref', resolve: () => ScopeSerde.shape}}, turnId: {shape: {kind: 'uuid'}}}});
 export const RunningProof = {Applied: 'Applied', Rejected: 'Rejected', Empty: 'Empty'} as const;
 export type RunningProof = typeof RunningProof[keyof typeof RunningProof];
 async function retained<T>(body: () => Promise<T>): Promise<T> {const owner = new WorkerRetention(); try {try {return await owner.spawn(body);} catch (cause) {if (cause instanceof CommandError) throw cause; throw new CommandError('Unavailable');}} finally {await owner[Symbol.asyncDispose]();}}

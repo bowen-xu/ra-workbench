@@ -1,5 +1,6 @@
 // Original shell orchestration: request admission, exact partial progress and result ACK own process forget.
 import {ToolExecutor,RunError,ToolOutcomeDiagnostic,type ToolOutput} from '@research-assistant/agent-core/runner';
+import type {ShellHost} from './shell-tools/host.mts';
 import type {ToolCall} from '@research-assistant/agent-core/model';
 import type {WorkspaceIdentity} from '@research-assistant/agent-core/workspace';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
@@ -15,7 +16,7 @@ export type ProcessRequest={action:'poll';process_id:string;yield_ms:bigint}|{ac
 export type ShellRequest={kind:'exec';request:ExecRequest}|{kind:'process';request:ProcessRequest};
 export const ExecRequestSerde=defineSerde<ExecRequest>({kind:'struct',denyUnknown:true,fields:{command:{shape:{kind:'string'}},terminal:{shape:{kind:'bool'},default:false},yield_ms:{shape:{kind:'u64'},default:0n}}});
 export const ProcessRequestSerde=defineSerde<ProcessRequest>({kind:'enum',tag:'action',denyUnknown:true,variants:[{name:'poll',shape:{kind:'struct',denyUnknown:true,fields:{process_id:{shape:{kind:'uuid'}},yield_ms:{shape:{kind:'u64'}}}},{name:'write',shape:{kind:'struct',denyUnknown:true,fields:{process_id:{shape:{kind:'uuid'}},text:{shape:{kind:'string'}}}},{name:'close_input',shape:{kind:'struct',denyUnknown:true,fields:{process_id:{shape:{kind:'uuid'}}}}},{name:'cancel',shape:{kind:'struct',denyUnknown:true,fields:{process_id:{shape:{kind:'uuid'}}}}}]});
-export abstract class ShellHost{async scope(original:WorkspaceIdentity){return original;}abstract authorize(scope:WorkspaceIdentity,request:ShellRequest):Promise<void>;abstract launch(registry:ProcessRegistry,scope:WorkspaceIdentity,request:ExecRequest):Promise<string>;}
+export {ShellHost} from './shell-tools/host.mts';
 interface Receipt{call:ToolCall;scope:WorkspaceIdentity;forget:string|null;delivered:boolean;acknowledged:boolean}
 const NIL='00000000-0000-0000-0000-000000000000',equalJson=(a:JsonValue,b:JsonValue)=>Buffer.from(encodeCanonicalJsonValue(a)).equals(Buffer.from(encodeCanonicalJsonValue(b)));
 export class ShellTools extends ToolExecutor{

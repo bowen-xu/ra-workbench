@@ -16,7 +16,7 @@ import * as pendingSave from 'pending-save.mts';
 export interface ListRequest {manuscriptId: string; after: bigint | null; limit: number}
 export const ListRequestSerde = defineSerde<ListRequest>({kind: 'struct', denyUnknown: true, fields: {manuscriptId: {shape: {kind: 'uuid'}}, after: {shape: {kind: 'option', item: {kind: 'u64'}}}, limit: {shape: {kind: 'u8'}}}});
 export interface Entry {id: bigint; application: Response}
-export const EntrySerde = defineSerde<Entry>({kind: 'struct', denyUnknown: false, fields: {id: {shape: {kind: 'u64'}}, application: {shape: ResponseSerde.shape}}});
+export const EntrySerde = defineSerde<Entry>({kind: 'struct', denyUnknown: false, fields: {id: {shape: {kind: 'u64'}}, application: {shape: {kind: 'ref', resolve: () => ResponseSerde.shape}}}});
 export interface Page {schemaVersion: number; manuscriptId: string; items: readonly Entry[]; nextCursor: bigint | null}
 export const PageSerde = defineSerde<Page>({kind: 'struct', denyUnknown: false, fields: {schemaVersion: {shape: {kind: 'u8'}}, manuscriptId: {shape: {kind: 'uuid'}}, items: {shape: {kind: 'array', item: EntrySerde.shape}}, nextCursor: {shape: {kind: 'option', item: {kind: 'u64'}}}}});
 export async function list(store: AppStore, request: ListRequest): Promise<Page> {
