@@ -3,6 +3,17 @@ import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wir
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
 import {type LlmModelSelection, LlmModelSelectionSerde} from "./reading-contracts.wire.mts";
+import {type LlmModelSelectionDraft, LlmModelSelectionDraftSerde} from "@research-assistant/workbench-backend-sdk/generation";
+import {type PaperAiReadingSessionSummary, PaperAiReadingSessionSummarySerde} from "@research-assistant/workbench-backend-sdk/paper-context-prepare";
+import {type PaperAiReadingMessage, PaperAiReadingMessageSerde} from "@research-assistant/workbench-backend-sdk/reading-history/contracts";
+import {
+  type PaperAiReadingAttachmentStatus, PaperAiReadingAttachmentStatusSerde,
+  type PaperAiReadingContextItem, PaperAiReadingContextItemSerde,
+  type PaperAiReadingImageRequest, PaperAiReadingImageRequestSerde,
+  type PaperAiReadingRegion, PaperAiReadingRegionSerde,
+  type PaperContextAttachment, PaperContextAttachmentSerde,
+  type PaperContextItem, PaperContextItemSerde,
+} from "@research-assistant/workbench-backend-sdk/paper-context";
 
 export interface PaperAiReadingPrepareResult {
   readonly "session": (PaperAiReadingSessionSummary | null);

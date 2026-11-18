@@ -3,6 +3,9 @@ import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wir
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
 import {type PaperAiReadingImageAssetDraft, PaperAiReadingImageAssetDraftSerde} from "./paper-reading-contracts.wire.mts";
+import {type PaperTemplateRef, PaperTemplateRefSerde} from "@research-assistant/workbench-backend-sdk/candidate-contracts";
+import {type LlmModelSelectionDraft, LlmModelSelectionDraftSerde} from "@research-assistant/workbench-backend-sdk/generation";
+import {type UserInput, UserInputSerde} from "@research-assistant/workbench-backend-sdk/agent-shapes";
 
 export interface PaperAnalysisStartDraft {
   readonly "regenerate": boolean;

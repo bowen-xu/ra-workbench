@@ -3,6 +3,8 @@ import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wir
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
 import {type AiOverviewRetryContext, AiOverviewRetryContextSerde} from "../model.wire.mts";
+import {type AiOverviewProfileContext, AiOverviewProfileContextSerde} from "@research-assistant/workbench-backend-sdk/candidate-contracts";
+import {type AiMatrixSynthesisContext, AiMatrixSynthesisContextSerde} from "@research-assistant/workbench-backend-sdk/generation";
 
 export interface ScopeIdentity {
   readonly "schema_version": number;
