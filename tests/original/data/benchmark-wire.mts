@@ -1,0 +1,15 @@
+/** DTO conversion only; all JSON syntax/integer bytes use the unique SDK codec. */
+import assert from'node:assert/strict';import{decodeJsonValue,encodeJsonValue,type JsonValue}from'@research-assistant/workbench-backend-sdk/json-wire';
+import{modes,shapes,type Job}from'./benchmark-scenario.mts';import type{Ack,Facts,Ledger}from'./benchmark-verification.mts';
+const integerFields=new Set(['schema_version','runs','repeat','ordinal','query_every','fragments','fragment_bytes','events','terminal_turns','canonical_items','acknowledged_commands','measured_event_count','canonical_business_text_bytes','actual_text_delta_count','actual_text_delta_bytes','materializeRecords','materializeBytes','maxPendingRecords','maxPendingBytes','maxCommandBytes','replayBatchRecords','reclaimAfterRecords','logRecoveryThreads']);
+export function json(value:unknown,field=''):JsonValue{if(typeof value==='number')return integerFields.has(field)?BigInt(value):value;if(value===null||typeof value==='string'||typeof value==='boolean'||typeof value==='bigint')return value;if(Array.isArray(value))return value.map(item=>field==='queries'&&typeof item==='number'?BigInt(item):json(item));if(typeof value==='object'){const result:{[key:string]:JsonValue}={};for(const[key,item]of Object.entries(value))result[key]=json(item,key);return result;}throw new TypeError('report is not a serde JSON value');}
+export const encode=(value:unknown)=>encodeJsonValue(json(value));
+export function object(value:JsonValue):{[key:string]:JsonValue}{assert.ok(value!==null&&typeof value==='object'&&!Array.isArray(value));return value;}
+function string(value:JsonValue):string{assert.equal(typeof value,'string');return value;}
+function integer(value:JsonValue):bigint{assert.equal(typeof value,'bigint');return value;}
+function array(value:JsonValue):JsonValue[]{assert.ok(Array.isArray(value));return value;}
+export function jobFrom(value:JsonValue):Job{const v=object(value),mode=modes().find(x=>x===v.mode),shape=shapes().find(x=>x===v.shape);assert.ok(mode);assert.ok(shape);return{mode,shape,query_every:v.query_every===null?null:Number(integer(v.query_every)),fragments:Number(integer(v.fragments)),fragment_bytes:Number(integer(v.fragment_bytes))};}
+export const decodeJob=(bytes:Uint8Array):Job=>jobFrom(decodeJsonValue(bytes));
+function ack(value:JsonValue):Ack{const v=object(value);assert.ok(v.replayed===null||typeof v.replayed==='boolean');return{conversation:string(v.conversation),batch:string(v.batch),operation:v.operation===null?null:string(v.operation),position:v.position===null?null:integer(v.position),result:integer(v.result),replayed:v.replayed};}
+function facts(value:JsonValue):Facts{const v=object(value);return{events:integer(v.events),event_sha256:string(v.event_sha256),text_sha256:string(v.text_sha256),terminal_turns:Number(integer(v.terminal_turns)),canonical_items:Number(integer(v.canonical_items))};}
+export function decodeLedger(bytes:Uint8Array):Ledger{const v=object(decodeJsonValue(bytes));return{job:jobFrom(v.job),setup_acknowledgements:array(v.setup_acknowledgements).map(ack),acknowledgements:array(v.acknowledgements).map(ack),facts:facts(v.facts)};}
