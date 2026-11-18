@@ -35,7 +35,7 @@ export class ComposedToolExecutor extends ToolExecutor {
   override async finalizationCall(): Promise<ToolCall | null> {const call = await this.primary.finalizationCall(); if (call !== null) return call; return this.fallback === null ? null : this.fallback.finalizationCall();}
   override async releaseForFinalization(): Promise<boolean> {const primary = await this.primary.releaseForFinalization(); return this.fallback === null ? primary : await this.fallback.releaseForFinalization() || primary;}
   override validate(call: ToolCall): void {this.select(call).validate(call);}
-  override async authorizeAndExecute(call: ToolCall): Promise<ToolOutput> {return this.select(call).authorizeAndExecute(call);}
+  override async authorizeAndExecute(call: ToolCall,signal?:AbortSignal): Promise<ToolOutput> {return this.select(call).authorizeAndExecute(call,signal);}
   override async resultCommitted(call: ToolCall): Promise<void> {return this.select(call).resultCommitted(call);}
 }
 export class RejectingToolExecutor extends ToolExecutor {

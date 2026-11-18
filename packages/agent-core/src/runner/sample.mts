@@ -17,12 +17,7 @@ export class SampleError extends Error {
  * Each real adapter and original fixture must close its actual pending I/O owner.
  */
 export interface OwnedModelStream extends ModelStream, AsyncDisposable {}
-async function releaseStream(stream: ModelStream): Promise<void> {
-  const owner = stream as Partial<OwnedModelStream>;
-  const dispose = owner[Symbol.asyncDispose];
-  if (typeof dispose !== 'function') throw new TypeError('model stream must expose its actual asynchronous disposal owner');
-  await dispose.call(owner);
-}
+async function releaseStream(stream:ModelStream):Promise<void>{await stream[Symbol.asyncDispose]();}
 export async function sample(runner: TurnRunner, turnId: string, request: RunRequest, state: RunState, canFollowUp: boolean, context: SamplingContext | null): Promise<ModelResponse> {
   let assembler: ResponseAssembler;
   try {assembler = new ResponseAssembler(runner.limits.response).withRequestedModel(request.model);} catch (error) {throw sampleError(error);}

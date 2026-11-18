@@ -6,3 +6,4 @@ export * from './reasoning.mts';
 export * from './stream.mts';
 export * from './history.mts';
 export * as tool_output from './tool-output.mts';
+export {CompletedModelItemSerde} from './types.wire.mts';

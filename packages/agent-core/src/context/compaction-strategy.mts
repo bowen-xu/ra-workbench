@@ -1,6 +1,6 @@
 // Original provider-neutral compaction boundary, c54f796; Codex e363b08c, Apache-2.0, Copyright 2025 OpenAI.
 import type {ModelIdentity} from '../protocol/index.mts';
-import type {ModelError, ModelRequest, ModelUsage} from '../model/types.mts';
+import {ModelError,type ModelRequest,type ModelUsage} from '../model/types.mts';
 import type {ToolOutputPolicy} from '../model/tool-output.mts';
 import type {ContextAccounting} from './accounting.mts';
 import type {AutoCompactionScope} from './accounting.wire.mts';
@@ -62,9 +62,10 @@ export abstract class CompactionStrategy {
   retainedTextPolicy(): RetainedTextPolicy | null {return null;}
   abstract validateOutput(output: CompactionOutput): void;
   validateStoredOutput(_binding: CompactionBinding, output: CompactionOutput): void {this.validateOutput(output);}
-  abstract compact(request: CompactionRequest): Promise<CompactionCandidate>;
+  abstract compact(request: CompactionRequest,signal?:AbortSignal): Promise<CompactionCandidate>;
 }
-export async function prepareCompaction(strategy: CompactionStrategy, request: CompactionRequest): Promise<CompactionCandidate> {
+export async function prepareCompaction(strategy: CompactionStrategy, request: CompactionRequest,signal?:AbortSignal): Promise<CompactionCandidate> {
+  checkCompactionSignal(signal);
   validateCompactionBinding(request.binding);
   if (isNilUuid(request.operation_id) || isNilUuid(request.conversation_id) || isNilUuid(request.turn_id)
     || request.max_result_bytes === 0n) throw new CompactionFailure('InvalidBudget');
@@ -72,7 +73,8 @@ export async function prepareCompaction(strategy: CompactionStrategy, request: C
   if (!sameCompactionBinding(request.binding, strategy.binding()) || source.providerId !== model.providerId
     || source.modelId !== model.modelId || source.revision !== model.revision) throw new CompactionFailure('Incompatible');
   const binding = structuredClone(request.binding), maxBytes = request.max_result_bytes;
-  const candidate = await strategy.compact(request);
+  const candidate = await strategy.compact(request,signal);
+  checkCompactionSignal(signal);
   if (!sameCompactionBinding(candidate.binding, binding)) throw new CompactionFailure('Incompatible');
   const validScope = ['text_summary', 'reset_window'].includes(binding.kind) ? candidate.credential_scope_id === null
     : candidate.credential_scope_id !== null && !isNilUuid(candidate.credential_scope_id);
@@ -87,3 +89,5 @@ export function validateCompactionOutput(output: CompactionOutput, kind: Compact
   if (bytes > maxBytes) throw new CompactionFailure('OutputBudget');
 }
 export function drainSteerAfterCompaction(phase: CompactionPhase, modelNeedsFollowUp: boolean): boolean {return phase === 'mid_turn' && !modelNeedsFollowUp;}
+
+export function checkCompactionSignal(signal?:AbortSignal):void{if(signal?.aborted)throw new CompactionFailure('Model',new ModelError('Canceled'));}

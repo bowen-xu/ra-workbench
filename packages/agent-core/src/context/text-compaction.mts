@@ -1,5 +1,5 @@
 // Original textual checkpoint strategy from text_compaction.rs, c54f796; Codex e363b08c, Apache-2.0.
-import {CompactionFailure, CompactionStrategy, sameCompactionBinding, validateCompactionBinding} from './compaction-strategy.mts';
+import {CompactionFailure, CompactionStrategy,checkCompactionSignal, sameCompactionBinding, validateCompactionBinding} from './compaction-strategy.mts';
 import type {CompactionBinding, CompactionCandidate, CompactionOutput, CompactionRequest} from './compaction-strategy.mts';
 import {ModelError, validateModelRequest} from '../model/types.mts';
 import type {ModelRequest, ModelTransport} from '../model/types.mts';
@@ -26,7 +26,7 @@ export class TextCompactionStrategy extends CompactionStrategy {
     if (policy.max_attempts === 0 || policy.base_delay_ms > policy.max_delay_ms || policy.max_delay_ms > 30_000n) throw new CompactionFailure('InvalidBudget');
     this.#retry = structuredClone(policy); this.#retryWait = wait; return this;
   }
-  async #attempt(request: ModelRequest, maxBytes: bigint): Promise<CompactionCandidate> {
+  async #attempt(request: ModelRequest, maxBytes: bigint,signal?:AbortSignal): Promise<CompactionCandidate> {
     try {
       validateModelRequest(request, this.#transport.capabilities());
       const accounting = this.#transport.contextAccounting();
@@ -35,10 +35,10 @@ export class TextCompactionStrategy extends CompactionStrategy {
           if (error instanceof ModelError && error.code === 'BudgetExceeded') throw new ModelError('ContextWindowExceeded'); throw error;
         }
       }
-      const requestedModel = structuredClone(request.model), stream = await this.#transport.startTextCompaction(request);
+      const requestedModel = structuredClone(request.model); await using stream = await this.#transport.startTextCompaction(request,signal);
       const assembler = new ResponseAssembler({textBytes: maxBytes, argumentBytes: 1n, toolCalls: 1n}).withRequestedModel(requestedModel);
       for (;;) {
-        const event = await stream.next(); if (event === null) break;
+        const event = await stream.next(signal); if (event === null) break;
         if (event.kind === 'toolCallStarted' || event.kind === 'outputItemDone' && event.item.normalized?.type === 'toolCall') throw new CompactionFailure('InvalidOutput');
         const completed = event.kind === 'completed'; assembler.push(event); if (completed) break;
       }
@@ -54,8 +54,8 @@ export class TextCompactionStrategy extends CompactionStrategy {
     return stored.kind === 'text_summary' && stored.strategy_id === this.#binding.strategy_id && stored.state_schema === this.#binding.state_schema;
   }
   validateOutput(output: CompactionOutput): void {if (output.kind !== 'text_summary') throw new CompactionFailure('InvalidOutput');}
-  async compact(input: CompactionRequest): Promise<CompactionCandidate> {
-    const sourceModel = input.source.model, model = this.#binding.model;
+  async compact(input: CompactionRequest,signal?:AbortSignal): Promise<CompactionCandidate> {
+    checkCompactionSignal(signal);const sourceModel = input.source.model, model = this.#binding.model;
     if (!sameCompactionBinding(input.binding, this.#binding) || sourceModel.providerId !== model.providerId || sourceModel.modelId !== model.modelId
       || sourceModel.revision !== model.revision) throw new CompactionFailure('Incompatible');
     const request: MutableCompactionRequest = {...structuredClone(input.source), requestId: input.operation_id, messages: [...structuredClone(input.source.messages),
@@ -63,13 +63,13 @@ export class TextCompactionStrategy extends CompactionStrategy {
     let attempts = 0;
     for (;;) {
       attempts = Math.min(255, attempts + 1);
-      try {return await this.#attempt(structuredClone(request), input.max_result_bytes);} catch (error) {
+      try {return await this.#attempt(structuredClone(request), input.max_result_bytes,signal);} catch (error) {
         if (!(error instanceof CompactionFailure) || error.code !== 'Model' || error.modelError === undefined) throw error;
         const modelError = error.modelError;
         if (modelError.code === 'ContextWindowExceeded' && removeOldest(request)) {attempts = 0; continue;}
         const retry = decideRetry(this.#retry, modelError, attempts); if (retry.kind === 'stop') throw new CompactionFailure('Model', modelError);
         if (this.#retryWait === null) throw new CompactionFailure('InvalidBudget');
-        try {await this.#retryWait.wait(retry.delay_ms);} catch (waitError) {
+        try {await this.#retryWait.wait(retry.delay_ms,signal);} catch (waitError) {
           if (waitError instanceof RunError && waitError.code === 'Model' && waitError.modelError !== undefined) throw new CompactionFailure('Model', waitError.modelError);
           throw new CompactionFailure('InvalidBudget');
         }

@@ -105,6 +105,6 @@ export class ToolRegistry extends ToolExecutor {
     return null;
   }
   override validate(call: ToolCall): void {this.#executorForCall(call).validate(call);}
-  override async authorizeAndExecute(call: ToolCall): Promise<ToolOutput> {return this.#executorForCall(call).authorizeAndExecute(call);}
+  override async authorizeAndExecute(call: ToolCall,signal?:AbortSignal): Promise<ToolOutput> {return this.#executorForCall(call).authorizeAndExecute(call,signal);}
   override async resultCommitted(call: ToolCall): Promise<void> {await this.#executorForCall(call).resultCommitted(call);}
 }

@@ -93,30 +93,31 @@ export class ModelError extends Error {
   }
 }
 export type ModelFuture<T> = Promise<T>;
-export interface ModelStream {next(): Promise<ModelStreamEvent | null>}
+export interface ModelStream extends AsyncDisposable {next(signal?:AbortSignal): Promise<ModelStreamEvent | null>}
 
 /** Original trait defaults. Concrete hosts still own transport cancellation and all I/O. */
 export abstract class ModelTransport {
-  async prepareContextPolicy(): Promise<void> {}
-  async preTurnCompaction(_previousTurn: string, _previousModel: ModelIdentity, _activeTokens: bigint | null): Promise<CompactionStrategy | null> {return null;}
+  async prepareContextPolicy(signal?:AbortSignal): Promise<void> {checkModelSignal(signal);}
+  async preTurnCompaction(_previousTurn: string, _previousModel: ModelIdentity, _activeTokens: bigint | null,signal?:AbortSignal): Promise<CompactionStrategy | null> {checkModelSignal(signal);return null;}
   abstract capabilities(): ModelCapabilities;
   supportsNamespaceTools(): boolean {return false;}
   toolOutputPolicy(): ToolOutputPolicy | null {return null;}
   toolOutputHistoryPrepared(): boolean {return false;}
-  async authorizeRequest(_request: ModelRequest): Promise<void> {}
+  async authorizeRequest(_request: ModelRequest,signal?:AbortSignal): Promise<void> {checkModelSignal(signal);}
   preparedCompactionStrategy(): CompactionStrategy | null {return null;}
   supportsCompactionKind(kind: CompactionKind): boolean {return kind === 'text_summary';}
   tokenBudgetPolicy(): TokenBudgetPolicy | null {return null;}
   contextAccounting(): ContextAccounting | null {return null;}
-  async validateCompactionWindow(checkpoint: ContextCheckpoint, request: ModelRequest): Promise<void> {
+  async validateCompactionWindow(checkpoint: ContextCheckpoint, request: ModelRequest,signal?:AbortSignal): Promise<void> {
+    checkModelSignal(signal);
     if (!['text_summary', 'reset_window'].includes(checkpoint.output.kind) || checkpoint.credential_scope_id !== null) {
       throw new ModelError('UnsupportedCapability');
     }
     try {validateContextCheckpoint(checkpoint, (1n << 64n) - 1n);} catch {throw new ModelError('InvalidRequest');}
     validateModelRequest(request, this.capabilities());
   }
-  abstract start(request: ModelRequest): Promise<ModelStream>;
-  startTextCompaction(request: ModelRequest): Promise<ModelStream> {return this.start(request);}
+  abstract start(request: ModelRequest,signal?:AbortSignal): Promise<ModelStream>;
+  startTextCompaction(request: ModelRequest,signal?:AbortSignal): Promise<ModelStream> {checkModelSignal(signal);return this.start(request,signal);}
 }
 
 export function validateModelRequest(request: ModelRequest, capabilities: ModelCapabilities): void {
@@ -163,3 +164,6 @@ export function validateModelRequest(request: ModelRequest, capabilities: ModelC
   }
   if (pending.size !== 0) throw new ModelError('InvalidRequest');
 }
+
+/** Original immediate defaults have no pending work to abandon. */
+export function checkModelSignal(signal?:AbortSignal):void{if(signal?.aborted)throw new ModelError('Canceled');}

@@ -1,5 +1,5 @@
 // Original runner.rs contracts/defaults, c54f796; Codex e363b08c, Apache-2.0, Copyright 2025 OpenAI.
-import type {ModelMessage, ModelResponse, ToolCall} from '../model/types.mts';
+import {ModelError,type ModelMessage,type ModelResponse,type ToolCall} from '../model/types.mts';
 import type {StreamLimits} from '../model/stream.mts';
 import type {EventPayload} from '../protocol/index.mts';
 import type {CreateBoundConversation} from '../conversation/index.mts';
@@ -18,15 +18,15 @@ export abstract class ToolExecutor {
   async finalizationCall(): Promise<ToolCall | null> {return null;}
   async releaseForFinalization(): Promise<boolean> {return false;}
   abstract validate(call: ToolCall): void;
-  abstract authorizeAndExecute(call: ToolCall): Promise<ToolOutput>;
+  abstract authorizeAndExecute(call: ToolCall,signal?:AbortSignal): Promise<ToolOutput>;
   requiresResultReceipt(_call: ToolCall): boolean {return true;}
   childCreationIntent(_call: ToolCall): CreateBoundConversation | null {return null;}
   async resultCommitted(_call: ToolCall): Promise<void> {}
 }
 export interface TurnEventSink {emit(payload: EventPayload): Promise<void>}
 export interface RunIdSource {nextId(): string}
-export interface RetryWait {wait(delayMs: bigint): Promise<void>}
-export class NoRetryWait implements RetryWait {async wait(_delayMs: bigint): Promise<void> {}}
+export interface RetryWait {wait(delayMs: bigint,signal?:AbortSignal): Promise<void>}
+export class NoRetryWait implements RetryWait {async wait(_delayMs: bigint,signal?:AbortSignal): Promise<void> {if(signal?.aborted)throw RunError.fromModel(new ModelError('Canceled'));}}
 export abstract class TurnInputSource {
   abstract hasPending(turnId: string): Promise<boolean>;
   abstract hasPendingOrSeal(turnId: string): Promise<boolean>;

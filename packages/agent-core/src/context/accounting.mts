@@ -12,7 +12,7 @@ import type {AutoCompactionScope} from './accounting.wire.mts';
 export type {AutoCompactionScope} from './accounting.wire.mts';
 export {AutoCompactionScopeSerde} from './accounting.wire.mts';
 export {ServerObservedEstimator} from './accounting/observed.mts';
-export {PrefillScopedEstimator} from './accounting/prefill.mts';
+export {PrefillScopedEstimator, PrefillBaselineSerde} from './accounting/prefill.mts';
 export type {PrefillBaseline} from './accounting/prefill.mts';
 import {ContextTokenEstimator,U64_MAX} from './accounting/estimator.mts';
 export {ContextTokenEstimator} from './accounting/estimator.mts';
