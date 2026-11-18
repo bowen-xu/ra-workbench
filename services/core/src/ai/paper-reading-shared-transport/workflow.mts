@@ -7,7 +7,7 @@ import type {TaskPromptInputV1} from '@research-assistant/workbench-backend-sdk/
 import type {AiOverviewProfileContext} from '../candidate-contracts.mts';
 import type {NoteTraceBinding} from '../../runtime-plugins/literature-trace/binding.mts';
 import {NativeHostError,NativeProfile} from '../../runtime-plugins/native/index.mts';
-import {encodePayload} from '@research-assistant/workbench-backend-sdk/paper-context-wire/codec';
+import {encodePayload} from '@research-assistant/workbench-backend-sdk/paper-context-wire';
 import {AiError} from '../error.mts';
 import type {DecisionOrigin} from '../structured-resource-validation.mts';
 import type {PreparedPaperWorkflow,PaperTaskPrompt} from '../generation-hooks.mts';

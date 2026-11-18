@@ -1,7 +1,7 @@
 // Original structured_resources/model.rs, Workbench c54f796. Original Core App DTOs; no SDK domain-rule copy.
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {decodeJsonValue, encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import type {JsonOption} from '@research-assistant/workbench-backend-sdk/binary-serde';
+import type {JsonOption} from '@research-assistant/workbench-backend-sdk/serde';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 export const TEMPLATE_CATALOG_ID = '8bda6f39-8371-4d69-90b8-9f1b1ca8ab01';
 export function defaultEditor(): string {return 'human';}

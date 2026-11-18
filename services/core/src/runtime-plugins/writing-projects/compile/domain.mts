@@ -1,7 +1,7 @@
 // Original core/runtime_plugins/writing_projects/compile/domain.rs, Workbench c54f796.
 import type {AppStore} from '../../../storage/app-store.mts';
 import type {Input,Decision,CompileRun} from '@research-assistant/workbench-backend-sdk/writing-compile';
-import type {Input as ProjectInput,Decision as ProjectDecision} from '@research-assistant/workbench-backend-sdk/writing-project/operations';
+import type {Input as ProjectInput,Decision as ProjectDecision} from '@research-assistant/workbench-backend-sdk/writing-project';
 import {WritingError} from '../../../agent/writing-error.mts';
 import {NativeProfile,type ProjectOperation} from '../../native/index.mts';
 import {accept} from '../../native/package.mts';

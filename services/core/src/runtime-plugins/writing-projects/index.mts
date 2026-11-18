@@ -15,8 +15,8 @@ import type {AppStore} from '../../storage/app-store.mts';
 import type {RuntimePluginCatalog} from '../index.mts';
 import {NativeHostError,NativeProfile,SafeDatabaseError,type NativePreviewService,type DecidedProject} from '../native/index.mts';
 import {accept} from '../native/package.mts';
-import type {Input} from '@research-assistant/workbench-backend-sdk/writing-project/operations';
-import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-project/operations';
+import type {Input} from '@research-assistant/workbench-backend-sdk/writing-project';
+import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {Manuscript} from '@research-assistant/workbench-backend-sdk/writing-project';
 import {ProjectReadResources} from './resources.mts';
 export function failure(code:string,message:string,key:string):NativeHostError{return NativeHostError.forProfile(NativeProfile.WritingProjects,code,message).package(key);}

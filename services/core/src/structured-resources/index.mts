@@ -2,7 +2,7 @@
 import {createHash} from 'node:crypto';
 import type {Serde} from '@research-assistant/workbench-backend-sdk/serde';
 import {encodeCanonicalJsonValue, decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import type {JsonOption} from '@research-assistant/workbench-backend-sdk/binary-serde';
+import type {JsonOption} from '@research-assistant/workbench-backend-sdk/serde';
 import type {ExplicitEvidenceError} from '../ai/structured-resource-validation/explicit.mts';
 export * from './commands.mts'; export * from './model.mts';
 export {appliedContentForSubmission, patch, queryOutcome, write, writeWith} from './drafts.mts';

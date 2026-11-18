@@ -6,7 +6,7 @@ import {run as guarded} from '../../../../data-interface/guarded-transaction.mts
 import type {Connection} from '../../../../storage/connection.mts';
 import type {PluginDataError} from '../../../../data-interface/plugin-resources.mts';
 import {SafeDatabaseError,type NativeHostError} from '../../../native/index.mts';
-import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-project/operations';
+import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {DirectoryPlan,DirectoryRequest} from '@research-assistant/workbench-backend-sdk/writing-directory';
 import type {DataRows} from '@research-assistant/workbench-backend-sdk/data';
 import {captureResult,unwrap,type Result,type OutcomeState} from '../checkpoints.mts';

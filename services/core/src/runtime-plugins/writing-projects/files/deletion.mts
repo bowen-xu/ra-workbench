@@ -10,7 +10,7 @@ import type {PluginDataError} from '../../../data-interface/plugin-resources.mts
 import {run as guarded} from '../../../data-interface/guarded-transaction.mts';
 import type {Connection} from '../../../storage/connection.mts';
 import * as legacy from '../../../scoped-text-files/legacy.mts';
-import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-project/operations';
+import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {DataRows} from '@research-assistant/workbench-backend-sdk/data';
 import {unwrap,captureResult,type OutcomeState,type Result} from './checkpoints.mts';
 import {DeletionResources} from './deletion/resources.mts';

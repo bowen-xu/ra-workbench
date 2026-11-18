@@ -5,7 +5,7 @@ import {AcceptedDataResource} from '../../data.mts';
 import type {Connection} from '../../../storage/connection.mts';
 import {field,PluginDataError,readOnConnection,type ColumnCodec} from '../../../data-interface/plugin-resources.mts';
 import type {DataRows} from '@research-assistant/workbench-backend-sdk/data';
-import type {CitationMetadataKind} from '@research-assistant/workbench-backend-sdk/writing-project/operations';
+import type {CitationMetadataKind} from '@research-assistant/workbench-backend-sdk/writing-project';
 export class Resources {
   private constructor(private readonly resource:AcceptedDataResource,private readonly kind:CitationMetadataKind){}
   static async load(catalog:RuntimePluginCatalog,package_:RuntimePluginPackage,kind:CitationMetadataKind):Promise<Resources>{const [name,hash]=kind==='bindings'?['citation-bindings','ad52c976fde4ee44b2acee01cec735854ce26c71a4f03b2bcd2fe6d12aace4f5']:['bibliography-status','84b75cc1f3f6657fa535088c8a11b40036bf0f069e4d8eb251fb83ec1afacadc'];return new Resources(await AcceptedDataResource.load(catalog,package_,'writing_projects',`data/project-${name}.v1.sql`,{id:`writing.projects.${name}`,version:1,sha256:hash,access:'read',parameters:[field('String')],columns:Resources.columns(kind).map(field)}),kind);}

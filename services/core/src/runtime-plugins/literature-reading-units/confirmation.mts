@@ -2,7 +2,7 @@
 import {randomUUID} from 'node:crypto';
 import {rustTrim} from '@research-assistant/agent-core/primitives';
 import {encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import type {JsonOption} from '@research-assistant/workbench-backend-sdk/binary-serde';
+import type {JsonOption} from '@research-assistant/workbench-backend-sdk/serde';
 import type {SerdeResult} from '@research-assistant/workbench-backend-sdk/serde';
 import {toI64} from '@research-assistant/workbench-backend-sdk/integers';
 import type {UnitInputV1, UnitDecisionV1, UnitProblemV1, RestoredEvidenceV1} from '@research-assistant/workbench-backend-sdk/paper-confirmation/unit';

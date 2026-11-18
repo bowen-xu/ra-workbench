@@ -6,7 +6,7 @@ import type {RuntimePluginCatalog} from '../index.mts';
 import {NativeHostError,NativeProfile,type NativePreviewService} from '../native/index.mts';
 import {accept} from '../native/package.mts';
 import type {Manuscript} from '@research-assistant/workbench-backend-sdk/writing-project';
-import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-project/operations';
+import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-project';
 import {failure,dataFailure,decidedFailure,projectReply} from './index.mts';
 import {ProjectReadResources} from './resources.mts';
 import {StatusResource} from './status/resources.mts';

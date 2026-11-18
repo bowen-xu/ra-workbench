@@ -9,7 +9,7 @@ import {checkpointSourceError} from '../../../../agent/writing-application-comma
 import {readWith} from '../../../../agent/writing-submission/workspace/undo-checkpoint.mts';
 import {validateScope,fromFiles} from '../../../../agent/writing-workspace/snapshot.mts';
 import type {WorkspaceIdentity} from '@research-assistant/agent-core/workspace';
-import type {Input} from '@research-assistant/workbench-backend-sdk/writing-project/operations';
+import type {Input} from '@research-assistant/workbench-backend-sdk/writing-project';
 import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-checkpoint';
 import type {CheckpointRecord} from '@research-assistant/workbench-backend-sdk/writing-checkpoint';
 import {Flow,Failure} from '../../../../ai/structured-resource-validation/flow.mts';

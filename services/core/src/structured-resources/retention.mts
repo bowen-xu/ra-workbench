@@ -1,6 +1,6 @@
 // Original retention.rs. Template changes preserve field bodies and independent review/verification state.
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import type {JsonOption} from '@research-assistant/workbench-backend-sdk/binary-serde';
+import type {JsonOption} from '@research-assistant/workbench-backend-sdk/serde';
 import type {Connection} from '../storage/connection.mts';
 import type {HbsSources} from '../hbs-storage/boundary.mts';
 import {Flow} from '../ai/structured-resource-validation/flow.mts';

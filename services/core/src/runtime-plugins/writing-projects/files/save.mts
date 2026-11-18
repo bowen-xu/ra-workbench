@@ -8,7 +8,7 @@ import {SafeDatabaseError,NativeHostError,type NativePreviewService} from '../..
 import type {RuntimePluginCatalog} from '../../index.mts';
 import type {FileSavePlan} from '@research-assistant/workbench-backend-sdk/writing-file';
 import type {SaveFileRequest} from '@research-assistant/workbench-backend-sdk/writing-project';
-import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-project/operations';
+import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {DataRows} from '@research-assistant/workbench-backend-sdk/data';
 import type {PluginDataError} from '../../../data-interface/plugin-resources.mts';
 import type {TextFileError} from '../../../scoped-text-files.mts';

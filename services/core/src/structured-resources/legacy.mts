@@ -1,7 +1,7 @@
 // Original legacy.rs. One-time import preserves all legacy candidate revisions and verbatim human reading bodies.
 import {randomUUID} from 'node:crypto';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import type {JsonOption} from '@research-assistant/workbench-backend-sdk/binary-serde';
+import type {JsonOption} from '@research-assistant/workbench-backend-sdk/serde';
 import type {Connection} from '../storage/connection.mts';
 import type {PaperReadingSource} from '../ai/paper-reading-source.mts';
 import type {ExplicitReadingEvidence} from '../ai/structured-resource-validation/explicit.mts';

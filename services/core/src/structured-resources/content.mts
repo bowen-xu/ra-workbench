@@ -1,6 +1,6 @@
 // Original content.rs. Field identity, retained fields, metadata and order remain independent review units.
 import {isDeepStrictEqual} from 'node:util';
-import type {JsonOption} from '@research-assistant/workbench-backend-sdk/binary-serde';
+import type {JsonOption} from '@research-assistant/workbench-backend-sdk/serde';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 const compare = (left: string, right: string): number => Buffer.compare(Buffer.from(left), Buffer.from(right));
 function object(value: JsonValue): Record<string, JsonValue> | null {return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;}

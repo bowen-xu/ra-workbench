@@ -2,7 +2,7 @@
 import {rustTrim} from '@research-assistant/agent-core/primitives';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import type {JsonOption} from '@research-assistant/workbench-backend-sdk/binary-serde';
+import type {JsonOption} from '@research-assistant/workbench-backend-sdk/serde';
 import type {Connection} from '../storage/connection.mts';
 import type {GenerationPolicySource} from '../ai/generation-policy.mts';
 import type {PaperReadingSource} from '../ai/paper-reading-source.mts';

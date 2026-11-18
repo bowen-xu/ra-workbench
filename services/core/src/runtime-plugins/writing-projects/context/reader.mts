@@ -1,8 +1,8 @@
 // Original core/runtime_plugins/writing_projects/context/reader.rs, Workbench c54f796.
 import type {Connection} from '../../../storage/connection.mts';
 import type {ContextInput,ContextDecision,WritingContextRequest,WritingContextError} from '@research-assistant/workbench-backend-sdk/writing-context';
-import type {Decision,Input} from '@research-assistant/workbench-backend-sdk/writing-project/operations';
-import {InputSerde} from '@research-assistant/workbench-backend-sdk/writing-project/operations';
+import type {Decision,Input} from '@research-assistant/workbench-backend-sdk/writing-project';
+import {InputSerde} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {ManuscriptFile} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {AgentFilePolicy} from '@research-assistant/workbench-backend-sdk/writing-file';
 import {writeJson,type PayloadDigest} from '@research-assistant/workbench-backend-sdk/streaming-payload';

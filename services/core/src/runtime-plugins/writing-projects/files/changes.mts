@@ -6,7 +6,7 @@ import type {AppStore} from '../../../storage/app-store.mts';
 import type {RuntimePluginCatalog} from '../../index.mts';
 import type {NativePreviewService,NativeHostError} from '../../native/index.mts';
 import type {PluginDataError} from '../../../data-interface/plugin-resources.mts';
-import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-project/operations';
+import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {FileChangePlan,FileChangeRequest} from '@research-assistant/workbench-backend-sdk/writing-file';
 import type {OutcomeState} from './checkpoints.mts';
 import {ChangeResources} from './changes/resources.mts';

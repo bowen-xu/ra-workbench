@@ -5,7 +5,7 @@ import {run as guarded} from '../../../data-interface/guarded-transaction.mts';
 import type {Connection} from '../../../storage/connection.mts';
 import type {StagedDirectory} from '../../../scoped-text-files.mts';
 import type {NativeHostError} from '../../native/index.mts';
-import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-project/operations';
+import {rejectionCode,rejectionMessage} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {DirectoryDecision,DirectoryInput,DirectoryRequest,DirectoryStage} from '@research-assistant/workbench-backend-sdk/writing-directory';
 import type {PluginDataError} from '../../../data-interface/plugin-resources.mts';
 import {captureResult,unwrap,type OutcomeState,type Result} from './checkpoints.mts';
