@@ -1,5 +1,6 @@
 // Original core/ai/error.rs, Workbench c54f796.
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import type {CandidateValidationError} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import {StorageError} from '../storage/error.mts';
 import {NativeHostError, NativeProfile} from '../runtime-plugins/native/index.mts';
 import type {KnowledgeError} from './knowledge-contracts.mts';
@@ -55,8 +56,8 @@ export class AiError extends Error {
   static fromAnalysisWorkflow(error: {readonly kind: 'InvalidInput'; readonly message: string} | {readonly kind: 'TemporaryUnavailable'}): AiError {
     return error.kind === 'InvalidInput' ? new AiError('InvalidInput', error.message) : new AiError('TemporaryUnavailable');
   }
-  static fromCandidateValidation(error: {readonly kind: 'InvalidInput'; readonly message: string} | {readonly kind: 'Validation'; readonly path: string; readonly message: string}): AiError {
-    return new AiError(error.kind, error.kind === 'InvalidInput' ? error.message : {path: error.path, message: error.message});
+  static fromCandidateValidation(error: CandidateValidationError): AiError {
+    return error.kind === 'invalidInput' ? new AiError('InvalidInput', error.detail) : new AiError('Validation', error.detail);
   }
   code(): string {
     switch (this.kind) {

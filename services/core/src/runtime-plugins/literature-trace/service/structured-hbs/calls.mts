@@ -6,7 +6,7 @@ import type {EditableTemplateInputV1} from '@research-assistant/workbench-backen
 import type {StructuredValidationInputV1} from '@research-assistant/workbench-backend-sdk/structured-validation';
 import type {CandidateValidationError} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import type {UnreviewedSelectionInputV1} from '@research-assistant/workbench-backend-sdk/review-selection';
-import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {DecisionOrigin} from '../../../../ai/structured-resource-validation/flow.mts';
 import type {HbsOutcome} from '../../../../hbs-storage/boundary.mts';
 import {HbsOperationError} from '../../../literature-hbs/failure.mts';
@@ -14,15 +14,15 @@ import {OperationError} from '../../../literature-hbs/operation.mts';
 import type {NativeHostError} from '../../../native/index.mts';
 import {LiteratureTraceService} from '../../service.mts';
 export interface Before {value: readonly [string, string] | null}
-export async function editableTemplateDecision(owner: LiteratureTraceService, key: string, input: EditableTemplateInputV1, before: Before): Promise<readonly [SerdeResult<unknown, string>, DecisionOrigin]> {
+export async function editableTemplateDecision(owner: LiteratureTraceService, key: string, input: EditableTemplateInputV1, before: Before): Promise<readonly [SerdeResult<JsonValue, string>, DecisionOrigin]> {
   const [output, origin] = await structuredCall(owner, key, {kind: 'validateEditableTemplate', input: structuredClone(input)}, before);
   if (output.kind !== 'editableTemplate') throw outputError(owner, '可编辑模板校验结果种类不匹配。');
   if (!isDeepStrictEqual(output.outcome.input, input)) throw outputError(owner, '可编辑模板校验与原输入不匹配。');
   const decision = output.outcome.decision;
   if (decision.status === 'rejected') return [{Err: decision.message}, origin];
   let value, submitted;
-  try {value = decodeJsonValue(decision.canonicalJson);} catch {throw outputError(owner, '可编辑模板校验返回无效 JSON。');}
-  try {submitted = decodeJsonValue(input.candidateJson);} catch {throw outputError(owner, '可编辑模板校验输入不是 JSON。');}
+  try {value = decodeJsonValue(Buffer.from(decision.canonicalJson));} catch {throw outputError(owner, '可编辑模板校验返回无效 JSON。');}
+  try {submitted = decodeJsonValue(Buffer.from(input.candidateJson));} catch {throw outputError(owner, '可编辑模板校验输入不是 JSON。');}
   // Binding only: the Native validator may accept or reject, but never rewrite submitted input.
   if (!isDeepStrictEqual(value, submitted)) throw outputError(owner, '可编辑模板校验改变了原输入。');
   return [{Ok: value}, origin];
@@ -36,12 +36,12 @@ async function structuredCall(owner: LiteratureTraceService, key: string, input:
   const identity = host.requestIdentity(); if (identity === null) throw host.error('plugin_host_response_mismatch', '结构化校验缺少已完成请求身份。');
   return [output, {packageKey: key, instanceId: identity[0], nativeRequestId: identity[1]}];
 }
-export async function hbsDecision(owner: LiteratureTraceService, key: string, input: StructuredValidationInputV1, before: Before): Promise<readonly [SerdeResult<unknown, CandidateValidationError>, DecisionOrigin]> {
+export async function hbsDecision(owner: LiteratureTraceService, key: string, input: StructuredValidationInputV1, before: Before): Promise<readonly [SerdeResult<JsonValue, CandidateValidationError>, DecisionOrigin]> {
   const [output, origin] = await structuredCall(owner, key, {kind: 'validateStructured', input: structuredClone(input)}, before);
   if (output.kind !== 'structuredValidation') throw outputError(owner, '结构化校验结果种类不匹配。');
   const outcome = output.outcome; if (!isDeepStrictEqual(outcome.input, input)) throw outputError(owner, '结构化校验与原输入不匹配。');
   if (outcome.status === 'rejected') return [{Err: outcome.error}, origin];
-  try {return [{Ok: decodeJsonValue(outcome.canonicalJson)}, origin];} catch {throw outputError(owner, '结构化校验返回无效规范化 JSON。');}
+  try {return [{Ok: decodeJsonValue(Buffer.from(outcome.canonicalJson))}, origin];} catch {throw outputError(owner, '结构化校验返回无效规范化 JSON。');}
 }
 export async function unreviewedSelection(owner: LiteratureTraceService, key: string, input: UnreviewedSelectionInputV1, before: Before): Promise<readonly string[]> {
   const [output] = await structuredCall(owner, key, {kind: 'selectUnreviewedFields', input: structuredClone(input)}, before);

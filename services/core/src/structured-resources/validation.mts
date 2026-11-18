@@ -22,7 +22,7 @@ export function validateWriteWith<P>(sources: HbsSources<P>, db: Connection, res
 export function validateReviewLazyWith<P>(sources: HbsSources<P>, db: Connection, resource: Resource, raw: string): Promise<JsonValue> {return validateInnerWith(sources, db, resource, raw, null, true, false);}
 function resourceFailure(error: Error): Failure<ValidationIssue[]> {return new Failure([issue(error.message)], error.kind === 'Database' ? FailureCause.SourceDatabase(SafeDatabaseError.sql('source-read', error.databaseError)) : FailureCause.Original);}
 async function validateInnerWith<P>(sources: HbsSources<P>, db: Connection, resource: Resource, raw: string, source: string | null, human: boolean, preserveInactive: boolean): Promise<JsonValue> {
-  let value: JsonValue; try {value = decodeJsonValue(raw);} catch {throw Flow.original([jsonIssue(raw)]);}
+  let value: JsonValue; try {value = decodeJsonValue(Buffer.from(raw));} catch {throw Flow.original([jsonIssue(raw)]);}
   if (resource.kind === 'portrait' && typeof field(value, 'coverage') !== 'string') throw Flow.original([{path: '$.coverage', code: 'invalid_type', message: 'coverage 必须是描述实际阅读范围的字符串，不能是对象、数组或 null'} satisfies ValidationIssue]);
   if (resource.kind === 'structuredReading') {
     if (resource.templateRef === null && (field(value, 'profileId') === 'paper_template_v1' || get(value, 'paperTemplate') !== undefined)) throw Flow.original([issue('本文阅读模板尚未确认并采用；不能直接使用画像建议中的模板生成或写入正式阅读记录')]);
@@ -48,7 +48,7 @@ async function validateInnerWith<P>(sources: HbsSources<P>, db: Connection, reso
     const reference = resource.templateRef; let expected;
     try {expected = await required(db, SQL['validation.rs']![0]!, [reference.resourceId, reference.revision], row => optionalText(row, 0));} catch (cause) {const error = cause as Error; throw Flow.fail(Failure.sql([issue('无法读取采用的模板版本')], 'read', error.databaseError ?? error));}
     if (expected !== null) {
-      let template: JsonValue | undefined; try {template = decodeJsonValue(expected);} catch { /* Original invalid stored template JSON leaves this check to its owner. */ }
+      let template: JsonValue | undefined; try {template = decodeJsonValue(Buffer.from(expected));} catch { /* Original invalid stored template JSON leaves this check to its owner. */ }
       if (template !== undefined) {
         const ids = (value: JsonValue, key: string) => (array(field(value, 'fields')) ?? []).flatMap(value => {const id = string(field(value, key)); return id === null ? [] : [id];});
         if (!isDeepStrictEqual(ids(template, 'id'), ids(value, 'field'))) throw Flow.original([issue('写入字段或顺序与当前采用的模板不一致')]);

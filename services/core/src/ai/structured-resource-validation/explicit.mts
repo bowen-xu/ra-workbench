@@ -27,8 +27,8 @@ export async function explicitEvidenceFor(reading: ExplicitReadingEvidence, db: 
     const anchor = source.slice('anchor:'.length); let row: SqlRow | undefined;
     try {row = await db.get("select s.attachment_id,s.content_sha256,s.page_index,s.quote_exact,s.quote_prefix,s.quote_suffix,coalesce(a.content_sha256,'') as current_sha from source_anchors s left join attachments a on a.id=s.attachment_id where s.id=?1 and s.item_id=?2", [anchor, paper]) as SqlRow | undefined;} catch (cause) {throw ExplicitEvidenceError.sql('无法读取保存的原文锚点', cause);}
     if (!row) throw new ExplicitEvidenceError('原文锚点不存在或属于其他文献');
-    const sourceItem = item(paper, anchor, text(row, 'attachment_id'), text(row, 'content_sha256'), integer(row, 'page_index'), text(row, 'quote_exact'));
-    sourceItem.anchorId = anchor; sourceItem.quotePrefix = text(row, 'quote_prefix'); sourceItem.quoteSuffix = text(row, 'quote_suffix'); sourceItem.currentAnchorStatus = anchorStatus(text(row, 'current_sha'), text(row, 'content_sha256'));
+    const sourceItem = {...item(paper, anchor, text(row, 'attachment_id'), text(row, 'content_sha256'), integer(row, 'page_index'), text(row, 'quote_exact')),
+      anchorId: anchor, quotePrefix: text(row, 'quote_prefix'), quoteSuffix: text(row, 'quote_suffix'), currentAnchorStatus: anchorStatus(text(row, 'current_sha'), text(row, 'content_sha256'))};
     return bundle(`anchor:${anchor}`, 'structured-anchor-v1', [sourceItem]);
   }
   let found: SqlRow | undefined;
@@ -40,5 +40,5 @@ export async function explicitEvidenceFor(reading: ExplicitReadingEvidence, db: 
   let belongs: boolean; try {belongs = (await reading.snapshotHash(db, source, paper)) !== null;} catch (cause) {throw ExplicitEvidenceError.read('无法读取冻结来源', cause as SourceReadFailure);}
   if (!belongs) throw new ExplicitEvidenceError('冻结来源不存在或属于其他文献');
   let rows; try {rows = await reading.snapshotEvidenceRows(db, source);} catch (cause) {throw ExplicitEvidenceError.read('无法读取冻结原文', cause as SourceReadFailure);}
-  return bundle(source, 'structured-resource-v1', rows.map(([id, attachment, sha, page, quote, currentSha]) => {const value = item(paper, id, attachment, sha, page, quote); value.currentAnchorStatus = anchorStatus(currentSha, sha); return value;}));
+  return bundle(source, 'structured-resource-v1', rows.map(([id, attachment, sha, page, quote, currentSha]) => ({...item(paper, id, attachment, sha, page, quote), currentAnchorStatus: anchorStatus(currentSha, sha)})));
 }

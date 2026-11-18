@@ -11,17 +11,17 @@ import type {AiEvidenceBundle} from '../../ai/candidate-contracts.mts';
 import {Flow, Failure, FailureCause, type DecisionOrigin} from '../../ai/structured-resource-validation/flow.mts';
 import type {HbsNeed, HbsSources} from '../../hbs-storage/boundary.mts';
 import type {HbsReadingEvidenceResources} from './resources.mts';
-type CachedDecision = {kind: 'validation'; input: StructuredValidationInputV1; result: SerdeResult<unknown, CandidateValidationError>; origin: DecisionOrigin}
-  | {kind: 'editableTemplate'; input: EditableTemplateInputV1; result: SerdeResult<unknown, string>; origin: DecisionOrigin}
+type CachedDecision = {kind: 'validation'; input: StructuredValidationInputV1; result: SerdeResult<JsonValue, CandidateValidationError>; origin: DecisionOrigin}
+  | {kind: 'editableTemplate'; input: EditableTemplateInputV1; result: SerdeResult<JsonValue, string>; origin: DecisionOrigin}
   | {kind: 'unreviewed'; input: UnreviewedSelectionInputV1; selected: readonly string[]};
 export class PrefixPolicy {
   private slots: CachedDecision[] = []; private cursor = 0;
   restart(): void {this.cursor = 0;}
-  store(slot: bigint, input: StructuredValidationInputV1, result: SerdeResult<unknown, CandidateValidationError>, origin: DecisionOrigin): boolean {if (slot !== BigInt(this.slots.length)) return false; this.slots.push({kind: 'validation', input, result, origin}); return true;}
+  store(slot: bigint, input: StructuredValidationInputV1, result: SerdeResult<JsonValue, CandidateValidationError>, origin: DecisionOrigin): boolean {if (slot !== BigInt(this.slots.length)) return false; this.slots.push({kind: 'validation', input, result, origin}); return true;}
   storeSelection(slot: bigint, input: UnreviewedSelectionInputV1, selected: readonly string[]): boolean {if (slot !== BigInt(this.slots.length)) return false; this.slots.push({kind: 'unreviewed', input, selected}); return true;}
-  storeTemplate(slot: bigint, input: EditableTemplateInputV1, result: SerdeResult<unknown, string>, origin: DecisionOrigin): boolean {if (slot !== BigInt(this.slots.length)) return false; this.slots.push({kind: 'editableTemplate', input, result, origin}); return true;}
-  validateEditableTemplate(value: unknown): unknown {
-    const input: EditableTemplateInputV1 = {candidateJson: new TextDecoder().decode(encodeCanonicalJsonValue(value as JsonValue))};
+  storeTemplate(slot: bigint, input: EditableTemplateInputV1, result: SerdeResult<JsonValue, string>, origin: DecisionOrigin): boolean {if (slot !== BigInt(this.slots.length)) return false; this.slots.push({kind: 'editableTemplate', input, result, origin}); return true;}
+  validateEditableTemplate(value: JsonValue): JsonValue {
+    const input: EditableTemplateInputV1 = {candidateJson: new TextDecoder().decode(encodeCanonicalJsonValue(value))};
     const slot = this.cursor++, cached = this.slots[slot];
     if (cached?.kind === 'editableTemplate' && isDeepStrictEqual(cached.input, input)) {
       if ('Ok' in cached.result) return structuredClone(cached.result.Ok);
@@ -29,8 +29,8 @@ export class PrefixPolicy {
     }
     this.slots.length = slot; throw Flow.need<AiError, HbsNeed>({kind: 'editableTemplate', slot: BigInt(slot), input});
   }
-  validate(kind: string, value: unknown, evidence: AiEvidenceBundle): unknown {
-    const input: StructuredValidationInputV1 = {target: kind === 'portrait' ? 'portrait' : 'overview', candidateJson: new TextDecoder().decode(encodeCanonicalJsonValue(value as JsonValue)), evidence: evidence.items.map(item => ({citationKey: item.citationKey, quoteExact: item.quoteExact}))};
+  validate(kind: string, value: JsonValue, evidence: AiEvidenceBundle): JsonValue {
+    const input: StructuredValidationInputV1 = {target: kind === 'portrait' ? 'portrait' : 'overview', candidateJson: new TextDecoder().decode(encodeCanonicalJsonValue(value)), evidence: evidence.items.map(item => ({citationKey: item.citationKey, quoteExact: item.quoteExact}))};
     const slot = this.cursor++, cached = this.slots[slot];
     if (cached?.kind === 'validation' && isDeepStrictEqual(cached.input, input)) {
       if ('Ok' in cached.result) return structuredClone(cached.result.Ok);
