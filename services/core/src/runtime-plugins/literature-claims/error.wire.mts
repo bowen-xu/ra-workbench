@@ -2,7 +2,7 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import {SafeDatabaseError, SafeDatabaseErrorSerde} from "../native/safe-database-error.wire.mts";
+import {type SafeDatabaseError, SafeDatabaseErrorSerde} from "../native/safe-database-error.wire.mts";
 
 export interface EvidenceWriteDiagnostic {
   readonly "phase": string;

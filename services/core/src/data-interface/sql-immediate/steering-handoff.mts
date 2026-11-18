@@ -2,7 +2,7 @@ import {rustTrim} from '../value-functions.mts';
 import {createHash} from 'node:crypto';
 import {decodeJsonValue, encodeJsonValue, encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {SteeringInput} from '@research-assistant/agent-core/steering';
+import {type SteeringInput} from '@research-assistant/agent-core/steering';
 import type {UserInput} from '@research-assistant/agent-core/user-input';
 import {UserInputSerde} from '@research-assistant/agent-core/user-input';
 import type {ConversationBinding} from '@research-assistant/agent-core/conversation';

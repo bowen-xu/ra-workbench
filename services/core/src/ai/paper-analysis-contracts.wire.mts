@@ -2,7 +2,7 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import {PaperAiReadingImageAssetDraft, PaperAiReadingImageAssetDraftSerde} from "./paper-reading-contracts.wire.mts";
+import {type PaperAiReadingImageAssetDraft, PaperAiReadingImageAssetDraftSerde} from "./paper-reading-contracts.wire.mts";
 
 export interface PaperAnalysisStartDraft {
   readonly "regenerate": boolean;

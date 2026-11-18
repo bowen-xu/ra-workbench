@@ -2,8 +2,8 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import {RuntimePluginPackage, RuntimePluginPackageSerde} from "./index.wire.mts";
-import {RuntimePluginError, RuntimePluginErrorSerde} from "./index.wire.mts";
+import {type RuntimePluginPackage, RuntimePluginPackageSerde} from "./index.wire.mts";
+import {type RuntimePluginError, RuntimePluginErrorSerde} from "./index.wire.mts";
 
 export interface ManagedPluginRow {
   readonly "package": RuntimePluginPackage;

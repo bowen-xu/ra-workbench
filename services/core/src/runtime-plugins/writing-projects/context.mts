@@ -7,7 +7,7 @@ import * as independentMethods from './context/independent.mts';
 // Original core/runtime_plugins/writing_projects/context.rs, Workbench c54f796.
 import type {SharedDatabase} from '../../data-interface/database.mts';
 import type {WritingPrepareIntent,WritingPrepareSource,QueuePreviewPrepareIntent,QueuePreviewPrepareSource} from '../../data-interface/index.mts';
-import {WorkerRetention} from '../../agent/repository/index.mts';
+import {type WorkerRetention} from '../../agent/repository/index.mts';
 import type {PrepareIntent,PrepareSource} from '../../agent/repository/input-queue/queued-compaction.mts';
 import {WritingStorageError,WritingSubmissionError,prepareWorkerFailure} from '../../agent/writing-submission.mts';
 import {Flow} from '../../ai/structured-resource-validation/flow.mts';

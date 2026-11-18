@@ -2,7 +2,7 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import {NativeFailure, NativeFailureSerde} from "./failure.wire.mts";
+import {type NativeFailure, NativeFailureSerde} from "./failure.wire.mts";
 
 export interface ResourceOperationError {
   readonly "code": string;

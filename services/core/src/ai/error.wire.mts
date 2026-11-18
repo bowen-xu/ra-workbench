@@ -2,7 +2,7 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import {NativeHostError, NativeHostErrorSerde} from "../runtime-plugins/native/diagnostics.wire.mts";
+import {type NativeHostError, NativeHostErrorSerde} from "../runtime-plugins/native/diagnostics.wire.mts";
 
 export interface AiCommandError {
   readonly "code": string;

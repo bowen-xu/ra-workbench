@@ -1,7 +1,7 @@
 // Original core/runtime_plugins/writing_projects/context/workspace/terminal.rs, Workbench c54f796.
 import type {Binding} from '../../context.mts';
 import type {AppStore} from '../../../../storage/app-store.mts';
-import {WorkerRetention} from '../../../../agent/repository/index.mts';
+import {type WorkerRetention} from '../../../../agent/repository/index.mts';
 import {checkpointSourceError} from '../../../../agent/writing-application-commands.mts';
 import * as discovery from '../../../../agent/writing-application-commands/discovery.mts';
 import * as undoDiscovery from '../../../../agent/writing-application-commands/undo/discovery.mts';

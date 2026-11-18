@@ -2,7 +2,7 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import {SaveOutcome, SaveOutcomeSerde} from "../literature-catalog/save/error.wire.mts";
+import {type SaveOutcome, SaveOutcomeSerde} from "../literature-catalog/save/error.wire.mts";
 
 export type SqlOutcome =
   "notStarted"

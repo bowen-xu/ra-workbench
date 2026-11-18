@@ -2,7 +2,7 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import {CatalogModel, CatalogModelSerde} from "./model.wire.mts";
+import {type CatalogModel, CatalogModelSerde} from "./model.wire.mts";
 
 export interface CatalogCache {
   readonly "schema_version": number;

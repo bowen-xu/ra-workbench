@@ -2,10 +2,10 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import {ModelIdentity, ModelIdentitySerde} from "../../../../packages/agent-core/src/protocol/event.wire.mts";
+import {type ModelIdentity, ModelIdentitySerde} from "../../../../packages/agent-core/src/protocol/event.wire.mts";
 import {PreparedAuthentication, PreparedAuthenticationSerde} from "./agent-configuration.wire.mts";
 import {ResolvedContextWindow, ResolvedContextWindowSerde} from "./model-metadata.wire.mts";
-import {TruncationPolicy, TruncationPolicySerde} from "./codex-model-catalog/model.wire.mts";
+import {type TruncationPolicy, TruncationPolicySerde} from "./codex-model-catalog/model.wire.mts";
 import {ModelCapabilities, ModelCapabilitiesSerde} from "../../../../packages/agent-core/src/model/types.wire.mts";
 
 export interface PreparedAgentModel {

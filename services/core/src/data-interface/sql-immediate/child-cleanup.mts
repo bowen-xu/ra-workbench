@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {CatalogError, ArchiveConversation} from '@research-assistant/agent-core/conversation';
+import {CatalogError, type ArchiveConversation} from '@research-assistant/agent-core/conversation';
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {Connection} from '../../storage/connection.mts';
 import type {Database} from '../database.mts';

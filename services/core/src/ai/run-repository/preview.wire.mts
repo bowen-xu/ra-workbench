@@ -2,7 +2,7 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import {AiOverviewRetryContext, AiOverviewRetryContextSerde} from "../model.wire.mts";
+import {type AiOverviewRetryContext, AiOverviewRetryContextSerde} from "../model.wire.mts";
 
 export interface ScopeIdentity {
   readonly "schema_version": number;

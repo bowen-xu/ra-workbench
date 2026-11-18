@@ -2,7 +2,7 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
-import {LlmModelSelection, LlmModelSelectionSerde} from "./reading-contracts.wire.mts";
+import {type LlmModelSelection, LlmModelSelectionSerde} from "./reading-contracts.wire.mts";
 
 export interface PaperAiReadingPrepareResult {
   readonly "session": (PaperAiReadingSessionSummary | null);

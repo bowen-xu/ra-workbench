@@ -1,7 +1,7 @@
 import {rustTrim} from '../value-functions.mts';
 import {createHash} from 'node:crypto';
 import {decodeJsonValue, encodeJsonValue, encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {CatalogError, CreateBoundConversation, childSubmissionRequestId} from '@research-assistant/agent-core/conversation';
+import {CatalogError, type CreateBoundConversation, childSubmissionRequestId} from '@research-assistant/agent-core/conversation';
 import type {ConversationBinding} from '@research-assistant/agent-core/conversation';
 import {SubmissionInputSerde} from '@research-assistant/agent-core/submission';
 import type {SubmissionInput, SubmissionRecord} from '@research-assistant/agent-core/submission';
