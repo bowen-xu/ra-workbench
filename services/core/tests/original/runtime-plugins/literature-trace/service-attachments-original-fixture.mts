@@ -1,0 +1,25 @@
+/** Complete original service/attachments/tests.rs Fixture::new and read. */
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import type {TestContext} from 'node:test';
+import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {AttachmentResources, execute, type AttachmentRequest} from '../../../../src/runtime-plugins/literature-attachments/index.mts';
+import {LiteratureTraceService} from '../../../../src/runtime-plugins/literature-trace/service.mts';
+import {AppStore} from '../../../../src/storage/app-store.mts';
+import {migrate} from '../../../../src/storage/testing-migrations.mts';
+import {openDatabase} from '../../notes/document-save-fixture.mts';
+import {literatureFixture, TempDir, readManifest, array} from '../native/package-original-fixture.mts';
+import {SQL, PDF} from './service-lifecycle-original-resources.mts';
+export {PDF};
+export async function fixture(t: TestContext) {
+  const {root: package_, catalog} = await literatureFixture(t, Buffer.from('synthetic, never executed')), directory = path.join(package_.path, 'writing'), file = path.join(directory, 'manifest.json'), manifest = await readManifest(file);
+  array(manifest.provides).push({id: 'literature.attachments', version: 1n}); await fs.writeFile(file, encodeJsonValue(manifest));
+  const source = fileURLToPath(new URL('../../../../../../tests/fixtures/native-resources-v1/literature/', import.meta.url));
+  for (const name of await fs.readdir(source)) if (name.startsWith('attachment-') || name === 'catalog-save-duplicate-insert.v1.sql') await fs.copyFile(path.join(source, name), path.join(directory, 'data', name));
+  const selected = (await catalog.discover()).packages[0], resources = await AttachmentResources.load(catalog, selected), data = await TempDir.create(t), db = await openDatabase(); t.after(async () => {if (db.open) await db.close();}); await migrate(db); await db.exec(SQL.attachments[0]);
+  const objects = path.join(data.path, 'objects'); await fs.mkdir(objects); const store = await AppStore.forTest(db, objects), sourcePdf = path.join(data.path, 'source.pdf'); await fs.writeFile(sourcePdf, PDF);
+  const result = await execute(store, resources, {kind: 'attach', itemId: 'paper', path: sourcePdf}, null); assert.equal(result.kind, 'attachment'); if (result.kind !== 'attachment') assert.fail('attachment');
+  return {package_, data, service: new LiteratureTraceService(catalog), store, key: selected.packageKey, attachmentId: result.value.id, read: (): AttachmentRequest => ({kind: 'read', attachmentId: result.value.id})};
+}
