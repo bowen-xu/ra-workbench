@@ -1,12 +1,13 @@
 import {createHash} from 'node:crypto';
-import {decodeJsonValue, encodeCanonicalJsonValue, encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {decodeJsonValue, encodeCanonicalJsonValue, encodeJsonValue, JsonWireError} from '@research-assistant/workbench-backend-sdk/json-wire';
+import type {JsonEncodeValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {DataRuntimeError, validIdentity} from './contracts.mts';
 import {MAX_POSITION} from './envelope.mts';
 import type {Accepted, Projector} from './contracts.mts';
 import type {CodecCounters} from './codec-counters.mts';
 /** Original command_bytes: convert the typed value, recursively sort UTF-8 keys, encode once. */
 export function canonicalJson(value: unknown): string {
-  try {return Buffer.from(encodeCanonicalJsonValue(value)).toString('utf8');}
+  try {return Buffer.from(encodeCanonicalJsonValue(toWireValue(value))).toString('utf8');}
   catch (cause) {throw new DataRuntimeError('data_codec_error', {phase: 'command_encode', cause});}
 }
 export function commandFingerprint(command: unknown, counters?: CodecCounters): {bytes: Buffer; fingerprint: string} {
@@ -24,11 +25,11 @@ export function resultValue<Command, Result>(projector: Projector<Command, Resul
 export function encodeRecord<Command, Result>(record: Accepted<Command, Result>, counters?: CodecCounters,
   projector?: Projector<Command, Result>): Buffer {
   try {
-    const bytes = Buffer.from(encodeJsonValue({schema_version: 1n, record: {
+    const bytes = Buffer.from(encodeJsonValue(toWireValue({schema_version: 1n, record: {
       epoch: record.epoch, position: record.position, operation_id: record.operationId,
       fingerprint: [...Buffer.from(record.fingerprint,'hex')].map(BigInt),
       command: projector ? commandValue(projector, record.command) : record.command,
-      result: projector ? resultValue(projector, record.result) : record.result}}));
+      result: projector ? resultValue(projector, record.result) : record.result}})));
     counters?.recordEncoded(bytes.length); return bytes;
   } catch (cause) {throw new DataRuntimeError('data_codec_error', {position: record.position, phase: 'record_encode', cause});}
 }
@@ -62,6 +63,32 @@ export function decodeRecord<Command, Result>(payload: Buffer, position: bigint,
     counters?.recordDecoded(payload.length); return {epoch, position, operationId, fingerprint, command, result};
   } catch (cause) {throw new DataRuntimeError('data_corrupt_record', {epoch, position,
     phase: cause instanceof Error && ['record_decode','epoch_mismatch','record_identity','unknown_schema_version','command_budget','command_fingerprint'].includes(cause.message) ? cause.message : 'record_decode', cause});}
+}
+/** Project a generic serializer result into the public JSON codec's value tree.
+ * Domain adapters own field/key conversions; the SDK still owns all wire bytes. */
+function toWireValue(value: unknown, ancestors = new WeakSet<object>()): JsonEncodeValue {
+  if (value === null || typeof value === 'boolean' || typeof value === 'string'
+    || typeof value === 'number' || typeof value === 'bigint') return value;
+  if (typeof value !== 'object' || ancestors.has(value)) throw new JsonWireError();
+  ancestors.add(value);
+  try {
+    if (Array.isArray(value)) {
+      const items: readonly unknown[] = value;
+      return Array.from(items, item => toWireValue(item, ancestors));
+    }
+    let entries: Iterable<readonly [unknown, unknown]>;
+    if (value instanceof Map) entries = value;
+    else {
+      if (Object.prototype.toString.call(value) !== '[object Object]') throw new JsonWireError();
+      entries = Object.entries(value);
+    }
+    const fields: [string, JsonEncodeValue][] = [];
+    for (const [key, item] of entries) {
+      if (typeof key !== 'string') throw new JsonWireError();
+      fields.push([key, toWireValue(item, ancestors)]);
+    }
+    return value instanceof Map ? new Map(fields) : Object.fromEntries(fields);
+  } finally {ancestors.delete(value);}
 }
 function objectWithKeys(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
