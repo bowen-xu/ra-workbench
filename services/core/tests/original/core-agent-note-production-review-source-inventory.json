@@ -1,0 +1,46 @@
+{
+  "baseline": "c54f79601cc6bd5fb778b939535a4ef95dd32d70",
+  "sourceProductionCount": 4,
+  "totalNoteScopeProduction": 22,
+  "mapping": [
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_review.rs",
+      "target": "services/core/src/agent/note-review.mts",
+      "sourceSha256": "69363ddb85c17ac90d06fd8cdf0b770e98b55ebee083dee80272464c56643998",
+      "targetSha256": "5ae8284bd67718f308009c8e1d4b9dbf4ba87f314fbe8fe9b83b83b69ef37eb6",
+      "originalLines": 304,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_application.rs",
+      "target": "services/core/src/agent/note-application.mts",
+      "sourceSha256": "0e05f47eeaa5fe3aa54d96694a908f8922f479be010fd6338a90ff5bd181d230",
+      "targetSha256": "ca50a8b8bcd1ba20358e996f6b7816b24fbef3a1987e4be4f2ab9cd052c571f6",
+      "originalLines": 199,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_rejection.rs",
+      "target": "services/core/src/agent/note-rejection.mts",
+      "sourceSha256": "9544fb1ed93a72dfaabb91390d7b77077cef6634bb143ec465b8ee28cf15a85f",
+      "targetSha256": "0a4dbc9e94ade01563d9459a97599f1b7641a9df1d8615bed5cfea4b58f8fddb",
+      "originalLines": 129,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    },
+    {
+      "original": "apps/desktop/src-tauri/src/core/agent/note_undo.rs",
+      "target": "services/core/src/agent/note-undo.mts",
+      "sourceSha256": "04bedcfb3a47ec04800c7d24473b8b22226810d12823981bf46a82702747323e",
+      "targetSha256": "30d48409f1dc93e7d27f7e76a2a440b5efef4eab140e86fef26c136621d294c0",
+      "originalLines": 182,
+      "inlineOriginalTests": [],
+      "status": "production-source-transferred-uncompiled-unexecuted"
+    }
+  ],
+  "originalSharedTestInventory": "core-agent-note-production-submission-source-inventory.json",
+  "pendingProductionSources": [],
+  "status": "source-transfer-only; no compilation/test/runtime/installation/Git"
+}
