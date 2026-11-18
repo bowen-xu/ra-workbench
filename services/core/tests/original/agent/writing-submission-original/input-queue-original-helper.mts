@@ -1,0 +1,3 @@
+/** Original input_queue.rs cfg(test) edit_input_queue complete forwarding helper; same managed queue owner. */
+import type {QueueEdit} from '@research-assistant/agent-core/input-queue'; import {QueueEditIntent} from '../../../../src/data-interface/sql-immediate/queue-edit/types.mts'; import type {WritingSubmissionService} from '../../../../src/agent/writing-submission.mts';
+export function editInputQueue(service: WritingSubmissionService, manuscript: string, conversation: string, request: string, revision: bigint, edit: QueueEdit) {return service.editInputQueueIntent(new QueueEditIntent(conversation, request, revision, null, {kind: 'manuscript', manuscriptId: manuscript}, edit));}
