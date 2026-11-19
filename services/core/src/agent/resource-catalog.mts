@@ -1,13 +1,16 @@
+import {isJsonObject} from '@research-assistant/agent-core/primitives';
 // Original agent/resource_catalog.rs, c54f796. Host-bound identities never grant renderer file access.
 import {createHash} from 'node:crypto';
 import {stat, realpath} from 'node:fs/promises';
 import {join} from 'node:path';
 import {defineSerde, readShape} from '@research-assistant/workbench-backend-sdk/serde';
+import {toI64} from '@research-assistant/workbench-backend-sdk/integers';
+import type {BindingKind} from '@research-assistant/agent-core/conversation';
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {isNilUuid, rustTrim} from '@research-assistant/agent-core/primitives';
 import type {ContextText} from '@research-assistant/agent-core/submission';
 import {UserInputSerde, type UserInput} from '@research-assistant/agent-core/user-input';
-import {object, SourceRoot} from '@research-assistant/agent-core/text-patch/address';
+import {object} from '@research-assistant/agent-core/text-patch/address';
 import type {Input} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {AppStore} from '../storage/index.mts';
 import type {Connection} from '../storage/connection.mts';
@@ -16,7 +19,7 @@ import {materializeSubmissionContext} from '../ai/paper-context/agent-preview.mt
 import * as noteContext from '../notes/agent-context.mts';
 import * as readingNoteContext from '../notes/reading-agent-context.mts';
 import {list as listNative} from '../runtime-plugins/writing-projects/host-resources.mts';
-import {NativeHostError} from '../runtime-plugins/native/error.mts';
+import {NativeHostError} from '../runtime-plugins/native/diagnostics.mts';
 import {bindingTargetQuery} from './repository/catalog.mts';
 import {discoverUnder} from './skills/discovery.mts';
 import {isTrusted} from './repository/instruction-trust.mts';
@@ -37,17 +40,25 @@ const uuid = defineSerde<string>({kind: 'uuid'});
 const parseUuid = (value: string): string => readShape(uuid.shape, value) as string;
 export const agentListHostResources = (store: AppStore, request: Request): Promise<Resource[]> => listCurrent(store, request);
 export async function listCurrent(store: AppStore, request: Request): Promise<Resource[]> {
-  const binding = store.nativeWritingContext(); if (request.kind === 'manuscript' && binding !== null) return listNative(binding, store, request);
+  const binding = store.nativeWritingContext(); if (request.kind === 'manuscript' && binding !== null) return [...await listNative(binding, store, request)];
   return commandWorker(() => list(store, request), () => new Error('Unavailable'));
 }
-function validateRequest(request: Request): void {if (isNilUuid(request.conversationId) || rustTrim(request.resourceId) === '' || Buffer.byteLength(request.resourceId) > 1024 || !['manuscript', 'paper', 'note', 'readingNote'].includes(request.kind)) throw new Error('Invalid');}
+function hostKind(value: string): value is BindingKind {return ['manuscript', 'paper', 'note', 'readingNote'].includes(value);}
+function validateRequest(request: Request): void {if (isNilUuid(request.conversationId) || rustTrim(request.resourceId) === '' || Buffer.byteLength(request.resourceId) > 1024 || !hostKind(request.kind)) throw new Error('Invalid');}
+async function scalarInteger(db: Connection, sql: string, params: readonly string[]): Promise<bigint> {
+  const row = await db.get(sql, [...params]);
+  if (row === undefined) throw new globalThis.Error('QueryReturnedNoRows');
+  const value = Object.values(row)[0];
+  if (typeof value !== 'number' && typeof value !== 'bigint') throw new globalThis.Error('InvalidSqlInteger');
+  return toI64(value);
+}
 async function validateScope(db: Connection, request: Request): Promise<void> {
-  let bound: boolean; try {bound = await db.getScalar<boolean>('select exists(select 1 from agent_conversation_bindings b join agent_conversations c on c.id=b.conversation_id where b.conversation_id=?1 and b.resource_kind=?2 and b.resource_id=?3 and c.archived=0)', [request.conversationId, request.kind, request.resourceId]);} catch {throw new Error('Unavailable');}
+  let bound: boolean; try {bound = await scalarInteger(db, 'select exists(select 1 from agent_conversation_bindings b join agent_conversations c on c.id=b.conversation_id where b.conversation_id=?1 and b.resource_kind=?2 and b.resource_id=?3 and c.archived=0)', [request.conversationId, request.kind, request.resourceId]) !== 0n;} catch {throw new Error('Unavailable');}
   if (bound) return;
-  let exists: boolean; try {exists = await db.getScalar<boolean>('select exists(select 1 from agent_conversations where id=?1)', [request.conversationId]);} catch {throw new Error('Unavailable');}
+  let exists: boolean; try {exists = await scalarInteger(db, 'select exists(select 1 from agent_conversations where id=?1)', [request.conversationId]) !== 0n;} catch {throw new Error('Unavailable');}
   if (exists) throw new Error('Unbound');
-  if (!['manuscript', 'paper', 'note', 'readingNote'].includes(request.kind)) throw new Error('Invalid');
-  try {exists = await db.getScalar<boolean>(bindingTargetQuery(request.kind), [request.resourceId]);} catch {throw new Error('Unavailable');}
+  if (!hostKind(request.kind)) throw new Error('Invalid');
+  try {exists = await scalarInteger(db, bindingTargetQuery(request.kind), [request.resourceId]) !== 0n;} catch {throw new Error('Unavailable');}
   if (!exists) throw new Error('Unbound');
 }
 export async function authorize(store: AppStore, request: Request): Promise<void> {
@@ -66,7 +77,7 @@ export async function listWithFiles(store: AppStore, request: Request, files: (d
       let id: string; try {id = parseUuid(request.resourceId);} catch {throw new Error('Invalid');}
       const selected = await files(db, request.resourceId); if (selected.kind === 'Need') return selected;
       if (selected.value.length > 256) throw new Error('Invalid');
-      for (const file of selected.value) if (file.kind !== 'image') resources.push({group: 'files', label: file.relative_path, source: '当前稿件', input: {type: 'mention', name: file.relative_path, target: {kind: 'file', sourceId: `writing:${createHash('sha256').update(`${id}/${file.relative_path}`).digest('hex')}`, sourceUrl: object(SourceRoot.Writings, [id, ...file.relative_path.split('/')]), resourceId: file.relative_path, revision: file.sha256}}});
+      for (const file of selected.value) if (file.kind !== 'image') resources.push({group: 'files', label: file.relativePath, source: '当前稿件', input: {type: 'mention', name: file.relativePath, target: {kind: 'file', sourceId: `writing:${createHash('sha256').update(`${id}/${file.relativePath}`).digest('hex')}`, sourceUrl: object('writings', [id, ...file.relativePath.split('/')]), resourceId: file.relativePath, revision: file.sha256}}});
       let root = join(store.manuscriptDirectory(), id, 'source'), exists = false; try {exists = (await stat(root)).isDirectory();} catch {/* Original Path::is_dir returns false on metadata error. */}
       if (exists) {
         try {root = await realpath(root);} catch {throw new Error('Unavailable');}
@@ -77,9 +88,9 @@ export async function listWithFiles(store: AppStore, request: Request, files: (d
       let source; try {source = store.requirePaperReadingSource();} catch {throw new Error('Unavailable');}
       for (const context of await contexts(source, db, request)) {
         let path: string;
-        if (request.kind === 'paper') {let anchor: JsonValue = null; if (context.anchor !== null) try {anchor = decodeJsonValue(Buffer.from(context.anchor));} catch {/* Original optional JSON parse defaults to null. */} const parts = [request.resourceId]; if (anchor !== null && typeof anchor === 'object' && !Array.isArray(anchor) && typeof anchor.attachmentId === 'string') parts.push(anchor.attachmentId); path = object(SourceRoot.Library, parts);}
-        else path = object(SourceRoot.Notes, [request.resourceId]);
-        resources.push({group: 'files', label: context.resource_id, source: '当前宿主', input: {type: 'mention', name: context.resource_id, target: {kind: 'file', sourceId: context.source_id, resourceId: context.resource_id, sourceUrl: path, revision: context.revision}}});
+        if (request.kind === 'paper') {let anchor: JsonValue = null; if (context.anchor !== null) try {anchor = decodeJsonValue(Buffer.from(context.anchor));} catch {/* Original optional JSON parse defaults to null. */} const parts = [request.resourceId]; if (isJsonObject(anchor) && typeof anchor.attachmentId === 'string') parts.push(anchor.attachmentId); path = object('library', parts);}
+        else path = object('notes', [request.resourceId]);
+        resources.push({group: 'files', label: context.resourceId, source: '当前宿主', input: {type: 'mention', name: context.resourceId, target: {kind: 'file', sourceId: context.sourceId, resourceId: context.resourceId, sourceUrl: path, revision: context.revision}}});
       }
     }
     return {kind: 'Ready', value: resources};
@@ -90,6 +101,6 @@ async function contexts(source: PaperReadingSource, db: Connection, request: Req
   if (request.kind !== 'note' && request.kind !== 'readingNote') throw new Error('Invalid');
   let id: string; try {id = parseUuid(request.resourceId);} catch {throw new Error('Invalid');}
   const table = request.kind === 'note' ? 'note_pages' : 'note_blocks'; let revision: bigint;
-  try {revision = await db.getScalar<bigint>(`select revision from ${table} where id=?1 and status='active'`, [request.resourceId]);} catch {throw new Error('Unavailable');}
+  try {revision = await scalarInteger(db, `select revision from ${table} where id=?1 and status='active'`, [request.resourceId]);} catch {throw new Error('Unavailable');}
   try {return [request.kind === 'note' ? await noteContext.materializeIn(db, {pageId: id, expectedRevision: revision, blockId: null}) : await readingNoteContext.materializeIn(db, {readingNoteId: id, expectedRevision: revision})];} catch {throw new Error('Unavailable');}
 }
