@@ -3,7 +3,8 @@ import {lstat, realpath} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import type {AppStore} from './app-store.mts';
-import {RuntimePluginCatalog} from '../runtime-plugins/catalog.mts';
+import {isJsonObject} from '@research-assistant/agent-core/primitives';
+import {RuntimePluginCatalog} from '../runtime-plugins/index.mts';
 import {LiteratureTraceService} from '../runtime-plugins/literature-trace/service.mts';
 import {NativePreviewService} from '../runtime-plugins/native/index.mts';
 /** Original opt-in compiled package fixture; no default package or real data lookup. */
@@ -17,15 +18,16 @@ async function selectedDirectory(variable: string): Promise<string | undefined> 
   return directory;
 }
 async function selectedPackage(catalog: RuntimePluginCatalog, id: string): Promise<string> {
-  const listing = await catalog.discover(); const matches = listing.packages.filter(item => item.manifest.id === id);
-  assert.equal(matches.length, 1, 'the selected canonical native package must be unique'); return matches[0].packageKey;
+  const listing = await catalog.discover(); const matches = listing.packages.filter(item => isJsonObject(item.manifest) && item.manifest.id === id);
+  const [matched] = matches; assert.ok(matched && matches.length === 1, 'the selected canonical native package must be unique'); return matched.packageKey;
 }
 export async function attach(original: AppStore): Promise<AppStore> {
   let store = original;
   const writing = await selectedDirectory('RESEARCH_ASSISTANT_TEST_WRITING_V2_PACKAGES');
   if (writing) {
     const catalog = new RuntimePluginCatalog(writing); const packageKey = await selectedPackage(catalog, 'writing_projects');
-    store = store.withNativeWritingContext({service: new NativePreviewService(catalog), catalog, packageKey});
+    const {Binding} = await import('../runtime-plugins/writing-projects/context.mts');
+    store = store.withNativeWritingContext(new Binding(new NativePreviewService(catalog), catalog, packageKey));
   }
   const literature = await selectedDirectory('RESEARCH_ASSISTANT_TEST_LITERATURE_PACKAGE');
   if (literature) {

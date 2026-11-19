@@ -8,6 +8,7 @@ import {LEGACY_MIGRATIONS} from '../../../../src/storage/migrations.mts';
 import {backfillMigrationChecksums} from '../../../../src/storage/integrity.mts';
 export {raw,id,count,kind,temporary} from '../repository-storage-original/fixture.mts';
 import {id} from '../repository-storage-original/fixture.mts';
+import {openFixtureConnection} from '../sqlite-fixture-owner.mts';
 import {migrateThrough} from '../../../../../../tests/integration/data-migration-original-fixture.mts';
 export {migrateThrough};export {migrate} from '../../../../src/storage/testing-migrations.mts';export {backfillMigrationChecksums};
 export {v7} from '../../../../src/runtime/uuid.mts';export {AgentCancellation} from '../../../../src/agent/cancellation.mts';export {Database} from '../../../../src/data-interface/database.mts';
@@ -17,7 +18,7 @@ export async function fixture(db:Connection):Promise<ContextCheckpoint>{await mi
 export async function append(db:Connection,conversation:string,watermark:bigint,payload:EventPayload):Promise<void>{await appendBatch(db,conversation,id(),watermark,[AgentEvent.new(conversation,watermark+1n,1n,id(),payload)]);}
 export async function migration(db:Connection,version:number):Promise<void>{const source=LEGACY_MIGRATIONS.find(value=>value.version===version);assert.ok(source);await db.exec(source.sql);}
 export async function seedResponsesBinding125(db:Connection,saved:ContextCheckpoint):Promise<void>{await migration(db,125);await db.exec("insert into schema_migrations(version,applied_at) values(125,'now')");await db.run("insert into agent_submissions(conversation_id,request_id,turn_id,context_snapshot_id,schema_version,input_json) values(?1,?2,?3,?4,1,'{}')",[saved.conversation_id,id(),saved.turn_id,id()]);await db.run('insert into agent_responses_window_bindings(turn_id,window_id) values(?1,?2)',[saved.turn_id,saved.window_id]);await backfillMigrationChecksums(db);}
-export const open=(path:string)=>sqlite3.open(path);
+export const open=(path:string)=>openFixtureConnection(path);
 export const migrationSql=(version:number)=>{const definition=LEGACY_MIGRATIONS.find(value=>value.version===version);assert.ok(definition);return definition.sql;};
 export async function finishUser(db:Connection,saved:ContextCheckpoint,start:bigint):Promise<void>{const item=id(),events:EventPayload[]=[{type:'itemStarted',turnId:saved.turn_id,itemId:item,kind:'userMessage'},{type:'textDelta',turnId:saved.turn_id,itemId:item,text:'original evidence'},{type:'itemCompleted',turnId:saved.turn_id,itemId:item},{type:'turnFinished',turnId:saved.turn_id,outcome:'completed'}];for(const[offset,payload]of events.entries())await append(db,saved.conversation_id,start+BigInt(offset),payload);}
 export async function chain(db:Connection):Promise<readonly[ContextCheckpoint,ContextCheckpoint]>{const first=await fixture(db);await install(db,first);await finishUser(db,first,1n);const second={...clone(first),window_id:id(),turn_id:id(),previous_window_id:first.window_id,source_watermark:6n};await append(db,first.conversation_id,5n,{type:'turnStarted',taskKind:'regular',turnId:second.turn_id,contextSnapshotId:id(),model:clone(second.binding.model)});await install(db,second);await finishUser(db,second,6n);return[first,second];}

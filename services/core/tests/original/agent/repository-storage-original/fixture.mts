@@ -1,5 +1,5 @@
 // Original repository tests use real SQLite and the deployed migration prefix.
-import sqlite3 from '@appthreat/sqlite3';
+import {openFixtureConnection} from '../sqlite-fixture-owner.mts';
 import {randomUUID} from 'node:crypto';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {Database} from '../../../../src/data-interface/database.mts';
@@ -10,7 +10,7 @@ export {temporary,timeout} from '../process-original/fixture.mts';
 export {Notify} from '../cancellation-source-child-original/notify.mts';
 export {kind,wire} from '../history-control-original/fixture.mts';
 export {migrateThrough};
-export const raw=()=>sqlite3.open(':memory:');
+export const raw=()=>openFixtureConnection();
 export const id=()=>randomUUID() as ConversationId;
 export const lease=(conversation_id:ConversationId):WriterLease=>({conversation_id,writer_id:randomUUID()});
 export const stringCodec=defineSerde<string>({kind:'string'});
