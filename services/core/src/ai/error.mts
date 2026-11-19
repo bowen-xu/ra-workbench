@@ -51,8 +51,8 @@ export class AiError extends Error {
   constructor(readonly kind: AiErrorKind, readonly detail?: Detail) {super(display(kind, detail), detail instanceof Error ? {cause: detail} : undefined); this.name = 'AiError';}
   get databaseError(): Error | undefined {return this.kind === 'Database' && this.detail instanceof Error ? this.detail : undefined;}
   get knowledgeError(): KnowledgeError | undefined {return this.kind === 'Knowledge' ? this.detail as KnowledgeError : undefined;}
-  static fromDatabase(cause: Error): AiError {return new AiError('Database', cause);}
-  static fromStorage(cause: StorageError): AiError {return new AiError('Storage', cause);}
+  static fromDatabase(cause: unknown): AiError {if (!(cause instanceof Error)) throw cause; return new AiError('Database', cause);}
+  static fromStorage(cause: unknown): AiError {if (!(cause instanceof StorageError)) throw cause; return new AiError('Storage', cause);}
   static fromKnowledge(cause: KnowledgeError): AiError {return new AiError('Knowledge', cause);}
   static fromAnalysisWorkflow(error: unknown): AiError {
     if (typeof error === 'object' && error !== null && 'kind' in error) {
@@ -106,7 +106,7 @@ function isWireObject(value: JsonValue): value is Readonly<Record<string, JsonVa
 }
 export class AiCommandError extends Error {
   private constructor(readonly errorCode: string, message: string, private readonly details: Readonly<Record<string, JsonValue>>) {super(message); this.name = 'AiCommandError';}
-  static from(error: AiError | StorageError): AiCommandError {
+  static from(error: unknown): AiCommandError {if (!(error instanceof AiError || error instanceof StorageError)) throw error;
     const value = error instanceof AiError ? error : AiError.fromStorage(error), failure = value.kind === 'NativeWorkflow' ? fields(value.detail).failure : undefined;
     return new AiCommandError(failure?.code ?? value.code(), value.userMessage(), failure === undefined ? {} : {nativeFailure: failure.toJSON()});
   }

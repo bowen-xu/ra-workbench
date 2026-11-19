@@ -15,8 +15,8 @@ export class SemanticIndexError extends Error {
     this.name = 'SemanticIndexError';
   }
   static fromVector(error: VectorError): SemanticIndexError {return new SemanticIndexError(error.kind, error.detail);}
-  static fromDatabase(error: Error): SemanticIndexError {return new SemanticIndexError('Database', error);}
-  static fromStorage(error: StorageError): SemanticIndexError {return new SemanticIndexError('Storage', error);}
+  static fromDatabase(error: unknown): SemanticIndexError {if (!(error instanceof Error)) throw error; return new SemanticIndexError('Database', error);}
+  static fromStorage(error: unknown): SemanticIndexError {if (!(error instanceof StorageError)) throw error; return new SemanticIndexError('Storage', error);}
   override toString(): string {return this.message;}
 }
 export type KnowledgeErrorKind = 'Storage' | 'Database' | 'SemanticIndex' | 'InvalidInput' | 'NotFound' | 'RevisionConflict';
@@ -29,8 +29,8 @@ export class KnowledgeError extends Error {
     this.name = 'KnowledgeError'; this.currentRevision = kind === 'RevisionConflict' && typeof detail === 'bigint' ? detail : null;
   }
   get databaseError(): Error | undefined {return this.kind === 'Database' && this.detail instanceof Error ? this.detail : undefined;}
-  static fromStorage(error: StorageError): KnowledgeError {return new KnowledgeError('Storage', error);}
-  static fromDatabase(error: Error): KnowledgeError {return new KnowledgeError('Database', error);}
+  static fromStorage(error: unknown): KnowledgeError {if (!(error instanceof StorageError)) throw error; return new KnowledgeError('Storage', error);}
+  static fromDatabase(error: unknown): KnowledgeError {if (!(error instanceof Error)) throw error; return new KnowledgeError('Database', error);}
   static fromSemanticIndex(error: SemanticIndexError): KnowledgeError {return new KnowledgeError('SemanticIndex', error);}
   override toString(): string {return this.message;}
 }
@@ -47,7 +47,7 @@ export class ConceptRetrievalError extends Error {
 }
 export class KnowledgeCommandError extends Error {
   private constructor(readonly code: string, message: string, readonly currentRevision: bigint | null) {super(message); this.name = 'KnowledgeCommandError';}
-  static from(error: KnowledgeError | StorageError): KnowledgeCommandError {
+  static from(error: unknown): KnowledgeCommandError {if (!(error instanceof KnowledgeError || error instanceof StorageError)) throw error;
     if (error instanceof StorageError && error.kind === 'QueryWorker') return new KnowledgeCommandError('db_query_worker_failed', `阅读记录查询工作线程失败：${String(error.cause)}`, null);
     const value = error instanceof StorageError ? KnowledgeError.fromStorage(error) : error;
     const storage = ['Storage', 'Database', 'SemanticIndex'].includes(value.kind);
@@ -59,14 +59,14 @@ export class KnowledgeCommandError extends Error {
 }
 export class CaptureTechnicalError {
   private constructor(readonly error: AiCommandError, readonly currentRevision: bigint | null) {}
-  static from(error: AiError): CaptureTechnicalError {
+  static from(error: unknown): CaptureTechnicalError {if (!(error instanceof AiError)) throw error;
     const detail = typeof error.detail === 'object' && error.detail !== null && 'failure' in error.detail ? error.detail.failure : undefined;
     return new CaptureTechnicalError(AiCommandError.from(error), error.kind === 'NativeWorkflow' ? detail?.currentRevision ?? null : null);
   }
   toJSON(): Readonly<Record<string, JsonValue>> {return {...this.error.toJSON(), ...(this.currentRevision === null ? {} : {currentRevision: this.currentRevision})};}
 }
 export type CaptureCommandError = KnowledgeCommandError | CaptureTechnicalError;
-export const CaptureCommandError = {from(error: AiError): CaptureCommandError {
+export const CaptureCommandError = {from(error: unknown): CaptureCommandError {if (!(error instanceof AiError)) throw error;
   return error.kind === 'Knowledge' ? KnowledgeCommandError.from(error.knowledgeError as KnowledgeError) : CaptureTechnicalError.from(error);
 }};
 export type KnowledgeRouteError = NativeHostError;
