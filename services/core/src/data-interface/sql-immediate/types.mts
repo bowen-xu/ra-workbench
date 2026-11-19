@@ -1,22 +1,29 @@
 import {createHash} from 'node:crypto';
-import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
+import {ConversationBindingSerde} from '@research-assistant/agent-core/conversation';
+import {rustTrim} from '@research-assistant/agent-core/primitives';
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {ConversationBinding} from '@research-assistant/agent-core/conversation';
 import type {CatalogError} from '@research-assistant/agent-core/conversation';
 
 export const KIND = 'agent.rollback_authority';
 export const VERSION = 1;
+const rollbackFingerprint = defineSerde<{kind: string; version: number; operation_id: string;
+  conversation_id: string; binding: ConversationBinding}>({kind: 'struct', denyUnknown: false, fields: {
+  kind: {shape: {kind: 'string'}}, version: {shape: {kind: 'u32'}},
+  operation_id: {shape: {kind: 'uuid'}}, conversation_id: {shape: {kind: 'uuid'}},
+  binding: {shape: ConversationBindingSerde.shape},
+}});
 export interface ReceiptIdentity {readonly operationId: string; readonly kind: string; readonly version: number; readonly fingerprint: Buffer;}
 export class AuthorizeRollback {
   constructor(readonly operationId: string, readonly conversationId: string, readonly binding: ConversationBinding) {}
   fingerprint(): Buffer {
     if (this.operationId === '00000000-0000-0000-0000-000000000000' || this.conversationId === '00000000-0000-0000-0000-000000000000'
-      || !this.binding.resourceId.trim() || [...this.binding.resourceId].length > 256 || this.binding.resourceId.includes('\0')) {
+      || !rustTrim(this.binding.resourceId) || [...this.binding.resourceId].length > 256 || this.binding.resourceId.includes('\0')) {
       throw new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(this.operationId, undefined, 'validate', 'invalid_authorization_identity'));
     }
     try {
-      return createHash('sha256').update(encodeJsonValue({kind: KIND, version: 1n, operation_id: this.operationId,
+      return createHash('sha256').update(rollbackFingerprint.encode({kind: KIND, version: VERSION, operation_id: this.operationId,
         conversation_id: this.conversationId, binding: this.binding})).digest();
     } catch (cause) {throw new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(this.operationId, undefined, 'validate', 'authorization_encoding_failed'), cause);}
   }

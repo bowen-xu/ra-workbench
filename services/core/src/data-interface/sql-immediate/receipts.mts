@@ -1,8 +1,9 @@
+import {CatalogError} from '@research-assistant/agent-core/conversation';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {Connection} from '../../storage/connection.mts';
 import {authorizeRollbackIn} from '../../agent/repository/index.mts';
-import {AuthorizeRollback, SqlImmediateFailure, diagnostic, KIND, VERSION} from './types.mts';
+import {AuthorizeRollback, SqlAuthorizationError, SqlImmediateFailure, diagnostic, KIND, VERSION} from './types.mts';
 import type {ReceiptIdentity, SqlImmediateReceipt} from './types.mts';
 
 export async function checkState(database: Connection, id: string, fence: ReadFence, phase: string): Promise<void> {
@@ -50,8 +51,9 @@ export async function lookupWithResult(database: Connection, identity: ReceiptId
 export async function register(transaction: Connection, command: AuthorizeRollback, fence: ReadFence, fingerprint: Buffer): Promise<SqlImmediateReceipt> {
   await checkState(transaction, command.operationId, fence, 'authorize');
   try {await authorizeRollbackIn(transaction, command);} catch (cause) {
-    if (typeof cause === 'object' && cause !== null && 'kind' in cause && cause.kind === 'Domain' && 'original' in cause) throw new SqlImmediateFailure('Domain', cause.original);
-    throw storage(command.operationId, fence, 'authorize', cause);
+    if (!(cause instanceof SqlAuthorizationError)) throw cause;
+    if (cause.kind === 'Domain') {if (!(cause.original instanceof CatalogError)) throw cause.original; throw new SqlImmediateFailure('Domain', cause.original);}
+    throw storage(command.operationId, fence, 'authorize', cause.original);
   }
   await checkCrossKind(transaction, command.operationId, fence, 'prepare');
   const identity = {operationId: command.operationId, kind: KIND, version: VERSION, fingerprint};
