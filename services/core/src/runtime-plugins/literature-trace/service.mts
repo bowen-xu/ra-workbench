@@ -15,6 +15,21 @@ import {analysisWorkflowDecision as analysisWorkflowDecisionImpl} from './servic
 import {attachments as attachmentsImpl} from './service/attachments.mts';
 import {applyImportJobs as applyImportJobsImpl} from './service/import-jobs.mts';
 import {startPdfImport as startPdfImportImpl} from './service/pdf-import.mts';
+import {saveCatalog as saveCatalogImpl} from './service/save.mts';
+import {listTrashedCatalog as listTrashedCatalogImpl} from './service/catalog.mts';
+import {readNalQueries as readNalQueriesImpl} from './service/nal-query.mts';
+import {saveNalQueries as saveNalQueriesImpl} from './service/nal-query.mts';
+import {ensureNalAnnotation as ensureNalAnnotationImpl} from './service/nal-annotation.mts';
+import {mutateNalNetwork as mutateNalNetworkImpl} from './service/nal-mutation.mts';
+import {applyMetadata as applyMetadataImpl} from './service/metadata.mts';
+import {applyLiteratureLifecycle as applyLiteratureLifecycleImpl} from './service/lifecycle.mts';
+import {referenceRecords as referenceRecordsImpl} from './service/reference-records.mts';
+import {semanticIndexRequest as semanticIndexRequestImpl} from './service/semantic-index-runtime.mts';
+import {startSemanticIndexJob as startSemanticIndexJobImpl} from './service/semantic-index-runtime.mts';
+import {reconcileSemanticIndex as reconcileSemanticIndexImpl} from './service/semantic-index-runtime.mts';
+import {previewConceptRetrieval as previewConceptRetrievalImpl} from './service/concept-retrieval.mts';
+import {readConceptRetrievalTrace as readConceptRetrievalTraceImpl} from './service/concept-retrieval.mts';
+import {catalog as readCatalogImpl} from './service/catalog.mts';
 type WithoutOwner<Args extends readonly unknown[]> = Args extends readonly [unknown, ...infer Rest] ? Rest : never;
 
 export interface DecidedTrace {readonly decision: TraceDecision; readonly instanceId: string; readonly requestId: string}
@@ -27,6 +42,52 @@ export class LiteratureTraceService {
   readonly cleanupFailed: CleanupFence = {value: false};
   readonly doiOperations = new AsyncRwLock();
   constructor(readonly catalog: RuntimePluginCatalog) {}
+  // Rust allows the catalog field and method to share a name; Node uses an explicit read entry.
+  readCatalog(...args: WithoutOwner<Parameters<typeof readCatalogImpl>>): ReturnType<typeof readCatalogImpl> {
+    return readCatalogImpl(this, ...args);
+  }
+  saveCatalog(...args: WithoutOwner<Parameters<typeof saveCatalogImpl>>): ReturnType<typeof saveCatalogImpl> {
+    return saveCatalogImpl(this, ...args);
+  }
+  listTrashedCatalog(...args: WithoutOwner<Parameters<typeof listTrashedCatalogImpl>>): ReturnType<typeof listTrashedCatalogImpl> {
+    return listTrashedCatalogImpl(this, ...args);
+  }
+  readNalQueries(...args: WithoutOwner<Parameters<typeof readNalQueriesImpl>>): ReturnType<typeof readNalQueriesImpl> {
+    return readNalQueriesImpl(this, ...args);
+  }
+  saveNalQueries(...args: WithoutOwner<Parameters<typeof saveNalQueriesImpl>>): ReturnType<typeof saveNalQueriesImpl> {
+    return saveNalQueriesImpl(this, ...args);
+  }
+  ensureNalAnnotation(...args: WithoutOwner<Parameters<typeof ensureNalAnnotationImpl>>): ReturnType<typeof ensureNalAnnotationImpl> {
+    return ensureNalAnnotationImpl(this, ...args);
+  }
+  mutateNalNetwork(...args: WithoutOwner<Parameters<typeof mutateNalNetworkImpl>>): ReturnType<typeof mutateNalNetworkImpl> {
+    return mutateNalNetworkImpl(this, ...args);
+  }
+  applyMetadata(...args: WithoutOwner<Parameters<typeof applyMetadataImpl>>): ReturnType<typeof applyMetadataImpl> {
+    return applyMetadataImpl(this, ...args);
+  }
+  applyLiteratureLifecycle(...args: WithoutOwner<Parameters<typeof applyLiteratureLifecycleImpl>>): ReturnType<typeof applyLiteratureLifecycleImpl> {
+    return applyLiteratureLifecycleImpl(this, ...args);
+  }
+  referenceRecords(...args: WithoutOwner<Parameters<typeof referenceRecordsImpl>>): ReturnType<typeof referenceRecordsImpl> {
+    return referenceRecordsImpl(this, ...args);
+  }
+  semanticIndexRequest(...args: WithoutOwner<Parameters<typeof semanticIndexRequestImpl>>): ReturnType<typeof semanticIndexRequestImpl> {
+    return semanticIndexRequestImpl(this, ...args);
+  }
+  startSemanticIndexJob(...args: WithoutOwner<Parameters<typeof startSemanticIndexJobImpl>>): ReturnType<typeof startSemanticIndexJobImpl> {
+    return startSemanticIndexJobImpl(this, ...args);
+  }
+  reconcileSemanticIndex(...args: WithoutOwner<Parameters<typeof reconcileSemanticIndexImpl>>): ReturnType<typeof reconcileSemanticIndexImpl> {
+    return reconcileSemanticIndexImpl(this, ...args);
+  }
+  previewConceptRetrieval(...args: WithoutOwner<Parameters<typeof previewConceptRetrievalImpl>>): ReturnType<typeof previewConceptRetrievalImpl> {
+    return previewConceptRetrievalImpl(this, ...args);
+  }
+  readConceptRetrievalTrace(...args: WithoutOwner<Parameters<typeof readConceptRetrievalTraceImpl>>): ReturnType<typeof readConceptRetrievalTraceImpl> {
+    return readConceptRetrievalTraceImpl(this, ...args);
+  }
   resolveAnalysisTemplate(...args: WithoutOwner<Parameters<typeof resolveAnalysisTemplateImpl>>): ReturnType<typeof resolveAnalysisTemplateImpl> {
     return resolveAnalysisTemplateImpl(this, ...args);
   }

@@ -12,10 +12,10 @@ export async function run(store:AppStore,service:LiteratureTraceService,key:stri
  if(initial.title!=='Native saved paper'||initial.doi!=='10.1000/Native'||!rustEqual(initial.tags,['Tagged'])||initial.metadataSources.length!==17||initial.metadataSources.some(source=>!source.confirmedByUser)||initial.creators[0]!.familyName!=='Family')throw new Error('native manual save lost original normalization/provenance');
  const id=normalizeUuid(initial.id),update={...draft(id,'  Updated native paper  '),rawBibtex:null},updated=await service.saveCatalog(store.sharedAgentConnection(),key,structuredClone(update));
  if(updated.createdAt!==initial.createdAt||updated.rawBibtex!==initial.rawBibtex)throw new Error('native update lost creation time or existing raw BibTeX');
- const search=await service.catalog(store.sharedAgentConnection(),key,{kind:'list',query:'UPDATED'});if(!rustEqual(search.map(item=>item.id),[id]))throw new Error('native saved FTS did not reflect the update');
+ const search=await service.readCatalog(store.sharedAgentConnection(),key,{kind:'list',query:'UPDATED'});if(!rustEqual(search.map(item=>item.id),[id]))throw new Error('native saved FTS did not reflect the update');
  const duplicate=await failed(()=>service.saveCatalog(store.sharedAgentConnection(),key,{...update,title:'This must roll back',tags:['Duplicate tag','duplicate tag']}));
  if(duplicate.code!=='storage_error'||!rustEqual(duplicate.saveOutcome,{status:'rolledBack'}))throw new Error(`native duplicate tag did not roll back: ${String(duplicate)}`);
- if(!rustEqual(await service.catalog(store.sharedAgentConnection(),key,{kind:'get',id}),[updated]))throw new Error('rolled-back save changed the original item');
+ if(!rustEqual(await service.readCatalog(store.sharedAgentConnection(),key,{kind:'get',id}),[updated]))throw new Error('rolled-back save changed the original item');
  const invalid=await failed(()=>service.saveCatalog(store.sharedAgentConnection(),key,{...draft(null,''),itemType:'unsupported'}));
  if(invalid.code!=='invalid_input'||invalid.message!=='不支持的文献类型：unsupported'||!rustEqual(invalid.saveOutcome,{status:'notStarted'}))throw new Error('native validation changed original type/title priority');
  const empty=await failed(()=>service.saveCatalog(store.sharedAgentConnection(),key,draft(null,' \t ')));
@@ -26,7 +26,7 @@ export async function run(store:AppStore,service:LiteratureTraceService,key:stri
  return{status:'passed-native-save-only',item:decodeJsonValue(CatalogItemSerde.encode(updated)),createdId:id,duplicateTagRollback:true,validationPriority:true,hiddenCommittedNotFound:true};
 }
 export async function reopen(store:AppStore,service:LiteratureTraceService,key:string,directory:string):Promise<Record<string,JsonValue>>{
- const original=decodeJsonValue(await readFile(join(directory,'receipt.json')))as Record<string,JsonValue>,expected=CatalogItemSerde.decode(encodeJsonValue(original.item!)),items=await service.catalog(store.sharedAgentConnection(),key,{kind:'get',id:expected.id});
+ const original=decodeJsonValue(await readFile(join(directory,'receipt.json')))as Record<string,JsonValue>,expected=CatalogItemSerde.decode(encodeJsonValue(original.item!)),items=await service.readCatalog(store.sharedAgentConnection(),key,{kind:'get',id:expected.id});
  if(!rustEqual(items,[expected]))throw new Error('cold-reopened Core catalog differs from the committed item');if(await hiddenTitle(store)!=='Hidden save committed')throw new Error('hidden committed save was lost on reopen');
  return{status:'passed-cold-reopen',originalReceipt:'receipt.json',sameItem:true,hiddenCommitted:true};
 }

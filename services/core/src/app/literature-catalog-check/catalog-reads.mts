@@ -10,7 +10,7 @@ const ids=(items:readonly CatalogItem[]):string[]=>items.map(item=>item.id);
 export async function check(store:AppStore,service:LiteratureTraceService,key:string):Promise<Record<string,JsonValue>>{
   const input=()=>({query:'synthetic absent trace',row:null}),initial=await service.decide(key,input());
   if(!rustEqual(initial.decision,{status:'rejected',reason:'not_found'}))throw new Error('original trace decision changed before catalog reads');
-  const list=(query:string|null):CatalogRequest=>({kind:'list',query}),read=(request:CatalogRequest)=>service.catalog(store.sharedAgentConnection(),key,request),all=await read(list(null));
+  const list=(query:string|null):CatalogRequest=>({kind:'list',query}),read=(request:CatalogRequest)=>service.readCatalog(store.sharedAgentConnection(),key,request),all=await read(list(null));
   if(!rustEqual(ids(all),['paper-new','paper-old'])||!rustEqual(await read(list(' \t ')),all))throw new Error('catalog list order or empty-query semantics changed');
   for(const[query,expected]of [['needle',['paper-new']],['2025',['paper-new']],['absent',[]]] as const){const actual=await read(list(query));if(!rustEqual(ids(actual),expected))throw new Error(`synthetic catalog query ${JSON.stringify(query)}: expected ${JSON.stringify(expected)}, received ${JSON.stringify(ids(actual))}`);}
   const one=await read({kind:'get',id:'paper-new'});
