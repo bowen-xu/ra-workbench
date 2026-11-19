@@ -1,15 +1,26 @@
 /** Owned asynchronous locks: waits yield to Node while their guards retain order. */
-export interface Lease<Value> {readonly value: Value; release(): void;}
+export interface Lease<Value> extends Disposable {readonly value: Value; release(): void;}
 export class AsyncMutex<Value> {
   private tail: Promise<void> = Promise.resolve();
+  private reservations = 0;
   constructor(private readonly value: Value) {}
   async acquire(): Promise<Lease<Value>> {
+    const {previous, lease} = this.reserve();
+    await previous;
+    return lease;
+  }
+  tryAcquire(): Lease<Value> | null {
+    if (this.reservations !== 0) return null;
+    return this.reserve().lease;
+  }
+  private reserve(): {previous: Promise<void>; lease: Lease<Value>} {
+    this.reservations++;
     let unlock: (() => void) | undefined;
     const held = new Promise<void>(resolve => {unlock = resolve;});
     const previous = this.tail; this.tail = previous.then(() => held);
-    await previous;
     let released = false;
-    return {value: this.value, release() {if (!released) {released = true; unlock?.();}}};
+    const release = (): void => {if (!released) {released = true; this.reservations--; unlock?.();}};
+    return {previous, lease: {value: this.value, release, [Symbol.dispose]: release}};
   }
   async run<Result>(action: (value: Value) => Promise<Result>): Promise<Result> {
     const lease = await this.acquire(); try {return await action(lease.value);} finally {lease.release();}
@@ -33,11 +44,12 @@ export class AsyncRwLock {
       this.pending.shift();
       if (next.write) this.writer = true; else this.readers++;
       let released = false;
-      next.resolve({value: undefined, release: () => {
+      const release = (): void => {
         if (released) return; released = true;
         if (next.write) this.writer = false; else this.readers--;
         this.drain();
-      }});
+      };
+      next.resolve({value: undefined, release, [Symbol.dispose]: release});
       if (next.write) return;
     }
   }

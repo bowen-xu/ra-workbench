@@ -19,7 +19,6 @@ export class LiteratureTraceService {
   readonly stopped = new AbortController();
   readonly cleanupFailed: CleanupFence = {value: false};
   readonly doiOperations = new AsyncRwLock();
-  private requests = 0;
   constructor(readonly catalog: RuntimePluginCatalog) {}
   static error(code: string, message: string): NativeHostError {return NativeHostError.forProfile(NativeProfile.NoteTraceDecision, code, message);}
   available(): void {
@@ -37,8 +36,8 @@ export class LiteratureTraceService {
   async decide(packageKey: string, input: SnapshotInput): Promise<DecidedTrace> {
     try {this.available();} catch (cause) {throw (cause as NativeHostError).package(packageKey);}
     if (process.platform === 'win32') throw LiteratureTraceService.error('plugin_host_platform_unsupported', '此平台尚未提供原生插件进程拥有者。').package(packageKey);
-    if (this.requests !== 0) throw LiteratureTraceService.error('plugin_host_busy', '文献原生实例已有在途请求。').package(packageKey);
-    this.requests++; const lock = await this.hostMutex.acquire();
+    const lock = this.hostMutex.tryAcquire();
+    if (lock === null) throw LiteratureTraceService.error('plugin_host_busy', '文献原生实例已有在途请求。').package(packageKey);
     try {
       this.available();
       try {return await this.decideInner(packageKey, input, this.stopped.signal);}
@@ -48,7 +47,7 @@ export class LiteratureTraceService {
         if (this.host !== null && (this.host.isFailed() || this.stopping)) await this.retire(error);
         throw error.package(packageKey);
       }
-    } finally {this.requests--; lock.release();}
+    } finally {lock.release();}
   }
   private async decideInner(key: string, input: SnapshotInput, signal: AbortSignal): Promise<DecidedTrace> {
     const host = await this.ensureHost(key, signal), decision = await host.decideNoteTrace(input, 60_000, signal), identity = host.requestIdentity();
