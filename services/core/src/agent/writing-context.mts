@@ -1,3 +1,5 @@
+import {WritingContextErrorSerde, type WritingContextError} from '@research-assistant/workbench-backend-sdk/writing-context';
+import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original agent/writing_context.rs, c54f796: request-local reads borrow Core's original SQL snapshot.
 import type {ContextText} from '@research-assistant/agent-core/submission';
 import type {WritingContextRequest} from '@research-assistant/workbench-backend-sdk/writing-context';
@@ -17,3 +19,6 @@ export abstract class WritingContextReader {
   abstract selected(db: Connection, root: string, request: WritingContextRequest): ContextRead<readonly ContextText[]>;
   abstract currentFile(db: Connection, root: string, manuscript: string, path: string): ContextRead<readonly ContextText[]>;
 }
+
+/** Node thrown-value boundary for the original SDK-owned finite enum. */
+export function isWritingContextError(value:unknown):value is WritingContextError{if(typeof value!=='string')return false;try{return WritingContextErrorSerde.decode(encodeJsonValue(value))===value;}catch{return false;}}

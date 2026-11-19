@@ -1,13 +1,15 @@
 import type {Database} from '../../database.mts';
+import {DataRuntimeError} from '@research-assistant/data-runtime';
+import {MutexPoisonedError} from '../../../storage/synchronization.mts';
 import {SqlImmediateFailure, diagnostic} from '../types.mts';
-import {unmanaged} from '../kernel.mts';
+import {admissionError, unmanaged} from '../kernel.mts';
 import * as receipts from '../receipts.mts';
-import {committedIn, recordIn} from '../writing-prepare.mts';
+import {committedIn, failure, recordIn} from '../writing-prepare.mts';
 import {identity} from './types.mts';
 import type {WritingPrepareIntent, WritingPrepareStatus} from './types.mts';
 export async function writingPrepareStatus(database: Database, command: WritingPrepareIntent): Promise<WritingPrepareStatus> {
   const intent = identity(command); const owner = database.owner; if (!owner) throw unmanaged(command.operation());
-  return owner.inspectionGuard(async snapshot => database.raw.run(async connection => {
+  try {return await owner.inspectionGuard(async snapshot => database.raw.run<WritingPrepareStatus>(async connection => {
     let fence = {epoch: snapshot.accepted.epoch, position: snapshot.materialized};
     const uncertain = (cause: string): WritingPrepareStatus => ({kind: 'unconfirmed', detail: diagnostic(command.operation(), fence, 'writing-prepare-status', cause)});
     if (connection.inTransaction) return uncertain('sql_transaction_open');
@@ -24,5 +26,6 @@ export async function writingPrepareStatus(database: Database, command: WritingP
     if (snapshot.closed) return uncertain('owner_closed_receipt_unconfirmed');
     if (await recordIn(connection, command, fence)) return uncertain('legacy_prepare_without_intent_proof');
     return {kind: 'notFound'};
-  }));
+  }).catch(cause => {if (!(cause instanceof MutexPoisonedError)) throw cause; throw failure(command, {epoch: snapshot.accepted.epoch, position: snapshot.materialized}, 'writing-prepare-status', 'sql_mutex_poisoned');}));}
+  catch (cause) {if (!(cause instanceof DataRuntimeError)) throw cause; throw admissionError(command.operation(), cause);}
 }

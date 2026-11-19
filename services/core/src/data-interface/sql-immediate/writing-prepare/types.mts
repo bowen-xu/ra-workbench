@@ -24,7 +24,7 @@ export type WritingPrepareStatus = {readonly kind: 'committed'; readonly record:
 export function identity(command: WritingPrepareIntent): ReceiptIdentity {
   const nil = '00000000-0000-0000-0000-000000000000';
   if ([command.operation(), command.conversation(), command.manuscript()].includes(nil)
-    || (command.compactRevision !== null && command.compactRevision > 9007199254740991n)
+    || (command.compactRevision !== null && (command.compactRevision < 0n || command.compactRevision > 9007199254740991n))
     || !rustTrim(command.request.text) || Buffer.byteLength(command.request.text) > 1048576
     || (command.compactRevision !== null && rustTrim(command.request.text) !== '/compact')) throw new SqlImmediateFailure('Domain', new CatalogError('InvalidInput'));
   let bytes: Uint8Array;

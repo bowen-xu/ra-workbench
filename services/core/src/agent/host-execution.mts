@@ -13,16 +13,25 @@ export interface HostSummary {conversationId: string; title: string; kind: strin
 export const HostSummarySerde = defineSerde<HostSummary>({kind: 'struct', denyUnknown: false, fields: {conversationId: {shape: {kind: 'uuid'}}, title: {shape: {kind: 'string'}}, kind: {shape: {kind: 'string'}}, resourceId: {shape: {kind: 'string'}}, approved: {shape: {kind: 'bool'}}}});
 const uuid = defineSerde<string>({kind: 'uuid'});
 const grantsExist = "select exists(select 1 from sqlite_master where name='agent_host_shell_grants')";
+/** Original query_row::<bool> over the binding's actual row API. */
+async function sqlBoolean(db: Connection, query: string, params: readonly string[] = []): Promise<boolean> {
+  const row = await db.get(query, [...params]);
+  if (row === undefined) throw new Error('QueryReturnedNoRows');
+  const value = Object.values(row)[0];
+  if (typeof value === 'bigint') return value !== 0n;
+  if (typeof value === 'number' && Number.isInteger(value)) return value !== 0;
+  throw new Error('InvalidSqlBoolean');
+}
 /** Text-only legacy readers can operate before the original shell-grant migration. */
 export async function freezeGrantSql(db: Connection, record: SubmissionRecord): Promise<void> {
-  if (!await db.getScalar<boolean>(grantsExist, [])) return;
+  if (!await sqlBoolean(db,grantsExist, [])) return;
   await db.run('insert or ignore into agent_turn_shell_grants(turn_id,grant_revision) select ?1,g.revision from agent_host_shell_grants g join agent_conversation_bindings b on b.conversation_id=g.conversation_id and b.resource_kind=g.host_kind and b.resource_id=g.resource_id where g.conversation_id=?2', [record.turn_id, record.conversation_id]);
 }
 export async function grant(db: Connection, record: SubmissionRecord): Promise<string | null> {
-  let exists: boolean; try {exists = await db.getScalar<boolean>(grantsExist, []);} catch {throw new RunError('EventSink');}
+  let exists: boolean; try {exists = await sqlBoolean(db,grantsExist, []);} catch {throw new RunError('EventSink');}
   if (!exists) return null;
   let terminal: boolean;
-  try {terminal = await db.getScalar<boolean>("select exists(select 1 from agent_items where conversation_id=?1 and json_extract(payload_json,'$.payload.turnId')=?2 and json_extract(payload_json,'$.payload.type')='turnFinished')", [record.conversation_id, record.turn_id]);} catch {throw new RunError('EventSink');}
+  try {terminal = await sqlBoolean(db,"select exists(select 1 from agent_items where conversation_id=?1 and json_extract(payload_json,'$.payload.turnId')=?2 and json_extract(payload_json,'$.payload.type')='turnFinished')", [record.conversation_id, record.turn_id]);} catch {throw new RunError('EventSink');}
   if (terminal) return null;
   let current: {revision: string; host_kind: string; resource_id: string} | undefined;
   try {current = await db.get('select g.revision,g.host_kind,g.resource_id from agent_host_shell_grants g join agent_turn_shell_grants t on t.turn_id=?1 and t.grant_revision=g.revision join agent_conversation_bindings b on b.conversation_id=g.conversation_id and b.resource_kind=g.host_kind and b.resource_id=g.resource_id join agent_conversations c on c.id=g.conversation_id and c.archived=0 where g.conversation_id=?2', [record.turn_id, record.conversation_id]);} catch {throw new RunError('EventSink');}
@@ -36,7 +45,7 @@ async function targetExists(db: Connection, kind: string, id: string): Promise<b
     case 'readingNote': query = "select exists(select 1 from reading_note_sources s join note_pages p on p.id=s.page_id where s.block_id=?1 and p.status='active')"; break;
     default: return false;
   }
-  try {return await db.getScalar<boolean>(query, [id]);} catch {throw new RunError('EventSink');}
+  try {return await sqlBoolean(db,query, [id]);} catch {throw new RunError('EventSink');}
 }
 export async function agentListExecutionHosts(store: AppStore): Promise<HostSummary[]> {
   let guard; try {guard = await store.connection();} catch {throw '无法读取授权';}
