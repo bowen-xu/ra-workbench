@@ -14,6 +14,7 @@ export async function createPageWithPaperFrom(connection: Connection, draft: Not
   const id = await deferredTransaction(connection, tx => createPageWithPaperIn(tx, draft, paperId, null)); return loadDocumentFrom(connection, id);
 }
 export async function createPageWithPaperIn(transaction: Connection, draft: NotePageDraft, paperId: string | null, assignedId: string | null): Promise<string> {
+  try {
   const title = validateTitle(draft.title); if (title === null) throw new NotesError('InvalidInput', '笔记标题过长');
   if (draft.parentPageId === null && draft.parentBlockPosition !== null) throw new NotesError('InvalidInput', '顶层页面不能指定父页面块位置');
   if (draft.parentBlockPosition !== null && draft.parentBlockPosition < 0n) throw new NotesError('InvalidInput', '子页面块位置无效');
@@ -42,4 +43,9 @@ export async function createPageWithPaperIn(transaction: Connection, draft: Note
     await upsertLinkFrom(transaction, {sourcePageId: id, sourceBlockId: null, target: {kind: 'paper', id: paperId, labelSnapshot: readText(paper, 'title'), quoteSnapshot: null}, relation: 'derived_from'});
   }
   return id;
+  } catch (cause) {
+    if (cause instanceof Error && 'code' in cause && typeof cause.code === 'string' && /^SQLITE_[A-Z_]+$/.test(cause.code)
+      && 'errno' in cause && typeof cause.errno === 'number' && Number.isInteger(cause.errno)) throw NotesError.fromDatabase(cause);
+    throw cause;
+  }
 }
