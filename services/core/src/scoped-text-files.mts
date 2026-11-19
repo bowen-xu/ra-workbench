@@ -31,7 +31,8 @@ export class ScopedTextFiles {
  read(filename:string){return legacy.readTextFile(this.directory,this.manuscriptId,filename);}
  save(filename:string,content:string,expectedSha256:string|null){return legacy.saveTextFile(this.directory,this.manuscriptId,filename,content,expectedSha256);}
  delete(filename:string){return legacy.deleteFile(this.directory,this.manuscriptId,filename);}
+ async stat(filename:string){try{const filename_=await legacy.resolveExistingFile(this.directory,this.manuscriptId,filename),metadata=await lstat(filename_,{bigint:true});const seconds=(ns:bigint)=>{const nanoseconds=(ns%1000000000n+1000000000n)%1000000000n;return [(ns-nanoseconds)/1000000000n,nanoseconds] as const;};const [mtime,mtimeNsec]=seconds(metadata.mtimeNs),[ctime,ctimeNsec]=seconds(metadata.ctimeNs);return {dev:metadata.dev,ino:metadata.ino,len:metadata.size,mtime,mtimeNsec,ctime,ctimeNsec};}catch(cause){throw textFileError(cause);}}
  async exists(filename:string){const root=legacy.manuscriptSourceDirectory(this.directory,this.manuscriptId);return stat(legacy.joinRaw(root,filename)).then(()=>true,()=>false);}
  async isFile(filename:string){const root=legacy.manuscriptSourceDirectory(this.directory,this.manuscriptId);return stat(legacy.joinRaw(root,filename)).then(value=>value.isFile(),()=>false);}
- async present(filename:string){const root=legacy.manuscriptSourceDirectory(this.directory,this.manuscriptId);try{await lstat(legacy.joinRaw(root,filename));return true;}catch(cause){if(cause.code==='ENOENT')return false;throw textFileError(cause);}}
+ async present(filename:string){const root=legacy.manuscriptSourceDirectory(this.directory,this.manuscriptId);try{await lstat(legacy.joinRaw(root,filename));return true;}catch(cause){if(typeof cause==='object'&&cause!==null&&'code' in cause&&cause.code==='ENOENT')return false;throw textFileError(cause);}}
 }
