@@ -1,4 +1,5 @@
 // Original nal_bootstrap/identities.rs. Closed-input physical bounds, no relation filtering.
+import {bootstrapProblem} from '../../../native/domain-diagnostics.mts';
 import {randomUUID} from 'node:crypto';
 import type {BootstrapSourceV1, BootstrapProbePreparationV1, BootstrapIdentitiesV1, ConceptIdentitySlotsV1, SourceProbe} from '@research-assistant/workbench-backend-sdk/nal-bootstrap';
 import {BootstrapProblem} from '../../../literature-nal-bootstrap/index.mts';
@@ -14,5 +15,5 @@ export function allocate(source: BootstrapSourceV1, probes: BootstrapProbePrepar
   return {concepts: slots, generationId: id(), statementIds};
 }
 function len<T>(value: SourceProbe<readonly T[]>): bigint {return value.state === 'available' ? BigInt(value.value.length) : 0n;}
-function allocation(cause: unknown): NativeHostError {const error = LiteratureTraceService.error('storage_error', `关系网络身份内存分配失败：${cause}`); error.bootstrapProblem = new BootstrapProblem('legacyHeader', 'network', {kind: 'owner', diagnostic: 'identity_slot_allocation_failed'}); return error;}
+function allocation(cause: unknown): NativeHostError {const error = LiteratureTraceService.error('storage_error', `关系网络身份内存分配失败：${cause}`); error.bootstrapProblem = bootstrapProblem(new BootstrapProblem('legacyHeader', 'network', {kind: 'owner', diagnostic: 'identity_slot_allocation_failed'})); return error;}
 function id(): string {return randomUUID();}
