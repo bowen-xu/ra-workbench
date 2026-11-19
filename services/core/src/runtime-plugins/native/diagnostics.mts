@@ -10,6 +10,9 @@ import type {HbsOutcome} from '../../hbs-storage/boundary.mts';
 import {NativeProfile} from './profile.mts';
 import type {NativeHostError as WireHostError} from './diagnostics.wire.mts';
 import type {SafeDatabaseError} from './safe-database-error.mts';
+import type {EvidenceWriteDiagnostic} from '../literature-claims/error.mts';
+import type {ConceptFailure} from '../literature-concepts/failure.mts';
+import type {ReadingUnitFailure} from '../literature-reading-units/failure.mts';
 export interface StorageMutationDiagnostic<Outcome = HbsOutcome> {
   readonly phase: string; readonly outcome: Outcome; readonly objectId: string | null; readonly revision: bigint | null;
   readonly databaseError: SafeDatabaseError | null; readonly rollbackError: SafeDatabaseError | null;
@@ -29,7 +32,23 @@ const OPTIONAL_FIELDS = ['packageKey', 'instanceId', 'requestId', 'operationId',
   'mutationOutcome', 'mutationProblem', 'mutationRollbackError', 'duplicateSql', 'duplicateDatabaseError', 'duplicateUndo', 'duplicateMerge',
   'literatureLifecycle', 'trashCleanup', 'literatureMetadata', 'importJobs', 'evidenceWrite', 'derivedView', 'relations', 'conceptIdentity',
   'conceptAlgorithm', 'evidenceMatrix', 'referenceRecords', 'attachments', 'concepts', 'currentRevision', 'paperPreparation', 'readingUnits', 'paperConfirmation'] as const;
-type DiagnosticFields = {-readonly [Key in Exclude<keyof WireHostError, 'code' | 'message' | 'pluginId'>]: WireHostError[Key]};
+/** Wire observations are readonly; these fields retain the original encode-only runtime owners. */
+type OwnedDiagnostic<T> = {-readonly [Key in keyof T]: T[Key]};
+interface RuntimeDiagnosticOwners {
+  evidenceWrite: EvidenceWriteDiagnostic;
+  derivedView: OwnedDiagnostic<StorageMutationDiagnostic>;
+  relations: OwnedDiagnostic<StorageMutationDiagnostic>;
+  conceptIdentity: OwnedDiagnostic<StorageMutationDiagnostic>;
+  conceptAlgorithm: OwnedDiagnostic<StorageMutationDiagnostic<StorageMutationOutcome>>;
+  evidenceMatrix: OwnedDiagnostic<StorageMutationDiagnostic>;
+  concepts: ConceptFailure;
+  readingUnits: ReadingUnitFailure;
+  paperConfirmation: OwnedDiagnostic<StorageMutationDiagnostic>;
+}
+type DiagnosticFields = {
+  -readonly [Key in Exclude<keyof WireHostError, 'code' | 'message' | 'pluginId'>]:
+    Key extends keyof RuntimeDiagnosticOwners ? RuntimeDiagnosticOwners[Key] | null : WireHostError[Key]
+};
 /** All nested diagnostics retain their own original public serialization boundary. */
 function wire(value: unknown): JsonValue {
   if (value === null || typeof value === 'string' || typeof value === 'boolean' || typeof value === 'bigint' || typeof value === 'number') return value;
