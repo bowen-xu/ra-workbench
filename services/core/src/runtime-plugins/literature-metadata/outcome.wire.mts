@@ -1,4 +1,5 @@
 /** One-time generated Serde boundary from apps/desktop/src-tauri/src/core/runtime_plugins/literature_metadata/outcome.rs at c54f79601cc6bd5fb778b939535a4ef95dd32d70. */
+import {MetadataRejectionV1Serde, type MetadataRejectionV1} from '@research-assistant/workbench-backend-sdk/metadata';
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";

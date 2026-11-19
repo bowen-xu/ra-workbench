@@ -11,13 +11,14 @@ import {persist, probeBegin, SaveFailure, SaveOutcome, type SaveResources, type 
 import {MetadataFailure, type MetadataPhaseOutcome, type MetadataProblem} from './outcome.mts';
 import type {MetadataResources} from './resources.mts';
 import * as operations from './execute/operations.mts';
+type ApplyResult = {Ok: MetadataExecution} | {Err: MetadataFailure};
 export type MetadataExecution = {kind: 'item'; value: CommittedCatalogRows} | {kind: 'done'};
 /** Original StepResult error tuple, retained as an internal Node exception. */
 export class StepFailure extends Error {constructor(readonly phase: string, readonly problem: MetadataProblem) {super('metadata_step');}}
 export async function apply(guard: DatabaseGuard, resources: MetadataResources, catalog: CatalogResources, save: SaveResources, preparation: MetadataPreparationV1): Promise<MetadataExecution> {
   if (resources.packageKey() !== catalog.packageKey() || resources.packageKey() !== save.packageKey()) throw new MetadataFailure('scope', {kind: 'binding'}, {state: 'notStarted'});
   if (preparation.kind === 'fullApply') return full(guard, resources, catalog, save, preparation.plan);
-  const result = await guarded(guard, async db => {
+  const result = await guarded<ApplyResult>(guard, async db => {
     try {let result: MetadataExecution; switch (preparation.kind) {case 'update': result = await operations.update(db, resources, catalog, preparation.plan); break; case 'confirm': result = await operations.confirm(db, resources, catalog, preparation.outcome); break; case 'fieldsApply': result = await operations.fields(db, resources, catalog, preparation.outcome); break; case 'reject': result = await operations.reject(db, resources, preparation.plan); break;} return {value: {Ok: result} as const, unknown: false};}
     catch (cause) {if (!(cause instanceof MetadataFailure)) throw cause; return {value: {Err: cause} as const, unknown: cause.outcome.state === 'unknown'};}
   }); if ('Err' in result) throw result.Err; return result.Ok;
@@ -29,11 +30,11 @@ async function full(guard: DatabaseGuard, resources: MetadataResources, catalog:
   }
   let first; try {first = await persist(guard, save, catalog, plan.save.plan);} catch (cause) {if (!(cause instanceof SaveFailure)) throw cause; throw firstSaveFailure(cause, plan.input.header.itemId);} const firstOutcome = SaveOutcome.Committed(first.itemId);
   if (first.items[0] === undefined || first.items[0].main.rows.length === 0) {const error = new MetadataFailure('first-save-read', {kind: 'domain', diagnostic: {kind: 'notFound'}}, {state: 'committed'}); error.itemId = first.itemId; error.firstSave = firstOutcome; throw error;}
-  const result = await guarded(guard, async db => {try {return {value: {Ok: await operations.fullSecond(db, resources, catalog, plan, first.itemId)} as const, unknown: false};} catch (cause) {if (!(cause instanceof MetadataFailure)) throw cause; cause.firstSave = firstOutcome; cause.itemId = first.itemId; return {value: {Err: cause} as const, unknown: cause.outcome.state === 'unknown'};}}); if ('Err' in result) throw result.Err; return result.Ok;
+  const result = await guarded<ApplyResult>(guard, async db => {try {return {value: {Ok: await operations.fullSecond(db, resources, catalog, plan, first.itemId)} as const, unknown: false};} catch (cause) {if (!(cause instanceof MetadataFailure)) throw cause; cause.firstSave = firstOutcome; cause.itemId = first.itemId; return {value: {Err: cause} as const, unknown: cause.outcome.state === 'unknown'};}}); if ('Err' in result) throw result.Err; return result.Ok;
 }
 function firstSaveFailure(error: SaveFailure, knownItemId: string | null): MetadataFailure {const state = error.outcome.status, itemId = state === 'committed' ? error.outcome.itemId : knownItemId, failure = new MetadataFailure('first-save', error.cause, {state}); failure.firstSave = error.outcome; failure.itemId = itemId; failure.rollbackError = error.rollbackError; return failure;}
 export async function current(db: Connection, catalog: CatalogResources, id: string, outcome: MetadataPhaseOutcome): Promise<CommittedCatalogRows> {
-  let items; try {items = await captureItems(db, catalog, [id]);} catch (cause) {throw new MetadataFailure('item-read', {kind: 'data', diagnostic: cause}, outcome);} if (items[0] === undefined || items[0].main.rows.length === 0) throw new MetadataFailure('item-read', {kind: 'domain', diagnostic: {kind: 'notFound'}}, outcome); return {itemId: id, items};
+  let items; try {items = await captureItems(db, catalog, [id]);} catch (cause) {if (!(cause instanceof PluginDataError)) throw cause; throw new MetadataFailure('item-read', {kind: 'data', diagnostic: cause}, outcome);} if (items[0] === undefined || items[0].main.rows.length === 0) throw new MetadataFailure('item-read', {kind: 'domain', diagnostic: {kind: 'notFound'}}, outcome); return {itemId: id, items};
 }
 export function text(value: string): DataValue {return {kind: 'text', value};}
 export function optionalText(value: string | null): DataValue {return value === null ? {kind: 'null', value: null} : text(value);}

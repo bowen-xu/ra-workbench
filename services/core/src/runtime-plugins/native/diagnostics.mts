@@ -1,5 +1,9 @@
 // Original core/runtime_plugins/native/diagnostics.rs, Workbench c54f796.
+import {SafeDatabaseErrorSerde} from './safe-database-error.wire.mts';
+import {writeShape} from '@research-assistant/workbench-backend-sdk/serde';
+import {PluginDataErrorSerde} from '../../data-interface/plugin-resources.wire.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {ProcessError} from '../../agent/process.mts';
 import {ProcessIoOperation} from '../../agent/process.mts';
 import type {HbsOutcome} from '../../hbs-storage/boundary.mts';
@@ -52,6 +56,37 @@ export class NativeHostError extends Error {
   }
   override toString(): string {return `${this.code}: ${this.message}`;}
 }
+/** Original NativeHostError derives Serialize, never Deserialize. Keep this boundary encode-only. */
+export const NativeHostErrorSerde = Object.freeze({
+  encode(value: unknown): Uint8Array {
+    if (!(value instanceof NativeHostError)) throw new TypeError('expected the original NativeHostError owner');
+    const output = {...value.toJSON()};
+    if (value.dataError !== null) output.dataError = writeShape(PluginDataErrorSerde.shape, value.dataError);
+    for (const key of ['saveDatabaseError', 'saveRollbackError', 'queryDatabaseError', 'queryRollbackError', 'bootstrapRollbackError', 'annotationRollbackError', 'mutationRollbackError', 'duplicateDatabaseError'] as const) {
+      const diagnostic = value[key]; if (diagnostic !== null) output[key] = writeShape(SafeDatabaseErrorSerde.shape, diagnostic);
+    }
+    // Preserve the public DTO's number fields; only this typed Serialize
+    // boundary tags the two original i32 fields for the shared JSON codec.
+    for (const key of ['exitCode', 'signal'] as const) {
+      const field = value[key]; if (field === null) continue;
+      if (typeof field !== 'number' || !Number.isInteger(field) || field < -2147483648 || field > 2147483647) throw new TypeError(`invalid native diagnostic ${key}`);
+      output[key] = BigInt(field);
+    }
+    // These fields instantiate this file's original generic diagnostic. Its
+    // Option fields use skip_serializing_if; nested domain errors keep their
+    // existing public producers through wire(), including their bigint values.
+    for (const key of ['derivedView', 'relations', 'conceptIdentity', 'conceptAlgorithm', 'paperConfirmation'] as const) {
+      const diagnostic = value[key]; if (diagnostic === null) continue;
+      if (diagnostic.revision !== null && (typeof diagnostic.revision !== 'bigint' || diagnostic.revision < -9223372036854775808n || diagnostic.revision > 9223372036854775807n)) throw new TypeError(`invalid native diagnostic ${key}.revision`);
+      output[key] = {phase: diagnostic.phase, outcome: wire(diagnostic.outcome),
+        ...(diagnostic.objectId === null ? {} : {objectId: diagnostic.objectId}),
+        ...(diagnostic.revision === null ? {} : {revision: diagnostic.revision}),
+        ...(diagnostic.databaseError === null ? {} : {databaseError: writeShape(SafeDatabaseErrorSerde.shape, diagnostic.databaseError)}),
+        ...(diagnostic.rollbackError === null ? {} : {rollbackError: writeShape(SafeDatabaseErrorSerde.shape, diagnostic.rollbackError)})};
+    }
+    return encodeJsonValue(output);
+  },
+});
 /** Native failures are thrown by their original finite operations in the Node adaptation. */
 export type NativeResult<T> = T;
 export type StorageMutationOutcome = HbsOutcome | 'statementFailed';
