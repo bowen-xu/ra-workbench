@@ -28,6 +28,6 @@ export class Error extends globalThis.Error {
 }
 export function hash(text: string): string {return createHash('sha256').update(text, 'utf8').digest('hex');}
 export function encode<T>(value: T, serde?: Serde<T>): string {try {return Buffer.from(serde === undefined ? encodeCanonicalJsonValue(value as JsonValue) : serde.encode(value)).toString();} catch {throw new Error('Invalid', '无法编码结构化资源');}}
-export function decode<T = JsonValue>(text: string, serde?: Serde<T>): T {try {return serde === undefined ? decodeJsonValue(text) as T : serde.decode(new TextEncoder().encode(text));} catch {throw new Error('Invalid', '结构化资源存储格式无效');}}
+export function decode<T = JsonValue>(text: string, serde?: Serde<T>): T {try {return serde === undefined ? decodeJsonValue(new TextEncoder().encode(text)) as T : serde.decode(new TextEncoder().encode(text));} catch {throw new Error('Invalid', '结构化资源存储格式无效');}}
 export function optionValue(value: JsonOption): JsonValue {return value === null ? null : value.some;}
 export function encodeOption(value: JsonOption): string {return encode(optionValue(value));}

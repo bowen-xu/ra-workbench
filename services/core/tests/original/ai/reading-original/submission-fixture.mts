@@ -1,5 +1,7 @@
 /** Entire synthetic owned-turn hook/wire fixture from submissions/tests.rs. */
 import assert from 'node:assert/strict';
+import {after} from 'node:test';
+import {openNoteProjectionRuntime} from '../../../../src/notes/catalog/node-runtime.mts';
 import {appendFileSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import type {SubmissionInput} from '@research-assistant/agent-core/submission';
@@ -27,9 +29,9 @@ class Hook implements PreparedPaperWorkflow {
   grants(): readonly ContextText[] {return [];}
   promptText(): string {return 'synthetic frozen question';}
   promptUserInput(): readonly UserInput[] {return [];}
-  decorate(input: ProviderInput, submission: SubmissionInput): void {
+  decorate(input: ProviderInput, submission: SubmissionInput): ProviderInput {
     assert.equal(submission.text, this.fail ? 'fail' : 'success'); assert.deepEqual(stages(this.store), ['prepare']);
-    trace(this.store, 'decorate'); input.systemText = 'synthetic domain decoration';
+    trace(this.store, 'decorate'); return {...input, systemText: 'synthetic domain decoration'};
   }
   async complete(store: AppStore, conversation: string, request: string, response: VisionGenerationResponse): Promise<VisionGenerationResponse> {
     assert.deepEqual([conversation, request], [this.conversation, this.request]); assert.deepEqual(stages(store), ['prepare', 'decorate', 'model']);
@@ -63,13 +65,16 @@ export class Wire implements PreviewResponsesWire {
     return new Response(frames.map(frame => `data: ${json(frame)}\n\n`).join(''), {status: 200, headers: {'content-type': 'text/event-stream'}});
   }
 }
-export function store(root: string): Promise<AppStore> {
-  return AppStore.openWithPaths({dataDirectory: root, agentConfigurationDirectory: join(root, 'configuration')}, AppStorePorts.withEvents(new RuntimeEvents(() => {}), {
-    nativeNoteTrace: null, writingContextSource: null, writingResourceSource: writingResourceSource(), paperMetadataSource: null,
+export async function store(root: string): Promise<AppStore> {
+  const runtime=await openNoteProjectionRuntime();
+  try {const opened=await AppStore.openWithPaths({dataDirectory: root, agentConfigurationDirectory: join(root, 'configuration')}, AppStorePorts.withEvents(new RuntimeEvents(() => {}), {
+    noteProjectionRuntime:runtime, nativeNoteTrace: null, writingContextSource: null, writingResourceSource: writingResourceSource(), paperMetadataSource: null,
     retrievalTraceSource: null, retrievalPreviewSource: null, semanticIndexSource: null, paperPortraitSource: null,
     contextCatalogSource: contextCatalogSource(), generationPolicySource: null, paperGenerationSource: null, paperReadingSource: null,
     paperAnalysisSource: null, candidateRecoverySource: null, writingCompileFeedbackSource: null,
     ...(process.platform === 'win32' ? {} : {writingWorkspaceSource: null}),
     ...(process.platform === 'darwin' ? {writingWorkspaceCompileSource: null} : {}),
   }));
+  after(async()=>{await opened.sharedAgentConnection().close();runtime.close();});return opened;
+  }catch(cause){runtime.close();throw cause;}
 }

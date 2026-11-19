@@ -10,7 +10,7 @@ export interface PreparedPaperWorkflow {
   grants(): readonly ContextText[];
   promptText(): string;
   promptUserInput(): readonly UserInput[];
-  decorate(input: ProviderInput, submission: SubmissionInput): void;
+  decorate(input: ProviderInput, submission: SubmissionInput): ProviderInput;
   complete(store: AppStore, conversation: string, request: string, response: VisionGenerationResponse): PaperCompletionFuture;
 }
 export type PreparePaperSubmission = (store: AppStore, conversation: string, request: string, submission: SubmissionInput | null) => Promise<PreparedPaperWorkflow | null>;
