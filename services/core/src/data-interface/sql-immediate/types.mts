@@ -34,6 +34,11 @@ export class SqlImmediateDiagnostic {
   static forOperation(operationId: string, fence: ReadFence | undefined, phase: string, safeCause: string): SqlImmediateDiagnostic {
     return new SqlImmediateDiagnostic(operationId, fence?.epoch ?? null, fence?.position.toString() ?? null, phase, safeCause);
   }
+  clone(operationId = this.operationId): SqlImmediateDiagnostic {
+    const value = new SqlImmediateDiagnostic(operationId, this.epoch, this.sqlFence, this.phase, this.safeCause);
+    value.sqliteCode = this.sqliteCode; value.sqliteExtendedCode = this.sqliteExtendedCode;
+    return value;
+  }
   sqlite(error: unknown): this {
     if (typeof error === 'object' && error !== null) {
       if ('code' in error && typeof error.code === 'string' && /^SQLITE_[A-Z_]+$/.test(error.code)) this.sqliteCode = error.code;

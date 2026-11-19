@@ -1,6 +1,9 @@
 import type {Database} from '../../database.mts';
 import * as contextSession from '../../../agent/context-session.mts';
-import type {ContextCatalogFailure} from '../../../agent/context-catalog.mts';
+import {ContextCatalogFailure} from '../../../agent/context-catalog.mts';
+import {MaterializationError} from '../../../agent/context-session/sources.mts';
+import {isWritingContextError} from '../../../agent/writing-context.mts';
+import type {WritingContextError} from '../../../agent/writing-context.mts';
 import type {WritingContextReader} from '../../../agent/writing-context.mts';
 import {CatalogError} from '@research-assistant/agent-core/conversation';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -35,15 +38,24 @@ async function prepareContextAttempt(database: Database, command: ContextPrepare
     const prior = await receipts.lookupWithResult(tx, id, fence, 'context-prepare', false);
     const replay = await replayIn(tx, command, fence, prior);
     if (replay) {preview = replay; return prior![0];}
-    const prepared = contextSession.materializeWithContext(tx, source.store, command.request, source.model, writing).catch(cause => {
+    const prepared = contextSession.materializeWithContext(tx, source.store, command.request, source.model, writing ?? null).catch((cause: unknown) => {
+      if (!(cause instanceof MaterializationError)) throw cause;
       if (cause.kind === 'Source') {
-        if (cause.original.kind === 'NativeCatalogUnavailable') scopeFailure = cause.original.catalog;
+        if (!(cause.original instanceof contextSession.Error)) throw cause.original;
+        if (cause.original.kind === 'NativeCatalogUnavailable') {
+          if (!(cause.original.detail instanceof ContextCatalogFailure)) throw cause.original.detail;
+          scopeFailure = cause.original.detail;
+        }
         throw Flow.original(prepareError(command, fence, cause.original));
       }
-      if (cause.kind === 'Writing') throw cause.original.mapError(error => {
-        const mapped: Record<string, string> = {InvalidInput: 'InvalidInput', Conflict: 'ConfirmationMismatch', Unavailable: 'SourceUnavailable', Budget: 'Budget'};
-        return prepareError(command, fence, new contextSession.Error(mapped[error.kind]));
-      });
+      if (cause.kind === 'Writing') {
+        if (!(cause.original instanceof Flow)) throw cause.original;
+        throw cause.original.mapError((error: unknown) => {
+          if (!isWritingContextError(error)) throw error;
+          const mapped: Record<WritingContextError, contextSession.Error['kind']> = {invalidInput: 'InvalidInput', conflict: 'ConfirmationMismatch', unavailable: 'SourceUnavailable', budget: 'Budget'};
+          return prepareError(command, fence, new contextSession.Error(mapped[error]));
+        });
+      }
       throw cause;
     });
     preview = await pause.capture(prepared, fence);
@@ -56,5 +68,5 @@ async function prepareContextAttempt(database: Database, command: ContextPrepare
     return receipt;
   });
   try {return await pause.finish(executed.then(receipt => {if (!preview) throw new Error('successful preparation has a result'); return [preview, receipt] as const;}));}
-  catch (flow) {if (flow instanceof Flow && flow.kind === 'fail' && scopeFailure) return new ContextPrepareScopeFailure(flow.failure.error, scopeFailure); throw flow;}
+  catch (flow) {if (flow instanceof Flow && flow.kind === 'fail' && scopeFailure && flow.failure.error instanceof SqlImmediateFailure) return new ContextPrepareScopeFailure(flow.failure.error, scopeFailure); throw flow;}
 }

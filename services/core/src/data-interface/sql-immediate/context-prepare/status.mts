@@ -1,4 +1,5 @@
 import type {Database} from '../../database.mts';
+import {DataRuntimeError} from '@research-assistant/data-runtime';
 import {SqlImmediateFailure, diagnostic} from '../types.mts';
 import {unmanaged, admissionError} from '../kernel.mts';
 import * as receipts from '../receipts.mts';
@@ -8,7 +9,7 @@ import type {Prepared} from './mutation.mts';
 export async function contextPrepareStatus(database: Database, command: ContextPrepareIntent): Promise<ContextPrepareStatus> {
   const id = identity(command); const operation = command.request.requestId;
   const owner = database.owner; if (!owner) throw unmanaged(operation);
-  return owner.inspectionGuard(async snapshot => database.raw.run(async db => {
+  return owner.inspectionGuard(async snapshot => database.raw.run<ContextPrepareStatus>(async db => {
     let fence = {epoch: snapshot.accepted.epoch, position: snapshot.materialized}; checkEpoch(command, fence);
     const uncertain = (cause: string): ContextPrepareStatus => ({kind: 'unconfirmed', detail: diagnostic(operation, fence, 'context-prepare-status', cause)});
     if (db.inTransaction) return uncertain('sql_transaction_open');
@@ -21,7 +22,7 @@ export async function contextPrepareStatus(database: Database, command: ContextP
       return {kind: 'committed', preview, receipt: receipt[0]};
     }
     return uncertain('context_prepare_worker_unconfirmed');
-  })).catch(cause => {if (cause instanceof SqlImmediateFailure) throw cause; throw admissionError(operation, cause);});
+  })).catch(cause => {if (!(cause instanceof DataRuntimeError)) throw cause; throw admissionError(operation, cause);});
 }
 export async function replayContextPrepare(database: Database, command: ContextPrepareIntent): Promise<Prepared | null> {
   const id = identity(command); const operation = command.request.requestId; const owner = database.owner; if (!owner) throw unmanaged(operation);
@@ -35,5 +36,5 @@ export async function replayContextPrepare(database: Database, command: ContextP
       const value = await replayIn(db, command, fence, receipt);
       return value ? [value, receipt![0]] as const : null;
     } catch (cause) {if (cause instanceof SqlImmediateFailure && cause.kind === 'Corrupt') guard.block(); throw cause;}
-  }));
+  })).catch(cause => {if (!(cause instanceof DataRuntimeError)) throw cause; throw admissionError(operation, cause);});
 }

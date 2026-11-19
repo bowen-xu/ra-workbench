@@ -3,8 +3,10 @@ import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wi
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {Database} from '../database.mts';
 import type {Connection} from '../../storage/connection.mts';
+import {SubmissionError} from '@research-assistant/agent-core/submission';
+import {SqlRepositoryError} from '../../agent/repository/sql-error.mts';
 import * as submissions from '../../agent/repository/submissions.mts';
-import {inspect} from '../../agent/repository/submissions/start-observation.mts';
+import {inspect, ObservationError} from '../../agent/repository/submissions/start-observation.mts';
 import {rawUuidBytes, uuidV5} from '../operation-identity.mts';
 import {SqlImmediateDiagnostic, SqlImmediateFailure} from './types.mts';
 import type {ReceiptIdentity, SqlImmediateReceipt} from './types.mts';
@@ -62,12 +64,12 @@ export async function register(transaction: Connection, fence: ReadFence, task: 
   const invalid = () => new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(operation, fence, 'task-settlement', 'task_history_not_settled'));
   let record;
   try {record = await submissions.readSql(transaction, task.conversationId, task.requestId);}
-  catch (cause) {if (cause.kind === 'Sql') throw receipts.storage(operation, fence, 'task-settlement-read', cause.original); throw invalid();}
-  if (!record || record.turnId !== task.turnId) throw invalid();
+  catch (cause) {if (!(cause instanceof SqlRepositoryError)) throw cause; if (cause.kind === 'Sql') throw receipts.storage(operation, fence, 'task-settlement-read', cause.original); if (!(cause.original instanceof SubmissionError)) throw cause.original; throw invalid();}
+  if (!record || record.turn_id !== task.turnId) throw invalid();
   let observation;
   try {observation = await inspect(transaction, record, 'regular');}
-  catch (cause) {if (cause.kind === 'Unavailable' || cause.kind === 'InvalidRow') throw receipts.storage(operation, fence, 'task-settlement-history', cause.original); throw invalid();}
-  if (!observation || observation.outcome === null || observation.outcome === undefined || observation.unresolvedToolEffect) throw invalid();
+  catch (cause) {if (!(cause instanceof ObservationError)) throw cause; if (cause.kind === 'Unavailable' || cause.kind === 'InvalidRow') throw receipts.storage(operation, fence, 'task-settlement-history', cause.original); throw invalid();}
+  if (!observation || observation.outcome === null || observation.outcome === undefined || observation.unresolved_tool_effect) throw invalid();
   return await receipts.lookup(transaction, identity, fence, 'task-settlement') ?? await receipts.insert(transaction, identity, fence);
 }
 export async function settled(database: Connection, fence: ReadFence, task: TaskSettlement): Promise<boolean> {

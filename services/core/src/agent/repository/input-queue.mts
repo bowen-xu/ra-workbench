@@ -17,6 +17,8 @@ export {applyInTxSql, applyHandoffRemovalInTxSql, loadSql, requireOpenSql, readF
 export type QueueSqlError = SqlRepositoryError<QueueStorageError>; export const QueueSqlError = SqlRepositoryError;
 import {QueueStorageError} from './input-queue/error.mts';
 export {QueueStorageError, QueueStorageError as Error} from './input-queue/error.mts';
+/** Original decode_prepared_snapshot delegates to the live queue snapshot contract. */
+export function decodePreparedSnapshot(json: string, conversation: string): InputQueue {return Snapshot.decode(json, conversation);}
 interface SnapshotWire {readonly version: number; readonly conversation: string; readonly revision: bigint; readonly paused: boolean; readonly inputs: readonly (readonly [string, string])[]; readonly origins: readonly (readonly [string, ConversationBinding])[]; readonly user_inputs: readonly (readonly [string, readonly UserInput[]])[]; readonly paused_inputs: readonly string[]; readonly preparing: string | null}
 const SnapshotSerde = defineSerde<SnapshotWire>({kind: 'struct', denyUnknown: true, fields: {
   version: {shape: {kind: 'u32'}}, conversation: {shape: {kind: 'uuid'}}, revision: {shape: {kind: 'u64'}}, paused: {shape: {kind: 'bool'}},
