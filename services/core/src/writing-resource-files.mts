@@ -3,14 +3,14 @@ import {createHash} from 'node:crypto';
 import {open,stat,lstat,mkdir,realpath,rename,unlink} from 'node:fs/promises';
 import {join,dirname,basename,isAbsolute} from 'node:path';
 import {validateRelativePath,writingNoteAssetPath,writing_note_asset} from '@research-assistant/workbench-backend-sdk';
-import {WritingError} from './agent/writing-error.mts';
+import {WritingError} from './agent/writing-error.mts';import {TextFileError} from './scoped-text-files.mts';
 import {rejectSymlinkComponents,resolveExistingFile} from './scoped-text-files/legacy.mts';
 import {atomicCreate} from './scoped-text-files/atomic.mts';
 export const MAX_RESOURCE_FILES=256;
 const MAX_RESOURCE_BYTES=512n*1024n*1024n,U64_MAX=(1n<<64n)-1n;
 export interface StagedResource{relativePath:string;stagedPath:string;byteSize:bigint;sha256:string;originalBibtex:string|null}
 export interface ResourceByteTotal{value:bigint}
-function failure(cause:unknown):never{if(cause instanceof WritingError)throw cause;if(cause instanceof Error&&cause.name==='TextFileError')throw new WritingError((cause as unknown as {kind:string}).kind,cause);throw new WritingError('Io',cause);}
+function failure(cause:unknown):never{if(cause instanceof WritingError)throw cause;if(cause instanceof TextFileError)throw WritingError.fromTextFile(cause);if(!(cause instanceof Error))throw cause;throw new WritingError('Io',cause);}
 async function exists(path:string){try{await stat(path);return true;}catch{return false;}}
 export async function createNoteAsset(sourceRoot:string,relativePath:string,bytes:Uint8Array){try{const destination=join(sourceRoot,relativePath);await rejectSymlinkComponents(sourceRoot,destination);await mkdir(dirname(destination),{recursive:true});await rejectSymlinkComponents(sourceRoot,destination);await atomicCreate(destination,bytes);return destination;}catch(cause){failure(cause);}}
 export async function readNoteAsset(manuscriptDirectory:string,manuscriptId:string,assetId:string){let relative:string;try{relative=writingNoteAssetPath(assetId);}catch{throw new WritingError('InvalidPath');}try{const path=await resolveExistingFile(manuscriptDirectory,manuscriptId,relative);if((await stat(path,{bigint:true})).size>BigInt(writing_note_asset.MAX_BYTES))throw new WritingError('FileTooLarge');const file=await open(path,'r');try{return await file.readFile();}finally{await file.close();}}catch(cause){failure(cause);}}

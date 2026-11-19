@@ -19,7 +19,7 @@ export interface Ready<T>{value:T;origin:Origin}
 export type Result<T>={ok:true;value:T}|{ok:false;error:NativeHostError};
 export interface Candidate<T>{rows:import('@research-assistant/workbench-backend-sdk/data').DataRows;result:Result<Ready<T>>}
 export function origin<T>(result:Result<Ready<T>>):Origin|null{return result.ok?result.value.origin:result.error.instanceId!=null&&result.error.requestId!=null?new Origin(result.error.instanceId,result.error.requestId):null;}
-export async function captureResult<T>(operation:()=>Promise<T>):Promise<Result<T>>{try{return {ok:true,value:await operation()};}catch(error){return {ok:false,error:error as NativeHostError};}}
+export async function captureResult<T>(operation:()=>Promise<T>):Promise<Result<T>>{try{return {ok:true,value:await operation()};}catch(error){if(!(error instanceof NativeHostError))throw error;return {ok:false,error};}}
 export function unwrap<T>(result:Result<T>):T{if(!result.ok)throw result.error;return result.value;}
 export function checkpointMismatch(operation:FileOperation):NativeHostError{return failure('plugin_host_response_mismatch','写作检查点决策与原请求或实际读取不匹配。',operation.key);}
 export async function checkpoints(operation:FileOperation,call:CheckpointCall,resources:Resources,outcome:OutcomeState):Promise<Extract<FileResult,{kind:'Checkpoints'|'Checkpoint'}>>{return call.kind==='List'?{kind:'Checkpoints',records:await checkpointList(operation,resources)}:{kind:'Checkpoint',record:await checkpointSave(operation,resources,call.write,outcome)};}
