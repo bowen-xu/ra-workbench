@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {isDeepStrictEqual as equal} from 'node:util';
 import {matrixValidationMatchesDecision, matrixRejectionV1Message, type MatrixValidationInputV1, type MatrixValidationDecisionV1} from '@research-assistant/workbench-backend-sdk/evidence-matrix';
 import type {SharedDatabase} from '../../../data-interface/database.mts';
-import type {DataError} from '../../../data-interface/error.mts';
+import {DataError} from '../../../data-interface/error.mts';
 import {runMut as guarded} from '../../../data-interface/guarded-transaction.mts';
 import {execute, MatrixError, MatrixSql, type MatrixRequest, type MatrixResult, type MatrixPolicy} from '../../literature-matrix/index.mts';
 import {NativeHostError} from '../../native/diagnostics.mts';
@@ -35,4 +35,4 @@ async function runMatrix(owner: LiteratureTraceService, host: NativeHost, databa
   }
   throw host.error('plugin_host_response_mismatch', '矩阵校验超过原有有限阶段。');
 }
-function ownerError(cause: DataError): MatrixError {return cause.kind === 'Sql' ? new MatrixError('Database', cause.cause) : new MatrixError('Technical', LiteratureTraceService.error('storage_error', 'DATA_RUNTIME_UNAVAILABLE：矩阵数据拥有者未就绪，请重开后核对。'));}
+function ownerError(cause: unknown): MatrixError {if (!(cause instanceof DataError)) throw cause; return cause.kind === 'Sql' ? new MatrixError('Database', cause.cause) : new MatrixError('Technical', LiteratureTraceService.error('storage_error', 'DATA_RUNTIME_UNAVAILABLE：矩阵数据拥有者未就绪，请重开后核对。'));}

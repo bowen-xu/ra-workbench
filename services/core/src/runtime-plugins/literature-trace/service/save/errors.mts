@@ -1,11 +1,11 @@
 // Original literature_trace/service/save/errors.rs. Owner SQL diagnostics retain no raw SQL failure.
 import type {CatalogSaveRejection} from '@research-assistant/workbench-backend-sdk/catalog-save';
-import type {DataError} from '../../../../data-interface/error.mts';
+import {DataError} from '../../../../data-interface/error.mts';
 import {SaveOutcome, SaveFailure, SafeDatabaseError} from '../../../literature-catalog/save/error.mts';
 import type {NativeHost} from '../../../native/transport.mts';
 import type {NativeHostError} from '../../../native/diagnostics.mts';
 import {LiteratureTraceService} from '../../service.mts';
-export function ownerFailure(cause: DataError): NativeHostError {
+export function ownerFailure(cause: unknown): NativeHostError {if (!(cause instanceof DataError)) throw cause;
   const category = {Unavailable: 'DATA_RUNTIME_UNAVAILABLE', Pair: 'DATA_RUNTIME_PAIR_INVALID', Sql: 'DATA_RUNTIME_STORAGE', Log: 'DATA_RUNTIME_LOG', Admission: 'DATA_RUNTIME_ADMISSION'}[cause.kind];
   const error = LiteratureTraceService.error('storage_error', `Core数据拥有者不可用：${category}`);
   if (cause.kind === 'Sql') {const safe = SafeDatabaseError.sql('owner', cause.cause); error.saveDatabaseError = new SafeDatabaseError('storage_error', 'owner', 'owner_sql_failed', safe.sqliteCode, safe.sqliteExtendedCode, null);}

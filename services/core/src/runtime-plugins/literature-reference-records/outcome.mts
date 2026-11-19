@@ -1,7 +1,7 @@
 // Original reference_records/outcome.rs. Preserve record/revision identity and committed versus unknown effects.
 import {referenceRecordRejectionV1Message, type ReferenceRecordRejectionV1} from '@research-assistant/workbench-backend-sdk/reference-records';
-import type {DataError} from '../../data-interface/error.mts';
-import type {PluginDataError} from '../../data-interface/plugin-resources.mts';
+import {DataError} from '../../data-interface/error.mts';
+import {PluginDataError} from '../../data-interface/plugin-resources.mts';
 import {SafeDatabaseError} from '../native/safe-database-error.mts';
 import {NativeHostError} from '../native/diagnostics.mts';
 import {NativeProfile} from '../native/profile.mts';
@@ -14,7 +14,7 @@ export class ReferenceProgress {
   clone(): ReferenceProgress {return Object.assign(new ReferenceProgress(this.phase), this);}
   at(phase: string): ReferenceProgress {return Object.assign(this.clone(), {phase});}
   failure(problem: ReferenceProblem): ReferenceFailure {return new ReferenceFailure(this.clone(), problem);}
-  data(cause: PluginDataError): ReferenceFailure {return this.failure({kind: 'data', diagnostic: cause});}
+  data(cause: unknown): ReferenceFailure {if (!(cause instanceof PluginDataError)) throw cause; return this.failure({kind: 'data', diagnostic: cause});}
   database(cause: unknown): ReferenceFailure {return this.failure({kind: 'database', diagnostic: SafeDatabaseError.sql(this.phase, cause)});}
 }
 export class ReferenceFailure extends Error {
@@ -34,7 +34,7 @@ export class ReferenceFailure extends Error {
     if (p.outcome === 'committed') message = '参考条目已提交，但结果读取失败；请刷新核对，禁止自动重放。' + message; else if (p.outcome === 'unknown') message = '参考条目操作结果未知，禁止自动重试。' + message;
     const error = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, code, message); error.currentRevision = p.currentRevision; if (this.problem.kind === 'data') error.dataError = this.problem.diagnostic; error.referenceRecords = this; return error;
   }
-  static owner(cause: DataError): ReferenceFailure {const problem: ReferenceProblem = cause.kind === 'Sql' ? {kind: 'database', diagnostic: SafeDatabaseError.sql('owner', cause.cause)} : {kind: 'owner', diagnostic: ({Unavailable: 'DATA_RUNTIME_UNAVAILABLE', Pair: 'DATA_RUNTIME_PAIR_INVALID', Log: 'DATA_RUNTIME_LOG', Admission: 'DATA_RUNTIME_ADMISSION'} as const)[cause.kind]}; return new ReferenceProgress('owner').failure(problem);}
+  static owner(cause: unknown): ReferenceFailure {if (!(cause instanceof DataError)) throw cause; const problem: ReferenceProblem = cause.kind === 'Sql' ? {kind: 'database', diagnostic: SafeDatabaseError.sql('owner', cause.cause)} : {kind: 'owner', diagnostic: ({Unavailable: 'DATA_RUNTIME_UNAVAILABLE', Pair: 'DATA_RUNTIME_PAIR_INVALID', Log: 'DATA_RUNTIME_LOG', Admission: 'DATA_RUNTIME_ADMISSION'} as const)[cause.kind]}; return new ReferenceProgress('owner').failure(problem);}
   static unknown(phase: string, cause: string): ReferenceFailure {const progress = new ReferenceProgress(phase); progress.outcome = 'unknown'; return progress.failure({kind: 'owner', diagnostic: cause});}
   toJSON() {const {recordId, currentRevision, ...progress} = this.progress; return {...progress, ...(recordId === null ? {} : {recordId}), ...(currentRevision === null ? {} : {currentRevision}), problem: this.problem, ...(this.rollbackError === null ? {} : {rollbackError: this.rollbackError.toJSON()})};}
 }

@@ -15,7 +15,7 @@ export class Error extends globalThis.Error{
   static fromSemantic(error:SemanticIndexError){return new Error('Original',error);}
   static fromDatabase(error:globalThis.Error){return this.fromSemantic(SemanticIndexError.fromDatabase(error));}
   static fromStorage(error:StorageError){return this.fromSemantic(SemanticIndexError.fromStorage(error));}
-  static fromNative(error:NativeHostError,outcome:HbsOutcome='notStarted'){return new Error('Native',{error,outcome});}
+  static fromNative(error: unknown,outcome:HbsOutcome='notStarted'){if (!(error instanceof NativeHostError)) throw error; return new Error('Native',{error,outcome});}
   static from(cause:unknown){if(cause instanceof Error)return cause;if(cause instanceof SemanticIndexError)return this.fromSemantic(cause);if(cause instanceof NativeHostError)return this.fromNative(cause);if(cause instanceof StorageError)return this.fromStorage(cause);return this.fromDatabase(cause as globalThis.Error);}
   static mismatch(){return this.fromSemantic(new SemanticIndexError('EngineProtocol','index decision kind mismatch'));}
   get need(){return this.detail as Need;}

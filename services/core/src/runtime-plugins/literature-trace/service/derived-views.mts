@@ -4,7 +4,7 @@ import {isDeepStrictEqual as equal} from 'node:util';
 import type {DerivedValidationInputV1} from '@research-assistant/workbench-backend-sdk/derived-view';
 import {derivedViewMatchesDecision, derivedRejectionV1Message, type DerivedViewInputV1, type DerivedViewDecisionV1} from '@research-assistant/workbench-backend-sdk/derived-view/manual';
 import type {SharedDatabase} from '../../../data-interface/database.mts';
-import type {DataError} from '../../../data-interface/error.mts';
+import {DataError} from '../../../data-interface/error.mts';
 import {runMut as guarded} from '../../../data-interface/guarded-transaction.mts';
 import {execute, DerivedError, DerivedSql, type DerivedPolicy, type DerivedRequest, type DerivedResult} from '../../literature-derived-view.mts';
 import {OwnedTask} from '../../native/owned-task.mts';
@@ -35,4 +35,4 @@ async function runDerived(owner: LiteratureTraceService, host: NativeHost, datab
   }
   throw host.error('plugin_host_response_mismatch', '派生视图校验超过原有有限阶段。');
 }
-function ownerError(cause: DataError): DerivedError {return cause.kind === 'Sql' ? new DerivedError('Database', cause.cause) : new DerivedError('Technical', LiteratureTraceService.error('storage_error', 'DATA_RUNTIME_UNAVAILABLE：派生视图数据拥有者未就绪，请重开后核对。'));}
+function ownerError(cause: unknown): DerivedError {if (!(cause instanceof DataError)) throw cause; return cause.kind === 'Sql' ? new DerivedError('Database', cause.cause) : new DerivedError('Technical', LiteratureTraceService.error('storage_error', 'DATA_RUNTIME_UNAVAILABLE：派生视图数据拥有者未就绪，请重开后核对。'));}

@@ -70,4 +70,4 @@ export const CaptureCommandError = {from(error: AiError): CaptureCommandError {
   return error.kind === 'Knowledge' ? KnowledgeCommandError.from(error.knowledgeError as KnowledgeError) : CaptureTechnicalError.from(error);
 }};
 export type KnowledgeRouteError = NativeHostError;
-export const KnowledgeRouteError = {from(error: NativeHostError): KnowledgeRouteError {return error;}};
+export const KnowledgeRouteError = {from(error: unknown): KnowledgeRouteError {if (!(error instanceof NativeHostError)) throw error; return error;}};

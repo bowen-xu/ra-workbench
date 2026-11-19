@@ -17,7 +17,6 @@ import * as notes from '../../../../src/notes/index.mts';
 import * as decisions from '../../../../src/agent/text-tools/decisions.mts';
 import {source} from '../../writing-resources/test-sources.mts';
 import {TempDir} from '../../runtime-plugins/general-original/fixture.mts';
-import {source} from '../../writing-resources/test-sources.mts';
 export {notes, decisions, TempDir};
 export {json} from '../../ai/provider-original/fixture.mts';
 export {scalar, rowValues} from '../../ai/repository-original/fixture.mts';
