@@ -22,7 +22,7 @@ export class AcceptedDataResource {
 export async function loadText(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage, ownerId: string, path: string, sha256: string): Promise<string> {
   const error = (code: string, message: string) => RuntimePluginError.new(code, message).package(package_.packageKey).resource(path);
   if ((package_.manifest as Record<string, unknown>)?.id !== ownerId) throw error('runtime_plugin_data_owner_mismatch', 'SQL资源的插件包拥有者与Core授权不符。');
-  const resource = async (relative: string) => {try {return await catalog.resource(package_.packageKey, relative);} catch (cause) {throw (cause as RuntimePluginError).package(package_.packageKey).resource(relative);}};
+  const resource = async (relative: string) => {try {return await catalog.resource(package_.packageKey, relative);} catch (cause) {if (cause instanceof RuntimePluginError) throw cause.package(package_.packageKey).resource(relative); throw cause;}};
   const manifestBytes = (await resource('manifest.json')).bytes; let manifest;
   try {manifest = decodeJsonValue(manifestBytes);} catch {throw RuntimePluginError.new('runtime_plugin_manifest_invalid', 'SQL资源所属插件包的manifest不是有效JSON。').package(package_.packageKey).resource('manifest.json');}
   if (!isDeepStrictEqual(manifest, package_.manifest)) throw error('runtime_plugin_data_manifest_mismatch', 'SQL资源的插件包声明与已发现的内容快照不符。');
