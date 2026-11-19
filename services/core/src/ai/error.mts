@@ -2,7 +2,8 @@
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {CandidateValidationError} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import {StorageError} from '../storage/error.mts';
-import {NativeHostError, NativeProfile} from '../runtime-plugins/native/index.mts';
+import {NativeHostError} from '../runtime-plugins/native/diagnostics.mts';
+import {NativeProfile} from '../runtime-plugins/native/profile.mts';
 import type {KnowledgeError} from './knowledge-contracts.mts';
 import type {GenerationStorageUnknown} from './generation-storage-failure.mts';
 export type AiErrorKind = 'GenerationStorageUnknown' | 'Storage' | 'Database' | 'PluginDatabase' | 'NativeWorkflow' | 'RunCreationUnknown'
@@ -53,8 +54,12 @@ export class AiError extends Error {
   static fromDatabase(cause: Error): AiError {return new AiError('Database', cause);}
   static fromStorage(cause: StorageError): AiError {return new AiError('Storage', cause);}
   static fromKnowledge(cause: KnowledgeError): AiError {return new AiError('Knowledge', cause);}
-  static fromAnalysisWorkflow(error: {readonly kind: 'InvalidInput'; readonly message: string} | {readonly kind: 'TemporaryUnavailable'}): AiError {
-    return error.kind === 'InvalidInput' ? new AiError('InvalidInput', error.message) : new AiError('TemporaryUnavailable');
+  static fromAnalysisWorkflow(error: unknown): AiError {
+    if (typeof error === 'object' && error !== null && 'kind' in error) {
+      if (error.kind === 'invalidInput' && 'message' in error && typeof error.message === 'string') return new AiError('InvalidInput', error.message);
+      if (error.kind === 'temporaryUnavailable') return new AiError('TemporaryUnavailable');
+    }
+    throw error;
   }
   static fromCandidateValidation(error: CandidateValidationError): AiError {
     return error.kind === 'invalidInput' ? new AiError('InvalidInput', error.detail) : new AiError('Validation', error.detail);
@@ -96,6 +101,9 @@ export class AiError extends Error {
     return this.message;
   }
 }
+function isWireObject(value: JsonValue): value is Readonly<Record<string, JsonValue>> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
 export class AiCommandError extends Error {
   private constructor(readonly errorCode: string, message: string, private readonly details: Readonly<Record<string, JsonValue>>) {super(message); this.name = 'AiCommandError';}
   static from(error: AiError | StorageError): AiCommandError {
@@ -103,7 +111,7 @@ export class AiCommandError extends Error {
     return new AiCommandError(failure?.code ?? value.code(), value.userMessage(), failure === undefined ? {} : {nativeFailure: failure.toJSON()});
   }
   static fromAnalysisWorkflow(value: JsonValue): AiCommandError {
-    if (value === null || typeof value !== 'object' || Array.isArray(value) || typeof value.code !== 'string' || typeof value.message !== 'string') {
+    if (!isWireObject(value) || typeof value.code !== 'string' || typeof value.message !== 'string') {
       return AiCommandError.from(new AiError('NativeWorkflow', {code: 'native_workflow_failed', failure: NativeHostError.forProfile(NativeProfile.NoteTraceDecision,
         'plugin_host_response_mismatch', 'Core 论文分析错误缺少规范代码或说明。')}));
     }

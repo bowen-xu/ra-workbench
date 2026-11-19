@@ -10,6 +10,8 @@ import {NativeHost} from '../native/transport.mts';
 import * as package_ from '../native/package.mts';
 import {deadline, NativeWaitTimeout, OwnedTask} from '../native/owned-task.mts';
 import {TraceResources} from './data.mts';
+import {resolveAnalysisTemplate as resolveAnalysisTemplateImpl} from './service/analysis-workflow/template.mts';
+import {analysisWorkflowDecision as analysisWorkflowDecisionImpl} from './service/analysis-workflow.mts';
 import {attachments as attachmentsImpl} from './service/attachments.mts';
 import {applyImportJobs as applyImportJobsImpl} from './service/import-jobs.mts';
 import {startPdfImport as startPdfImportImpl} from './service/pdf-import.mts';
@@ -25,6 +27,12 @@ export class LiteratureTraceService {
   readonly cleanupFailed: CleanupFence = {value: false};
   readonly doiOperations = new AsyncRwLock();
   constructor(readonly catalog: RuntimePluginCatalog) {}
+  resolveAnalysisTemplate(...args: WithoutOwner<Parameters<typeof resolveAnalysisTemplateImpl>>): ReturnType<typeof resolveAnalysisTemplateImpl> {
+    return resolveAnalysisTemplateImpl(this, ...args);
+  }
+  analysisWorkflowDecision(...args: WithoutOwner<Parameters<typeof analysisWorkflowDecisionImpl>>): ReturnType<typeof analysisWorkflowDecisionImpl> {
+    return analysisWorkflowDecisionImpl(this, ...args);
+  }
   attachments(...args: WithoutOwner<Parameters<typeof attachmentsImpl>>): ReturnType<typeof attachmentsImpl> {
     return attachmentsImpl(this, ...args);
   }

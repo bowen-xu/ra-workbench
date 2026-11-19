@@ -33,7 +33,7 @@ export class TemplateFacts {
   candidate(id: string): Promise<AiCandidate> {return getCandidate(this.db, id);}
   async legacyContent(paperId: string, reference: PaperTemplateRef): Promise<TemplateInputV1> {
     const candidate = await this.candidate(paperTemplateRefId(reference));
-    return {type: 'LegacyContent', paperId, reference, currentRevision: candidate.currentRevision,
+    return {kind: 'legacyContent', paperId, reference, currentRevision: candidate.currentRevision,
       evidence: candidate.evidenceBundle.items.map(item => ({paperId: item.paperId, currentAnchorStatus: item.currentAnchorStatus})),
       revisions: candidate.revisions.map(revision => ({revision: revision.revision, payload: revision.payload}))};
   }
