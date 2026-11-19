@@ -124,7 +124,7 @@ export class SqlProjector implements Projector<JournalCommand, bigint> {
 
 export async function readState(database: Connection): Promise<ReadFence> {
   const row = await database.get('select schema_version,epoch,materialized_position,bootstrap_state from data_runtime_state where singleton=1');
-  if (!row || row.schema_version !== 1 || typeof row.epoch !== 'string' || row.epoch === '00000000-0000-0000-0000-000000000000' || row.bootstrap_state !== 'ready') throw new JournalError('Corrupt');
+  if (!row || (row.schema_version !== 1 && row.schema_version !== 1n) || typeof row.epoch !== 'string' || row.epoch === '00000000-0000-0000-0000-000000000000' || row.bootstrap_state !== 'ready') throw new JournalError('Corrupt');
   return {epoch: row.epoch, position: unsigned(row.materialized_position)};
 }
 export async function lookup(database: Connection, state: ReadFence, operationId: string): Promise<OperationReceipt<bigint> | undefined> {

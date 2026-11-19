@@ -1,5 +1,5 @@
-/** Original compile/cache.rs, process.rs and tools.rs tests. Original Unix cfg and process/timer ownership retained. */
-import test from 'node:test'; import assert from 'node:assert/strict'; import {Readable} from 'node:stream'; import {setTimeout as delay} from 'node:timers/promises';
+/** Original compile/cache.rs, process.rs and tools.rs assertions. Unix cfg retained; descendant cancellation uses a causal Node readiness gate. */
+import test from 'node:test'; import assert from 'node:assert/strict'; import {Readable} from 'node:stream'; import {existsSync} from 'node:fs';
 import {cleanupWithLimits, directorySize} from '../../../../src/runtime-plugins/writing-projects/compile/cache.mts';
 import {run, runWithTimeouts, readLimited} from '../../../../src/runtime-plugins/writing-projects/compile/process.mts';
 import {compilePathFor} from '../../../../src/runtime-plugins/writing-projects/compile/tools.mts';
@@ -25,9 +25,22 @@ test('truncates_process_output_and_drains_both_pipes', {skip: process.platform =
   const outcome = await runWithTimeouts({executable: '/bin/sh', args: ['-c', 'dd if=/dev/zero bs=65536 count=33 2>/dev/null; dd if=/dev/zero bs=65536 count=33 >&2 2>/dev/null']}, {load: () => false}, 30_000n, 30_000n); assert.equal(outcome.state, 'completed'); assert.ok(outcome.status.success()); for (const output of [outcome.stdout, outcome.stderr]) {assert.equal(Buffer.byteLength(output), MAX_STREAM_BYTES + Buffer.byteLength('\n[output truncated at 2 MiB]\n')); assert.ok(output.endsWith('\n[output truncated at 2 MiB]\n'));}
 });
 test('honours_cancellation_before_waiting_for_process', {skip: process.platform === 'win32'}, async () => {const outcome = await run({executable: '/bin/sh', args: ['-c', 'exec /bin/sleep 30']}, {load: () => true}, 2000n); assert.equal(outcome.state, 'cancelled');});
-test('cancellation_terminates_descendant_processes', {skip: process.platform === 'win32'}, async t => {
-  const root = await directory(t, 'writing-process'), marker = join(root, 'descendant-finished'); let cancelled = false;
-  const trigger = (async () => {await delay(80); cancelled = true;})();
-  const outcome = await run({executable: '/bin/sh', args: ['-c', '(sleep 0.4; printf leaked > "$1") & wait', 'writing-process-test', marker]}, {load: () => cancelled}, 2000n); await trigger; await delay(500); assert.equal(outcome.state, 'cancelled'); assert.equal(await exists(marker), false, 'descendant survived process-group cancellation'); await fs.rm(root, {recursive: true});
+test('cancellation_terminates_descendant_processes', {skip: process.platform === 'win32', timeout: 15000}, async t => {
+  const parent = join(process.cwd(), '.tmp', 'tests', 'writing-process-cancellation'); await fs.mkdir(parent, {recursive: true});
+  const root = await fs.mkdtemp(join(parent, 'case-')), marker = join(root, 'descendant-finished'), ready = join(root, 'ready'), release = join(root, 'release'), actor = join(root, 'descendant.mts');
+  let pending: ReturnType<typeof run> | null = null;
+  t.after(async () => {try {await fs.writeFile(release, 'release'); if (pending) await pending;} finally {await fs.rm(root, {recursive: true, force: true});}});
+  // Keep the original cancellation/group assertion. The Rust trigger used a
+  // separate OS thread; a Node main-thread timer can run after a child's timer.
+  // This descendant is live before cancellation and cannot finish on its own.
+  await fs.writeFile(actor, `import fs from 'node:fs';import path from 'node:path';
+const [ready,release,marker]=process.argv.slice(2);
+let watcher;
+function finish(){if(fs.existsSync(release)){fs.writeFileSync(marker,'leaked');watcher.close();}}
+watcher=fs.watch(path.dirname(release),finish);
+fs.writeFileSync(ready,'ready');finish();
+`);
+  pending = run({executable: '/bin/sh', args: ['-c', '"$1" "$2" "$3" "$4" "$5" & wait', 'writing-process-test', process.execPath, actor, ready, release, marker]}, {load: () => existsSync(ready)}, 10000n);
+  const outcome = await pending; assert.equal(outcome.state, 'cancelled'); assert.equal(await exists(marker), false, 'descendant survived process-group cancellation');
 });
 test('compile_path_has_no_duplicate_directories', () => {const value = compilePathFor('/usr/bin/latexmk'), parts = value.split(':'); assert.equal(new Set(parts).size, parts.length);});
