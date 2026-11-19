@@ -17,6 +17,10 @@ export class SafeDatabaseError {
     return new SafeDatabaseError('storage_error', phase, 'sqlite_operation_failed', extended === null ? null : SQLITE_CODES[extended & 255] ?? 'Unknown', extended, OriginalSqlFailure.capture(error));
   }
   static invariant(code: string, phase: string): SafeDatabaseError {return new SafeDatabaseError(code, phase, code, null, null, null);}
+  clone(): SafeDatabaseError {
+    return new SafeDatabaseError(this.code, this.phase, this.safeCause, this.sqliteCode, this.sqliteExtendedCode,
+      this.originalSqlFailure?.clone() ?? null);
+  }
   toJSON() {return {code: this.code, phase: this.phase, safeCause: this.safeCause,
     ...(this.sqliteCode === null ? {} : {sqliteCode: this.sqliteCode}), ...(this.sqliteExtendedCode === null ? {} : {sqliteExtendedCode: this.sqliteExtendedCode})};}
   toString(): string {return `${this.code}: ${this.safeCause} (${this.phase})${this.sqliteCode === null ? '' : ` / ${this.sqliteCode}`}${this.sqliteExtendedCode === null ? '' : ` / ${this.sqliteExtendedCode}`}`;}

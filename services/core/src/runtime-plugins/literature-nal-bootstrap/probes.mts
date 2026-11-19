@@ -53,8 +53,9 @@ function validateBindings(source: BootstrapSourceV1, preparation: BootstrapProbe
   if (preparation.concepts.length !== identities.concepts.length || preparation.statementCount !== BigInt(identities.statementIds.length)) throw new CaptureError('shape', 'identity-slot-count');
   const seen: ConceptCallKeyV1[] = [], termKeys: TermLookupKeyV1[] = [];
   for (let i = 0; i < preparation.concepts.length; i++) {const concept = preparation.concepts[i]!, slots = identities.concepts[i]!; if (!equal(concept.key, slots.key) || seen.some(key => equal(key, concept.key))) throw new CaptureError('shape', 'concept-slot-binding'); seen.push(concept.key);
-    if (concept.key.kind === 'collection' && !(source.collections.state === 'available' && source.collections.value.some(row => row.id === concept.key.sourceId))) throw new CaptureError('shape', 'collection-source-binding');
-    if (concept.key.kind === 'typePredicate' && !(source.relationTypes.state === 'available' && source.relationTypes.value.some(row => row.id === concept.key.sourceId))) throw new CaptureError('shape', 'relation-type-source-binding');
+    const key = concept.key;
+    if (key.kind === 'collection' && !(source.collections.state === 'available' && source.collections.value.some(row => row.id === key.sourceId))) throw new CaptureError('shape', 'collection-source-binding');
+    if (key.kind === 'typePredicate' && !(source.relationTypes.state === 'available' && source.relationTypes.value.some(row => row.id === key.sourceId))) throw new CaptureError('shape', 'relation-type-source-binding');
     if (concept.term.kind === 'prepared') {const key = {normalizedText: concept.term.normalizedText, language: concept.term.language}; if (!termKeys.some(value => equal(value, key))) termKeys.push(key);}
   }
   if (!equal(termKeys, preparation.termKeys)) throw new CaptureError('shape', 'term-probe-binding');

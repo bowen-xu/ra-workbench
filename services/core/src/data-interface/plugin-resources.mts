@@ -13,6 +13,12 @@ export class PluginDataError extends Error {
   originalSqlFailure: OriginalSqlFailure | undefined;
   constructor(readonly code: string, message: string, readonly packageKey: string, readonly resourceId: string,
     readonly resourceVersion: number, readonly phase: string) {super(message); this.name = 'PluginDataError'; this.safeCause = code;}
+  clone(): PluginDataError {
+    const copy = new PluginDataError(this.code, this.message, this.packageKey, this.resourceId, this.resourceVersion, this.phase);
+    copy.safeCause = this.safeCause; copy.sqliteCode = this.sqliteCode; copy.sqliteExtendedCode = this.sqliteExtendedCode;
+    copy.originalSqlFailure = this.originalSqlFailure?.clone();
+    return copy;
+  }
   toJSON() {return {code: this.code, message: this.message, packageKey: this.packageKey, resourceId: this.resourceId,
     resourceVersion: this.resourceVersion, phase: this.phase, safeCause: this.safeCause, sqliteCode: this.sqliteCode, sqliteExtendedCode: this.sqliteExtendedCode};}
 }

@@ -13,7 +13,7 @@ export type CaptureError =
   | {readonly "kind": "snapshotChanged"; readonly "diagnostic": {readonly "cause": (CaptureError | null)}}
   | {readonly "kind": "shape"; readonly "diagnostic": string};
 
-export const CaptureErrorSerde = defineSerde<CaptureError>({kind:'enum',tag:"kind",content:"diagnostic",variants:[
+export const CaptureErrorSerde: Serde<CaptureError> = defineSerde<CaptureError>({kind:'enum',tag:"kind",content:"diagnostic",variants:[
 {name:"data",shape:{kind: 'ref', resolve: () => PluginDataErrorSerde.shape}},
 {name:"owner",shape:{kind: 'ref', resolve: () => SafeDatabaseErrorSerde.shape}},
 {name:"snapshotChanged",shape:{kind:'struct',denyUnknown:false,fields:{

@@ -1,11 +1,11 @@
 // Original nal_bootstrap/rows.rs. Mechanical decoding follows original row.get conversions.
 import type {DataCall, DataRows, DataValue} from '@research-assistant/workbench-backend-sdk/data';
-import {readOnConnection, type ColumnCodec, type RowPolicy} from '../../data-interface/plugin-resources.mts';
+import {PluginDataError, readOnConnection, type ColumnCodec, type RowPolicy} from '../../data-interface/plugin-resources.mts';
 import type {Connection} from '../../storage/connection.mts';
 import type {AcceptedDataResource} from '../data.mts';
 import {CaptureError} from './error.mts';
 export function call(resource: AcceptedDataResource, arguments_: readonly DataValue[]): DataCall {return {id: resource.grant().id, version: resource.grant().version, arguments: arguments_};}
-export async function read(db: Connection, resource: AcceptedDataResource, arguments_: readonly DataValue[], policy: RowPolicy, codecs: readonly ColumnCodec[]): Promise<DataRows> {try {return await readOnConnection(db, resource, call(resource, arguments_), policy, codecs);} catch (cause) {throw new CaptureError('data', cause);}}
+export async function read(db: Connection, resource: AcceptedDataResource, arguments_: readonly DataValue[], policy: RowPolicy, codecs: readonly ColumnCodec[]): Promise<DataRows> {try {return await readOnConnection(db, resource, call(resource, arguments_), policy, codecs);} catch (cause) {if (!(cause instanceof PluginDataError)) throw cause; throw new CaptureError('data', cause);}}
 export class Row {
   private index = 0;
   constructor(private readonly values: readonly DataValue[]) {}
