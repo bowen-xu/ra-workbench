@@ -1,3 +1,4 @@
+import {readObservationRows} from '../sql-observations.mts';
 // Complete original duplicate_merge_check/readback.rs; real ValueRef observations, no SQL type guessing.
 import {createHash} from 'node:crypto';
 import type {AppStore} from '../../../storage/index.mts'; import type {Connection} from '../../../storage/connection.mts';
@@ -6,17 +7,8 @@ import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wir
 import {requiredRow, readText, readInteger} from '../../../notes/sql-values.mts';
 import {field, array, text, integer, equal} from './values.mts'; import * as fixture from './fixture.mts';
 import {mergeReadback as SQL, mergeTables, mergeViews, sql} from './source-sql.mts';
-export async function rows(db: Connection, query: string): Promise<JsonValue[]> {
-  const statement = await db.prepare(query), names = Array.from({length: statement.columnCount()}, (_, i) => statement.columnName(i)), cursor = await statement.query([]), output: JsonValue[] = [];
-  try {for (;;) {const row = await cursor.next(); if (row === null) break; const object: Record<string, JsonValue> = {};
-    for (const [index, name] of names.entries()) {const cell = row.getRef(index); switch (cell.kind) {
-      case 'Null': object[name] = null; break; case 'Integer': object[name] = cell.value; break;
-      case 'Real': object[name] = {f64Bits: F64BitsV1.fromF64(cell.value).asString()}; break;
-      case 'Text': object[name] = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(cell.value); break;
-      case 'Blob': object[name] = {blobHex: Buffer.from(cell.value).toString('hex')}; break;
-    }} output.push(object);
-  } return output;} finally {await cursor.close(); await statement.finalize();}
-}
+export async function rows(db:Connection,sql:string):Promise<Record<string,JsonValue>[]>{return readObservationRows(db,sql,{real:'taggedBits',blob:'hex',unexpected:'unexpected synthetic merge snapshot column'});}
+
 export async function snapshot(store: AppStore): Promise<JsonValue> {const guard = await store.connection(); try {const result: Record<string, JsonValue> = {}; for (const [table, columns, order] of mergeTables) result[table] = await rows(guard.raw, `select ${columns} from ${table} order by ${order}`); for (const [name, query] of mergeViews) result[name] = await rows(guard.raw, query); return result;} finally {await guard.close();}}
 export async function assertNote(store: AppStore, expected: JsonValue): Promise<void> {if (!equal(await fixture.note(store), expected)) throw new Error('merge changed the Core note document or left SQL unsettled'); const guard = await store.connection(); try {if (guard.raw.inTransaction) throw new Error('merge changed the Core note document or left SQL unsettled');} finally {await guard.close();}}
 export async function placement(store: AppStore, owner: string): Promise<void> {

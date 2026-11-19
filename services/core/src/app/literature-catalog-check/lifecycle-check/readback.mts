@@ -1,5 +1,7 @@
+import {readObservationRows} from '../sql-observations.mts';
 // Original lifecycle_check/readback.rs: fifteen exact ValueRef projections.
-import type{AppStore}from'../../../storage/index.mts';import type{Connection}from'../../../sqlite.mts';import{type JsonValue}from'@research-assistant/workbench-backend-sdk/json-wire';import{rustEqual}from'@research-assistant/workbench-backend-sdk/rust-values';import*as fixture from'./fixture.mts';
+import type{AppStore}from'../../../storage/index.mts';import type{Connection}from'../../../storage/connection.mts';import{type JsonValue}from'@research-assistant/workbench-backend-sdk/json-wire';import{readText}from'../../../notes/sql-values.mts';
+import{rustEqual}from'@research-assistant/workbench-backend-sdk/rust-values';import*as fixture from'./fixture.mts';
 const PROJECTIONS:readonly(readonly[string,string])[]=[
   [
     "items",
@@ -62,10 +64,11 @@ const PROJECTIONS:readonly(readonly[string,string])[]=[
     "select rowid,item_id,kind from synthetic_lifecycle_effects order by rowid"
   ]
 ];
-async function rows(db:Connection,sql:string):Promise<JsonValue>{const statement=await db.prepare(sql),names=statement.columnNames(),cursor=await statement.query([]),values:JsonValue[]=[];try{for(let row=await cursor.next();row!==null;row=await cursor.next()){const fields:Record<string,JsonValue>={};for(let index=0;index<names.length;index++){const value=row.getRef(index);switch(value.kind){case'Null':fields[names[index]!]=null;break;case'Integer':fields[names[index]!]=value.value;break;case'Real':{const bits=new DataView(new ArrayBuffer(8));bits.setFloat64(0,value.value,true);fields[names[index]!]=bits.getBigUint64(0,true).toString(16).padStart(16,'0');break;}case'Text':fields[names[index]!]=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(value.value);break;case'Blob':throw new Error('unexpected synthetic lifecycle snapshot column');}}values.push(fields);}return values;}finally{await cursor.close();await statement.finalize();}}
+async function rows(db:Connection,sql:string):Promise<Record<string,JsonValue>[]>{return readObservationRows(db,sql,{real:'bits',blob:'reject',unexpected:'unexpected synthetic lifecycle snapshot column'});}
+
 export async function snapshot(store:AppStore):Promise<Record<string,JsonValue>>{const db=await store.connection();try{const result:Record<string,JsonValue>={};for(const[name,sql]of PROJECTIONS)result[name]=await rows(db.raw,sql);return result;}finally{await db.close();}}
 
 export async function assertNote(store:AppStore,expected:JsonValue):Promise<void>{if(!rustEqual(await fixture.note(store),expected))throw new Error('lifecycle changed the Core note or left SQL unsettled');const db=await store.connection();try{if(db.raw.inTransaction)throw new Error('lifecycle changed the Core note or left SQL unsettled');}finally{await db.close();}}
 export async function item(store:AppStore,id:string,archived:boolean,trashed:boolean):Promise<void>{const db=await store.connection();try{const row=await db.raw.get('select archived_at,trashed_at from bibliographic_items where id=?1',[id]);if(!row)throw new Error('Query returned no rows');if((row.archived_at!==null)!==archived||(row.trashed_at!==null)!==trashed)throw new Error('actual lifecycle nullable state differs from its original operation');}finally{await db.close();}}
-export function protectedRows(snapshot:JsonValue):JsonValue{if(!snapshot||typeof snapshot!=='object'||Array.isArray(snapshot))throw new Error('lifecycle snapshot is not an object');const result={...snapshot};for(const key of['items','projectItems','effects'])delete result[key];return result;}
-export async function projectIds(store:AppStore):Promise<string[]>{const db=await store.connection();try{return(await db.raw.all('select project_id from project_items where item_id=?1 order by project_id',[fixture.MAIN])).map(row=>row.project_id);}finally{await db.close();}}
+export function protectedRows(snapshot:JsonValue):JsonValue{if(!snapshot||typeof snapshot!=='object'||Array.isArray(snapshot))throw new Error('lifecycle snapshot is not an object');const result:Record<string,JsonValue>=Object.fromEntries(Object.entries(snapshot));for(const key of['items','projectItems','effects'])delete result[key];return result;}
+export async function projectIds(store:AppStore):Promise<string[]>{const db=await store.connection();try{return(await db.raw.all('select project_id from project_items where item_id=?1 order by project_id',[fixture.MAIN])).map(row=>readText(row,'project_id'));}finally{await db.close();}}

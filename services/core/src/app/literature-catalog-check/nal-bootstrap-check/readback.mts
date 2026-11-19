@@ -1,3 +1,4 @@
+import {readObservationRows} from '../sql-observations.mts';
 // Original nal_bootstrap_check/readback.rs complete typed SQL snapshots.
 // ValueRef is intentionally consumed from the sole physical connection. An
 // unbound raw-reference API is not replaced by guessing INTEGER from number.
@@ -8,12 +9,8 @@ import {readText,readInteger,requiredRow} from '../../../notes/sql-values.mts';
 import {encodeCanonicalJsonValue,type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {rustEqual} from '@research-assistant/workbench-backend-sdk/rust-values';
 const TABLES=[["nal_state","id"],["terms","id"],["concepts","id"],["concept_terms","concept_id,term_id"],["research_object_revisions","id"],["semantic_representations","id"],["embedding_spaces","id"],["embedding_index_generations","id"],["embedding_records","id"],["embedding_outbox_jobs","id"],["nal_statements","id"],["nal_annotations","id"],["nal_concept_kinds","concept_id"],["nal_relation_rules","relation_concept_id"],["note_pages","id"],["note_blocks","id"],["note_revisions","id"],["concept_search","concept_id"]] as const;
-async function rows(db:Connection,sql:string):Promise<JsonValue[]>{
-  const query=await db.prepare(sql),names=Array.from({length:query.columnCount()},(_,i)=>query.columnName(i)),cursor=await query.query([]),output:JsonValue[]=[];
-  try{for(;;){const row=await cursor.next();if(!row)break;const value:Record<string,JsonValue>={};for(let i=0;i<names.length;i++){
-    const cell=row.getRef(i);switch(cell.kind){case'Null':value[names[i]!]=null;break;case'Integer':value[names[i]!]=cell.value;break;case'Real':if(!Number.isFinite(cell.value))throw new Error('nonfinite synthetic SQL value');value[names[i]!]=cell.value;break;case'Text':value[names[i]!]=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(cell.value);break;case'Blob':value[names[i]!]={blobHex:Buffer.from(cell.value).toString('hex')};break;}
-  }output.push(value);}return output;}finally{await cursor.close();await query.finalize();}
-}
+async function rows(db:Connection,sql:string):Promise<Record<string,JsonValue>[]>{return readObservationRows(db,sql,{real:'number',blob:'hex',unexpected:'unexpected synthetic bootstrap snapshot column'});}
+
 export async function snapshot(store:AppStore):Promise<JsonValue>{const owner=await store.connection();try{const output:Record<string,JsonValue>={};for(const[table,order]of TABLES)output[table]=await rows(owner.raw,`select * from ${table} order by ${order}`);output.syntheticEmbeddingConfiguration=await rows(owner.raw,"select provider_id,enabled,region,model_id from ai_provider_settings where provider_id='qwen-embedding'");return output;}finally{await owner.close();}}
 export async function scalar(store:AppStore,sql:string):Promise<bigint>{const owner=await store.connection();try{return await scalarIn(owner.raw,sql);}finally{await owner.close();}}
 async function scalarIn(db:Connection,sql:string):Promise<bigint>{const row=await requiredRow(db,sql,[]);return readInteger(row,Object.keys(row)[0]!);}

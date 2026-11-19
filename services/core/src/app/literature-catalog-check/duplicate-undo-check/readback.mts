@@ -1,3 +1,4 @@
+import {readObservationRows} from '../sql-observations.mts';
 // Complete original duplicate_undo_check/readback.rs: full optional deltas and fixed SQL snapshot.
 import type {AppStore} from '../../../storage/index.mts'; import type {Connection} from '../../../storage/connection.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -5,10 +6,8 @@ import {F64BitsV1} from '@research-assistant/workbench-backend-sdk/duplicate-rev
 import {requiredRow, readText, readInteger, readOptionalText} from '../../../notes/sql-values.mts';
 import {equal, field, integer} from '../duplicate-merge-check/values.mts'; import * as fixture from './fixture.mts';
 import {undoReadback as SQL, undoViews, sql} from '../duplicate-merge-check/source-sql.mts';
-async function rows(db: Connection, query: string): Promise<JsonValue[]> {
-  const statement = await db.prepare(query), names = Array.from({length: statement.columnCount()}, (_, i) => statement.columnName(i)), cursor = await statement.query([]), output: JsonValue[] = [];
-  try {for (;;) {const row = await cursor.next(); if (row === null) break; const object: Record<string, JsonValue> = {}; for (const [index, name] of names.entries()) {const cell = row.getRef(index); switch (cell.kind) {case 'Null': object[name] = null; break; case 'Integer': object[name] = cell.value; break; case 'Real': object[name] = {f64Bits: F64BitsV1.fromF64(cell.value).asString()}; break; case 'Text': object[name] = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(cell.value); break; case 'Blob': throw new Error('unexpected blob in fixed undo projection');}} output.push(object);} return output;} finally {await cursor.close(); await statement.finalize();}
-}
+async function rows(db:Connection,sql:string):Promise<Record<string,JsonValue>[]>{return readObservationRows(db,sql,{real:'taggedBits',blob:'reject',unexpected:'unexpected blob in fixed undo projection'});}
+
 export async function snapshot(store: AppStore): Promise<JsonValue> {const guard = await store.connection(); try {const result: Record<string, JsonValue> = {}; for (const [name, query] of undoViews) result[name] = await rows(guard.raw, query); return result;} finally {await guard.close();}}
 export async function assertNote(store: AppStore, expected: JsonValue): Promise<void> {if (!equal(await fixture.note(store), expected)) throw new Error('undo changed the Core note document or left SQL unsettled'); const guard = await store.connection(); try {if (guard.raw.inTransaction) throw new Error('undo changed the Core note document or left SQL unsettled');} finally {await guard.close();}}
 export async function assertSuccess(store: AppStore, c: fixture.Case, before: JsonValue): Promise<JsonValue> {

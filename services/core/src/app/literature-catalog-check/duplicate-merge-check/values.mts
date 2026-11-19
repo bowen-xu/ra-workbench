@@ -1,5 +1,5 @@
 // Shared original synthetic-harness value operations. The SDK remains the sole JSON/DTO codec.
-import {isJsonObject, encodeCanonicalJsonValue, decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {encodeCanonicalJsonValue, decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {defineSerde, type Serde} from '@research-assistant/workbench-backend-sdk/serde';
 import {rustEqual} from '@research-assistant/workbench-backend-sdk/rust-values';
 import {NativeHostError} from '../../../runtime-plugins/native/diagnostics.mts';
@@ -19,3 +19,5 @@ export function wire<T>(serde: Serde<T>, value: T): JsonValue {return decodeJson
 export function arrayWire<T>(serde: Serde<T>, value: readonly T[]): JsonValue {return wire(defineSerde<readonly T[]>({kind: 'array', item: serde.shape}), value);}
 export function arrayText<T>(serde: Serde<T>, value: readonly T[]): string {return Buffer.from(defineSerde<readonly T[]>({kind: 'array', item: serde.shape}).encode(value)).toString('utf8');}
 export async function nativeFailure(operation: Promise<unknown>, message: string): Promise<NativeHostError> {try {await operation;} catch (cause) {if (cause instanceof NativeHostError) return cause; throw cause;} throw new Error(message);}
+
+function isJsonObject(value:JsonValue):value is {readonly [key:string]:JsonValue}{return value!==null&&typeof value==='object'&&!Array.isArray(value);}
