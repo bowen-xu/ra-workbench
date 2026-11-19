@@ -13,7 +13,7 @@ export function sourceWire(boundary: BoundaryFailure<AiError>, key: string, orig
   const unknown = boundary.needsRecovery(), cause = boundary.failure.cause; let error = boundary.failure.error;
   if (cause.kind === 'sourceData' && cause.error.originalSqlFailure !== undefined) error = new AiError('PluginDatabase', cause.error);
   let failure: NativeHostError;
-  if (error.kind === 'NativeWorkflow') failure = error.detail.failure;
+  if (error.kind === 'NativeWorkflow') {const detail = error.detail; if (typeof detail !== 'object' || detail === null || !('failure' in detail) || !(detail.failure instanceof NativeHostError)) throw new TypeError('invalid native workflow failure'); failure = detail.failure;}
   else {const command = AiCommandError.from(error); failure = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, command.code(), command.message);}
   failure.packageKey = key; if (cause.kind === 'sourceData') failure.dataError = cause.error; if (cause.kind === 'sourceDatabase') failure.saveDatabaseError = cause.error;
   if (origin !== null) {failure.instanceId = origin.instanceId; failure.requestId = origin.nativeRequestId;}
