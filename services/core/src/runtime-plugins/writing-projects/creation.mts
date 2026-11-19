@@ -37,7 +37,7 @@ export async function createProject(database:SharedDatabase,directory:string,ser
  try{
   using operation=await service.projectOperation(key);
   const {reads,writes}=await worker(key,'写作工程资源核对任务未完成。',async()=>{
-   const package_=accept(catalog,key,NativeProfile.WritingProjects);
+   const package_=await accept(catalog,key,NativeProfile.WritingProjects);
    try{return {reads:await ProjectReadResources.load(catalog,package_),writes:await CreationResources.load(catalog,package_)};}
    catch(cause){if(cause instanceof RuntimePluginError)throw failure(cause.code,cause.message,key);throw cause;}
   },{code:'plugin_host_accept_failed'});

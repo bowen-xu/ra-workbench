@@ -20,7 +20,7 @@ import * as execution from './execution.mts';
 import * as read from './read.mts';
 function pluginError(cause:unknown):PluginDataError{if(!(cause instanceof PluginDataError))throw cause;return cause;}
 async function create(store:AppStore,domain:Domain,sql:Sql,manuscriptId:string,engine:string):Promise<readonly[CompileRun,string]>{
- const package_=accept(domain.binding.catalog,domain.binding.packageKey,NativeProfile.WritingProjects);let project;
+ const package_=await accept(domain.binding.catalog,domain.binding.packageKey,NativeProfile.WritingProjects);let project;
  try{project=await ProjectReadResources.load(domain.binding.catalog,package_);}catch(cause){if(!(cause instanceof RuntimePluginError))throw cause;throw failure(cause.code,cause.message,domain.binding.packageKey);}
  const id=manuscriptId.trim();let rows;{await using db=await read.connection(store,domain);try{rows=await project.get(db.raw,id);}catch(cause){throw dataFailure(pluginError(cause));}}
  const decision=await domain.decide({kind:'getProject',manuscriptId:id,rows});if(decision.kind==='rejected')throw domain.error(WritingError.fromProject(decision.reason));if(decision.kind!=='project'||decision.manuscript.id!==id)throw domain.mismatch();

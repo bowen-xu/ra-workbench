@@ -13,9 +13,9 @@ export interface StagedHost {readonly directory: TemporaryDirectory; readonly ex
 const LITERATURE_REQUIRED = ['core.workbench', 'core.workbench.source-workspace-host', 'core.sdk.literature-shared', 'core.notes', 'core.editor', 'core.hbs', 'core.agent', 'core.agent.tools', 'core.resources', 'core.pdf', 'core.models', 'core.docling', 'core.platform'];
 const LITERATURE_OPTIONAL = ['core.agent.skills', 'core.agent.mcp'];
 export function stage(catalog: RuntimePluginCatalog, key: string): Promise<StagedHost> {return stageFor(catalog, key, NativeProfile.WritingPreview);}
-export function accept(catalog: RuntimePluginCatalog, key: string, profile: NativeProfile): RuntimePluginPackage {
+export async function accept(catalog: RuntimePluginCatalog, key: string, profile: NativeProfile): Promise<RuntimePluginPackage> {
   let package_: RuntimePluginPackage;
-  try {package_ = catalog.package(key);} catch (cause) {
+  try {package_ = await catalog.package(key);} catch (cause) {
     if (typeof cause === 'object' && cause !== null && 'code' in cause && 'message' in cause && typeof cause.code === 'string' && typeof cause.message === 'string') {
       throw NativeHostError.forProfile(profile, ['runtime_plugin_package_unknown', 'runtime_plugin_package_key_invalid'].includes(cause.code) ? 'plugin_host_package_unavailable' : cause.code,
         ['runtime_plugin_package_unknown', 'runtime_plugin_package_key_invalid'].includes(cause.code) ? '显式选择的原生插件包不可用。' : cause.message).package(key);
@@ -63,20 +63,20 @@ function validateCombined(manifest: CombinedManifest): void {
   validateNative(manifest.native, profile);
 }
 export function hasCapability(package_: RuntimePluginPackage, id: string, version: number | bigint | null): boolean {
-  const manifest = package_.manifest, provides = manifest !== null && typeof manifest === 'object' && !Array.isArray(manifest) ? manifest.provides : undefined;
+  const manifest = package_.manifest, provides = manifest !== null && typeof manifest === 'object' && !Array.isArray(manifest) && 'provides' in manifest ? manifest.provides : undefined;
   return Array.isArray(provides) && provides.some(value => value !== null && typeof value === 'object' && !Array.isArray(value) && value.id === id
     && (version === null || typeof value.version === 'bigint' && value.version === BigInt(version)));
 }
-function requireCapability(catalog: RuntimePluginCatalog, key: string, base: (catalog: RuntimePluginCatalog, key: string) => RuntimePluginPackage, id: string, message: string): RuntimePluginPackage {
-  const package_ = base(catalog, key); if (!hasCapability(package_, id, null)) throw NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'plugin_host_capability_unavailable', message).package(key); return package_;
+async function requireCapability(catalog: RuntimePluginCatalog, key: string, base: (catalog: RuntimePluginCatalog, key: string) => Promise<RuntimePluginPackage>, id: string, message: string): Promise<RuntimePluginPackage> {
+  const package_ = await base(catalog, key); if (!hasCapability(package_, id, null)) throw NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'plugin_host_capability_unavailable', message).package(key); return package_;
 }
 const literaturePackage = (catalog: RuntimePluginCatalog, key: string) => accept(catalog, key, NativeProfile.NoteTraceDecision);
-export function acceptCatalog(catalog: RuntimePluginCatalog, key: string): RuntimePluginPackage {return requireCapability(catalog, key, literaturePackage, sdk.catalog.CAPABILITY_ID, '所选文献包未声明完整题录读取方法。');}
-export function acceptCatalogSave(catalog: RuntimePluginCatalog, key: string): RuntimePluginPackage {return requireCapability(catalog, key, acceptCatalog, sdk.catalog_save.CAPABILITY_ID, '所选文献包未声明题录保存方法。');}
-export function acceptNalQueries(catalog: RuntimePluginCatalog, key: string): RuntimePluginPackage {return requireCapability(catalog, key, literaturePackage, sdk.nal_query.CAPABILITY_ID, '所选文献包未声明查询集合读取／保存方法。');}
-export function acceptNalBootstrap(catalog: RuntimePluginCatalog, key: string): RuntimePluginPackage {return requireCapability(catalog, key, literaturePackage, sdk.nal_bootstrap.CAPABILITY_ID, '所选文献包未声明关系网络启动／读取方法。');}
-export function acceptNalAnnotation(catalog: RuntimePluginCatalog, key: string): RuntimePluginPackage {return requireCapability(catalog, key, literaturePackage, sdk.nal_annotation_prepare.CAPABILITY_ID, '所选文献包未声明单份批注笔记方法。');}
-export function acceptNalMutation(catalog: RuntimePluginCatalog, key: string): RuntimePluginPackage {return requireCapability(catalog, key, literaturePackage, sdk.nal_mutation.CAPABILITY_ID, '所选文献包未声明关系网络修改方法。');}
+export async function acceptCatalog(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {return requireCapability(catalog, key, literaturePackage, sdk.catalog.CAPABILITY_ID, '所选文献包未声明完整题录读取方法。');}
+export async function acceptCatalogSave(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {return requireCapability(catalog, key, acceptCatalog, sdk.catalog_save.CAPABILITY_ID, '所选文献包未声明题录保存方法。');}
+export async function acceptNalQueries(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {return requireCapability(catalog, key, literaturePackage, sdk.nal_query.CAPABILITY_ID, '所选文献包未声明查询集合读取／保存方法。');}
+export async function acceptNalBootstrap(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {return requireCapability(catalog, key, literaturePackage, sdk.nal_bootstrap.CAPABILITY_ID, '所选文献包未声明关系网络启动／读取方法。');}
+export async function acceptNalAnnotation(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {return requireCapability(catalog, key, literaturePackage, sdk.nal_annotation_prepare.CAPABILITY_ID, '所选文献包未声明单份批注笔记方法。');}
+export async function acceptNalMutation(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {return requireCapability(catalog, key, literaturePackage, sdk.nal_mutation.CAPABILITY_ID, '所选文献包未声明关系网络修改方法。');}
 export function coreRequirementsMatch(actual: readonly CoreRequirement[], expected: readonly string[]): boolean {
   return actual.length === expected.length && actual.every(requirement => requirement.version === 1 && requirement.provider === 'core' && expected.includes(requirement.id))
     && new Set(actual.map(requirement => requirement.id)).size === expected.length;

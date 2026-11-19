@@ -5,8 +5,8 @@ import type {RuntimePluginCatalog, RuntimePluginPackage} from '../../index.mts';
 import {NativeHostError} from '../diagnostics.mts';
 import {NativeProfile} from '../profile.mts';
 import {accept, hasCapability, acceptImportJobs} from '../package.mts';
-export function acceptDoi(catalog: RuntimePluginCatalog, key: string): RuntimePluginPackage {
-  const package_ = acceptImportJobs(catalog, key);
+export async function acceptDoi(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {
+  const package_ = await acceptImportJobs(catalog, key);
   for (const id of [sdk.doi_metadata.CAPABILITY_ID, sdk.catalog.CAPABILITY_ID]) if (!hasCapability(package_, id, null)) throw NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'plugin_host_capability_unavailable', "所选文献包未声明本次DOI预览所需的领域能力。").package(key);
   return package_;
 }

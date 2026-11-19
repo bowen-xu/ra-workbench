@@ -8,9 +8,9 @@ function requireCapabilities(package_: RuntimePluginPackage, key: string, capabi
   for (const capability of capabilities) if (!hasCapability(package_, capability, null)) throw NativeHostError.forProfile(NativeProfile.NoteTraceDecision,
     'plugin_host_capability_unavailable', '所选文献包未声明本次导入任务所需的领域方法。').package(key);
 }
-export function acceptImportJobs(catalog: RuntimePluginCatalog, key: string): RuntimePluginPackage {
-  const package_ = accept(catalog, key, NativeProfile.NoteTraceDecision); requireCapabilities(package_, key, [sdk.import_jobs.CAPABILITY_ID]); return package_;
+export async function acceptImportJobs(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {
+  const package_ = await accept(catalog, key, NativeProfile.NoteTraceDecision); requireCapabilities(package_, key, [sdk.import_jobs.CAPABILITY_ID]); return package_;
 }
-export function acceptBibtex(catalog: RuntimePluginCatalog, key: string): RuntimePluginPackage {
-  const package_ = acceptImportJobs(catalog, key); requireCapabilities(package_, key, [sdk.catalog.CAPABILITY_ID, sdk.catalog_save.CAPABILITY_ID]); return package_;
+export async function acceptBibtex(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {
+  const package_ = await acceptImportJobs(catalog, key); requireCapabilities(package_, key, [sdk.catalog.CAPABILITY_ID, sdk.catalog_save.CAPABILITY_ID]); return package_;
 }

@@ -9,7 +9,7 @@ export function validate(manifest: CombinedManifest): void {
   const profile = NativeProfile.WritingProjects, optional = [['literature.citations', 'literature_library'], ['core.agent.skills', 'core'], ['core.agent.mcp', 'core']];
   const optionalValid = manifest.consumes.optional.length === optional.length && optional.every(([id, provider]) => manifest.consumes.optional.filter(actual => actual.id === id && actual.provider === provider && actual.version === 1).length === 1);
   const dependency = manifest.dependencies.optional[0], dependencyValid = manifest.dependencies.optional.length === 1 && dependency !== null && typeof dependency === 'object' && !Array.isArray(dependency)
-    && Object.keys(dependency).length === 2 && dependency.id === 'literature_library' && dependency.apiVersion === 1n;
+    && Object.keys(dependency).length === 2 && 'id' in dependency && 'apiVersion' in dependency && dependency.id === 'literature_library' && dependency.apiVersion === 1n;
   if (manifest.formatVersion !== 2 || manifest.id !== NativeProfile.pluginId(profile) || manifest.apiVersion !== 1 || !versionValid(manifest.version)
     || manifest.dependencies.required.length !== 0 || !dependencyValid || !capabilitiesMatch(manifest.provides, ['writing.projects', 'writing.note-catalog', 'writing.project-files', 'writing.import-preview'])
     || !coreRequirementsMatch(manifest.consumes.required, REQUIRED) || !optionalValid || manifest.entry !== 'entry.js' || manifest.styles.length !== 1 || manifest.styles[0] !== 'style.css'

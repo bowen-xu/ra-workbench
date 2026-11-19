@@ -5,13 +5,13 @@ import type {RuntimePluginCatalog, RuntimePluginPackage} from '../../index.mts';
 import {NativeHostError} from '../diagnostics.mts';
 import {NativeProfile} from '../profile.mts';
 import {accept, hasCapability} from '../package.mts';
-export function acceptAttachments(catalog: RuntimePluginCatalog, key: string): RuntimePluginPackage {
-  const package_ = accept(catalog, key, NativeProfile.NoteTraceDecision);
+export async function acceptAttachments(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {
+  const package_ = await accept(catalog, key, NativeProfile.NoteTraceDecision);
   for (const id of ["literature.attachments"]) if (!hasCapability(package_, id, 1)) throw NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'plugin_host_capability_unavailable', "所选文献包未声明附件及阅读状态方法。").package(key);
   return package_;
 }
-export function acceptPdfImport(catalog: RuntimePluginCatalog, key: string): RuntimePluginPackage {
-  const package_ = acceptAttachments(catalog, key);
+export async function acceptPdfImport(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {
+  const package_ = await acceptAttachments(catalog, key);
   for (const id of ["literature.pdf-import", "literature.import-jobs", "literature.catalog-read", "literature.catalog-save"]) if (!hasCapability(package_, id, 1)) throw NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'plugin_host_capability_unavailable', `所选文献包未声明PDF导入依赖：${id}。`).package(key);
   return package_;
 }
