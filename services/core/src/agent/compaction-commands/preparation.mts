@@ -10,12 +10,12 @@ import {CatalogMutationProofDtoSerde} from '../catalog-commands.mts';
 import {readCompactionRevisionIn, type PreparedWritingCompaction, type WritingSubmissionService} from '../writing-submission.mts';
 import {CompactionCommandError, type StartRequest} from '../compaction-commands.mts';
 export interface Prepare {request: PrepareRequest; expectedRevision: bigint}
-export const PrepareSerde = defineSerde<Prepare>({kind: 'struct', denyUnknown: true, fields: {request: {shape: PrepareRequestSerde.shape}, expectedRevision: {shape: {kind: 'u64'}}}});
+export const PrepareSerde = defineSerde<Prepare>({kind: 'struct', denyUnknown: true, fields: {request: {shape: {kind: 'ref', resolve: () => PrepareRequestSerde.shape}}, expectedRevision: {shape: {kind: 'u64'}}}});
 export class Preview {
   constructor(readonly preview: SubmissionPreview, readonly expectedRevision: bigint) {}
   static fromPrepared(value: PreparedWritingCompaction, manuscript: string): Preview {return new Preview(SubmissionPreview.fromPrepared(value.submission, manuscript), value.expected_revision);}
 }
-export const PreviewSerde = defineSerde<Preview>({kind: 'struct', denyUnknown: false, fields: {preview: {shape: SubmissionPreviewSerde.shape}, expectedRevision: {shape: {kind: 'u64'}}}});
+export const PreviewSerde = defineSerde<Preview>({kind: 'struct', denyUnknown: false, fields: {preview: {shape: {kind: 'ref', resolve: () => SubmissionPreviewSerde.shape}}, expectedRevision: {shape: {kind: 'u64'}}}});
 export async function prepare(service: WritingSubmissionService, models: AgentModelResolver, input: Prepare): Promise<Preview> {const request = input.request, manuscript = request.context.manuscript_id; let record; try {record = await service.preparePreview(models, request.into(), input.expectedRevision);} catch (cause) {throw request.preparationFailure(cause);} return new Preview(SubmissionPreview.fromRecord(record, manuscript), input.expectedRevision);}
 export async function restore(service: WritingSubmissionService, models: AgentModelResolver, request: RestoreRequest): Promise<Preview> {let value; try {value = await service.restoreCompaction(models, {conversation_id: request.conversationId, request_id: request.requestId, manuscript_id: request.manuscriptId});} catch (cause) {throw PreviewError.from(cause);} return Preview.fromPrepared(value, request.manuscriptId);}
 export const agentPrepareWritingCompaction = (service: WritingSubmissionService, models: AgentModelResolver, request: PrepareRequest, expectedRevision: bigint) => prepare(service, models, {request, expectedRevision});

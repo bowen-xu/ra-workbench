@@ -13,14 +13,16 @@ export interface HostSummary {conversationId: string; title: string; kind: strin
 export const HostSummarySerde = defineSerde<HostSummary>({kind: 'struct', denyUnknown: false, fields: {conversationId: {shape: {kind: 'uuid'}}, title: {shape: {kind: 'string'}}, kind: {shape: {kind: 'string'}}, resourceId: {shape: {kind: 'string'}}, approved: {shape: {kind: 'bool'}}}});
 const uuid = defineSerde<string>({kind: 'uuid'});
 const grantsExist = "select exists(select 1 from sqlite_master where name='agent_host_shell_grants')";
+function sqlBooleanValue(value: unknown): boolean {
+  if (typeof value === 'bigint') return value !== 0n;
+  if (typeof value === 'number' && Number.isInteger(value)) return value !== 0;
+  throw new Error('InvalidSqlBoolean');
+}
 /** Original query_row::<bool> over the binding's actual row API. */
 async function sqlBoolean(db: Connection, query: string, params: readonly string[] = []): Promise<boolean> {
   const row = await db.get(query, [...params]);
   if (row === undefined) throw new Error('QueryReturnedNoRows');
-  const value = Object.values(row)[0];
-  if (typeof value === 'bigint') return value !== 0n;
-  if (typeof value === 'number' && Number.isInteger(value)) return value !== 0;
-  throw new Error('InvalidSqlBoolean');
+  return sqlBooleanValue(Object.values(row)[0]);
 }
 /** Text-only legacy readers can operate before the original shell-grant migration. */
 export async function freezeGrantSql(db: Connection, record: SubmissionRecord): Promise<void> {
@@ -52,15 +54,19 @@ export async function agentListExecutionHosts(store: AppStore): Promise<HostSumm
   try {
     let statement; try {statement = await guard.raw.prepare("select c.id,c.title,b.resource_kind,b.resource_id,exists(select 1 from agent_host_shell_grants g where g.conversation_id=c.id and g.host_kind=b.resource_kind and g.resource_id=b.resource_id) from agent_conversations c join agent_conversation_bindings b on b.conversation_id=c.id where c.archived=0 and b.resource_kind!='manuscript' order by c.updated_at desc limit 256");} catch {throw '无法读取授权';}
     try {
-      let rows; try {rows = statement.queryRows([]);} catch {throw '无法读取授权';}
+      let rows; try {rows = statement.iterate([]);} catch {throw '无法读取授权';}
       const result: HostSummary[] = [];
-      for (;;) {
+      try {for (;;) {
         let next; try {next = await rows.next();} catch {throw '无法读取授权';} if (next.done) break;
         let id: string, title: string, kind: string, resourceId: string, approved: boolean;
-        try {const row = next.value; id = row.getString(0); title = row.getString(1); kind = row.getString(2); resourceId = row.getString(3); approved = row.getBoolean(4);} catch {throw '无法读取授权';}
+        try {
+          const [rawId, rawTitle, rawKind, rawResource, rawApproved] = Object.values(next.value);
+          if (typeof rawId !== 'string' || typeof rawTitle !== 'string' || typeof rawKind !== 'string' || typeof rawResource !== 'string') throw new Error('InvalidSqlText');
+          id = rawId; title = rawTitle; kind = rawKind; resourceId = rawResource; approved = sqlBooleanValue(rawApproved);
+        } catch {throw '无法读取授权';}
         try {id = readShape(uuid.shape, id) as string;} catch {throw '授权身份无效';}
         result.push({conversationId: id, title, kind, resourceId, approved});
-      }
+      }} finally {await rows.return?.();}
       return result;
     } finally {await statement.finalize();}
   } finally {await guard.close();}
@@ -72,7 +78,11 @@ export async function agentSetHostShellAuthorization(store: AppStore, conversati
     try {await db.exec('BEGIN DEFERRED');} catch {throw '无法保存授权';}
     try {
       let row: {resource_kind: string; resource_id: string};
-      try {row = await db.getRequired("select b.resource_kind,b.resource_id from agent_conversation_bindings b join agent_conversations c on c.id=b.conversation_id where c.id=?1 and c.archived=0 and b.resource_kind!='manuscript'", [conversationId]);} catch {throw '对话授权范围无效';}
+      try {
+        const found = await db.get("select b.resource_kind,b.resource_id from agent_conversation_bindings b join agent_conversations c on c.id=b.conversation_id where c.id=?1 and c.archived=0 and b.resource_kind!='manuscript'", [conversationId]);
+        if (found === undefined || typeof found.resource_kind !== 'string' || typeof found.resource_id !== 'string') throw new Error('InvalidHostScope');
+        row = {resource_kind: found.resource_kind, resource_id: found.resource_id};
+      } catch {throw '对话授权范围无效';}
       let exists: boolean; try {exists = await targetExists(db, row.resource_kind, row.resource_id);} catch {throw '对话宿主已不可用';} if (!exists) throw '对话宿主已不可用';
       try {
         if (approved) await db.run('insert into agent_host_shell_grants(conversation_id,host_kind,resource_id,revision) values(?1,?2,?3,?4) on conflict(conversation_id) do update set host_kind=excluded.host_kind,resource_id=excluded.resource_id,revision=excluded.revision', [conversationId, row.resource_kind, row.resource_id, randomUUID()]);
