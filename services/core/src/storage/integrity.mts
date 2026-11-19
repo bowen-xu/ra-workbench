@@ -14,7 +14,7 @@ const historicChecksums: Readonly<Record<number, readonly [string, string]>> = {
 };
 
 export async function tableExists(connection: Connection, table: string): Promise<boolean> {
-  return (await connection.get("select exists(select 1 from sqlite_master where type = 'table' and name = ?1) as present", table))?.present === 1;
+  const row=await connection.get("select exists(select 1 from sqlite_master where type = 'table' and name = ?1) as present", table);return row?.present===1||row?.present===1n;
 }
 export function migrationChecksum(statements: string): string {return createHash('sha256').update(statements).digest('hex');}
 
@@ -45,7 +45,7 @@ export async function recordMigrationChecksum(connection: Connection, version: n
 export async function backfillMigrationChecksums(connection: Connection): Promise<void> {
   for (const {version, sql} of MIGRATIONS) {
     const row = await connection.get('select exists(select 1 from schema_migrations where version = ?1) as present', version);
-    if (row?.present === 1) await recordMigrationChecksum(connection, version, sql);
+    if (row?.present === 1 || row?.present === 1n) await recordMigrationChecksum(connection, version, sql);
   }
 }
 
@@ -57,7 +57,7 @@ export async function validateAiCandidateSchema(connection: Connection): Promise
   if (JSON.stringify(columns) !== JSON.stringify(expected)) throw new StorageError('MigrationIntegrity', '关键表 ' + table + ' 的列定义不完整');
   for (const index of ['ai_candidate_summary_versions_selected_idx','ai_candidate_summary_versions_candidate_idx']) {
     const row = await connection.get("select exists(select 1 from sqlite_master where type = 'index' and name = ?1 and tbl_name = ?2) as present", index, table);
-    if (row?.present !== 1) throw new StorageError('MigrationIntegrity', '关键索引 ' + index + ' 缺失');
+    if (row?.present !== 1 && row?.present !== 1n) throw new StorageError('MigrationIntegrity', '关键索引 ' + index + ' 缺失');
   }
   const foreignKeys = new Set((await connection.all('pragma foreign_key_list(ai_candidate_summary_versions)')).map(row => [row.table,row.from,row.to].join('|')));
   const wanted = ['ai_candidate_revisions|candidate_id|candidate_id','ai_candidate_revisions|candidate_revision|revision','ai_candidates|candidate_id|id'];

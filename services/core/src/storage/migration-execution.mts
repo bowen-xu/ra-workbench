@@ -50,7 +50,7 @@ export async function migrateWithCatalogFunctions(connection: Connection, paperA
 }
 export async function applyMigration(connection: Connection, version: number, statements: string): Promise<void> {
   const row = await connection.get('select exists(select 1 from schema_migrations where version = ?1) as present', version);
-  if (row?.present === 1) {await verifyRecordedMigrationChecksum(connection, version, statements); return;}
+  if (row?.present === 1 || row?.present === 1n) {await verifyRecordedMigrationChecksum(connection, version, statements); return;}
   const foreignKeysDisabled = MIGRATIONS_WITH_FOREIGN_KEYS_DISABLED.includes(version);
   if (foreignKeysDisabled) await connection.exec('pragma foreign_keys = off;');
   try {

@@ -1,5 +1,6 @@
 // Original core/ai/word_explanation_repository.rs. Versioned reading aids retain their own lifecycle.
 import {createHash} from 'node:crypto';
+import {isJsonObject} from '@research-assistant/agent-core/primitives';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {Connection} from '../storage/connection.mts';
 import type {AppStore} from '../storage/app-store.mts';
@@ -20,13 +21,14 @@ function validate(draft: JsonValue): readonly [string, string] {
       return !text(segment, 'text', 100, false) || !text(segment, 'prefix', 64, true) || !text(segment, 'suffix', 64, true) || rects.length === 0 || rects.length > 16 || rects.some(rect => {
         const values = ['x', 'y', 'width', 'height'].map(key => field(rect, key));
         if (values.some(value => typeof value !== 'number' && typeof value !== 'bigint' || !Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 1)) return true;
-        const [x, y, width, height] = values.map(Number); return width <= 0 || height <= 0 || x + width > 1.001 || y + height > 1.001;
+        const [x, y, width, height] = values.map(Number); if(x===undefined||y===undefined||width===undefined||height===undefined)return true; return width <= 0 || height <= 0 || x + width > 1.001 || y + height > 1.001;
       });
     })) throw invalid();
   try {if (Buffer.byteLength(stringifyJson(draft)) > 20_000) throw invalid();} catch {throw invalid();}
   return [attachment, hash];
 }
 export async function save(connection: Connection, draft: JsonValue): Promise<JsonValue> {
+  if(!isJsonObject(draft))throw invalid();
   const [attachment, hash] = validate(draft), current = await connection.get('select content_sha256 from attachments where id = ?1', [attachment]) as SqlRow | undefined;
   if (current === undefined || rowText(current, 'content_sha256') !== hash) throw new AiError('InvalidInput', 'PDF 版本已改变，未将解释保存到其他附件。');
   const id = createHash('sha256').update(`${attachment}:${hash}:${stringifyJson(field(draft, 'segments') ?? null)}`).digest('hex');
