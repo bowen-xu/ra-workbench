@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {ConversationBinding} from '@research-assistant/agent-core/conversation';
 import type {CatalogError} from '@research-assistant/agent-core/conversation';
@@ -46,7 +47,21 @@ export class SqlImmediateDiagnostic {
     }
     return this;
   }
+  toJSON() {
+    return {operationId: this.operationId, epoch: this.epoch, sqlFence: this.sqlFence,
+      phase: this.phase, sqliteCode: this.sqliteCode, sqliteExtendedCode: this.sqliteExtendedCode,
+      safeCause: this.safeCause};
+  }
 }
+const diagnosticWire = defineSerde<ReturnType<SqlImmediateDiagnostic['toJSON']>>({kind: 'struct', denyUnknown: false,
+  fields: {operationId: {shape: {kind: 'uuid'}}, epoch: {shape: {kind: 'option', item: {kind: 'uuid'}}},
+    sqlFence: {shape: {kind: 'option', item: {kind: 'string'}}}, phase: {shape: {kind: 'string'}},
+    sqliteCode: {shape: {kind: 'option', item: {kind: 'string'}}},
+    sqliteExtendedCode: {shape: {kind: 'option', item: {kind: 'i32'}}}, safeCause: {shape: {kind: 'string'}}}});
+/** Original derives Serialize only; keep diagnostic instances and ordinary JSON callers unchanged. */
+export const SqlImmediateDiagnosticSerde = {encode(value: SqlImmediateDiagnostic): Uint8Array {
+  return diagnosticWire.encode(value.toJSON());
+}};
 export type SqlFailureKind = 'Domain' | 'Invalid' | 'Unmanaged' | 'Conflict' | 'Unknown' | 'RecoveryRequired' | 'Unavailable' | 'Corrupt';
 const CODES: Record<SqlFailureKind, string> = {Domain: 'DATA_SQL_DOMAIN', Invalid: 'DATA_SQL_INVALID', Unmanaged: 'DATA_SQL_UNMANAGED',
   Conflict: 'DATA_SQL_OPERATION_CONFLICT', Unknown: 'DATA_SQL_COMMIT_UNKNOWN', RecoveryRequired: 'DATA_SQL_RECOVERY_REQUIRED', Unavailable: 'DATA_SQL_UNAVAILABLE', Corrupt: 'DATA_SQL_CORRUPT'};
@@ -56,7 +71,11 @@ export class SqlImmediateFailure extends Error {
     super(CODES[kind], {cause}); this.name = 'SqlImmediateFailure'; this.code = CODES[kind];
   }
   diagnostic(): SqlImmediateDiagnostic | undefined {return this.reason instanceof SqlImmediateDiagnostic ? this.reason : undefined;}
-  toJSON() {return {code: this.code, reason: this.kind === 'Domain' ? String(this.reason) : this.reason};}
+  toJSON() {
+    if (this.kind === 'Domain') return {code: this.code, reason: String(this.reason)};
+    const detail = this.diagnostic(); if (!detail) throw new TypeError('SQL failure diagnostic missing');
+    return {code: this.code, reason: detail.toJSON()};
+  }
 }
 export class SqlMutationError extends Error {constructor(readonly kind: 'Domain' | 'Sql', readonly original: unknown) {super('SQL_MUTATION_' + kind.toUpperCase(), {cause: original});}}
 export class SqlAuthorizationError extends Error {constructor(readonly kind: 'Domain' | 'Sql', readonly original: unknown) {super('SQL_AUTHORIZATION_' + kind.toUpperCase(), {cause: original});}}

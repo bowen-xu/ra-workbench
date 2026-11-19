@@ -1,6 +1,6 @@
 import {rustTrim} from '../../value-functions.mts';
 import {createHash} from 'node:crypto';
-import {encodeJsonValue, encodeCanonicalJsonValue, decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {encodeCanonicalJsonValue, decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {defineSerde, writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import {UserInputSerde} from '@research-assistant/workbench-backend-sdk/agent-shapes';
 import type {UserInput} from '@research-assistant/agent-api';
@@ -53,11 +53,8 @@ export class QueueEditIntent {
       || this.expectedRevision >= 9007199254740991n || invalidScope || edit === undefined) {
       throw new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(this.requestId, undefined, 'validate', 'invalid_queue_edit_identity'));
     }
-    const intent: Record<string, JsonValue> = {conversationId: this.conversationId, requestId: this.requestId, expectedRevision: this.expectedRevision};
-    if (this.expectedEpoch !== null) intent.expectedEpoch = this.expectedEpoch;
-    intent.scope = this.scope; intent.edit = edit;
     let bytes: Uint8Array;
-    try {bytes = encodeJsonValue([QUEUE_EDIT_FAMILY, 1n, intent]);}
+    try {bytes = fingerprintSerde.encode([QUEUE_EDIT_FAMILY, 1, this]);}
     catch {throw new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(this.requestId, undefined, 'validate', 'queue_edit_encoding_failed'));}
     return {operationId: this.requestId, kind: QUEUE_EDIT_FAMILY, version: 1, fingerprint: createHash('sha256').update(bytes).digest()};
   }
@@ -69,6 +66,19 @@ export class QueueEditIntent {
     return {...this.edit, input: {...this.edit.input, origin}};
   }
 }
+/** Original manual Serialize implementation; ordinary Value edit maps retain their own ordering. */
+export const QueueEditIntentSerde = defineSerde<QueueEditIntent>({kind: 'transform', shape: {kind: 'struct', denyUnknown: false, fields: {
+  conversationId: {shape: {kind: 'uuid'}}, requestId: {shape: {kind: 'uuid'}}, expectedRevision: {shape: {kind: 'u64'}},
+  expectedEpoch: {shape: {kind: 'option', item: {kind: 'uuid'}}, skipNone: true},
+  scope: {shape: QueueEditScopeSerde.shape}, edit: {shape: {kind: 'json'}},
+}}, encode(value) {
+  if (!(value instanceof QueueEditIntent)) throw new TypeError('queue edit intent required');
+  return {conversationId: value.conversationId, requestId: value.requestId, expectedRevision: value.expectedRevision,
+    expectedEpoch: value.expectedEpoch, scope: value.scope, edit: wireEdit(value.edit) ?? null};
+}, decode() {throw new Error('queue edit intent is serialize-only');}});
+const fingerprintSerde = defineSerde<readonly [string, number, QueueEditIntent]>({kind: 'tuple', items: [
+  {kind: 'string'}, {kind: 'u32'}, {kind: 'ref', resolve: () => QueueEditIntentSerde.shape},
+]});
 export type QueueEditOutcome = {readonly kind: 'committed'; readonly queue: InputQueue; readonly receipt: SqlImmediateReceipt}
   | {readonly kind: 'legacyReplay'; readonly queue: InputQueue};
 export function intoQueue(outcome: QueueEditOutcome): InputQueue {return outcome.queue;}

@@ -1,17 +1,25 @@
 // Original queue_contract/status.rs, c54f796: frozen edit fact, never current queue substitution.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
-import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {QUEUE_EDIT_FAMILY, wireEdit, type QueueEditIntent, type QueueEditStatus} from '../../data-interface/sql-immediate/queue-edit/types.mts';
-import type {SqlImmediateDiagnostic, SqlImmediateReceipt} from '../../data-interface/sql-immediate/types.mts';
+import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {QUEUE_EDIT_FAMILY, QueueEditIntentSerde, type QueueEditIntent, type QueueEditStatus} from '../../data-interface/sql-immediate/queue-edit/types.mts';
+import {SqlImmediateDiagnostic, SqlImmediateDiagnosticSerde, type SqlImmediateReceipt} from '../../data-interface/sql-immediate/types.mts';
 import {CatalogMutationProofDto, CatalogMutationProofDtoSerde} from '../catalog-commands.mts';
-import {state, queueStateWire, type QueueState} from '../queue-contract.mts';
+import {state, QueueStateSerde, type QueueState} from '../queue-contract.mts';
 export type EditStatus = {type: 'committed'; queue: QueueState; proof: CatalogMutationProofDto} | {type: 'deleted'; proof: CatalogMutationProofDto; detail: SqlImmediateDiagnostic} | {type: 'notFound'} | {type: 'unconfirmed'; detail: SqlImmediateDiagnostic};
 export interface EditStatusResponse {schemaVersion: number; intent: QueueEditIntent; status: EditStatus}
-export const EditStatusResponseSerde = defineSerde<EditStatusResponse>({kind: 'custom', read() {throw new Error('edit status is serialize-only');}, write(value) {
-  const response = value as EditStatusResponse, intent = response.intent; let status: JsonValue;
-  switch (response.status.type) {case 'committed': status = {type: 'committed', queue: queueStateWire(response.status.queue), proof: decodeJsonValue(CatalogMutationProofDtoSerde.encode(response.status.proof))}; break; case 'deleted': status = {type: 'deleted', proof: decodeJsonValue(CatalogMutationProofDtoSerde.encode(response.status.proof)), detail: response.status.detail}; break; case 'notFound': status = {type: 'notFound'}; break; case 'unconfirmed': status = {type: 'unconfirmed', detail: response.status.detail}; break;}
-  return {schemaVersion: response.schemaVersion, intent: {conversationId: intent.conversationId, requestId: intent.requestId, expectedRevision: intent.expectedRevision, ...(intent.expectedEpoch === null ? {} : {expectedEpoch: intent.expectedEpoch}), scope: intent.scope, edit: wireEdit(intent.edit)!}, status};
+const detailSerde = defineSerde<SqlImmediateDiagnostic>({kind: 'custom', read() {throw new Error('diagnostic is serialize-only');}, write(value) {
+  if (!(value instanceof SqlImmediateDiagnostic)) throw new TypeError('SQL diagnostic required');
+  return decodeJsonValue(SqlImmediateDiagnosticSerde.encode(value));
 }});
+const statusSerde = defineSerde<EditStatus>({kind: 'enum', tag: 'type', variants: [
+  {name: 'committed', shape: {kind: 'struct', denyUnknown: false, fields: {queue: {shape: {kind: 'ref', resolve: () => QueueStateSerde.shape}}, proof: {shape: {kind: 'ref', resolve: () => CatalogMutationProofDtoSerde.shape}}}}},
+  {name: 'deleted', shape: {kind: 'struct', denyUnknown: false, fields: {proof: {shape: {kind: 'ref', resolve: () => CatalogMutationProofDtoSerde.shape}}, detail: {shape: detailSerde.shape}}}},
+  {name: 'notFound', shape: {kind: 'struct', denyUnknown: false, fields: {}}},
+  {name: 'unconfirmed', shape: {kind: 'struct', denyUnknown: false, fields: {detail: {shape: detailSerde.shape}}}},
+]});
+export const EditStatusResponseSerde = defineSerde<EditStatusResponse>({kind: 'transform', shape: {kind: 'struct', denyUnknown: false, fields: {
+  schemaVersion: {shape: {kind: 'u8'}}, intent: {shape: {kind: 'ref', resolve: () => QueueEditIntentSerde.shape}}, status: {shape: statusSerde.shape},
+}}, encode(value) {return value;}, decode() {throw new Error('edit status is serialize-only');}});
 function proof(intent: QueueEditIntent, receipt: SqlImmediateReceipt): CatalogMutationProofDto {return CatalogMutationProofDto.new({operation_id: receipt.operationId, conversation_id: intent.conversationId, epoch: receipt.epoch, sql_fence: receipt.sqlFence.position, replayed: receipt.replayed}, QUEUE_EDIT_FAMILY);}
 export function editStatus(intent: QueueEditIntent, status: QueueEditStatus): EditStatusResponse {
   let result: EditStatus;

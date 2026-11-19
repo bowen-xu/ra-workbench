@@ -46,7 +46,19 @@ export function state(queue: InputQueue): QueueState {
   if (queue.revision() > 9_007_199_254_740_991n) throw new CommandError('Corrupt');
   return {schemaVersion: 1, conversationId: queue.conversationId(), revision: queue.revision(), paused: queue.paused(), preparingInputId: queue.preparing(), inputs: queue.inputs().map(input => ({paused: queue.inputPaused(input.id), userInput: input.userInput, inputId: input.id, text: input.text, origin: input.origin}))};
 }
-export function queueStateWire(queue: QueueState): JsonValue {return {schemaVersion: queue.schemaVersion, conversationId: queue.conversationId, revision: queue.revision, paused: queue.paused, preparingInputId: queue.preparingInputId, inputs: queue.inputs.map(input => ({inputId: input.inputId, ...(input.paused ? {paused: true} : {}), text: input.text, ...(input.userInput.length === 0 ? {} : {userInput: input.userInput.map(item => decodeJsonValue(UserInputSerde.encode(item)))}), ...(input.origin === null ? {} : {origin: decodeJsonValue(ConversationBindingSerde.encode(input.origin))})}))};}
-export const QueueStateSerde = defineSerde<QueueState>({kind: 'custom', read() {throw new Error('queue state is serialize-only');}, write(value) {return queueStateWire(value as QueueState);}});
+const inputSerde = defineSerde<Input>({kind: 'transform', shape: {kind: 'struct', denyUnknown: false, fields: {
+  inputId: {shape: {kind: 'uuid'}}, paused: {shape: {kind: 'option', item: {kind: 'bool'}}, skipNone: true},
+  text: {shape: {kind: 'string'}}, userInput: {shape: {kind: 'array', item: UserInputSerde.shape}, skipEmpty: true},
+  origin: {shape: {kind: 'option', item: ConversationBindingSerde.shape}, skipNone: true},
+}}, encode(value) {
+  if (typeof value !== 'object' || value === null || !('paused' in value) || typeof value.paused !== 'boolean') throw new TypeError('queue input required');
+  return {...value, paused: value.paused ? true : null};
+}, decode() {throw new Error('queue input is serialize-only');}});
+export function queueStateWire(queue: QueueState): JsonValue {return decodeJsonValue(QueueStateSerde.encode(queue));}
+export const QueueStateSerde = defineSerde<QueueState>({kind: 'transform', shape: {kind: 'struct', denyUnknown: false, fields: {
+  schemaVersion: {shape: {kind: 'u8'}}, conversationId: {shape: {kind: 'uuid'}}, revision: {shape: {kind: 'u64'}},
+  paused: {shape: {kind: 'bool'}}, preparingInputId: {shape: {kind: 'option', item: {kind: 'uuid'}}},
+  inputs: {shape: {kind: 'array', item: inputSerde.shape}},
+}}, encode(value) {return value;}, decode() {throw new Error('queue state is serialize-only');}});
 export interface Confirmation {inputId: string; expectedRevision: bigint}
 export const ConfirmationSerde = defineSerde<Confirmation>({kind: 'struct', denyUnknown: true, fields: {inputId: {shape: uuid}, expectedRevision: {shape: {kind: 'u64'}}}});

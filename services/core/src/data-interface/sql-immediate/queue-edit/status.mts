@@ -1,6 +1,7 @@
 import type {Database} from '../../database.mts';
+import {DataRuntimeError} from '@research-assistant/data-runtime';
 import {SqlImmediateFailure, diagnostic} from '../types.mts';
-import {unmanaged} from '../kernel.mts';
+import {admissionError, unmanaged} from '../kernel.mts';
 import * as receipts from '../receipts.mts';
 import * as inputQueue from '../../../agent/repository/input-queue.mts';
 import {deleted, frozen, raw} from '../queue-edit.mts';
@@ -9,7 +10,9 @@ import {QueueEditFailure} from './types.mts';
 import type {QueueEditIntent, QueueEditStatus} from './types.mts';
 
 export async function inputQueueEditStatus(database: Database, intent: QueueEditIntent): Promise<QueueEditStatus> {
-  const identity = intent.identity(); const owner = database.owner; if (!owner) throw new QueueEditFailure('Storage', unmanaged(intent.requestId));
+  let identity: ReturnType<QueueEditIntent['identity']>;
+  try {identity = intent.identity();} catch (cause) {if (!(cause instanceof SqlImmediateFailure)) throw cause; throw new QueueEditFailure('Storage', cause);}
+  const owner = database.owner; if (!owner) throw new QueueEditFailure('Storage', unmanaged(intent.requestId));
   try {return await owner.inspectionGuard(async snapshot => {
     let fence = {epoch: snapshot.accepted.epoch, position: snapshot.materialized};
     if (intent.expectedEpoch !== null && intent.expectedEpoch !== fence.epoch) throw new SqlImmediateFailure('Conflict', diagnostic(intent.requestId, fence, 'queue-edit-status-epoch', 'data_epoch_changed'));
@@ -28,7 +31,7 @@ export async function inputQueueEditStatus(database: Database, intent: QueueEdit
         throw new SqlImmediateFailure('Corrupt', diagnostic(intent.requestId, fence, 'queue-edit-status', 'queue_edit_business_receipt_missing'));
       }
       const state: EditState = {}; let legacy: boolean;
-      try {legacy = await raw(inputQueue.readLegacyEditSql(connection, intent.conversationId, intent.requestId, intent.expectedRevision, intent.lowered()), intent, fence, 'queue-edit-status', state) !== undefined;}
+      try {legacy = await raw(inputQueue.readLegacyEditSql(connection, intent.conversationId, intent.requestId, intent.expectedRevision, intent.lowered()), intent, fence, 'queue-edit-status', state) !== null;}
       catch (cause) {if (state.control?.kind === 'domain') throw new QueueEditFailure('Domain', state.control.cause); throw cause;}
       if (snapshot.blocked) return unconfirmed('owner_blocked_receipt_unconfirmed');
       if (snapshot.closed) return unconfirmed('owner_closed_receipt_unconfirmed');
@@ -36,5 +39,5 @@ export async function inputQueueEditStatus(database: Database, intent: QueueEdit
       if (snapshot.accepted.position > fence.position) return unconfirmed('pending_suffix_receipt_unconfirmed');
       return {kind: 'notFound'};
     });
-  });} catch (cause) {if (cause instanceof QueueEditFailure) throw cause; throw new QueueEditFailure('Storage', cause);}
+  });} catch (cause) {if (cause instanceof QueueEditFailure) throw cause; if (cause instanceof DataRuntimeError) throw new QueueEditFailure('Storage', admissionError(intent.requestId, cause)); if (!(cause instanceof SqlImmediateFailure)) throw cause; throw new QueueEditFailure('Storage', cause);}
 }
