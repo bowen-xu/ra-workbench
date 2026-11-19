@@ -15,21 +15,21 @@ export const UpdateRequestSerde = defineSerde<UpdateRequest>({kind: 'struct', de
 export const TrustResponseSerde = defineSerde<TrustResponse>({kind: 'struct', denyUnknown: false, fields: {schemaVersion: {shape: {kind: 'u32'}}, manuscriptId: {shape: {kind: 'uuid'}}, revision: {shape: {kind: 'u64'}}, granted: {shape: {kind: 'bool'}}, rootMatches: {shape: {kind: 'bool'}}}});
 export class TrustCommandError extends Error {constructor(readonly kind: 'InvalidInput' | 'Conflict' | 'Unavailable') {super(kind); this.name = 'TrustCommandError';} toJSON() {return this.kind.slice(0, 1).toLowerCase() + this.kind.slice(1);}}
 export const TrustCommandErrorSerde = defineSerde<TrustCommandError>({kind: 'custom', read() {throw new Error('instruction trust error is serialize-only');}, write(value) {return (value as TrustCommandError).toJSON();}});
-function error(value: trust.TrustError): TrustCommandError {return new TrustCommandError(value.code === 'Conflict' ? 'Conflict' : 'Unavailable');}
-async function root(store: AppStore, id: string): Promise<string> {try {return join(await realpath(store.manuscriptDirectory()), id, 'source');} catch {throw new TrustCommandError('Unavailable');}}
-async function read(store: AppStore, id: string): Promise<TrustResponse> {
+function error(value: unknown): TrustCommandError {if (!(value instanceof trust.TrustError)) throw value;return new TrustCommandError(value.code === 'Conflict' ? 'Conflict' : 'Unavailable');}
+export async function root(store: AppStore, id: string): Promise<string> {try {return join(await realpath(store.manuscriptDirectory()), id, 'source');} catch {throw new TrustCommandError('Unavailable');}}
+export async function read(store: AppStore, id: string): Promise<TrustResponse> {
   if (isNilUuid(id)) throw new TrustCommandError('InvalidInput'); let guard; try {guard = await store.connection();} catch {throw new TrustCommandError('Unavailable');}
   try {
     let state; try {state = await trust.read(guard.raw, id);} catch (cause) {throw error(cause);} let rootMatches = false;
     if (state?.granted) {
-      let inspected: {ok: true; value: boolean} | {ok: false; cause: trust.TrustError} | null = null;
+      let inspected: {ok: true; value: boolean} | {ok: false; cause: unknown} | null = null;
       try {inspected = await inspectInstructionRoot(await root(store, id), async identity => {try {return {ok: true, value: await trust.isTrusted(guard.raw, id, identity)} as const;} catch (cause) {return {ok: false, cause} as const;}});} catch {/* Original root/inspection failures become false; the inner repository error remains distinct. */}
       if (inspected !== null) {if (!inspected.ok) throw error(inspected.cause); rootMatches = inspected.value;}
     }
     return {schemaVersion: 1, manuscriptId: id, revision: state?.revision ?? 0n, granted: state?.granted ?? false, rootMatches};
   } finally {await guard.close();}
 }
-async function update(store: AppStore, request: UpdateRequest): Promise<TrustResponse> {
+export async function update(store: AppStore, request: UpdateRequest): Promise<TrustResponse> {
   if (isNilUuid(request.manuscriptId) || request.expectedRevision >= 9_007_199_254_740_991n) throw new TrustCommandError('InvalidInput');
   let guard; try {guard = await store.connection();} catch {throw new TrustCommandError('Unavailable');}
   try {

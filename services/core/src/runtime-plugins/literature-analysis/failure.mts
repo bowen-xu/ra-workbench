@@ -4,7 +4,7 @@ export function original(error:AiError){return {nativeFailure:null,...AiCommandE
 type Cause={kind:'Original';error:AiError}|{kind:'Native';error:NativeHostError}|{kind:'Rejected';message:string;origin:DecisionOrigin};
 export class Error extends globalThis.Error{
  constructor(readonly value:Cause){super(value.kind==='Rejected'?value.message:String(value.error));}
- static from(cause:AiError|NativeHostError|StorageError){return new Error(cause instanceof NativeHostError?{kind:'Native',error:cause}:{kind:'Original',error:cause instanceof AiError?cause:AiError.fromStorage(cause)});}
+ static from(cause:unknown){return new Error(cause instanceof NativeHostError?{kind:'Native',error:cause}:{kind:'Original',error:cause instanceof AiError?cause:AiError.fromStorage(cause)});}
  static technical(code:string,message:string){return new Error({kind:'Native',error:NativeHostError.forProfile(NativeProfile.NoteTraceDecision,code,message)});}
  static unsettled(){return Error.technical('plugin_host_source_worker_unsettled','论文分析历史读取未确认完成。');}static mismatch(){return Error.technical('plugin_host_response_mismatch','论文分析历史结果与本次输入不匹配。');}
  intoAi(packageKey:string){const value=this.value;if(value.kind==='Original')return value.error;if(value.kind==='Native'){value.error.packageKey??=packageKey;return new AiError('NativeWorkflow',{code:'native_workflow_failed',failure:value.error});}const failure=NativeHostError.forProfile(NativeProfile.NoteTraceDecision,'invalid_input',value.message).package(value.origin.packageKey);failure.instanceId=value.origin.instanceId;failure.requestId=value.origin.nativeRequestId;return new AiError('NativeWorkflow',{code:'invalid_input',failure});}

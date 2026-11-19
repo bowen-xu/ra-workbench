@@ -16,11 +16,11 @@ export class ForkResponse {
 }
 export const ForkResponseSerde = defineSerde<ForkResponse>({kind: 'struct', denyUnknown: false, fields: {schemaVersion: {shape: {kind: 'u8'}}, conversation: {shape: SummaryDtoSerde.shape}, parentId: {shape: {kind: 'uuid'}}, throughTurnId: {shape: {kind: 'uuid'}}, parentEndSeq: {shape: {kind: 'u64'}}}});
 export async function execute(catalog: ConversationForkStore, input: ForkRequest): Promise<ForkResponse> {
-  const epoch = input.expectedEpoch; let request; try {request = input.decode();} catch (cause) {throw new CatalogMutationCommandError('Domain', cause);}
+  const epoch = input.expectedEpoch; let request; try {request = input.decode();} catch (cause) {if (!(cause instanceof CatalogCommandError)) throw cause; throw new CatalogMutationCommandError('Domain', cause);}
   let result; try {result = epoch === null ? await catalog.fork(request) : await catalog.forkInEpoch(request, epoch);} catch (cause) {throw CatalogMutationCommandError.from(cause);}
   if (result.conversation.id !== request.child_id || result.parent_id !== request.parent_id || result.through_turn_id !== request.through_turn_id) throw new CatalogMutationCommandError('Domain', new CatalogCommandError('Corrupt'));
-  try {return ForkResponse.tryFrom(result);} catch (cause) {throw new CatalogMutationCommandError('Domain', cause);}
+  try {return ForkResponse.tryFrom(result);} catch (cause) {if (!(cause instanceof CatalogCommandError)) throw cause; throw new CatalogMutationCommandError('Domain', cause);}
 }
-export async function executeStatus(catalog: ConversationForkStore, input: ForkRequest): Promise<CatalogMutationStatusResponse> {let request; try {request = input.decode();} catch (cause) {throw new CatalogMutationCommandError('Domain', cause);} let status; try {status = await catalog.forkStatus(request);} catch (cause) {throw CatalogMutationCommandError.from(cause);} return CatalogMutationStatusResponse.new(request.child_id, request.child_id, status, 'agent.conversation.fork');}
+export async function executeStatus(catalog: ConversationForkStore, input: ForkRequest): Promise<CatalogMutationStatusResponse> {let request; try {request = input.decode();} catch (cause) {if (!(cause instanceof CatalogCommandError)) throw cause; throw new CatalogMutationCommandError('Domain', cause);} let status; try {status = await catalog.forkStatus(request);} catch (cause) {throw CatalogMutationCommandError.from(cause);} return CatalogMutationStatusResponse.new(request.child_id, request.child_id, status, 'agent.conversation.fork');}
 export const agentForkConversation = execute;
 export const agentReadConversationForkStatus = executeStatus;

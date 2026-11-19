@@ -1,7 +1,7 @@
 // Original notes/tests.rs migrated_connection/insert_paper_fixture, actual SQL only.
 import assert from 'node:assert/strict';
 import type {TestContext} from 'node:test';
-import sqlite3 from '@appthreat/sqlite3';
+import {openFixtureConnection} from '../agent/sqlite-fixture-owner.mts';
 import type {Connection} from '../../../src/storage/connection.mts';
 import {migrate} from '../../../src/storage/testing-migrations.mts';
 import type {NoteDocument} from '../../../src/notes/model.mts';
@@ -9,7 +9,7 @@ import {NoteDocumentSerde} from '../../../src/notes/model.mts';
 import {jsonParse, type SqlRow} from '../../../src/notes/sql-values.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 export async function openDatabase(filename = ':memory:'): Promise<Connection> {
-  const db = await sqlite3.open(filename); db.configure('integerMode', 'mixed'); return db;
+  return openFixtureConnection(filename);
 }
 export async function migratedConnection(context: TestContext): Promise<Connection> {
   const db = await openDatabase(); context.after(async () => {if (db.open) await db.close();}); await migrate(db); return db;

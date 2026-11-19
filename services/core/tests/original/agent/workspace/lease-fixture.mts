@@ -26,4 +26,4 @@ export async function exists(filename: string): Promise<boolean> {try {await fs.
 // Original test-only std::fs::File::try_clone and nix::mkfifo call the actual Unix syscalls.
 function unix() {return koffi.load(process.platform === 'darwin' ? '/usr/lib/libSystem.B.dylib' : 'libc.so.6');}
 export function duplicate(file: NativeFile): NativeFile {const fd: number = unix().func('int dup(int fd)')(file.fd); if (fd < 0) throw new Error(`fixture dup errno ${koffi.errno()}`); return new NativeFile(fd);}
-export function fifo(filename: string): void {const result: number = unix().func('int mkfifo(const char *path, unsigned int mode)')(filename, 0o400); if (result < 0) throw new Error(`fixture mkfifo errno ${koffi.errno()}`);}
+export function fifo(filename: string, mode = 0o400): void {const result: number = unix().func('int mkfifo(const char *path, unsigned int mode)')(filename, mode); if (result < 0) throw new Error(`fixture mkfifo errno ${koffi.errno()}`);}

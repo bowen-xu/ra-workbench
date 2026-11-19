@@ -22,7 +22,7 @@ export async function readCurrent(store: AppStore, identity: SkillIdentity, scop
   let resources; try {resources = await catalog.listCurrent(store, scope);} catch (cause) {throw catalogFailure(cause);}
   return commandWorker(() => readUsing(store, identity, scope, async request => {try {await catalog.authorize(store, request);} catch (cause) {throw catalogFailure(cause);} return resources;}), () => new Error('Unavailable'));
 }
-async function read(store: AppStore, identity: SkillIdentity, scope: catalog.Request | null): Promise<string> {return readUsing(store, identity, scope, async request => {try {return await catalog.list(store, request);} catch {throw new Error('InvalidSelection');}});}
+export async function read(store: AppStore, identity: SkillIdentity, scope: catalog.Request | null): Promise<string> {return readUsing(store, identity, scope, async request => {try {return await catalog.list(store, request);} catch {throw new Error('InvalidSelection');}});}
 async function readUsing(store: AppStore, identity: SkillIdentity, scope: catalog.Request | null, getCatalog: (request: catalog.Request) => Promise<catalog.Resource[]>): Promise<string> {
   let root: string, manuscript: string | null;
   if (identity.environment_id === 'application') {let found; try {found = await discover(store.agentConfigurationDirectory());} catch {throw new Error('InvalidSelection');} if (!found.skills.some(skill => ownedValueEqual(skill.identity, identity))) throw new Error('InvalidSelection'); root = store.agentConfigurationDirectory(); manuscript = null;}

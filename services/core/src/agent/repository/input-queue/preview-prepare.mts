@@ -7,13 +7,13 @@ export * from './preview-prepare/types.mts';
 export type Preparation = {readonly kind: 'Missing' | 'Legacy'} | {readonly kind: 'Prepared'; readonly value: QueuePreviewPrepared};
 export class PrepareError extends Error {constructor(readonly kind: 'Mutation' | 'Materialization' | 'Grants', readonly original?: unknown) {super(kind, original === undefined ? undefined : {cause: original});}}
 const refusal = (code: CatalogError['code']) => new SqlMutationError('Domain', new CatalogError(code));
-export async function authorize(db: Connection, intent: QueuePreviewPrepareIntent): Promise<void> {try {await writingSubmission.checkBinding(db, intent.conversationId, intent.manuscriptId);} catch (cause) {throw writing(cause as writingSubmission.WritingSubmissionError);}}
-async function ordinary(db: Connection, intent: QueuePreviewPrepareIntent): Promise<void> {let value; try {value = await writingSubmission.readCompactionRevisionIn(db, intent.conversationId, intent.requestId);} catch (cause) {throw writing(cause as writingSubmission.WritingSubmissionError);} if (value !== null) throw refusal('Conflict');}
+export async function authorize(db: Connection, intent: QueuePreviewPrepareIntent): Promise<void> {try {await writingSubmission.checkBinding(db, intent.conversationId, intent.manuscriptId);} catch (cause) {throw writing(cause);}}
+async function ordinary(db: Connection, intent: QueuePreviewPrepareIntent): Promise<void> {let value; try {value = await writingSubmission.readCompactionRevisionIn(db, intent.conversationId, intent.requestId);} catch (cause) {throw writing(cause);} if (value !== null) throw refusal('Conflict');}
 export async function readIn(db: Connection, intent: QueuePreviewPrepareIntent): Promise<Preparation> {
   const expected = command(intent); await ordinary(db, intent); try {
     const prior = await db.get('select conversation_id,command_json,result_json from agent_input_queue_receipts where request_id=?1', [intent.requestId]);
     if (prior === undefined) {const row = await db.get('select exists(select 1 from agent_submissions where request_id=?1) or exists(select 1 from agent_input_queue_previews where request_id=?1) or exists(select 1 from agent_queue_submission_origins where request_id=?1) as present', [intent.requestId]); return {kind: row?.present ? 'Legacy' : 'Missing'};}
-    if (prior.conversation_id !== intent.conversationId || prior.command_json !== expected) throw refusal('Conflict'); let queue; try {queue = Snapshot.decode(String(prior.result_json), intent.conversationId);} catch (cause) {throw domain(cause as QueueStorageError);}
+    if (prior.conversation_id !== intent.conversationId || prior.command_json !== expected) throw refusal('Conflict'); let queue; try {queue = Snapshot.decode(String(prior.result_json), intent.conversationId);} catch (cause) {throw domain(cause);}
     let record; try {record = await submissions.read(db, intent.conversationId, intent.requestId);} catch (cause) {throw submission(cause as SubmissionError);} if (record === null) throw refusal('Corrupt');
     try {writingSubmission.validateScope(record, intent.manuscriptId);} catch {throw refusal('Corrupt');}
     const linked = (await db.get('select exists(select 1 from agent_queue_submission_origins where conversation_id=?1 and request_id=?2 and input_id=?3) as present', [intent.conversationId, intent.requestId, intent.inputId]))?.present;
@@ -22,7 +22,7 @@ export async function readIn(db: Connection, intent: QueuePreviewPrepareIntent):
 }
 export async function requireFresh(db: Connection, intent: QueuePreviewPrepareIntent): Promise<void> {
   try {await requireUnclaimed(db, intent.conversationId, intent.inputId);} catch (cause) {if (cause instanceof SqlRepositoryError) throw cause.kind === 'Sql' ? new SqlMutationError('Sql', cause.original) : domain(cause.original as QueueStorageError); throw cause;}
-  let queue; try {queue = await load(db, intent.conversationId);} catch (cause) {throw domain(cause as QueueStorageError);} if (queue.nextInput()?.id !== intent.inputId) throw refusal('Conflict');
+  let queue; try {queue = await load(db, intent.conversationId);} catch (cause) {throw domain(cause);} if (queue.nextInput()?.id !== intent.inputId) throw refusal('Conflict');
   try {queue.apply(intent.expectedQueueRevision, {kind: 'prepare', id: intent.inputId});} catch (cause) {throw domain(QueueStorageError.fromQueue(cause as QueueError));}
   let row; try {row = await db.get('select exists(select 1 from agent_input_queue_previews where input_id=?1) as present', [intent.inputId]);} catch (cause) {throw new SqlMutationError('Sql', cause);} if (row?.present) throw refusal('Conflict');
 }
@@ -33,10 +33,10 @@ export async function prepareWithContextIn(db: Connection, intent: QueuePreviewP
     try {await requireFresh(db, intent);} catch (cause) {throw new PrepareError('Mutation', cause);} const original = structuredClone(source.request.userInput); let input;
     try {input = await writingSubmission.materializeSubmissionWithContext(db, source.store, source.request, source.model, writingReader);} catch (flow) {if (flow instanceof Flow) throw flow.mapError(cause => new PrepareError('Materialization', cause)); throw flow;}
     if (input.context.length === 0) throw new PrepareError('Materialization', new writingSubmission.WritingSubmissionError('Context', new WritingContextError('InvalidInput')));
-    let pair; try {pair = await prepareResolvedPreviewIn(db, intent.conversationId, intent.requestId, intent.expectedQueueRevision, intent.inputId, input, original);} catch (cause) {throw new PrepareError('Mutation', domain(cause as QueueStorageError));} const [record, queue] = pair;
-    try {await grants.freezeGrants(db, source.store, record);} catch {throw new PrepareError('Grants');} let json; try {json = Snapshot.encode(queue);} catch (cause) {throw new PrepareError('Mutation', domain(cause as QueueStorageError));}
+    let pair; try {pair = await prepareResolvedPreviewIn(db, intent.conversationId, intent.requestId, intent.expectedQueueRevision, intent.inputId, input, original);} catch (cause) {throw new PrepareError('Mutation', domain(cause));} const [record, queue] = pair;
+    try {await grants.freezeGrants(db, source.store, record);} catch {throw new PrepareError('Grants');} let json; try {json = Snapshot.encode(queue);} catch (cause) {throw new PrepareError('Mutation', domain(cause));}
     try {await db.run('insert into agent_input_queue_receipts(request_id,conversation_id,command_json,result_json) values(?1,?2,?3,?4)', [intent.requestId, intent.conversationId, encoded, json]);} catch (cause) {throw new PrepareError('Mutation', new SqlMutationError('Sql', cause));} return {record, queue};
   } catch (cause) {if (cause instanceof Flow) throw cause; throw Flow.original(cause instanceof PrepareError ? cause : new PrepareError('Mutation', cause));}
 }
-export function submission(cause: SubmissionError): SqlMutationError {return refusal(cause.code === 'Conflict' ? 'Conflict' : cause.code === 'InvalidInput' ? 'InvalidInput' : cause.code === 'Corrupt' ? 'Corrupt' : 'Unavailable');}
-export function writing(cause: writingSubmission.WritingSubmissionError): SqlMutationError {return cause.kind === 'Unbound' ? refusal('NotFound') : cause.kind === 'Input' ? submission(cause.original) : refusal('Unavailable');}
+export function submission(cause: unknown): SqlMutationError {if (!(cause instanceof SubmissionError)) throw cause;return refusal(cause.code === 'Conflict' ? 'Conflict' : cause.code === 'InvalidInput' ? 'InvalidInput' : cause.code === 'Corrupt' ? 'Corrupt' : 'Unavailable');}
+export function writing(cause: unknown): SqlMutationError {if (!(cause instanceof writingSubmission.WritingSubmissionError)) throw cause;if(cause.kind==='Input'&&!(cause.original instanceof SubmissionError))throw cause;return cause.kind === 'Unbound' ? refusal('NotFound') : cause.kind === 'Input' ? submission(cause.original) : refusal('Unavailable');}

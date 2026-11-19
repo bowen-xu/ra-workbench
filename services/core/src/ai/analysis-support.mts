@@ -19,6 +19,7 @@ import {freezeGrants} from '../agent/skills/steering.mts';
 import {paperGrants,bindTaskSkill} from './structured-generation.mts';
 import {prepareSources} from './paper-generation.mts';
 import {runDoclingPaperOverview} from './paper-overview-docling.mts';
+import {isPaperContextError} from '../agent/reading-context.mts';
 import {AiError,AiCommandError} from './error.mts';
 import {text,integer,optionalInteger,type SqlRow} from './sql-values.mts';
 export {AiCommandError};
@@ -26,7 +27,8 @@ export {AnalysisResources} from './analysis-support/resources.mts';
 import type {AnalysisResources} from './analysis-support/resources.mts';
 export * from './analysis-support/runner.mts';
 export class AnalysisSupportError extends Error {
-  static paperContext(error: import('./paper-reading-contracts.mts').PaperContextError): AnalysisSupportError {
+  static paperContext(error: unknown): AnalysisSupportError {
+    if (!isPaperContextError(error)) throw error;
     switch (error) {
       case 'invalidInput': case 'conflict': case 'budget': return new AnalysisSupportError(new AiError('InvalidInput', '论文分析共享上下文无效或超过预算'));
       case 'unavailable': case 'corrupt': return new AnalysisSupportError(new AiError('TemporaryUnavailable'));

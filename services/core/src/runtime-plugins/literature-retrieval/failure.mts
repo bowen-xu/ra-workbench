@@ -27,5 +27,5 @@ export class Error extends globalThis.Error{
   }
 }
 function attach(value:Record<string,unknown>,client:string|null,trace:string|null){value.retrievalOperation='preview';if(client!==null)value.clientRequestId=client;if(trace!==null)value.traceId=trace;return value;}
-export function original(error:ConceptRetrievalError){return originalMessage(error);}
+export function original(error:unknown){if(!(error instanceof ConceptRetrievalError))throw error;return originalMessage(error);}
 function originalMessage(error:ConceptRetrievalError):Record<string,unknown>{const code=error.kind==='InvalidInput'?'invalid_input':error.kind==='NotFound'?'not_found':error.kind==='Expired'?'expired':error.kind==='QueryMismatch'?'query_mismatch':error.kind==='AlreadyConsumed'?'already_consumed':error.kind==='Provider'?'provider_unavailable':error.kind==='Canceled'?'canceled':error.kind==='SemanticIndex'?'semantic_index_unavailable':error.kind==='Database'||error.kind==='Storage'?'storage_error':'worker_unavailable';return{code,message:error.toString()};}

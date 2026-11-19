@@ -2,7 +2,7 @@
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {StorageError} from '../storage/error.mts';
 import {NativeHostError, NativeProfile} from '../runtime-plugins/native/index.mts';
-import type {VectorError} from '../semantic-engine/error.mts';
+import {VectorError} from '../semantic-engine/error.mts';
 import {AiError, AiCommandError} from './error.mts';
 export type SemanticIndexErrorKind = 'InvalidInput' | 'EngineLoad' | 'EngineAbiMismatch' | 'EngineProtocol' | 'EngineOperation' | 'Database' | 'Storage' | 'WorkerUnavailable' | 'Canceled' | 'Provider';
 export class SemanticIndexError extends Error {
@@ -14,7 +14,7 @@ export class SemanticIndexError extends Error {
       : kind === 'WorkerUnavailable' ? '语义向量索引后台任务不可用' : kind === 'Canceled' ? '语义向量任务已取消' : `embedding provider 调用失败：${text}`, detail instanceof Error ? {cause: detail} : undefined);
     this.name = 'SemanticIndexError';
   }
-  static fromVector(error: VectorError): SemanticIndexError {return new SemanticIndexError(error.kind, error.detail);}
+  static fromVector(error: unknown): SemanticIndexError {if (!(error instanceof VectorError)) throw error;return new SemanticIndexError(error.kind, error.detail);}
   static fromDatabase(error: unknown): SemanticIndexError {if (!(error instanceof Error)) throw error; return new SemanticIndexError('Database', error);}
   static fromStorage(error: unknown): SemanticIndexError {if (!(error instanceof StorageError)) throw error; return new SemanticIndexError('Storage', error);}
   override toString(): string {return this.message;}
@@ -31,7 +31,7 @@ export class KnowledgeError extends Error {
   get databaseError(): Error | undefined {return this.kind === 'Database' && this.detail instanceof Error ? this.detail : undefined;}
   static fromStorage(error: unknown): KnowledgeError {if (!(error instanceof StorageError)) throw error; return new KnowledgeError('Storage', error);}
   static fromDatabase(error: unknown): KnowledgeError {if (!(error instanceof Error)) throw error; return new KnowledgeError('Database', error);}
-  static fromSemanticIndex(error: SemanticIndexError): KnowledgeError {return new KnowledgeError('SemanticIndex', error);}
+  static fromSemanticIndex(error: unknown): KnowledgeError {if (!(error instanceof SemanticIndexError)) throw error;return new KnowledgeError('SemanticIndex', error);}
   override toString(): string {return this.message;}
 }
 export interface ConceptRetrievalContext {readonly traceId: string; readonly contextText: string}

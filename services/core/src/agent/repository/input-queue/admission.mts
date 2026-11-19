@@ -4,7 +4,7 @@ import {validateSubmissionInput, SubmissionError, type SubmissionInput, type Sub
 import {isNilUuid, ownedValueEqual} from '@research-assistant/agent-core/primitives';
 import type {Connection} from '../../../storage/connection.mts'; import * as submissions from '../submissions.mts'; import {integer} from '../journal.mts'; import {SqlRepositoryError} from '../sql-error.mts';
 import {QueueStorageError, Snapshot, immediate, requireOpen, load} from '../input-queue.mts'; import {requireUnclaimed} from './handoff-guard.mts';
-export function submissionError(error: SubmissionError): QueueStorageError {return error.code === 'Conflict' ? QueueStorageError.fromQueue(new QueueError('Conflict')) : error.code === 'InvalidInput' ? QueueStorageError.fromQueue(new QueueError('Invalid')) : new QueueStorageError(error.code === 'Corrupt' ? 'Corrupt' : 'Storage');}
+export function submissionError(error: unknown): QueueStorageError {if (!(error instanceof SubmissionError)) throw error;return error.code === 'Conflict' ? QueueStorageError.fromQueue(new QueueError('Conflict')) : error.code === 'InvalidInput' ? QueueStorageError.fromQueue(new QueueError('Invalid')) : new QueueStorageError(error.code === 'Corrupt' ? 'Corrupt' : 'Storage');}
 async function submission<Value>(operation: () => Promise<Value>): Promise<Value> {try {return await operation();} catch (cause) {if (cause instanceof SubmissionError) throw submissionError(cause); throw cause;}}
 function validate(input: SubmissionInput): void {try {validateSubmissionInput(input);} catch (cause) {if (cause instanceof SubmissionError) throw submissionError(cause); throw cause;}}
 const conflict = (): QueueStorageError => QueueStorageError.fromQueue(new QueueError('Conflict'));
