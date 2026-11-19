@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {encodeJsonValue, encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {CatalogError} from '@research-assistant/agent-core/conversation';
 import type {ReadFence} from '@research-assistant/data-runtime';
@@ -7,7 +7,9 @@ import {ContextSessionError} from '../../agent/context-session/error.mts';
 import * as configuration from '../../agent/context-session/configuration.mts';
 import type {Configuration} from '../../agent/context-session/configuration.mts';
 import {seedExistingStructuredContext} from '../../ai/index.mts';
-import type {WritingResourceSource, WritingScope} from '../../agent/writing-resources.mts';
+import {WritingScope, type WritingResourceSource} from '../../agent/writing-resources.mts';
+import {AiError} from '../../ai/error.mts';
+import {MutexPoisonedError} from '../../storage/synchronization.mts';
 import type {PaperReadingSource} from '../../ai/paper-reading-source.mts';
 import type {PaperAnalysisSource} from '../../ai/analysis-source.mts';
 import type {Connection} from '../../storage/connection.mts';
@@ -22,6 +24,7 @@ const SEED_FAMILY = 'agent.context.configuration.seed';
 const NIL = '00000000-0000-0000-0000-000000000000';
 export class ContextConfigurationSeedIntent {
   constructor(readonly operationId: string, readonly conversationId: string, readonly expectedEpoch: string) {}
+  clone(): ContextConfigurationSeedIntent {return new ContextConfigurationSeedIntent(this.operationId, this.conversationId, this.expectedEpoch);}
   identity(): ReceiptIdentity {
     const invalid = () => new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(this.operationId, undefined, 'context-configuration-seed-validate', 'invalid_seed_intent'));
     if ([this.operationId, this.conversationId, this.expectedEpoch].includes(NIL)) throw invalid();
@@ -34,23 +37,30 @@ export class ContextConfigurationSeedIntent {
 export class ContextConfigurationIntent {
   constructor(readonly operationId: string, readonly conversationId: string, readonly expectedEpoch: string,
     readonly expectedRevision: bigint, readonly state: JsonValue) {}
+  clone(): ContextConfigurationIntent {return new ContextConfigurationIntent(this.operationId, this.conversationId, this.expectedEpoch, this.expectedRevision, structuredClone(this.state));}
   identity(): ReceiptIdentity {
     const invalid = () => new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(this.operationId, undefined, 'context-configuration-validate', 'invalid_configuration_intent'));
     if ([this.operationId, this.conversationId, this.expectedEpoch].includes(NIL) || this.expectedRevision < 0n
-      || this.expectedRevision >= 9007199254740991n || encodeJsonValue(this.state).byteLength > 1048576) throw invalid();
+      || this.expectedRevision >= 9007199254740991n || encodeCanonicalJsonValue(this.state).byteLength > 1048576) throw invalid();
     let bytes: Uint8Array;
-    try {bytes = encodeJsonValue([FAMILY, 1n, {operationId: this.operationId, conversationId: this.conversationId,
-      expectedEpoch: this.expectedEpoch, expectedRevision: this.expectedRevision, state: this.state}]);} catch {throw invalid();}
+    try {
+      // Original tuple contains an ordered intent struct followed by a generic
+      // serde_json::Value. Only that final Value uses BTreeMap key ordering.
+      const header = encodeJsonValue([FAMILY, 1n, {operationId: this.operationId, conversationId: this.conversationId,
+        expectedEpoch: this.expectedEpoch, expectedRevision: this.expectedRevision}]);
+      bytes = Buffer.concat([header.subarray(0, -2), Buffer.from(',"state":'), encodeCanonicalJsonValue(this.state), Buffer.from('}]')]);
+    } catch {throw invalid();}
     return {operationId: this.operationId, kind: FAMILY, version: 1, fingerprint: createHash('sha256').update(bytes).digest()};
   }
 }
 export interface ContextConfigurationEnvironmentRequest {readonly operationId: string; readonly conversationId: string;}
 export class ContextConfigurationFailure extends Error {
   constructor(readonly kind: 'Domain' | 'Storage', readonly original: ContextSessionError | SqlImmediateFailure) {super(String(original), {cause: original}); this.name = 'ContextConfigurationFailure';}
-  toJSON() {return this.original;}
+  toJSON() {return this.original instanceof ContextSessionError ? this.original.toWire() : this.original.toJSON();}
 }
 interface DomainSignal {error?: ContextSessionError;}
-function business(error: ContextSessionError, operation: string, fence: ReadFence, signal: DomainSignal, phase: string): SqlImmediateFailure {
+function business(error: unknown, operation: string, fence: ReadFence, signal: DomainSignal, phase: string): SqlImmediateFailure {
+  if (!(error instanceof ContextSessionError)) throw error;
   if (error.kind === 'Unavailable') return new SqlImmediateFailure('Unavailable', diagnostic(operation, fence, phase, 'configuration_validation_unavailable'));
   signal.error = error; return new SqlImmediateFailure('Domain', new CatalogError('InvalidInput'));
 }
@@ -62,12 +72,14 @@ async function restoreDomain(result: Promise<SqlImmediateReceipt>, signal: Domai
 }
 export function seedContextConfiguration(database: Database, intent: ContextConfigurationSeedIntent,
   writing?: WritingResourceSource, reading?: PaperReadingSource, analysis?: PaperAnalysisSource): Promise<SqlImmediateReceipt> {
+  intent = intent.clone();
   return seedContextConfigurationWith(database, intent, transaction => seedExistingStructuredContext(analysis, reading, transaction, intent.conversationId, writing));
 }
 export async function seedContextConfigurationWith(database: Database, intent: ContextConfigurationSeedIntent,
   seed: (transaction: Connection) => Promise<void>): Promise<SqlImmediateReceipt> {
+  intent = intent.clone();
   let identity: ReceiptIdentity;
-  try {identity = intent.identity();} catch (cause) {throw new ContextConfigurationFailure('Storage', cause);}
+  try {identity = intent.identity();} catch (cause) {if (!(cause instanceof SqlImmediateFailure)) throw cause; throw new ContextConfigurationFailure('Storage', cause);}
   const signal: DomainSignal = {};
   return restoreDomain(executeSql(database, intent.operationId, async (transaction, fence) => {
     if (intent.expectedEpoch !== fence.epoch) throw new SqlImmediateFailure('Conflict', diagnostic(intent.operationId, fence, 'context-configuration-seed', 'data_epoch_changed'));
@@ -76,8 +88,9 @@ export async function seedContextConfigurationWith(database: Database, intent: C
     try {await configuration.check(transaction, intent.conversationId, true);} catch (cause) {throw business(cause, intent.operationId, fence, signal, 'context-configuration-seed-validate');}
     const saved = await receipts.lookup(transaction, identity, fence, 'context-configuration-seed'); if (saved) return saved;
     try {await seed(transaction);} catch (cause) {
-      if (cause.kind === 'Database') throw receipts.storage(intent.operationId, fence, 'context-configuration-seed', cause.original);
-      throw new SqlImmediateFailure('Unavailable', diagnostic(intent.operationId, fence, 'context-configuration-seed', cause.code));
+      if (!(cause instanceof AiError)) throw cause;
+      if (cause.kind === 'Database') {if (cause.databaseError === undefined) throw cause; throw receipts.storage(intent.operationId, fence, 'context-configuration-seed', cause.databaseError);}
+      throw new SqlImmediateFailure('Unavailable', diagnostic(intent.operationId, fence, 'context-configuration-seed', cause.code()));
     }
     return receipts.insert(transaction, identity, fence);
   }), signal);
@@ -95,32 +108,40 @@ export async function contextConfigurationStatus(database: Database, intent: Con
 }
 
 export async function contextConfigurationEnvironment(database: Database, request: ContextConfigurationEnvironmentRequest): Promise<readonly [ReadFence, Configuration | undefined]> {
+  request = {operationId: request.operationId, conversationId: request.conversationId};
   const operation = request.operationId;
   if (operation === NIL || request.conversationId === NIL) throw new ContextConfigurationFailure('Storage', new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(operation, undefined, 'context-configuration-environment', 'invalid_configuration_scope')));
   const owner = database.owner; if (!owner) throw new ContextConfigurationFailure('Storage', unmanaged(operation));
   let entered = false;
   try {return await owner.materializeGuard(async admission => {
-    entered = true; const fence = admission.fence(); const sql = await database.raw.acquire(); const connection = sql.value;
+    entered = true; const fence = admission.fence();
+    const sql = await database.raw.acquire().catch(cause => {
+      if (!(cause instanceof MutexPoisonedError)) throw cause;
+      admission.block(); throw new ContextConfigurationFailure('Storage', new SqlImmediateFailure('RecoveryRequired', diagnostic(operation, fence, 'context-configuration-environment', 'sql_mutex_poisoned')));
+    }); const connection = sql.value;
     try {
       if (connection.inTransaction) {admission.block(); throw new ContextConfigurationFailure('Storage', new SqlImmediateFailure('RecoveryRequired', diagnostic(operation, fence, 'context-configuration-environment', 'sql_transaction_open')));}
       try {await connection.exec('begin deferred');} catch (cause) {
         if (connection.inTransaction) {admission.block(); throw new ContextConfigurationFailure('Storage', new SqlImmediateFailure('RecoveryRequired', diagnostic(operation, fence, 'context-configuration-environment', 'read_transaction_begin_unconfirmed').sqlite(cause)));}
         throw new ContextConfigurationFailure('Storage', receipts.storage(operation, fence, 'context-configuration-environment', cause));
       }
-      let saved: Configuration | undefined; let failure: unknown;
+      let saved: Configuration | undefined; let failure: {error: unknown} | null = null;
       try {
         await receipts.checkState(connection, operation, fence, 'context-configuration-environment');
         saved = await configuration.readIn(connection, request.conversationId);
       } catch (cause) {
-        failure = cause instanceof SqlImmediateFailure ? new ContextConfigurationFailure('Storage', cause)
-          : cause.kind === 'Unavailable' ? new ContextConfigurationFailure('Storage', new SqlImmediateFailure('Unavailable', diagnostic(operation, fence, 'context-configuration-environment', 'configuration_read_unavailable')))
-          : new ContextConfigurationFailure('Domain', cause);
+        failure = {error: cause instanceof SqlImmediateFailure ? new ContextConfigurationFailure('Storage', cause)
+          : cause instanceof ContextSessionError ? cause.kind === 'Unavailable'
+            ? new ContextConfigurationFailure('Storage', new SqlImmediateFailure('Unavailable', diagnostic(operation, fence, 'context-configuration-environment', 'configuration_read_unavailable')))
+            : new ContextConfigurationFailure('Domain', cause)
+          : cause};
       }
-      let rollback: unknown; try {await connection.exec('rollback');} catch (cause) {rollback = cause;}
-      if (rollback !== undefined || connection.inTransaction) {admission.block(); throw new ContextConfigurationFailure('Storage', new SqlImmediateFailure('RecoveryRequired', diagnostic(operation, fence, 'context-configuration-environment', 'read_transaction_cleanup_failed').sqlite(rollback)));}
-      if (failure) {
-        if (failure instanceof ContextConfigurationFailure && failure.kind === 'Storage' && failure.original.kind === 'Corrupt') admission.block();
-        throw failure;
+      let rollback: {error: unknown} | null = null; try {await connection.exec('rollback');} catch (cause) {rollback = {error: cause};}
+      if (rollback !== null || connection.inTransaction) {admission.block(); throw new ContextConfigurationFailure('Storage', new SqlImmediateFailure('RecoveryRequired', diagnostic(operation, fence, 'context-configuration-environment', 'read_transaction_cleanup_failed').sqlite(rollback?.error)));}
+      if (failure !== null) {
+        const error = failure.error;
+        if (error instanceof ContextConfigurationFailure && error.kind === 'Storage' && error.original.kind === 'Corrupt') admission.block();
+        throw error;
       }
       return [fence, saved] as const;
     } finally {sql.release();}
@@ -129,23 +150,24 @@ export async function contextConfigurationEnvironment(database: Database, reques
   }
 }
 export function saveContextConfiguration(database: Database, intent: ContextConfigurationIntent, writing?: WritingResourceSource): Promise<SqlImmediateReceipt> {
-  return saveContextConfigurationWithScope(database, intent, writing ? {kind: 'static', source: writing} : undefined);
+  return saveContextConfigurationWithScope(database, intent, writing ? WritingScope.Static(writing) : undefined);
 }
 export async function saveContextConfigurationWithScope(database: Database, intent: ContextConfigurationIntent, writing?: WritingScope): Promise<SqlImmediateReceipt> {
+  intent = intent.clone();
   let identity: ReceiptIdentity;
-  try {identity = intent.identity();} catch (cause) {throw new ContextConfigurationFailure('Storage', cause);}
+  try {identity = intent.identity();} catch (cause) {if (!(cause instanceof SqlImmediateFailure)) throw cause; throw new ContextConfigurationFailure('Storage', cause);}
   const signal: DomainSignal = {};
   return restoreDomain(executeSql(database, intent.operationId, async (transaction, fence) => {
     const operation = intent.operationId;
     if (intent.expectedEpoch !== fence.epoch) throw new SqlImmediateFailure('Conflict', diagnostic(operation, fence, 'context-configuration-save', 'data_epoch_changed'));
     await receipts.checkState(transaction, operation, fence, 'context-configuration-save'); await receipts.checkCrossKind(transaction, operation, fence, 'context-configuration-save');
-    try {await configuration.check(transaction, intent.conversationId, true); await configuration.validateWithScope(transaction, intent.state, writing);}
+    try {await configuration.check(transaction, intent.conversationId, true); await configuration.validateWithScope(transaction, intent.state, writing ?? null);}
     catch (cause) {throw business(cause, operation, fence, signal, 'context-configuration-validate');}
     const saved = await receipts.lookup(transaction, identity, fence, 'context-configuration-save'); if (saved) return saved;
     let current: Configuration | undefined;
     try {current = await configuration.readIn(transaction, intent.conversationId);} catch (cause) {throw business(cause, operation, fence, signal, 'context-configuration-validate');}
     if ((current?.revision ?? 0n) !== intent.expectedRevision) throw business(new ContextSessionError('ConfirmationMismatch'), operation, fence, signal, 'context-configuration-validate');
-    try {await transaction.run("insert into agent_context_configurations(conversation_id,revision,state_json,updated_at) values(?1,?2,?3,strftime('%Y-%m-%dT%H:%M:%fZ','now')) on conflict(conversation_id) do update set revision=excluded.revision,state_json=excluded.state_json,updated_at=excluded.updated_at", intent.conversationId, intent.expectedRevision + 1n, Buffer.from(encodeJsonValue(intent.state)).toString('utf8'));}
+    try {await transaction.run("insert into agent_context_configurations(conversation_id,revision,state_json,updated_at) values(?1,?2,?3,strftime('%Y-%m-%dT%H:%M:%fZ','now')) on conflict(conversation_id) do update set revision=excluded.revision,state_json=excluded.state_json,updated_at=excluded.updated_at", intent.conversationId, intent.expectedRevision + 1n, Buffer.from(encodeCanonicalJsonValue(intent.state)).toString('utf8'));}
     catch (cause) {throw receipts.storage(operation, fence, 'context-configuration-write', cause);}
     return receipts.insert(transaction, identity, fence);
   }), signal);
