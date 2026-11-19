@@ -61,6 +61,55 @@ export interface Resources {
 export interface BootstrapResources extends Resources {}
 export class BootstrapResources {
   private constructor(resources: Resources) {Object.assign(this, resources);}
+  clone(): BootstrapResources {
+    return new BootstrapResources({
+      legacy_header: this.legacy_header.clone(),
+      legacy_collections: this.legacy_collections.clone(),
+      legacy_types: this.legacy_types.clone(),
+      legacy_related_used: this.legacy_related_used.clone(),
+      legacy_relations: this.legacy_relations.clone(),
+      legacy_memberships: this.legacy_memberships.clone(),
+      legacy_assignments: this.legacy_assignments.clone(),
+      legacy_import_flag: this.legacy_import_flag.clone(),
+      repair_version: this.repair_version.clone(),
+      repair_records: this.repair_records.clone(),
+      repair_relation_kind: this.repair_relation_kind.clone(),
+      repair_statement: this.repair_statement.clone(),
+      repair_flag: this.repair_flag.clone(),
+      cleanup_exists: this.cleanup_exists.clone(),
+      state_revision: this.state_revision.clone(),
+      state_concepts: this.state_concepts.clone(),
+      state_statements: this.state_statements.clone(),
+      state_annotations: this.state_annotations.clone(),
+      state_rules: this.state_rules.clone(),
+      statement_relation_kind: this.statement_relation_kind.clone(),
+      statement_insert: this.statement_insert.clone(),
+      concept_delete: this.concept_delete.clone(),
+      concept_search_delete: this.concept_search_delete.clone(),
+      concept_name_exists: this.concept_name_exists.clone(),
+      term_read: this.term_read.clone(),
+      term_lookup: this.term_lookup.clone(),
+      term_insert: this.term_insert.clone(),
+      concept_main: this.concept_main.clone(),
+      concept_terms: this.concept_terms.clone(),
+      concept_insert: this.concept_insert.clone(),
+      concept_preferred_insert: this.concept_preferred_insert.clone(),
+      concept_name_available: this.concept_name_available.clone(),
+      research_revision_insert: this.research_revision_insert.clone(),
+      representation_lookup: this.representation_lookup.clone(),
+      representation_insert: this.representation_insert.clone(),
+      semantic_old_jobs_cancel: this.semantic_old_jobs_cancel.clone(),
+      semantic_old_records_tombstone: this.semantic_old_records_tombstone.clone(),
+      embedding_space_insert: this.embedding_space_insert.clone(),
+      generation_next: this.generation_next.clone(),
+      generation_insert: this.generation_insert.clone(),
+      embedding_job_lookup: this.embedding_job_lookup.clone(),
+      embedding_record_insert: this.embedding_record_insert.clone(),
+      embedding_job_insert: this.embedding_job_insert.clone(),
+      generation_active: this.generation_active.clone(),
+      active_name_keys: this.active_name_keys.clone(),
+    });
+  }
   stateResources(): NalLoadResources {return {revision: this.state_revision, concepts: this.state_concepts, statements: this.state_statements, annotations: this.state_annotations, rules: this.state_rules};}
   mutationConceptDelete(): AcceptedDataResource {return this.concept_delete;}
   mutationConceptSearchDelete(): AcceptedDataResource {return this.concept_search_delete;}
