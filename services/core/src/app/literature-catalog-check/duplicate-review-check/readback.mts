@@ -7,7 +7,7 @@ import {equal, arrayText} from '../duplicate-merge-check/values.mts'; import * a
 import {reviewReadback as SQL, sql} from '../duplicate-merge-check/source-sql.mts';
 async function rows(db: Connection, query: string): Promise<JsonValue[]> {
   const statement = await db.prepare(query), names = Array.from({length: statement.columnCount()}, (_, i) => statement.columnName(i)), cursor = await statement.query([]), output: JsonValue[] = [];
-  try {for (;;) {const row = await cursor.next(); if (row === null) break; const object: Record<string, JsonValue> = {}; for (const [index, name] of names.entries()) {const cell = row.getRef(index); switch (cell.kind) {case 'Null': object[name] = null; break; case 'Integer': object[name] = cell.value; break; case 'Text': object[name] = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(cell.value); break; default: throw new Error('unexpected non-text/non-integer synthetic snapshot column');}} output.push(object);} return output;} finally {await cursor.close(); await statement.close();}
+  try {for (;;) {const row = await cursor.next(); if (row === null) break; const object: Record<string, JsonValue> = {}; for (const [index, name] of names.entries()) {const cell = row.getRef(index); switch (cell.kind) {case 'Null': object[name] = null; break; case 'Integer': object[name] = cell.value; break; case 'Text': object[name] = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(cell.value); break; default: throw new Error('unexpected non-text/non-integer synthetic snapshot column');}} output.push(object);} return output;} finally {await cursor.close(); await statement.finalize();}
 }
 export async function snapshot(store: AppStore): Promise<JsonValue> {
   const guard = await store.connection(); try {const db = guard.raw, candidates: JsonValue[] = [], statement = await db.prepare(sql(SQL, 0)), cursor = await statement.query([]);
@@ -15,7 +15,7 @@ export async function snapshot(store: AppStore): Promise<JsonValue> {
       const textAt = (index: number, optional = false): string | null => {const cell = row.getRef(index); if (optional && cell.kind === 'Null') return null; if (cell.kind !== 'Text') throw new Error('invalid original TEXT column'); return new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(cell.value);};
       const confidence = row.getRef(4); if (confidence.kind !== 'Real' && confidence.kind !== 'Integer') throw new Error('invalid original REAL column');
       candidates.push({id: textAt(0), leftItemId: textAt(1), rightItemId: textAt(2), reason: textAt(3), confidenceBits: F64BitsV1.fromF64(Number(confidence.value)).asString(), decision: textAt(5, true), createdAt: textAt(6), decidedAt: textAt(7, true)});
-    }} finally {await cursor.close(); await statement.close();}
+    }} finally {await cursor.close(); await statement.finalize();}
     return {bibliographicItems: await rows(db, sql(SQL, 1)), duplicateCandidates: candidates, mergeOperations: await rows(db, sql(SQL, 2)), syntheticEffects: await rows(db, sql(SQL, 3)), notePage: await rows(db, sql(SQL, 4)), noteBlocks: await rows(db, sql(SQL, 5)), noteRevisions: await rows(db, sql(SQL, 6)), syntheticTriggers: await rows(db, sql(SQL, 7))};
   } finally {await guard.close();}
 }

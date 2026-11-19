@@ -152,7 +152,7 @@ async function worker(database: SharedDatabase, resources: ReadingEvidenceResour
     catch {return {Err: LiteratureTraceService.error('storage_error', '结构化资源存储不可用')};}
     try {
       return await runMut(guard, async db => {
-        const wasAutocommit = db.isAutocommit();
+        const wasAutocommit = (!db.inTransaction);
         const source = resources;
         let result: SerdeResult<Output, NativeHostError>;
         try {
@@ -172,7 +172,7 @@ async function worker(database: SharedDatabase, resources: ReadingEvidenceResour
           result = {Err: coreError(cause)};
         }
         // Preserve the original owner's physical settlement observation; never create a second transaction controller.
-        return {value: result, unknown: wasAutocommit && !db.isAutocommit()};
+        return {value: result, unknown: wasAutocommit && db.inTransaction};
       });
     } finally {await guard.close();}
   });

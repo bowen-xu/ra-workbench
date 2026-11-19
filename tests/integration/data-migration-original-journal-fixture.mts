@@ -1,7 +1,7 @@
 // Direct port of data_interface/journal/tests.rs helpers, with real SQLite and SqlProjector.
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
-import sqlite3 from '@appthreat/sqlite3';
+import {openFixtureConnection} from '../../services/core/tests/original/agent/sqlite-fixture-owner.mts';
 import {AgentEvent} from '@research-assistant/agent-core/protocol';
 import type {EventPayload} from '@research-assistant/agent-core/protocol';
 import {HistoryQuery} from '@research-assistant/agent-core/conversation';
@@ -13,7 +13,7 @@ import {migrate} from '../../services/core/src/storage/testing-migrations.mts';
 import {SqlProjector,JournalCommand} from '../../services/core/src/data-interface/journal.mts';
 import {readHistory} from '../../services/core/src/agent/repository/journal.mts';
 export const ACCEPTED_AT=1790000000123n;
-export async function journalFixture(){const sql=await sqlite3.open(':memory:');await migrate(sql);const epoch=randomUUID();await sql.run("insert into data_runtime_state values(1,1,?1,0,'ready')",epoch);const raw=new AsyncMutex(sql);return {sql,raw,epoch,projector:new SqlProjector(raw)};}
+export async function journalFixture(){const sql=await openFixtureConnection();await migrate(sql);const epoch=randomUUID();await sql.run("insert into data_runtime_state values(1,1,?1,0,'ready')",epoch);const raw=new AsyncMutex(sql);return {sql,raw,epoch,projector:new SqlProjector(raw)};}
 export function event(id:string,seq:bigint,payload:EventPayload){return AgentEvent.new(id,seq,0n,'00000000-0000-0000-0000-00000000002a',payload);}
 export function command(id:string,expected:bigint,events:readonly AgentEvent[],title:string|null){return JournalCommand.new(id,randomUUID(),expected,events,title,ACCEPTED_AT);}
 export function accepted(projector:SqlProjector,epoch:string,position:bigint,command:JournalCommand):Accepted<JournalCommand,bigint>{return {epoch,position,operationId:JournalCommand.operation(command),fingerprint:createHash('sha256').update(encodeJsonValue(projector.commandValue(command))).digest('hex'),result:JournalCommand.resultCount(command),command};}

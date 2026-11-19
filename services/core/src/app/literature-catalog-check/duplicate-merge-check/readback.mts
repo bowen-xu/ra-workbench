@@ -15,7 +15,7 @@ export async function rows(db: Connection, query: string): Promise<JsonValue[]> 
       case 'Text': object[name] = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(cell.value); break;
       case 'Blob': object[name] = {blobHex: Buffer.from(cell.value).toString('hex')}; break;
     }} output.push(object);
-  } return output;} finally {await cursor.close(); await statement.close();}
+  } return output;} finally {await cursor.close(); await statement.finalize();}
 }
 export async function snapshot(store: AppStore): Promise<JsonValue> {const guard = await store.connection(); try {const result: Record<string, JsonValue> = {}; for (const [table, columns, order] of mergeTables) result[table] = await rows(guard.raw, `select ${columns} from ${table} order by ${order}`); for (const [name, query] of mergeViews) result[name] = await rows(guard.raw, query); return result;} finally {await guard.close();}}
 export async function assertNote(store: AppStore, expected: JsonValue): Promise<void> {if (!equal(await fixture.note(store), expected)) throw new Error('merge changed the Core note document or left SQL unsettled'); const guard = await store.connection(); try {if (guard.raw.inTransaction) throw new Error('merge changed the Core note document or left SQL unsettled');} finally {await guard.close();}}

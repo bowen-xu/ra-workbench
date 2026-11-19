@@ -10,7 +10,7 @@ function isHook(event: AgentEvent): boolean {const payload = event.payload(); re
 export async function validateHookPrompts(database: Connection, command: JournalCommand, pending: readonly Accepted<JournalCommand, bigint>[]): Promise<void> {
   if (!command.events.some(isHook)) return;
   if (process.platform !== 'darwin') throw new JournalError('InvalidInput');
-  if (database.isAutocommit()) {
+  if ((!database.inTransaction)) {
     // The original unchecked read transaction is rolled back on scope release.
     await database.exec('begin deferred');
     try {await validateHookPromptsInSnapshot(database, command, pending);} finally {await database.exec('rollback');}

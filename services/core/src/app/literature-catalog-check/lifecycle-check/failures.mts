@@ -9,7 +9,7 @@ async function rejected(store:AppStore,service:LiteratureTraceService,key:string
  if(error.code!==expected.code||error.pluginId!=='literature_library'||error.packageKey!==key||error.operationId!=null||lifecycle.phase!==expected.phase||obj(lifecycle.outcome!).state!==expected.state||(error.dataError?.sqliteExtendedCode??null)!==expected.sqlite||error.cleanupError!=null||error.exitCode!=null||error.signal!=null)throw new Error(`lifecycle error lost its original outcome/phase/cause: ${Buffer.from(encodeJsonValue(wire)).toString('utf8')}`);
  for(const identity of[error.instanceId,error.requestId])try{if(identity==null)throw new Error('missing');normalizeUuid(identity);}catch{throw new Error('lifecycle failure lost actual native instance/request identity');}
  const text=Buffer.from(encodeJsonValue(wire)).toString('utf8');if(text.includes(fixture.PRIVATE)||text.includes(fixture.BODY))throw new Error('lifecycle diagnostic exposed synthetic private text');
- const db=await store.connection();try{if(!db.raw.isAutocommit())throw new Error('lifecycle left an unsettled SQL transaction');}finally{await db.close();}
+ const db=await store.connection();try{if(db.raw.inTransaction)throw new Error('lifecycle left an unsettled SQL transaction');}finally{await db.close();}
  return{request:decodeJsonValue(LifecycleRequestV1Serde.encode(request)),error:wire,before,after:await readback.snapshot(store)};
 }
 function unchanged(value:Record<string,JsonValue>):void{if(!rustEqual(value.before,value.after))throw new Error('rejected transactional lifecycle changed fixed SQL state');}

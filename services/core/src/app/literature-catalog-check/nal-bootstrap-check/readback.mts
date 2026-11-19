@@ -12,7 +12,7 @@ async function rows(db:Connection,sql:string):Promise<JsonValue[]>{
   const query=await db.prepare(sql),names=Array.from({length:query.columnCount()},(_,i)=>query.columnName(i)),cursor=await query.query([]),output:JsonValue[]=[];
   try{for(;;){const row=await cursor.next();if(!row)break;const value:Record<string,JsonValue>={};for(let i=0;i<names.length;i++){
     const cell=row.getRef(i);switch(cell.kind){case'Null':value[names[i]!]=null;break;case'Integer':value[names[i]!]=cell.value;break;case'Real':if(!Number.isFinite(cell.value))throw new Error('nonfinite synthetic SQL value');value[names[i]!]=cell.value;break;case'Text':value[names[i]!]=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(cell.value);break;case'Blob':value[names[i]!]={blobHex:Buffer.from(cell.value).toString('hex')};break;}
-  }output.push(value);}return output;}finally{await cursor.close();await query.close();}
+  }output.push(value);}return output;}finally{await cursor.close();await query.finalize();}
 }
 export async function snapshot(store:AppStore):Promise<JsonValue>{const owner=await store.connection();try{const output:Record<string,JsonValue>={};for(const[table,order]of TABLES)output[table]=await rows(owner.raw,`select * from ${table} order by ${order}`);output.syntheticEmbeddingConfiguration=await rows(owner.raw,"select provider_id,enabled,region,model_id from ai_provider_settings where provider_id='qwen-embedding'");return output;}finally{await owner.close();}}
 export async function scalar(store:AppStore,sql:string):Promise<bigint>{const owner=await store.connection();try{return await scalarIn(owner.raw,sql);}finally{await owner.close();}}
