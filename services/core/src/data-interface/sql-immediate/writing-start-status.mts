@@ -1,3 +1,4 @@
+import {MutexPoisonedError} from '../../storage/synchronization.mts';
 import {DataRuntimeError, type ReadFence} from '@research-assistant/data-runtime';
 import type {Database} from '../database.mts';
 import {inspect, WritingStartError} from '../../agent/repository/writing-start-inspection.mts';
@@ -10,7 +11,8 @@ export async function inspectWritingStart(database: Database, intent: Intent): P
   const owner = database.owner; if (!owner) return uncertain(undefined, 'writing_start_owner_unmanaged');
   try {return await owner.inspectionGuard(async (snapshot): Promise<WritingStartInspection> => {
     const cached = {epoch: snapshot.accepted.epoch, position: snapshot.materialized};
-    const sql = await database.raw.acquire();
+    const sql = await database.raw.acquire().catch(cause => {if (!(cause instanceof MutexPoisonedError)) throw cause; return null;});
+    if (sql === null) return uncertain(cached, 'sql_mutex_poisoned');
     try {
       const connection = sql.value;
       if (connection.inTransaction) return uncertain(cached, 'sql_transaction_open');

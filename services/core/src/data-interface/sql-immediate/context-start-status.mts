@@ -1,3 +1,4 @@
+import {MutexPoisonedError} from '../../storage/synchronization.mts';
 import {DataRuntimeError, type ReadFence} from '@research-assistant/data-runtime';
 import {SubmissionError} from '@research-assistant/agent-core/submission';
 import type {TurnOutcome} from '@research-assistant/agent-core/protocol';
@@ -28,7 +29,7 @@ export async function inspectContextStart(database: Database, request: Request):
     return observed ? {kind: 'unconfirmed', detail: observed.clone(request.requestId)} : uncertain(fence, fallback);
   };
   const owner = database.owner; if (!owner) return uncertain(undefined, 'context_start_owner_unmanaged');
-  try {return await owner.inspectionGuard(async snapshot => database.raw.run(async db => {
+  try {return await owner.inspectionGuard(async snapshot => database.raw.run<ContextStartInspection>(async db => {
     let fence = {epoch: snapshot.accepted.epoch, position: snapshot.materialized};
     if (db.inTransaction) return uncertain(fence, 'sql_transaction_open');
     try {fence = await receipts.statusFence(db, request.requestId, fence, snapshot.accepted.position);}
@@ -88,5 +89,5 @@ export async function inspectContextStart(database: Database, request: Request):
     }
     if (admitted && !legacy && snapshot.accepted.position === fence.position && !snapshot.blocked && !snapshot.closed) return {kind: 'admitted', record};
     return uncertain(fence, 'context_start_worker_unconfirmed');
-  }));} catch (cause) {if (!(cause instanceof DataRuntimeError)) throw cause; return uncertain(undefined, 'context_start_owner_unavailable');}
+  }).catch(cause => {if (!(cause instanceof MutexPoisonedError)) throw cause; return uncertain({epoch: snapshot.accepted.epoch, position: snapshot.materialized}, 'sql_mutex_poisoned');}));} catch (cause) {if (!(cause instanceof DataRuntimeError)) throw cause; return uncertain(undefined, 'context_start_owner_unavailable');}
 }

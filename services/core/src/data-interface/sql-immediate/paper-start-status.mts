@@ -1,3 +1,4 @@
+import {MutexPoisonedError} from '../../storage/synchronization.mts';
 import {DataRuntimeError, type ReadFence} from '@research-assistant/data-runtime';
 import {SubmissionError} from '@research-assistant/agent-core/submission';
 import {SqlRepositoryError} from '../../agent/repository/sql-error.mts';
@@ -15,7 +16,8 @@ export async function inspectPaperStart(database: Database, request: StartReques
   const owner = database.owner; if (!owner) return uncertain(undefined, 'paper_start_owner_unmanaged');
   try {return await owner.inspectionGuard(async (snapshot): Promise<PaperStartInspection> => {
     const cached = {epoch: snapshot.accepted.epoch, position: snapshot.materialized};
-    const sql = await database.raw.acquire();
+    const sql = await database.raw.acquire().catch(cause => {if (!(cause instanceof MutexPoisonedError)) throw cause; return null;});
+    if (sql === null) return uncertain(cached, 'sql_mutex_poisoned');
     try {
       const connection = sql.value; if (connection.inTransaction) return uncertain(cached, 'sql_transaction_open');
       let fence: ReadFence;

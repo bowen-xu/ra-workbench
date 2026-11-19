@@ -1,3 +1,4 @@
+import {MutexPoisonedError} from '../../storage/synchronization.mts';
 import {createHash} from 'node:crypto';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {CatalogError, validateArchive, type ArchiveConversation} from '@research-assistant/agent-core/conversation';
@@ -35,7 +36,7 @@ export async function archiveReplay(database: Database, command: ArchiveConversa
         await receipts.checkCrossKind(connection, operation, fence, 'archive-replay');
         return await receipts.lookup(connection, identity, fence, 'archive-replay') ?? null;
       } catch (cause) {if (cause instanceof SqlImmediateFailure && cause.kind === 'Corrupt') admission.block(); throw cause;}
-    });
+    }).catch(cause => {if (!(cause instanceof MutexPoisonedError)) throw cause; admission.block(); throw new SqlImmediateFailure('RecoveryRequired', diagnostic(operation, fence, 'archive-replay-lock', 'sql_mutex_poisoned'));});
   });} catch (cause) {
     if (entered || !(cause instanceof DataRuntimeError)) throw cause;
     const snapshot = await owner.inspect().catch(() => undefined);

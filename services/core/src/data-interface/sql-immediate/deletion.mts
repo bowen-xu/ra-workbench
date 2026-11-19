@@ -1,3 +1,4 @@
+import {MutexPoisonedError} from '../../storage/synchronization.mts';
 import {createHash} from 'node:crypto';
 import {CatalogError, ConversationDeletionError, validateConversationDeletionRequest} from '@research-assistant/agent-core/conversation';
 import type {ConversationDeletionRequest} from '@research-assistant/agent-core/conversation';
@@ -111,7 +112,7 @@ export async function deletionReplay(database: Database, request: ConversationDe
     if (managed && !saved) throw new DeletionFailure('Storage', new SqlImmediateFailure('Corrupt', diagnostic(operation, fence, 'delete-replay', 'delete_tombstone_missing')));
     if (!saved && (snapshot.blocked || snapshot.closed)) throw new DeletionFailure('Storage', new SqlImmediateFailure('RecoveryRequired', diagnostic(operation, fence, 'delete-replay', snapshot.blocked ? 'owner_recovery_required' : 'owner_closed')));
     return saved;
-  }));} catch (cause) {
+  }).catch(cause => {if (!(cause instanceof MutexPoisonedError)) throw cause; throw new SqlImmediateFailure('Unavailable', diagnostic(operation, {epoch: snapshot.accepted.epoch, position: snapshot.materialized}, 'delete-replay-lock', 'sql_mutex_poisoned'));}));} catch (cause) {
     if (cause instanceof DataRuntimeError) throw new DeletionFailure('Storage', admissionError(operation, cause));
     storageFailure(cause);
   }

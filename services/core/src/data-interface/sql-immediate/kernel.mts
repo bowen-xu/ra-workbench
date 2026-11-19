@@ -2,6 +2,7 @@ import {currentSqlFault} from './testing-faults.mts';
 import {DataRuntimeError} from '@research-assistant/data-runtime';
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {Connection} from '../../storage/connection.mts';
+import {MutexPoisonedError} from '../../storage/synchronization.mts';
 import type {Database} from '../database.mts';
 import {SqlImmediateDiagnostic, SqlImmediateFailure, diagnostic} from './types.mts';
 import type {ReceiptIdentity, SqlImmediateReceipt, SqlImmediateStatus} from './types.mts';
@@ -16,7 +17,11 @@ export async function executeSql(database: Database, operationId: string,
   try {
     return await owner.materializeGuard(async admission => {
       entered = true; const fence = admission.fence();
-      const sql = await database.raw.acquire(); const connection = sql.value;
+      const sql = await database.raw.acquire().catch(cause => {
+        admission.block();
+        if (!(cause instanceof MutexPoisonedError)) throw cause;
+        throw new SqlImmediateFailure('RecoveryRequired', diagnostic(operationId, fence, 'sql-lock', 'sql_mutex_poisoned'));
+      }); const connection = sql.value;
       try {
         if (connection.inTransaction) {
           admission.block(); throw new SqlImmediateFailure('RecoveryRequired', diagnostic(operationId, fence, 'begin', 'sql_transaction_already_open'));
@@ -32,7 +37,7 @@ export async function executeSql(database: Database, operationId: string,
         catch (failure) {
           // An unexpected exception is the original unwind boundary: preserve the
           // open transaction and block the owner, without guessing its outcome.
-          if (!(failure instanceof SqlImmediateFailure)) {admission.block(); throw failure;}
+          if (!(failure instanceof SqlImmediateFailure)) {admission.block(); sql.poison(); throw failure;}
           try {await connection.exec('rollback;');}
           catch (cause) {admission.block(); throw new SqlImmediateFailure('Unknown', diagnostic(operationId, fence, 'rollback', 'sql_rollback_failed').sqlite(cause));}
           if (connection.inTransaction) {admission.block(); throw new SqlImmediateFailure('Unknown', diagnostic(operationId, fence, 'rollback', 'sql_transaction_remains_open'));}
@@ -76,7 +81,9 @@ export async function executeSql(database: Database, operationId: string,
 /** Status never materializes, repairs, rolls back, or clears unknown state. */
 export async function sqlOperationStatus(database: Database, identity: ReceiptIdentity): Promise<SqlImmediateStatus> {
   const owner = database.owner; if (!owner) throw unmanaged(identity.operationId);
-  return owner.inspectionGuard(async snapshot => database.raw.run(async connection => {
+  return owner.inspectionGuard(async snapshot => {
+    const cached = {epoch: snapshot.accepted.epoch, position: snapshot.materialized};
+    try {return await database.raw.run(async connection => {
     let fence = {epoch: snapshot.accepted.epoch, position: snapshot.materialized};
     if (connection.inTransaction) return {kind: 'unconfirmed', epoch: fence.epoch, sqlFence: fence,
       blocked: snapshot.blocked, closed: snapshot.closed, reason: 'sql_transaction_open'};
@@ -87,7 +94,11 @@ export async function sqlOperationStatus(database: Database, identity: ReceiptId
     if (snapshot.blocked) return {kind: 'unconfirmed', epoch: fence.epoch, sqlFence: fence,
       blocked: true, closed: snapshot.closed, reason: 'owner_blocked_receipt_unconfirmed'};
     return {kind: 'noSqlReceipt', epoch: fence.epoch, sqlFence: fence, closed: snapshot.closed};
-  }));
+    });} catch (cause) {
+      if (!(cause instanceof MutexPoisonedError)) throw cause;
+      throw new SqlImmediateFailure('RecoveryRequired', diagnostic(identity.operationId, cached, 'status', 'sql_mutex_poisoned'));
+    }
+  });
 }
 export function unmanaged(id: string): SqlImmediateFailure {
   return new SqlImmediateFailure('Unmanaged', SqlImmediateDiagnostic.forOperation(id, undefined, 'admission', 'managed_owner_required'));

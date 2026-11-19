@@ -5,6 +5,7 @@ import type {ConversationForkRequest} from '@research-assistant/agent-core/conve
 import {validateForkRequest, forkIn} from '../../agent/repository/index.mts';
 import type {PreparedFork} from '../../agent/repository/index.mts';
 import type {Database} from '../database.mts';
+import {MutexPoisonedError} from '../../storage/synchronization.mts';
 import {SqlImmediateDiagnostic, SqlImmediateFailure, SqlMutationError, diagnostic} from './types.mts';
 import type {ReceiptIdentity, SqlImmediateReceipt} from './types.mts';
 import {admissionError, executeSql, sqlOperationStatus, unmanaged} from './kernel.mts';
@@ -30,7 +31,11 @@ export async function forkReplay(database: Database, request: ConversationForkRe
   let entered = false;
   try {
     return await owner.materializeGuard(async admission => {
-      entered = true; const fence = admission.fence(); const sql = await database.raw.acquire();
+      entered = true; const fence = admission.fence(); const sql = await database.raw.acquire().catch(cause => {
+        admission.block();
+        if (!(cause instanceof MutexPoisonedError)) throw cause;
+        throw new SqlImmediateFailure('RecoveryRequired', diagnostic(intent.operationId, fence, 'fork-replay-lock', 'sql_mutex_poisoned'));
+      });
       try {
         if (sql.value.inTransaction) {admission.block(); throw new SqlImmediateFailure('RecoveryRequired', diagnostic(intent.operationId, fence, 'fork-replay', 'sql_transaction_already_open'));}
         try {

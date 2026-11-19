@@ -238,7 +238,7 @@ export class Database implements AsyncDisposable {
       const errors: DataError[] = [];
       try {await this.owner?.shutdown();} catch (cause) {errors.push(new DataError('Admission', String(cause), cause));}
       let sqlClosed = false;
-      try {await this.raw.run(connection => connection.close()); sqlClosed = true;}
+      try {await this.raw.runForDrop(connection => connection.close()); sqlClosed = true;}
       catch (cause) {errors.push(new DataError('Sql', String(cause), cause));}
       // An unknown SQL close must not admit a second owner of the same pair.
       if (sqlClosed) try {await this.owner?.close(false);} catch (cause) {errors.push(new DataError('Log', String(cause), cause));}

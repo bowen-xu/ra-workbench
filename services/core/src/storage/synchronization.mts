@@ -1,29 +1,47 @@
 /** Owned asynchronous locks: waits yield to Node while their guards retain order. */
 export interface Lease<Value> extends Disposable {readonly value: Value; release(): void;}
+/** Explicit Rust unwind carrier; rejected domain/SQL Results are ordinary errors. */
+export class MutexUnwind extends Error {}
+export class MutexPoisonedError extends Error {
+  constructor() {super('mutex_poisoned'); this.name = 'MutexPoisonedError';}
+}
+export interface MutexLease<Value> extends Lease<Value> {poison(): void;}
 export class AsyncMutex<Value> {
   private tail: Promise<void> = Promise.resolve();
   private reservations = 0;
+  private poisoned = false;
   constructor(private readonly value: Value) {}
-  async acquire(): Promise<Lease<Value>> {
+  async acquire(): Promise<MutexLease<Value>> {
     const {previous, lease} = this.reserve();
     await previous;
+    if (this.poisoned) {lease.release(); throw new MutexPoisonedError();}
     return lease;
   }
-  tryAcquire(): Lease<Value> | null {
+  tryAcquire(): MutexLease<Value> | null {
     if (this.reservations !== 0) return null;
+    if (this.poisoned) throw new MutexPoisonedError();
     return this.reserve().lease;
   }
-  private reserve(): {previous: Promise<void>; lease: Lease<Value>} {
+  private reserve(): {previous: Promise<void>; lease: MutexLease<Value>} {
     this.reservations++;
     let unlock: (() => void) | undefined;
     const held = new Promise<void>(resolve => {unlock = resolve;});
     const previous = this.tail; this.tail = previous.then(() => held);
     let released = false;
     const release = (): void => {if (!released) {released = true; this.reservations--; unlock?.();}};
-    return {previous, lease: {value: this.value, release, [Symbol.dispose]: release}};
+    const poison = (): void => {if (!released) this.poisoned = true;};
+    return {previous, lease: {value: this.value, release, poison, [Symbol.dispose]: release}};
   }
   async run<Result>(action: (value: Value) => Promise<Result>): Promise<Result> {
-    const lease = await this.acquire(); try {return await action(lease.value);} finally {lease.release();}
+    const lease = await this.acquire();
+    try {return await action(lease.value);}
+    catch (cause) {if (cause instanceof MutexUnwind) lease.poison(); throw cause;}
+    finally {lease.release();}
+  }
+  /** Final owner destruction only: wait for prior guards without clearing poison. */
+  async runForDrop<Result>(destroy: (value: Value) => Promise<Result>): Promise<Result> {
+    const {previous, lease} = this.reserve(); await previous;
+    try {return await destroy(lease.value);} finally {lease.release();}
   }
 }
 
