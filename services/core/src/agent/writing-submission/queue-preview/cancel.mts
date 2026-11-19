@@ -1,7 +1,25 @@
-// Original ordinary preview cancellation, one typed SQL transaction and immutable proof.
+// Original ordinary preview cancellation: one typed SQL transaction and original proof.
 import type {WritingSubmissionService} from '../../writing-submission.mts';
-import {CancelPreviewIntent} from '../../../data-interface/sql-immediate/queue-preview/cancel.mts';
-import {SqlImmediateDiagnostic,SqlImmediateFailure} from '../../../data-interface/sql-immediate/types.mts';
-export async function cancelQueuePreview(self:WritingSubmissionService,manuscript:string,conversation:string,request:string,revision:bigint,input:string,previewRequest:string){const intent=new CancelPreviewIntent(manuscript,conversation,request,revision,input,previewRequest);try{return(await self.workerRetention.spawn(()=>self.store.sharedAgentConnection().cancelQueuePreview(intent)))[0];}catch(cause){if(cause instanceof SqlImmediateFailure)throw cause;throw workerFailure(request,true);}}
-export async function readQueuePreviewCancelStatus(self:WritingSubmissionService,intent:CancelPreviewIntent){try{return await self.workerRetention.spawn(()=>self.store.sharedAgentConnection().queuePreviewCancelStatus(intent));}catch(cause){if(cause instanceof SqlImmediateFailure)throw cause;throw workerFailure(intent.request_id,false);}}
-function workerFailure(operation:string,writing:boolean){return new SqlImmediateFailure(writing?'Unknown':'Unavailable',SqlImmediateDiagnostic.forOperation(operation,undefined,writing?'queue-preview-cancel':'queue-preview-cancel-status','worker_join_failed'));}
+import type {CancelPreviewIntent} from '../../../data-interface/sql-immediate/preview-cancel.mts';
+import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../../data-interface/sql-immediate/types.mts';
+export async function cancelQueuePreview(self: WritingSubmissionService, manuscript: string, conversation: string, request: string,
+  revision: bigint, input: string, previewRequest: string) {
+  const intent: CancelPreviewIntent = {manuscriptId: manuscript, conversationId: conversation, requestId: request,
+    expectedQueueRevision: revision, inputId: input, previewRequestId: previewRequest};
+  const database = self.store.sharedAgentConnection();
+  try {
+    await using retention = self.workerRetention();
+    return (await retention.spawn(() => database.cancelQueuePreview(intent)))[0];
+  } catch (cause) {if (cause instanceof SqlImmediateFailure) throw cause; throw workerFailure(request, true);}
+}
+export async function readQueuePreviewCancelStatus(self: WritingSubmissionService, intent: CancelPreviewIntent) {
+  intent = structuredClone(intent); const database = self.store.sharedAgentConnection(), operation = intent.requestId;
+  try {
+    await using retention = self.workerRetention();
+    return await retention.spawn(() => database.queuePreviewCancelStatus(intent));
+  } catch (cause) {if (cause instanceof SqlImmediateFailure) throw cause; throw workerFailure(operation, false);}
+}
+function workerFailure(operation: string, writing: boolean) {
+  return new SqlImmediateFailure(writing ? 'Unknown' : 'Unavailable', SqlImmediateDiagnostic.forOperation(operation, undefined,
+    writing ? 'queue-preview-cancel' : 'queue-preview-cancel-status', 'worker_join_failed'));
+}

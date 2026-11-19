@@ -41,6 +41,8 @@ export function wireEdit(edit: QueueEdit): JsonValue | undefined {
 export class QueueEditIntent {
   constructor(readonly conversationId: string, readonly requestId: string, readonly expectedRevision: bigint,
     readonly expectedEpoch: string | null, readonly scope: QueueEditScope, readonly edit: QueueEdit) {}
+  clone(): QueueEditIntent {return new QueueEditIntent(this.conversationId, this.requestId, this.expectedRevision,
+    this.expectedEpoch, structuredClone(this.scope), structuredClone(this.edit));}
   identity(): ReceiptIdentity {
     const nil = '00000000-0000-0000-0000-000000000000';
     const invalidScope = this.scope.kind === 'manuscript' ? this.scope.manuscriptId === nil

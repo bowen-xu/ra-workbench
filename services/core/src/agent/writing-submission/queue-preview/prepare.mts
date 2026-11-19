@@ -1,10 +1,47 @@
-// Original exact prepare proof wins over model settings and every mutable source.
-import type {WritingSubmissionRequest,WritingSubmissionService} from '../../writing-submission.mts';
-import type {AgentModelResolver,AgentModelPreparationError} from '../../model.mts';
-import {QueuePreviewPrepareSource,type QueuePreviewPrepareIntent} from '../../../data-interface/sql-immediate/queue-preview/types.mts';
-import {SqlImmediateDiagnostic,SqlImmediateFailure} from '../../../data-interface/sql-immediate/types.mts';
+// Original exact prepare proof precedes credentials and every mutable source read.
+import type {WritingSubmissionRequest, WritingSubmissionService} from '../../writing-submission.mts';
+import {WritingSubmissionError} from '../../writing-submission.mts';
+import {AgentModelPreparationError, type AgentModelResolver} from '../../model.mts';
+import type {QueuePreviewPrepareSource, QueuePreviewPrepareIntent} from '../../../data-interface/sql-immediate/preview-prepare.mts';
+import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../../data-interface/sql-immediate/types.mts';
 import {WritingQueuePreviewError} from '../queue-preview.mts';
-export async function prepareQueuePreview(self:WritingSubmissionService,models:AgentModelResolver,intent:QueuePreviewPrepareIntent,request:WritingSubmissionRequest){const operation=intent.request_id;let saved;try{saved=await self.workerRetention.spawn(()=>self.store.sharedAgentConnection().replayQueuePreviewPrepare(intent));}catch(cause){throw new WritingQueuePreviewError('Storage',cause instanceof SqlImmediateFailure?cause:workerFailure(operation,false));}if(saved!==null&&saved!==undefined)return saved;let prepared;try{prepared=await models.prepareRetained('Writing',request.model,self.workerRetention.clone());}catch(cause){throw new WritingQueuePreviewError('Storage',modelSelectionFailure(operation,cause));}const source=new QueuePreviewPrepareSource(self.store,request,{identity:prepared.identity(),reasoningEffort:prepared.reasoningEffort(),serviceTier:prepared.serviceTier()});if(self.runtimeContext!==null)try{return await self.runtimeContext.preview(self.store.sharedAgentConnection(),intent,source,self.workerRetention.clone());}catch(cause){throw new WritingQueuePreviewError('Storage',cause);}try{return await self.workerRetention.spawn(()=>self.store.sharedAgentConnection().prepareQueuePreview(intent,source));}catch(cause){throw new WritingQueuePreviewError('Storage',cause instanceof SqlImmediateFailure?cause:workerFailure(operation,true));}}
-export async function readQueuePreviewPrepareStatus(self:WritingSubmissionService,intent:QueuePreviewPrepareIntent){try{return await self.workerRetention.spawn(()=>self.store.sharedAgentConnection().readQueuePreviewPrepareStatus(intent));}catch(cause){if(cause instanceof SqlImmediateFailure)throw cause;throw workerFailure(intent.request_id,false);}}
-function modelSelectionFailure(operation:string,cause:AgentModelPreparationError){const classifications={Settings:'model_settings_unavailable',Disabled:'model_provider_disabled',Credentials:'model_credentials_unavailable',ChatGptTransportUnavailable:'chatgpt_transport_unavailable',UnsupportedProtocol:'model_protocol_unsupported',Worker:'model_preparation_worker_unavailable',Transport:'model_transport_unavailable'} as const;return new SqlImmediateFailure('Unavailable',SqlImmediateDiagnostic.forOperation(operation,undefined,'queue-prepare-model-selection',classifications[cause.kind]));}
-function workerFailure(operation:string,writing:boolean){return new SqlImmediateFailure(writing?'Unknown':'Unavailable',SqlImmediateDiagnostic.forOperation(operation,undefined,writing?'queue-preview-prepare':'queue-preview-prepare-status','worker_join_failed'));}
+export async function prepareQueuePreview(self: WritingSubmissionService, models: AgentModelResolver,
+  intent: QueuePreviewPrepareIntent, request: WritingSubmissionRequest) {
+  intent = structuredClone(intent); request = structuredClone(request);
+  const operation = intent.requestId, database = self.store.sharedAgentConnection();
+  await using retention = self.workerRetention();
+  let saved;
+  try {saved = await retention.spawn(() => database.replayQueuePreviewPrepare(intent));}
+  catch (cause) {throw new WritingQueuePreviewError('Storage', cause instanceof SqlImmediateFailure ? cause : workerFailure(operation, false));}
+  if (saved !== null && saved !== undefined) return saved;
+  let prepared;
+  try {prepared = await models.prepareRetained('Writing', request.model, retention);}
+  catch (cause) {throw new WritingQueuePreviewError('Storage', modelSelectionFailure(operation, cause));}
+  const source: QueuePreviewPrepareSource = {store: self.store.clone(), request, model: {
+    identity: structuredClone(prepared.identity()), reasoningEffort: prepared.reasoningEffort(), serviceTier: prepared.serviceTier()}};
+  if (self.runtimeContext !== null) {
+    try {return await self.runtimeContext.preview(database, intent, source, retention);}
+    catch (cause) {if (!(cause instanceof WritingSubmissionError)) throw cause; throw new WritingQueuePreviewError('Writing', cause);}
+  }
+  try {return await retention.spawn(() => database.prepareQueuePreview(intent, source));}
+  catch (cause) {throw new WritingQueuePreviewError('Storage', cause instanceof SqlImmediateFailure ? cause : workerFailure(operation, true));}
+}
+export async function readQueuePreviewPrepareStatus(self: WritingSubmissionService, intent: QueuePreviewPrepareIntent) {
+  intent = structuredClone(intent); const database = self.store.sharedAgentConnection(), operation = intent.requestId;
+  try {
+    await using retention = self.workerRetention();
+    return await retention.spawn(() => database.readQueuePreviewPrepareStatus(intent));
+  } catch (cause) {if (cause instanceof SqlImmediateFailure) throw cause; throw workerFailure(operation, false);}
+}
+/** Original cfg(test) callers share this same finite pre-write classification. */
+export function modelSelectionFailure(operation: string, cause: unknown) {
+  if (!(cause instanceof AgentModelPreparationError)) throw cause;
+  const classifications: Record<AgentModelPreparationError['kind'], string> = {Settings: 'model_settings_unavailable', Disabled: 'model_provider_disabled',
+    Credentials: 'model_credentials_unavailable', ChatGptTransportUnavailable: 'chatgpt_transport_unavailable', UnsupportedProtocol: 'model_protocol_unsupported',
+    Worker: 'model_preparation_worker_unavailable', Transport: 'model_transport_unavailable'};
+  return new SqlImmediateFailure('Unavailable', SqlImmediateDiagnostic.forOperation(operation, undefined, 'queue-prepare-model-selection', classifications[cause.kind]));
+}
+function workerFailure(operation: string, writing: boolean) {
+  return new SqlImmediateFailure(writing ? 'Unknown' : 'Unavailable', SqlImmediateDiagnostic.forOperation(operation, undefined,
+    writing ? 'queue-preview-prepare' : 'queue-preview-prepare-status', 'worker_join_failed'));
+}
