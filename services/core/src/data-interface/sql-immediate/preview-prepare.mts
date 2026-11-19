@@ -15,8 +15,16 @@ export type {QueuePreviewPrepareIntent, QueuePreviewPrepareSource, QueuePreviewP
 export type QueuePreviewPrepareStatus = {readonly kind: 'committed'; readonly state: queue.QueuePreviewPrepared; readonly receipt: SqlImmediateReceipt}
   | {readonly kind: 'notFound'} | {readonly kind: 'unconfirmed'; readonly detail: SqlImmediateDiagnostic};
 export function identity(command: queue.QueuePreviewPrepareIntent): ReceiptIdentity {
-  let frozen; try {frozen = queue.command(command);} catch (cause) {if (cause.kind === 'Domain') throw new SqlImmediateFailure('Domain', cause.original); throw new Error('command encoding performs no SQL', {cause});}
-  return {operationId: command.requestId, kind: 'agent.queue.preview.prepare', version: 1, fingerprint: queue.commandFingerprint(frozen)};
+  let frozen;
+  try {frozen = queue.command(command);} catch (cause) {
+    if (!(cause instanceof SqlMutationError)) throw cause;
+    if (cause.kind === 'Domain') {
+      if (!(cause.original instanceof CatalogError)) throw cause.original;
+      throw new SqlImmediateFailure('Domain', cause.original);
+    }
+    throw new Error('command encoding performs no SQL', {cause});
+  }
+  return {operationId: command.requestId, kind: 'agent.queue.preview.prepare', version: 1, fingerprint: Buffer.from(queue.commandFingerprint(frozen))};
 }
 export function prepareError(command: queue.QueuePreviewPrepareIntent, fence: ReadFence, phase: string, cause: unknown): SqlImmediateFailure {
   if (!(cause instanceof SqlMutationError)) throw cause;
@@ -29,7 +37,7 @@ export function corrupt(command: queue.QueuePreviewPrepareIntent, fence: ReadFen
   return new SqlImmediateFailure('Corrupt', diagnostic(command.requestId, fence, phase, cause));
 }
 export async function replay(db: Connection, command: queue.QueuePreviewPrepareIntent, fence: ReadFence,
-  receipt: SqlImmediateReceipt | null): Promise<readonly [queue.QueuePreviewPrepared, SqlImmediateReceipt] | null> {
+  receipt: SqlImmediateReceipt | undefined): Promise<readonly [queue.QueuePreviewPrepared, SqlImmediateReceipt] | null> {
   try {await queue.authorize(db, command);} catch (cause) {throw prepareError(command, fence, 'queue-prepare-authorize', cause);}
   let saved; try {saved = await queue.readIn(db, command);} catch (cause) {throw prepareError(command, fence, 'queue-prepare-replay', cause);}
   if (receipt && saved.kind === 'Prepared') return [saved.value, receipt];
@@ -66,7 +74,7 @@ export async function prepareQueuePreviewContext(database: Database, command: qu
     const prior = await receipts.lookup(tx, id, fence, 'queue-prepare'); const saved = await replay(tx, command, fence, prior);
     if (saved) {result = saved[0]; return saved[1];}
     const prepared = (writing ? queue.prepareWithContextIn(tx, command, source, writing) : queue.prepareIn(tx, command, source).catch(cause => {throw Flow.original(cause);}))
-      .catch(flow => {throw flow.mapError(cause => materializationError(command, fence, cause));});
+      .catch((flow: unknown) => {if (!(flow instanceof Flow)) throw flow; throw flow.mapError((cause: unknown) => materializationError(command, fence, cause));});
     result = await pause.capture(prepared, fence); return receipts.insert(tx, id, fence);
   });
   return pause.finish(executed.then(() => {if (!result) throw new Error('successful prepare transaction sets its result'); return result;}));

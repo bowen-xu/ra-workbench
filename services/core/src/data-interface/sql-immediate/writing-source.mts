@@ -6,7 +6,7 @@ import {SqlImmediateFailure, diagnostic} from './types.mts';
 /** Only an exact private marker after confirmed rollback can release source input. */
 export class SourcePause<Need = ContextNeed> {
   private need: Need | undefined;
-  private cause = FailureCause.Original;
+  private cause: FailureCause = FailureCause.Original;
   constructor(private readonly operation: string, private readonly phase: string,
     private readonly marker = 'writing_source_decision_required') {}
   static paper(operation: string, phase: string): SourcePause<ReadingNeed> {return new SourcePause(operation, phase, 'paper_source_decision_required');}
@@ -14,7 +14,7 @@ export class SourcePause<Need = ContextNeed> {
     try {return await result;} catch (flow) {
       if (!(flow instanceof Flow)) throw flow;
       if (flow.kind === 'fail') {this.cause = flow.failure.cause; throw flow.failure.error;}
-      this.need = flow.input;
+      this.need = flow.need;
       throw new SqlImmediateFailure('Unavailable', diagnostic(this.operation, fence, this.phase, this.marker));
     }
   }

@@ -1,4 +1,5 @@
 import {CatalogError} from '@research-assistant/agent-core/conversation';
+import {SubmissionError} from '@research-assistant/agent-core/submission';
 import type {InputQueue} from '@research-assistant/agent-core/input-queue';
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {Connection} from '../../storage/connection.mts';
@@ -20,15 +21,23 @@ export function cancelError(command: CancelPreviewIntent, fence: ReadFence, phas
   if (cause.original.code === 'Corrupt') return new SqlImmediateFailure('Corrupt', diagnostic(command.requestId, fence, phase, 'queue_cancel_state_corrupt'));
   return new SqlImmediateFailure('Domain', cause.original);
 }
-export function writingError(cause: writingSubmission.WritingSubmissionError): SqlMutationError {
-  const kind = cause.kind === 'Unbound' || (cause.kind === 'Input' && cause.original.kind === 'Conflict') ? 'Conflict'
-    : cause.kind === 'Input' && ['Corrupt','InvalidInput'].includes(cause.original.kind) ? cause.original.kind : 'Unavailable';
-  return new SqlMutationError('Domain', new CatalogError(kind));
+export function writingError(cause: unknown): SqlMutationError {
+  if (!(cause instanceof writingSubmission.WritingSubmissionError)) throw cause;
+  if (cause.kind === 'Unbound') return new SqlMutationError('Domain', new CatalogError('Conflict'));
+  if (cause.kind === 'Input') {
+    if (!(cause.original instanceof SubmissionError)) throw cause.original;
+    const code = cause.original.code;
+    return new SqlMutationError('Domain', new CatalogError(code === 'Conflict' || code === 'Corrupt' || code === 'InvalidInput' ? code : 'Unavailable'));
+  }
+  return new SqlMutationError('Domain', new CatalogError('Unavailable'));
 }
 export async function frozenScope(db: Connection, command: CancelPreviewIntent): Promise<boolean> {
   let record;
   try {record = await submissions.read(db, command.conversationId, command.previewRequestId);}
-  catch (cause) {throw new SqlMutationError('Domain', new CatalogError(cause.kind === 'Corrupt' ? 'Corrupt' : 'Unavailable'));}
+  catch (cause) {
+    if (!(cause instanceof SubmissionError)) throw cause;
+    throw new SqlMutationError('Domain', new CatalogError(cause.code === 'Corrupt' ? 'Corrupt' : 'Unavailable'));
+  }
   if (!record) return false;
   try {writingSubmission.validateScope(record, command.manuscriptId);} catch (cause) {throw writingError(cause);}
   let revision;
@@ -44,7 +53,7 @@ export async function cancelQueuePreview(database: Database, command: CancelPrev
     await receipts.checkState(tx, command.requestId, fence, 'queue-cancel'); await receipts.checkCrossKind(tx, command.requestId, fence, 'queue-cancel');
     const prior = await receipts.lookup(tx, id, fence, 'queue-cancel');
     try {await writingSubmission.checkBinding(tx, command.conversationId, command.manuscriptId);}
-    catch (cause) {throw cancelError(command, fence, 'queue-cancel-authorize', cause.kind === 'Unbound' ? new SqlMutationError('Domain', new CatalogError('NotFound')) : writingError(cause));}
+    catch (cause) {throw cancelError(command, fence, 'queue-cancel-authorize', cause instanceof writingSubmission.WritingSubmissionError && cause.kind === 'Unbound' ? new SqlMutationError('Domain', new CatalogError('NotFound')) : writingError(cause));}
     try {if (!await frozenScope(tx, command)) throw new SqlImmediateFailure('Domain', new CatalogError('Conflict'));}
     catch (cause) {if (cause instanceof SqlImmediateFailure) throw cause; throw cancelError(command, fence, 'queue-cancel-scope', cause);}
     const isCompact = await compact.checkPrepareProof(tx, command, fence);

@@ -71,7 +71,7 @@ export async function prepareQueuedCompactionContext(database: Database, command
     }
     const prepared = (writing ? queue.prepareWithContextIn(tx, command, source, previousRetirement, writing)
       : queue.prepareIn(tx, command, source, previousRetirement).catch(cause => {throw Flow.original(cause);}))
-      .catch(flow => {throw flow.mapError(cause => failure(command.requestId, fence, 'queue-prepare', cause));});
+      .catch((flow: unknown) => {if (!(flow instanceof Flow)) throw flow; throw flow.mapError((cause: unknown) => failure(command.requestId, fence, 'queue-prepare', cause));});
     result = await pause.capture(prepared, fence); return receipts.insert(tx, id, fence);
   });
   return pause.finish(executed.then(() => {if (!result) throw new Error('successful prepare transaction sets its result'); return result;}));
@@ -97,6 +97,7 @@ export async function readQueuedCompaction(database: Database, command: queue.Re
     if (db.inTransaction || snapshot.blocked) throw new SqlImmediateFailure('RecoveryRequired', diagnostic(operation, fence, 'queue-read', 'queue_outcome_unconfirmed'));
     fence = await receipts.statusFence(db, operation, fence, snapshot.accepted.position); let result;
     try {result = await queue.readIn(db, command);} catch (cause) {throw failure(operation, fence, 'queue-read', cause);}
-    if (result?.kind === 'Compact') result.value.retirement = await readRetirementIn(db, command, result.value, fence); return result;
+    if (result?.kind === 'Compact') return {...result, value: {...result.value, retirement: await readRetirementIn(db, command, result.value, fence)}};
+    return result;
   }));
 }

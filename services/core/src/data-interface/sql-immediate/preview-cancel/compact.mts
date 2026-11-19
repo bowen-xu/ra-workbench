@@ -21,6 +21,7 @@ export async function checkPrepareProof(db: Connection, command: CancelPreviewIn
   try {row = await db.get('select command_json from agent_input_queue_receipts where request_id=?1 and conversation_id=?2', command.previewRequestId, command.conversationId);}
   catch (cause) {throw receipts.storage(command.requestId, fence, 'queue-cancel-prepare', cause);}
   if (!row) throw new SqlImmediateFailure('Domain', new CatalogError('Conflict'));
+  if (typeof row.command_json !== 'string') throw receipts.storage(command.requestId, fence, 'queue-cancel-prepare', new TypeError('queue command is not text'));
   const id = prepareReceiptIdentity(command.previewRequestId, row.command_json);
   await receipts.checkCrossKind(db, command.previewRequestId, fence, 'queue-cancel-prepare');
   if (!await receipts.lookup(db, id, fence, 'queue-cancel-prepare')) throw new SqlImmediateFailure('Domain', new CatalogError('Conflict'));
