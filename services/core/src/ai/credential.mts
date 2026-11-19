@@ -27,7 +27,7 @@ export class ProviderSecret {
   toJSON(): never {throw new Error('provider secret is not serializable');}
   [inspect.custom](): string {return 'ProviderSecret([redacted])';}
 }
-export interface CredentialApplication {readonly usesDevelopmentData: boolean; appConfigurationDirectory(): Promise<string>}
+export interface CredentialApplication {readonly usesDevelopmentData: boolean; appConfigurationDirectory(): string | Promise<string>}
 function empty(): CredentialDocument {return {schemaVersion: CREDENTIAL_SCHEMA_VERSION, providers: {}, mcp: {}, extensions: {}};}
 function validMcpHandle(handle: string): boolean {return handle.startsWith('mcp:') && Buffer.byteLength(handle) > 4 && Buffer.byteLength(handle) <= 256 && !/\p{Cc}/u.test(handle);}
 function validateProviderId(id: string): void {if (!['deepseek', 'qwen', 'qwen-embedding'].includes(id)) throw new AiError('InvalidInput', '不支持的凭据 provider');}

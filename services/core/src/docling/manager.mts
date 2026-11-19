@@ -31,7 +31,7 @@ interface RuntimeState {
   manuallyDisconnected: boolean; generation: bigint; lastInstanceId: string | null;
 }
 interface LeaseSession { generation: bigint; stop: AbortController; task: Promise<void> }
-export interface DoclingAppPaths { homeDirectory(): Promise<string>; resolveResource(path: string): Promise<string> }
+export interface DoclingAppPaths { homeDirectory(): string | Promise<string>; resolveResource(path: string): string | Promise<string> }
 
 /** One App backend owns one client identity and authenticated shared-service lease. */
 export class DoclingServiceManager {

@@ -2,7 +2,7 @@
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {Connection} from '../storage/connection.mts';
 import type {AppStore} from '../storage/app-store.mts';
-import type {ApplicationEventTransport} from '../runtime-events.mts';
+import type {AppHandle} from '../runtime/app-handle.mts';
 import type {AgentModelResolver} from '../agent/model.mts';
 import type {AgentSessionService} from '../agent/service.mts';
 import type {JsonCredentialStore} from './credential.mts';
@@ -18,7 +18,7 @@ import {loadMatrixSynthesisContext} from './matrix-synthesis-context-repository.
 import {listOverviewFieldConfirmations} from './overview-confirmation-repository.mts';
 export interface PreparedCandidate {readonly kind: string; readonly canonicalJson: string}
 export interface SequenceCounter {load(): bigint; fetchAdd(value: bigint): bigint}
-export type OverviewDispatch = (app: ApplicationEventTransport, store: AppStore, credentials: JsonCredentialStore, run: AiRun, cancellation: CancellationSignal, sequence: SequenceCounter) => Promise<void>;
+export type OverviewDispatch = (app: AppHandle, store: AppStore, credentials: JsonCredentialStore, run: AiRun, cancellation: CancellationSignal, sequence: SequenceCounter) => Promise<void>;
 export type DoclingDispatch = (store: AppStore, credentials: JsonCredentialStore, resolver: AgentModelResolver, draft: DoclingPaperOverviewDraft,
   cancellation: CancellationSignal | null, sessions: AgentSessionService | null) => Promise<AiRun>;
 export interface GenerationPolicySource {

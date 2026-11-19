@@ -55,4 +55,4 @@ export function start(store:AppStore,binding:Binding,manager:CompileManager,manu
   const job:CompileJob={run,root,options:options??{draft:false,stopOnFirstError:false,fromScratch:false},toolchain};spawnCompile(store,domain,sql,manager,job,cancellation,operation);return run;
  });
 }
-export function startRuntimeManuscriptCompile(store:AppStore,app:AppHandle,key:string,id:string,engine:string,options:CompileOptions|null){const binding=new Binding(app.state<NativePreviewService>('NativePreviewService'),app.state<RuntimePluginCatalog>('RuntimePluginCatalog'),key);return start(store.clone(),binding,app.state<CompileManager>('CompileManager'),id,engine,options);}
+export function startRuntimeManuscriptCompile(store:AppStore,app:AppHandle,key:string,id:string,engine:string,options:CompileOptions|null){const binding=new Binding(app.state('NativePreviewService'),app.state('RuntimePluginCatalog'),key);return start(store.clone(),binding,app.state('CompileManager'),id,engine,options);}

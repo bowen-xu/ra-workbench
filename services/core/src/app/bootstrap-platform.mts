@@ -1,14 +1,13 @@
 // Finite Tauri App/Builder integration input from the original lib.rs run(). Electron assembly binds these operations centrally.
-import type {AppStoreApplication} from '../storage/application.mts';
+import {NodeApplicationHandle,type AppHandle,type NodeApplicationOptions} from '../runtime/app-handle.mts';
 import type {RuntimeComposition, RuntimePluginPlatform} from './runtime-plugins.mts';
 import type {QuitPlatform, RunEvent, QuitWindow} from './desktop-lifecycle.mts';
 import type {activeCommandBindings} from './command-bindings.mts';
-export interface StartupApplication extends AppStoreApplication, QuitPlatform {
+export interface StartupApplication extends AppHandle, Omit<QuitPlatform, 'emit'> {
   /** Same application resource/path/metadata handle consumed by the original physical adapters. */
   resolveResource(relative: string): string;
   developmentDirectory(): string;
   version(): string;
-  manage<T>(owner: string, value: T): void;
   runtime: RuntimeComposition;
 }
 export interface WindowDestroyedEvent {kind: 'Destroyed' | 'Other'; window: QuitWindow}
@@ -30,4 +29,15 @@ export interface DesktopBootstrapPlatform {
   installQuitMenu(app: StartupApplication): Promise<void>;
   installOfficialUpdater(app: StartupApplication): Promise<void>;
   startDevelopmentApiHost(app: StartupApplication): Promise<void>;
+}
+
+/** Node assembly of the same application handle and the three existing runtime plugin owners. */
+export function createStartupApplication(options:NodeApplicationOptions,runtime:RuntimeComposition,platform:QuitPlatform):StartupApplication{
+  class StartupNodeApplication extends NodeApplicationHandle implements StartupApplication{
+    readonly runtime=runtime;
+    mainWindow(){return platform.mainWindow();}
+    exit(code:number){platform.exit(code);}
+    report(message:string){platform.report(message);}
+  }
+  const app=new StartupNodeApplication(options);app.manage('RuntimePluginCatalog',runtime.catalog);app.manage('NativePreviewService',runtime.nativePreview);app.manage('LiteratureTraceService',runtime.literatureTrace);return app;
 }

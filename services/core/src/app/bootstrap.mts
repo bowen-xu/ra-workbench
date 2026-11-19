@@ -51,7 +51,7 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   let store: AppStore;
   try {store = await AppStore.open(app, await runtimePlugins.attachNoteTrace(runtime, sources()));} catch (cause) {throw String(cause);}
   store = await runtimePlugins.attachWritingContext(runtime, store);
-  app.manage('BrowserConnector', await startBrowserCapture(runtime, store.clone()));
+  app.manage('BrowserConnector', await startBrowserCapture(app, store.clone()));
   try {await installDefaults(store.agentConfigurationDirectory());} catch (cause) {throw `无法初始化应用内置技能：${cause}`;}
   try {await SqliteSteeringStore.reconcileStartup(store);} catch (cause) {throw `Agent steering startup reconciliation failed: ${cause}`;}
   // Connection acquisition failure is ignored as in the original two independent if-let branches.
@@ -68,8 +68,8 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   app.manage('WordExplanationManager', new WordExplanationManager());
   if (process.platform !== 'win32') {const hookSettings = HookConsentService.fromAppStore(store); if (process.platform === 'darwin') models = models.withNativeCompactionHooks(hookSettings); app.manage('HookConsentService', hookSettings);}
   let docling; try {docling = await DoclingServiceManager.fromApp(app);} catch (cause) {throw String(cause);}
-  if (!store.installDoclingPreparation(new DoclingPreparation(docling))) throw 'Docling preparation already initialized';
-  const startupStore = store.clone(), startupDocling = docling.clone();
+  if (!store.installDoclingPreparation(DoclingPreparation.new(docling))) throw 'Docling preparation already initialized';
+  const startupStore = store.clone(), startupDocling = docling;
   try {await runtimePlugins.purgeExpiredTrashOnStartup(runtime, store);} catch (cause) {app.report(`回收站到期清理失败：${cause}`);}
   const content = new ContentGcManager(); scheduleStartupMaintenance(store.clone(), content.clone());
   if (process.platform !== 'win32') scheduleObjectRecovery(store.clone());

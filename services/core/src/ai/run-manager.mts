@@ -57,7 +57,7 @@ export async function executeRun(app: AppHandle, store: AppStore, credentials: J
     default: throw new AiError('InvalidInput', '当前里程碑尚不支持执行该 AI 任务');
   }
 }
-export function emitProgress(app: AppHandle, runId: string, sequence: SequenceCounter): void {try {app.emit('ai-run-progress', {runId, sequence: sequence.fetchAdd(1n) + 1n});} catch { /* Original emit is best effort. */ }}
+export function emitProgress(app: AppHandle, runId: string, sequence: SequenceCounter): void {try {void app.emit('ai-run-progress', {runId, sequence: sequence.fetchAdd(1n) + 1n}).catch(ignoreProgressFailure);} catch { /* Original emit is best effort. */ }}
 export function beginStage(store: AppStore, runId: string, kind: string, inputHash: string | null): Promise<string> {return store.query(db => state.beginStage(db, runId, kind, inputHash));}
 function toOptionalI64(value: bigint | null): bigint | null {return value !== null && value <= I64_MAX ? value : null;}
 export async function completeStage(store: AppStore, stageId: string, outputHash: string | null, usage: ProviderUsage | null, started: bigint): Promise<void> {
@@ -70,7 +70,7 @@ export async function generateStage(context: GenerationStageContext, inputHash: 
   const policy: RetryPolicy = {max_attempts: 2, base_delay_ms: 250n, max_delay_ms: 2000n};
   for (let attempt = 0; attempt < policy.max_attempts; attempt++) {
     const started = now(), stageId = await beginStage(context.store, context.runId, 'generating', inputHash); let response: GenerationResponse;
-    try {response = binding === null ? await generateOnce(context.providerId, context.baseUrl, context.credentials, context.app.state(AgentModelResolver), context.reasoningEffort, request, context.signal)
+    try {response = binding === null ? await generateOnce(context.providerId, context.baseUrl, context.credentials, context.app.state('AgentModelResolver'), context.reasoningEffort, request, context.signal)
       : await generateSharedText(context.app, context.store, context.providerId, context.reasoningEffort, request, context.signal, binding);}
     catch (cause) {
       const error = cause as ProviderError; await failStage(context.store, stageId, error, started); emitProgress(context.app, context.runId, context.sequence);
@@ -88,8 +88,8 @@ async function legacyRunRequiresSharedBinding(store: AppStore, runId: string): P
   return store.query(async db => {const row = await db.get('select task_kind from ai_runs where id = ?1', [id]) as SqlRow | undefined; return row !== undefined && usesSharedAgentCompatibility(text(row, 'task_kind'));});
 }
 async function generateSharedText(app: AppHandle, store: AppStore, providerId: string, reasoningEffort: string | null, request: GenerationRequest, signal: CancellationSignal, binding: bindings.Binding): Promise<GenerationResponse> {
-  let prepared; try {prepared = await app.state(AgentModelResolver).prepare(AgentHost.Review, {providerId, modelId: request.modelId, reasoningEffort, serviceTier: null});} catch {throw new ProviderError('InvalidRequest');}
-  const sessions = app.tryState(AgentSessionService); if (sessions == null) throw new ProviderError('TemporaryUnavailable');
+  let prepared; try {prepared = await app.state('AgentModelResolver').prepare(AgentHost.Review, {providerId, modelId: request.modelId, reasoningEffort, serviceTier: null});} catch {throw new ProviderError('InvalidRequest');}
+  const sessions = app.tryState('AgentSessionService'); if (sessions == null) throw new ProviderError('TemporaryUnavailable');
   let response; try {response = await callPreparedTextSubmission(store.clone(), sessions, prepared, providerInput(request), binding.conversation_id, binding.request_id, signal);} catch (cause) {throw sharedProviderError(cause);}
   return {modelId: request.modelId, content: response.content, usage: {inputTokens: toU64(response.inputTokens), outputTokens: toU64(response.outputTokens), cacheHitTokens: null, cacheMissTokens: null}};
 }
@@ -117,3 +117,5 @@ function legacyRetryDelay(policy: RetryPolicy, error: ProviderError, completedAt
 function toU64(value: bigint | null): bigint | null {return value !== null && value >= 0n && value <= U64_MAX ? value : null;}
 export function usageTuple(usage: ProviderUsage): readonly [bigint, bigint, bigint, bigint] {return [toI64(usage.inputTokens), toI64(usage.outputTokens), toI64(usage.cacheHitTokens), toI64(usage.cacheMissTokens)];}
 function toI64(value: bigint | null): bigint {if (value !== null && value > I64_MAX) throw new AiError('InvalidInput', 'provider 用量超出支持范围'); return value ?? 0n;}
+
+function ignoreProgressFailure():void{/* Original progress delivery is best effort. */}

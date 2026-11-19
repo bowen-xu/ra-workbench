@@ -40,9 +40,9 @@ async function fetchCatalog(): Promise<readonly [Uint8Array, JsonValue]> {
   }
   throw lastError;
 }
-export async function cachePath(app: AppHandle): Promise<string | null> {try {return path.join(await app.appCacheDirectory(), CACHE_FILE);} catch {return null;}}
+export function cachePath(app: AppHandle): string | null {try {return path.join(app.appCacheDirectory(), CACHE_FILE);} catch {return null;}}
 async function cacheIsFresh(filename: string): Promise<boolean> {try {const age = Date.now() - (await stat(filename)).mtimeMs; return age >= 0 && age < CACHE_FRESHNESS;} catch {return false;}}
-async function readCatalog(filename: string): Promise<JsonValue> {
+export async function readCatalog(filename: string): Promise<JsonValue> {
   let bytes: Uint8Array;
   try {const file = await open(filename, 'r'); try {const buffer = Buffer.alloc(MAX_RESPONSE_BYTES + 1); let size = 0; while (size < buffer.length) {const read = await file.read(buffer, size, buffer.length - size, null); if (read.bytesRead === 0) break; size += read.bytesRead;} bytes = buffer.subarray(0, size);} finally {await file.close();}}
   catch {throw new AiError('TemporaryUnavailable');}
@@ -57,12 +57,12 @@ export async function cachedExactContextWindow(filename: string, model: ModelIde
 function catalogSchemaValid(value: JsonValue): boolean {
   return value !== null && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length > 0 && Object.values(value).every(provider => {const models = field(provider, 'models'); return models !== null && models !== undefined && typeof models === 'object' && !Array.isArray(models);});
 }
-async function writeCacheAtomically(filename: string, bytes: Uint8Array): Promise<void> {
+export async function writeCacheAtomically(filename: string, bytes: Uint8Array): Promise<void> {
   const parent = path.dirname(filename); try {await mkdir(parent, {recursive: true});} catch {throw new AiError('TemporaryUnavailable');}
   const temporary = path.join(parent, `.models-${randomUUID()}.tmp`); try {await writeFile(temporary, bytes);} catch {throw new AiError('TemporaryUnavailable');}
   try {await rename(temporary, filename);} catch {await rm(temporary, {force: true}).catch(() => {}); throw new AiError('TemporaryUnavailable');}
 }
-function resolveContextWindow(providerId: string, modelId: string, catalog: JsonValue): ResolvedContextWindow | null {
+export function resolveContextWindow(providerId: string, modelId: string, catalog: JsonValue): ResolvedContextWindow | null {
   const id = modelId.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, ''); let tokens = uniqueContext(contextCandidates(providerId, id, catalog));
   if (tokens === null) {const base = stripDateSuffix(id); if (base !== null) tokens = uniqueContext(contextCandidates(providerId, base, catalog));}
   return tokens === null ? null : {tokens, source: 'models_dev'};
