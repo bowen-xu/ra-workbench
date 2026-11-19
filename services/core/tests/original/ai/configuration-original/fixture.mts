@@ -4,7 +4,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {extname, join} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import sqlite3 from '@appthreat/sqlite3';
+import {openFixtureConnection} from '../../agent/sqlite-fixture-owner.mts';
 import {AgentModelResolver, AgentModelPreparationError} from '../../../../src/ai/agent-configuration.mts';
 import type {AgentModelSelection} from '../../../../src/ai/agent-configuration.mts';
 import {JsonCredentialStore} from '../../../../src/ai/credential.mts';
@@ -15,7 +15,7 @@ import {Database} from '../../../../src/data-interface/database.mts';
 import type {Connection} from '../../../../src/storage/connection.mts';
 import {AppStore} from '../../../../src/storage/app-store.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
-import {CodexModelCatalog} from '../../../../src/ai/codex-model-catalog/index.mts';
+import {CodexModelCatalog, bundledSnapshot} from '../../../../src/ai/codex-model-catalog/index.mts';
 import type {CatalogTransport} from '../../../../src/ai/codex-model-catalog/transport.mts';
 import {migrateThrough} from '../../../../../../tests/integration/data-migration-original-fixture.mts';
 import {syntheticLeaseForAccount} from '../../agent/authentication-contracts-original/fixture.mts';
@@ -28,10 +28,13 @@ export async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), 'agent-model-configuration-original-'));
   const credentials = JsonCredentialStore.fromPath(join(directory, 'fixture-credentials.json'));
   await credentials.set('deepseek', 'synthetic-deepseek'); await credentials.set('qwen', 'synthetic-qwen');
-  const db = await sqlite3.open(':memory:'); await migrateThrough(db, 67);
+  const db = await openFixtureConnection(); await migrateThrough(db, 67);
   for (const provider of ['deepseek', 'qwen', 'openai']) await db.run("insert into llm_provider_configs (provider_id,enabled,base_url,timeout_ms,updated_at) values (?1,1,'',60000,'fixture') on conflict(provider_id) do update set enabled=1,base_url=''", [provider]);
   const resolver = new AgentModelResolver(Database.forCompatibilityFixture(db), credentials);
-  const result = {resolver, directory, db, close: async () => {await db.close(); await rm(directory, {recursive: true, force: true});}};
+  // Original Rust cfg(test) resolves absent catalogs from the bundled snapshot.
+  // Keep that fallback in this explicit fixture, outside production preparation.
+  resolver.codexCatalog = new BundledTestCatalog(new UnavailableChatGpt(), join(directory, 'bundled-cache'), join(directory, 'overrides.json'), join(directory, 'versions.json'), new NoNetwork());
+  const result = {resolver, directory, db, close: async () => {if (db.open) await db.close(); await rm(directory, {recursive: true, force: true});}};
   await route(result, 'default', 'text', 'deepseek', 'global-model'); return result;
 }
 export async function route(fixture: {db: Connection}, kind: string, id: string, provider: string, model: string): Promise<void> {
@@ -51,6 +54,9 @@ export class CatalogAuth implements ChatGptCredentialSource {
 class NoNetwork implements CatalogTransport {
   async fetch(): Promise<never> {assert.fail('cached fixture must not contact the provider');}
 }
+class BundledTestCatalog extends CodexModelCatalog {
+  override load() {return bundledSnapshot();}
+}
 export function cachedCatalog(source: ChatGptCredentialSource, directory: string, overrides: string): CodexModelCatalog {
   const extension = extname(directory), versionSettings = directory.slice(0, directory.length - extension.length) + '.versions.json';
   return new CodexModelCatalog(source, directory, overrides, versionSettings, new NoNetwork());
@@ -64,7 +70,7 @@ export function submission(model: ModelIdentity, reasoningEffort: string | null,
       context: [], userInput: [], skillInstructions: [], instructions: [], instructionConfigs: [], skills: []}};
 }
 export async function storeFixture(directory: string) {
-  const db = await sqlite3.open(':memory:'); await migrate(db);
+  const db = await openFixtureConnection(); await migrate(db);
   const store = await AppStore.forTest(db, join(directory, 'objects')); return {db, store};
 }
 export async function persistSubmission(store: AppStore, record: SubmissionRecord, title: 'catalog fixture' | 'reset fixture'): Promise<void> {

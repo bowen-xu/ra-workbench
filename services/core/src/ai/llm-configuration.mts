@@ -1,6 +1,5 @@
 // Original core/ai/llm_configuration.rs. Provider catalog remains owned by the SDK.
 import defaults from '@research-assistant/core/ai/provider-defaults' with {type: 'json'};
-import {encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {Connection} from '../storage/connection.mts';
 import type {JsonCredentialStore, ProviderSecret} from './credential.mts';
 import {AiError} from './error.mts';
@@ -12,8 +11,8 @@ const DEFAULT_ROUTES = [['text', '文本模型'], ['embedding', 'Embedding 模�
 const USE_CASE_ROUTES = [['selection_explanation', '解释所选内容', 'text'], ['paper_profile_classification', '生成文献画像', 'text'], ['paper_overview', '生成论文概览', 'vision'], ['paper_reading_chat', '论文 AI 阅读对话', 'vision'], ['paper_suggestions', '生成阅读建议', 'text'], ['reference_extraction', '提取参考文献', 'text'], ['matrix_synthesis', '多文献综合', 'text']] as const;
 interface StoredProviderConfig {readonly enabled: boolean; readonly baseUrl: string; readonly timeoutMs: bigint}
 const trim = (value: string): string => value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
-function catalog(): ProviderCatalog {
-  let value: ProviderCatalog; try {value = ProviderCatalogSerde.decode(encodeCanonicalJsonValue(defaults));} catch {throw new AiError('InvalidInput', '内置 Provider 目录格式无效');}
+export function catalog(): ProviderCatalog {
+  let value: ProviderCatalog; try {value = ProviderCatalogSerde.decode(ProviderCatalogSerde.encode(defaults));} catch {throw new AiError('InvalidInput', '内置 Provider 目录格式无效');}
   if (value.schemaVersion !== 1 || value.providers.length === 0) throw new AiError('InvalidInput', '内置 Provider 目录版本无效');
   const ids = new Set<string>();
   for (const provider of value.providers) {

@@ -18,7 +18,7 @@ test('override_then_host_route_then_default_and_snapshot_remains_frozen', async 
   assert.equal((await f.resolver.prepare(AgentHost.Notes, null)).identity().modelId, 'new-default');
   assert.equal((await f.resolver.prepare(AgentHost.Reading, null)).identity().modelId, 'reading-model');
   // Original construction creates a client only; no request is made.
-  writing.intoChatTransport({vision: false, tools: true, parallelTools: false, reasoningEfforts: []}, OutputTokenParameter.MaxTokens);
+  const chat = writing.intoChatTransport({vision: false, tools: true, parallelTools: false, reasoningEfforts: []}, OutputTokenParameter.MaxTokens); t.after(() => chat[Symbol.asyncDispose]());
 });
 test('disabled_missing_or_unknown_selection_never_falls_back_to_global', async t => {
   const f = await fixture(); t.after(() => f.close()); await f.db.run("update llm_provider_configs set enabled=0 where provider_id='qwen'");
@@ -53,6 +53,7 @@ test('cached_fixture_prepares_without_touching_keys_or_starting_inference', asyn
   const model = structuredClone(prepared.identity()), effort = prepared.reasoningEffort();
   const state = ResponsesContinuation.new(randomUUID(), model, 16384n);
   const transport = prepared.intoChatgptTransport({vision: true, tools: true, parallelTools: false, reasoningEfforts: effort === null ? [] : [effort]}, state);
+  t.after(() => transport[Symbol.asyncDispose]());
   assert.equal(source.calls, 0);
   await assert.rejects(transport.start({capturedHistory: null, requestId: randomUUID(), model, messages: [{kind: 'user', content: [{kind: 'text', text: 'fixture'}], sourceItemId: null}],
     tools: [], maxOutputTokens: 128, parallelToolCalls: false, reasoningEffort: effort}), error => error instanceof ModelError && error.code === 'Authentication');
