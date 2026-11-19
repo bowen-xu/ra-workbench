@@ -6,7 +6,8 @@ import type {DataValue} from '@research-assistant/workbench-backend-sdk/data';
 import type {ImportJobRowsV1, ImportJobsProjectionInputV1} from '@research-assistant/workbench-backend-sdk/import-jobs';
 import type {AppStore} from '../../storage/app-store.mts';
 import type {DatabaseGuard} from '../../data-interface/database.mts';
-import {AttachmentProgress} from '../literature-attachments/failure.mts';
+import {PluginDataError} from '../../data-interface/plugin-resources.mts';
+import {AttachmentProgress, AttachmentFailure} from '../literature-attachments/failure.mts';
 import {AttachmentResources} from '../literature-attachments/resources.mts';
 import {attach as attachPdf} from '../literature-attachments/execute.mts';
 import {CatalogResources} from '../literature-catalog/data.mts';
@@ -58,7 +59,8 @@ export function save(storage: PdfStorage, outcome: CatalogSaveOutcome, p: Import
     try {const rows = await persist(db, storage.writes, storage.reads, outcome.plan); p.lastSave = SaveOutcome.Committed(rows.itemId); return {kind: 'saved', rows};} catch (cause) {return saveFailure(cause, p);}
   });
 }
-function saveFailure(failure: SaveFailure, p: ImportJobsProgress): SaveStage {
+function saveFailure(failure: unknown, p: ImportJobsProgress): SaveStage {
+  if (!(failure instanceof SaveFailure)) throw failure;
   p.lastSave = structuredClone(failure.outcome); const original = failure.cause.diagnostic.originalSqlFailure;
   if (failure.outcome.status !== 'unknown' && original != null) return {kind: 'failed', message: `文献数据库操作失败：${original.message()}`};
   p.outcome = failure.outcome.status === 'unknown' ? 'unknown' : 'notStarted'; const error = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'storage_error', `文献数据库操作失败：${failure}`);
@@ -68,11 +70,12 @@ export function attach(storage: PdfStorage, item: string, path: string, p: Impor
   return withDb(storage, p.clone(), async db => {
     try {await attachPdf(db.raw, storage.store, storage.attachments, item, path); return {Ok: item};}
     catch (failure) {
+      if (!(failure instanceof AttachmentFailure)) throw failure;
       if (failure.progress.sql === 'unknown') throw p.bind(failure.native());
       const original = failure.data?.originalSqlFailure ?? failure.database?.originalSqlFailure, message = original == null ? failure.message : `文献数据库操作失败：${original.message()}`;
       p.phase = 'pdf-delete-failed-item';
       try {await storage.pdf.write(db.raw, 'delete-failed-item', [text(item)]); return {Err: message};}
-      catch (cause) {if (cause.originalSqlFailure != null) return {Err: `文献数据库操作失败：${cause.originalSqlFailure.message()}`}; throw p.data(cause);}
+      catch (cause) {if (!(cause instanceof PluginDataError)) throw cause; if (cause.originalSqlFailure != null) return {Err: `文献数据库操作失败：${cause.originalSqlFailure.message()}`}; throw p.data(cause);}
     }
   });
 }
@@ -96,9 +99,9 @@ export function finish(storage: PdfStorage, job: string): Promise<void> {
 export function fail(storage: PdfStorage, job: string, failure: NativeHostError): Promise<void> {
   const p = progress(job, 'pdf-fail'), original = failure.dataError?.originalSqlFailure ?? failure.saveDatabaseError?.originalSqlFailure, message = original == null ? failure.message : `文献数据库操作失败：${original.message()}`;
   return withDb(storage, p, async db => {
-    let first: unknown = null, second: unknown = null;
-    try {await storage.pdf.write(db.raw, 'fail-job', [text(job)]);} catch (cause) {first = cause;}
-    try {await storage.pdf.write(db.raw, 'fail-pending', [text(job), text(message)]);} catch (cause) {second = cause;}
+    let first: PluginDataError | null = null, second: PluginDataError | null = null;
+    try {await storage.pdf.write(db.raw, 'fail-job', [text(job)]);} catch (cause) {if (!(cause instanceof PluginDataError)) throw cause; first = cause;}
+    try {await storage.pdf.write(db.raw, 'fail-pending', [text(job), text(message)]);} catch (cause) {if (!(cause instanceof PluginDataError)) throw cause; second = cause;}
     if (first !== null) throw p.data(first); if (second !== null) throw p.data(second);
   });
 }

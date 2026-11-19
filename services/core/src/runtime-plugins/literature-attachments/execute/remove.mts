@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import type {AttachmentRemovalResult} from '@research-assistant/workbench-backend-sdk/attachments';
 import type {AppStore} from '../../../storage/app-store.mts';
 import {StoredObjectRead, StoredObjectReadError} from '../../../content/stored-read.mts';
-import type {PluginDataError} from '../../../data-interface/plugin-resources.mts';
+import {PluginDataError} from '../../../data-interface/plugin-resources.mts';
 import {AttachmentProgress} from '../failure.mts';
 import type {AttachmentResources} from '../resources.mts';
 import {text, relativePath} from '../execute.mts';
@@ -31,7 +31,9 @@ export async function remove(store: AppStore, resources: AttachmentResources, it
         try {await resources.write(tx, 'remove-delete', [text(attachment), text(item)]);} catch (cause) {if (foreignKey(cause)) throw progress.fail('attachment_in_use', '附件仍被已保存的研究上下文或证据引用，无法删除；原记录和文件均保留'); throw progress.data(cause);}
         progress.phase = 'remove-references'; let result;
         try {result = await tx.get('select exists(select 1 from content_object_references where content_sha256=?1)', [hash]); if (result === undefined) throw new Error('query_returned_no_rows');} catch (cause) {throw progress.sqlError(cause);}
-        const referenced = BigInt(Object.values(result)[0]) !== 0n;
+        const value = Object.values(result)[0];
+        if (typeof value !== 'bigint' && (typeof value !== 'number' || !Number.isSafeInteger(value))) throw progress.sqlError(new Error('Invalid column type: expected INTEGER'));
+        const referenced = value !== 0n && value !== 0;
         progress.phase = 'remove-fts'; try {await resources.write(tx, 'remove-fts', [text(item)]);} catch (cause) {throw progress.data(cause);} return referenced;
       });
       if (referenced || retained) return {fileStatus: source === null ? 'missing' : 'retained', warning: null};
@@ -43,4 +45,4 @@ export async function remove(store: AppStore, resources: AttachmentResources, it
     } finally {await db.close();}
   } finally {content.release();}
 }
-function foreignKey(error: PluginDataError): boolean {return error.sqliteExtendedCode === 787 || error.sqliteExtendedCode === 1811 && error.originalSqlFailure?.message() === 'FOREIGN KEY constraint failed';}
+function foreignKey(error: unknown): boolean {return error instanceof PluginDataError && (error.sqliteExtendedCode === 787 || error.sqliteExtendedCode === 1811 && error.originalSqlFailure?.message() === 'FOREIGN KEY constraint failed');}

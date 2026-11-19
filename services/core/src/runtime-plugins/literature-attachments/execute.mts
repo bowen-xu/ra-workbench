@@ -79,6 +79,7 @@ export async function execute(store: AppStore, resources: AttachmentResources, r
             await write('index-fts', 'index-fts', [text(request.itemId)]); await write('index-job-completed', 'index-job-completed', [text(request.attachmentId)]);
           }); return {kind: 'done'};
         }
+        default: {const invalid: never = request; throw new TypeError(`Invalid attachment request: ${String(invalid)}`);}
       }
     } finally {if (guardHeld) await db.close();}
   } finally {content?.release();}

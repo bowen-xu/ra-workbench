@@ -1,3 +1,4 @@
+import {PdfObjectStore} from '../content/pdf-objects.mts';
 import {sources as coreSources} from '../core-sources.mts';
 import {EditorBarrier} from '../agent/text-tools/editor-barrier.mts';
 import {DeliveryTools} from '../agent/writing-delivery-tool.mts';
@@ -161,6 +162,7 @@ export class AppStore {
   contentRead() {return this.shared.contentIo.read();}
   contentWrite() {return this.shared.contentIo.write();}
   contentDirectory(): string {return this.testContentDirectory ?? path.join(this.paths.dataDirectory, 'objects');}
+  pdfObjects(): PdfObjectStore {return PdfObjectStore.forDirectory(this.contentDirectory());}
   manuscriptDirectory(): string {return path.join(this.paths.dataDirectory, 'manuscripts');}
   manuscriptFiles(id: string): ScopedTextFiles {return new ScopedTextFiles(this.manuscriptDirectory(), id);}
   semanticIndexDirectory(): string {return path.join(this.paths.dataDirectory, 'semantic-indexes');}
