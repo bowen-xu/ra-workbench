@@ -74,7 +74,7 @@ test('unknown recovery exceptions retain their identity instead of becoming data
 });
 
 test('file operation read keeps the requested path while trimming only the physical lookup',async t=>{
- const f=await fixture(t),[text,hash]=await f.access.read('main.tex'),result=await f.makeOperation({kind:'Read',relativePath:' main.tex '}).run();assert.deepEqual(result,{kind:'Read',file:{relativePath:' main.tex ',content:text,sha256:hash}});assert.deepEqual(f.events.filter(event=>event.startsWith('io:')),['io:acquire','io:release']);assert.equal(f.held,0);
+ const f=await fixture(t);f.setDecide(async input=>{const result=await f.decide(input);if(input.kind==='getProject'){assert.equal(input.rows.rows[0]?.length,7);assert.equal(result.kind,'project');if(result.kind!=='project')throw new Error('expected finite project');assert.equal(result.manuscript.id,f.id);assert.equal(result.manuscript.title,'Original');assert.equal(result.manuscript.rootPath,'main.tex');assert.equal(result.manuscript.status,'active');}return result;});const [text,hash]=await f.access.read('main.tex'),result=await f.makeOperation({kind:'Read',relativePath:' main.tex '}).run();assert.deepEqual(result,{kind:'Read',file:{relativePath:' main.tex ',content:text,sha256:hash}});assert.deepEqual(f.events.filter(event=>event.startsWith('io:')),['io:acquire','io:release']);assert.equal(f.held,0);
 });
 
 test('file operation attaches original failure outcome and releases its bibliography lease',async t=>{
