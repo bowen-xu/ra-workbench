@@ -1,6 +1,6 @@
 // Original literature_nal_query/error.rs, Workbench c54f796. Wire DTOs remain unique frozen producers.
-import {PluginDataError} from '../../data-interface/plugin-resources.mts';
-import {SafeDatabaseError} from '../native/safe-database-error.mts';
+import type {PluginDataError} from '../../data-interface/plugin-resources.mts';
+import type {SafeDatabaseError} from '../native/safe-database-error.mts';
 import {writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {QueryFailureSerde} from './error.wire.mts';
