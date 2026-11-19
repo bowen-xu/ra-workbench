@@ -355,7 +355,7 @@ const SPECS=[
     "path": "data/duplicate-undo-search-delete.v1.sql",
     "id": "literature.duplicate-undo.search-delete",
     "sha256": "715c7a5add6de4717ac9e65b14e27cfabe82ede482fda066a46ae900837ea9fe",
-    "access": "read",
+    "access": "write",
     "parameters": [
       {
         "dataType": "text",
@@ -369,7 +369,7 @@ const SPECS=[
     "path": "data/duplicate-undo-search-insert.v1.sql",
     "id": "literature.duplicate-undo.search-insert",
     "sha256": "2b090db8c7abc5eaa72bfafdaf1ca5320a2347d6fc3adb1ed77e2b81824cc85f",
-    "access": "read",
+    "access": "write",
     "parameters": [
       {
         "dataType": "text",
