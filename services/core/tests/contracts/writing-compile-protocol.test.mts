@@ -78,7 +78,7 @@ test('formal inverse preserves signed zero and IEEE NaN bits before database acc
 });
 
 test('forward output uses actual process IO and preserves the original raw bytes in the phase request',async t=>{
- const f=fixture(),p=await physical(t);f.setDecision(input=>{assert.equal(input.phase,'forwardOutput');if(input.phase!=='forwardOutput')throw new Error('wrong phase');assert.equal(input.rawOutput,'original forward output');return {kind:'forwardLocations',locations:[{page:2,xBits:1n,yBits:2n,widthBits:3n,heightBits:4n}]};});assert.deepEqual(await query.forward(f.domain,p.request,'main.tex',5,6),[{page:2,xBits:1n,yBits:2n,widthBits:3n,heightBits:4n}]);
+ const f=fixture(),p=await physical(t);f.setDecision(input=>{assert.equal(input.phase,'forwardOutput');if(input.phase!=='forwardOutput')throw new Error('wrong phase');assert.equal(input.rawOutput,'original forward output');return {kind:'forwardLocations',locations:[{page:2,xBits:synctex.floatBits(-0),yBits:synctex.floatBits(123.5),widthBits:synctex.floatBits(12.25),heightBits:synctex.floatBits(4.75)}]};});assert.deepEqual(await query.forward(f.domain,p.request,'main.tex',5,6),[{page:2,x:-0,y:123.5,width:12.25,height:4.75}]);
 });
 
 test('inverse candidates are resolved by the real scoped IO before the original second phase',async t=>{
@@ -99,4 +99,8 @@ test('Agent workspace forwards the original phase, null run ID, line and IEEE co
 
 test('Agent workspace recipe and diagnostics use original phase order, options and exact diagnostic values',async t=>{
  const f=fixture(),p=await physical(t),request={rootPath:'main.tex',engine:'xelatex',draft:true,stopOnFirstError:false,fromScratch:true,outputDirectory:p.output};f.setDecision(input=>{if(input.phase==='validateToolchain'){assert.deepEqual(input.toolchain,p.toolchain);return {kind:'accepted'};}if(input.phase==='engineArgument')return {kind:'engineArgument',argument:'xelatex'};if(input.phase==='flags'){assert.deepEqual(input.options,{draft:true,stopOnFirstError:false,fromScratch:true});return {kind:'flags',flags:['draftGraphics','fromScratch']};}if(input.phase==='diagnostics'){assert.equal(input.rawOutput,'original log');return {kind:'diagnostics',items:run.diagnostics};}throw new Error('unexpected phase');});const source=await AgentCompileSource.new(f.binding);try{const recipe=await source.recipe(p.toolchain,request);assert.equal(recipe.program,await realpath(p.executable));assert.equal(recipe.arguments[1],'-xelatex');assert.ok(recipe.arguments.includes('-gg'));assert.equal(recipe.arguments.at(-1),'main.tex');assert.deepEqual(await source.diagnostics('original log'),run.diagnostics);assert.deepEqual(f.inputs.map(input=>input.kind==='compile'?input.input.phase:input.kind),['validateToolchain','engineArgument','flags','diagnostics']);}finally{await source[Symbol.asyncDispose]();}assert.equal(f.released,1);
+});
+
+for(const [label,bits,expected]of [['subnormal',1n,Number.MIN_VALUE],['infinity',0x7ff0000000000000n,Infinity],['NaN',0x7ff8000000000001n,NaN]] as const)test('forward result converts original '+label+' IEEE bits to public PDF coordinates',async t=>{
+ const f=fixture(),p=await physical(t);f.setDecision(()=>({kind:'forwardLocations',locations:[{page:1,xBits:bits,yBits:0n,widthBits:0n,heightBits:0n}]}));assert.deepEqual(await query.forward(f.domain,p.request,'main.tex',1,0),[{page:1,x:expected,y:0,width:0,height:0}]);
 });
