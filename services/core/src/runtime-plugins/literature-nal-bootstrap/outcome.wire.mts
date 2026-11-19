@@ -2,6 +2,7 @@
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
+import {BootstrapPhaseV1Serde,BootstrapRejectionV1Serde,type BootstrapPhaseV1,type BootstrapRejectionV1} from "@research-assistant/workbench-backend-sdk/nal-bootstrap";
 import {type CaptureError, CaptureErrorSerde} from "./error.wire.mts";
 import {type SafeDatabaseError, SafeDatabaseErrorSerde} from "../native/safe-database-error.wire.mts";
 
