@@ -3,6 +3,7 @@ import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wir
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
 import {type SafeDatabaseError, SafeDatabaseErrorSerde} from "../native/safe-database-error.wire.mts";
+import {type StorageMutationOutcome as EvidenceOutcome, StorageMutationOutcomeSerde as EvidenceOutcomeSerde} from '../native/storage-mutation.wire.mts';
 
 export interface EvidenceWriteDiagnostic {
   readonly "phase": string;

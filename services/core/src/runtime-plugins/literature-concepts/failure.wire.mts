@@ -6,6 +6,8 @@ import type {PluginDataError} from "../../data-interface/plugin-resources.wire.m
 import {PluginDataErrorSerde} from "../../data-interface/plugin-resources.wire.mts";
 import type {SafeDatabaseError} from "../native/safe-database-error.wire.mts";
 import {SafeDatabaseErrorSerde} from "../native/safe-database-error.wire.mts";
+import {type ConceptRejectionV1, ConceptRejectionV1Serde} from '@research-assistant/workbench-backend-sdk/concepts';
+import {type BootstrapPhaseV1, BootstrapPhaseV1Serde} from '@research-assistant/workbench-backend-sdk/nal-bootstrap';
 
 export type ConceptOutcome =
   "notStarted"

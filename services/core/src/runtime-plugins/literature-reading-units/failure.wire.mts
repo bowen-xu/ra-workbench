@@ -6,6 +6,7 @@ import type {PluginDataError} from "../../data-interface/plugin-resources.wire.m
 import {PluginDataErrorSerde} from "../../data-interface/plugin-resources.wire.mts";
 import type {SafeDatabaseError} from "../native/safe-database-error.wire.mts";
 import {SafeDatabaseErrorSerde} from "../native/safe-database-error.wire.mts";
+import {type ReadingUnitRejectionV1, ReadingUnitRejectionV1Serde} from '@research-assistant/workbench-backend-sdk/reading-units';
 
 export type ReadingUnitOutcome =
   "notStarted"

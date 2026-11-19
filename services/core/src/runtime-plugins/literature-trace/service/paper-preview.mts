@@ -8,7 +8,7 @@ import type {AppStore} from '../../../storage/app-store.mts';
 import * as readingSources from '../../../agent/reading-sources.mts';
 import type {PrepareRequest as ReadingPrepareRequest} from '../../../agent/reading-submission.mts';
 import type {ReadingNeed} from '../../../agent/reading-context.mts';
-import type {PaperPrepareIntent, PaperPrepareStatus} from '../../../data-interface/sql-immediate/paper-prepare/types.mts';
+import type {PaperPrepareIntent, PaperPrepareStatus} from '../../../data-interface/sql-immediate/paper-prepare.mts';
 import type {SqlImmediateReceipt} from '../../../data-interface/sql-immediate/types.mts';
 import type {HbsOutcome} from '../../../hbs-storage/boundary.mts';
 import {PreviewResources} from '../../literature-context/preview.mts';

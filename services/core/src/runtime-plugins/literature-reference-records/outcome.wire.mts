@@ -6,6 +6,7 @@ import type {PluginDataError} from "../../data-interface/plugin-resources.wire.m
 import {PluginDataErrorSerde} from "../../data-interface/plugin-resources.wire.mts";
 import type {SafeDatabaseError} from "../native/safe-database-error.wire.mts";
 import {SafeDatabaseErrorSerde} from "../native/safe-database-error.wire.mts";
+import {type ReferenceRecordRejectionV1, ReferenceRecordRejectionV1Serde} from '@research-assistant/workbench-backend-sdk/reference-records';
 
 export type ReferenceOutcome =
   "notStarted"
@@ -60,7 +61,7 @@ export interface ReferenceFailure {
 }
 
 export const ReferenceFailureSerde = defineSerde<ReferenceFailure>({kind:'struct',denyUnknown:false,fields:{
-  "progress": {shape: {kind: 'ref', resolve: () => ReferenceProgressSerde.shape}},
+  "progress": {shape: {kind: 'ref', resolve: () => ReferenceProgressSerde.shape}, flatten: true},
   "problem": {shape: {kind: 'ref', resolve: () => ReferenceProblemSerde.shape}},
   "rollbackError": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => SafeDatabaseErrorSerde.shape}}, skipNone: true}
 }});

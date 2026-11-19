@@ -18,10 +18,10 @@ export const KnowledgeCommandErrorSerde = defineSerde<KnowledgeCommandError>({ki
 }});
 
 export type CaptureCommandError =
-  KnowledgeCommandError
-  | CaptureTechnicalError;
+  {readonly Knowledge: KnowledgeCommandError}
+  | {readonly Technical: CaptureTechnicalError};
 
-export const CaptureCommandErrorSerde = defineSerde<CaptureCommandError>({kind:'enum',untagged:true,variants:[
+export const CaptureCommandErrorSerde = defineSerde<CaptureCommandError>({kind:'enum',untagged:true,retainVariant:true,variants:[
 {name:"Knowledge",shape:{kind: 'ref', resolve: () => KnowledgeCommandErrorSerde.shape}},
 {name:"Technical",shape:{kind: 'ref', resolve: () => CaptureTechnicalErrorSerde.shape}}
 ]});
@@ -32,7 +32,7 @@ export interface CaptureTechnicalError {
 }
 
 export const CaptureTechnicalErrorSerde = defineSerde<CaptureTechnicalError>({kind:'struct',denyUnknown:false,fields:{
-  "error": {shape: {kind: 'ref', resolve: () => AiCommandErrorSerde.shape}},
+  "error": {shape: {kind: 'ref', resolve: () => AiCommandErrorSerde.shape}, flatten: true},
   "currentRevision": {shape: {kind: 'option', item: {kind: 'i64'}}, skipNone: true}
 }});
 
