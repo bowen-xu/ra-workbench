@@ -1,9 +1,10 @@
 import {rustTrim} from '../value-functions.mts';
 import {createHash} from 'node:crypto';
-import {decodeJsonValue, encodeJsonValue, encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {CatalogError, type CreateBoundConversation, childSubmissionRequestId} from '@research-assistant/agent-core/conversation';
+import {decodeJsonValue, encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
+import {CatalogError, ConversationBindingSerde, childSubmissionRequestId} from '@research-assistant/agent-core/conversation';
 import type {ConversationBinding} from '@research-assistant/agent-core/conversation';
-import {SubmissionInputSerde} from '@research-assistant/agent-core/submission';
+import {SubmissionInputSerde, SubmissionError, validateSubmissionInput} from '@research-assistant/agent-core/submission';
 import type {SubmissionInput, SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {Database} from '../database.mts';
@@ -11,11 +12,16 @@ import type {Connection} from '../../storage/connection.mts';
 import * as repository from '../../agent/repository.mts';
 import * as submissions from '../../agent/repository/submissions.mts';
 import {uuidV5} from '../operation-identity.mts';
-import {SqlImmediateFailure, diagnostic} from './types.mts';
-import type {ReceiptIdentity} from './types.mts';
+import {SqlImmediateFailure, SqlMutationError, diagnostic} from './types.mts';
+import type {ReceiptIdentity, SqlFailureKind} from './types.mts';
+import {SqlRepositoryError} from '../../agent/repository/sql-error.mts';
 import {executeSql} from './kernel.mts';
 import * as receipts from './receipts.mts';
 const KIND = 'agent.child.submission';
+const frozen = defineSerde<{kind: string; version: number; parent: string; child: string; request: string; binding: ConversationBinding; input: SubmissionInput}>({kind: 'struct', denyUnknown: false, fields: {
+  kind: {shape: {kind: 'string'}}, version: {shape: {kind: 'u32'}}, parent: {shape: {kind: 'uuid'}}, child: {shape: {kind: 'uuid'}},
+  request: {shape: {kind: 'uuid'}}, binding: {shape: ConversationBindingSerde.shape}, input: {shape: SubmissionInputSerde.shape},
+}});
 export class ChildSubmissionIntent {
   constructor(readonly parent: string, readonly child: string, readonly request: string,
     readonly binding: ConversationBinding, readonly input: SubmissionInput) {}
@@ -23,27 +29,32 @@ export class ChildSubmissionIntent {
   identity(): ReceiptIdentity {
     const invalid = () => new SqlImmediateFailure('Domain', new CatalogError('InvalidInput'));
     const nil = '00000000-0000-0000-0000-000000000000';
-    try {this.input.validate();} catch {throw invalid();}
+    try {validateSubmissionInput(this.input);} catch (cause) {if (!(cause instanceof SubmissionError)) throw cause; throw invalid();}
     if (this.parent === nil || this.child === nil || this.request !== childSubmissionRequestId(this.child)
       || !rustTrim(this.binding.resourceId) || [...this.binding.resourceId].length > 256 || this.binding.resourceId.includes('\0')) throw invalid();
     let bytes: Uint8Array;
-    try {bytes = encodeJsonValue({kind: KIND, version: 1n, parent: this.parent, child: this.child, request: this.request,
-      binding: {kind: this.binding.kind, resourceId: this.binding.resourceId}, input: decodeJsonValue(SubmissionInputSerde.encode(this.input))});}
+    try {bytes = frozen.encode({kind: KIND, version: 1, parent: this.parent, child: this.child, request: this.request,
+      binding: this.binding, input: this.input});}
     catch {throw invalid();}
     return {operationId: this.operation(), kind: KIND, version: 1, fingerprint: createHash('sha256').update(bytes).digest()};
   }
 }
 export interface ChildSubmissionPrepared {readonly record: SubmissionRecord; readonly replayed: boolean;}
-function repositoryError(operation: string, fence: ReadFence, error: repository.SqlRepositoryError): SqlImmediateFailure {
+function repositoryError(operation: string, fence: ReadFence, error: unknown): SqlImmediateFailure {
+  if (!(error instanceof SqlRepositoryError)) throw error;
   if (error.kind === 'Sql') return receipts.storage(operation, fence, 'child-submission-write', error.original);
-  if (error.original.kind === 'NotFound') return new SqlImmediateFailure('Domain', new CatalogError('NotFound'));
-  return new SqlImmediateFailure(error.original.kind, diagnostic(operation, fence, 'child-submission-write', 'child_submission_rejected'));
+  if (!(error.original instanceof SubmissionError)) throw error.original;
+  if (error.original.code === 'NotFound') return new SqlImmediateFailure('Domain', new CatalogError('NotFound'));
+  const kinds: Record<Exclude<SubmissionError['code'], 'NotFound'>, SqlFailureKind> = {InvalidInput: 'Invalid', Conflict: 'Conflict', Corrupt: 'Corrupt', Unavailable: 'Unavailable'};
+  return new SqlImmediateFailure(kinds[error.original.code], diagnostic(operation, fence, 'child-submission-write', 'child_submission_rejected'));
 }
 async function bound(tx: Connection, intent: ChildSubmissionIntent, fence: ReadFence): Promise<void> {
-  const target = new CreateBoundConversation(intent.operation(), intent.child, intent.binding);
+  const target = {operation_id: intent.operation(), id: intent.child, binding: intent.binding};
   try {await repository.checkCreateBoundTargetIn(tx, target);}
   catch (cause) {
+    if (!(cause instanceof SqlMutationError)) throw cause;
     if (cause.kind === 'Sql') throw receipts.storage(intent.operation(), fence, 'child-submission-binding', cause.original);
+    if (!(cause.original instanceof CatalogError)) throw cause.original;
     throw new SqlImmediateFailure('Conflict', diagnostic(intent.operation(), fence, 'child-submission-binding', 'child_submission_target_unavailable'));
   }
   for (const id of [intent.parent, intent.child]) {

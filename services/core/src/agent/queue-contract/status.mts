@@ -1,7 +1,7 @@
 // Original queue_contract/status.rs, c54f796: frozen edit fact, never current queue substitution.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {QUEUE_EDIT_FAMILY, wireEdit, type QueueEditIntent, type QueueEditStatus} from '../../data-interface/sql-immediate/queue-edit.mts';
+import {QUEUE_EDIT_FAMILY, wireEdit, type QueueEditIntent, type QueueEditStatus} from '../../data-interface/sql-immediate/queue-edit/types.mts';
 import type {SqlImmediateDiagnostic, SqlImmediateReceipt} from '../../data-interface/sql-immediate/types.mts';
 import {CatalogMutationProofDto, CatalogMutationProofDtoSerde} from '../catalog-commands.mts';
 import {state, queueStateWire, type QueueState} from '../queue-contract.mts';

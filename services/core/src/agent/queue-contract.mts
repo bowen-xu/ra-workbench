@@ -6,7 +6,7 @@ import {UserInputSerde} from '@research-assistant/workbench-backend-sdk/agent-sh
 import type {ConversationBinding} from '@research-assistant/agent-core/conversation';
 import {ConversationBindingSerde} from '@research-assistant/agent-core/conversation';
 import type {InputQueue, QueueEdit} from '@research-assistant/agent-core/input-queue';
-import type {QueueStorageError as RepositoryError} from './repository/input-queue.mts';
+import type {QueueStorageError as RepositoryError} from './repository/input-queue/error.mts';
 import {QueueStorageError} from './queue-contract/storage.mts';
 export {QueueStorageError};
 export {failure} from './queue-contract/storage.mts';

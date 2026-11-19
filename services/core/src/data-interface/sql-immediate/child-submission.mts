@@ -1,9 +1,10 @@
 import {CatalogError} from '@research-assistant/agent-core/conversation';
+import {DataRuntimeError} from '@research-assistant/data-runtime';
 import type {ConversationBinding} from '@research-assistant/agent-core/conversation';
 import type {Database} from '../database.mts';
 import {parseUuid} from '../operation-identity.mts';
 import {SqlImmediateFailure, diagnostic} from './types.mts';
-import {unmanaged} from './kernel.mts';
+import {admissionError, unmanaged} from './kernel.mts';
 import * as receipts from './receipts.mts';
 export interface ChildSubmissionInspection {readonly epoch: string; readonly record: readonly [string, string] | null;}
 
@@ -12,7 +13,7 @@ export async function inspectChildSubmission(database: Database, parent: string,
   const nil = '00000000-0000-0000-0000-000000000000';
   if ([parent, child, request].includes(nil)) throw new SqlImmediateFailure('Domain', new CatalogError('InvalidInput'));
   const owner = database.owner; if (!owner) throw unmanaged(request);
-  return owner.inspectionGuard(async snapshot => database.raw.run(async connection => {
+  return owner.inspectionGuard(async snapshot => database.raw.run<ChildSubmissionInspection>(async connection => {
     let fence = {epoch: snapshot.accepted.epoch, position: snapshot.materialized};
     if (connection.inTransaction || snapshot.blocked || snapshot.closed) throw new SqlImmediateFailure('RecoveryRequired', diagnostic(request, fence, 'child-submission-status', 'submission_owner_unconfirmed'));
     fence = await receipts.statusFence(connection, request, fence, snapshot.accepted.position);
@@ -26,5 +27,5 @@ export async function inspectChildSubmission(database: Database, parent: string,
       if (typeof row.turn !== 'string' || typeof row.context !== 'string') throw new Error('invalid');
       return {epoch: fence.epoch, record: [parseUuid(row.turn), parseUuid(row.context)]};
     } catch {throw new SqlImmediateFailure('Corrupt', diagnostic(request, fence, 'child-submission-status', 'submission_identity_invalid'));}
-  }));
+  })).catch(cause => {if (!(cause instanceof DataRuntimeError)) throw cause; throw admissionError(request, cause);});
 }

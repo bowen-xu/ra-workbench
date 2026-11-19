@@ -1,7 +1,7 @@
 // Direct port: create_bound/tests.rs fixture; public catalog commands retain the original model.
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
-import sqlite3 from '@appthreat/sqlite3';
+import {openFixtureConnection} from '../../services/core/tests/original/agent/sqlite-fixture-owner.mts';
 import {AgentEvent} from '@research-assistant/agent-core/protocol';
 import type {CreateBoundConversation} from '@research-assistant/agent-core/conversation';
 import type {Connection} from '../../services/core/src/storage/connection.mts';
@@ -12,10 +12,10 @@ import {upgradeFilename} from './data-migration-original-upgrade-fixture.mts';
 import {count} from './data-migration-original-fixture.mts';
 export class CreationFixture {
  private constructor(readonly file:string,readonly sql:Connection,readonly db:Database,readonly command:CreateBoundConversation){}
- static async open(file:string,command:CreateBoundConversation){const sql=await sqlite3.open(file);await migrate(sql);return new CreationFixture(file,sql,await Database.open(sql,path.join(path.dirname(file),'data-log.sqlite')),command);}
+ static async open(file:string,command:CreateBoundConversation){const sql=await openFixtureConnection(file);await migrate(sql);return new CreationFixture(file,sql,await Database.open(sql,path.join(path.dirname(file),'data-log.sqlite')),command);}
  static async create(){const fixture=await CreationFixture.open(await upgradeFilename('create-bound.sqlite3'),{operation_id:randomUUID(),id:randomUUID(),binding:{kind:'note',resourceId:'one'}});await fixture.db.withGuard(guard=>guard.raw.run("insert into note_pages(id,title,created_at,updated_at) values('one','One','now','now'),('two','Two','now','now')"));return fixture;}
  async otherConversation(){const id=randomUUID();await this.db.withGuard(guard=>guard.raw.run("insert into agent_conversations(id,title) values(?1,'Pending')",id));return id;}
- async observer(){return sqlite3.open(this.file);}
+ async observer(){return openFixtureConnection(this.file);}
  async close(){await this.db.owner!.close(false);await this.sql.close();}
  async reopen(){await this.close();return CreationFixture.open(this.file,this.command);}
 }

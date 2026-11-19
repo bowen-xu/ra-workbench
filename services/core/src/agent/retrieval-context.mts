@@ -4,7 +4,7 @@ import {encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/work
 import {retrievalContext, type ContextText} from '@research-assistant/agent-core/submission';
 import {rustTrim, hasControl} from '@research-assistant/agent-core/primitives';
 import type {Connection} from '../storage/connection.mts';
-import {SqlRepositoryError} from './repository.mts';
+import {SqlRepositoryError} from './repository/sql-error.mts';
 export class RetrievalContextError extends Error {
   constructor(readonly kind: 'Invalid' | 'Conflict') {super(kind === 'Invalid' ? 'retrieval selection is invalid' : 'retrieval trace is unavailable or no longer matches its scope'); this.name = 'RetrievalContextError';}
 }

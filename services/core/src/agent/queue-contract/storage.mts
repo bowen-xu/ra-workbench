@@ -1,7 +1,7 @@
 // Original queue_contract/storage.rs, c54f796: finite safe diagnostics without queued payloads.
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import type {QueueEditIntent, QueueEditScope} from '../../data-interface/sql-immediate/queue-edit.mts';
-import {QueueEditFailure} from '../../data-interface/sql-immediate/queue-edit.mts';
+import type {QueueEditIntent, QueueEditScope} from '../../data-interface/sql-immediate/queue-edit/types.mts';
+import {QueueEditFailure} from '../../data-interface/sql-immediate/queue-edit/types.mts';
 import type {SqlImmediateFailure} from '../../data-interface/sql-immediate/types.mts';
 import {CommandError} from '../queue-contract.mts';
 export class QueueStorageError {

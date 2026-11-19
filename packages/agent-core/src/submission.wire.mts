@@ -26,14 +26,14 @@ export interface SubmissionInput {
 
 export const SubmissionInputSerde = defineSerde<SubmissionInput>({kind:'struct',denyUnknown:true,fields:{
   "text": {shape: {kind: 'string'}},
-  "userInput": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => UserInputSerde.shape}}, skipNone: true, default: []},
-  "skillInstructions": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => SkillInstructionsSerde.shape}}, skipNone: true, default: []},
+  "userInput": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => UserInputSerde.shape}}, skipEmpty: true, default: []},
+  "skillInstructions": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => SkillInstructionsSerde.shape}}, skipEmpty: true, default: []},
   "model": {shape: {kind: 'ref', resolve: () => ModelIdentitySerde.shape}},
   "reasoningEffort": {shape: {kind: 'option', item: {kind: 'string'}}},
   "serviceTier": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true, default: null},
   "remoteCompactionV2": {shape: {kind: 'option', item: {kind: 'bool'}}, skipNone: true, default: null},
   "context": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => ContextTextSerde.shape}}},
-  "instructions": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => InstructionFragmentSerde.shape}}, skipNone: true, default: []},
-  "instructionConfigs": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => InstructionConfigSnapshotSerde.shape}}, skipNone: true, default: []},
-  "skills": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => SubmissionSkillSerde.shape}}, skipNone: true, default: []}
+  "instructions": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => InstructionFragmentSerde.shape}}, skipEmpty: true, default: []},
+  "instructionConfigs": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => InstructionConfigSnapshotSerde.shape}}, skipEmpty: true, default: []},
+  "skills": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => SubmissionSkillSerde.shape}}, skipEmpty: true, default: []}
 }});

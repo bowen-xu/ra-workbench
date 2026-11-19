@@ -1,6 +1,6 @@
 // Original queue_contract/operation.rs, c54f796: existing SQL owner and retained worker transport.
 import type {InputQueue} from '@research-assistant/agent-core/input-queue';
-import {QueueEditFailure, type QueueEditIntent} from '../../data-interface/sql-immediate/queue-edit.mts';
+import {QueueEditFailure, type QueueEditIntent} from '../../data-interface/sql-immediate/queue-edit/types.mts';
 import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../data-interface/sql-immediate/types.mts';
 import type {AppStore} from '../../storage/index.mts';
 import {WorkerRetention} from '../repository/catalog/worker-retention.mts';
