@@ -19,6 +19,8 @@ export interface HistoryPage<Item>{readonly items:readonly Item[];readonly next_
  * idempotent, non-I/O, and must never release a successor's writer.
  */
 export interface ConversationStore<Item>{
+ /** Rust Item: Clone, provided by the concrete item owner; class values must retain their behavior. */
+ cloneItem(item:Item):Item;
  reserveWriter(lease:WriterLease):void;
  create(lease:WriterLease,signal?:AbortSignal):Promise<void>;
  resume(lease:WriterLease,signal?:AbortSignal):Promise<void>;

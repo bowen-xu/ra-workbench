@@ -40,12 +40,13 @@ export class LiveConversation<Item> implements Disposable{
   try{await awaitOwned(store.resume(lease,signal),signal);live.requireOpen();const history=await awaitOwned(store.history(query,signal),signal);live.requireOpen();return[live,history];}catch(error){live.discard();throw error;}
  }
  lease():WriterLease{return structuredClone(this.#lease);}
- private requireOpen():void{if(this.#signal?.aborted)throw canceled();if(this.#closed)throw new StoreError('WriterConflict');}
- async append(items:readonly Item[]):Promise<void>{this.requireOpen();if(items.length===0)return;await awaitOwned(this.#store.append(this.#lease,structuredClone(items),this.#signal),this.#signal);}
- async persist():Promise<bigint>{this.requireOpen();return awaitOwned(this.#store.persist(this.#lease,this.#signal),this.#signal);}
- async flush():Promise<bigint>{this.requireOpen();return awaitOwned(this.#store.flush(this.#lease,this.#signal),this.#signal);}
- async shutdown():Promise<bigint>{
-  this.requireOpen();try{const count=await awaitOwned(this.#store.shutdown(this.#lease,this.#signal),this.#signal);this.close();return count;}
+ private operationSignal(signal?:AbortSignal):AbortSignal|undefined{return signal===undefined?this.#signal:this.#signal===undefined?signal:AbortSignal.any([this.#signal,signal]);}
+ private requireOpen(signal?:AbortSignal):void{if(this.#signal?.aborted||signal?.aborted)throw canceled();if(this.#closed)throw new StoreError('WriterConflict');}
+ async append(items:readonly Item[],signal?:AbortSignal):Promise<void>{this.requireOpen(signal);if(items.length===0)return;const cancellation=this.operationSignal(signal);await awaitOwned(this.#store.append(this.#lease,items.map(item=>this.#store.cloneItem(item)),cancellation),cancellation);}
+ async persist(signal?:AbortSignal):Promise<bigint>{this.requireOpen(signal);const cancellation=this.operationSignal(signal);return awaitOwned(this.#store.persist(this.#lease,cancellation),cancellation);}
+ async flush(signal?:AbortSignal):Promise<bigint>{this.requireOpen(signal);const cancellation=this.operationSignal(signal);return awaitOwned(this.#store.flush(this.#lease,cancellation),cancellation);}
+ async shutdown(signal?:AbortSignal):Promise<bigint>{
+  this.requireOpen(signal);const cancellation=this.operationSignal(signal);try{const count=await awaitOwned(this.#store.shutdown(this.#lease,cancellation),cancellation);this.close();return count;}
   catch(error){if(error instanceof StoreError)throw new LiveShutdownError(this,error);throw error;}
  }
  private close():void{this.#closed=true;this.#signal?.removeEventListener('abort',this.#abort);}

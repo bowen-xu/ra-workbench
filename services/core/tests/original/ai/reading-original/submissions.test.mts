@@ -33,7 +33,7 @@ test('domain_hooks_finish_inside_the_original_owned_turn', async () => {
       let result: {ok: true; value: Awaited<ReturnType<typeof callWithWorkflow>>} | {ok: false; error: unknown};
       try {
         result = {ok: true, value: await callWithWorkflow(app, sessions, prepared, {auditText: 'synthetic frozen question', systemText: null,
-          messages: [{role: 'User', text: 'synthetic frozen question', images: []}]}, conversation, request, new CancellationSignal(), transportSubmissions, workflow)};
+          messages: [{role: 'user', text: 'synthetic frozen question', images: []}]}, conversation, request, new CancellationSignal(), transportSubmissions, workflow)};
       } catch (error) {result = {ok: false, error};}
       trace(app, 'returned-after-wait'); assert.deepEqual(stages(app), ['prepare', 'decorate', 'model', 'complete', 'returned-after-wait']);
       if (fail) {

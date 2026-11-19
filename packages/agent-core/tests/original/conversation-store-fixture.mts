@@ -4,6 +4,7 @@ import type {ConversationStore,WriterLease,HistoryQuery,HistoryPage} from '@rese
 interface Pending{lease:WriterLease;items:string[]}
 const matches=(a:WriterLease,b:WriterLease)=>a.conversation_id===b.conversation_id&&a.writer_id===b.writer_id;
 export class TestStore implements ConversationStore<string>{
+ cloneItem(item:string):string{return item;}
  readonly committed=new Map<string,string[]>();readonly writers=new Map<string,Pending>();#appendCalls=0;
  failHistory=false;failFlush=false;failCreateAfterReservation=false;readonly createReserved=Promise.withResolvers<void>();
  #pause:{promise:Promise<void>;resolve:()=>void;reject:(error:unknown)=>void;active:boolean}|null=null;

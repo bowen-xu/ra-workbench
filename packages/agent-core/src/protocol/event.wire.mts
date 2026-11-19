@@ -172,7 +172,11 @@ export type EventPayload =
   | {readonly "type": "turnFailed"; readonly "turnId": string; readonly "error": string; readonly "category": FailureCategory}
   | {readonly "type": "turnFinished"; readonly "turnId": string; readonly "outcome": TurnOutcome};
 
-export const EventPayloadSerde = defineSerde<EventPayload>({kind:'enum',tag:"type",variants:[
+export const EventPayloadSerde = defineSerde<EventPayload>({kind:'transform',decode:value=>value,encode:value=>{
+  // Original TaskKind::is_regular omits only the regular discriminator.
+  if(value!==null&&typeof value==='object'&&'type'in value&&value.type==='turnStarted'&&'taskKind'in value&&value.taskKind==='regular')return {...value,taskKind:undefined};
+  return value;
+},shape:{kind:'enum',tag:"type",variants:[
 {name:"conversationRolledBack",shape:{kind:'struct',denyUnknown:true,fields:{
   "turnId": {shape: {kind:'uuid'}},
   "userTurns": {shape: {kind: 'u32'}}
@@ -220,7 +224,7 @@ export const EventPayloadSerde = defineSerde<EventPayload>({kind:'enum',tag:"typ
   "turnId": {shape: {kind:'uuid'}},
   "contextSnapshotId": {shape: {kind:'uuid'}},
   "model": {shape: {kind: 'ref', resolve: () => ModelIdentitySerde.shape}},
-  "taskKind": {shape: {kind: 'ref', resolve: () => TaskKindSerde.shape}, skipNone: true, default: 0}
+  "taskKind": {shape: {kind: 'ref', resolve: () => TaskKindSerde.shape}, skipNone: true, default: "regular"}
 }}},
 {name:"phaseChanged",shape:{kind:'struct',denyUnknown:true,fields:{
   "turnId": {shape: {kind:'uuid'}},
@@ -300,7 +304,7 @@ export const EventPayloadSerde = defineSerde<EventPayload>({kind:'enum',tag:"typ
   "turnId": {shape: {kind:'uuid'}},
   "outcome": {shape: {kind: 'ref', resolve: () => TurnOutcomeSerde.shape}}
 }}}
-]});
+]}});
 
 export interface AgentEvent {
   readonly "schemaVersion": number;

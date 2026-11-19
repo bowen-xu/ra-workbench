@@ -4,14 +4,13 @@ import assert from 'node:assert/strict';
 import {inspect} from 'node:util';
 import {CompletedModelItemSerde,type CompletedModelItem} from '@research-assistant/agent-core/model';
 import {NativeItemData} from '@research-assistant/agent-core/protocol';
-import {readShape,writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {capture,render,hasToolNamespace,validateScope,validateChatgptScope} from '../../../../src/agent/model/responses-native.mts';
 import {encodeResponsesRequest,ResponsesEndpointKind} from '../../../../src/agent/model/responses-request.mts';
 import {nativeScope,mutable,record,array,failure,nativeRequest,nativeMessage} from './fixture.mts';
 
 const capabilities={vision:false,tools:true,parallelTools:false,reasoningEfforts:[]};
-const restored=(item:CompletedModelItem)=>readShape(CompletedModelItemSerde.shape,writeShape(CompletedModelItemSerde.shape,item)) as CompletedModelItem;
+const restored=(item:CompletedModelItem)=>CompletedModelItemSerde.decode(CompletedModelItemSerde.encode(item));
 test('message_template_round_trips_parts_unknown_fields_and_unicode_without_body_copy',()=>{
   const original={id:'msg-1',type:'message',role:'assistant',phase:'commentary',
     future_item:{signature:'metadata'},content:[

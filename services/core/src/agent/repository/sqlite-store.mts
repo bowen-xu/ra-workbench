@@ -15,7 +15,7 @@ async function withPending<Item, Value>(writer: Writer<Item>, operation: (pendin
 class Ticket implements Disposable {canceled = false; [Symbol.dispose](): void {this.canceled = true;}}
 /** Owns both completion handlers even when the caller abandons its wait. The started worker retains all real locks. */
 function awaitJob<Value>(job: Promise<Value>, ticket: Ticket, signal?: AbortSignal): Promise<Value> {
-  return new Promise((resolve, reject) => {
+  return new Promise<Value>((resolve, reject) => {
     const abort = (): void => {ticket[Symbol.dispose](); reject(new DOMException('The operation was aborted', 'AbortError'));};
     signal?.addEventListener('abort', abort, {once: true});
     void job.then(value => {signal?.removeEventListener('abort', abort); resolve(value);}, cause => {signal?.removeEventListener('abort', abort); reject(cause);});
@@ -23,11 +23,18 @@ function awaitJob<Value>(job: Promise<Value>, ticket: Ticket, signal?: AbortSign
   }).finally(() => ticket[Symbol.dispose]());
 }
 export class SqliteConversationStore<Item = AgentEvent> implements ConversationStore<Item> {
-  readonly connection: Database; readonly #writers = new Map<string, Writer<Item>>();
+  readonly connection: Database; readonly #writers = new Map<string, Writer<Item>>(); readonly #jobs = new Set<Promise<unknown>>();
   constructor(connection: Database | Connection, readonly initialTitle: string, readonly codec: JournalCodec<Item> = agentEventCodec as unknown as JournalCodec<Item>) {
     if (rustTrim(initialTitle) === '' || [...initialTitle].length > 180) throw new StoreError('InvalidBatch');
     this.connection = connection instanceof Database ? connection : Database.forCompatibilityFixture(connection);
   }
+  /** Copy through the registered item codec, retaining private event state and exact integer values. */
+  cloneItem(item: Item): Item {return this.codec.decode(this.codec.encode(item));}
+  #awaitJob<Value>(job:Promise<Value>,ticket:Ticket,signal?:AbortSignal):Promise<Value>{
+    this.#jobs.add(job);void job.then(()=>{this.#jobs.delete(job);},()=>{this.#jobs.delete(job);});return awaitJob(job,ticket,signal);
+  }
+  /** Original runtime-drop barrier: wait for the retained workers, including canceled callers. */
+  async drain():Promise<void>{while(this.#jobs.size!==0)await Promise.allSettled([...this.#jobs]);}
   #writer(lease: WriterLease): Writer<Item> {const writer = this.#writers.get(lease.conversation_id); if (writer === undefined || writer.lease.writer_id !== lease.writer_id) throw new StoreError('WriterConflict'); return writer;}
   /** The original private run is kept as a real owner entry for its original commit-race unit test. */
   async run<Value>(lease: WriterLease, operation: (db: Connection, pending: Pending<Item>) => Promise<Value>, signal?: AbortSignal): Promise<Value> {
@@ -41,12 +48,12 @@ export class SqliteConversationStore<Item = AgentEvent> implements ConversationS
         return await operation(guard.raw, pending);
       } finally {await guard.close();}
     });
-    return awaitJob(job, ticket, signal);
+    return this.#awaitJob(job, ticket, signal);
   }
   async #runPending<Value>(lease: WriterLease, operation: (pending: Pending<Item>) => Promise<Value>, signal?: AbortSignal): Promise<Value> {
     const writer = this.#writer(lease), ticket = new Ticket();
     const job = withPending(writer, async pending => {if (ticket.canceled || !writer.active) throw new StoreError('WriterConflict'); return operation(pending);});
-    return awaitJob(job, ticket, signal);
+    return this.#awaitJob(job, ticket, signal);
   }
   async #save(lease: WriterLease, close: boolean, signal?: AbortSignal): Promise<bigint> {
     if (this.connection.logged()) return this.#saveLogged(lease, close, signal);
@@ -96,7 +103,7 @@ export class SqliteConversationStore<Item = AgentEvent> implements ConversationS
   }
   append(lease: WriterLease, items: readonly Item[], signal?: AbortSignal): Promise<void> {
     return this.#runPending(lease, async pending => {if (pending.state === 'unopened') throw new StoreError('WriterConflict'); if (pending.items.length + items.length > 500) throw new StoreError('InvalidBatch');
-      pending.items.push(...items.map(item => item instanceof AgentEvent ? item.clone() as Item : structuredClone(item)));}, signal);
+      pending.items.push(...items.map(item => this.cloneItem(item)));}, signal);
   }
   persist(lease: WriterLease, signal?: AbortSignal): Promise<bigint> {return this.#save(lease, false, signal);}
   flush(lease: WriterLease, signal?: AbortSignal): Promise<bigint> {return this.#save(lease, false, signal);}
@@ -109,7 +116,7 @@ export class SqliteConversationStore<Item = AgentEvent> implements ConversationS
     const ticket = new Ticket();
     const job = (async () => {let guard; try {guard = await this.connection.lock();} catch (cause) {throw new StoreError('Persistence', {diagnostic: String(cause)});}
       try {return await readHistory(guard.raw, query, this.codec);} catch (cause) {if (cause instanceof JournalError) throw mapError(cause, query.conversation_id); throw cause;} finally {await guard.close();}})();
-    return awaitJob(job, ticket, signal);
+    return this.#awaitJob(job, ticket, signal);
   }
 }
 export function mapError(error: JournalError, conversationId: string): StoreError {
