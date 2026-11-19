@@ -89,8 +89,8 @@ test('a missing forward source retains the original file error before process or
  const f=fixture(),p=await physical(t);await assert.rejects(query.forward(f.domain,p.request,'missing.tex',1,1),error=>native(error,'not_found'));assert.equal(f.inputs.length,0);
 });
 
-test('unexpected filesystem resolution errors preserve their original Node identity',async t=>{
- const f=fixture(),p=await physical(t);f.setDecision(()=>({kind:'inverseCandidates',candidates:{items:[{input:'missing.tex',line:4,column:1}],generatedInput:false}}));await assert.rejects(query.inverse(f.domain,p.request,1,0,0),error=>{assert.ok(error instanceof Error);assert.ok('code' in error&&error.code==='ENOENT');assert.equal(error instanceof NativeHostError,false);return true;});
+test('known inverse source IO retains the original storage category and Native request',async t=>{
+ const f=fixture(),p=await physical(t);f.setDecision(()=>({kind:'inverseCandidates',candidates:{items:[{input:'missing.tex',line:4,column:1}],generatedInput:false}}));await assert.rejects(query.inverse(f.domain,p.request,1,0,0),error=>{assert.ok(native(error,'storage_error'));assert.match(error.message,/ENOENT/u);assert.equal(error.requestId,'compile-request-1');return true;});
 });
 
 test('Agent workspace forwards the original phase, null run ID, line and IEEE coordinates',async t=>{

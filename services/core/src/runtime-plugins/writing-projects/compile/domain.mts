@@ -5,8 +5,6 @@ import type {Input as ProjectInput,Decision as ProjectDecision} from '@research-
 import {WritingError} from '../../../agent/writing-error.mts';
 import {NativeProfile,type ProjectOperation} from '../../native/index.mts';
 import {accept} from '../../native/package.mts';
-import {StorageError} from '../../../storage/error.mts';
-import {TextFileError} from '../../../scoped-text-files.mts';
 import {RuntimePluginError} from '../../index.mts';
 import type {Binding} from '../context.mts';
 import {failure,sqlError} from '../index.mts';
@@ -21,6 +19,6 @@ export class Domain {
   async regenerate(store:AppStore,manuscriptId:string,operation:ProjectOperation):Promise<void>{const result=await operateFilesWithOperation(store,this.binding.service,this.binding.catalog,this.binding.packageKey,manuscriptId,{kind:'Bibliography',call:{kind:'Regenerate'}},operation);if(result.kind!=='BibliographyStatus')throw this.mismatch();}
   operation(){return this.binding.service.projectOperation(this.binding.packageKey);}
   async run(run:CompileRun):Promise<CompileRun>{const decision=await this.call({phase:'projectRun',run});if(decision.kind!=='run')throw this.mismatch();return decision.run;}
-  error(cause:unknown){if(cause instanceof StorageError)cause=new WritingError('Storage',cause);else if(cause instanceof TextFileError)cause=WritingError.fromTextFile(cause);else if(cause instanceof Error&&'errno' in cause&&typeof cause.errno==='number'&&'code' in cause&&typeof cause.code==='string'&&cause.code.startsWith('SQLITE_'))cause=new WritingError('Database',cause);if(!(cause instanceof WritingError))throw cause;const error=cause.kind==='Database'?sqlError(this.binding.packageKey,'compile',cause.cause):failure(cause.code(),String(cause),this.binding.packageKey);if(this.last){error.instanceId=this.last[0];error.requestId=this.last[1];}return error;}
+  error(cause:unknown){const writing=WritingError.from(cause),error=writing.kind==='Database'?sqlError(this.binding.packageKey,'compile',writing.cause):failure(writing.code(),String(writing),this.binding.packageKey);if(this.last){error.instanceId=this.last[0];error.requestId=this.last[1];}return error;}
   mismatch(){const error=failure('plugin_host_response_mismatch','写作编译结果与本次阶段不匹配。',this.binding.packageKey);if(this.last){error.instanceId=this.last[0];error.requestId=this.last[1];}return error;}
 }
