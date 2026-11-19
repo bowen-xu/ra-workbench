@@ -64,8 +64,10 @@ function pretty(bytes: Uint8Array): Uint8Array {
   return new TextEncoder().encode(output + '\n');
 }
 export class JsonCredentialStore {
-  private readonly operationLock = new AsyncMutex(undefined);
-  private constructor(private readonly filename: string, private readonly allowLegacyDevelopmentRead: boolean) {}
+  private constructor(private readonly filename: string, private readonly allowLegacyDevelopmentRead: boolean,
+    private readonly operationLock = new AsyncMutex(undefined)) {}
+  /** Original derived Clone copies the path/read policy and shares Arc<Mutex<()>>. */
+  clone(): JsonCredentialStore {return new JsonCredentialStore(this.filename, this.allowLegacyDevelopmentRead, this.operationLock);}
   static async fromApp(app: CredentialApplication): Promise<JsonCredentialStore> {
     const explicit = process.env[DEVELOPMENT_CREDENTIAL_PATH_VARIABLE];
     if (app.usesDevelopmentData && explicit !== undefined) return JsonCredentialStore.fromExplicitDevelopmentPath(explicit);
