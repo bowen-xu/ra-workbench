@@ -1,4 +1,5 @@
 // Original context_session/catalog.rs: application-owned hierarchy, every child owner rechecked.
+import {ContextCatalogReadError} from '../context-catalog.mts';
 import {createHash} from 'node:crypto';
 import {normalizeUuid} from '@research-assistant/workbench-backend-sdk/serde';
 import {encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -35,7 +36,7 @@ export async function searchWithReaders(db: Connection, query: string, papers: P
 }
 export async function validatePartsWithScope(db: Connection, owner: Resource, id: string, parts: readonly Part[], writing: WritingScope | null): Promise<void> {
   if (parts.length === 0 && !group.isDynamic(owner) || parts.length > 256 || owner.kind === 'noteGroup' && owner.newMemberAccess !== null && owner.groupAccess === null) throw new Error('InvalidInput');
-  if (owner.kind === 'manuscript') {if (writing === null) throw new Error('Unavailable'); writing = await writing.require();} const keys = new Set<string>();
+  if (owner.kind === 'manuscript') {if (writing === null) throw new Error('Unavailable'); try {writing = await writing.require();} catch (cause) {if (cause instanceof ContextCatalogReadError) throw Error.fromCatalog(cause); throw cause;}} const keys = new Set<string>();
   for (const part of parts) {let key; try {key = Buffer.from(ResourceSerde.encode(part.resource)).toString();} catch {throw new Error('InvalidInput');} if (rustTrim(part.label) === '' || Buffer.byteLength(part.label) > 4096 || keys.has(key)) throw new Error('InvalidInput'); keys.add(key); let valid = false; const resource = part.resource;
     if (owner.kind === 'paperGroup') {
       if (resource.kind === 'paper' && resource.attachmentId !== null && resource.pageIndex === null) valid = resource.resourceId === id && part.access === 'readOnly' && await group.attachmentOverride(db, id, resource.attachmentId);
@@ -43,7 +44,7 @@ export async function validatePartsWithScope(db: Connection, owner: Resource, id
       else if (resource.kind === 'paperMetadata' || resource.kind === 'paperPortrait') valid = resource.resourceId === id;
       else if (resource.kind === 'structuredObject') valid = await structured.belongs(db, resource.resourceId, id);
       else if (resource.kind === 'note') {let row; try {row = await db.get("select exists(select 1 from reading_note_sources where page_id=?1 and paper_id_snapshot=?2) or exists(select 1 from note_links where source_page_id=?1 and source_block_id is null and target_kind='paper' and target_id=?2 and relation_type='derived_from') or (?3 and not exists(select 1 from reading_note_sources where page_id=?1)) as valid", [resource.resourceId, id, !part.selected && group.isDynamic(owner) ? 1 : 0]);} catch {throw new Error('Unavailable');} valid = Boolean(row?.valid);}
-    } else if (owner.kind === 'manuscript' && resource.kind === 'manuscriptFile' && resource.resourceId === id) {let pathValid = true; try {validatePath(resource.path);} catch {pathValid = false;} if (pathValid) {if (writing === null) throw new Error('Unavailable'); valid = await writing.isTextPath(resource.path);}}
+    } else if (owner.kind === 'manuscript' && resource.kind === 'manuscriptFile' && resource.resourceId === id) {let pathValid = true; try {validatePath(resource.path);} catch {pathValid = false;} if (pathValid) {if (writing === null) throw new Error('Unavailable'); try {valid = await writing.isTextPath(resource.path);} catch (cause) {if (cause instanceof ContextCatalogReadError) throw Error.fromCatalog(cause); throw cause;}}}
     else if (owner.kind === 'noteGroup' && resource.kind === 'note') valid = resource.resourceId === id;
     if (!valid) throw new Error('InvalidInput');
   }

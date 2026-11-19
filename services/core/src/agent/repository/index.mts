@@ -3,7 +3,7 @@ export {SqliteConversationStore} from './sqlite-store.mts';
 export {SqlRepositoryError} from './sql-error.mts';
 export {JournalError, readHistory, appendBatch, createConversation} from './journal.mts';
 export * as journal from './journal.mts';
-export {SqliteConversationCatalog, type WorkerRetention, bindingTargetQuery, AuthorizationError, authorizeRollbackIn,
+export {SqliteConversationCatalog, WorkerRetention, bindingTargetQuery, AuthorizationError, authorizeRollbackIn,
   DeletionSqlError, type PreparedDeletion, deleteIn, deletionReplaySql, deletionRequestHash,
   PreparedFork, forkIn, validateForkRequest, type ValidatedArchive, archiveIn, checkArchiveIn,
   checkCreateBoundIn, checkCreateBoundTargetIn, createBoundIn, checkRenameIn, renameIn} from './catalog.mts';
