@@ -1,11 +1,12 @@
+import {CatalogError} from '@research-assistant/agent-core/conversation';
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {Database} from '../database.mts';
 import type {Connection} from '../../storage/connection.mts';
 import * as queue from '../../agent/repository/input-queue/preview-prepare.mts';
 import type {WritingContextReader} from '../../agent/writing-context.mts';
 import {Flow} from '../../ai/structured-resource-validation.mts';
-import {SqlImmediateFailure, diagnostic} from './types.mts';
-import type {ReceiptIdentity, SqlImmediateReceipt, SqlImmediateDiagnostic, SqlMutationError} from './types.mts';
+import {SqlImmediateFailure, SqlMutationError, diagnostic} from './types.mts';
+import type {ReceiptIdentity, SqlImmediateReceipt, SqlImmediateDiagnostic} from './types.mts';
 import {executeSql, unmanaged} from './kernel.mts';
 import * as receipts from './receipts.mts';
 import {SourcePause} from './writing-source.mts';
@@ -17,9 +18,11 @@ export function identity(command: queue.QueuePreviewPrepareIntent): ReceiptIdent
   let frozen; try {frozen = queue.command(command);} catch (cause) {if (cause.kind === 'Domain') throw new SqlImmediateFailure('Domain', cause.original); throw new Error('command encoding performs no SQL', {cause});}
   return {operationId: command.requestId, kind: 'agent.queue.preview.prepare', version: 1, fingerprint: queue.commandFingerprint(frozen)};
 }
-export function prepareError(command: queue.QueuePreviewPrepareIntent, fence: ReadFence, phase: string, cause: SqlMutationError): SqlImmediateFailure {
+export function prepareError(command: queue.QueuePreviewPrepareIntent, fence: ReadFence, phase: string, cause: unknown): SqlImmediateFailure {
+  if (!(cause instanceof SqlMutationError)) throw cause;
   if (cause.kind === 'Sql') return receipts.storage(command.requestId, fence, phase, cause.original);
-  if (cause.original.kind === 'Corrupt') return corrupt(command, fence, phase, 'queue_prepare_state_corrupt');
+  if (!(cause.original instanceof CatalogError)) throw cause.original;
+  if (cause.original.code === 'Corrupt') return corrupt(command, fence, phase, 'queue_prepare_state_corrupt');
   return new SqlImmediateFailure('Domain', cause.original);
 }
 export function corrupt(command: queue.QueuePreviewPrepareIntent, fence: ReadFence, phase: string, cause: string): SqlImmediateFailure {

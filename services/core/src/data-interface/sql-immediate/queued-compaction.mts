@@ -1,11 +1,12 @@
 import {createHash} from 'node:crypto';
+import {CatalogError} from '@research-assistant/agent-core/conversation';
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {Database} from '../database.mts';
 import * as queue from '../../agent/repository/input-queue/queued-compaction.mts';
 import type {WritingContextReader} from '../../agent/writing-context.mts';
 import {Flow} from '../../ai/structured-resource-validation.mts';
-import {SqlImmediateFailure, diagnostic} from './types.mts';
-import type {ReceiptIdentity, SqlMutationError} from './types.mts';
+import {SqlImmediateFailure, SqlMutationError, diagnostic} from './types.mts';
+import type {ReceiptIdentity} from './types.mts';
 import {executeSql, unmanaged} from './kernel.mts';
 import * as receipts from './receipts.mts';
 import {SourcePause} from './writing-source.mts';
@@ -15,12 +16,21 @@ export function prepareReceiptIdentity(operation: string, command: string): Rece
 function identity(operationId: string, kind: string, command: string): ReceiptIdentity {
   return {operationId, kind, version: 1, fingerprint: createHash('sha256').update(`${kind}:1:${command}`).digest()};
 }
-function failure(operation: string, fence: ReadFence, phase: string, error: SqlMutationError): SqlImmediateFailure {
+function failure(operation: string, fence: ReadFence, phase: string, error: unknown): SqlImmediateFailure {
+  if (!(error instanceof SqlMutationError)) throw error;
   if (error.kind === 'Sql') return receipts.storage(operation, fence, phase, error.original);
-  if (error.original.kind === 'Corrupt') return new SqlImmediateFailure('Corrupt', diagnostic(operation, fence, phase, 'queued_compaction_state_corrupt'));
+  if (!(error.original instanceof CatalogError)) throw error.original;
+  if (error.original.code === 'Corrupt') return new SqlImmediateFailure('Corrupt', diagnostic(operation, fence, phase, 'queued_compaction_state_corrupt'));
   return new SqlImmediateFailure('Domain', error.original);
 }
-function initial(error: SqlMutationError): never {if (error.kind === 'Domain') throw new SqlImmediateFailure('Domain', error.original); throw new Error('command encoding performs no SQL', {cause: error});}
+function initial(error: unknown): never {
+  if (!(error instanceof SqlMutationError)) throw error;
+  if (error.kind === 'Domain') {
+    if (!(error.original instanceof CatalogError)) throw error.original;
+    throw new SqlImmediateFailure('Domain', error.original);
+  }
+  throw new Error('command encoding performs no SQL', {cause: error});
+}
 export async function replayQueuedCompactionPrepare(database: Database, command: queue.PrepareIntent): Promise<queue.QueuedCompactionState | null> {
   let frozen; try {frozen = queue.prepareCommand(command);} catch (cause) {initial(cause);}
   const id = prepareReceiptIdentity(command.requestId, frozen); const owner = database.owner; if (!owner) throw unmanaged(command.requestId);

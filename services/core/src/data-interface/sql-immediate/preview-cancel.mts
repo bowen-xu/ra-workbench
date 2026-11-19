@@ -13,9 +13,11 @@ import * as compact from './preview-cancel/compact.mts';
 import {identity} from './preview-cancel/types.mts';
 import type {CancelPreviewIntent} from './preview-cancel/types.mts';
 export * from './preview-cancel/types.mts';
-export function cancelError(command: CancelPreviewIntent, fence: ReadFence, phase: string, cause: SqlMutationError): SqlImmediateFailure {
+export function cancelError(command: CancelPreviewIntent, fence: ReadFence, phase: string, cause: unknown): SqlImmediateFailure {
+  if (!(cause instanceof SqlMutationError)) throw cause;
   if (cause.kind === 'Sql') return receipts.storage(command.requestId, fence, phase, cause.original);
-  if (cause.original.kind === 'Corrupt') return new SqlImmediateFailure('Corrupt', diagnostic(command.requestId, fence, phase, 'queue_cancel_state_corrupt'));
+  if (!(cause.original instanceof CatalogError)) throw cause.original;
+  if (cause.original.code === 'Corrupt') return new SqlImmediateFailure('Corrupt', diagnostic(command.requestId, fence, phase, 'queue_cancel_state_corrupt'));
   return new SqlImmediateFailure('Domain', cause.original);
 }
 export function writingError(cause: writingSubmission.WritingSubmissionError): SqlMutationError {
