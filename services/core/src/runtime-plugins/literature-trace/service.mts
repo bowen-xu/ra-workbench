@@ -10,6 +10,11 @@ import {NativeHost} from '../native/transport.mts';
 import * as package_ from '../native/package.mts';
 import {deadline, NativeWaitTimeout, OwnedTask} from '../native/owned-task.mts';
 import {TraceResources} from './data.mts';
+import {attachments as attachmentsImpl} from './service/attachments.mts';
+import {applyImportJobs as applyImportJobsImpl} from './service/import-jobs.mts';
+import {startPdfImport as startPdfImportImpl} from './service/pdf-import.mts';
+type WithoutOwner<Args extends readonly unknown[]> = Args extends readonly [unknown, ...infer Rest] ? Rest : never;
+
 export interface DecidedTrace {readonly decision: TraceDecision; readonly instanceId: string; readonly requestId: string}
 /** Domain-method source files extend this same owner during the common integration pass. */
 export class LiteratureTraceService {
@@ -20,6 +25,15 @@ export class LiteratureTraceService {
   readonly cleanupFailed: CleanupFence = {value: false};
   readonly doiOperations = new AsyncRwLock();
   constructor(readonly catalog: RuntimePluginCatalog) {}
+  attachments(...args: WithoutOwner<Parameters<typeof attachmentsImpl>>): ReturnType<typeof attachmentsImpl> {
+    return attachmentsImpl(this, ...args);
+  }
+  applyImportJobs(...args: WithoutOwner<Parameters<typeof applyImportJobsImpl>>): ReturnType<typeof applyImportJobsImpl> {
+    return applyImportJobsImpl(this, ...args);
+  }
+  startPdfImport(...args: WithoutOwner<Parameters<typeof startPdfImportImpl>>): ReturnType<typeof startPdfImportImpl> {
+    return startPdfImportImpl(this, ...args);
+  }
   static error(code: string, message: string): NativeHostError {return NativeHostError.forProfile(NativeProfile.NoteTraceDecision, code, message);}
   available(): void {
     if (this.cleanupFailed.value) throw LiteratureTraceService.error('plugin_host_cleanup_blocked', '旧原生实例或输入未确认收尾；请重启应用后再试。');

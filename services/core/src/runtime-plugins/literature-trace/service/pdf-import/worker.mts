@@ -1,10 +1,11 @@
 // Original literature_trace/service/pdf_import/worker.rs. Each finite item stays pinned to the accepted instance.
+import {traceError} from '../../service-error.mts';
 import {cleanDoi, normalizedDoi} from '../../../../doi.mts';
 import * as execute from '../../../literature-pdf-import/execute.mts';
 import type {PdfStorage, PendingPdfResult} from '../../../literature-pdf-import/execute.mts';
 import {NativeHostError} from '../../../native/diagnostics.mts';
 import type {NativeHost} from '../../../native/transport.mts';
-import {LiteratureTraceService} from '../../service.mts';
+import type {LiteratureTraceService} from '../../service.mts';
 import {pdfBlock, pdfCall, bind, mismatch, clearPrevious} from '../pdf-import.mts';
 export async function pdfWorker(owner: LiteratureTraceService, storage: PdfStorage, key: string, instance: string, job: string): Promise<void> {
   await pdfBlock('pdf-running', () => execute.markRunning(storage.clone(), job));
@@ -26,7 +27,7 @@ export async function pdfWorker(owner: LiteratureTraceService, storage: PdfStora
 }
 async function pdfItem(owner: LiteratureTraceService, host: NativeHost, storage: PdfStorage, job: string, result: PendingPdfResult, index: number): Promise<void> {
   const progress = execute.progress(job, 'pdf-decode'); progress.resultId = result.id;
-  const call = (input: Parameters<typeof pdfCall>[2]) => pdfCall(owner, host, input).catch(cause => {throw progress.bind(cause);});
+  const call = (input: Parameters<typeof pdfCall>[2]) => pdfCall(owner, host, input).catch(cause => {if (!(cause instanceof NativeHostError)) throw cause; throw progress.bind(cause);});
   const decoded = await call({kind: 'decodePdfImportCandidate', rawInput: result.rawInput});
   if (decoded.kind !== 'pdfImportCandidateDecoded') throw progress.bind(mismatch(host));
   if (decoded.outcome.rawInput !== result.rawInput || decoded.outcome.candidate.draft.id !== null) throw progress.bind(mismatch(host));
@@ -49,7 +50,7 @@ async function pdfItem(owner: LiteratureTraceService, host: NativeHost, storage:
   await pdfBlock('pdf-result-update', () => execute.record(storage, result.id, item, index, progress)).catch(cause => {throw bind(host, cause);});
 }
 function pinned(host: NativeHost | null, key: string, instance: string): NativeHost {
-  if (host === null) throw LiteratureTraceService.error('plugin_host_instance_changed', 'PDF导入原生实例已变化；此任务不会自动重放。');
-  if (host.packageKey() !== key || host.isFailed() || host.requestIdentity()?.[0] !== instance) {const error = LiteratureTraceService.error('plugin_host_instance_changed', 'PDF导入原生实例已变化；此任务不会自动重放。'); error.instanceId = instance; throw error;}
+  if (host === null) throw traceError('plugin_host_instance_changed', 'PDF导入原生实例已变化；此任务不会自动重放。');
+  if (host.packageKey() !== key || host.isFailed() || host.requestIdentity()?.[0] !== instance) {const error = traceError('plugin_host_instance_changed', 'PDF导入原生实例已变化；此任务不会自动重放。'); error.instanceId = instance; throw error;}
   return host;
 }

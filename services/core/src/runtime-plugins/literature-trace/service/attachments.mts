@@ -1,10 +1,12 @@
 // Original literature_trace/service/attachments.rs. One owner spans preparation and accepted Core writes.
+import {traceError} from '../service-error.mts';
+import {RuntimePluginError} from '../../index.mts';
 import {isDeepStrictEqual} from 'node:util';
 import type {AttachmentPlanV1, AttachmentPrepareInputV1} from '@research-assistant/workbench-backend-sdk/attachments';
 import {attachmentRejectionCode, attachmentRejectionMessage} from '@research-assistant/workbench-backend-sdk/attachments';
 import type {Connection} from '../../../storage/connection.mts';
 import type {AppStore} from '../../../storage/app-store.mts';
-import {LiteratureTraceService} from '../service.mts';
+import type {LiteratureTraceService} from '../service.mts';
 import {AttachmentFailure, AttachmentProgress} from '../../literature-attachments/failure.mts';
 import {AttachmentResources} from '../../literature-attachments/resources.mts';
 import type {AttachmentRequest, AttachmentResult} from '../../literature-attachments/index.mts';
@@ -13,17 +15,17 @@ import {NativeHostError} from '../../native/diagnostics.mts';
 import type {NativeHost} from '../../native/transport.mts';
 import * as package_ from '../../native/package.mts';
 import {OwnedTask} from '../../native/owned-task.mts';
-const failure = LiteratureTraceService.error;
+const failure = traceError;
 async function worker<T>(run: () => Promise<T>, unknown: () => NativeHostError): Promise<T> {
   const task = new OwnedTask(async () => {try {return {Ok: await run()} as const;} catch (cause) {if (cause instanceof NativeHostError) return {Err: cause} as const; throw cause;}});
   let result; try {result = await task.take();} catch {throw unknown();} if ('Err' in result) throw result.Err; return result.Ok;
 }
 export async function doclingAttachmentPath(owner: LiteratureTraceService, db: Connection, key: string, contentDirectory: string, attachmentId: string): Promise<string> {
-  try {owner.available();} catch (cause) {throw (cause as NativeHostError).package(key);}
+  try {owner.available();} catch (cause) {if (!(cause instanceof NativeHostError)) throw cause; throw cause.package(key);}
   const packageValue = await package_.acceptAttachments(owner.catalog, key); let resources: AttachmentResources;
-  try {resources = await AttachmentResources.loadContentPath(owner.catalog, packageValue);} catch (cause) {throw failure(cause.code, cause.message).package(key);}
+  try {resources = await AttachmentResources.loadContentPath(owner.catalog, packageValue);} catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw failure(cause.code, cause.message).package(key);}
   if (resources.packageKey() !== key) throw failure('plugin_host_response_mismatch', '附件资源不属于本次文献包。').package(key);
-  try {return await execution.contentPath(db, contentDirectory, resources, attachmentId);} catch (cause) {throw (cause as AttachmentFailure).native().package(key);}
+  try {return await execution.contentPath(db, contentDirectory, resources, attachmentId);} catch (cause) {if (!(cause instanceof AttachmentFailure)) throw cause; throw cause.native().package(key);}
 }
 export async function attachments(owner: LiteratureTraceService, store: AppStore, key: string, request: AttachmentRequest): Promise<AttachmentResult> {
   try {return await worker(() => attachmentsOwned(owner, store, key, request), () => AttachmentFailure.unknown('execution').native());}
@@ -38,12 +40,12 @@ async function attachmentsOwned(owner: LiteratureTraceService, store: AppStore, 
     owner.available();
     const resources = await worker(async () => {
       const selected = await package_.acceptAttachments(owner.catalog, key); let resources: AttachmentResources;
-      try {resources = await AttachmentResources.load(owner.catalog, selected);} catch (cause) {throw failure(cause.code, cause.message);}
+      try {resources = await AttachmentResources.load(owner.catalog, selected);} catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw failure(cause.code, cause.message);}
       if (resources.packageKey() !== key) throw failure('plugin_host_response_mismatch', '附件资源不属于本次文献包。'); return resources;
     }, () => failure('plugin_host_accept_failed', '附件资源核对任务未完成。'));
     if (process.platform === 'win32') throw failure('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。');
     if (['read', 'getState', 'isIndexed'].includes(request.kind)) {
-      owner.available(); return worker(async () => {try {return await execution.execute(store, resources, request, null);} catch (cause) {throw (cause as AttachmentFailure).native();}}, () => AttachmentFailure.unknown('execution').native());
+      owner.available(); return worker(async () => {try {return await execution.execute(store, resources, request, null);} catch (cause) {if (!(cause instanceof AttachmentFailure)) throw cause; throw cause.native();}}, () => AttachmentFailure.unknown('execution').native());
     }
     const slot = await owner.hostMutex.acquire(); let before: readonly [string, string] | null = null;
     try {
@@ -87,7 +89,7 @@ async function runAttachments(owner: LiteratureTraceService, host: NativeHost, s
   }
   owner.available();
   // This retained task owns the file/SQL write through settlement; waiter abandonment does not abort it.
-  return worker(async () => {try {return await execution.execute(store, resources, request, plan);} catch (cause) {throw (cause as AttachmentFailure).native();}}, () => AttachmentFailure.unknown('execution').native());
+  return worker(async () => {try {return await execution.execute(store, resources, request, plan);} catch (cause) {if (!(cause instanceof AttachmentFailure)) throw cause; throw cause.native();}}, () => AttachmentFailure.unknown('execution').native());
 }
 function planMatches(input: AttachmentPrepareInputV1, plan: AttachmentPlanV1): boolean {
   if (input.kind === 'rename' && plan.kind === 'rename') return isDeepStrictEqual(input.request, plan.request);

@@ -41,7 +41,8 @@ export async function bibtex(db: DatabaseGuard, jobs: ImportJobsResources, catal
   try {await jobs.writeOnConnection(db.raw, 'finish', [text(jobId), text(state)]);} catch (cause) {throw progress.data(cause);}
   progress.outcome = 'returned'; progress.phase = 'job-read'; return [{kind: 'job', expectedId: jobId, rows: await data.job(db.raw, jobs, jobId, progress)}, progress];
 }
-function itemFailure(failure: SaveFailure, progress: ImportJobsProgress, prefix: string): {Err: string} {
+function itemFailure(failure: unknown, progress: ImportJobsProgress, prefix: string): {Err: string} {
+  if (!(failure instanceof SaveFailure)) throw failure;
   progress.lastSave = structuredClone(failure.outcome); const original = failure.cause.diagnostic.originalSqlFailure;
   if (failure.outcome.status !== 'unknown' && original != null) return {Err: prefix + original.message()};
   progress.outcome = failure.outcome.status === 'unknown' ? 'unknown' : 'notStarted';

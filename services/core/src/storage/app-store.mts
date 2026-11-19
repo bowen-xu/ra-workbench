@@ -140,7 +140,10 @@ export class AppStore {
     const copy = this.clone(); copy.nativeWritingContextBinding = undefined;
     copy.ports.writingCompileFeedbackSource = undefined; copy.ports.writingWorkspaceCompileSource = undefined; return copy;
   }
-  connection(): Promise<DatabaseGuard> {return this.shared.connection.lock();}
+  async connection(): Promise<DatabaseGuard> {
+    try {return await this.shared.connection.lock();}
+    catch (cause) {if (!(cause instanceof DataError)) throw cause; throw new StorageError('DataInterface', '', cause);}
+  }
   sharedAgentConnection(): SharedDatabase {return this.shared.connection;}
   async query<Value>(query: (database: Connection) => Promise<Value>): Promise<Value> {
     return this.blocking(async store => store.shared.connection.withGuard(async guard => query(guard.raw)));
