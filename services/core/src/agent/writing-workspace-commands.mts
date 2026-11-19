@@ -4,8 +4,8 @@ import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wir
 import {ownedValueEqual} from '@research-assistant/agent-core/primitives';
 import type {AppStore} from '../storage/index.mts';
 import type {AgentSessionService} from './service.mts';
-import {WritingSubmissionService, WritingSubmissionError, type WritingNativeError, type WritingSubmissionReceipt} from './writing-submission.mts';
-import type {WorkspaceError, PreparedWorkspace} from './writing-submission/workspace.mts';
+import {WritingSubmissionService, WritingSubmissionError, WritingNativeError, type WritingSubmissionReceipt} from './writing-submission.mts';
+import {WorkspaceError, type PreparedWorkspace} from './writing-submission/workspace.mts';
 import * as workspaces from './repository/execution-workspaces.mts';
 import {PrepareCommandError} from './writing-commands.mts';
 import {WorkerRetention} from './repository/catalog/worker-retention.mts';
@@ -39,11 +39,31 @@ export class WorkspaceCommandError extends globalThis.Error {
 }
 export {WorkspaceCommandError as Error};
 export const ErrorSerde = defineSerde<WorkspaceCommandError>({kind: 'custom', read() {throw new globalThis.Error('workspace command error is serialize-only');}, write(value) {return (value as WorkspaceCommandError).toJSON();}});
-export function sourceError(cause: WorkspaceError, conversationId: string, manuscriptId: string, operationId: string, fallback: (cause: WorkspaceError) => WorkspaceCommandError): WorkspaceCommandError {if (cause.kind === 'Submission' && cause.original instanceof WritingSubmissionError && cause.original.kind === 'Native') return new WorkspaceCommandError('Source', new PrepareCommandError('Native', cause.original.original as WritingNativeError, {conversationId, manuscriptId, operationId})); return fallback(cause);}
-function preparationError(cause: WorkspaceError, scope: Scope): WorkspaceCommandError {return sourceError(cause, scope.conversationId, scope.manuscriptId, scope.requestId, error);}
-export function error(cause: WorkspaceError): WorkspaceCommandError {if (cause.kind === 'NotFound') return new WorkspaceCommandError('NotFound'); if (cause.kind === 'Binding' && cause.original.code === 'Conflict') return new WorkspaceCommandError('Conflict'); if (cause.kind === 'Binding' && cause.original.code === 'Denied' || cause.kind === 'Submission' && cause.original.kind === 'Unbound') return new WorkspaceCommandError('Denied'); return new WorkspaceCommandError(cause.kind === 'RecoveryRequired' ? 'RecoveryRequired' : 'Unavailable');}
+export function sourceError(cause: unknown, conversationId: string, manuscriptId: string, operationId: string, fallback: (cause: WorkspaceError) => WorkspaceCommandError): WorkspaceCommandError {
+  if (!(cause instanceof WorkspaceError)) throw cause;
+  if (cause.kind === 'Submission' && cause.original instanceof WritingSubmissionError && cause.original.kind === 'Native') {
+    if (!(cause.original.original instanceof WritingNativeError)) throw cause;
+    return new WorkspaceCommandError('Source', new PrepareCommandError('Native', cause.original.original, {conversationId, manuscriptId, operationId}));
+  }
+  return fallback(cause);
+}
+function preparationError(cause: unknown, scope: Scope): WorkspaceCommandError {return sourceError(cause, scope.conversationId, scope.manuscriptId, scope.requestId, error);}
+export function error(cause: unknown): WorkspaceCommandError {
+  if (!(cause instanceof WorkspaceError)) throw cause;
+  if (cause.kind === 'NotFound') return new WorkspaceCommandError('NotFound');
+  if (cause.kind === 'Binding') {
+    if (!(cause.original instanceof workspaces.WorkspaceError)) throw cause;
+    if (cause.original.code === 'Conflict') return new WorkspaceCommandError('Conflict');
+    if (cause.original.code === 'Denied') return new WorkspaceCommandError('Denied');
+  }
+  if (cause.kind === 'Submission') {
+    if (!(cause.original instanceof WritingSubmissionError)) throw cause;
+    if (cause.original.kind === 'Unbound') return new WorkspaceCommandError('Denied');
+  }
+  return new WorkspaceCommandError(cause.kind === 'RecoveryRequired' ? 'RecoveryRequired' : 'Unavailable');
+}
 const requestWorkspace = (manuscriptId: string, buffers: readonly Buffer[]): WritingWorkspaceRequest => ({manuscriptId, buffers: buffers.map(b => ({path: b.path, expectedDiskSha256: b.expectedDiskSha256, text: b.text, editor: {session_id: b.sessionId, revision: b.revision}}))});
-const via = async <T>(body: () => Promise<T>, adapt = error): Promise<T> => {try {return await body();} catch (cause) {throw adapt(cause as WorkspaceError);}};
+const via = async <T>(body: () => Promise<T>, adapt = error): Promise<T> => {try {return await body();} catch (cause) {throw adapt(cause);}};
 async function retained<T>(body: () => Promise<T>): Promise<T> {const owner = new WorkerRetention(); try {try {return await owner.spawn(body);} catch (cause) {if (cause instanceof WorkspaceCommandError) throw cause; throw new WorkspaceCommandError('Unavailable');}} finally {await owner[Symbol.asyncDispose]();}}
 async function preview(store: AppStore, prepared: PreparedWorkspace): Promise<Preview> {try {return await retained(async () => {let db; try {db = await store.connection();} catch {throw new WorkspaceCommandError('Unavailable');} try {const binding = prepared.binding, manifest = prepared.lease.manifest(); let approved; try {await workspaces.authorize(db.raw, binding, manifest); approved = true;} catch (cause) {if (cause instanceof workspaces.WorkspaceError && cause.code === 'Denied') approved = false; else throw new WorkspaceCommandError('Conflict');} return {schemaVersion: 1, conversationId: binding.conversation_id, requestId: binding.request_id, manuscriptId: binding.manuscript_id, contextSnapshotId: binding.context_snapshot_id, turnId: binding.turn_id, leaseId: binding.lease_id, manifestHash: binding.manifest_hash, policy: 'offline_workspace_v1', approved, files: manifest.files.map(f => ({path: f.file.path, byteSize: f.file.version.byte_size, hasEditorBuffer: f.source.editor !== null}))};} finally {await db.close();}});} finally {await prepared.lease[Symbol.asyncDispose]();}}
 export async function prepare(store: AppStore, request: PrepareRequest): Promise<Preview> {request.scope.validate(); const service = WritingSubmissionService.fromAppStore(store), prepared = await via(() => service.prepareWorkspace(request.scope.receipt(), request.scope.contextSnapshotId, requestWorkspace(request.scope.manuscriptId, request.buffers)), cause => preparationError(cause, request.scope)), approved = await via(() => service.approveWorkspace(prepared)); return preview(store, approved);}

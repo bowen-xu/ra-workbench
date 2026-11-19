@@ -41,7 +41,7 @@ async function saveWith(connection: Connection, runId: string, bundle: AiEvidenc
   } catch (cause) {result = {ok: false, error: Flow.original(asAi(cause))};}
   const explicit = settlement === 'Explicit', settled = await settleWith(tx, result, 'write', explicit, true, asAi, () => new AiError('TemporaryUnavailable'));
   try {return confirmWith(connection, settled, explicit, () => new AiError('TemporaryUnavailable'));}
-  catch (cause) {if (cause instanceof BoundaryError) {if (explicit && cause.kind === 'failure' && cause.failure.needsRecovery()) throw new AiError('GenerationStorageUnknown', GenerationStorageUnknown.fromFailure(runId, 'candidate', candidateId, cause.failure)); throw cause.intoStatic();} throw cause;}
+  catch (cause) {if (BoundaryError.isStatic(cause, (value): value is AiError => value instanceof AiError)) {if (explicit && cause.kind === 'failure' && cause.failure.needsRecovery()) throw new AiError('GenerationStorageUnknown', GenerationStorageUnknown.fromFailure(runId, 'candidate', candidateId, cause.failure)); throw cause.intoStatic();} throw cause;}
 }
 export async function savePreparedCandidateGuarded(connection: DatabaseGuard, runId: string, bundle: AiEvidenceBundle, prepared: PreparedCandidate): Promise<GeneratedCandidateCommit> {
   if (connection.raw.inTransaction) {connection.requireRecovery(); throw new AiError('GenerationStorageUnknown', GenerationStorageUnknown.unsettled(runId, 'candidate', 'begin', 'sql_transaction_already_open'));}

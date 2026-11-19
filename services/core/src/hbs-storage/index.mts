@@ -33,7 +33,7 @@ export async function read(db: Connection, kind: string, id: string): Promise<Js
   return {version: toI64(row.revision), saved: row.content, baseline: row.baseline};
 }
 export async function commit(policy: GenerationPolicySource | null, reading: PaperReadingSource | null, db: Connection, kind: string, id: string, request: Commit): Promise<JsonValue> {
-  try {return await commitWith(new StaticHbsSources(policy, reading), db, kind, id, request);} catch (error) {if (error instanceof BoundaryError) throw new Error(error.intoStatic()); throw error;}
+  try {return await commitWith(new StaticHbsSources(policy, reading), db, kind, id, request);} catch (error) {if (BoundaryError.isStatic(error, (value): value is string => typeof value === 'string')) throw new Error(error.intoStatic()); throw error;}
 }
 export async function readFailure(db: Connection, kind: string, id: string): Promise<JsonValue> {
   if (kind === 'structured') return structuredHbs.readFailure(db, id);

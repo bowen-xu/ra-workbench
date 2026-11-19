@@ -30,6 +30,11 @@ export class Flow<E, P = never> extends Error {
   static need<E = never, P = never>(need: P): Flow<E, P> {return new Flow({kind: 'need', need});}
   static original<E, P = never>(error: E): Flow<E, P> {return Flow.fail(Failure.original(error));}
   mapError<F>(map: (error: E) => F): Flow<F, P> {return this.value.kind === 'fail' ? Flow.fail(this.value.failure.mapError(map)) : Flow.need(this.value.need);}
+  /** Reify the original Infallible branch after JavaScript erased its generics. */
+  static isStatic<E>(value: unknown, accepts: (error: unknown) => error is E): value is Flow<E, never> {
+    return value instanceof Flow && value.value !== null && typeof value.value === 'object'
+      && value.value.kind === 'fail' && value.value.failure instanceof Failure && accepts(value.value.failure.error);
+  }
   intoStatic(this: Flow<E, never>): E {if (this.value.kind === 'need') throw new Error('infallible validation cannot pause'); return this.value.failure.error;}
   static fromAiError<P = never>(error: AiError): Flow<AiError, P> {
     const sql = error.kind === 'Database' ? error.databaseError : error.kind === 'Knowledge' && error.knowledgeError?.kind === 'Database' ? error.knowledgeError.databaseError : undefined;

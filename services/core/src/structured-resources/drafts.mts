@@ -23,7 +23,7 @@ import {field, sorted, string} from './json-values.mts';
 const IssuesSerde = defineSerde<ValidationIssue[]>({kind: 'array', item: {kind: 'ref', resolve: () => ValidationIssueSerde.shape}});
 export function write(policy: GenerationPolicySource, reading: PaperReadingSource, db: Connection, input: WriteDraft): Promise<WriteResult> {return execute(policy, reading, db, input, null);}
 export function writeWith<P>(sources: HbsSources<P>, db: Connection, input: WriteDraft): Promise<WriteResult> {return executeWith(sources, db, input, null);}
-async function execute(policy: GenerationPolicySource, reading: PaperReadingSource, db: Connection, input: WriteDraft, identity: string | null): Promise<WriteResult> {try {return await executeWith(new StaticHbsSources(policy, reading), db, input, identity);} catch (cause) {if (cause instanceof BoundaryError) throw cause.intoStatic(); throw cause;}}
+async function execute(policy: GenerationPolicySource, reading: PaperReadingSource, db: Connection, input: WriteDraft, identity: string | null): Promise<WriteResult> {try {return await executeWith(new StaticHbsSources(policy, reading), db, input, identity);} catch (cause) {if (BoundaryError.isStatic(cause, (value): value is string => typeof value === 'string')) throw cause.intoStatic(); throw cause;}}
 async function executeWith<P>(sources: HbsSources<P>, db: Connection, input: WriteDraft, identity: string | null): Promise<WriteResult> {
   const explicit = sources.explicitSettlement(); let encoded; try {encoded = encode(input, WriteDraftSerde);} catch (cause) {throw transaction.before<P>(cause, 'receipt');} const fingerprint = identity ?? hash(encoded);
   let prior; try {prior = await operation(db, input.requestId, fingerprint);} catch (cause) {throw transaction.before<P>(cause, 'receipt');} if (prior !== null) return prior;
@@ -78,7 +78,7 @@ async function executeInner<P>(db: Connection, input: WriteDraft, identity: stri
     const result: WriteResult = {status: 'applied', resource: published, draft: null, errors: [], receipt: saved, validationOrigin: null}; await saveOperation(db, input, requestHash, result); return [result, true];
   }
 }
-export async function patch(policy: GenerationPolicySource, reading: PaperReadingSource, db: Connection, input: PatchDraft): Promise<WriteResult> {try {return await patchWith(new StaticHbsSources(policy, reading), db, input);} catch (cause) {if (cause instanceof BoundaryError) throw cause.intoStatic(); throw cause;}}
+export async function patch(policy: GenerationPolicySource, reading: PaperReadingSource, db: Connection, input: PatchDraft): Promise<WriteResult> {try {return await patchWith(new StaticHbsSources(policy, reading), db, input);} catch (cause) {if (BoundaryError.isStatic(cause, (value): value is string => typeof value === 'string')) throw cause.intoStatic(); throw cause;}}
 export async function patchWith<P>(sources: HbsSources<P>, db: Connection, input: PatchDraft): Promise<WriteResult> {
   let identity; try {identity = hash(encode(input, PatchDraftSerde));} catch (cause) {throw transaction.before<P>(cause, 'receipt');}
   let prior; try {prior = await operation(db, input.requestId, identity);} catch (cause) {throw transaction.before<P>(cause, 'receipt');} if (prior !== null) return prior;

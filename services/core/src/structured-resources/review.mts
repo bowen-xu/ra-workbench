@@ -17,7 +17,7 @@ import {SQL} from './original-sql.mts';
 import {required, optional, query, execute, text, optionalText, integer} from './sql-values.mts';
 import {field, string} from './json-values.mts';
 export {ReviewRoute, type ReviewPolicy};
-export async function review(policy: GenerationPolicySource, reading: PaperReadingSource, db: Connection, input: ReviewDraft): Promise<Resource> {try {return await reviewWith(new StaticHbsSources(policy, reading), db, input, ReviewRoute.Static);} catch (cause) {if (cause instanceof BoundaryError) throw cause.intoStatic(); throw cause;}}
+export async function review(policy: GenerationPolicySource, reading: PaperReadingSource, db: Connection, input: ReviewDraft): Promise<Resource> {try {return await reviewWith(new StaticHbsSources(policy, reading), db, input, ReviewRoute.Static);} catch (cause) {if (BoundaryError.isStatic(cause, (value): value is string => typeof value === 'string')) throw cause.intoStatic(); throw cause;}}
 export async function reviewWith<P>(sources: HbsSources<P>, db: Connection, input: ReviewDraft, route: ReviewRoute): Promise<Resource> {
   if (!['keep', 'undo', 'undoGeneration', 'verify', 'resetVerification', 'clear'].includes(input.action) || input.scope !== null && !['all', 'unreviewed'].includes(input.scope)) throw boundary.beforeTransaction<P>(new Error('Invalid', '未知审阅操作'), 'validation');
   let fingerprint; try {fingerprint = hash(encode(input, ReviewDraftSerde));} catch (cause) {throw boundary.beforeTransaction<P>(cause, 'receipt');}

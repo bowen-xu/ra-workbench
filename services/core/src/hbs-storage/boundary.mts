@@ -47,6 +47,11 @@ export class BoundaryError<P, E = string> extends Error {
   static pause<P, E = string>(value: ConfirmedPause<P>): BoundaryError<P, E> {return new BoundaryError('pause', value);}
   get failure(): BoundaryFailure<E> {if (this.kind !== 'failure') throw new Error('BoundaryError::Failure required'); return this.detail as BoundaryFailure<E>;}
   get pause(): ConfirmedPause<P> {if (this.kind !== 'pause') throw new Error('BoundaryError::Pause required'); return this.detail as ConfirmedPause<P>;}
+  /** Preserve settlement evidence while narrowing the original Infallible error. */
+  static isStatic<E>(value: unknown, accepts: (error: unknown) => error is E): value is BoundaryError<never, E> {
+    return value instanceof BoundaryError && value.kind === 'failure' && value.failure instanceof BoundaryFailure
+      && value.failure.failure instanceof Failure && accepts(value.failure.failure.error);
+  }
   intoStatic(this: BoundaryError<never, E>): E {if (this.kind === 'pause') throw new Error('infallible validation cannot pause'); return this.failure.failure.error;}
 }
 export function failure<P, E>(cause: Failure<E>, phase: string, outcome: HbsOutcome): BoundaryError<P, E> {return BoundaryError.failure(new BoundaryFailure(cause, phase, outcome));}

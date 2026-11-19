@@ -56,7 +56,7 @@ export async function reviseCandidateWith(connection: Connection, draft: AiCandi
   } catch (cause) {result = {ok: false, error: Flow.original(asAi(cause))};}
   const settled = await settleWith(tx, result, 'write', explicitSettlement, true, asAi, () => new AiError('TemporaryUnavailable'));
   try {confirmWith(connection, settled, explicitSettlement, () => new AiError('TemporaryUnavailable'));}
-  catch (cause) {if (cause instanceof BoundaryError) {if (explicitSettlement && cause.kind === 'failure' && cause.failure.needsRecovery()) throw new AiError('GenerationStorageUnknown', GenerationStorageUnknown.fromFailure(candidate.runId, 'candidate_revision', candidate.id, cause.failure)); throw cause.intoStatic();} throw cause;}
+  catch (cause) {if (BoundaryError.isStatic(cause, (value): value is AiError => value instanceof AiError)) {if (explicitSettlement && cause.kind === 'failure' && cause.failure.needsRecovery()) throw new AiError('GenerationStorageUnknown', GenerationStorageUnknown.fromFailure(candidate.runId, 'candidate_revision', candidate.id, cause.failure)); throw cause.intoStatic();} throw cause;}
   return getCandidate(connection, candidate.id);
 }
 function hashText(value: string): string {return createHash('sha256').update(value).digest('hex');}

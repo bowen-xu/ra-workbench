@@ -5,7 +5,6 @@ import {ScopeSerde, ObservationSerde, ResponseSerde as ApplicationResponseSerde,
 import {BufferSerde, Error as CommandError, sourceError, type Buffer} from '../writing-workspace-commands.mts';
 import {UndoCheckpointVersionSerde, type UndoCheckpointVersion} from '../writing-submission/workspace/undo-checkpoint.mts';
 import {WritingSubmissionService} from '../writing-submission.mts';
-import type {WorkspaceError} from '../writing-submission/workspace.mts';
 import {checkedScope, checkedObservation, checkedPath, buffersRequest, error, project} from './native.mts';
 export * as discovery from './undo/discovery.mts';
 export interface Request {scope: Scope; undoId: string; command: Command}
@@ -17,7 +16,7 @@ export interface Response {schemaVersion: number; originalScope: Scope; undoId: 
 export const ResponseSerde = defineSerde<Response>({kind: 'struct', denyUnknown: false, fields: {schemaVersion: {shape: {kind: 'u8'}}, originalScope: {shape: {kind: 'ref', resolve: () => ScopeSerde.shape}}, undoId: {shape: {kind: 'uuid'}}, result: {shape: {kind: 'option', item: {kind: 'ref', resolve: () => ApplicationResponseSerde.shape}}}}});
 export async function execute(store: AppStore, request: Request): Promise<Response> {
   const {scope, undoId, command} = request, original = checkedScope(scope); if (undoId === '00000000-0000-0000-0000-000000000000' || undoId === original.operation) throw new CommandError('InvalidInput');
-  const undoScope = {...scope, operationId: undoId}, service = WritingSubmissionService.fromAppStore(store), workspace = (buffers: readonly Buffer[]) => buffersRequest(original.manuscript, buffers), via = async <T>(body: () => Promise<T>): Promise<T> => {try {return await body();} catch (cause) {throw error(cause);}}, sourced = async <T>(body: () => Promise<T>): Promise<T> => {try {return await body();} catch (cause) {throw sourceError(cause as WorkspaceError, original.conversation, original.manuscript, undoId, error);}};
+  const undoScope = {...scope, operationId: undoId}, service = WritingSubmissionService.fromAppStore(store), workspace = (buffers: readonly Buffer[]) => buffersRequest(original.manuscript, buffers), via = async <T>(body: () => Promise<T>): Promise<T> => {try {return await body();} catch (cause) {throw error(cause);}}, sourced = async <T>(body: () => Promise<T>): Promise<T> => {try {return await body();} catch (cause) {throw sourceError(cause, original.conversation, original.manuscript, undoId, error);}};
   let saved;
   switch (command.action) {
     case 'read': saved = await via(() => service.readProposalUndo(original, undoId)); break;

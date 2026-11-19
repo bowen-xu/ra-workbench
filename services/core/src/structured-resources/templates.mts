@@ -24,7 +24,7 @@ export async function createTemplate(db: Connection, title: string, request: str
   return repository.getHeader(db, id);
 }
 export function ensurePaperTemplate(db: Connection, paper: string): Promise<Resource> {return repository.findByPaper(db, paper, 'readingTemplate');}
-export async function adoptTemplate(policy: GenerationPolicySource, reading: PaperReadingSource, db: Connection, input: AdoptionDraft): Promise<Resource> {try {return await adoptTemplateWith(new StaticHbsSources(policy, reading), db, input);} catch (cause) {if (cause instanceof BoundaryError) throw cause.intoStatic(); throw cause;}}
+export async function adoptTemplate(policy: GenerationPolicySource, reading: PaperReadingSource, db: Connection, input: AdoptionDraft): Promise<Resource> {try {return await adoptTemplateWith(new StaticHbsSources(policy, reading), db, input);} catch (cause) {if (BoundaryError.isStatic(cause, (value): value is string => typeof value === 'string')) throw cause.intoStatic(); throw cause;}}
 export async function adoptTemplateWith<P>(sources: HbsSources<P>, db: Connection, input: AdoptionDraft): Promise<Resource> {
   let fingerprint; try {fingerprint = hash(encode(input, AdoptionDraftSerde));} catch (cause) {throw boundary.beforeTransaction<P>(cause, 'receipt');}
   let tx; try {tx = await OwnedTransaction.beginImmediate(db);} catch (cause) {throw boundary.beforeTransaction<P>(cause, 'begin');}

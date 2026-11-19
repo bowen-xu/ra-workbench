@@ -38,7 +38,7 @@ export async function validateWith<P, Policy extends StructuredPolicy<P>>(source
   try {return writeShape(CheckpointSerde.shape, checkpoint);} catch (error) {throw Flow.original(message(error));}
 }
 export async function read(policy: GenerationPolicySource | null, reading: PaperReadingSource | null, db: Connection, kind: string, id: string): Promise<JsonValue> {
-  try {return await readWith(new StaticHbsSources(policy, reading), db, kind, id);} catch (error) {if (error instanceof BoundaryError) throw new Error(error.intoStatic()); throw error;}
+  try {return await readWith(new StaticHbsSources(policy, reading), db, kind, id);} catch (error) {if (BoundaryError.isStatic(error, (value): value is string => typeof value === 'string')) throw new Error(error.intoStatic()); throw error;}
 }
 export async function readWith<P, Policy extends StructuredPolicy<P>>(sources: HbsSources<P, Policy>, db: Connection, kind: string, id: string): Promise<JsonValue> {
   let phase = 'read', result: Outcome<JsonValue, Flow<string, P>>;
@@ -59,7 +59,7 @@ export async function readWith<P, Policy extends StructuredPolicy<P>>(sources: H
   return readResult(db, result, phase);
 }
 export async function save(policy: GenerationPolicySource | null, reading: PaperReadingSource | null, db: Connection, kind: string, id: string, value: JsonValue): Promise<JsonValue> {
-  try {return await saveWith(new StaticHbsSources(policy, reading), db, kind, id, value);} catch (error) {if (error instanceof BoundaryError) throw new Error(error.intoStatic()); throw error;}
+  try {return await saveWith(new StaticHbsSources(policy, reading), db, kind, id, value);} catch (error) {if (BoundaryError.isStatic(error, (value): value is string => typeof value === 'string')) throw new Error(error.intoStatic()); throw error;}
 }
 export async function saveWith<P, Policy extends StructuredPolicy<P>>(sources: HbsSources<P, Policy>, db: Connection, kind: string, id: string, value: JsonValue): Promise<JsonValue> {
   const explicit = sources.explicitSettlement(); let tx: OwnedTransaction;

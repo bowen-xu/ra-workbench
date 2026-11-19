@@ -12,7 +12,7 @@ import * as transaction from './drafts/transaction.mts';
 import {SQL} from './original-sql.mts';
 import {required, optional, execute, text, optionalText, integer} from './sql-values.mts';
 const IssuesSerde = defineSerde({kind: 'array', item: {kind: 'ref', resolve: () => ValidationIssueSerde.shape}});
-export async function stage(db: Connection, input: WriteDraft, fingerprint: string): Promise<Draft> {try {return await stageWith<never>(db, input, fingerprint, false);} catch (cause) {if (cause instanceof BoundaryError) throw cause.intoStatic(); throw cause;}}
+export async function stage(db: Connection, input: WriteDraft, fingerprint: string): Promise<Draft> {try {return await stageWith<never>(db, input, fingerprint, false);} catch (cause) {if (BoundaryError.isStatic(cause, (value): value is string => typeof value === 'string')) throw cause.intoStatic(); throw cause;}}
 export async function stageWith<P>(db: Connection, input: WriteDraft, fingerprint: string, explicit: boolean): Promise<Draft> {
   if (rustTrim(input.requestId) === '' || Buffer.byteLength(input.requestId) > 200 || Buffer.byteLength(input.content) > 8 * 1024 * 1024 || !['human', 'agent', 'migration'].includes(input.editorKind)) throw transaction.before<P>(new Error('Invalid', '写入请求身份、来源或容量无效'), 'execution');
   let tx; try {tx = await OwnedTransaction.beginImmediate(db);} catch (cause) {throw transaction.before<P>(cause, 'begin');}

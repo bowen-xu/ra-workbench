@@ -20,7 +20,7 @@ export async function persistPageEvidence(db: Connection, run: string, scope: st
   } catch (cause) {result = {ok: false, error: Flow.original(cause instanceof AiError ? cause : AiError.fromDatabase(cause instanceof Error ? cause : new Error(String(cause))))};}
   const settled = await settleWith(tx, result, 'write', explicitSettlement, true, cause => AiError.fromDatabase(cause instanceof Error ? cause : new Error(String(cause))), () => new AiError('TemporaryUnavailable'));
   try {confirmWith(db, settled, explicitSettlement, () => new AiError('TemporaryUnavailable'));}
-  catch (cause) {if (cause instanceof BoundaryError) {if (cause.kind === 'failure' && explicitSettlement && cause.failure.needsRecovery()) throw new AiError('GenerationStorageUnknown', GenerationStorageUnknown.fromFailure(run, 'evidence_bundle', id, cause.failure)); throw cause.intoStatic();} throw cause;}
+  catch (cause) {if (BoundaryError.isStatic(cause, (value): value is AiError => value instanceof AiError)) {if (cause.kind === 'failure' && explicitSettlement && cause.failure.needsRecovery()) throw new AiError('GenerationStorageUnknown', GenerationStorageUnknown.fromFailure(run, 'evidence_bundle', id, cause.failure)); throw cause.intoStatic();} throw cause;}
   return new TaskEvidenceFacts(db).loadBundle(id);
 }
 class PageEvidenceWrite {

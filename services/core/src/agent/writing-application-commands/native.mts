@@ -4,7 +4,8 @@ import type {AppStore} from '../../storage/index.mts';
 import type {ApplicationScope, StoredApplication} from '../repository/proposal-applications.mts';
 import type {EditorObservation} from '../writing-submission/workspace/apply-editor.mts';
 import {WritingSubmissionService} from '../writing-submission.mts';
-import type {WorkspaceError} from '../writing-submission/workspace.mts';
+import {WorkspaceError} from '../writing-submission/workspace.mts';
+import {LeaseError} from '../workspace.mts';
 import type {WritingWorkspaceRequest} from '../writing-workspace.mts';
 import {Error as CommandError, error as workspaceError, sourceError, type Buffer} from '../writing-workspace-commands.mts';
 import {validate as validateProposal, type ProposalRequest} from '../writing-proposal-commands.mts';
@@ -13,12 +14,19 @@ export function checkedScope(scope: Scope): ApplicationScope {if ([scope.convers
 export function checkedPath(path: string): string {try {validatePath(path);} catch {throw new CommandError('InvalidInput');} return path;}
 export function checkedObservation(value: Observation): EditorObservation {checkedPath(value.path); if ([value.sessionId, value.revision].includes('00000000-0000-0000-0000-000000000000') || globalThis.Buffer.byteLength(value.text) > 4 * 1024 * 1024) throw new CommandError('InvalidInput'); return {path: value.path, version: {session_id: value.sessionId, revision: value.revision}, text: value.text};}
 export function project(scope: Scope, saved: StoredApplication): Response {return {kind: 'state', schemaVersion: 1, scope, status: saved.status === 'recovery_required' ? 'recoveryRequired' : saved.status === 'rolled_back' ? 'rolledBack' : saved.status, files: saved.files.map(file => ({path: file.path, phase: file.phase, target: file.target.kind === 'Disk' ? {kind: 'disk'} : {kind: 'editor', sessionId: file.target.expected.session_id, revision: file.target.expected.revision, resultRevision: file.target.result_revision}}))};}
-export function error(value: WorkspaceError): CommandError {if (value.kind === 'Lease' && value.original.kind === 'Conflict') return new CommandError('Conflict'); return workspaceError(value);}
+export function error(value: unknown): CommandError {
+  if (!(value instanceof WorkspaceError)) throw value;
+  if (value.kind === 'Lease') {
+    if (!(value.original instanceof LeaseError)) throw value;
+    if (value.original.code === 'Conflict') return new CommandError('Conflict');
+  }
+  return workspaceError(value);
+}
 export async function find(store: AppStore, request: ProposalRequest): Promise<Response | null> {validateProposal(request); let saved; try {saved = await WritingSubmissionService.fromAppStore(store).findProposalApplication(request.conversationId, request.manuscriptId, request.proposalId);} catch (cause) {throw error(cause);} return saved === null ? null : project({conversationId: request.conversationId, manuscriptId: request.manuscriptId, proposalId: request.proposalId, operationId: saved.operation_id}, saved);}
 export function buffersRequest(manuscriptId: string, buffers: readonly Buffer[]): WritingWorkspaceRequest {if (buffers.length > 20_000) throw new CommandError('InvalidInput'); return {manuscriptId, buffers: buffers.map(buffer => ({path: buffer.path, expectedDiskSha256: buffer.expectedDiskSha256, text: buffer.text, editor: {session_id: buffer.sessionId, revision: buffer.revision}}))};}
 export function checkedBuffers(manuscriptId: string, buffers: readonly Buffer[]): WritingWorkspaceRequest {if (buffers.length > 20_000) throw new CommandError('InvalidInput'); const paths = new Set<string>(); for (const b of buffers) {checkedPath(b.path); if (paths.has(b.path) || [b.sessionId, b.revision].includes('00000000-0000-0000-0000-000000000000') || globalThis.Buffer.byteLength(b.text) > 4 * 1024 * 1024 || globalThis.Buffer.byteLength(b.expectedDiskSha256) !== 64 || ![...globalThis.Buffer.from(b.expectedDiskSha256)].every(c => c >= 48 && c <= 57 || c >= 97 && c <= 102)) throw new CommandError('InvalidInput'); paths.add(b.path);} return buffersRequest(manuscriptId, buffers);}
 export async function execute(store: AppStore, request: Request): Promise<Response> {
-  const service = WritingSubmissionService.fromAppStore(store), scope = {...request.scope}, checked = checkedScope(scope), sourced = (cause: WorkspaceError) => sourceError(cause, checked.conversation, checked.manuscript, checked.operation, error);
+  const service = WritingSubmissionService.fromAppStore(store), scope = {...request.scope}, checked = checkedScope(scope), sourced = (cause: unknown) => sourceError(cause, checked.conversation, checked.manuscript, checked.operation, error);
   const viaSource = async <T>(body: () => Promise<T>): Promise<T> => {try {return await body();} catch (cause) {throw sourced(cause);}}, via = async <T>(body: () => Promise<T>): Promise<T> => {try {return await body();} catch (cause) {throw error(cause);}};
   switch (request.action) {
     case 'prepareRollback': {const workspace = checkedBuffers(scope.manuscriptId, request.buffers); return project(scope, await viaSource(() => service.prepareProposalRollbackWithCheckpoints(checked, workspace, request.checkpointVersions)));}
