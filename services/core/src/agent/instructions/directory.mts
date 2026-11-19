@@ -13,6 +13,9 @@ function systemError():never{const value=koffi.errno();const error=Object.assign
 export class NativeFile implements AsyncDisposable{
  private closed=false;
  constructor(readonly fd:number){}
+ stat(options:{bigint:true}):Promise<fs.BigIntStats>;
+ stat(options?:{bigint?:false}):Promise<fs.Stats>;
+ stat(options:{bigint?:boolean}):Promise<fs.Stats|fs.BigIntStats>;
  stat(options?:{bigint?:boolean}):Promise<fs.Stats|fs.BigIntStats>{return new Promise((resolve,reject)=>fs.fstat(this.fd,options??{},(cause,value)=>cause?reject(cause):resolve(value)));}
  read(buffer:Uint8Array,offset:number,length:number,position:number|null){return new Promise<{bytesRead:number;buffer:Uint8Array}>((resolve,reject)=>fs.read(this.fd,buffer,offset,length,position,(cause,bytesRead)=>cause?reject(cause):resolve({bytesRead,buffer})));}
  write(buffer:Uint8Array,offset:number,length:number,position:number|null){return new Promise<{bytesWritten:number;buffer:Uint8Array}>((resolve,reject)=>fs.write(this.fd,buffer,offset,length,position,(cause,bytesWritten)=>cause?reject(cause):resolve({bytesWritten,buffer})));}
