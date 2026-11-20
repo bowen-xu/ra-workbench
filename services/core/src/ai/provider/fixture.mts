@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original core/ai/provider/fixture.rs, Workbench c54f796. Original deterministic fixture provider.
 import {setTimeout as delay} from 'node:timers/promises';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -8,9 +9,9 @@ import {ProviderError, type ProviderErrorKind, type GenerationRequest, type Gene
 import {DEFAULT_CONTENT, OVERVIEW_CONTENT, SELECTION_CONTENT} from './fixture-content.mts';
 type ObjectValue = {[key: string]: JsonValue};
 function object(raw: string): ObjectValue | undefined {
-  try {const value = decodeJsonValue(new TextEncoder().encode(raw)); return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : undefined;} catch {return undefined;}
+  try {const value = decodeJsonValue(new TextEncoder().encode(raw)); return isJsonObject(value) ? value : undefined;} catch {return undefined;}
 }
-function record(value: JsonValue | undefined): ObjectValue | undefined {return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : undefined;}
+function record(value: JsonValue | undefined): ObjectValue | undefined {return isJsonObject(value) ? value : undefined;}
 function text(value: JsonValue | undefined): string | undefined {return typeof value === 'string' ? value : undefined;}
 function encoded(value: JsonValue): string {return new TextDecoder().decode(encodeCanonicalJsonValue(value));}
 function researchCandidateContent(request: GenerationRequest): string | undefined {

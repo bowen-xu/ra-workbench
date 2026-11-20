@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original document_repository/links.rs; unchanged references retain identity and opaque metadata.
 import {randomUUID} from 'node:crypto';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -44,8 +45,8 @@ export async function replaceSemanticLinks(transaction: Connection, pageId: stri
     const key = JSON.stringify([link.sourceBlockId, link.targetKind, link.targetId, link.relationType]); if (seen.has(key)) continue; seen.add(key);
     const prior = existing.get(key); existing.delete(key); const id = prior?.id ?? randomUUID();
     let snapshot: JsonValue; try {snapshot = jsonParse(prior?.raw ?? '{}');} catch (cause) {throw new NotesError('InvalidInput', cause instanceof Error ? cause.message : String(cause));}
-    if (snapshot === null || typeof snapshot !== 'object' || Array.isArray(snapshot)) throw new NotesError('InvalidInput', '笔记链接快照无法无损更新');
-    snapshot.labelSnapshot = link.labelSnapshot; snapshot.quoteSnapshot = link.quoteSnapshot;
+    if (!isJsonObject(snapshot)) throw new NotesError('InvalidInput', '笔记链接快照无法无损更新');
+    snapshot = {...snapshot, labelSnapshot: link.labelSnapshot, quoteSnapshot: link.quoteSnapshot};
     await transaction.run(`insert into note_links
              (id, source_page_id, source_block_id, target_kind, target_id, relation_type, target_snapshot_json, created_at)
              values (?1, ?2, ?3, ?4, ?5, ?6, ?7, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))

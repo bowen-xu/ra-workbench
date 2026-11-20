@@ -7,7 +7,7 @@ import {NotesError} from '../../../src/notes/error.mts';
 import {createPageFrom} from '../../../src/notes/page-repository.mts';
 import {loadDocumentFrom, saveDocumentFrom, saveDocumentIn} from '../../../src/notes/document-repository.mts';
 import {storeBaseline} from '../../../src/notes/hbs.mts';
-import {commit as commitHbs} from '../../../src/hbs-storage/test-sources.mts';
+import {commit as commitHbs} from '../hbs-storage/test-sources.mts';
 import {jsonField, jsonParse, readText, type SqlRow} from '../../../src/notes/sql-values.mts';
 import {migratedConnection, insertPaperFixture, documentValue, count} from './document-save-fixture.mts';
 

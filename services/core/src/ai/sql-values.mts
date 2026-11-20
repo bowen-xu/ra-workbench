@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Typed rusqlite row access for original AI repositories on the Node connection owner.
 import {toI64} from '@research-assistant/workbench-backend-sdk/integers';
 import {decodeJsonValue, encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -12,7 +13,7 @@ export function boolean(row: SqlRow, key: string): boolean {return integer(row, 
 export async function requiredRow(db: Connection, sql: string, params: readonly unknown[]): Promise<SqlRow> {const row = await db.get(sql, params) as SqlRow | undefined; if (row === undefined) throw AiError.fromDatabase(new Error('Query returned no rows')); return row;}
 export function parseJson(value: string): JsonValue {return decodeJsonValue(new TextEncoder().encode(value));}
 export function stringifyJson(value: JsonValue): string {return new TextDecoder().decode(encodeCanonicalJsonValue(value));}
-export function field(value: JsonValue | undefined, key: string): JsonValue | undefined {return value !== null && value !== undefined && typeof value === 'object' && !Array.isArray(value) ? value[key] : undefined;}
+export function field(value: JsonValue | undefined, key: string): JsonValue | undefined {return isJsonObject(value) ? value[key] : undefined;}
 export async function transaction<T>(db: Connection, operation: (tx: Connection) => Promise<T>): Promise<T> {
   await db.exec('BEGIN DEFERRED'); try {const result = await operation(db); await db.exec('COMMIT'); return result;}
   catch (cause) {try {await db.exec('ROLLBACK');} catch { /* Original Transaction Drop is best effort. */ } throw cause;}

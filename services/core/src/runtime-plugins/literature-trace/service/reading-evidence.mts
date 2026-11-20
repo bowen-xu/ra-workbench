@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original literature_trace/service/reading_evidence.rs, Workbench c54f796.
 // Core source/legacy operations retain the two selected read-only snapshot statements.
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -117,7 +118,7 @@ async function select(catalog: RuntimePluginCatalog, explicit: string | null): P
     catch (cause) {throw LiteratureTraceService.error(cause.code, cause.message);}
     const providers = listing.packages.filter(package_ => {
       const manifest = package_.manifest;
-      return manifest !== null && typeof manifest === 'object' && !Array.isArray(manifest) && manifest.id === 'literature_library';
+      return isJsonObject(manifest) && manifest.id === 'literature_library';
     });
     if (providers.length === 0) return null;
     if (providers.length !== 1) {

@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original core/notes/document_validation.rs at c54f796. Validation never rewrites saved data.
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {writeShape} from '@research-assistant/workbench-backend-sdk/serde';
@@ -11,7 +12,7 @@ const bytes = (value: string): bigint => BigInt(new TextEncoder().encode(value).
 const trim = (value: string): string => value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
 function invalid(message: string): never {throw new Error(message);}
 function object(value: JsonValue, label: string): JsonObject {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return invalid(`${label} 必须是对象`); return value;
+  if (!isJsonObject(value)) return invalid(`${label} 必须是对象`); return value;
 }
 function text(record: JsonObject, key: string, label: string, maxBytes: bigint, budget: ValidationBudget): string {
   const value = record[key]; if (typeof value !== 'string') return invalid(`${label} 无效`);
@@ -52,7 +53,7 @@ function validateInlineItem(value: JsonValue, budget: ValidationBudget): void {
       if (Object.hasOwn(item, 'content')) {
         const content = item.content; if (!Array.isArray(content)) invalid('引用文本无效');
         for (const part of content) {
-          if (part === null || typeof part !== 'object' || Array.isArray(part) || part.type !== 'text') invalid('引用名称只能包含文本');
+          if (!isJsonObject(part) || part.type !== 'text') invalid('引用名称只能包含文本');
           validateInlineItem(part, budget);
         }
       }

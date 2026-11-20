@@ -1,9 +1,5 @@
 /** Rust str/char primitives shared by the original Agent modules. */
-import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-/** Narrow an already decoded JsonValue; this does not parse or validate a second wire format. */
-export function isJsonObject(value: JsonValue): value is Readonly<Record<string, JsonValue>> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
+export {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 export function utf8Length(value: string): bigint {
   let bytes = 0n;
   for (const character of value) {

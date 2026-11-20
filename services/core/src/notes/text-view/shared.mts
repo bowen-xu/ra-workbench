@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 import { isDeepStrictEqual } from 'node:util';
 import { address } from '@research-assistant/agent-core/text-patch';
 import type { JsonValue } from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -8,10 +9,10 @@ export type MutableBlock = { -readonly [Key in keyof NoteDocumentBlock]: Key ext
 export type MutableDocument = { -readonly [Key in keyof NoteDocument]: Key extends 'blocks' ? MutableBlock[] : NoteDocument[Key] };
 export type JsonObject = { [key: string]: JsonValue };
 export function object(value: JsonValue | undefined, message = 'expected object'): JsonObject {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error(message); return value;
+  if (!isJsonObject(value)) throw new Error(message); return value;
 }
 export function array(value: JsonValue | undefined, message = 'expected array'): JsonValue[] { if (!Array.isArray(value)) throw new Error(message); return value; }
-export function get(value: JsonValue | undefined, key: string): JsonValue | undefined { return value !== null && typeof value === 'object' && !Array.isArray(value) ? value[key] : undefined; }
+export function get(value: JsonValue | undefined, key: string): JsonValue | undefined { return isJsonObject(value) ? value[key] : undefined; }
 export function string(value: JsonValue | undefined, key: string): string { const entry = get(value, key); return typeof entry === 'string' ? entry : ''; }
 export function equal(left: unknown, right: unknown): boolean { return isDeepStrictEqual(left, right); }
 export function bytes(value: string): number { return Buffer.byteLength(value, 'utf8'); }

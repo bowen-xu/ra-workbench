@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {writeShape} from '@research-assistant/workbench-backend-sdk/serde';
-import {validateDocument} from '../../../../src/notes/document-validation.mts';
-import {NoteDocumentSerde} from '../../../../src/notes/model.mts';
-import type {NoteDocument} from '../../../../src/notes/model.mts';
+import {validateDocument} from '../../../src/notes/document-validation.mts';
+import {NoteDocumentSerde} from '../../../src/notes/model.mts';
+import type {NoteDocument} from '../../../src/notes/model.mts';
 interface Block {id: string; type: string; props: {[key: string]: JsonValue}; content: {[key: string]: JsonValue}; children: Block[]}
 interface Document {title: string | null; schemaVersion: bigint; pageId: string; blocks: Block[]}
 function document(content: Block['content']): Document {

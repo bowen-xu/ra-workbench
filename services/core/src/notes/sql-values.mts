@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Typed rusqlite row/Value access for the original Notes repositories on the Node driver.
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {decodeJsonValue, encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -20,11 +21,11 @@ export async function requiredRow(connection: Connection, sql: string, parameter
 export function jsonParse(raw: string): JsonValue {return decodeJsonValue(new TextEncoder().encode(raw));}
 export function jsonString(value: JsonValue): string {return new TextDecoder().decode(encodeCanonicalJsonValue(value));}
 export function jsonField(value: JsonValue, key: string): JsonValue | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value[key] : undefined;
+  return isJsonObject(value) ? value[key] : undefined;
 }
 export function jsonText(value: JsonValue, key: string): string | undefined {const field = jsonField(value, key); return typeof field === 'string' ? field : undefined;}
 export function orderedValues(value: JsonValue): JsonValue[] {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return [];
+  if (!isJsonObject(value)) return [];
   return Object.keys(value).sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b))).map(key => value[key] ?? null);
 }
 /** Original serde_json::Value equality; map insertion order is not semantic. */

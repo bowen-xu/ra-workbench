@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Complete original import_jobs_check.rs; four original consumers and cold recovery assertions.
 import fs from 'node:fs/promises';import path from 'node:path';import {createHash} from 'node:crypto';
 import type {AppStore} from '../../storage/index.mts';import type {LiteratureTraceService} from '../../runtime-plugins/literature-trace/service.mts';
@@ -5,7 +6,7 @@ import type {ImportJobsRequestV1,ImportJobsResultV1} from '@research-assistant/w
 import {decodeJsonValue,type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';import {rustEqual} from '@research-assistant/workbench-backend-sdk/rust-values';
 import {jsonField,jsonText} from '../../notes/sql-values.mts';import * as fixture from './import-jobs-check/fixture.mts';import * as readback from './import-jobs-check/readback.mts';import * as scenarios from './import-jobs-check/scenarios.mts';import * as failures from './import-jobs-check/failures.mts';
 export {Mode} from './import-jobs-check/entry.mts';
-export function object(value:JsonValue|undefined):Record<string,JsonValue>{if(value===undefined||value===null||Array.isArray(value)||typeof value!=='object')throw new Error('missing original object');return value;}
+export function object(value:JsonValue|undefined):Record<string,JsonValue>{if(!isJsonObject(value))throw new Error('missing original object');return value;}
 export function array(value:JsonValue|undefined,message:string):JsonValue[]{if(!Array.isArray(value))throw new Error(message);return value;}
 export async function apply(store:AppStore,service:LiteratureTraceService,key:string,note:JsonValue,request:ImportJobsRequestV1,calls:unknown[]):Promise<ImportJobsResultV1>{const response=await service.applyImportJobs(store.sharedAgentConnection(),key,structuredClone(request));await readback.assertNote(store,note);calls.push({request,response});return response;}
 export function job(response:ImportJobsResultV1){if(response.kind==='job')return response.job;throw new Error('import request returned a different result kind');}

@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original context_metadata_fixture.rs fresh business fixture preparation.
 import fs from 'node:fs/promises';
 import {join,dirname,relative,isAbsolute} from 'node:path';
@@ -28,7 +29,7 @@ export async function run(request:Request,repositoryRoot=fileURLToPath(new URL('
   const catalog=new RuntimePluginCatalog(packageRoot),listing=await catalog.discover();
   if(listing.packages.length!==1||listing.packages[0]!.packageKey!==request.packageKey||listing.packages[0]!.manifest.id!=='literature_library')throw new Error('context metadata fixture requires exactly the selected literature package');
   const provides=listing.packages[0]!.manifest.provides;
-  if(!Array.isArray(provides)||!provides.some(value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&value.id===CAPABILITY_ID&&value.version===BigInt(CAPABILITY_VERSION)))throw new Error('selected fixture package does not declare context metadata projection');
+  if(!Array.isArray(provides)||!provides.some(value=>isJsonObject(value)&&value.id===CAPABILITY_ID&&value.version===BigInt(CAPABILITY_VERSION)))throw new Error('selected fixture package does not declare context metadata projection');
   const parent=join(temporary,'runtime-plugins');try{await fs.stat(parent);}catch{await fs.mkdir(parent);}
   if(!(await fs.lstat(parent)).isDirectory()||dirname(await fs.realpath(parent))!==temporary)throw new Error('context metadata fixture parent escaped repository temporary ownership');
   const directory=await fs.realpath(await fs.mkdtemp(join(parent,PREFIX)));if(dirname(directory)!==parent)throw new Error('fresh context metadata fixture escaped its fixed parent');

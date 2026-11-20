@@ -1,10 +1,11 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 /** Original attachment_check/scenarios.rs: eight real methods and every original failure prefix. */
 import{createHash}from'node:crypto';import fs from'node:fs/promises';
 import{decodeJsonValue,encodeJsonValue,type JsonValue}from'@research-assistant/workbench-backend-sdk/json-wire';import{rustEqual}from'@research-assistant/workbench-backend-sdk/rust-values';import{CatalogAttachmentSerde}from'@research-assistant/workbench-backend-sdk/catalog';import{ReadingPositionSerde,AttachmentRemovalResultSerde}from'@research-assistant/workbench-backend-sdk/attachments';import{F64BitsV1}from'@research-assistant/workbench-backend-sdk/duplicate-review';
 import type{AppStore}from'../../../storage/index.mts';import type{LiteratureTraceService}from'../../../runtime-plugins/literature-trace/service.mts';import{AttachmentSql,type AttachmentRequest}from'../../../runtime-plugins/literature-attachments/index.mts';import{NativeHostError,NativeHostErrorSerde}from'../../../runtime-plugins/native/diagnostics.mts';import{parse}from'../../../runtime/uuid.mts';import{requiredRow,readText,readInteger}from'../../../notes/sql-values.mts';
 import{attach,remove,done,call}from'./entry.mts';import*as fixture from'./fixture.mts';import*as readback from'./readback.mts';import*as pdf from'./pdf.mts';import*as identity from'./identity.mts';
 export function require(condition:boolean,message:string):asserts condition{if(!condition)throw new Error(message);}
-function object(value:JsonValue):Record<string,JsonValue>{if(value===null||typeof value!=='object'||Array.isArray(value))throw new Error('missing actual attachment projection');return value;}
+function object(value:JsonValue):Record<string,JsonValue>{if(!isJsonObject(value))throw new Error('missing actual attachment projection');return value;}
 const sha=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 async function exists(file:string):Promise<boolean>{try{await fs.stat(file);return true;}catch{return false;}}
 export function diagnostic(error:NativeHostError,key:string,code:string,usedHost:boolean):JsonValue{

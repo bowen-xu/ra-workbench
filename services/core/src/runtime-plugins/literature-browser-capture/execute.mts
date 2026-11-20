@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original literature_browser_capture/execute.rs. Native decisions arrive without SQL/file guards.
 import {randomUUID} from 'node:crypto';
 import type {BrowserCapturePreparationV1, PreparedCaptureV1} from '@research-assistant/workbench-backend-sdk/browser-capture';
@@ -72,7 +73,7 @@ async function sessionStatus(store: AppStore, sql: CaptureResources, scope: stri
     return {sessionID: session, receipt: decodeReceipt(row[0]), attachments};
   } finally {await db.close();}
 }
-export function jsonStringField(value: JsonValue, key: string): string | null {return value !== null && typeof value === 'object' && !Array.isArray(value) && typeof value[key] === 'string' ? value[key] as string : null;}
+export function jsonStringField(value: JsonValue, key: string): string | null {return isJsonObject(value) && typeof value[key] === 'string' ? value[key] as string : null;}
 // Node SQL adapter for the original fixed browser-capture statements. First-row queries do not inspect later rows.
 export async function textRows(db: Connection, sql: string, args: readonly (string | null)[], columns: number, first: boolean): Promise<string[][]> {
   let statement;

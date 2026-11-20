@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original confirmation.rs. Selected rules qualify fields; Core owns original SQL and revision history.
 import {randomUUID} from 'node:crypto';
 import {rustTrim} from '@research-assistant/agent-core/primitives';
@@ -51,4 +52,4 @@ function integer(row: Row, index: number): bigint {const value = row[index]; if 
 async function query<T>(db: Connection, sql: string, args: readonly unknown[], decode: (row: Row) => T, first = false): Promise<T[]> {const mode = db.integerMode; db.configure('integerMode', 'bigint'); let statement; try {statement = await db.prepare(sql.replace(/\n+$/u, '')); await statement.bind(args); const values: T[] = []; for (;;) {const row = await statement.get({rowMode: 'array'}); if (row === undefined) break; values.push(decode(row)); if (first) break;} return values;} catch (cause) {if (cause instanceof KnowledgeError) throw cause; throw new KnowledgeError('Database', cause);} finally {try {if (statement !== undefined) await statement.finalize().catch(() => {});} finally {db.configure('integerMode', mode);}}}
 async function optional<T>(db: Connection, sql: string, args: readonly unknown[], decode: (row: Row) => T): Promise<T | null> {return (await query(db, sql, args, decode, true))[0] ?? null;}
 async function write(db: Connection, sql: string, args: readonly unknown[]): Promise<void> {try {await db.run(sql.replace(/\n+$/u, ''), args);} catch (cause) {throw new KnowledgeError('Database', cause);}}
-function object(value: JsonValue): Record<string, JsonValue> {if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error('original JSON Value object indexing requires an object'); return value;}
+function object(value: JsonValue): Record<string, JsonValue> {if (!isJsonObject(value)) throw new Error('original JSON Value object indexing requires an object'); return value;}

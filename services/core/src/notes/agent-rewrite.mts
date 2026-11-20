@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original core/notes/agent_rewrite.rs. Frozen evidence previews cannot persist documents.
 import {createHash} from 'node:crypto';
 import type {ContextText} from '@research-assistant/agent-core/submission';
@@ -19,7 +20,7 @@ const FrozenNoteSerde = defineSerde<FrozenNote>({kind: 'struct', denyUnknown: tr
 const AnchorSerde = defineSerde<Anchor>({kind: 'struct', denyUnknown: true, fields: {
   schemaVersion: {shape: {kind: 'u8'}}, pageId: {shape: {kind: 'uuid'}}, pageRevision: {shape: {kind: 'i64'}}, blockId: {shape: {kind: 'option', item: {kind: 'string'}}},
 }});
-const fail = (message: string): never => {throw new Error(message);};
+function fail(message: string): never {throw new Error(message);}
 const hash = (value: string): string => createHash('sha256').update(value).digest('hex');
 export function preview(source: ContextText, edits: readonly InlineRewrite[]): BlockRewritePreview[] {return previewFrozen(decodeSource(source)[0], edits);}
 export function decodeSource(source: ContextText): readonly [FrozenNote, Anchor] {
@@ -60,7 +61,7 @@ export function findMut(blocks: readonly NoteDocumentBlock[], id: string): NoteD
   for (const block of blocks) {if (block.id === id) return block; const nested = findMut(block.children, id); if (nested !== undefined) return nested;} return undefined;
 }
 function optionalKeys(value: JsonValue, required: readonly string[], optional: readonly string[]): void {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) fail('expected object');
+  if (!isJsonObject(value)) fail('expected object');
   if (required.some(key => !Object.hasOwn(value, key)) || Object.keys(value).some(key => !required.includes(key) && !optional.includes(key))) fail('unknown or missing inline field');
 }
 function keys(value: JsonValue, expected: readonly string[]): void {optionalKeys(value, expected, []);}
