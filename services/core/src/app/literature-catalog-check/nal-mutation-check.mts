@@ -33,51 +33,51 @@ export async function run(store:AppStore,service:LiteratureTraceService,key:stri
   const faultResults=[...startup.failures,...await failures.orderedAndFinal(store,service,key,startup.state,survivor)];
   if(!rustEqual(await fixture.note(store,startup.note),startup.document)||!rustEqual(await readback.metadata(store),startup.metadata))throw new Error('failed mutations changed the actual SQL metadata or original Core Note');
   const queuedAfterStartup=Atomics.load(startup.queue,0),check=new Checks(store,service,key,startup.note,startup.document,startup.state);
-  await check.apply('relation kind',{kind:'setConceptKind',conceptId:ENDPOINT,conceptKind:'relation'},1n);
+  await check.apply('relation kind',{kind:'set_concept_kind',conceptId:ENDPOINT,conceptKind:'relation'},1n);
   if(!check.state.concepts.some(c=>c.id===ENDPOINT&&c.conceptKind==='relation'))throw new Error('SetConceptKind did not preserve the original relation role');
   for(const enabled of [true,true,false,false]){
-    await check.apply('transitivity including no-ops',{kind:'setTransitivity',relationConceptId:ENDPOINT,enabled},1n);
+    await check.apply('transitivity including no-ops',{kind:'set_transitivity',relationConceptId:ENDPOINT,enabled},1n);
     const matching=check.state.rules.filter(r=>r.relationConceptId===ENDPOINT);
     if(enabled&&(matching.length!==1||matching[0]!.kind!=='transitive'||matching[0]!.id!=='transitive:bootstrap-endpoint')||!enabled&&matching.length!==0)throw new Error('transitivity rule identity or no-op semantics changed');
   }
   const original=statement('mutation-original-expression',term(survivor),term(survivor));
-  await check.apply('add expression',{kind:'addStatements',statements:[original]},1n);
+  await check.apply('add expression',{kind:'add_statements',statements:[original]},1n);
   const statementsBefore=structuredClone(check.state.statements);
-  await check.apply('duplicate expression keeps original id',{kind:'addStatements',statements:[statement('mutation-ignored-caller-id',term(survivor),term(survivor))]},1n);
+  await check.apply('duplicate expression keeps original id',{kind:'add_statements',statements:[statement('mutation-ignored-caller-id',term(survivor),term(survivor))]},1n);
   if(!rustEqual(check.state.statements,statementsBefore)||!check.state.statements.some(s=>rustEqual(s,original)))throw new Error('duplicate expression replaced the original statement identity');
   const statementLink=annotation('mutation-statement-note','statement',original.id,startup.note);
-  await check.apply('link statement',{kind:'linkAnnotation',annotation:statementLink},1n);
+  await check.apply('link statement',{kind:'link_annotation',annotation:statementLink},1n);
   if(!check.state.annotations.some(a=>rustEqual(a,statementLink)))throw new Error('statement annotation missing');
-  await check.apply('delete statement cascades annotation',{kind:'deleteStatement',id:original.id},1n);
+  await check.apply('delete statement cascades annotation',{kind:'delete_statement',id:original.id},1n);
   if(check.state.statements.some(s=>s.id===original.id)||check.state.annotations.some(a=>a.id===statementLink.id))throw new Error('DeleteStatement did not cascade the original annotation');
   const retained=annotation(RETAINED_ANNOTATION,'concept',survivor,startup.note);
-  await check.apply('link concept',{kind:'linkAnnotation',annotation:retained},1n);
+  await check.apply('link concept',{kind:'link_annotation',annotation:retained},1n);
   const linked=structuredClone(check.state.annotations);
-  await check.apply('exact repeated link',{kind:'linkAnnotation',annotation:retained},1n);
+  await check.apply('exact repeated link',{kind:'link_annotation',annotation:retained},1n);
   if(!rustEqual(check.state.annotations,linked))throw new Error('repeated link changed original annotation identity');
   for(let i=0;i<2;i++){
-    await check.apply('unlink including absent no-op',{kind:'unlinkAnnotation',id:retained.id},1n);
+    await check.apply('unlink including absent no-op',{kind:'unlink_annotation',id:retained.id},1n);
     if(check.state.annotations.some(a=>a.id===retained.id))throw new Error('UnlinkAnnotation retained its target');
   }
-  await check.apply('retain final annotation',{kind:'linkAnnotation',annotation:retained},1n);
+  await check.apply('retain final annotation',{kind:'link_annotation',annotation:retained},1n);
   const nested=statement('mutation-nested-reference',product([term(survivor),product([term(ENDPOINT),term(survivor)])]),term(survivor)),relation=statement('mutation-endpoint-relation',product([term(survivor),term(ENDPOINT)]),term(ENDPOINT));
-  await check.apply('nested concept references',{kind:'addStatements',statements:[nested,relation]},1n);
-  await check.apply('rule for deleted concept',{kind:'setTransitivity',relationConceptId:ENDPOINT,enabled:true},1n);
+  await check.apply('nested concept references',{kind:'add_statements',statements:[nested,relation]},1n);
+  await check.apply('rule for deleted concept',{kind:'set_transitivity',relationConceptId:ENDPOINT,enabled:true},1n);
   const deletedLink=annotation('mutation-deleted-concept-note','concept',ENDPOINT,startup.note);
-  await check.apply('annotation for deleted concept',{kind:'linkAnnotation',annotation:deletedLink},1n);
+  await check.apply('annotation for deleted concept',{kind:'link_annotation',annotation:deletedLink},1n);
   // Original concept/term triggers already supply the FTS row; never insert a spare.
   if(await readback.scalar(store,"select count(*) from concept_search where concept_id='bootstrap-endpoint'")!==1n)throw new Error('synthetic endpoint must have one original FTS row');
   const db=await store.connection();let matching:bigint;
   try{const row=await db.raw.get("select count(*) as count from concept_search s join concepts c on c.id=s.concept_id\n         join concept_terms ct on ct.concept_id=c.id and ct.relation_kind='preferred'\n         join terms t on t.id=ct.term_id\n         where c.id=?1 and c.deleted_at is null and s.terms=t.text\n         and t.id='bootstrap-endpoint-term' and t.text='Synthetic original endpoint'\n         and s.label=c.label and c.label='Synthetic original endpoint'\n         and s.explanation=c.explanation and c.explanation='Synthetic original explanation'\n         and s.qualifiers=trim(c.disambiguation||' '||c.domain||' '||c.tradition||' '||c.period)",[ENDPOINT]);matching=row.count;}finally{await db.close();}
   if(matching!==1n)throw new Error('original FTS row differs from the actual synthetic endpoint/term');
   const beforeDelete=await readback.snapshot(store);
-  await check.apply('soft delete cascades references',{kind:'deleteConcept',id:ENDPOINT},2n);
+  await check.apply('soft delete cascades references',{kind:'delete_concept',id:ENDPOINT},2n);
   const afterDelete=await readback.snapshot(store);
   if(check.state.concepts.some(c=>c.id===ENDPOINT)||check.state.statements.some(s=>[nested.id,relation.id,fixture.REPAIR].includes(s.id))||check.state.annotations.some(a=>a.id===deletedLink.id||a.id==='bootstrap-repair-note')||check.state.rules.some(r=>r.relationConceptId===ENDPOINT)||await readback.scalar(store,"select deleted_at is not null from concepts where id='bootstrap-endpoint'")!==1n||await readback.scalar(store,"select count(*) from concept_search where concept_id='bootstrap-endpoint'")!==0n||await readback.scalar(store,"select kind='relation' from nal_concept_kinds where concept_id='bootstrap-endpoint'")!==1n)throw new Error('concept deletion did not retain physical role/history while cascading nested references and FTS');
   for(const table of ['terms','concept_terms','research_object_revisions','semantic_representations','embedding_spaces','embedding_index_generations','embedding_records','embedding_outbox_jobs','note_pages','note_blocks','note_revisions'])if(!rustEqual((beforeDelete as Record<string,JsonValue>)[table],(afterDelete as Record<string,JsonValue>)[table]))throw new Error(`concept deletion changed retained synthetic metadata table ${table}`);
   const protectedStatements=check.state.statements.filter(s=>contains(s.subject,fixture.PLACEHOLDER)||contains(s.predicate,fixture.PLACEHOLDER));
   if(protectedStatements.length!==1)throw new Error('expected one original placeholder protection statement');
-  await check.apply('remove final protection without post-mutation cleanup',{kind:'deleteStatement',id:protectedStatements[0]!.id},1n);
+  await check.apply('remove final protection without post-mutation cleanup',{kind:'delete_statement',id:protectedStatements[0]!.id},1n);
   if(!check.state.concepts.some(c=>c.id===fixture.PLACEHOLDER))throw new Error('mutation incorrectly ran cleanup after removing the last protection');
   const beforeCleanup=structuredClone(check.state),finalState=await read(store,service,key);
   if(finalState.revision!==beforeCleanup.revision+1n||finalState.concepts.some(c=>c.id===fixture.PLACEHOLDER)||!rustEqual(finalState.annotations,[retained])||!rustEqual(await fixture.note(store,startup.note),startup.document)||!rustEqual(await readback.metadata(store),startup.metadata)||Atomics.load(startup.queue,0)!==queuedAfterStartup)throw new Error('explicit next read cleanup changed original Note/metadata/queue/annotation semantics');

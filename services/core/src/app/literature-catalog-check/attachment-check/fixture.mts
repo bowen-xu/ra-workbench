@@ -1,14 +1,16 @@
+import {NoteDocumentSerde} from '@research-assistant/workbench-backend-sdk/note-document';
+import {withFirstBlockContent} from '../note-fixture.mts';
 import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 /** Original attachment_check/fixture.rs. No synthetic data is created on import. */
 import path from'node:path';import fs from'node:fs/promises';
 import{CatalogDraftSerde}from'@research-assistant/workbench-backend-sdk/catalog-save';import type{CatalogAttachment}from'@research-assistant/workbench-backend-sdk/catalog';import{decodeJsonValue,encodeJsonValue,type JsonValue}from'@research-assistant/workbench-backend-sdk/json-wire';
 import type{AppStore}from'../../../storage/index.mts';import*as notes from'../../../notes/index.mts';import{deferredTransaction}from'../../../notes/transaction.mts';import{readText,requiredRow}from'../../../notes/sql-values.mts';import{StoredObjectRead}from'../../../content/stored-read.mts';
 export const PAPER='attachment-cli-paper',OTHER='attachment-cli-other',PARTIAL='attachment-cli-partial',NOTE='attachment-cli-core-note';const BODY='Preserved synthetic attachment CLI Core Note body';
-export async function note(store:AppStore):Promise<JsonValue>{const db=await store.connection();try{return decodeJsonValue(notes.NoteDocumentSerde.encode(await notes.loadDocumentValue(db.raw,NOTE)));}finally{await db.close();}}
+export async function note(store:AppStore):Promise<JsonValue>{const db=await store.connection();try{return decodeJsonValue(NoteDocumentSerde.encode(await notes.loadDocumentValue(db.raw,NOTE)));}finally{await db.close();}}
 export async function seed(store:AppStore):Promise<JsonValue>{
  const db=await store.connection();try{await deferredTransaction(db.raw,async tx=>{
   await tx.exec("insert into bibliographic_items(id,item_type,title,created_at,updated_at)\n        values('attachment-cli-paper','document','Synthetic attachment target','before','before'),\n        ('attachment-cli-other','document','Synthetic attachment other','before','before'),\n        ('attachment-cli-partial','document','Synthetic partial target','before','before');\n        insert into literature_search(item_id,title,full_text) values\n        ('attachment-cli-paper','Synthetic attachment target','before'),\n        ('attachment-cli-other','Synthetic attachment other','before'),\n        ('attachment-cli-partial','Synthetic partial target','before');");
-  await notes.createPageWithPaperIn(tx,{title:'Synthetic attachment CLI Note',parentPageId:null,parentBlockPosition:null},PAPER,NOTE);const document=await notes.loadDocumentValue(tx,NOTE);document.blocks[0].content={kind:'inline',items:[{type:'text',text:BODY,styles:[]}]};await notes.saveDocumentIn(tx,{document,expectedRevision:0n,saveReason:'manual'});
+  await notes.createPageWithPaperIn(tx,{title:'Synthetic attachment CLI Note',parentPageId:null,parentBlockPosition:null},PAPER,NOTE);const document=withFirstBlockContent(await notes.loadDocumentValue(tx,NOTE),{kind:'inline',items:[{type:'text',text:BODY,styles:[]}]});await notes.saveDocumentIn(tx,{document,expectedRevision:0n,saveReason:'manual'});
  });}finally{await db.close();}
  const value=await note(store);if(!isJsonObject(value)||!Array.isArray(value.blocks))throw new Error('synthetic Core writer lost body');const block=value.blocks[0];if(!isJsonObject(block))throw new Error('synthetic Core writer lost body');const content=block.content;if(!isJsonObject(content)||!Array.isArray(content.items))throw new Error('synthetic Core writer lost body');const first=content.items[0];if(!isJsonObject(first)||first.text!==BODY)throw new Error('synthetic Core writer lost body');return value;
 }

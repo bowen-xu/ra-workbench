@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises'; import path from 'node:path';
 import type {AppStore} from '../../storage/index.mts'; import type {LiteratureTraceService} from '../../runtime-plugins/literature-trace/service.mts';
 import type {DecisionSqlState, ReviewRequest} from '../../runtime-plugins/literature-duplicates/index.mts';
-import {parseUuid} from '../../runtime/uuid.mts';
+import {parse as parseUuid} from '../../runtime/uuid.mts';
 import {F64BitsV1, MergeOperationSerde, type DuplicateCandidate, type MergeOperation} from '@research-assistant/workbench-backend-sdk/duplicate-review';
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {field, object, array, text, integer, equal, nativeFailure, jsonText, arrayWire} from './duplicate-merge-check/values.mts';

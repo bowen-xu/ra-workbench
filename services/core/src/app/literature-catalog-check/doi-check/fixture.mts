@@ -1,3 +1,5 @@
+import {NoteDocumentSerde} from '@research-assistant/workbench-backend-sdk/note-document';
+import {withFirstBlockContent} from '../note-fixture.mts';
 // Complete original doi_check/fixture.rs, Workbench c54f796. No fixture is started on import.
 import {createServer, type Socket} from 'node:net';
 import {once} from 'node:events';
@@ -14,9 +16,9 @@ import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wi
 import {jsonString, readInteger, requiredRow} from '../../../notes/sql-values.mts';
 export const NOTE='doi-cli-independent-note',DOI='10.1000/doi-fixture',RAW='https://doi.org/10.1000/DOI-FIXTURE.',BODY='Independent synthetic Core Note before DOI HTTP',SAVED_BODY='Independent synthetic Core Note saved while DOI HTTP waits';
 export async function seed(store:AppStore){const db=await store.connection();try{await deferredTransaction(db.raw,async tx=>{await notes.createPageWithPaperIn(tx,{title:'Synthetic DOI Core Note',parentPageId:null,parentBlockPosition:null},null,NOTE);await writeNote(tx,BODY);});}finally{await db.close();}return note(store);}
-async function writeNote(tx:Connection,body:string){const revision=readInteger(await requiredRow(tx,'select revision from note_pages where id=?1',[NOTE]),'revision'),document=await notes.loadDocumentValue(tx,NOTE);document.blocks[0].content={kind:'inline',items:[{type:'text',text:body,styles:[]}]};await notes.saveDocumentIn(tx,{document,expectedRevision:revision,saveReason:'manual'});}
-export async function saveDuringHttp(database:SharedDatabase){const db=await database.lock();try{await deferredTransaction(db.raw,tx=>writeNote(tx,SAVED_BODY));return decodeJsonValue(notes.NoteDocumentSerde.encode(await notes.loadDocumentValue(db.raw,NOTE)));}finally{await db.close();}}
-export async function note(store:AppStore){const db=await store.connection();try{return decodeJsonValue(notes.NoteDocumentSerde.encode(await notes.loadDocumentValue(db.raw,NOTE)));}finally{await db.close();}}
+async function writeNote(tx:Connection,body:string){const revision=readInteger(await requiredRow(tx,'select revision from note_pages where id=?1',[NOTE]),'revision'),document=withFirstBlockContent(await notes.loadDocumentValue(tx,NOTE),{kind:'inline',items:[{type:'text',text:body,styles:[]}]});await notes.saveDocumentIn(tx,{document,expectedRevision:revision,saveReason:'manual'});}
+export async function saveDuringHttp(database:SharedDatabase){const db=await database.lock();try{await deferredTransaction(db.raw,tx=>writeNote(tx,SAVED_BODY));return decodeJsonValue(NoteDocumentSerde.encode(await notes.loadDocumentValue(db.raw,NOTE)));}finally{await db.close();}}
+export async function note(store:AppStore){const db=await store.connection();try{return decodeJsonValue(NoteDocumentSerde.encode(await notes.loadDocumentValue(db.raw,NOTE)));}finally{await db.close();}}
 export function response(title:string,volume:string):string{return jsonString({type:'journal-article',title,volume,issued:{'date-parts':[[2026n]]},author:[{family:'Synthetic',given:'Researcher'}],keyword:'alpha;beta'});}
 export function preview(service:LiteratureTraceService,database:SharedDatabase,key:string,doi:string,itemId:string|null,resolver:URL){if(DEBUG_ASSERTIONS)return previewDoiFixture(service,database,key,doi,itemId,resolver);throw NativeHostError.forProfile('noteTraceDecision','plugin_host_profile_unsupported','DOI CLI loopback fixture requires a debug build.');}
 export interface Http {url:URL;seen:Promise<void>;release:{send():void};task:Promise<string>;abort():void}

@@ -1,7 +1,7 @@
 // Complete original duplicate_merge_check.rs, c54f796: real Native prepare and Core transactions/cold reads.
 import fs from 'node:fs/promises'; import path from 'node:path';
 import type {AppStore} from '../../storage/index.mts'; import type {LiteratureTraceService} from '../../runtime-plugins/literature-trace/service.mts';
-import {parseUuid} from '../../runtime/uuid.mts';
+import {parse as parseUuid} from '../../runtime/uuid.mts';
 import {MergeOperationSerde, type MergeOperation} from '@research-assistant/workbench-backend-sdk/duplicate-review';
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {requiredRow, readInteger} from '../../notes/sql-values.mts';

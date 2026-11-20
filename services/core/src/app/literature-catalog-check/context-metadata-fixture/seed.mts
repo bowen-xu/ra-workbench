@@ -1,3 +1,4 @@
+import {withFirstBlockContent} from '../note-fixture.mts';
 // Original context_metadata_fixture/seed.rs. Actual Native catalog + Core writers.
 import {randomUUID} from 'node:crypto';
 import type {AppStore} from '../../../storage/index.mts';
@@ -23,7 +24,7 @@ export async function prepare(store:AppStore,service:LiteratureTraceService,key:
   const db=await store.connection();try{
     await deferredTransaction(db,async tx=>{
       await notes.createPageWithPaperIn(tx,{title:'L09 Core reading Note',parentPageId:null,parentBlockPosition:null},paperId,noteId);
-      const document=await notes.loadDocumentValue(tx,noteId);document.blocks[0]!.content={kind:'inline',items:[{type:'text',text:NOTE_BODY,styles:[]}]};
+      const document=withFirstBlockContent(await notes.loadDocumentValue(tx,noteId),{kind:'inline',items:[{type:'text',text:NOTE_BODY,styles:[]}]});
       await notes.saveDocumentIn(tx,{document,expectedRevision:0n,saveReason:'manual'});
     });
     note=decodeJsonValue(NoteDocumentSerde.encode(await notes.loadDocumentValue(db,noteId)));

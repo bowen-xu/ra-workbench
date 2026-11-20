@@ -1,3 +1,4 @@
+import {withFirstBlockContent} from '../note-fixture.mts';
 // Original nal_bootstrap_check/fixture.rs: real SQL/Note/outbox observations.
 import type {AppStore} from '../../../storage/index.mts';
 import {deferredTransaction} from '../../../notes/transaction.mts';
@@ -18,8 +19,7 @@ export async function seed(store:AppStore):Promise<[string,BigUint64Array]>{
     const endpoint=json({kind:'concept',id:'bootstrap-endpoint'});
     await tx.run("insert into nal_statements(id,subject,predicate,origin) values(?1,?2,?2,'legacy')",[REPAIR,endpoint]);
     await tx.run("insert into nal_statements(id,subject,predicate,origin) values(?1,?2,?3,'human')",[BAD,json({kind:'variable',name:'not-a-fact'}),endpoint]);
-    const note=await notes.createPageWithPaperIn(tx,{title:'Synthetic bootstrap Core note',parentPageId:null,parentBlockPosition:null},null,null),document=await notes.loadDocumentValue(tx,note);
-    document.blocks[0]!.content={kind:'inline',items:[{type:'text',text:'Synthetic preserved bootstrap Core body',styles:[]}]};await notes.saveDocumentIn(tx,{document,expectedRevision:0n,saveReason:'manual'});
+    const note=await notes.createPageWithPaperIn(tx,{title:'Synthetic bootstrap Core note',parentPageId:null,parentBlockPosition:null},null,null),document=withFirstBlockContent(await notes.loadDocumentValue(tx,note),{kind:'inline',items:[{type:'text',text:'Synthetic preserved bootstrap Core body',styles:[]}]});await notes.saveDocumentIn(tx,{document,expectedRevision:0n,saveReason:'manual'});
     for(const[id,statement]of [['bootstrap-repair-note',REPAIR],['bootstrap-bad-note',BAD]])await tx.run('insert into nal_annotations(id,statement_id,note_page_id) values(?1,?2,?3)',[id,statement,note]);
     const changed=await tx.run("update ai_provider_settings set enabled=1,region='cn-beijing',model_id='text-embedding-v4'\n        where provider_id='qwen-embedding'",[]);if(changed.changes!==1&&changed.changes!==1n)throw new Error('synthetic embedding settings missing');return note;
   });

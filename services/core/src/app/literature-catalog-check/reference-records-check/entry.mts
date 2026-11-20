@@ -1,5 +1,5 @@
 // Original reference_records_check/entry.rs: guarded exact CLI mode and marker.
-import{open}from'node:fs/promises';import{join}from'node:path';import{requireDevelopmentBuild}from'#app-build-profile';
+import{open}from'node:fs/promises';import{join}from'node:path';import{requireDevelopmentBuild}from'../../development-build.mts';
 import type{AppStore}from'../../../storage/index.mts';import type{LiteratureTraceService}from'../../../runtime-plugins/literature-trace/service.mts';import{encodeJsonValue,type JsonValue}from'@research-assistant/workbench-backend-sdk/json-wire';import*as reference from'../reference-records-check.mts';
 export class Mode{
  private constructor(private readonly isFresh:boolean,private readonly isReopen:boolean){}

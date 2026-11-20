@@ -21,7 +21,7 @@ async function rejected(store:AppStore,service:LiteratureTraceService,key:string
 }
 async function exec(store:AppStore,sql:string,params:readonly BindValue[]=[]):Promise<bigint|number|void>{const db=await store.connection();try{if(params.length)return(await db.raw.run(sql,[...params])).changes;await db.raw.exec(sql);}finally{await db.close();}}
 export async function startup(store:AppStore,service:LiteratureTraceService,key:string):Promise<Startup>{
-  const[note,queue]=await fixture.seed(store),document=await fixture.note(store,note),empty=():NalMutation=>({kind:'addStatements',statements:[]});
+  const[note,queue]=await fixture.seed(store),document=await fixture.note(store,note),empty=():NalMutation=>({kind:'add_statements',statements:[]});
   const malformed=await rejected(store,service,key,empty(),-9223372036854775808n,{code:'invalid_input',message:'关系数据结构无效',phase:'startup'}),malformedAttempts=Atomics.load(queue,0);
   if(malformedAttempts!==8n||!rustEqual(await fixture.note(store,note),document))throw new Error(`original malformed startup did not roll back eight queue attempts and preserve the Core note: ${malformedAttempts}`);
   const changed=await exec(store,'delete from nal_statements where id=?1',[fixture.BAD]);if(changed!==1&&changed!==1n)throw new Error('synthetic malformed Fact repair did not affect one row');
@@ -36,9 +36,9 @@ export async function orderedAndFinal(store:AppStore,service:LiteratureTraceServ
   try{await db.raw.createScalarFunction('observe_mutation_cli_statement',0,{utf8:true},()=>{Atomics.add(attempts,0,1n);return 0n;});await db.raw.exec("create temp trigger observe_mutation_cli_statement after insert on nal_statements\n            when new.id in ('mutation-prefix-first','mutation-final-load','mutation-revision-fault')\n            begin select observe_mutation_cli_statement(); end;\n            create temp trigger fail_mutation_cli_first before insert on nal_statements\n            when new.id='mutation-prefix-first' begin select observe_mutation_cli_statement();\n            select raise(abort,'synthetic first mutation insert failure'); end;");}finally{await db.close();}
   const first=statement('mutation-prefix-first',term(target),paper()),later={...statement('mutation-prefix-later',term(target),term(target)),origin:'legacy'};
   let firstSql:JsonValue;
-  try{firstSql=await rejected(store,service,key,{kind:'addStatements',statements:[first,later]},state.revision,{code:'storage_error',message:'关系存储失败，请重试',phase:'statementInsert'});}finally{await exec(store,'drop trigger fail_mutation_cli_first');}
+  try{firstSql=await rejected(store,service,key,{kind:'add_statements',statements:[first,later]},state.revision,{code:'storage_error',message:'关系存储失败，请重试',phase:'statementInsert'});}finally{await exec(store,'drop trigger fail_mutation_cli_first');}
   const firstAttempts=Atomics.load(attempts,0);if(firstAttempts!==1n)throw new Error('later identity rejection skipped the first actual INSERT error');
-  const missing=statement('mutation-prefix-later',term('mutation-missing-concept'),term(target)),laterTerm=await rejected(store,service,key,{kind:'addStatements',statements:[first,missing]},state.revision,{code:'invalid_input',message:'概念或活跃文献已不存在，请刷新',phase:'termRead'}),laterAttempts=Atomics.load(attempts,0)-firstAttempts;
+  const missing=statement('mutation-prefix-later',term('mutation-missing-concept'),term(target)),laterTerm=await rejected(store,service,key,{kind:'add_statements',statements:[first,missing]},state.revision,{code:'invalid_input',message:'概念或活跃文献已不存在，请刷新',phase:'termRead'}),laterAttempts=Atomics.load(attempts,0)-firstAttempts;
   if(laterAttempts!==1n)throw new Error('later term rejection did not follow one attempted INSERT');
   const results:JsonValue[]=[{failure:firstSql,firstInsertAttempts:firstAttempts,earlierSqlWon:true},{failure:laterTerm,firstInsertAttempts:laterAttempts,wholeBatchRolledBack:true}];
   const faults:readonly [string,string,string,Expected][]=[
@@ -50,7 +50,7 @@ export async function orderedAndFinal(store:AppStore,service:LiteratureTraceServ
   ];
   for(const[id,trigger,sql,expected]of faults){
     const before=Atomics.load(attempts,0);await exec(store,sql);let failure:JsonValue;
-    try{failure=await rejected(store,service,key,{kind:'addStatements',statements:[statement(id,term(target),paper())]},state.revision,expected);}finally{await exec(store,`drop trigger ${trigger}`);}
+    try{failure=await rejected(store,service,key,{kind:'add_statements',statements:[statement(id,term(target),paper())]},state.revision,expected);}finally{await exec(store,`drop trigger ${trigger}`);}
     const inserted=Atomics.load(attempts,0)-before;if(inserted!==1n)throw new Error('terminal mutation fault did not follow its actual INSERT');results.push({failure,statementInsertAttempts:inserted,wholeMutationRolledBack:true});
   }
   await exec(store,'drop trigger observe_mutation_cli_statement');return results;

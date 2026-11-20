@@ -1,3 +1,4 @@
+import {withFirstBlockContent} from './note-fixture.mts';
 import type {BindValue} from '@appthreat/sqlite3';
 // Original nal_annotation_check.rs: real startup, Core Note, rollback and cold reopen.
 import type {AppStore} from '../../storage/index.mts';
@@ -19,9 +20,9 @@ export async function ensure(store:AppStore,service:LiteratureTraceService,key:s
 async function saveCoreBody(store:AppStore,page:string):Promise<JsonValue>{
   const db=await store.connection();
   try{await deferredTransaction(db.raw,async tx=>{
-    const document=await notes.loadDocumentValue(tx,page),first=document.blocks[0];
+    const original=await notes.loadDocumentValue(tx,page),first=original.blocks[0];
     if(!first)throw new Error('Core-created annotation note has no initial block');
-    first.content={kind:'inline',items:[{type:'text',text:CREATED_BODY,styles:[]}]};
+    const document=withFirstBlockContent(original,{kind:'inline',items:[{type:'text',text:CREATED_BODY,styles:[]}]});
     const row=await tx.get('select revision from note_pages where id=?1',[page]);
     if(!row)throw new Error('Query returned no rows');
     await notes.saveDocumentIn(tx,{document,expectedRevision:row.revision,saveReason:'manual'});
