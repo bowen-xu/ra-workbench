@@ -1,3 +1,4 @@
+import {ToolOutcomeDiagnostic} from '@research-assistant/agent-core/runner';
 import {readShape} from '@research-assistant/workbench-backend-sdk/serde';
 // Original core/ai/error.rs, Workbench c54f796.
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -16,7 +17,7 @@ export interface AiFailureDetails {
   readonly priorCode?: string | null; readonly sqliteCode?: string | null; readonly sqliteExtendedCode?: number | null;
   readonly path?: string; readonly message?: string; readonly cause?: Error | string;
 }
-type Detail = string | Error | AiFailureDetails | KnowledgeError | GenerationStorageUnknown;
+type Detail = string | Error | ToolOutcomeDiagnostic | AiFailureDetails | KnowledgeError | GenerationStorageUnknown;
 const PROVIDER_MESSAGES: Readonly<Record<string, string>> = {
   authentication: '模型服务认证失败；请核对当前服务的登录状态、凭据和访问权限', insufficient_balance: 'provider 账户余额不足；请检查账户后重试',
   rate_limited: 'provider 请求频率受限；请稍后重试', invalid_request: 'provider 拒绝了请求参数；请检查当前模型 ID、endpoint 和任务设置',
@@ -25,7 +26,7 @@ const PROVIDER_MESSAGES: Readonly<Record<string, string>> = {
   truncated_output: 'provider 输出达到长度限制，未采用不完整结果', content_filtered: 'provider 未返回可用内容；本次结果未被采用',
 };
 const option = (value: unknown): string => value === undefined || value === null ? 'None' : `Some(${typeof value === 'string' ? JSON.stringify(value) : String(value)})`;
-function fields(detail: Detail | undefined): AiFailureDetails {return typeof detail === 'object' && detail !== null && !(detail instanceof Error) ? detail : {};}
+function fields(detail: Detail | undefined): AiFailureDetails {return typeof detail === 'object' && detail !== null && !(detail instanceof Error) && !(detail instanceof ToolOutcomeDiagnostic) ? detail : {};}
 function display(kind: AiErrorKind, detail: Detail | undefined): string {
   const value = typeof detail === 'string' ? detail : detail instanceof Error ? detail.message : '', data = fields(detail);
   switch (kind) {
