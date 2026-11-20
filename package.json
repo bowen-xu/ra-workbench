@@ -34,6 +34,7 @@
     "check:sqlite-driver": "node tests/compatibility/sqlite-driver-contract.mts",
     "typecheck:validation": "tsc -p tsconfig.validation.json",
     "sdk:install": "node scripts/install-sdk.mts",
-    "build:node-runtime": "pnpm --filter @research-assistant/node-runtime build"
+    "build:node-runtime": "pnpm --filter @research-assistant/node-runtime build",
+    "check:sqlite-callback": "node --experimental-transform-types --test tests/compatibility/sqlite-callback-contract.mts"
   }
 }
