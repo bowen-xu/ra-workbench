@@ -14,12 +14,15 @@ overrides:
   '@research-assistant/workbench-backend-sdk': file:./.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz
   '@research-assistant/note-query': file:./.dependencies/sdk/web/note-query-0.1.0.tgz
 
+packageExtensionsChecksum: sha256-nWD9KjSOK8sIHqG3UYin7VVHbXau9mRO6eL1xijDfYg=
+
 patchedDependencies:
   '@ariakit/components@0.1.8': ca5fb0e0db25872b4023337656cdafa7283bcb245679ebab4d34d7ff3cc91a10
   '@ariakit/react-components@0.3.4': 38e59a65a6dffceb5ba9b48eef1b02cb8b372d1e6ce23581baa32824f3c6419a
   '@blocknote/core@0.52.1': 8a1c1699a31c03e7a9b07d13fe4ab51f0b3c9347787f70b7d8757a160e2d2154
   '@blocknote/react@0.52.1': 6ceac9ef8db57e9f61d18b12f6b7080247cdb4a63e57c9f538fb048b689cf368
   icu@2.4.0: b5eadd77839b96cc4b1adaaf7f027082cfa077ac8faaa86e487179389ea23b90
+  saxes@6.0.0: 6b817d573a5680f655587493e4d24187181237aca8c5512a0286517d28e9372e
 
 importers:
 
@@ -404,7 +407,7 @@ importers:
         version: 1.13.5
       saxes:
         specifier: 6.0.0
-        version: 6.0.0
+        version: 6.0.0(patch_hash=6b817d573a5680f655587493e4d24187181237aca8c5512a0286517d28e9372e)
       smol-toml:
         specifier: 1.9.1
         version: 1.9.1
@@ -1366,6 +1369,9 @@ packages:
   '@types/emscripten@1.41.6':
     resolution: {integrity: sha512-uN+9i8bFT5CUcZfyIEYDrSueACEyKGbUs5kC/72DGlZZoinh84sJfVV0i8UOJD1asdzkvLPBRrKs41kZ8MdEXg==}
 
+  '@types/eslint@9.6.1':
+    resolution: {integrity: sha512-FXx2pKgId/WyYo2jXw63kk7/+TY7u7AziEJxJAnSFzHlqTAS3Ync6SvgYAN/k4/PQpnnVuzoMuVnByKK2qp0ag==}
+
   '@types/estree-jsx@1.0.5':
     resolution: {integrity: sha512-52CcUVNFyfb1A2ALocQw/Dd1BQFNmSdkuC3BkZ6iqhdMfQz7JWOFRuJFloOzjk+6WijU56m9oKXFAXc7o3Towg==}
 
@@ -1383,6 +1389,9 @@ packages:
 
   '@types/hast@3.0.5':
     resolution: {integrity: sha512-rp/ezSWaD1m44dPKICGhiskI13nVr7qTloFwDa/IYkhhf5nzwP+zIQcIJh3WIFSBOy/H1PzB40jPjMDksN4F+g==}
+
+  '@types/json-schema@7.0.15':
+    resolution: {integrity: sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==}
 
   '@types/katex@0.16.8':
     resolution: {integrity: sha512-trgaNyfU+Xh2Tc+ABIb44a5AYUpicB3uwirOioeOkNPPbmgRNtcWyDeeFRzjPZENO9Vq8gvVqfhaaXWLlevVwg==}
@@ -4036,6 +4045,11 @@ snapshots:
 
   '@types/emscripten@1.41.6': {}
 
+  '@types/eslint@9.6.1':
+    dependencies:
+      '@types/estree': 1.0.10
+      '@types/json-schema': 7.0.15
+
   '@types/estree-jsx@1.0.5':
     dependencies:
       '@types/estree': 1.0.10
@@ -4053,6 +4067,8 @@ snapshots:
   '@types/hast@3.0.5':
     dependencies:
       '@types/unist': 3.0.3
+
+  '@types/json-schema@7.0.15': {}
 
   '@types/katex@0.16.8': {}
 
@@ -5685,7 +5701,7 @@ snapshots:
 
   rregex@1.13.5: {}
 
-  saxes@6.0.0:
+  saxes@6.0.0(patch_hash=6b817d573a5680f655587493e4d24187181237aca8c5512a0286517d28e9372e):
     dependencies:
       xmlchars: 2.2.0
 
@@ -5819,6 +5835,7 @@ snapshots:
 
   toml-eslint-parser@1.0.3:
     dependencies:
+      '@types/eslint': 9.6.1
       eslint-visitor-keys: 5.0.1
 
   tr46@0.0.3:
