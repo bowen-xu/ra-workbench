@@ -11,10 +11,7 @@ import {RunCreateIdentities, bindConfirmedPreview, insertPreparedRunGuarded} fro
 import {insertRunRecords} from '../../../../src/ai/run-repository/create/records.mts';
 import {preview} from '../runtime-original/candidate-fixture.mts';
 export * from '../runtime-original/candidate-fixture.mts';
-export async function scalar(db: Connection, sql: string, bindings: readonly (string | bigint)[] = []): Promise<unknown> {const row = await db.get(sql, bindings); assert.ok(row); return Object.values(row)[0];}
-export async function rowValues(db: Connection, sql: string, bindings: readonly (string | bigint)[] = []): Promise<readonly unknown[]> {
-  const statement = await db.prepare(sql); try {const row = statement.allSync(bindings, {rowMode: 'array'})[0]; assert.ok(row); return row;} finally {await statement.finalize();}
-}
+export {scalar,rowValues} from '../../sqlite-values.mts';
 export async function expectAiError(operation: Promise<unknown>, kind?: AiError['kind']): Promise<AiError> {
   try {await operation;} catch (error) {assert.ok(error instanceof AiError); if (kind !== undefined) assert.equal(error.kind, kind); return error;}
   return assert.fail('original operation must fail');

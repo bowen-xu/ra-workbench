@@ -4,6 +4,6 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "files": ["build-core-runtime.mts", "core-build-cache.mts", "core-build-cache.test.mts", "check-core-agent-model.mts"],
+  "files": ["build-core-runtime.mts", "core-build-cache.mts", "core-build-cache.test.mts", "check-core-agent-model.mts", "check-core-agent-transport.mts"],
   "include": []
 }
