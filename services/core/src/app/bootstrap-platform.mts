@@ -1,3 +1,4 @@
+import type {WaitResourceTable} from '../agent/history-wait-commands.mts';
 // Finite Tauri App/Builder integration input from the original lib.rs run(). Electron assembly binds these operations centrally.
 import {NodeApplicationHandle,type AppHandle,type NodeApplicationOptions} from '../runtime/app-handle.mts';
 import type {RuntimeComposition, RuntimePluginPlatform} from './runtime-plugins.mts';
@@ -10,7 +11,7 @@ export interface StartupApplication extends AppHandle, Omit<QuitPlatform, 'emit'
   version(): string;
   runtime: RuntimeComposition;
 }
-export interface WindowDestroyedEvent {kind: 'Destroyed' | 'Other'; window: QuitWindow}
+export type WindowDestroyedEvent = {kind: 'Destroyed'; window: QuitWindow & {readonly resources: WaitResourceTable}} | {kind: 'Other'; window: QuitWindow};
 export interface DesktopApplication {run(onEvent: (app: StartupApplication, event: RunEvent) => void | Promise<void>): Promise<void>}
 export interface DesktopBuilder {
   plugin(name: 'process' | 'dialog' | 'clipboard-manager' | 'opener'): DesktopBuilder;

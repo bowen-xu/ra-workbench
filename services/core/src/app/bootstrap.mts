@@ -36,7 +36,7 @@ export async function run(platform: DesktopBootstrapPlatform): Promise<void> {
   if (DEBUG_ASSERTIONS && DEVELOPMENT_DATA) try {context = await platform.configureDevelopmentContext(context);} catch (cause) {throw new Error('failed to configure Workbench API test host', {cause});}
   const runtime = runtimePlugins.configure(platform.runtimePluginPlatform);
   const builder = platform.defaultBuilder(runtime).plugin('process').plugin('dialog').plugin('clipboard-manager').plugin('opener')
-    .onWindowEvent(async event => {if (event.kind === 'Destroyed') await import('../agent/history-wait-commands.mts').then(module => module.closeWindow(event.window));})
+    .onWindowEvent(async event => {if (event.kind === 'Destroyed') await import('../agent/history-wait-commands.mts').then(module => module.closeWindow(event.window.resources));})
     .setup(app => setup(platform, app, runtime)).invokeHandler(activeCommandBindings(process.platform));
   let app; try {app = await builder.build(context);} catch (cause) {throw new Error('failed to build Research Assistant', {cause});}
   await app.run(handleRunEvent);
