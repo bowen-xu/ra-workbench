@@ -6,7 +6,7 @@ import type {WritingWorkspaceCompileSource} from '../../../workspace-compile.mts
 import {AgentCompileSource} from '../../../../runtime-plugins/writing-projects/compile/workspace.mts';
 import {NativeHostErrorSerde} from '../../../../runtime-plugins/native/protocol.mts';
 import {detectToolchain,type CompileWorkspaceTools} from '../compile-workspace.mts';
-export class PreparedDiagnostics{constructor(private readonly value:CompileDiagnostic[]|((raw:string)=>CompileDiagnostic[])){}resolve(raw:string){return typeof this.value==='function'?this.value(raw):this.value;}}
+export class PreparedDiagnostics{constructor(private readonly value:readonly CompileDiagnostic[]|((raw:string)=>readonly CompileDiagnostic[])){}resolve(raw:string){return typeof this.value==='function'?this.value(raw):this.value;}}
 function nativeFailure(error:unknown){try{return new RunError('ToolRejectionDiagnostic',Buffer.from(NativeHostErrorSerde.encode(error)).toString());}catch{return new RunError('EventSink');}}
 export class Compiler{
  private constructor(readonly source:{kind:'Static';value:WritingWorkspaceCompileSource}|{kind:'Runtime';value:AgentCompileSource}){}
