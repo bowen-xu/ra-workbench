@@ -5,7 +5,7 @@ import {encodeCanonicalJsonValue, decodeJsonValue, type JsonValue} from '@resear
 import type {JsonOption} from '@research-assistant/workbench-backend-sdk/serde';
 import type {ExplicitEvidenceError} from '../ai/structured-resource-validation/explicit.mts';
 export * from './commands.mts'; export * from './model.mts';
-export {appliedContentForSubmission, patch, queryOutcome, write, writeWith} from './drafts.mts';
+export {appliedContentForSubmission, patch, patchWith, queryOutcome, write, writeWith} from './drafts.mts';
 export {restoreWith as restoreHistoryWith} from './history.mts';
 export {importLegacy, importLegacyWithEvidence} from './legacy.mts';
 export {requireLegacyImported} from './legacy-guard.mts';

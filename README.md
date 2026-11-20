@@ -1,6 +1,7 @@
 # Research Assistant Workbench
 
-TypeScript 与 Electron 迁移的工作台工程，当前已建立目录、包清单和严格 TypeScript 配置。
+TypeScript 与 Electron 迁移的工作台工程。默认桌面入口已接回原 Web 生产组件树与
+Node Core，完整迁移及功能一致性仍在验收。
 
 | 目录 | 职责 |
 |---|---|
@@ -20,6 +21,18 @@ TypeScript 与 Electron 迁移的工作台工程，当前已建立目录、包�
 本工程是独立 Git submodule，拥有自己的 pnpm 工作区、包清单、锁文件及配置。
 `tsconfig.node.json` 用于 Node／Electron 代码，`tsconfig.browser.json` 用于浏览器代码。
 依赖与可执行入口随各能力迁移落地。跨工程消费采用版本化公开产物，领域插件由公开加载接口接入。
+
+## 当前 Core 检查
+
+- `pnpm build:core`：使用固定 TypeScript 7 严格构建原 Core 和既有公开运行时生产者。
+- `pnpm check:core-runtime`：执行成品 JavaScript 的默认资源、原启动和旧笔记标题读取合同；
+  该入口会打开 loopback 服务，调试时服务与客户端须在同一沙箱外网络环境运行。
+- `pnpm check:content`：严格构建原内容存储、HBS 与旧 schema 测试，然后关闭 Node
+  TypeScript 加载，串行执行 42 项原检查。包含对象回收／隔离区恢复、PDF 发布、会话
+  保留、HBS 结算和升级重开；显式执行原 10,000 对象标记的 500ms 预算，不包含夹具初始化
+  与对象插入时间。数据均为隔离合成数据，不启动模型或供应商。
+
+这些检查不代表浏览器排序、真实界面交互、全部旧数据或完整阶段三已经验收。
 
 ## 阶段一与阶段二验证
 

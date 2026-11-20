@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.runtime-tests.json",
+  "include": [
+    "src/**/*.mts",
+    "src/**/*.ts",
+    "tests/original/content/*.mts",
+    "tests/original/platform/storage-upgrades-original.test.mts",
+    "tests/original/hbs-storage/**/*.mts"
+  ],
+  "exclude": []
+}

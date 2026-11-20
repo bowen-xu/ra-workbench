@@ -11,7 +11,8 @@ import {ContentError} from './error.mts';
 import type {ContentGcManager} from './gc-manager.mts';
 import type {ContentGcRunReport} from './model.mts';
 import {MARK_BATCH_SIZE,ensureBackfillComplete,hasReferences,reconcileCandidates,recordCandidateError} from './references.mts';
-const IO_CHUNK_BYTES=64*1024,SWEEP_OBJECT_LIMIT=100,SWEEP_BYTE_LIMIT=256n*1024n*1024n,U64_MAX=(1n<<64n)-1n;
+export const SWEEP_OBJECT_LIMIT=100;
+const IO_CHUNK_BYTES=64*1024,SWEEP_BYTE_LIMIT=256n*1024n*1024n,U64_MAX=(1n<<64n)-1n;
 const saturatingAdd=(a:bigint,b:bigint)=>a+b>U64_MAX?U64_MAX:a+b;
 async function exists(path:string){try{await stat(path);return true;}catch{return false;}}
 function io(cause:unknown):never{throw cause instanceof ContentError?cause:new ContentError('Io',cause);}

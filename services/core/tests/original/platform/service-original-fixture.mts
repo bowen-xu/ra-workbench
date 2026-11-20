@@ -1,5 +1,6 @@
 /** Original TempDir / serde_json observations, shared by the source-only platform cases. */
 import assert from 'node:assert/strict';
+import {isJsonObject} from '@research-assistant/agent-core/primitives';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -10,7 +11,7 @@ export async function temporaryDirectory(t: TestContext): Promise<string> {
   await fs.mkdir(parent, {recursive: true}); const root = await fs.mkdtemp(path.join(parent, 'case-'));
   t.after(() => fs.rm(root, {recursive: true, force: true})); return root;
 }
-export function object(value: JsonValue): Record<string, JsonValue> {assert.ok(value !== null && typeof value === 'object' && !Array.isArray(value)); return value;}
+export function object(value: JsonValue): Record<string, JsonValue> {assert.ok(isJsonObject(value)); return value;}
 export function array(value: JsonValue): JsonValue[] {assert.ok(Array.isArray(value)); return value;}
 export function stringify(value: JsonValue): string {return Buffer.from(encodeJsonValue(value)).toString();}
 export function parse(value: string): JsonValue {return decodeJsonValue(Buffer.from(value));}

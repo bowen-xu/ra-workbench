@@ -11,8 +11,8 @@ import {at, object, array, database, type Connection, type JsonValue} from '../f
 export {database};
 export class Policy implements StructuredPolicy<HbsNeed> {
   calls = 0n; pauseAt: bigint | null = null; rejectAt: bigint | null = null; panic = false;
-  async validateEditableTemplate(value: JsonValue): Promise<JsonValue> {return value;}
-  async validate(kind: string, value: JsonValue, evidence: AiEvidenceBundle): Promise<JsonValue> {
+  validateEditableTemplate(value: JsonValue): JsonValue {return value;}
+  validate(kind: string, value: JsonValue, evidence: AiEvidenceBundle): JsonValue {
     assert.equal(this.panic, false, 'synthetic HBS policy unwind'); const slot = this.calls++;
     if (this.pauseAt === slot) throw Flow.need({kind: 'structured', slot, input: {target: kind === 'portrait' ? 'portrait' : 'overview', candidateJson: stringify(value), evidence: evidence.items.map(item => ({citationKey: item.citationKey, quoteExact: item.quoteExact}))}} satisfies HbsNeed);
     if (this.rejectAt === slot) throw Flow.fail(new Failure(new AiError('Validation', {path: '$.original', message: '原拒绝'}), FailureCause.NativeRejection(origin())));
@@ -22,7 +22,7 @@ export class Policy implements StructuredPolicy<HbsNeed> {
 export class Sources implements HbsSources<HbsNeed, Policy> {
   ready = true; requires = 0n; readonly policy = new Policy(); readonly reading = new ReadingEvidence();
   policyOnly(): Policy {return this.policy;}
-  require(): ValidationSources<Policy> {this.requires++; if (!this.ready) throw Flow.need({kind: 'sources'} satisfies HbsNeed); return {policy: this.policy, reading: this.reading};}
+  require(): ValidationSources<HbsNeed, Policy> {this.requires++; if (!this.ready) throw Flow.need({kind: 'sources'} satisfies HbsNeed); return {policy: this.policy, reading: this.reading};}
   eagerValidationSources(): boolean {return false;} explicitSettlement(): boolean {return true;}
 }
 export function origin(): DecisionOrigin {return {packageKey: 'a'.repeat(64), instanceId: 'fixture-instance', nativeRequestId: 'fixture-decision'};}

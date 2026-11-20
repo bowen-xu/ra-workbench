@@ -1,6 +1,7 @@
 /** Full original Core concept_lifecycle_migration_tests.rs and managed_bibliography_migration_tests.rs. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {allArrays} from '../../../src/storage/positional-sql.mts';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type {Connection} from '../../../src/storage/connection.mts';
@@ -11,7 +12,7 @@ import {openDatabase} from '../notes/document-save-fixture.mts';
 import {temporaryDirectory} from './service-original-fixture.mts';
 const SCHEMA = 'pragma foreign_keys=on;create table schema_migrations(version integer primary key,applied_at text not null);';
 async function rows(db: Connection, sql: string, parameters: readonly unknown[] = []): Promise<readonly (readonly unknown[])[]> {
-  const statement = await db.prepare(sql); try {return statement.allSync(parameters, {rowMode: 'array'});} finally {await statement.finalize();}
+  const statement = await db.prepare(sql); try {return await allArrays(statement, parameters);} finally {await statement.finalize();}
 }
 async function cell(db: Connection, sql: string, parameters: readonly unknown[] = []): Promise<unknown> {
   const result = await rows(db, sql, parameters); assert.equal(result.length, 1); return result[0]![0];

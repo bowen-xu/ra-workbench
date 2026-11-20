@@ -1,12 +1,14 @@
 // Original cfg(test) hbs_storage/inspection.rs: fixed SQL only, c54f796.
+import assert from 'node:assert/strict';
 import type {Connection} from '../../../src/storage/connection.mts';
+import {allArrays} from '../../../src/storage/positional-sql.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {read as readSnapshot} from '../../../src/hbs-storage/index.mts';
 import {OwnedTransaction} from '../../../src/hbs-storage/boundary.mts';
 async function rows(db: Connection, table: string, sql: string, id: string): Promise<JsonValue> {
   const statement = await db.prepare(sql);
-  try {const columns = statement.columns.map(column => column.name), entries = await statement.all([id]) as Record<string, unknown>[];
-    const data = entries.map(row => Object.fromEntries(columns.map(column => {const cell = row[column]; let value: JsonValue;
+  try {const entries = await allArrays(statement, [id]), metadata = statement.columns; assert.ok(metadata); const columns = metadata.map(column => column.name);
+    const data = entries.map(row => Object.fromEntries(columns.map((column, index) => {const cell = row[index]; let value: JsonValue;
       if (cell === null) value = null; else if (typeof cell === 'number') value = Number.isFinite(cell) ? cell : null; else if (typeof cell === 'bigint' || typeof cell === 'string') value = cell;
       else if (cell instanceof Uint8Array) value = {blobBytes: BigInt(cell.byteLength)}; else throw new Error('Invalid column type'); return [column, value];})));
     return {table, columns, rows: data};

@@ -9,11 +9,11 @@ const service = path.join(root, 'services/core');
 const output = path.join(service, 'lib');
 const compiler = compilerExecutable();
 const arguments_ = process.argv.slice(2);
-if (arguments_.length > 1 || arguments_.some(value => value !== '--with-bootstrap-tests')) {
+if (arguments_.length > 1 || arguments_.some(value => value !== '--with-bootstrap-tests' && value !== '--with-content-tests')) {
   throw new Error('CORE_BUILD_ARGUMENT_INVALID');
 }
-const configuration = arguments_.length === 0
-  ? 'services/core/tsconfig.build.json' : 'services/core/tsconfig.runtime-tests.json';
+const configuration = arguments_[0] === '--with-content-tests' ? 'services/core/tsconfig.content-tests.json'
+  : arguments_.length === 0 ? 'services/core/tsconfig.build.json' : 'services/core/tsconfig.runtime-tests.json';
 
 // Build the same public producers consumed by Core, including the pure Docling
 // model contract. This does not build or start the Docling engine or any model.
