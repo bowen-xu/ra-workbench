@@ -1,3 +1,4 @@
+import {integer as sqlInteger, text as sqlText} from '../storage/sql-values.mts';
 // Original agent/evidence_images.rs, c54f796. Binary content stays in the existing content-addressed store.
 import {randomUUID} from 'node:crypto';
 import {realpath} from 'node:fs/promises';
@@ -18,7 +19,7 @@ export async function agentPinEvidenceImage(store: AppStore, request: PinRequest
         try {
           const image: EvidenceImage = {assetId: request.assetId, captureId: randomUUID(), mediaType: request.mediaType, byteSize: request.byteSize}; let existing;
           try {existing = await guard.raw.get('select mime_type,byte_size from content_objects where sha256=?1', [image.assetId]);} catch {throw new SubmissionError('Unavailable');}
-          if (existing === undefined || existing.mime_type !== image.mediaType || BigInt(existing.byte_size) !== image.byteSize) throw new SubmissionError('InvalidInput');
+          if (existing === undefined || existing.mime_type !== image.mediaType || sqlInteger(existing.byte_size) !== image.byteSize) throw new SubmissionError('InvalidInput');
           try {await guard.raw.run('insert into agent_evidence_images(id,content_sha256,media_type,byte_size,draft_held) values(?1,?2,?3,?4,1)', [image.captureId, image.assetId, image.mediaType, image.byteSize]);} catch {throw new SubmissionError('Unavailable');}
           return {ok: true, value: image} as const;
         } finally {await guard.close();}
@@ -31,7 +32,7 @@ export async function read(store: AppStore, image: EvidenceImage): Promise<Uint8
   let content; try {content = await store.contentRead();} catch {throw new SubmissionError('Unavailable');}
   try {
     let guard; try {guard = await store.connection();} catch {throw new SubmissionError('Unavailable');} let path: string;
-    try {let row; try {row = await guard.raw.get('select c.relative_path from agent_evidence_images e join content_objects c on c.sha256=e.content_sha256 where e.id=?1 and e.content_sha256=?2 and e.media_type=?3 and e.byte_size=?4', [image.captureId, image.assetId, image.mediaType, image.byteSize]);} catch {throw new SubmissionError('Unavailable');} if (row === undefined) throw new SubmissionError('NotFound'); path = row.relative_path;} finally {await guard.close();}
+    try {let row; try {row = await guard.raw.get('select c.relative_path from agent_evidence_images e join content_objects c on c.sha256=e.content_sha256 where e.id=?1 and e.content_sha256=?2 and e.media_type=?3 and e.byte_size=?4', [image.captureId, image.assetId, image.mediaType, image.byteSize]);} catch {throw new SubmissionError('Unavailable');} if (row === undefined) throw new SubmissionError('NotFound'); path = sqlText(row.relative_path);} finally {await guard.close();}
     const components = path.split('/'), name = components.pop(); if (name === undefined) throw new SubmissionError('Corrupt');
     let root: string; try {root = await realpath(store.contentDirectory());} catch {throw new SubmissionError('Unavailable');}
     let directory: Directory; try {directory = await Directory.root(root);} catch {throw new SubmissionError('Unavailable');}

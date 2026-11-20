@@ -50,4 +50,4 @@ export class Directory implements AsyncDisposable{
  async close(){if(!this.closed){this.closed=true;await close(this.descriptor);}}
  [Symbol.asyncDispose](){return this.close();}
 }
-export async function readBoundedFile(file:NativeFile,limit:number){const chunks:Buffer[]=[];let remaining=limit;while(remaining>0){const buffer=Buffer.alloc(Math.min(65536,remaining)),{bytesRead}=await file.read(buffer,0,buffer.length,null);if(bytesRead===0)break;chunks.push(buffer.subarray(0,bytesRead));remaining-=bytesRead;}return Buffer.concat(chunks);}
+export async function readBoundedFile(file:NativeFile,limit:number|bigint){const chunks:Buffer[]=[];let remaining=BigInt(limit);while(remaining>0n){const buffer=Buffer.alloc(Number(remaining<65536n?remaining:65536n)),{bytesRead}=await file.read(buffer,0,buffer.length,null);if(bytesRead===0)break;chunks.push(buffer.subarray(0,bytesRead));remaining-=BigInt(bytesRead);}return Buffer.concat(chunks);}
