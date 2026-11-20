@@ -10,12 +10,13 @@ const rendererRoot = path.join(applicationRoot, 'renderer');
 const startedAt = performance.now();
 const verifying = process.env.RA_MIGRATION_VERIFY === '1';
 const output = process.env.RA_MIGRATION_OUTPUT;
+const verifyingCore = process.argv.includes('--verify-core-bootstrap');
 if (!process.env.RA_DEVELOPMENT_DATA_DIRECTORY) throw new Error('DEVELOPMENT_DATA_DIRECTORY_REQUIRED');
 app.setPath('userData', process.env.RA_DEVELOPMENT_DATA_DIRECTORY);
 app.setName('Research Assistant Dev');
-protocol.registerSchemesAsPrivileged([{scheme: 'ra-workbench', privileges: {
+protocol.registerSchemesAsPrivileged(['ra-workbench', 'tauri'].map(scheme => ({scheme, privileges: {
   standard: true, secure: true, supportFetchAPI: true, stream: true,
-}}]);
+}})));
 
 let core: CoreProcess | undefined;
 let closing = false;
@@ -85,6 +86,7 @@ async function start(): Promise<void> {
   await window.loadURL('ra-workbench://app/index.html');
   const documentLoadedMs = performance.now() - startedAt;
   if (verifying) {
+    console.info('MIGRATION_CHECKPOINT: document-loaded');
     const checks: unknown = await window.webContents.executeJavaScript(`(async () => {
       const bridge = window.researchAssistantDesktop;
       const statuses = [];
@@ -102,6 +104,7 @@ async function start(): Promise<void> {
         title: document.title, bodyText: document.body.innerText.slice(0, 300)};
     })()`);
     const workbenchVerifiedMs = performance.now() - startedAt;
+    console.info('MIGRATION_CHECKPOINT: workbench-verified');
     const queryChecks: unknown = await window.webContents.executeJavaScript(`new Promise((resolve, reject) => {
       const worker = new Worker('/migration-query/query-browser-worker.js', {type: 'module'});
       const timer = setTimeout(() => {worker.terminate(); reject(new Error('QUERY_BROWSER_TIMEOUT'));}, 30000);
@@ -109,7 +112,9 @@ async function start(): Promise<void> {
       worker.onerror = event => {clearTimeout(timer); worker.terminate(); reject(new Error(event.message));};
     })`);
     const rendererManifest: unknown = JSON.parse(await readFile(path.join(rendererRoot, 'source-receipt.json'), 'utf8'));
+    console.info('MIGRATION_CHECKPOINT: query-verified');
     const nativeChecks = await nativeProbe;
+    console.info('MIGRATION_CHECKPOINT: native-verified');
     await window.webContents.executeJavaScript(`document.fonts.ready.then(() =>
       new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))`);
     const screenshot = await window.webContents.capturePage();
@@ -117,12 +122,14 @@ async function start(): Promise<void> {
     const printed = await window.webContents.printToPDF({pageSize: 'A4', printBackground: true});
     if (!printed.subarray(0, 5).equals(Buffer.from('%PDF-'))) throw new Error('PRINT_PDF_INVALID');
     await writeFile(path.join(app.getPath('userData'), 'workbench-print.pdf'), printed);
-    const credentials = {encryptionAvailable: safeStorage.isEncryptionAvailable(), roundtrip: false};
+    console.info('MIGRATION_CHECKPOINT: print-verified');
+    const credentials = {encryptionAvailable: await safeStorage.isAsyncEncryptionAvailable(), roundtrip: false};
     if (credentials.encryptionAvailable) {
-      const encrypted = safeStorage.encryptString('synthetic-migration-credential');
-      credentials.roundtrip = safeStorage.decryptString(encrypted) === 'synthetic-migration-credential';
+      const encrypted = await safeStorage.encryptStringAsync('synthetic-migration-credential');
+      credentials.roundtrip = (await safeStorage.decryptStringAsync(encrypted)).result === 'synthetic-migration-credential';
     }
     const coreExitCode = await backend.stop();
+    console.info('MIGRATION_CHECKPOINT: shutdown-verified');
     if (!output) throw new Error('MIGRATION_OUTPUT_REQUIRED');
     await writeFile(output, JSON.stringify({status: 'executed', elapsedMs: performance.now() - startedAt,
       documentLoadedMs, workbenchVerifiedMs, checks, nativeChecks, queryChecks,
@@ -131,21 +138,27 @@ async function start(): Promise<void> {
   }
 }
 
-app.on('before-quit', event => {
-  if (closing) return;
-  event.preventDefault();
-  closing = true;
-  unsubscribe?.();
-  ipcMain.removeHandler('desktop:ping');
-  ipcMain.removeAllListeners('desktop:subscribe');
-  ipcMain.removeAllListeners('desktop:unsubscribe');
-  void (core?.stop() ?? Promise.resolve(0)).then(() => app.quit(), error => {
-    console.error(error instanceof Error ? error.message : 'CORE_SHUTDOWN_FAILED');
+if (verifyingCore) {
+  void import('./core-verification.js').then(module => module.verifyCoreBootstrap(applicationRoot)).catch(error => {
+    console.error(error instanceof Error ? error.message : 'CORE_VERIFICATION_FAILED'); app.exit(1);
+  });
+} else {
+  app.on('before-quit', event => {
+    if (closing) return;
+    event.preventDefault();
+    closing = true;
+    unsubscribe?.();
+    ipcMain.removeHandler('desktop:ping');
+    ipcMain.removeAllListeners('desktop:subscribe');
+    ipcMain.removeAllListeners('desktop:unsubscribe');
+    void (core?.stop() ?? Promise.resolve(0)).then(() => app.quit(), error => {
+      console.error(error instanceof Error ? error.message : 'CORE_SHUTDOWN_FAILED');
+      app.exit(1);
+    });
+  });
+  app.on('window-all-closed', () => app.quit());
+  void start().catch(error => {
+    console.error(error instanceof Error ? error.message : 'DESKTOP_START_FAILED');
     app.exit(1);
   });
-});
-app.on('window-all-closed', () => app.quit());
-void start().catch(error => {
-  console.error(error instanceof Error ? error.message : 'DESKTOP_START_FAILED');
-  app.exit(1);
-});
+}

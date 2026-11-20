@@ -6,7 +6,8 @@
   "include": [
     "src/**/*.mts",
     "src/**/*.ts",
-    "tests/contracts/bootstrap-resources.test.mts"
+    "tests/contracts/bootstrap-resources.test.mts",
+    "tests/contracts/electron-core-bootstrap.mts"
   ],
   "exclude": []
 }

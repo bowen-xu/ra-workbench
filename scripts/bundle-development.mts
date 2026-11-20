@@ -1,7 +1,7 @@
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {chmod, cp, mkdir, readFile, readdir, realpath, rm, stat, symlink, writeFile} from 'node:fs/promises';
-import {createRequire} from 'node:module';
+import {createRequire, findPackageJSON} from 'node:module';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {compilerExecutable} from './typescript-compiler.mts';
@@ -12,6 +12,8 @@ const bundle = path.join(root, '.tmp/Research Assistant Dev.app');
 const renderer = path.join(root, '.tmp/stages-1-2/renderer');
 if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('DEVELOPMENT_BUNDLE_PLATFORM_UNVERIFIED');
 await stat(path.join(renderer, 'source-receipt.json'));
+execFileSync(process.execPath, ['scripts/build-core-runtime.mts'], {cwd: root, stdio: 'inherit'});
+await rm(path.join(root, '.tmp/desktop-build'), {recursive: true, force: true});
 execFileSync(compilerExecutable(), ['-p', 'apps/desktop/tsconfig.json'],
   {cwd: root, stdio: 'inherit'});
 await rm(bundle, {recursive: true, force: true});
@@ -21,6 +23,7 @@ await cp(path.join(path.dirname(require.resolve('electron')), 'dist/Electron.app
 const resources = path.join(bundle, 'Contents/Resources');
 const application = path.join(resources, 'app');
 await cp(path.join(root, '.tmp/desktop-build'), application, {recursive: true});
+await cp(path.join(root, 'services/core/lib'), path.join(application, 'services/core/lib'), {recursive: true});
 await cp(renderer, path.join(application, 'renderer'), {recursive: true});
 await cp(path.join(root, '.dependencies/query-validation'), path.join(application, 'renderer/migration-query'), {recursive: true});
 await cp(path.join(application, 'tests/compatibility/query-browser-worker.js'),
@@ -34,6 +37,7 @@ await rm(path.join(resources, 'default_app.asar'), {force: true});
 interface PackageMetadata {
   readonly name: string;
   readonly version: string;
+  readonly files?: readonly string[];
   readonly dependencies?: Readonly<Record<string, string>>;
   readonly peerDependencies?: Readonly<Record<string, string>>;
   readonly peerDependenciesMeta?: Readonly<Record<string, {readonly optional?: boolean}>>;
@@ -41,23 +45,15 @@ interface PackageMetadata {
 const dependencies = new Map<string, {readonly name: string; readonly version: string; readonly source: string}>();
 const copied = new Map<string, string>();
 
-async function locatePackage(name: string, resolver: NodeJS.Require): Promise<string> {
-  let directory: string;
-  try {
-    directory = path.dirname(resolver.resolve(`${name}/package.json`));
-  } catch {
-    directory = path.dirname(resolver.resolve(name));
+async function locatePackage(name: string, base: string): Promise<string> {
+  // Resolve package identity even when its exports are ESM-only or seal package.json.
+  const metadataPath = findPackageJSON(name, base);
+  if (metadataPath === undefined) throw new Error(`DEVELOPMENT_DEPENDENCY_MISSING: ${name}`);
+  const metadata: unknown = JSON.parse(await readFile(metadataPath, 'utf8'));
+  if (metadata === null || typeof metadata !== 'object' || !('name' in metadata) || metadata.name !== name) {
+    throw new Error(`DEVELOPMENT_DEPENDENCY_INVALID: ${name}`);
   }
-  while (directory !== path.dirname(directory)) {
-    try {
-      const metadata: unknown = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8'));
-      if (metadata && typeof metadata === 'object' && 'name' in metadata && metadata.name === name) return directory;
-    } catch (error) {
-      if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') throw error;
-    }
-    directory = path.dirname(directory);
-  }
-  throw new Error(`DEVELOPMENT_DEPENDENCY_MISSING: ${name}`);
+  return realpath(path.dirname(metadataPath));
 }
 
 async function linkDependency(name: string, modules: string, target: string): Promise<void> {
@@ -66,8 +62,8 @@ async function linkDependency(name: string, modules: string, target: string): Pr
   await symlink(path.relative(path.dirname(link), target), link, 'dir');
 }
 
-async function copyDependency(name: string, resolver: NodeJS.Require): Promise<string> {
-  const source = await locatePackage(name, resolver);
+async function copyDependency(name: string, base: string): Promise<string> {
+  const source = await locatePackage(name, base);
   const metadata = JSON.parse(await readFile(path.join(source, 'package.json'), 'utf8')) as PackageMetadata;
   const previous = copied.get(source);
   if (previous) return previous;
@@ -77,26 +73,36 @@ async function copyDependency(name: string, resolver: NodeJS.Require): Promise<s
   const destination = path.join(application, 'node_modules/.store', identity);
   copied.set(source, destination);
   dependencies.set(identity, {name, version: metadata.version, source});
-  await cp(source, destination, {recursive: true,
-    filter: file => path.relative(source, file).split(path.sep)[0] !== 'node_modules'});
-  const dependencyResolver = createRequire(path.join(source, 'package.json'));
+  const ownedFiles = name.startsWith('@research-assistant/')
+    ? new Set(['package.json', 'LICENSE', 'LICENSE.md', 'LICENSE.txt', 'NOTICE', 'NOTICE.md', ...(metadata.files ?? ['lib'])]) : undefined;
+  await cp(source, destination, {recursive: true, filter: file => {
+    const top = path.relative(source, file).split(path.sep)[0];
+    return top !== 'node_modules' && (top === '' || ownedFiles === undefined || ownedFiles.has(top ?? ''));
+  }});
+  const dependencyBase = path.join(source, 'package.json');
   const required = new Set(Object.keys(metadata.dependencies ?? {}));
   for (const peer of Object.keys(metadata.peerDependencies ?? {})) {
     if (!metadata.peerDependenciesMeta?.[peer]?.optional && !peer.startsWith('@types/')) required.add(peer);
   }
   for (const dependency of required) {
     await linkDependency(dependency, path.join(destination, 'node_modules'),
-      await copyDependency(dependency, dependencyResolver));
+      await copyDependency(dependency, dependencyBase));
   }
   return destination;
 }
 
 for (const dependency of ['@appthreat/sqlite3', '@lancedb/lancedb', 'node-pty', 'onnxruntime-node', 'koffi']) {
-  await linkDependency(dependency, path.join(application, 'node_modules'), await copyDependency(dependency, require));
+  await linkDependency(dependency, path.join(application, 'node_modules'), await copyDependency(dependency, path.join(root, 'package.json')));
 }
-const lanceResolver = createRequire(path.join(await locatePackage('@lancedb/lancedb', require), 'package.json'));
+const coreManifestPath = path.join(root, 'services/core/package.json');
+const coreManifest = JSON.parse(await readFile(coreManifestPath, 'utf8')) as PackageMetadata;
+for (const dependency of Object.keys(coreManifest.dependencies ?? {})) {
+  await linkDependency(dependency, path.join(application, 'services/core/lib/node_modules'),
+    await copyDependency(dependency, coreManifestPath));
+}
+const lanceBase = path.join(await locatePackage('@lancedb/lancedb', path.join(root, 'package.json')), 'package.json');
 await linkDependency('@lancedb/lancedb-darwin-arm64', path.join(application, 'node_modules'),
-  await copyDependency('@lancedb/lancedb-darwin-arm64', lanceResolver));
+  await copyDependency('@lancedb/lancedb-darwin-arm64', lanceBase));
 // The npm 1.1.0 macOS prebuild publishes its executable helper without execute bits.
 // Apply the executable mode in the owned development artifact before signing.
 await chmod(path.join(application, 'node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper'), 0o755);

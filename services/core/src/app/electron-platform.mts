@@ -1,0 +1,137 @@
+import {randomUUID} from 'node:crypto';
+import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {RuntimeEvents} from '../runtime-events.mts';
+import type {WaitResourceTable} from '../agent/history-wait-commands.mts';
+import {createStartupApplication, type DesktopBootstrapPlatform, type DesktopBuilder, type StartupApplication, type WindowDestroyedEvent} from './bootstrap-platform.mts';
+import {confirmAppQuit, type RunEvent, type QuitWindow} from './desktop-lifecycle.mts';
+import {decodeAsset, decodeFailure, failure, headerPairs, headers, identifier, record, type DesktopInitialization, type HostOperation} from './electron-protocol.mts';
+
+export interface UtilityPort {postMessage(value: unknown): void}
+class WindowResources implements WaitResourceTable {
+  private readonly values = new Map<number, object>(); private next = 1;
+  entries() {return this.values.entries();}
+  add(value: object) {const id = this.next++; this.values.set(id, value); return id;}
+  get(id: number) {return this.values.get(id);}
+  take(id: number) {const value = this.values.get(id); this.values.delete(id); return value;}
+}
+interface Pending {resolve(value: unknown): void; reject(cause: unknown): void}
+
+/** Main owns Electron objects; the utility owns the original Core and every
+ * command function. A confirmed exit resolves run only after original shutdown. */
+export class ElectronCorePlatform implements DesktopBootstrapPlatform {
+  private readonly pending = new Map<string, Pending>();
+  private readonly registration: Promise<unknown>[] = [];
+  private readonly ended = Promise.withResolvers<void>();
+  private readonly windowResources = new WindowResources();
+  private readonly window: QuitWindow & {resources: WaitResourceTable};
+  private windowExists = true;
+  private application: StartupApplication | undefined;
+  private onRunEvent: ((app: StartupApplication, event: RunEvent) => void | Promise<void>) | undefined;
+  private onWindowEvent: ((event: WindowDestroyedEvent) => void | Promise<void>) | undefined;
+  private resourceHandler: ((request: Request) => Response | Promise<Response>) | undefined;
+  private confirming: Promise<void> | undefined;
+  private runtime: Parameters<DesktopBootstrapPlatform['defaultBuilder']>[0] | undefined;
+  private readonly events: RuntimeEvents;
+  readonly runtimePluginPlatform;
+
+  constructor(private readonly port: UtilityPort, private readonly options: DesktopInitialization) {
+    this.events = new RuntimeEvents((name, payload) => this.port.postMessage({kind: 'event', name, bytes: new Uint8Array(encodeJsonValue(payload))}));
+    this.window = {resources: this.windowResources, emit: (name, payload) => this.events.emit(name, payload),
+      show: async () => {await this.host({name: 'window-show'});}, focus: async () => {await this.host({name: 'window-focus'});}};
+    this.runtimePluginPlatform = {
+      protocol: {handle: (scheme: string, handler: (request: Request) => Response | Promise<Response>) => {
+        if (scheme !== 'tauri' || this.resourceHandler !== undefined) throw new Error('CORE_RESOURCE_HANDLER_INVALID');
+        this.resourceHandler = handler; this.registration.push(this.host({name: 'register-protocol', scheme}));
+      }},
+      resourceDirectory: async () => options.paths.resources, appDataDirectory: async () => options.paths.data,
+      resolveAsset: async (path: string, https: boolean) => decodeAsset(await this.host({name: 'resolve-asset', path, https})),
+      configuredHeaders: undefined,
+      report: (message: string) => this.report(message),
+    };
+  }
+  private host(operation: HostOperation): Promise<unknown> {
+    const id = randomUUID();
+    return new Promise((resolve, reject) => {this.pending.set(id, {resolve, reject});
+      try {this.port.postMessage({kind: 'host', id, operation});} catch (cause) {this.pending.delete(id); reject(cause);}});
+  }
+  report(message: string) {this.port.postMessage({kind: 'report', message});}
+  defaultContext(): unknown {return null;}
+  async configureDevelopmentContext(): Promise<never> {throw new Error('CORE_ELECTRON_DEVELOPMENT_HOST_NOT_CONNECTED');}
+  async createDevelopmentWindow(): Promise<never> {throw new Error('CORE_ELECTRON_DEVELOPMENT_HOST_NOT_CONNECTED');}
+  async startDevelopmentApiHost(): Promise<never> {throw new Error('CORE_ELECTRON_DEVELOPMENT_HOST_NOT_CONNECTED');}
+  async installTerminationGuard() {await this.host({name: 'install-termination-guard'});}
+  async installQuitMenu() {await this.host({name: 'install-quit-menu'});}
+  async installOfficialUpdater() {await this.host({name: 'install-updater'});}
+  defaultBuilder(runtime: Parameters<DesktopBootstrapPlatform['defaultBuilder']>[0]): DesktopBuilder {
+    if (this.runtime !== undefined) throw new Error('CORE_BUILDER_ALREADY_CREATED'); this.runtime = runtime;
+    let setup: ((app: StartupApplication) => Promise<void>) | undefined;
+    let bindings: Parameters<DesktopBuilder['invokeHandler']>[0] | undefined;
+    const builder: DesktopBuilder = {
+      plugin: name => {this.registration.push(this.host({name: 'register-plugin', plugin: name})); return builder;},
+      onWindowEvent: handler => {this.onWindowEvent = handler; return builder;},
+      setup: handler => {setup = handler; return builder;},
+      invokeHandler: value => {bindings = value; return builder;},
+      build: async () => {
+        await Promise.all(this.registration);
+        if (setup === undefined || bindings === undefined || bindings.some(binding => typeof binding.handler !== 'function')) throw new Error('CORE_BUILDER_INCOMPLETE');
+        const app = createStartupApplication({...this.options, runtimeEvents: this.events}, runtime, {
+          emit: (name, payload) => this.events.emit(name, payload), mainWindow: () => this.windowExists ? this.window : null,
+          exit: code => {if (code !== 0) throw new Error('CORE_EXIT_CODE_INVALID'); this.ended.resolve();}, report: message => this.report(message),
+        });
+        this.application = app;
+        await setup(app);
+        const commandNames = bindings.map(binding => binding.name);
+        return {run: async handler => {
+          this.onRunEvent = handler;
+          if (!this.windowExists) await this.onWindowEvent?.({kind: 'Destroyed', window: this.window});
+          this.port.postMessage({kind: 'ready', processId: process.pid, commandNames});
+          await this.ended.promise;
+        }};
+      },
+    };
+    return builder;
+  }
+  async receive(value: unknown): Promise<void> {
+    if (!record(value)) throw new Error('CORE_PORT_MESSAGE_INVALID');
+    if (value.kind === 'host-result' && identifier(value.id)) {
+      const pending = this.pending.get(value.id);
+      if (pending === undefined) throw new Error('CORE_PORT_RESPONSE_UNKNOWN');
+      this.pending.delete(value.id);
+      if (value.ok === true) pending.resolve(value.value);
+      else if (value.ok === false) {const error = decodeFailure(value.error); pending.reject(Object.assign(new Error(error.message), {code: error.code}));}
+      else pending.reject(new Error('CORE_PORT_RESPONSE_INVALID'));
+      return;
+    }
+    const app = this.application;
+    if (value.kind === 'resource' && identifier(value.id) && typeof value.url === 'string' && typeof value.method === 'string') {
+      if (this.resourceHandler === undefined) throw new Error('CORE_RESOURCE_HANDLER_MISSING');
+      const response = await this.resourceHandler(new Request(value.url, {method: value.method, headers: headers(value.headers) as [string, string][]}));
+      this.port.postMessage({kind: 'resource-result', id: value.id, status: response.status, headers: headerPairs(response.headers), bytes: new Uint8Array(await response.arrayBuffer())});
+      return;
+    }
+    if (value.kind === 'window-destroyed') {
+      this.windowExists = false;
+      if (this.onRunEvent !== undefined) await this.onWindowEvent?.({kind: 'Destroyed', window: this.window});
+      return;
+    }
+    if (app === undefined || this.onRunEvent === undefined) throw new Error('CORE_NOT_READY');
+    switch (value.kind) {
+      case 'ping': if (!identifier(value.id)) break; this.port.postMessage({kind: 'pong', id: value.id, processId: process.pid}); return;
+      case 'exit-requested': await this.onRunEvent(app, {kind: 'ExitRequested', code: null, preventExit() {}}); return;
+      case 'reopen': if (typeof value.hasVisibleWindows !== 'boolean') break; await this.onRunEvent(app, {kind: 'Reopen', hasVisibleWindows: value.hasVisibleWindows}); return;
+      case 'confirm-quit': {
+        if (!identifier(value.id)) break;
+        const quit = this.confirming ??= confirmAppQuit(app, {sessions: app.state('AgentSessionService'), nativePreview: app.runtime.nativePreview,
+          literatureTrace: app.runtime.literatureTrace, browserConnector: app.state('BrowserConnector'), store: app.state('AppStore')});
+        try {await quit;} catch (cause) {this.confirming = undefined; this.replyFailure(value.id, cause);}
+        return;
+      }
+    }
+    throw new Error('CORE_PORT_MESSAGE_INVALID');
+  }
+  private replyFailure(id: string, cause: unknown) {
+    // Core shutdown failures are already safe, original diagnostics; retain their identity and message.
+    this.port.postMessage({kind: 'quit-failed', id, error: failure(cause)});
+  }
+  async [Symbol.asyncDispose](): Promise<void> {await this.runtime?.catalog[Symbol.asyncDispose]();}
+}

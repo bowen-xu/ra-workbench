@@ -22,7 +22,7 @@ let diagnostics = '';
 child.stdout.on('data', chunk => {diagnostics = (diagnostics + String(chunk)).slice(-10000);});
 child.stderr.on('data', chunk => {diagnostics = (diagnostics + String(chunk)).slice(-10000);});
 const code = await new Promise<number | null>((resolve, reject) => {
-  const timer = setTimeout(() => {child.kill('SIGKILL'); reject(new Error('ELECTRON_CONTRACT_TIMEOUT'));}, 60000);
+  const timer = setTimeout(() => {child.kill('SIGKILL'); reject(new Error('ELECTRON_CONTRACT_TIMEOUT: ' + diagnostics));}, 60000);
   child.once('error', error => {clearTimeout(timer); reject(error);});
   child.once('exit', value => {clearTimeout(timer); resolve(value);});
 });
