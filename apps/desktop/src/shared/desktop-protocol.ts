@@ -34,12 +34,39 @@ export type DesktopFileDropEvent = {readonly type: 'leave'}
   | {readonly type: 'enter' | 'drop'; readonly position: {readonly x: number; readonly y: number}; readonly paths: readonly string[]};
 export type DesktopOperationReply<T> = {readonly ok: true; readonly value: T}
   | {readonly ok: false; readonly error: {readonly code: string; readonly message: string; readonly requestId: string}};
+export interface DesktopDialogOptions {
+  readonly title?: string; readonly defaultPath?: string;
+  readonly filters?: readonly {readonly name: string; readonly extensions: readonly string[]}[];
+  readonly canCreateDirectories?: boolean;
+}
+export const DESKTOP_WEB_PROTOCOLS = ['http:', 'https:'] as const;
+export const DESKTOP_PLATFORM_CHANNELS = ['desktop:dialog-open', 'desktop:dialog-save', 'desktop:dialog-confirm', 'desktop:clipboard-text',
+  'desktop:downloads', 'desktop:path-join', 'desktop:open-web', 'desktop:open-path', 'desktop:reveal'] as const;
+export interface DesktopOpenOptions extends DesktopDialogOptions {
+  readonly multiple?: boolean; readonly directory?: boolean; readonly recursive?: boolean;
+  readonly pickerMode?: string; readonly fileAccessMode?: string;
+}
+export interface DesktopPlatform {
+  readonly dialog: {
+    open(options?: DesktopOpenOptions): Promise<string | string[] | null>;
+    save(options?: DesktopDialogOptions): Promise<string | null>;
+    confirm(message: string): Promise<boolean>;
+  };
+  readonly clipboard: {readText(): Promise<string>};
+  readonly paths: {downloads(): Promise<string>; join(parts: readonly string[]): Promise<string>};
+  readonly opener: {
+    openWeb(url: string): Promise<void>;
+    openPath(path: string, application?: string): Promise<void>;
+    reveal(paths: readonly string[]): Promise<void>;
+  };
+}
 /** Finite operations, never a channel name, Electron event or Node object. */
 export interface DesktopBridge {
   readonly protocolVersion: 2;
   invoke(command: string, json: string): Promise<DesktopCommandReply>;
   listen(event: string, listener: (value: DesktopEvent) => void): Promise<() => void>;
   fileDrop(listener: (event: DesktopFileDropEvent) => void): () => void;
+  readonly platform: DesktopPlatform;
   readonly window: {
     hide(): Promise<void>;
     isVisible(): Promise<boolean>;

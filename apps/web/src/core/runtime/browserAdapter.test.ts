@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { AppRuntime } from "./appRuntime";
 import { isWebUrl, openBrowserPage } from "./browserAdapter";
-import capabilities from "../../../../desktop/src-tauri/capabilities/main.json";
+import {DESKTOP_WEB_PROTOCOLS} from "../../../../desktop/src/shared/desktop-protocol";
 
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(async () => {}) }));
 const runtime = (mode: AppRuntime["mode"], browser?: AppRuntime["browser"]): AppRuntime => ({
@@ -16,8 +16,7 @@ it("opens arbitrary HTTP/HTTPS domains through the system port on desktop", asyn
   await openBrowserPage("http://localhost:9000/paper", runtime("desktop"));
   expect(openUrl).toHaveBeenNthCalledWith(1, "https://arxiv.org/abs/1234#page=2");
   expect(openUrl).toHaveBeenNthCalledWith(2, "http://localhost:9000/paper");
-  const permission = capabilities.permissions.find(value => typeof value === "object" && value.identifier === "opener:allow-open-url");
-  expect(permission).toMatchObject({ allow: [{ url: "https://*" }, { url: "http://*" }] });
+  expect(DESKTOP_WEB_PROTOCOLS).toEqual(["http:", "https:"]);
 });
 
 it.each(["browser", "preview"] as const)("uses a detached browser tab in %s", async mode => {

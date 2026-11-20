@@ -74,7 +74,7 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
     return {nodeGlobalsAbsent: typeof require === 'undefined' && typeof process === 'undefined', productionTreeMounted: true, methods: Object.keys(bridge).sort(), requestId: reply.requestId};
   })()`);
   assert.ok(preload !== null && typeof preload === 'object' && 'nodeGlobalsAbsent' in preload && preload.nodeGlobalsAbsent === true);
-  assert.ok('methods' in preload); assert.deepEqual(preload.methods, ['fileDrop', 'invoke', 'listen', 'protocolVersion', 'window']);
+  assert.ok('methods' in preload); assert.deepEqual(preload.methods, ['fileDrop', 'invoke', 'listen', 'platform', 'protocolVersion', 'window']);
   renderer.publish('synthetic-event', new TextEncoder().encode('{"exact":9007199254740993}'));
   const eventsReceived: unknown = await window.webContents.executeJavaScript(`new Promise((resolve, reject) => {
     const deadline = performance.now() + 5000;
@@ -93,6 +93,7 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
   const denied = new BrowserWindow({show: false, webPreferences: {preload: path.join(applicationRoot, 'apps/desktop/src/preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false}});
   await denied.loadURL('tauri://localhost/index.html');
   assert.equal(await denied.webContents.executeJavaScript(`window.researchAssistantDesktop.invoke('create_project', '{}').then(() => false, error => String(error).includes('DESKTOP_IPC_DENIED'))`), true);
+  assert.equal(await denied.webContents.executeJavaScript(`window.researchAssistantDesktop.platform.paths.downloads().then(() => false, error => String(error).includes('DESKTOP_IPC_DENIED'))`), true);
   denied.destroy();
   console.info('CORE_MIGRATION_CHECKPOINT: preload-verified');
   const first = await core.openWebview(), sibling = await core.openWebview();

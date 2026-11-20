@@ -1,4 +1,4 @@
-import type {DesktopBridge, DesktopRuntimeFailure} from '../../../../desktop/src/shared/desktop-protocol';
+import type {DesktopBridge, DesktopPlatform, DesktopRuntimeFailure} from '../../../../desktop/src/shared/desktop-protocol';
 
 export function desktopBridge(): DesktopBridge | undefined {
   if (typeof window === 'undefined' || !('researchAssistantDesktop' in window)) return undefined;
@@ -14,6 +14,11 @@ export function desktopOperationError(cause: unknown): Error {
   if (cause !== null && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string'
     && 'message' in cause && typeof cause.message === 'string') return Object.assign(new Error(cause.message), cause);
   return Object.assign(new Error('Desktop operation failed', {cause}), {code: 'DESKTOP_OPERATION_FAILED'});
+}
+export async function desktopPlatformOperation<T>(operation: (platform: DesktopPlatform) => Promise<T>): Promise<T> {
+  const bridge = desktopBridge();
+  if (!bridge?.platform) throw Object.assign(new Error('Desktop platform bridge is unavailable'), {code: 'DESKTOP_PLATFORM_UNAVAILABLE'});
+  try {return await operation(bridge.platform);} catch (cause) {throw desktopOperationError(cause);}
 }
 function runtimeError(command: string, requestId: string, failure: DesktopRuntimeFailure): Error {
   return Object.assign(new Error(failure.message), failure, {command, requestId});

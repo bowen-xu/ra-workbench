@@ -20,7 +20,10 @@ function fileDrag(event: DragEvent): void {
 }
 for (const name of ['dragenter', 'dragover', 'dragleave', 'drop']) window.addEventListener(name, event => fileDrag(event as DragEvent));
 
-async function windowOperation(channel: 'desktop:window-hide' | 'desktop:window-visible' | 'desktop:window-zoom', ...args: readonly unknown[]): Promise<unknown> {
+type OperationChannel = 'desktop:window-hide' | 'desktop:window-visible' | 'desktop:window-zoom'
+  | 'desktop:dialog-open' | 'desktop:dialog-save' | 'desktop:dialog-confirm' | 'desktop:clipboard-text'
+  | 'desktop:downloads' | 'desktop:path-join' | 'desktop:open-web' | 'desktop:open-path' | 'desktop:reveal';
+async function operation(channel: OperationChannel, ...args: readonly unknown[]): Promise<unknown> {
   const reply: unknown = await electron.ipcRenderer.invoke(channel, ...args);
   if (reply !== null && typeof reply === 'object' && 'ok' in reply) {
     if (reply.ok === true && 'value' in reply) return reply.value;
@@ -30,7 +33,13 @@ async function windowOperation(channel: 'desktop:window-hide' | 'desktop:window-
       throw {code: reply.error.code, message: reply.error.message, requestId: reply.error.requestId};
     }
   }
-  throw {code: 'DESKTOP_WINDOW_REPLY_INVALID', message: 'Desktop window operation returned an invalid reply'};
+  throw {code: 'DESKTOP_OPERATION_REPLY_INVALID', message: 'Desktop operation returned an invalid reply'};
+}
+function textReply(value: unknown): string {
+  if (typeof value !== 'string') throw {code: 'DESKTOP_OPERATION_REPLY_INVALID', message: 'Desktop text reply is invalid'}; return value;
+}
+function booleanReply(value: unknown): boolean {
+  if (typeof value !== 'boolean') throw {code: 'DESKTOP_OPERATION_REPLY_INVALID', message: 'Desktop boolean reply is invalid'}; return value;
 }
 
 const bridge: DesktopBridge = {
@@ -53,9 +62,31 @@ const bridge: DesktopBridge = {
     };
   },
   window: {
-    async hide() {await windowOperation('desktop:window-hide');},
-    async isVisible() {const value = await windowOperation('desktop:window-visible'); if (typeof value !== 'boolean') throw {code: 'DESKTOP_WINDOW_REPLY_INVALID', message: 'Desktop visibility reply is invalid'}; return value;},
-    async setZoom(factor) {await windowOperation('desktop:window-zoom', factor);},
+    async hide() {await operation('desktop:window-hide');},
+    async isVisible() {return booleanReply(await operation('desktop:window-visible'));},
+    async setZoom(factor) {await operation('desktop:window-zoom', factor);},
+  },
+  platform: {
+    dialog: {
+      async open(options) {
+        const value = await operation('desktop:dialog-open', options);
+        if (value === null || typeof value === 'string') return value;
+        if (Array.isArray(value) && value.every(item => typeof item === 'string')) return value as string[];
+        throw {code: 'DESKTOP_OPERATION_REPLY_INVALID', message: 'Desktop open reply is invalid'};
+      },
+      async save(options) {const value = await operation('desktop:dialog-save', options); return value === null ? null : textReply(value);},
+      async confirm(message) {return booleanReply(await operation('desktop:dialog-confirm', message));},
+    },
+    clipboard: {async readText() {return textReply(await operation('desktop:clipboard-text'));}},
+    paths: {
+      async downloads() {return textReply(await operation('desktop:downloads'));},
+      async join(parts) {return textReply(await operation('desktop:path-join', parts));},
+    },
+    opener: {
+      async openWeb(url) {await operation('desktop:open-web', url);},
+      async openPath(path, application) {await operation('desktop:open-path', path, application);},
+      async reveal(paths) {await operation('desktop:reveal', paths);},
+    },
   },
 };
 

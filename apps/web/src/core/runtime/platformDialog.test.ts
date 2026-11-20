@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
-import capability from "../../../../desktop/src-tauri/capabilities/main.json";
+import {DESKTOP_PLATFORM_CHANNELS} from "../../../../desktop/src/shared/desktop-protocol";
 import {confirm} from "./platformDialog";
 
 const ports = vi.hoisted(() => ({mode: "desktop" as "desktop" | "browser" | "preview", invoke: vi.fn()}));
@@ -33,8 +33,10 @@ it("uses the installed official guest API's message/OkCancel command instead of 
   await expect(pending).resolves.toBe(true);
   ports.invoke.mockResolvedValueOnce("Cancel");
   await expect(confirm("Synthetic cancelled import")).resolves.toBe(false);
-  expect(capability.permissions).toContain("dialog:allow-message");
-  expect(capability.permissions).not.toContain("dialog:default");
+  // The original explicit-message permission is now a finite Electron channel;
+  // the retired Tauri capability JSON is not an active runtime authority.
+  expect(DESKTOP_PLATFORM_CHANNELS).toContain("desktop:dialog-confirm");
+  expect(DESKTOP_PLATFORM_CHANNELS).not.toContain("desktop:dialog");
 });
 
 it.each(["browser", "preview"] as const)("retains a real browser confirmation in %s rather than accepting automatically", async mode => {

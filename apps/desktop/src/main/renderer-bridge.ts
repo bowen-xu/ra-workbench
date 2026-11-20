@@ -3,6 +3,7 @@ import {randomUUID} from 'node:crypto';
 import type {CommandReply} from '../../../../services/core/src/app/command-protocol.mjs';
 import type {DesktopCommandReply, DesktopOperationReply} from '../shared/desktop-protocol.js';
 import type {ElectronCoreProcess} from './electron-core-process.js';
+import {ElectronDesktopOperations} from './desktop-operations.js';
 
 const channels = ['desktop:invoke', 'desktop:listen', 'desktop:window-hide', 'desktop:window-visible', 'desktop:window-zoom'] as const;
 const text = (bytes: Uint8Array): string => new TextDecoder('utf-8', {fatal: true}).decode(bytes);
@@ -21,7 +22,9 @@ export class ElectronRendererBridge {
   private readonly subscriptions = new Map<string, number>();
   private readonly listeners = new Map<string, string>();
   private disposed = false;
+  private readonly operations: ElectronDesktopOperations;
   constructor(private readonly window: BrowserWindow, private readonly core: Pick<ElectronCoreProcess, 'openWebview' | 'closeWebview' | 'invoke'>) {
+    this.operations = new ElectronDesktopOperations(window, event => {this.authorize(event); return this.generation;});
     ipcMain.handle('desktop:invoke', async (event, ...args: unknown[]) => {
       this.authorize(event); if (args.length !== 2 || typeof args[0] !== 'string' || typeof args[1] !== 'string') throw new Error('DESKTOP_IPC_INVALID');
       const command = args[0], json = args[1], generation = this.generation;
@@ -97,6 +100,7 @@ export class ElectronRendererBridge {
   private readonly closed = () => this.reset();
   dispose(): void {
     if (this.disposed) return; this.disposed = true; this.reset();
+    this.operations.dispose();
     for (const channel of channels) ipcMain.removeHandler(channel);
     ipcMain.removeListener('desktop:unlisten', this.unlisten);
     if (!this.window.isDestroyed()) {this.window.webContents.removeListener('did-start-navigation', this.navigation); this.window.removeListener('close', this.closeRequested); this.window.removeListener('closed', this.closed);}

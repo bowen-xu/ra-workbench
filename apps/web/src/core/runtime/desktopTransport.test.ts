@@ -8,14 +8,21 @@ import {listen} from './platformEvents';
 const previous = getAppRuntime();
 const nativeInvoke = vi.fn<DesktopBridge['invoke']>();
 const nativeListen = vi.fn<DesktopBridge['listen']>();
+const platform: DesktopBridge['platform'] = {
+  dialog: {open: vi.fn(async () => null), save: vi.fn(async () => null), confirm: vi.fn(async () => false)},
+  clipboard: {readText: vi.fn(async () => 'synthetic paste')},
+  paths: {downloads: vi.fn(async () => '/synthetic-downloads'), join: vi.fn(async () => '/synthetic/export')},
+  opener: {openWeb: vi.fn(async () => {}), openPath: vi.fn(async () => {}), reveal: vi.fn(async () => {})},
+};
 const bridge: DesktopBridge = {protocolVersion: 2, invoke: nativeInvoke, listen: nativeListen,
+  platform,
   fileDrop: () => () => {}, window: {hide: async () => {}, isVisible: async () => true, setZoom: async () => {}}};
 beforeEach(() => {
   nativeInvoke.mockReset(); nativeListen.mockReset();
   Object.defineProperty(window, 'researchAssistantDesktop', {value: bridge, configurable: true});
   selectAppRuntime({mode: 'desktop', storage: localStorage, gateways: {}, dispose() {}});
 });
-afterEach(() => {Reflect.deleteProperty(window, 'researchAssistantDesktop'); selectAppRuntime(previous);});
+afterEach(() => {Reflect.deleteProperty(window, 'researchAssistantDesktop'); selectAppRuntime(previous); vi.clearAllMocks();});
 it('routes the original command and JSON arguments through the isolated bridge', async () => {
   nativeInvoke.mockResolvedValue({command: 'read_note', requestId: 'request-1', ok: true, result: {kind: 'json', json: '{"title":"中文","revision":7}'}});
   await expect(invoke('read_note', {pageId: 'page-1'})).resolves.toEqual({title: '中文', revision: 7});
@@ -56,4 +63,66 @@ it('preserves the original event payload and releases its subscription', async (
   receive?.({event: 'note-changed', json: '{"pageId":"page-1"}'});
   expect(received).toHaveBeenCalledWith({event: 'note-changed', id: expect.any(Number), payload: {pageId: 'page-1'}});
   unlisten(); expect(stop).toHaveBeenCalledOnce();
+});
+it('uses the same platform adapter contracts for dialogs, paths and explicit text paste', async () => {
+  const {open, save, confirm} = await import('./platformDialog');
+  const {downloadDir, join} = await import('./platformPath');
+  const {readClipboardText} = await import('./platformClipboard');
+  await expect(open({directory: true, multiple: false})).resolves.toBeNull();
+  expect(platform.dialog.open).toHaveBeenCalledWith({directory: true, multiple: false});
+  await expect(save({defaultPath: 'export.pdf'})).resolves.toBeNull();
+  expect(platform.dialog.save).toHaveBeenCalledWith({defaultPath: 'export.pdf'});
+  await expect(confirm('Synthetic confirmation')).resolves.toBe(false);
+  expect(platform.dialog.confirm).toHaveBeenCalledWith('Synthetic confirmation');
+  await expect(downloadDir()).resolves.toBe('/synthetic-downloads');
+  await expect(join('/synthetic', 'export')).resolves.toBe('/synthetic/export');
+  expect(platform.paths.join).toHaveBeenCalledWith(['/synthetic', 'export']);
+  await expect(readClipboardText()).resolves.toBe('synthetic paste');
+});
+it('keeps opener destinations and selected applications behind finite operations', async () => {
+  const {openBrowserPage} = await import('./browserAdapter');
+  const {openPath, revealItemInDir} = await import('./platformOpener');
+  await openBrowserPage('https://example.org/论文');
+  expect(platform.opener.openWeb).toHaveBeenCalledWith('https://example.org/%E8%AE%BA%E6%96%87');
+  await expect(openBrowserPage('file:///synthetic')).rejects.toThrow('BROWSER_INVALID_URL');
+  await openPath('/synthetic/file', 'Synthetic Viewer');
+  expect(platform.opener.openPath).toHaveBeenCalledWith('/synthetic/file', 'Synthetic Viewer');
+  await revealItemInDir('/synthetic/file'); expect(platform.opener.reveal).toHaveBeenCalledWith(['/synthetic/file']);
+});
+it('retains platform failure identity and sanitizes confirmation feedback', async () => {
+  const {save, confirm} = await import('./platformDialog');
+  const failure = {code: 'permission_denied', message: 'synthetic private dialog input', requestId: 'request-platform'};
+  vi.mocked(platform.dialog.save).mockRejectedValueOnce(failure);
+  await expect(save({defaultPath: 'export.json'})).rejects.toMatchObject(failure);
+  vi.mocked(platform.dialog.confirm).mockRejectedValueOnce(failure);
+  const result = confirm('Synthetic private confirmation');
+  await expect(result).rejects.toMatchObject({code: 'PLATFORM_CONFIRMATION_FAILED', diagnostic: {code: 'permission_denied', requestId: 'request-platform'}});
+  await expect(result).rejects.toThrow(/electron:dialog-confirm.*request-platform/u);
+  await expect(result).rejects.not.toThrow(/private/u);
+});
+it('keeps browser operation diagnostics while removing URL credentials and query values', async () => {
+  const {openBrowserPage} = await import('./browserAdapter');
+  vi.mocked(platform.opener.openWeb).mockRejectedValueOnce({code: 'EACCES', requestId: 'request-browser',
+    message: 'Cannot open https://synthetic-user:synthetic-password@example.org/paper?token=synthetic-token'});
+  const pending = openBrowserPage('https://example.org/paper');
+  await expect(pending).rejects.toMatchObject({code: 'BROWSER_OPEN_FAILED', requestId: 'request-browser', diagnostic: {code: 'EACCES'}});
+  await expect(pending).rejects.toThrow(/https:\/\/example.org\/paper.*request-browser/u);
+  await expect(pending).rejects.not.toThrow(/synthetic-user|synthetic-password|synthetic-token/u);
+});
+it('keeps preview file operations mocked inside an Electron host', async () => {
+  selectAppRuntime({mode: 'preview', storage: localStorage, gateways: {}, dispose() {}});
+  const {open, save, confirm} = await import('./platformDialog');
+  const {downloadDir} = await import('./platformPath');
+  const {openPath, revealItemInDir} = await import('./platformOpener');
+  const originalConfirm = Object.getOwnPropertyDescriptor(window, 'confirm');
+  Object.defineProperty(window, 'confirm', {value: vi.fn(() => false), configurable: true});
+  await expect(open({directory: true})).resolves.toBe('/Users/preview/Documents');
+  await expect(save({defaultPath: 'export'})).resolves.toBe('mock://export-result');
+  await expect(downloadDir()).resolves.toBe('mock://downloads');
+  await expect(confirm('Preview confirmation')).resolves.toBe(false);
+  await openPath('/synthetic'); await revealItemInDir('/synthetic');
+  expect(platform.dialog.open).not.toHaveBeenCalled(); expect(platform.dialog.save).not.toHaveBeenCalled();
+  expect(platform.dialog.confirm).not.toHaveBeenCalled(); expect(platform.paths.downloads).not.toHaveBeenCalled();
+  expect(platform.opener.openPath).not.toHaveBeenCalled(); expect(platform.opener.reveal).not.toHaveBeenCalled();
+  if (originalConfirm) Object.defineProperty(window, 'confirm', originalConfirm); else Reflect.deleteProperty(window, 'confirm');
 });

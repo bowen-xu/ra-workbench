@@ -24,6 +24,7 @@ await cp(path.join(path.dirname(require.resolve('electron')), 'dist/Electron.app
 const resources = path.join(bundle, 'Contents/Resources');
 const application = path.join(resources, 'app');
 await cp(path.join(root, '.tmp/desktop-build'), application, {recursive: true});
+await cp(path.join(root, 'apps/desktop/THIRD_PARTY_NOTICES.md'), path.join(application, 'apps/desktop/THIRD_PARTY_NOTICES.md'));
 await cp(path.join(root, 'services/core/lib'), path.join(application, 'services/core/lib'), {recursive: true});
 await cp(renderer, path.join(application, 'renderer'), {recursive: true});
 await cp(path.join(root, '.dependencies/query-validation'), path.join(application, 'renderer/migration-query'), {recursive: true});
