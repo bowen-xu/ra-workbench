@@ -1,3 +1,5 @@
+import {loadMatrixSynthesisContext} from './matrix-synthesis-context-repository.mts';
+import type {AiMatrixSynthesisContext} from './model.mts';
 // Original core/ai/review_support.rs. Borrowed facts and journal expose neither a guard nor transaction settlement.
 import {randomUUID} from 'node:crypto';
 import type {Connection} from '../storage/connection.mts';
@@ -12,6 +14,7 @@ export type {AiCandidate, AiMatrixSynthesisContext, AiReviewDecisionDraft, AiSug
 export type GenericDecision = readonly [string, bigint, string, string];
 export class ReviewFacts {
   constructor(private readonly db: Connection) {}
+  matrixContext(run: string): Promise<AiMatrixSynthesisContext | null> {return loadMatrixSynthesisContext(this.db, run);}
   candidate(id: string): Promise<AiCandidate> {return getCandidate(this.db, id);}
   requireCompletedTurn(id: string): Promise<void> {return ensureSharedTurnCompletedForCandidate(this.db, id);}
   async genericDecision(key: string): Promise<GenericDecision | null> {
