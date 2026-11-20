@@ -1,5 +1,5 @@
 // Original agent/child_submission.rs, c54f796: uncertain admission never authorizes a second child.
-import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
+import {defineSerde,writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {catalogDataFailureCode, childSubmissionRequestId, type CatalogMutationError, type CatalogDataFailure} from '@research-assistant/agent-core/conversation';
 import {RunError, ToolOutcomeDiagnostic} from '@research-assistant/agent-core/runner';
@@ -16,5 +16,5 @@ export function toolError(failure: SubmissionFailure, child: string, parent: str
   if (failure.childId !== child || failure.requestId !== expectedRequest || failure.operationId !== expectedOperation || failure.reason.kind !== 'Data') return new RunError('ToolOutcomeUnknown');
   const data = failure.reason.original as CatalogDataFailure, detail = data.diagnostic;
   if (detail.operationId !== expectedOperation) return new RunError('ToolOutcomeUnknown');
-  try {return new RunError('ToolOutcomeUnknownDiagnostic', ToolOutcomeDiagnostic.tryFromValue({code: catalogDataFailureCode(data.kind), phase: detail.phase, safeCause: detail.safeCause, conversationId: parent, turnId: turn, contextSnapshotId: context, resultId: child, requestId: expectedRequest, journalRequestId: expectedOperation, sqliteCode: detail.sqliteCode, sqliteExtendedCode: detail.sqliteExtendedCode}));} catch {return new RunError('ToolOutcomeUnknown');}
+  try {return new RunError('ToolOutcomeUnknownDiagnostic', ToolOutcomeDiagnostic.tryFromValue({code: catalogDataFailureCode(data.kind), phase: detail.phase, safeCause: detail.safeCause, conversationId: parent, turnId: turn, contextSnapshotId: context, resultId: child, requestId: expectedRequest, journalRequestId: expectedOperation, sqliteCode: detail.sqliteCode, sqliteExtendedCode: writeShape({kind:'option',item:{kind:'i32'}},detail.sqliteExtendedCode)}));} catch {return new RunError('ToolOutcomeUnknown');}
 }

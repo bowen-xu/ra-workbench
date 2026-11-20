@@ -38,14 +38,14 @@ export async function lookupWithResult(database: Connection, identity: ReceiptId
   catch (cause) {throw storage(identity.operationId, fence, phase, cause);}
   if (!row) return undefined;
   const position = BigInt(String(row.sql_fence_position));
-  if (row.epoch !== fence.epoch || position > fence.position || !Buffer.isBuffer(row.fingerprint) || row.fingerprint.length !== 32) throw new SqlImmediateFailure('Corrupt', diagnostic(identity.operationId, fence, phase, 'sql_receipt_invalid'));
+  if (row.epoch !== fence.epoch || position > fence.position || !(row.fingerprint instanceof Uint8Array) || row.fingerprint.length !== 32) throw new SqlImmediateFailure('Corrupt', diagnostic(identity.operationId, fence, phase, 'sql_receipt_invalid'));
   if (row.kind !== identity.kind || Number(row.version) !== identity.version) throw new SqlImmediateFailure('Conflict', diagnostic(identity.operationId, fence, phase, 'operation_id_content_changed'));
   if (typeof row.result_json !== 'string') throw new SqlImmediateFailure('Corrupt', diagnostic(identity.operationId, fence, phase, 'sql_receipt_result_invalid'));
   if (requireUnit) {
     try {if (decodeJsonValue(Buffer.from(row.result_json)) !== null) throw new Error('unit');}
     catch {throw new SqlImmediateFailure('Corrupt', diagnostic(identity.operationId, fence, phase, 'sql_receipt_result_invalid'));}
   }
-  if (!row.fingerprint.equals(identity.fingerprint)) throw new SqlImmediateFailure('Conflict', diagnostic(identity.operationId, fence, phase, 'operation_id_content_changed'));
+  if (!Buffer.from(row.fingerprint).equals(identity.fingerprint)) throw new SqlImmediateFailure('Conflict', diagnostic(identity.operationId, fence, phase, 'operation_id_content_changed'));
   return [{operationId: identity.operationId, epoch: fence.epoch, sqlFence: {epoch: fence.epoch, position}, fingerprint: Buffer.from(identity.fingerprint), result: null, replayed: true}, row.result_json];
 }
 export async function register(transaction: Connection, command: AuthorizeRollback, fence: ReadFence, fingerprint: Buffer): Promise<SqlImmediateReceipt> {

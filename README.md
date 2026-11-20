@@ -56,6 +56,13 @@ Node Core，完整迁移及功能一致性仍在验收。
   验收。须在沙箱外运行，不连接用户服务器、模型或供应商。构建范围为
   `--with-agent-mcp-tests`。
 
+- `pnpm check:core-agent-catalog-child`：严格构建完整原目录／子对话组，关闭 TypeScript
+  加载后执行 8 个文件、31 个原案例。生产配置执行 30 项；原开发预览条件分支在隔离的
+  同一成品副本中选择实际开发配置后单独执行。使用真实 SQL worker，覆盖创建重放、
+  变更诊断、提交／归档、延迟外键提交失败及冷重开。须在沙箱外运行，仅用合成资料，
+  不调用模型／供应商。当前证据限 macOS arm64，完整 Agent 仍待验收。构建范围为
+  `--with-agent-catalog-child-tests`。
+
 - `pnpm check:core-agent-workspace`：严格构建完整原工作副本组和完整原进程组，关闭
   TypeScript 加载后串行执行 24 个文件、119 项检查。包含真实目录／文件身份、字节快照、
   读写锁、执行意图、PTY、描述符隔离、macOS 僵尸／进程组恢复、取消观察、原压缩／停止

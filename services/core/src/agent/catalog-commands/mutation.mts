@@ -1,7 +1,7 @@
 // Original catalog_commands/mutation.rs, c54f796: immutable proof/status and safe mutation error.
-import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
+import {defineSerde,writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {CatalogDataFailure, CatalogMutationError, type CatalogMutationProof, type CatalogMutationStatus} from '@research-assistant/agent-core/conversation';
+import {CatalogMutationDiagnosticSerde,CatalogDataFailure, CatalogMutationError, type CatalogMutationProof, type CatalogMutationStatus} from '@research-assistant/agent-core/conversation';
 import {CatalogCommandError} from '../catalog-commands.mts';
 export class CatalogMutationProofDto {
   readonly schemaVersion = 1; readonly result = null;
@@ -12,7 +12,11 @@ export const CatalogMutationProofDtoSerde = defineSerde<CatalogMutationProofDto>
 export class CatalogMutationCommandError extends Error {
   constructor(readonly kind: 'Domain' | 'Data', readonly original: CatalogCommandError | CatalogDataFailure) {super(original.message); this.name = 'CatalogMutationCommandError';}
   static from(error: CatalogMutationError): CatalogMutationCommandError {return error.kind === 'domain' ? new CatalogMutationCommandError('Domain', CatalogCommandError.from(error.failure)) : new CatalogMutationCommandError('Data', error.failure);}
-  toJSON(): JsonValue {return this.kind === 'Domain' ? (this.original as CatalogCommandError).toJSON() : {code: 'storage', reason: (this.original as CatalogDataFailure).toJSON()};}
+  toJSON(): JsonValue {
+    if(this.kind==='Domain')return (this.original as CatalogCommandError).toJSON();
+    const failure=(this.original as CatalogDataFailure).toJSON();
+    return {code:'storage',reason:{code:failure.code,reason:writeShape(CatalogMutationDiagnosticSerde.shape,failure.reason)}};
+  }
 }
 export const CatalogMutationCommandErrorSerde = defineSerde<CatalogMutationCommandError>({kind: 'custom', read() {throw new Error('catalog mutation error is serialize-only');}, write(value) {return (value as CatalogMutationCommandError).toJSON();}});
 export type CatalogMutationStatusDto = {type: 'committed'; proof: CatalogMutationProofDto} | {type: 'noSqlReceipt'; epoch: string; sqlFence: string; closed: boolean} | {type: 'unconfirmed'; epoch: string; sqlFence: string; blocked: boolean; closed: boolean; reason: string};

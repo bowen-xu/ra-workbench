@@ -1,6 +1,6 @@
 import {SubmissionError} from '@research-assistant/agent-core/submission';
 // Original agent/child_archive.rs, c54f796: cleanup belongs to the original child submission, never its head.
-import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
+import {defineSerde,writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import {unsignedInteger} from '../storage/sql-values.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {CatalogError, CatalogMutationError, catalogDataFailureCode, type CatalogDataFailure, type ArchiveConversation} from '@research-assistant/agent-core/conversation';
@@ -25,8 +25,8 @@ export function unresolvedToolError(failure: ArchiveFailure, child: string): Run
     const intent = failure.archive, phase = Buffer.concat([Buffer.from('agent.child.cleanup.archive:v1:'), rawUuidBytes(failure.requestId)]);
     if (intent.id !== child || !intent.archived || intent.expectedWatermark === null || intent.operationId !== uuidV5(child, phase)) return new RunError('ToolOutcomeUnknown');
     Object.assign(detail, {journalRequestId: intent.operationId, childArchiveIntentVersion: 1n, childArchiveOperationId: intent.operationId, childArchiveExpectedWatermark: intent.expectedWatermark});
-    if (failure.reason.kind === 'Data') {const data = failure.reason.original as CatalogDataFailure, diagnostic = data.diagnostic; if (diagnostic.operationId !== intent.operationId) return new RunError('ToolOutcomeUnknown'); Object.assign(detail, {code: catalogDataFailureCode(data.kind), phase: diagnostic.phase, safeCause: diagnostic.safeCause, sqliteCode: diagnostic.sqliteCode, sqliteExtendedCode: diagnostic.sqliteExtendedCode});}
-  } else if (failure.reason.kind === 'Data') {const data = failure.reason.original as CatalogDataFailure, diagnostic = data.diagnostic, preparation = ChildCleanupIntent.preparationId(child, failure.requestId); if (diagnostic.operationId !== preparation) return new RunError('ToolOutcomeUnknown'); Object.assign(detail, {journalRequestId: preparation, code: catalogDataFailureCode(data.kind), phase: diagnostic.phase, safeCause: diagnostic.safeCause, sqliteCode: diagnostic.sqliteCode, sqliteExtendedCode: diagnostic.sqliteExtendedCode});}
+    if (failure.reason.kind === 'Data') {const data = failure.reason.original as CatalogDataFailure, diagnostic = data.diagnostic; if (diagnostic.operationId !== intent.operationId) return new RunError('ToolOutcomeUnknown'); Object.assign(detail, {code: catalogDataFailureCode(data.kind), phase: diagnostic.phase, safeCause: diagnostic.safeCause, sqliteCode: diagnostic.sqliteCode, sqliteExtendedCode: writeShape({kind:'option',item:{kind:'i32'}},diagnostic.sqliteExtendedCode)});}
+  } else if (failure.reason.kind === 'Data') {const data = failure.reason.original as CatalogDataFailure, diagnostic = data.diagnostic, preparation = ChildCleanupIntent.preparationId(child, failure.requestId); if (diagnostic.operationId !== preparation) return new RunError('ToolOutcomeUnknown'); Object.assign(detail, {journalRequestId: preparation, code: catalogDataFailureCode(data.kind), phase: diagnostic.phase, safeCause: diagnostic.safeCause, sqliteCode: diagnostic.sqliteCode, sqliteExtendedCode: writeShape({kind:'option',item:{kind:'i32'}},diagnostic.sqliteExtendedCode)});}
   try {return new RunError('ToolOutcomeUnknownDiagnostic', ToolOutcomeDiagnostic.tryFromValue(detail));} catch {return new RunError('ToolOutcomeUnknown');}
 }
 export async function watermark(db: Connection, child: string, request: string): Promise<bigint> {

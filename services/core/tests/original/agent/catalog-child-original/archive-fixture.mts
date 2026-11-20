@@ -1,7 +1,7 @@
-import Sqlite from 'better-sqlite3';import {randomUUID} from 'node:crypto';
-import {migrate} from '../../../../src/storage/testing-migrations.mts';
+import {openSql,migrate} from './sql-fixture.mts';
+import type {Connection} from '../../../../src/storage/connection.mts';import {randomUUID} from 'node:crypto';
 import {insertIn} from '../../../../src/agent/repository/submissions.mts';
-import {AgentEvent} from '@research-assistant/agent-core/protocol';import {appendBatch} from '../../../../src/agent/repository.mts';
+import {AgentEvent,type EventPayload} from '@research-assistant/agent-core/protocol';import {appendBatch} from '../../../../src/agent/repository.mts';
 import {CatalogError,CatalogMutationError,CatalogDataFailure,type ArchiveConversation} from '@research-assistant/agent-core/conversation';
 import {ArchiveFailure,watermark} from '../../../../src/agent/child-archive.mts';
 import {ArchiveCommandError} from '../../../../src/agent/catalog-commands.mts';
@@ -9,12 +9,17 @@ import {ChildCleanupIntent} from '../../../../src/data-interface/sql-immediate/c
 import {uuidV5,rawUuidBytes} from '../../../../src/data-interface/operation-identity.mts';
 import type {AppStore} from '../../../../src/storage/index.mts';
 import type {SqliteConversationCatalog} from '../../../../src/agent/repository/catalog.mts';
-export function fixture(){const db=new Sqlite(':memory:');migrate(db);const child=randomUUID(),request=randomUUID();db.prepare("insert into agent_conversations(id,title) values(?,'Child')").run(child);
+export async function fixture():Promise<readonly[Connection,string,string,string]>{
+  const db=await openSql();await migrate(db);const child=randomUUID(),request=randomUUID();
+  await db.run("insert into agent_conversations(id,title) values(?,'Child')",[child]);
   const input={remoteCompactionV2:null,userInput:[],skillInstructions:[],instructions:[],instructionConfigs:[],skills:[],text:'Synthetic child',model:{providerId:'fixture',modelId:'test',revision:null},reasoningEffort:null,serviceTier:null,context:[]};
-  db.exec('begin');const record=insertIn(db,child,request,input);db.exec('commit');return[db,child,request,record.turn_id];}
-export function append(db,child:string,request:string,turn:string,first:bigint,finished:boolean){const payload=finished?{type:'turnFinished',turnId:turn,outcome:'failed'}:
-  {type:'turnStarted',turnId:turn,taskKind:'regular',contextSnapshotId:randomUUID(),model:{providerId:'fixture',modelId:'test',revision:null}};
-  appendBatch(db,child,randomUUID(),first-1n,[AgentEvent.new(child,first,0n,request,payload)]);}
+  await db.exec('begin');const record=await insertIn(db,child,request,input);await db.exec('commit');return[db,child,request,record.turn_id];
+}
+export async function append(db:Connection,child:string,request:string,turn:string,first:bigint,finished:boolean):Promise<void>{
+  const payload:EventPayload=finished?{type:'turnFinished',turnId:turn,outcome:'failed'}:
+    {type:'turnStarted',turnId:turn,taskKind:'regular',contextSnapshotId:randomUUID(),model:{providerId:'fixture',modelId:'test',revision:null}};
+  await appendBatch(db,child,randomUUID(),first-1n,[AgentEvent.new(child,first,0n,request,payload)]);
+}
 // Original child_archive.rs cfg(all(test,debug_assertions,development-data)) branch.
 function previewUnconfirmed(command:ArchiveConversation):CatalogMutationError{return new CatalogMutationError(new CatalogDataFailure('Unknown',{
   operationId:command.operation_id,epoch:null,sqlFence:null,phase:'preview-child-cleanup',sqliteCode:null,sqliteExtendedCode:null,safeCause:'synthetic_preview_cleanup_unconfirmed'}));}

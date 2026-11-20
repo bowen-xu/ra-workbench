@@ -4,6 +4,7 @@ import type {ConversationBinding} from '../catalog.wire.mts';
 import type {ConversationId} from '../identity.mts';
 import type {CatalogMutationDiagnostic} from './mutation.wire.mts';
 export type {CatalogMutationDiagnostic} from './mutation.wire.mts';
+export {CatalogMutationDiagnosticSerde} from './mutation.wire.mts';
 import {isNilUuid, rustTrim} from '../../primitives.mts';
 
 export interface ArchiveConversation {
