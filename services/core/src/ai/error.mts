@@ -1,10 +1,10 @@
 import {ToolOutcomeDiagnostic} from '@research-assistant/agent-core/runner';
-import {readShape} from '@research-assistant/workbench-backend-sdk/serde';
+import {readShape, defineSerde, writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 // Original core/ai/error.rs, Workbench c54f796.
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {CandidateValidationError} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import {StorageError} from '../storage/error.mts';
-import {NativeHostError} from '../runtime-plugins/native/diagnostics.mts';
+import {NativeHostError, NativeHostErrorSerde} from '../runtime-plugins/native/diagnostics.mts';
 import {NativeProfile} from '../runtime-plugins/native/profile.mts';
 import {KnowledgeError} from './knowledge-contracts.mts';
 import type {GenerationStorageUnknown} from './generation-storage-failure.mts';
@@ -113,10 +113,11 @@ function isWireObject(value: JsonValue): value is Readonly<Record<string, JsonVa
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 export class AiCommandError extends Error {
-  private constructor(readonly errorCode: string, message: string, private readonly details: Readonly<Record<string, JsonValue>>) {super(message); this.name = 'AiCommandError';}
+  private constructor(readonly errorCode: string, message: string, private readonly details: Readonly<Record<string, JsonValue>>,
+    private readonly serialization: {kind: 'native'; failure: NativeHostError | null} | {kind: 'workflow'}) {super(message); this.name = 'AiCommandError';}
   static from(error: unknown): AiCommandError {if (!(error instanceof AiError || error instanceof StorageError)) throw error;
     const value = error instanceof AiError ? error : AiError.fromStorage(error), failure = value.kind === 'NativeWorkflow' ? fields(value.detail).failure : undefined;
-    return new AiCommandError(failure?.code ?? value.code(), value.userMessage(), failure === undefined ? {} : {nativeFailure: failure.toJSON()});
+    return new AiCommandError(failure?.code ?? value.code(), value.userMessage(), failure === undefined ? {} : {nativeFailure: failure.toJSON()}, {kind: 'native', failure: failure ?? null});
   }
   static fromAnalysisWorkflow(input: unknown): AiCommandError {
     let value: JsonValue;
@@ -125,8 +126,22 @@ export class AiCommandError extends Error {
       return AiCommandError.from(new AiError('NativeWorkflow', {code: 'native_workflow_failed', failure: NativeHostError.forProfile(NativeProfile.NoteTraceDecision,
         'plugin_host_response_mismatch', 'Core 论文分析错误缺少规范代码或说明。')}));
     }
-    const {code, message, ...details} = value; return new AiCommandError(code, message, details);
+    const {code, message, ...details} = value; return new AiCommandError(code, message, details, {kind: 'workflow'});
   }
   code(): string {return this.errorCode;}
   toJSON(): Readonly<Record<string, JsonValue>> {return {code: this.errorCode, message: this.message, ...this.details};}
+  /** Retain the original Native/AnalysisWorkflow Serialize branch and its field types. */
+  toWireValue(): JsonValue {
+    const fields = {code: {shape: {kind: 'string'}}, message: {shape: {kind: 'string'}}} as const;
+    if (this.serialization.kind === 'native') return writeShape({kind: 'struct', denyUnknown: false, fields: {
+      ...fields, nativeFailure: {shape: {kind: 'option', item: NativeHostErrorSerde.shape}, skipNone: true},
+    }}, {code: this.errorCode, message: this.message, nativeFailure: this.serialization.failure});
+    return writeShape({kind: 'struct', denyUnknown: false, fields: {
+      ...fields, details: {shape: {kind: 'map', item: {kind: 'json'}}, flatten: true},
+    }}, {code: this.errorCode, message: this.message, details: this.details});
+  }
 }
+export const AiCommandErrorSerde = defineSerde<AiCommandError>({kind: 'custom',
+  read() {throw new Error('AI command errors are serialize-only');},
+  write(value) {if (!(value instanceof AiCommandError)) throw new TypeError('AI command error required'); return value.toWireValue();},
+});

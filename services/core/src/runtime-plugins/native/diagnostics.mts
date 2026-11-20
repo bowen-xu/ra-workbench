@@ -1,6 +1,6 @@
 // Original core/runtime_plugins/native/diagnostics.rs, Workbench c54f796.
 import {SafeDatabaseErrorSerde} from './safe-database-error.wire.mts';
-import {writeShape} from '@research-assistant/workbench-backend-sdk/serde';
+import {writeShape, type Shape} from '@research-assistant/workbench-backend-sdk/serde';
 import {PluginDataErrorSerde} from '../../data-interface/plugin-resources.wire.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -76,8 +76,7 @@ export class NativeHostError extends Error {
   override toString(): string {return `${this.code}: ${this.message}`;}
 }
 /** Original NativeHostError derives Serialize, never Deserialize. Keep this boundary encode-only. */
-export const NativeHostErrorSerde = Object.freeze({
-  encode(value: unknown): Uint8Array {
+function nativeHostErrorValue(value: unknown): JsonValue {
     if (!(value instanceof NativeHostError)) throw new TypeError('expected the original NativeHostError owner');
     const output = {...value.toJSON()};
     if (value.dataError !== null) output.dataError = writeShape(PluginDataErrorSerde.shape, value.dataError);
@@ -103,8 +102,11 @@ export const NativeHostErrorSerde = Object.freeze({
         ...(diagnostic.databaseError === null ? {} : {databaseError: writeShape(SafeDatabaseErrorSerde.shape, diagnostic.databaseError)}),
         ...(diagnostic.rollbackError === null ? {} : {rollbackError: writeShape(SafeDatabaseErrorSerde.shape, diagnostic.rollbackError)})};
     }
-    return encodeJsonValue(output);
-  },
+    return output;
+}
+export const NativeHostErrorSerde = Object.freeze({
+  shape: {kind: 'custom', read() {throw new Error('native host errors are serialize-only');}, write: nativeHostErrorValue} satisfies Shape,
+  encode(value: unknown): Uint8Array {return encodeJsonValue(nativeHostErrorValue(value));},
 });
 /** Native failures are thrown by their original finite operations in the Node adaptation. */
 export type NativeResult<T> = T;

@@ -12,6 +12,7 @@
     "tests/contracts/command-execution.test.mts",
     "tests/contracts/docling-command-results.test.mts",
     "tests/contracts/command-results.test.mts",
+    "tests/contracts/command-errors.test.mts",
     "tests/contracts/electron-core-bootstrap.mts"
   ],
   "exclude": []

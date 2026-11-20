@@ -4,6 +4,7 @@ import {mkdir, mkdtemp, rm} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {executeCoreCommand} from '../../src/app/command-execution.mts';
 import {encodeCoreCommandResult} from '../../src/app/command-results.mts';
+import {dispatchCoreCommand} from '../../src/app/command-dispatch.mts';
 import {commandExecutors} from '../../src/app/commands/execution.mts';
 import {originalCommandBindings} from '../../src/app/command-bindings.mts';
 import {UnknownCommandError} from '../../src/app/command-arguments.mts';
@@ -111,11 +112,41 @@ test('confirmed quit delegates to the same host gate and retains failed-quit ide
   assert.equal(attempts, 2);
 });
 
+test('dispatch distinguishes invalid arguments, missing owners, declared errors and unexpected failures', async () => {
+  const base = context(application()); let accessed = false;
+  const guarded: CommandContext = {...base, get application(): never {accessed = true; throw new Error('unexpected access');}};
+  const invalid = await dispatchCoreCommand(guarded, 'request-1', 'structured_get_resource_version', bytes('{'));
+  assert.equal(accessed, false);
+  assert.equal(invalid.requestId, 'request-1'); assert.equal(invalid.command, 'structured_get_resource_version');
+  assert.equal(invalid.ok, false);
+  if (invalid.ok || invalid.error.kind !== 'runtime') throw new Error('runtime argument failure required');
+  assert.equal(invalid.error.failure.code, 'CORE_COMMAND_ARGUMENTS_INVALID');
+  assert.equal(invalid.error.failure.phase, 'arguments'); assert.ok(invalid.error.failure.diagnostic);
+  const missing = await dispatchCoreCommand(base, 'request-2', 'application_update_status', bytes('{}'));
+  assert.equal(missing.ok, false);
+  if (missing.ok || missing.error.kind !== 'runtime') throw new Error('missing owner failure required');
+  assert.equal(missing.error.failure.code, 'APP_STATE_MISSING');
+  const declared = await dispatchCoreCommand(base, 'request-3', 'read_dictionary_asset', bytes('{"name":"../private"}'));
+  if (declared.ok || declared.error.kind !== 'declared') throw new Error('declared original error required');
+  assert.equal(Buffer.from(declared.error.bytes).toString(), '"无效的词库资源名称"');
+  const unexpected = await dispatchCoreCommand({...base, async confirmQuit() {throw Object.assign(new Error('PRIVATE_SENTINEL'), {code: 'EIO'});}}, 'request-4', 'confirm_app_quit', bytes('{}'));
+  if (unexpected.ok || unexpected.error.kind !== 'runtime') throw new Error('unexpected failure required');
+  assert.deepEqual(unexpected, {requestId: 'request-4', command: 'confirm_app_quit', ok: false, error: {kind: 'runtime', failure: {
+    code: 'CORE_COMMAND_UNDECLARED_FAILURE', message: 'Core command returned an undeclared failure', phase: 'execute', causeCode: 'EIO',
+  }}});
+});
+
 test('decoded requests execute original project/note SQL and survive store close/reopen', async t => {
   const root = await isolated(t), app = application(root); let projectId: string; let pageId: string;
   {
     await using resources = new BootstrapResources(); const store = await resources.openStore(app, sources()); app.manage('AppStore', store);
     const ctx = context(app);
+    const rejected = await dispatchCoreCommand(ctx, 'sql-invalid', 'create_project', bytes('{"draft":{"title":" ","summary":""}}'));
+    if (rejected.ok || rejected.error.kind !== 'declared') throw new Error('original project error required');
+    assert.equal(Buffer.from(rejected.error.bytes).toString(), '{"code":"invalid_project","message":"项目名称不能为空"}');
+    const accepted = await dispatchCoreCommand(ctx, 'sql-create', 'create_project', bytes('{"draft":{"title":"Dispatched project","summary":""}}'));
+    if (!accepted.ok || accepted.result.kind !== 'json') throw new Error('encoded project result required');
+    assert.equal(ResearchProjectSerde.decode(accepted.result.bytes).title, 'Dispatched project');
     const created = ResearchProjectSerde.decode(ResearchProjectSerde.encode(await commandExecutors.create_project(ctx, bytes('{"draft":{"title":"  Migrated project  ","summary":"synthetic"},"store":"fake"}'))));
     projectId = created.id; assert.equal(created.title, 'Migrated project'); assert.equal(created.literatureCount, 0n);
     const listed = await commandExecutors.list_projects(ctx, bytes('{}')); assert.equal(listed.some(value => value.id === projectId), true);

@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
+import {defineSerde, writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import {ConversationBindingSerde} from '@research-assistant/agent-core/conversation';
 import {rustTrim} from '@research-assistant/agent-core/primitives';
 import type {ReadFence} from '@research-assistant/data-runtime';
@@ -87,5 +87,14 @@ export class SqlImmediateFailure extends Error {
   }
 }
 export class SqlMutationError extends Error {constructor(readonly kind: 'Domain' | 'Sql', readonly original: unknown) {super('SQL_MUTATION_' + kind.toUpperCase(), {cause: original});}}
+export const SqlImmediateFailureSerde = defineSerde<SqlImmediateFailure>({kind: 'custom',
+  read() {throw new Error('SQL immediate failures are serialize-only');},
+  write(value) {
+    if (!(value instanceof SqlImmediateFailure)) throw new TypeError('SQL immediate failure required');
+    if (value.kind === 'Domain') return value.toJSON();
+    const detail = value.diagnostic(); if (!detail) throw new TypeError('SQL failure diagnostic missing');
+    return {code: value.code, reason: writeShape(SqlImmediateDiagnosticSerde.shape, detail)};
+  },
+});
 export class SqlAuthorizationError extends Error {constructor(readonly kind: 'Domain' | 'Sql', readonly original: unknown) {super('SQL_AUTHORIZATION_' + kind.toUpperCase(), {cause: original});}}
 export function diagnostic(operationId: string, fence: ReadFence, phase: string, cause: string): SqlImmediateDiagnostic {return SqlImmediateDiagnostic.forOperation(operationId, fence, phase, cause);}
