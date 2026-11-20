@@ -1,4 +1,5 @@
 // Original core/runtime_plugins/writing_projects/context/workspace/source.rs, Workbench c54f796.
+import type {PreparedEditorRestoration,EditorRestoreAdmission} from '../../../../agent/writing-submission/workspace/restore-editor.mts';
 import type {Connection} from '../../../../storage/connection.mts';
 import type {WritingWorkspaceRequest,WritingWorkspaceSnapshot} from '../../../../agent/writing-workspace.mts';
 import {WritingSubmissionError} from '../../../../agent/writing-submission.mts';
@@ -36,7 +37,7 @@ export class WorkspaceSource implements AsyncDisposable {
   static empty(binding:Binding,id:string){return new WorkspaceSource(binding,id);}
   static editor(binding:Binding,id:string,current:EditorObservation){const value=this.empty(binding,id);value.editor=current;return value;}
   static reconciliation(binding:Binding,id:string){const value=this.empty(binding,id);value.deferIndexFailure=true;return value;}
-  async prepareEditor<T extends {admit(id:string,current:EditorObservation):unknown}>(id:string,prepare:(current:EditorObservation,source:WorkspaceSource)=>Promise<T>){const current=this.editor;if(current===null)throw new Error('editor restoration retains its observation');this.editor=null;try{return (await prepare(current,this)).admit(id,current);}catch(cause){this.editor=current;throw cause;}}
+  async prepareEditor(id:string,prepare:(current:EditorObservation,source:WorkspaceSource)=>Promise<PreparedEditorRestoration>):Promise<EditorRestoreAdmission>{const current=this.editor;if(current===null)throw new Error('editor restoration retains its observation');this.editor=null;try{return (await prepare(current,this)).admit(id,current);}catch(cause){this.editor=current;throw cause;}}
   async commandCheckpoint(db:Connection,scope:ApplicationScope,path:string){this.requestId=scope.operation;this.commandScope=scope;try{return await this.readCheckpoint(db,scope.manuscript,path);}catch(cause){if(cause instanceof Flow)throw cause.mapError(error=>checkpointSourceError(error,scope));throw cause;}}
   begin(){this.reader?.begin();}
   private contextFailure(cause:unknown):never{if(cause instanceof Flow){if(cause.kind==='need')throw cause;throw Flow.original(sourceFailure(cause.failure,this.binding.packageKey));}throw cause;}
