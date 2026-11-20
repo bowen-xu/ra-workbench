@@ -1,3 +1,4 @@
+import {traceRuntimeError} from '../service-error.mts';
 // Original literature_trace/service/save.rs. Caller abandonment never interrupts accepted SQL.
 import type {CatalogDraft} from '@research-assistant/workbench-backend-sdk/catalog-save';
 import type {CatalogItem} from '@research-assistant/workbench-backend-sdk/catalog';
@@ -23,7 +24,7 @@ async function saveOwned(owner: LiteratureTraceService, database: SharedDatabase
   try {owner.available();} catch (cause) {throw (cause as NativeHostError).package(key);}
   const [writes, reads] = await worker(async () => {
     const selected = await package_.acceptCatalogSave(owner.catalog, key);
-    try {return [await SaveResources.load(owner.catalog, selected), await CatalogResources.load(owner.catalog, selected)] as const;} catch (cause) {throw LiteratureTraceService.error(cause.code, cause.message);}
+    try {return [await SaveResources.load(owner.catalog, selected), await CatalogResources.load(owner.catalog, selected)] as const;} catch (cause) {throw traceRuntimeError(cause);}
   }, () => LiteratureTraceService.error('plugin_host_accept_failed', '题录保存资源核对任务未完成。'));
   if (process.platform === 'win32') throw LiteratureTraceService.error('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。').package(key);
   const slot = owner.hostMutex.tryAcquire(); if (slot === null) throw LiteratureTraceService.error('plugin_host_busy', '文献原生实例已有在途请求。').package(key);

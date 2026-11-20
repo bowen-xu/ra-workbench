@@ -1,3 +1,4 @@
+import {traceRuntimeError} from '../service-error.mts';
 // Original literature_trace/service/browser_capture.rs. Accepted capture owns its lifetime through final settlement.
 import {isDeepStrictEqual} from 'node:util';
 import type {BrowserCaptureInputV1, BrowserCapturePreparationV1} from '@research-assistant/workbench-backend-sdk/browser-capture';
@@ -29,7 +30,7 @@ async function browserCaptureStorage(owner: LiteratureTraceService, key: string)
   const task = new OwnedTask(async () => {
     const selected = await package_.acceptBrowserCapture(owner.catalog, key);
     try {return new CaptureStorage(await CaptureResources.load(owner.catalog, selected), await SaveResources.load(owner.catalog, selected), await AttachmentResources.loadAttach(owner.catalog, selected));}
-    catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw LiteratureTraceService.error(cause.code, cause.message).package(key);}
+    catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw traceRuntimeError(cause).package(key);}
   });
   try {return await task.take();} catch (cause) {if (cause instanceof NativeHostError) throw cause; throw LiteratureTraceService.error('worker_unavailable', '浏览器采集资源读取线程不可用。');}
 }

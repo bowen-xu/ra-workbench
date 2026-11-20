@@ -1,3 +1,4 @@
+import {traceRuntimeError} from '../service-error.mts';
 // Original literature_trace/service/catalog.rs. Same package, host and shutdown owner across all phases.
 import type {CatalogInput, CatalogOutput, CatalogItem, CatalogRequest, CatalogItemRows, CatalogProjectionOutcome} from '@research-assistant/workbench-backend-sdk/catalog';
 import type {SharedDatabase} from '../../../data-interface/database.mts';
@@ -23,7 +24,7 @@ async function catalogWithVisibility(owner: LiteratureTraceService, database: Sh
   try {owner.available();} catch (cause) {throw (cause as NativeHostError).package(key);}
   const resources = await worker(async () => {
     const selected = await package_.acceptCatalog(owner.catalog, key);
-    try {return await (visibility === 'active' ? CatalogResources.load(owner.catalog, selected) : CatalogResources.loadTrash(owner.catalog, selected));} catch (cause) {throw LiteratureTraceService.error(cause.code, cause.message).package(key);}
+    try {return await (visibility === 'active' ? CatalogResources.load(owner.catalog, selected) : CatalogResources.loadTrash(owner.catalog, selected));} catch (cause) {throw traceRuntimeError(cause).package(key);}
   }, () => LiteratureTraceService.error('plugin_host_accept_failed', '文献目录包核对任务未完成。').package(key));
   if (process.platform === 'win32') throw LiteratureTraceService.error('plugin_host_platform_unsupported', '此平台尚未提供文献目录宿主。').package(key);
   const slot = await owner.hostMutex.acquire();

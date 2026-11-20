@@ -1,3 +1,4 @@
+import {traceRuntimeError} from '../service-error.mts';
 // Original literature_trace/service/doi.rs. One admitted workflow over the same host, HTTP and Core owners.
 import {isIP} from 'node:net';
 import type {DoiHttpBodyV1, DoiHttpErrorV1, DoiPreviewInputV1, DoiPreviewOutcomeV1, DoiTranslationV1, MetadataPreviewV1} from '@research-assistant/workbench-backend-sdk/doi-metadata';
@@ -35,7 +36,7 @@ async function doiStorage(owner: LiteratureTraceService, database: SharedDatabas
   owner.available(); return doiBlock(async () => {
     const selected = await package_.acceptDoi(owner.catalog, key);
     try {return {database, resources: await DoiResources.load(owner.catalog, selected), jobs: await ImportJobsResources.load(owner.catalog, selected), catalog: await CatalogResources.load(owner.catalog, selected)};}
-    catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw LiteratureTraceService.error(cause.code, cause.message);}
+    catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw traceRuntimeError(cause);}
   }, () => LiteratureTraceService.error('plugin_host_accept_failed', 'DOI固定资源核对任务未完成。'));
 }
 async function doiOwned(owner: LiteratureTraceService, database: SharedDatabase, key: string, doi: string, itemId: string | null, resolverOverride: URL | null): Promise<MetadataPreviewV1> {

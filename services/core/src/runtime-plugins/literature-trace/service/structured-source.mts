@@ -1,3 +1,4 @@
+import {traceRuntimeError} from '../service-error.mts';
 // Original structured_source.rs. Core owns live authorization, snapshot/proof publication, and the accepted lifetime.
 import type {ToolCall} from '@research-assistant/agent-core/model';
 import type {ToolOutput} from '@research-assistant/agent-core/runner';
@@ -50,7 +51,7 @@ export async function paperContextReadResources(owner: LiteratureTraceService, k
 }
 async function loadResources(owner: LiteratureTraceService, key: string): Promise<PaperContextResources> {
   const accepted = await package_.acceptPaperContext(owner.catalog, key); await package_.acceptReadingEvidence(owner.catalog, key);
-  try {return await PaperContextResources.load(owner.catalog, accepted);} catch (cause) {throw LiteratureTraceService.error(cause.code, cause.message).package(key);}
+  try {return await PaperContextResources.load(owner.catalog, accepted);} catch (cause) {throw traceRuntimeError(cause).package(key);}
 }
 export async function readStructuredSource(owner: LiteratureTraceService, store: AppStore, key: string, record: SubmissionRecord, call: ToolCall): Promise<JsonValue> {
   let result; try {result = await new OwnedTask(async () => {try {return {Ok: await readStructuredSourceOwned(owner, store, key, record, call)};} catch (cause) {if (cause instanceof SourceReadError) return {Err: cause}; throw cause;}}).take();} catch {result = {Err: SourceReadError.unsettled()};}

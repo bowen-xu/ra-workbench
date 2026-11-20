@@ -1,3 +1,4 @@
+import {traceRuntimeError} from '../service-error.mts';
 // Original literature_trace/service/pdf_import.rs. One admitted worker outlives its header waiter.
 import {traceError} from '../service-error.mts';
 import {RuntimePluginError} from '../../index.mts';
@@ -52,7 +53,7 @@ async function pdfStorage(owner: LiteratureTraceService, store: AppStore, key: s
   owner.available(); return pdfBlock('pdf-resources', async () => {
     const selected = await package_.acceptPdfImport(owner.catalog, key);
     try {return new PdfStorage(store, await PdfImportResources.load(owner.catalog, selected), await ImportJobsResources.load(owner.catalog, selected), await CatalogResources.load(owner.catalog, selected), await SaveResources.load(owner.catalog, selected), await AttachmentResources.load(owner.catalog, selected));}
-    catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw traceError(cause.code, cause.message);}
+    catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw traceRuntimeError(cause);}
   });
 }
 async function pdfHeader(owner: LiteratureTraceService, store: AppStore, key: string, candidates: readonly PdfImportCandidate[]): Promise<readonly [ImportedJob, PdfStorage, string]> {

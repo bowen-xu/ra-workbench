@@ -1,3 +1,4 @@
+import {traceRuntimeError} from '../service-error.mts';
 // Original literature_trace/service/metadata.rs. The existing host/task owner spans both original SQL commits.
 import type {MetadataRequestV1, MetadataResultV1} from '@research-assistant/workbench-backend-sdk/metadata';
 import type {SharedDatabase} from '../../../data-interface/database.mts';
@@ -20,7 +21,7 @@ export async function applyMetadata(owner: LiteratureTraceService, database: Sha
 async function metadataStorage(owner: LiteratureTraceService, database: SharedDatabase, key: string): Promise<MetadataStorage> {
   owner.available(); return metadataBlock(async () => {
     const selected = await package_.acceptMetadata(owner.catalog, key);
-    try {return {database, metadata: await MetadataResources.load(owner.catalog, selected), catalog: await CatalogResources.load(owner.catalog, selected), save: await SaveResources.load(owner.catalog, selected)};} catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw LiteratureTraceService.error(cause.code, cause.message);}
+    try {return {database, metadata: await MetadataResources.load(owner.catalog, selected), catalog: await CatalogResources.load(owner.catalog, selected), save: await SaveResources.load(owner.catalog, selected)};} catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw traceRuntimeError(cause);}
   }, () => LiteratureTraceService.error('plugin_host_accept_failed', '元数据固定资源核对任务未完成。'));
 }
 async function metadataOwned(owner: LiteratureTraceService, database: SharedDatabase, key: string, request: MetadataRequestV1): Promise<MetadataResultV1> {

@@ -1,3 +1,4 @@
+import {traceRuntimeError} from '../service-error.mts';
 // Original algorithm stages retain separate autocommit start/finish and one explicit result transaction.
 import type {ConceptAlgorithmRun,SharedFoundationsDraft} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/algorithms';
 import type {KnowledgeValidationInputV1} from '@research-assistant/workbench-backend-sdk/knowledge-promotion';
@@ -112,7 +113,7 @@ export async function conceptAlgorithmRun(self:LiteratureTraceService,store:AppS
     },()=>LiteratureTraceService.error('worker_unavailable','算法读取工作线程不可用。'));}catch(cause){if(cause instanceof AiError)throw commandError(cause,key);throw cause;}
   }finally{lifetime.release();}
 }
-export async function algorithmSql(self:LiteratureTraceService,key:string,withFoundations:boolean):Promise<KnowledgeSql>{return worker(async()=>{const accepted=await package_.acceptAnalysisWorkflow(self.catalog,key);await package_.acceptConcepts(self.catalog,key);try{return await(withFoundations?KnowledgeSql.loadFoundations(self.catalog,accepted):KnowledgeSql.loadAlgorithm(self.catalog,accepted));}catch(cause){throw LiteratureTraceService.error(cause.code,cause.message).package(key);}},()=>LiteratureTraceService.error('worker_unavailable','算法资源工作线程不可用。'));}
+export async function algorithmSql(self:LiteratureTraceService,key:string,withFoundations:boolean):Promise<KnowledgeSql>{return worker(async()=>{const accepted=await package_.acceptAnalysisWorkflow(self.catalog,key);await package_.acceptConcepts(self.catalog,key);try{return await(withFoundations?KnowledgeSql.loadFoundations(self.catalog,accepted):KnowledgeSql.loadAlgorithm(self.catalog,accepted));}catch(cause){throw traceRuntimeError(cause).package(key);}},()=>LiteratureTraceService.error('worker_unavailable','算法资源工作线程不可用。'));}
 async function algorithmRule(self:LiteratureTraceService,key:string,policy:NativeKnowledgePolicy,ordinal:bigint,input:KnowledgeValidationInputV1){const[decision,origin]=await self.analysisWorkflowDecision(key,{kind:'knowledgeValidation',ordinal,input:structuredClone(input)});if(decision.kind!=='knowledgeValidation')throw commandError(identified('plugin_host_response_mismatch','概念算法校验种类不匹配。',origin),key);policy.remember(input,decision.decision,origin);}
 function commandError(error:AiError,key:string){return knowledgeFailure.commandError('ConceptAlgorithm',error,key);}
 function mutationError(error:AiError|null,phase:string,outcome:HbsOutcome,key:string,rollback:SafeDatabaseError|null){return knowledgeFailure.mutationError('ConceptAlgorithm',error,phase,outcome,key,rollback);}

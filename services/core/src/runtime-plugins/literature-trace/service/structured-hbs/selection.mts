@@ -1,3 +1,4 @@
+import {traceRuntimeError} from '../../service-error.mts';
 // Original literature_trace/service/structured_hbs/selection.rs.
 import type {RuntimePluginCatalog} from '../../../index.mts';
 import {LiteratureTraceService} from '../../service.mts';
@@ -5,13 +6,13 @@ import * as package_ from '../../../native/package.mts';
 import {HbsReadingEvidenceResources} from '../../../literature-hbs/resources.mts';
 export async function select(catalog: RuntimePluginCatalog, explicit: string | null): Promise<HbsReadingEvidenceResources> {
   const key = await selectedKey(catalog, explicit), package_accepted = await package_.acceptHbsValidation(catalog, key);
-  try {return await HbsReadingEvidenceResources.load(catalog, package_accepted);} catch (cause) {throw LiteratureTraceService.error(cause.code, cause.message).package(key);}
+  try {return await HbsReadingEvidenceResources.load(catalog, package_accepted);} catch (cause) {throw traceRuntimeError(cause).package(key);}
 }
 export async function selectUnreviewed(catalog: RuntimePluginCatalog, explicit: string | null): Promise<string> {const key = await selectedKey(catalog, explicit); await package_.acceptUnreviewedSelection(catalog, key); return key;}
 export async function selectEditableTemplate(catalog: RuntimePluginCatalog, explicit: string | null): Promise<string> {const key = await selectedKey(catalog, explicit); await package_.acceptEditableTemplate(catalog, key); return key;}
 async function selectedKey(catalog: RuntimePluginCatalog, explicit: string | null): Promise<string> {
   if (explicit !== null) return explicit;
-  let listing; try {listing = await catalog.discover();} catch (cause) {throw LiteratureTraceService.error(cause.code, cause.message);}
+  let listing; try {listing = await catalog.discover();} catch (cause) {throw traceRuntimeError(cause);}
   const providers = listing.packages.filter(package_ => package_.manifest.id === 'literature_library');
   if (providers.length === 1) return providers[0]!.packageKey;
   if (providers.length === 0) throw LiteratureTraceService.error('plugin_host_capability_unavailable', '结构化校验的文献提供者不可用。');

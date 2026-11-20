@@ -1,3 +1,4 @@
+import {traceRuntimeError} from '../service-error.mts';
 // Original literature_trace/service/import_jobs.rs. The same host guard spans Native and original SQL.
 import {traceError} from '../service-error.mts';
 import {RuntimePluginError} from '../../index.mts';
@@ -29,7 +30,7 @@ async function importJobsOwned(owner: LiteratureTraceService, database: SharedDa
     const selected = await (bibtex ? package_.acceptBibtex(owner.catalog, key) : package_.acceptImportJobs(owner.catalog, key));
     let resources: ImportJobsResources, save: ImportStorage['save'];
     try {resources = await ImportJobsResources.load(owner.catalog, selected); save = bibtex ? [await SaveResources.load(owner.catalog, selected), await CatalogResources.load(owner.catalog, selected)] : null;}
-    catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw traceError(cause.code, cause.message);}
+    catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw traceRuntimeError(cause);}
     let guard; try {guard = await database.lock();} catch (cause) {throw ownerError(cause);} await guard.close();
     return {database, resources, save};
   }, () => traceError('plugin_host_accept_failed', '导入资源核对任务未完成。'));

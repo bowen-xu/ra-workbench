@@ -1,3 +1,4 @@
+import {traceRuntimeError} from '../service-error.mts';
 // Original literature_trace/service/reading_history.rs. Original reads/archive surround finite Native projections.
 import {isDeepStrictEqual} from 'node:util';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -33,7 +34,7 @@ async function readingHistoryOwned(owner: LiteratureTraceService, store: AppStor
     try {
       owner.available();
       const resourcesTask = new OwnedTask(async () => {
-        try {const selected = await package_.acceptReadingHistory(owner.catalog, key); let resources; try {resources = await ReadingHistoryResources.load(owner.catalog, selected);} catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw LiteratureTraceService.error(cause.code, cause.message).package(key);} return {Ok: resources} as const;}
+        try {const selected = await package_.acceptReadingHistory(owner.catalog, key); let resources; try {resources = await ReadingHistoryResources.load(owner.catalog, selected);} catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw traceRuntimeError(cause).package(key);} return {Ok: resources} as const;}
         catch (cause) {if (!(cause instanceof NativeHostError)) throw cause; return {Err: cause} as const;}
       });
       let loaded; try {loaded = await resourcesTask.take();} catch {return {Err: nativeWire(LiteratureTraceService.error('plugin_host_source_worker_unsettled', '旧阅读历史资源读取未确认完成。'))};} if ('Err' in loaded) return {Err: nativeWire(loaded.Err)}; const resources = loaded.Ok;

@@ -1,3 +1,4 @@
+import {traceRuntimeError} from '../service-error.mts';
 import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original literature_trace/service/reading_evidence.rs, Workbench c54f796.
 // Core source/legacy operations retain the two selected read-only snapshot statements.
@@ -115,7 +116,7 @@ async function select(catalog: RuntimePluginCatalog, explicit: string | null): P
   else {
     let listing;
     try {listing = await catalog.discover();}
-    catch (cause) {throw LiteratureTraceService.error(cause.code, cause.message);}
+    catch (cause) {throw traceRuntimeError(cause);}
     const providers = listing.packages.filter(package_ => {
       const manifest = package_.manifest;
       return isJsonObject(manifest) && manifest.id === 'literature_library';
@@ -128,7 +129,7 @@ async function select(catalog: RuntimePluginCatalog, explicit: string | null): P
   }
   const accepted = await package_.acceptReadingEvidence(catalog, key);
   try {return await ReadingEvidenceResources.load(catalog, accepted);}
-  catch (cause) {throw LiteratureTraceService.error(cause.code, cause.message).package(key);}
+  catch (cause) {throw traceRuntimeError(cause).package(key);}
 }
 
 function unavailable(): NativeHostError {

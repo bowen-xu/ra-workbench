@@ -1,3 +1,4 @@
+import {traceRuntimeError} from '../service-error.mts';
 // Original service/reference_records.rs. The same host mutex spans preparation, accepted SQL and postcommit codecs.
 import {isDeepStrictEqual} from 'node:util';
 import type {ReferenceRecordPlanV1} from '@research-assistant/workbench-backend-sdk/reference-records';
@@ -17,7 +18,7 @@ export async function referenceRecords(owner: LiteratureTraceService, database: 
 }
 async function referenceRecordsOwned(owner: LiteratureTraceService, database: SharedDatabase, key: string, request: ReferenceRequest): Promise<ReferenceResult> {
   owner.available(); const storage: Storage = await worker(async () => {
-    const selected = await package_.acceptReferenceRecords(owner.catalog, key); let resources; try {resources = await ReferenceResources.load(owner.catalog, selected);} catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw LiteratureTraceService.error(cause.code, cause.message);}
+    const selected = await package_.acceptReferenceRecords(owner.catalog, key); let resources; try {resources = await ReferenceResources.load(owner.catalog, selected);} catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw traceRuntimeError(cause);}
     if (resources.packageKey() !== key) throw new ReferenceProgress('resources').failure({kind: 'binding'}).native(); let guard; try {guard = await database.lock();} catch (cause) {throw ReferenceFailure.owner(cause).native();} await guard.close(); return {database, resources};
   }, () => LiteratureTraceService.error('plugin_host_accept_failed', '参考记录资源核对任务未完成。'));
   if (process.platform === 'win32') throw LiteratureTraceService.error('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。'); const slot = await owner.hostMutex.acquire(); let before: readonly [string, string] | null = null;

@@ -1,3 +1,4 @@
+import {traceRuntimeError} from '../service-error.mts';
 // Original service/evidence_matrix.rs. Pause only before BEGIN, then replay the owned validation prefix.
 import {randomUUID} from 'node:crypto';
 import {isDeepStrictEqual as equal} from 'node:util';
@@ -22,7 +23,7 @@ class Policy implements MatrixPolicy {
 async function worker<T>(run: () => Promise<T>, unsettled: () => NativeHostError): Promise<T> {const task = new OwnedTask(async () => {try {return {Ok: await run()} as const;} catch (cause) {if (!(cause instanceof NativeHostError)) throw cause; return {Err: cause} as const;}}); let result; try {result = await task.take();} catch {throw unsettled();} if ('Err' in result) throw result.Err; return result.Ok;}
 export async function evidenceMatrix(owner: LiteratureTraceService, database: SharedDatabase, key: string, request: MatrixRequest): Promise<MatrixResult> {const operation = randomUUID(); try {return await worker(() => matrixOwned(owner, database, key, request), () => LiteratureTraceService.error('matrix_operation_unsettled', '矩阵操作结果未确认，禁止自动重试；请重开后核对。'));} catch (cause) {if (!(cause instanceof NativeHostError)) throw cause; cause.packageKey = key; cause.operationId = operation; throw cause;}}
 async function matrixOwned(owner: LiteratureTraceService, database: SharedDatabase, key: string, request: MatrixRequest): Promise<MatrixResult> {
-  owner.available(); const lifetime = await owner.doiOperations.read(); try {const sql = await worker(async () => {const accepted = await package_.acceptEvidenceMatrix(owner.catalog, key); try {return await MatrixSql.load(owner.catalog, accepted);} catch (cause) {throw LiteratureTraceService.error(cause.code, cause.message);}}, () => LiteratureTraceService.error('plugin_host_accept_failed', '矩阵资源核对任务未完成。'));
+  owner.available(); const lifetime = await owner.doiOperations.read(); try {const sql = await worker(async () => {const accepted = await package_.acceptEvidenceMatrix(owner.catalog, key); try {return await MatrixSql.load(owner.catalog, accepted);} catch (cause) {throw traceRuntimeError(cause);}}, () => LiteratureTraceService.error('plugin_host_accept_failed', '矩阵资源核对任务未完成。'));
     if (process.platform === 'win32') throw LiteratureTraceService.error('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。'); const slot = await owner.hostMutex.acquire(); try {owner.available(); let result; try {const host = await owner.ensureHost(key); result = {Ok: await runMatrix(owner, host, database, sql, request)} as const;} catch (cause) {if (!(cause instanceof NativeHostError)) throw cause; result = {Err: cause} as const;} return await owner.finishDomain(result);} finally {slot.release();}
   } finally {lifetime.release();}
 }
