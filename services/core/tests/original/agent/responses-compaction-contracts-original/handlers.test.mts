@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {HandlerCollector} from '../../../../src/agent/execution/compaction_hooks/handlers.mts';
+import {HandlerCollector} from '../../../../src/agent/execution/compaction-hooks/handlers.mts';
 import {mutable} from '../model-contracts-original/fixture.mts';
 const id=(value:number)=>`00000000-0000-0000-0000-${value.toString(16).padStart(12,'0')}`;
 function collector():HandlerCollector {

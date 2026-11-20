@@ -17,7 +17,7 @@ function request() {
         arguments:{path:'a.tex'},rawArgumentsJson:null}]},
       {kind:'toolResult',callId:'call-1',content:'missing',isError:true},
     ],tools:[{namespace:null,name:'read',description:'Read source',parameters:{type:'object'}}],
-    maxOutputTokens:4000n,parallelToolCalls:false,reasoningEffort:'medium'};
+    maxOutputTokens:4000,parallelToolCalls:false,reasoningEffort:'medium'};
   return mutable(value);
 }
 const capabilities=():ModelCapabilities=>({vision:true,tools:true,parallelTools:true,reasoningEfforts:['medium']});
@@ -82,7 +82,7 @@ test('maps_ordered_multimodal_history_and_explicit_profiles',()=>{
   assert.equal(typeof items[3]!.output,'string');
   const output=decodeJsonValue(Buffer.from(items[3]!.output as string));
   assert.deepEqual(output,{is_error:true,content:'missing'});
-  assert.equal(platform.max_output_tokens,4000n);assert.equal(platform.store,false);
+  assert.equal(platform.max_output_tokens,4000);assert.equal(platform.store,false);
   assert.equal(record(platform.reasoning!).effort,'medium');
   assert.ok(!Object.hasOwn(platform,'previous_response_id'));
   const chatgpt=encodeResponsesRequest(input,capabilities(),ResponsesEndpointKind.ChatGpt);

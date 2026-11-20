@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "typeRoots": ["./node_modules/@types", "../../node_modules/@types"]
+  },
+  "include": [
+    "src/**/*.mts",
+    "src/**/*.ts",
+    "tests/original/agent/model-contracts-original/**/*.mts",
+    "tests/original/agent/responses-compaction-contracts-original/**/*.mts",
+    "tests/original/agent/responses-continuation-original/**/*.mts",
+    "tests/original/agent/responses-decoder-original/**/*.mts",
+    "tests/original/agent/responses-wire-original/**/*.mts"
+  ],
+  "exclude": []
+}

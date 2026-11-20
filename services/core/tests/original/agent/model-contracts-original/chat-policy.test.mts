@@ -10,7 +10,7 @@ function request(): ModelRequest {
   return {capturedHistory:null, requestId:randomUUID(),
     model:{providerId:'deepseek',modelId:'fixture',revision:null},reasoningEffort:null,
     messages:[{kind:'user',content:[{kind:'text',text:'Explain'}],sourceItemId:null}],
-    tools:[],parallelToolCalls:false,maxOutputTokens:100n};
+    tools:[],parallelToolCalls:false,maxOutputTokens:100};
 }
 test('explicit_non_thinking_policy_never_downgrades_effort_or_crosses_provider', () => {
   let input = request();

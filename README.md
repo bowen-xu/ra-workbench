@@ -36,6 +36,13 @@ Node Core，完整迁移及功能一致性仍在验收。
   同一成品拥有者，SDK／第三方依赖来自当前安装的公开包。覆盖 92 个原测试文件；
   模型、工具和存储由原合成端口提供，不调用供应商，不表示 Core Agent 全部业务已验收。
 
+- `pnpm check:core-agent-model`：严格构建原 Core 和模型／Responses 的五组原测试，
+  然后关闭 TypeScript 加载，串行执行 27 个文件中的 131 项合同。包含 Chat 与 Responses
+  编码、原生事实、流式解码、续接、压缩预算及真实 loopback 传输错误；须在沙箱外运行，
+  服务与客户端共享同一网络环境。不调用模型／供应商，不替代完整 Core Agent 的聊天、
+  队列、存储和恢复验收。独立构建范围使用 `--with-agent-model-tests`，不能与其他测试
+  构建范围混用。
+
 - `pnpm dev:desktop`：启动原生产组件树、Vite 热更新及 Electron/Node Core。默认开发资料
   位于 `.tmp/desktop-development/profile`，当前启动器限 macOS arm64。前端更新交给 Vite；
   Core／main／preload 修改先严格增量构建并冻结本次自有产物，成功后经过原界面保存／退出

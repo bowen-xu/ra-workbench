@@ -4,7 +4,7 @@ import {ModelError,type CompletedModelItem,type ModelMessage,type ModelRequest} 
 import {nativeScope,mutable,record,array} from '../model-contracts-original/fixture.mts';
 export {nativeScope,mutable,record,array};
 export const failure=(code:string)=>(error:unknown)=>error instanceof ModelError&&error.code===code;
-export function nativeRequest(messages:readonly ModelMessage[],maxOutputTokens=1n):ModelRequest {
+export function nativeRequest(messages:readonly ModelMessage[],maxOutputTokens=1):ModelRequest {
   return {requestId:randomUUID(),capturedHistory:null,model:nativeScope().model,
     messages,tools:[],maxOutputTokens,parallelToolCalls:false,reasoningEffort:null};
 }

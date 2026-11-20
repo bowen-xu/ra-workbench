@@ -133,7 +133,7 @@ test('corrupt_template_cannot_promote_assistant_role_or_change_accepted_phase',(
 test('replay_scope_checks_configured_api_model_and_account_but_accepts_actual_aliases',()=>{
   const original={type:'reasoning',id:'rs',summary:[],encrypted_content:'opaque'};
   const item=mutable(capture(original,nativeScope(),null,{...nativeScope().model,modelId:'served-alias'}));
-  const request=(value:CompletedModelItem)=>nativeRequest([nativeMessage(value)],128n);
+  const request=(value:CompletedModelItem)=>nativeRequest([nativeMessage(value)],128);
   validateScope(request(mutable(item)),nativeScope().account_scope);
   assert.throws(()=>validateScope(request(mutable(item)),'00000000-0000-0000-0000-000000000002'),failure('Authentication'));
   assert.ok(item.native);item.native.api='another-api';
@@ -145,7 +145,7 @@ test('chatgpt_history_keeps_full_native_items_across_models_only_in_the_same_acc
   const original={type:'reasoning',id:'rs',summary:[],encrypted_content:'opaque'};
   const producer=mutable(nativeScope());producer.model.providerId='openai';
   const item=capture(original,producer,null,null);
-  const request=mutable(nativeRequest([nativeMessage(mutable(item))],128n));
+  const request=mutable(nativeRequest([nativeMessage(mutable(item))],128));
   request.model={providerId:'openai',modelId:'different-model',revision:null};
   assert.throws(()=>validateScope(request,producer.account_scope),failure('UnsupportedCapability'));
   validateChatgptScope(request,producer.account_scope);

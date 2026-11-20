@@ -10,14 +10,19 @@ const service = path.join(root, 'services/core');
 const output = path.join(service, 'lib');
 const compiler = compilerExecutable();
 const arguments_ = process.argv.slice(2);
-const allowed = new Set(['--incremental', '--with-bootstrap-tests', '--with-content-tests']);
+const testConfigurations = new Map([
+  ['--with-bootstrap-tests', 'services/core/tsconfig.runtime-tests.json'],
+  ['--with-content-tests', 'services/core/tsconfig.content-tests.json'],
+  ['--with-agent-model-tests', 'services/core/tsconfig.agent-model-tests.json'],
+]);
+const allowed = new Set(['--incremental', ...testConfigurations.keys()]);
 if (new Set(arguments_).size !== arguments_.length || arguments_.some(value => !allowed.has(value))
-  || arguments_.includes('--with-bootstrap-tests') && arguments_.includes('--with-content-tests')) {
+  || arguments_.filter(value => testConfigurations.has(value)).length > 1) {
   throw new Error('CORE_BUILD_ARGUMENT_INVALID');
 }
 const incremental = arguments_.includes('--incremental');
-const coreConfiguration = arguments_.includes('--with-content-tests') ? 'services/core/tsconfig.content-tests.json'
-  : arguments_.includes('--with-bootstrap-tests') ? 'services/core/tsconfig.runtime-tests.json' : 'services/core/tsconfig.build.json';
+const coreConfiguration = testConfigurations.get(arguments_.find(value => testConfigurations.has(value)) ?? '')
+  ?? 'services/core/tsconfig.build.json';
 
 // Build the same public producers consumed by Core, including the pure Docling
 // model contract. This does not build or start the Docling engine or any model.

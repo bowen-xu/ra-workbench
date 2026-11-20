@@ -8,7 +8,7 @@ import {capture} from '../../../../src/agent/model/responses-native.mts';
 import {mutable,nativeScope,record,array} from './fixture.mts';
 
 const unsupported = (error:unknown) => error instanceof ModelError && error.code==='UnsupportedCapability';
-function request(messages:readonly ModelMessage[],maxOutputTokens=1n):ModelRequest {
+function request(messages:readonly ModelMessage[],maxOutputTokens=1):ModelRequest {
   return {requestId:randomUUID(),capturedHistory:null,
     model:{providerId:'fixture',modelId:'model',revision:null},messages,tools:[],
     maxOutputTokens,parallelToolCalls:false,reasoningEffort:null};
@@ -39,7 +39,7 @@ test('interleaved_native_history_is_rejected_without_reordering_chat_messages',(
       namespace:null,callId:'call-1',name:'read',arguments:{},rawArgumentsJson:null}]},
     {kind:'assistant',phase:'commentary',content:[{kind:'text',text:'Reading'}],toolCalls:[]},
     {kind:'toolResult',callId:'call-1',content:'source',isError:false},
-  ],128n));
+  ],128));
   assert.throws(()=>encode(input,capabilities,OutputTokenParameter.MaxTokens),unsupported);
   input.messages.splice(1,1);
   const assistant=input.messages[0];assert.ok(assistant?.kind==='assistant');

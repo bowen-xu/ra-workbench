@@ -1,5 +1,5 @@
-// Original model/transport_error.rs two Tokio tests. Only test source is transferred here.
-// When executed later, these real loopback server/client tests require the same non-sandbox namespace.
+// Original model/transport_error.rs two Tokio tests. Real loopback server/client
+// tests require the same non-sandbox namespace.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer,type Server,type Socket} from 'node:net';
@@ -29,7 +29,11 @@ test('distinguishes_connect_and_timeout_without_exposing_request_details',async(
   }
 });
 test('identifies_response_connection_failure',async()=>{
-  const listener=createServer(socket=>{socket.end('HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nshort');});
+  const listener=createServer(socket=>{
+    // The original Rust task drops the whole socket after write_all, not only
+    // its write half. Drop this owned peer after the response bytes are flushed.
+    socket.end('HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nshort',()=>socket.destroy());
+  });
   const port=await listen(listener);
   try {
     const reply=await fetch(`http://127.0.0.1:${port}/fixture`);assert.ok(reply.body);

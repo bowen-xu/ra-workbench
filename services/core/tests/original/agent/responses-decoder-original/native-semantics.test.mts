@@ -16,7 +16,7 @@ test('optional_codex_end_turn_reaches_shared_response_without_guessing',()=>{
   for(const invalid of ['false',0n,{}])assert.throws(()=>assemble([message()],invalid),failure('InvalidStream'));
 });
 test('independent_message_phases_and_text_tool_order_survive_one_response',()=>{
-  const first={...message(),phase:'commentary'},last={...message(),id:'m2',phase:'final_answer'};
+  const first={...message(),phase:'commentary'},last:Record<string,JsonValue>={...message(),id:'m2',phase:'final_answer'};
   record(array(last.content!)[0]!).text='Finished';
   const response=assemble([first,call(),last],true),items=response.output;
   assert.equal(items.length,3);
@@ -44,7 +44,7 @@ test('authoritative_done_corrects_streamed_text_and_known_phase_in_one_item',()=
   const item={...message(),phase:'commentary',content:[]};
   pushAll(response,value.decode(wire({type:'response.output_item.added',item})));
   pushAll(response,value.decode(wire({type:'response.output_text.delta',item_id:'m1',delta:'draft'})));
-  const corrected={...message(),phase:'final_answer'};record(array(corrected.content!)[0]!).text='corrected';
+  const corrected:Record<string,JsonValue>={...message(),phase:'final_answer'};record(array(corrected.content!)[0]!).text='corrected';
   const events=value.decode(done(corrected));assert.equal(events.length,1);
   const finalMessage=completedMessage(events[0]);
   assert.ok(finalMessage?.itemId==='m1'&&finalMessage.text==='corrected'&&finalMessage.phase==='finalAnswer');

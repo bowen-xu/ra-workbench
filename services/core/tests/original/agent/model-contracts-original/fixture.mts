@@ -1,10 +1,13 @@
 // Original responses_native.rs cfg(test) NativeScope::fixture; test-only mutable borrows.
 import type {NativeScope} from '../../../../src/agent/model/responses-native.mts';
-import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-export type Mutable<T> = {-readonly [K in keyof T]: Mutable<T[K]>};
+import {isJsonObject,type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+export type Mutable<T> = T extends Uint8Array ? T
+  : T extends (...arguments_: never[]) => unknown ? T
+  : T extends readonly (infer Item)[] ? Mutable<Item>[]
+  : T extends object ? {-readonly [K in keyof T]: Mutable<T[K]>} : T;
 export const mutable = <T,>(value:T):Mutable<T> => structuredClone(value) as Mutable<T>;
 export const record = (value:JsonValue):Record<string,JsonValue> => {
-  if (value===null || typeof value!=='object' || Array.isArray(value)) throw new Error('fixture object');
+  if (!isJsonObject(value)) throw new Error('fixture object');
   return value;
 };
 export const array = (value:JsonValue):JsonValue[] => {
