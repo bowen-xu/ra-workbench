@@ -13,7 +13,7 @@ import {changesSerde} from '../repository/change-sets.mts';
 import * as discard from '../repository/execution-workspaces/discard.mts';
 import {DiscardConfirmation, DiscardConfirmationSerde, lookup, type Recovery} from '../writing-discard-commands.mts';
 export interface Preview {schemaVersion: number; confirmation: DiscardConfirmation; review: Review}
-export const PreviewSerde = defineSerde<Preview>({kind: 'struct', denyUnknown: false, fields: {schemaVersion: {shape: {kind: 'u8'}}, confirmation: {shape: DiscardConfirmationSerde.shape}, review: {shape: ReviewSerde.shape}}});
+export const PreviewSerde = defineSerde<Preview>({kind: 'struct', denyUnknown: false, fields: {schemaVersion: {shape: {kind: 'u8'}}, confirmation: {shape: {kind: 'ref', resolve: () => DiscardConfirmationSerde.shape}}, review: {shape: ReviewSerde.shape}}});
 function error(cause: unknown): CommandError {
   if (!(cause instanceof WorkspaceError)) throw cause;
   if (cause.kind === 'Lease') {

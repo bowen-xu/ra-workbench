@@ -8,16 +8,16 @@ import type {AppStore} from '../storage/index.mts';
 import {Confirmation, ConfirmationSerde, Scope, ScopeSerde} from './writing-workspace-commands.mts';
 export const NAME = 'research_deliver_files';
 export interface Request {requestId: string; scope: Scope; turnId: string; binding: Confirmation}
-export const RequestSerde = defineSerde<Request>({kind: 'struct', denyUnknown: true, fields: {requestId: {shape: {kind: 'uuid'}}, scope: {shape: ScopeSerde.shape}, turnId: {shape: {kind: 'uuid'}}, binding: {shape: ConfirmationSerde.shape}}});
+export const RequestSerde = defineSerde<Request>({kind: 'struct', denyUnknown: true, fields: {requestId: {shape: {kind: 'uuid'}}, scope: {shape: {kind: 'ref', resolve: () => ScopeSerde.shape}}, turnId: {shape: {kind: 'uuid'}}, binding: {shape: {kind: 'ref', resolve: () => ConfirmationSerde.shape}}}});
 export interface ResultInput {request: Request; complete: boolean; message: string}
 export const ResultInputSerde = defineSerde<ResultInput>({kind: 'struct', denyUnknown: true, fields: {request: {shape: RequestSerde.shape}, complete: {shape: {kind: 'bool'}}, message: {shape: {kind: 'string'}}}});
 export interface SuccessorRequest {requestId: string; scope: Scope; turnId: string; generation: number; predecessorDeliveryId: string; leaseId: string}
-export const SuccessorRequestSerde = defineSerde<SuccessorRequest>({kind: 'struct', denyUnknown: true, fields: {requestId: {shape: {kind: 'uuid'}}, scope: {shape: ScopeSerde.shape}, turnId: {shape: {kind: 'uuid'}}, generation: {shape: {kind: 'u32'}}, predecessorDeliveryId: {shape: {kind: 'uuid'}}, leaseId: {shape: {kind: 'uuid'}}}});
+export const SuccessorRequestSerde = defineSerde<SuccessorRequest>({kind: 'struct', denyUnknown: true, fields: {requestId: {shape: {kind: 'uuid'}}, scope: {shape: {kind: 'ref', resolve: () => ScopeSerde.shape}}, turnId: {shape: {kind: 'uuid'}}, generation: {shape: {kind: 'u32'}}, predecessorDeliveryId: {shape: {kind: 'uuid'}}, leaseId: {shape: {kind: 'uuid'}}}});
 export interface SuccessorResult {request: SuccessorRequest; confirmation: Confirmation | null}
-export const SuccessorResultSerde = defineSerde<SuccessorResult>({kind: 'struct', denyUnknown: true, fields: {request: {shape: SuccessorRequestSerde.shape}, confirmation: {shape: {kind: 'option', item: ConfirmationSerde.shape}}}});
+export const SuccessorResultSerde = defineSerde<SuccessorResult>({kind: 'struct', denyUnknown: true, fields: {request: {shape: SuccessorRequestSerde.shape}, confirmation: {shape: {kind: 'option', item: {kind: 'ref', resolve: () => ConfirmationSerde.shape}}}}});
 type Received<T> = {kind: 'received'; value: T} | {kind: 'closed'};
 /** Original single-use sender/receiver state; cancellation and expiry close only this channel. */
-class OneShot<T> {
+export class OneShot<T> {
   private readonly result: Promise<Received<T>>;
   private resolve!: (value: Received<T>) => void;
   private open = true;
@@ -29,7 +29,7 @@ class OneShot<T> {
 interface Pending {request: Request; sender: OneShot<ResultInput>}
 interface PendingSuccessor {request: SuccessorRequest; sender: OneShot<SuccessorResult> | null; receiver: OneShot<SuccessorResult>}
 /** Explicit original Drop owner. Host runner cancellation must call this real path, never a GC finalizer. */
-class PendingGuard<T> {
+export class PendingGuard<T> {
   private disposed = false;
   private readonly abort = () => this[Symbol.dispose]();
   constructor(private readonly registry: Map<string, T>, private readonly request: string, private readonly receiver: {close(): void}, private readonly signal?: AbortSignal) {if (signal?.aborted) this[Symbol.dispose](); else signal?.addEventListener('abort', this.abort, {once: true});}
