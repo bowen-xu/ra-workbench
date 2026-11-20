@@ -90,3 +90,6 @@ async function pathExists(path: string): Promise<boolean> {try {await stat(path)
 export function agentCreateGitWorktree(store: AppStore, request: CreateRequest): Promise<WorktreeView> {return create(store.clone(), request);}
 export function agentListGitWorktrees(store: AppStore, request: ListRequest): Promise<WorktreeView[]> {return list(store.clone(), request);}
 export function agentRemoveGitWorktree(store: AppStore, request: RemoveRequest): Promise<void> {return remove(store.clone(), request);}
+
+// Same Core bindings used by the original in-module regression tests.
+export {create, list, remove};

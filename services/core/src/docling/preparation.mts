@@ -118,3 +118,6 @@ async function cached(store: AppStore, item: string, attachment: string, hash: s
   } catch (cause) { if (cause instanceof DoclingError) throw cause; throw new DoclingError('Database', String(cause), { cause }); }
   finally { await guard.close(); }
 }
+
+// Same Core bindings used by the original in-module regression tests.
+export {currentHash};

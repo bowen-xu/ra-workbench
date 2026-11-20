@@ -50,3 +50,6 @@ export function agentDiffManuscriptGitVersions(store:AppStore,request:DiffVersio
 export function agentRestoreManuscriptGitVersion(store:AppStore,request:RestoreVersionRequest){return restoreVersion(store.clone(),request);}
 export function agentLatestManuscriptGitRestoreScope(store:AppStore,request:RestoreScopeRequest){return latestRestoreScope(store.clone(),request);}
 export * from './git-commands.wire.mts';
+
+// Same Core bindings used by the original in-module regression tests.
+export {repositoryForManuscript, validateRequest};

@@ -1,3 +1,4 @@
+export const MAX_CONVERSATIONS = 256;
 // Original service/accepted_history.rs, c54f796. SQLite remains the resync authority.
 import {StoreError, type ConversationId} from '@research-assistant/agent-core/conversation';
 import {encodeAgentEvent, type AgentEvent} from '@research-assistant/agent-core/protocol';
@@ -11,7 +12,7 @@ export class AcceptedHistory {
   maxBytes = 4 * 1024 * 1024;
   maxRecords = 4096;
   watermark(id: ConversationId): bigint | null {return this.heads.find(head => head.id === id)?.seq ?? null;}
-  observeSnapshot(id: ConversationId, watermark: bigint): void {const known = this.heads.find(head => head.id === id); if (known) known.seq = known.seq > watermark ? known.seq : watermark; else {if (this.heads.length === 256) this.heads.shift(); this.heads.push({id, seq: watermark});}}
+  observeSnapshot(id: ConversationId, watermark: bigint): void {const known = this.heads.find(head => head.id === id); if (known) known.seq = known.seq > watermark ? known.seq : watermark; else {if (this.heads.length === MAX_CONVERSATIONS) this.heads.shift(); this.heads.push({id, seq: watermark});}}
   push(id: ConversationId, receipt: CommittedBatch): void {
     this.observeSnapshot(id, receipt.watermark);
     for (const event of receipt.events) {

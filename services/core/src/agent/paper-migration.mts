@@ -152,3 +152,6 @@ const SQL_RELEASE_BINDING = "delete from agent_conversation_bindings\n          
 const SQL_RELEASE_CONVERSATION = "delete from agent_conversations\n             where id=?1 and durable_count=0\n               and not exists(select 1 from agent_conversation_bindings where conversation_id=?1)";
 const SQL_MARK_COMPLETE = "update agent_paper_reading_history_migrations\n         set status='complete', completed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')\n         where paper_id=?1 and legacy_session_id=?2 and conversation_id=?3\n           and expected_event_count=?4 and status='pending'\n           and exists(select 1 from agent_conversations\n                      where id=?3 and durable_count=?4)";
 const SQL_READ_JOURNAL = "select ordinal, schema_version, payload_json from agent_items\n             where conversation_id=?1 order by ordinal";
+
+// Same Core bindings used by the original in-module regression tests.
+export {persistLegacyMetadata, turnPayloads};

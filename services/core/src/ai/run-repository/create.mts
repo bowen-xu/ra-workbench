@@ -91,3 +91,6 @@ export async function insertPreparedRunGuarded(connection: DatabaseGuard, draft:
   }));
   if (!result.ok) throw result.error; return result.value;
 }
+
+// Same Core bindings used by the original in-module regression tests.
+export {bindConfirmedPreview};

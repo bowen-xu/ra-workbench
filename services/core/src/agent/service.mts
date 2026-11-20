@@ -1,3 +1,4 @@
+export const MAX_OPEN_SESSIONS = 128;
 // Original core/agent/service.rs, Workbench c54f796. UI lifetimes never own sessions.
 import {randomUUID} from 'node:crypto';
 import {HistoryQuery, StoreError, type ConversationId, type ConversationStore, type HistoryPage, type WriterLease} from '@research-assistant/agent-core/conversation';
@@ -81,7 +82,7 @@ export class AgentSessionService {
   slot(id: ConversationId, create: boolean): SlotHandle {
     const found = this.sessions.get(id); if (found) return found.retain(); if (!create) throw new AgentServiceError('NotOpen');
     for (const [known, slot] of this.sessions) {if (slot.references !== 1) continue; const guard = slot.tryLock(); if (guard === null) continue; try {if (guard.owner.value === null) {this.sessions.delete(known); slot.references--;}} finally {guard.release();}}
-    if ([...this.sessions.keys()].filter(id => !this.batchFenceSlots.has(id)).length >= 128) throw new AgentServiceError('Capacity');
+    if ([...this.sessions.keys()].filter(id => !this.batchFenceSlots.has(id)).length >= MAX_OPEN_SESSIONS) throw new AgentServiceError('Capacity');
     const slot = new SessionSlot(); this.sessions.set(id, slot); return slot.retain();
   }
   clearOwner(owner: SessionOwner): void {const previous = owner.value; owner.value = null; previous?.[Symbol.dispose]();}

@@ -46,3 +46,6 @@ export function forCompaction(record: SubmissionRecord, previous: ContextCheckpo
   const filtered = output.map(message => message.kind === 'user' ? {...message, content: message.content.filter(part => !(part.kind === 'text' && decode(part.text) !== null))} : message).filter(message => message.kind !== 'user' || message.content.length !== 0);
   filtered.push({kind: 'user', content: [{kind: 'text', text: full}], sourceItemId: null}); if (current) filtered.push(current); return filtered;
 }
+
+// Same Core bindings used by the original in-module regression tests.
+export {decode, OPEN, CLOSE};

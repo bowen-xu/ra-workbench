@@ -34,3 +34,6 @@ test('actual_package_manuscript_directory_retains_safe_data_diagnostics', requir
 test('actual_package_manuscript_directory_does_not_fall_back_after_selection_failure', requiresWriting, async t => {
   const selected = await binding(); borrowMutable(selected).packageKey = 'f'.repeat(64); const root = await TempDir.create(t), db = await database(t); await manuscript(db, 0); const store = (await AppStore.forTest(db, path.join(root.path, 'objects'))).withNativeWritingContext(selected.clone()); await assert.rejects(searchCatalog(store, '字'.repeat(171)), kind('InvalidInput')); const error = await failure(searchCatalog(store, 'Needle')); assert.equal(error.kind, 'NativeCatalogUnavailable'); assert.ok(error.detail !== null && typeof error.detail === 'object'); assert.equal(error.detail.packageKey, selected.packageKey); assert.equal(error.detail.phase, 'admission'); assert.ok(error.detail.code.length > 0); assert.ok(error.detail.safeCause.length > 0);
 });
+
+// Same Core bindings used by the original in-module regression tests.
+export {binding};

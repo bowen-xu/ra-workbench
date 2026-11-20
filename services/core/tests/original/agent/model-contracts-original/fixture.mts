@@ -14,7 +14,7 @@ export function defined<T>(value:T|undefined):T {
   return value;
 }
 export function text(value:JsonValue|undefined):string {assert.ok(typeof value==='string');return value;}
-export function must<T>(value:T|null|undefined):T {
+export function must<T>(value:T|null|undefined):NonNullable<T> {
   if(value===null||value===undefined)throw new Error('original fixture expected a value');
   return value;
 }

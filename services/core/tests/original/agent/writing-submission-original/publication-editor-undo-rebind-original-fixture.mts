@@ -1,7 +1,8 @@
 import {borrowMutable} from '../model-contracts-original/fixture.mts';
 import {must} from '../model-contracts-original/fixture.mts';
 /** Original undo_rebind.rs helpers; one live editor owner, immutable inverse provenance. */
-import type {EditorVersion} from '@research-assistant/agent-core/workspace'; import type {ApplicationScope} from '../../../../src/agent/writing-submission/workspace.mts'; import {AgentSessionService} from '../../../../src/agent/service.mts'; import {request, WritingSubmissionService, fs, join, v4, db, type Fixture} from './preparation-original-fixture.mts'; import {source} from './publication-disk-original-fixture.mts'; import {sql} from './publication-editor-original-sql.mts';
+import type {EditorVersion} from '@research-assistant/agent-core/workspace';
+import type {ApplicationScope} from '../../../../src/agent/repository/proposal-applications.mts'; import {AgentSessionService} from '../../../../src/agent/service.mts'; import {request, WritingSubmissionService, fs, join, v4, db, type Fixture} from './preparation-original-fixture.mts'; import {source} from './publication-disk-original-fixture.mts'; import {sql} from './publication-editor-original-sql.mts';
 export const AFTER = 'proposal 摘要😀\r\n'; export function editor(): EditorVersion {return {session_id: v4(), revision: v4()};}
 export function buffers(f: Fixture, version: EditorVersion, text: string) {return {manuscriptId: f.manuscript, buffers: [{path: 'main.tex', expectedDiskSha256: f.hash, editor: structuredClone(version), text}]};}
 export function observation(version: EditorVersion, text: string) {return {path: 'main.tex', version: structuredClone(version), text};}

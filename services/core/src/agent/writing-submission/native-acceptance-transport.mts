@@ -26,3 +26,6 @@ class FixtureTransport implements ModelTransport{
 }
 function hasInput(request:ModelRequest,expected:string){let quoted:string;try{quoted=Buffer.from(encodeJsonValue(expected)).toString();}catch{return false;}const contains=(text:string)=>text.includes(expected)||text.includes(quoted);return request.messages.some(message=>message.kind==='System'?contains(message.text):message.kind==='User'?message.content.some(part=>part.kind==='Text'&&contains(part.text)):false);}
 class FixtureStream implements ModelStream{constructor(private readonly events:ModelStreamEvent[]){}async next(){return this.events.shift()??null;}}
+
+// Same Core bindings used by the original in-module regression tests.
+export {enabled, readScript, openFile, FixtureTransport, hasInput, MAX_SCRIPT_BYTES};

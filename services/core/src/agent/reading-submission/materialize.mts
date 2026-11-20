@@ -43,3 +43,6 @@ async function materializeAfterBinding(tx: Connection, store: AppStore, request:
   return record;
 }
 // materialize_in is cfg(test) in the original; its original assertions remain in the later test pass.
+
+// Same Core bindings used by the original in-module regression tests.
+export {materializeAfterBinding};

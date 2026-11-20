@@ -40,3 +40,6 @@ export async function proofTransactionWith<T, P>(store: AppStore, operation: (tx
 export const confirmResultIn = (db: Connection, record: SubmissionRecord, providerCallId: string): Promise<void> => repository.confirmResult(db, record, providerCallId);
 export const agentListWritingFileDeliveries = list;
 export const agentAcknowledgeWritingFileDelivery = acknowledge;
+
+// Same Core bindings used by the original in-module regression tests.
+export {verifyRunningInner};

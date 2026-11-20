@@ -7,6 +7,8 @@ import {RunError, type ToolOutcomeDiagnostic} from '@research-assistant/agent-co
 import {validateChild, type SubtaskSpec} from '@research-assistant/agent-core/subtasks';
 import {AgentCancellation} from './cancellation.mts';
 import {reserveIdle, reserveIdleForBatch, waitForReservations} from './tasks/reservation.mts';
+export const MAX_TASKS = 128;
+export const MAX_RECENT_RECEIPTS = 128;
 export type TaskCompletion = 'Completed' | 'Canceled' | 'Failed' | 'RecoveryRequired';
 const MESSAGES = {Unavailable: 'agent task registry unavailable', Closing: 'agent service is shutting down', Active: 'conversation already has an active task', Capacity: 'agent task capacity reached', SubtaskInvalid: 'subtask scope is invalid'} as const;
 export class TaskRegistryError extends Error {constructor(readonly kind: keyof typeof MESSAGES) {super(MESSAGES[kind]);}}
@@ -36,7 +38,7 @@ export class RegistryState {
 }
 export class AgentTaskRegistry implements Disposable {
   readonly state = new RegistryState(); readonly reservationWaiters = new Set<() => void>();
-  static retainFinished(state: RegistryState): void {const finished: [ConversationId, TaskEntry][] = []; for (const [id, task] of state.tasks) if (task.finished) {finished.push([id, task]); state.tasks.delete(id);} for (const entry of finished) {if (state.recent.length === 128) state.recent.shift(); state.recent.push(entry);}}
+  static retainFinished(state: RegistryState): void {const finished: [ConversationId, TaskEntry][] = []; for (const [id, task] of state.tasks) if (task.finished) {finished.push([id, task]); state.tasks.delete(id);} for (const entry of finished) {if (state.recent.length === MAX_RECENT_RECEIPTS) state.recent.shift(); state.recent.push(entry);}}
   findReceipt(conversation: ConversationId, run: string): TaskReceipt | null {const current = this.state.tasks.get(conversation), entry = current?.runId === run ? current : this.state.recent.find(([id, task]) => id === conversation && task.runId === run)?.[1]; return entry === undefined ? null : new TaskReceipt(entry);}
   findTurnReceipt(conversation: ConversationId, turn: string): TaskReceipt | null {const current = this.state.tasks.get(conversation), matches = [...(current ? [current] : []), ...this.state.recent.filter(([id]) => id === conversation).map(([, task]) => task)].filter(task => task.turnId === turn && task.turnOwned.value); return matches.length === 1 ? new TaskReceipt(matches[0]!) : null;}
   static pruneLineage(state: RegistryState): void {const active = new Set([...state.tasks].filter(([, task]) => !task.finished).map(([id]) => id)); for (const [parent, children] of state.children) {if (!active.has(parent)) {state.children.delete(parent); continue;} for (const child of children) if (!active.has(child)) children.delete(child); if (children.size === 0) state.children.delete(parent);}}
@@ -56,7 +58,7 @@ export class AgentTaskRegistry implements Disposable {
   startWithCleanupClaim(conversation: ConversationId, turn: string | null, claim: TurnClaim, operation: TaskOperation, cleanup: TaskCleanup): TaskReceipt {return this.startWithCleanupClaimId(conversation, turn, claim, randomUUID(), operation, async result => ({completion: await cleanup(result), diagnostic: null}));}
   startWithCleanupClaimId(conversation: ConversationId, turn: string | null, claim: TurnClaim, run: string, operation: TaskOperation, cleanup: (result: TaskCompletion) => Promise<TaskObservation>): TaskReceipt {
     const state = this.state; if (state.closing) throw new TaskRegistryError('Closing'); AgentTaskRegistry.retainFinished(state); AgentTaskRegistry.pruneLineage(state);
-    if (state.tasks.has(conversation) || state.reservations.has(conversation)) throw new TaskRegistryError('Active'); if (state.tasks.size + Math.max(0, state.reservations.size - state.batchReservations.size) >= 128) throw new TaskRegistryError('Capacity');
+    if (state.tasks.has(conversation) || state.reservations.has(conversation)) throw new TaskRegistryError('Active'); if (state.tasks.size + Math.max(0, state.reservations.size - state.batchReservations.size) >= MAX_TASKS) throw new TaskRegistryError('Capacity');
     const cancellation = new AgentCancellation(), signal = cancellation.clone();
     // Queue first poll after insertion, preserving Tokio spawn's registry admission boundary.
     const handle = Promise.resolve().then(async (): Promise<TaskObservation> => {

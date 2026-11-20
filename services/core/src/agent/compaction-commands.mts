@@ -99,3 +99,6 @@ export class BoundTransport extends ModelTransport {
   override async startTextCompaction(request: ModelRequest) {await this.authorizeRequest(request); return this.inner.startTextCompaction(request);}
   override async start(request: ModelRequest) {await this.authorizeRequest(request); return this.inner.start(request);}
 }
+
+// Same Core bindings used by the original in-module regression tests.
+export {WorkerRetention};

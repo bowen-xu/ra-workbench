@@ -6,7 +6,8 @@ import {randomUUID} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import type {ContextText,SubmissionInput} from '@research-assistant/agent-core/submission';
 import type {ModelMessage} from '@research-assistant/agent-core/model';
-import type {SubmissionRecord} from '../../../../src/agent/repository.mts';
+
+import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import {ResourceContext,decode,forCompaction,OPEN,CLOSE} from '../../../../src/agent/execution/resource-context.mts';
 import {wire,parse} from '../responses-continuation-original/fixture.mts';
 import {mutable,record} from '../model-contracts-original/fixture.mts';

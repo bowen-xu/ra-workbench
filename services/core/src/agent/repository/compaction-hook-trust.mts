@@ -28,3 +28,6 @@ export async function revoke(db: Connection, key: GrantKey, expectedRevision: bi
     try {await db.run("update agent_compaction_hook_trust set granted=0,revision=?7,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') where source_root=?1 and handler_id=?2 and host=?3 and provider_id=?4 and model_id=?5 and model_revision=?6", [...binding(key), state.revision]);} catch {throw new TrustError('Storage');} return state;
   });
 }
+
+// Same Core bindings used by the original in-module regression tests.
+export {MAX_REVISION};

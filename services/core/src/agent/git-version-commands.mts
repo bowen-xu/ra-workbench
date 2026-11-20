@@ -25,3 +25,6 @@ async function readFile(store: AppStore, request: ReadFileRequest): Promise<Hist
   return {schemaVersion: 1, manuscriptId: request.manuscriptId, revision: request.revision, relativePath: request.relativePath, kind, content, byteSize: BigInt(bytes.byteLength)};
 }
 export function agentReadManuscriptGitVersionFile(store: AppStore, request: ReadFileRequest): Promise<HistoricalFile> {return readFile(store.clone(), request);}
+
+// Same Core bindings used by the original in-module regression tests.
+export {readFile};

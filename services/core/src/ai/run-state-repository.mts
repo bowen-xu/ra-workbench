@@ -105,3 +105,6 @@ async function ensureSharedRunOutcome(connection: Connection, runId: string, leg
         ) as value`, [runId]), 'value');
   if (outcome === null || statusForOutcome(outcome, optionalText(binding, 'candidate_id') !== null, validationFailed) !== legacyStatus) throw new AiError('TemporaryUnavailable');
 }
+
+// Same Core bindings used by the original in-module regression tests.
+export {finishRunIn};
