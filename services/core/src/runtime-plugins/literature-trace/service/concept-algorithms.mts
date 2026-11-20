@@ -50,7 +50,7 @@ async function algorithmOwned(self:LiteratureTraceService,store:AppStore,key:str
           }finally{await guard.close();}
         },()=>mutationError(null,'worker','unknown',key,null));
         break;
-      }catch(cause){if(!(cause instanceof PromotionError))throw cause;if(cause.kind==='Failed')throw commandError(cause.detail,key);await algorithmRule(self,key,policy,...cause.detail);}
+      }catch(cause){if(!(cause instanceof PromotionError))throw cause;if(cause.kind==='Failed')throw commandError(cause.error,key);const [ordinal,input]=NativeKnowledgePolicy.pause(cause);await algorithmRule(self,key,policy,ordinal,input);}
     }
     const runId=started.id;let count:bigint;
     try{count=await algorithmResults(self,store,key,request,started,sql,policy);}catch(cause){
@@ -77,7 +77,7 @@ async function algorithmOwned(self:LiteratureTraceService,store:AppStore,key:str
   }finally{lifetime.release();}
 }
 async function algorithmResults(self:LiteratureTraceService,store:AppStore,key:string,request:AlgorithmRequest,started:StartedAlgorithm,sql:KnowledgeSql,policy:NativeKnowledgePolicy):Promise<bigint>{
-  if('Err'in started.initial){const error=started.initial.Err;if(error.kind==='Failed')throw commandError(error.detail,key);await algorithmRule(self,key,policy,...error.detail);}
+  if('Err'in started.initial){const error=started.initial.Err;if(error.kind==='Failed')throw commandError(error.error,key);await algorithmRule(self,key,policy,...error.need);}
   for(;;){
     self.available();
     try{return await worker(async()=>{
@@ -97,7 +97,7 @@ async function algorithmResults(self:LiteratureTraceService,store:AppStore,key:s
         });
         if('Err'in result)throw result.Err;return result.Ok;
       }finally{await guard.close();}
-    },()=>mutationError(null,'worker','unknown',key,null));}catch(cause){if(!(cause instanceof PromotionError))throw cause;if(cause.kind==='Failed')throw commandError(cause.detail,key);await algorithmRule(self,key,policy,...cause.detail);}
+    },()=>mutationError(null,'worker','unknown',key,null));}catch(cause){if(!(cause instanceof PromotionError))throw cause;if(cause.kind==='Failed')throw commandError(cause.error,key);const [ordinal,input]=NativeKnowledgePolicy.pause(cause);await algorithmRule(self,key,policy,ordinal,input);}
   }
 }
 export async function conceptAlgorithmRun(self:LiteratureTraceService,store:AppStore,key:string,runId:string):Promise<ConceptAlgorithmRun>{

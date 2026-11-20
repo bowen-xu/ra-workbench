@@ -4,7 +4,7 @@ import type {CandidateValidationError} from '@research-assistant/workbench-backe
 import {StorageError} from '../storage/error.mts';
 import {NativeHostError} from '../runtime-plugins/native/diagnostics.mts';
 import {NativeProfile} from '../runtime-plugins/native/profile.mts';
-import type {KnowledgeError} from './knowledge-contracts.mts';
+import {KnowledgeError} from './knowledge-contracts.mts';
 import type {GenerationStorageUnknown} from './generation-storage-failure.mts';
 export type AiErrorKind = 'GenerationStorageUnknown' | 'Storage' | 'Database' | 'PluginDatabase' | 'NativeWorkflow' | 'RunCreationUnknown'
   | 'RunTerminalConflict' | 'RunTerminalUnknown' | 'Knowledge' | 'CapabilityUnavailable' | 'InvalidInput' | 'Validation' | 'CredentialMissing'
@@ -49,11 +49,17 @@ function display(kind: AiErrorKind, detail: Detail | undefined): string {
 }
 export class AiError extends Error {
   constructor(readonly kind: AiErrorKind, readonly detail?: Detail) {super(display(kind, detail), detail instanceof Error ? {cause: detail} : undefined); this.name = 'AiError';}
+  nativeWorkflowFailure(): NativeHostError {
+    const detail = this.detail;
+    if (this.kind !== 'NativeWorkflow' || typeof detail !== 'object' || detail === null
+      || !('failure' in detail) || !(detail.failure instanceof NativeHostError)) throw this;
+    return detail.failure;
+  }
   get databaseError(): Error | undefined {return this.kind === 'Database' && this.detail instanceof Error ? this.detail : undefined;}
   get knowledgeError(): KnowledgeError | undefined {return this.kind === 'Knowledge' ? this.detail as KnowledgeError : undefined;}
   static fromDatabase(cause: unknown): AiError {if (!(cause instanceof Error)) throw cause; return new AiError('Database', cause);}
   static fromStorage(cause: unknown): AiError {if (!(cause instanceof StorageError)) throw cause; return new AiError('Storage', cause);}
-  static fromKnowledge(cause: KnowledgeError): AiError {return new AiError('Knowledge', cause);}
+  static fromKnowledge(cause: unknown): AiError {if (!(cause instanceof KnowledgeError)) throw cause; return new AiError('Knowledge', cause);}
   static fromAnalysisWorkflow(error: unknown): AiError {
     if (typeof error === 'object' && error !== null && 'kind' in error) {
       if (error.kind === 'invalidInput' && 'message' in error && typeof error.message === 'string') return new AiError('InvalidInput', error.message);

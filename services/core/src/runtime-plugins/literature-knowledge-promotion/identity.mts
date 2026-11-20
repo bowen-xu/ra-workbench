@@ -1,5 +1,6 @@
+import {sha256} from './digest.mts';
 // Original identity preview, event/mapping writes, semantic retirement and revision order.
-import {randomUUID,createHash} from 'node:crypto';
+import {randomUUID} from 'node:crypto';
 import type {Serde} from '@research-assistant/workbench-backend-sdk/serde';
 import {writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import {ConceptSerde} from '@research-assistant/workbench-backend-sdk/concepts';
@@ -16,7 +17,7 @@ import {affectedRelations,identitySummary,insertEvent,insertRelationImpacts,iden
 export {identityEventFrom,listEvents} from './identity/storage.mts';
 export function precheck<P>(policy:KnowledgePolicy<P>,request:IdentityRequestV1){if(request.kind==='merge')checkedDecision(policy.decide(0n,{kind:'identityMergeRationale',characters:BigInt([...request.draft.rationale].length)}));else if(request.kind==='split')checkedDecision(policy.decide(0n,splitShape(request.draft)));}
 function splitShape(draft:ConceptSplitDraft):Input{return{kind:'identitySplitShape',sourceCount:BigInt(draft.sourceConceptIds.length),rationaleCharacters:BigInt([...draft.rationale].length),duplicateSources:new Set(draft.sourceConceptIds).size!==draft.sourceConceptIds.length};}
-function digest<T>(value:T,serde:Serde<T>){try{return Array.from(createHash('sha256').update(serde.encode(value)).digest());}catch(cause){throw new KnowledgeError('InvalidInput',String(cause));}}
+function digest<T>(value:T,serde:Serde<T>){try{return sha256(serde.encode(value));}catch(cause){throw new KnowledgeError('InvalidInput',String(cause));}}
 export function previewMerge<P>(db:Connection,sql:KnowledgeSql,policy:KnowledgePolicy<P>,draft:ConceptMergeDraft){return promoted(()=>new IdentityRead(db,sql,policy,{value:0n}).preview(draft));}
 const rustOrder=(a:string,b:string)=>Buffer.compare(Buffer.from(a),Buffer.from(b));
 class IdentityRead<P>{

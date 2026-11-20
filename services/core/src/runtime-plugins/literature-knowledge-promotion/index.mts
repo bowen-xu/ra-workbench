@@ -22,7 +22,23 @@ import * as manual from './manual.mts';
 import * as identity from './identity.mts';
 import * as relation from './relation.mts';
 export {KnowledgeSql};
-export class PromotionError<P> extends Error{constructor(readonly kind:'Failed'|'Need',readonly detail:AiError|P){super(kind==='Failed'?(detail as AiError).message:'knowledge policy observation required');this.name='PromotionError';}static fromKnowledge<P>(error:KnowledgeError){return new PromotionError<P>('Failed',AiError.fromKnowledge(error));}static fromDatabase<P>(error:Error){return PromotionError.fromKnowledge<P>(new KnowledgeError('Database',error));}}
+type PromotionValue<P> = {kind: 'Failed'; detail: AiError} | {kind: 'Need'; detail: P};
+export class PromotionError<P> extends Error {
+  readonly kind: 'Failed' | 'Need';
+  readonly detail: AiError | P;
+  readonly #value: PromotionValue<P>;
+  constructor(...args: [kind: 'Failed', detail: AiError] | [kind: 'Need', detail: P]) {
+    const value: PromotionValue<P> = args[0] === 'Failed' ? {kind: 'Failed', detail: args[1]} : {kind: 'Need', detail: args[1]};
+    super(value.kind === 'Failed' ? value.detail.message : 'knowledge policy observation required');
+    this.name = 'PromotionError'; this.kind = value.kind; this.detail = value.detail; this.#value = value;
+  }
+  get error(): AiError {if (this.#value.kind !== 'Failed') throw this; return this.#value.detail;}
+  get need(): P {if (this.#value.kind !== 'Need') throw this; return this.#value.detail;}
+  static Failed(error: AiError): PromotionError<never> {return new PromotionError<never>('Failed', error);}
+  static Need<P>(need: P): PromotionError<P> {return new PromotionError('Need', need);}
+  static fromKnowledge<P>(error: KnowledgeError): PromotionError<P> {return new PromotionError<P>('Failed', AiError.fromKnowledge(error));}
+  static fromDatabase<P>(error: unknown): PromotionError<P> {return PromotionError.fromKnowledge<P>(KnowledgeError.fromDatabase(error));}
+}
 export async function promoted<T,P=never>(run:()=>T|Promise<T>):Promise<T>{try{return await run();}catch(cause){if(cause instanceof KnowledgeError)throw PromotionError.fromKnowledge<P>(cause);throw cause;}}
 export interface AiAcceptedKnowledgeTarget{kind:string;id:string;revision:bigint}
 export interface DefinitionClaimOrigin{provenanceKind:string;editorKind:string;reason:string}
