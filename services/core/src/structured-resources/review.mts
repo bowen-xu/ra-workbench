@@ -18,7 +18,7 @@ import {required, optional, query, execute, text, optionalText, integer} from '.
 import {field, string} from './json-values.mts';
 export {ReviewRoute, type ReviewPolicy};
 export async function review(policy: GenerationPolicySource, reading: PaperReadingSource, db: Connection, input: ReviewDraft): Promise<Resource> {try {return await reviewWith(new StaticHbsSources(policy, reading), db, input, ReviewRoute.Static);} catch (cause) {if (BoundaryError.isStatic(cause, (value): value is string => typeof value === 'string')) throw cause.intoStatic(); throw cause;}}
-export async function reviewWith<P>(sources: HbsSources<P>, db: Connection, input: ReviewDraft, route: ReviewRoute): Promise<Resource> {
+export async function reviewWith<P>(sources: HbsSources<P, ReviewPolicy<P>>, db: Connection, input: ReviewDraft, route: ReviewRoute): Promise<Resource> {
   if (!['keep', 'undo', 'undoGeneration', 'verify', 'resetVerification', 'clear'].includes(input.action) || input.scope !== null && !['all', 'unreviewed'].includes(input.scope)) throw boundary.beforeTransaction<P>(new Error('Invalid', '未知审阅操作'), 'validation');
   let fingerprint; try {fingerprint = hash(encode(input, ReviewDraftSerde));} catch (cause) {throw boundary.beforeTransaction<P>(cause, 'receipt');}
   let tx; try {tx = await OwnedTransaction.beginImmediate(db);} catch (cause) {throw boundary.beforeTransaction<P>(cause, 'begin');}
@@ -37,7 +37,7 @@ export async function reviewWith<P>(sources: HbsSources<P>, db: Connection, inpu
         if (input.scope === 'unreviewed') {
           phase = 'validation'; let policy; try {policy = sources.policyOnly();} catch (cause) {throw (cause as Flow<string, P>).mapError(message => new Error('Invalid', message));}
           const request = {resourceId: resource.id, resourceRevision: resource.revision, pendingFieldIds: selected, protectedFieldIds: [...protectedFields], reviewedFieldIds: [...resource.reviewedFieldIds]};
-          try {selected = [...('selectUnreviewed' in policy ? (policy as ReviewPolicy<P>).selectUnreviewed(request) : boundary.staticUnreviewed(policy as GenerationPolicySource, request))];} catch (need) {throw Flow.need<Error, P>(need as P);}
+          try {selected = [...policy.selectUnreviewed(request)];} catch (need) {throw Flow.need<Error, P>(need as P);}
         }
         if (input.action === 'clear') {resource.content = null; resource.reviewBaseline = null; resource.reviewedFieldIds = []; protectedFields = [];}
         else if (input.action === 'undoGeneration') {await restoreCleanGeneration(db, resource); selected = [...content.fields(resource.content).keys(), ...available];}

@@ -9,6 +9,7 @@ import {CleanupGuard, type CleanupFence} from '../native/retirement.mts';
 import {NativeHost} from '../native/transport.mts';
 import * as package_ from '../native/package.mts';
 import {deadline, NativeWaitTimeout, OwnedTask} from '../native/owned-task.mts';
+import {writeResource as writeResourceImpl} from './service/structured-hbs.mts';
 import {TraceResources} from './data.mts';
 import {resolveAnalysisTemplate as resolveAnalysisTemplateImpl} from './service/analysis-workflow/template.mts';
 import {analysisWorkflowDecision as analysisWorkflowDecisionImpl} from './service/analysis-workflow.mts';
@@ -166,6 +167,9 @@ export class LiteratureTraceService {
     if ('Ok' in result) return result.Ok;
     if (this.host !== null && (this.host.isFailed() || result.Err.code === 'plugin_host_response_mismatch' || this.stopping)) await this.retire(result.Err);
     throw result.Err;
+  }
+  writeResource(...args: WithoutOwner<Parameters<typeof writeResourceImpl>>): ReturnType<typeof writeResourceImpl> {
+    return writeResourceImpl(this, ...args);
   }
   async shutdown(): Promise<void> {
     this.stopping = true; this.stopped.abort(LiteratureTraceService.error('plugin_host_stopping', '应用正在关闭原生插件。'));
