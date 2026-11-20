@@ -8,8 +8,8 @@ import type {CancellationSignal} from './provider/cancellation.mts';
 import {DoclingExecution, NativeDoclingHost, runDoclingPaperOverview as runNative} from './docling-execution.mts';
 export async function runDoclingPaperOverview(store: AppStore, credentials: JsonCredentialStore, models: AgentModelResolver, draft: DoclingPaperOverviewDraft, cancellation: CancellationSignal | null, sessions: AgentSessionService | null): Promise<AiRun> {
   const binding = store.nativeNoteTrace();
-  if (binding !== undefined) {
-    const execution = new DoclingExecution(store.clone(), models, sessions), host = new NativeDoclingHost(store, credentials, binding.service, binding.packageKey, execution);
+  if (binding !== null) {
+    const execution = new DoclingExecution(store.clone(), models, sessions), host = new NativeDoclingHost(store, credentials, execution, binding.service, binding.packageKey);
     return runNative(host, draft, cancellation);
   }
   return store.requireGenerationPolicySource().runDocling(store, credentials, models, draft, cancellation, sessions);

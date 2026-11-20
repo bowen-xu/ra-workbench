@@ -13,13 +13,13 @@ import {executeSuggestions as executeNative} from './suggestion-execution.mts';
 import {registerAndSpawn} from './commands.mts';
 export async function executeSuggestions(app: AppHandle, store: AppStore, credentials: JsonCredentialStore, run: AiRun, signal: CancellationSignal, sequence: SequenceCounter): Promise<void> {
   const binding = store.nativeNoteTrace();
-  if (binding !== undefined) return executeNative(new NativeOverviewHost(new OverviewExecution(app, store, credentials, run, signal, sequence), store, binding), run, signal);
+  if (binding !== null) return executeNative(new NativeOverviewHost(new OverviewExecution(app, store, credentials, run, signal, sequence), store, binding), run, signal);
   return store.requireGenerationPolicySource().executeSuggestions(app, store, credentials, run, signal, sequence);
 }
 export async function start(app: AppHandle, store: AppStore, credentials: JsonCredentialStore, manager: AiRunManager, draft: AiTaskSpecDraft): Promise<AiRun> {
   // The promise owns admission and dispatch; dropping an IPC observer does not cancel it.
   const accepted = (async () => {
-    const binding = store.nativeNoteTrace(); if (binding === undefined) throw new AiError('CapabilityUnavailable', 'literature_library.generation_policy_source');
+    const binding = store.nativeNoteTrace(); if (binding === null) throw new AiError('CapabilityUnavailable', 'literature_library.generation_policy_source');
     const run = await binding.service.admitAnalysisOverview(store.clone(), credentials.clone(), binding.packageKey, draft, null);
     return registerAndSpawn(app, store, credentials, manager, run);
   })();

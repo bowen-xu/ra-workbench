@@ -10,6 +10,6 @@ import {NativeOverviewHost} from './overview-execution/native.mts';
 import {executeOverview as executeNative} from './overview-execution.mts';
 export async function executeOverview(app: AppHandle, store: AppStore, credentials: JsonCredentialStore, run: AiRun, signal: CancellationSignal, sequence: SequenceCounter): Promise<void> {
   const binding = store.nativeNoteTrace();
-  if (run.taskKind === 'paper_profile_classification' && binding !== undefined) return executeNative(new NativeOverviewHost(new OverviewExecution(app, store, credentials, run, signal, sequence), store, binding), run, signal);
+  if (run.taskKind === 'paper_profile_classification' && binding !== null) return executeNative(new NativeOverviewHost(new OverviewExecution(app, store, credentials, run, signal, sequence), store, binding), run, signal);
   return store.requireGenerationPolicySource().executeOverview(app, store, credentials, run, signal, sequence);
 }

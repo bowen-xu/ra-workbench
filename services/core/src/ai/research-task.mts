@@ -10,7 +10,7 @@ import {NativeOverviewHost} from './overview-execution/native.mts';
 import {executeResearchTask as executeNative} from './research-execution.mts';
 export async function executeResearchTask(app: AppHandle, store: AppStore, credentials: JsonCredentialStore, run: AiRun, signal: CancellationSignal, sequence: SequenceCounter): Promise<void> {
   const binding = store.nativeNoteTrace();
-  if (['reference_extraction', 'matrix_synthesis'].includes(run.taskKind) && binding !== undefined) {
+  if (['reference_extraction', 'matrix_synthesis'].includes(run.taskKind) && binding !== null) {
     const host = new NativeOverviewHost(new OverviewExecution(app, store, credentials, run, signal, sequence), store, binding);
     return executeNative(host, run, signal);
   }

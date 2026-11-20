@@ -7,6 +7,6 @@ export async function prepareSources(store: AppStore, paper: string, files: read
   for (const file of files) {
     let run;
     try {run = await preparation.ensure(store, paper, file);} catch (cause) {throw new AiError('InvalidInput', `来源文件 ${file} 准备失败：${cause instanceof Error ? cause.message : String(cause)}`);}
-    if (!['success', 'partial_success'].includes(run.summary.parseStatus) || run.jsonContent == null) throw new AiError('InvalidInput', `来源文件 ${file} 解析失败：${run.summary.errorMessage ?? '没有可用的结构化内容'}`);
+    if (!['success', 'partial_success'].includes(run.parseStatus) || run.jsonContent == null) throw new AiError('InvalidInput', `来源文件 ${file} 解析失败：${run.errorMessage ?? '没有可用的结构化内容'}`);
   }
 }
