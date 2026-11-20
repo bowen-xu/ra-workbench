@@ -16,9 +16,11 @@ export async function deadline<T>(waitMs: number, action: (signal: AbortSignal) 
   finally {clearTimeout(timer);}
 }
 /** The host retains this owner while a request waiter stops waiting. */
+export type OwnedTaskFailureKind = 'cancelledBeforeStart' | 'rejected';
 export class OwnedTask<T> {
   readonly promise: Promise<T>;
   private aborted = false;
+  private failure: OwnedTaskFailureKind | null = null;
   private claimed = false;
   private resolved = false;
   private released = false;
@@ -26,14 +28,17 @@ export class OwnedTask<T> {
   private cleanup: Promise<void> = Promise.resolve();
   constructor(action: () => Promise<T>, private readonly abandon?: (value: T) => Promise<void>, private readonly cleanupFailure?: (cause: unknown) => void) {
     this.promise = Promise.resolve().then(async () => {
-      if (this.aborted) throw new Error('native task cancelled before start');
-      const value = await action(); this.result = value; this.resolved = true;
-      if (this.aborted) await this.releaseResult(); return value;
+      if (this.aborted) {this.failure = 'cancelledBeforeStart'; throw new Error('native task cancelled before start');}
+      try {
+        const value = await action(); this.result = value; this.resolved = true;
+        if (this.aborted) await this.releaseResult(); return value;
+      } catch (cause) {this.failure = 'rejected'; throw cause;}
     });
     // A retained task may settle while its waiter is cancelled; the owning host
     // still observes it during finishInput/finishPayloadRead.
     this.promise.catch(() => undefined);
   }
+  failureKind(): OwnedTaskFailureKind | null {return this.failure;}
   async take(signal?: AbortSignal): Promise<T> {const value = await waitOwned(this.promise, signal); this.claimed = true; return value;}
   abort(): void {this.aborted = true; if (this.resolved) this.cleanup = this.releaseResult();}
   private async releaseResult(): Promise<void> {
