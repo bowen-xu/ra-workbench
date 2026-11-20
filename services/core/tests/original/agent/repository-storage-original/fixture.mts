@@ -4,7 +4,7 @@ import {openFixtureConnection} from '../sqlite-fixture-owner.mts';
 import {randomUUID} from 'node:crypto';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {Database} from '../../../../src/data-interface/database.mts';
-import {migrateThrough} from '../../../../../../tests/integration/data-migration-original-fixture.mts';
+import {migrateThrough} from '../../storage-migration-fixture.mts';
 import type {Connection} from '../../../../src/storage/connection.mts';
 import type {ConversationId,WriterLease} from '@research-assistant/agent-core/conversation';
 export {temporary,timeout} from '../process-original/fixture.mts';

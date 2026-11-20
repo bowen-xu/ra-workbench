@@ -9,7 +9,7 @@ import {backfillMigrationChecksums} from '../../../../src/storage/integrity.mts'
 export {raw,id,count,kind,temporary} from '../repository-storage-original/fixture.mts';
 import {id} from '../repository-storage-original/fixture.mts';
 import {openFixtureConnection} from '../sqlite-fixture-owner.mts';
-import {migrateThrough} from '../../../../../../tests/integration/data-migration-original-fixture.mts';
+import {migrateThrough} from '../../storage-migration-fixture.mts';
 export {migrateThrough};export {migrate} from '../../../../src/storage/testing-migrations.mts';export {backfillMigrationChecksums};
 export {v7} from '../../../../src/runtime/uuid.mts';export {AgentCancellation} from '../../../../src/agent/cancellation.mts';export {Database} from '../../../../src/data-interface/database.mts';
 export type {Connection,ContextCheckpoint};

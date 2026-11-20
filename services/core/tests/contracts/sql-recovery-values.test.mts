@@ -10,7 +10,7 @@ import {turnPayloads} from '../../src/agent/paper-migration/events.mts';
 import {EventPayloadSerde} from '@research-assistant/agent-core/protocol';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {openFixtureConnection} from '../original/agent/sqlite-fixture-owner.mts';
-import {migrateThrough} from '../../../../tests/integration/data-migration-original-fixture.mts';
+import {migrateThrough} from '../original/storage-migration-fixture.mts';
 import {HISTORY_SQL} from '../original/agent/paper-migration-original/history-sql.mts';
 
 test('SQLite numeric readers retain lossless ranges and reject text, absent and non-integral cells', () => {

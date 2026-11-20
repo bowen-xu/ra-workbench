@@ -11,7 +11,7 @@ import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import {createReadingNoteFrom} from '../../../../src/notes/reading-note-repository.mts';
 import {jsonParse, jsonString, readText, type SqlRow} from '../../../../src/notes/sql-values.mts';
 import {migratedConnection, openDatabase, insertPaperFixture} from '../document-save-fixture.mts';
-import {migrateThrough} from '../../../../../../tests/integration/data-migration-original-fixture.mts';
+import {migrateThrough} from '../../storage-migration-fixture.mts';
 import type {PageCatalogQuery} from '../../../../src/notes/catalog/model.mts';
 export {assert, test, sqlite3, migrate, migrateThrough, migratedConnection, openDatabase, insertPaperFixture, jsonParse, jsonString, readText};
 export type {Connection, JsonValue, SqlRow, TestContext, PageCatalogQuery};

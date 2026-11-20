@@ -82,6 +82,12 @@ Node Core，完整迁移及功能一致性仍在验收。
   拥有者和提交门，模型／工具由原合成端口提供，不调用供应商、SQL 或插件。
   完整执行业务链仍须单独验收。构建范围为 `--with-agent-task-tests`。
 
+- `pnpm check:core-agent-catalog`：严格构建原 SQL 会话目录测试，关闭 TypeScript 加载后，
+  在真实 SQLite 工作线程执行 14 个原文件、51 项案例，零跳过。覆盖创建、归档、
+  分叉及上下文窗口继承、删除、导出、来源和搜索；只用隔离合成数据。原阻塞
+  WorkerRetention 两项和原忽略的 10,000 消息性能门仍单独验收，本命令不表示整个
+  Agent 通过。构建范围为 `--with-agent-catalog-tests`。
+
 - `pnpm dev:desktop`：启动原生产组件树、Vite 热更新及 Electron/Node Core。默认开发资料
   位于 `.tmp/desktop-development/profile`，当前启动器限 macOS arm64。前端更新交给 Vite；
   Core／main／preload 修改先严格增量构建并冻结本次自有产物，成功后经过原界面保存／退出

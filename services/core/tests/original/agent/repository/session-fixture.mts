@@ -7,7 +7,7 @@ import type {WriterLease} from '@research-assistant/agent-core/conversation';
 import {SqliteConversationStore} from '../../../../src/agent/repository/index.mts';
 import {AgentSessionService} from '../../../../src/agent/service.mts';
 import {Database} from '../../../../src/data-interface/database.mts';
-import {migrateThrough} from '../../../../../../tests/integration/data-migration-original-fixture.mts';
+import {migrateThrough} from '../../storage-migration-fixture.mts';
 export const uuid = (value: number): string => `00000000-0000-0000-0000-${value.toString(16).padStart(12, '0')}`;
 export const lease = (id: string): WriterLease => ({conversation_id: id, writer_id: randomUUID()});
 export const event = (id: string, seq: bigint, payload: EventPayload): AgentEvent => AgentEvent.new(id, seq, 0n, uuid(4), payload);

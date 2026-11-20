@@ -3,7 +3,7 @@ import assert from'node:assert/strict';import type{TestContext}from'node:test';i
 import {firstArray} from '../../../src/storage/positional-sql.mts';
 import type{Connection}from'../../../src/storage/connection.mts';import type{BatchRequest}from'../../../src/notes/metadata-batch.mts';
 export{migratedConnection,openDatabase}from'./document-save-fixture.mts';
-export{migrateThrough}from'../../../../../tests/integration/data-migration-original-fixture.mts';
+export{migrateThrough}from'../storage-migration-fixture.mts';
 export{backfillMigrationChecksums}from'../../../src/storage/integrity.mts';
 export{migrate}from'../../../src/storage/testing-migrations.mts';
 export async function seed(db:Connection,id:string,parent:string|null):Promise<void>{await db.run("insert into note_pages(id,title,parent_page_id,created_at,updated_at) values(?1,?1,?2,'old','old')",[id,parent]);}

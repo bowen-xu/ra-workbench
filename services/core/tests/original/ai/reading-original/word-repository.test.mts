@@ -6,7 +6,7 @@ import {rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {openFixtureConnection} from '../../agent/sqlite-fixture-owner.mts';
-import {migrateThrough} from '../../../../../../tests/integration/data-migration-original-fixture.mts';
+import {migrateThrough} from '../../storage-migration-fixture.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import {backfillMigrationChecksums} from '../../../../src/storage/integrity.mts';
 import {save, list} from '../../../../src/ai/word-explanation-repository.mts';

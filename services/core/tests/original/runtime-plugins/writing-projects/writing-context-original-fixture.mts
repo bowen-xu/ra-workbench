@@ -4,7 +4,7 @@ import {ConversationId} from '@research-assistant/agent-core/conversation';
 import {createConversation} from '../../../../src/agent/repository/journal.mts';
 import {AgentModelResolver} from '../../../../src/ai/agent-configuration.mts'; import {JsonCredentialStore} from '../../../../src/ai/credential.mts'; import {AppStore} from '../../../../src/storage/app-store.mts'; import {migrate} from '../../../../src/storage/testing-migrations.mts'; import {Database} from '../../../../src/data-interface/database.mts';
 import type {WritingSubmissionRequest} from '../../../../src/agent/writing-submission.mts';
-import {migrateThrough} from '../../../../../../tests/integration/data-migration-original-fixture.mts';
+import {migrateThrough} from '../../storage-migration-fixture.mts';
 import {openFixtureConnection as openDatabase} from '../../agent/sqlite-fixture-owner.mts'; import {directory, fs, join, v4} from './foundation-original-fixture.mts'; import {sql} from './retained-file-original-sql.mts';
 import {startBackup} from './sqlite-fixture-backup-node.mts'; import type {StartBackup} from './sqlite-fixture-backup-contract.mts';
 export interface WritingTestFixture {root: string; store: AppStore; models: AgentModelResolver; conversation: string; manuscript: string; hash: string;}

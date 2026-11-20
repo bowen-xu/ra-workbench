@@ -20,6 +20,7 @@ const testConfigurations = new Map([
   ['--with-agent-catalog-child-tests', 'services/core/tsconfig.agent-catalog-child-tests.json'],
   ['--with-agent-command-tests', 'services/core/tsconfig.agent-command-tests.json'],
   ['--with-agent-task-tests', 'services/core/tsconfig.agent-task-tests.json'],
+  ['--with-agent-catalog-tests', 'services/core/tsconfig.agent-catalog-tests.json'],
 ]);
 const allowed = new Set(['--incremental', ...testConfigurations.keys()]);
 if (new Set(arguments_).size !== arguments_.length || arguments_.some(value => !allowed.has(value))

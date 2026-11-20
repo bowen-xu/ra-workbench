@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import sqlite3 from '@appthreat/sqlite3';
 import {ConversationId} from '@research-assistant/agent-core/conversation';
 import {ModelError} from '@research-assistant/agent-core/model';
-import {migrateThrough} from '../../../../../../tests/integration/data-migration-original-fixture.mts';
+import {migrateThrough} from '../../storage-migration-fixture.mts';
 import {AgentSessionService} from '../../../../src/agent/service.mts';
 import {SqliteConversationStore} from '../../../../src/agent/repository/sqlite-store.mts';
 import {mapModelError, mapAiError, providerMessages, decodeImage, resolveSubmissionCompletion} from '../../../../src/ai/paper-reading-shared-transport/prepared.mts';

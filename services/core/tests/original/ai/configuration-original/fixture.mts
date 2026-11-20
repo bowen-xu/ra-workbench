@@ -17,7 +17,7 @@ import {AppStore} from '../../../../src/storage/app-store.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import {CodexModelCatalog, bundledSnapshot} from '../../../../src/ai/codex-model-catalog/index.mts';
 import type {CatalogTransport} from '../../../../src/ai/codex-model-catalog/transport.mts';
-import {migrateThrough} from '../../../../../../tests/integration/data-migration-original-fixture.mts';
+import {migrateThrough} from '../../storage-migration-fixture.mts';
 import {syntheticLeaseForAccount} from '../../agent/authentication-contracts-original/fixture.mts';
 import {SubmissionInputSerde} from '@research-assistant/agent-core/submission';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';

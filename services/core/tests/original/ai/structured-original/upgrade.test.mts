@@ -5,7 +5,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import sqlite3 from '@appthreat/sqlite3';
-import {migrateThrough} from '../../../../../../tests/integration/data-migration-original-fixture.mts';
+import {migrateThrough} from '../../storage-migration-fixture.mts';
 import {backfillMigrationChecksums} from '../../../../src/storage/integrity.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import type {Connection} from '../../../../src/storage/connection.mts';
