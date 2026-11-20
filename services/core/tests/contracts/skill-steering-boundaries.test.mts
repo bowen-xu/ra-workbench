@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {test} from 'node:test';
+import type {SubmissionInput} from '@research-assistant/agent-core/submission';
+import {validateSteeringInput, type SteeringInput} from '@research-assistant/agent-core/steering';
+import {AppStore} from '../../src/storage/app-store.mts';
+import {insertIn} from '../../src/agent/repository/submissions.mts';
+import {freeze} from '../../src/agent/skills/application.mts';
+import {prepare} from '../../src/agent/skills/steering.mts';
+import {migratedConnection} from '../original/notes/document-save-fixture.mts';
+import {temporaryDirectory} from '../original/platform/service-original-fixture.mts';
+
+test('same-turn skill preparation returns validated prompts without mutating frozen input', async t => {
+  const directory = await temporaryDirectory(t), db = await migratedConnection(t);
+  const store = await AppStore.forTest(db, path.join(directory, 'objects'));
+  const packageRoot = path.join(store.agentConfigurationDirectory(), '.agents/skills/review');
+  await fs.mkdir(packageRoot, {recursive: true});
+  await fs.writeFile(path.join(packageRoot, 'SKILL.md'), '---\ndescription: Review prose\n---\nPreserve all citations.');
+  const skills = await freeze(store.agentConfigurationDirectory(), 'Discuss');
+  const selected = skills[0]; assert.ok(selected);
+  const conversation = randomUUID();
+  await db.run("insert into agent_conversations(id,title) values(?1,'Skill steering fixture')", [conversation]);
+  const input: SubmissionInput = {text: 'Discuss', userInput: [], skillInstructions: [], model: {providerId: 'fixture', modelId: 'fixture', revision: null}, reasoningEffort: null, serviceTier: null, remoteCompactionV2: null, context: [], instructions: [], instructionConfigs: [], skills};
+  const record = await insertIn(db, conversation, randomUUID(), input);
+  const steering: SteeringInput = Object.freeze({scope: {conversation_id: conversation, turn_id: record.turn_id}, input_id: randomUUID(), text: '@review', user_input: [{type: 'text' as const, text: '@review', textElements: []}, {type: 'skill' as const, name: selected.descriptor.name, identity: selected.descriptor.identity}], skill_instructions: Object.freeze([])});
+  const prepared = await prepare(db, store, steering);
+  assert.notEqual(prepared, steering); assert.equal(steering.skill_instructions.length, 0);
+  assert.equal(prepared.skill_instructions.length, 1);
+  assert.deepEqual(prepared.skill_instructions[0]?.identity, selected.descriptor.identity);
+  assert.ok(prepared.skill_instructions[0]?.contents.includes('Preserve all citations.'));
+  validateSteeringInput(prepared);
+  const repeated = await prepare(db, store, prepared);
+  assert.deepEqual(repeated.skill_instructions, prepared.skill_instructions);
+});

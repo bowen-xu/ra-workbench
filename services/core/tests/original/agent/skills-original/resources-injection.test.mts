@@ -1,3 +1,4 @@
+import {renderSkillInstructions} from '@research-assistant/agent-core/skills/instructions';
 // Original skills/resources/tests.rs and skills/injection.rs. Copyright 2025 OpenAI, Apache-2.0 provenance retained.
 import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
@@ -47,7 +48,7 @@ test('explicit_skill_load_is_version_bound_and_budgeted', unix, async t => {
   const root = await canonicalDirectory(t), directory = path.join(root, '.agents/skills/review'); await fs.mkdir(directory, {recursive: true});
   await fs.writeFile(path.join(directory, 'SKILL.md'), '---\nname: review\ndescription: Review prose\n---\nUse the references.'); const descriptor = (await discover(root)).skills[0]; assert.ok(descriptor);
   const items: UserInput[] = [{type: 'text', text: '@review', textElements: []}, {type: 'skill', name: descriptor.name, identity: structuredClone(descriptor.identity)}];
-  const [skills, prompts] = await freezeApplication(root, '@review', items); assert.equal(skills[0]!.explicit, true); assert.equal(prompts.length, 1); assert.ok(prompts[0]!.render().includes('Use the references.'));
+  const [skills, prompts] = await freezeApplication(root, '@review', items); assert.equal(skills[0]!.explicit, true); assert.equal(prompts.length, 1); assert.ok(renderSkillInstructions(prompts[0]!).includes('Use the references.'));
   assert.deepEqual((await freezeApplication(root, 'ordinary message', []))[1], []); await fs.writeFile(path.join(directory, 'SKILL.md'), '---\ndescription: Changed\n---\nNew version');
   assert.deepEqual((await freezeApplication(root, '@review', items))[1], []); await fs.writeFile(path.join(directory, 'SKILL.md'), `---\ndescription: Review\n---\n${'a'.repeat(1_048_577)}`); await assert.rejects(freezeApplication(root, '$review', []));
 });

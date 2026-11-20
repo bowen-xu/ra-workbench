@@ -20,7 +20,7 @@ import {AppStore} from '../../../../src/storage/app-store.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import {openDatabase} from '../../notes/document-save-fixture.mts';
 import {canonicalDirectory, allow, unix} from './fixture.mts';
-function input(): SubmissionInput {return {remote_compaction_v2: null, text: 'review', user_input: [], skill_instructions: [], model: {providerId: 'test', modelId: 'test', revision: null}, reasoning_effort: null, service_tier: null, context: [], instructions: [], instruction_configs: [], skills: []};}
+function input(): SubmissionInput {return {remoteCompactionV2: null, text: 'review', userInput: [], skillInstructions: [], model: {providerId: 'test', modelId: 'test', revision: null}, reasoningEffort: null, serviceTier: null, context: [], instructions: [], instructionConfigs: [], skills: []};}
 async function writeApplication(root: string, folder: string, text: string): Promise<string> {const destination = path.join(root, '.agents/skills', folder); await fs.mkdir(destination, {recursive: true}); await fs.writeFile(path.join(destination, 'SKILL.md'), text); return destination;}
 const review = '---\ndescription: Review prose\n---\nReview body';
 const disabled = "schema_version=1\n[[skills.config]]\nsource_id='.agents/skills/review/SKILL.md'\nenabled=false";
@@ -32,7 +32,7 @@ test('general_host_loads_frozen_skill_and_reference_only_on_demand_after_restore
   await fs.writeFile(path.join(packageRoot, 'schema.md'), 'Synthetic detailed schema, loaded only when requested.');
   const [skills, prompts] = await freezeApplication(store.agentConfigurationDirectory(), 'Discuss', []); assert.deepEqual(prompts, []); assert.equal(skills[0]!.explicit, false); const identity = structuredClone(skills[0]!.descriptor.identity);
   const guard = await store.connection(); let record;
-  try {await guard.raw.exec('BEGIN DEFERRED'); record = await insertIn(guard.raw, conversation, randomUUID(), {...input(), text: 'Discuss', model: {providerId: 'fixture', modelId: 'fixture', revision: null}, skills, skill_instructions: prompts}); await guard.raw.exec('COMMIT');} finally {await guard.close();}
+  try {await guard.raw.exec('BEGIN DEFERRED'); record = await insertIn(guard.raw, conversation, randomUUID(), {...input(), text: 'Discuss', model: {providerId: 'fixture', modelId: 'fixture', revision: null}, skills, skillInstructions: prompts}); await guard.raw.exec('COMMIT');} finally {await guard.close();}
   for (let index = 0; index < 2; index++) {
     const registered = await application.registration(store.clone(), structuredClone(record), new OwnedToolRegistration([], new RejectingToolExecutor())), [definitions, executor] = registered.intoParts();
     assert.equal(definitions.filter(definition => definition.name === 'research_load_skill').length, 1);
