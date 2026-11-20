@@ -1,30 +1,31 @@
 // Original core/runtime_plugins/scan.rs, Workbench c54f796.
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {opendir} from 'node:fs/promises';
+import {bufferDirectory} from '../runtime/buffer-directory.mts';
+import {isJsonObject} from '@research-assistant/agent-core/primitives';
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {RuntimePluginError, type RuntimePluginPackage, type PackageSnapshot, type Discovered} from './index.mts';
 import * as files from './files.mts';
 const MAX_PACKAGE_ENTRIES = 4096, MAX_PACKAGE_BYTES = 256n * 1024n * 1024n, MAX_DIRECTORY_DEPTH = 32, MAX_MANIFEST_BYTES = 1024 * 1024, MAX_PACKAGE_DIRECTORIES = 64;
-function field(value: JsonValue, name: string): JsonValue | undefined {return value !== null && typeof value === 'object' && !Array.isArray(value) ? value[name] : undefined;}
+function field(value: JsonValue, name: string): JsonValue | undefined {return isJsonObject(value) ? value[name] : undefined;}
 export async function discover(root: string): Promise<Discovered> {
   const controlledRoot = await files.controlledRoot(root), entries: {name: Buffer; directory: string}[] = [];
   try {
-    for await (const entry of await opendir(root, {encoding: 'buffer'})) {
+    for await (const entry of bufferDirectory(root)) {
       if (entry.isSymbolicLink()) throw files.unsupported(); if (!entry.isDirectory()) continue;
       if (entries.length >= MAX_PACKAGE_DIRECTORIES) throw RuntimePluginError.new('runtime_plugin_catalog_limit', '受控目录最多包含64个插件包目录；本次发现未接纳，已有快照保留。');
       entries.push({name: entry.name, directory: path.join(root, new TextDecoder().decode(entry.name))});
     }
   } catch (cause) {if (cause instanceof RuntimePluginError) throw cause; throw files.io('目录枚举', cause);}
   entries.sort((a, b) => Buffer.compare(a.name, b.name)); const output: [RuntimePluginPackage, PackageSnapshot][] = [];
-  for (const entry of entries) {try {output.push(await readPackage(entry.directory, controlledRoot));} catch (cause) {if (cause instanceof RuntimePluginError) cause.message = `插件包「${new TextDecoder().decode(entry.name)}」：${cause.message}`; throw cause;}}
+  for (const entry of entries) {try {output.push(await readPackage(entry.directory, controlledRoot, root));} catch (cause) {if (cause instanceof RuntimePluginError) cause.message = `插件包「${new TextDecoder().decode(entry.name)}」：${cause.message}`; throw cause;}}
   return output;
 }
-export async function readPackage(directory: string, controlledRoot: string): Promise<[RuntimePluginPackage, PackageSnapshot]> {
+export async function readPackage(directory: string, controlledRoot: string, configuredRoot = controlledRoot): Promise<[RuntimePluginPackage, PackageSnapshot]> {
   const realDirectory = await files.directory(directory, controlledRoot), [, manifestBytes] = await files.read(directory, realDirectory, 'manifest.json');
   if (manifestBytes.length > MAX_MANIFEST_BYTES) throw RuntimePluginError.new('runtime_plugin_manifest_invalid', '插件包manifest超过1 MiB限制。');
   let manifest: JsonValue; try {manifest = decodeJsonValue(manifestBytes);} catch (cause) {throw RuntimePluginError.new('runtime_plugin_manifest_invalid', `插件包manifest不是有效JSON：${String(cause)}`);}
-  const snapshot: PackageSnapshot = {controlledRoot, directory, realDirectory, files: new Map()};
+  const snapshot: PackageSnapshot = {configuredRoot, controlledRoot, directory, realDirectory, files: new Map()};
   await collect(snapshot, '', 0, {total: 0n, remaining: MAX_PACKAGE_ENTRIES});
   if (snapshot.files.get('manifest.json')?.sha256 !== files.digest(manifestBytes)) throw files.changed('manifest.json');
   const entry = field(manifest, 'entry'), formatVersion = field(manifest, 'formatVersion'), native = field(manifest, 'native');
@@ -46,7 +47,7 @@ function declaredResource(snapshot: PackageSnapshot, relative: string): void {fi
 async function collect(snapshot: PackageSnapshot, relative: string, depth: number, budget: {total: bigint; remaining: number}): Promise<void> {
   if (depth > MAX_DIRECTORY_DEPTH) throw limit();
   try {
-    for await (const entry of await opendir(path.join(snapshot.directory, relative), {encoding: 'buffer'})) {
+    for await (const entry of bufferDirectory(path.join(snapshot.directory, relative))) {
       if (--budget.remaining < 0) throw limit(); let name: string;
       try {name = new TextDecoder('utf-8', {fatal: true}).decode(entry.name);} catch {throw RuntimePluginError.new('runtime_plugin_path_invalid', '插件包资源名必须是UTF-8路径。');}
       const child = relative === '' ? name : `${relative}/${name}`; files.relativePath(child);

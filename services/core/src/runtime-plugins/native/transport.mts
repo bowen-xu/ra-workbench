@@ -115,10 +115,9 @@ export class NativeHost implements AsyncDisposable {
     if (this.disposed) return; this.disposed = true; await this.clearInput(); this.inputStaging?.abort(); this.outputReading?.abort(); this.input.close();
     try {this.process.terminate();} catch { /* Original Drop collects no new success evidence. */ }
     const staged = this.staged; this.staged = null;
-    if (staged !== null) {
+    try {if (staged !== null) {
       if (this.process.exit() === null) {staged.directory.keep(); if (this.payloadInflight) staged.inputDirectory?.keep();}
-      try {await staged.inputDirectory?.[Symbol.asyncDispose]();} finally {await staged.directory[Symbol.asyncDispose]();}
-    }
-    await this.process[Symbol.asyncDispose]();
+      try {await staged.inputDirectory?.[Symbol.asyncDispose]();} finally {try {await staged.directory[Symbol.asyncDispose]();} finally {await staged.session[Symbol.asyncDispose]();}}
+    }} finally {this.process[Symbol.dispose]();}
   }
 }

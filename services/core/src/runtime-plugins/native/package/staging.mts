@@ -26,6 +26,7 @@ export async function stageBytes(catalog: RuntimePluginCatalog, bytes: Uint8Arra
   } catch (cause) {
     try {await inputDirectory?.[Symbol.asyncDispose]();} catch { /* Original TempDir Drop is best-effort. */ }
     try {await directory?.[Symbol.asyncDispose]();} catch { /* Original TempDir Drop is best-effort. */ }
+    await session[Symbol.asyncDispose]();
     if (cause instanceof NativeHostError) throw cause; throw NativeHostError.forProfile(profile, 'plugin_host_stage_failed', `原生插件私有副本准备失败：${ioKind(cause)}`);
   }
 }

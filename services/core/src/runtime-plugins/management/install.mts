@@ -2,6 +2,7 @@
 import {mkdir, mkdtemp, open, readdir, stat, rm} from 'node:fs/promises';
 import {join, dirname, basename, extname} from 'node:path';
 import * as yauzl from 'yauzl';
+import type {Readable} from 'node:stream';
 import type {RuntimePluginPackage, PackageSnapshot} from '../index.mts';
 import * as files from '../files.mts';
 import * as scan from '../scan.mts';
@@ -60,7 +61,7 @@ async function write(root: string, relative: string, bytes: Uint8Array): Promise
 async function unpack(bytes: Uint8Array, output: string): Promise<void> {
   const invalid = (cause: unknown) => store.error('plugin_archive_invalid', `插件 ZIP 无效：${String(cause)}`);
   let archive: yauzl.ZipFile;
-  try {archive = await new Promise((resolve, reject) => yauzl.fromBuffer(Buffer.from(bytes), {lazyEntries: true, autoClose: false, strictFileNames: true}, (cause, zip) => cause || zip === undefined ? reject(cause) : resolve(zip)));} catch (cause) {throw invalid(cause);}
+  try {archive = await new Promise((resolve, reject) => yauzl.fromBuffer(Buffer.from(bytes), {lazyEntries: true, autoClose: false, decodeStrings: false}, (cause, zip) => cause || zip === undefined ? reject(cause) : resolve(zip)));} catch (cause) {throw invalid(cause);}
   try {
     if (archive.entryCount > 4096) throw store.error('runtime_plugin_package_limit', '插件 ZIP 超过4096项限制。');
     let total = 0n;
@@ -70,13 +71,14 @@ async function unpack(bytes: Uint8Array, output: string): Promise<void> {
         const found = (value: yauzl.Entry) => {archive.off('error', failed); resolve(value);};
         archive.once('error', failed); archive.once('entry', found); archive.readEntry();
       });
-      const name = entry.fileName as string, relative = name.replace(/\/+$/u, ''); files.relativePath(relative);
+      let name: string; try {name = yauzl.getFileNameLowLevel(entry.generalPurposeBitFlag, entry.fileNameRaw, entry.extraFields, true);} catch (cause) {throw invalid(cause);}
+      const relative = name.replace(/\/+$/u, ''); files.relativePath(relative);
       const mode = entry.externalFileAttributes >>> 16, type = mode & 0o170000;
       if (![0, 0o100000, 0o040000].includes(type)) throw files.unsupported().resource(relative);
       if (name.endsWith('/')) {try {await mkdir(join(output, relative), {recursive: true});} catch (cause) {throw files.io('ZIP子目录创建', cause);} continue;}
       total += BigInt(entry.uncompressedSize);
       if (total > 256n * 1024n * 1024n || entry.uncompressedSize > files.MAX_RESOURCE_BYTES) throw store.error('runtime_plugin_package_limit', '插件 ZIP 超过资源大小限制。');
-      let input; try {input = await new Promise<NodeJS.ReadableStream>((resolve, reject) => archive.openReadStream(entry, (cause, stream) => cause || stream === undefined ? reject(cause) : resolve(stream)));} catch (cause) {throw invalid(cause);}
+      let input; try {input = await new Promise<Readable>((resolve, reject) => archive.openReadStream(entry, (cause, stream) => cause || stream === undefined ? reject(cause) : resolve(stream)));} catch (cause) {throw invalid(cause);}
       const chunks: Buffer[] = []; let length = 0;
       try {
         for await (const chunk of input) {const buffer = Buffer.from(chunk), take = Math.min(buffer.length, files.MAX_RESOURCE_BYTES + 1 - length); chunks.push(buffer.subarray(0, take)); length += take; if (length > files.MAX_RESOURCE_BYTES) break;}

@@ -11,6 +11,7 @@ export type {ManagedPluginListing, ManagedPluginRow} from './management.wire.mts
 export {ManagedPluginListingSerde, ManagedPluginRowSerde} from './management.wire.mts';
 type Startup = {Ok: store.Registry} | {Err: RuntimePluginError};
 export class ManagedPlugins implements AsyncDisposable {
+  private disposed = false;
   private constructor(readonly root: string, readonly startup: Startup, private readonly leases: readonly FileHandle[]) {}
   static async open(root: string): Promise<ManagedPlugins> {
     const leases: FileHandle[] = []; let guard: store.RegistryGuard | undefined;
@@ -24,11 +25,12 @@ export class ManagedPlugins implements AsyncDisposable {
   }
   async select(base: Discovered): Promise<Discovered> {
     if ('Err' in this.startup) throw this.startup.Err.clone();
+    const registry = this.startup.Ok;
     const selected = base.filter(([package_]) => {
-      const id = (package_.manifest as Record<string, unknown>)?.id, row = typeof id === 'string' ? this.startup.Ok.plugins.get(id) : undefined;
+      const id = (package_.manifest as Record<string, unknown>)?.id, row = typeof id === 'string' ? registry.plugins.get(id) : undefined;
       return row === undefined || !row.removed && row.enabled && row.packageKey === null;
     });
-    for (const [id, row] of [...this.startup.Ok.plugins].sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b)))) if (!row.removed && row.enabled && row.packageKey !== null) selected.push(await this.read(id, row.packageKey));
+    for (const [id, row] of [...registry.plugins].sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b)))) if (!row.removed && row.enabled && row.packageKey !== null) selected.push(await this.read(id, row.packageKey));
     return selected;
   }
   async read(id: string, key: string): Promise<Discovered[number]> {
@@ -37,7 +39,7 @@ export class ManagedPlugins implements AsyncDisposable {
     if (discovered[0].packageKey !== key || install.identity(discovered[0]) !== id) throw RuntimePluginError.new('runtime_plugin_resource_changed', '已安装插件的内容身份发生变化。').package(key);
     return discovered;
   }
-  async [Symbol.asyncDispose](): Promise<void> {for (const lease of this.leases) await lease.close();}
+  async [Symbol.asyncDispose](): Promise<void> {if (this.disposed) return; this.disposed = true; const results = await Promise.allSettled(this.leases.map(lease => lease.close())); for (const result of results) if (result.status === 'rejected') throw result.reason;}
 }
 export async function managedPlugins(catalog: RuntimePluginCatalog): Promise<ManagedPluginListing> {
   const manager = catalog.manager(), guard = await store.registry(manager.root);
@@ -65,7 +67,7 @@ export async function managedPlugins(catalog: RuntimePluginCatalog): Promise<Man
       const diagnostic = failures.get(id) ?? (row === undefined || row.enabled ? startupError : null);
       plugins.push({package: package_, enabled, removed: row?.removed ?? false,
         startupPackageKey: active.find(item => (item.manifest as Record<string, unknown>)?.id === id)?.packageKey ?? null,
-        origin: row?.packageKey != null ? 'installed' : 'bundled', diagnostic});
+        origin: row?.packageKey != null ? 'installed' : 'bundled', diagnostic: diagnostic?.toWire() ?? null});
     }
     return {revision: guard.revision, plugins};
   } finally {await guard[Symbol.asyncDispose]();}

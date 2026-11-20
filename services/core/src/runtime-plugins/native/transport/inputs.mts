@@ -21,10 +21,10 @@ export async function stageInput(host: NativeHost, wire: WireRequest, input: Nat
   const task = host.inputStaging; let prepared;
   try {prepared = await task.take(signal);} catch (cause) {if (signal?.aborted || cause instanceof NativeHostError) throw cause; throw host.error('plugin_host_snapshot_stage_failed', '原生输入准备任务未完成。');}
   host.inputStaging = null; const [lease, reference] = prepared; host.inputLease = lease;
-  if (wire.value.kind === 'literature') wire.value.request.body = catalogOperation === null ? {kind: 'decideNoteTrace', snapshot: reference} : {kind: 'catalog', operation: catalogOperation, snapshot: reference};
+  if (wire.value.kind === 'literature') wire.value = {...wire.value, request: {...wire.value.request, body: catalogOperation === null ? {kind: 'decideNoteTrace', snapshot: reference} : {kind: 'catalog', operation: catalogOperation, snapshot: reference}}};
   else if (wire.value.kind === 'projects') {
     if (projectOperation === null) throw host.error('plugin_host_profile_unsupported', '写作输入阶段不匹配。');
-    wire.value.request.body = {kind: 'projects', operation: projectOperation, snapshot: reference};
+    wire.value = {...wire.value, request: {...wire.value.request, body: {kind: 'projects', operation: projectOperation, snapshot: reference}}};
   } else throw host.error('plugin_host_profile_unsupported', '当前协议不接受快照输入。');
 }
 export async function clearInput(host: NativeHost): Promise<string | null> {

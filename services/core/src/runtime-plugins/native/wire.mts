@@ -14,7 +14,7 @@ export class WireFailure extends Error {
   static mismatch(error: unknown): WireFailure {return new WireFailure('plugin_host_response_mismatch', String(error));}
 }
 export class WireRequest {
-  constructor(readonly value: WireRequestValue) {}
+  constructor(public value: WireRequestValue) {}
   encode(): Uint8Array {
     try {switch (this.value.kind) {case 'writing': return writing.encodeRequest(this.value.request); case 'literature': return literature.encodeRequest(this.value.request); case 'projects': return projects.encodeRequest(this.value.request);}}
     catch (cause) {throw WireFailure.protocol(cause);}

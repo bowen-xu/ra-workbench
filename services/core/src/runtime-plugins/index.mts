@@ -9,8 +9,9 @@ import * as files from './files.mts';
 import {discover} from './scan.mts';
 export type {RuntimePluginPackage, RuntimePluginListing} from './index.wire.mts';
 import type {RuntimePluginPackage, RuntimePluginListing} from './index.wire.mts';
+import type {RuntimePluginError as RuntimePluginErrorWire} from './index.wire.mts';
 export {RuntimePluginPackageSerde, RuntimePluginListingSerde} from './index.wire.mts';
-const MAX_CATALOG_SNAPSHOTS = 128;
+export const MAX_CATALOG_SNAPSHOTS = 128;
 export class RuntimePluginError extends Error {
   packageKey: string | null = null; resourcePath: string | null = null;
   constructor(readonly code: string, message: string) {super(message); this.name = 'RuntimePluginError';}
@@ -26,21 +27,24 @@ export class RuntimePluginError extends Error {
     return ['runtime_plugin_path_invalid', 'runtime_plugin_package_key_invalid', 'runtime_plugin_root_invalid', 'runtime_plugin_manifest_invalid', 'runtime_plugin_entry_missing', 'runtime_plugin_resource_unsupported'].includes(this.code) ? 400 : 500;
   }
   toJSON(): JsonValue {return {code: this.code, message: this.message, ...(this.packageKey === null ? {} : {packageKey: this.packageKey}), ...(this.resourcePath === null ? {} : {resource: this.resourcePath})};}
+  toWire(): RuntimePluginErrorWire {return {code: this.code, message: this.message, packageKey: this.packageKey, resource: this.resourcePath};}
   override toString(): string {return `${this.code}: ${this.message}`;}
 }
 export interface RuntimePluginResource {readonly bytes: Uint8Array; readonly mimeType: string}
 export interface FileSnapshot {readonly realPath: string; readonly sha256: string}
-export interface PackageSnapshot {readonly controlledRoot: string; readonly directory: string; readonly realDirectory: string; readonly files: Map<string, FileSnapshot>}
+export interface PackageSnapshot {readonly configuredRoot: string; readonly controlledRoot: string; readonly directory: string; readonly realDirectory: string; readonly files: Map<string, FileSnapshot>}
 export type Discovered = readonly [RuntimePluginPackage, PackageSnapshot][];
 interface SharedCatalog {
+  references: number;
   bundledRoot: string | null; readonly snapshots: AsyncMutex<Map<string, PackageSnapshot>>; readonly discovery: AsyncMutex<void>;
   management: ManagedPlugins | null; readonly nativeStaging: AsyncMutex<{session: StagingSession | null}>;
 }
 /** Snapshot identities survive rediscovery; construction itself does no filesystem work. */
 export class RuntimePluginCatalog implements AsyncDisposable {
+  private disposed = false;
   nativeWritingPreview = false;
   readonly shared: SharedCatalog;
-  constructor(readonly root: string | null, shared?: SharedCatalog) {this.shared = shared ?? {bundledRoot: null, snapshots: new AsyncMutex(new Map()), discovery: new AsyncMutex(undefined), management: null, nativeStaging: new AsyncMutex({session: null})};}
+  constructor(readonly root: string | null, shared?: SharedCatalog) {this.shared = shared ?? {references: 0, bundledRoot: null, snapshots: new AsyncMutex(new Map()), discovery: new AsyncMutex(undefined), management: null, nativeStaging: new AsyncMutex({session: null})}; this.shared.references++;}
   get nativeStaging() {return this.shared.nativeStaging;}
   clone(): RuntimePluginCatalog {const value = new RuntimePluginCatalog(this.root, this.shared); value.nativeWritingPreview = this.nativeWritingPreview; return value;}
   withNativeWritingPreview(enabled: boolean): this {this.nativeWritingPreview = enabled; return this;}
@@ -71,7 +75,7 @@ export class RuntimePluginCatalog implements AsyncDisposable {
     if (snapshot === undefined) throw RuntimePluginError.new('runtime_plugin_package_unknown', '插件包快照尚未发现。').package(packageKey);
     const file = snapshot.files.get(relative); if (file === undefined) throw RuntimePluginError.new('runtime_plugin_resource_unknown', '资源不在已发现的插件包快照中。').package(packageKey).resource(relative);
     try {
-      const root = await files.controlledRoot(snapshot.controlledRoot); if (root !== snapshot.controlledRoot || await files.directory(snapshot.directory, root) !== snapshot.realDirectory) throw files.changed(relative);
+      const root = await files.controlledRoot(snapshot.configuredRoot); if (root !== snapshot.controlledRoot || await files.directory(snapshot.directory, root) !== snapshot.realDirectory) throw files.changed(relative);
       const [realPath, bytes] = await files.read(snapshot.directory, snapshot.realDirectory, relative); if (realPath !== file.realPath || files.digest(bytes) !== file.sha256) throw files.changed(relative);
       return {bytes, mimeType: files.mimeType(relative)};
     } catch (cause) {if (cause instanceof RuntimePluginError) throw cause.package(packageKey); throw cause;}
@@ -79,7 +83,12 @@ export class RuntimePluginCatalog implements AsyncDisposable {
   managedPlugins() {return managedPlugins(this);}
   installManagedPlugin(source: string, expectedRevision: string) {return installManagedPlugin(this, source, expectedRevision);}
   setManagedPlugin(id: string, enabled: boolean, removed: boolean, expectedRevision: string) {return setManagedPlugin(this, id, enabled, removed, expectedRevision);}
-  async [Symbol.asyncDispose](): Promise<void> {await this.shared.nativeStaging.run(async slot => {if (slot.session !== null) {await slot.session[Symbol.asyncDispose](); slot.session = null;}});}
+  async [Symbol.asyncDispose](): Promise<void> {
+    if (this.disposed) return; this.disposed = true;
+    if (--this.shared.references !== 0) return;
+    try {await this.shared.nativeStaging.run(async slot => {if (slot.session !== null) {await slot.session[Symbol.asyncDispose](); slot.session = null;}});}
+    finally {await this.shared.management?.[Symbol.asyncDispose]();}
+  }
 }
 export async function listRuntimePluginPackages(catalog: RuntimePluginCatalog): Promise<RuntimePluginListing> {
   const task = new OwnedTask(async () => {try {return {Ok: await catalog.discover()} as const;} catch (cause) {if (cause instanceof RuntimePluginError) return {Err: cause} as const; throw cause;}});

@@ -3,7 +3,8 @@ import path from 'node:path';
 import os from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {constants} from 'node:fs';
-import {mkdir, mkdtemp, chmod, lstat, realpath, opendir, open, unlink, rmdir, rm, type FileHandle} from 'node:fs/promises';
+import {mkdir, mkdtemp, chmod, lstat, realpath, open, unlink, rmdir, rm, type FileHandle} from 'node:fs/promises';
+import {bufferDirectory} from '../../runtime/buffer-directory.mts';
 import {lockDescriptor} from '../../runtime/file-lock.mts';
 import {readShape} from '@research-assistant/workbench-backend-sdk/serde';
 import type {RuntimePluginCatalog} from '../index.mts';
@@ -14,7 +15,7 @@ function code(error: unknown): unknown {return typeof error === 'object' && erro
 interface Entry {readonly name: Buffer; readonly filename: string | null; readonly absolute: Buffer; readonly isDirectory: boolean}
 async function entries(directory: string): Promise<Entry[]> {
   const found: Entry[] = [];
-  for await (const entry of await opendir(directory, {encoding: 'buffer'})) {
+  for await (const entry of bufferDirectory(directory)) {
     if (found.length === ENTRY_LIMIT) throw new Error('native staging entry limit');
     let filename: string | null; try {filename = new TextDecoder('utf-8', {fatal: true}).decode(entry.name);} catch {filename = null;}
     found.push({name: entry.name, filename, absolute: Buffer.concat([Buffer.from(directory + path.sep), entry.name]), isDirectory: entry.isDirectory()});
@@ -32,7 +33,7 @@ async function validateLock(file: FileHandle): Promise<FileHandle> {
 }
 function privateLock(filename: string): Promise<FileHandle> {return open(filename, constants.O_RDWR | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600).then(validateLock);}
 function existingLock(filename: string): Promise<FileHandle> {return open(filename, constants.O_RDWR | constants.O_NOFOLLOW | constants.O_NONBLOCK).then(validateLock);}
-async function validateContents(directory: string): Promise<void> {
+export async function validateContents(directory: string): Promise<void> {
   const device = (await lstat(directory, {bigint: true})).dev; let count = 0;
   for (const entry of await entries(directory)) {
     if (entry.filename === OWNER) continue;
@@ -43,7 +44,7 @@ async function validateContents(directory: string): Promise<void> {
     for (const file of await entries(child)) {count++; if (count > ENTRY_LIMIT || file.isDirectory) throw invalid();}
   }
 }
-async function removeAbandoned(directory: string): Promise<void> {
+export async function removeAbandoned(directory: string): Promise<void> {
   for (const entry of await entries(directory)) {if (entry.filename === OWNER) continue; if (entry.isDirectory) await rm(entry.absolute, {recursive: true}); else await unlink(entry.absolute);}
   await unlink(path.join(directory, OWNER)); await rmdir(directory);
 }
@@ -63,7 +64,8 @@ async function collectAbandoned(root: string): Promise<void> {
 }
 export class StagingSession implements AsyncDisposable {
   private closed = false;
-  private constructor(private readonly directory: string, private readonly root: string, private readonly ownerLock: FileHandle) {}
+  private constructor(private readonly directory: string, private readonly root: string, private readonly ownerLock: FileHandle, private readonly references = {value: 1}) {}
+  retain(): StagingSession {if (this.closed) throw invalid(); this.references.value++; return new StagingSession(this.directory, this.root, this.ownerLock, this.references);}
   static async openIn(parent: string): Promise<StagingSession> {
     const root = path.join(parent, NAMESPACE); try {await mkdir(root, {mode: 0o700});} catch (cause) {if (code(cause) !== 'EEXIST') throw cause;}
     await privateDirectory(root); const registry = await privateLock(path.join(root, REGISTRY));
@@ -81,6 +83,7 @@ export class StagingSession implements AsyncDisposable {
   }
   async [Symbol.asyncDispose](): Promise<void> {
     if (this.closed) return; this.closed = true;
+    if (--this.references.value !== 0) return;
     try {
       await this.validate(); const registry = await privateLock(path.join(this.root, REGISTRY));
       try {await locked(registry, 'exnb'); const found = await entries(this.directory); if (found.length === 1 && found[0]?.filename === OWNER) {await unlink(path.join(this.directory, OWNER)); await rmdir(this.directory);}}
@@ -92,8 +95,8 @@ export class StagingSession implements AsyncDisposable {
 }
 /** Catalog owns this session until its drained services and retained temporary owners close. */
 export function forCatalog(catalog: RuntimePluginCatalog): Promise<StagingSession> {
-  return catalog.nativeStaging.run(async slot => {if (slot.session !== null) {await slot.session.validate(); return slot.session;}
-    const created = await StagingSession.openIn(await realpath(os.tmpdir())); slot.session = created; return created;});
+  return catalog.nativeStaging.run(async slot => {if (slot.session !== null) {await slot.session.validate(); return slot.session.retain();}
+    const created = await StagingSession.openIn(await realpath(os.tmpdir())); slot.session = created; return created.retain();});
 }
 export class TemporaryDirectory implements AsyncDisposable {
   private retained = false;
