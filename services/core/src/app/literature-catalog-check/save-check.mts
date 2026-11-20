@@ -1,3 +1,4 @@
+import {text as sqlText} from '../../storage/sql-values.mts';
 // Original save_check.rs: real independent-host manual saves and same database.
 import{readFile}from'node:fs/promises';import{join}from'node:path';
 import type{AppStore}from'../../storage/index.mts';import type{LiteratureTraceService}from'../../runtime-plugins/literature-trace/service.mts';
@@ -6,7 +7,7 @@ import{encodeJsonValue,decodeJsonValue,type JsonValue}from'@research-assistant/w
 import{NativeHostError}from'../../runtime-plugins/native/diagnostics.mts';
 function draft(id:string|null,title:string):CatalogDraft{return CatalogDraftSerde.decode(encodeJsonValue({id,itemType:'journalArticle',title,issuedYear:2026n,rawBibtex:'@article{native-save}',sourceKind:null,doi:'DOI: 10.1000/Native',abstractText:'  Saved abstract  ',creators:[{familyName:' Family ',givenName:' Given ',role:'author'}],tags:[' Tagged ',' ']}));}
 async function failed(action:()=>Promise<unknown>):Promise<NativeHostError>{try{await action();}catch(error){if(error instanceof NativeHostError)return error;throw error;}throw new Error('expected original save failure');}
-async function hiddenTitle(store:AppStore):Promise<string>{const db=await store.connection();try{const row=await db.raw.get("select title from bibliographic_items where id='paper-trashed' and trashed_at is not null");if(!row)throw new Error('Query returned no rows');return row.title;}finally{await db.close();}}
+async function hiddenTitle(store:AppStore):Promise<string>{const db=await store.connection();try{const row=await db.raw.get("select title from bibliographic_items where id='paper-trashed' and trashed_at is not null");if(!row)throw new Error('Query returned no rows');return sqlText(row.title);}finally{await db.close();}}
 export async function run(store:AppStore,service:LiteratureTraceService,key:string):Promise<Record<string,JsonValue>>{
  const initial=await service.saveCatalog(store.sharedAgentConnection(),key,draft(null,'  Native saved paper  '));
  if(initial.title!=='Native saved paper'||initial.doi!=='10.1000/Native'||!rustEqual(initial.tags,['Tagged'])||initial.metadataSources.length!==17||initial.metadataSources.some(source=>!source.confirmedByUser)||initial.creators[0]!.familyName!=='Family')throw new Error('native manual save lost original normalization/provenance');

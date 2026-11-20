@@ -1,3 +1,4 @@
+import {integer as sqlInteger,text as sqlText,optionalText as sqlOptionalText} from '../../storage/sql-values.mts';
 import type {BindValue} from '@appthreat/sqlite3';
 // Original nal_query_check.rs: complete real Native/Core singleton query checks.
 import {readFile} from 'node:fs/promises';
@@ -48,4 +49,4 @@ export async function reopen(store:AppStore,service:LiteratureTraceService,key:s
   if(count!==1n&&count!==1)throw new Error('cold-reopened query collection lost its original singleton');
   return{originalReceipt:'receipt.json',stored:decodeJsonValue(StoredSerde.encode(actual)),storedRow:decodeJsonValue(StoredRowSerde.encode(actualRow)),sameCompleteStored:true,sameRawStoredRow:true,typedSomeNullPreserved:true,singletonRows:typeof count==='bigint'?count:BigInt(count),seededOrReplayed:false,coreOnly:true};
 }
-async function rawRow(store:AppStore):Promise<StoredRow>{const db=await store.connection();try{const row=await db.raw.get('select revision,definitions,cache,legacy_imported from nal_query_collections where id=1');if(!row)throw new Error('Query returned no rows');return{revision:row.revision,definitionsJson:row.definitions,cacheJson:row.cache,legacyImported:row.legacy_imported!==0n&&row.legacy_imported!==0};}finally{await db.close();}}
+async function rawRow(store:AppStore):Promise<StoredRow>{const db=await store.connection();try{const row=await db.raw.get('select revision,definitions,cache,legacy_imported from nal_query_collections where id=1');if(!row)throw new Error('Query returned no rows');return{revision:sqlInteger(row.revision),definitionsJson:sqlText(row.definitions),cacheJson:sqlOptionalText(row.cache),legacyImported:sqlInteger(row.legacy_imported)!==0n};}finally{await db.close();}}

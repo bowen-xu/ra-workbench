@@ -1,3 +1,4 @@
+import {integer as sqlInteger} from '../../storage/sql-values.mts';
 import {withFirstBlockContent} from './note-fixture.mts';
 import type {BindValue} from '@appthreat/sqlite3';
 // Original nal_annotation_check.rs: real startup, Core Note, rollback and cold reopen.
@@ -25,7 +26,7 @@ async function saveCoreBody(store:AppStore,page:string):Promise<JsonValue>{
     const document=withFirstBlockContent(original,{kind:'inline',items:[{type:'text',text:CREATED_BODY,styles:[]}]});
     const row=await tx.get('select revision from note_pages where id=?1',[page]);
     if(!row)throw new Error('Query returned no rows');
-    await notes.saveDocumentIn(tx,{document,expectedRevision:row.revision,saveReason:'manual'});
+    await notes.saveDocumentIn(tx,{document,expectedRevision:sqlInteger(row.revision),saveReason:'manual'});
   });}finally{await db.close();}
   return fixture.note(store,page);
 }

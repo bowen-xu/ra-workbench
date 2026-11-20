@@ -22,7 +22,7 @@ export async function run(store:AppStore,service:LiteratureTraceService,key:stri
  if(created.id==='doi-cli-caller-id-must-not-create'||created.title!=='Confirmed DOI title'||created.doi!==fixture.DOI||created.creators.length!==1||!rustEqual(created.tags,['alpha','beta']))throw new Error('DOI FullApply lost header identity, fields or relationships');
  imported(await getJob(store,service,key,first.importJobId,calls),created.id);let actual=await catalogItem(store,service,key,created.id,calls);if(!rustEqual(actual,created))throw new Error('FullApply and real catalog disagree');
  const reviewed=await lookup(store,service,key,created.id,'Reviewed DOI title','2');calls.push({method:'previewDoi',preview:reviewed});
- const decisions=reviewed.diffs.map(diff=>({fieldName:diff.fieldName,choice:['title','volume'].includes(diff.fieldName)?'candidate':'current'}));
+ const decisions=reviewed.diffs.map(diff=>({fieldName:diff.fieldName,choice:['title','volume'].includes(diff.fieldName)?'candidate':'current'} as const));
  actual=item(await metadata(store,service,key,{kind:'fieldsApply',candidateId:reviewed.id,decisions,candidateTrust:'reviewable'},calls));
  if(actual.id!==created.id||actual.title!=='Reviewed DOI title'||actual.volume!=='2')throw new Error('DOI field review did not update the existing item');
  imported(await getJob(store,service,key,reviewed.importJobId,calls),created.id);if(!rustEqual(await catalogItem(store,service,key,created.id,calls),actual))throw new Error('FieldsApply and real catalog disagree');

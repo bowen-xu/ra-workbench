@@ -1,3 +1,4 @@
+import {integer as sqlInteger} from '../../../storage/sql-values.mts';
 import {readObservationRows} from '../sql-observations.mts';
 // Complete original duplicate_merge_check/readback.rs; real ValueRef observations, no SQL type guessing.
 import {createHash} from 'node:crypto';
@@ -22,7 +23,7 @@ export async function placement(store: AppStore, owner: string): Promise<void> {
   } finally {await guard.close();}
 }
 export async function metadata(store: AppStore): Promise<JsonValue> {
-  const guard = await store.connection(); try {const db = guard.raw, scalar = async (query: string): Promise<bigint> => {const row = await requiredRow(db, query, []); return readInteger(row, Object.keys(row)[0]);};
+  const guard = await store.connection(); try {const db = guard.raw, scalar = async (query: string): Promise<bigint> => {const row = await requiredRow(db, query, []); return sqlInteger(Object.values(row)[0]);};
     const terms = await scalar(sql(SQL, 10)), concepts = await scalar(sql(SQL, 11)), representations = await rows(db, sql(SQL, 12));
     if (terms !== 1n || concepts !== 1n || representations.length === 0) throw new Error('actual trigger-mutated term/concept metadata was not read back');
     for (const row of representations) {const rendered = text(field(row, 'rendered_text')); if (integer(field(row, 'subject_revision')) !== 7n || field(row, 'input_sha256') !== createHash('sha256').update(rendered).digest('hex')) throw new Error('actual semantic revision/hash changed');}

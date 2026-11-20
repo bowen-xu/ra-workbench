@@ -1,3 +1,4 @@
+import {integer as sqlInteger} from '../../storage/sql-values.mts';
 // Original nal_mutation_check.rs: all seven mutations and full real SQL readback.
 import type {AppStore} from '../../storage/index.mts';
 import type {LiteratureTraceService} from '../../runtime-plugins/literature-trace/service.mts';
@@ -68,7 +69,7 @@ export async function run(store:AppStore,service:LiteratureTraceService,key:stri
   // Original concept/term triggers already supply the FTS row; never insert a spare.
   if(await readback.scalar(store,"select count(*) from concept_search where concept_id='bootstrap-endpoint'")!==1n)throw new Error('synthetic endpoint must have one original FTS row');
   const db=await store.connection();let matching:bigint;
-  try{const row=await db.raw.get("select count(*) as count from concept_search s join concepts c on c.id=s.concept_id\n         join concept_terms ct on ct.concept_id=c.id and ct.relation_kind='preferred'\n         join terms t on t.id=ct.term_id\n         where c.id=?1 and c.deleted_at is null and s.terms=t.text\n         and t.id='bootstrap-endpoint-term' and t.text='Synthetic original endpoint'\n         and s.label=c.label and c.label='Synthetic original endpoint'\n         and s.explanation=c.explanation and c.explanation='Synthetic original explanation'\n         and s.qualifiers=trim(c.disambiguation||' '||c.domain||' '||c.tradition||' '||c.period)",[ENDPOINT]);matching=row.count;}finally{await db.close();}
+  try{const row=await db.raw.get("select count(*) as count from concept_search s join concepts c on c.id=s.concept_id\n         join concept_terms ct on ct.concept_id=c.id and ct.relation_kind='preferred'\n         join terms t on t.id=ct.term_id\n         where c.id=?1 and c.deleted_at is null and s.terms=t.text\n         and t.id='bootstrap-endpoint-term' and t.text='Synthetic original endpoint'\n         and s.label=c.label and c.label='Synthetic original endpoint'\n         and s.explanation=c.explanation and c.explanation='Synthetic original explanation'\n         and s.qualifiers=trim(c.disambiguation||' '||c.domain||' '||c.tradition||' '||c.period)",[ENDPOINT]);if(row===undefined)throw new Error('Query returned no rows');matching=sqlInteger(row.count);}finally{await db.close();}
   if(matching!==1n)throw new Error('original FTS row differs from the actual synthetic endpoint/term');
   const beforeDelete=await readback.snapshot(store);
   await check.apply('soft delete cascades references',{kind:'delete_concept',id:ENDPOINT},2n);

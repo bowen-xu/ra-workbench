@@ -27,10 +27,10 @@ export async function requiredRow(connection: Connection, sql: string, parameter
 }
 export function jsonParse(raw: string): JsonValue {return decodeJsonValue(new TextEncoder().encode(raw));}
 export function jsonString(value: JsonValue): string {return new TextDecoder().decode(encodeCanonicalJsonValue(value));}
-export function jsonField(value: JsonValue, key: string): JsonValue | undefined {
+export function jsonField(value: JsonValue | undefined, key: string): JsonValue | undefined {
   return isJsonObject(value) ? value[key] : undefined;
 }
-export function jsonText(value: JsonValue, key: string): string | undefined {const field = jsonField(value, key); return typeof field === 'string' ? field : undefined;}
+export function jsonText(value: JsonValue | undefined, key: string): string | undefined {const field = jsonField(value, key); return typeof field === 'string' ? field : undefined;}
 export function orderedValues(value: JsonValue): JsonValue[] {
   if (!isJsonObject(value)) return [];
   return Object.keys(value).sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b))).map(key => value[key] ?? null);

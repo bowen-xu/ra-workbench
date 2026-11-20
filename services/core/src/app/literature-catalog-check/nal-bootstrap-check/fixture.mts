@@ -21,7 +21,7 @@ export async function seed(store:AppStore):Promise<[string,BigUint64Array]>{
     await tx.run("insert into nal_statements(id,subject,predicate,origin) values(?1,?2,?3,'human')",[BAD,json({kind:'variable',name:'not-a-fact'}),endpoint]);
     const note=await notes.createPageWithPaperIn(tx,{title:'Synthetic bootstrap Core note',parentPageId:null,parentBlockPosition:null},null,null),document=withFirstBlockContent(await notes.loadDocumentValue(tx,note),{kind:'inline',items:[{type:'text',text:'Synthetic preserved bootstrap Core body',styles:[]}]});await notes.saveDocumentIn(tx,{document,expectedRevision:0n,saveReason:'manual'});
     for(const[id,statement]of [['bootstrap-repair-note',REPAIR],['bootstrap-bad-note',BAD]])await tx.run('insert into nal_annotations(id,statement_id,note_page_id) values(?1,?2,?3)',[id,statement,note]);
-    const changed=await tx.run("update ai_provider_settings set enabled=1,region='cn-beijing',model_id='text-embedding-v4'\n        where provider_id='qwen-embedding'",[]);if(changed.changes!==1&&changed.changes!==1n)throw new Error('synthetic embedding settings missing');return note;
+    const changed=await tx.run("update ai_provider_settings set enabled=1,region='cn-beijing',model_id='text-embedding-v4'\n        where provider_id='qwen-embedding'",[]);if(changed.changes!==1)throw new Error('synthetic embedding settings missing');return note;
   });
   const attempts=new BigUint64Array(new SharedArrayBuffer(8));
   db.raw.function('observe_bootstrap_cli_queue',{directOnly:false},()=>{Atomics.add(attempts,0,1n);return 0n;});
