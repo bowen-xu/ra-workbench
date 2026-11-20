@@ -5,6 +5,18 @@ packages:
 storeDir: .cache/pnpm-store
 
 overrides:
+  '@tiptap/core': '3.29.2'
+  '@tiptap/pm': '3.29.2'
+  '@tiptap/react': '3.29.2'
+  '@tiptap/extensions': '3.29.2'
+  '@tiptap/extension-bold': '3.29.2'
+  '@tiptap/extension-bubble-menu': '3.29.2'
+  '@tiptap/extension-code': '3.29.2'
+  '@tiptap/extension-floating-menu': '3.29.2'
+  '@tiptap/extension-italic': '3.29.2'
+  '@tiptap/extension-strike': '3.29.2'
+  '@tiptap/extension-text': '3.29.2'
+  '@tiptap/extension-underline': '3.29.2'
   '@research-assistant/core': "file:./.dependencies/sdk/web/core-0.1.0.tgz"
   '@research-assistant/data': "file:./.dependencies/sdk/web/data-0.1.0.tgz"
   '@research-assistant/writing': "file:./.dependencies/sdk/web/writing-0.1.0.tgz"
@@ -15,6 +27,8 @@ overrides:
   '@research-assistant/note-query': "file:./.dependencies/sdk/web/note-query-0.1.0.tgz"
 
 patchedDependencies:
+  '@codemirror/autocomplete@6.20.3': patches/@codemirror__autocomplete@6.20.3.patch
+  'pdfjs-dist@6.1.200': patches/pdfjs-dist@6.1.200.patch
   'icu@2.4.0': patches/icu@2.4.0.patch
   '@ariakit/components@0.1.8': patches/ariakit__components@0.1.8.patch
   '@ariakit/react-components@0.3.4': patches/ariakit__react-components@0.3.4.patch

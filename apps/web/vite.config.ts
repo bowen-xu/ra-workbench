@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath, URL } from "node:url";
 import { createRequire } from "node:module";
-import {workbenchCompositionPlugin} from "./workbenchCompositionPlugin";
+import {workbenchCompositionPlugin} from "./workbenchCompositionPlugin.ts";
 import {runtimeSdkPlugin, workbenchSdkSourcePlugin} from "./runtimeSdkPlugin.ts";
 
 

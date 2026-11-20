@@ -3,8 +3,11 @@
   "compilerOptions": {
     "composite": true,
     "jsx": "react-jsx",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
     "lib": [
       "ES2022",
+      "ESNext.Disposable",
       "DOM",
       "DOM.Iterable"
     ],

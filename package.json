@@ -20,6 +20,7 @@
     "@types/node": "24.19.2",
     "apache-arrow": "18.1.0",
     "electron": "45.3.3",
+    "happy-dom": "20.11.1",
     "koffi": "2.15.2",
     "node-pty": "1.1.0",
     "onnxruntime-node": "1.31.1",
@@ -29,6 +30,7 @@
     "vitest": "4.1.10"
   },
   "scripts": {
+    "build:desktop-renderer": "node scripts/build-desktop-renderer.mts",
     "build:core": "node scripts/build-core-runtime.mts",
     "check:electron-core": "pnpm bundle:dev && node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types services/core/lib/tests/contracts/electron-core-bootstrap.mjs",
     "check:core-runtime": "node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types --test services/core/lib/tests/contracts/bootstrap-resources.test.mjs",
