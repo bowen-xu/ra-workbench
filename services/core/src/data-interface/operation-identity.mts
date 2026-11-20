@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import type {Connection} from '../storage/connection.mts';
-export function register(connection: Connection): void {
+import type {SqlFunctions} from '../storage/sql-functions.mts';
+export function register(connection: SqlFunctions): void {
   connection.function('data_journal_operation_id', {deterministic: true, innocuous: true, directOnly: false}, (conversation: unknown, batch: unknown) => {
     if (typeof conversation !== 'string' || typeof batch !== 'string') throw new Error('DATA_JOURNAL_IDENTITY_INVALID: expected non-nil UUID text');
     return journalOperationId(conversation, batch);

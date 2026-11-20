@@ -1,0 +1,197 @@
+import {AsyncLocalStorage} from 'node:async_hooks';
+import koffi from 'koffi';
+import {apiFor, asynchronous, Scalar, Authorizer, copyBytes, readText, type Api} from './api.mts';
+import {NativeSqliteError, type FunctionOptions, type IntegerMode, type SqlValue, type AuthorizerContext, type Authorization} from './types.mts';
+import {NativeBackup} from './backup.mts';
+export type Row = Record<string, SqlValue>;
+export interface RunResult {readonly lastID: number | bigint; readonly changes: number | bigint}
+export interface OpenOptions {readonly libraryPath: string; readonly readonly?: boolean; readonly integerMode?: IntegerMode}
+type Callback = ReturnType<typeof koffi.register>;
+interface OperationScope {active: boolean; tail: Promise<void>}
+const MIN = -(1n << 63n), MAX = (1n << 63n) - 1n;
+function integer(value: bigint): bigint {if(value<MIN||value>MAX)throw new RangeError('SQLITE_INTEGER_OUT_OF_RANGE');return value;}
+function sqlText(value: string): string {if(value.includes('\0')||!value.isWellFormed())throw new NativeSqliteError(21,'invalid_query');return value;}
+function parameters(args: readonly unknown[]): readonly unknown[] | Record<string, unknown> {
+  if(args.length===1&&Array.isArray(args[0]))return args[0];
+  if(args.length===1&&typeof args[0]==='object'&&args[0]!==null&&Object.getPrototypeOf(args[0])===Object.prototype)return args[0] as Record<string,unknown>;
+  return args;
+}
+
+/** Owns one actual SQLite connection. All prepare/step/exec/close work is off
+ * the JS thread; the existing Core mutex remains the admission authority. */
+export class NativeConnection implements AsyncDisposable {
+  readonly api: Api;
+  readonly statements = new Set<NativeStatement>();
+  readonly backups = new Set<NativeBackup>();
+  private readonly context = new AsyncLocalStorage<OperationScope>();
+  private tail: Promise<void> = Promise.resolve();
+  private accepted = 0;
+  private closing: Promise<void> | undefined;
+  private callbacks: Callback[] = [];
+  private callbackDepth = 0;
+  private callbackFailure: {cause: unknown} | undefined;
+  private currentAuthorizer: Callback | undefined;
+  private mode: IntegerMode;
+  private isOpen = true;
+  private nativeClosing = false;
+  private constructor(readonly filename: string, readonly handle: unknown, readonly libraryPath: string, mode: IntegerMode) {this.api=apiFor(libraryPath);this.mode=mode;}
+  static async open(filename: string, options: OpenOptions): Promise<NativeConnection> {
+    const api=apiFor(options.libraryPath),output: unknown[]=[null];
+    const status=await asynchronous(api.open,[sqlText(filename),output,(options.readonly?1:2|4)|0x10000,null]);
+    const connection=new NativeConnection(filename,output[0],options.libraryPath,options.integerMode??'mixed');
+    try{connection.check(status,'open');connection.check(api.extendedResults(connection.handle,1),'extended_results');return connection;}
+    catch(cause){if(output[0]!=null)try{await connection.close();}catch(cleanup){throw new AggregateError([cause,cleanup],'SQLITE_OPEN_CLEANUP_FAILED',{cause});}throw cause;}
+  }
+  get integerMode(): IntegerMode {return this.mode;}
+  get open(): boolean {return this.isOpen;}
+  get inTransaction(): boolean {if(!this.open||this.nativeClosing)throw new NativeSqliteError(21,'closed');return this.api.autocommit(this.handle)===0;}
+  configure(option: 'integerMode', value: IntegerMode): this;
+  configure(option: 'busyTimeout', value: number): this;
+  configure(option: 'integerMode'|'busyTimeout', value: IntegerMode|number): this {
+    this.idle();
+    if(option==='integerMode'){if(value!=='number'&&value!=='bigint'&&value!=='mixed')throw new TypeError('SQLITE_INTEGER_MODE_INVALID');this.mode=value;}
+    else{if(typeof value!=='number'||!Number.isInteger(value)||value<0||value>2147483647)throw new RangeError('SQLITE_BUSY_TIMEOUT_INVALID');this.check(this.api.busyTimeout(this.handle,value),'busy_timeout');}
+    return this;
+  }
+  private idle(): void {if(!this.open||this.closing!==undefined)throw new NativeSqliteError(21,'closed');if(this.accepted!==0||this.callbackDepth!==0)throw new NativeSqliteError(5,'connection_busy');}
+  exclusive<T>(action: ()=>Promise<T>): Promise<T> {
+    if(this.callbackDepth!==0)throw new NativeSqliteError(21,'callback_reentry');
+    const parent = this.context.getStore();
+    if (parent?.active) {
+      const result = this.schedule(parent.tail, action);
+      parent.tail = result.then(() => undefined, () => undefined);
+      return result;
+    }
+    if(!this.open||this.closing!==undefined)return Promise.reject(new NativeSqliteError(21,'closed'));
+    this.accepted++;
+    const result=this.schedule(this.tail,action).finally(()=>{this.accepted--;});
+    this.tail=result.then(()=>undefined,()=>undefined);return result;
+  }
+  private schedule<T>(previous: Promise<void>, action: () => Promise<T>): Promise<T> {
+    return previous.then(() => {
+      const scope: OperationScope = {active: true, tail: Promise.resolve()};
+      return this.context.run(scope, async () => {
+        try {return await action();}
+        finally {await scope.tail; scope.active = false;}
+      });
+    });
+  }
+  check(status: number, operation: string): void {
+    if(status===0)return;
+    const cause=this.callbackFailure;this.callbackFailure=undefined;
+    const extended: number = this.open && this.handle != null ? this.api.extended(this.handle) : status;
+    // Some API misuse codes do not overwrite SQLite's last SQL error.
+    throw new NativeSqliteError((extended & 255) === (status & 255) ? extended : status,operation,cause===undefined?undefined:{cause:cause.cause});
+  }
+  readInteger(value: bigint|number): number|bigint {
+    const exact=BigInt(value);if(this.mode==='bigint')return exact;
+    if(exact>=BigInt(Number.MIN_SAFE_INTEGER)&&exact<=BigInt(Number.MAX_SAFE_INTEGER))return Number(exact);
+    if(this.mode==='number')throw new RangeError('SQLITE_INTEGER_PRECISION_LOSS');return exact;
+  }
+  exec(sql: string): Promise<void> {return this.exclusive(async()=>{this.callbackFailure=undefined;this.check(await asynchronous(this.api.exec,[this.handle,sqlText(sql),null,null,null]),'exec');});}
+  async prepare(sql: string): Promise<NativeStatement> {return this.exclusive(async()=>{const output:unknown[]=[null];this.callbackFailure=undefined;this.check(await asynchronous(this.api.prepare,[this.handle,sqlText(sql),-1,output,null]),'prepare');if(output[0]==null)throw new NativeSqliteError(21,'empty_statement');const statement=new NativeStatement(this,output[0]);this.statements.add(statement);return statement;});}
+  get<T=Row>(sql: string,...args: unknown[]): Promise<T|undefined> {return this.exclusive(async()=>{const statement=await this.prepare(sql);try{await statement.bind(...args);return await statement.get<T>();}finally{await statement.finish();}});}
+  all<T=Row>(sql: string,...args: unknown[]): Promise<T[]> {return this.exclusive(async()=>{const statement=await this.prepare(sql);try{await statement.bind(...args);return await statement.all<T>();}finally{await statement.finish();}});}
+  run(sql: string,...args: unknown[]): Promise<RunResult> {return this.exclusive(async()=>{const statement=await this.prepare(sql);try{await statement.bind(...args);return await statement.run();}finally{await statement.finish();}});}
+  transaction<T>(action:(connection:NativeConnection)=>Promise<T>): Promise<T> {
+    return this.exclusive(async()=>{await this.exec('begin immediate');try{const value=await action(this);await this.exec('commit');return value;}catch(cause){if(this.inTransaction)try{await this.exec('rollback');}catch(cleanup){throw new AggregateError([cause,cleanup],'SQLITE_TRANSACTION_ROLLBACK_FAILED',{cause});}throw cause;}});
+  }
+  function<F extends (...args:never[])=>unknown>(name: string, options: FunctionOptions, implementation: F): this {
+    this.idle();
+    const callback=koffi.register((context:unknown,argc:number,argv:unknown)=>{
+      this.callbackDepth++;
+      try{const pointers:unknown=argc===0?[]:koffi.decode(argv,koffi.array('void*',argc));if(!Array.isArray(pointers))throw new NativeSqliteError(20,'function_arguments');const args=pointers.map(pointer=>this.value(pointer));this.result(context,Reflect.apply(implementation,undefined,args));}
+      catch(cause){this.callbackFailure={cause};this.api.resultError(context,'SQLITE_FUNCTION_FAILED',-1);}
+      finally{this.callbackDepth--;}
+    },koffi.pointer(Scalar));
+    const flags=1|(options.deterministic?0x800:0)|(options.innocuous?0x200000:0)|(options.directOnly!==false?0x80000:0);
+    // Retain replaced scalar slots too: already compiled statements may still
+    // reference them. Physical connection close precedes unregistering slots.
+    try{this.check(this.api.createFunction(this.handle,sqlText(name),options.varargs?-1:implementation.length,flags,null,callback,null,null,null),'function');this.callbacks.push(callback);}
+    catch(cause){koffi.unregister(callback);throw cause;}return this;
+  }
+  private value(pointer: unknown): SqlValue {
+    switch(this.api.valueType(pointer)){
+      case 1:return this.readInteger(this.api.valueInteger(pointer));case 2:return this.api.valueReal(pointer);
+      case 3:{const bytes=this.api.valueText(pointer);return readText(bytes,this.api.valueBytes(pointer));}
+      case 4:{const bytes=this.api.valueBlob(pointer);return copyBytes(bytes,this.api.valueBytes(pointer));}
+      case 5:return null;default:throw new NativeSqliteError(20,'function_argument');
+    }
+  }
+  private result(context: unknown, value: unknown): void {
+    if(value===null||value===undefined){this.api.resultNull(context);return;}
+    if(typeof value==='bigint'){this.api.resultInteger(context,integer(value));return;}
+    if(typeof value==='boolean'){this.api.resultInteger(context,value?1n:0n);return;}
+    if(typeof value==='number'){if(Number.isInteger(value)&&Number.isFinite(value))this.api.resultInteger(context,integer(BigInt(value)));else this.api.resultReal(context,value);return;}
+    if(typeof value==='string'){if(!value.isWellFormed())throw new TypeError('SQLITE_TEXT_INVALID');const bytes=Buffer.from(value+'\0');this.api.resultText(context,bytes,bytes.length-1,-1,1);return;}
+    if(value instanceof Uint8Array){if(value.length===0)this.check(this.api.resultEmptyBlob(context,0),'result_blob');else this.api.resultBlob(context,value,value.length,-1);return;}
+    throw new TypeError('SQLITE_FUNCTION_RESULT_INVALID');
+  }
+  authorizer(callback: ((context:AuthorizerContext)=>Authorization)|null): this {
+    this.idle();let registered:Callback|undefined;
+    if(callback!==null)registered=koffi.register((_data:unknown,code:number,argument1:string|null,argument2:string|null,database:string|null,accessor:string|null)=>{
+      this.callbackDepth++;try{const decision=callback({code,argument1,argument2,database,accessor});if(decision==='allow')return 0;if(decision==='ignore')return 2;if(decision==='deny')return 1;throw new TypeError('SQLITE_AUTHORIZATION_INVALID');}
+      catch(cause){this.callbackFailure={cause};return 1;}finally{this.callbackDepth--;}
+    },koffi.pointer(Authorizer));
+    try{this.check(this.api.setAuthorizer(this.handle,registered??null,null),'authorizer');}
+    catch(cause){if(registered!==undefined)koffi.unregister(registered);throw cause;}
+    if(this.currentAuthorizer!==undefined)koffi.unregister(this.currentAuthorizer);this.currentAuthorizer=registered;return this;
+  }
+  interrupt(): void {if(this.open&&!this.nativeClosing)this.api.interrupt(this.handle);}
+  backup(filename: string): NativeBackup {return new NativeBackup(this, () => NativeConnection.open(filename, {libraryPath: this.libraryPath}));}
+  close(): Promise<void> {
+    if(this.callbackDepth!==0)throw new NativeSqliteError(21,'callback_reentry');
+    if(this.closing!==undefined)return this.closing;
+    if(this.context.getStore()?.active)return Promise.reject(new NativeSqliteError(21,'close_inside_operation'));
+    this.closing=this.tail.then(async()=>{
+      for(const backup of [...this.backups])await backup.physicalFinish();
+      for(const statement of [...this.statements])await statement.finish();
+      this.check(this.api.setAuthorizer(this.handle,null,null),'clear_authorizer');
+      this.nativeClosing=true;
+      try{this.check(await asynchronous(this.api.close,[this.handle]),'close');}catch(cause){this.nativeClosing=false;throw cause;}this.isOpen=false;
+      if(this.currentAuthorizer!==undefined)koffi.unregister(this.currentAuthorizer);this.currentAuthorizer=undefined;
+      for(const callback of this.callbacks)koffi.unregister(callback);this.callbacks=[];
+    });return this.closing;
+  }
+  [Symbol.asyncDispose](): Promise<void> {return this.close();}
+  finalized(action:()=>Promise<void>):Promise<void>{return this.closing===undefined?this.exclusive(action):this.closing;}
+}
+
+export class NativeStatement {
+  readonly columns: readonly {readonly name:string}[];
+  private done=false;
+  private stepFailed=false;
+  private finalizing:Promise<void>|undefined;
+  constructor(private readonly owner:NativeConnection,private readonly handle:unknown){this.columns=Array.from({length:owner.api.count(handle)},(_,index)=>({name:String(owner.api.columnName(handle,index))}));}
+  private active():void{if(this.finalizing!==undefined)throw new NativeSqliteError(21,'statement_finalized');}
+  bind(...args:unknown[]):Promise<this>{return this.owner.exclusive(async()=>{this.active();const api=this.owner.api;api.reset(this.handle);this.owner.check(api.clearBindings(this.handle),'clear_bindings');this.done=false;this.stepFailed=false;const values=parameters(args),count:number=api.parameterCount(this.handle);
+    if(Array.isArray(values)){if(values.length!==count)throw new NativeSqliteError(25,'parameter_count_mismatch');for(let i=0;i<count;i++)this.bindValue(i+1,values[i]);}
+    else{for(let i=1;i<=count;i++){const key:unknown=api.parameterName(this.handle,i);if(typeof key!=='string')throw new NativeSqliteError(25,'invalid_parameter_name');const short=key.slice(1),record=values as Record<string,unknown>;if(!Object.hasOwn(record,key)&&!Object.hasOwn(record,short))throw new NativeSqliteError(25,'parameter_count_mismatch');this.bindValue(i,Object.hasOwn(record,key)?record[key]:record[short]);}}return this;});}
+  private bindValue(index:number,value:unknown):void{const api=this.owner.api;let code:number;
+    if(value===undefined||value===null)code=api.bindNull(this.handle,index);
+    else if(typeof value==='bigint')code=api.bindInteger(this.handle,index,integer(value));
+    else if(typeof value==='boolean')code=api.bindInteger(this.handle,index,value?1n:0n);
+    else if(typeof value==='number')code=Number.isInteger(value)&&Number.isFinite(value)?api.bindInteger(this.handle,index,integer(BigInt(value))):api.bindReal(this.handle,index,value);
+    else if(typeof value==='string'){if(!value.isWellFormed())throw new TypeError('SQLITE_TEXT_INVALID');const bytes=Buffer.from(value+'\0');code=api.bindText(this.handle,index,bytes,bytes.length-1,-1,1);}
+    else if(value instanceof Uint8Array)code=value.byteLength===0?api.bindEmptyBlob(this.handle,index,0):api.bindBlob(this.handle,index,value,value.byteLength,-1);
+    else if(value instanceof ArrayBuffer||value instanceof DataView){const bytes=value instanceof DataView?new Uint8Array(value.buffer,value.byteOffset,value.byteLength):new Uint8Array(value);code=bytes.length===0?api.bindEmptyBlob(this.handle,index,0):api.bindBlob(this.handle,index,bytes,bytes.length,-1);}
+    else if(value instanceof Date)code=api.bindReal(this.handle,index,value.getTime());
+    else if(value instanceof RegExp){this.bindValue(index,String(value));return;}
+    else throw new TypeError('SQLITE_BIND_VALUE_INVALID');this.owner.check(code,'bind');
+  }
+  private async next():Promise<SqlValue[]|undefined>{this.active();if(this.done)return;const api=this.owner.api,code=await asynchronous(api.step,[this.handle]);if(code===101){this.done=true;return;}if(code!==100){this.stepFailed=true;this.owner.check(code,'step');throw new NativeSqliteError(21,'step_result');}
+    const row:SqlValue[]=[];for(let index=0;index<this.columns.length;index++)switch(api.columnType(this.handle,index)){
+      case 1:row.push(this.owner.readInteger(api.integer(this.handle,index)));break;case 2:row.push(api.real(this.handle,index));break;
+      case 3:{const bytes=api.text(this.handle,index);row.push(readText(bytes,api.bytes(this.handle,index)));break;}
+      case 4:{const bytes=api.blob(this.handle,index);row.push(copyBytes(bytes,api.bytes(this.handle,index)));break;}case 5:row.push(null);break;default:throw new NativeSqliteError(20,'invalid_column_type');
+    }return row;
+  }
+  get<T=Row>(options?:{rowMode:'array'}):Promise<T|undefined>{return this.owner.exclusive(async()=>{const row=await this.next();if(row===undefined)return;const value=options?.rowMode==='array'?row:Object.fromEntries(this.columns.map((column,index)=>[column.name,row[index]]));return value as T;});}
+  all<T=Row>():Promise<T[]>{return this.owner.exclusive(async()=>{const rows:T[]=[];for(;;){const row=await this.get<T>();if(row===undefined)return rows;rows.push(row);}});}
+  run():Promise<RunResult>{return this.owner.exclusive(async()=>{while(await this.next()!==undefined){}return{lastID:this.owner.readInteger(this.owner.api.lastId(this.owner.handle)),changes:this.owner.readInteger(this.owner.api.changes(this.owner.handle))};});}
+  reset():Promise<this>{return this.owner.exclusive(async()=>{this.active();this.owner.check(this.owner.api.reset(this.handle),'reset');this.done=false;this.stepFailed=false;return this;});}
+  finish():Promise<void>{return this.finalizing??=this.physicalFinalize();}
+  private async physicalFinalize():Promise<void>{const code=await asynchronous(this.owner.api.finalize,[this.handle]);this.owner.statements.delete(this);if(!this.stepFailed)this.owner.check(code,'finalize');}
+  finalize():Promise<void>{return this.finalizing??this.owner.finalized(()=>this.finish());}
+  [Symbol.asyncDispose]():Promise<void>{return this.finalize();}
+}

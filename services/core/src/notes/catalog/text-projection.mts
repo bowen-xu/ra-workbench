@@ -2,7 +2,7 @@
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {NoteTextProjection, NoteCollation} from '@research-assistant/note-query';
-import type {Connection} from '../../storage/connection.mts';
+import type {SqlFunctions} from '../../storage/sql-functions.mts';
 import type {NoteDocument} from '../model.mts';
 import {knownBlock, validateDocument} from '../document-validation.mts';
 import {jsonParse, jsonField, jsonText} from '../sql-values.mts';
@@ -10,8 +10,8 @@ import {register as registerOrderKeys} from './order-keys.mts';
 export interface ProjectionRuntime {readonly text: NoteTextProjection; readonly collation: NoteCollation}
 // Borrow the runtime already captured by this connection's scalar callbacks.
 // Bootstrap retains its physical lifetime; queries cannot choose another key engine.
-const registered = new WeakMap<Connection, ProjectionRuntime>();
-export function projectionRuntimeFor(connection: Connection): ProjectionRuntime {
+const registered = new WeakMap<SqlFunctions, ProjectionRuntime>();
+export function projectionRuntimeFor(connection: SqlFunctions): ProjectionRuntime {
   const runtime = registered.get(connection); if (runtime === undefined) throw new Error('note_catalog_projection_runtime_missing'); return runtime;
 }
 interface Projection {readonly text: string; readonly foldedText: string; readonly firstLine: string; readonly errorCode: string | null; readonly cause: string | null}
@@ -60,7 +60,7 @@ export function project(type: string, props: string, content: string, textRuntim
   return {text, foldedText: textRuntime.fold(text), firstLine: textRuntime.displayTitle(text, '', ''), errorCode: null, cause: null};
 }
 /** Original v1 names retain version identity. Composition must supply the real warmed query runtime. */
-export function registerProjectionFunctions(connection: Connection, runtime: ProjectionRuntime = projectionRuntimeFor(connection)): void {
+export function registerProjectionFunctions(connection: SqlFunctions, runtime: ProjectionRuntime = projectionRuntimeFor(connection)): void {
   const current = registered.get(connection);
   if (current !== undefined) {
     if (current !== runtime) throw new Error('note_catalog_projection_runtime_conflict');

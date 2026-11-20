@@ -2,6 +2,7 @@
 import type {NoteCollation} from '@research-assistant/note-query';
 import {noteReverseKey} from '@research-assistant/note-query';
 import type {Connection} from '../../storage/connection.mts';
+import type {SqlFunctions} from '../../storage/sql-functions.mts';
 import {NotesError} from '../error.mts';
 import {readText, requiredRow, type SqlRow} from '../sql-values.mts';
 import type {PageCatalogQuery} from './model.mts';
@@ -20,7 +21,7 @@ export function utcMillis(text: string): bigint | null {
   const offset = (offsetHour * 60 + offsetMinute) * 60_000 * (parts[9] === '-' ? -1 : 1), result = value.getTime() - offset;
   return Number.isFinite(result) ? BigInt(result) : null;
 }
-export function register(connection: Connection, collation: NoteCollation): void {
+export function register(connection: SqlFunctions, collation: NoteCollation): void {
   const flags = {deterministic: true, innocuous: true, directOnly: false};
   connection.function('ra_note_sort_key_v1', flags, (value: unknown) => {if (typeof value !== 'string') throw new TypeError('SQL_TEXT_REQUIRED'); return collation.sortKey(value);});
   connection.function('ra_note_reverse_key_v1', flags, (value: unknown) => {if (!(value instanceof Uint8Array)) throw new TypeError('SQL_BLOB_REQUIRED'); return noteReverseKey(value);});

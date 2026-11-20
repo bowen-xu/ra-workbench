@@ -1,7 +1,7 @@
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {createHash} from 'node:crypto';
 import {createNoteTextProjection} from '@research-assistant/note-query';
-import type {Connection} from '../storage/connection.mts';
+import type {SqlFunctions} from '../storage/sql-functions.mts';
 
 const RUST_SPACE = '[\\u0009-\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
 const start = new RegExp('^' + RUST_SPACE + '+', 'u');
@@ -15,7 +15,7 @@ function text(value: unknown): string {
 export function rustTrim(value: string): string {return value.replace(start, '').replace(end, '');}
 
 /** Original versioned pure SQL functions, never capturing the database in a callback. */
-export async function register(connection: Connection): Promise<void> {
+export async function register(connection: SqlFunctions): Promise<void> {
   const projection = await createNoteTextProjection();
   const flags = {deterministic: true, innocuous: true, directOnly: false};
   connection.function('data_text_trim_v1', flags, (value: unknown) => rustTrim(text(value)));
