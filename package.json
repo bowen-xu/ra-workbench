@@ -32,7 +32,7 @@
     "build:core": "node scripts/build-core-runtime.mts",
     "check:electron-core": "pnpm bundle:dev && node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types services/core/lib/tests/contracts/electron-core-bootstrap.mjs",
     "check:core-runtime": "node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types --test services/core/lib/tests/contracts/bootstrap-resources.test.mjs",
-    "check:command-codecs": "node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types --test services/core/lib/tests/contracts/command-codecs.test.mjs",
+    "check:command-codecs": "node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types --test services/core/lib/tests/contracts/command-codecs.test.mjs services/core/lib/tests/contracts/command-arguments.test.mjs",
     "build:data-runtime": "tsc -p packages/data-runtime/tsconfig.build.json",
     "bundle:dev": "node scripts/bundle-development.mts",
     "check:sqlite-driver": "node tests/compatibility/sqlite-driver-contract.mts",
