@@ -1,3 +1,4 @@
+import {observeSql} from '../../../../src/storage/sql-authorizer.mts';
 // Four complete original workspace/object_staging/tests.rs tests; original fault SQL kept verbatim.
 import assert from 'node:assert/strict'; import {test} from 'node:test';
 import {stage, recover, registered, StagingError} from '../../../../src/agent/workspace/object-staging.mts';
@@ -18,7 +19,7 @@ test('failed_object_registration_rollback_fences_the_managed_data_owner', async 
   await using fixture = await Fixture.new("create trigger test_staging_insert before insert on content_objects begin select raise(abort,'synthetic insert failure'); end;");
   const guard = await fixture.database.lock(); try {
     // Original authorizer: deny only TransactionOperation::Rollback; allow every other action.
-    guard.raw.authorizer({default: 'allow', deny: [{action: sqlite3.TRANSACTION, arg1: 'ROLLBACK'}]});
+    await observeSql(guard.raw,[{action:sqlite3.TRANSACTION,argument1:'ROLLBACK',decision:'deny'}]);
   } finally {await guard.close();}
   const v = version(bytes, false); await assert.rejects(stage(fixture.store, fixture.objects, v, bytes), error('RecoveryRequired'));
   await assert.rejects(fixture.database.lock(), 'a failed rollback must fence subsequent admission'); assert.equal(await fixture.pending(v.sha256), 1n);

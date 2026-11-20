@@ -4,7 +4,7 @@ import {SupervisedProcess,type ProcessLimits,type ProcessOutcome} from './superv
 import {processControl,ProcessControl,type ProcessSnapshot} from './control.mts';
 import type {TerminalSize} from './pty.mts';
 export type ProcessPoll={kind:'running';snapshot:ProcessSnapshot}|{kind:'finished';outcome:ProcessOutcome};
-export interface ProcessRetention{release(outcome:ProcessOutcome):void|Promise<void>}
+export interface ProcessRetention{release(outcome:ProcessOutcome):void|Promise<void>;[Symbol.asyncDispose]?():Promise<void>}
 export class ProcessCancellation{
  constructor(private readonly state:{send:(()=>void)|null}){}
  clone(){return new ProcessCancellation(this.state);}

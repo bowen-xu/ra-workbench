@@ -1,3 +1,4 @@
+import {sqlInteger} from '../model-contracts-original/fixture.mts';
 // Original repository tests use real SQLite and the deployed migration prefix.
 import {openFixtureConnection} from '../sqlite-fixture-owner.mts';
 import {randomUUID} from 'node:crypto';
@@ -16,4 +17,4 @@ export const lease=(conversation_id:ConversationId):WriterLease=>({conversation_
 export const stringCodec=defineSerde<string>({kind:'string'});
 export async function database(version=67):Promise<Connection>{const db=await raw();await migrateThrough(db,version);return db;}
 export const shared=(connection:Connection)=>Database.forCompatibilityFixture(connection);
-export async function count(connection:Connection,table:string):Promise<bigint>{return BigInt((await connection.get(`select count(*) as n from ${table}`))!.n);}
+export async function count(connection:Connection,table:string):Promise<bigint>{return sqlInteger((await connection.get(`select count(*) as n from ${table}`))!.n);}

@@ -1,3 +1,4 @@
+import {defined} from '../model-contracts-original/fixture.mts';
 import {must} from '../model-contracts-original/fixture.mts';
 // Original App agent/repository/session_tests.rs assertions, Workbench c54f796.
 import assert from 'node:assert/strict'; import {test} from 'node:test'; import {randomUUID} from 'node:crypto';
@@ -42,7 +43,7 @@ test('resume_replays_all_pages_before_allowing_new_commits', async t => {
   const f = await repositorySetup(); t.after(f.close); const session = await DurableConversation.create(f.store, lease(f.id));
   await session.commit([start(f.id)]);
   for (const [from, to] of [[2, 302], [302, 602]]) {
-    const batch = []; for (let seq = from; must(seq) < must(to); must(seq)++) batch.push(event(f.id, BigInt(seq), {type: 'phaseChanged', turnId: uuid(2), phase: 'runningModel'}));
+    const batch = []; for (let seq = from; must(seq) < must(to); must(seq)++) batch.push(event(f.id, BigInt(defined(seq)), {type: 'phaseChanged', turnId: uuid(2), phase: 'runningModel'}));
     await session.commit(batch);
   }
   const expected = session.projection().clone(); session[Symbol.dispose](); const recovered = await DurableConversation.resume(f.store, lease(f.id));

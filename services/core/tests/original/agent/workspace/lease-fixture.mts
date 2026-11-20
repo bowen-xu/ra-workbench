@@ -8,7 +8,8 @@ import type {WorkspaceManifest} from '@research-assistant/agent-core/workspace';
 import {NativeFile} from '../../../../src/agent/instructions/directory.mts';
 import koffi from 'koffi';
 export {fs, path, sleep, randomUUID, WorkspaceStore, WorkspaceLease, LeaseError};
-export type Mutable<T> = T extends readonly (infer U)[] ? Mutable<U>[] : T extends object ? {-readonly [K in keyof T]: Mutable<T[K]>} : T;
+import type {Mutable} from '../model-contracts-original/fixture.mts';
+export type {Mutable};
 export function manifest(): Mutable<WorkspaceManifest> {return {schema_version: 1, identity: {lease_id: randomUUID(), conversation_id: randomUUID(), turn_id: randomUUID(), environment_id: 'manuscript:test'}, files: [{file: {path: 'sections/main.tex', version: version(Buffer.from('user buffer'), false)}, source: {resource_id: 'manuscript:test/main', revision: 'disk:before-buffer', editor: null}}]};}
 export function input(): Mutable<WorkspaceInput>[] {return [{path: 'sections/main.tex', bytes: Buffer.from('user buffer')}];}
 export const error = (code: LeaseError['code']) => (cause: unknown): boolean => cause instanceof LeaseError && cause.code === code;

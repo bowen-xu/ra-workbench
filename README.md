@@ -50,6 +50,12 @@ Node Core，完整迁移及功能一致性仍在验收。
   4 个环境门控子入口只在相应独立进程内执行；不调用模型／供应商，不表示完整 Core
   Agent 或阶段三验收完成。独立构建范围为 `--with-agent-transport-tests`。
 
+- `pnpm check:core-agent-workspace`：严格构建完整原工作副本组和所依赖的完整进程监管文件，
+  关闭 TypeScript 加载后串行执行 10 个文件、63 项检查。覆盖真实目录／文件身份、字节快照、
+  读写锁、执行意图、PTY、退出／取消、丢弃回执及 SQL 故障恢复；使用隔离合成资料和实际
+  SQL worker，须在沙箱外运行。不调用模型或供应商，不代表全部进程组或阶段三验收。
+  独立构建范围为 `--with-agent-workspace-tests`。
+
 - `pnpm dev:desktop`：启动原生产组件树、Vite 热更新及 Electron/Node Core。默认开发资料
   位于 `.tmp/desktop-development/profile`，当前启动器限 macOS arm64。前端更新交给 Vite；
   Core／main／preload 修改先严格增量构建并冻结本次自有产物，成功后经过原界面保存／退出

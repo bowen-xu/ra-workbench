@@ -1,3 +1,4 @@
+import {defined} from '../model-contracts-original/fixture.mts';
 import {record} from '../model-contracts-original/fixture.mts';
 import {borrowMutable} from '../model-contracts-original/fixture.mts';
 import {must} from '../model-contracts-original/fixture.mts';
@@ -14,11 +15,11 @@ import {errorOutput as noteOutput} from '../../../../src/agent/note-child-tool.m
 import {command,restoredIntent,unknownToolError} from './fixture.mts';import {parse} from '../responses-continuation-original/fixture.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 function failure(host:Host){const value=command(host);return new CreationFailure(CreationIntent.from(value),new CatalogMutationCommandError('Data',new CatalogDataFailure('Unknown',{
-  operationId:value.operation_id,epoch:'00000000-0000-0000-0000-00000000002a',sqlFence:'9007199254740993',phase:'commit',sqliteCode:'ConstraintViolation',sqlite_extended_code:787,safe_cause:'sql_commit_outcome_unknown'})));}
+  operationId:value.operation_id,epoch:'00000000-0000-0000-0000-00000000002a',sqlFence:'9007199254740993',phase:'commit',sqliteCode:'ConstraintViolation',sqliteExtendedCode:787,safe_cause:'sql_commit_outcome_unknown'})));}
 function object(value:JsonValue):Record<string,JsonValue>{assert.ok(value!==null&&typeof value==='object'&&!Array.isArray(value));return value;}
 function check(value:JsonValue,host:Host){const wire=object(value);assert.equal(wire.code,'catalogMutation');assert.deepEqual(restoredIntent(wire),command(host));assert.equal(Object.keys(wire).length,3);
-  const reason=object(wire.reason);assert.equal(reason.code,'storage');const storage=object(reason.reason);assert.equal(storage.code,'DATA_SQL_COMMIT_UNKNOWN');const detail=object(storage.reason);
-  assert.equal(detail.sqlFence,'9007199254740993');assert.equal(detail.sqliteExtendedCode,787n);assert.equal(detail.safeCause,'sql_commit_outcome_unknown');const creation=object(wire.creation);assert.equal(Object.keys(creation).length,3);
+  const reason=object(defined(wire.reason));assert.equal(reason.code,'storage');const storage=object(defined(reason.reason));assert.equal(storage.code,'DATA_SQL_COMMIT_UNKNOWN');const detail=object(defined(storage.reason));
+  assert.equal(detail.sqlFence,'9007199254740993');assert.equal(detail.sqliteExtendedCode,787n);assert.equal(detail.safeCause,'sql_commit_outcome_unknown');const creation=object(defined(wire.creation));assert.equal(Object.keys(creation).length,3);
   for(const privateKey of ['prompt','body','sql','rawResponse']){assert.ok(!Object.hasOwn(wire,privateKey));assert.ok(!Object.hasOwn(creation,privateKey));assert.ok(!Object.hasOwn(detail,privateKey));}}
 test('three_host_error_variants_preserve_complete_creation_and_safe_diagnostic',()=>{
   check(new WritingCommandError('CatalogMutation',failure(Host.Writing)).toJSON(),Host.Writing);check(new ReadingCommandError('CatalogMutation',failure(Host.Paper)).toJSON(),Host.Paper);check(new NoteCommandError('CatalogMutation',failure(Host.Note)).toJSON(),Host.Note);

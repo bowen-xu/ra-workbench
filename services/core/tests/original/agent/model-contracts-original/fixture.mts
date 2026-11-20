@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 // Original responses_native.rs cfg(test) NativeScope::fixture; test-only mutable borrows.
 import type {NativeScope} from '../../../../src/agent/model/responses-native.mts';
 import {isJsonObject,type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -7,6 +8,12 @@ export type Mutable<T> = T extends Uint8Array ? T
   : T extends object ? {-readonly [K in keyof T]: Mutable<T[K]>} : T;
 export const mutable = <T,>(value:T):Mutable<T> => structuredClone(value) as Mutable<T>;
 export function borrowMutable<T extends object>(value:T):{-readonly [Key in keyof T]:T[Key]} {return value;}
+export {sqlInteger} from '../../sqlite-values.mts';
+export function defined<T>(value:T|undefined):T {
+  if(value===undefined)throw new Error('original fixture expected a defined value');
+  return value;
+}
+export function text(value:JsonValue|undefined):string {assert.ok(typeof value==='string');return value;}
 export function must<T>(value:T|null|undefined):T {
   if(value===null||value===undefined)throw new Error('original fixture expected a value');
   return value;

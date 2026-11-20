@@ -7,5 +7,5 @@ export class ConsentFixture{
   static async create(t:TestContext){const directory=temporary(t),root=realpathSync(directory),body=text(root);mkdirSync(join(root,'agent'));writeFileSync(join(root,'agent/hooks.toml'),body);const saved=record(),authority=new Authority(root,structuredClone(saved),parse(body).revision()),db=await sqlite3.open(join(directory,'native.sqlite'));await migrate(db);const consent=new SqliteHookConsent(Database.forCompatibilityFixture(db)),factory=ConfiguredHookFactory.new(root,authority,new Observer()).withConsent(consent);return new ConsentFixture(directory,root,saved,authority,consent,factory);}
   key(host:AgentHost,model:ModelIdentity){return GrantKey.new(this.root,'00000000-0000-0000-0000-000000000012',host,model);}
   async approve(host:AgentHost,model:ModelIdentity,revision:string,expected:bigint){const key=this.key(host,model);return inspectInstructionRoot(this.root,identity=>this.consent.update(key,expected,identity,revision,true));}
-  prepare(){return this.factory.prepare('notes',this.record);}
+  prepare(){return this.factory.prepare("Notes",this.record);}
 }

@@ -1,3 +1,4 @@
+import {text} from '../model-contracts-original/fixture.mts';
 import {record as originalRecord} from '../model-contracts-original/fixture.mts';
 import {must} from '../model-contracts-original/fixture.mts';
 /** Complete original compile_workspace/owned_tests.rs Harness/toolchain helper bodies. */
@@ -12,7 +13,7 @@ export class Harness {
   async execute(call: ToolCall): Promise<JsonValue> {const result = await this.tools.authorizeAndExecute(structuredClone(call)); assert.equal(result.is_error, false, result.content); await this.tools.resultCommitted(call); return decodeJsonValue(Buffer.from(result.content));}
   async read(): Promise<void> {await this.execute(this.call('read', 'research_read_file', {path: this.path()}));}
   async outputs(): Promise<string[]> {return (await fs.readdir(this.work)).filter(name => name.startsWith('.research-assistant-compile-')).map(name => join(this.work, name));}
-  cachedSource(result: JsonValue): Promise<string> {return fs.readFile(join(this.fixture.store.writingCacheDirectory(), 'agent-compile-results', originalRecord(must(result)).resultId, 'source/main.tex'), 'utf8');}
+  cachedSource(result: JsonValue): Promise<string> {return fs.readFile(join(this.fixture.store.writingCacheDirectory(), 'agent-compile-results', text(originalRecord(must(result)).resultId), 'source/main.tex'), 'utf8');}
   original(): Promise<string> {return fs.readFile(join(this.fixture.store.manuscriptDirectory(), this.fixture.manuscript, 'source/main.tex'), 'utf8');}
 }
 export async function toolchain(fixture: Fixture): Promise<LatexToolchainInfo> {const directory = join(fixture.root, 'synthetic-toolchain'); await fs.mkdir(directory); const script = join(directory, 'latexmk'); await fs.writeFile(script, TOOLCHAIN); await fs.chmod(script, 0o700); return LatexToolchainInfoSerde.decode(encodeCanonicalJsonValue({available: true, tools: [{name: 'latexmk', available: true, path: script, version: 'synthetic I/O'}], supportedEngines: ['pdflatex'], checkedAt: 'synthetic'}));}

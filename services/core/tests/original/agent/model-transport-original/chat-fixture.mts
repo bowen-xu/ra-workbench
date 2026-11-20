@@ -9,7 +9,7 @@ export const json=(value:JsonValue|undefined)=>{if(value===undefined)throw new E
 export type MutableModelRequest={-readonly[Key in keyof ModelRequest]:Key extends 'model'?Mutable<ModelRequest[Key]>:Key extends 'messages'?ModelMessage[]:Key extends 'tools'?ToolDefinition[]:ModelRequest[Key]};
 export function object(value:JsonValue|undefined):Record<string,JsonValue>{assert.ok(isJsonObject(value));return value;}
 export function array(value:JsonValue|undefined):JsonValue[]{assert.ok(Array.isArray(value));return value;}
-export function text(value:JsonValue|undefined):string{assert.ok(typeof value==='string');return value;}
+export {text} from '../model-contracts-original/fixture.mts';
 export function config():Mutable<ChatTransportConfig>{return{request_policy:'ProviderDefault',provider_id:'fixture',base_url:'',timeout:5000n,capabilities:{vision:true,tools:true,parallelTools:true,reasoningEfforts:[]},output_token_parameter:'MaxTokens'};}
 export function request():MutableModelRequest{return{capturedHistory:null,requestId:randomUUID(),model:{providerId:'fixture',modelId:'chosen',revision:null},messages:[{kind:'user',content:[{kind:'text',text:'read'}],sourceItemId:null}],tools:[{namespace:null,name:'read',description:'Read manuscript',parameters:{type:'object'}}],maxOutputTokens:128,parallelToolCalls:false,reasoningEffort:null};}
 export function data(delta:JsonValue,reason:string|null){return'data: '+json({id:'response',model:'actual',object:'chat.completion.chunk',choices:[{index:0n,delta,finish_reason:reason}]})+'\r\n\r\n';}

@@ -24,7 +24,7 @@ test('preview_uses_original_terminal_watermark_before_mocking_archive',{skip:!de
   const db=Database.open(sql,join(root,'data-log')),store=AppStore.forTestDatabase(db,join(root,'objects')),catalog=new SqliteConversationCatalog(db);
   let failure;await assert.rejects(previewArchiveUnconfirmed(store,catalog,child,request),error=>{failure=error;assert.equal(error.archive.expected_watermark,2n);return true;});
   const saved=db.inspectChildCleanup(child);assert.ok(saved);assert.equal(saved.intent.archive.expected_watermark,2n);
-  assert.equal(saved.intent.archive.operation_id,must(must(must(failure))).archive.operation_id);
+  assert.equal(saved.intent.archive.operation_id,must(must(must(must(failure)))).archive.operation_id);
   assert.ok(!(await catalog.read(child,null)).archived);
 });
 test('failed_preparation_never_dispatches_archive',async t=>{

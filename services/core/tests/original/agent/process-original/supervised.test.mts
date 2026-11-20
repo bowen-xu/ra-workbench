@@ -1,4 +1,5 @@
-import {borrowMutable} from '../model-contracts-original/fixture.mts';
+import {Transport} from '../../../../src/agent/process/transport.mts';
+import {HeadTailBuffer} from '../../../../src/agent/process/output.mts';
 // Original process/supervised/tests.rs six complete supervisor tests.
 import test from 'node:test';import assert from 'node:assert/strict';import {existsSync} from 'node:fs';import {join} from 'node:path';
 import {SupervisedProcess,ProcessError,StopReason,type ProcessLimits} from '../../../../src/agent/process.mts';
@@ -19,8 +20,11 @@ test('cancellation_kills_and_reaps_instead_of_claiming_signal_is_completion',{sk
 test('deadline_is_not_starved_by_a_continuous_output_stream',{skip:!unix},async t=>{
   const budget={...limits(),executionTimeout:100,retainedBytes:0};
   const [owner,input]=SupervisedProcess.spawn(spec(temporary(t),"while :; do printf 'output'; done"),budget);input.close();
-  const first=await timeout(5000,owner.process.nextOutput());assert.ok(first?.kind==='pipe','expected pipe output');assert.ok(first.chunk.bytes.length>0);
-  owner.stdout.push(first.chunk.bytes);borrowMutable(owner).deadline=performance.now()+100;
+  // Rust child-module field access; verify the actual owned producers before inspecting them.
+  const transport:unknown=Reflect.get(owner,'process'),stdout:unknown=Reflect.get(owner,'stdout');
+  assert.ok(transport instanceof Transport);assert.ok(stdout instanceof HeadTailBuffer);
+  const first=await timeout(5000,transport.nextOutput());assert.ok(first?.kind==='pipe','expected pipe output');assert.ok(first.chunk.bytes.length>0);
+  stdout.push(first.chunk.bytes);assert.ok(Reflect.set(owner,'deadline',performance.now()+100));
   const outcome=await timeout(5000,owner.finish(pending()));assert.equal(outcome.reason,StopReason.Deadline);assert.ok(outcome.drained);
   assert.ok(outcome.stdout.head.length===0&&outcome.stdout.tail.length===0);assert.ok(outcome.stdout.omittedBytes>0n);assert.ok(outcome.exit);
 });

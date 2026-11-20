@@ -1,3 +1,4 @@
+import {sqlInteger} from '../model-contracts-original/fixture.mts';
 // Original catalog/search_tests.rs exact visible/invisible message seed and queries.
 import assert from 'node:assert/strict';import {AgentEvent,type EventPayload,AgentEventSerde} from '@research-assistant/agent-core/protocol';
 import {raw,fixed,id,createConversation,appendBatch,migrateThrough,type Connection} from './fixture.mts';
@@ -23,4 +24,4 @@ export async function seed(db:Connection,n:number){await createConversation(db,f
  {type:'textDelta',turnId:fixed(2),itemId:fixed(14),text:'Saved partial response'},
  ]);}
 export const searchQuery=(term:string)=>({term,scope:{internal:false,binding:null,archived:false,limit:10,before:null}});
-export async function rows(db:Connection){return(await db.all('select item_id, body, completed, last_ordinal from agent_search_messages order by conversation_id, start_ordinal')).map(r=>[r.item_id,r.body,Boolean(r.completed),BigInt(r.last_ordinal)] as const);}
+export async function rows(db:Connection){return(await db.all('select item_id, body, completed, last_ordinal from agent_search_messages order by conversation_id, start_ordinal')).map(r=>[r.item_id,r.body,Boolean(r.completed),sqlInteger(r.last_ordinal)] as const);}
