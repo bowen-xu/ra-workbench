@@ -171,6 +171,8 @@ export class LiteratureTraceService {
   writeResource(...args: WithoutOwner<Parameters<typeof writeResourceImpl>>): ReturnType<typeof writeResourceImpl> {
     return writeResourceImpl(this, ...args);
   }
+  /** Physical shutdown proof; JavaScript object references are not operation leases. */
+  operationOwnersReleased(): boolean {return this.stopping && this.stopped.signal.aborted && this.host === null && !this.cleanupFailed.value && this.doiOperations.isIdle() && this.hostMutex.isIdle();}
   async shutdown(): Promise<void> {
     this.stopping = true; this.stopped.abort(LiteratureTraceService.error('plugin_host_stopping', '应用正在关闭原生插件。'));
     const operations = await this.doiOperations.write();

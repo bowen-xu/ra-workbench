@@ -1,3 +1,4 @@
+import {closeCheckerOwners} from './owners.mts';
 import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original fixed structured_hbs_fixture.rs preparation; no HBS/UI acceptance.
 import fs from 'node:fs/promises';
@@ -34,8 +35,8 @@ export async function run(packageRoot:string,repositoryRoot=fileURLToPath(new UR
   let stopped:{ok:true}|{ok:false;error:unknown};try{await service.shutdown();stopped={ok:true};}catch(error){stopped={ok:false,error};}
   let result:{ok:true;value:Record<string,JsonValue>}|{ok:false;error:unknown};
   if(!prepared.ok)result={ok:false,error:stopped.ok?prepared.error:new Error(`fixture preparation failed: ${String(prepared.error)}; service shutdown failed: ${String(stopped.error)}`)};else if(!stopped.ok)result={ok:false,error:stopped.error};else result={ok:true,value:prepared.value};
-  const serviceReleased=service.strongCount()===1,database=store.sharedAgentConnection();let closeError:unknown;try{await database.shutdown();}catch(error){closeError=error;}database[Symbol.dispose]();store[Symbol.dispose]();service[Symbol.dispose]();
-  if(closeError!==undefined)throw closeError;if(!serviceReleased)throw new Error('structured HBS fixture still has an operation owner after shutdown');if(!result.ok)throw result.error;
+  const serviceReleased=await closeCheckerOwners(store,service);
+  if(!result.ok)throw result.error;if(!serviceReleased)throw new Error('structured HBS fixture still has an operation owner after shutdown');
   const receipt=result.value;Object.assign(receipt,{status:'prepared-structured-hbs-gui-fixture',packageKey:key,store:storePath,shutdown:{service:'passed',database:'passed',serviceStoreRuntimeDropped:true},scope:'Fixed synthetic preparation through original catalog, manual reading-unit and startup owners only; no HBS commit, Keep, preservation write, model, PDF or GUI acceptance.'});
   const path=join(directory,'fixture.json'),output=await fs.open(path,'wx');try{const bytes=encodePrettyJsonValue(receipt);let offset=0;while(offset<bytes.length){const written=(await output.write(bytes,offset,bytes.length-offset,null)).bytesWritten;if(!written)throw new Error('failed to write whole buffer');offset+=written;}await output.sync();}finally{await output.close();}
   print(Buffer.from(encodeJsonValue({receipt:path,status:receipt.status!,store:storePath})).toString('utf8'));

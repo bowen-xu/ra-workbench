@@ -17,6 +17,7 @@ export class AsyncMutex<Value> {
     if (this.poisoned) {lease.release(); throw new MutexPoisonedError();}
     return lease;
   }
+  isIdle(): boolean {return this.reservations === 0;}
   tryAcquire(): MutexLease<Value> | null {
     if (this.reservations !== 0) return null;
     if (this.poisoned) throw new MutexPoisonedError();
@@ -49,6 +50,7 @@ export class AsyncRwLock {
   private readers = 0;
   private writer = false;
   private readonly pending: {write: boolean; resolve(lease: Lease<void>): void}[] = [];
+  isIdle(): boolean {return this.readers === 0 && !this.writer && this.pending.length === 0;}
   read(): Promise<Lease<void>> {return this.acquire(false);}
   write(): Promise<Lease<void>> {return this.acquire(true);}
   private acquire(write: boolean): Promise<Lease<void>> {

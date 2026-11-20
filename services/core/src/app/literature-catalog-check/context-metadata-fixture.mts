@@ -1,3 +1,4 @@
+import {closeCheckerOwners} from './owners.mts';
 import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original context_metadata_fixture.rs fresh business fixture preparation.
 import fs from 'node:fs/promises';
@@ -43,11 +44,10 @@ export async function run(request:Request,repositoryRoot=fileURLToPath(new URL('
   let prepared:{ok:true;value:Record<string,JsonValue>}|{ok:false;error:unknown};try{prepared={ok:true,value:await prepare(store,service,key)};}catch(error){prepared={ok:false,error};}
   let closed:{ok:true}|{ok:false;error:unknown};try{await service.shutdown();closed={ok:true};}catch(error){closed={ok:false,error};}
   if(!prepared.ok)result={ok:false,error:closed.ok?prepared.error:new Error(`context fixture preparation failed: ${String(prepared.error)}; Native shutdown failed: ${String(closed.error)}`)};else if(!closed.ok)result={ok:false,error:closed.error};else result={ok:true,receipt:prepared.value};
-  const database=store.sharedAgentConnection();store[Symbol.dispose]();
-  const released=service.strongCount()===1;service[Symbol.dispose]();
-  await database.shutdown();database[Symbol.dispose]();
+  const released=await closeCheckerOwners(store,service);
+  if(!result.ok)throw result.error;
   if(!released)throw new Error('context metadata fixture retained an operation owner');
-  if(!result.ok)throw result.error;const receipt=result.receipt;
+  const receipt=result.receipt;
   Object.assign(receipt,{kind:'context-metadata-gui-business-fixture',version:1n,status:'prepared-business-fixture-only',packageKey:key,packageRoot,store:storePath,configuration,shutdown:{native:'passed',database:'passed',ownersReleased:true},scope:'Fresh seeded business fixture through original catalog and Core Note/structured writers. No Agent admission, model history, tool proof, parser/PDF, GUI, failure recovery or cold acceptance. This mode accepts no existing Store and has no reopen/reseed branch.'});
   const path=join(directory,'fixture.json'),output=await fs.open(path,'wx');try{const bytes=Buffer.concat([Buffer.from(encodePrettyJsonValue(receipt)),Buffer.from('\n')]);let offset=0;while(offset<bytes.length){const written=(await output.write(bytes,offset,bytes.length-offset,null)).bytesWritten;if(!written)throw new Error('failed to write whole buffer');offset+=written;}await output.sync();}finally{await output.close();}
   print(Buffer.from(encodeJsonValue({receipt:path,status:receipt.status!,store:storePath,run:directory})).toString('utf8'));
