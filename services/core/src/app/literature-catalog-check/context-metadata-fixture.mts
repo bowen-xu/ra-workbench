@@ -10,6 +10,7 @@ import {LiteratureTraceService} from '../../runtime-plugins/literature-trace/ser
 import {AppStore,AppStorePorts} from '../../storage/index.mts';
 import {RuntimeEvents} from '../../runtime-events.mts';
 import {requireDevelopmentBuild} from '../development-build.mts';
+import {sources} from '../core-sources.mts';
 import {prepare} from './context-metadata-fixture/seed.mts';
 const FLAG='--context-metadata-fixture',PREFIX='l09-context-group-fixture-';
 export interface Request {packageRoot:string;packageKey:string}
@@ -27,7 +28,7 @@ export async function run(request:Request,repositoryRoot=fileURLToPath(new URL('
   const packageRoot=await fs.realpath(request.packageRoot),tail=relative(temporary,packageRoot);
   if(!tail||tail==='..'||tail.startsWith('../')||isAbsolute(tail))throw new Error('context metadata fixture accepts an explicit package root below repository .tmp');
   const catalog=new RuntimePluginCatalog(packageRoot),listing=await catalog.discover();
-  if(listing.packages.length!==1||listing.packages[0]!.packageKey!==request.packageKey||listing.packages[0]!.manifest.id!=='literature_library')throw new Error('context metadata fixture requires exactly the selected literature package');
+  if(listing.packages.length!==1||listing.packages[0]!.packageKey!==request.packageKey||!isJsonObject(listing.packages[0]!.manifest)||listing.packages[0]!.manifest.id!=='literature_library')throw new Error('context metadata fixture requires exactly the selected literature package');
   const provides=listing.packages[0]!.manifest.provides;
   if(!Array.isArray(provides)||!provides.some(value=>isJsonObject(value)&&value.id===CAPABILITY_ID&&value.version===BigInt(CAPABILITY_VERSION)))throw new Error('selected fixture package does not declare context metadata projection');
   const parent=join(temporary,'runtime-plugins');try{await fs.stat(parent);}catch{await fs.mkdir(parent);}
@@ -35,13 +36,13 @@ export async function run(request:Request,repositoryRoot=fileURLToPath(new URL('
   const directory=await fs.realpath(await fs.mkdtemp(join(parent,PREFIX)));if(dirname(directory)!==parent)throw new Error('fresh context metadata fixture escaped its fixed parent');
   const storePath=join(directory,'store'),configuration=join(directory,'configuration');await fs.mkdir(configuration);
   const service=new LiteratureTraceService(catalog),key=request.packageKey;
-  let store=await AppStore.openWithPaths({dataDirectory:storePath,agentConfigurationDirectory:configuration},AppStorePorts.withEvents(new RuntimeEvents(()=>undefined),{}));
+  let store=await AppStore.openWithPaths({dataDirectory:storePath,agentConfigurationDirectory:configuration},AppStorePorts.withEvents(new RuntimeEvents(()=>undefined),sources()));
   store=store.withNativeNoteTrace({service,packageKey:key});
   if(dirname(await fs.realpath(storePath))!==directory||dirname(await fs.realpath(configuration))!==directory)throw new Error('fresh fixture Store/configuration identity differs');
   let result:{ok:true;receipt:Record<string,JsonValue>}|{ok:false;error:unknown};
   let prepared:{ok:true;value:Record<string,JsonValue>}|{ok:false;error:unknown};try{prepared={ok:true,value:await prepare(store,service,key)};}catch(error){prepared={ok:false,error};}
   let closed:{ok:true}|{ok:false;error:unknown};try{await service.shutdown();closed={ok:true};}catch(error){closed={ok:false,error};}
-  if(prepared.ok&&closed.ok)result={ok:true,receipt:prepared.value};else if(!prepared.ok&&closed.ok)result={ok:false,error:prepared.error};else if(prepared.ok&&!closed.ok)result={ok:false,error:closed.error};else result={ok:false,error:new Error(`context fixture preparation failed: ${String(prepared.error)}; Native shutdown failed: ${String(closed.error)}`)};
+  if(!prepared.ok)result={ok:false,error:closed.ok?prepared.error:new Error(`context fixture preparation failed: ${String(prepared.error)}; Native shutdown failed: ${String(closed.error)}`)};else if(!closed.ok)result={ok:false,error:closed.error};else result={ok:true,receipt:prepared.value};
   const database=store.sharedAgentConnection();store[Symbol.dispose]();
   const released=service.strongCount()===1;service[Symbol.dispose]();
   await database.shutdown();database[Symbol.dispose]();
