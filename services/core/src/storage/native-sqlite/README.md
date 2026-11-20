@@ -1,13 +1,18 @@
-# Native SQLite connection candidate
+# Native SQLite physical connection
 
 `NativeConnection.open(filename, {libraryPath})` binds the public SQLite C API
-through the existing pinned Koffi dependency. The caller must explicitly select
-a trusted library. There is no platform-dependent production default, installer,
-library download or project-owned native compilation here. AppStore accepts the
-App-owned `sqlConnectionFactory` through its physical `Connection` port. App
-composition selects `WorkerConnection` when `RESEARCH_ASSISTANT_SQLITE_LIBRARY`
-contains an absolute trusted library path; without it the existing driver stays
-selected. Portable library delivery and Electron selection remain gates.
+through the existing pinned Koffi dependency. App selects a trusted library.
+On macOS its normal source composition uses the system
+`/usr/lib/libsqlite3.dylib` ABI, including dyld shared-cache delivery; it does not
+copy the system library into the application. No library download, installer or
+project-owned native compilation is introduced. AppStore accepts the App-owned
+`sqlConnectionFactory` through its physical `Connection` port. App composition
+always supplies `WorkerConnection`. An explicit
+`RESEARCH_ASSISTANT_SQLITE_LIBRARY` absolute path overrides the App-selected
+resource; invalid paths are rejected. Other platforms currently require that
+explicit trusted resource (`SQLITE_LIBRARY_RESOURCE_REQUIRED`) until their
+defaults and distribution are validated. There is no fallback to a connection
+that lacks the original dynamic authorizer/scalar boundary.
 
 The connection serializes native work and retains one asynchronous transaction
 lease through its nested statements. Close stops admission, waits for accepted
@@ -52,11 +57,15 @@ environment; the root Emscripten namespace is not substituted for that package's
 own declaration version. It runs the native connection and Core worker suites.
 They cover original scalar producers with `trusted_schema=off`, actual BEGIN/FTS
 authorizer counts and rejection, rollback, binding and cursor reuse, WAL reopen,
-backup cleanup, interruption and accepted work draining before close. The test
-library path is explicit in the harness; its availability and successful probes
-do not select that OS library for product delivery. The real AppStore has executed
+backup cleanup, interruption and accepted work draining before close. These
+lower-level suites retain explicit per-platform fixture library selection.
+The real AppStore has executed
 the complete unchanged migration chain and checksums, a gated read joined before
 projection disposal, and SQL/log cold reopen. The original Core entry has also
 run through finite desktop ports with this explicit resource selected. Domain
-checker acceptance, historical recovery matrices, real Electron bootstrap and
-portable library delivery remain gates.
+checker acceptance, historical recovery matrices and other-platform delivery
+remain gates. On Darwin arm64, the actual disposable Electron bundle now passes
+original Core initialization, command/persistence checks, production Web facade
+calls, save-gated quit and cold reopen with the override removed. The default
+resource test records the actual system version/source ID; an OS update is not
+treated as the same upstream SQLite build without rerunning the relevant gates.

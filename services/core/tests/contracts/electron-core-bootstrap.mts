@@ -10,7 +10,9 @@ import {RuntimeEvents} from '../../src/runtime-events.mts';
 import {createConversation} from '../../src/agent/repository/journal.mts';
 
 assert.equal(process.platform, 'darwin'); assert.equal(process.arch, 'arm64');
-assert.ok(process.env.RESEARCH_ASSISTANT_SQLITE_LIBRARY, 'choose a trusted SQLite library explicitly');
+// This acceptance must exercise the App's default resource, including fixture
+// creation and both real Core processes, without inheriting a shell workaround.
+delete process.env.RESEARCH_ASSISTANT_SQLITE_LIBRARY;
 const root = await realpath('.'), bundle = await realpath('.tmp/Research Assistant Dev.app');
 assert.ok(bundle.startsWith(path.join(root, '.tmp') + path.sep));
 assert.equal(execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', path.join(bundle, 'Contents/Info.plist')], {encoding: 'utf8'}).trim(), 'com.bowenxu.research-assistant.dev');
