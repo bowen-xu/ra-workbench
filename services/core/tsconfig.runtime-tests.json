@@ -9,6 +9,7 @@
     "tests/contracts/bootstrap-resources.test.mts",
     "tests/contracts/command-codecs.test.mts",
     "tests/contracts/command-arguments.test.mts",
+    "tests/contracts/command-execution.test.mts",
     "tests/contracts/electron-core-bootstrap.mts"
   ],
   "exclude": []
