@@ -1,3 +1,4 @@
+import {tomlJsonValue} from './config/toml-json.mts';
 // Original core/agent/config.rs, c54f796: application TOML layers, no credential/model-facing paths.
 import {lstat, realpath} from 'node:fs/promises';
 import {isAbsolute, join} from 'node:path';
@@ -5,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {parse as parseToml} from 'smol-toml';
 import {parseForESLint, traverseNodes} from 'toml-eslint-parser';
 import {defineSerde, type Shape} from '@research-assistant/workbench-backend-sdk/serde';
-import {encodeJsonValue, type JsonEncodeValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {InstructionConfigPatchSerde, resolveInstructionConfig, type ConfigTier, type ConfigLayer, type InstructionConfigPatch} from '@research-assistant/agent-core/config';
 import type {ModelIdentity} from '@research-assistant/agent-core/protocol';
 import {InstructionReadError, Directory, type InstructionAuthorization} from './instructions.mts';
@@ -27,12 +28,6 @@ export function decodeDocument(text: string): ConfigDocument {
     const {ast} = parseForESLint(text, {tomlVersion: '1.0'}); traverseNodes(ast, {enterNode(node) {if (node.type === 'TOMLValue' && node.kind === 'integer' && (node.bigint > 9223372036854775807n || node.bigint < -9223372036854775808n)) throw new ConfigReadError('Invalid');}, leaveNode() {}});
     const parsed = DocumentSerde.decode(encodeJsonValue(tomlJsonValue(parseToml(text, {integersAsBigInt: true})))); return {...parsed, profiles: Profiles.fromWire(parsed.profiles), skills: SkillsConfig.fromWire(parsed.skills)};
   } catch {throw new ConfigReadError('Invalid');}
-}
-function tomlJsonValue(value: unknown): JsonEncodeValue {
-  if (value === null || typeof value === 'string' || typeof value === 'boolean' || typeof value === 'bigint' || typeof value === 'number') return value;
-  if (Array.isArray(value)) return value.map(tomlJsonValue);
-  if (typeof value !== 'object' || (Object.getPrototypeOf(value) !== null && Object.getPrototypeOf(value) !== Object.prototype)) throw new ConfigReadError('Invalid');
-  return new Map(Object.entries(value).map(([key, child]) => [key, tomlJsonValue(child)]));
 }
 export async function readUserLayer(root: string): Promise<ConfigLayer | null> {const saved = await readUserDocument(root); return saved === null ? null : {origin: {tier: 'user', source_id: 'agent/config.toml', revision: saved[1]}, instructions: saved[0].instructions};}
 export async function remoteCompactionV2(root: string): Promise<boolean> {return (await readUserDocument(root))?.[0].features.remote_compaction_v2 ?? true;}

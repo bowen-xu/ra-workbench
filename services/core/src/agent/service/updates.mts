@@ -11,9 +11,9 @@ export async function waitAcceptedInner(this: AgentSessionService, id: Conversat
     for (;;) {try {const notice = await notices.recv(deadline); if (notice === null) return idle(); if (notice.conversation_id === id) break; if (performance.now() >= deadline) return idle();} catch (cause) {if (cause instanceof NoticeError && cause.kind === 'Lagged') break; throw new AgentServiceError('Unavailable', cause);}}
   }
 }
-export async function waitForAcceptedHistory(this: AgentSessionService, id: ConversationId, after: bigint, waitMs: number): Promise<AcceptedHistoryUpdate> {const release = acquire(this, after, waitMs); try {const notices = this.subscribe(), deadline = performance.now() + waitMs; return await this.waitAcceptedInner(id, after, deadline, notices);} finally {release();}}
+export async function waitForAcceptedHistory(this: AgentSessionService, id: ConversationId, after: bigint, waitMs: number): Promise<AcceptedHistoryUpdate> {const release = acquire(this, after, waitMs); try {using notices = this.subscribe(); const deadline = performance.now() + waitMs; return await this.waitAcceptedInner(id, after, deadline, notices);} finally {release();}}
 export async function waitForHistory(this: AgentSessionService, id: ConversationId, after: bigint, waitMs: number): Promise<bigint | null> {
-  const release = acquire(this, after, waitMs); try {const notices = this.subscribe(), deadline = performance.now() + waitMs;
+  const release = acquire(this, after, waitMs); try {using notices = this.subscribe(); const deadline = performance.now() + waitMs;
     if (this.acceptedHistory.watermark(id) === null) {const page = await this.readSince(id, after, 1); this.observeHistorySnapshot(id, page.durable_count);}
     const update = await this.waitAcceptedInner(id, after, deadline, notices); if (update.resync_required) {const page = await this.readSince(id, after, 1); this.observeHistorySnapshot(id, page.durable_count); return page.durable_count > after ? page.durable_count : null;} return update.watermark;
   } finally {release();}

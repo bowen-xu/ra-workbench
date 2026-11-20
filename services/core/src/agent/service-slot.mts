@@ -27,26 +27,33 @@ export class SlotHandle implements Disposable {
   tryLock(): SlotGuard | null {return this.slot.tryLock();}
   [Symbol.dispose](): void {if (!this.released) {this.released = true; this.slot.references--;}}
 }
-export class NoticeError extends Error {constructor(readonly kind: 'Lagged' | 'Closed', readonly skipped = 0) {super(kind);}}
+export class NoticeError extends Error {constructor(readonly kind: 'Lagged' | 'Closed' | 'Empty', readonly skipped = 0) {super(kind);}}
 export class NoticeChannel<T> {
   private readonly values: {seq: number; value: T}[] = [];
   private next = 0;
+  private receivers = 0;
   private closed = false;
   private readonly wake = new Set<() => void>();
   constructor(readonly capacity: number) {}
-  subscribe(): NoticeReceiver<T> {return new NoticeReceiver(this, this.next);}
+  receiverCount(): number {return this.receivers;}
+  subscribe(): NoticeReceiver<T> {this.receivers++;return new NoticeReceiver(this, this.next,()=>{this.receivers--;for(const wake of [...this.wake])wake();});}
   send(value: T): void {if (this.closed) throw new NoticeError('Closed'); this.values.push({seq: this.next++, value}); while (this.values.length > this.capacity) this.values.shift(); for (const wake of [...this.wake]) wake();}
   close(): void {this.closed = true; for (const wake of [...this.wake]) wake();}
-  async receive(cursor: {value: number}, deadline: number): Promise<T | null> {
+  tryReceive(cursor: {value: number; closed?: boolean}): T {
+    if(cursor.closed)throw new NoticeError('Closed');
+    const first = this.values[0];
+    if (first && cursor.value < first.seq) {const lost = first.seq - cursor.value; cursor.value = first.seq; throw new NoticeError('Lagged', lost);}
+    const found = this.values.find(record => record.seq === cursor.value);
+    if (found) {cursor.value++; return found.value;}
+    if (this.closed) throw new NoticeError('Closed');
+    throw new NoticeError('Empty');
+  }
+  async receive(cursor: {value: number; closed?: boolean}, deadline: number): Promise<T | null> {
     for (;;) {
-      const first = this.values[0];
-      if (first && cursor.value < first.seq) {const lost = first.seq - cursor.value; cursor.value = first.seq; throw new NoticeError('Lagged', lost);}
-      const found = this.values.find(record => record.seq === cursor.value);
-      if (found) {cursor.value++; return found.value;}
-      if (this.closed) throw new NoticeError('Closed');
+      try {return this.tryReceive(cursor);} catch (cause) {if(!(cause instanceof NoticeError)||cause.kind!=='Empty')throw cause;}
       const remaining = deadline - performance.now(); if (remaining <= 0) return null;
       await new Promise<void>(resolve => {let timer: ReturnType<typeof setTimeout> | undefined; const done = (): void => {clearTimeout(timer); this.wake.delete(done); resolve();}; this.wake.add(done); if (Number.isFinite(remaining)) timer = setTimeout(done, remaining);});
     }
   }
 }
-export class NoticeReceiver<T> {private readonly cursor: {value: number}; constructor(private readonly channel: NoticeChannel<T>, cursor: number) {this.cursor = {value: cursor};} recv(deadline = Infinity): Promise<T | null> {return this.channel.receive(this.cursor, deadline);}}
+export class NoticeReceiver<T> implements Disposable {private readonly cursor: {value: number; closed?: boolean}; constructor(private readonly channel: NoticeChannel<T>, cursor: number, private readonly release:()=>void) {this.cursor = {value: cursor};} [Symbol.dispose]():void{if(this.cursor.closed)return;this.cursor.closed=true;this.release();} tryRecv(): T {return this.channel.tryReceive(this.cursor);} recv(deadline = Infinity): Promise<T | null> {return this.channel.receive(this.cursor, deadline);}}

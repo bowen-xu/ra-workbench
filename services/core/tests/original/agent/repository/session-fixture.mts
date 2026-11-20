@@ -1,6 +1,6 @@
 // Original repository/session_tests.rs and service/tests.rs setup, Workbench c54f796.
 // Real production SQL/migrations/store; no in-memory replacement of the journal owner.
-import sqlite3 from '@appthreat/sqlite3';
+import {openFixtureConnection} from '../sqlite-fixture-owner.mts';
 import {randomUUID} from 'node:crypto';
 import {AgentEvent, type EventPayload} from '@research-assistant/agent-core/protocol';
 import type {WriterLease} from '@research-assistant/agent-core/conversation';
@@ -16,10 +16,10 @@ export const start = (id: string): AgentEvent => event(id, 1n, {type: 'turnStart
 export const serviceStart = (id: string): AgentEvent => event(id, 1n, {type: 'turnStarted', taskKind: 'regular', turnId: uuid(2),
   contextSnapshotId: uuid(3), model: {providerId: 'test', modelId: 'test', revision: null}});
 export async function repositorySetup() {
-  const connection = await sqlite3.open(':memory:'); connection.configure('integerMode', 'mixed'); await migrateThrough(connection, 67);
+  const connection = await openFixtureConnection(); connection.configure('integerMode', 'mixed'); await migrateThrough(connection, 67);
   const database = Database.forCompatibilityFixture(connection);
   const store = new SqliteConversationStore<AgentEvent>(database, 'Session');
-  return {connection, database, store, id: randomUUID(), close: () => connection.close()};
+  return {connection, database, store, id: randomUUID(), close: async () => {if(connection.open)await connection.close();}};
 }
 export async function serviceSetup() {
   const fixture = await repositorySetup();
