@@ -23,7 +23,7 @@ export async function initialWindowMetadata(this: AgentSessionService, conversat
     return await store.recordInitialMetadata({conversation, window: identity.current, boundary: session.projection().seq(), turn, body: message.text}, signal);
   } finally {guard.release();}
 }
-export async function threadHint(this: AgentSessionService, conversation: string): Promise<string | null> {if (process.platform === 'win32') return null; return (await this.mcpRuntime())?.threadHint(conversation) ?? null;}
+export async function threadHint(this: AgentSessionService, conversation: string): Promise<string | null> {if (process.platform === 'win32') return null; await using runtime=await this.mcpRuntime();return runtime===null?null:await runtime.threadHint(conversation);}
 export async function contextFragments(this: AgentSessionService, conversation: string, window: string | null, after: bigint): Promise<Map<string, string[]>> {
   if (this.compactionDb === null) return new Map(); const batches = await new SqliteContextCheckpointStore(this.compactionDb).contextFragments(conversation, window, after), fragments = new Map<string, string[]>();
   for (const batch of batches) fragments.set(batch.anchor_item_id, [...(fragments.get(batch.anchor_item_id) ?? []), ...batch.fragments]); return fragments;

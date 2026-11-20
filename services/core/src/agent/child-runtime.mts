@@ -63,12 +63,13 @@ export function boundedSpecs(input: SpecInputs): readonly [SubtaskSpec, SubtaskS
 }
 export async function persistRunning(store: AppStore, spec: SubtaskSpec): Promise<void> {await notifications.write(store, new RuntimeUnavailable(), async db => {try {await subtasks.insert(db, spec);} catch {throw new RuntimeUnavailable();} return [undefined, spec.parent_conversation_id];});}
 /** Original Unix MCP owner check. Invalid configuration clears the stale installed runtime. */
-export async function mcpRuntimeForConversation(store: AppStore, sessions: AgentSessionService, conversation: string): Promise<McpToolProvider | null> {
-  const runtime = await sessions.mcpRuntime(); if (runtime === null) return null; let identities: [string, string, string][] | null = null;
+export async function mcpRuntimeForConversation(store: AppStore, sessions: AgentSessionService, conversation: string, namespaceTools = false): Promise<McpToolProvider | null> {
+  await using runtime = await sessions.mcpRuntime(); if (runtime === null) return null; let identities: [string, string, string][] | null = null;
   try {const configured = await readFromRoot(store.agentConfigurationDirectory()); if (configured !== null) {const guard = await store.sharedAgentConnection().lock(); try {const current: [string, string, string][] = []; for (const server of configured.filter(server => server.enabled)) {let approval; try {approval = await readApproval(guard.raw, server.serverId);} catch {continue;} if (approval !== null && approval.environment_id === server.environmentId && approval.revision === server.revision) current.push([server.serverId, server.environmentId, server.revision]);} identities = current;} finally {await guard.close();}}} catch {identities = null;}
   if (identities === null || !runtimeIdentitiesMatch(runtime.identities(), identities)) {await sessions.clearMcpRuntime(); return null;}
   let childScope: ReadonlySet<string> | null = null; try {const guard = await store.sharedAgentConnection().lock(); try {childScope = (await subtasks.findByChild(guard.raw, conversation))?.approved_servers ?? null;} finally {await guard.close();}} catch {/* Preserve the original optional child-row observation. */}
-  return childScope === null ? runtime : runtime.scoped(childScope);
+  await using selected = childScope === null ? runtime.retain() : runtime.scoped(childScope);
+  return namespaceTools ? selected.namespacedView() : selected.retain();
 }
 export async function failAndArchive(store: AppStore, catalog: SqliteConversationCatalog, child: string, request: string): Promise<void> {await finish(store, child, 'Failed'); await archiveChild(store, catalog, child, request);}
 export function trackStarted(store: AppStore, sessions: AgentSessionService, parent: string, child: string, owned: OwnedTurn): void {try {sessions.tasks().linkChild(parent, child);} catch {try {sessions.tasks().cancel(child, owned.task.runId());} catch {/* Original cancellation request is best effort; terminal watcher still owns receipt. */} spawnFinish(store, child, owned); throw new RuntimeUnavailable();} spawnFinish(store, child, owned);}

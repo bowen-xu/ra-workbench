@@ -46,7 +46,7 @@ export async function spawnPaperChildWithId(store: AppStore, catalog: SqliteConv
   let active; try {active = sessions.tasks().hasActive(request.parentConversationId);} catch {throw new Error('ExecutionUnavailable');} if (!active) throw new Error('ParentNotRunning');
   if (rustTrim(request.paperId) === '' || rustTrim(request.paperContextSnapshotId) === '' || request.expectedContextHash === '') throw new Error('InvalidRequest');
   // Approved servers derive from the parent's real runtime, never the request's supplied set.
-  const approved = (await runtime.mcpRuntimeForConversation(store, sessions, request.parentConversationId))?.approvedServers() ?? new Set<string>();
+  await using selectedMcp = await runtime.mcpRuntimeForConversation(store, sessions, request.parentConversationId); const approved = selectedMcp?.approvedServers() ?? new Set<string>();
   try {await catalog.read(request.parentConversationId, {kind: 'paper', resourceId: request.paperId});} catch (cause) {throw new Error((cause as CatalogError).code === 'NotFound' ? 'ParentNotFound' : 'StorageUnavailable');}
   let parentRecord; try {parentRecord = await SqliteSubmissionStore.forApp(store).getByTurn(request.parentConversationId, request.parentTurnId);} catch {throw new Error('ParentNotFound');}
   if (parentRecord.conversation_id !== request.parentConversationId || isNilUuid(parentRecord.context_snapshot_id)) throw new Error('InvalidRequest');

@@ -1,6 +1,9 @@
 /** Original tests/mcp_namespace.rs synthetic Provider has every original trait method. */
 import assert from 'node:assert/strict'; import {test} from 'node:test'; import {ToolExecutor, RunError, type ToolOutput} from '@research-assistant/agent-core/runner'; import type {ToolCall, ToolDefinition} from '@research-assistant/agent-core/model'; import type {McpToolProvider} from '../../../../src/agent/mcp-runtime.mts'; import {AgentSessionService} from '../../../../src/agent/service.mts'; import {forSubmissionWithMcp} from '../../../../src/agent/writing-submission/tools.mts'; import {fixture, request, WritingSubmissionService, v4} from './preparation-original-fixture.mts';
 class Provider extends ToolExecutor implements McpToolProvider {
+  retain():Provider{return new Provider();}
+  async [Symbol.asyncDispose]():Promise<void>{/* Stateless synthetic provider owns no process or connection. */}
+
   definitions(): ToolDefinition[] {return [{namespace: 'mcp__fixture', name: 'research_spawn_subtask', description: 'fixture', parameters: {type: 'object'}}];}
   approvedServers(): Set<string> {return new Set(['fixture']);}
   namespacedView(): McpToolProvider {return this;}

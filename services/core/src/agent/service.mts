@@ -74,9 +74,9 @@ export class AgentSessionService {
   processes(): ProcessRegistry {return this.processRegistry;}
   tasks(): AgentTaskRegistry {return this.taskRegistry;}
   taskSettlementDatabase(): Database | null {return this.compactionDb?.logged() ? this.compactionDb : null;}
-  async installMcpRuntime(runtime: McpRuntime): Promise<void> {this.installedMcpRuntime = runtime;}
+  async installMcpRuntime(runtime: McpRuntime): Promise<void> {const retained=runtime.retain(),old=this.installedMcpRuntime;this.installedMcpRuntime=retained;await old?.[Symbol.asyncDispose]();}
   async clearMcpRuntime(): Promise<void> {const old = this.installedMcpRuntime; this.installedMcpRuntime = null; await old?.[Symbol.asyncDispose]();}
-  async mcpRuntime(): Promise<McpRuntime | null> {return this.installedMcpRuntime;}
+  async mcpRuntime(): Promise<McpRuntime | null> {return this.installedMcpRuntime?.retain()??null;}
   subscribe() {return this.notices.subscribe();}
   slot(id: ConversationId, create: boolean): SlotHandle {
     const found = this.sessions.get(id); if (found) return found.retain(); if (!create) throw new AgentServiceError('NotOpen');

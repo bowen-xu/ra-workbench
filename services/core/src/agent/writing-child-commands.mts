@@ -49,7 +49,7 @@ export async function spawnWritingChildWithId(store: AppStore, catalog: SqliteCo
   try {parentRecord = await submissions.getByTurn(request.parentConversationId, request.parentTurnId);} catch {throw new WritingChildError('ParentNotFound');}
   if (parentRecord.conversation_id !== request.parentConversationId) throw new WritingChildError('InvalidRequest');
   // As in the original, the renderer's approvedServers is not authority: use the parent's installed, rechecked runtime.
-  const approved = (await runtime.mcpRuntimeForConversation(store, sessions, request.parentConversationId))?.approvedServers() ?? new Set<string>();
+  await using selectedMcp = await runtime.mcpRuntimeForConversation(store, sessions, request.parentConversationId); const approved = selectedMcp?.approvedServers() ?? new Set<string>();
   const spawn = new SpawnRequest({prompt: request.prompt, context_snapshot_id: parentRecord.context_snapshot_id, model_calls: 1n, tool_calls: 1n, approved_servers: approved});
   try {spawn.validate();} catch {throw new WritingChildError('InvalidRequest');}
   const creation = childCreation.intent(childId, {kind: 'manuscript', resourceId: request.manuscriptId}, childCreation.Host.Writing);

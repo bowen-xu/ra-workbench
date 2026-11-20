@@ -16,6 +16,7 @@ export interface CompactionStart {conversation_id: ConversationId; request_id: s
 export async function startCompaction(this: AgentExecution, service: AgentSessionService, submissions: SubmissionStore, id: ConversationId, requestId: string, materializer: ImageMaterializer | null): Promise<SubmissionAdmission> {const expected = (await service.open(id)).seq(); return this.startConfirmedCompaction(service, submissions, {conversation_id: id, request_id: requestId, expected_revision: expected}, materializer);}
 export async function startConfirmedCompaction(this: AgentExecution, service: AgentSessionService, submissions: SubmissionStore, scope: CompactionStart, materializer: ImageMaterializer | null): Promise<SubmissionAdmission> {
   return service.startCompactSubmission(submissions, scope.conversation_id, scope.request_id, scope.expected_revision, async (record, history, signal) => {
+    await using retainedMcp=this.mcpOwner?.retain()??null;
     const sink = new ServiceTurnSink(service, scope.conversation_id, scope.request_id), retained = new Map(); let failure: RunError | null = null;
     try {
       const tokenBudget = NativeTokenBudgetTools.new(this, service, record, signal), budgetTools = new TokenBudgetTools(tokenBudget), sourceTools = new SubmissionTools(record); let registry;

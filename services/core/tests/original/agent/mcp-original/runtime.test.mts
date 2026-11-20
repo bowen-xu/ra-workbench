@@ -8,8 +8,8 @@ class RotatingCredentials implements CredentialResolver{secret='old-secret';reso
 const rotatingServer=()=>configured('credentialed',true,script('rotating'),'project',undefined,'mcp:rotating');
 test('builds_registered_and_authorized_runtime_from_host_config',async()=>{
   const runtime=await McpRuntime.build([configured('literature',true,script('discovery'))],new Set(['literature']),2000);assert.equal(runtime.definitions().length,1);assert.ok(runtime.registry().get('literature'));assert.deepEqual(runtime.identities(),[['literature','project','r1']]);
-  const emptyScope=runtime.scoped(new Set());assert.equal(emptyScope.definitions().length,0);assert.equal(emptyScope.resolveName('literature__search'),'registered');assert.equal(emptyScope.resolveName('literature__missing'),'notFound');assert.throws(()=>emptyScope.validate(call('literature__search','call-scoped')));
-  const approvedScope=runtime.scoped(new Set(['literature']));assert.equal(approvedScope.definitions().length,1);approvedScope.validate(call('literature__search','call-approved'));await runtime[Symbol.asyncDispose]();
+  await using emptyScope=runtime.scoped(new Set());assert.equal(emptyScope.definitions().length,0);assert.equal(emptyScope.resolveName('literature__search'),'registered');assert.equal(emptyScope.resolveName('literature__missing'),'notFound');assert.throws(()=>emptyScope.validate(call('literature__search','call-scoped')));
+  await using approvedScope=runtime.scoped(new Set(['literature']));assert.equal(approvedScope.definitions().length,1);approvedScope.validate(call('literature__search','call-approved'));await runtime[Symbol.asyncDispose]();
 });
 test('discovers_and_executes_a_real_external_mcp_server',{skip:'requires RA_EXTERNAL_MCP_SERVER pointing at the built external RMCP server'},async()=>{
   const program=process.env.RA_EXTERNAL_MCP_SERVER;assert.ok(program,'RA_EXTERNAL_MCP_SERVER must point to rmcp_test_server');const server=new ConfiguredServer('external','reference-project','pinned-source',{kind:'stdio',program,arguments:[],directory:process.cwd()},new Map(),null,true);

@@ -48,8 +48,7 @@ async function startWithCallLimits(store: AppStore, models: AgentModelResolver, 
   if (record.input.reasoningEffort !== null && !profile.capabilities.reasoningEfforts.includes(record.input.reasoningEffort)) throw new Error('UnsupportedModel');
   let prepared; try {prepared = await models.prepare('Reading', {providerId: record.input.model.providerId, modelId: record.input.model.modelId, reasoningEffort: record.input.reasoningEffort, serviceTier: record.input.serviceTier});} catch {throw new Error('ModelUnavailable');}
   let transport; try {transport = await profile.transportWithModelHistory(store, record, prepared, models, 'Reading');} catch {throw new Error('ModelUnavailable');}
-  let mcpRuntime = null;
-  if (process.platform !== 'win32') {mcpRuntime = await mcpRuntimeForConversation(store, sessions, request.conversationId); if (mcpRuntime !== null && transport.supportsNamespaceTools()) mcpRuntime = mcpRuntime.namespacedView();}
+  await using mcpRuntime = process.platform === 'win32' ? null : await mcpRuntimeForConversation(store, sessions, request.conversationId, transport.supportsNamespaceTools());
   const fallback: ToolExecutor = mcpRuntime ?? new RejectingToolExecutor();
   let skillTools; try {skillTools = await skillApplication.tools(store, record);} catch {throw new Error('RecoveryRequired');}
   const extensions = composeHostTools(new RejectingToolExecutor(), skillTools, skillTools.definitions(), fallback, mcpRuntime?.definitions() ?? []);
@@ -59,7 +58,7 @@ async function startWithCallLimits(store: AppStore, models: AgentModelResolver, 
   hostTools = await resourceRegistration(store, record, hostTools);
   let stopHooks = null, compactionHooks, compactionStrategy;
   try {if (process.platform === 'darwin') stopHooks = await NativeStopBinding.prepare(models, 'Reading', store, record, registered.workspace); compactionHooks = await models.prepareCompactionHooksForProfile('Reading', record, profile, registered.workspace); compactionStrategy = profile.compactionStrategy(transport);} catch {throw new Error('RecoveryRequired');}
-  const execution = new AgentExecution({stopHooks, compactionHooks, compactionStrategy, model: record.input.model, transport: new BoundTransport(store, receipt, record, transport), hostTools, systemInstructions: READING, limits: profile.limits, maxOutputTokens: profile.max_output_tokens, maxInputBytes: profile.max_input_bytes});
+  await using execution = new AgentExecution({mcpOwner:mcpRuntime,stopHooks, compactionHooks, compactionStrategy, model: record.input.model, transport: new BoundTransport(store, receipt, record, transport), hostTools, systemInstructions: READING, limits: profile.limits, maxOutputTokens: profile.max_output_tokens, maxInputBytes: profile.max_input_bytes});
   try {return await execution.startWithImagesAndSteering(sessions, SqliteSubmissionStore.forApp(store), new AppImageMaterializer(store), request.conversationId, request.requestId, new SqliteSteeringStore(store.sharedAgentConnection()));} catch {throw new Error('RecoveryRequired');}
 }
 // Original host contributes no private built-in source definitions; AgentExecution owns those.

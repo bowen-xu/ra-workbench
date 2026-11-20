@@ -58,7 +58,7 @@ export async function startSelectedChecked(store: AppStore, sessions: AgentSessi
   const transport = await factory(structuredClone(record), profile.clone());
   let repeated; try {repeated = await submission.restoreSelected(store, receipt);} catch (cause) {if (!(cause instanceof submission.Error)) throw cause; throw new Error('Preparation', cause);} if (!ownedValueEqual(repeated, record)) throw new Error('ConfirmationMismatch');
   if (queue !== null) try {await queueAdmission.admit(store, receipt, record, queue);} catch (cause) {throw Error.fromQueue(cause);}
-  let mcp = null; if (process.platform !== 'win32') {mcp = await mcpRuntimeForConversation(store, sessions, receipt.conversationId); if (mcp !== null && transport.supportsNamespaceTools()) mcp = mcp.namespacedView();}
+  await using mcp = process.platform === 'win32' ? null : await mcpRuntimeForConversation(store, sessions, receipt.conversationId, transport.supportsNamespaceTools());
   // Original subtask spawn remains disabled until its recovery path is complete.
   const selected: ToolExecutor = receipt.resource.kind === 'page' ? new noteTools.NoteTools(store, {conversationId: receipt.conversationId, requestId: receipt.requestId, pageId: receipt.resource.id()}, record) : new ReadOnlyNoteTools();
   const definitions = receipt.resource.kind === 'page' ? noteTools.definitions() : []; let skills;
@@ -70,7 +70,7 @@ export async function startSelectedChecked(store: AppStore, sessions: AgentSessi
   let hostTools = registered.tools; if (process.platform === 'darwin') try {hostTools = hookSpillRegistration(store, record, profile, registered.workspace, hostTools);} catch {throw new Error('RecoveryRequired');} hostTools = await resourceRegistration(store, record, hostTools);
   let stopHooks = null, compactionHooks = null, compactionStrategy;
   try {if (models !== null) {if (process.platform === 'darwin') stopHooks = await NativeStopBinding.prepare(models, 'Notes', store, record, registered.workspace); compactionHooks = await models.prepareCompactionHooksForProfile('Notes', record, profile, registered.workspace);} compactionStrategy = profile.compactionStrategy(transport);} catch {throw new Error('RecoveryRequired');}
-  const execution = new AgentExecution({stopHooks, compactionHooks, compactionStrategy, model: record.input.model, transport: new BoundTransport(store, receipt, record, transport), hostTools, systemInstructions: NOTES, limits: profile.limits, maxOutputTokens: profile.max_output_tokens, maxInputBytes: profile.max_input_bytes});
+  await using execution = new AgentExecution({mcpOwner:mcp,stopHooks, compactionHooks, compactionStrategy, model: record.input.model, transport: new BoundTransport(store, receipt, record, transport), hostTools, systemInstructions: NOTES, limits: profile.limits, maxOutputTokens: profile.max_output_tokens, maxInputBytes: profile.max_input_bytes});
   try {return await execution.startWithSteering(sessions, SqliteSubmissionStore.forApp(store), record.conversation_id, record.request_id, new SqliteSteeringStore(store.sharedAgentConnection()));} catch {throw new Error('RecoveryRequired');}
 }
 export class BoundTransport extends ModelTransport {

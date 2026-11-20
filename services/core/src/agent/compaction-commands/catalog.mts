@@ -21,7 +21,7 @@ export async function prepare(store: AppStore, sessions: AgentSessionService, re
   else {
     const definitions = host.kind === 'paper' ? [...readingHostToolDefinitions()] : host.kind === 'note' ? [...noteTools.definitions()] : [];
     let skills; try {skills = await skillApplication.tools(store, structuredClone(record));} catch {throw new CompactionCommandError('ModelUnavailable');} definitions.push(...skills.definitions());
-    if (process.platform !== 'win32') {let mcp = await mcpRuntimeForConversation(store, sessions, record.conversation_id); if (mcp !== null) {if (namespaceTools) mcp = mcp.namespacedView(); definitions.push(...mcp.definitions());}}
+    if (process.platform !== 'win32') {await using mcp = await mcpRuntimeForConversation(store, sessions, record.conversation_id, namespaceTools); if (mcp !== null) definitions.push(...mcp.definitions());}
     try {registered = await registrationWithHooks(store, structuredClone(record), sessions, new OwnedToolRegistration(definitions, new RejectingToolExecutor()));} catch {throw new CompactionCommandError('ModelUnavailable');}
   }
   let tools: OwnedToolRegistration;

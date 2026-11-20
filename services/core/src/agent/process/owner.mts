@@ -18,7 +18,7 @@ class ProcessGroup{
  [Symbol.dispose](){try{this.kill();}catch{}}
 }
 export class ProcessOwner{
- private readonly group:ProcessGroup;private exitValue:ProcessExit|null=null;
+ private readonly group:ProcessGroup;private exitValue:ProcessExit|null=null;private closing:Promise<void>|undefined;
  constructor(readonly child:OwnedChild){if(!Number.isInteger(child.pid)||child.pid<=1||child.pid>2147483647)throw new ProcessError('Invalid');this.group=new ProcessGroup(child.pid);}
  exit(){return this.exitValue;}
  isSettled(){return this.exitValue!==null&&this.group.isSettled();}
@@ -28,7 +28,20 @@ export class ProcessOwner{
  async wait(signal?:AbortSignal){if(this.exitValue===null)try{this.exitValue=await this.child.wait(signal);}catch(cause){if(signal?.aborted)throw cause;throw ProcessError.operationIo(ProcessIoOperation.ChildWait,cause);}this.cleanupAfterWait();}
  poll(){if(this.exitValue===null)try{this.exitValue=this.child.tryWait();}catch(cause){throw ProcessError.operationIo(ProcessIoOperation.ChildWait,cause);}if(this.exitValue!==null)this.cleanupAfterWait();}
  private cleanupAfterWait(){try{this.group.kill();}catch(cause){throw ProcessError.operationIo(ProcessIoOperation.GroupCleanupAfterWait,cause);}}
- [Symbol.dispose](){try{this.group.kill();}catch{}if(this.exitValue===null)try{this.child.startKill();}catch{}void this.child.wait().catch(()=>{});}
+ [Symbol.asyncDispose]():Promise<void>{return this.closing??=this.close();}
+ private async close(){
+  try{this.terminate();}catch(initial){
+   // A group failure must not abandon the directly owned child. Only wait after
+   // a confirmed child kill attempt; preserve group cleanup failure for callers.
+   if(this.exitValue===null)try{this.child.startKill();}catch(cause){throw new AggregateError([initial,ProcessError.operationIo(ProcessIoOperation.ChildStartKill,cause)],'process close failed',{cause:initial});}
+   try{await this.wait();}catch(cause){throw new AggregateError([initial,cause],'process close failed',{cause:initial});}
+   throw initial;
+  }
+  await this.wait();
+ }
+ // Synchronous drop remains best effort; async owners await the same cached close.
+ private closeInBackground(){this[Symbol.asyncDispose]().catch(()=>{});}
+ [Symbol.dispose](){this.closeInBackground();}
 }
 // Rust OsString bytes reach argv unchanged. Buffers passed as char* own their explicit trailing NUL.
 function argumentCString(value:string|Uint8Array):Buffer{const bytes=Buffer.from(value);if(bytes.includes(0))throw new ProcessError('Io','InvalidInput');return Buffer.concat([bytes,Buffer.from([0])]);}

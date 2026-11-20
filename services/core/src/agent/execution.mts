@@ -1,3 +1,4 @@
+import type {McpToolProvider} from './mcp-runtime.mts';
 // Original core/agent/execution.rs, c54f796: compose the unique runner and durable session owners.
 import {randomUUID} from 'node:crypto';
 import {ModelTransport, ModelError, type ModelMessage, type ContentPart, type ToolDefinition, type ModelRequest, type ModelIdentity, type ModelStream} from '@research-assistant/agent-core/model';
@@ -64,10 +65,12 @@ export class BudgetedTransport extends ModelTransport {
   private budget(request: ModelRequest): void {try {checkBudget(request.messages, request.tools, this.limit);} catch {throw new ModelError('BudgetExceeded');} this.inner.contextAccounting()?.check(request.model, request.messages, request.tools);}
   override async startTextCompaction(request: ModelRequest): Promise<ModelStream> {this.budget(request); return this.inner.startTextCompaction(request);} override async start(request: ModelRequest): Promise<ModelStream> {this.budget(request); return this.inner.start(request);}
 }
-export interface ExecutionOptions {stopHooks: NativeStopBinding | null; compactionHooks: CompactionHooks | null; model: ModelIdentity; transport: ModelTransport; compactionStrategy: CompactionStrategy | null; hostTools: OwnedToolRegistration; systemInstructions: string; limits: RunLimits; maxOutputTokens: number; maxInputBytes: bigint}
-export class AgentExecution {
+export interface ExecutionOptions {mcpOwner?: McpToolProvider | null;stopHooks: NativeStopBinding | null; compactionHooks: CompactionHooks | null; model: ModelIdentity; transport: ModelTransport; compactionStrategy: CompactionStrategy | null; hostTools: OwnedToolRegistration; systemInstructions: string; limits: RunLimits; maxOutputTokens: number; maxInputBytes: bigint}
+export class AgentExecution implements AsyncDisposable {
+  readonly mcpOwner:McpToolProvider|null;
+  async [Symbol.asyncDispose]():Promise<void>{await this.mcpOwner?.[Symbol.asyncDispose]();}
   readonly stopHooks: NativeStopBinding | null; readonly compactionHooks: CompactionHooks | null; readonly model: ModelIdentity; readonly transport: ModelTransport; readonly compactionStrategy: CompactionStrategy | null; readonly hostTools: OwnedToolRegistration; readonly systemInstructions: string; readonly limits: RunLimits; readonly maxOutputTokens: number; readonly maxInputBytes: bigint;
-  constructor(options: ExecutionOptions) {Object.assign(this, options);}
+  constructor(options: ExecutionOptions) {Object.assign(this, options);this.mcpOwner=options.mcpOwner?.retain()??null;}
   consumingCheckpoint(stored: ContextCheckpoint | null): ContextCheckpoint | null {if (stored === null) return null; const strategy = this.compactionStrategy; if (!strategy?.acceptsBinding(stored.binding)) throw RunError.fromModel(new ModelError('UnsupportedCapability')); return {...stored, binding: {...stored.binding, model: this.model}};}
   checkContextBudget(messages: readonly ModelMessage[], tools: readonly ToolDefinition[]): void {this.checkContextWindow(messages, tools, null);}
   checkContextWindow(messages: readonly ModelMessage[], tools: readonly ToolDefinition[], checkpoint: ContextCheckpoint | null): void {checkBudget(messages, tools, this.contextInputLimit(checkpoint)); this.transport.contextAccounting()?.checkWindow(this.model, messages, tools, checkpoint);}
@@ -77,6 +80,7 @@ export class AgentExecution {
   startWithImagesAndSteering(service: AgentSessionService, submissions: SubmissionStore, materializer: ImageMaterializer, id: ConversationId, requestId: string, steering: SteeringStore | null): Promise<SubmissionAdmission> {return service.startSubmission(submissions, id, requestId, (record, history, signal) => this.run(service, submissions, record, history, signal, steering, materializer));}
   startWithSteering(service: AgentSessionService, submissions: SubmissionStore, id: ConversationId, requestId: string, steering: SteeringStore | null): Promise<SubmissionAdmission> {return service.startSubmission(submissions, id, requestId, (record, history, signal) => this.run(service, submissions, record, history, signal, steering, null));}
   async run(service: AgentSessionService, submissions: SubmissionStore, record: SubmissionRecord, history: ConversationProjection, signal: AgentCancellation, steering: SteeringStore | null, materializer: ImageMaterializer | null): Promise<void> {
+    await using retainedMcp=this.mcpOwner?.retain()??null;
     const sink = new ServiceTurnSink(service, record.conversation_id, record.request_id), tokenBudget = NativeTokenBudgetTools.new(this, service, record, signal), budgetTools = new TokenBudgetTools(tokenBudget), sourceTools = new SubmissionTools(record); let registry;
     try {registry = ToolRegistry.fromRegistrations([this.hostTools.borrowed(), budgetTools.registration(), ToolRegistration.new(record.input.context.some(source => resource(source) !== null) ? [] : definitions(record), sourceTools)]);} catch {await sink.emit({type: 'turnFinished', turnId: record.turn_id, outcome: 'failed'}); throw RunError.fromModel(new ModelError('InvalidRequest'));}
     const canonical: ModelMessage[] = [], retainedImages: RetainedUserImages = new Map(); let prepared;

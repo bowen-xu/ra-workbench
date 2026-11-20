@@ -4,7 +4,7 @@ import {DurableConversation, SessionError} from '@research-assistant/agent-core/
 import {StoreError} from '@research-assistant/agent-core/conversation';
 import {AgentServiceError, freshLease, nowMs, type AgentSessionService} from '../service.mts';
 export async function shutdown(this: AgentSessionService): Promise<void> {
-  await this.clearMcpRuntime();
+  let mcpFailure:{cause:unknown}|null=null;try{await this.clearMcpRuntime();}catch(cause){mcpFailure={cause};}
   try {if (process.platform !== 'win32') this.processRegistry.beginShutdown(); await this.taskRegistry.shutdown(); if (process.platform !== 'win32') await this.processRegistry.shutdown();} catch (cause) {throw new AgentServiceError('Unavailable', cause);}
   const slots = [...this.sessions].map(([id, slot]) => [id, slot.retain()] as const);
   try {for (const [id, slot] of slots) {const guard = await slot.lock(); try {
@@ -15,4 +15,5 @@ export async function shutdown(this: AgentSessionService): Promise<void> {
     this.clearOwner(guard.owner);
   } finally {guard.release();}}} finally {for (const [, slot] of slots) slot[Symbol.dispose]();}
   this.invalidateAllAcceptedHistory(); await this.invalidateHistorySnapshots(null);
+  if(mcpFailure!==null)throw new AgentServiceError('Unavailable',mcpFailure.cause);
 }
