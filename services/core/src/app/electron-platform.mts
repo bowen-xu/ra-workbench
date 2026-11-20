@@ -1,7 +1,11 @@
 import {randomUUID} from 'node:crypto';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {RuntimeEvents} from '../runtime-events.mts';
-import type {WaitResourceTable} from '../agent/history-wait-commands.mts';
+import {HistoryWaitResource, type HistoryWaitWebview, type WaitResourceTable} from '../agent/history-wait-commands.mts';
+import type {ApplicationUpdatePlatform} from '../application-update/platform.mts';
+import type {CommandContext} from './command-context.mts';
+import {dispatchCoreCommand} from './command-dispatch.mts';
+import {electronCommandPorts} from './electron-command-ports.mts';
 import {createStartupApplication, type DesktopBootstrapPlatform, type DesktopBuilder, type StartupApplication, type WindowDestroyedEvent} from './bootstrap-platform.mts';
 import {confirmAppQuit, type RunEvent, type QuitWindow} from './desktop-lifecycle.mts';
 import {decodeAsset, decodeFailure, failure, headerPairs, headers, identifier, record, type DesktopInitialization, type HostOperation} from './electron-protocol.mts';
@@ -10,9 +14,10 @@ export interface UtilityPort {postMessage(value: unknown): void}
 class WindowResources implements WaitResourceTable {
   private readonly values = new Map<number, object>(); private next = 1;
   entries() {return this.values.entries();}
-  add(value: object) {const id = this.next++; this.values.set(id, value); return id;}
+  add(value: object) {if (this.next > 0xffff_ffff) throw new Error('CORE_RESOURCE_ID_EXHAUSTED'); const id = this.next++; this.values.set(id, value); return id;}
   get(id: number) {return this.values.get(id);}
   take(id: number) {const value = this.values.get(id); this.values.delete(id); return value;}
+  close() {for (const value of this.values.values()) if (value instanceof HistoryWaitResource) value.cancel(); this.values.clear();}
 }
 interface Pending {resolve(value: unknown): void; reject(cause: unknown): void}
 
@@ -23,6 +28,9 @@ export class ElectronCorePlatform implements DesktopBootstrapPlatform {
   private readonly registration: Promise<unknown>[] = [];
   private readonly ended = Promise.withResolvers<void>();
   private readonly windowResources = new WindowResources();
+  private readonly webviews = new Map<string, WindowResources>();
+  private readonly quitReplies = new Set<Promise<void>>();
+  private updater: ApplicationUpdatePlatform | undefined;
   private readonly window: QuitWindow & {resources: WaitResourceTable};
   private windowExists = true;
   private application: StartupApplication | undefined;
@@ -33,8 +41,10 @@ export class ElectronCorePlatform implements DesktopBootstrapPlatform {
   private runtime: Parameters<DesktopBootstrapPlatform['defaultBuilder']>[0] | undefined;
   private readonly events: RuntimeEvents;
   readonly runtimePluginPlatform;
+  private readonly commandPorts;
 
   constructor(private readonly port: UtilityPort, private readonly options: DesktopInitialization) {
+    this.commandPorts = electronCommandPorts(operation => this.host(operation));
     this.events = new RuntimeEvents((name, payload) => this.port.postMessage({kind: 'event', name, bytes: new Uint8Array(encodeJsonValue(payload))}));
     this.window = {resources: this.windowResources, emit: (name, payload) => this.events.emit(name, payload),
       show: async () => {await this.host({name: 'window-show'});}, focus: async () => {await this.host({name: 'window-focus'});}};
@@ -48,6 +58,29 @@ export class ElectronCorePlatform implements DesktopBootstrapPlatform {
       configuredHeaders: undefined,
       report: (message: string) => this.report(message),
     };
+  }
+  /** Register the Core-owned retained update producer when its full signed
+   * download/install adapter is available. Electron registration is insufficient. */
+  connectUpdater(updater: ApplicationUpdatePlatform): void {
+    if (this.updater !== undefined) throw new Error('CORE_UPDATER_ALREADY_CONNECTED');
+    this.updater = updater;
+  }
+  private commandContext(app: StartupApplication, resources: WindowResources): CommandContext {
+    const platform = this;
+    const webview: HistoryWaitWebview = {resources, windowResources: this.windowResources};
+    return {...this.commandPorts, application: app, webview,
+      get updates() {
+        if (platform.updater === undefined) throw Object.assign(new Error('CORE_UPDATER_PLATFORM_NOT_CONNECTED'), {code: 'CORE_UPDATER_PLATFORM_NOT_CONNECTED'});
+        return platform.updater;
+      },
+      confirmQuit: () => this.confirmQuit(app),
+    };
+  }
+  private confirmQuit(app: StartupApplication): Promise<void> {
+    const quit = this.confirming ??= confirmAppQuit(app, {sessions: app.state('AgentSessionService'), nativePreview: app.runtime.nativePreview,
+      literatureTrace: app.runtime.literatureTrace, browserConnector: app.state('BrowserConnector'), store: app.state('AppStore')});
+    void quit.catch(() => {if (this.confirming === quit) this.confirming = undefined;});
+    return quit;
   }
   private host(operation: HostOperation): Promise<unknown> {
     const id = randomUUID();
@@ -111,19 +144,43 @@ export class ElectronCorePlatform implements DesktopBootstrapPlatform {
     }
     if (value.kind === 'window-destroyed') {
       this.windowExists = false;
+      for (const resources of this.webviews.values()) resources.close();
+      this.webviews.clear();
       if (this.onRunEvent !== undefined) await this.onWindowEvent?.({kind: 'Destroyed', window: this.window});
       return;
     }
     if (app === undefined || this.onRunEvent === undefined) throw new Error('CORE_NOT_READY');
     switch (value.kind) {
+      case 'webview-open': {
+        if (!identifier(value.id) || !identifier(value.webviewId) || !this.windowExists || this.webviews.has(value.webviewId)) break;
+        this.webviews.set(value.webviewId, new WindowResources());
+        this.port.postMessage({kind: 'webview-opened', id: value.id}); return;
+      }
+      case 'webview-close': {
+        if (!identifier(value.webviewId)) break;
+        this.webviews.get(value.webviewId)?.close(); this.webviews.delete(value.webviewId); return;
+      }
+      case 'command-invoke': {
+        if (!identifier(value.id) || !identifier(value.webviewId) || typeof value.command !== 'string' || !(value.bytes instanceof Uint8Array)) break;
+        const resources = this.webviews.get(value.webviewId);
+        if (resources === undefined || !this.windowExists) throw new Error('CORE_WEBVIEW_UNAVAILABLE');
+        const id = value.id, command = value.command, bytes = value.bytes;
+        const reply = async () => {
+          const result = await dispatchCoreCommand(this.commandContext(app, resources), id, command, bytes);
+          this.port.postMessage({kind: 'command-result', id, reply: result});
+        };
+        const operation = reply();
+        if (command === 'confirm_app_quit') this.quitReplies.add(operation);
+        try {await operation;} finally {this.quitReplies.delete(operation);}
+        return;
+      }
       case 'ping': if (!identifier(value.id)) break; this.port.postMessage({kind: 'pong', id: value.id, processId: process.pid}); return;
       case 'exit-requested': await this.onRunEvent(app, {kind: 'ExitRequested', code: null, preventExit() {}}); return;
       case 'reopen': if (typeof value.hasVisibleWindows !== 'boolean') break; await this.onRunEvent(app, {kind: 'Reopen', hasVisibleWindows: value.hasVisibleWindows}); return;
       case 'confirm-quit': {
         if (!identifier(value.id)) break;
-        const quit = this.confirming ??= confirmAppQuit(app, {sessions: app.state('AgentSessionService'), nativePreview: app.runtime.nativePreview,
-          literatureTrace: app.runtime.literatureTrace, browserConnector: app.state('BrowserConnector'), store: app.state('AppStore')});
-        try {await quit;} catch (cause) {this.confirming = undefined; this.replyFailure(value.id, cause);}
+        const quit = this.confirmQuit(app);
+        try {await quit;} catch (cause) {this.replyFailure(value.id, cause);}
         return;
       }
     }
@@ -133,5 +190,9 @@ export class ElectronCorePlatform implements DesktopBootstrapPlatform {
     // Core shutdown failures are already safe, original diagnostics; retain their identity and message.
     this.port.postMessage({kind: 'quit-failed', id, error: failure(cause)});
   }
-  async [Symbol.asyncDispose](): Promise<void> {await this.runtime?.catalog[Symbol.asyncDispose]();}
+  async [Symbol.asyncDispose](): Promise<void> {
+    await Promise.allSettled(this.quitReplies);
+    for (const resources of this.webviews.values()) resources.close(); this.webviews.clear();
+    await this.runtime?.catalog[Symbol.asyncDispose]();
+  }
 }

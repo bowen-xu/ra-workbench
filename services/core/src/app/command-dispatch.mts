@@ -1,23 +1,12 @@
-import type {JsonErrorDiagnostic} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {ApplicationHandleError} from '../runtime/app-handle.mts';
 import {CommandArgumentsError, UnknownCommandError} from './command-arguments.mts';
 import type {CommandContext} from './command-context.mts';
 import {executeCoreCommand} from './command-execution.mts';
 import {encodeCoreCommandError} from './command-errors.mts';
-import {encodeCoreCommandResult, type EncodedCommandResult} from './command-results.mts';
+import {encodeCoreCommandResult} from './command-results.mts';
+import type {CommandReply, CommandRuntimeFailure} from './command-protocol.mts';
+export type {CommandReply, CommandRuntimeFailure} from './command-protocol.mts';
 
-export interface CommandRuntimeFailure {
-  readonly code: string;
-  readonly message: string;
-  readonly phase: 'arguments' | 'execute' | 'result' | 'error';
-  readonly causeCode?: string;
-  readonly diagnostic?: JsonErrorDiagnostic;
-}
-export type CommandReply = {readonly requestId: string; readonly command: string} & (
-  {readonly ok: true; readonly result: EncodedCommandResult}
-  | {readonly ok: false; readonly error: {readonly kind: 'declared'; readonly bytes: Uint8Array}
-      | {readonly kind: 'runtime'; readonly failure: CommandRuntimeFailure}}
-);
 function causeCode(value: unknown): string | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const descriptor = Object.getOwnPropertyDescriptor(value, 'code');

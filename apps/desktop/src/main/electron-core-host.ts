@@ -33,7 +33,7 @@ export class ElectronCoreMainHost implements ElectronCoreHost {
     mainWindow: () => this.window.isDestroyed() ? null : {emit: async () => {await this.backend().requestQuit();}},
     report: (message: string) => this.report(message),
   };
-  async execute(operation: HostOperation): Promise<AssetValue | null | void> {
+  async execute(operation: HostOperation): Promise<AssetValue | string | null | void> {
     switch (operation.name) {
       case 'register-plugin': {
         if (this.plugins.has(operation.plugin)) throw new Error('CORE_PLUGIN_ALREADY_REGISTERED');
@@ -64,6 +64,8 @@ export class ElectronCoreMainHost implements ElectronCoreHost {
       case 'window-show': if (this.window.isDestroyed()) throw new Error('CORE_WINDOW_DESTROYED'); this.window.show(); return;
       case 'window-focus': if (this.window.isDestroyed()) throw new Error('CORE_WINDOW_DESTROYED'); this.window.focus(); return;
       case 'resolve-asset': return this.asset(operation.path);
+      case 'downloads-directory': return app.getPath('downloads');
+      case 'reveal-items': for (const file of operation.paths) shell.showItemInFolder(file); return;
     }
     const unsupported: never = operation;
     throw new Error('CORE_HOST_OPERATION_UNSUPPORTED', {cause: unsupported});

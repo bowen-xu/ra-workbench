@@ -29,6 +29,7 @@ const conversation = randomUUID();
 {await using owner = new BootstrapResources(); const store = await owner.openStore(application, sources()), db = await store.connection();
   try {await db.raw.run('update docling_settings set enabled=0 where id=1'); await createConversation(db.raw, conversation, 'Electron original Core persisted input');} finally {await db.close();}}
 await writeFile(path.join(directory, 'core-initialization.json'), JSON.stringify(options));
+await writeFile(path.join(directory, 'core-test-conversation.json'), JSON.stringify({conversationId: conversation}));
 const environment: NodeJS.ProcessEnv = {...process.env, RA_DEVELOPMENT_DATA_DIRECTORY: directory, RA_MIGRATION_OUTPUT: output, ORT_DISABLE_TELEMETRY: '1'};
 delete environment.RESEARCH_ASSISTANT_CREDENTIALS_PATH;
 const child = spawn(path.join(bundle, 'Contents/MacOS/Electron'), ['--verify-core-bootstrap'], {env: environment, stdio: ['ignore', 'pipe', 'pipe']});
@@ -42,5 +43,7 @@ assert.equal(code, 0, diagnostic);
 const result: unknown = JSON.parse(await readFile(output, 'utf8'));
 assert.ok(result !== null && typeof result === 'object' && 'status' in result && result.status === 'passed');
 {await using owner = new BootstrapResources(); const store = await owner.openStore(application, sources()), db = await store.connection();
-  try {assert.equal((await db.raw.get('select title from agent_conversations where id=?1', conversation))?.title, 'Electron original Core persisted input'); assert.equal((await db.raw.get('select enabled from docling_settings where id=1'))?.enabled, 0);} finally {await db.close();}}
+  try {assert.equal((await db.raw.get('select title from agent_conversations where id=?1', conversation))?.title, 'Electron original Core persisted input'); assert.equal((await db.raw.get('select enabled from docling_settings where id=1'))?.enabled, 0);
+    assert.equal((await db.raw.get('select title from research_projects where title=?1', 'Electron transported project'))?.title, 'Electron transported project');
+  } finally {await db.close();}}
 console.log(JSON.stringify({status: 'passed', output, coldReopen: true}));

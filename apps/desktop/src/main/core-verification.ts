@@ -41,13 +41,62 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
     (cause: unknown) => cause instanceof Error && 'code' in cause && cause.code === 'CORE_ASSET_PATH_DENIED' && 'requestId' in cause);
   assert.equal(await core.ping(), ready.processId);
   console.info('CORE_MIGRATION_CHECKPOINT: resources-verified');
+  const first = await core.openWebview(), sibling = await core.openWebview();
+  const invoke = (command: string, input = '{}', webview = first) => core.invoke(webview, command, new TextEncoder().encode(input));
+  const rejected = await invoke('create_project', '{"draft":{"title":" ","summary":""}}');
+  if (rejected.ok || rejected.error.kind !== 'declared') throw new Error('CORE_EXPECTED_PROJECT_REJECTION');
+  assert.equal(new TextDecoder().decode(rejected.error.bytes), '{"code":"invalid_project","message":"项目名称不能为空"}');
+  const project = await invoke('create_project', '{"draft":{"title":"Electron transported project","summary":"synthetic"}}');
+  if (!project.ok || project.result.kind !== 'json') throw new Error('CORE_EXPECTED_PROJECT_RESULT');
+  const projectJson: unknown = JSON.parse(new TextDecoder().decode(project.result.bytes));
+  assert.ok(projectJson !== null && typeof projectJson === 'object' && 'title' in projectJson && projectJson.title === 'Electron transported project');
+  assert.match(new TextDecoder().decode(project.result.bytes), /"literatureCount":0,/u);
+  const invalidArguments = await invoke('create_project', '{');
+  if (invalidArguments.ok || invalidArguments.error.kind !== 'runtime') throw new Error('CORE_EXPECTED_ARGUMENT_REJECTION');
+  assert.equal(invalidArguments.error.failure.code, 'CORE_COMMAND_ARGUMENTS_INVALID');
+  const unknown = await invoke('toString');
+  if (unknown.ok || unknown.error.kind !== 'runtime') throw new Error('CORE_EXPECTED_UNKNOWN_COMMAND');
+  assert.equal(unknown.error.failure.code, 'CORE_COMMAND_UNKNOWN');
+  const missingDictionary = await invoke('read_dictionary_asset', '{"name":"../outside"}');
+  if (missingDictionary.ok || missingDictionary.error.kind !== 'declared') throw new Error('CORE_EXPECTED_DICTIONARY_REJECTION');
+  assert.equal(new TextDecoder().decode(missingDictionary.error.bytes), '"无效的词库资源名称"');
+  const font = await host.execute({name: 'resolve-asset', path: '/resources/note-pdf-fonts/KaTeX_Main-Regular.ttf', https: false});
+  assert.ok(font !== null && typeof font === 'object' && font.bytes.byteLength > 0);
+  assert.equal(await host.execute({name: 'downloads-directory'}), app.getPath('downloads'));
+  const resource = await invoke('agent_create_history_wait');
+  if (!resource.ok) throw new Error('CORE_EXPECTED_WAIT_RESOURCE');
+  const resourceId: unknown = JSON.parse(new TextDecoder().decode(resource.result.bytes)); assert.equal(typeof resourceId, 'number');
+  const conversation: unknown = JSON.parse(await readFile(path.join(directory, 'core-test-conversation.json'), 'utf8'));
+  assert.ok(conversation !== null && typeof conversation === 'object' && 'conversationId' in conversation && typeof conversation.conversationId === 'string');
+  // The original long poll requires the observed durable watermark. Without
+  // reading history first it correctly returns an immediate resync request.
+  const history = await invoke('agent_read_history', JSON.stringify({request: {conversationId: conversation.conversationId, afterSeq: 0, limit: 1, snapshotId: null}}));
+  assert.ok(history.ok);
+  const historyValue: unknown = JSON.parse(new TextDecoder().decode(history.result.bytes));
+  assert.ok(historyValue !== null && typeof historyValue === 'object' && 'watermark' in historyValue && typeof historyValue.watermark === 'number');
+  const wait = invoke('agent_wait_for_history_cancellable', JSON.stringify({resourceId, request: {conversationId: conversation.conversationId, afterSeq: historyValue.watermark, waitMs: 30000}}));
+  // Both requests await readiness. The ordered ping confirms the wait reached
+  // Core before closing the frame; a close before admission is a different case.
+  await core.ping();
+  core.closeWebview(first);
+  const cancelled = await wait;
+  if (cancelled.ok || cancelled.error.kind !== 'declared') throw new Error('CORE_EXPECTED_HISTORY_CANCELLATION');
+  assert.equal(new TextDecoder().decode(cancelled.error.bytes), '"cancelled"');
+  await assert.rejects(invoke('list_projects'), (cause: unknown) => cause instanceof Error && 'code' in cause && cause.code === 'CORE_WEBVIEW_UNAVAILABLE' && 'requestId' in cause);
+  const listed = await invoke('list_projects', '{}', sibling); assert.ok(listed.ok);
+  const updater = await invoke('application_update_check', '{}', sibling);
+  if (updater.ok || updater.error.kind !== 'runtime') throw new Error('CORE_EXPECTED_UNBOUND_UPDATER');
+  assert.equal(updater.error.failure.causeCode, 'CORE_UPDATER_PLATFORM_NOT_CONNECTED');
+  console.info('CORE_MIGRATION_CHECKPOINT: commands-verified');
   let exited = false; void core.exited.then(() => {exited = true;});
   app.quit(); await quitRequested.promise;
   console.info('CORE_MIGRATION_CHECKPOINT: quit-deferred');
   assert.equal(exited, false); assert.equal(window.isDestroyed(), false); assert.equal(await core.ping(), ready.processId);
   const shown = new Promise<void>(resolve => window.once('show', () => resolve()));
   await core.reopen(false); await shown; assert.equal(window.isVisible(), true); window.hide();
-  const exitCode = await core.confirmQuit(); assert.equal(exitCode, 0); assert.equal(exited, true);
+  const quit = await invoke('confirm_app_quit', '{}', sibling);
+  assert.ok(quit.ok); assert.equal(new TextDecoder().decode(quit.result.bytes), 'null');
+  const exitCode = await core.exited; assert.equal(exitCode, 0); assert.equal(exited, true);
   console.info('CORE_MIGRATION_CHECKPOINT: core-stopped');
   assert.equal(reports.length, 0); host.dispose();
   const fixture = new ElectronCoreProcess(path.join(applicationRoot, 'tests/fixtures/core-quit-failure.js'), initialization,
@@ -67,6 +116,7 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
   assert.equal(await crash.exited, 17); assert.equal(reports.length, 0);
   await writeFile(output, JSON.stringify({status: 'passed', processId: process.pid, coreProcessId: ready.processId,
     commands: ready.commandNames.length, resourceBytes, events, registrations: ['process', 'dialog', 'clipboard-manager', 'opener', 'updater', 'protocol', 'termination', 'quit-menu'],
-    nativeQuitDeferred: true, restoredWindow: true, failedQuitRetainedAndRetried: true, unexpectedExitRetainsRequest: true, exitCode}, null, 2) + '\n');
+    nativeQuitDeferred: true, restoredWindow: true, failedQuitRetainedAndRetried: true, unexpectedExitRetainsRequest: true,
+    originalCommandInvocation: true, frameCloseCancelsHistory: true, updaterPhysicalAdapterConnected: false, exitCode}, null, 2) + '\n');
   app.exit(0);
 }

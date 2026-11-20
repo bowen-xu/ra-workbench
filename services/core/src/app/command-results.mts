@@ -4,7 +4,8 @@ import {isCommandName, UnknownCommandError} from './command-arguments.mts';
 import {commandResultCodecs} from './commands/results.mts';
 
 /** Private transport values. JSON and original tauri::ipc::Response bytes stay distinct. */
-export type EncodedCommandResult = {readonly kind: 'json' | 'bytes'; readonly bytes: Uint8Array};
+import type {EncodedCommandResult} from './command-protocol.mts';
+export type {EncodedCommandResult} from './command-protocol.mts';
 export function encodeCoreCommandResult(name: string, value: unknown): EncodedCommandResult {
   if (!isCommandName(name)) throw new UnknownCommandError();
   const result = commandResultCodecs[name];

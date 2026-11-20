@@ -1,4 +1,4 @@
-// Private main/utility-process values. No renderer command dispatcher or code crosses this port.
+// Private main/utility-process values. Function owners never cross this port.
 export type DesktopPlugin = 'process' | 'dialog' | 'clipboard-manager' | 'opener';
 export interface DesktopPaths {
   readonly data: string; readonly configuration: string; readonly cache: string;
@@ -14,9 +14,11 @@ export type HostOperation =
   | {readonly name: 'register-plugin'; readonly plugin: DesktopPlugin}
   | {readonly name: 'register-protocol'; readonly scheme: 'tauri'}
   | {readonly name: 'install-termination-guard' | 'install-quit-menu' | 'install-updater' | 'window-show' | 'window-focus'}
-  | {readonly name: 'resolve-asset'; readonly path: string; readonly https: boolean};
+  | {readonly name: 'resolve-asset'; readonly path: string; readonly https: boolean}
+  | CommandHostOperation;
+export type CommandHostOperation = {readonly name: 'downloads-directory'} | {readonly name: 'reveal-items'; readonly paths: readonly string[]};
 export interface PortFailure {readonly code: string; readonly message: string}
-export type PortResult = {readonly ok: true; readonly value?: AssetValue | null} | {readonly ok: false; readonly error: PortFailure};
+export type PortResult = {readonly ok: true; readonly value?: AssetValue | string | null} | {readonly ok: false; readonly error: PortFailure};
 export interface ResourceValue {readonly url: string; readonly method: string; readonly headers: readonly (readonly [string, string])[]}
 export interface ResourceReply {readonly status: number; readonly headers: readonly (readonly [string, string])[]; readonly bytes: Uint8Array}
 
@@ -45,6 +47,9 @@ export function decodeHostOperation(value: unknown): HostOperation {
     case 'register-protocol': if (value.scheme === 'tauri') return {name: value.name, scheme: value.scheme}; break;
     case 'install-termination-guard': case 'install-quit-menu': case 'install-updater': case 'window-show': case 'window-focus': return {name: value.name};
     case 'resolve-asset': if (typeof value.path === 'string' && typeof value.https === 'boolean') return {name: value.name, path: value.path, https: value.https};
+      break;
+    case 'downloads-directory': return {name: value.name};
+    case 'reveal-items': if (Array.isArray(value.paths) && [...value.paths].every(path => typeof path === 'string')) return {name: value.name, paths: [...value.paths] as string[]};
   }
   throw new Error('CORE_HOST_OPERATION_INVALID');
 }

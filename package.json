@@ -36,6 +36,7 @@
     "check:command-execution": "node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types --test services/core/lib/tests/contracts/command-execution.test.mjs",
     "check:command-results": "node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types --test services/core/lib/tests/contracts/command-results.test.mjs",
     "check:command-errors": "node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types --test services/core/lib/tests/contracts/command-errors.test.mjs services/core/lib/tests/contracts/command-execution.test.mjs",
+    "check:command-protocol": "node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types --test services/core/lib/tests/contracts/command-protocol.test.mjs services/core/lib/tests/contracts/command-execution.test.mjs",
     "build:data-runtime": "tsc -p packages/data-runtime/tsconfig.build.json",
     "bundle:dev": "node scripts/bundle-development.mts",
     "check:sqlite-driver": "node tests/compatibility/sqlite-driver-contract.mts",
