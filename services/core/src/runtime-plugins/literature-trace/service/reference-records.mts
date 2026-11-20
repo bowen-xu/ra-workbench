@@ -45,4 +45,4 @@ async function runReferenceRecords(owner: LiteratureTraceService, host: NativeHo
   } else throw host.error('plugin_host_response_mismatch', '参考记录准备与本次原输入不匹配。');
   owner.available(); return worker(async () => {let guard; try {guard = await storage.database.lock();} catch (cause) {throw ReferenceFailure.owner(cause).native();} try {try {return {kind: 'record', record: await save(guard, storage.resources, plan)};} catch (cause) {if (!(cause instanceof ReferenceFailure)) throw cause; throw cause.native();}} finally {await guard.close();}}, () => ReferenceFailure.unknown('execution', 'REFERENCE_WRITER_UNSETTLED').native());
 }
-function bind(host: NativeHost, error: NativeHostError): NativeHostError {const identity = host.requestIdentity(); if (identity !== null) {error.instanceId = identity[0]; error.requestId = identity[1];} return error;}
+function bind(host: NativeHost, error: unknown): NativeHostError {if (!(error instanceof NativeHostError)) throw error; const identity = host.requestIdentity(); if (identity !== null) {error.instanceId = identity[0]; error.requestId = identity[1];} return error;}

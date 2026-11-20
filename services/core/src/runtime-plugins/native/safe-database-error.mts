@@ -16,6 +16,11 @@ export class SafeDatabaseError {
       && Number.isInteger(cause.errno) && cause.errno >= -2147483648 && cause.errno <= 2147483647 ? cause.errno : null;
     return new SafeDatabaseError('storage_error', phase, 'sqlite_operation_failed', extended === null ? null : SQLITE_CODES[extended & 255] ?? 'Unknown', extended, OriginalSqlFailure.capture(error));
   }
+  /** Original save owner diagnostic deliberately omits the private SQL failure. */
+  static ownerSql(cause: unknown): SafeDatabaseError {
+    const safe = SafeDatabaseError.sql('owner', cause);
+    return new SafeDatabaseError('storage_error', 'owner', 'owner_sql_failed', safe.sqliteCode, safe.sqliteExtendedCode, null);
+  }
   static invariant(code: string, phase: string): SafeDatabaseError {return new SafeDatabaseError(code, phase, code, null, null, null);}
   clone(): SafeDatabaseError {
     return new SafeDatabaseError(this.code, this.phase, this.safeCause, this.sqliteCode, this.sqliteExtendedCode,
