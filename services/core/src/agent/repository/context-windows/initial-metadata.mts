@@ -34,7 +34,7 @@ export async function record(db: Connection, snapshot: Snapshot, signal: AgentCa
 /** Original inherit_for_fork: caller retains the child publication transaction. Old fixtures cannot have a snapshot without this table. */
 export async function inheritForFork(db: Connection, parent: string, root: string, child: string, childRoot: string, end: bigint): Promise<void> {
   let supported: boolean;
-  try {supported = await db.getScalar<boolean>("select exists(select 1 from sqlite_master where type='table' and name='agent_initial_window_metadata')", []);} catch (cause) {throw sqlError(cause);}
+  try {const row = await db.get("select exists(select 1 from sqlite_master where type='table' and name='agent_initial_window_metadata')", []); if (row === undefined) throw new ContextWindowError('Storage'); supported = integer(Object.values(row)[0]) !== 0n;} catch (cause) {throw sqlError(cause);}
   if (!supported) return;
   const snapshot = await read(db, parent, root, end); if (snapshot === null) return;
   if ((await readProjection(db, child)).turn(snapshot.turn) === undefined) throw new ContextWindowError('Invalid');

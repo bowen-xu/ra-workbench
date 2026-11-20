@@ -1,3 +1,4 @@
+import {integer as sqlInteger} from '../../../../storage/sql-values.mts';
 // Original queued_compaction/settle.rs, c54f796: compact terminal plus exact queue retirement receipt in one transaction.
 import {QueueError} from '@research-assistant/agent-core/input-queue'; import {TurnOutcomeSerde, type TurnOutcome} from '@research-assistant/agent-core/protocol';
 import {ownedValueEqual} from '@research-assistant/agent-core/primitives'; import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
@@ -20,7 +21,7 @@ export async function settleIn(db: Connection, intent: SettleIntent): Promise<Se
     if (await currentRequest(db, intent.conversationId, intent.inputId) !== intent.requestId) throw refusal('Conflict'); const q = await queue(db, intent.conversationId), original = frozen.inputs().find(input => input.id === intent.inputId); if (original === undefined) throw refusal('Corrupt');
     if (q.preparing() !== intent.inputId || !ownedValueEqual(q.inputs().find(input => input.id === intent.inputId), original)) throw refusal('Conflict'); const outcome = await terminal(db, record); if (outcome === null) throw refusal('Busy');
     let next; try {next = q.apply(intent.expectedQueueRevision, outcome === 'completed' ? {kind: 'admitted', id: intent.inputId} : {kind: 'release', id: intent.inputId});} catch (cause) {if (cause instanceof QueueError) throw domain(QueueStorageError.fromQueue(cause)); throw cause;}
-    const changed = await db.run('delete from agent_input_queue_previews where input_id=?1 and conversation_id=?2 and request_id=?3', [intent.inputId, intent.conversationId, intent.requestId]); if (changed.changes !== 1 && changed.changes !== 1n) throw refusal('Conflict');
+    const changed = await db.run('delete from agent_input_queue_previews where input_id=?1 and conversation_id=?2 and request_id=?3', [intent.inputId, intent.conversationId, intent.requestId]); if (sqlInteger(changed.changes) !== 1n) throw refusal('Conflict');
     const json = await saveQueue(db, next); let result; try {result = new TextDecoder().decode(ResultSnapshotSerde.encode({queue: json, outcome}));} catch {throw refusal('Corrupt');}
     await db.run('insert into agent_input_queue_receipts(request_id,conversation_id,command_json,result_json) values(?1,?2,?3,?4)', [intent.operationId, intent.conversationId, command, result]); return {queue: next, outcome};
   } catch (cause) {throw asSql(cause);}

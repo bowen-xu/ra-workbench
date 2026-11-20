@@ -38,6 +38,6 @@ export async function frozenScopeIn(db: Connection, conversation: string, manusc
 export async function cancelUnstartedIn(db: Connection, conversation: string, manuscript: string, request: string, revision: bigint, input: string, preview: string): Promise<InputQueue> {
   try {await requireOpen(db, conversation);} catch (cause) {throw domain(cause);} await read.requireStartableIn(db, conversation, preview); const record = await saved(db, conversation, preview); await authorize(db, conversation, manuscript);
   if (await read.terminal(db, record) !== null) throw refusal('Conflict'); let observed;
-  try {observed = await observation.observe(db, record, 'compact');} catch (cause) {if (cause instanceof observation.StartObservationError && cause.code === 'Unavailable') throw new SqlMutationError('Sql', cause.original); throw refusal('Corrupt');}
+  try {observed = await observation.observe(db, record, 'compact');} catch (cause) {if (cause instanceof observation.ObservationError && cause.kind === 'Unavailable') throw new SqlMutationError('Sql', cause.original); throw refusal('Corrupt');}
   if (observed !== null) throw refusal('Conflict'); return releasePreviewIn(db, conversation, request, revision, input, preview);
 }
