@@ -25,7 +25,7 @@ async function listSelectedKind(store: AppStore, request: SelectedRequest, queue
     const items: Candidate[] = [];
     for (const row of rows) {
       const [id, turn, messageExcerpt, createdAt, input, revision] = Object.values(row); let requestId, turnId, queue: Confirmation | null;
-      try {if ([id, turn, messageExcerpt, createdAt].some(value => typeof value !== 'string')) throw new Error('Unavailable'); requestId = normalizeUuid(id); turnId = normalizeUuid(turn); if (isNilUuid(requestId) || isNilUuid(turnId)) throw new Error('Unavailable');
+      try {if (typeof id !== 'string' || typeof turn !== 'string' || typeof messageExcerpt !== 'string' || typeof createdAt !== 'string') throw new Error('Unavailable'); requestId = normalizeUuid(id); turnId = normalizeUuid(turn); if (isNilUuid(requestId) || isNilUuid(turnId)) throw new Error('Unavailable');
         if (!queued && input === null && revision === null) queue = null;
         else if (queued && typeof input === 'string' && (typeof revision === 'bigint' || typeof revision === 'number')) {const expectedRevision = toU64(revision), inputId = normalizeUuid(input); if (expectedRevision >= 9_007_199_254_740_991n || isNilUuid(inputId)) throw new Error('Unavailable'); queue = {inputId, expectedRevision};}
         else throw new Error('Unavailable');

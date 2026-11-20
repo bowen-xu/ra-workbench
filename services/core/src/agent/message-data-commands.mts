@@ -1,7 +1,7 @@
 // Original core/agent/message_data_commands.rs, c54f796. Read-only inspection retains every bound and SQL byte.
 import {parse as parseUuid, stringify as stringifyUuid} from '../runtime/uuid.mts';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
-import {decodeJsonValue, encodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {decodeJsonValue, encodeJsonValue, isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {UserInputSerde} from '@research-assistant/workbench-backend-sdk/agent-shapes';
 import type {UserInput} from '@research-assistant/agent-api';
 import {isNilUuid} from '@research-assistant/agent-core/primitives';
@@ -33,7 +33,7 @@ export async function read(db: Connection, request: MessageDataRequest): Promise
     if (BigInt(row.schema_version) !== 1n) throw new ExportCommandError('Corrupt');
     let event: AgentEvent; try {event = decodeAgentEvent(raw);} catch {throw new ExportCommandError('Corrupt');}
     let value; try {value = decodeJsonValue(encodeAgentEvent(event));} catch {throw new ExportCommandError('Corrupt');}
-    const payload = value.payload;
+    if (!isJsonObject(value) || !isJsonObject(value.payload)) throw new ExportCommandError('Corrupt'); const payload = value.payload;
     if (value.conversationId !== request.conversationId || payload.turnId !== request.turnId || payload.itemId !== request.itemId) throw new ExportCommandError('Corrupt');
     foundItem ||= payload.type === 'itemStarted' || payload.type === 'itemAccepted'; events.push(event);
   }

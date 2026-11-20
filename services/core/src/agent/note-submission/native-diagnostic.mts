@@ -4,8 +4,7 @@ import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-bac
 import type {PluginDataError} from '../../data-interface/plugin-resources.mts';
 import {TraceDataError} from '../../runtime-plugins/literature-trace/data.mts';
 import {NativeHostError} from '../../runtime-plugins/native/diagnostics.mts';
-import type {NativeTerminationDiagnostic} from '../../runtime-plugins/native/diagnostics.mts';
-import {NativeTerminationDiagnosticSerde} from '../../runtime-plugins/native/diagnostics.wire.mts';
+import {NativeTerminationDiagnosticSerde, type NativeTerminationDiagnostic} from '../../runtime-plugins/native/diagnostics.wire.mts';
 import type {SourceReceipt} from './source.mts';
 import {Error} from '../note-submission.mts';
 export interface NativeDiagnostic {packageKey: string | null; instanceId: string | null; nativeRequestId: string | null; exitCode: number | null; signal: number | null; cleanupError: string | null; terminationError: NativeTerminationDiagnostic | null; resourceId: string | null; resourceVersion: number | null; phase: string | null; safeCause: string | null; sqliteCode: string | null; sqliteExtendedCode: number | null}
@@ -21,7 +20,7 @@ export function host(receipt: SourceReceipt, key: string, cause: unknown): Error
   const diagnostic = new NativeDiagnostic(receipt, key, cause.code, cause.message); diagnostic.pluginId = cause.pluginId; diagnostic.packageKey = cause.packageKey ?? diagnostic.packageKey; diagnostic.instanceId = cause.instanceId; diagnostic.nativeRequestId = cause.requestId; diagnostic.exitCode = cause.exitCode; diagnostic.signal = cause.signal; diagnostic.cleanupError = cause.cleanupError; diagnostic.terminationError = cause.terminationError; return new Error('Native', diagnostic);
 }
 function data(receipt: SourceReceipt, key: string, cause: PluginDataError): Error {
-  const diagnostic = new NativeDiagnostic(receipt, key, cause.code, cause.message); diagnostic.packageKey = cause.packageKey; diagnostic.resourceId = cause.resourceId; diagnostic.resourceVersion = cause.resourceVersion; diagnostic.phase = cause.phase; diagnostic.safeCause = cause.safeCause; diagnostic.sqliteCode = cause.sqliteCode; diagnostic.sqliteExtendedCode = cause.sqliteExtendedCode; return new Error('Native', diagnostic);
+  const diagnostic = new NativeDiagnostic(receipt, key, cause.code, cause.message); diagnostic.packageKey = cause.packageKey; diagnostic.resourceId = cause.resourceId; diagnostic.resourceVersion = cause.resourceVersion; diagnostic.phase = cause.phase; diagnostic.safeCause = cause.safeCause; diagnostic.sqliteCode = cause.sqliteCode ?? null; diagnostic.sqliteExtendedCode = cause.sqliteExtendedCode ?? null; return new Error('Native', diagnostic);
 }
 export function consumption(receipt: SourceReceipt, key: string, cause: unknown): Error {if (!(cause instanceof TraceDataError)) throw cause;
   switch (cause.kind) {case 'Data': return data(receipt, key, cause.original as PluginDataError); case 'Rejected': return new Error('Conflict'); case 'InvalidSource': return new Error('InvalidInput'); case 'InvalidObservation': return new Error('Native', new NativeDiagnostic(receipt, key, 'plugin_data_result_invalid', '检索上下文的数据形状与已接受契约不符；本次未提交。')); case 'InvalidDecision': return new Error('Native', new NativeDiagnostic(receipt, key, 'plugin_host_protocol_invalid', '文献宿主的检索决定与固定契约不符；本次未提交。'));}

@@ -24,7 +24,7 @@ export function evaluate(record: SubmissionRecord, call: ToolCall): string {
   const args = decodeObject(call.arguments, 'Provide sourceId and edits using the declared note rewrite schema.', RewriteArgsSerde), source = record.input.context.find(source => source.sourceId === args.sourceId); if (source === undefined) throw new RunError('ToolRejected');
   let edits; try {edits = preview(source, args.edits);} catch {throw new RunError('ToolRejected');}
   const identity: JsonValue = [record.conversation_id, record.turn_id, record.context_snapshot_id, call.callId, call.arguments];
-  const result = {schemaVersion: 1n, kind: 'noteInlineRewrite', status: 'proposed', proposalId: 'note-rewrite:' + createHash('sha256').update(encodeCanonicalJsonValue(identity)).digest('hex'), conversationId: record.conversation_id, turnId: record.turn_id, contextSnapshotId: record.context_snapshot_id, sourceId: source.sourceId, pageId: source.resourceId, revision: source.revision, anchor: source.anchor, edits};
+  const result = {schemaVersion: 1n, kind: 'noteInlineRewrite', status: 'proposed', proposalId: 'note-rewrite:' + createHash('sha256').update(encodeCanonicalJsonValue(identity)).digest('hex'), conversationId: record.conversation_id, turnId: record.turn_id, contextSnapshotId: record.context_snapshot_id, sourceId: source.sourceId, pageId: source.resourceId, revision: source.revision, anchor: source.anchor, edits: edits.map(edit=>({...edit}))};
   const output = encodeCanonicalJsonValue(result); if (output.length > MAX_RESULT_BYTES) throw new RunError('ToolRejected'); return Buffer.from(output).toString('utf8');
 }
 export class NoteTools extends ToolExecutor {
