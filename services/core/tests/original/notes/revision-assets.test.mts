@@ -1,15 +1,13 @@
 // Original revision_assets.rs four inline regressions. Uses actual migrated SQL and object references.
 import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
-import sqlite3 from '@appthreat/sqlite3';
+import {migratedConnection} from './document-save-fixture.mts';
 import type {Connection} from '../../../src/storage/connection.mts';
-import {migrateWithRecoverySources} from '../../../src/storage/migration-execution.mts';
 import type {NoteDocument} from '../../../src/notes/model.mts';
 import {NoteDocumentSerde} from '../../../src/notes/model.mts';
 import {backfillRevisionAssetsBatch, revisionAssetBackfillStatus, pruneRevisionsAt} from '../../../src/notes/revision-assets.mts';
 async function database(ctx: TestContext): Promise<Connection> {
-  const db = await sqlite3.open(':memory:'); db.configure('integerMode', 'mixed'); ctx.after(() => db.close());
-  await migrateWithRecoverySources(db, {}); return db;
+  return migratedConnection(ctx);
 }
 function assetDocument(pageId: string, assetId: string): NoteDocument {
   return {title: null, schemaVersion: 1n, pageId, blocks: [{id: 'asset-block', type: 'image', props: {},

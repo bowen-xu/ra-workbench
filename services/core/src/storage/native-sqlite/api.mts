@@ -10,6 +10,7 @@ function create(path: string) {
     version: fn('const char *sqlite3_libversion()'), sourceId: fn('const char *sqlite3_sourceid()'),
     open: fn('int sqlite3_open_v2(const char *file, _Out_ void **db, int flags, const char *vfs)'),
     close: fn('int sqlite3_close(void *db)'), extended: fn('int sqlite3_extended_errcode(void *db)'), extendedResults: fn('int sqlite3_extended_result_codes(void *db, int enabled)'),
+    errorMessage: fn('const char *sqlite3_errmsg(void *db)'),
     exec: fn('int sqlite3_exec(void *db, const char *sql, void *callback, void *data, void *message)'),
     prepare: fn('int sqlite3_prepare_v2(void *db, const char *sql, int bytes, _Out_ void **statement, void *tail)'),
     step: fn('int sqlite3_step(void *statement)'), finalize: fn('int sqlite3_finalize(void *statement)'), reset: fn('int sqlite3_reset(void *statement)'), clearBindings: fn('int sqlite3_clear_bindings(void *statement)'),

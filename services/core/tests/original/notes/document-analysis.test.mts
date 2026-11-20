@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createNoteTextProjection} from '@research-assistant/note-query';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import type {NoteDocument} from '../../../../src/notes/model.mts';
-import {analyzeWithExternalAssets} from '../../../../src/notes/document-analysis.mts';
-import {validateDocument} from '../../../../src/notes/document-validation.mts';
+import type {NoteDocument} from '../../../src/notes/model.mts';
+import {analyzeWithExternalAssets} from '../../../src/notes/document-analysis.mts';
+import {validateDocument} from '../../../src/notes/document-validation.mts';
 
 function document(assetId: string): NoteDocument {
   return {schemaVersion: 1n, pageId: 'projection', title: null, blocks: [{id: 'image', type: 'image', props: {},

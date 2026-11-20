@@ -5,7 +5,7 @@ import{openDatabase}from'./document-save-fixture.mts';
 import{sourceLabelsFrom}from'../../../src/notes/source-labels.mts';
 import{NotesError}from'../../../src/notes/error.mts';
 test('source_labels_project_only_selected_snapshots_without_other_tables',async t=>{
-  const connection=await openDatabase();t.after(()=>connection.close());
+  const connection=await openDatabase();t.after(async()=>{if(connection.open)await connection.close();});
   await connection.exec(`create table note_links(source_page_id text, target_kind text, target_snapshot_json text, created_at text);
              insert into note_links values
              ('first','paper','{"labelSnapshot":"Later"}','02'),
@@ -19,6 +19,6 @@ test('source_labels_project_only_selected_snapshots_without_other_tables',async 
   assert.deepEqual(result,[{pageId:'first',label:'Earlier · Later'}]);assert.deepEqual(await sourceLabelsFrom(connection,["first' OR 1=1 --"]),[]);
 });
 test('source_labels_enforce_the_batch_bound_before_database_access',async t=>{
-  const connection=await openDatabase();t.after(()=>connection.close());assert.deepEqual(await sourceLabelsFrom(connection,[]),[]);
+  const connection=await openDatabase();t.after(async()=>{if(connection.open)await connection.close();});assert.deepEqual(await sourceLabelsFrom(connection,[]),[]);
   await assert.rejects(sourceLabelsFrom(connection,Array(501).fill('id')),cause=>cause instanceof NotesError&&cause.kind==='InvalidInput'&&cause.message.includes('note_source_labels_limit'));
 });

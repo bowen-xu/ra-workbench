@@ -4,6 +4,7 @@ import {apiFor, asynchronous, Scalar, Authorizer, copyBytes, readText, type Api}
 import {NativeSqliteError, type FunctionOptions, type IntegerMode, type SqlValue, type AuthorizerContext, type Authorization} from './types.mts';
 import {NativeBackup} from './backup.mts';
 import {authorizer as observationAuthorizer} from './authorizer.mts';
+import {sqlInputDiagnostic} from '../sql-input-error.mts';
 import type {SqlObservation} from '../sql-authorizer.mts';
 export type Row = Record<string, SqlValue>;
 export interface RunResult {readonly lastID: number | bigint; readonly changes: number}
@@ -84,7 +85,11 @@ export class NativeConnection implements AsyncDisposable {
     const cause=this.callbackFailure;this.callbackFailure=undefined;
     const extended: number = this.open && this.handle != null ? this.api.extended(this.handle) : status;
     // Some API misuse codes do not overwrite SQLite's last SQL error.
-    throw new NativeSqliteError((extended & 255) === (status & 255) ? extended : status,operation,cause===undefined?undefined:{cause:cause.cause});
+    const current = (extended & 255) === (status & 255);
+    const input = current && status === 1 && operation === 'prepare' && cause === undefined
+      ? sqlInputDiagnostic(this.api.errorMessage(this.handle)) : undefined;
+    throw new NativeSqliteError(current ? extended : status, operation,
+      {...(cause === undefined ? {} : {cause: cause.cause}), ...(input === undefined ? {} : {input})});
   }
   readInteger(value: bigint|number, mode: IntegerMode = this.mode): number|bigint {
     const exact=BigInt(value);if(mode==='bigint')return exact;

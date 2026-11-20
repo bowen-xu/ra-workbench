@@ -6,7 +6,7 @@ import{indexDocumentsFrom}from'../../../src/notes/index-documents.mts';
 import{loadDocumentValue}from'../../../src/notes/document-repository.mts';
 import{NotesError}from'../../../src/notes/error.mts';
 test('index_documents_reuse_the_document_loader_without_related_tables_or_writes',async t=>{
-  const connection=await openDatabase();t.after(()=>connection.close());
+  const connection=await openDatabase();t.after(async()=>{if(connection.open)await connection.close();});
   await connection.exec(`create table note_pages(id text primary key, revision integer, schema_version integer, title text, document_title text);
              create table note_blocks(id text, page_id text, scope_kind text, status text, parent_block_id text, position integer, block_type text, props_json text, content_json text);
              insert into note_pages values('first',7,1,'First',null),('second',8,1,'Second',null);
@@ -19,6 +19,6 @@ test('index_documents_reuse_the_document_loader_without_related_tables_or_writes
   assert.equal(await count(connection,'select total_changes()'),before);
 });
 test('index_document_limits_apply_before_any_database_query',async t=>{
-  const connection=await openDatabase();t.after(()=>connection.close());assert.deepEqual(await indexDocumentsFrom(connection,[]),[]);
+  const connection=await openDatabase();t.after(async()=>{if(connection.open)await connection.close();});assert.deepEqual(await indexDocumentsFrom(connection,[]),[]);
   await assert.rejects(indexDocumentsFrom(connection,Array(21).fill('id')),cause=>cause instanceof NotesError&&cause.kind==='InvalidInput'&&cause.message.includes('notes_index_documents_limit'));
 });

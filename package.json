@@ -33,7 +33,7 @@
     "build:desktop-renderer": "node scripts/build-desktop-renderer.mts",
     "build:core": "node scripts/build-core-runtime.mts",
     "check:electron-core": "pnpm bundle:dev && node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types services/core/lib/tests/contracts/electron-core-bootstrap.mjs",
-    "check:core-runtime": "node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types --test services/core/lib/tests/contracts/core-sources.test.mjs services/core/lib/tests/contracts/bootstrap-resources.test.mjs",
+    "check:core-runtime": "node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types --test services/core/lib/tests/contracts/core-sources.test.mjs services/core/lib/tests/contracts/bootstrap-resources.test.mjs services/core/lib/tests/contracts/note-legacy-header.test.mjs",
     "check:command-codecs": "node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types --test services/core/lib/tests/contracts/command-codecs.test.mjs services/core/lib/tests/contracts/command-arguments.test.mjs services/core/lib/tests/contracts/docling-command-results.test.mjs",
     "check:command-execution": "node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types --test services/core/lib/tests/contracts/command-execution.test.mjs",
     "check:command-results": "node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types --test services/core/lib/tests/contracts/command-results.test.mjs",

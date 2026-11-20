@@ -24,7 +24,7 @@ export const NoteExportRequestSerde = defineSerde<NoteExportRequest>({kind: 'str
 export const NoteExportReportSerde = defineSerde<NoteExportReport>({kind: 'struct', denyUnknown: false, fields: {
   folderName: {shape: {kind: 'string'}}, fileCount: {shape: {kind: 'usize'}}, assetCount: {shape: {kind: 'usize'}},
 }});
-function safeRelativePath(value: string): string {
+export function safeRelativePath(value: string): string {
   const components = value.split(path.sep).filter(component => component !== '');
   // Rust Path::components drops trailing/repeated separators but retains a leading CurDir.
   if (value === '' || path.isAbsolute(value) || components.length === 0 || components.some((part, index) => part === '..' || part === '.' && index === 0)) throw new NotesError('InvalidInput', '导出相对路径无效');

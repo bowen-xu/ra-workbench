@@ -15,7 +15,7 @@ import {seed} from '../../../src/notes/hbs.mts';
 import {createPageWithPaperIn} from '../../../src/notes/page-creation.mts';
 import {loadDocumentFrom, loadDocumentValue} from '../../../src/notes/document-repository.mts';
 import {read as readHbs} from '../../../src/hbs-storage/index.mts';
-import {commit as commitHbs, preservationSave, preservationRead} from '../../../src/hbs-storage/test-sources.mts';
+import {commit as commitHbs, preservationSave, preservationRead} from '../hbs-storage/test-sources.mts';
 import {jsonField, jsonParse, jsonString, readText, type SqlRow} from '../../../src/notes/sql-values.mts';
 import {migratedConnection, openDatabase, count} from './document-save-fixture.mts';
 import {migrateThrough} from './hbs-title-fixture.mts';
@@ -70,7 +70,7 @@ test('title_204_upgrades_frozen_203_without_rewriting_and_reopens_an_empty_title
   assert.deepEqual(field(reopened, 'saved'), empty); assert.deepEqual(field(reopened, 'baseline'), empty); assert.equal((await loadDocumentFrom(db, page)).page.title, '无标题'); await db.close();
 });
 test('title_projection_reads_deployed_metadata_and_does_not_mask_invalid_schema', async context => {
-  const db = await openDatabase(); context.after(() => db.close()); await migrateThrough(db, 203);
+  const db = await openDatabase(); context.after(async () => {if (db.open) await db.close();}); await migrateThrough(db, 203);
   await db.run("insert into note_pages(id,title,position,created_at,updated_at) values('legacy-title','Original title',0,'now','now')", []);
   const before = db.totalChanges, loaded = await loadDocumentValue(db, 'legacy-title'); assert.equal(loaded.title, 'Original title'); assert.equal(db.totalChanges, before);
   assert.equal(await count(db, "select exists(select 1 from pragma_table_info('note_pages') where name='document_title')"), 0n);

@@ -22,6 +22,13 @@ The backup destination is private and unused between backup initialization and
 finish. Errors preserve SQLite codes and original callback causes without SQL or
 native error text in their public messages.
 
+The private prepare error may additionally carry a bounded ASCII missing-column
+identifier. It is extracted immediately from `sqlite3_errmsg` while the
+connection is exclusively owned, and the worker validates the same finite
+shape. Arbitrary engine text is discarded. The original note reader uses this
+diagnostic only for the absent `document_title` projection on deployed schemas;
+other missing columns, I/O failures and damaged schemas still propagate.
+
 Existing Core scalar producers consume `storage/sql-functions.mts`. They run
 unchanged on this candidate, including the application-owned note projection
 runtime, journal identity and versioned text functions. Text decoding rejects

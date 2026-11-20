@@ -1,6 +1,7 @@
 // Original core/notes/document_repository.rs at c54f796. Caller retains SQL ownership.
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {Connection} from '../storage/connection.mts';
+import {isMissingSqlColumn} from '../storage/sql-input-error.mts';
 import type {NoteDocument, NoteDocumentBlock, NoteDocumentSnapshot, NoteRevisionSummary} from './model.mts';
 import {NotesError} from './error.mts';
 import {pageFrom} from './page-repository.mts';
@@ -12,7 +13,7 @@ export async function loadDocumentValue(connection: Connection, pageId: string):
   try {header = await connection.get('select schema_version, coalesce(document_title,title) as title from note_pages where id = ?1', [pageId]) as SqlRow | undefined;}
   catch (cause) {
     // Only the missing deployed projection may fall back to metadata.
-    if (!(cause instanceof Error) || cause.message !== 'no such column: document_title') throw cause;
+    if (!isMissingSqlColumn(cause, 'document_title')) throw cause;
     header = await connection.get('select schema_version, title from note_pages where id = ?1', [pageId]) as SqlRow | undefined;
   }
   if (header === undefined) throw new NotesError('NotFound');

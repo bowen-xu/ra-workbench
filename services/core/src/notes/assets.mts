@@ -95,7 +95,7 @@ export function importNoteAsset(store: AppStore, manager: NoteAssetManager, requ
   return command(async () => {manager.begin(); try {return await store.blocking(owner => importNoteAssetFrom(owner, manager.clone(), request));} finally {manager.finish();}});
 }
 export function cancelNoteAssetImport(manager: NoteAssetManager): boolean {return manager.cancel();}
-async function readNoteAssetFrom(store: AppStore, id: string): Promise<Uint8Array> {
+export async function readNoteAssetFrom(store: AppStore, id: string): Promise<Uint8Array> {
   await using contentRead = await store.contentRead();
   const bytes = await store.query(connection => readNoteAssetAt(connection, store.contentDirectory(), id));
   store.retainContentForSession(id); return bytes;

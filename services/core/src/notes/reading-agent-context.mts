@@ -10,7 +10,8 @@ import {SourceRectSerde, SourceSelectorV2Serde, sourceSelectorIsValidFor} from '
 import type {SourceRect} from './model.mts';
 import {jsonParse, jsonString, readInteger, readText, readOptionalText, type SqlRow} from './sql-values.mts';
 
-const MAX_BYTES = 2 * 1024 * 1024, MAX_SAFE = 9_007_199_254_740_991n;
+export const MAX_BYTES = 2 * 1024 * 1024;
+const MAX_SAFE = 9_007_199_254_740_991n;
 export interface Request {readonly readingNoteId: string; readonly expectedRevision: bigint}
 export const RequestSerde = defineSerde<Request>({kind: 'struct', denyUnknown: true, fields: {
   readingNoteId: {shape: {kind: 'uuid'}}, expectedRevision: {shape: {kind: 'i64'}},

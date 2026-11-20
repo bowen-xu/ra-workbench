@@ -11,7 +11,7 @@ async function fixture(context:TestContext){
   const root=await mkdtemp(join(tmpdir(),'original-note-export-')),directory=join(root,'objects');await mkdir(directory);await writeFile(join(directory,'image.png'),Buffer.from('existing asset bytes'));
   const connection=await openDatabase();await connection.exec('create table content_objects (sha256 text primary key, relative_path text not null, mime_type text not null);');const id='a'.repeat(64);
   await connection.run("insert into content_objects (sha256, relative_path, mime_type) values (?1, 'image.png', 'image/png')",[id]);
-  const store=await AppStore.forTest(connection,directory);context.after(async()=>{await store.close();await rm(root,{recursive:true,force:true});});return{root,store,connection,id};
+  const store=await AppStore.forTest(connection,directory);context.after(async()=>{if(connection.open)await connection.close();await rm(root,{recursive:true,force:true});});return{root,store,connection,id};
 }
 test('reads_the_existing_object_and_mime_without_changing_metadata',async t=>{
   const{store,connection,id}=await fixture(t),before=await count(connection,'select total_changes()'),asset=await readExportAsset(store,id);
