@@ -55,7 +55,7 @@ async function start(): Promise<void> {
     worker.postMessage({directory: path.join(app.getPath('userData'), 'native-probe')});
   }) : undefined;
   const window = new BrowserWindow({width: 1280, height: 850, show: !verifying,
-    webPreferences: {preload: path.join(applicationRoot, 'apps/desktop/src/preload/index.cjs'),
+    webPreferences: {preload: path.join(applicationRoot, 'apps/desktop/src/preload/probe.cjs'),
       contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true,
       backgroundThrottling: false},
   });

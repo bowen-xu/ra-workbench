@@ -45,5 +45,6 @@ assert.ok(result !== null && typeof result === 'object' && 'status' in result &&
 {await using owner = new BootstrapResources(); const store = await owner.openStore(application, sources()), db = await store.connection();
   try {assert.equal((await db.raw.get('select title from agent_conversations where id=?1', conversation))?.title, 'Electron original Core persisted input'); assert.equal((await db.raw.get('select enabled from docling_settings where id=1'))?.enabled, 0);
     assert.equal((await db.raw.get('select title from research_projects where title=?1', 'Electron transported project'))?.title, 'Electron transported project');
+    assert.equal((await db.raw.get('select title from research_projects where title=?1', 'Renderer transported project'))?.title, 'Renderer transported project');
   } finally {await db.close();}}
 console.log(JSON.stringify({status: 'passed', output, coldReopen: true}));

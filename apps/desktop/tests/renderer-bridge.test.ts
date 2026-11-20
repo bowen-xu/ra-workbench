@@ -1,0 +1,50 @@
+// @vitest-environment happy-dom
+import {afterEach, expect, it, vi} from 'vitest';
+import type {BrowserWindow, IpcMainInvokeEvent, IpcMainEvent} from 'electron';
+import {ElectronRendererBridge} from '../src/main/renderer-bridge.js';
+
+const ipc = vi.hoisted(() => ({handle: vi.fn(), on: vi.fn(), removeHandler: vi.fn(), removeListener: vi.fn()}));
+vi.mock('electron', () => ({ipcMain: ipc}));
+let bridge: ElectronRendererBridge | undefined;
+afterEach(() => {bridge?.dispose(); bridge = undefined; vi.clearAllMocks();});
+function fixture() {
+  const frame = {origin: 'tauri://localhost'};
+  const contents = {mainFrame: frame, on: vi.fn(), removeListener: vi.fn(), send: vi.fn(), setZoomFactor: vi.fn()};
+  const window = {webContents: contents, isDestroyed: () => false, on: vi.fn(), once: vi.fn(), removeListener: vi.fn(), hide: vi.fn(), isVisible: () => true};
+  const core = {openWebview: vi.fn(async () => 'scope'), closeWebview: vi.fn(), invoke: vi.fn(async (_scope: string, command: string, _bytes: Uint8Array) => ({requestId: 'request', command, ok: true as const, result: {kind: 'json' as const, bytes: new TextEncoder().encode('{"revision":9007199254740993}')}}))};
+  const owner = new ElectronRendererBridge(window as unknown as BrowserWindow, core); bridge = owner;
+  const event = {sender: contents, senderFrame: frame} as unknown as IpcMainInvokeEvent;
+  function handler(channel: string): (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown {
+    const value: unknown = ipc.handle.mock.calls.find(call => call[0] === channel)?.[1];
+    if (typeof value !== 'function') throw new Error('handler missing');
+    return value as (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown;
+  }
+  function unlisten(token: unknown) {
+    const value: unknown = ipc.on.mock.calls.find(call => call[0] === 'desktop:unlisten')?.[1];
+    if (typeof value !== 'function') throw new Error('unlisten missing'); value(event as unknown as IpcMainEvent, token);
+  }
+  function navigate() {
+    const value: unknown = contents.on.mock.calls.find(call => call[0] === 'did-start-navigation')?.[1];
+    if (typeof value !== 'function') throw new Error('navigation missing'); value({}, 'tauri://localhost/index.html', false, true);
+  }
+  return {owner, core, contents, event, frame, handler, unlisten, navigate};
+}
+it('forwards original command bytes and denies a different frame before owner access', async () => {
+  const {core, event, frame, handler} = fixture(), invoke = handler('desktop:invoke');
+  expect(await invoke(event, 'read', '{"input":1}')).toEqual({requestId: 'request', command: 'read', ok: true, result: {kind: 'json', json: '{"revision":9007199254740993}'}});
+  expect(new TextDecoder().decode(core.invoke.mock.calls[0]?.[2])).toBe('{"input":1}');
+  await expect(invoke({...event, senderFrame: {...frame}} as IpcMainInvokeEvent, 'read', '{}')).rejects.toThrow('DESKTOP_IPC_DENIED');
+  expect(core.invoke).toHaveBeenCalledTimes(1);
+});
+it('late cleanup from the old document cannot remove a new subscription of the same name', () => {
+  const {owner, handler, event, contents, navigate, unlisten} = fixture(), listen = handler('desktop:listen');
+  const old = listen(event, 'event'); navigate(); const current = listen(event, 'event'); expect(current).not.toBe(old);
+  unlisten(old); owner.publish('event', new TextEncoder().encode('null'));
+  expect(contents.send).toHaveBeenCalledExactlyOnceWith('desktop:event', {event: 'event', json: 'null'});
+  unlisten(current); owner.publish('event', new TextEncoder().encode('null')); expect(contents.send).toHaveBeenCalledTimes(1);
+});
+it('window failures carry stable code and identity through a plain reply', () => {
+  const {handler, event, contents} = fixture();
+  expect(handler('desktop:window-zoom')(event, 7)).toMatchObject({ok: false, error: {code: 'DESKTOP_ZOOM_INVALID', requestId: expect.any(String)}});
+  expect(contents.setZoomFactor).not.toHaveBeenCalled();
+});

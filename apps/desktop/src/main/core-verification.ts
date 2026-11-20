@@ -7,6 +7,7 @@ import {app, BrowserWindow, Menu, net} from 'electron';
 import {decodeInitialization} from '../../../../services/core/src/app/electron-protocol.mjs';
 import {ElectronCoreMainHost} from './electron-core-host.js';
 import {ElectronCoreProcess} from './electron-core-process.js';
+import {ElectronRendererBridge} from './renderer-bridge.js';
 
 export async function verifyCoreBootstrap(applicationRoot: string): Promise<void> {
   const directory = app.getPath('userData'), output = process.env.RA_MIGRATION_OUTPUT;
@@ -15,11 +16,13 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
   console.info('CORE_MIGRATION_CHECKPOINT: paths-loaded');
   await app.whenReady();
   console.info('CORE_MIGRATION_CHECKPOINT: app-ready');
-  const window = new BrowserWindow({show: false, webPreferences: {contextIsolation: true, sandbox: true, nodeIntegration: false}});
+  const window = new BrowserWindow({show: false, webPreferences: {preload: path.join(applicationRoot, 'apps/desktop/src/preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false}});
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   window.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
   const quitRequested = Promise.withResolvers<void>(), reports: string[] = [], events: string[] = [];
+  let renderer: ElectronRendererBridge | undefined;
   const host = new ElectronCoreMainHost(window, path.join(applicationRoot, 'renderer'), (name, bytes) => {
+    renderer?.publish(name, bytes);
     events.push(name);
     if (name === 'app-quit-request') {assert.equal(new TextDecoder().decode(bytes), 'null'); quitRequested.resolve();}
   }, message => reports.push(message));
@@ -41,6 +44,51 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
     (cause: unknown) => cause instanceof Error && 'code' in cause && cause.code === 'CORE_ASSET_PATH_DENIED' && 'requestId' in cause);
   assert.equal(await core.ping(), ready.processId);
   console.info('CORE_MIGRATION_CHECKPOINT: resources-verified');
+  renderer = new ElectronRendererBridge(window, core);
+  const scopes: string[] = [], openWebview = core.openWebview.bind(core);
+  core.openWebview = async () => {const id = await openWebview(); scopes.push(id); return id;};
+  await window.loadURL('tauri://localhost/index.html');
+  const preload: unknown = await window.webContents.executeJavaScript(`(async () => {
+    const bridge = window.researchAssistantDesktop;
+    if (bridge.protocolVersion !== 2) throw new Error('PRELOAD_PROTOCOL_INVALID');
+    const mountedBy = performance.now() + 15000;
+    while (!document.querySelector('.app-shell') && performance.now() < mountedBy) await new Promise(resolve => setTimeout(resolve, 20));
+    if (!document.querySelector('.app-shell')) throw new Error('MIGRATED_WORKBENCH_NOT_MOUNTED');
+    const reply = await bridge.invoke('create_project', JSON.stringify({draft: {title: 'Renderer transported project', summary: 'synthetic'}}));
+    if (!reply.ok || JSON.parse(reply.result.json).title !== 'Renderer transported project') throw new Error('PRELOAD_PROJECT_FAILED');
+    const failure = await bridge.invoke('create_project', JSON.stringify({draft: {title: '', summary: ''}}));
+    if (failure.ok || failure.error.kind !== 'declared' || JSON.parse(failure.error.json).code !== 'invalid_project') throw new Error('PRELOAD_FAILURE_LOST');
+    const unknown = await bridge.invoke('toString', '{}');
+    if (unknown.ok || unknown.error.failure.code !== 'CORE_COMMAND_UNKNOWN') throw new Error('PRELOAD_COMMAND_GUARD_FAILED');
+    await bridge.window.hide(); if (await bridge.window.isVisible()) throw new Error('PRELOAD_WINDOW_VISIBLE');
+    await bridge.window.setZoom(1.2); await bridge.window.setZoom(1);
+    try {await bridge.window.setZoom(7); throw new Error('PRELOAD_ZOOM_ACCEPTED');} catch (error) {if (!error || error.code !== 'DESKTOP_ZOOM_INVALID' || typeof error.requestId !== 'string') throw error;}
+    window.bridgeEvents = [];
+    window.stopBridgeEvents = await bridge.listen('synthetic-event', event => window.bridgeEvents.push(event));
+    return {nodeGlobalsAbsent: typeof require === 'undefined' && typeof process === 'undefined', productionTreeMounted: true, methods: Object.keys(bridge).sort(), requestId: reply.requestId};
+  })()`);
+  assert.ok(preload !== null && typeof preload === 'object' && 'nodeGlobalsAbsent' in preload && preload.nodeGlobalsAbsent === true);
+  assert.ok('methods' in preload); assert.deepEqual(preload.methods, ['invoke', 'listen', 'protocolVersion', 'window']);
+  renderer.publish('synthetic-event', new TextEncoder().encode('{"exact":9007199254740993}'));
+  const eventsReceived: unknown = await window.webContents.executeJavaScript(`new Promise((resolve, reject) => {
+    const deadline = performance.now() + 5000;
+    const check = () => {if (window.bridgeEvents.length) resolve(window.bridgeEvents); else if (performance.now() > deadline) reject(new Error('PRELOAD_EVENT_TIMEOUT')); else setTimeout(check, 10);}; check();
+  })`);
+  assert.deepEqual(eventsReceived, [{event: 'synthetic-event', json: '{"exact":9007199254740993}'}]);
+  await window.webContents.executeJavaScript(`window.stopBridgeEvents(); window.researchAssistantDesktop.window.isVisible()`);
+  renderer.publish('synthetic-event', new TextEncoder().encode('null'));
+  assert.equal(await window.webContents.executeJavaScript('window.bridgeEvents.length'), 1);
+  const previousScope = scopes[0]; assert.ok(previousScope);
+  const loaded = new Promise<void>(resolve => window.webContents.once('did-finish-load', () => resolve()));
+  window.webContents.reload(); await loaded; await core.ping();
+  await assert.rejects(core.invoke(previousScope, 'list_projects', new TextEncoder().encode('{}')), (cause: unknown) => cause instanceof Error && 'code' in cause && cause.code === 'CORE_WEBVIEW_UNAVAILABLE');
+  assert.equal(await window.webContents.executeJavaScript(`window.researchAssistantDesktop.invoke('list_projects', '{}').then(reply => reply.ok)`), true);
+  assert.equal(scopes.length, 2); assert.notEqual(scopes[0], scopes[1]);
+  const denied = new BrowserWindow({show: false, webPreferences: {preload: path.join(applicationRoot, 'apps/desktop/src/preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false}});
+  await denied.loadURL('tauri://localhost/index.html');
+  assert.equal(await denied.webContents.executeJavaScript(`window.researchAssistantDesktop.invoke('create_project', '{}').then(() => false, error => String(error).includes('DESKTOP_IPC_DENIED'))`), true);
+  denied.destroy();
+  console.info('CORE_MIGRATION_CHECKPOINT: preload-verified');
   const first = await core.openWebview(), sibling = await core.openWebview();
   const invoke = (command: string, input = '{}', webview = first) => core.invoke(webview, command, new TextEncoder().encode(input));
   const rejected = await invoke('create_project', '{"draft":{"title":" ","summary":""}}');
@@ -98,7 +146,7 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
   assert.ok(quit.ok); assert.equal(new TextDecoder().decode(quit.result.bytes), 'null');
   const exitCode = await core.exited; assert.equal(exitCode, 0); assert.equal(exited, true);
   console.info('CORE_MIGRATION_CHECKPOINT: core-stopped');
-  assert.equal(reports.length, 0); host.dispose();
+  assert.equal(reports.length, 0); renderer.dispose(); host.dispose();
   const fixture = new ElectronCoreProcess(path.join(applicationRoot, 'tests/fixtures/core-quit-failure.js'), initialization,
     {execute() {throw new Error('CORE_FIXTURE_HOST_CALL_UNEXPECTED');}, event() {throw new Error('CORE_FIXTURE_EVENT_UNEXPECTED');}, report(message) {reports.push(message);}});
   const fixtureReady = await fixture.ready;
@@ -117,6 +165,8 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
   await writeFile(output, JSON.stringify({status: 'passed', processId: process.pid, coreProcessId: ready.processId,
     commands: ready.commandNames.length, resourceBytes, events, registrations: ['process', 'dialog', 'clipboard-manager', 'opener', 'updater', 'protocol', 'termination', 'quit-menu'],
     nativeQuitDeferred: true, restoredWindow: true, failedQuitRetainedAndRetried: true, unexpectedExitRetainsRequest: true,
-    originalCommandInvocation: true, frameCloseCancelsHistory: true, updaterPhysicalAdapterConnected: false, exitCode}, null, 2) + '\n');
+    originalCommandInvocation: true, frameCloseCancelsHistory: true, preloadInvocation: true, preloadEvents: true,
+    unauthorizedWindowDenied: true, navigationReplacesResourceScope: true, migratedProductionTreeMounted: true,
+    updaterPhysicalAdapterConnected: false, exitCode}, null, 2) + '\n');
   app.exit(0);
 }
