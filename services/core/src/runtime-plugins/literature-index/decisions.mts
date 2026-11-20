@@ -1,5 +1,6 @@
 // Original SQL-prefix observations and exact decision slot replay. Successful decoding precedes cell capture.
 import {rustEqual} from '@research-assistant/workbench-backend-sdk/rust-values';
+import type {BindValue} from '@appthreat/sqlite3';
 import type {IndexInputV1,IndexDecisionV1} from '@research-assistant/workbench-backend-sdk/semantic-index/rules';
 import type {DecisionOrigin} from '../../ai/structured-resource-validation/flow.mts';
 import type {Connection} from '../../storage/connection.mts';
@@ -20,9 +21,9 @@ export class IndexRun{
   flag(input:IndexInputV1){const decision=this.decide(input);if(decision.kind!=='flag')throw Error.mismatch();return decision.value;}
 }
 // This is the direct installed-driver adaptation for the original rusqlite row API, not an additional domain port.
-export async function readRows<T>(run:IndexRun,db:Connection,key:IndexSql,args:readonly unknown[],decode:(r:readonly unknown[])=>T,observe=true):Promise<T[]>{let statement;try{statement=await db.prepare(run.sql(key),{integerMode:'bigint'});return statement.allSync(args,{rowMode:'array'}).map(r=>observe?run.row(r,decode):decode(r));}catch(cause){throw Error.from(cause);}finally{if(statement!==undefined)await statement.finalize();}}
-export async function readRow<T>(run:IndexRun,db:Connection,key:IndexSql,args:readonly unknown[],decode:(r:readonly unknown[])=>T,observe=true):Promise<T|undefined>{let statement;try{statement=await db.prepare(run.sql(key),{integerMode:'bigint'});const r=statement.getSync(args,{rowMode:'array'});return r===undefined?undefined:observe?run.row(r,decode):decode(r);}catch(cause){throw Error.from(cause);}finally{if(statement!==undefined)await statement.finalize();}}
-export async function write(run:IndexRun,db:Connection,key:IndexSql,args:readonly unknown[]){try{return BigInt((await db.run(run.sql(key),args)).changes);}catch(cause){throw Error.from(cause);}}
+export async function readRows<T>(run:IndexRun,db:Connection,key:IndexSql,args:readonly BindValue[],decode:(r:readonly unknown[])=>T,observe=true):Promise<T[]>{let statement;try{statement=await db.prepare(run.sql(key),{integerMode:'bigint'});return statement.allSync([...args],{rowMode:'array'}).map(r=>observe?run.row(r,decode):decode(r));}catch(cause){throw Error.from(cause);}finally{if(statement!==undefined)await statement.finalize();}}
+export async function readRow<T>(run:IndexRun,db:Connection,key:IndexSql,args:readonly BindValue[],decode:(r:readonly unknown[])=>T,observe=true):Promise<T|undefined>{let statement;try{statement=await db.prepare(run.sql(key),{integerMode:'bigint'});const r=statement.getSync([...args],{rowMode:'array'});return r===undefined?undefined:observe?run.row(r,decode):decode(r);}catch(cause){throw Error.from(cause);}finally{if(statement!==undefined)await statement.finalize();}}
+export async function write(run:IndexRun,db:Connection,key:IndexSql,args:readonly BindValue[]){try{return BigInt((await db.run(run.sql(key),[...args])).changes);}catch(cause){throw Error.from(cause);}}
 export function required<T>(value:T|undefined):T{if(value===undefined)throw Error.fromDatabase(new globalThis.Error('Query returned no rows'));return value;}
 function columnError(index:number){return Object.assign(new globalThis.Error('Invalid SQLite column type'),{code:'SQLITE_MISMATCH',column:index});}
 export function text(r:readonly unknown[],index:number){if(typeof r[index]!=='string')throw columnError(index);return r[index] as string;}

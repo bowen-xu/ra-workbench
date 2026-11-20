@@ -14,7 +14,7 @@ export class Error extends globalThis.Error{
   constructor(readonly kind:Kind,readonly detail:unknown=null){super(kind);this.name='IndexError';}
   static fromSemantic(error:SemanticIndexError){return new Error('Original',error);}
   static fromDatabase(error:globalThis.Error){return this.fromSemantic(SemanticIndexError.fromDatabase(error));}
-  static fromStorage(error:StorageError){return this.fromSemantic(SemanticIndexError.fromStorage(error));}
+  static fromStorage(error:unknown){return this.fromSemantic(SemanticIndexError.fromStorage(error));}
   static fromNative(error: unknown,outcome:HbsOutcome='notStarted'){if (!(error instanceof NativeHostError)) throw error; return new Error('Native',{error,outcome});}
   static from(cause:unknown){if(cause instanceof Error)return cause;if(cause instanceof SemanticIndexError)return this.fromSemantic(cause);if(cause instanceof NativeHostError)return this.fromNative(cause);if(cause instanceof StorageError)return this.fromStorage(cause);return this.fromDatabase(cause as globalThis.Error);}
   static mismatch(){return this.fromSemantic(new SemanticIndexError('EngineProtocol','index decision kind mismatch'));}
@@ -33,5 +33,5 @@ export class Error extends globalThis.Error{
     wire.indexOperation=operation;if(id!==null)wire[operation==='job'?'jobId':operation==='retry'?'representationId':operation==='rebuild'?'embeddingSpaceId':'operationId']=id;return wire;
   }
 }
-export function original(error:SemanticIndexError):Record<string,unknown>{return SemanticIndexCommandError.from(error);}
+export function original(error:SemanticIndexError):Record<string,unknown>{return {...SemanticIndexCommandError.from(error)};}
 export async function deferred<T>(db:Connection,operation:(tx:Connection)=>Promise<T>):Promise<T>{let tx;try{tx=await OwnedTransaction.begin(db);}catch(cause){throw new Error('Boundary',new BoundaryFailure(Failure.sql(Error.from(cause),'begin',cause),'begin','notStarted'));}try{let result:Outcome<T,Flow<Error,Need>>;try{result={ok:true,value:await operation(db)};}catch(cause){const error=Error.from(cause);let failure:Flow<Error,Need>;if(error.kind==='Need')failure=Flow.need(error.need);else if(error.kind==='Original'&&(error.detail as SemanticIndexError).kind==='Database')failure=Flow.fail(Failure.sql(error,'write',(error.detail as SemanticIndexError).detail));else if(error.kind==='Rejected'){const{message,origin}=error.detail as{message:string;origin:DecisionOrigin};failure=Flow.fail(new Failure(new Error('Rejected',{message,origin:structuredClone(origin)}),FailureCause.NativeRejection(origin)));}else failure=Flow.original(error);result={ok:false,error:failure};}const settled=await settleWith(tx,result,'write',true,true,Error.from,()=>new Error('Unsettled'));try{return confirmWith(db,settled,true,()=>new Error('Unsettled'));}catch(cause){if(!(cause instanceof BoundaryError))throw cause;throw cause.kind==='failure'?new Error('Boundary',cause.failure):new Error('Need',cause.pause.need());}}finally{await tx[Symbol.asyncDispose]();}}
