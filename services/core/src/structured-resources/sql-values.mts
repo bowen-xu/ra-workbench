@@ -10,7 +10,7 @@ export function optionalInteger(row: Row, index: number): bigint | null {return 
 export function boolean(row: Row, index: number): boolean {return integer(row, index) !== 0n;}
 export async function query<T>(db: Connection, sql: string, args: readonly BindValue[], read: (row: Row) => T, first = false): Promise<T[]> {
   const mode = db.integerMode; db.configure('integerMode', 'bigint'); let stmt;
-  try {stmt = await db.prepare(sql); await stmt.bind(args.map(value => typeof value === 'boolean' ? value ? 1 : 0 : value)); const result: T[] = []; for (;;) {const row = await stmt.get({rowMode: 'array'}); if (row === undefined) return result; result.push(read(row)); if (first) return result;}}
+  try {stmt = await db.prepare(sql); await stmt.bind(args.map(value => typeof value === 'boolean' ? value ? 1 : 0 : value)); const result: T[] = []; for (;;) {const row = await stmt.get({rowMode: 'array'}); if (row === undefined) return result; if (!Array.isArray(row)) throw new TypeError('expected ordinal SQLite row'); result.push(read(row)); if (first) return result;}}
   catch (cause) {if (cause instanceof Error) throw cause; throw Error.fromDatabase(cause);}
   finally {try {if (stmt !== undefined) await stmt.finalize().catch(() => {});} finally {db.configure('integerMode', mode);}}
 }

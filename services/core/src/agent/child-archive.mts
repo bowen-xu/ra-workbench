@@ -1,6 +1,6 @@
 // Original agent/child_archive.rs, c54f796: cleanup belongs to the original child submission, never its head.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
-import {toU64} from '@research-assistant/workbench-backend-sdk/integers';
+import {unsignedInteger} from '../storage/sql-values.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {CatalogError, CatalogMutationError, catalogDataFailureCode, type CatalogDataFailure, type ArchiveConversation} from '@research-assistant/agent-core/conversation';
 import {decodeAgentEvent, type EventPayload} from '@research-assistant/agent-core/protocol';
@@ -32,7 +32,7 @@ export async function watermark(db: Connection, child: string, request: string):
   let record; try {record = await read(db, child, request);} catch (cause) {throw new CatalogError(cause.code === 'Unavailable' ? 'Unavailable' : 'Corrupt');} if (record === null) return 0n;
   let rows; try {rows = await db.all("select ordinal,payload_json from agent_items where conversation_id=?1 and json_extract(payload_json,'$.payload.turnId')=?2 and json_extract(payload_json,'$.payload.type') in ('turnStarted','turnFinished') order by ordinal limit 3", [child, record.turn_id]);} catch {throw new CatalogError('Unavailable');}
   const events: [bigint, EventPayload][] = [];
-  for (const row of rows) try {const ordinal = toU64(row.ordinal); if (typeof row.payload_json !== 'string') throw new CatalogError('Corrupt'); const event = decodeAgentEvent(row.payload_json); if (event.conversationId() !== child || ordinal === (1n << 64n) - 1n || event.seq() !== ordinal + 1n) throw new CatalogError('Corrupt'); events.push([ordinal, event.payload()]);} catch {throw new CatalogError('Corrupt');}
+  for (const row of rows) try {const ordinal = unsignedInteger(row.ordinal); if (typeof row.payload_json !== 'string') throw new CatalogError('Corrupt'); const event = decodeAgentEvent(row.payload_json); if (event.conversationId() !== child || ordinal === (1n << 64n) - 1n || event.seq() !== ordinal + 1n) throw new CatalogError('Corrupt'); events.push([ordinal, event.payload()]);} catch {throw new CatalogError('Corrupt');}
   if (events.length === 0) return 0n;
   if (events.length === 1 && events[0]![1].type === 'turnStarted') throw new CatalogError('Busy');
   if (events.length === 2) {const [start, first] = events[0]!, [end, last] = events[1]!; if (first.type === 'turnStarted' && last.type === 'turnFinished' && first.turnId === record.turn_id && last.turnId === first.turnId && end > start && end + 1n <= 9_007_199_254_740_991n) return end + 1n;}

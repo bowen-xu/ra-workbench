@@ -1,3 +1,4 @@
+import {integer as sqlInteger} from '../../storage/sql-values.mts';
 // Original paper_migration/submissions.rs, c54f796: use the original immutable-source/image materializer.
 import {toI64} from '@research-assistant/workbench-backend-sdk/integers';
 import {rustTrim} from '@research-assistant/agent-core/primitives';
@@ -18,7 +19,7 @@ export async function prepareLegacySubmissions(store: AppStore, paper: string, l
     try {await db.exec('BEGIN IMMEDIATE'); active = true;} catch {throw new Error('Unavailable');}
     for (const turn of turns) {
       if (rustTrim(turn.user_message) === '') continue;
-      const ids = await legacyContextItemIds(db, turn.id); let context, images;
+      const ids = await legacyContextItemIds(db, turn.id); let context: SubmissionInput['context'], images: SubmissionImage[];
       if (ids.size === 0) {context = []; images = [];} else {
         try {source = store.requirePaperReadingSource();} catch {throw new Error('Unavailable');}
         try {context = await preview.materializeSubmissionContextForItems(source, db, paper, snapshot, contextHash, ids);} catch {throw new Error('Corrupt');}
@@ -35,7 +36,7 @@ export async function prepareLegacySubmissions(store: AppStore, paper: string, l
       let scope; try {scope = await db.get(SQL_READ_SCOPE, [conversation, requestId]); if (scope !== undefined && [scope.turn_id, scope.paper_id, scope.paper_context_snapshot_id, scope.context_hash].some(value => typeof value !== 'string')) throw new Error('Unavailable');} catch {throw new Error('Unavailable');}
       if (scope !== undefined && (scope.turn_id !== turnId || scope.paper_id !== paper || scope.paper_context_snapshot_id !== snapshot || scope.context_hash !== contextHash)) throw new Error('Conflict');
       if (scope === undefined) try {await db.run(SQL_INSERT_SCOPE, [conversation, requestId, turnId, paper, snapshot, contextHash]);} catch {throw new Error('Unavailable');}
-      let storedImages; try {storedImages = (await db.all(SQL_READ_IMAGES, [conversation, requestId])).map(row => {if ([row.source_id, row.content_sha256, row.media_type].some(value => typeof value !== 'string')) throw new Error('Unavailable'); return {sourceId: row.source_id, sha256: row.content_sha256, mediaType: row.media_type, byteSize: toI64(row.byte_size), ordinal: toI64(row.ordinal)};});} catch {throw new Error('Unavailable');}
+      let storedImages; try {storedImages = (await db.all(SQL_READ_IMAGES, [conversation, requestId])).map(row => {if ([row.source_id, row.content_sha256, row.media_type].some(value => typeof value !== 'string')) throw new Error('Unavailable'); return {sourceId: row.source_id, sha256: row.content_sha256, mediaType: row.media_type, byteSize: sqlInteger(row.byte_size), ordinal: sqlInteger(row.ordinal)};});} catch {throw new Error('Unavailable');}
       if (isNew) {if (storedImages.length !== 0) throw new Error('Conflict'); await insertLegacyImages(db, conversation, requestId, images);}
       else if (storedImages.length !== images.length || storedImages.some((stored, ordinal) => {const image = images[ordinal]!; return stored.sourceId !== image.source_id || stored.sha256 !== image.sha256 || stored.mediaType !== image.media_type || stored.byteSize < 0n || stored.byteSize !== BigInt(image.bytes.length) || stored.ordinal < 0n || stored.ordinal !== BigInt(ordinal);})) throw new Error('Conflict');
     }

@@ -2,7 +2,7 @@ import type {BindValue} from '@appthreat/sqlite3';
 // Original core/ai/candidate_recovery.rs. Physical recovery and immutable audits consume finite domain policy.
 import {randomUUID} from 'node:crypto';
 import {normalizeUuid} from '@research-assistant/agent-core/conversation';
-import {toI64} from '@research-assistant/workbench-backend-sdk/integers';
+import {integer as sqlInteger} from '../storage/sql-values.mts';
 import type {CandidateRecoveryInputV1, CandidateRecoveryPolicyV1} from '@research-assistant/workbench-backend-sdk/analysis-workflow/recovery';
 import type {Connection} from '../storage/connection.mts';
 import {StorageError} from '../storage/error.mts';
@@ -14,10 +14,10 @@ interface WorkflowTarget {readonly workflowId: string; readonly turnId: string; 
 function database(cause: unknown): StorageError {return cause instanceof StorageError ? cause : new StorageError('Database', '', cause);}
 function str(row: readonly unknown[], index: number): string {const value = row[index]; if (typeof value !== 'string') throw database(new Error('Invalid column type')); return value;}
 function opt(row: readonly unknown[], index: number): string | null {return row[index] === null ? null : str(row, index);}
-function int(row: readonly unknown[], index: number): bigint {try {return toI64(row[index]);} catch (cause) {throw database(cause);}}
+function int(row: readonly unknown[], index: number): bigint {try {return sqlInteger(row[index]);} catch (cause) {throw database(cause);}}
 function optInt(row: readonly unknown[], index: number): bigint | null {return row[index] === null ? null : int(row, index);}
 /** Duplicate id/error columns from the original fixed Native SQL require column-order rows. */
-function rows(db: Connection, sql: string, params: readonly BindValue[]): readonly (readonly unknown[])[] {try {return db.allSync(sql, [...params], {rowMode: 'array'});} catch (cause) {throw database(cause);}}
+function rows(db: Connection, sql: string, params: readonly BindValue[]): readonly (readonly unknown[])[] {try {return db.allSync(sql, ...params, {rowMode: 'array'}).map(row => {if (!Array.isArray(row)) throw new TypeError('expected ordinal SQLite row'); return row;});} catch (cause) {throw database(cause);}}
 export class StrandedCandidate {
   constructor(readonly record: CandidateRow) {}
   input(): CandidateRecoveryInputV1 {const row = this.record; return {taskKind: row.taskKind, candidateKind: row.candidateKind, originalPayloadHash: row.originalPayloadHash, revisionPayloadHash: row.revisionPayloadHash, payloadJson: row.payloadJson};}

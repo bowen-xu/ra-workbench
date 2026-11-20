@@ -1,8 +1,8 @@
+import * as sqlValues from '../storage/sql-values.mts';
 // Original agent/paper_migration.rs, c54f796: idempotently replay durable legacy messages, never infer.
 import {randomUUID} from 'node:crypto';
 import {defineSerde, normalizeUuid, type Shape} from '@research-assistant/workbench-backend-sdk/serde';
 import {toI64} from '@research-assistant/workbench-backend-sdk/integers';
-import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {ownedValueEqual, rustTrim} from '@research-assistant/agent-core/primitives';
 import {decodeAgentEvent, EventPayloadSerde, type EventPayload} from '@research-assistant/agent-core/protocol';
 import type {AppStore} from '../storage/index.mts';
@@ -39,17 +39,59 @@ export async function withConnection<T>(store: AppStore, operation: (db: Connect
 /** Same legacy transaction scope; typed receipt migration is deliberately not invented here. */
 export async function inTransaction<T>(store: AppStore, operation: (tx: Connection) => Promise<T>): Promise<T> {return withConnection(store, async tx => {try {await tx.exec('BEGIN IMMEDIATE');} catch {throw new Error('Unavailable');} try {const value = await operation(tx); try {await tx.exec('COMMIT');} catch {throw new Error('Unavailable');} return value;} catch (cause) {try {await tx.exec('ROLLBACK');} catch {/* Original Transaction drop cleanup. */} throw cause;}});}
 export const loadLegacy = (store: AppStore, paper: string): Promise<LegacySession[]> => withConnection(store, db => loadLegacyIn(db, paper));
-export async function loadLegacyIn(db: Connection, paper: string): Promise<LegacySession[]> {const rows = await db.all(SQL_LOAD_SESSIONS, [paper]); return rows.map(row => LegacySessionSerde.decode(encodeJsonValue(row)));}
+export async function loadLegacyIn(db: Connection, paper: string): Promise<LegacySession[]> {
+  const rows = await db.all(SQL_LOAD_SESSIONS, [paper]);
+  return rows.map(row => ({
+    id: sqlValues.text(row.id),
+    title: sqlValues.text(row.title),
+    status: sqlValues.text(row.status),
+    context_snapshot_id: sqlValues.optionalText(row.context_snapshot_id),
+    attachment_ids_json: sqlValues.text(row.attachment_ids_json),
+    parse_run_ids_json: sqlValues.text(row.parse_run_ids_json),
+    bootstrap_kind: sqlValues.text(row.bootstrap_kind),
+    source_workflow_id: sqlValues.optionalText(row.source_workflow_id),
+    source_workflow_revision: sqlValues.optionalInteger(row.source_workflow_revision),
+    bootstrap_messages_json: sqlValues.text(row.bootstrap_messages_json),
+    bootstrap_hash: sqlValues.optionalText(row.bootstrap_hash),
+    created_at: sqlValues.text(row.created_at),
+    updated_at: sqlValues.text(row.updated_at)
+  }));
+}
 export const loadTurns = (store: AppStore, session: string): Promise<LegacyTurn[]> => withConnection(store, db => loadTurnsIn(db, session));
-export async function loadTurnsIn(db: Connection, session: string): Promise<LegacyTurn[]> {const rows = await db.all(SQL_LOAD_TURNS, [session]); return rows.map(row => LegacyTurnSerde.decode(encodeJsonValue(row)));}
+export async function loadTurnsIn(db: Connection, session: string): Promise<LegacyTurn[]> {
+  const rows = await db.all(SQL_LOAD_TURNS, [session]);
+  return rows.map(row => ({
+    id: sqlValues.text(row.id),
+    ordinal: sqlValues.integer(row.ordinal),
+    user_message: sqlValues.text(row.user_message),
+    assistant_message: sqlValues.text(row.assistant_message),
+    messages_json: sqlValues.text(row.messages_json),
+    provider_id: sqlValues.text(row.provider_id),
+    model_id: sqlValues.text(row.model_id),
+    reasoning_effort: sqlValues.optionalText(row.reasoning_effort),
+    status: sqlValues.text(row.status),
+    input_tokens: sqlValues.optionalInteger(row.input_tokens),
+    output_tokens: sqlValues.optionalInteger(row.output_tokens),
+    input_hash: sqlValues.optionalText(row.input_hash),
+    output_hash: sqlValues.optionalText(row.output_hash),
+    context_window_tokens: sqlValues.optionalInteger(row.context_window_tokens),
+    context_window_source: sqlValues.optionalText(row.context_window_source),
+    error_code: sqlValues.optionalText(row.error_code),
+    error_message: sqlValues.optionalText(row.error_message),
+    raw_request_json: sqlValues.optionalText(row.raw_request_json),
+    raw_response_json: sqlValues.optionalText(row.raw_response_json),
+    created_at: sqlValues.text(row.created_at),
+    finished_at: sqlValues.optionalText(row.finished_at)
+  }));
+}
 export async function migrateSession(store: AppStore, catalog: SqliteConversationCatalog, sessions: AgentSessionService, paper: string, original: LegacySession): Promise<boolean> {
   let turns; try {turns = await loadTurns(store, original.id);} catch {throw new Error('Unavailable');}
   const payloads = turns.flatMap(turn => turnPayloads(original.id, turn)), expected = BigInt(payloads.length);
   let existing; try {existing = await withConnection(store, db => db.get(SQL_MAPPING, [paper, original.id]));} catch {throw new Error('Unavailable');}
   if (existing === undefined && original.status === 'active') return false;
   if (existing !== undefined) {
-    let storedCount; try {storedCount = toI64(existing.expected_event_count);} catch {throw new Error('Unavailable');} if (storedCount !== expected) throw new Error('Conflict');
-    let id; try {id = normalizeUuid(existing.conversation_id);} catch {throw new Error('Corrupt');}
+    let storedCount; try {storedCount = sqlValues.integer(existing.expected_event_count);} catch {throw new Error('Unavailable');} if (storedCount !== expected) throw new Error('Conflict');
+    let id; try {id = normalizeUuid(sqlValues.text(existing.conversation_id));} catch {throw new Error('Corrupt');}
     const frozen = await eventIntent.validateIfPresent(store, paper, original.id, id, payloads), [legacy, sourceTurns] = frozen ?? [original, turns];
     if (existing.status === 'complete') {if (!await journalMatches(store, id, payloads)) throw new Error('Conflict'); await prepareLegacySubmissions(store, paper, legacy, sourceTurns, id); await persistLegacyMetadata(store, paper, legacy, sourceTurns, id); return false;}
     let summary; try {summary = await catalog.read(id, null);} catch {throw new Error('Unavailable');}
@@ -87,7 +129,7 @@ export async function markComplete(store: AppStore, paper: string, legacyId: str
 export async function journalMatches(store: AppStore, conversation: string, expected: readonly EventPayload[]): Promise<boolean> {
   return withConnection(store, async db => {
     let rows; try {rows = await db.all(SQL_READ_JOURNAL, [conversation]);} catch {throw new Error('Unavailable');} let count = 0;
-    for (const row of rows) {const wanted = expected[count]; if (wanted === undefined) return false; let ordinal, version; try {ordinal = toI64(row.ordinal); version = toI64(row.schema_version); if (typeof row.payload_json !== 'string') throw new Error('Unavailable');} catch {throw new Error('Unavailable');} if (ordinal !== BigInt(count) || version !== 1n) return false;
+    for (const row of rows) {const wanted = expected[count]; if (wanted === undefined) return false; let ordinal, version; try {ordinal = sqlValues.integer(row.ordinal); version = sqlValues.integer(row.schema_version); if (typeof row.payload_json !== 'string') throw new Error('Unavailable');} catch {throw new Error('Unavailable');} if (ordinal !== BigInt(count) || version !== 1n) return false;
       let envelope = false, payload = false;
       try {const event = decodeAgentEvent(row.payload_json); envelope = event.seq() === BigInt(count + 1) && event.conversationId() === conversation && ownedValueEqual(event.payload(), wanted);} catch {/* Original fallback permits a bare legacy EventPayload. */}
       try {payload = ownedValueEqual(EventPayloadSerde.decode(Buffer.from(row.payload_json)), wanted);} catch {/* A malformed payload never satisfies reconciliation. */}
