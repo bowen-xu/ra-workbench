@@ -1,3 +1,4 @@
+import type {BindValue} from '@appthreat/sqlite3';
 // Original catalog/mod.rs: metadata-only browse, persistent derived search and revision-scoped cursors.
 import type {Connection} from '../../storage/connection.mts';
 import type {AppStore} from '../../storage/app-store.mts';
@@ -53,7 +54,7 @@ export async function queryWithPreparationBudget(connection: Connection, query: 
     if (favorites) after = cursor?.favoritePosition ?? -1n;
     else if (cursor === null) after = (1n << 63n) - 1n;
     else {const time = utcMillis(cursor.updatedAt); if (time === null) throw invalid('note_catalog_cursor_time_invalid：笔记列表游标时间无效。'); after = time;}
-    const values: unknown[] = [status, after, cursor?.id ?? '', limit + 1n]; if (query.category !== 'all') values.push(query.category);
+    const values: BindValue[] = [status, after, cursor?.id ?? '', limit + 1n]; if (query.category !== 'all') values.push(query.category);
     const rows = await connection.all(querySql(favorites, query.category !== 'all'), values) as SqlRow[], selected = rows.slice(0, Number(limit)), items = selected.map(row => rowItem(row, ''));
     let nextCursor: string | null = null;
     if (BigInt(rows.length) > limit) {

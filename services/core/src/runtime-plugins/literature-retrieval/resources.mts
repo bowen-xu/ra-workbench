@@ -1,3 +1,4 @@
+import type {BindValue} from '@appthreat/sqlite3';
 // Original literature_retrieval/resources.rs, Workbench c54f796. Fixed grants retain the caller's transaction and conversion order.
 import {isDeepStrictEqual} from 'node:util';
 import type {DataCall, DataRows, DataValue} from '@research-assistant/workbench-backend-sdk/data';
@@ -21,6 +22,6 @@ export class RetrievalResources {
   async capture(db: Connection, reads: ReadSet, key: string, arguments_: DataValue[]): Promise<DataRows> {const rows = await this.read(db, key, structuredClone(arguments_)); reads.observations.push({key, arguments: arguments_, rows: structuredClone(rows)}); return rows;}
   async recheck(db: Connection, reads: ReadSet): Promise<void> {for (const old of reads.observations) if (!isDeepStrictEqual(await this.read(db, old.key, structuredClone(old.arguments)), old.rows)) {const resource = this.resource(old.key), cause = new PluginDataError('plugin_data_snapshot_changed', '检索读取来源已变化，请重新预览。', resource.packageKey(), resource.grant().id, 1, 'recheck'); cause.safeCause = 'complete_read_set_changed'; throw cause;}}
   shapeError(key: string): PluginDataError {const resource = this.resource(key), cause = new PluginDataError('plugin_data_result_invalid', '检索数据格式与原声明不匹配。', resource.packageKey(), resource.grant().id, 1, 'decode'); cause.safeCause = 'fixed_row_shape_mismatch'; return cause;}
-  async execute(db: Connection, key: string, values: readonly unknown[]): Promise<number> {const resource = this.resource(key); try {return Number((await db.run(resource.sql(), values)).changes);} catch (cause) {throw sqlFailure(resource, 'write', cause);}}
+  async execute(db: Connection, key: string, values: readonly BindValue[]): Promise<number> {const resource = this.resource(key); try {return Number((await db.run(resource.sql(), [...values])).changes);} catch (cause) {throw sqlFailure(resource, 'write', cause);}}
   mapRows<T>(db: Connection, key: string, arguments_: DataValue[], map: (values: readonly DataValue[]) => T): Promise<T[]> {const spec = SPECS.find(spec => spec.key === key); if (spec === undefined) throw new Error('Core selects a fixed retrieval statement'); const resource = this.resource(key); return readOnConnectionMapped(db, resource, {id: resource.grant().id, version: 1, arguments: arguments_}, spec.policy, spec.codecs, map);}
 }

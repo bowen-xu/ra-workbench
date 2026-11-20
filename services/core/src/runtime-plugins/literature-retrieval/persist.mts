@@ -1,3 +1,4 @@
+import type {BindValue} from '@appthreat/sqlite3';
 // Original stored preview writes under one Deferred transaction, with explicit HBS settlement.
 import type {ConceptRetrievalEdge,ConceptRetrievalSeed,ConceptRetrievalSource,ConceptRetrievalPreview,VectorTargetV1} from '@research-assistant/workbench-backend-sdk/concept-retrieval';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -8,7 +9,7 @@ import {PluginDataError} from '../../data-interface/plugin-resources.mts';
 import {RetrievalResources} from './resources.mts';
 import {Error} from './failure.mts';
 const ordinal=(index:number)=>BigInt(index)>9223372036854775807n?9223372036854775807n:BigInt(index);
-async function execute(db:Connection,resources:RetrievalResources,key:string,args:readonly unknown[]){try{await resources.execute(db,key,args);}catch(cause){throw data(cause);}}
+async function execute(db:Connection,resources:RetrievalResources,key:string,args:readonly BindValue[]){try{await resources.execute(db,key,args);}catch(cause){throw data(cause);}}
 async function persistSeeds(tx:Connection,resources:RetrievalResources,traceId:string,seeds:readonly ConceptRetrievalSeed[]){for(let i=0;i<seeds.length;i++){const seed=seeds[i]!;let matched;try{matched=Buffer.from(encodeJsonValue([...seed.matchedBy])).toString('utf8');}catch{throw Failure.original('检索匹配方式无效');}await execute(tx,resources,'trace-seed-insert',[traceId,seed.conceptId,seed.conceptRevision,ordinal(i),seed.lexicalRank,seed.vectorRank,seed.vectorDistance,seed.rrfScore,seed.label,seed.preferredTerm,matched]);}}
 async function persistEdges(tx:Connection,resources:RetrievalResources,traceId:string,edges:readonly ConceptRetrievalEdge[]){for(let i=0;i<edges.length;i++){const edge=edges[i]!;await execute(tx,resources,'trace-edge-insert',[traceId,edge.relationAssertionId,edge.relationRevision,edge.subjectConceptId,edge.subjectLabel,edge.predicateKind,edge.objectConceptId,edge.objectLabel,edge.hop,ordinal(i)]);}}
 async function persistSources(tx:Connection,resources:RetrievalResources,traceId:string,sources:readonly ConceptRetrievalSource[]){for(let i=0;i<sources.length;i++){const source=sources[i]!;await execute(tx,resources,'trace-source-insert',[traceId,source.anchorId,source.conceptId,source.paperId,source.sourceKind,source.sourceSubjectId,source.sourceSubjectRevision,source.paperTitle,source.conceptLabel,source.quoteExact,source.contextText,source.pageIndex,source.pageLabel,ordinal(i),source.selected?1n:0n,source.omissionReason]);}}

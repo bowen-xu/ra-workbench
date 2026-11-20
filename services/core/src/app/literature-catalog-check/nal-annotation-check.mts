@@ -1,3 +1,4 @@
+import type {BindValue} from '@appthreat/sqlite3';
 // Original nal_annotation_check.rs: real startup, Core Note, rollback and cold reopen.
 import type {AppStore} from '../../storage/index.mts';
 import type {LiteratureTraceService} from '../../runtime-plugins/literature-trace/service.mts';
@@ -33,7 +34,7 @@ export async function storedAnnotation(store:AppStore,annotation:NalAnnotation):
     return annotation.targetKind==='concept'&&(row?.present===1||row?.present===1n);
   }finally{await db.close();}
 }
-async function execute(store:AppStore,sql:string,values:readonly unknown[]):Promise<bigint|number>{const db=await store.connection();try{return(await db.raw.run(sql,values)).changes;}finally{await db.close();}}
+async function execute(store:AppStore,sql:string,values:readonly BindValue[]):Promise<bigint|number>{const db=await store.connection();try{return(await db.raw.run(sql,[...values])).changes;}finally{await db.close();}}
 const object=(value:JsonValue)=>value as Record<string,JsonValue>;
 export async function run(store:AppStore,service:LiteratureTraceService,key:string):Promise<Record<string,JsonValue>>{
   const invalid=await failures.invalidBeforeSql(store,service,key),[oldNote,queueAttempts]=await fixture.seed(store),oldDocument=await fixture.note(store,oldNote),noteAttempts=await failures.observeNotes(store),malformedBefore=await readback.snapshot(store);

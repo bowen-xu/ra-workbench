@@ -1,8 +1,9 @@
+import type {BindValue} from '@appthreat/sqlite3';
 // Original sorted.rs, c54f796: whitelist SQL columns/indexes, keyset seek and exact sort-scoped cursor.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {Connection} from '../../storage/connection.mts';
 import {NotesError} from '../error.mts';
-import {readText, type SqlRow} from '../sql-values.mts';
+import {readText, readValue, type SqlRow} from '../sql-values.mts';
 import type {PageCatalogSort, PageCatalogQuery, PageCatalogPage} from './model.mts';
 import {PageCatalogSortSerde} from './model.mts';
 import {invalid, readRevision, rowItem} from './index.mts';
@@ -45,9 +46,9 @@ export async function queryFrom(connection: Connection, query: PageCatalogQuery)
       if (cursor.schema !== 3 || cursor.category !== query.category || cursor.view !== query.view || cursor.sort.field !== sort.field || cursor.sort.direction !== sort.direction) throw invalid('note_catalog_cursor_scope：笔记列表游标不属于当前排序。');
       if (cursor.revision !== revision) throw new NotesError('CatalogChanged', revision);
     }
-    let after: unknown = null;
+    let after: BindValue = null;
     if (cursor !== null) {const row = await connection.get(`select ${order.column} as value from note_page_catalog where id=?1`, [cursor.id]) as SqlRow | undefined;
-      if (row === undefined) throw invalid('note_catalog_cursor_missing：排序游标对象不存在。'); after = row.value;}
+      if (row === undefined) throw invalid('note_catalog_cursor_missing：排序游标对象不存在。'); after = readValue(row, 'value');}
     const limit = query.limit ?? 20n, rows = await connection.all(querySql(order, query, cursor !== null),
       [query.view === 'archive' ? 'archived' : query.view === 'trash' ? 'trashed' : 'active', query.category, null, after, cursor?.id ?? '', limit + 1n]) as SqlRow[];
     const selected = rows.slice(0, Number(limit)), items = selected.map(row => rowItem(row, '')); let nextCursor: string | null = null;

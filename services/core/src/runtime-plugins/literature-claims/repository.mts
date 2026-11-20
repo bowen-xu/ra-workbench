@@ -1,3 +1,4 @@
+import type {BindValue} from '@appthreat/sqlite3';
 // Original fixed claim/link writer and readback order; UUID and SQL execution stay in Core.
 import {randomUUID} from 'node:crypto';
 import type {Claim,EvidenceLink} from '@research-assistant/workbench-backend-sdk/evidence';
@@ -11,7 +12,7 @@ import type {ClaimsSql} from './resources.mts';
 import {sourceAnchorFrom} from '../literature-evidence/read.mts';
 import {EvidenceReadError} from '../literature-evidence/index.mts';
 export class LinkProgress{attempted=false;returned=false;id:string|null=null;}
-async function first(db:Connection,sql:string,parameters:readonly unknown[]){const statement=await db.prepare(sql);try{await statement.bind(parameters);const row=await statement.get({rowMode:'array'});if(row===undefined)return null;if(!Array.isArray(row))throw new Error('InvalidColumnType');return row;}finally{await statement.finalize();}}
+async function first(db:Connection,sql:string,parameters:readonly BindValue[]){const statement=await db.prepare(sql);try{await statement.bind([...parameters]);const row=await statement.get({rowMode:'array'});if(row===undefined)return null;if(!Array.isArray(row))throw new Error('InvalidColumnType');return row;}finally{await statement.finalize();}}
 function string(row:readonly unknown[],index:number):string{const value=row[index];if(typeof value!=='string'||!value.isWellFormed())throw new Error('InvalidColumnType');return value;}
 function optionalString(row:readonly unknown[],index:number){return row[index]===null?null:string(row,index);}
 function integer(row:readonly unknown[],index:number):bigint{const value=row[index];if(typeof value==='bigint'){if(value<-(1n<<63n)||value>=(1n<<63n))throw new Error('IntegralValueOutOfRange');return value;}if(typeof value!=='number'||!Number.isSafeInteger(value))throw new Error('InvalidColumnType');return BigInt(value);}

@@ -1,3 +1,4 @@
+import type {BindValue} from '@appthreat/sqlite3';
 // Original catalog/legacy_search.rs, c54f796: filter before LIMIT, hydrate only returned reading metadata.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {Connection} from '../../storage/connection.mts';
@@ -11,7 +12,7 @@ import {projectionRuntimeFor} from './text-projection.mts';
 import {snapshot} from './metadata-projection.mts';
 import {CatalogSnapshot} from './snapshot.mts';
 const CursorSerde = defineSerde<readonly [string, string]>({kind: 'tuple', items: [{kind: 'string'}, {kind: 'string'}]});
-export function sql(query: NoteSearchQuery, terms: readonly string[], values: unknown[]): string {
+export function sql(query: NoteSearchQuery, terms: readonly string[], values: BindValue[]): string {
   const kinds = query.objectKinds, includeReading = kinds === null || kinds.includes('reading_note'); let filter = 'c.status=?1';
   for (const [value, condition] of [[query.projectId, 'exists(select 1 from project_note_pages x where x.page_id=c.id and x.project_id=?)'],
     [query.tagId, 'exists(select 1 from note_page_tags x where x.page_id=c.id and x.tag_id=?)']] as const) {
@@ -50,7 +51,7 @@ export async function searchFrom(connection: Connection, query: NoteSearchQuery)
   if (query.objectKinds?.length === 0) return {items: [], nextCursor: null, indexState: 'ready'};
   const tx = terms.length === 0 ? await CatalogSnapshot.begin(connection) : await snapshot(connection, status);
   try {
-    const values: unknown[] = [status, id, kind, limit + 1n];
+    const values: BindValue[] = [status, id, kind, limit + 1n];
     for (const term of terms) values.push('"' + term.replaceAll('"', '""') + '"'); values.push(...terms);
     const statement = sql(query, terms, values), rows = await connection.all(statement, values) as SqlRow[], more = BigInt(rows.length) > limit;
     const items: NoteSearchResult[] = [];

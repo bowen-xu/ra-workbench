@@ -1,9 +1,10 @@
+import type {BindValue} from '@appthreat/sqlite3';
 // Original catalog/search.rs, c54f796. Substring verification uses persisted projections, never bodies.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {NoteTextProjection} from '@research-assistant/note-query';
 import type {Connection} from '../../storage/connection.mts';
 import {NotesError} from '../error.mts';
-import {readText, requiredRow, type SqlRow} from '../sql-values.mts';
+import {readText, readValue, requiredRow, type SqlRow} from '../sql-values.mts';
 import type {PageCatalogQuery, PageCatalogSort, PageCatalogPage} from './model.mts';
 import {PageCatalogSortSerde} from './model.mts';
 import {invalid, readRevision, rowItem} from './index.mts';
@@ -35,8 +36,8 @@ export function matchingPagesSql(terms: readonly string[]): string {
   }
   return `with hits as (${hits.join(' union all ')}), matches as (select page_id,min(block_id) as preview_block from hits group by page_id having count(distinct term)=${terms.length})`;
 }
-export function parameters(query: PageCatalogQuery, terms: readonly string[], cursor: SearchCursor | null, limit: bigint): unknown[] {
-  const values: unknown[] = [query.view, cursor === null ? (1n << 63n) - 1n : utcMillis(cursor.updatedAt) ?? (1n << 63n) - 1n, cursor?.id ?? '', limit + 1n];
+export function parameters(query: PageCatalogQuery, terms: readonly string[], cursor: SearchCursor | null, limit: bigint): BindValue[] {
+  const values: BindValue[] = [query.view, cursor === null ? (1n << 63n) - 1n : utcMillis(cursor.updatedAt) ?? (1n << 63n) - 1n, cursor?.id ?? '', limit + 1n];
   for (const term of terms) values.push(scanTerm(term) ? term : '"' + term.replaceAll('"', '""') + '"');
   values.push(...terms); return values;
 }
@@ -62,8 +63,8 @@ export async function querySearch(connection: Connection, query: PageCatalogQuer
     await checkReady(connection, query, true, runtime.collation.collationVersion); const revision = await readRevision(connection);
     if (cursor !== null && cursor.revision !== revision) throw new NotesError('CatalogChanged', revision);
     const limit = query.limit ?? 20n, order = ordering(query.sort ?? {field: 'updatedAt', direction: 'descending'});
-    let after: unknown;
-    if (cursor !== null) after = (await requiredRow(connection, `select ${order.column} as value from note_page_catalog where id=?1`, [cursor.id])).value;
+    let after: BindValue;
+    if (cursor !== null) after = readValue(await requiredRow(connection, `select ${order.column} as value from note_page_catalog where id=?1`, [cursor.id]), 'value');
     else after = order.column === 'catalog_updated_ms' ? order.descendingTime ? (1n << 63n) - 1n : -(1n << 63n) : new Uint8Array();
     const bindings = parameters(query, folded, cursor, limit); bindings[1] = after;
     const rows = await connection.all(searchSql(folded, order), bindings) as SqlRow[], selected = rows.slice(0, Number(limit)), items = selected.map(row => rowItem(row, readText(row, 'snippet')));

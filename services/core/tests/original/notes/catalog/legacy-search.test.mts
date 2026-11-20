@@ -4,6 +4,8 @@ import {NoteSearchQuerySerde} from '../../../../src/notes/model.mts';
 import {encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {searchFrom, sql} from '../../../../src/notes/catalog/legacy-search.mts';
 import {terms} from '../../../../src/notes/catalog/search.mts';
+import {projectionRuntimeFor} from '../../../../src/notes/catalog/text-projection.mts';
+import type {BindValue} from '@appthreat/sqlite3';
 import {indexStateFrom} from '../../../../src/notes/search.mts';
 import {readingNoteMetadataFrom} from '../../../../src/notes/reading-note-repository.mts';
 const query = (value: JsonValue) => NoteSearchQuerySerde.decode(encodeCanonicalJsonValue(value));
@@ -23,7 +25,7 @@ test('invalid_projection_blocks_search_in_its_status_without_blocking_browse', a
   assert.equal((await searchFrom(db, query({}))).items.length, 1); assert.deepEqual((await searchFrom(db, query({search: 'anything', status: 'archived'}))).items, []);
 });
 test('compatibility_search_fts_plan_is_selective_and_returns_only_the_requested_page', async context => {
-  const db = await migratedConnection(context); await seed(db, 2400); const input = query({search: 'unique-needle-1737', limit: 20n}); assert.ok(input.search !== null); const inputTerms = terms(input.search), values: unknown[] = ['active', '', '', 21n, ...inputTerms.map(term => `"${term}"`), ...inputTerms], statement = sql(input, inputTerms, values);
+  const db = await migratedConnection(context); await seed(db, 2400); const input = query({search: 'unique-needle-1737', limit: 20n}); assert.ok(input.search !== null); const inputTerms = terms(input.search, projectionRuntimeFor(db).text), values: BindValue[] = ['active', '', '', 21n, ...inputTerms.map(term => `"${term}"`), ...inputTerms], statement = sql(input, inputTerms, values);
   assert.ok(!statement.includes('content_json')); assert.ok(!statement.includes('from note_blocks')); assert.ok(!statement.includes('note_search')); const result = await measure(db, statement, values); assert.equal(result.rows.length, 1); context.diagnostic(`legacy_shared_search rows=${result.rows.length} fullscan_steps=${result.fullscan} vm_steps=${result.steps}`); assert.ok(result.fullscan < 64, String(result.fullscan)); assert.ok(result.steps < 3000, String(result.steps));
 });
 test('status_and_metadata_filters_apply_before_the_result_limit', async context => {

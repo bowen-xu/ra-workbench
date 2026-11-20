@@ -1,3 +1,4 @@
+import type {BindValue} from '@appthreat/sqlite3';
 // Original core/ai/candidate_recovery.rs. Physical recovery and immutable audits consume finite domain policy.
 import {randomUUID} from 'node:crypto';
 import {normalizeUuid} from '@research-assistant/agent-core/conversation';
@@ -16,7 +17,7 @@ function opt(row: readonly unknown[], index: number): string | null {return row[
 function int(row: readonly unknown[], index: number): bigint {try {return toI64(row[index]);} catch (cause) {throw database(cause);}}
 function optInt(row: readonly unknown[], index: number): bigint | null {return row[index] === null ? null : int(row, index);}
 /** Duplicate id/error columns from the original fixed Native SQL require column-order rows. */
-function rows(db: Connection, sql: string, params: readonly unknown[]): readonly (readonly unknown[])[] {try {return db.allSync(sql, ...params, {rowMode: 'array'});} catch (cause) {throw database(cause);}}
+function rows(db: Connection, sql: string, params: readonly BindValue[]): readonly (readonly unknown[])[] {try {return db.allSync(sql, [...params], {rowMode: 'array'});} catch (cause) {throw database(cause);}}
 export class StrandedCandidate {
   constructor(readonly record: CandidateRow) {}
   input(): CandidateRecoveryInputV1 {const row = this.record; return {taskKind: row.taskKind, candidateKind: row.candidateKind, originalPayloadHash: row.originalPayloadHash, revisionPayloadHash: row.revisionPayloadHash, payloadJson: row.payloadJson};}

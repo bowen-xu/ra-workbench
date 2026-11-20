@@ -1,3 +1,4 @@
+import type {BindValue} from '@appthreat/sqlite3';
 // Original repository.rs. Original fixed paper statements and Deferred transaction owners.
 import {randomUUID} from 'node:crypto';
 import type {PaperConfirmationRequestV1} from '@research-assistant/workbench-backend-sdk/paper-confirmation';
@@ -85,12 +86,12 @@ function text(row: Row, index: number): string {if (typeof row[index] !== 'strin
 function optionalText(row: Row, index: number): string | null {return row[index] === null ? null : text(row, index);}
 function integer(row: Row, index: number): bigint {const value = row[index]; if (typeof value === 'bigint') return value; if (typeof value === 'number' && Number.isSafeInteger(value)) return BigInt(value); throw AiError.fromDatabase(new Error(`InvalidColumnType(${index},Integer)`));}
 function boolean(row: Row, index: number): boolean {return integer(row, index) !== 0n;}
-async function query<T>(db: Connection, sql: string, args: readonly unknown[], decode: (row: Row) => T, first = false): Promise<T[]> {
+async function query<T>(db: Connection, sql: string, args: readonly BindValue[], decode: (row: Row) => T, first = false): Promise<T[]> {
   const mode = db.integerMode; db.configure('integerMode', 'bigint'); let statement;
   try {statement = await db.prepare(sql.replace(/\n+$/u, '')); await statement.bind(args.map(value => typeof value === 'boolean' ? value ? 1 : 0 : value)); const values: T[] = []; for (;;) {const row = await statement.get({rowMode: 'array'}); if (row === undefined) return values; values.push(decode(row)); if (first) return values;}}
   catch (cause) {if (cause instanceof AiError) throw cause; throw AiError.fromDatabase(cause as Error);}
   finally {try {if (statement !== undefined) await statement.finalize().catch(() => {});} finally {db.configure('integerMode', mode);}}
 }
-async function optional<T>(db: Connection, sql: string, args: readonly unknown[], decode: (row: Row) => T): Promise<T | null> {return (await query(db, sql, args, decode, true))[0] ?? null;}
-async function required<T>(db: Connection, sql: string, args: readonly unknown[], decode: (row: Row) => T): Promise<T> {const rows = await query(db, sql, args, decode, true); if (rows.length === 0) throw AiError.fromDatabase(new Error('QueryReturnedNoRows')); return rows[0]!;}
-async function write(db: Connection, sql: string, args: readonly unknown[]): Promise<bigint> {try {const result = await db.run(sql.replace(/\n+$/u, ''), args.map(value => typeof value === 'boolean' ? value ? 1 : 0 : value)); return BigInt(result.changes);} catch (cause) {throw AiError.fromDatabase(cause as Error);}}
+async function optional<T>(db: Connection, sql: string, args: readonly BindValue[], decode: (row: Row) => T): Promise<T | null> {return (await query(db, sql, args, decode, true))[0] ?? null;}
+async function required<T>(db: Connection, sql: string, args: readonly BindValue[], decode: (row: Row) => T): Promise<T> {const rows = await query(db, sql, args, decode, true); if (rows.length === 0) throw AiError.fromDatabase(new Error('QueryReturnedNoRows')); return rows[0]!;}
+async function write(db: Connection, sql: string, args: readonly BindValue[]): Promise<bigint> {try {const result = await db.run(sql.replace(/\n+$/u, ''), args.map(value => typeof value === 'boolean' ? value ? 1 : 0 : value)); return BigInt(result.changes);} catch (cause) {throw AiError.fromDatabase(cause as Error);}}

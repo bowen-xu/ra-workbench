@@ -1,3 +1,4 @@
+import type {BindValue} from '@appthreat/sqlite3';
 // Original nal_mutation_check/failures.rs: startup/CAS order and actual SQL faults.
 import type {AppStore} from '../../../storage/index.mts';
 import type {LiteratureTraceService} from '../../../runtime-plugins/literature-trace/service.mts';
@@ -18,7 +19,7 @@ async function rejected(store:AppStore,service:LiteratureTraceService,key:string
   if(error.code!==expected.code||error.message!==expected.message||(value.mutationOutcome as Record<string,JsonValue>)?.status!=='rolledBack'||(value.mutationProblem as Record<string,JsonValue>)?.phase!==expected.phase||error.packageKey!==key||error.instanceId==null||error.requestId==null||Object.hasOwn(value,'mutationRollbackError')||!rustEqual(await readback.snapshot(store),before))throw new Error(`mutation failure lost exact settlement, safe cause, identity or rollback: ${String(error)}`);
   return value;
 }
-async function exec(store:AppStore,sql:string,params:readonly unknown[]=[]):Promise<bigint|number|void>{const db=await store.connection();try{if(params.length)return(await db.raw.run(sql,params)).changes;await db.raw.exec(sql);}finally{await db.close();}}
+async function exec(store:AppStore,sql:string,params:readonly BindValue[]=[]):Promise<bigint|number|void>{const db=await store.connection();try{if(params.length)return(await db.raw.run(sql,[...params])).changes;await db.raw.exec(sql);}finally{await db.close();}}
 export async function startup(store:AppStore,service:LiteratureTraceService,key:string):Promise<Startup>{
   const[note,queue]=await fixture.seed(store),document=await fixture.note(store,note),empty=():NalMutation=>({kind:'addStatements',statements:[]});
   const malformed=await rejected(store,service,key,empty(),-9223372036854775808n,{code:'invalid_input',message:'关系数据结构无效',phase:'startup'}),malformedAttempts=Atomics.load(queue,0);

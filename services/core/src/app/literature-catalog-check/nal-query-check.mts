@@ -1,3 +1,4 @@
+import type {BindValue} from '@appthreat/sqlite3';
 // Original nal_query_check.rs: complete real Native/Core singleton query checks.
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -12,7 +13,7 @@ async function read(store:AppStore,service:LiteratureTraceService,key:string):Pr
 async function attempt<Value>(operation:()=>Promise<Value>):Promise<{ok:true;value:Value}|{ok:false;error:NativeHostError}>{try{return{ok:true,value:await operation()};}catch(error){return{ok:false,error:error as NativeHostError};}}
 function failure<Value>(result:{ok:true;value:Value}|{ok:false;error:NativeHostError},message:string):NativeHostError{if(result.ok)throw new Error(message);return result.error;}
 const errorValue=(error:NativeHostError):JsonValue=>decodeJsonValue(NativeHostErrorSerde.encode(error));
-async function exec(store:AppStore,sql:string,values:readonly unknown[]=[]):Promise<void>{const db=await store.connection();try{if(values.length)await db.raw.run(sql,values);else await db.raw.exec(sql);}finally{await db.close();}}
+async function exec(store:AppStore,sql:string,values:readonly BindValue[]=[]):Promise<void>{const db=await store.connection();try{if(values.length)await db.raw.run(sql,[...values]);else await db.raw.exec(sql);}finally{await db.close();}}
 export async function run(store:AppStore,service:LiteratureTraceService,key:string):Promise<Record<string,JsonValue>>{
   const initial=await read(store,service,key);if(!rustEqual(initial,{revision:0n,content:{definitions:[],cache:null,legacyImported:false}}))throw new Error('fresh query collection differs from the original singleton migration');
   const firstContent=content(),first=await service.saveNalQueries(store.sharedAgentConnection(),key,structuredClone(firstContent),0n);

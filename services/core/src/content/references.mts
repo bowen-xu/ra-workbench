@@ -1,3 +1,4 @@
+import type {BindValue} from '@appthreat/sqlite3';
 // Original content/references.rs SQL, 10,000-object mark transaction and bounded failure backoff.
 import {toI64,toU64} from '@research-assistant/workbench-backend-sdk';
 import type {Connection} from '../storage/connection.mts';
@@ -9,7 +10,7 @@ export const MARK_BATCH_SIZE=10000n;
 function text(value:unknown):string{if(typeof value!=='string')throw new TypeError('Invalid column type: expected TEXT');return value;}
 function optionalText(value:unknown){return value===null?null:text(value);}
 function integer(value:unknown){if(typeof value!=='bigint'&&typeof value!=='number')throw new TypeError('Invalid column type: expected INTEGER');return toI64(value);}
-async function values(connection:Connection,sql:string,parameters:readonly unknown[]=[]){const row=await connection.get(sql,parameters);if(row===undefined)throw new Error('Query returned no rows');return Object.values(row);}
+async function values(connection:Connection,sql:string,parameters:readonly BindValue[]=[]){const row=await connection.get(sql,[...parameters]);if(row===undefined)throw new Error('Query returned no rows');return Object.values(row);}
 function database(cause:unknown):never{throw cause instanceof ContentError?cause:new ContentError('Database',cause);}
 export async function ensureBackfillComplete(connection:Connection){try{const row=await values(connection,PHYSICAL_SQL['content/references.rs:ensure_backfill_complete'][0]),status=text(row[0]),error=optionalText(row[1]);if(status!=='complete')throw new ContentError('BackfillBlocked',error??status);}catch(cause){database(cause);}}
 export async function hasReferences(connection:Connection,hash:string){try{return integer((await values(connection,PHYSICAL_SQL['content/references.rs:has_references'][0],[hash]))[0])!==0n;}catch(cause){database(cause);}}

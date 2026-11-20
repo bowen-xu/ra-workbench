@@ -78,7 +78,7 @@ export function jsonStringField(value: JsonValue, key: string): string | null {r
 export async function textRows(db: Connection, sql: string, args: readonly (string | null)[], columns: number, first: boolean): Promise<string[][]> {
   let statement;
   try {
-    statement = await db.prepare(sql); await statement.bind(args); const rows: string[][] = [];
+    statement = await db.prepare(sql); await statement.bind([...args]); const rows: string[][] = [];
     for (;;) {const row = await statement.get({rowMode: 'array'}); if (row === undefined) break;
       if (!Array.isArray(row) || row.length < columns) throw new Error('invalid_column_type'); const fields: string[] = [];
       for (let i = 0; i < columns; i++) {const field: unknown = row[i]; if (typeof field !== 'string' || !field.isWellFormed()) throw new Error('invalid_column_type'); fields.push(field);} rows.push(fields); if (first) break;
