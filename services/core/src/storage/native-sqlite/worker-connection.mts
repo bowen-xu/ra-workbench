@@ -42,7 +42,8 @@ export class WorkerConnection implements Connection, AsyncDisposable {
   private constructor(filename: string, options: OpenOptions) {
     this.mode = options.integerMode ?? 'mixed';
     const channel = new MessageChannel(); this.replies = channel.port1;
-    this.worker = new Worker(new URL('./connection.worker.mts', import.meta.url), {workerData: {filename, options: {...options, integerMode: this.mode}, replies: channel.port2}, transferList: [channel.port2]});
+    const extension = import.meta.url.endsWith('.mts') ? '.mts' : '.mjs';
+    this.worker = new Worker(new URL(`./connection.worker${extension}`, import.meta.url), {workerData: {filename, options: {...options, integerMode: this.mode}, replies: channel.port2}, transferList: [channel.port2]});
     this.ready = new Promise((resolve, reject) => {
       this.worker.once('message', (value: unknown) => {if (record(value) && value.kind === 'ready') resolve(); else reject(new Error('SQLITE_WORKER_READY_INVALID'));});
       this.worker.once('error', reject);

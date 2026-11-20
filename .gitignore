@@ -4,6 +4,7 @@ build/
 out/
 coverage/
 artifacts/
+/services/*/lib/
 .dependencies/
 .cache/
 .tmp/

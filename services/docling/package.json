@@ -17,9 +17,13 @@
   "version": "0.8.0",
   "exports": {
     ".": "./src/main.mts",
-    "./model-resources": "./src/model-resources.mts"
+    "./model-resources": {
+      "types": "./lib/model-resources.d.mts",
+      "import": "./lib/model-resources.mjs"
+    }
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "build:model-resources": "tsc -p tsconfig.model-resources.json"
   }
 }

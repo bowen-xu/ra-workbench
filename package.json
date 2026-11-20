@@ -29,6 +29,8 @@
     "vitest": "4.1.10"
   },
   "scripts": {
+    "build:core": "node scripts/build-core-runtime.mts",
+    "check:core-runtime": "node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types --test services/core/lib/tests/contracts/bootstrap-resources.test.mjs",
     "build:data-runtime": "tsc -p packages/data-runtime/tsconfig.build.json",
     "bundle:dev": "node scripts/bundle-development.mts",
     "check:sqlite-driver": "node tests/compatibility/sqlite-driver-contract.mts",
