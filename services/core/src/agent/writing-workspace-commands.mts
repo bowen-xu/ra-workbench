@@ -47,7 +47,7 @@ export function sourceError(cause: unknown, conversationId: string, manuscriptId
   }
   return fallback(cause);
 }
-function preparationError(cause: unknown, scope: Scope): WorkspaceCommandError {return sourceError(cause, scope.conversationId, scope.manuscriptId, scope.requestId, error);}
+export function preparationError(cause: unknown, scope: Scope): WorkspaceCommandError {return sourceError(cause, scope.conversationId, scope.manuscriptId, scope.requestId, error);}
 export function error(cause: unknown): WorkspaceCommandError {
   if (!(cause instanceof WorkspaceError)) throw cause;
   if (cause.kind === 'NotFound') return new WorkspaceCommandError('NotFound');

@@ -59,6 +59,7 @@
     "check:core-agent-transport": "node scripts/check-core-agent-transport.mts",
     "check:core-agent-workspace": "node scripts/check-core-agent-workspace.mts",
     "check:core-agent-mcp": "node scripts/check-core-agent-mcp.mts",
-    "check:core-agent-catalog-child": "node scripts/check-core-agent-catalog-child.mts"
+    "check:core-agent-catalog-child": "node scripts/check-core-agent-catalog-child.mts",
+    "check:core-agent-commands": "node scripts/check-core-agent-commands.mts"
   }
 }

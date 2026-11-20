@@ -1,3 +1,4 @@
+import {CatalogCommandError,CatalogMutationCommandError} from '../../../../src/agent/catalog-commands.mts';
 import {borrowMutable} from '../model-contracts-original/fixture.mts';
 import {must} from '../model-contracts-original/fixture.mts';
 // All six original fork_commands/tests.rs contracts and complete original in-memory store.
@@ -11,8 +12,8 @@ class Store extends ConversationForkStore{
   readonly calls:ConversationForkRequest[]=[];constructor(readonly result=saved()){super();}async fork(input:ConversationForkRequest){this.calls.push(input);return structuredClone(this.result);}
   override async forkStatus(input:ConversationForkRequest){return{kind:'committed',proof:{operation_id:input.child_id,conversation_id:input.child_id,epoch:id(99),sql_fence:7n,replayed:true}} as const;}
 }
-const domain=(kind:string)=>(error:unknown)=>typeof error==='object'&&error!==null&&'kind'in error&&error.kind==='Domain'&&'original'in error&&error.original?.kind===kind;
-test('response_matches_shared_fixture_and_rejects_invalid_lineage',()=>{assert.deepEqual(to(ForkResponseSerde,ForkResponse.tryFrom(saved())),fixture('conversation-fork.json'));for(const end of [0n,9n,(1n<<64n)-1n])assert.throws(()=>ForkResponse.tryFrom({...saved(),parent_end_seq:end}),error=>error.kind==='Corrupt');const value=saved();borrowMutable(value).parent_id=value.conversation.id;assert.throws(()=>ForkResponse.tryFrom(value));});
+const domain=(kind:string)=>(error:unknown)=>error instanceof CatalogMutationCommandError&&error.kind==='Domain'&&error.original instanceof CatalogCommandError&&error.original.kind===kind;
+test('response_matches_shared_fixture_and_rejects_invalid_lineage',()=>{assert.deepEqual(to(ForkResponseSerde,ForkResponse.tryFrom(saved())),fixture('conversation-fork.json'));for(const end of [0n,9n,(1n<<64n)-1n])assert.throws(()=>ForkResponse.tryFrom({...saved(),parent_end_seq:end}),error=>error instanceof CatalogCommandError&&error.kind==='Corrupt');const value=saved();borrowMutable(value).parent_id=value.conversation.id;assert.throws(()=>ForkResponse.tryFrom(value));});
 test('command_validates_scope_before_mutation_and_checks_returned_identity',async()=>{const store=new Store();await execute(store,from(ForkRequestSerde,request()));assert.equal(must(store.calls[0]).binding.resourceId,'note');for(const field of ['childId','parentId','throughTurnId'])await assert.rejects(execute(store,from(ForkRequestSerde,{...request(),[field]:nil})),domain('InvalidInput'));
   const invalid=request();invalid.binding.resourceId=' ';await assert.rejects(execute(store,from(ForkRequestSerde,invalid)));assert.equal(store.calls.length,1);const bad=saved();borrowMutable(bad).through_turn_id=id(99);await assert.rejects(execute(new Store(bad),from(ForkRequestSerde,request())),domain('Corrupt'));
 });
