@@ -21,7 +21,7 @@ import {Error} from './paper-preview/failure.mts';
 import {Reader, attempt} from './paper-preview/reader.mts';
 import {paperTraceResources, paperTraceDecision} from './paper-preview/retrieval.mts';
 import {previewContextStage} from './structured-source/calls.mts';
-export type Operation = {kind: 'preview'; request: PaperContextRequest} | {kind: 'turnSources'; request: readingSources.Request} | {kind: 'status' | 'replay'; intent: PaperPrepareIntent} | {kind: 'prepare'; intent: PaperPrepareIntent; model: readonly [ModelIdentity, string | null, string | null]};
+export type Operation = {kind: 'preview'; request: PaperContextRequest} | {kind: 'turnSources'; request: readingSources.Request} | {kind: 'status'; intent: PaperPrepareIntent} | {kind: 'replay'; intent: PaperPrepareIntent} | {kind: 'prepare'; intent: PaperPrepareIntent; model: readonly [ModelIdentity, string | null, string | null]};
 type Prepared = readonly [SubmissionRecord, SqlImmediateReceipt];
 export type Output = {kind: 'preview'; value: PaperContextPreview} | {kind: 'turnSources'; value: readingSources.Response} | {kind: 'status'; value: PaperPrepareStatus} | {kind: 'replay'; value: Prepared | null} | {kind: 'prepared'; value: Prepared};
 export type Step = {kind: 'complete'; output: Output} | {kind: 'need'; need: ReadingNeed};

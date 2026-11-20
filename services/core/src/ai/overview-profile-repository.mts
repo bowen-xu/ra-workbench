@@ -11,8 +11,8 @@ import {AiError} from './error.mts';
 import {text, integer, type SqlRow} from './sql-values.mts';
 const references = defineSerde<readonly AiReadingProfileRef[]>({kind: 'array', item: {kind: 'ref', resolve: () => AiReadingProfileRefSerde.shape}});
 const strings = defineSerde<readonly string[]>({kind: 'array', item: {kind: 'string'}});
-const decode = <T>(serde: {decode(bytes: Uint8Array): T}, value: string, message: string): T => {try {return serde.decode(new TextEncoder().encode(value));} catch {throw new AiError('InvalidInput', message);}};
-const encode = <T>(serde: {encode(value: T): Uint8Array}, value: T, message: string): string => {try {return new TextDecoder().decode(serde.encode(value));} catch {throw new AiError('InvalidInput', message);}};
+const decode = <T,>(serde: {decode(bytes: Uint8Array): T}, value: string, message: string): T => {try {return serde.decode(new TextEncoder().encode(value));} catch {throw new AiError('InvalidInput', message);}};
+const encode = <T,>(serde: {encode(value: T): Uint8Array}, value: T, message: string): string => {try {return new TextDecoder().decode(serde.encode(value));} catch {throw new AiError('InvalidInput', message);}};
 export async function resolveOverviewProfile(policy: GenerationPolicySource, connection: Connection, draft: AiTaskSpecDraft, scopeItem: AiScopeItem, retry: AiOverviewRetryContext | null): Promise<AiOverviewProfileContext | null> {
   if (retry !== null) {const candidate = await getCandidate(connection, retry.candidateId); return loadOverviewProfile(connection, candidate.runId);}
   if (draft.paperTemplateRef !== null) {if (scopeItem.parentObjectId === null) throw new AiError('InvalidInput', '模板提取附件缺少所属文献'); return paperTemplate.resolve(policy, connection, scopeItem.parentObjectId, draft.paperTemplateRef);}

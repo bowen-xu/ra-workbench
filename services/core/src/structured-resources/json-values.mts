@@ -1,6 +1,7 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Finite serde_json::Value access ports; the shared SDK JSON codec remains the sole parser/encoder.
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-export function object(value: JsonValue | undefined): Record<string, JsonValue> | null {return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;}
+export function object(value: JsonValue | undefined): Record<string, JsonValue> | null {return isJsonObject(value) ? value : null;}
 export function get(value: JsonValue | undefined, key: string): JsonValue | undefined {return object(value)?.[key];}
 export function field(value: JsonValue | undefined, key: string): JsonValue {return get(value, key) ?? null;}
 export function array(value: JsonValue | undefined): JsonValue[] | null {return Array.isArray(value) ? value : null;}

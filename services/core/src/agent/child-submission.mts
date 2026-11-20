@@ -7,7 +7,7 @@ import {uuidV5} from '../data-interface/operation-identity.mts';
 import type {ArchiveCommandError} from './catalog-commands.mts';
 export class SubmissionFailure {
   constructor(readonly childId: string, readonly requestId: string, readonly operationId: string, readonly reason: ArchiveCommandError) {}
-  toJSON(): JsonValue {return {childId: this.childId, requestId: this.requestId, operationId: this.operationId, reason: this.reason.toJSON()};}
+  toJSON(): Readonly<Record<string, JsonValue>> {return {childId: this.childId, requestId: this.requestId, operationId: this.operationId, reason: this.reason.toJSON()};}
 }
 export const SubmissionFailureSerde = defineSerde<SubmissionFailure>({kind: 'custom', read() {throw new Error('child submission failure is serialize-only');}, write(value) {return (value as SubmissionFailure).toJSON();}});
 export function uncertain(error: CatalogMutationError): boolean {return error.kind === 'domain' || ['Unknown', 'Partial', 'ExternalUnknown', 'RecoveryRequired', 'Corrupt', 'Conflict'].includes((error.failure as CatalogDataFailure).kind);}

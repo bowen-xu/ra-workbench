@@ -1,3 +1,4 @@
+import {decodeJsonValue, isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original agent/child_runtime.rs, c54f796: shared native scheduling and cancellation around existing host runner.
 import {randomUUID} from 'node:crypto';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
@@ -23,6 +24,11 @@ export function runtimeIdentitiesMatch(installed: readonly (readonly [string, st
 export interface SpecInputs {parent_conversation_id: string; child_conversation_id: string; parent_context_snapshot_id: string; child_context_snapshot_id: string; parent_depth: number; parent_model_calls: bigint; parent_tool_calls: bigint; child_model_calls: bigint; child_tool_calls: bigint; parent_approved_servers: ReadonlySet<string>; child_approved_servers: ReadonlySet<string>}
 export interface ParentBounds {depth: number; model_calls: bigint; tool_calls: bigint}
 export class TrackingFailure {
+  toJSON(): Readonly<Record<string, JsonValue>> {
+    const value = decodeJsonValue(TrackingFailureSerde.encode(this));
+    if (!isJsonObject(value)) throw new TypeError('tracking failure must encode an object');
+    return value;
+  }
   constructor(readonly childConversationId: string, readonly requestId: string, readonly turnId: string, readonly contextSnapshotId: string) {}
   toolError(expectedChild: string, parent: string, parentTurn: string, parentContext: string): RunError {if (this.childConversationId !== expectedChild) return new RunError('ToolOutcomeUnknown'); try {return new RunError('ToolOutcomeUnknownDiagnostic', ToolOutcomeDiagnostic.tryFromValue({code: 'CHILD_TRACKING_UNCONFIRMED', phase: 'child-tracking', safeCause: 'child_cancellation_unconfirmed', conversationId: parent, requestId: this.requestId, turnId: parentTurn, contextSnapshotId: parentContext, childConversationId: this.childConversationId, childTurnId: this.turnId, childContextSnapshotId: this.contextSnapshotId}));} catch {return new RunError('ToolOutcomeUnknown');}}
 }

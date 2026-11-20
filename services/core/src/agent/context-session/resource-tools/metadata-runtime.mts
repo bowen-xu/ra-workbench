@@ -25,7 +25,7 @@ export class Cache {
   resolved(capture: ContextMetadataCapture, body: string): void {this.rows.push([capture, body]);}
   clone(): Cache {const next = new Cache(); next.rows = [...this.rows]; next.scope = this.scope; next.writing = this.writing; return next;}
 }
-export type Step = {kind: 'Complete'; value: JsonValue} | {kind: 'Resources' | 'Writing'} | {kind: 'Project'; capture: ContextMetadataCapture};
+export type Step = {kind: 'Complete'; value: JsonValue} | {kind: 'Resources'} | {kind: 'Writing'} | {kind: 'Project'; capture: ContextMetadataCapture};
 export type StepResult = {ok: true; step: Step} | {ok: false; error: SourceReadError};
 class Halt extends globalThis.Error {constructor(readonly kind: 'Context' | 'Data' | 'Resources' | 'WritingResources' | 'Writing' | 'Project', readonly detail?: unknown) {super(kind);}}
 const contextError = (error: Error): SourceReadError => new SourceReadError('Context', Failure.original(error));

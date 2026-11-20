@@ -28,7 +28,7 @@ export class Error extends globalThis.Error {
     const code = this.kind.slice(0, 1).toLowerCase() + this.kind.slice(1);
     if (this.kind === 'CatalogMutation') return {code, ...(this.detail as childCreation.CreationFailure).toJSON()};
     if (this.kind === 'ArchiveMutation') return {code, ...(this.detail as ArchiveFailure).toJSON()};
-    if (this.kind === 'ChildTrackingUnconfirmed') return {code, ...decodeJsonValue(runtime.TrackingFailureSerde.encode(this.detail as runtime.TrackingFailure))};
+    if (this.kind === 'ChildTrackingUnconfirmed') return {code, ...(this.detail as runtime.TrackingFailure).toJSON()};
     if (this.kind === 'ChildPreparationUnconfirmed') {const detail = this.detail as PreparationFailure; return {code, childId: detail.childId, requestId: detail.requestId, reason: detail.reason.type === 'creationReplayed' ? {type: 'creationReplayed'} : {type: 'preparation', reason: detail.reason.reason.toJSON()}};}
     return {code};
   }

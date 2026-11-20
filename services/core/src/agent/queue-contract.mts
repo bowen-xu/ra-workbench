@@ -1,6 +1,6 @@
 // Original agent/queue_contract.rs, c54f796: wire edits lower to the unique shared InputQueue.
 import {defineSerde, type Shape} from '@research-assistant/workbench-backend-sdk/serde';
-import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {decodeJsonValue, isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {UserInput} from '@research-assistant/agent-api';
 import {UserInputSerde} from '@research-assistant/workbench-backend-sdk/agent-shapes';
 import type {ConversationBinding} from '@research-assistant/agent-core/conversation';
@@ -54,7 +54,11 @@ const inputSerde = defineSerde<Input>({kind: 'transform', shape: {kind: 'struct'
   if (typeof value !== 'object' || value === null || !('paused' in value) || typeof value.paused !== 'boolean') throw new TypeError('queue input required');
   return {...value, paused: value.paused ? true : null};
 }, decode() {throw new Error('queue input is serialize-only');}});
-export function queueStateWire(queue: QueueState): JsonValue {return decodeJsonValue(QueueStateSerde.encode(queue));}
+export function queueStateWire(queue: QueueState): Readonly<Record<string, JsonValue>> {
+  const value = decodeJsonValue(QueueStateSerde.encode(queue));
+  if (!isJsonObject(value)) throw new TypeError('queue state must encode an object');
+  return value;
+}
 export const QueueStateSerde = defineSerde<QueueState>({kind: 'transform', shape: {kind: 'struct', denyUnknown: false, fields: {
   schemaVersion: {shape: {kind: 'u8'}}, conversationId: {shape: {kind: 'uuid'}}, revision: {shape: {kind: 'u64'}},
   paused: {shape: {kind: 'bool'}}, preparingInputId: {shape: {kind: 'option', item: {kind: 'uuid'}}},

@@ -19,7 +19,7 @@ export class CreationIntent {
 export const CreationIntentSerde = defineSerde<CreationIntent>({kind: 'struct', denyUnknown: true, fields: {operationId: {shape: {kind: 'uuid'}}, id: {shape: {kind: 'uuid'}}, binding: {shape: ConversationBindingSerde.shape}}});
 export class CreationFailure extends Error {
   constructor(readonly creation: CreationIntent, readonly reason: CreateBoundCommandError) {super(reason.message); this.name = 'ChildCreationFailure';}
-  toJSON(): JsonValue {return {creation: decodeJsonValue(CreationIntentSerde.encode(this.creation)), reason: this.reason.toJSON()};}
+  toJSON(): Readonly<Record<string, JsonValue>> {return {creation: decodeJsonValue(CreationIntentSerde.encode(this.creation)), reason: this.reason.toJSON()};}
 }
 export const CreationFailureSerde = defineSerde<CreationFailure>({kind: 'custom', read() {throw new Error('child creation failure is serialize-only');}, write(value) {return (value as CreationFailure).toJSON();}});
 export async function create(catalog: ConversationCatalog, command: CreateBoundConversation): Promise<CreateBoundProof> {try {return await catalog.createBound(structuredClone(command));} catch (cause) {throw new CreationFailure(CreationIntent.from(command), CreateBoundCommandError.from(cause));}}

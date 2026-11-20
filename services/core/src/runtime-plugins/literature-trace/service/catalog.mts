@@ -42,7 +42,7 @@ async function call(owner: LiteratureTraceService, host: NativeHost, input: Cata
 async function runCatalog(owner: LiteratureTraceService, key: string, database: SharedDatabase, request: CatalogRequest, resources: CatalogResources, visibility: Visibility): Promise<readonly CatalogItem[]> {
   if (resources.packageKey() !== key) throw LiteratureTraceService.error('plugin_host_response_mismatch', '目录资源不属于本次插件包。');
   const host = await owner.ensureHost(key, owner.stopped.signal); let expectedIds: readonly string[], items: readonly CatalogItemRows[];
-  const onConnection = async <T>(run: (db: Connection) => Promise<T>): Promise<T> => {
+  const onConnection = async <T,>(run: (db: Connection) => Promise<T>): Promise<T> => {
     let guard; try {guard = await database.lock();} catch (cause) {throw LiteratureTraceService.error('storage_error', String(cause));}
     try {try {return await run(guard.raw);} catch (cause) {if (cause instanceof PluginDataError) throw dataError(cause); throw cause;}} finally {await guard.close();}
   };
