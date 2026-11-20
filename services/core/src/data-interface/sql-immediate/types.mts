@@ -37,7 +37,7 @@ export type SqlImmediateStatus = {readonly kind: 'committed'; readonly receipt: 
 export class SqlImmediateDiagnostic {
   sqliteCode: string | null = null;
   sqliteExtendedCode: number | null = null;
-  private constructor(readonly operationId: string, readonly epoch: string | null, readonly sqlFence: string | null,
+  constructor(readonly operationId: string, readonly epoch: string | null, readonly sqlFence: string | null,
     readonly phase: string, public safeCause: string) {}
   static forOperation(operationId: string, fence: ReadFence | undefined, phase: string, safeCause: string): SqlImmediateDiagnostic {
     return new SqlImmediateDiagnostic(operationId, fence?.epoch ?? null, fence?.position.toString() ?? null, phase, safeCause);

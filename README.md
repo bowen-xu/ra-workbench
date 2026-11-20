@@ -88,6 +88,12 @@ Node Core，完整迁移及功能一致性仍在验收。
   WorkerRetention 两项和原忽略的 10,000 消息性能门仍单独验收，本命令不表示整个
   Agent 通过。构建范围为 `--with-agent-catalog-tests`。
 
+- `pnpm check:core-agent-values`：严格构建并执行完整原工作副本仓库组与 4 个原协议
+  文件，关闭 TypeScript 加载，使用实际 SQLite worker 与隔离合成数据。本机 13 文件、
+  31 项原案例通过、零跳过；Shell 案例保留原 macOS 门控。覆盖持久授权、丢弃恢复、
+  冻结历史／提案和状态／诊断 JSON；完整命令业务链仍须验收。构建范围为
+  `--with-agent-values-tests`。
+
 - `pnpm dev:desktop`：启动原生产组件树、Vite 热更新及 Electron/Node Core。默认开发资料
   位于 `.tmp/desktop-development/profile`，当前启动器限 macOS arm64。前端更新交给 Vite；
   Core／main／preload 修改先严格增量构建并冻结本次自有产物，成功后经过原界面保存／退出

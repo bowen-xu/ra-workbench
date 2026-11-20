@@ -102,6 +102,8 @@ export class WritingSubmissionService{
  inspectWritingStart(intent:WritingStartIntent){return startObservation.inspectWritingStart(this,intent);}
  startConfirmed(...args:WithoutService<Parameters<typeof writingPart0.startConfirmed>>){return writingPart0.startConfirmed(this,...args);}
  startQueuedConfirmed(...args:WithoutService<Parameters<typeof writingPart0.startQueuedConfirmed>>){return writingPart0.startQueuedConfirmed(this,...args);}
+ startTransportWithManuscript(...args:WithoutService<Parameters<typeof writingPart0.startTransportWithManuscript>>){return writingPart0.startTransportWithManuscript(this,...args);}
+ validateStart(...args:WithoutService<Parameters<typeof writingPart0.validateStart>>){return writingPart0.validateStart(this,...args);}
  startTransport(...args:WithoutService<Parameters<typeof writingPart0.startTransport>>){return writingPart0.startTransport(this,...args);}
  inspectQueuedStart(...args:WithoutService<Parameters<typeof writingPart1.inspectQueuedStart>>){return writingPart1.inspectQueuedStart(this,...args);}
  pauseQueueForTurn(...args:WithoutService<Parameters<typeof writingPart1.pauseQueueForTurn>>){return writingPart1.pauseQueueForTurn(this,...args);}

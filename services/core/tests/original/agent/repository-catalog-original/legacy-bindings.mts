@@ -1,3 +1,4 @@
+import type {AppStore} from '../../../../src/storage/app-store.mts';
 // Original catalog/test_bindings.rs cfg(test) implementation; unique historical fixture helper.
 import {CatalogError,ConversationDeletionError,validateConversationDeletionRequest,type ConversationBinding,type ConversationId,type ConversationForkRequest,type ConversationFork,type ConversationDeletionRequest,type ConversationDeletionReceipt} from '@research-assistant/agent-core/conversation';
 import {SqliteConversationCatalog,validateBinding,bindingTargetQuery,bindingKind} from '../../../../src/agent/repository/catalog.mts';
@@ -8,6 +9,7 @@ import {workspaces,purgeWorkspaceFiles} from '../../../../src/agent/repository/c
 import {SnapshotExportError} from '../../../../src/agent/repository/catalog/export.mts';
 /** Test-only Rust impl augmentation. Every other method is inherited from the actual catalog. */
 export class OriginalCatalog extends SqliteConversationCatalog {
+ static override fromAppStore(store:AppStore):OriginalCatalog{const catalog=new OriginalCatalog(store.sharedAgentConnection());catalog.workspaceDirectory=store.agentWorkspaceDirectory();return catalog;}
  // Original fork/legacy.rs: SQL-only fixtures retain the actual prepare/publication owners.
  async forkLegacyForTests(request:ConversationForkRequest):Promise<ConversationFork>{
   if(this.connection.logged())throw new CatalogError('InvalidInput');

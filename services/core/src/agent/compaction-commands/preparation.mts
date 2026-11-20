@@ -1,3 +1,4 @@
+import {diagnosticValue} from '../writing-commands/prepare-status.mts';
 // Original compaction_commands/preparation.rs, c54f796. Preparation freezes and rechecks the exact source revision.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -24,7 +25,7 @@ export class PrepareStatusResponse {
   constructor(readonly intent: Prepare, readonly status: PrepareStatus<Preview>) {}
   static fromStatus(input: Prepare, value: WritingPrepareStatus): PrepareStatusResponse {const status = statusValue(input.request, value, record => new Preview(SubmissionPreview.fromRecord(record, input.request.context.manuscript_id), input.expectedRevision)); return new PrepareStatusResponse(input, status);}
 }
-export const PrepareStatusResponseSerde = defineSerde<PrepareStatusResponse>({kind: 'custom', read() {throw new Error('compaction prepare status is serialize-only');}, write(value) {const v = value as PrepareStatusResponse, saved = v.status; const status = saved.type === 'committed' ? {type: 'committed', proof: decodeJsonValue(CatalogMutationProofDtoSerde.encode(saved.proof)), result: decodeJsonValue(PreviewSerde.encode(saved.result))} : saved.type === 'notFound' ? {type: 'notFound'} : {type: 'unconfirmed', detail: saved.detail.toJSON()}; return {schemaVersion: 1n, intent: decodeJsonValue(PrepareSerde.encode(v.intent)), status};}});
+export const PrepareStatusResponseSerde = defineSerde<PrepareStatusResponse>({kind: 'custom', read() {throw new Error('compaction prepare status is serialize-only');}, write(value) {const v = value as PrepareStatusResponse, saved = v.status; const status = saved.type === 'committed' ? {type: 'committed', proof: decodeJsonValue(CatalogMutationProofDtoSerde.encode(saved.proof)), result: decodeJsonValue(PreviewSerde.encode(saved.result))} : saved.type === 'notFound' ? {type: 'notFound'} : {type: 'unconfirmed', detail: diagnosticValue(saved.detail)}; return {schemaVersion: 1n, intent: decodeJsonValue(PrepareSerde.encode(v.intent)), status};}});
 export async function prepareStatus(service: WritingSubmissionService, input: Prepare): Promise<PrepareStatusResponse> {let value; try {value = await service.readPrepareStatus(input.request.preparationIntent(input.expectedRevision));} catch (cause) {throw input.request.storageFailure(cause);} return PrepareStatusResponse.fromStatus(input, value);}
 export const agentReadWritingCompactionPrepareStatus = (service: WritingSubmissionService, request: PrepareRequest, expectedRevision: bigint) => prepareStatus(service, {request, expectedRevision});
 export const agentRestoreWritingCompaction = restore;
