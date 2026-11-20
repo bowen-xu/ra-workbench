@@ -35,6 +35,7 @@
     "typecheck:validation": "tsc -p tsconfig.validation.json",
     "sdk:install": "node scripts/install-sdk.mts",
     "build:node-runtime": "pnpm --filter @research-assistant/node-runtime build",
-    "check:sqlite-callback": "node --experimental-transform-types --test tests/compatibility/sqlite-callback-contract.mts"
+    "check:sqlite-callback": "node --experimental-transform-types --test tests/compatibility/sqlite-callback-contract.mts",
+    "check:sqlite-connection": "tsc -p services/core/tsconfig.sql-worker.json --pretty false && node --experimental-transform-types --test tests/compatibility/native-sqlite-connection.mts tests/integration/core-sql-worker.mts"
   }
 }

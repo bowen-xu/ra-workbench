@@ -1,3 +1,4 @@
+import {observeSql} from '../../storage/sql-authorizer.mts';
 // Complete original duplicate_undo_check.rs: actual host undo, late faults and cold checks.
 import fs from 'node:fs/promises'; import path from 'node:path';
 import type {AppStore} from '../../storage/index.mts'; import type {LiteratureTraceService} from '../../runtime-plugins/literature-trace/service.mts';
@@ -29,16 +30,16 @@ async function lateFailures(store: AppStore, service: LiteratureTraceService, ke
   try {mark = await rejected(store, service, key, note, c.id, {code: 'storage_error', outcome: 'rolledBack', phase: 'restore'});} catch (cause) {failure = cause;}
   guard = await store.connection(); try {await guard.raw.exec('drop trigger synthetic_undo_mark_fail');} finally {await guard.close();} if (failure !== undefined) throw failure; if (mark === undefined) throw new Error('late mark failure missing');
   if (integer(field(mark, 'error', 'duplicateUndo', 'problem', 'cause', 'diagnostic', 'sqliteExtendedCode')) !== 1811n) throw new Error('late markUndone failure lost its safe SQLite 1811 cause');
-  c = await fixture.seed(store, 'late-search', 'Full'); let attempts = 0;
+  c = await fixture.seed(store, 'late-search', 'Full'); const attempts = new BigUint64Array(new SharedArrayBuffer(8));
   guard = await store.connection(); try {
     // Original counted authorizer callback; declarative SQLite policy alone cannot supply its observed count.
-    guard.raw.authorizer(context => {if (context.action.kind === 'Insert' && context.action.tableName === 'literature_search') {attempts++; return 'deny';} return 'allow';});
+    await observeSql(guard.raw,[{action:18,argument1:'literature_search',decision:'deny',count:{buffer:attempts.buffer,index:0}}]);
   } finally {await guard.close();}
   let search: JsonValue | undefined; failure = undefined;
   try {search = await rejected(store, service, key, note, c.id, {code: 'storage_error', outcome: 'rolledBack', phase: 'search'});} catch (cause) {failure = cause;}
-  guard = await store.connection(); try {guard.raw.authorizer(null);} finally {await guard.close();} if (failure !== undefined) throw failure; if (search === undefined) throw new Error('late search failure missing');
-  if (attempts === 0 || integer(field(search, 'error', 'duplicateUndo', 'problem', 'cause', 'diagnostic', 'sqliteExtendedCode')) !== 23n) throw new Error('actual late FTS write was not rejected with safe SQLite AUTH cause');
-  return [mark, {failure: search, ftsInsertAttempts: attempts}];
+  guard = await store.connection(); try {await observeSql(guard.raw,null);} finally {await guard.close();} if (failure !== undefined) throw failure; if (search === undefined) throw new Error('late search failure missing');
+  if (Atomics.load(attempts,0) === 0n || integer(field(search, 'error', 'duplicateUndo', 'problem', 'cause', 'diagnostic', 'sqliteExtendedCode')) !== 23n) throw new Error('actual late FTS write was not rejected with safe SQLite AUTH cause');
+  return [mark, {failure: search, ftsInsertAttempts: Atomics.load(attempts,0)}];
 }
 export async function run(store: AppStore, service: LiteratureTraceService, key: string): Promise<JsonValue> {
   const note = await fixture.seedNote(store), successes: JsonValue[] = [];

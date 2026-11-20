@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "typeRoots": ["./node_modules/@types", "../../node_modules/@types"]
+  },
+  "include": [
+    "src/**/*.mts",
+    "src/**/*.ts",
+    "../../tests/integration/core-sql-worker.mts",
+    "../../tests/compatibility/native-sqlite-connection.mts",
+    "../../tests/compatibility/native-sqlite-owner.worker.mts"
+  ],
+  "exclude": []
+}

@@ -23,7 +23,7 @@ import {sources} from './core-sources.mts';
 import {requireDevelopmentBuild} from './development-build.mts';
 async function count(db:Connection,sql:string,args:readonly BindValue[]=[]):Promise<bigint>{
  const statement=await db.prepare(sql,{integerMode:'bigint'});
- try{await statement.bind([...args]);const row=await statement.get({rowMode:'array'}),value=row?.[0];if(typeof value!=='bigint')throw new Error('InvalidColumnType(0,Integer)');return toI64(value);}finally{await statement.finalize();}
+ try{await statement.bind([...args]);const row=await statement.get({rowMode:'array'});if(row!==undefined&&!Array.isArray(row))throw new Error('InvalidColumnType(0,Integer)');const value=row?.[0];if(typeof value!=='bigint')throw new Error('InvalidColumnType(0,Integer)');return toI64(value);}finally{await statement.finalize();}
 }
 async function open(directory:string,projection:ProjectionRuntime){return AppStore.openWithPaths({dataDirectory:directory,agentConfigurationDirectory:join(directory,'configuration')},AppStorePorts.withEvents(new RuntimeEvents(()=>undefined),{...sources(),noteProjectionRuntime:projection}));}
 async function finishCoreStartup(store:AppStore){const db=await store.connection();try{await importStartup(store.paperReadingSource(),db.raw,{catalog:null,presentations:[],contexts:[]},store.writingResourceSource());}finally{await db.close();}}

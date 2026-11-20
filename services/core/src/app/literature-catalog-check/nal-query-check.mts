@@ -1,3 +1,4 @@
+import {observeSql} from '../../storage/sql-authorizer.mts';
 import {integer as sqlInteger,text as sqlText,optionalText as sqlOptionalText} from '../../storage/sql-values.mts';
 import type {BindValue} from '@appthreat/sqlite3';
 // Original nal_query_check.rs: complete real Native/Core singleton query checks.
@@ -24,11 +25,11 @@ export async function run(store:AppStore,service:LiteratureTraceService,key:stri
   const stale=failure(await attempt(()=>service.saveNalQueries(store.sharedAgentConnection(),key,content(),1n)),'stale query save unexpectedly committed');
   if(stale.code!=='invalid_input'||stale.message!=='查询集合已变化，请重试'||!rustEqual(stale.queryOutcome,{status:'rolledBack'})||stale.queryExpectedRevision!==1n||stale.instanceId===null||stale.requestId===null||!rustEqual(await read(store,service,key),updated))throw new Error(`query CAS rejection lost its rollback/identity: ${String(stale)}`);
   const attempts=new BigUint64Array(new SharedArrayBuffer(8));
-  const auth=await store.connection();try{auth.raw.authorizer(context=>{if(context.action.kind==='Transaction'&&context.action.operation==='Begin'){Atomics.add(attempts,0,1n);return'Deny';}return'Allow';});}finally{await auth.close();}
+  const auth=await store.connection();try{await observeSql(auth.raw,[{action:22,argument1:'BEGIN',decision:'deny',count:{buffer:attempts.buffer,index:0}}]);}finally{await auth.close();}
   const invalidContent:Content={...updatedContent,definitions:updatedContent.definitions.map((definition,i)=>i===0?{...definition,name:''}:definition)};
   const invalidResult=await attempt(()=>service.saveNalQueries(store.sharedAgentConnection(),key,invalidContent,2n)),invalidBeginAttempts=Atomics.load(attempts,0);
   const deniedResult=await attempt(()=>service.saveNalQueries(store.sharedAgentConnection(),key,structuredClone(updatedContent),2n)),validBeginAttempts=Atomics.load(attempts,0);
-  const clear=await store.connection();try{clear.raw.authorizer(null);}finally{await clear.close();}
+  const clear=await store.connection();try{await observeSql(clear.raw,null);}finally{await clear.close();}
   const invalid=failure(invalidResult,'invalid query unexpectedly committed'),denied=failure(deniedResult,'denied BEGIN unexpectedly succeeded');
   if(invalid.code!=='invalid_input'||invalid.message!=='查询集合格式无效'||!rustEqual(invalid.queryOutcome,{status:'notStarted'})||invalidBeginAttempts!==0n||denied.code!=='storage_error'||!rustEqual(denied.queryOutcome,{status:'notStarted'})||validBeginAttempts!==1n||!rustEqual(await read(store,service,key),updated))throw new Error(`native query validation/BEGIN order changed: invalid=${String(invalid)}; denied=${String(denied)}; attempts=${invalidBeginAttempts}/${validBeginAttempts}`);
   await exec(store,"create temp trigger synthetic_query_corrupt after update on nal_query_collections begin update nal_query_collections set definitions='null' where id=1;end;");

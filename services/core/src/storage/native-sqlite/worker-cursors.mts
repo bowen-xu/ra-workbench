@@ -1,0 +1,40 @@
+import type {MutationResult, Statement} from '../connection.mts';
+import type {WorkerConnection} from './worker-connection.mts';
+import {number} from './worker-protocol.mts';
+import {row, rows, mutation} from './worker-values.mts';
+import {NativeSqliteError} from './types.mts';
+
+export class WorkerStatement implements Statement, AsyncDisposable {
+  private finalizing: Promise<void> | undefined;
+  constructor(private readonly owner: WorkerConnection, private readonly token: number, readonly columns: readonly {readonly name: string}[], readonly readonly: boolean, readonly parameterCount: number) {}
+  private execute(action: 'bind' | 'get' | 'all' | 'run' | 'reset', values: readonly unknown[] = [], array = false): Promise<unknown> {
+    if (this.finalizing !== undefined) return Promise.reject(new NativeSqliteError(21, 'statement_finalized'));
+    return this.owner.execute({op: 'statement', token: this.token, action, values, array});
+  }
+  async bind(...values: unknown[]): Promise<this> {await this.execute('bind', values); return this;}
+  async get<T = Record<string, unknown>>(options?: {rowMode: 'array'}): Promise<T | undefined> {return row<T>(await this.execute('get', [], options?.rowMode === 'array'), options?.rowMode === 'array');}
+  async all<T = Record<string, unknown>>(values?: readonly unknown[], options?: {rowMode: 'array'}): Promise<T[]> {return rows<T>(await this.execute('all', values === undefined ? [] : [values], options?.rowMode === 'array'), options?.rowMode === 'array');}
+  async run(...values: unknown[]): Promise<MutationResult> {return mutation(await this.execute('run', values));}
+  async *iterate(...values: unknown[]): AsyncIterableIterator<Record<string, unknown>> {
+    try {await this.bind(...values); for (;;) {const row = await this.get(); if (row === undefined) return; yield row;}}
+    finally {await this.reset();}
+  }
+  async reset(): Promise<this> {await this.execute('reset'); return this;}
+  finalize(): Promise<void> {return this.finalizing ??= this.owner.release({op: 'statement', token: this.token, action: 'finalize', values: [], array: false});}
+  [Symbol.asyncDispose](): Promise<void> {return this.finalize();}
+}
+export class WorkerBackup implements AsyncDisposable {
+  private readonly ready: Promise<number>;
+  private finishing: Promise<void> | undefined;
+  constructor(private readonly owner: WorkerConnection, filename: string) {
+    this.ready = owner.execute({op: 'backup', filename}).then(number);
+    this.ready.catch(() => undefined);
+  }
+  async step(pages: number): Promise<boolean> {
+    if (this.finishing !== undefined) throw new NativeSqliteError(21, 'backup_finished');
+    const value = await this.owner.execute({op: 'backupStep', token: await this.ready, pages});
+    if (typeof value !== 'boolean') throw new Error('SQLITE_WORKER_BACKUP_RESULT_INVALID'); return value;
+  }
+  finish(): Promise<void> {return this.finishing ??= this.ready.then(token => this.owner.release({op: 'backupFinish', token}));}
+  [Symbol.asyncDispose](): Promise<void> {return this.finish();}
+}

@@ -82,7 +82,8 @@ export class AppStore {
     };
     const databaseExisted = await exists(databasePath);
     if (!databaseExisted && await exists(logPath)) throw new DataError('Pair', 'SQL database missing beside existing log');
-    const connection = await sqlite3.open(databasePath);
+    const connection: Connection = ports.sqlConnectionFactory === undefined
+      ? await sqlite3.open(databasePath) : await ports.sqlConnectionFactory(databasePath);
     let startupLog: SqliteLog | undefined, database: Database | undefined;
     try {
       connection.configure('integerMode', 'mixed');

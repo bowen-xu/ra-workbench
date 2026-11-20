@@ -1,13 +1,14 @@
 import type {BindValue} from '@appthreat/sqlite3';
 // Original KnowledgeRead row conversion and read order; the driver boundary preserves positional INTEGER values.
+import {allArrays, firstArray} from '../../storage/positional-sql.mts';
 import type {Connection} from '../../storage/connection.mts';
 import {KnowledgeError} from '../../ai/knowledge-contracts.mts';
 import type {Concept,Term} from '@research-assistant/workbench-backend-sdk/concepts';
 import type {DefinitionClaim,TermUsage} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/models';
 import {KnowledgeSql} from './resources.mts';
 import {promoted} from './index.mts';
-export async function rows(db:Connection,sql:KnowledgeSql,key:string,args:readonly BindValue[]=[]):Promise<unknown[][]>{let statement;try{statement=await db.prepare(sql.statement(key),{integerMode:'bigint'});return statement.allSync([...args],{rowMode:'array'});}catch(cause){throw KnowledgeError.fromDatabase(cause);}finally{if(statement!==undefined)await statement.finalize();}}
-export async function row(db:Connection,sql:KnowledgeSql,key:string,args:readonly BindValue[]=[]):Promise<unknown[]|undefined>{let statement;try{statement=await db.prepare(sql.statement(key),{integerMode:'bigint'});return statement.getSync([...args],{rowMode:'array'});}catch(cause){throw KnowledgeError.fromDatabase(cause);}finally{if(statement!==undefined)await statement.finalize();}}
+export async function rows(db:Connection,sql:KnowledgeSql,key:string,args:readonly BindValue[]=[]):Promise<unknown[][]>{let statement;try{statement=await db.prepare(sql.statement(key),{integerMode:'bigint'});return await allArrays(statement,args);}catch(cause){throw KnowledgeError.fromDatabase(cause);}finally{if(statement!==undefined)await statement.finalize();}}
+export async function row(db:Connection,sql:KnowledgeSql,key:string,args:readonly BindValue[]=[]):Promise<unknown[]|undefined>{let statement;try{statement=await db.prepare(sql.statement(key),{integerMode:'bigint'});return await firstArray(statement,args);}catch(cause){throw KnowledgeError.fromDatabase(cause);}finally{if(statement!==undefined)await statement.finalize();}}
 export async function execute(db:Connection,sql:KnowledgeSql,key:string,args:readonly BindValue[]=[]):Promise<bigint>{try{return BigInt((await db.run(sql.statement(key),[...args])).changes);}catch(cause){throw KnowledgeError.fromDatabase(cause);}}
 export function required(value:unknown[]|undefined):unknown[]{if(value===undefined)throw new KnowledgeError('NotFound');return value;}
 export function first(value:unknown[]|undefined):unknown[]{if(value===undefined)throw new KnowledgeError('Database',Object.assign(new Error('Query returned no rows'),{code:'SQLITE_QUERY_RETURNED_NO_ROWS'}));return value;}

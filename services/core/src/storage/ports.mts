@@ -16,6 +16,7 @@ import type {WritingWorkspaceSource} from '../agent/writing-workspace.mts';
 import type {WritingWorkspaceCompileSource} from '../agent/workspace-compile.mts';
 import type {NativeNoteTraceBinding, CandidateRecoverySource} from './migration-execution.mts';
 import type {ProjectionRuntime} from '../notes/projection-functions.mts';
+import type {ConnectionFactory} from './connection.mts';
 import {RuntimeEvents} from '../runtime-events.mts';
 import {EditorBarrier} from '../agent/text-tools/editor-barrier.mts';
 import {DeliveryTools} from '../agent/writing-delivery-tool.mts';
@@ -23,6 +24,8 @@ import {DeliveryTools} from '../agent/writing-delivery-tool.mts';
 export interface AppStorePaths {readonly dataDirectory: string; readonly agentConfigurationDirectory: string;}
 /** Original App-selected typed providers. No resolver or runtime owner lives here. */
 export interface AppStoreSources {
+  /** App-owned physical library/runtime selection; never a plugin capability. */
+  readonly sqlConnectionFactory?: ConnectionFactory;
   /** Borrowed App owner; it must outlive every connection and projection callback. */
   readonly noteProjectionRuntime?: ProjectionRuntime;
   nativeNoteTrace?: NativeNoteTraceBinding;

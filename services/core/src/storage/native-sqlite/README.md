@@ -3,9 +3,11 @@
 `NativeConnection.open(filename, {libraryPath})` binds the public SQLite C API
 through the existing pinned Koffi dependency. The caller must explicitly select
 a trusted library. There is no platform-dependent production default, installer,
-library download or project-owned native compilation here. AppStore continues
-to use its existing driver until complete migration/recovery and delivery gates
-pass.
+library download or project-owned native compilation here. AppStore accepts the
+App-owned `sqlConnectionFactory` through its physical `Connection` port. App
+composition selects `WorkerConnection` when `RESEARCH_ASSISTANT_SQLITE_LIBRARY`
+contains an absolute trusted library path; without it the existing driver stays
+selected. Portable library delivery and Electron selection remain gates.
 
 The connection serializes native work and retains one asynchronous transaction
 lease through its nested statements. Close stops admission, waits for accepted
@@ -24,21 +26,37 @@ including exact Int64, zero-length blobs and embedded NUL in TEXT values.
 Koffi 2.15.2 dispatches callbacks through the isolate executing the FFI call. An
 attempt to install a callback address registered in another isolate did not
 preserve real BEGIN counters or the READ gate. That route is not implemented.
-Callbacks and FFI calls must have the same owner. A blocking authorizer must run
-inside a worker that also owns the SQL connection; never block the Core event
-loop or transfer a registered pointer to another isolate. The test worker is an
-isolated ownership check, not the completed Core connection-worker integration.
+`WorkerConnection` now keeps the connection, all FFI calls and registered callback
+slots in one SQL worker. Original scalar closures stay at their Core owner and
+receive typed values over a private reply port; `receiveMessageOnPort` lets the
+worker await the result without moving a function pointer or serializing code.
+Original callback exceptions are retained by identity at that owner. Callbacks
+cannot reenter SQL. BLOB views are copied into exact-length owned arrays before
+crossing threads, so a pooled Buffer never copies unrelated bytes or detaches
+the caller's storage. SQL, statements, transactions, backups and final close all
+use the same physical connection. Core's mutex remains the admission authority.
+
+Finite observations install a real authorizer on that connection. Shared counts
+and READ gates run inside the SQL worker. The original observation-only timeout
+sets its flag and retains the configured allow decision. Callback exceptions
+still fail closed. Core callers await observer installation and clearing.
 
 Run the synthetic tests from Workbench:
 
 ```sh
-node --experimental-transform-types --test tests/compatibility/native-sqlite-connection.mts
+pnpm check:sqlite-connection
 ```
 
+This checks all Core sources and the selected tests using Core's pinned type
+environment; the root Emscripten namespace is not substituted for that package's
+own declaration version. It runs the native connection and Core worker suites.
 They cover original scalar producers with `trusted_schema=off`, actual BEGIN/FTS
 authorizer counts and rejection, rollback, binding and cursor reuse, WAL reopen,
 backup cleanup, interruption and accepted work draining before close. The test
 library path is explicit in the harness; its availability and successful probes
-do not select that OS library for product delivery. Full immutable migrations,
-paired journal recovery, checker integration, Electron bootstrap and portable
-library resources remain acceptance gates.
+do not select that OS library for product delivery. The real AppStore has executed
+the complete unchanged migration chain and checksums, a gated read joined before
+projection disposal, and SQL/log cold reopen. The original Core entry has also
+run through finite desktop ports with this explicit resource selected. Domain
+checker acceptance, historical recovery matrices, real Electron bootstrap and
+portable library delivery remain gates.

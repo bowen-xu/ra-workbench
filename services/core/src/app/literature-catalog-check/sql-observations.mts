@@ -21,7 +21,7 @@ export async function readObservationRows(db: Connection, sql: string, policy: O
     for (;;) {
       const row = await statement.get({rowMode: 'array'});
       if (row === undefined) return output;
-      if (row.length !== columns.length) throw new Error('synthetic SQL projection column count changed');
+      if (!Array.isArray(row) || row.length !== columns.length) throw new Error('synthetic SQL projection column count changed');
       const fields: Record<string, JsonValue> = {};
       for (const [index, column] of columns.entries()) fields[column.name] = observation(row[index], policy);
       output.push(fields);
