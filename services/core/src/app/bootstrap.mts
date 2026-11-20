@@ -1,3 +1,4 @@
+import {BootstrapResources} from './bootstrap-resources.mts';
 // Original apps/desktop/src-tauri/src/lib.rs run(), c54f796. Startup order and each unique service owner are preserved.
 import {DEBUG_ASSERTIONS, DEVELOPMENT_DATA} from './development-build.mts';
 import * as runtimePlugins from './runtime-plugins.mts';
@@ -6,7 +7,7 @@ import {start as startBrowserCapture} from './browser-capture.mts';
 import {handleRunEvent} from './desktop-lifecycle.mts';
 import {activeCommandBindings} from './command-bindings.mts';
 import type {DesktopBootstrapPlatform, StartupApplication} from './bootstrap-platform.mts';
-import {AppStore} from '../storage/index.mts';
+import type {AppStore} from '../storage/index.mts';
 import {validateRequiredEngine} from '../semantic-engine/index.mts';
 import {ApplicationUpdate} from '../application-update.mts';
 import {installDefaults} from '../agent/skills/bundled.mts';
@@ -32,16 +33,18 @@ import {SemanticIndexManager} from '../runtime-plugins/literature-index/manager.
 import {ConceptRetrievalManager} from '../runtime-plugins/literature-retrieval/manager.mts';
 import {ResearchExportManager} from '../runtime-plugins/literature-export/manager.mts';
 export async function run(platform: DesktopBootstrapPlatform): Promise<void> {
+  await using resources = new BootstrapResources();
   let context = platform.defaultContext();
   if (DEBUG_ASSERTIONS && DEVELOPMENT_DATA) try {context = await platform.configureDevelopmentContext(context);} catch (cause) {throw new Error('failed to configure Workbench API test host', {cause});}
   const runtime = runtimePlugins.configure(platform.runtimePluginPlatform);
   const builder = platform.defaultBuilder(runtime).plugin('process').plugin('dialog').plugin('clipboard-manager').plugin('opener')
     .onWindowEvent(async event => {if (event.kind === 'Destroyed') await import('../agent/history-wait-commands.mts').then(module => module.closeWindow(event.window.resources));})
-    .setup(app => setup(platform, app, runtime)).invokeHandler(activeCommandBindings(process.platform));
+    .setup(app => setup(platform, app, runtime, resources)).invokeHandler(activeCommandBindings(process.platform));
   let app; try {app = await builder.build(context);} catch (cause) {throw new Error('failed to build Research Assistant', {cause});}
   await app.run(handleRunEvent);
 }
-async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication, runtime: runtimePlugins.RuntimeComposition): Promise<void> {
+async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication, runtime: runtimePlugins.RuntimeComposition, resources: BootstrapResources): Promise<void> {
+  app.manage('BootstrapResources',resources);
   if (DEBUG_ASSERTIONS && DEVELOPMENT_DATA) await platform.createDevelopmentWindow(app);
   if (process.platform === 'darwin') {await platform.installTerminationGuard(app); await platform.installQuitMenu(app);}
   await platform.installOfficialUpdater(app);
@@ -49,7 +52,7 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   await runtimePlugins.attachBundledPackages(runtime);
   try {await validateRequiredEngine();} catch (cause) {throw String(cause);}
   let store: AppStore;
-  try {store = await AppStore.open(app, await runtimePlugins.attachNoteTrace(runtime, sources()));} catch (cause) {throw String(cause);}
+  try {store = await resources.openStore(app, await runtimePlugins.attachNoteTrace(runtime, sources()));} catch (cause) {throw String(cause);}
   store = await runtimePlugins.attachWritingContext(runtime, store);
   app.manage('BrowserConnector', await startBrowserCapture(app, store.clone()));
   try {await installDefaults(store.agentConfigurationDirectory());} catch (cause) {throw `无法初始化应用内置技能：${cause}`;}
@@ -71,8 +74,8 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   if (!store.installDoclingPreparation(DoclingPreparation.new(docling))) throw 'Docling preparation already initialized';
   const startupStore = store.clone(), startupDocling = docling;
   try {await runtimePlugins.purgeExpiredTrashOnStartup(runtime, store);} catch (cause) {app.report(`回收站到期清理失败：${cause}`);}
-  const content = new ContentGcManager(); scheduleStartupMaintenance(store.clone(), content.clone());
-  if (process.platform !== 'win32') scheduleObjectRecovery(store.clone());
+  const content = new ContentGcManager(); resources.startBackground(()=>scheduleStartupMaintenance(store.clone(), content.clone()));
+  if (process.platform !== 'win32') resources.startBackground(()=>scheduleObjectRecovery(store.clone()));
   app.manage('NoteExportAssetReader', NoteExportAssetReader.forStore(store));
   app.manage('AppStore', store); app.manage('AgentSessionService', sessions);
   app.manage('SqliteConversationCatalog', SqliteConversationCatalog.fromAppStore(startupStore));

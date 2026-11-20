@@ -12,6 +12,8 @@ export interface StartupApplication extends AppHandle, Omit<QuitPlatform, 'emit'
   runtime: RuntimeComposition;
 }
 export type WindowDestroyedEvent = {kind: 'Destroyed'; window: QuitWindow & {readonly resources: WaitResourceTable}} | {kind: 'Other'; window: QuitWindow};
+/** Matches the original blocking application run: resolve only after the final
+ * application exit, so startup-owned SQL and recurring tasks remain live. */
 export interface DesktopApplication {run(onEvent: (app: StartupApplication, event: RunEvent) => void | Promise<void>): Promise<void>}
 export interface DesktopBuilder {
   plugin(name: 'process' | 'dialog' | 'clipboard-manager' | 'opener'): DesktopBuilder;
@@ -36,6 +38,7 @@ export interface DesktopBootstrapPlatform {
 export function createStartupApplication(options:NodeApplicationOptions,runtime:RuntimeComposition,platform:QuitPlatform):StartupApplication{
   class StartupNodeApplication extends NodeApplicationHandle implements StartupApplication{
     readonly runtime=runtime;
+    async prepareDatabaseShutdown(){await this.tryState('BootstrapResources')?.stopBackground();}
     mainWindow(){return platform.mainWindow();}
     exit(code:number){platform.exit(code);}
     report(message:string){platform.report(message);}

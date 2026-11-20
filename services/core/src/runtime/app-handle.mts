@@ -1,5 +1,6 @@
 // Node owner of the original desktop application paths, event transport and managed services.
 import path from 'node:path';
+import type {BootstrapResources} from '../app/bootstrap-resources.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {RuntimeEvents} from '../runtime-events.mts';
 import type {AppStoreApplication} from '../storage/application.mts';
@@ -32,6 +33,7 @@ import type {BrowserConnector} from '../browser-connector/index.mts';
 
 /** Same unique owners registered by the original bootstrap; no renderer-controlled registry. */
 export interface ApplicationServices {
+  BootstrapResources:BootstrapResources;
   AppStore:AppStore;AgentSessionService:AgentSessionService;SqliteConversationCatalog:SqliteConversationCatalog;
   WritingSubmissionService:WritingSubmissionService;AgentModelResolver:AgentModelResolver;AgentChatGptAuthentication:AgentChatGptAuthentication;
   HookConsentService:HookConsentService;EmbeddingAccess:EmbeddingAccess;JsonCredentialStore:JsonCredentialStore;
