@@ -1,5 +1,7 @@
 // Original core/notes/navigation.rs: a sidebar gesture commits bodies and favorites together.
 import type {Connection} from '../storage/connection.mts';
+import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
+import {NoteDocumentSaveRequestSerde} from './model.mts';
 import type {AppStore} from '../storage/app-store.mts';
 import type {NoteDocumentSaveRequest, NoteDocumentSnapshot} from './model.mts';
 import {loadDocumentFrom, savePreservingIn} from './document-repository.mts';
@@ -11,6 +13,11 @@ import {NotesError} from './error.mts';
 import {command} from './command-boundary.mts';
 import {deferredTransaction} from './transaction.mts';
 export interface NavigationCommit {readonly documents: readonly NoteDocumentSaveRequest[]; readonly expectedFavoriteIds: readonly string[]; readonly favoriteIds: readonly string[]}
+export const NavigationCommitSerde = defineSerde<NavigationCommit>({kind: 'struct', denyUnknown: true, fields: {
+  documents: {shape: {kind: 'array', item: NoteDocumentSaveRequestSerde.shape}},
+  expectedFavoriteIds: {shape: {kind: 'array', item: {kind: 'string'}}},
+  favoriteIds: {shape: {kind: 'array', item: {kind: 'string'}}},
+}});
 export async function commitFrom(db: Connection, request: NavigationCommit): Promise<NoteDocumentSnapshot[]> {
   return deferredTransaction(db, async tx => {
     const previous = await listFrom(tx), desired = new Set(request.favoriteIds), ids = new Set(request.documents.map(save => save.document.pageId));

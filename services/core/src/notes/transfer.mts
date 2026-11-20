@@ -1,5 +1,6 @@
 // Original core/notes/transfer.rs. Validated staging directory is renamed after all files/assets finish.
 import {randomUUID} from 'node:crypto';
+import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {realpath, stat, access, mkdir, writeFile, copyFile, rm, rename} from 'node:fs/promises';
 import path from 'node:path';
 import type {AppStore} from '../storage/app-store.mts';
@@ -12,6 +13,17 @@ interface NoteExportFile {readonly relativePath: string; readonly contents: stri
 interface NoteExportAsset {readonly id: string; readonly relativePath: string}
 export interface NoteExportRequest {readonly targetDirectory: string; readonly folderName: string; readonly manifestJson: string; readonly files: readonly NoteExportFile[]; readonly assets: readonly NoteExportAsset[]}
 export interface NoteExportReport {readonly folderName: string; readonly fileCount: bigint; readonly assetCount: bigint}
+export const NoteExportRequestSerde = defineSerde<NoteExportRequest>({kind: 'struct', denyUnknown: false, fields: {
+  targetDirectory: {shape: {kind: 'string'}}, folderName: {shape: {kind: 'string'}}, manifestJson: {shape: {kind: 'string'}},
+  files: {shape: {kind: 'array', item: {kind: 'struct', denyUnknown: false, fields: {
+    relativePath: {shape: {kind: 'string'}}, contents: {shape: {kind: 'string'}},
+  }}}}, assets: {shape: {kind: 'array', item: {kind: 'struct', denyUnknown: false, fields: {
+    id: {shape: {kind: 'string'}}, relativePath: {shape: {kind: 'string'}},
+  }}}},
+}});
+export const NoteExportReportSerde = defineSerde<NoteExportReport>({kind: 'struct', denyUnknown: false, fields: {
+  folderName: {shape: {kind: 'string'}}, fileCount: {shape: {kind: 'usize'}}, assetCount: {shape: {kind: 'usize'}},
+}});
 function safeRelativePath(value: string): string {
   const components = value.split(path.sep).filter(component => component !== '');
   // Rust Path::components drops trailing/repeated separators but retains a leading CurDir.

@@ -2,6 +2,9 @@
 import type {LlmModelSelection, LlmModelSelectionDraft} from './reading-contracts.mts';
 import type {PaperAiReadingAttachmentStatus, PaperAiReadingContextItem, PaperAiReadingImageRequest, PaperAiReadingRect, PaperAiReadingRegion, PaperContextAttachment, PaperContextItem, PreparedPaperContextV1} from '@research-assistant/workbench-backend-sdk/paper-context';
 import {identity} from '@research-assistant/workbench-backend-sdk/paper-context-preview';
+import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
+import {PrepareRequestSerde as PrepareRequestFieldsSerde} from './paper-reading-contracts.wire.mts';
+import type {PrepareRequest as PrepareRequestFields} from './paper-reading-contracts.wire.mts';
 import type {PaperAiReadingSessionSummary} from '@research-assistant/workbench-backend-sdk/paper-context-prepare';
 import type {PaperAiReadingMessage} from '@research-assistant/workbench-backend-sdk/reading-history/contracts';
 export type {PaperAiReadingAttachmentStatus, PaperAiReadingContextItem, PaperAiReadingImageRequest, PaperAiReadingRect, PaperAiReadingRegion, PaperContextAttachment, PaperContextItem};
@@ -29,6 +32,13 @@ export class PrepareRequest {
   constructor(readonly paperId: string, readonly attachmentIds: readonly string[], readonly imageAssets: readonly PaperAiReadingImageAssetDraft[] = []) {}
   validate(): void {if (!identity(this.paperId) || this.attachmentIds.length > 64 || this.attachmentIds.some(id => !identity(id)) || new Set(this.attachmentIds).size !== this.attachmentIds.length) throw new Error('invalidInput');}
 }
+export const PrepareRequestSerde = defineSerde<PrepareRequest>({
+  kind: 'transform', shape: PrepareRequestFieldsSerde.shape,
+  decode(value) {
+    const fields = value as PrepareRequestFields;
+    return new PrepareRequest(fields.paperId, fields.attachmentIds, fields.imageAssets);
+  }, encode: value => value,
+});
 export type SnapshotEvidenceRow = readonly [string, string, string, bigint, string, string];
 export type SnapshotItemGeometry = readonly [string, string, string, string];
 

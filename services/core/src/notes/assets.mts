@@ -1,5 +1,6 @@
 // Original core/notes/assets.rs. One content owner; cancellation at every original chunk boundary.
 import {createHash, randomUUID} from 'node:crypto';
+import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {mkdir, open, access, rename, rm, realpath, readFile} from 'node:fs/promises';
 import path from 'node:path';
 import type {AppStore} from '../storage/app-store.mts';
@@ -22,6 +23,22 @@ export class NoteAssetManager {
 }
 export interface NoteAssetImportRequest {readonly displayName: string; readonly mimeType: string; readonly bytes: Uint8Array}
 export interface NoteAsset {readonly id: string; readonly displayName: string; readonly mimeType: string; readonly byteSize: bigint}
+export const NoteAssetImportRequestSerde = defineSerde<NoteAssetImportRequest>({
+  kind: 'transform', shape: {kind: 'struct', denyUnknown: false, fields: {
+    displayName: {shape: {kind: 'string'}}, mimeType: {shape: {kind: 'string'}},
+    bytes: {shape: {kind: 'array', item: {kind: 'u8'}}},
+  }}, decode(value) {
+    const fields = value as {displayName: string; mimeType: string; bytes: number[]};
+    return {...fields, bytes: Uint8Array.from(fields.bytes)};
+  }, encode(value) {
+    const fields = value as NoteAssetImportRequest;
+    return {...fields, bytes: Array.from(fields.bytes)};
+  },
+});
+export const NoteAssetSerde = defineSerde<NoteAsset>({kind: 'struct', denyUnknown: false, fields: {
+  id: {shape: {kind: 'string'}}, displayName: {shape: {kind: 'string'}}, mimeType: {shape: {kind: 'string'}},
+  byteSize: {shape: {kind: 'usize'}},
+}});
 const trim = (value: string): string => value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
 function validateAssetRequest(request: NoteAssetImportRequest): void {
   if (request.bytes.length === 0 || request.bytes.length > MAX_NOTE_ASSET_BYTES) throw new NotesError('InvalidInput', '笔记附件必须介于 1 字节和 16 MB 之间');

@@ -47,10 +47,7 @@ export class SteeringHandoffIntent {
   wire(): JsonValue {return writeShape(intentSerde.shape, this);}
   encoded(): string {return Buffer.from(intentSerde.encode(this)).toString();}
   static decode(raw: string): SteeringHandoffIntent {
-    const value = intentSerde.decode(Buffer.from(raw));
-    return new SteeringHandoffIntent(value.operationId, value.conversationId, value.turnId, value.steeringInputId, value.queueInputId,
-      value.expectedRevision, value.expectedEpoch, value.scope, value.queueIndex, value.queuePaused, value.inputPaused,
-      value.origin, value.text, value.userInput);
+    return SteeringHandoffIntentSerde.decode(Buffer.from(raw));
   }
   identity(): ReceiptIdentity {
     const nil = '00000000-0000-0000-0000-000000000000'; const scope = this.scope;
@@ -64,6 +61,16 @@ export class SteeringHandoffIntent {
   }
 }
 export interface SteeringHandoffPrepared {readonly intent: SteeringHandoffIntent; readonly receipt: SqlImmediateReceipt; readonly history: SteeringHandoffHistory;}
+/** Deserialize restores the original methods without performing domain admission. */
+export const SteeringHandoffIntentSerde = defineSerde<SteeringHandoffIntent>({
+  kind: 'transform', shape: intentSerde.shape,
+  decode(value) {
+    const fields = value as IntentFields;
+    return new SteeringHandoffIntent(fields.operationId, fields.conversationId, fields.turnId, fields.steeringInputId,
+      fields.queueInputId, fields.expectedRevision, fields.expectedEpoch, fields.scope, fields.queueIndex,
+      fields.queuePaused, fields.inputPaused, fields.origin, fields.text, fields.userInput);
+  }, encode: value => value,
+});
 export const equalValue = ownedValueEqual;
 export async function history(db: Connection, input: SteeringInput): Promise<SteeringHandoffHistory> {
   try {return await steering.consumption.isConsumed(db, input) ? 'confirmed' : 'unconfirmed';}

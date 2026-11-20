@@ -1,11 +1,16 @@
 // Original core/notes/favorites.rs, Workbench c54f796.
 import type {Connection} from '../storage/connection.mts';
+import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {AppStore} from '../storage/app-store.mts';
 import {NotesError} from './error.mts';
 import {command} from './command-boundary.mts';
 import {deferredTransaction} from './transaction.mts';
 import {readText, type SqlRow} from './sql-values.mts';
 export interface ReorderFavorites {readonly pageIds: readonly string[]; readonly expectedPageIds: readonly string[]}
+export const ReorderFavoritesSerde = defineSerde<ReorderFavorites>({kind: 'struct', denyUnknown: true, fields: {
+  pageIds: {shape: {kind: 'array', item: {kind: 'string'}}},
+  expectedPageIds: {shape: {kind: 'array', item: {kind: 'string'}}},
+}});
 export async function listFrom(connection: Connection): Promise<string[]> {
   return (await connection.all(`select f.page_id from note_favorite_order f join note_pages p on p.id=f.page_id
         where p.is_favorite=1 and not exists(select 1 from reading_note_sources s where s.page_id=p.id

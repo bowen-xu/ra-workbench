@@ -5,6 +5,7 @@ import {join,dirname,basename,isAbsolute,relative as pathRelative,sep} from 'nod
 import {randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {AsyncMutex} from '../../storage/synchronization.mts';
 import {normalComponents} from '../instructions.mts';
 import {parseDocument} from '../skills.mts';
@@ -16,6 +17,24 @@ export type Source={kind:'local';directory:string}|{kind:'git';url:string;ref:st
 export interface Candidate{sourceId:string;name:string;revision:string;existingRevision:string|null}
 export interface Preview{importId:string;candidates:Candidate[];resolvedCommit:string|null}
 export interface Selection{sourceId:string;expectedExistingRevision:string|null}
+export const SourceSerde = defineSerde<Source>({kind: 'enum', tag: 'kind', denyUnknown: true, variants: [
+  {name: 'local', shape: {kind: 'struct', denyUnknown: true, fields: {directory: {shape: {kind: 'string'}}}}},
+  {name: 'git', shape: {kind: 'struct', denyUnknown: true, fields: {
+    url: {shape: {kind: 'string'}}, ref: {shape: {kind: 'option', item: {kind: 'string'}}},
+    subdirectory: {shape: {kind: 'option', item: {kind: 'string'}}},
+  }}},
+]});
+export const CandidateSerde = defineSerde<Candidate>({kind: 'struct', denyUnknown: false, fields: {
+  sourceId: {shape: {kind: 'string'}}, name: {shape: {kind: 'string'}}, revision: {shape: {kind: 'string'}},
+  existingRevision: {shape: {kind: 'option', item: {kind: 'string'}}},
+}});
+export const PreviewSerde = defineSerde<Preview>({kind: 'struct', denyUnknown: false, fields: {
+  importId: {shape: {kind: 'uuid'}}, candidates: {shape: {kind: 'array', item: CandidateSerde.shape}},
+  resolvedCommit: {shape: {kind: 'option', item: {kind: 'string'}}},
+}});
+export const SelectionSerde = defineSerde<Selection>({kind: 'struct', denyUnknown: true, fields: {
+  sourceId: {shape: {kind: 'string'}}, expectedExistingRevision: {shape: {kind: 'option', item: {kind: 'string'}}},
+}});
 const MESSAGES={Invalid:'技能包无效、含链接或超过预算',Conflict:'技能版本已变化，请重新扫描；同名需要显式更新',Unavailable:'无法读取或安装技能包',Git:'Git 获取失败，请检查 HTTPS 地址、ref 与依赖'};
 export class SkillImportError extends Error{constructor(readonly kind:keyof typeof MESSAGES){super(MESSAGES[kind]);this.name='SkillImportError';}toJSON(){return this.kind[0]!.toLowerCase()+this.kind.slice(1);}}
 export {SkillImportError as Error};

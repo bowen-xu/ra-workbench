@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {Database} from '../database.mts';
 import type {Connection} from '../../storage/connection.mts';
@@ -13,7 +14,7 @@ import {executeSql} from './kernel.mts';
 import * as receipts from './receipts.mts';
 import {QueueEditIntent} from './queue-edit/types.mts';
 import {authorize} from './queue-edit/authorization.mts';
-import {SteeringHandoffIntent, history, equalValue, queueFailure} from './steering-handoff.mts';
+import {SteeringHandoffIntent, SteeringHandoffIntentSerde, history, equalValue, queueFailure} from './steering-handoff.mts';
 import {identity as releaseIdentity} from './steering-handoff-release.mts';
 import {identity as cancelIdentity} from './steering-handoff-cancel.mts';
 export const FINISH_FAMILY = 'agent.steering.handoff.finish';
@@ -25,6 +26,16 @@ export class FinishSteeringHandoff {
   wire() {return {intent: this.intent.wire(), expectedEpoch: this.expectedEpoch};}
   identity(): ReceiptIdentity {return resolutionIdentity(this, FINISH_FAMILY, 'steering-handoff-finish');}
 }
+export const FinishSteeringHandoffSerde = defineSerde<FinishSteeringHandoff>({
+  kind: 'transform', shape: {kind: 'struct', denyUnknown: true, fields: {
+    // Lazy lookup preserves the existing handoff/finish module cycle.
+    intent: {shape: {kind: 'ref', resolve: () => SteeringHandoffIntentSerde.shape}},
+    expectedEpoch: {shape: {kind: 'uuid'}},
+  }}, decode(value) {
+    const fields = value as {intent: SteeringHandoffIntent; expectedEpoch: string};
+    return new FinishSteeringHandoff(fields.intent, fields.expectedEpoch);
+  }, encode: value => value,
+});
 export function resolutionIdentity(request: FinishSteeringHandoff, family: string, phase: string): ReceiptIdentity {
   request.intent.identity();
   if (request.expectedEpoch === '00000000-0000-0000-0000-000000000000') throw new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(request.intent.operationId, undefined, phase, 'invalid_handoff_epoch'));
