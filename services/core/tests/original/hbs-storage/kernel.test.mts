@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'; import {test} from 'node:test';
 import sqlite3 from '@appthreat/sqlite3';
 import {commitWith, read} from '../../../src/hbs-storage/index.mts'; import * as preservation from '../../../src/hbs-storage/preservation.mts';
 import {BoundaryError} from '../../../src/hbs-storage/boundary.mts';
-import {Sources, seeded, database, request, checkpoint, assertRejected} from './kernel/fixture.mts';
+import {denySql, Sources, seeded, database, request, checkpoint, assertRejected} from './kernel/fixture.mts';
 import {at, object, count} from './fixture.mts';
 test('source_requirement_is_after_receipt_and_cas_but_before_null_preservation', async t => {
   const db = await database(); t.after(async () => {if (db.open) await db.close();}); const [id, before] = await seeded(db), sources = new Sources(); sources.ready = false;
@@ -34,7 +34,7 @@ test('native_origin_survives_saved_baseline_retained_and_preservation_wrappers',
   await assert.rejects(preservation.saveWith(sources, db, 'structured', id, checkpoint(before, at(before, 'saved'))), error => {assertRejected(error, 'MODEL_RECOVERY_INVALID'); return true;}); assert.equal(db.totalChanges, changes);
 });
 test('actual_none_source_sql_failure_keeps_technical_cause_before_pure_policy', async t => {
-  const db = await database(); t.after(async () => {if (db.open) await db.close();}); const [id, before] = await seeded(db), sources = new Sources(); assert.ok('authorizer' in db && typeof db.authorizer === 'function'); db.authorizer({default: 'allow', deny: [{action: sqlite3.READ, arg1: 'paper_context_snapshots'}]});
+  const db = await database(); t.after(async () => {if (db.open) await db.close();}); const [id, before] = await seeded(db), sources = new Sources(); await denySql(db, sqlite3.READ, 'paper_context_snapshots');
   await assert.rejects(commitWith(sources, db, 'structured', id, request(before)), error => {assert.ok(error instanceof BoundaryError && error.kind === 'failure'); const f = error.failure; assert.ok(f.failure.error.includes('无法读取文献来源')); assert.equal(f.failure.cause.kind, 'sourceReadUnavailable'); assert.equal(f.outcome, 'rolledBack'); return true;});
   assert.equal(sources.policy.calls, 0n); assert.equal(db.inTransaction, false);
 });

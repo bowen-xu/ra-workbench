@@ -3,15 +3,14 @@ import assert from 'node:assert/strict'; import {test} from 'node:test'; import 
 import {Database} from '../../../../src/data-interface/database.mts'; import {runMut} from '../../../../src/data-interface/guarded-transaction.mts';
 import {BoundaryError, type HbsNeed, type Outcome} from '../../../../src/hbs-storage/boundary.mts';
 import {commitWith, read} from '../../../../src/hbs-storage/index.mts';
-import {sqlite3, openDatabase, migrate, count, type JsonValue} from '../fixture.mts'; import {Sources, seeded, request} from './fixture.mts';
+import {sqlite3, openDatabase, migrate, count, type JsonValue} from '../fixture.mts'; import {denySql, Sources, seeded, request} from './fixture.mts';
 async function dropDatabase(database: Database): Promise<void> {assert.ok(database.owner); await database.owner.close(false); await database.raw.run(sql => sql.close());}
 test('denied_rollback_returns_no_pause_and_blocks_original_database_log_owner', async t => {
   const root = await mkdtemp(join(tmpdir(), 'hbs-rollback-')), path = join(root, 'data.sqlite'), log = join(root, 'log'); t.after(() => rm(root, {recursive: true, force: true}));
   const sql = await openDatabase(path); await migrate(sql); const [id, before] = await seeded(sql), database = await Database.open(sql, log), sources = new Sources(); sources.ready = false;
   const guard = await database.lock();
   try {
-    assert.ok('authorizer' in guard.raw && typeof guard.raw.authorizer === 'function');
-    guard.raw.authorizer({default: 'allow', deny: [{action: sqlite3.TRANSACTION, arg1: 'ROLLBACK'}]});
+    await denySql(guard.raw, sqlite3.TRANSACTION, 'ROLLBACK');
     const result = await runMut(guard, async db => {
       let value: Outcome<JsonValue, BoundaryError<HbsNeed>>;
       try {value = {ok: true, value: await commitWith(sources, db, 'structured', id, request(before))};} catch (error) {assert.ok(error instanceof BoundaryError); value = {ok: false, error};}

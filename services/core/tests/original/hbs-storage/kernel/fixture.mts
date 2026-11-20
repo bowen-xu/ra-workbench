@@ -8,7 +8,14 @@ import {BoundaryError, type HbsNeed, type HbsSources} from '../../../../src/hbs-
 import {stringify, type Commit} from '../../../../src/hbs-storage/index.mts';
 import {acceptedResponse, ReadingEvidence, seed} from '../test-sources.mts';
 import {at, object, array, database, type Connection, type JsonValue} from '../fixture.mts';
+import {observeSql} from '../../../../src/storage/sql-authorizer.mts';
 export {database};
+/** Same finite deny rule on the default worker and the original compatibility fixture. */
+export async function denySql(db: Connection, action: number, argument1: string): Promise<void> {
+  if (db.observe !== undefined) {await observeSql(db, [{action, argument1, decision: 'deny'}]); return;}
+  assert.ok('authorizer' in db && typeof db.authorizer === 'function');
+  db.authorizer({default: 'allow', deny: [{action, arg1: argument1}]});
+}
 export class Policy implements StructuredPolicy<HbsNeed> {
   calls = 0n; pauseAt: bigint | null = null; rejectAt: bigint | null = null; panic = false;
   validateEditableTemplate(value: JsonValue): JsonValue {return value;}

@@ -28,11 +28,14 @@ Node Core，完整迁移及功能一致性仍在验收。
 - `pnpm check:core-runtime`：执行成品 JavaScript 的默认资源、原启动和旧笔记标题读取合同；
   该入口会打开 loopback 服务，调试时服务与客户端须在同一沙箱外网络环境运行。
 - `pnpm check:content`：严格构建原内容存储、HBS 与旧 schema 测试，然后关闭 Node
-  TypeScript 加载，串行执行 42 项原检查。包含对象回收／隔离区恢复、PDF 发布、会话
+  TypeScript 加载，以 App 选择的实际 SQL worker 串行执行 42 项原检查；
+  `pnpm check:content --compatibility` 使用原兼容连接核对同一组案例。包含对象回收／隔离区恢复、PDF 发布、会话
   保留、HBS 结算和升级重开；显式执行原 10,000 对象标记的 500ms 预算，不包含夹具初始化
   与对象插入时间。数据均为隔离合成数据，不启动模型或供应商。
 
 这些检查不代表浏览器排序、真实界面交互、全部旧数据或完整阶段三已经验收。
+原测试共享夹具默认保留兼容连接；仅显式设置 `RA_CORE_TEST_SQL_ADAPTER=worker` 时选择
+同一 App factory，非法选择立即报错。原生库仍由 App 选择，不回退到兼容驱动。
 
 ## 阶段一与阶段二验证
 
