@@ -31,6 +31,7 @@
   },
   "scripts": {
     "check:agent": "tsc -p scripts/tsconfig.agent-check.json --pretty false && node scripts/check-agent-original.mts",
+    "check:note-editor": "pnpm bundle:dev && node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types services/core/lib/tests/contracts/electron-note-editor.mjs",
     "dev:desktop": "node scripts/electron-development.mts",
     "check:desktop-development-contracts": "tsc -p apps/desktop/tsconfig.json --noEmit --pretty false && tsc -p scripts/tsconfig.electron-development.json --pretty false && node --test scripts/desktop-development-supervisor.test.mts apps/desktop/tests/development-renderer.test.mts && vitest run apps/desktop/tests/renderer-bridge.test.ts",
     "check:desktop-development": "node scripts/check-electron-development.mts",
