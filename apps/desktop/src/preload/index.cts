@@ -1,5 +1,24 @@
 import electron = require('electron');
-import type {DesktopBridge, DesktopEvent} from '../shared/desktop-protocol.js';
+import type {DesktopBridge, DesktopEvent, DesktopFileDropEvent} from '../shared/desktop-protocol.js';
+
+const dropListeners = new Set<(event: DesktopFileDropEvent) => void>();
+let dragDepth = 0;
+function fileDrag(event: DragEvent): void {
+  if (!event.isTrusted || (!dragDepth && !event.dataTransfer?.types.includes('Files'))) return;
+  event.preventDefault();
+  let value: DesktopFileDropEvent;
+  const position = {x: event.clientX, y: event.clientY};
+  if (event.type === 'dragleave') {
+    dragDepth = Math.max(0, dragDepth - 1); if (dragDepth > 0) return; value = {type: 'leave'};
+  } else if (event.type === 'dragover') value = {type: 'over', position};
+  else {
+    if (event.type === 'dragenter') dragDepth++; else dragDepth = 0;
+    const paths = [...(event.dataTransfer?.files ?? [])].map(file => electron.webUtils.getPathForFile(file)).filter(Boolean);
+    value = {type: event.type === 'drop' ? 'drop' : 'enter', position, paths};
+  }
+  for (const listener of dropListeners) listener(value);
+}
+for (const name of ['dragenter', 'dragover', 'dragleave', 'drop']) window.addEventListener(name, event => fileDrag(event as DragEvent));
 
 async function windowOperation(channel: 'desktop:window-hide' | 'desktop:window-visible' | 'desktop:window-zoom', ...args: readonly unknown[]): Promise<unknown> {
   const reply: unknown = await electron.ipcRenderer.invoke(channel, ...args);
@@ -16,6 +35,7 @@ async function windowOperation(channel: 'desktop:window-hide' | 'desktop:window-
 
 const bridge: DesktopBridge = {
   protocolVersion: 2,
+  fileDrop(listener) {dropListeners.add(listener); return () => {dropListeners.delete(listener);};},
   invoke: (command, json) => electron.ipcRenderer.invoke('desktop:invoke', command, json),
   async listen(name, listener) {
     let subscribed = true;

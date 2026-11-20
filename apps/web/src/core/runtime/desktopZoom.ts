@@ -1,4 +1,4 @@
-import {getCurrentWebview} from "@tauri-apps/api/webview";
+import {getCurrentWebview} from "./platformWindow";
 import {isDesktopRuntime} from "./platformCore";
 import {readWorkspaceState, writeWorkspaceState} from "./workspaceState";
 

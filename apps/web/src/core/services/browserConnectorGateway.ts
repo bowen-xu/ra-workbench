@@ -1,4 +1,4 @@
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../runtime/platformEvents";
 
 import { invoke, isDesktopRuntime } from "../runtime/platformCore";
 

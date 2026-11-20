@@ -1,6 +1,6 @@
 import { invoke, isDesktopRuntime } from "../core/runtime/platformCore";
-import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { listen } from "../core/runtime/platformEvents";
+import { getCurrentWindow } from "../core/runtime/platformWindow";
 
 import { getReaderCloseCoordinator } from "../core/public/workbench";
 import {getAppStorage} from "../core/public/storage";

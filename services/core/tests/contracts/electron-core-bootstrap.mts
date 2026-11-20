@@ -48,3 +48,19 @@ assert.ok(result !== null && typeof result === 'object' && 'status' in result &&
     assert.equal((await db.raw.get('select title from research_projects where title=?1', 'Renderer transported project'))?.title, 'Renderer transported project');
   } finally {await db.close();}}
 console.log(JSON.stringify({status: 'passed', output, coldReopen: true}));
+const nativeOutput = path.join(directory, 'native-result.json');
+const native = spawn(path.join(bundle, 'Contents/MacOS/Electron'), ['--verify-native-start'], {
+  env: {...environment, RA_MIGRATION_OUTPUT: nativeOutput}, stdio: ['ignore', 'pipe', 'pipe'],
+});
+let nativeDiagnostic = '';
+for (const stream of [native.stdout, native.stderr]) stream.on('data', value => {nativeDiagnostic = (nativeDiagnostic + String(value)).slice(-8000);});
+const nativeCode = await new Promise<number | null>((resolve, reject) => {
+  const timer = setTimeout(() => {native.kill('SIGKILL'); reject(new Error('ELECTRON_NATIVE_START_TIMEOUT: ' + nativeDiagnostic));}, 90_000);
+  native.once('error', cause => {clearTimeout(timer); reject(cause);}); native.once('exit', value => {clearTimeout(timer); resolve(value);});
+});
+assert.equal(nativeCode, 0, nativeDiagnostic);
+const nativeResult: unknown = JSON.parse(await readFile(nativeOutput, 'utf8'));
+assert.ok(nativeResult !== null && typeof nativeResult === 'object' && 'productionRuntime' in nativeResult && nativeResult.productionRuntime === 'desktop');
+{await using owner = new BootstrapResources(); const store = await owner.openStore(application, sources()), db = await store.connection();
+  try {assert.equal((await db.raw.get('select title from note_pages where title=?1', 'Native gateway note'))?.title, 'Native gateway note');} finally {await db.close();}}
+console.log(JSON.stringify({status: 'passed', nativeOutput, productionQuit: true, coldReopen: true}));

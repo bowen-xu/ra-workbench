@@ -29,6 +29,9 @@ export type DesktopCommandReply = {readonly requestId: string; readonly command:
   | {readonly ok: false; readonly error: {readonly kind: 'declared'; readonly json: string} | {readonly kind: 'runtime'; readonly failure: DesktopRuntimeFailure}}
 );
 export interface DesktopEvent {readonly event: string; readonly json: string}
+export type DesktopFileDropEvent = {readonly type: 'leave'}
+  | {readonly type: 'over'; readonly position: {readonly x: number; readonly y: number}}
+  | {readonly type: 'enter' | 'drop'; readonly position: {readonly x: number; readonly y: number}; readonly paths: readonly string[]};
 export type DesktopOperationReply<T> = {readonly ok: true; readonly value: T}
   | {readonly ok: false; readonly error: {readonly code: string; readonly message: string; readonly requestId: string}};
 /** Finite operations, never a channel name, Electron event or Node object. */
@@ -36,6 +39,7 @@ export interface DesktopBridge {
   readonly protocolVersion: 2;
   invoke(command: string, json: string): Promise<DesktopCommandReply>;
   listen(event: string, listener: (value: DesktopEvent) => void): Promise<() => void>;
+  fileDrop(listener: (event: DesktopFileDropEvent) => void): () => void;
   readonly window: {
     hide(): Promise<void>;
     isVisible(): Promise<boolean>;

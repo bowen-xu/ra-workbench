@@ -64,6 +64,12 @@ export function decodeFailure(value: unknown): PortFailure {
   return {code: value.code, message: value.message};
 }
 export function failure(cause: unknown): PortFailure {
+  // Original bootstrap adds these two fixed contexts. Preserve the underlying
+  // startup diagnostic rather than replacing it with the context alone.
+  if (cause instanceof Error && cause.cause !== undefined
+    && (cause.message === 'failed to build Research Assistant' || cause.message === 'failed to configure Workbench API test host')) {
+    const detail = failure(cause.cause); return {code: detail.code, message: `${cause.message}: ${detail.message}`};
+  }
   const code = record(cause) && typeof cause.code === 'string' ? cause.code
     : cause instanceof Error ? /^([A-Z][A-Z0-9_]+)(?::|$)/u.exec(cause.message)?.[1] ?? 'CORE_DESKTOP_OPERATION_FAILED' : 'CORE_DESKTOP_OPERATION_FAILED';
   return {code, message: cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : code};

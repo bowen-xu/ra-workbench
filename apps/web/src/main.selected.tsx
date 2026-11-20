@@ -1,5 +1,5 @@
 import {createRoot} from "react-dom/client";
-import {isTauri, invoke} from "@tauri-apps/api/core";
+import {isTauri, invoke} from "./core/runtime/platformCore";
 import {composition} from "virtual:workbench-composition";
 import {WorkbenchApp} from "./app/WorkbenchApp";
 import {ProductionWorkbenchRoot} from "./app/ProductionWorkbenchRoot";

@@ -1,5 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { invoke } from "../runtime/platformCore";
+import { listen } from "../runtime/platformEvents";
 import { getAppRuntime } from "../runtime/appRuntime";
 import { createPreviewUpdater } from "../runtime/previewUpdater";
 import { INITIAL_UPDATE_STATUS, type UpdateGateway, type UpdateStatus } from "./updateProtocol";

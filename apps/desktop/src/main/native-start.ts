@@ -1,0 +1,38 @@
+import {app, BrowserWindow} from 'electron';
+import {mkdir} from 'node:fs/promises';
+import path from 'node:path';
+import type {DesktopInitialization} from '../../../../services/core/src/app/electron-protocol.mjs';
+import {ElectronCoreMainHost} from './electron-core-host.js';
+import {ElectronCoreProcess} from './electron-core-process.js';
+import {ElectronRendererBridge} from './renderer-bridge.js';
+
+export async function startNativeDesktop(applicationRoot: string, initialization?: DesktopInitialization, visible = true) {
+  await app.whenReady();
+  const profile = app.getPath('userData');
+  const options: DesktopInitialization = initialization ?? {identifier: 'com.bowenxu.research-assistant.dev', version: app.getVersion(),
+    isDebugBuild: false, usesDevelopmentData: true, paths: {data: path.join(profile, 'data'), configuration: path.join(profile, 'configuration'),
+      cache: path.join(profile, 'cache'), home: app.getPath('home'), resources: applicationRoot, development: profile}};
+  process.env.RESEARCH_ASSISTANT_DEVELOPMENT_DATA_DIRECTORY ??= options.paths.data;
+  process.env.RESEARCH_ASSISTANT_RUNTIME_PLUGIN_DIRECTORY ??= path.join(profile, 'plugins');
+  await mkdir(process.env.RESEARCH_ASSISTANT_RUNTIME_PLUGIN_DIRECTORY, {recursive: true});
+  const window = new BrowserWindow({width: 1280, height: 850, show: false, webPreferences: {
+    preload: path.join(applicationRoot, 'apps/desktop/src/preload/index.cjs'), contextIsolation: true, sandbox: true,
+    nodeIntegration: false, webSecurity: true, backgroundThrottling: false,
+  }});
+  window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  window.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
+  window.webContents.on('will-navigate', event => event.preventDefault());
+  let bridge: ElectronRendererBridge | undefined;
+  const host = new ElectronCoreMainHost(window, path.join(applicationRoot, 'renderer'), (name, bytes) => bridge?.publish(name, bytes), message => console.error(message));
+  const core = new ElectronCoreProcess(path.join(applicationRoot, 'services/core/lib/src/app/electron-entry.mjs'), options, host);
+  host.attach(core); bridge = new ElectronRendererBridge(window, core);
+  // macOS installs its sole termination guard through the original bootstrap.
+  // Other platforms forward the shell request to that same Core lifecycle.
+  if (process.platform !== 'darwin') app.on('before-quit', event => {event.preventDefault(); void core.requestQuit().catch(cause => console.error(cause instanceof Error ? cause.message : 'DESKTOP_QUIT_REQUEST_FAILED'));});
+  app.on('activate', () => {void core.reopen(!window.isDestroyed() && window.isVisible()).catch(cause => console.error(cause instanceof Error ? cause.message : 'DESKTOP_REOPEN_FAILED'));});
+  void core.exited.then(code => {bridge?.dispose(); host.dispose(); app.exit(code);});
+  await core.ready;
+  await window.loadURL('tauri://localhost/index.html');
+  if (visible) window.show();
+  return {window, core, bridge, host};
+}

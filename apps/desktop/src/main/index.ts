@@ -138,9 +138,17 @@ async function start(): Promise<void> {
   }
 }
 
-if (verifyingCore) {
+if (process.argv.includes('--verify-native-start')) {
+  void import('./native-start-verification.js').then(module => module.verifyNativeStart(applicationRoot)).catch(error => {
+    console.error(error instanceof Error ? error.message : 'NATIVE_VERIFICATION_FAILED'); app.exit(1);
+  });
+} else if (verifyingCore) {
   void import('./core-verification.js').then(module => module.verifyCoreBootstrap(applicationRoot)).catch(error => {
     console.error(error instanceof Error ? error.message : 'CORE_VERIFICATION_FAILED'); app.exit(1);
+  });
+} else if (!verifying) {
+  void import('./native-start.js').then(module => module.startNativeDesktop(applicationRoot)).catch(error => {
+    console.error(error instanceof Error ? error.message : 'DESKTOP_START_FAILED'); app.exit(1);
   });
 } else {
   app.on('before-quit', event => {

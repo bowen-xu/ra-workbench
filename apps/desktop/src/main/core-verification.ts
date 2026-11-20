@@ -44,6 +44,12 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
     (cause: unknown) => cause instanceof Error && 'code' in cause && cause.code === 'CORE_ASSET_PATH_DENIED' && 'requestId' in cause);
   assert.equal(await core.ping(), ready.processId);
   console.info('CORE_MIGRATION_CHECKPOINT: resources-verified');
+  let exited = false; void core.exited.then(() => {exited = true;});
+  app.quit(); await quitRequested.promise;
+  console.info('CORE_MIGRATION_CHECKPOINT: quit-deferred');
+  assert.equal(exited, false); assert.equal(window.isDestroyed(), false); assert.equal(await core.ping(), ready.processId);
+  const shown = new Promise<void>(resolve => window.once('show', () => resolve()));
+  await core.reopen(false); await shown; assert.equal(window.isVisible(), true); window.hide();
   renderer = new ElectronRendererBridge(window, core);
   const scopes: string[] = [], openWebview = core.openWebview.bind(core);
   core.openWebview = async () => {const id = await openWebview(); scopes.push(id); return id;};
@@ -68,7 +74,7 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
     return {nodeGlobalsAbsent: typeof require === 'undefined' && typeof process === 'undefined', productionTreeMounted: true, methods: Object.keys(bridge).sort(), requestId: reply.requestId};
   })()`);
   assert.ok(preload !== null && typeof preload === 'object' && 'nodeGlobalsAbsent' in preload && preload.nodeGlobalsAbsent === true);
-  assert.ok('methods' in preload); assert.deepEqual(preload.methods, ['invoke', 'listen', 'protocolVersion', 'window']);
+  assert.ok('methods' in preload); assert.deepEqual(preload.methods, ['fileDrop', 'invoke', 'listen', 'protocolVersion', 'window']);
   renderer.publish('synthetic-event', new TextEncoder().encode('{"exact":9007199254740993}'));
   const eventsReceived: unknown = await window.webContents.executeJavaScript(`new Promise((resolve, reject) => {
     const deadline = performance.now() + 5000;
@@ -136,12 +142,6 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
   if (updater.ok || updater.error.kind !== 'runtime') throw new Error('CORE_EXPECTED_UNBOUND_UPDATER');
   assert.equal(updater.error.failure.causeCode, 'CORE_UPDATER_PLATFORM_NOT_CONNECTED');
   console.info('CORE_MIGRATION_CHECKPOINT: commands-verified');
-  let exited = false; void core.exited.then(() => {exited = true;});
-  app.quit(); await quitRequested.promise;
-  console.info('CORE_MIGRATION_CHECKPOINT: quit-deferred');
-  assert.equal(exited, false); assert.equal(window.isDestroyed(), false); assert.equal(await core.ping(), ready.processId);
-  const shown = new Promise<void>(resolve => window.once('show', () => resolve()));
-  await core.reopen(false); await shown; assert.equal(window.isVisible(), true); window.hide();
   const quit = await invoke('confirm_app_quit', '{}', sibling);
   assert.ok(quit.ok); assert.equal(new TextDecoder().decode(quit.result.bytes), 'null');
   const exitCode = await core.exited; assert.equal(exitCode, 0); assert.equal(exited, true);

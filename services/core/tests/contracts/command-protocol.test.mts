@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {decodeCommandReply} from '../../src/app/command-protocol.mts';
 import {electronCommandPorts} from '../../src/app/electron-command-ports.mts';
-import {decodeHostOperation, type HostOperation} from '../../src/app/electron-protocol.mts';
+import {decodeHostOperation, failure, type HostOperation} from '../../src/app/electron-protocol.mts';
 import {readDictionaryAsset} from '../../src/dictionary.mts';
 
 test('private replies preserve exact bytes and validate command/request identity', () => {
@@ -24,6 +24,16 @@ test('private runtime replies retain only finite diagnostics and declared error 
   assert.throws(() => decodeCommandReply({...identity, error: {kind: 'runtime', failure: {...failure, diagnostic: {category: 'eof', line: -1, column: 2}}}}, 'request', 'command'));
   const bytes = new TextEncoder().encode('"original"');
   assert.deepEqual(decodeCommandReply({...identity, error: {kind: 'declared', bytes}}, 'request', 'command'), {...identity, error: {kind: 'declared', bytes}});
+});
+
+test('bootstrap contexts retain the original startup cause and stable code', () => {
+  const cause = Object.assign(new Error('SQLITE_CANTOPEN: synthetic store unavailable'), {code: 'SQLITE_CANTOPEN'});
+  assert.deepEqual(failure(new Error('failed to build Research Assistant', {cause})), {
+    code: 'SQLITE_CANTOPEN', message: 'failed to build Research Assistant: SQLITE_CANTOPEN: synthetic store unavailable',
+  });
+  assert.deepEqual(failure(new Error('failed to build Research Assistant', {cause: 'original startup cause'})), {
+    code: 'CORE_DESKTOP_OPERATION_FAILED', message: 'failed to build Research Assistant: original startup cause',
+  });
 });
 
 test('original physical command ports consume fixed assets and finite host effects', async () => {

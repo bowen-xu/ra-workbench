@@ -1,4 +1,4 @@
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../runtime/platformEvents";
 import type { AiEvidenceItem } from "@research-assistant/core/ai";
 import { decodeEvidenceItem } from "./aiCandidateDecoders";
 import { getAppStorage } from "../runtime/appStorage";
