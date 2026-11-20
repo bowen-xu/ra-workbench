@@ -66,9 +66,11 @@ const diagnosticWire = defineSerde<ReturnType<SqlImmediateDiagnostic['toJSON']>>
     sqliteCode: {shape: {kind: 'option', item: {kind: 'string'}}},
     sqliteExtendedCode: {shape: {kind: 'option', item: {kind: 'i32'}}}, safeCause: {shape: {kind: 'string'}}}});
 /** Original derives Serialize only; keep diagnostic instances and ordinary JSON callers unchanged. */
-export const SqlImmediateDiagnosticSerde = {encode(value: SqlImmediateDiagnostic): Uint8Array {
-  return diagnosticWire.encode(value.toJSON());
-}};
+export const SqlImmediateDiagnosticSerde = defineSerde<SqlImmediateDiagnostic>({
+  kind: 'transform', shape: diagnosticWire.shape,
+  encode(value) {return (value as SqlImmediateDiagnostic).toJSON();},
+  decode() {throw new Error('SQL immediate diagnostics are serialize-only');},
+});
 export type SqlFailureKind = 'Domain' | 'Invalid' | 'Unmanaged' | 'Conflict' | 'Unknown' | 'RecoveryRequired' | 'Unavailable' | 'Corrupt';
 const CODES: Record<SqlFailureKind, string> = {Domain: 'DATA_SQL_DOMAIN', Invalid: 'DATA_SQL_INVALID', Unmanaged: 'DATA_SQL_UNMANAGED',
   Conflict: 'DATA_SQL_OPERATION_CONFLICT', Unknown: 'DATA_SQL_COMMIT_UNKNOWN', RecoveryRequired: 'DATA_SQL_RECOVERY_REQUIRED', Unavailable: 'DATA_SQL_UNAVAILABLE', Corrupt: 'DATA_SQL_CORRUPT'};

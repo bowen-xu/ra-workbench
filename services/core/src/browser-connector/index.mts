@@ -2,6 +2,7 @@
 import {createServer,type Server} from 'node:net';
 import {dirname,join} from 'node:path';
 import {randomUUID} from 'node:crypto';
+import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {AppStore} from '../storage/index.mts';
 import type {CaptureFailure} from '../runtime-plugins/literature-browser-capture/index.mts';
@@ -13,6 +14,9 @@ export {CaptureRequest};
 export type CaptureHandler=(store:AppStore,scope:string,request:CaptureRequest)=>Promise<JsonValue>|JsonValue;
 export interface ConnectorApplication{readonly identifier:string;emit(event:string,payload:JsonValue):void|Promise<void>}
 export interface ConnectorStatus{endpoint:string;available:boolean;message:string}
+export const ConnectorStatusSerde = defineSerde<ConnectorStatus>({kind: 'struct', denyUnknown: false, fields: {
+  endpoint: {shape: {kind: 'string'}}, available: {shape: {kind: 'bool'}}, message: {shape: {kind: 'string'}},
+}});
 export interface Shared{store:AppStore;capture:CaptureHandler;identity:ReceiverIdentity;environment:'development'|'production';instanceId:string;connectionToken:string;active:boolean;host:string;app:ConnectorApplication|null;version:string}
 export async function bindReceiver(port:number){const listener=createServer();try{await new Promise<void>((resolve,reject)=>{listener.once('error',reject);listener.listen({host:'127.0.0.1',port,exclusive:true},()=>{listener.off('error',reject);resolve();});});return listener;}catch{listener.close();throw new Error(`浏览器采集端口 ${port} 无法使用，可能被其他软件或另一应用实例占用。请检查占用情况后重启本应用。`);}}
 export class BrowserConnector{

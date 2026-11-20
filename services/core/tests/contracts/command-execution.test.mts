@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, rm} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {executeCoreCommand} from '../../src/app/command-execution.mts';
+import {encodeCoreCommandResult} from '../../src/app/command-results.mts';
 import {commandExecutors} from '../../src/app/commands/execution.mts';
 import {originalCommandBindings} from '../../src/app/command-bindings.mts';
 import {UnknownCommandError} from '../../src/app/command-arguments.mts';
@@ -118,10 +119,13 @@ test('decoded requests execute original project/note SQL and survive store close
     const created = ResearchProjectSerde.decode(ResearchProjectSerde.encode(await commandExecutors.create_project(ctx, bytes('{"draft":{"title":"  Migrated project  ","summary":"synthetic"},"store":"fake"}'))));
     projectId = created.id; assert.equal(created.title, 'Migrated project'); assert.equal(created.literatureCount, 0n);
     const listed = await commandExecutors.list_projects(ctx, bytes('{}')); assert.equal(listed.some(value => value.id === projectId), true);
+    assert.deepEqual(encodeCoreCommandResult('list_projects', listed).bytes,
+      new Uint8Array(Buffer.from('[' + listed.map(value => Buffer.from(ResearchProjectSerde.encode(value)).toString()).join(',') + ']')));
     await assert.rejects(commandExecutors.create_project(ctx, bytes('{"draft":{"title":" ","summary":""}}')), cause => cause instanceof CommandError && cause.code === 'invalid_project');
     const page = await commandExecutors.create_note_page(ctx, bytes('{"draft":{"title":"Migrated note"}}'));
     pageId = page.page.id; assert.equal(page.page.title, 'Migrated note');
     const snapshot = await commandExecutors.load_note_document(ctx, bytes(`{"pageId":"${pageId}"}`));
+    assert.deepEqual(encodeCoreCommandResult('load_note_document', snapshot).bytes, new Uint8Array(NoteDocumentSnapshotSerde.encode(snapshot)));
     assert.deepEqual(NoteDocumentSnapshotSerde.decode(NoteDocumentSnapshotSerde.encode(snapshot)), page);
   }
   const reopenedApp = application(root);

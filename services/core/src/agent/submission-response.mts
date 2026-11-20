@@ -11,4 +11,8 @@ export class StartResponse {
   static fromAdmission(conversationId: string, requestId: string, admitted: SubmissionAdmission): StartResponse {return admitted.kind === 'Started' ? new StartResponse(conversationId, requestId, admitted.owned.turn_id, admitted.owned.task.runId(), false, null) : new StartResponse(conversationId, requestId, admitted.turn_id, null, true, admitted.outcome);}
   toJSON(): JsonValue {return {schemaVersion: this.schemaVersion, conversationId: this.conversationId, requestId: this.requestId, turnId: this.turnId, ...(this.runId === null ? {} : {runId: this.runId}), alreadyStarted: this.alreadyStarted, outcome: this.outcome === null ? null : decodeJsonValue(TurnOutcomeSerde.encode(this.outcome))};}
 }
-export const StartResponseSerde = defineSerde<StartResponse>({kind: 'custom', read() {throw new Error('start response is serialize-only');}, write(value) {return (value as StartResponse).toJSON();}});
+export const StartResponseSerde = defineSerde<StartResponse>({kind: 'transform', shape: {kind: 'struct', denyUnknown: false, fields: {
+  schemaVersion: {shape: {kind: 'u8'}}, conversationId: {shape: {kind: 'uuid'}}, requestId: {shape: {kind: 'uuid'}},
+  turnId: {shape: {kind: 'uuid'}}, runId: {shape: {kind: 'option', item: {kind: 'uuid'}}, skipNone: true},
+  alreadyStarted: {shape: {kind: 'bool'}}, outcome: {shape: {kind: 'option', item: TurnOutcomeSerde.shape}},
+}}, encode: value => value, decode() {throw new Error('start response is serialize-only');}});

@@ -1,0 +1,16 @@
+import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {SerdeError, writeShape} from '@research-assistant/workbench-backend-sdk/serde';
+import {isCommandName, UnknownCommandError} from './command-arguments.mts';
+import {commandResultCodecs} from './commands/results.mts';
+
+/** Private transport values. JSON and original tauri::ipc::Response bytes stay distinct. */
+export type EncodedCommandResult = {readonly kind: 'json' | 'bytes'; readonly bytes: Uint8Array};
+export function encodeCoreCommandResult(name: string, value: unknown): EncodedCommandResult {
+  if (!isCommandName(name)) throw new UnknownCommandError();
+  const result = commandResultCodecs[name];
+  if (result.kind === 'bytes') {
+    if (!(value instanceof Uint8Array)) throw new SerdeError();
+    return {kind: 'bytes', bytes: new Uint8Array(value)};
+  }
+  return {kind: 'json', bytes: encodeJsonValue(writeShape(result.codec.shape, value))};
+}

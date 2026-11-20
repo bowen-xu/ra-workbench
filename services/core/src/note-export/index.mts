@@ -12,6 +12,9 @@ export {NoteExportJobs};export {ExportInputSerde,ResourceSerde} from './pack.mts
 export type Format='pdf'|'html';
 export const FormatSerde=defineSerde<Format>({kind:'enum',variants:[{name:'pdf',shape:{kind:'unit'},unit:true},{name:'html',shape:{kind:'unit'},unit:true}]});
 export interface Capabilities{pdf:boolean;html:boolean}
+export const CapabilitiesSerde = defineSerde<Capabilities>({kind: 'struct', denyUnknown: false, fields: {
+  pdf: {shape: {kind: 'bool'}}, html: {shape: {kind: 'bool'}},
+}});
 export function rendererPath(){try{return fileURLToPath(new URL('./native-pdf.mjs',import.meta.url));}catch(cause){throw new Error(`NOTE_PDF_RENDERER_PATH：${String(cause)}`);}}
 export function platformSupportsPdf(){return process.platform==='darwin'&&Number(release().split('.')[0])>=20;}
 export async function noteDocumentExportCapabilities():Promise<Capabilities>{let exists=false;try{exists=(await stat(rendererPath())).isFile();}catch{}return {pdf:platformSupportsPdf()&&exists,html:true};}
