@@ -15,7 +15,7 @@ import {commandWorker} from './resource-command-worker.mts';
 export class Error extends globalThis.Error {constructor(readonly kind: 'Unavailable' | 'InvalidSelection' | 'Native', readonly original: NativeHostError | null = null) {super(kind); this.name = 'SkillDocumentCommandError';} toJSON() {return this.kind === 'Native' ? this.original!.toJSON() : this.kind === 'Unavailable' ? 'unavailable' : 'invalidSelection';}}
 export const ErrorSerde = defineSerde<Error>({kind: 'custom', read() {throw new globalThis.Error('skill document error is serialize-only');}, write(value) {return (value as Error).toJSON();}});
 export const agentReadSkillDocument = (store: AppStore, identity: SkillIdentity, scope: catalog.Request | null): Promise<string> => readCurrent(store, identity, scope);
-function catalogFailure(error: catalog.Error): Error {return error.kind === 'Native' ? new Error('Native', error.original) : new Error('InvalidSelection');}
+function catalogFailure(error: unknown): Error {if (!(error instanceof catalog.Error)) throw error; return error.kind === 'Native' ? new Error('Native', error.original) : new Error('InvalidSelection');}
 export async function readCurrent(store: AppStore, identity: SkillIdentity, scope: catalog.Request | null): Promise<string> {
   if (identity.environment_id === 'application' || store.nativeWritingContext() === null) return commandWorker(() => read(store, identity, scope), () => new Error('Unavailable'));
   if (scope === null || scope.kind !== 'manuscript') throw new Error('InvalidSelection');

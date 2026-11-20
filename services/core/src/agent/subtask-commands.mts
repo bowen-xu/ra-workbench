@@ -10,7 +10,7 @@ export class Error extends globalThis.Error {constructor(readonly kind: 'Invalid
 export const ErrorSerde = defineSerde<Error>({kind: 'custom', read() {throw new globalThis.Error('subtask command error is serialize-only');}, write(value) {return (value as Error).toJSON();}});
 function status(value: tasks.Status): string {switch (value) {case 'running': return 'running'; case 'completed': return 'completed'; case 'canceled': return 'canceled'; case 'failed': return 'failed'; case 'recovery_required': return 'recovery_required';}}
 function project(record: tasks.Record): ChildTaskSummary {return {schemaVersion: 1, childConversationId: record.child_conversation_id, parentConversationId: record.parent_conversation_id, parentContextSnapshotId: record.parent_context_snapshot_id, childContextSnapshotId: record.child_context_snapshot_id, depth: record.depth, modelCalls: record.model_calls, toolCalls: record.tool_calls, status: status(record.status), createdAt: record.created_at, finishedAt: record.finished_at};}
-function failure(error: tasks.SubtaskStorageError): Error {return new Error(error.code === 'Storage' ? 'StorageUnavailable' : 'Corrupt');}
+function failure(error: unknown): Error {if (!(error instanceof tasks.SubtaskStorageError)) throw error; return new Error(error.code === 'Storage' ? 'StorageUnavailable' : 'Corrupt');}
 export async function list(store: AppStore, parentConversationId: string, requestedLimit: number | null): Promise<ChildTaskSummary[]> {
   const limit = requestedLimit ?? 64; if (isNilUuid(parentConversationId) || limit === 0 || limit > 128) throw new Error('InvalidInput');
   let guard; try {guard = await store.connection();} catch {throw new Error('StorageUnavailable');}

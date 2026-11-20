@@ -1,6 +1,6 @@
 // Original agent/note_submission.rs, c54f796: saved-note admission to the unique immutable submission owner.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
-import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {decodeJsonValue, isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {UserInput} from '@research-assistant/agent-api';
 import {UserInputSerde} from '@research-assistant/workbench-backend-sdk/agent-shapes';
 import {isNilUuid, rustTrim} from '@research-assistant/agent-core/primitives';
@@ -9,12 +9,12 @@ import type {InstructionConfigPatch} from '@research-assistant/agent-core/config
 import type {SubmissionInput, SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {AppStore} from '../storage/index.mts';
 import type {Connection} from '../storage/connection.mts';
-import {NoteContextRequestSerde, type NoteContextRequest, type NoteContextError} from '../notes/agent-context.mts';
+import {NoteContextRequestSerde, type NoteContextRequest, NoteContextError} from '../notes/agent-context.mts';
 import {ModelSelectionSerde, toAgentModelSelection, type AgentModelResolver, type ModelSelection} from './model.mts';
 import {ConfigOverrideSerde, freezeRemoteCompaction, intoPatch, type ConfigOverride} from './config.mts';
 import {insertIn, read} from './repository/submissions.mts';
 import {WorkerRetention} from './repository/catalog/worker-retention.mts';
-import {RetrievalSelectionSerde, RetrievalScope, consumeIn, type RetrievalSelection} from './retrieval-context.mts';
+import {RetrievalSelectionSerde, RetrievalScope, RetrievalContextError, consumeIn, type RetrievalSelection} from './retrieval-context.mts';
 import {freezeApplication, validateMentions} from './skills/injection.mts';
 import {freezeGrants} from './skills/steering.mts';
 import {Resource, Selection, SourceReceipt, materializeContexts} from './note-submission/source.mts';
@@ -51,14 +51,14 @@ async function prepareSelectedWithRoute<T>(store: AppStore, models: AgentModelRe
   try {request.context.validate();} catch (cause) {throw contextError(cause);} if (rustTrim(request.text) === '' || Buffer.byteLength(request.text) > 1_048_576) throw new Error('InvalidInput');
   await owned(async () => {let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');} try {await SourceReceipt.checkBinding(receipt, guard.raw);} finally {await guard.close();}});
   let model; try {model = await models.prepare('Notes', request.model === null ? null : toAgentModelSelection(request.model));} catch {throw new Error('ModelUnavailable');}
-  const identity = model.identity(), reasoningEffort = model.reasoningEffort(), serviceTier = model.serviceTier(); await model[Symbol.asyncDispose]();
+  const identity = model.identity(), reasoningEffort = model.reasoningEffort(), serviceTier = model.serviceTier();
   const preparedTrace = route === 'existing' ? null : await nativeTrace.prepare(store, request, receipt);
   return owned(() => transaction(store, 'IMMEDIATE', true, async tx => {
     await SourceReceipt.checkBinding(receipt, tx); const contexts = await materializeContexts(tx, request.context, request.userInput);
     if (request.retrieval !== null) {
       let retrieved;
       if (preparedTrace !== null) {try {request.retrieval.validate();} catch {throw new Error('InvalidInput');} retrieved = await preparedTrace.consumeIn(tx);}
-      else {const source = store.retrievalTraceSource(); if (source === null) throw new Error('Unavailable'); try {retrieved = await consumeIn(source, tx, request.retrieval, RetrievalScope.Note(receipt.resource.id(), receipt.resource.anchorKey()));} catch (cause) {throw new Error(cause.kind === 'Invalid' ? 'InvalidInput' : 'Conflict');}}
+      else {const source = store.retrievalTraceSource(); if (source === null) throw new Error('Unavailable'); try {retrieved = await consumeIn(source, tx, request.retrieval, RetrievalScope.Note(receipt.resource.id(), receipt.resource.anchorKey()));} catch (cause) {if (!(cause instanceof RetrievalContextError)) throw cause; throw new Error(cause.kind === 'Invalid' ? 'InvalidInput' : 'Conflict');}}
       contexts.push(retrieved);
     }
     try {assembleContextText(ContextIdentity.new('notes', receipt.resource.id(), contexts[0]!.revision), request.requestId, contexts);} catch {throw new Error('InvalidInput');}
@@ -78,14 +78,14 @@ export function validateRecord(record: SubmissionRecord, resource: Resource): vo
   const contexts = record.input.context; if (contexts.some(source => source.kind !== 'note' && source.kind !== 'retrieval') || contexts.filter(source => source.kind === 'note').length !== 1 || contexts.filter(source => source.kind === 'retrieval').length > 1) throw new Error('Unbound');
   const source = contexts.find(source => source.kind === 'note')!; let anchor;
   try {if (source.anchor === null) throw new Error('Unavailable'); anchor = decodeJsonValue(Buffer.from(source.anchor));} catch {throw new Error('Unavailable');}
-  if (source.kind !== 'note' || source.resourceId !== resource.id() || anchor?.[resource.anchorKey()] !== resource.id() || resource.kind === 'reading' && source.sourceId !== 'reading-note:' + resource.id()) throw new Error('Unbound');
+  if (source.kind !== 'note' || source.resourceId !== resource.id() || !isJsonObject(anchor) || anchor[resource.anchorKey()] !== resource.id() || resource.kind === 'reading' && source.sourceId !== 'reading-note:' + resource.id()) throw new Error('Unbound');
   for (const retrieval of contexts.filter(source => source.kind === 'retrieval')) {
     let value; try {if (retrieval.anchor === null) throw new Error('Unavailable'); value = decodeJsonValue(Buffer.from(retrieval.anchor));} catch {throw new Error('Unavailable');}
-    const trace = value?.traceId, query = value?.query;
-    if (typeof trace !== 'string' || typeof query !== 'string' || trace === '' || query === '' || retrieval.resourceId !== resource.id() || retrieval.revision !== 'trace:' + trace || retrieval.sourceId !== 'retrieval:' + trace || value?.[resource.anchorKey()] !== resource.id()) throw new Error('Unbound');
+    const trace = isJsonObject(value) ? value.traceId : undefined, query = isJsonObject(value) ? value.query : undefined;
+    if (typeof trace !== 'string' || typeof query !== 'string' || trace === '' || query === '' || retrieval.resourceId !== resource.id() || retrieval.revision !== 'trace:' + trace || retrieval.sourceId !== 'retrieval:' + trace || !isJsonObject(value) || value[resource.anchorKey()] !== resource.id()) throw new Error('Unbound');
   }
   profile.validate(record.input, resource);
 }
 export async function checkBinding(db: Connection, conversation: string, page: string): Promise<void> {let allowed; try {allowed = (await db.get("select exists(select 1 from agent_conversation_bindings b\n         join agent_conversations c on c.id=b.conversation_id join note_pages n on n.id=b.resource_id\n         where b.conversation_id=?1 and b.resource_kind='note' and b.resource_id=?2\n         and c.archived=0 and n.status='active'\n         and not exists(select 1 from reading_note_sources s where s.page_id=n.id)) as allowed", [conversation, page]))?.allowed;} catch {throw new Error('Unavailable');} if (!Boolean(allowed)) throw new Error('Unbound');}
-export function contextError(cause: NoteContextError): Error {return new Error(cause.kind);}
+export function contextError(cause: unknown): Error {if (!(cause instanceof NoteContextError)) throw cause; return new Error(cause.kind);}
 export function submissionError(cause: unknown): Error {const code = cause !== null && typeof cause === 'object' && 'code' in cause ? cause.code : ''; return new Error(code === 'InvalidInput' ? 'InvalidInput' : code === 'Conflict' ? 'Conflict' : 'Unavailable');}

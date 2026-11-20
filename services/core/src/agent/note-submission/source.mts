@@ -1,5 +1,5 @@
 // Original note_submission/source.rs, c54f796: only the host's explicit immutable selection varies.
-import {decodeJsonValue, encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {decodeJsonValue, encodeCanonicalJsonValue, isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {UserInput} from '@research-assistant/agent-api';
 import {isNilUuid} from '@research-assistant/agent-core/primitives';
 import type {ContextText} from '@research-assistant/agent-core/submission';
@@ -22,7 +22,7 @@ export async function materializeContexts(db: Connection, selection: Selection, 
   if (selection.kind === 'page') {const selected = selection.request as noteContext.NoteContextRequest;
     if (selected.blockId !== null && userInput.some(item => item.type === 'mention' && item.target.kind === 'file' && item.target.resourceId === selected.pageId)) {
       let full; try {full = await project(db, await noteContext.materializeIn(db, {pageId: selected.pageId, expectedRevision: selected.expectedRevision, blockId: null}));} catch (cause) {throw contextError(cause);}
-      if (full.anchor !== null) {let value; try {value = decodeJsonValue(Buffer.from(full.anchor)); if (value === null) value = {}; if (typeof value !== 'object' || Array.isArray(value)) throw new Error('Unavailable'); value.contextAccess = 'readOnly';} catch {throw new Error('Unavailable');} full = {...full, anchor: Buffer.from(encodeCanonicalJsonValue(value)).toString('utf8')};}
+      if (full.anchor !== null) {let value; try {value = decodeJsonValue(Buffer.from(full.anchor)); if (value === null) value = {}; if (!isJsonObject(value)) throw new Error('Unavailable'); value = {...value, contextAccess: 'readOnly'};} catch {throw new Error('Unavailable');} full = {...full, anchor: Buffer.from(encodeCanonicalJsonValue(value)).toString('utf8')};}
       contexts.push(full);
     }
   }

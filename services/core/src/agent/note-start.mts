@@ -33,7 +33,7 @@ export interface SelectedStartRequest {receipt: SourceReceipt; contextSnapshotId
 export function intoSelected(request: StartRequest): SelectedStartRequest {return {receipt: {conversationId: request.conversationId, requestId: request.requestId, resource: Resource.Page(request.pageId)}, contextSnapshotId: request.contextSnapshotId, model: request.model, mode: request.mode, callLimits: null};}
 export class Error extends globalThis.Error {
   constructor(readonly kind: 'UnsupportedModel' | 'ConfirmationMismatch' | 'Preparation' | 'ModelUnavailable' | 'RecoveryRequired' | 'Queue', readonly original: submission.Error | CommandError | null = null) {super(kind); this.name = 'NoteStartError';}
-  static fromQueue(cause: queueAdmission.Error): Error {return cause.kind === 'ConfirmationMismatch' ? new Error('ConfirmationMismatch') : cause.kind === 'Queue' ? new Error('Queue', cause.original) : new Error('RecoveryRequired');}
+  static fromQueue(cause: unknown): Error {if (!(cause instanceof queueAdmission.Error)) throw cause; return cause.kind === 'ConfirmationMismatch' ? new Error('ConfirmationMismatch') : cause.kind === 'Queue' ? new Error('Queue', cause.original) : new Error('RecoveryRequired');}
   toJSON(): JsonValue {return {code: this.kind.slice(0, 1).toLowerCase() + this.kind.slice(1), ...(this.kind === 'Preparation' || this.kind === 'Queue' ? {reason: this.original!.toJSON()} : {})};}
 }
 export const ErrorSerde = defineSerde<Error>({kind: 'custom', read() {throw new globalThis.Error('note start error is serialize-only');}, write(value) {return (value as Error).toJSON();}});
@@ -47,16 +47,16 @@ export function startSelectedInQueue(store: AppStore, models: AgentModelResolver
 export type TransportFactory = (record: SubmissionRecord, profile: AgentExecutionProfile) => Promise<ModelTransport>;
 /** Only native callers supply the original factory. Credentials are not refreshed on a replayed turn. */
 export async function startSelectedChecked(store: AppStore, sessions: AgentSessionService, request: SelectedStartRequest, queue: Confirmation | null, models: AgentModelResolver | null, factory: TransportFactory): Promise<SubmissionAdmission> {
-  const receipt = request.receipt; let record; try {record = await submission.restoreSelected(store, receipt);} catch (cause) {throw new Error('Preparation', cause);}
+  const receipt = request.receipt; let record; try {record = await submission.restoreSelected(store, receipt);} catch (cause) {if (!(cause instanceof submission.Error)) throw cause; throw new Error('Preparation', cause);}
   if (record.context_snapshot_id !== request.contextSnapshotId || !ownedValueEqual(record.input.model, request.model)) throw new Error('ConfirmationMismatch');
   let profile; try {profile = executionProfile(record.input.model, request.mode).withSubmissionCompaction(record.input);} catch {throw new Error('UnsupportedModel');}
   if (request.callLimits !== null) {profile.limits = withCallBudget(profile.limits, request.callLimits[0], request.callLimits[1]); if (profile.limits.model_calls === 0n) throw new Error('UnsupportedModel');}
   if (record.input.reasoningEffort !== null && !profile.capabilities.reasoningEfforts.includes(record.input.reasoningEffort)) throw new Error('UnsupportedModel');
   try {await queueAdmission.checkOrigin(store, receipt, record, queue);} catch (cause) {throw Error.fromQueue(cause);}
   let history; try {history = await sessions.open(record.conversation_id);} catch {throw new Error('RecoveryRequired');}
-  const turn = history.turn(record.turn_id); if (turn !== null) {if (queue !== null) try {await queueAdmission.admit(store, receipt, record, queue);} catch (cause) {throw Error.fromQueue(cause);} return {kind: 'AlreadyStarted', turn_id: record.turn_id, outcome: turn.outcome};}
+  const turn = history.turn(record.turn_id); if (turn !== undefined) {if (queue !== null) try {await queueAdmission.admit(store, receipt, record, queue);} catch (cause) {throw Error.fromQueue(cause);} return {kind: 'AlreadyStarted', turn_id: record.turn_id, outcome: turn.outcome};}
   const transport = await factory(structuredClone(record), profile.clone());
-  let repeated; try {repeated = await submission.restoreSelected(store, receipt);} catch (cause) {throw new Error('Preparation', cause);} if (!ownedValueEqual(repeated, record)) throw new Error('ConfirmationMismatch');
+  let repeated; try {repeated = await submission.restoreSelected(store, receipt);} catch (cause) {if (!(cause instanceof submission.Error)) throw cause; throw new Error('Preparation', cause);} if (!ownedValueEqual(repeated, record)) throw new Error('ConfirmationMismatch');
   if (queue !== null) try {await queueAdmission.admit(store, receipt, record, queue);} catch (cause) {throw Error.fromQueue(cause);}
   let mcp = null; if (process.platform !== 'win32') {mcp = await mcpRuntimeForConversation(store, sessions, receipt.conversationId); if (mcp !== null && transport.supportsNamespaceTools()) mcp = mcp.namespacedView();}
   // Original subtask spawn remains disabled until its recovery path is complete.
@@ -67,7 +67,7 @@ export async function startSelectedChecked(store: AppStore, sessions: AgentSessi
   const mcpDefinitions = mcp?.definitions() ?? []; definitions.push(...mcpDefinitions);
   const tools = new ComposedToolExecutor(primary, definitions.filter(definition => !mcpDefinitions.some(mcp => mcp.name === definition.name && mcp.namespace === definition.namespace)), mcp, mcpDefinitions);
   let registered; try {registered = await registrationWithHooks(store, record, sessions, OwnedToolRegistration.new(definitions, tools));} catch {throw new Error('RecoveryRequired');}
-  let hostTools = registered.tools; if (process.platform === 'darwin') try {hostTools = hookSpillRegistration(store, record, profile, registered.workspace, hostTools);} catch {throw new Error('RecoveryRequired');} hostTools = resourceRegistration(store, record, hostTools);
+  let hostTools = registered.tools; if (process.platform === 'darwin') try {hostTools = hookSpillRegistration(store, record, profile, registered.workspace, hostTools);} catch {throw new Error('RecoveryRequired');} hostTools = await resourceRegistration(store, record, hostTools);
   let stopHooks = null, compactionHooks = null, compactionStrategy;
   try {if (models !== null) {if (process.platform === 'darwin') stopHooks = await NativeStopBinding.prepare(models, 'Notes', store, record, registered.workspace); compactionHooks = await models.prepareCompactionHooksForProfile('Notes', record, profile, registered.workspace);} compactionStrategy = profile.compactionStrategy(transport);} catch {throw new Error('RecoveryRequired');}
   const execution = new AgentExecution({stopHooks, compactionHooks, compactionStrategy, model: record.input.model, transport: new BoundTransport(store, receipt, record, transport), hostTools, systemInstructions: NOTES, limits: profile.limits, maxOutputTokens: profile.max_output_tokens, maxInputBytes: profile.max_input_bytes});

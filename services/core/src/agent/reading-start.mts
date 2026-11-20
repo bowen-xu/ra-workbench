@@ -42,7 +42,7 @@ async function startWithCallLimits(store: AppStore, models: AgentModelResolver, 
   let profile; try {profile = executionProfileForHost(request.model, request.mode, 'Reading');} catch {throw new Error('UnsupportedModel');}
   if (callLimits !== null) {profile.limits = withCallBudget(profile.limits, callLimits[0], callLimits[1]); if (profile.limits.model_calls === 0n) throw new Error('UnsupportedModel');}
   const receipt: submission.Receipt = {conversationId: request.conversationId, requestId: request.requestId, paperId: request.paperId, paperContextSnapshotId: request.paperContextSnapshotId};
-  let record; try {record = await submission.restore(store, receipt);} catch (cause) {throw new Error('Preparation', cause);}
+  let record; try {record = await submission.restore(store, receipt);} catch (cause) {if (!(cause instanceof submission.Error)) throw cause; throw new Error('Preparation', cause);}
   if (record.context_snapshot_id !== request.contextSnapshotId || !ownedValueEqual(record.input.model, request.model)) throw new Error('ConfirmationMismatch');
   try {profile = profile.withSubmissionCompaction(record.input);} catch {throw new Error('UnsupportedModel');}
   if (record.input.reasoningEffort !== null && !profile.capabilities.reasoningEfforts.includes(record.input.reasoningEffort)) throw new Error('UnsupportedModel');
@@ -56,7 +56,7 @@ async function startWithCallLimits(store: AppStore, models: AgentModelResolver, 
   let registered; try {registered = await registrationWithHooks(store, record, sessions, extensions);} catch {throw new Error('RecoveryRequired');}
   let hostTools = registered.tools;
   if (process.platform === 'darwin') try {hostTools = hookSpillRegistration(store, record, profile, registered.workspace, hostTools);} catch {throw new Error('RecoveryRequired');}
-  hostTools = resourceRegistration(store, record, hostTools);
+  hostTools = await resourceRegistration(store, record, hostTools);
   let stopHooks = null, compactionHooks, compactionStrategy;
   try {if (process.platform === 'darwin') stopHooks = await NativeStopBinding.prepare(models, 'Reading', store, record, registered.workspace); compactionHooks = await models.prepareCompactionHooksForProfile('Reading', record, profile, registered.workspace); compactionStrategy = profile.compactionStrategy(transport);} catch {throw new Error('RecoveryRequired');}
   const execution = new AgentExecution({stopHooks, compactionHooks, compactionStrategy, model: record.input.model, transport: new BoundTransport(store, receipt, record, transport), hostTools, systemInstructions: READING, limits: profile.limits, maxOutputTokens: profile.max_output_tokens, maxInputBytes: profile.max_input_bytes});

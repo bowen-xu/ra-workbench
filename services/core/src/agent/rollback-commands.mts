@@ -2,9 +2,9 @@
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {isNilUuid} from '@research-assistant/agent-core/primitives';
-import type {ConversationBinding, ConversationId, CatalogError} from '@research-assistant/agent-core/conversation';
-import type {SqlImmediateFailure} from '../data-interface/index.mts';
-import type {AuthorizationError, SqliteConversationCatalog} from './repository/catalog.mts';
+import {type ConversationBinding, type ConversationId, CatalogError} from '@research-assistant/agent-core/conversation';
+import {SqlImmediateFailure} from '../data-interface/index.mts';
+import {AuthorizationError, type SqliteConversationCatalog} from './repository/catalog.mts';
 import {BindingDtoSerde, type BindingDto} from './catalog-commands.mts';
 import {SessionCommandError, MAX_SAFE_SEQ} from './session-commands.mts';
 import {AgentServiceError, type AgentSessionService, type ConversationRollbackRequest} from './service.mts';
@@ -24,7 +24,7 @@ export class RollbackCommandError extends Error {
 export {RollbackCommandError as Error};
 export const RollbackCommandErrorSerde = defineSerde<RollbackCommandError>({kind: 'custom', read() {throw new Error('rollback error is serialize-only');}, write(value) {return (value as RollbackCommandError).toJSON();}});
 export function catalogError(error: CatalogError): RollbackCommandError {switch (error.code) {case 'InvalidInput': return new RollbackCommandError('InvalidInput'); case 'NotFound': return new RollbackCommandError('HostUnavailable'); case 'Conflict': return new RollbackCommandError('Conflict'); default: return new RollbackCommandError('Session', new SessionCommandError('Unavailable'));}}
-export function authorizationError(error: AuthorizationError): RollbackCommandError {return error.kind === 'Domain' ? catalogError(error.original) : new RollbackCommandError('Storage', error.original);}
+export function authorizationError(error: unknown): RollbackCommandError {if (!(error instanceof AuthorizationError)) throw error; const original = error.original; if (error.kind === 'Domain') {if (!(original instanceof CatalogError)) throw error; return catalogError(original);} if (!(original instanceof SqlImmediateFailure)) throw error; return new RollbackCommandError('Storage', original);}
 export async function execute(catalog: SqliteConversationCatalog, service: AgentSessionService, input: RollbackRequest): Promise<RollbackResponse> {const [request, binding] = input.decode(); try {await catalog.authorizeRollback(request.conversation_id, request.request_id, binding);} catch (cause) {throw authorizationError(cause);} return finish(service, request);}
 export async function finish(service: AgentSessionService, request: ConversationRollbackRequest): Promise<RollbackResponse> {let receipt; try {receipt = await service.rollbackConversation(request);} catch (cause) {throw cause instanceof AgentServiceError && cause.kind === 'RollbackConflict' ? new RollbackCommandError('Conflict') : new RollbackCommandError('Session', SessionCommandError.from(cause));} return {schemaVersion: 1, conversationId: request.conversation_id, requestId: request.request_id, watermark: receipt.watermark};}
 export const agentRollbackConversation = execute;
