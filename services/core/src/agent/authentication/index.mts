@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {CodexAppServerManager, type WatchValue} from '../../ai/codex-app-server.mts';
 import {MODELS_URL, validCatalogVersion} from '../../ai/codex-model-catalog/index.mts';
+import {setSensitiveHeader} from '../../runtime/sensitive-headers.mts';
 const RESPONSE_URL = 'https://chatgpt.com/backend-api/codex/responses', COMPACT_URL = RESPONSE_URL + '/compact', MAX_TOKEN_BYTES = 32_768;
 const MESSAGES = {Unavailable: 'authentication bridge unavailable', Unsupported: 'managed ChatGPT authentication is required', InvalidCredential: 'authentication response is unusable', Revoked: 'authentication lease expired or was revoked', Destination: 'credential destination is not permitted'} as const;
 export class AuthenticationError extends Error {constructor(readonly kind: keyof typeof MESSAGES) {super(MESSAGES[kind]); this.name = 'AuthenticationError';}}
@@ -44,12 +45,12 @@ export class ChatGptLease {
   check(): void {if (this.epoch.isClosed() || this.epoch.borrow() !== this.identity || monotonicNow() >= this.deadline) throw new AuthenticationError('Revoked');}
   authorize(request: Request): void {
     this.check(); if (monotonicNow() >= this.admissionDeadline) throw new AuthenticationError('Revoked'); if (request.method !== 'POST' || ![RESPONSE_URL, COMPACT_URL].includes(request.url)) throw new AuthenticationError('Destination');
-    request.headers.set('authorization', this.#authorization); request.headers.set('chatgpt-account-id', this.#account);
+    setSensitiveHeader(request.headers,'authorization',this.#authorization); setSensitiveHeader(request.headers,'chatgpt-account-id',this.#account);
   }
   authorizeCatalog(request: Request, clientVersion: string): void {
     this.check(); let expected: URL; try {expected = new URL(MODELS_URL); expected.searchParams.append('client_version', clientVersion);} catch {throw new AuthenticationError('Destination');}
     if (monotonicNow() >= this.admissionDeadline) throw new AuthenticationError('Revoked'); if (!validCatalogVersion(clientVersion) || request.method !== 'GET' || request.url !== expected.href) throw new AuthenticationError('Destination');
-    request.headers.set('authorization', this.#authorization); request.headers.set('chatgpt-account-id', this.#account);
+    setSensitiveHeader(request.headers,'authorization',this.#authorization); setSensitiveHeader(request.headers,'chatgpt-account-id',this.#account);
   }
   async revoked(signal?: AbortSignal): Promise<void> {
     if (signal?.aborted) throw signal.reason; try {this.check();} catch {return;}

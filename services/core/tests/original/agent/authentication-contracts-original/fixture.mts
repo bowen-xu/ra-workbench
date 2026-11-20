@@ -4,5 +4,5 @@ export function responseFor(exp:bigint,account:string):Record<string,JsonValue>{
 export function response(exp:bigint):Record<string,JsonValue>{return responseFor(exp,'fixture-account');}
 export function lease(sender:WatchValue<string>):ChatGptLease{return ChatGptLease.fromResponse(response(5000n),sender,sender.borrow(),1000n*1000n);}
 export function syntheticLease():readonly[ChatGptLease,WatchValue<string>]{return syntheticLeaseForAccount('fixture-account');}
-export function syntheticLeaseForAccount(account:string):readonly[ChatGptLease,WatchValue<string>]{const sender=new WatchValue(randomUUID());return[ChatGptLease.fromResponse(responseFor(5000n,account),sender,sender.borrow(),1000n*1000n),sender];}
+export function syntheticLeaseForAccount(account:string):readonly[ChatGptLease,WatchValue<string>]{const sender=new WatchValue<string>(randomUUID());return[ChatGptLease.fromResponse(responseFor(5000n,account),sender,sender.borrow(),1000n*1000n),sender];}
 export async function withinSecond<T>(promise:Promise<T>):Promise<T>{let timer:ReturnType<typeof setTimeout>|undefined;try{return await Promise.race([promise,new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error('original one-second timeout elapsed')),1000);})]);}finally{clearTimeout(timer);}}

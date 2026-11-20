@@ -6,6 +6,11 @@ export type Mutable<T> = T extends Uint8Array ? T
   : T extends readonly (infer Item)[] ? Mutable<Item>[]
   : T extends object ? {-readonly [K in keyof T]: Mutable<T[K]>} : T;
 export const mutable = <T,>(value:T):Mutable<T> => structuredClone(value) as Mutable<T>;
+export function borrowMutable<T extends object>(value:T):{-readonly [Key in keyof T]:T[Key]} {return value;}
+export function must<T>(value:T|null|undefined):T {
+  if(value===null||value===undefined)throw new Error('original fixture expected a value');
+  return value;
+}
 export const record = (value:JsonValue):Record<string,JsonValue> => {
   if (!isJsonObject(value)) throw new Error('fixture object');
   return value;

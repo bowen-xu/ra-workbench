@@ -1,15 +1,17 @@
 /** Complete chat_transport/tests.rs helpers. Raw TCP request headers and unterminated chunked bodies are deliberate. */
 import assert from 'node:assert/strict';import {createServer,type Socket} from 'node:net';import {once} from 'node:events';import {randomUUID} from 'node:crypto';
-import type {ModelRequest} from '@research-assistant/agent-core/model';
+import type {ModelRequest,ModelMessage,ToolDefinition} from '@research-assistant/agent-core/model';
+import type {Mutable} from '../model-contracts-original/fixture.mts';
 import {ModelError} from '@research-assistant/agent-core/model';
-import {decodeJsonValue,encodeJsonValue,type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {decodeJsonValue,encodeJsonValue,isJsonObject,type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {ChatTransport,type ChatTransportConfig} from '../../../../src/agent/model/chat-transport.mts';
-export const json=(value:JsonValue)=>Buffer.from(encodeJsonValue(value)).toString('utf8');
-export function object(value:JsonValue|undefined):Record<string,JsonValue>{assert.ok(value!==null&&typeof value==='object'&&!Array.isArray(value));return value;}
+export const json=(value:JsonValue|undefined)=>{if(value===undefined)throw new Error('original fixture expected JSON');return Buffer.from(encodeJsonValue(value)).toString('utf8');};
+export type MutableModelRequest={-readonly[Key in keyof ModelRequest]:Key extends 'model'?Mutable<ModelRequest[Key]>:Key extends 'messages'?ModelMessage[]:Key extends 'tools'?ToolDefinition[]:ModelRequest[Key]};
+export function object(value:JsonValue|undefined):Record<string,JsonValue>{assert.ok(isJsonObject(value));return value;}
 export function array(value:JsonValue|undefined):JsonValue[]{assert.ok(Array.isArray(value));return value;}
-export function text(value:JsonValue|undefined):string{assert.equal(typeof value,'string');return value;}
-export function config():ChatTransportConfig{return{request_policy:'ProviderDefault',provider_id:'fixture',base_url:'',timeout:5000n,capabilities:{vision:true,tools:true,parallelTools:true,reasoningEfforts:[]},output_token_parameter:'MaxTokens'};}
-export function request():ModelRequest{return{capturedHistory:null,requestId:randomUUID(),model:{provider_id:'fixture',model_id:'chosen',revision:null},messages:[{kind:'user',content:[{kind:'text',text:'read'}],sourceItemId:null}],tools:[{namespace:null,name:'read',description:'Read manuscript',parameters:{type:'object'}}],maxOutputTokens:128n,parallelToolCalls:false,reasoningEffort:null};}
+export function text(value:JsonValue|undefined):string{assert.ok(typeof value==='string');return value;}
+export function config():Mutable<ChatTransportConfig>{return{request_policy:'ProviderDefault',provider_id:'fixture',base_url:'',timeout:5000n,capabilities:{vision:true,tools:true,parallelTools:true,reasoningEfforts:[]},output_token_parameter:'MaxTokens'};}
+export function request():MutableModelRequest{return{capturedHistory:null,requestId:randomUUID(),model:{providerId:'fixture',modelId:'chosen',revision:null},messages:[{kind:'user',content:[{kind:'text',text:'read'}],sourceItemId:null}],tools:[{namespace:null,name:'read',description:'Read manuscript',parameters:{type:'object'}}],maxOutputTokens:128,parallelToolCalls:false,reasoningEffort:null};}
 export function data(delta:JsonValue,reason:string|null){return'data: '+json({id:'response',model:'actual',object:'chat.completion.chunk',choices:[{index:0,delta,finish_reason:reason}]})+'\r\n\r\n';}
 export function response(body:string){return Buffer.from(`HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nTransfer-Encoding: chunked\r\n\r\n${Buffer.byteLength(body).toString(16)}\r\n${body}\r\n`);}
 export async function deadline<T>(milliseconds:number,operation:Promise<T>,message='bounded fixture server'):Promise<T>{let timer:ReturnType<typeof setTimeout>|undefined;try{return await Promise.race([operation,new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error(message)),milliseconds);})]);}finally{if(timer!==undefined)clearTimeout(timer);}}
