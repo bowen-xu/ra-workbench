@@ -7,7 +7,7 @@ class Provider extends ToolExecutor implements McpToolProvider {
   definitions(): ToolDefinition[] {return [{namespace: 'mcp__fixture', name: 'research_spawn_subtask', description: 'fixture', parameters: {type: 'object'}}];}
   approvedServers(): Set<string> {return new Set(['fixture']);}
   namespacedView(): McpToolProvider {return this;}
-  resolveQualifiedName(namespace: string | null, name: string) {return namespace === 'mcp__fixture' && name === 'research_spawn_subtask' ? 'Registered' as const : 'NotFound' as const;}
+  override resolveQualifiedName(namespace: string | null, name: string) {return namespace === 'mcp__fixture' && name === 'research_spawn_subtask' ? 'Registered' as const : 'NotFound' as const;}
   validate(call: ToolCall): void {if (this.resolveQualifiedName(call.namespace, call.name) !== 'Registered') throw new RunError('ToolNotFound');}
   async authorizeAndExecute(call: ToolCall): Promise<ToolOutput> {this.validate(call); return {content: 'MCP owner', is_error: false};}
 }

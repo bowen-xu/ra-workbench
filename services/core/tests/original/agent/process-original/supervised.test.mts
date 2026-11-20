@@ -1,3 +1,4 @@
+import {borrowMutable} from '../model-contracts-original/fixture.mts';
 // Original process/supervised/tests.rs six complete supervisor tests.
 import test from 'node:test';import assert from 'node:assert/strict';import {existsSync} from 'node:fs';import {join} from 'node:path';
 import {SupervisedProcess,ProcessError,StopReason,type ProcessLimits} from '../../../../src/agent/process.mts';
@@ -19,7 +20,7 @@ test('deadline_is_not_starved_by_a_continuous_output_stream',{skip:!unix},async 
   const budget={...limits(),executionTimeout:100,retainedBytes:0};
   const [owner,input]=SupervisedProcess.spawn(spec(temporary(t),"while :; do printf 'output'; done"),budget);input.close();
   const first=await timeout(5000,owner.process.nextOutput());assert.ok(first?.kind==='pipe','expected pipe output');assert.ok(first.chunk.bytes.length>0);
-  owner.stdout.push(first.chunk.bytes);owner.deadline=performance.now()+100;
+  owner.stdout.push(first.chunk.bytes);borrowMutable(owner).deadline=performance.now()+100;
   const outcome=await timeout(5000,owner.finish(pending()));assert.equal(outcome.reason,StopReason.Deadline);assert.ok(outcome.drained);
   assert.ok(outcome.stdout.head.length===0&&outcome.stdout.tail.length===0);assert.ok(outcome.stdout.omittedBytes>0n);assert.ok(outcome.exit);
 });

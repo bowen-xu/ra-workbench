@@ -11,7 +11,7 @@ test('canceling_mcp_with_backpressured_stdin_waits_for_its_configured_owner_dead
 });
 class Host extends ShellHost{
   readonly launched=new Notify();process:string|null=null;constructor(readonly root:string){super();}async authorize(_scope:WorkspaceIdentity,_request:ShellRequest){}
-  async launch(registry:ProcessRegistry,scope:WorkspaceIdentity,_request:ExecRequest){let processId:string;try{processId=await registry.start(scope,()=>ProcessSession.spawn({program:'/bin/cat',arguments:[],directory:this.root,environment:new Map()},{retained_bytes:128,execution_timeout:10000,drain_timeout:2000}));}catch{throw new RunError('EventSink');}
+  async launch(registry:ProcessRegistry,scope:WorkspaceIdentity,_request:ExecRequest){let processId:string;try{processId=await registry.start(scope,()=>ProcessSession.spawn({program:'/bin/cat',arguments:[],directory:this.root,environment:new Map()},{retainedBytes:128,executionTimeout:10000,drainTimeout:2000}));}catch{throw new RunError('EventSink');}
     this.process=processId;this.launched.notifyOne();return processId;}
 }
 test('canceled_wrapper_joins_shell_owner_and_retains_result_until_acknowledged',async t=>{

@@ -1,3 +1,6 @@
+import {record} from '../model-contracts-original/fixture.mts';
+import {borrowMutable} from '../model-contracts-original/fixture.mts';
+import {must} from '../model-contracts-original/fixture.mts';
 // Original child_creation/tests/wire.rs: complete finite creation and recovery diagnostics.
 import test from 'node:test';import assert from 'node:assert/strict';
 import {CatalogDataFailure} from '@research-assistant/agent-core/conversation';
@@ -11,7 +14,7 @@ import {errorOutput as noteOutput} from '../../../../src/agent/note-child-tool.m
 import {command,restoredIntent,unknownToolError} from './fixture.mts';import {parse} from '../responses-continuation-original/fixture.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 function failure(host:Host){const value=command(host);return new CreationFailure(CreationIntent.from(value),new CatalogMutationCommandError('Data',new CatalogDataFailure('Unknown',{
-  operation_id:value.operation_id,epoch:'00000000-0000-0000-0000-00000000002a',sql_fence:'9007199254740993',phase:'commit',sqlite_code:'ConstraintViolation',sqlite_extended_code:787,safe_cause:'sql_commit_outcome_unknown'})));}
+  operationId:value.operation_id,epoch:'00000000-0000-0000-0000-00000000002a',sqlFence:'9007199254740993',phase:'commit',sqliteCode:'ConstraintViolation',sqlite_extended_code:787,safe_cause:'sql_commit_outcome_unknown'})));}
 function object(value:JsonValue):Record<string,JsonValue>{assert.ok(value!==null&&typeof value==='object'&&!Array.isArray(value));return value;}
 function check(value:JsonValue,host:Host){const wire=object(value);assert.equal(wire.code,'catalogMutation');assert.deepEqual(restoredIntent(wire),command(host));assert.equal(Object.keys(wire).length,3);
   const reason=object(wire.reason);assert.equal(reason.code,'storage');const storage=object(reason.reason);assert.equal(storage.code,'DATA_SQL_COMMIT_UNKNOWN');const detail=object(storage.reason);
@@ -27,6 +30,6 @@ test('paper_and_note_tool_errors_preserve_recovery_intent_instead_of_a_generic_f
 });
 test('unknown_tool_creation_preserves_verified_identity_and_blocks_mismatch',()=>{
   for(const host of [Host.Paper,Host.Note]){const original=command(host),error=failure(host),result=unknownToolError(error,original,'00000000-0000-0000-0000-000000000008','00000000-0000-0000-0000-000000000009','00000000-0000-0000-0000-00000000000a');
-    assert.equal(result.code,'ToolOutcomeUnknownDiagnostic');const value=result.diagnostic.toValue();assert.equal(value.requestId,original.operation_id);assert.equal(value.resultId,original.id);assert.equal(value.conversationId,'00000000-0000-0000-0000-000000000008');assert.ok(!Object.hasOwn(value,'binding'));
-    const mismatch=structuredClone(original);mismatch.binding.resourceId+='x';assert.equal(unknownToolError(error,mismatch,'00000000-0000-0000-0000-000000000008','00000000-0000-0000-0000-000000000009','00000000-0000-0000-0000-00000000000a').code,'ToolOutcomeUnknown');}
+    assert.equal(must(result).code,'ToolOutcomeUnknownDiagnostic');const value=must(must(result).diagnostic).toValue();assert.equal(record(must(value)).requestId,original.operation_id);assert.equal(record(must(value)).resultId,original.id);assert.equal(record(must(value)).conversationId,'00000000-0000-0000-0000-000000000008');assert.ok(!Object.hasOwn(value,'binding'));
+    const mismatch=structuredClone(original);borrowMutable(mismatch.binding).resourceId+='x';assert.equal(must(unknownToolError(error,mismatch,'00000000-0000-0000-0000-000000000008','00000000-0000-0000-0000-000000000009','00000000-0000-0000-0000-00000000000a')).code,'ToolOutcomeUnknown');}
 });

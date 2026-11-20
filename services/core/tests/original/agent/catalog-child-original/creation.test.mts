@@ -1,3 +1,4 @@
+import {must} from '../model-contracts-original/fixture.mts';
 // Original child_creation/tests.rs four tests; no model or spawn RPC.
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readShape,writeShape} from '@research-assistant/workbench-backend-sdk/serde';
@@ -23,7 +24,7 @@ test('child_creation_phases_are_stable_distinct_and_preserve_raw_binding',()=>{
   const writing=command(Host.Writing),paper=command(Host.Paper),note=command(Host.Note);
   assert.deepEqual(writing,command(Host.Writing));assert.deepEqual(paper,command(Host.Paper));assert.deepEqual(note,command(Host.Note));
   for(const [value,phase]of [[writing,'agent.writing_child.create_bound:v1'],[paper,'agent.reading_child.create_bound:v1'],[note,'agent.note_child.create_bound:v1']]){
-    assert.equal(value.operation_id,uuidV5(value.id,Buffer.from(phase)));assert.notEqual(value.operation_id,value.id);assert.equal(value.binding.resourceId,RESOURCE);}
+    assert.equal(must(value).operation_id,uuidV5(must(value).id,Buffer.from(phase)));assert.notEqual(must(value).operation_id,must(value).id);assert.equal(must(value).binding.resourceId,RESOURCE);}
   assert.notEqual(writing.operation_id,paper.operation_id);assert.notEqual(writing.operation_id,note.operation_id);assert.notEqual(paper.operation_id,note.operation_id);
 });
 test('managed_child_creation_returns_its_phase_proof_and_replays_without_submitting',async t=>{

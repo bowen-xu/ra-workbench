@@ -1,3 +1,4 @@
+import {record} from '../model-contracts-original/fixture.mts';
 /** Complete original catalog_tests/test_sources.rs pairs/catalog/papers/metadata bodies. */
 import assert from 'node:assert/strict';
 import {decodeJsonValue, encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -12,5 +13,5 @@ export async function metadata(db: Connection, paper: string): Promise<string> {
   let header: unknown; try {[header] = await values(db, SQL['context-metadata-header.v1.sql'], [paper]); assert.equal(typeof header, 'string');} catch {throw new PaperMetadataError('SourceUnavailable');}
   let base; try {base = decodeJsonValue(header); assert.ok(base !== null && typeof base === 'object' && !Array.isArray(base));} catch {throw new PaperMetadataError('Unavailable');}
   let creators, identifiers; try {creators = await pairs(db, SQL['context-metadata-creators.v1.sql'], paper);} catch {throw new PaperMetadataError('Unavailable');} try {identifiers = await pairs(db, SQL['context-metadata-identifiers.v1.sql'], paper);} catch {throw new PaperMetadataError('Unavailable');}
-  base.creators = creators; base.identifiers = identifiers; return Buffer.from(encodeCanonicalJsonValue(base)).toString();
+  record(base).creators = creators; record(base).identifiers = identifiers; return Buffer.from(encodeCanonicalJsonValue(base)).toString();
 }

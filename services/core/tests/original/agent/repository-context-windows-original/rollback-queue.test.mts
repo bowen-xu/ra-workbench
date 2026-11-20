@@ -5,7 +5,7 @@ import type {SubmissionInput} from '@research-assistant/agent-core/submission';
 import * as queueRepository from '../../../../src/agent/repository/input-queue.mts';
 import {readActive,readProjection} from '../../../../src/agent/repository/context-windows.mts';
 import {raw,open,chain,marker,write,id,temporary,type Connection} from './fixture.mts';
-async function add(db:Connection,conversation:string,revision:bigint,text:string){const inputId=id();await queueRepository.applyChecked(db,conversation,id(),revision,{kind:'add',input:{id:inputId,text,user_input:[],origin:null}},async()=>{});return inputId;}
+async function add(db:Connection,conversation:string,revision:bigint,text:string){const inputId=id();await queueRepository.applyChecked(db,conversation,id(),revision,{kind:'add',input:{id:inputId,text,userInput:[],origin:null}},async()=>{});return inputId;}
 const queue=(db:Connection,conversation:string)=>queueRepository.readChecked(db,conversation,async()=>{});
 const input=(text:string,model:SubmissionInput['model']):SubmissionInput=>({remoteCompactionV2:null,text,model,userInput:[],skillInstructions:[],instructions:[],instructionConfigs:[],skills:[],reasoningEffort:null,serviceTier:null,context:[]});
 test('rollback_retains_frozen_claim_and_rejects_its_old_confirmation_revision',async()=>{

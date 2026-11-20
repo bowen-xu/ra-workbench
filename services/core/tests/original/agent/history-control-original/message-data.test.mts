@@ -1,9 +1,10 @@
+import {must} from '../model-contracts-original/fixture.mts';
 // Original message_data_commands.rs all five tests and exact three-table fixture.
 import test from 'node:test';import assert from 'node:assert/strict';
 import {MessageDataRequestSerde,read} from '../../../../src/agent/message-data-commands.mts';import type {Connection} from '../../../../src/storage/connection.mts';
 import {db,id,nil,wire,to,from,record,array,kind} from './fixture.mts';
 const request=()=>({conversationId:id(1),turnId:id(2),itemId:id(3),referencesOnly:false});
-const changes=async(sql:Connection)=>(await sql.get('select total_changes() as changes')).changes;
+const changes=async(sql:Connection)=>must(must(must((await sql.get('select total_changes() as changes'))))).changes;
 async function fixture(){const sql=await db();await sql.exec('create table agent_items(conversation_id text,ordinal integer,schema_version integer,payload_json text);\n            create table agent_submissions(conversation_id text,request_id text,turn_id text,context_snapshot_id text,schema_version integer,input_json text);\n            create table agent_steering_resources(input_id text,input_json text,skill_instructions_json text);');
   const payloads=[{type:'itemStarted',turnId:id(2),itemId:id(3),kind:{type:'userMessage'}},{type:'textDelta',turnId:id(2),itemId:id(3),text:'合成输入🧪'}];for(const [seq,payload]of payloads.entries()){const event={schemaVersion:1n,conversationId:id(1),requestId:id(4),seq:BigInt(seq+1),timestampMs:1n,payload};await sql.run('insert into agent_items values(?1,?2,1,?3)',[id(1),seq,wire(event)]);}return sql;
 }

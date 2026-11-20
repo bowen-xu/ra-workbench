@@ -1,3 +1,5 @@
+import {record} from '../model-contracts-original/fixture.mts';
+import {must} from '../model-contracts-original/fixture.mts';
 // Original catalog_commands creation2/rename3/archive1, preserving all wire validation.
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readShape,writeShape} from '@research-assistant/workbench-backend-sdk/serde';
@@ -35,7 +37,7 @@ test('proof_and_status_use_creation_family_and_exact_decimal_fence_without_metad
   const encoded=writeShape(CatalogMutationProofDtoSerde.shape,value);
   assert.deepEqual(encoded,{schemaVersion:1n,operationId:proof.operation_id,conversationId:proof.conversation_id,family:'agent.conversation.create_bound',epoch:proof.epoch,sqlFence:'18446744073709551615',replayed:true,result:null});
   const status=CatalogMutationStatusResponse.new(proof.operation_id,proof.conversation_id,{kind:'committed',proof},'agent.conversation.create_bound');
-  assert.deepEqual(writeShape(CatalogMutationStatusResponseSerde.shape,status).status,{type:'committed',proof:encoded});
+  assert.deepEqual(record(must(writeShape(CatalogMutationStatusResponseSerde.shape,status))).status,{type:'committed',proof:encoded});
 });
 test('request_requires_operation_identity_keeps_raw_text_and_allows_opaque_expected_title',()=>{
   const expected='旧'.repeat(200)+'\0',value={operationId:'00000000-0000-0000-0000-000000000001',id:'00000000-0000-0000-0000-000000000002',expectedTitle:expected,title:' B '};

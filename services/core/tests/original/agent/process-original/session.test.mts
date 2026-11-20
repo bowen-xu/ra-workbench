@@ -2,7 +2,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {existsSync,readFileSync} from 'node:fs';import {join} from 'node:path';import {setTimeout as sleep} from 'node:timers/promises';
 import {ProcessSession,StopReason} from '../../../../src/agent/process.mts';import {posix,osError,isErrno} from '../../../../src/agent/process/posix.mts';
 import {temporary,spec,unix,timeout,canceledRead,bytes} from './fixture.mts';
-import {posix,osError,isErrno} from '../../../../src/agent/process/posix.mts';
+import {} from '../../../../src/agent/process/posix.mts';
 const limits=()=>({retainedBytes:1024,executionTimeout:10000,drainTimeout:2000});
 test('unattended_session_drains_and_yields_without_consuming_final_output',{skip:!unix},async t=>{
   const root=temporary(t),session=ProcessSession.spawn(spec(root,'/bin/dd if=/dev/zero bs=8192 count=32 2>/dev/null; printf yes > ready; read line; printf END; exit 7'),limits());

@@ -1,3 +1,5 @@
+import {record} from '../model-contracts-original/fixture.mts';
+import {must} from '../model-contracts-original/fixture.mts';
 // Original tasks/tests.rs first fourteen tests. No task is started by this source-transfer task.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,7 +37,7 @@ test('exact_receipt_survives_later_admission_and_idle_reservation',async()=>{
   const newer=registry.start(id,success);assert.equal(await newer.wait(),'Completed');
   const found=registry.findReceipt(id,oldRun);assert.ok(found);old=found;assert.equal(old.turnId(),turn);
   const observation=await old.observe();assert.equal(observation.completion,'RecoveryRequired');assert.ok(observation.diagnostic);
-  const diagnostic=observation.diagnostic.toValue();assert.equal(diagnostic.sqliteExtendedCode,1811n);assert.equal(diagnostic.conversationId,id);
+  const diagnostic=observation.diagnostic.toValue();assert.equal(record(must(diagnostic)).sqliteExtendedCode,1811n);assert.equal(record(must(diagnostic)).conversationId,id);
   assert.equal(registry.findReceipt(conversation(),oldRun),null);assert.equal(registry.findReceipt(id,randomUUID()),null);
 });
 test('recent_receipts_are_bounded_and_eviction_is_not_a_completion_claim',async()=>{
@@ -92,16 +94,16 @@ test('persistence_failure_and_panic_require_reconciliation',async()=>{
   const detail=ToolOutcomeDiagnostic.tryFromValue({code:'TOOL_RECEIPT_UNCONFIRMED',phase:'result-ack',safeCause:'owner_ack_failed'});
   const detailed=registry.start(conversation(),async()=>{throw new RunError('EventSinkDiagnostic',detail);});
   assert.equal(await detailed.wait(),'RecoveryRequired');const observed=await detailed.observe();
-  assert.equal(observed.completion,'RecoveryRequired');assert.ok(observed.diagnostic);assert.equal(observed.diagnostic.toValue().code,'TOOL_RECEIPT_UNCONFIRMED');
+  assert.equal(observed.completion,'RecoveryRequired');assert.ok(observed.diagnostic);assert.equal(record(must(observed.diagnostic.toValue())).code,'TOOL_RECEIPT_UNCONFIRMED');
   const accounting=registry.start(conversation(),async()=>{throw new RunError('Model',new ModelError('PersistenceDiagnostic',{
     conversation_id:'00000000-0000-0000-0000-000000000001',phase:'commit',safe_cause:'sql_commit_outcome_unknown',sqlite_extended_code:787}));});
   assert.equal(await accounting.wait(),'RecoveryRequired');const accountObservation=await accounting.observe();assert.ok(accountObservation.diagnostic);
-  assert.equal(accountObservation.diagnostic.toValue().sqliteExtendedCode,787n);
+  assert.equal(record(must(accountObservation.diagnostic.toValue())).sqliteExtendedCode,787n);
   assert.equal(await registry.start(conversation(),async()=>{throw new RunError('ToolOutcomeUnknown');}).wait(),'RecoveryRequired');
   assert.equal(await registry.start(conversation(),async()=>{throw new Error('synthetic task panic');}).wait(),'RecoveryRequired');
   assert.equal(await registry.start(conversation(),async()=>{throw new RunError('ToolRejected');}).wait(),'Failed');
   const original=await detailed.observe();assert.ok(original.diagnostic);
-  assert.equal(original.diagnostic.toValue().phase,'result-ack',"a later task must not replace the original receipt's diagnosis");await registry.shutdown();
+  assert.equal(record(must(original.diagnostic.toValue())).phase,'result-ack',"a later task must not replace the original receipt's diagnosis");await registry.shutdown();
 });
 test('structured_unknown_reaches_the_original_supervisor_cleanup_as_recovery_required',async()=>{
   const registry=new AgentTaskRegistry(),id=conversation(),turn=randomUUID(),request=randomUUID();
@@ -116,7 +118,7 @@ test('cleanup_panic_keeps_original_diagnostic_and_recovery_status',async()=>{
   const registry=new AgentTaskRegistry(),detail=ToolOutcomeDiagnostic.tryFromValue({code:'context_persistence_failure',phase:'commit',safeCause:'sql_commit_outcome_unknown'});
   const receipt=registry.startWithCleanup(conversation(),randomUUID(),async()=>{throw new RunError('EventSinkDiagnostic',detail);},async()=>{throw new Error('synthetic cleanup panic');});
   const observed=await receipt.observe();assert.equal(observed.completion,'RecoveryRequired');assert.ok(observed.diagnostic);
-  assert.equal(observed.diagnostic.toValue().code,'context_persistence_failure');await registry.shutdown();
+  assert.equal(record(must(observed.diagnostic.toValue())).code,'context_persistence_failure');await registry.shutdown();
 });
 test('missing_runtime_returns_error_without_poisoning_registry',()=>{
   const registry=new AgentTaskRegistry();assert.throws(()=>registry.start(conversation(),success),registryFailure('Unavailable'));

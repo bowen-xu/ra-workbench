@@ -11,11 +11,11 @@ export function must<T>(value:T|null|undefined):T {
   if(value===null||value===undefined)throw new Error('original fixture expected a value');
   return value;
 }
-export const record = (value:JsonValue):Record<string,JsonValue> => {
+export const record = (value:JsonValue|undefined):Record<string,JsonValue> => {
   if (!isJsonObject(value)) throw new Error('fixture object');
   return value;
 };
-export const array = (value:JsonValue):JsonValue[] => {
+export const array = (value:JsonValue|undefined):JsonValue[] => {
   if (!Array.isArray(value)) throw new Error('fixture array');
   return value;
 };

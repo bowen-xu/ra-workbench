@@ -1,3 +1,5 @@
+import {record} from '../model-contracts-original/fixture.mts';
+import {must} from '../model-contracts-original/fixture.mts';
 // Original child_archive/tests.rs all six tests; real SQL, trigger, reopen and original receipt.
 import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';import {join} from 'node:path';
 import Sqlite from 'better-sqlite3';import {CatalogError,CatalogMutationError} from '@research-assistant/agent-core/conversation';
@@ -8,8 +10,8 @@ import {developmentBuild} from '#app-build-profile';
 import {temporary} from './fixture.mts';import {append,fixture,previewArchiveUnconfirmed} from './archive-fixture.mts';
 test('cleanup_without_constructed_command_does_not_invent_an_archive_intent',()=>{
   const child=randomUUID(),failure=new ArchiveFailure(randomUUID(),null,new CatalogMutationError(new CatalogError('Unavailable')));const error=unresolvedToolError(failure,child);
-  assert.equal(error.code,'ToolOutcomeUnknownDiagnostic');const diagnostic=error.diagnostic.toValue();
-  assert.equal(diagnostic.resultId,child);assert.ok(!Object.hasOwn(diagnostic,'childArchiveIntentVersion'));assert.ok(!Object.hasOwn(diagnostic,'childArchiveOperationId'));assert.ok(!Object.hasOwn(diagnostic,'childArchiveExpectedWatermark'));
+  assert.equal(error.code,'ToolOutcomeUnknownDiagnostic');const diagnostic=must(error.diagnostic).toValue();
+  assert.equal(record(must(diagnostic)).resultId,child);assert.ok(!Object.hasOwn(diagnostic,'childArchiveIntentVersion'));assert.ok(!Object.hasOwn(diagnostic,'childArchiveOperationId'));assert.ok(!Object.hasOwn(diagnostic,'childArchiveExpectedWatermark'));
 });
 test('original_submission_terminal_is_frozen_even_when_later_turns_advance_current_head',()=>{
   const [db,child,request,turn]=fixture();assert.equal(watermark(db,child,request),0n);append(db,child,request,turn,1n,false);
@@ -22,7 +24,7 @@ test('preview_uses_original_terminal_watermark_before_mocking_archive',{skip:!de
   const db=Database.open(sql,join(root,'data-log')),store=AppStore.forTestDatabase(db,join(root,'objects')),catalog=new SqliteConversationCatalog(db);
   let failure;await assert.rejects(previewArchiveUnconfirmed(store,catalog,child,request),error=>{failure=error;assert.equal(error.archive.expected_watermark,2n);return true;});
   const saved=db.inspectChildCleanup(child);assert.ok(saved);assert.equal(saved.intent.archive.expected_watermark,2n);
-  assert.equal(saved.intent.archive.operation_id,failure.archive.operation_id);
+  assert.equal(saved.intent.archive.operation_id,must(must(must(failure))).archive.operation_id);
   assert.ok(!(await catalog.read(child,null)).archived);
 });
 test('failed_preparation_never_dispatches_archive',async t=>{
@@ -30,7 +32,7 @@ test('failed_preparation_never_dispatches_archive',async t=>{
   sql.exec("create trigger fixture_reject_cleanup_prepare before insert on agent_child_cleanup_intents begin select raise(abort, 'synthetic preparation failure'); end;");
   const db=Database.open(sql,join(root,'data-log')),store=AppStore.forTestDatabase(db,join(root,'objects')),catalog=new SqliteConversationCatalog(db),request=randomUUID();
   await assert.rejects(archive(store,catalog,child,request),error=>{assert.equal(error.archive,null);const detail=unresolvedToolError(error,child);assert.equal(detail.code,'ToolOutcomeUnknownDiagnostic');
-    assert.equal(detail.diagnostic.toValue().code,'DATA_SQL_UNAVAILABLE');assert.equal(detail.diagnostic.toValue().journalRequestId,ChildCleanupIntent.preparationId(child,request));assert.ok(!Object.hasOwn(detail.diagnostic.toValue(),'childArchiveIntentVersion'));return true;});
+    assert.equal(record(must(must(detail.diagnostic).toValue())).code,'DATA_SQL_UNAVAILABLE');assert.equal(record(must(must(detail.diagnostic).toValue())).journalRequestId,ChildCleanupIntent.preparationId(child,request));assert.ok(!Object.hasOwn(must(detail.diagnostic).toValue(),'childArchiveIntentVersion'));return true;});
   const current=db.lock();assert.ok(!current.prepare('select archived from agent_conversations where id=?').get(child).archived);
   assert.equal(current.prepare('select count(*) from agent_child_cleanup_intents').pluck().get(),0);assert.equal(current.prepare("select count(*) from data_sql_operation_receipts where kind='agent.conversation.archive'").pluck().get(),0);
 });
@@ -40,8 +42,8 @@ test('cleanup_unknown_retains_original_request_and_phase_for_separate_reopen_ins
   sql.exec("create table child_archive_parent(id integer primary key); create table child_archive_deferred(id integer references child_archive_parent(id) deferrable initially deferred); create trigger reject_child_archive_commit after insert on data_sql_operation_receipts when new.kind='agent.conversation.archive' begin insert into child_archive_deferred(id) values(9); end;");
   const db=Database.open(sql,join(root,'data-log')),store=AppStore.forTestDatabase(db,join(root,'objects')),catalog=new SqliteConversationCatalog(db);let failure;
   try{await archive(store,catalog,child,request);}catch(error){failure=error;}assert.ok(failure);const result=unresolvedToolError(failure,child);assert.equal(result.code,'ToolOutcomeUnknownDiagnostic');
-  const detail=result.diagnostic.toValue();assert.equal(detail.code,'DATA_SQL_COMMIT_UNKNOWN');assert.equal(detail.requestId,request);assert.equal(detail.resultId,child);assert.equal(detail.childArchiveIntentVersion,1n);
-  assert.equal(detail.childArchiveExpectedWatermark,0n);assert.equal(detail.childArchiveOperationId,failure.archive.operation_id);assert.equal(detail.journalRequestId,failure.archive.operation_id);
+  const detail=must(result.diagnostic).toValue();assert.equal(record(must(detail)).code,'DATA_SQL_COMMIT_UNKNOWN');assert.equal(record(must(detail)).requestId,request);assert.equal(record(must(detail)).resultId,child);assert.equal(record(must(detail)).childArchiveIntentVersion,1n);
+  assert.equal(record(must(detail)).childArchiveExpectedWatermark,0n);assert.equal(record(must(detail)).childArchiveOperationId,failure.archive.operation_id);assert.equal(record(must(detail)).journalRequestId,failure.archive.operation_id);
   assert.equal(unresolvedToolError(failure,randomUUID()).code,'ToolOutcomeUnknown');const wire=failure.toJSON();assert.equal(wire.requestId,request);assert.equal(wire.archive.expectedWatermark,0n);
   assert.equal(wire.reason.reason.code,'DATA_SQL_COMMIT_UNKNOWN');const original={operation_id:wire.archive.operationId,id:child,archived:true,expected_watermark:0n};assert.notEqual(original.operation_id,child);
   const status=await catalog.archiveStatus(original);assert.ok(status.kind==='unconfirmed'&&status.blocked);assert.throws(()=>db.lock());

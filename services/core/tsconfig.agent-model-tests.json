@@ -1,7 +1,10 @@
 {
   "extends": "./tsconfig.build.json",
   "compilerOptions": {
-    "typeRoots": ["./node_modules/@types", "../../node_modules/@types"]
+    "typeRoots": [
+      "./node_modules/@types",
+      "../../node_modules/@types"
+    ]
   },
   "include": [
     "src/**/*.mts",
@@ -10,7 +13,8 @@
     "tests/original/agent/responses-compaction-contracts-original/**/*.mts",
     "tests/original/agent/responses-continuation-original/**/*.mts",
     "tests/original/agent/responses-decoder-original/**/*.mts",
-    "tests/original/agent/responses-wire-original/**/*.mts"
+    "tests/original/agent/responses-wire-original/**/*.mts",
+    "tests/original/agent/context-budget-original/**/*.mts"
   ],
   "exclude": []
 }

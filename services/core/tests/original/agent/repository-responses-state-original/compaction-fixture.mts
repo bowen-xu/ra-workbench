@@ -1,3 +1,4 @@
+import {must} from '../model-contracts-original/fixture.mts';
 // Original responses_state/tests/compaction.rs install/opaque/replacement/saved helpers.
 import type {checkpoint,compaction_strategy} from '@research-assistant/agent-core/context';import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {installOwned} from '../../../../src/agent/repository/context-windows.mts';import {id,type Connection,type ResponsesStateScope} from './fixture.mts';
@@ -5,4 +6,4 @@ export async function installWithRetained(db:Connection,scope:ResponsesStateScop
 export const install=(db:Connection,scope:ResponsesStateScope,output:compaction_strategy.CompactionOutput)=>installWithRetained(db,scope,output,[],null);
 export const opaque=():JsonValue=>({type:'compaction',encrypted_content:'installed-opaque',vendor_extra:{v:2n}});
 export const replacement=():JsonValue[]=>[{role:'developer',content:'current authority'},{role:'user',content:'retained and fresh'}];
-export const saved=async(db:Connection)=>(await db.get('select checkpoint_json from agent_responses_checkpoints')).checkpoint_json;
+export const saved=async(db:Connection)=>must(must(must((await db.get('select checkpoint_json from agent_responses_checkpoints'))))).checkpoint_json;

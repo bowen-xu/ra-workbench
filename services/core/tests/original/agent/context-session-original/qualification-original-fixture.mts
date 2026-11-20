@@ -1,3 +1,5 @@
+import {record} from '../model-contracts-original/fixture.mts';
+import {borrowMutable} from '../model-contracts-original/fixture.mts';
 /** Complete original qualification_fixture.rs, including no-domain-source assertions and saved note writer. */
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -31,6 +33,6 @@ export class Fixture {
     return {conversationId: this.conversation, requestId: id(), text, userInput: [{type: 'text', text, textElements}, ...userInput], resources, retrieval: null, model: null, queue: null};
   }
 }
-export async function saveNote(db: Connection, note: string, revision: bigint, text: string): Promise<void> {const document = await loadDocumentValue(db, note); document.blocks[0]!.content = {kind: 'inline', items: [{type: 'text', text, styles: []}]}; await saveDocumentIn(db, {document, expectedRevision: revision, saveReason: 'manual'});}
-export function mention(resource: Resource): UserInput {const encoded = decodeJsonValue(ResourceSerde.encode(resource)); assert.ok(encoded !== null && typeof encoded === 'object' && !Array.isArray(encoded)); assert.equal(typeof encoded.resourceId, 'string'); return {type: 'mention', name: 'Synthetic file mention Ω', target: {kind: 'file', sourceId: 'context:' + Buffer.from(encodeCanonicalJsonValue(encoded)).toString(), resourceId: encoded.resourceId, sourceUrl: null, revision: ''}};}
+export async function saveNote(db: Connection, note: string, revision: bigint, text: string): Promise<void> {const document = await loadDocumentValue(db, note); borrowMutable(document.blocks[0]!).content = {kind: 'inline', items: [{type: 'text', text, styles: []}]}; await saveDocumentIn(db, {document, expectedRevision: revision, saveReason: 'manual'});}
+export function mention(resource: Resource): UserInput {const encoded = decodeJsonValue(ResourceSerde.encode(resource)); assert.ok(encoded !== null && typeof encoded === 'object' && !Array.isArray(encoded)); assert.equal(typeof record(encoded).resourceId, 'string'); return {type: 'mention', name: 'Synthetic file mention Ω', target: {kind: 'file', sourceId: 'context:' + Buffer.from(encodeCanonicalJsonValue(encoded)).toString(), resourceId: record(encoded).resourceId, sourceUrl: null, revision: ''}};}
 export function model() {return [{providerId: 'qualification-fixture', modelId: 'qualification-fixture', revision: null}, null, null] as const;}

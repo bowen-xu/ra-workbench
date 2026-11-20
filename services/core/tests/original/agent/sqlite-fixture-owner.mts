@@ -24,11 +24,21 @@ export async function openFixtureConnection(filename = ':memory:'): Promise<Conn
     try {runtime.close();} catch (cleanup) {throw new AggregateError([cause, cleanup], 'fixture_sql_open_cleanup_failed');}
     throw cause;
   }
-  const close = async (): Promise<void> => {
-    // Preserve the native Promise/callback API; failed close retains its runtime.
-    if (connection.open) await connection.close();
-    runtime.close();
+  const physicalClose = connection.close.bind(connection);
+  let closing: Promise<void> | undefined;
+  let runtimeClosed = false;
+  const close = (): Promise<void> => {
+    if (closing !== undefined) return closing;
+    const operation = (async () => {
+      if (connection.open) await physicalClose();
+      if (!runtimeClosed) {runtime.close(); runtimeClosed = true;}
+    })();
+    closing = operation.catch(cause => {closing = undefined; throw cause;});
+    return closing;
   };
+  // The explicit async SQL port and its fallback share one real close owner.
+  // A failed native close retains the projection runtime and permits a retry.
+  connection.close = close;
   try {
     // Original fixed RAISE reasons declared by the authored failure fixtures;
     // no database/parameter-derived text is admitted to the public catalog.

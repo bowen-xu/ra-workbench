@@ -36,12 +36,12 @@ Node Core，完整迁移及功能一致性仍在验收。
   同一成品拥有者，SDK／第三方依赖来自当前安装的公开包。覆盖 92 个原测试文件；
   模型、工具和存储由原合成端口提供，不调用供应商，不表示 Core Agent 全部业务已验收。
 
-- `pnpm check:core-agent-model`：严格构建原 Core 和模型／Responses 的五组原测试，
-  然后关闭 TypeScript 加载，串行执行 27 个文件中的 131 项合同。包含 Chat 与 Responses
-  编码、原生事实、流式解码、续接、压缩预算及真实 loopback 传输错误；须在沙箱外运行，
-  服务与客户端共享同一网络环境。不调用模型／供应商，不替代完整 Core Agent 的聊天、
-  队列、存储和恢复验收。独立构建范围使用 `--with-agent-model-tests`，不能与其他测试
-  构建范围混用。
+- `pnpm check:core-agent-model`：严格构建原 Core 和模型／Responses、上下文预算的六组原测试，
+  然后关闭 TypeScript 加载，串行执行 38 个文件中的 178 项合同。包含 Chat 与 Responses
+  编码、原生事实、流式解码、续接、预算、冻结策略、指令目录边界和旧库升级校验；
+  SQL 使用真实 worker，传输错误使用实际 loopback，须在沙箱外运行。不调用模型／
+  供应商，不替代完整 Core Agent 的聊天、队列、存储和恢复验收。独立构建范围使用
+  `--with-agent-model-tests`，不能与其他测试构建范围混用。
 
 - `pnpm check:core-agent-transport`：严格构建原 Core 和完整传输原测试，关闭 TypeScript
   加载后串行执行 32 个文件。覆盖实际 Chat／Responses HTTP、账户与取消、重试、

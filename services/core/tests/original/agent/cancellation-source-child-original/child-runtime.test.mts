@@ -1,3 +1,5 @@
+import {record} from '../model-contracts-original/fixture.mts';
+import {must} from '../model-contracts-original/fixture.mts';
 // Original child_runtime/tests.rs + child_runtime.rs inline identity regression, complete source only.
 import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';import {join} from 'node:path';
 import {mkdirSync,writeFileSync,readFileSync,realpathSync} from 'node:fs';import Sqlite from 'better-sqlite3';
@@ -15,7 +17,7 @@ test('failed_lineage_requests_cancel_but_keeps_started_child_owned_until_complet
   const owned=sessions.startOwnedTurn(child,async(_turn,signal)=>{ready.notifyOne();await signal.cancelled();cancel.notifyOne();await release.notified();});const turn=owned.turn_id,receipt=owned.task;
   await ready.notified();assert.throws(()=>trackStarted(store,sessions,randomUUID(),child,owned));await timeout(5000,cancel.notified());assert.ok(sessions.tasks().hasActive(child));
   const failure=new TrackingFailure(child,randomUUID(),turn,randomUUID()),parent=randomUUID(),parentTurn=randomUUID(),parentContext=randomUUID();const result=failure.toolError(child,parent,parentTurn,parentContext);
-  assert.equal(result.code,'ToolOutcomeUnknownDiagnostic');const detail=result.diagnostic.toValue();assert.equal(detail.code,'CHILD_TRACKING_UNCONFIRMED');assert.equal(detail.conversationId,parent);assert.equal(detail.turnId,parentTurn);assert.equal(detail.contextSnapshotId,parentContext);assert.equal(detail.childConversationId,child);assert.equal(detail.childTurnId,turn);assert.equal(detail.childContextSnapshotId,failure.contextSnapshotId);assert.equal(detail.requestId,failure.requestId);
+  assert.equal(result.code,'ToolOutcomeUnknownDiagnostic');const detail=must(result.diagnostic).toValue();assert.equal(record(must(detail)).code,'CHILD_TRACKING_UNCONFIRMED');assert.equal(record(must(detail)).conversationId,parent);assert.equal(record(must(detail)).turnId,parentTurn);assert.equal(record(must(detail)).contextSnapshotId,parentContext);assert.equal(record(must(detail)).childConversationId,child);assert.equal(record(must(detail)).childTurnId,turn);assert.equal(record(must(detail)).childContextSnapshotId,failure.contextSnapshotId);assert.equal(record(must(detail)).requestId,failure.requestId);
   assert.equal(failure.toolError(randomUUID(),parent,parentTurn,parentContext).code,'ToolOutcomeUnknown');release.notifyOne();await timeout(5000,receipt.wait());
 });
 test('ordinary_root_without_call_caps_still_delegates_a_finite_allowance',async t=>{
