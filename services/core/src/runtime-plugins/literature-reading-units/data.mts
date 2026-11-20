@@ -6,7 +6,7 @@ import type {Connection} from '../../storage/connection.mts';
 import {ReadingUnitResources} from './resources.mts';
 import {ReadingUnitFailure as F} from './failure.mts';
 export function text(value: string): DataValue {return {kind: 'text', value};}
-export function optional(value: string | null): DataValue {return value === null ? {kind: 'null'} : text(value);}
+export function optional(value: string | null): DataValue {return value === null ? {kind: 'null', value: null} : text(value);}
 export class Row {
   private cursor = 0;
   constructor(private readonly values: readonly DataValue[]) {}

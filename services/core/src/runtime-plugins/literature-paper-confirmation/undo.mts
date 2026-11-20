@@ -21,7 +21,7 @@ export async function apply<P>(tx: Connection, resources: ConfirmationResources,
   const journal = new ConfirmationJournal(tx);
   for (const field of batch.fieldConfirmations) {
     const previous = await journal.facts().previousSnapshot(field.id); let previousSnapshot;
-    try {previousSnapshot = previous === null ? null : {some: decodeJsonValue(previous)};} catch {throw new AiError('InvalidInput', '确认前快照已损坏');}
+    try {previousSnapshot = previous === null ? null : {some: decodeJsonValue(Buffer.from(previous))};} catch {throw new AiError('InvalidInput', '确认前快照已损坏');}
     await unitConfirmation.undo(resources.units, tx, {readingUnitId: field.targetReadingUnitId, expectedRevision: field.targetAppliedRevision, previousSnapshot, confirmationBatchId: batch.id}, input => unitPolicy(policy, field.id, input));
   }
   await journal.appendUndo(randomUUID(), batch.id, key);

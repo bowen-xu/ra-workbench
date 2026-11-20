@@ -88,7 +88,7 @@ function integer(row: Row, index: number): bigint {const value = row[index]; if 
 function boolean(row: Row, index: number): boolean {return integer(row, index) !== 0n;}
 async function query<T>(db: Connection, sql: string, args: readonly BindValue[], decode: (row: Row) => T, first = false): Promise<T[]> {
   const mode = db.integerMode; db.configure('integerMode', 'bigint'); let statement;
-  try {statement = await db.prepare(sql.replace(/\n+$/u, '')); await statement.bind(args.map(value => typeof value === 'boolean' ? value ? 1 : 0 : value)); const values: T[] = []; for (;;) {const row = await statement.get({rowMode: 'array'}); if (row === undefined) return values; values.push(decode(row)); if (first) return values;}}
+  try {statement = await db.prepare(sql.replace(/\n+$/u, '')); await statement.bind(args.map(value => typeof value === 'boolean' ? value ? 1 : 0 : value)); const values: T[] = []; for (;;) {const row = await statement.get({rowMode: 'array'}); if (row === undefined) return values; if (!Array.isArray(row)) throw new Error('InvalidColumnType'); values.push(decode(row)); if (first) return values;}}
   catch (cause) {if (cause instanceof AiError) throw cause; throw AiError.fromDatabase(cause as Error);}
   finally {try {if (statement !== undefined) await statement.finalize().catch(() => {});} finally {db.configure('integerMode', mode);}}
 }
