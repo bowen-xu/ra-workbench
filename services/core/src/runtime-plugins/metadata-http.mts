@@ -3,10 +3,13 @@ import {EnvHttpProxyAgent, fetch} from 'undici';
 import type {DoiHttpBodyV1, DoiHttpErrorV1} from '@research-assistant/workbench-backend-sdk/doi-metadata';
 import type {SerdeResult} from '@research-assistant/workbench-backend-sdk/serde';
 export class MetadataHttp implements AsyncDisposable {
-  private readonly client = new EnvHttpProxyAgent();
+  private readonly client = new EnvHttpProxyAgent({proxyTunnel: false});
   static new(): MetadataHttp {return new MetadataHttp();}
-  async get(resolver: URL, accept: string, limit: number): Promise<SerdeResult<DoiHttpBodyV1, DoiHttpErrorV1>> {
+  async get(resolver: URL, accept: string, limit: number, signal?: AbortSignal): Promise<SerdeResult<DoiHttpBodyV1, DoiHttpErrorV1>> {
     const abort = new AbortController(), timer = setTimeout(() => abort.abort(new Error('request timed out')), 20_000);
+    const cancel = () => abort.abort(signal?.reason);
+    signal?.addEventListener('abort', cancel, {once: true});
+    if (signal?.aborted) cancel();
     let response: Awaited<ReturnType<typeof fetch>> | undefined;
     try {
       let url = resolver;
@@ -19,7 +22,9 @@ export class MetadataHttp implements AsyncDisposable {
           await response.body?.cancel(); url = new URL(location, url);
         }
       } catch (cause) {return {Err: {kind: 'send', cause: String(cause)}};}
-      const contentType = response.headers.get('content-type') ?? '', status = response.status;
+      const header = response.headers.get('content-type') ?? '', status = response.status;
+      // Original HeaderValue.to_str rejects non-ASCII bytes but permits HTAB.
+      const contentType = /^[\t\x20-\x7e]*$/u.test(header) ? header : '';
       if (status === 404) return {Err: {kind: 'notFound'}};
       if (status >= 400 && status <= 599) return {Err: {kind: 'status', status, cause: `HTTP status ${status} for url (${url.href})`}};
       const rawLength = response.headers.get('content-length');
@@ -27,9 +32,9 @@ export class MetadataHttp implements AsyncDisposable {
       // Preserve full-read then actual-length check, including chunked bodies.
       let bytes: Uint8Array; try {bytes = new Uint8Array(await response.arrayBuffer());} catch (cause) {return {Err: {kind: 'read', status, cause: String(cause)}};}
       if (bytes.length > limit) return {Err: {kind: 'tooLarge', status}};
-      let body: string; try {body = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);} catch (cause) {return {Err: {kind: 'utf8', status, cause: String(cause)}};}
+      let body: string; try {body = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);} catch (cause) {return {Err: {kind: 'utf8', status, cause: `invalid utf-8: ${String(cause)}`}};}
       return {Ok: {contentType, body, finalHttps: url.protocol === 'https:'}};
-    } finally {clearTimeout(timer); if (response?.body !== null && !response?.bodyUsed) await response?.body?.cancel().catch(() => {});}
+    } finally {clearTimeout(timer); signal?.removeEventListener('abort', cancel); if (response?.body !== null && !response?.bodyUsed) await response?.body?.cancel().catch(() => {});}
   }
   [Symbol.asyncDispose](): Promise<void> {return this.client.close();}
 }

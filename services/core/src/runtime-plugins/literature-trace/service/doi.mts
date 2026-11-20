@@ -58,10 +58,11 @@ async function doiOwned(owner: LiteratureTraceService, database: SharedDatabase,
 }
 async function lookupDoi(owner: LiteratureTraceService, key: string, instance: string, policy: Lookup): Promise<DoiTranslationV1> {
   if (policy.resolverLimit === 0n || policy.resolverLimit > 4n * 1024n * 1024n || policy.publisherLimit === 0n || policy.publisherLimit > 2n * 1024n * 1024n || policy.resolverAccept === '' || policy.publisherAccept === '') throw LiteratureTraceService.error('plugin_host_response_mismatch', 'DOI读取政策超出已授权边界。');
-  let resolver: URL | null = null, client: MetadataHttp | null = null, resolverResult: SerdeResult<DoiHttpBodyV1, DoiHttpErrorV1>;
+  let resolver: URL | null = null, client: MetadataHttp | null = null, resolverResult: SerdeResult<DoiHttpBodyV1, DoiHttpErrorV1> | undefined;
   try {resolver = policy.resolverOverride ?? new URL('https://doi.org/' + policy.normalized);} catch (cause) {resolverResult = {Err: {kind: 'invalidResolver', cause: String(cause)}};}
   try {
     if (resolver !== null) {try {client = MetadataHttp.new();} catch (cause) {resolverResult = {Err: {kind: 'client', cause: String(cause)}};} if (client !== null) resolverResult = await doiGet(owner, client, resolver, policy.resolverAccept, Number(policy.resolverLimit));}
+    if (resolverResult === undefined) throw LiteratureTraceService.error('plugin_host_response_mismatch', 'DOI读取缺少原 HTTP 结果。');
     const [translated] = await doiExchange(owner, key, instance, {kind: 'translate', normalizedDoi: policy.normalized, resolver: resolverResult, publisher: null});
     if (translated.status === 'translated') return translated.translation;
     if (translated.status !== 'needsPublisher') throw LiteratureTraceService.error('plugin_host_response_mismatch', 'DOI译码回复不匹配。');
@@ -71,9 +72,8 @@ async function lookupDoi(owner: LiteratureTraceService, key: string, instance: s
     if (complete.status !== 'translated') throw LiteratureTraceService.error('plugin_host_response_mismatch', 'DOI最终译码回复不匹配。'); return complete.translation;
   } finally {await client?.[Symbol.asyncDispose]();}
 }
-async function doiGet(owner: LiteratureTraceService, client: MetadataHttp, url: URL, accept: string, limit: number): Promise<SerdeResult<DoiHttpBodyV1, DoiHttpErrorV1>> {
+export async function doiGet(owner: LiteratureTraceService, client: MetadataHttp, url: URL, accept: string, limit: number): Promise<SerdeResult<DoiHttpBodyV1, DoiHttpErrorV1>> {
   owner.available();
-  // The existing HTTP owner must consume this signal in the centralized owner integration pass.
   const response = await client.get(url, accept, limit, owner.stopped.signal); if (owner.stopped.signal.aborted) throw LiteratureTraceService.error('plugin_host_stopping', '应用正在关闭DOI操作。'); return response;
 }
 async function doiExchange(owner: LiteratureTraceService, key: string, instance: string | null, input: DoiPreviewInputV1): Promise<readonly [DoiPreviewOutcomeV1, string]> {

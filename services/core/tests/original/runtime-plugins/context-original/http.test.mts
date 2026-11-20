@@ -16,7 +16,7 @@ async function server(response: Buffer) {
   const received = Promise.withResolvers<string>(), listener = createServer(socket => {
     void (async () => {
       const request: number[] = []; let complete = false;
-      for await (const chunk of socket) {
+      for await (const chunk of socket.iterator({destroyOnReturn: false})) {
         for (const byte of chunk) {request.push(byte); if (Buffer.from(request).subarray(-4).equals(Buffer.from('\r\n\r\n'))) {complete = true; break;} assert.ok(request.length < 8192);}
         if (complete) break;
       }
