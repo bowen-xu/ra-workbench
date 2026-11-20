@@ -39,11 +39,13 @@ export class AsyncMutex<Value> {
     catch (cause) {if (cause instanceof MutexUnwind) lease.poison(); throw cause;}
     finally {lease.release();}
   }
-  /** Final owner destruction only: wait for prior guards without clearing poison. */
-  async runForDrop<Result>(destroy: (value: Value) => Promise<Result>): Promise<Result> {
+  /** Only owners whose original policy recovers poison may use this; poison remains set. */
+  async runRecoveringPoison<Result>(action: (value: Value) => Promise<Result>): Promise<Result> {
     const {previous, lease} = this.reserve(); await previous;
-    try {return await destroy(lease.value);} finally {lease.release();}
+    try {return await action(lease.value);} finally {lease.release();}
   }
+  /** Final owner destruction waits for prior guards without clearing poison. */
+  runForDrop<Result>(destroy: (value: Value) => Promise<Result>): Promise<Result> {return this.runRecoveringPoison(destroy);}
 }
 
 export class AsyncRwLock {

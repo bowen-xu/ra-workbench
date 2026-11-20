@@ -76,6 +76,12 @@ Node Core，完整迁移及功能一致性仍在验收。
   限制、排队压缩及工作副本原生来源诊断；使用原合成端口和固定 JSON 夹具，不启动
   模型、SQL 或插件。完整命令业务链另行验收。构建范围为 `--with-agent-command-tests`。
 
+- `pnpm check:core-agent-tasks`：严格构建完整原任务／资源合同组及原取消提交门检查，
+  关闭 TypeScript 加载后执行 7 个原文件的 32 项检查和 3 项 Node 回归，全部通过、
+  零跳过。覆盖确切回执、取消联动、完成观察、等待与退出收尾；使用真实 Node 任务
+  拥有者和提交门，模型／工具由原合成端口提供，不调用供应商、SQL 或插件。
+  完整执行业务链仍须单独验收。构建范围为 `--with-agent-task-tests`。
+
 - `pnpm dev:desktop`：启动原生产组件树、Vite 热更新及 Electron/Node Core。默认开发资料
   位于 `.tmp/desktop-development/profile`，当前启动器限 macOS arm64。前端更新交给 Vite；
   Core／main／preload 修改先严格增量构建并冻结本次自有产物，成功后经过原界面保存／退出

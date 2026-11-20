@@ -7,7 +7,7 @@ import {randomUUID} from 'node:crypto';
 import {RunError,ToolOutcomeDiagnostic} from '@research-assistant/agent-core/runner';
 import {ModelError} from '@research-assistant/agent-core/model';
 import {AgentTaskRegistry,MAX_RECENT_RECEIPTS,type TaskReceipt} from '../../../../src/agent/tasks.mts';
-import {conversation,gate,canceled,registryFailure,tick} from './task-fixture.mts';
+import {conversation,gate,canceled,registryFailure,tick,cancelAndWaitScope} from './task-fixture.mts';
 const success=async()=>{};
 test('turn_lookup_does_not_identify_an_unadmitted_checker_as_owner',async()=>{
   const registry=new AgentTaskRegistry(),id=conversation(),turn=randomUUID(),claimed={value:false},waiting=gate();
@@ -58,7 +58,7 @@ test('scoped_drain_after_an_admission_fence_preserves_other_task_owners',async()
   const owned=registry.start(id,async signal=>{await signal.cancelled();throw canceled();});
   const otherId=conversation(),waiting=gate();
   const other=registry.start(otherId,async signal=>{await waiting.promise;assert.ok(!signal.isCancelled());});
-  assert.deepEqual(await registry.cancelAndWaitScope([id]),[[id,'Canceled']]);assert.equal(await owned.wait(),'Canceled');
+  assert.deepEqual(await cancelAndWaitScope(registry,[id]),[[id,'Canceled']]);assert.equal(await owned.wait(),'Canceled');
   assert.ok(registry.hasActive(otherId));assert.equal(await registry.start(conversation(),success).wait(),'Completed');
   waiting.resolve();assert.equal(await other.wait(),'Completed');
 });
@@ -121,8 +121,8 @@ test('cleanup_panic_keeps_original_diagnostic_and_recovery_status',async()=>{
   assert.equal(record(must(observed.diagnostic.toValue())).code,'context_persistence_failure');await registry.shutdown();
 });
 test('missing_runtime_returns_error_without_poisoning_registry',()=>{
-  const registry=new AgentTaskRegistry();assert.throws(()=>registry.start(conversation(),success),registryFailure('Unavailable'));
-  assert.doesNotThrow(()=>registry.state.lock()); // Original cfg(test) mutex poison observation; Node binding is deferred.
+  const registry=new AgentTaskRegistry(null);assert.throws(()=>registry.start(conversation(),success),registryFailure('Unavailable'));
+  assert.doesNotThrow(()=>registry.reserveIdle(conversation())[Symbol.dispose]()); // The same registry remains usable after missing-runtime rejection.
 });
 test('cleanup_keeps_admission_reserved_until_reconciliation_finishes',async()=>{
   const registry=new AgentTaskRegistry(),id=conversation(),entered=gate(),waiting=gate();

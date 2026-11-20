@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "typeRoots": ["./node_modules/@types", "../../node_modules/@types"]
+  },
+  "include": [
+    "src/**/*.mts",
+    "src/**/*.ts",
+    "tests/original/agent/execution-task-contracts-original/**/*.mts",
+    "tests/original/ai/provider-original/cancellation.test.mts",
+    "tests/contracts/agent-task-cancellation.test.mts"
+  ],
+  "exclude": []
+}
