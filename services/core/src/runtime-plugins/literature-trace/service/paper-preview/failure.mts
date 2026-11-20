@@ -1,5 +1,5 @@
 // Original paper_preview/failure.rs. Preserve original public errors and safe Native/source diagnostics.
-import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import {PaperContextErrorSerde, paperContextErrorMessage, type PaperContextError} from '@research-assistant/workbench-backend-sdk/paper-context-preview';
 import {Failure, type FailureCause} from '../../../../ai/structured-resource-validation/flow.mts';
@@ -9,7 +9,7 @@ import {AnalysisSupportError} from '../../../../ai/analysis-support.mts';
 import {SqlImmediateFailure} from '../../../../data-interface/sql-immediate/types.mts';
 import * as readingSources from '../../../../agent/reading-sources.mts';
 import * as readingSubmission from '../../../../agent/reading-submission.mts';
-import {HbsOperationError} from '../../../literature-hbs/index.mts';
+import {HbsOperationError, NativeFailureSerde} from '../../../literature-hbs/index.mts';
 import {NativeHostError} from '../../../native/diagnostics.mts';
 import {LiteratureTraceService} from '../../service.mts';
 type Boundary = BoundaryFailure<PaperContextError | readingSources.Error | readingSubmission.Error>;
@@ -35,7 +35,7 @@ export class Error extends globalThis.Error {
     else if (this.kind === 'Submission') value = writeShape(readingSubmission.ErrorSerde.shape, (this.detail as BoundaryFailure<readingSubmission.Error>).failure.error);
     else if (this.kind === 'Boundary') value = boundaryWire(this.detail as BoundaryFailure<PaperContextError>, error => writeShape(PaperContextErrorSerde.shape, error), paperContextErrorMessage);
     else value = boundaryWire(this.detail as BoundaryFailure<readingSources.Error>, error => writeShape(readingSources.ErrorSerde.shape, error), error => error.message);
-    if (typeof value === 'object' && value !== null && !Array.isArray(value)) value.paperContextOperation = 'preview'; return value;
+    return isJsonObject(value) ? {...value, paperContextOperation: 'preview'} : value;
   }
   intoSubmissionError(key: string, request: readingSubmission.PrepareRequest): readingSubmission.Error {
     if (this.kind === 'Native') return new Error('PaperHost', this.detail, 'notStarted').intoSubmissionError(key, request);
@@ -45,4 +45,4 @@ export class Error extends globalThis.Error {
     const original = boundary.failure.error as readingSubmission.Error, [message, diagnostic] = HbsOperationError.boundary(new BoundaryFailure(boundary.failure.mapError(String), boundary.phase, boundary.outcome, boundary.rollbackError)).intoWire(); return readingSubmission.SourceFailure.attach(original, message, diagnostic, null, request);
   }
 }
-function boundaryWire<E>(error: BoundaryFailure<E>, encode: (error: E) => JsonValue, display: (error: E) => string): JsonValue {const code = encode(error.failure.error), [message, diagnostic] = HbsOperationError.boundary(new BoundaryFailure(error.failure.mapError(display), error.phase, error.outcome, error.rollbackError)).intoWire(); return diagnostic === null ? code : {code, message, nativeFailure: diagnostic};}
+function boundaryWire<E>(error: BoundaryFailure<E>, encode: (error: E) => JsonValue, display: (error: E) => string): JsonValue {const code = encode(error.failure.error), [message, diagnostic] = HbsOperationError.boundary(new BoundaryFailure(error.failure.mapError(display), error.phase, error.outcome, error.rollbackError)).intoWire(); return diagnostic === null ? code : {code, message, nativeFailure: writeShape(NativeFailureSerde.shape, diagnostic)};}

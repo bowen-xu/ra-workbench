@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original agent/reading_sources.rs, c54f796: read-only restoration from the frozen turn snapshot.
 import {defineSerde, normalizeUuid} from '@research-assistant/workbench-backend-sdk/serde';
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -23,8 +24,8 @@ export class SourceCapture {
 }
 export const agentReadPaperTurnSources = (store: AppStore, request: Request): Promise<Response> => read(store, request);
 export async function read(store: AppStore, request: Request): Promise<Response> {
-  try {validateRequest(request);} catch (cause) {throw cause.toJSON();}
-  const binding = store.nativeNoteTrace(); if (binding !== null) try {return await binding.service.readPaperTurnSources(store, binding.packageKey, request);} catch (cause) {if (cause !== null && typeof cause === 'object' && !Array.isArray(cause)) {cause.conversationId = request.conversationId; cause.turnId = request.turnId; cause.paperId = request.paperId;} throw cause;}
+  try {validateRequest(request);} catch (cause) {if (!(cause instanceof Error)) throw cause; throw cause.toJSON();}
+  const binding = store.nativeNoteTrace(); if (binding !== null) try {const result = await binding.service.readPaperTurnSources(store, binding.packageKey, request); if ('Err' in result) throw result.Err; return result.Ok;} catch (cause) {if (cause !== null && typeof cause === 'object' && !Array.isArray(cause)) {Object.assign(cause, {conversationId: request.conversationId, turnId: request.turnId, paperId: request.paperId});} throw cause;}
   try {const guard = await store.connection(); try {let capture; try {capture = await captureSources(guard.raw, request);} catch (cause) {throw cause instanceof Failure ? cause.error : cause;} let source; try {source = store.requirePaperReadingSource();} catch {throw new Error('Unavailable');} let sources; try {sources = await agentPreview.materializeSourceLocations(source, guard.raw, request.paperId, capture.scope.snapshotId, capture.scope.contextHash, capture.allowed);} catch (cause) {throw previewError(cause);} return sourceResponse(request, capture, sources);} finally {await guard.close();}} catch (cause) {throw cause instanceof Error ? cause.toJSON() : new Error('Unavailable').toJSON();}
 }
 export async function captureSources(db: Connection, request: Request): Promise<SourceCapture> {
@@ -43,9 +44,9 @@ export async function readScope(db: Connection, request: Request): Promise<Scope
 }
 export function validateInput(scope: Scope, request: Request): readonly [Set<string>, string | null] {
   try {validateSubmissionInputWithImageReferences(scope.input, scope.images);} catch {throw new Error('Unavailable');} const sources = new Set<string>(); let retrieval: string | null = null;
-  for (const source of scope.input.context) {let anchor; try {if (source.anchor === null) throw new Error('Unavailable'); anchor = decodeJsonValue(Buffer.from(source.anchor));} catch {throw new Error('Unavailable');} const same = source.resourceId === request.paperId && anchor?.paperId === request.paperId && anchor?.snapshotId === scope.snapshotId;
+  for (const source of scope.input.context) {let anchor; try {if (source.anchor === null) throw new Error('Unavailable'); anchor = decodeJsonValue(Buffer.from(source.anchor));} catch {throw new Error('Unavailable');} const same = source.resourceId === request.paperId && isJsonObject(anchor) && anchor.paperId === request.paperId && anchor.snapshotId === scope.snapshotId;
     if (source.kind === 'paper') {if (source.revision !== scope.contextHash || !same || sources.has(source.sourceId)) throw new Error('Unbound'); sources.add(source.sourceId);}
-    else if (source.kind === 'retrieval') {const trace = anchor?.traceId; if (typeof trace !== 'string' || !same || source.revision !== 'trace:' + trace || source.sourceId !== 'retrieval:' + trace || retrieval !== null) throw new Error('Unbound'); retrieval = trace;}
+    else if (source.kind === 'retrieval') {const trace = isJsonObject(anchor) ? anchor.traceId : undefined; if (typeof trace !== 'string' || !same || source.revision !== 'trace:' + trace || source.sourceId !== 'retrieval:' + trace || retrieval !== null) throw new Error('Unbound'); retrieval = trace;}
     else throw new Error('Unbound');
   } return [sources, retrieval];
 }
