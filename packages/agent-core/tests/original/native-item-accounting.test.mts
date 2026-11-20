@@ -5,7 +5,7 @@ import {intentFromCall} from '@research-assistant/agent-core/model';
 import type {ModelMessage} from '@research-assistant/agent-core/model';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 function legacy(rawArgumentsJson:string|null):ModelMessage[]{return[{kind:'user',content:[{kind:'text',text:'question'}],sourceItemId:null},{kind:'assistant',content:[],phase:null,toolCalls:[{namespace:null,callId:'call',name:'read',arguments:{q:1n},rawArgumentsJson}]},{kind:'toolResult',callId:'call',content:'done',isError:false}];}
-const hash=(messages:readonly ModelMessage[])=>compaction.compactHistory(messages,65536n,65536n).record.historySha256;
+const hash=(messages:readonly ModelMessage[])=>compaction.compactHistory(messages,65536n,65536n).record.history_sha256;
 const codec=defineSerde<readonly checkpoint.StoredMessage[]>({kind:'array',item:checkpoint.StoredMessageSerde.shape});
 test('legacy_raw_arguments_are_measured_and_invalid_raw_intent_is_unknown',()=>{
  const estimator=new accounting.Utf8JsonTokenEstimator(),plain=estimator.estimate(legacy(null),[]),exactMessages=legacy('{'+ ' '.repeat(1024)+'"q":1}'),exact=estimator.estimate(exactMessages,[]);assert.notEqual(plain,null);assert.notEqual(exact,null);assert.equal((exact??0n)-(plain??0n),256n);assert.doesNotThrow(()=>compaction.compactHistory(legacy(null),512n,512n));assert.throws(()=>compaction.compactHistory(exactMessages,512n,512n));assert.equal(estimator.estimate(legacy('{"q":2}'),[]),null);

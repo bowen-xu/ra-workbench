@@ -1,6 +1,6 @@
 // Original runner/sample.rs, c54f796: one stream plus all owned in-flight tools.
 import type {CompletedModelItem, ModelRequest, ModelResponse, ModelStream, ModelStreamEvent} from '../model/types.mts';
-import {ModelError} from '../model/types.mts';
+import {ModelError, checkModelSignal} from '../model/types.mts';
 import {ResponseAssembler} from '../model/stream.mts';
 import type {TurnRunner} from './turn-runner.mts';
 import {RunError} from './error.mts';
@@ -18,15 +18,16 @@ export class SampleError extends Error {
  */
 export interface OwnedModelStream extends ModelStream, AsyncDisposable {}
 async function releaseStream(stream:ModelStream):Promise<void>{await stream[Symbol.asyncDispose]();}
-export async function sample(runner: TurnRunner, turnId: string, request: RunRequest, state: RunState, canFollowUp: boolean, context: SamplingContext | null): Promise<ModelResponse> {
+export async function sample(runner: TurnRunner, turnId: string, request: RunRequest, state: RunState, canFollowUp: boolean, context: SamplingContext | null, signal?: AbortSignal): Promise<ModelResponse> {
+  checkModelSignal(signal);
   let assembler: ResponseAssembler;
   try {assembler = new ResponseAssembler(runner.limits.response).withRequestedModel(request.model);} catch (error) {throw sampleError(error);}
   let stream: ModelStream;
-  try {stream = await runner.transport.start(structuredClone(request));} catch (error) {throw new SampleError(asRunError(error), true);}
+  try {stream = await runner.transport.start(structuredClone(request), signal);} catch (error) {throw new SampleError(asRunError(error), true);}
   const output = new OutputItems(), queue = new ToolQueue(runner.tools), start = request.messages.length;
   let toolsPhase = false, earlyResults = false, failure: RunError | null = null, response: ModelResponse | null = null;
   try {
-    let next = new PendingModelRead(stream.next());
+    let next = new PendingModelRead(() => stream.next(signal));
     for (;;) {
       const step = await queue.next(next);
       if (step.kind === 'tool') {
@@ -60,7 +61,7 @@ export async function sample(runner: TurnRunner, turnId: string, request: RunReq
           if (context !== null) await context.observeItem(turnId, request);
         }
       }
-      if (completed) break; next = new PendingModelRead(stream.next());
+      if (completed) break; next = new PendingModelRead(() => stream.next(signal));
     }
     response = assembler.finish();
     await output.completeLegacy(runner, turnId, response); appendLegacy(request, response, start);
@@ -75,7 +76,7 @@ export async function sample(runner: TurnRunner, turnId: string, request: RunReq
         await context.observeResponse(turnId, responseRequest, response); await context.observeItem(turnId, request);
       } else await context.observeResponse(turnId, request, response);
     }
-  } catch (cause) {failure = asRunError(cause);} finally {
+  } catch (cause) {failure = signal?.aborted && cause instanceof DOMException && cause.name === 'AbortError' ? RunError.fromModel(new ModelError('Canceled')) : asRunError(cause);} finally {
     // Release the original HTTP owner before draining tools or entering backoff.
     // Disposal adapter failures still cannot detach admitted effect owners.
     try {await releaseStream(stream);} catch (cause) {

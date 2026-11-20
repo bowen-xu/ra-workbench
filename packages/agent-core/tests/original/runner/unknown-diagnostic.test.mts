@@ -1,3 +1,4 @@
+import {isJsonObject as isOriginalJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original tests/runner/unknown_diagnostic.rs assertions, Workbench c54f796.
 import assert from 'node:assert/strict'; import {test} from 'node:test';
 import {ModelTransport, reconstructHistory, HistoryError, type ModelRequest, type ModelStream, type ModelStreamEvent, type ToolCall} from '@research-assistant/agent-core/model';
@@ -30,7 +31,7 @@ class Recording implements TurnEventSink {
   constructor(readonly sink: Sink) {this.events = [AgentEvent.new(uuid(1), 1n, 0n, uuid(4), {type: 'turnStarted', taskKind: 'regular', turnId: uuid(2), contextSnapshotId: uuid(3), model: model()})];}
   async emit(payload: EventPayload): Promise<void> {const event = AgentEvent.new(uuid(1), this.sink.projection.seq() + 1n, 0n, uuid(4), payload); await this.sink.emit(payload); this.events.push(event);}
 }
-function object(value: JsonValue): {[key: string]: JsonValue} {if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error('object'); return value;}
+function object(value: JsonValue): {[key: string]: JsonValue} {if (!isOriginalJsonObject(value)) throw new Error('object'); return value;}
 function errorValue(message: string) {assert.ok(message.startsWith('tool_outcome_unknown: ')); return object(decodeJsonValue(new TextEncoder().encode(message.slice('tool_outcome_unknown: '.length))));}
 async function runUnknown(detail: {[key: string]: JsonValue}): Promise<string> {
   const f = setup([]), id = detail.callId; if (typeof id !== 'string') throw new Error('callId');

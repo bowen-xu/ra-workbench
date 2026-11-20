@@ -38,7 +38,7 @@ test('retrieval_constructor_uses_stable_source_identity', () => {
   assert.equal(source.resourceId, 'paper-1'); assert.equal(source.revision, 'trace:trace-1');
 });
 test('retrieval_constructor_rejects_invalid_query_identity', () => {
-  for (const [trace, query] of [['trace-1', '\n'], ['t'.repeat(161), 'query']]) {
+  for (const [trace, query] of [['trace-1', '\n'], ['t'.repeat(161), 'query']] as const) {
     assert.throws(() => retrievalContext(trace, 'paper-1', 'trace:trace-1', query, 'context', null),
       error => error instanceof SubmissionError && error.code === 'InvalidInput');
   }

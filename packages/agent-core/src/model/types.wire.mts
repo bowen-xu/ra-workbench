@@ -1,7 +1,8 @@
 /** One-time generated Serde boundary from packages/agent-core/src/model/types.rs at c54f79601cc6bd5fb778b939535a4ef95dd32d70. */
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
-import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
+import {defineSerde, readShape, writeShape} from "@research-assistant/workbench-backend-sdk/serde";
+import {intentFromStored} from './tool-intent.mts';
 import {type AssistantMessagePhase, AssistantMessagePhaseSerde} from "../protocol/event.wire.mts";
 import {type ReasoningSummary, ReasoningSummarySerde} from "./reasoning.wire.mts";
 import {type NativeItemData, NativeItemDataSerde} from "../protocol/native-item.wire.mts";
@@ -29,12 +30,31 @@ export interface ToolCallIntent {
   readonly "namespace": (string | null);
 }
 
-export const ToolCallIntentSerde = defineSerde<ToolCallIntent>({kind:'struct',denyUnknown:false,fields:{
+const toolCallIntentOutput: Shape = {kind:'struct',denyUnknown:false,fields:{
   "callId": {shape: {kind: 'string'}},
   "name": {shape: {kind: 'string'}},
   "rawArgumentsJson": {shape: {kind: 'string'}},
   "namespace": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true, default: null}
+}};
+interface StoredIntentInput {
+  readonly callId: string; readonly name: string; readonly namespace: string | null;
+  readonly arguments: {readonly some: JsonValue} | null;
+  readonly rawArgumentsJson: string | null;
+}
+// The original present_value decoder distinguishes an absent parsed argument
+// from an explicit JSON null. Earlier checkpoints may contain both copies.
+const storedIntent = defineSerde<StoredIntentInput>({kind:'struct',denyUnknown:false,fields:{
+  callId: {shape: {kind:'string'}}, name: {shape: {kind:'string'}},
+  namespace: {shape: {kind:'option',item:{kind:'string'}},default:null},
+  arguments: {shape: {kind:'custom',read: value => ({some: readShape({kind:'json'},value) as JsonValue}),
+    write: () => {throw new Error('STORED_INTENT_INPUT_ONLY');}},default:null},
+  rawArgumentsJson: {shape: {kind:'option',item:{kind:'string'}},default:null},
 }});
+export const ToolCallIntentSerde = defineSerde<ToolCallIntent>({kind:'custom',read(value) {
+  const parsed = readShape(storedIntent.shape,value) as StoredIntentInput;
+  return intentFromStored({callId:parsed.callId,name:parsed.name,namespace:parsed.namespace,rawArgumentsJson:parsed.rawArgumentsJson,
+    ...(parsed.arguments === null ? {} : {arguments:parsed.arguments.some})});
+},write: value => writeShape(toolCallIntentOutput,value)});
 
 export interface CapturedHistoryRef {
   readonly "conversationId": string;

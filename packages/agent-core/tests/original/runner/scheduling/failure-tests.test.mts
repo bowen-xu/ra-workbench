@@ -1,3 +1,4 @@
+import {isJsonObject as isOriginalJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original tests/runner/scheduling/failure_tests.rs assertions, Workbench c54f796.
 import assert from 'node:assert/strict'; import {test} from 'node:test';
 import {ModelError, ModelTransport, type ModelRequest, type ModelStream, type ModelStreamEvent} from '@research-assistant/agent-core/model';
@@ -44,7 +45,7 @@ test('in_stream_receipt_diagnostic_keeps_persistence_barrier_and_original_detail
   let observed: RunError | undefined;
   try {await new TurnRunner({...f, transport, tools, limits: limits()}).run(uuid(2), f.request); assert.fail('original receipt diagnostic must survive teardown');}
   catch (error) {if (!(error instanceof RunError)) throw error; observed = error;}
-  assert.equal(observed.code, 'EventSinkDiagnostic'); const value = observed.diagnostic?.toValue(); assert.ok(value);
+  assert.equal(observed.code, 'EventSinkDiagnostic'); const value = observed.diagnostic?.toValue(); assert.ok(isOriginalJsonObject(value));
   assert.equal(value.safeCause, 'owner_ack_failed'); assert.equal(value.callId, 'read-a'); assert.equal(state.finished, 2n); assert.deepEqual(state.receipts, []);
   noConflictingStarts(state, false); assert.equal(transport.requests.length, 1); assert.equal(f.sink.projection.turn(uuid(2))?.outcome, null, 'receipt failure cannot publish a terminal result');
 });

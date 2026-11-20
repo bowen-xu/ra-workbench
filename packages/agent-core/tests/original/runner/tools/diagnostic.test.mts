@@ -1,10 +1,12 @@
+import {isJsonObject as isOriginalJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original runner/tools/diagnostic_tests.rs assertions, Workbench c54f796.
 import assert from 'node:assert/strict'; import {test} from 'node:test';
 import {RunError, ToolOutcomeDiagnostic} from '@research-assistant/agent-core/runner';
-import {diagnosticIdentifier, failurePriority, rejectedCall} from '../../../../src/runner/tools.mts';
+import {failurePriority, rejectedCall} from '../../../../src/runner/tools.mts';
 import type {ModelRequest, ToolCallIntent} from '@research-assistant/agent-core/model';
 import {decodeJsonValue, encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {uuid} from '../fixture.mts';
+import {diagnosticIdentifier} from '../../../../src/runner/tools.mts';
 test('diagnostic_identifiers_are_bounded_and_do_not_embed_arbitrary_text', () => {
   assert.equal(diagnosticIdentifier('research_read_file'), 'research_read_file');
   for (const value of ['private body\nsecret', '{"body":"secret"}', 'a'.repeat(129), '']) assert.equal(diagnosticIdentifier(value), '<invalid identifier>');
@@ -16,7 +18,7 @@ test('rejection_reports_exact_qualified_identity_without_exposing_unsafe_names',
   const call: ToolCallIntent = {callId: 'call', namespace: 'source_b', name: 'read', rawArgumentsJson: '{}'};
   function diagnostic(call: ToolCallIntent) {
     const error = rejectedCall(call, request, 'rejected', 0n); if (error.code !== 'ToolRejectionDiagnostic' || error.detail === undefined) throw new Error('diagnostic');
-    const value = decodeJsonValue(new TextEncoder().encode(error.detail)); if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error('object diagnostic'); return value;
+    const value = decodeJsonValue(new TextEncoder().encode(error.detail)); if (!isOriginalJsonObject(value)) throw new Error('object diagnostic'); return value;
   }
   assert.equal(diagnostic(call).advertised, false); assert.equal(diagnostic(call).toolNamespace, 'source_b');
   assert.equal(diagnostic({...call, namespace: 'source_a'}).advertised, true);

@@ -36,7 +36,7 @@ test('failed_response_keeps_done_native_messages_but_interrupts_unfinished_draft
 });
 test('text_between_two_calls_keeps_native_order_and_both_result_pairs', async () => {
   const output: ModelStreamEvent[] = [begin(), ...call('first-call', '{}'), ...message('progress', 'between calls', 'commentary'), ...call('second-call', '{}'),
-    {kind: 'outputOrder', items: [{kind: 'toolCall', id: 'first-call'}, {kind: 'message', id: 'first'}, {kind: 'toolCall', id: 'second-call'}]}, {kind: 'completed', reason: 'toolCalls', endTurn: null}];
+    {kind: 'outputOrder', items: [{kind: 'toolCall', id: 'first-call'}, {kind: 'message', id: 'progress'}, {kind: 'toolCall', id: 'second-call'}]}, {kind: 'completed', reason: 'toolCalls', endTurn: null}];
   const f = setup([output, answer()]), tools = new Tools(f.sink); await runner(f, tools).run(uuid(2), f.request); assert.equal(tools.executed, 2n);
   validateModelRequest({...f.request, messages: reconstructHistory(f.sink.projection)}, f.transport.capabilities());
   const turn = f.sink.projection.turn(uuid(2)), items = turn?.itemOrder.map(id => turn.items.get(id));

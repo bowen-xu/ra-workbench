@@ -87,7 +87,7 @@ test('exact_model_accounting_and_existing_prefill_port_determine_scoped_remainin
 });
 test('injected_unknown_capacity_and_usage_remain_distinct_from_zero_remaining', () => {
   class Unknown extends ContextTokenEstimator {estimate(): null {return null;}}
-  const model = {providerId: 'fixture', modelId: 'model', revision: null}, accounting = new ContextAccounting({model, budget: null, unknown_window_trigger_tokens: 100n, estimator: new Unknown()});
+  const model = {providerId: 'fixture', modelId: 'model', revision: null}, accounting: ContextAccounting = new ContextAccounting({model, budget: null, unknown_window_trigger_tokens: 100n, estimator: new Unknown()});
   const p = policy(), unknown = p.status(accounting, model, [], [], null); assert.equal(unknown.base_window_tokens_remaining, null);
   const window = TokenBudgetWindow.initial(id(1)), decision = window.postSampling(p, unknown, true); assert.equal(decision.rollover, false); assert.equal(decision.reminder, null); assert.equal(decision.fallback, null);
   accounting.estimator = new Bytes(); const known = p.status(accounting, model, [{kind: 'system', text: 'x'.repeat(100)}], [], null);

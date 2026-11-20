@@ -16,6 +16,7 @@ export class Sink implements TurnEventSink{
 class Stream implements ModelStream{
  constructor(readonly queue:(ModelStreamEvent|ModelError)[]){}
  async next():Promise<ModelStreamEvent|null>{const value=this.queue.shift();if(value instanceof ModelError)throw value;return value??null;}
+ async [Symbol.asyncDispose]():Promise<void>{this.queue.length=0;}
 }
 export class Transport extends ModelTransport{
  readonly requests:ModelRequest[]=[];
@@ -28,7 +29,7 @@ export class Tools extends ToolExecutor{
  constructor(readonly state:State){super();}
  validate(_call:ToolCall):void{}
  async authorizeAndExecute(_call:ToolCall):Promise<ToolOutput>{
-  assert.ok([...this.state.history.turn(uuid(2))?.items.values()??[]].some(item=>item.kind.type==='toolCall'&&item.completed&&item.source?.providerDataJson!=null));this.calls+=1;return{content:'evidence',isError:false};
+  assert.ok([...this.state.history.turn(uuid(2))?.items.values()??[]].some(item=>item.kind.type==='toolCall'&&item.completed&&item.source?.providerDataJson!=null));this.calls+=1;return{content:'evidence',is_error:false};
  }
 }
 export class Ids implements RunIdSource{value=1000;nextId():string{return uuid(this.value++);}}
@@ -39,7 +40,7 @@ export function setup(streams:(ModelStreamEvent|ModelError)[][]){
  const request:ModelRequest={requestId:uuid(4),model:model(),messages:[{kind:'user',content:[{kind:'text',text:'question'}],sourceItemId:uuid(10)}],tools:[{namespace:null,name:'read',description:'fixture read',parameters:{type:'object'}}],maxOutputTokens:1000,parallelToolCalls:false,reasoningEffort:null,capturedHistory:{conversationId:uuid(1),throughSeq:4n,afterSeq:0n,turns:[{turnId:uuid(2),userItemIds:[uuid(10)]}]}};
  return{transport:new Transport(streams),sink,tools:new Tools(state),ids:new Ids(),request};
 }
-export function limits():RunLimits{return{modelCalls:3n,toolCalls:8n,outputBytes:65536n,toolOutputBytes:65536n,response:{textBytes:65536n,argumentBytes:65536n,toolCalls:8n}};}
+export function limits():RunLimits{return{model_calls:3n,tool_calls:8n,output_bytes:65536n,tool_output_bytes:65536n,response:{textBytes:65536n,argumentBytes:65536n,toolCalls:8n}};}
 export function start(responseId:string):ModelStreamEvent{return{kind:'startedWithoutModel',responseId};}
 export function reasoning():ModelStreamEvent{return done(complete(null,native('reasoning','r')));}
 export const run=(fixture:ReturnType<typeof setup>,budget=limits())=>new TurnRunner({transport:fixture.transport,tools:fixture.tools,sink:fixture.sink,ids:fixture.ids,limits:budget}).run(uuid(2),fixture.request);

@@ -13,7 +13,7 @@ import type {AgentEvent as EventWire, EventPayload, ItemKind, CanonicalItemSourc
   HookPromptFragment, ModelIdentity} from './event.wire.mts';
 export type {EventPayload, ItemKind, CanonicalItemSource, HookPromptFragment, ModelIdentity,
   TurnPhase, TurnOutcome, TaskKind, AssistantMessagePhase, FailureCategory} from './event.wire.mts';
-export {ModelIdentitySerde, TurnPhaseSerde, TurnOutcomeSerde, TaskKindSerde,
+export {AgentEventSerde, ModelIdentitySerde, TurnPhaseSerde, TurnOutcomeSerde, TaskKindSerde,
   ItemKindSerde, EventPayloadSerde, CanonicalItemSourceSerde, HookPromptFragmentSerde,
   AssistantMessagePhaseSerde, FailureCategorySerde} from './event.wire.mts';
 export const MAX_EVENT_NAME_CHARS = 256;

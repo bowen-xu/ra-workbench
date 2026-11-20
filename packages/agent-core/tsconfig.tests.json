@@ -1,0 +1,143 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "../../.tmp/agent-core-contracts/packages/agent-core",
+    "lib": [
+      "ES2024"
+    ],
+    "paths": {
+      "@research-assistant/agent-core": [
+        "./src/index.mts"
+      ],
+      "@research-assistant/agent-core/config": [
+        "./src/config.mts"
+      ],
+      "@research-assistant/agent-core/context": [
+        "./src/context/index.mts"
+      ],
+      "@research-assistant/agent-core/context/accounting": [
+        "./src/context/accounting.mts"
+      ],
+      "@research-assistant/agent-core/context/checkpoint": [
+        "./src/context/checkpoint.mts"
+      ],
+      "@research-assistant/agent-core/context/checkpoint-store": [
+        "./src/context/checkpoint-store.mts"
+      ],
+      "@research-assistant/agent-core/context/compaction": [
+        "./src/context/compaction.mts"
+      ],
+      "@research-assistant/agent-core/context/compaction-hooks": [
+        "./src/context/compaction-hooks.mts"
+      ],
+      "@research-assistant/agent-core/context/compaction-strategy": [
+        "./src/context/compaction-strategy.mts"
+      ],
+      "@research-assistant/agent-core/context/remote-compaction-input": [
+        "./src/context/remote-compaction-input.mts"
+      ],
+      "@research-assistant/agent-core/context/retained-text": [
+        "./src/context/retained-text.mts"
+      ],
+      "@research-assistant/agent-core/context/text-compaction": [
+        "./src/context/text-compaction.mts"
+      ],
+      "@research-assistant/agent-core/context/token-budget": [
+        "./src/context/token-budget.mts"
+      ],
+      "@research-assistant/agent-core/context/token-budget/reset": [
+        "./src/context/token-budget/reset.mts"
+      ],
+      "@research-assistant/agent-core/context/token-budget/tools": [
+        "./src/context/token-budget/tools.mts"
+      ],
+      "@research-assistant/agent-core/conversation": [
+        "./src/conversation/index.mts"
+      ],
+      "@research-assistant/agent-core/extensions": [
+        "./src/extensions.mts"
+      ],
+      "@research-assistant/agent-core/git": [
+        "./src/git.mts"
+      ],
+      "@research-assistant/agent-core/input-queue": [
+        "./src/input-queue.mts"
+      ],
+      "@research-assistant/agent-core/instructions": [
+        "./src/instructions.mts"
+      ],
+      "@research-assistant/agent-core/mcp": [
+        "./src/mcp.mts"
+      ],
+      "@research-assistant/agent-core/model": [
+        "./src/model/index.mts"
+      ],
+      "@research-assistant/agent-core/model/tool-output": [
+        "./src/model/tool-output.mts"
+      ],
+      "@research-assistant/agent-core/primitives": [
+        "./src/primitives.mts"
+      ],
+      "@research-assistant/agent-core/prompt-template": [
+        "./src/prompt-template.mts"
+      ],
+      "@research-assistant/agent-core/protocol": [
+        "./src/protocol/index.mts"
+      ],
+      "@research-assistant/agent-core/resilience": [
+        "./src/resilience.mts"
+      ],
+      "@research-assistant/agent-core/runner": [
+        "./src/runner/index.mts"
+      ],
+      "@research-assistant/agent-core/session": [
+        "./src/session.mts"
+      ],
+      "@research-assistant/agent-core/skills": [
+        "./src/skills.mts"
+      ],
+      "@research-assistant/agent-core/skills/instructions": [
+        "./src/skills/instructions.mts"
+      ],
+      "@research-assistant/agent-core/skills/selection": [
+        "./src/skills/selection.mts"
+      ],
+      "@research-assistant/agent-core/steering": [
+        "./src/steering.mts"
+      ],
+      "@research-assistant/agent-core/submission": [
+        "./src/submission.mts"
+      ],
+      "@research-assistant/agent-core/subtasks": [
+        "./src/subtasks.mts"
+      ],
+      "@research-assistant/agent-core/text-patch": [
+        "./src/text-patch/index.mts"
+      ],
+      "@research-assistant/agent-core/text-patch/address": [
+        "./src/text-patch/address.mts"
+      ],
+      "@research-assistant/agent-core/text-patch/backend": [
+        "./src/text-patch/backend.mts"
+      ],
+      "@research-assistant/agent-core/tool-registry": [
+        "./src/tool-registry.mts"
+      ],
+      "@research-assistant/agent-core/user-input": [
+        "./src/user-input.mts"
+      ],
+      "@research-assistant/agent-core/user-input/evidence": [
+        "./src/user-input/evidence.mts"
+      ],
+      "@research-assistant/agent-core/workspace": [
+        "./src/workspace.mts"
+      ]
+    }
+  },
+  "include": [
+    "src/**/*.mts",
+    "tests/original/**/*.mts"
+  ],
+  "exclude": []
+}

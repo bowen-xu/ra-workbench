@@ -1,3 +1,4 @@
+import {isJsonObject as isOriginalJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original tests/runner/canonical_tool.rs assertions, Workbench c54f796.
 import assert from 'node:assert/strict'; import {test} from 'node:test';
 import {ToolExecutor, RunError, type ToolOutput} from '@research-assistant/agent-core/runner';
@@ -5,7 +6,7 @@ import type {ToolCall, ModelStreamEvent} from '@research-assistant/agent-core/mo
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {ToolRegistration, ToolRegistry} from '@research-assistant/agent-core/tool-registry';
 import {setup, runner, Sink, uuid, begin, answer, errorCode} from './fixture.mts';
-function field(value: JsonValue, key: string): JsonValue | undefined {return value !== null && typeof value === 'object' && !Array.isArray(value) ? value[key] : undefined;}
+function field(value: JsonValue, key: string): JsonValue | undefined {return isOriginalJsonObject(value) ? value[key] : undefined;}
 export function correctedRoute(name: string, raw: string, namespace: string | null): ModelStreamEvent[] {return [begin(),
   {kind: 'toolCallStarted', callId: 'canonical-call', name: 'read'}, {kind: 'toolArgumentsDelta', callId: 'canonical-call', delta: '{"value":"draft"}'},
   {kind: 'outputItemDone', item: {canonicalItemId: null, native: null, normalized: {type: 'toolCall', callId: 'canonical-call', name, rawArgumentsJson: raw, namespace}}},

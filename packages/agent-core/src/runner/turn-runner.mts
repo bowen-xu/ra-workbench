@@ -1,7 +1,7 @@
 // Original agent-core/src/runner.rs main-turn loop, c54f796; Codex e363b08c, Apache-2.0.
 // Copyright 2025 OpenAI. One terminal boundary owns sampling, tools and finalization.
 import type {ModelMessage, ModelRequest, ModelTransport} from '../model/types.mts';
-import {validateModelRequest} from '../model/types.mts';
+import {validateModelRequest, checkModelSignal} from '../model/types.mts';
 import {boundToolResults, projectToolResults} from '../model/tool-output.mts';
 import type {ReasoningSummaryIndex, TurnOutcome} from '../protocol/index.mts';
 import {NoAdditionalInput, NoRetryWait, type ToolExecutor, type TurnEventSink, type RunIdSource,
@@ -20,12 +20,12 @@ function ownedRequest(request: ModelRequest): RunRequest {const owned = structur
 export class TurnRunner implements TurnRunnerPorts {
   readonly transport: ModelTransport; readonly tools: ToolExecutor; readonly sink: TurnEventSink; readonly ids: RunIdSource; readonly limits: RunLimits;
   constructor(ports: TurnRunnerPorts) {this.transport = ports.transport; this.tools = ports.tools; this.sink = ports.sink; this.ids = ports.ids; this.limits = ports.limits;}
-  run(turnId: string, request: ModelRequest): Promise<TurnRunResult> {return this.runWithInput(turnId, request, new NoAdditionalInput());}
-  runWithInput(turnId: string, request: ModelRequest, input: TurnInputSource): Promise<TurnRunResult> {return this.runWithRetryWait(turnId, request, input, new NoRetryWait());}
-  runWithRetryWait(turnId: string, request: ModelRequest, input: TurnInputSource, retryWait: RetryWait): Promise<TurnRunResult> {return this.runWithSamplingContext(turnId, request, input, retryWait, null);}
-  async runWithSamplingContext(turnId: string, request: ModelRequest, input: TurnInputSource, retryWait: RetryWait, context: SamplingContext | null): Promise<TurnRunResult> {
+  run(turnId: string, request: ModelRequest, signal?: AbortSignal): Promise<TurnRunResult> {return this.runWithInput(turnId, request, new NoAdditionalInput(), signal);}
+  runWithInput(turnId: string, request: ModelRequest, input: TurnInputSource, signal?: AbortSignal): Promise<TurnRunResult> {return this.runWithRetryWait(turnId, request, input, new NoRetryWait(), signal);}
+  runWithRetryWait(turnId: string, request: ModelRequest, input: TurnInputSource, retryWait: RetryWait, signal?: AbortSignal): Promise<TurnRunResult> {return this.runWithSamplingContext(turnId, request, input, retryWait, null, signal);}
+  async runWithSamplingContext(turnId: string, request: ModelRequest, input: TurnInputSource, retryWait: RetryWait, context: SamplingContext | null, signal?: AbortSignal): Promise<TurnRunResult> {
     let result: TurnRunResult | null = null, failure: RunError | null = null, outcome: TurnOutcome;
-    try {result = await this.runInner(turnId, ownedRequest(request), input, retryWait, context); outcome = 'completed';} catch (cause) {
+    try {result = await this.runInner(turnId, ownedRequest(request), input, retryWait, context, signal); outcome = 'completed';} catch (cause) {
       failure = asRunError(cause); if (failure.isEventSink()) throw failure;
       outcome = failure.code === 'Model' && failure.modelError?.code === 'Canceled' ? 'canceled' : 'failed';
     }
@@ -34,7 +34,7 @@ export class TurnRunner implements TurnRunnerPorts {
     if (failure !== null) throw failure;
     if (result === null) throw new Error('successful run result'); return result;
   }
-  private async runInner(turnId: string, initial: RunRequest, input: TurnInputSource, retryWait: RetryWait, context: SamplingContext | null): Promise<TurnRunResult> {
+  private async runInner(turnId: string, initial: RunRequest, input: TurnInputSource, retryWait: RetryWait, context: SamplingContext | null, signal?: AbortSignal): Promise<TurnRunResult> {
     if (this.limits.model_calls === 0n || this.limits.output_bytes === 0n || this.limits.tool_output_bytes === 0n) throw new RunError('Budget');
     const policy = this.transport.toolOutputHistoryPrepared() ? null : this.transport.toolOutputPolicy();
     let request = initial;
@@ -42,6 +42,7 @@ export class TurnRunner implements TurnRunnerPorts {
     const responses = [], state: RunState = {usedCalls: new Set(), toolCount: 0n, outputBytes: 0n, failedAttempts: 0, usage: {input: 0n, output: 0n}};
     let prepareSampling = false, modelNeedsFollowUp = false, canDrainPendingInput = false, modelCalls = 0n, inputSealed = false, stopHookActive = false;
     for (;;) {
+      checkModelSignal(signal);
       if (this.limits.model_calls !== null && modelCalls >= this.limits.model_calls) throw new RunError('Budget');
       modelCalls = checkedUsizeAdd(modelCalls, 1n);
       // The first response boundary owns the already admitted fresh input.
@@ -59,10 +60,10 @@ export class TurnRunner implements TurnRunnerPorts {
       await this.sink.emit({type: 'modelOutputInterleavingStarted', turnId, attemptId: request.requestId});
       const canFollowUp = this.limits.model_calls === null || modelCalls < this.limits.model_calls, sampleHistoryStart = request.messages.length;
       let response;
-      try {response = await sample(this, turnId, request, state, canFollowUp, context);} catch (cause) {
+      try {response = await sample(this, turnId, request, state, canFollowUp, context, signal);} catch (cause) {
         if (!(cause instanceof SampleError)) throw cause;
         if (cause.model_failed && cause.error.code === 'Model' && cause.error.modelError !== undefined) {
-          await retryModelFailure(this, turnId, request.requestId, cause.error.modelError, state, retryWait, canFollowUp);
+          await retryModelFailure(this, turnId, request.requestId, cause.error.modelError, state, retryWait, canFollowUp, signal);
           if (request.messages.slice(sampleHistoryStart).some(message => message.kind === 'toolResult')) {prepareSampling = true; modelNeedsFollowUp = true;}
           continue;
         }

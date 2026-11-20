@@ -1,3 +1,4 @@
+import {isJsonObject as isOriginalJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original text_patch/tests.rs and backend.rs receipt assertions, Workbench c54f796.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -25,7 +26,7 @@ test('applies_multiple_chunks_without_position_drift', () => {
 });
 test('rejects_duplicate_matches_and_whitespace_or_punctuation_fuzz', () => {
   assert.throws(() => update('same\nsame\n', '@@\n-same\n+new'), error => error instanceof PatchConflict && error.kind === 'Ambiguous');
-  for (const [text, body] of [[' same\n', '@@\n-same\n+new'], ['“词语”\n', '@@\n-"词语"\n+新词']]) {
+  for (const [text, body] of [[' same\n', '@@\n-same\n+new'], ['“词语”\n', '@@\n-"词语"\n+新词']] as const) {
     const error = missing(text, body); assert.equal(error.kind, 'MissingContext'); assert.equal(error.chunk, 1n);
   }
 });
@@ -54,7 +55,7 @@ test('legacy_proposal_identity_is_read_but_only_change_id_is_written', () => {
   const receipt = TargetResultSerde.decode(encodeJsonValue({path: 'source://note', status: 'applied', message: 'saved', proposalId: 'change', generation: 2n}));
   assert.equal(receipt.changeId, 'change');
   const current = decodeJsonValue(TargetResultSerde.encode(receipt));
-  assert.equal(current !== null && typeof current === 'object' && !Array.isArray(current) ? current.changeId : undefined, 'change');
-  assert.equal(current !== null && typeof current === 'object' && !Array.isArray(current) ? current.proposalId : undefined, undefined);
+  assert.equal(isOriginalJsonObject(current) ? current.changeId : undefined, 'change');
+  assert.equal(isOriginalJsonObject(current) ? current.proposalId : undefined, undefined);
   assert.equal(TargetResultSerde.decode(TargetResultSerde.encode(receipt)).changeId, receipt.changeId);
 });

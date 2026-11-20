@@ -1,3 +1,4 @@
+import {isJsonObject as isOriginalJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original tests/runner/argument_feedback.rs assertions, Workbench c54f796.
 import assert from 'node:assert/strict'; import {test} from 'node:test';
 import {reconstructHistory, validateModelRequest, type ModelStreamEvent, type ToolCall} from '@research-assistant/agent-core/model';
@@ -8,7 +9,7 @@ class ArgumentTools extends ToolExecutor {
   executions = 0n; receipts = 0n;
   validate(call: ToolCall): void {
     const args = call.arguments;
-    if (args === null || typeof args !== 'object' || Array.isArray(args)) throw new RunError('ToolArguments', 'This read tool requires an object.');
+    if (!isOriginalJsonObject(args)) throw new RunError('ToolArguments', 'This read tool requires an object.');
     if (args.deny === true) throw new RunError('ToolRejected');
     if (args.maxChars === 13500n || args.maxChars === 13500) throw new RunError('ToolArguments', 'maxChars must be 1–8000; use nextChar for the next page.');
   }
@@ -59,7 +60,7 @@ test('fatal_later_validation_retains_accepted_calls_and_feedback', async () => {
   const turn = f.sink.projection.turn(uuid(2)); assert.equal(turn?.outcome, 'failed'); assert.equal(turn?.failure?.[1], 'toolRound');
   const error = turn?.failure?.[0]; if (error === undefined) throw new Error('failure'); assert.ok(error.startsWith('tool request rejected: '));
   const diagnostic = decodeJsonValue(new TextEncoder().encode(error.slice('tool request rejected: '.length)));
-  if (diagnostic === null || typeof diagnostic !== 'object' || Array.isArray(diagnostic)) throw new Error('diagnostic');
+  if (!isOriginalJsonObject(diagnostic)) throw new Error('diagnostic');
   assert.equal(diagnostic.code, 'executor_validation_rejected'); assert.equal(diagnostic.providerCallId, 'denied'); assert.equal(diagnostic.batchIndex, 2n); assert.equal(diagnostic.batchSize, undefined, 'later items are not known at item.done'); assert.equal(diagnostic.advertised, true); assert.equal(error.includes('deny'), false);
   const denied = [...turn?.items.values() ?? []].find(item => item.kind.type === 'toolCall' && item.kind.providerCallId === 'denied'); assert.ok(denied?.accepted && denied.completed);
   if (denied?.kind.type !== 'toolCall') throw new Error('denied call'); const id = denied.kind.callId;

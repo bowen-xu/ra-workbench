@@ -14,9 +14,16 @@ export type QueueStep = {readonly kind: 'event'; readonly event: ModelStreamEven
 export class PendingModelRead {
   settled = false;
   result: {ok: true; value: ModelStreamEvent | null} | {ok: false; error: unknown} | null = null;
-  readonly ready: Promise<void>;
-  constructor(read: Promise<ModelStreamEvent | null>) {
-    this.ready = read.then(value => {this.result = {ok: true, value}; this.settled = true;}, error => {this.result = {ok: false, error}; this.settled = true;});
+  private pending: Promise<void> | undefined;
+  constructor(private readonly read: Promise<ModelStreamEvent | null> | (() => Promise<ModelStreamEvent | null>)) {
+    // An already-started read must acquire its rejection owner immediately.
+    if (typeof read !== 'function') this.pending = this.observe(read);
+  }
+  private observe(read: Promise<ModelStreamEvent | null>): Promise<void> {
+    return read.then(value => {this.result = {ok:true,value}; this.settled = true;}, error => {this.result = {ok:false,error}; this.settled = true;});
+  }
+  get ready(): Promise<void> {
+    return this.pending ??= this.observe(Promise.resolve().then(() => typeof this.read === 'function' ? this.read() : this.read));
   }
 }
 export class ToolQueue {
@@ -40,10 +47,17 @@ export class ToolQueue {
   }
   #wake(): void {for (const wake of this.#wakeups) wake(); this.#wakeups.clear();}
   #stopped(): boolean {return this.#results.some(value => value !== null && (value.prepared.failure !== null || !value.result.ok || value.result.value.canceled));}
-  #dispatch(): void {
+  async #dispatch(): Promise<void> {
     if (this.#dispatchStopped) return;
     for (;;) {
       const next = this.#waiting[0]; if (next === undefined || this.#exclusive || !next.prepared.parallel && this.#readers !== 0) break;
+      // Before granting another eligible effect, let ready owner continuations
+      // settle without guessing their await depth. A blocked writer or an empty
+      // queue must not delay ready model facts behind unrelated running work.
+      if (this.#active.size !== 0) {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        if (this.#stopped()) {this.#dispatchStopped = true; return;}
+      }
       this.#waiting.shift(); const {index, prepared} = next;
       this.#exclusive = !prepared.parallel; if (prepared.parallel) this.#readers++;
       const permit: GatePermit = prepared.parallel ? 'shared' : 'exclusive';
@@ -59,12 +73,12 @@ export class ToolQueue {
       this.#active.set(index, owned);
     }
   }
-  async #poll(): Promise<void> {
+  async poll(): Promise<void> {
     // Let owners already resolved in this JS turn install their result before
     // granting another effect, corresponding to the original poll-before-dispatch.
     await Promise.resolve();
     if (this.#stopped()) {this.#dispatchStopped = true; return;}
-    this.#dispatch(); await Promise.resolve();
+    await this.#dispatch();
     if (this.#stopped()) this.#dispatchStopped = true;
   }
   #take(): CompletedTool | null {
@@ -78,7 +92,7 @@ export class ToolQueue {
   }
   async next(read: PendingModelRead): Promise<QueueStep> {
     for (;;) {
-      await this.#poll();
+      await this.poll();
       let failure: RunError | null = null;
       for (const completed of this.#results) {
         if (completed === null) continue;
@@ -93,12 +107,24 @@ export class ToolQueue {
         if (!read.result.ok) throw asRunError(read.result.error); return {kind: 'event', event: read.result.value};
       }
       await this.#wait(read);
+      // A read can itself wake a tool owner. Deliver that already-returned
+      // model fact before polling the owner again; the next poll still gates
+      // execution of its newly durable intent.
+      if (read.settled) {
+        if (read.result === null) throw new Error('settled model read');
+        if (!read.result.ok) throw asRunError(read.result.error);
+        const ready = this.#results[this.#nextResult];
+        if (ready?.result.ok && ready.prepared.failure === null && !ready.result.value.canceled) {
+          const completed = this.#take(); if (completed !== null) return {kind:'tool',completed};
+        }
+        return {kind:'event',event:read.result.value};
+      }
     }
   }
   async nextResult(): Promise<CompletedTool | null> {
     if (this.#awaitingReceipt !== null) throw new Error('release the preceding result gate');
     for (;;) {
-      await this.#poll(); const result = this.#take(); if (result !== null) return result;
+      await this.poll(); const result = this.#take(); if (result !== null) return result;
       if (this.#waiting.length === 0 && this.#active.size === 0) return null;
       await this.#wait();
     }

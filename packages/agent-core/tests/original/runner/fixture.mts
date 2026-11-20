@@ -1,3 +1,4 @@
+import {isJsonObject as isOriginalJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original shared tests/runner.rs fixture at Workbench c54f796.
 import assert from 'node:assert/strict';
 import {ModelError, ModelTransport, type ModelCapabilities, type ModelRequest, type ModelStream, type ModelStreamEvent, type ToolCall} from '@research-assistant/agent-core/model';
@@ -40,7 +41,7 @@ export class Tools extends ToolExecutor {
   executed = 0n;
   constructor(readonly sink: Sink) {super();}
   validate(call: ToolCall): void {
-    if (call.arguments !== null && typeof call.arguments === 'object' && !Array.isArray(call.arguments) && call.arguments.deny === true) throw new RunError('ToolRejected');
+    if (isOriginalJsonObject(call.arguments) && call.arguments.deny === true) throw new RunError('ToolRejected');
   }
   async authorizeAndExecute(_call: ToolCall): Promise<ToolOutput> {
     const turn = this.sink.projection.turn(uuid(2));

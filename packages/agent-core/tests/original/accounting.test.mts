@@ -39,7 +39,7 @@ test('unknown_opaque_state_is_not_zero_and_text_summary_is_not_double_counted', 
 class StateCost extends ContextTokenEstimator {
   constructor(readonly cost: bigint) {super();}
   estimate(messages: readonly ModelMessage[], tools: readonly ToolDefinition[]): bigint | null {return new Utf8JsonTokenEstimator().estimate(messages, tools);}
-  estimateCompaction(_output: CompactionOutput): bigint {return this.cost;}
+  override estimateCompaction(_output: CompactionOutput): bigint {return this.cost;}
 }
 test('injected_state_cost_triggers_compaction_and_checks_replacement_without_accumulation', () => {
   const accounting = policy(budget()); accounting.estimator = new StateCost(900n); const opaque = window({kind: 'remote_opaque', value: {state: 'opaque'}});

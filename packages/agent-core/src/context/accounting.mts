@@ -23,7 +23,9 @@ export interface ContextAccountingOptions {
 }
 export class ContextAccounting implements ContextAccountingOptions {
   readonly model: ModelIdentity; readonly budget: CompactionBudget | null;
-  readonly unknown_window_trigger_tokens: bigint | null; readonly estimator: ContextTokenEstimator;
+  // Original public policy inputs remain replaceable; each operation validates
+  // the current threshold and asks the current estimator, without a stale cache.
+  unknown_window_trigger_tokens: bigint | null; estimator: ContextTokenEstimator;
   constructor(options: ContextAccountingOptions) {
     this.model = structuredClone(options.model); this.budget = structuredClone(options.budget);
     this.unknown_window_trigger_tokens = options.unknown_window_trigger_tokens; this.estimator = options.estimator;

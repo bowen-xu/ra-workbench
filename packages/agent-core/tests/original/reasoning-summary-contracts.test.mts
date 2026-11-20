@@ -51,7 +51,7 @@ test('public_summary_text_uses_existing_response_capacity_and_utf8_ranges_are_va
 test('public_summary_facts_survive_checkpoint_and_accounting_without_native_body_duplication', () => {
   const messages: ModelMessage[] = [{kind: 'canonicalOutput', item: done('rs', 'summary你').item}];
   const stored = storeMessages(messages); assert.deepEqual(restoreMessages(stored, () => null), messages);
-  assert.ok(new Utf8JsonTokenEstimator().estimate(messages, []) > 0n); validateRequest(messages);
+  const estimate = new Utf8JsonTokenEstimator().estimate(messages, []); assert.ok(estimate !== null && estimate > 0n); validateRequest(messages);
 });
 test('shared_golden_replays_grouped_drafts_replaces_completion_and_exports_unfinished_parts', () => {
   const events = fixtureEvents('agent-reasoning-summary-v1.json'), projection = new ConversationProjection(id(1));

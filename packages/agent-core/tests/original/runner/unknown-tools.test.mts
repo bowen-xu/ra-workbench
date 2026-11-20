@@ -1,3 +1,4 @@
+import {isJsonObject as isOriginalJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original tests/runner/unknown_tools.rs assertions, Workbench c54f796.
 // Codex registry/router/parallel e363b08c: routing absence is feedback; authorization stays fatal.
 import assert from 'node:assert/strict'; import {test} from 'node:test';
@@ -10,12 +11,12 @@ class GuardedTools extends ToolExecutor {
   readonly validated: string[] = []; readonly executed: string[] = []; readonly receipted: string[] = [];
   override resolveQualifiedName(namespace: string | null, name: string): ToolNameResolution {return name === 'read' && (namespace === null || namespace === 'registered') ? 'registered' : 'notFound';}
   validate(call: ToolCall): void {
-    this.validated.push(call.callId); const args = call.arguments; if (args !== null && typeof args === 'object' && !Array.isArray(args)) {
+    this.validated.push(call.callId); const args = call.arguments; if (isOriginalJsonObject(args)) {
       if (args.deny === true) throw new RunError('ToolRejected'); if (args.disappeared === true) throw new RunError('ToolNotFound');
     }
   }
   async authorizeAndExecute(call: ToolCall): Promise<ToolOutput> {
-    const args = call.arguments; if (args !== null && typeof args === 'object' && !Array.isArray(args) && args.goneAtDispatch === true) throw new RunError('ToolNotFound');
+    const args = call.arguments; if (isOriginalJsonObject(args) && args.goneAtDispatch === true) throw new RunError('ToolNotFound');
     this.executed.push(call.callId); return {content: 'authorized evidence', is_error: false};
   }
   override async resultCommitted(call: ToolCall): Promise<void> {this.receipted.push(call.callId);}
@@ -76,5 +77,5 @@ test('fatal_qualified_rejection_reports_only_the_exact_advertised_tool', async (
   const tools = ToolRegistry.fromRegistrations([ToolRegistration.new([{namespace: 'registered', name: 'read', description: 'Read', parameters: {type: 'object'}}], owner)]);
   let error: RunError | undefined; try {await runner(f, tools).run(uuid(2), {...f.request, tools: f.request.tools.map(definition => ({...definition, namespace: 'foreign'}))}); assert.fail('expected validation diagnostic');} catch (cause) {if (!(cause instanceof RunError)) throw cause; error = cause;}
   assert.equal(error.code, 'ToolRejectionDiagnostic'); if (error.detail === undefined) throw new Error('diagnostic'); const diagnostic = decodeJsonValue(new TextEncoder().encode(error.detail));
-  if (diagnostic === null || typeof diagnostic !== 'object' || Array.isArray(diagnostic)) throw new Error('object diagnostic'); assert.equal(diagnostic.advertised, false); assert.equal(diagnostic.toolNamespace, 'registered'); assert.equal(diagnostic.providerCallId, 'denied'); assert.equal(error.detail.includes('"deny"'), false); assert.deepEqual(owner.executed, []);
+  if (!isOriginalJsonObject(diagnostic)) throw new Error('object diagnostic'); assert.equal(diagnostic.advertised, false); assert.equal(diagnostic.toolNamespace, 'registered'); assert.equal(diagnostic.providerCallId, 'denied'); assert.equal(error.detail.includes('"deny"'), false); assert.deepEqual(owner.executed, []);
 });

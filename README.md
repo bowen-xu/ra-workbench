@@ -24,6 +24,11 @@ Node Core，完整迁移及功能一致性仍在验收。
 
 ## 当前 Core 检查
 
+- `pnpm check:agent`：严格编译共享 `packages/agent-core` 的全部原测试，在独立 `.tmp`
+  目录以关闭 TypeScript 加载的 Node 执行实际 JavaScript。公开子路径和原内部引用指向
+  同一成品拥有者，SDK／第三方依赖来自当前安装的公开包。覆盖 92 个原测试文件；
+  模型、工具和存储由原合成端口提供，不调用供应商，不表示 Core Agent 全部业务已验收。
+
 - `pnpm dev:desktop`：启动原生产组件树、Vite 热更新及 Electron/Node Core。默认开发资料
   位于 `.tmp/desktop-development/profile`，当前启动器限 macOS arm64。前端更新交给 Vite；
   Core／main／preload 修改先严格增量构建并冻结本次自有产物，成功后经过原界面保存／退出

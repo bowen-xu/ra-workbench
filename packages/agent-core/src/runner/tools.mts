@@ -114,7 +114,7 @@ export function failurePriority(error: RunError): number {
   if (error.code === 'ToolOutcomeUnknownDiagnostic') return 2;
   if (error.code === 'ToolOutcomeUnknown') return 1; return 0;
 }
-function diagnosticIdentifier(value: string): string {
+export function diagnosticIdentifier(value: string): string {
   return value.length !== 0 && value.length <= 128 && /^[A-Za-z0-9_.:/-]+$/u.test(value) ? value : '<invalid identifier>';
 }
 export function rejectedCall(call: ToolCallIntent, request: ModelRequest, code: string, index: bigint): RunError {

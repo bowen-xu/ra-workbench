@@ -1,3 +1,4 @@
+import {isJsonObject as isOriginalJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original tests/runner/scheduling.rs shared owners and gate, Workbench c54f796.
 import assert from 'node:assert/strict';
 import {setImmediate as yieldNow} from 'node:timers/promises';
@@ -18,7 +19,7 @@ export function admitted(sink: Sink, providerCallId: string): boolean {
 }
 export class GateTools extends ToolExecutor {
   constructor(readonly state: GateState, readonly sink: Sink) {super();}
-  override supportsParallel(call: ToolCall): boolean {return call.arguments !== null && typeof call.arguments === 'object' && !Array.isArray(call.arguments) && call.arguments.parallel === true;}
+  override supportsParallel(call: ToolCall): boolean {return isOriginalJsonObject(call.arguments) && call.arguments.parallel === true;}
   validate(): void {}
   async authorizeAndExecute(call: ToolCall): Promise<ToolOutput> {
     const state = this.state; assert.equal(admitted(this.sink, call.callId), true);
@@ -26,7 +27,7 @@ export class GateTools extends ToolExecutor {
     if (!this.supportsParallel(call)) {assert.equal(active, 1n); assert.deepEqual(state.receipts, ['read-a', 'read-b'], 'exclusive work waits for durable read results and receipts');}
     if (call.callId === 'read-c') assert.ok(state.receipts.includes('exclusive'));
     state.trace.push(`start:${call.callId}`);
-    if (call.arguments !== null && typeof call.arguments === 'object' && !Array.isArray(call.arguments) && call.arguments.pair === true) await state.pair.wait();
+    if (isOriginalJsonObject(call.arguments) && call.arguments.pair === true) await state.pair.wait();
     await yieldNow(); if (call.callId === 'read-a') await yieldNow();
     while (state.waitForStreamClose && !state.streamClosed) await yieldNow();
     // Preserve the owner dependency on actual model stream disposal.

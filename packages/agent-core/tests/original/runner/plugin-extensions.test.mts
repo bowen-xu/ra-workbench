@@ -1,3 +1,4 @@
+import {isJsonObject as isOriginalJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original tests/runner/plugin_extensions.rs assertion, Workbench c54f796.
 import assert from 'node:assert/strict'; import {test} from 'node:test';
 import {ToolExecutor, RunError, type ToolOutput} from '@research-assistant/agent-core/runner'; import type {ToolCall} from '@research-assistant/agent-core/model';
@@ -5,7 +6,7 @@ import {OwnedToolRegistration, ToolRegistry} from '@research-assistant/agent-cor
 import {setup, runner, uuid, answer, toolResponse, errorCode} from './fixture.mts';
 class SharedTools extends ToolExecutor {
   executed = 0n;
-  validate(call: ToolCall): void {if (call.arguments !== null && typeof call.arguments === 'object' && !Array.isArray(call.arguments) && call.arguments.deny === true) throw new RunError('ToolRejected');}
+  validate(call: ToolCall): void {if (isOriginalJsonObject(call.arguments) && call.arguments.deny === true) throw new RunError('ToolRejected');}
   async authorizeAndExecute(call: ToolCall): Promise<ToolOutput> {this.validate(call); this.executed++; return {content: 'shared owner', is_error: false};}
 }
 test('selected_provider_registrations_freeze_the_actual_request_without_granting_every_available_tool', async () => {

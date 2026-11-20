@@ -1,3 +1,4 @@
+import {isJsonObject as isOriginalJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Full original runner/error/diagnostic/tests.rs, c54f796; retain original bounded/privacy assertions.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -8,7 +9,7 @@ import {utf8Length} from '../../src/primitives.mts';
 import {uuid} from './projection-fixture.mts';
 type Value = {[key: string]: JsonValue};
 const opaque = ['callId', 'targetRequestId', 'callRequestId', 'journalRequestId'] as const;
-const displayed = (value: ToolOutcomeDiagnostic): Value => {const result = decodeJsonValue(new TextEncoder().encode(value.toString())); assert.ok(result !== null && typeof result === 'object' && !Array.isArray(result)); return result;};
+const displayed = (value: ToolOutcomeDiagnostic): Value => {const result = decodeJsonValue(new TextEncoder().encode(value.toString())); assert.ok(isOriginalJsonObject(result)); return result;};
 function diagnostic(): Value {
   return {code: 'TEXT_PATCH_JOURNAL_UNCONFIRMED', phase: 'target-terminal', safeCause: 'journal_sql_failed', conversationId: uuid(1), requestId: uuid(2), callId: 'provider-call',
     callRequestId: `${uuid(2)}:provider-call`, targetRequestId: `${uuid(2)}:provider-call:file:0`, journalRequestId: `${uuid(2)}:provider-call:file:0`, sqliteCode: 'ConstraintViolation', sqliteExtendedCode: 1811n};
@@ -17,7 +18,7 @@ test('closed_diagnostic_preserves_only_known_identity_and_safe_driver_evidence',
   const value = diagnostic(), decoded = ToolOutcomeDiagnostic.tryFromValue(value); assert.deepEqual(decoded.toValue(), value); assert.deepEqual(displayed(decoded), value);
   const compile = {code: 'WORKSPACE_COMPILE_CLEANUP_REQUIRED', phase: 'compile-output-cleanup', safeCause: 'ephemeral_output_cleanup_unconfirmed',
     conversationId: uuid(1), requestId: uuid(0xabcd).toUpperCase(), turnId: uuid(3), contextSnapshotId: uuid(4), manuscriptId: uuid(5), leaseId: uuid(6), resultId: uuid(7)};
-  const canonical = ToolOutcomeDiagnostic.tryFromValue(compile).toValue(); assert.ok(canonical !== null && typeof canonical === 'object' && !Array.isArray(canonical));
+  const canonical = ToolOutcomeDiagnostic.tryFromValue(compile).toValue(); assert.ok(isOriginalJsonObject(canonical));
   assert.equal(canonical.requestId, uuid(0xabcd)); assert.equal(Object.hasOwn(canonical, 'epoch'), false); assert.equal(Object.hasOwn(canonical, 'sqlFence'), false);
 });
 test('sql_operation_identity_is_preserved_and_must_not_be_nil', () => {

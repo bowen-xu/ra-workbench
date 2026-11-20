@@ -30,6 +30,7 @@
     "vitest": "4.1.10"
   },
   "scripts": {
+    "check:agent": "tsc -p scripts/tsconfig.agent-check.json --pretty false && node scripts/check-agent-original.mts",
     "dev:desktop": "node scripts/electron-development.mts",
     "check:desktop-development-contracts": "tsc -p apps/desktop/tsconfig.json --noEmit --pretty false && tsc -p scripts/tsconfig.electron-development.json --pretty false && node --test scripts/desktop-development-supervisor.test.mts apps/desktop/tests/development-renderer.test.mts && vitest run apps/desktop/tests/renderer-bridge.test.ts",
     "check:desktop-development": "node scripts/check-electron-development.mts",

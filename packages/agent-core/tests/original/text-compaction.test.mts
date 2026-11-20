@@ -1,7 +1,8 @@
 // Original context/text_compaction_tests.rs assertions, Workbench c54f796.
 import assert from 'node:assert/strict'; import {test} from 'node:test';
 import {TextCompactionStrategy, validateCompactPrompt} from '../../src/context/text-compaction.mts';
-import {prepareCompaction} from '../../src/context/compaction-strategy.mts';
+import {prepareCompaction, CompactionFailure} from '../../src/context/compaction-strategy.mts';
+import {ReasoningSummaryIndex} from '@research-assistant/agent-core/protocol';
 import type {ModelStreamEvent} from '@research-assistant/agent-core/model';
 import {request, events, transport} from './text-compaction-fixture.mts';
 test('text_handoff_accepts_another_model_only_with_the_same_codec', () => {
@@ -46,7 +47,7 @@ test('public_reasoning_never_becomes_the_text_compaction_result', async () => {
   for (const answer of ['', 'actual checkpoint']) {
     const input = request(), body = 'public reasoning only', first = events()[0]; if (first === undefined) throw new Error('started');
     const output: ModelStreamEvent[] = [first, {kind: 'outputItemDone', item: {canonicalItemId: null, native: null, normalized: {type: 'reasoningSummary',
-      itemId: 'rs', text: body, parts: [{index: 0, startByte: 0n, lenByte: BigInt(new TextEncoder().encode(body).length)}]}}}];
+      itemId: 'rs', text: body, parts: [{index: ReasoningSummaryIndex.from(0n), startByte: 0n, lenByte: BigInt(new TextEncoder().encode(body).length)}]}}}];
     if (answer !== '') output.push({kind: 'textDelta', text: answer}); output.push({kind: 'completed', reason: 'stop', endTurn: null});
     const candidate = await prepareCompaction(TextCompactionStrategy.new(transport(output), input.binding), input); assert.deepEqual(candidate.output, {kind: 'text_summary', value: answer});
   }

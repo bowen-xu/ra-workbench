@@ -66,7 +66,7 @@ test('portable_paths_reject_escapes_control_metadata_and_file_directory_collisio
 test('byte_and_file_limits_are_checked_without_loading_file_contents', () => {
   const one = file('a', 'a', MAX_FILE_BYTES); validateFiles([one]); one.version.byte_size++;
   assert.throws(() => validateFiles([one]), error('Budget'));
-  const two = [file('a', 'a', MAX_FILE_BYTES), file('b', 'b', MAX_FILE_BYTES)]; validateFiles(two);
+  const two: [ReturnType<typeof file>, ReturnType<typeof file>] = [file('a', 'a', MAX_FILE_BYTES), file('b', 'b', MAX_FILE_BYTES)]; validateFiles(two);
   const three = [structuredClone(two[0]), structuredClone(two[1]), file('c', 'c', 1n)];
   assert.throws(() => validateFiles(three), error('Budget'));
   const many = Array.from({length: MAX_FILES + 1}, (_, index) => file(`f${index}`, 'a', 0n));

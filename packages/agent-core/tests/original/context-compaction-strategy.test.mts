@@ -1,3 +1,4 @@
+import {isJsonObject as isOriginalJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Full original context/compaction_strategy_tests.rs, c54f796. Source transfer only, not an executed gate.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -9,7 +10,7 @@ import {ModelError} from '../../src/model/types.mts';
 import {TokenBudgetResetStrategy} from '../../src/context/token-budget/reset.mts';
 import {uuid} from './projection-fixture.mts';
 const opaque = (): JsonValue => ({type: 'compaction', id: 'cmp_fixture', encrypted_content: 'opaque', provider_metadata: {version: 2n}});
-const object = (value: JsonValue): {[key: string]: JsonValue} | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;
+const object = (value: JsonValue): {[key: string]: JsonValue} | null => isOriginalJsonObject(value) ? value : null;
 class Strategy extends CompactionStrategy {
   current: CompactionBinding; result: CompactionCandidate | CompactionFailure | null; calls = 0;
   constructor(request: CompactionRequest, output: CompactionOutput) {
