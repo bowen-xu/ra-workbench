@@ -11,7 +11,7 @@ import * as catalog from './catalog.mts'; import * as contextWindows from './con
 const MESSAGES = {NotFound: 'conversation not found', AlreadyExists: 'conversation already exists', RevisionConflict: 'journal revision conflict',
   Archived: 'archived conversation rejects new event batches', LegacyMigrationIncomplete: 'agent_legacy_migration_incomplete: pending legacy import blocks new turn admission',
   BatchConflict: 'batch identity reused with different content', InvalidInput: 'invalid journal input', Unavailable: 'journal storage unavailable', Corrupt: 'journal content is corrupt or unsupported'} as const;
-export class JournalError extends Error {constructor(readonly code: keyof typeof MESSAGES) {super(MESSAGES[code]); this.name = 'JournalError';}}
+export class JournalError extends Error {constructor(readonly code: keyof typeof MESSAGES, cause?: unknown) {super(MESSAGES[code], cause === undefined ? undefined : {cause}); this.name = 'JournalError';}}
 /** Reifies the original Rust Item: Serialize + DeserializeOwned dictionary. Production uses the unique AgentEvent codec. */
 export interface JournalCodec<Item> {encode(value: Item): Uint8Array; decode(value: Uint8Array): Item}
 export const agentEventCodec: JournalCodec<AgentEvent> = {encode: encodeAgentEvent, decode: decodeAgentEvent};

@@ -7,7 +7,7 @@ import type {ColumnCodec} from '../../data-interface/plugin-resources.mts';
 import {ConceptFailure as F} from './failure.mts';
 import type {ConceptResources} from './resources.mts';
 export function text(value:string):DataValue{return{kind:'text',value};}
-export function optional(value:string|null):DataValue{return value===null?{kind:'null'}:text(value);}
+export function optional(value:string|null):DataValue{return value===null?{kind:'null',value:null}:text(value);}
 export class Row{
  index=0;constructor(readonly values:readonly DataValue[]){}
  static new(values:readonly DataValue[]){return new Row(values);}

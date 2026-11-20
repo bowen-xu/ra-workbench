@@ -1,3 +1,4 @@
+import {StorageError} from '../../storage/error.mts';
 // Original retrieval stage order over real providers/vectors and fixed SQL; all Native consumes recheck the full live prefix.
 import {randomUUID} from 'node:crypto';
 import type {ConceptRetrievalDecisionV1 as Decision,ConceptRetrievalInputV1 as Input,ConceptRetrievalPreview,ConceptRetrievalPreviewDraft,VectorTargetV1} from '@research-assistant/workbench-backend-sdk/concept-retrieval';
@@ -25,7 +26,7 @@ class State{
   reads=new ReadSet();leaseReleaseConfirmed:boolean|null=null;traceWriteStarted=false;
   constructor(readonly store:AppStore,readonly resources:RetrievalResources,readonly trace:string,readonly paper:string|null,readonly query:string,readonly fts:string,readonly querySha256:string){}
   async read<T>(operation:(db:Connection,state:State)=>Promise<T>):Promise<Result<T>>{
-    const task=new OwnedTask(async()=>{let guard;try{guard=await this.store.connection();}catch(cause){return{Err:new Error('Original',new E('Storage',cause))} as const;}
+    const task=new OwnedTask(async()=>{let guard;try{guard=await this.store.connection();}catch(cause){if(!(cause instanceof StorageError))throw cause;return{Err:new Error('Original',new E('Storage',cause))} as const;}
       try{const value=await guardedTransaction.runMut(guard,async db=>{if(db.inTransaction)return{value:{Err:new Error('Unsettled')} as Result<T>,unknown:true};let result:Result<T>;try{result={Ok:await operation(db,this)};}catch(cause){if(!(cause instanceof Error)&&!(cause instanceof E)&&!(cause instanceof EmbeddingCallError)&&!(cause instanceof PluginDataError))throw cause;result={Err:Error.from(cause)};}return{value:result,unknown:db.inTransaction||'Err'in result&&result.Err.kind==='Boundary'&&result.Err.boundary.needsRecovery()};});return{Ok:value} as const;
       }finally{await guard.close();}});
     let outer;try{outer=await task.take();}catch{throw new Error('Unsettled');}if('Err'in outer)throw outer.Err;return outer.Ok;
