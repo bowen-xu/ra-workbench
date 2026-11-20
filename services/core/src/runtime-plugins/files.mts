@@ -1,8 +1,8 @@
 // Original core/runtime_plugins/files.rs, Workbench c54f796.
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {lstat, realpath, stat, type FileHandle} from 'node:fs/promises';
-import {Directory} from '../agent/instructions/directory.mts';
+import {lstat, realpath, stat} from 'node:fs/promises';
+import {Directory, type NativeFile} from '../agent/instructions/directory.mts';
 import {InstructionReadError} from '../agent/instructions.mts';
 import {RuntimePluginError} from './index.mts';
 export const MAX_RESOURCE_BYTES = 64 * 1024 * 1024;
@@ -21,7 +21,7 @@ export async function directory(directory: string, root: string): Promise<string
   let real: string; try {real = await realpath(directory);} catch (cause) {throw io('包目录定位', cause);}
   if (!below(real, root)) throw unsupported(); return real;
 }
-async function checkedFile(directory: string, realDirectory: string, relative: string): Promise<string> {
+export async function checkedFile(directory: string, realDirectory: string, relative: string): Promise<string> {
   relativePath(relative); let current = directory; const parts = relative.split('/');
   for (const [index, segment] of parts.entries()) {
     current = path.join(current, segment); let metadata; try {metadata = await lstat(current);} catch (cause) {throw io('资源状态读取', cause).resource(relative);}
@@ -30,7 +30,7 @@ async function checkedFile(directory: string, realDirectory: string, relative: s
   let real: string; try {real = await realpath(current);} catch (cause) {throw io('资源定位', cause).resource(relative);}
   if (!below(real, realDirectory)) throw unsupported().resource(relative); return real;
 }
-async function openFile(realDirectory: string, relative: string): Promise<FileHandle> {
+export async function openFile(realDirectory: string, relative: string): Promise<NativeFile> {
   relativePath(relative);
   function map(cause: unknown): RuntimePluginError {
     if (cause instanceof InstructionReadError && cause.kind === 'InvalidScope') return unsupported().resource(relative);
@@ -42,7 +42,7 @@ async function openFile(realDirectory: string, relative: string): Promise<FileHa
     const parts = relative.split('/');
     for (const part of parts.slice(0, -1)) {let child: Directory; try {child = await directory.child(part);} catch (cause) {throw map(cause);} await directory.close(); directory = child;}
     const leaf = parts.at(-1); if (leaf === undefined) throw unsupported().resource(relative);
-    let file: FileHandle | null; try {file = await directory.file(leaf);} catch (cause) {throw map(cause);}
+    let file: NativeFile | null; try {file = await directory.file(leaf);} catch (cause) {throw map(cause);}
     if (file === null) throw RuntimePluginError.new('runtime_plugin_resource_missing', '插件构建资源不存在或不是常规文件。').resource(relative); return file;
   } finally {await directory.close();}
 }

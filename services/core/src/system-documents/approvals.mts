@@ -5,7 +5,7 @@ import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {AgentCancellation} from '../agent/cancellation.mts';
 import type {Document} from './storage.mts';
 export interface Request{id:string;conversationId:string;documentId:string;name:string;path:string;before:string;after:string}
-export const RequestSerde=defineSerde<Request>({kind:'struct',fields:Object.fromEntries(['id','conversationId','documentId','name','path','before','after'].map(key=>[key,{shape:{kind:'string'}}]))});
+export const RequestSerde=defineSerde<Request>({kind:'struct',denyUnknown:false,fields:Object.fromEntries(['id','conversationId','documentId','name','path','before','after'].map(key=>[key,{shape:{kind:'string'}}]))});
 interface Pending{request:Request;closed:boolean;resolve(allow:boolean):void}
 export class Approvals{
  private readonly requests=new Map<string,Pending>();

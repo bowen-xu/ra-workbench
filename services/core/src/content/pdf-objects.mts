@@ -36,7 +36,7 @@ export class PdfObjectStore {
  inSnapshot(connection:Connection){return new PdfObjectsIn(TOKEN,this.directory,connection);}
  fileSource(filename:string){return new PdfImportSource(TOKEN,{filename,staged:null});}
  async stagePdfBytes(bytes:Uint8Array){let staged:Awaited<ReturnType<typeof temporary>>|undefined;try{staged=await temporary(this.directory);await staged.file.writeFile(bytes);return new PdfImportSource(TOKEN,{filename:staged.filename,staged:staged.file});}catch(cause){if(staged){await staged.file.close().catch(()=>{});await unlink(staged.filename).catch(()=>{});}throw new PdfObjectError('Io',cause);}}
- async checkpointPdfBytes(bytes:Uint8Array){const hash=createHash('sha256').update(bytes).digest('hex'),preexisting=await lstat(pdfPath(this.directory,hash)).then(()=>true,cause=>cause.code==='ENOENT'?false:true);return new PdfPublicationCheckpoint(TOKEN,hash,preexisting);}
+ async checkpointPdfBytes(bytes:Uint8Array){const hash=createHash('sha256').update(bytes).digest('hex'),preexisting=await lstat(pdfPath(this.directory,hash)).then(()=>true,cause=>typeof cause==='object'&&cause!==null&&'code'in cause&&cause.code==='ENOENT'?false:true);return new PdfPublicationCheckpoint(TOKEN,hash,preexisting);}
 }
 export class PdfObjectsIn {
  constructor(token:symbol,private readonly directory:string,private readonly connection:Connection){if(token!==TOKEN)throw new Error('Core PDF snapshot constructor');}

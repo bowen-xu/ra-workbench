@@ -75,7 +75,7 @@ export async function prepareStatement(connection: Connection, resource: Accepte
   try {validateDataCallFor(call, resource.grant());} catch (cause) {const error = invalid(); error.safeCause = String(cause); throw error;}
   let statement: Statement;
   try {statement = await connection.prepare(resource.sql());} catch (cause) {throw sqlFailure(resource, 'prepare', cause);}
-  if (statement.parameterCount !== resource.grant().parameters.length || statement.columns.length !== resource.grant().columns.length
+  if (statement.parameterCount !== resource.grant().parameters.length || statement.columns === undefined || statement.columns.length !== resource.grant().columns.length
     || statement.readonly !== (access === 'read')) {
     await statement.finalize(); throw failure(resource, 'prepare', 'plugin_data_statement_incompatible', '插件数据语句与已授予参数、列或读写种类不兼容。');
   }

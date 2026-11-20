@@ -1,23 +1,22 @@
 // Original system_documents/storage.rs: handle-relative no-follow state, inode lock, revision CAS and replay receipts.
 import {createHash,randomUUID} from 'node:crypto';
 import {stat,realpath,mkdir} from 'node:fs/promises';
-import type {FileHandle} from 'node:fs/promises';
 import {lockDescriptor} from '../runtime/file-lock.mts';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {Directory} from '../agent/instructions/directory.mts';
+import {Directory, type NativeFile} from '../agent/instructions/directory.mts';
 import * as registry from './registry.mts';
 interface Entry{content:string;baseline:string}
 interface State{version:number;documents:Record<string,Entry>;receipts:Record<string,string>}
 export interface Document{id:string;name:string;workflow:string;path:string;content:string;baseline:string;revision:string}
 const EntrySerde=defineSerde<Entry>({kind:'struct',denyUnknown:true,fields:{content:{shape:{kind:'string'}},baseline:{shape:{kind:'string'}}}});
 const StateSerde=defineSerde<State>({kind:'struct',denyUnknown:true,fields:{version:{shape:{kind:'u8'}},documents:{shape:{kind:'map',item:EntrySerde.shape}},receipts:{shape:{kind:'map',item:{kind:'string'}},default:{}}}});
-export const DocumentSerde=defineSerde<Document>({kind:'struct',fields:Object.fromEntries(['id','name','workflow','path','content','baseline','revision'].map(key=>[key,{shape:{kind:'string'}}]))});
+export const DocumentSerde=defineSerde<Document>({kind:'struct',denyUnknown:false,fields:Object.fromEntries(['id','name','workflow','path','content','baseline','revision'].map(key=>[key,{shape:{kind:'string'}}]))});
 const FILE='builtin-documents.v1.json',LIMIT=2097152n;
 function inaccessible():never{throw new Error('无法访问内置文档存储');}
 async function exists(path:string){try{await stat(path);return true;}catch{return false;}}
 async function directory(root:string){try{return await Directory.root(await realpath(root));}catch{inaccessible();}}
-async function readLimit(file:FileHandle,limit:bigint){const chunks:Buffer[]=[];let remaining=limit;while(remaining>0n){const buffer=Buffer.alloc(Number(remaining>65536n?65536n:remaining)),{bytesRead}=await file.read(buffer,0,buffer.length,null);if(bytesRead===0)break;chunks.push(buffer.subarray(0,bytesRead));remaining-=BigInt(bytesRead);}return Buffer.concat(chunks);}
+async function readLimit(file:NativeFile,limit:bigint){const chunks:Buffer[]=[];let remaining=limit;while(remaining>0n){const buffer=Buffer.alloc(Number(remaining>65536n?65536n:remaining)),{bytesRead}=await file.read(buffer,0,buffer.length,null);if(bytesRead===0)break;chunks.push(buffer.subarray(0,bytesRead));remaining-=BigInt(bytesRead);}return Buffer.concat(chunks);}
 export async function readState(root:string):Promise<State>{if(!await exists(root))return {version:1,documents:{},receipts:{}};const dir=await directory(root);try{let file;try{file=await dir.configFile(FILE);}catch{inaccessible();}if(file===null||file===undefined)return {version:1,documents:{},receipts:{}};try{let size:bigint;try{size=(await file.stat({bigint:true})).size;}catch{inaccessible();}if(size>LIMIT)throw new Error('内置文档存储超过容量');let bytes:Uint8Array,state:State;try{bytes=await readLimit(file,LIMIT+1n);state=StateSerde.decode(bytes);}catch{inaccessible();}if(BigInt(bytes.length)>LIMIT||state.version!==1||Object.keys(state.documents).length>registry.DEFINITIONS.length)throw new Error('内置文档存储格式无效');for(const [id,entry] of Object.entries(state.documents)){registry.validate(id,entry.content);registry.validate(id,entry.baseline);}return state;}finally{await file.close();}}finally{await dir.close();}}
 async function installed(root:string,path:string){if(!await exists(root))return null;let dir=await directory(root);try{const parts=path.split('/');for(const part of parts.slice(0,-1)){let next;try{next=await dir.optionalChild(part);}catch{inaccessible();}if(!next)return null;await dir.close();dir=next;}let file;try{file=await dir.configFile(parts.at(-1)!);}catch{inaccessible();}if(!file)return null;try{let text:string;try{text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await readLimit(file,131073n));}catch{inaccessible();}if(Buffer.byteLength(text)>131072)throw new Error('内置技能超过容量');return text;}finally{await file.close();}}finally{await dir.close();}}
 export async function document(root:string,id:string,state:State):Promise<Document>{const d=registry.definition(id);let entry=state.documents[id];if(!entry){const fallback=d.skillPath===null?d.embedded:(await installed(root,d.skillPath))??d.embedded;entry={content:fallback,baseline:fallback};}registry.validate(id,entry.content);const revision=createHash('sha256').update(`${entry.content}\0${entry.baseline}`).digest('hex');return {id,name:d.name,workflow:d.workflow,path:registry.path(id),content:entry.content,baseline:entry.baseline,revision};}
