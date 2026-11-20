@@ -2,7 +2,7 @@ import {traceRuntimeError} from '../service-error.mts';
 // Original literature_trace/service/reading_history.rs. Original reads/archive surround finite Native projections.
 import {isDeepStrictEqual} from 'node:util';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {writeShape, type SerdeResult} from '@research-assistant/workbench-backend-sdk/serde';
+import {writeShape, readShape, type SerdeResult} from '@research-assistant/workbench-backend-sdk/serde';
 import type {ReadingHistoryInputV1 as Input, ReadingHistoryDecisionV1 as Decision, ReadingHistoryRequestV1 as Request} from '@research-assistant/workbench-backend-sdk/reading-history';
 import {PaperAiReadingSessionSummarySerde, PaperAiReadingSessionDetailSerde, PaperAiReadingTurnDebugDataSerde} from '@research-assistant/workbench-backend-sdk/reading-history/contracts';
 import {AiError} from '../../../ai/error.mts';
@@ -24,7 +24,17 @@ import {prepareReadingBootstrap} from './paper-prepare.mts';
 export interface DecidedHistory {readonly input: Input; readonly decision: Decision; readonly origin: DecisionOrigin}
 type WireResult = SerdeResult<JsonValue, JsonValue>;
 export async function readingHistory(owner: LiteratureTraceService, store: AppStore, key: string, request: Request): Promise<WireResult> {
-  if (request.kind === 'bootstrap') return prepareReadingBootstrap(owner, store, key, request.paperId, request.attachmentIds);
+  if (request.kind === 'bootstrap') {
+    try {return {Ok: await prepareReadingBootstrap(owner, store, key, request.paperId, request.attachmentIds)};}
+    catch (cause) {
+      if (cause !== null && typeof cause === 'object' && !Array.isArray(cause)
+        && (Object.getPrototypeOf(cause) === Object.prototype || Object.getPrototypeOf(cause) === null)
+        && 'code' in cause && typeof cause.code === 'string' && 'message' in cause && typeof cause.message === 'string') {
+        try {return {Err: readShape({kind: 'json'}, cause) as JsonValue};} catch {return {Err: nativeWire(traceError('plugin_host_source_worker_unsettled', '旧阅读历史操作未确认完成。').package(key))};}
+      }
+      return {Err: nativeWire(traceError('plugin_host_source_worker_unsettled', '旧阅读历史操作未确认完成。').package(key))};
+    }
+  }
   const task = new OwnedTask(() => readingHistoryOwned(owner, store, key, request));
   try {return await task.take();} catch {return {Err: nativeWire(LiteratureTraceService.error('plugin_host_source_worker_unsettled', '旧阅读历史操作未确认完成。').package(key))};}
 }

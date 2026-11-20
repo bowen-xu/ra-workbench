@@ -28,7 +28,7 @@ export const BatchReceiptSerde = defineSerde<BatchReceipt>({kind: 'struct', deny
 }});
 interface Metadata {readonly parent: string | null; readonly revision: bigint; readonly status: string; readonly favorite: boolean; readonly dependent: boolean}
 const sorted = (values: Iterable<string>): string[] => [...values].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
-function root(parents: number[], index: number): number {while (parents[index] !== index) {parents[index] = parents[parents[index]]; index = parents[index];} return index;}
+function root(parents: number[], index: number): number {for(;;){const parent=parents[index];if(parent===undefined)throw new Error('metadata ownership index missing');if(parent===index)return index;const ancestor=parents[parent];if(ancestor===undefined)throw new Error('metadata ownership ancestor missing');parents[index]=ancestor;index=ancestor;}}
 function failure(id: string, code: string, message: string, currentRevision: bigint | null = null): BatchFailure {return {id, code, message, currentRevision};}
 export function encode<T>(serde: {encode(value: T): Uint8Array}, value: T): string {try {return new TextDecoder().decode(serde.encode(value));} catch (cause) {throw new NotesError('InvalidInput', cause instanceof Error ? cause.message : String(cause));}}
 export function decodeReceipt(raw: string): BatchReceipt {try {return BatchReceiptSerde.decode(new TextEncoder().encode(raw));} catch (cause) {throw new NotesError('InvalidInput', cause instanceof Error ? cause.message : String(cause));}}
@@ -65,7 +65,7 @@ export async function applyIn(tx: Connection, request: BatchRequest, cascadeOwne
   const succeededIds: string[] = [], affected = new Set<string>();
   for (const [index, item] of request.items.entries()) {
     if (blocked.has(root(parents, index))) {if (!failures.has(item.id)) failures.set(item.id, failure(item.id, 'revision_conflict', '同一归属组有未完成项，请刷新后重试'));}
-    else {succeededIds.push(item.id); for (const id of impacts[index]) affected.add(id);}
+    else {succeededIds.push(item.id);const ids=impacts[index];if(ids===undefined)throw new Error('metadata ownership group missing');for (const id of ids) affected.add(id);}
   }
   const status = request.action === 'trash' ? 'trashed' : request.action === 'archive' ? 'archived' : 'active', changed = new Set<string>();
   const updates = favorite ? request.items.filter(item => affected.has(item.id)).map(item => item.id) : sorted(affected);

@@ -10,7 +10,7 @@ import {loadDocumentFrom} from './document-repository.mts';
 import {validateDocument} from './document-validation.mts';
 import {jsonString, readInteger, type SqlRow} from './sql-values.mts';
 
-const MAX_BYTES = 8 * 1024 * 1024;
+export const MAX_BYTES = 8 * 1024 * 1024;
 export interface NoteContextRequest {readonly pageId: string; readonly expectedRevision: bigint; readonly blockId: string | null}
 export const NoteContextRequestSerde = defineSerde<NoteContextRequest>({kind: 'struct', denyUnknown: true, fields: {
   pageId: {shape: {kind: 'uuid'}}, expectedRevision: {shape: {kind: 'i64'}}, blockId: {shape: {kind: 'option', item: {kind: 'string'}}},
@@ -19,7 +19,7 @@ const MESSAGES = {InvalidInput: 'invalid note context selection', Conflict: 'not
   Unavailable: 'note context unavailable or invalid', Budget: 'note context exceeds its budget'} as const;
 export class NoteContextError extends Error {
   constructor(readonly kind: keyof typeof MESSAGES) {super(MESSAGES[kind]); this.name = 'NoteContextError';}
-  toJSON(): string {return this.kind[0].toLowerCase() + this.kind.slice(1);}
+  toJSON(): string {return this.kind.slice(0,1).toLowerCase() + this.kind.slice(1);}
 }
 export interface NoteContextPreview {readonly schemaVersion: number; readonly source: ContextText}
 export function validateRequest(request: NoteContextRequest): void {

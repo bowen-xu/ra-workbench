@@ -10,7 +10,7 @@ import {Failure, FailureCause} from '../../../../ai/structured-resource-validati
 import type {BuildCapture} from '../../../literature-context.mts';
 import {OwnedTask} from '../../../native/owned-task.mts';
 import type {NativeHost} from '../../../native/transport.mts';
-import type {NativeHostError} from '../../../native/index.mts';
+import {NativeHostError} from '../../../native/index.mts';
 import {LiteratureTraceService} from '../../service.mts';
 export async function prepareContextStage(owner: LiteratureTraceService, host: NativeHost, input: PaperPreparationInputV1): Promise<PaperPreparationDecisionV1> {
   const kind = 'analysisSources' in input ? 4 : 'session' in input ? 0 : 'snapshotReady' in input ? 1 : 'imageIdentity' in input ? 2 : 3;
@@ -63,7 +63,7 @@ export async function digestContext(owner: LiteratureTraceService, host: NativeH
 }
 async function encodeContext<T>(host: NativeHost, input: T, serde: Serde<T>): Promise<string> {
   try {return await new OwnedTask(async () => {try {return {Ok: encodePayload(input, serde)};} catch (cause) {if (cause instanceof PaperContextCodecError) return {Err: cause}; throw cause;}}).take().then(result => {if ('Err' in result) throw beforeExchange(contextCodecError(host, result.Err!)); return result.Ok!;});}
-  catch (cause) {if (cause instanceof PaperContextCodecError) throw beforeExchange(contextCodecError(host, cause)); if (cause?.code === 'plugin_host_paper_context_payload_invalid') throw cause; throw beforeExchange(contextWorkerError(host));}
+  catch (cause) {if (cause instanceof PaperContextCodecError) throw beforeExchange(contextCodecError(host, cause)); if (cause instanceof NativeHostError && cause.code === 'plugin_host_paper_context_payload_invalid') throw cause; throw beforeExchange(contextWorkerError(host));}
 }
 async function decodeContext<T>(host: NativeHost, payload: string, serde: Serde<T>): Promise<T> {
   let result; try {result = await new OwnedTask(async () => {try {return {Ok: decodePayload(payload, serde)};} catch (cause) {if (cause instanceof PaperContextCodecError) return {Err: cause}; throw cause;}}).take();} catch {throw contextWorkerError(host);}

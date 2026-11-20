@@ -30,7 +30,7 @@ async function deleteOne(db: Connection, resources: Resources, plan: CheckedClea
 async function impact(db: Connection, resources: Resources, item: string): Promise<bigint> {
   const exists = await resources.read(db, 'item-exists', text(item), 'firstRequired', ['Bool']); if (integer(exists, 0, 0) === 0n) throw new ProblemFailure({kind: 'notFound'});
   const rows = await resources.read(db, 'deletion-impact', text(item), 'firstRequired', ['U64', 'U64', 'U64', 'U64', 'U64', 'U64']), values: bigint[] = [];
-  for (let index = 0; index < 6; index++) {const value = integer(rows, 0, index); if (value < 0n || value > 18446744073709551615n) throw new ProblemFailure({kind: 'binding'}); values.push(value);} return values[5];
+  for (let index = 0; index < 6; index++) {const value = integer(rows, 0, index); if (value < 0n || value > 18446744073709551615n) throw new ProblemFailure({kind: 'binding'}); values.push(value);} const result=values[5]; if(result===undefined)throw new ProblemFailure({kind:'binding'}); return result;
 }
 async function steps(tx: Connection, resources: Resources, plan: CheckedCleanupPlan, item: string, retainedSharedContentCount: bigint): Promise<DeletionStats> {
   const raw = await at('content-objects', () => resources.read(tx, 'content-objects', text(item), 'all', ['String', 'I64']));

@@ -18,7 +18,7 @@ export function preprocess(source: string): readonly [string, Extensions] {
   protectedRanges.sort((a, b) => a.start - b.start); const prefix = `RAEXT${randomUUID().replaceAll('-', '')}X`, extensions: Extensions = new Map();
   const bytes = Buffer.from(source), closes = closingPositions(bytes); let output = '', cursor = 0, copied = 0, protectedIndex = 0;
   while (cursor < bytes.length) {
-    while (protectedRanges[protectedIndex] && protectedRanges[protectedIndex].end <= cursor) protectedIndex++;
+    for(;;){const range=protectedRanges[protectedIndex];if(range===undefined||range.end>cursor)break;protectedIndex++;}
     const protectedRange = protectedRanges[protectedIndex]; if (protectedRange && protectedRange.start <= cursor && cursor < protectedRange.end) { cursor = protectedRange.end; continue; }
     let found: readonly [Extension, number] | null = null;
     if (xmlStarts.has(cursor)) { const [element, length] = fragment(bytes.subarray(cursor).toString('utf8')); found = [{ kind: 'xml', element }, cursor + length]; }
