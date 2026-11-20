@@ -1,9 +1,10 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original content.rs. Field identity, retained fields, metadata and order remain independent review units.
 import {isDeepStrictEqual} from 'node:util';
 import type {JsonOption} from '@research-assistant/workbench-backend-sdk/serde';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 const compare = (left: string, right: string): number => Buffer.compare(Buffer.from(left), Buffer.from(right));
-function object(value: JsonValue): Record<string, JsonValue> | null {return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;}
+function object(value: JsonValue): Record<string, JsonValue> | null {return isJsonObject(value) ? value : null;}
 function array(value: JsonValue): JsonValue[] | null {const content = object(value); if (content === null) return null; const entries = Object.hasOwn(content, 'fields') ? content.fields : content.claims; return Array.isArray(entries) ? entries : null;}
 function id(value: JsonValue): string | null {const content = object(value); if (content === null) return null; const identity = Object.hasOwn(content, 'field') ? content.field : content.id; return typeof identity === 'string' ? identity : null;}
 export function fields(content: JsonOption): Map<string, JsonValue> {

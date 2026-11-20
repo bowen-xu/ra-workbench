@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original core/hbs_storage/preservation.rs, c54f796: S′ is committed independently of S/B acceptance.
 import {defineSerde, readShape, writeShape, type JsonOption} from '@research-assistant/workbench-backend-sdk/serde';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -34,7 +35,7 @@ export async function validateWith<P, Policy extends StructuredPolicy<P>>(source
     } else if (kind === 'structured') {await structuredHbs.prepareValidationSources(sources, db, id); await structuredHbs.validatePreservedWith(sources, db, id, documentValue);}
     else throw Flow.original('MODEL_RECOVERY_INVALID：正文类型无效');
   }
-  for (const change of checkpoint.ordinary) if (change === null || typeof change !== 'object' || Array.isArray(change) || typeof change.id !== 'string' || !Array.isArray(change.path) || !Array.isArray(change.beforePath)) throw Flow.original('MODEL_RECOVERY_INVALID：普通输入投影范围无效');
+  for (const change of checkpoint.ordinary) if (!isJsonObject(change) || typeof change.id !== 'string' || !Array.isArray(change.path) || !Array.isArray(change.beforePath)) throw Flow.original('MODEL_RECOVERY_INVALID：普通输入投影范围无效');
   try {return writeShape(CheckpointSerde.shape, checkpoint);} catch (error) {throw Flow.original(message(error));}
 }
 export async function read(policy: GenerationPolicySource | null, reading: PaperReadingSource | null, db: Connection, kind: string, id: string): Promise<JsonValue> {

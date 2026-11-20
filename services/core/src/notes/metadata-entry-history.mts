@@ -1,5 +1,5 @@
 // Original core/notes/metadata_entry_history.rs. Restore entrance deltas without overwriting edited bodies.
-import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
+import {defineSerde, type Serde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {Connection} from '../storage/connection.mts';
 import {NoteDocumentSerde, NoteDocumentBlockSerde, type NoteDocument, type NoteDocumentBlock} from './model.mts';
 import {loadDocumentValue, loadDocumentFrom, savePreservingIn} from './document-repository.mts';
@@ -10,7 +10,7 @@ import {jsonField, jsonText, readText, readBoolean, requiredRow, type SqlRow} fr
 export interface ChildIdentity {readonly id: string; readonly children: readonly ChildIdentity[]}
 export interface Removal {readonly block: NoteDocumentBlock; readonly children: readonly ChildIdentity[] | null; readonly index: bigint; readonly parentId: string | null; readonly previousId: string | null; readonly nextId: string | null}
 export interface Entries {readonly pageId: string; readonly saved: readonly Removal[]; readonly baseline: readonly Removal[]}
-const ChildIdentitySerde = defineSerde<ChildIdentity>({kind: 'struct', denyUnknown: false, fields: {
+const ChildIdentitySerde: Serde<ChildIdentity> = defineSerde<ChildIdentity>({kind: 'struct', denyUnknown: false, fields: {
   id: {shape: {kind: 'string'}}, children: {shape: {kind: 'array', item: {kind: 'ref', resolve: () => ChildIdentitySerde.shape}}},
 }});
 const RemovalSerde = defineSerde<Removal>({kind: 'struct', denyUnknown: false, fields: {

@@ -14,7 +14,7 @@ export async function validateFieldSourcesWith(reading: ReadingValidationEvidenc
     const [collection, identity] = resource.kind === 'portrait' ? ['claims', 'id'] : ['fields', 'field'], position = (array(field(value, collection!)) ?? []).findIndex(value => field(value, identity!) === key), basePath = `$.${collection}[${position < 0 ? 0 : position}]`;
     let evidence: AiEvidenceItem[] = [];
     for (const source of sources.get(key) ?? []) {try {evidence.push(...(await evidenceWith(reading, db, paper, source)).items);} catch (cause) {throw (cause as Failure<string>).mapError(message => ({path: basePath, code: 'invalid_evidence', message} satisfies ValidationIssue));}}
-    if (evidence.length === 0 && (sources.get(key)?.length ?? 0) === 0) {try {evidence = (await evidenceWith(reading, db, paper, null)).items;} catch (cause) {throw (cause as Failure<string>).mapError(message => ({path: basePath, code: 'invalid_evidence', message} satisfies ValidationIssue));}}
+    if (evidence.length === 0 && (sources.get(key)?.length ?? 0) === 0) {try {evidence = [...(await evidenceWith(reading, db, paper, null)).items];} catch (cause) {throw (cause as Failure<string>).mapError(message => ({path: basePath, code: 'invalid_evidence', message} satisfies ValidationIssue));}}
     const statements = array(field(fieldValue, 'statements')) ?? [structuredClone(fieldValue)];
     for (const [statementIndex, statement] of statements.entries()) {
       const path = resource.kind === 'portrait' ? basePath : `${basePath}.statements[${statementIndex}]`, ids = array(field(statement, 'evidenceItemIds'));

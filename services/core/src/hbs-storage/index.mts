@@ -1,7 +1,7 @@
 // Original core/hbs_storage.rs, c54f796: sole durable receipt/CAS transaction owner.
 import {createHash} from 'node:crypto';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
-import {encodeJsonValue, encodeCanonicalJsonValue, decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {isJsonObject, encodeJsonValue, encodeCanonicalJsonValue, decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {toI64} from '@research-assistant/workbench-backend-sdk/integers';
 import type {Connection} from '../storage/connection.mts';
 import type {GenerationPolicySource} from '../ai/generation-policy.mts';
@@ -22,7 +22,7 @@ export const CommitSerde = {...commitSchema, encode(value: Commit): Uint8Array {
 }};
 export function parse(raw: string): JsonValue {return decodeJsonValue(new TextEncoder().encode(raw));}
 export function stringify(value: JsonValue): string {return text(encodeCanonicalJsonValue(value));}
-export function field(value: JsonValue, key: string): JsonValue | undefined {return value !== null && typeof value === 'object' && !Array.isArray(value) ? value[key] : undefined;}
+export function field(value: JsonValue, key: string): JsonValue | undefined {return isJsonObject(value) ? value[key] : undefined;}
 export async function read(db: Connection, kind: string, id: string): Promise<JsonValue> {
   if (kind === 'note') return noteHbs.read(db, id);
   if (kind === 'structured') return structuredHbs.read(db, id);

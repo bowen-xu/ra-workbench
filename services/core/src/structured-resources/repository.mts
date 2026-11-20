@@ -4,13 +4,13 @@ import {object} from '@research-assistant/agent-core/text-patch/address';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {Connection} from '../storage/connection.mts';
 import {Error, decode, encode, encodeOption} from './index.mts';
-import {ValidationIssueSerde, type Resource, type Draft, type ReadResult} from './model.mts';
+import {ValidationIssueSerde, type Resource, type Draft, type ReadResult, type ValidationIssue} from './model.mts';
 import * as content from './content.mts';
 import * as provenance from './provenance.mts';
 import {SQL} from './original-sql.mts';
 import {required, optional, query, execute, text, optionalText, integer, optionalInteger, boolean, prettyEncoded} from './sql-values.mts';
 export const StringArraySerde = defineSerde<string[]>({kind: 'array', item: {kind: 'string'}});
-const IssuesSerde = defineSerde({kind: 'array', item: {kind: 'ref', resolve: () => ValidationIssueSerde.shape}});
+const IssuesSerde = defineSerde<ValidationIssue[]>({kind: 'array', item: {kind: 'ref', resolve: () => ValidationIssueSerde.shape}});
 const sql = SQL['repository.rs']!;
 export async function ensurePaperResources(db: Connection, paperId: string): Promise<Resource[]> {
   if (!await required(db, sql[0]!, [paperId], row => boolean(row, 0))) throw new Error('NotFound');

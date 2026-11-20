@@ -3,7 +3,7 @@ import {isDeepStrictEqual} from 'node:util';
 import type {ToolCall} from '@research-assistant/agent-core/model';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {PreparedPaperContextV1, SnapshotDigestInputV1, SnapshotProjectionInputV1, SnapshotProjectionV1} from '@research-assistant/workbench-backend-sdk/paper-context';
-import {decodeJsonValue, encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {isJsonObject, decodeJsonValue, encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {AppStore} from '../../../../storage/app-store.mts';
 import type {Connection} from '../../../../storage/connection.mts';
 import type {OwnedWritingScope} from '../../../../agent/writing-resources.mts';
@@ -71,9 +71,10 @@ async function attemptIn(store: AppStore, record: SubmissionRecord, call: ToolCa
 async function publish(db: Connection, record: SubmissionRecord, call: ToolCall, authorized: structuredRuntime.AuthorizedStructuredRead, snapshot: string, value: JsonValue): Promise<Step> {
   try {return {kind: 'Complete', value: await structuredRuntime.publish(db, record, call, authorized, snapshot, value)};} catch (cause) {const error = cause as structuredRuntime.ProofFailure; throw new SourceReadError({kind: 'Published', snapshotId: snapshot, proofConfirmed: error.confirmed, phase: error.confirmed ? 'source-result' : 'source-proof', outcome: error.confirmed ? 'committed' : 'unknown', failure: error.failure});}
 }
-function filterReadValue(value: JsonValue, authorized: structuredRuntime.AuthorizedStructuredRead): JsonValue {
-  if (value === null || typeof value !== 'object' || Array.isArray(value) || !Array.isArray(value.items)) throw new ContextError('Unavailable');
-  value.items = value.items.filter(item => item?.attachmentId === authorized.attachmentId && (authorized.pageIndex === null || item.pageIndex === BigInt(authorized.pageIndex) && Array.isArray(item.regions) && item.regions.every(region => region?.pageIndex === BigInt(authorized.pageIndex)))); return value;
+export function filterReadValue(value: JsonValue, authorized: structuredRuntime.AuthorizedStructuredRead): JsonValue {
+  if (!isJsonObject(value) || !Array.isArray(value.items)) throw new ContextError('Unavailable');
+  const page = authorized.pageIndex === null ? null : BigInt(authorized.pageIndex);
+  return {...value, items: value.items.filter(item => isJsonObject(item) && item.attachmentId === authorized.attachmentId && (page === null || item.pageIndex === page && Array.isArray(item.regions) && item.regions.every(region => isJsonObject(region) && region.pageIndex === page)))};
 }
 /** Original FrozenReadingEvidence impl only remaps the two Core source failures; no domain revalidation. */
 class ContextEvidence implements FrozenReadingEvidence {

@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original structured_hbs/worker.rs. Attempts settle on their owning guard before any Native pause.
 import type {Connection} from '../../../../storage/connection.mts';
 import type {AppStore} from '../../../../storage/app-store.mts';
@@ -44,7 +45,7 @@ async function run(store: AppStore, id: string, operation: StructuredOperation, 
       let paper: string | null | undefined;
       if (operation.kind === 'hbs' && operation.operation.kind === 'commit') {
         if (value.kind !== 'hbs') throw OperationError.unknown();
-        const outcome = value.value?.type === 'receipt' ? 'committed' : 'notStarted';
+        const outcome = isJsonObject(value.value) && value.value.type === 'receipt' ? 'committed' : 'notStarted';
         try {paper = (await resources.get(db.raw, id)).paperId;} catch (cause) {
           const error = cause as resources.Error, message = `MODEL_STORAGE_ERROR：${error.commandCode()}：${error.message}`;
           const source = error.kind === 'Database' ? FailureCause.SourceDatabase(SafeDatabaseError.sql('postcommit-read', error.databaseError)) : FailureCause.Original;
@@ -56,7 +57,7 @@ async function run(store: AppStore, id: string, operation: StructuredOperation, 
       await db.close(); closed = true;
       if (value.kind === 'resource') store.notifyStructuredResourceChanged(value.resource.id, value.resource.paperId ?? undefined);
       else if (value.kind === 'write') store.notifyStructuredResourceChanged(value.result.resource.id, value.result.resource.paperId ?? undefined);
-      else if (value.value?.type === 'receipt' && paper !== undefined) store.notifyStructuredResourceChanged(id, paper ?? undefined);
+      else if (isJsonObject(value.value) && value.value.type === 'receipt' && paper !== undefined) store.notifyStructuredResourceChanged(id, paper ?? undefined);
       return [sources, {ok: true, value}];
     } finally {if (!closed) await db.close();}
   } finally {content?.release();}

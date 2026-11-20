@@ -1,3 +1,4 @@
+import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original literature_hbs/operation.rs. One finite owner preserves resource codes until settlement becomes technical.
 import {BoundaryError, BoundaryFailure, type HbsNeed} from '../../hbs-storage/boundary.mts';
 import {Failure} from '../../ai/structured-resource-validation/flow.mts';
@@ -8,7 +9,7 @@ import type {ResourceOperationError} from './operation.wire.mts';
 export type {ResourceOperationError} from './operation.wire.mts';
 export {ResourceOperationErrorSerde} from './operation.wire.mts';
 export type StructuredOperation = {kind: 'hbs'; operation: HbsOperation} | {kind: 'review'; input: ReviewDraft} | {kind: 'history'; input: HistoryDraft} | {kind: 'write' | 'textWrite'; input: WriteDraft} | {kind: 'bindTemplate'; input: AdoptionDraft};
-export type StructuredOutput = {kind: 'hbs'; value: unknown} | {kind: 'resource'; resource: Resource} | {kind: 'write'; result: WriteResult};
+export type StructuredOutput = {kind: 'hbs'; value: JsonValue} | {kind: 'resource'; resource: Resource} | {kind: 'write'; result: WriteResult};
 export type OperationFailure = {kind: 'hbs'; error: string} | {kind: 'resource'; error: ResourceError};
 export class OperationError extends Error {
   constructor(readonly value: {kind: 'existing'; error: HbsOperationError} | {kind: 'resource'; error: BoundaryFailure<ResourceError>}) {super(value.kind === 'existing' ? value.error.message : String(value.error.failure.error)); this.name = 'OperationError';}

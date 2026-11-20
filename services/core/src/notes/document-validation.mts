@@ -141,6 +141,7 @@ export function validatePreserving(document: NoteDocument, before: NoteDocument)
     if (left === right) return true;
     if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') return false;
     if (Array.isArray(left) || Array.isArray(right)) return Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((entry, index) => equal(entry, right[index] ?? null));
+    if (!isJsonObject(left) || !isJsonObject(right)) return false;
     const keys = Object.keys(left); return keys.length === Object.keys(right).length && keys.every(key => Object.hasOwn(right, key) && equal(left[key] ?? null, right[key] ?? null));
   };
   const visit = (blocks: readonly NoteDocumentBlock[]): NoteDocumentBlock[] => blocks.map(block => {
