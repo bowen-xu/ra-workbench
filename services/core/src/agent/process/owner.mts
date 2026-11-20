@@ -10,9 +10,10 @@ export class OwnedChild{
  async wait(signal?:AbortSignal){for(;;){signal?.throwIfAborted();const exit=this.tryWait();if(exit)return exit;await sleep(2,undefined,{signal});}}
  startKill(){if(posix().kill(this.pid,9)<0&&!isErrno(osError(),'ESRCH'))throw osError();}
 }
+export function groupSignalResult(error:unknown):void{if(error!==null&&!isErrno(error,'ESRCH'))throw error;}
 class ProcessGroup{
  constructor(private pid:number|null){}
- signal(signal:number){if(this.pid===null)return;const result=posix().kill(-this.pid,signal);if(result<0&&!isErrno(osError(),'ESRCH'))throw osError();}
+ signal(signal:number){if(this.pid===null)return;const result=posix().kill(-this.pid,signal);groupSignalResult(result<0?osError():null);}
  kill(){this.signal(9);this.pid=null;}
  isSettled(){return this.pid===null;}
  [Symbol.dispose](){try{this.kill();}catch{}}

@@ -5,7 +5,7 @@ import {ProcessError,ProcessIoOperation,ioKind} from '../../../../src/agent/proc
 import {darwin,errorFromErrno} from './fixture.mts';
 test('operation_diagnostic_preserves_native_errno_including_zero',()=>{
   for(const [operation,label] of [[ProcessIoOperation.GroupInterrupt,'group_interrupt'],[ProcessIoOperation.GroupTerminate,'group_terminate'],
-    [ProcessIoOperation.ChildStartKill,'child_start_kill'],[ProcessIoOperation.ChildWait,'child_wait'],[ProcessIoOperation.GroupCleanupAfterWait,'group_cleanup_after_wait']]) {
+    [ProcessIoOperation.ChildStartKill,'child_start_kill'],[ProcessIoOperation.ChildWait,'child_wait'],[ProcessIoOperation.GroupCleanupAfterWait,'group_cleanup_after_wait']] as const) {
     for(const code of [0,constants.errno.EPERM]) {
       const native=errorFromErrno(code,code===0?'UNKNOWN':'EPERM'),expected=ioKind(native),error=ProcessError.operationIo(operation!,native);
       assert.equal(error.kind,'OperationIo');assert.equal(error.operation,operation);assert.equal(error.ioKind,expected);assert.equal(error.rawOsError,code);

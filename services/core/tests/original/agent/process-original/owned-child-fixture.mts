@@ -1,5 +1,6 @@
+import {Worker} from 'node:worker_threads';
 // Original owner/macos_tests/fixture.rs and pipe/pending_group_tests.rs owned-child helpers.
-// POSIX calls stay on the existing process physical owner. WNOWAIT/siginfo/blocking bindings are deferred.
+// POSIX child ownership stays on the actual producer; a test worker observes WNOWAIT.
 import assert from 'node:assert/strict';import {constants,openSync,closeSync} from 'node:fs';import {setTimeout as sleep} from 'node:timers/promises';
 import {PipeInput,ProcessError,ProcessIoOperation,type ProcessExit} from '../../../../src/agent/process.mts';
 import {OwnedChild} from '../../../../src/agent/process/owner.mts';
@@ -26,14 +27,23 @@ export async function spawn(group:number,keepStreams=false):Promise<FixtureChild
   assert.equal(line.toString(),'ready\n');if(keepStreams)assert.equal(line.subarray(line.indexOf(10)+1).length,0);else closeFd(outputRead);
   return {child,input:new PipeInput(inputWrite),stdout:outputRead,stderr:errors?.[0]??null,pid:child.pid};
 }
+interface WaitidObservation {result:number;errno:number;code:number;pid:number;status:number}
+function isWaitidObservation(value:unknown):value is WaitidObservation {
+  return value!==null&&typeof value==='object'&&['result','errno','code','pid','status'].every(key=>Number.isInteger(Reflect.get(value,key)));
+}
 export async function observeExitWithoutReap(pid:number):Promise<void> {
-  // Same started blocking operation and WNOWAIT observer as original; it never polls child.wait/tryWait.
-  await timeout(WAIT,posix().spawnBlocking(()=>{
-    const info=posix().siginfo.zeroed();
-    const result=posix().waitid(posix().P_PID,pid,info,posix().WEXITED|posix().WNOWAIT);
-    assert.equal(result,0,String(osError()));assert.equal(info.siCode,posix().CLD_EXITED);
-    assert.equal(info.siPid(),pid);assert.equal(info.siStatus(),1);
+  // The original blocking observer never calls child.wait/tryWait and joins its worker.
+  const worker=new Worker(new URL('./waitid-worker.mjs',import.meta.url),{workerData:pid});
+  let observed:unknown;
+  await timeout(WAIT,new Promise<void>((resolve,reject)=>{
+    worker.on('message',(value:unknown)=>{observed=value;});
+    worker.once('error',reject);
+    worker.once('exit',code=>code===0?resolve():reject(new Error('ORIGINAL_WAITID_WORKER_EXIT_'+code)));
   }));
+  assert.ok(isWaitidObservation(observed));
+  assert.equal(observed.result,0,String(osError(observed.errno)));
+  assert.equal(observed.code,1); // Darwin CLD_EXITED.
+  assert.equal(observed.pid,pid);assert.equal(observed.status,1);
 }
 export const naturalExit=():ProcessExit=>({code:1,signal:null});
 export function assertDenied(error:unknown,expected:ProcessIoOperation):void {

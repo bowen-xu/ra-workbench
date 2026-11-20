@@ -31,7 +31,7 @@ if /bin/sh -c 'echo escaped > outside-link/new' 2>/dev/null; then exit 25; fi
 printf done
 `,'sandbox-test');
   command.arguments=[...command.arguments,join(root,'read-only'),join(root,'protected'),join(root,'outside')];
-  const outcome=await run(prepareOfflineSandbox(command,paths(root)));assert.equal(outcome.exit?.code,0,`stderr: ${outcome.stderr}`);
+  const outcome=await run(await prepareOfflineSandbox(command,paths(root)));assert.equal(outcome.exit?.code,0,`stderr: ${outcome.stderr}`);
   assert.deepEqual(readFileSync(join(root,'work/result')),Buffer.from('allowed'));assert.deepEqual(readFileSync(join(root,'read-only/input')),Buffer.from('allowed'));
   assert.ok(!existsSync(join(root,'outside/new')));
 });
@@ -40,26 +40,26 @@ test('blocks_loopback_network_without_an_unsandboxed_fallback',{skip:!darwin},as
   await new Promise<void>((resolve,reject)=>{listener.once('error',reject);listener.listen(0,'127.0.0.1',resolve);});
   try {const address=listener.address();assert.ok(address&&typeof address!=='string');
     const command=spec(join(root,'work'),`exec /usr/bin/curl --noproxy '*' --connect-timeout 1 --max-time 2 "$1"`,'sandbox-test');
-    command.arguments=[...command.arguments,`http://127.0.0.1:${address.port}/`];const outcome=await run(prepareOfflineSandbox(command,paths(root)));
+    command.arguments=[...command.arguments,`http://127.0.0.1:${address.port}/`];const outcome=await run(await prepareOfflineSandbox(command,paths(root)));
     assert.notEqual(outcome.exit?.code,0);assert.ok(!accepted,'original nonblocking listener.accept must remain WouldBlock');
     const stderr=Buffer.concat([bytes(outcome.stderr.head),bytes(outcome.stderr.tail)]);assert.ok(stderr.toString().includes('curl:'),stderr.toString());
   }finally{await new Promise<void>((resolve,reject)=>listener.close(error=>error?reject(error):resolve()));}
 });
-test('rejects_overbroad_roots_injected_environment_and_mismatched_cwd',{skip:!darwin},t=>{
+test('rejects_overbroad_roots_injected_environment_and_mismatched_cwd',{skip:!darwin},async t=>{
   const root=fixture(t),grants=paths(root);grants.readOnly=[...grants.readOnly,root];
   const invalid=(error:unknown)=>error instanceof ProcessError&&error.kind==='Invalid';
-  assert.throws(()=>prepareOfflineSandbox(spec(join(root,'work'),'true','sandbox-test'),grants),invalid);
+  await assert.rejects(()=>prepareOfflineSandbox(spec(join(root,'work'),'true','sandbox-test'),grants),invalid);
   const command=spec(join(root,'work'),'true','sandbox-test');command.environment=new Map([['DYLD_INSERT_LIBRARIES','fixture-only']]);
-  assert.throws(()=>prepareOfflineSandbox(command,paths(root)),invalid);assert.throws(()=>prepareOfflineSandbox(spec(root,'true','sandbox-test'),paths(root)),invalid);
+  await assert.rejects(()=>prepareOfflineSandbox(command,paths(root)),invalid);await assert.rejects(()=>prepareOfflineSandbox(spec(root,'true','sandbox-test'),paths(root)),invalid);
   symlinkSync(join(root,'protected'),join(root,'alias'));const alias=paths(root);alias.protected=[join(root,'alias/not-yet-created')];
-  assert.throws(()=>prepareOfflineSandbox(spec(join(root,'work'),'true','sandbox-test'),alias),invalid);
+  await assert.rejects(()=>prepareOfflineSandbox(spec(join(root,'work'),'true','sandbox-test'),alias),invalid);
 });
 test('sandboxed_changes_are_collected_from_the_owned_workspace_lease',{skip:!darwin},async t=>{
-  const root=fixture(t),store=WorkspaceStore.open(root,()=>{});
+  const root=fixture(t);await using store=await WorkspaceStore.open(root,()=>{});
   const manifest:WorkspaceManifest={schema_version:1,files:[],identity:{lease_id:randomUUID(),conversation_id:randomUUID(),turn_id:randomUUID(),environment_id:'sandbox-fixture'}};
-  const lease=store.create(manifest,[]),work=lease.workingDirectory(),base=join(dirname(work),'base');
-  const outcome=await run(prepareOfflineSandbox(spec(work,"printf 'candidate' > candidate.tex",'sandbox-test'),
+  await using lease=await store.create(manifest,[]);const work=await lease.workingDirectory(),base=join(dirname(work),'base');
+  const outcome=await run(await prepareOfflineSandbox(spec(work,"printf 'candidate' > candidate.tex",'sandbox-test'),
     {work,readOnly:[],protected:[base,join(root,'protected')],allowSystemMetadata:false}));assert.equal(outcome.exit?.code,0);
-  const changes=lease.changes();assert.equal(changes.length,1);assert.equal(changes[0]!.path,'candidate.tex');assert.equal(changes[0]!.kind,'added');lease[Symbol.dispose]();
-  await timeout(3000,(async()=>{for(;;){try{store.discard(manifest.identity);return;}catch(error){if(error instanceof LeaseError&&error.kind==='Busy'){await sleep(10);continue;}throw new Error(`workspace cleanup failed: ${error}`);}}})());
+  const changes=await lease.changes();assert.equal(changes.length,1);assert.equal(changes[0]!.path,'candidate.tex');assert.equal(changes[0]!.kind,'added');await lease[Symbol.asyncDispose]();
+  await timeout(3000,(async()=>{for(;;){try{await store.discard(manifest.identity);return;}catch(error){if(error instanceof LeaseError&&error.code==='Busy'){await sleep(10);continue;}throw new Error(`workspace cleanup failed: ${error}`);}}})());
 });

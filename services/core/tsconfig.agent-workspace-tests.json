@@ -10,7 +10,9 @@
     "src/**/*.mts",
     "src/**/*.ts",
     "tests/original/agent/workspace/**/*.mts",
-    "tests/original/agent/process-original/supervised.test.mts"
+    "tests/original/agent/process-original/**/*.mts",
+    "tests/original/agent/hook-original/compaction-process.test.mts",
+    "tests/original/agent/hook-original/stop-process.test.mts"
   ],
   "exclude": []
 }

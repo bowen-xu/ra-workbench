@@ -1,3 +1,4 @@
+import koffi from 'koffi';
 // Original descriptor tests' intentionally inheritable FD and std::Command positive control.
 import assert from 'node:assert/strict';import {setTimeout as sleep} from 'node:timers/promises';
 import {OwnedChild} from '../../../../src/agent/process/owner.mts';
@@ -23,3 +24,12 @@ export async function ordinaryCommand(program:string,args:string[],plan:Descript
   finally{closeFd(read);}
 }
 export function socketPair():readonly[number,number]{const fds=new Int32Array(2);checked(posix().library.func('int socketpair(int domain, int type, int protocol, int *fds)')(1,1,0,fds));return[fds[0]!,fds[1]!] as const;}
+
+/** Original UnixStream::set_read_timeout, using the actual socket and native timeval ABI. */
+export function setReadTimeout(fd:number,milliseconds:number):void {
+  assert.ok(Number.isSafeInteger(milliseconds)&&milliseconds>0);
+  const timeval=koffi.struct({tv_sec:'long',tv_usec:'long'}),value=Buffer.alloc(koffi.sizeof(timeval));
+  koffi.encode(value,timeval,{tv_sec:Math.floor(milliseconds/1000),tv_usec:milliseconds%1000*1000});
+  const set=posix().library.func('int setsockopt(int socket, int level, int option, const void *value, unsigned int length)');
+  checked(set(fd,process.platform==='darwin'?0xffff:1,process.platform==='darwin'?0x1006:20,value,value.length));
+}

@@ -32,7 +32,7 @@ test('offline_sandbox_retains_terminal_behavior_and_denies_reserved_files',{skip
   const root=realpathSync(temporary(t)),work=join(root,'work'),reserved=join(root,'reserved');mkdirSync(work);mkdirSync(reserved);writeFileSync(join(reserved,'fixture'),'private-fixture');
   const command=spec(work,`/bin/stty -echo; printf READY; read line; if /bin/cat "$1" >/dev/null 2>/dev/null; then exit 8; fi; printf 'got:%s' "$line"`);
   command.arguments=[...command.arguments,'fixture-command',join(reserved,'fixture')];
-  const [value,input]=PtyProcess.spawn(prepareOfflineSandbox(command,{work,readOnly:[],protected:[reserved],allowSystemMetadata:false}),size());
+  const [value,input]=PtyProcess.spawn(await prepareOfflineSandbox(command,{work,readOnly:[],protected:[reserved],allowSystemMetadata:false}),size());
   assert.ok(!(await until(value,Buffer.from('READY'))).toString().includes('not permitted'));
   await write(input,Buffer.from('sandboxed\n'));assert.ok((await drain(value)).toString().includes('got:sandboxed'));assert.equal(value.exit()?.code,0);
 });
