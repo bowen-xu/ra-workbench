@@ -1,3 +1,4 @@
+import {SubmissionError} from '@research-assistant/agent-core/submission';
 // Original agent/child_archive.rs, c54f796: cleanup belongs to the original child submission, never its head.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {unsignedInteger} from '../storage/sql-values.mts';
@@ -29,7 +30,7 @@ export function unresolvedToolError(failure: ArchiveFailure, child: string): Run
   try {return new RunError('ToolOutcomeUnknownDiagnostic', ToolOutcomeDiagnostic.tryFromValue(detail));} catch {return new RunError('ToolOutcomeUnknown');}
 }
 export async function watermark(db: Connection, child: string, request: string): Promise<bigint> {
-  let record; try {record = await read(db, child, request);} catch (cause) {throw new CatalogError(cause.code === 'Unavailable' ? 'Unavailable' : 'Corrupt');} if (record === null) return 0n;
+  let record; try {record = await read(db, child, request);} catch (cause) {if (!(cause instanceof SubmissionError)) throw cause; throw new CatalogError(cause.code === 'Unavailable' ? 'Unavailable' : 'Corrupt');} if (record === null) return 0n;
   let rows; try {rows = await db.all("select ordinal,payload_json from agent_items where conversation_id=?1 and json_extract(payload_json,'$.payload.turnId')=?2 and json_extract(payload_json,'$.payload.type') in ('turnStarted','turnFinished') order by ordinal limit 3", [child, record.turn_id]);} catch {throw new CatalogError('Unavailable');}
   const events: [bigint, EventPayload][] = [];
   for (const row of rows) try {const ordinal = unsignedInteger(row.ordinal); if (typeof row.payload_json !== 'string') throw new CatalogError('Corrupt'); const event = decodeAgentEvent(row.payload_json); if (event.conversationId() !== child || ordinal === (1n << 64n) - 1n || event.seq() !== ordinal + 1n) throw new CatalogError('Corrupt'); events.push([ordinal, event.payload()]);} catch {throw new CatalogError('Corrupt');}
