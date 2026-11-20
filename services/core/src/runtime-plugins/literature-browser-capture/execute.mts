@@ -1,9 +1,10 @@
+import {text as sqlText} from '../../storage/sql-values.mts';
 import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original literature_browser_capture/execute.rs. Native decisions arrive without SQL/file guards.
 import {randomUUID} from 'node:crypto';
 import type {BrowserCapturePreparationV1, PreparedCaptureV1} from '@research-assistant/workbench-backend-sdk/browser-capture';
 import type {CatalogSaveOutcome, CatalogSavePlan} from '@research-assistant/workbench-backend-sdk/catalog-save';
-import {decodeJsonValue, encodeCanonicalJsonValue, JsonWireError, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {decodeJsonValue, jsonErrorDiagnostic, encodeCanonicalJsonValue, JsonWireError, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {AppStore} from '../../storage/app-store.mts';
 import type {Connection} from '../../storage/connection.mts';
 import type {AttachmentResources} from '../literature-attachments/resources.mts';
@@ -53,10 +54,10 @@ export function savePlan(outcome: CatalogSaveOutcome): CatalogSavePlan {
 }
 export async function storedReceipt(db: Connection, sql: CaptureResources, scope: string, session: string, digest: string): Promise<JsonValue | undefined> {
   const row = (await textRows(db, sql.sql('session-receipt'), [scope, session], 2, true))[0];
-  if (row === undefined) return undefined; if (row[0] !== digest) throw new CaptureFailure('Conflict'); return decodeReceipt(row[1]);
+  if (row === undefined) return undefined; if (row[0] !== digest) throw new CaptureFailure('Conflict'); return decodeReceipt(sqlText(row[1]));
 }
 export function decodeReceipt(value: string): JsonValue {
-  try {return decodeJsonValue(Buffer.from(value));} catch (cause) {if (!(cause instanceof JsonWireError)) throw cause; throw new CaptureFailure('Technical', `capture_receipt_json_invalid; line=${cause.line}; column=${cause.column}`);}
+  try {return decodeJsonValue(Buffer.from(value));} catch (cause) {if (!(cause instanceof JsonWireError)) throw cause; const diagnostic = jsonErrorDiagnostic(cause); throw new CaptureFailure('Technical', `capture_receipt_json_invalid; line=${diagnostic.line}; column=${diagnostic.column}`);}
 }
 export function jsonText(value: JsonValue): string {return Buffer.from(encodeCanonicalJsonValue(value)).toString('utf8');}
 export async function insertSession(db: Connection, sql: CaptureResources, scope: string, session: string, operation: string, payload: string, digest: string): Promise<void> {await write(db, sql.sql('session-insert'), [scope, session, operation, digest, payload]);}
@@ -69,8 +70,8 @@ async function sessionStatus(store: AppStore, sql: CaptureResources, scope: stri
   let db; try {db = await store.connection();} catch (cause) {throw CaptureFailure.from(cause);}
   try {
     const row = (await textRows(db.raw, sql.sql('status-receipt'), [scope, session], 1, true))[0]; if (row === undefined) throw new CaptureFailure('NotFound');
-    const attachments = (await textRows(db.raw, sql.sql('status-attachments'), [scope, session], 1, false)).map(row => decodeReceipt(row[0]));
-    return {sessionID: session, receipt: decodeReceipt(row[0]), attachments};
+    const attachments = (await textRows(db.raw, sql.sql('status-attachments'), [scope, session], 1, false)).map(row => decodeReceipt(sqlText(row[0])));
+    return {sessionID: session, receipt: decodeReceipt(sqlText(row[0])), attachments};
   } finally {await db.close();}
 }
 export function jsonStringField(value: JsonValue, key: string): string | null {return isJsonObject(value) && typeof value[key] === 'string' ? value[key] as string : null;}

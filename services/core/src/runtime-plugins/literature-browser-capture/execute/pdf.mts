@@ -1,3 +1,4 @@
+import {text as sqlText} from '../../../storage/sql-values.mts';
 // Original browser-capture execute/pdf.rs. Byte publication cleanup borrows the same transaction owner.
 import {randomUUID} from 'node:crypto';
 import type {PreparedCaptureAttachmentV1, PreparedStandaloneCaptureV1} from '@research-assistant/workbench-backend-sdk/browser-capture';
@@ -19,7 +20,7 @@ export async function saveAttachment(store: AppStore, resources: CaptureStorage,
     let db; try {db = await store.connection();} catch (cause) {throw CaptureFailure.from(cause);}
     try {
       const saved = await attachmentReceipt(db.raw, resources.sql, scope, plan); if (saved !== undefined) return saved;
-      const row = (await textRows(db.raw, resources.sql.sql('active-parent'), [scope, plan.sessionId, plan.parentExternalId], 1, true))[0]; if (row === undefined) throw new CaptureFailure('NotFound'); const id = row[0];
+      const row = (await textRows(db.raw, resources.sql.sql('active-parent'), [scope, plan.sessionId, plan.parentExternalId], 1, true))[0]; if (row === undefined) throw new CaptureFailure('NotFound'); const id = sqlText(row[0]);
       try {await store.ensureContentImportCapacity(BigInt(bytes.length));} catch (cause) {throw CaptureFailure.from(cause);}
       return await pdfTransaction(store, db, bytes, async tx => {
         const attachment = await importPdf(store, tx, resources, id, plan, bytes), receipt = {id: plan.originalId, itemID: id, attachmentID: attachment.id, contentSha256: attachment.contentSha256, byteSize: attachment.byteSize};
@@ -52,7 +53,7 @@ async function pdfTransaction(store: AppStore, db: DatabaseGuard, bytes: Uint8Ar
 }
 async function attachmentReceipt(db: Connection, sql: CaptureResources, scope: string, plan: PreparedCaptureAttachmentV1): Promise<JsonValue | undefined> {
   const row = (await textRows(db, sql.sql('attachment-receipt'), [scope, plan.sessionId, plan.externalId], 2, true))[0]; if (row === undefined) return undefined;
-  if (row[0] !== plan.requestSha256) throw new CaptureFailure('Conflict'); return decodeReceipt(row[1]);
+  if (row[0] !== plan.requestSha256) throw new CaptureFailure('Conflict'); return decodeReceipt(sqlText(row[1]));
 }
 async function importPdf(store: AppStore, tx: Connection, resources: CaptureStorage, id: string, plan: PreparedCaptureAttachmentV1, bytes: Uint8Array): Promise<CatalogAttachment> {
   let staged; try {staged = await store.pdfObjects().stagePdfBytes(bytes);} catch {throw new CaptureFailure('Storage');}

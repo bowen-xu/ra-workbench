@@ -6,12 +6,12 @@ import {SafeDatabaseError} from '../../native/safe-database-error.mts';
 import {CaptureFailure} from '../failure.mts';
 type Result<T> = {Ok: T} | {Err: CaptureFailure};
 export async function run<T>(db: DatabaseGuard, operation: (tx: Connection) => Promise<T>): Promise<T> {
-  const result = await guarded(db, async connection => {
+  const result = await guarded<Result<T>>(db, async connection => {
     const wasAutocommit = !connection.inTransaction;
     try {await connection.exec('BEGIN DEFERRED');} catch (cause) {const unknown = wasAutocommit && connection.inTransaction, error = CaptureFailure.from(cause); return {value: {Err: unknown ? unresolved(error, null) : error} as Result<T>, unknown};}
     let value: T;
-    try {value = await operation(connection);} catch (cause) {if (!(cause instanceof CaptureFailure)) throw cause; return failed(connection, cause);}
-    try {await connection.exec('COMMIT');} catch (cause) {const error = CaptureFailure.from(cause); if (!connection.inTransaction) return {value: {Err: unresolved(error, null)} as Result<T>, unknown: true}; return failed(connection, error);}
+    try {value = await operation(connection);} catch (cause) {if (!(cause instanceof CaptureFailure)) throw cause; return failed<T>(connection, cause);}
+    try {await connection.exec('COMMIT');} catch (cause) {const error = CaptureFailure.from(cause); if (!connection.inTransaction) return {value: {Err: unresolved(error, null)} as Result<T>, unknown: true}; return failed<T>(connection, error);}
     if (connection.inTransaction) return {value: {Err: unresolved(new CaptureFailure('Technical', 'browser_capture_commit_unsettled'), null)} as Result<T>, unknown: true};
     return {value: {Ok: value} as Result<T>, unknown: false};
   }); if ('Err' in result) throw result.Err; return result.Ok;

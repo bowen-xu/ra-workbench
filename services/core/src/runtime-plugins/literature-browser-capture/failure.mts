@@ -28,8 +28,8 @@ export class CaptureFailure extends Error {
     const fields: Record<string, JsonValue> = {error: this.code(), message: this.message};
     if (this.kind === 'Native') {
       const error = this.original as NativeHostError, safe = error.toJSON();
-      for (const key of ['packageKey', 'instanceId', 'requestId', 'exitCode'] as const) if (error[key] !== null) fields[key] = safe[key];
-      for (const [source, target] of [['dataError', 'data'], ['saveOutcome', 'saveOutcome'], ['saveDatabaseError', 'database'], ['saveRollbackError', 'rollback']] as const) if (error[source] !== null) fields[target] = safe[source];
+      for (const key of ['packageKey', 'instanceId', 'requestId', 'exitCode'] as const) if (error[key] !== null) {const value = safe[key]; if (value !== undefined) fields[key] = value;}
+      for (const [source, target] of [['dataError', 'data'], ['saveOutcome', 'saveOutcome'], ['saveDatabaseError', 'database'], ['saveRollbackError', 'rollback']] as const) if (error[source] !== null) {const value = safe[source]; if (value !== undefined) fields[target] = value;}
     }
     return fields;
   }
