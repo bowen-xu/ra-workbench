@@ -1,0 +1,9 @@
+{
+  "extends": "../tsconfig.node.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
+  },
+  "files": ["build-core-runtime.mts", "core-build-cache.mts", "core-build-cache.test.mts"],
+  "include": []
+}

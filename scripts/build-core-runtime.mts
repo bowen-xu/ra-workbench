@@ -1,47 +1,67 @@
 import {execFileSync} from 'node:child_process';
-import {cp, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
+import {readFile, readdir, rm} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {compilerExecutable} from './typescript-compiler.mts';
+import {copyCoreResources, emitIncrementalProject, withCoreBuildLock, writeChanged} from './core-build-cache.mts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const service = path.join(root, 'services/core');
 const output = path.join(service, 'lib');
 const compiler = compilerExecutable();
 const arguments_ = process.argv.slice(2);
-if (arguments_.length > 1 || arguments_.some(value => value !== '--with-bootstrap-tests' && value !== '--with-content-tests')) {
+const allowed = new Set(['--incremental', '--with-bootstrap-tests', '--with-content-tests']);
+if (new Set(arguments_).size !== arguments_.length || arguments_.some(value => !allowed.has(value))
+  || arguments_.includes('--with-bootstrap-tests') && arguments_.includes('--with-content-tests')) {
   throw new Error('CORE_BUILD_ARGUMENT_INVALID');
 }
-const configuration = arguments_[0] === '--with-content-tests' ? 'services/core/tsconfig.content-tests.json'
-  : arguments_.length === 0 ? 'services/core/tsconfig.build.json' : 'services/core/tsconfig.runtime-tests.json';
+const incremental = arguments_.includes('--incremental');
+const coreConfiguration = arguments_.includes('--with-content-tests') ? 'services/core/tsconfig.content-tests.json'
+  : arguments_.includes('--with-bootstrap-tests') ? 'services/core/tsconfig.runtime-tests.json' : 'services/core/tsconfig.build.json';
 
 // Build the same public producers consumed by Core, including the pure Docling
 // model contract. This does not build or start the Docling engine or any model.
-for (const configuration of [
-  'packages/node-runtime/tsconfig.json',
-  'packages/agent-core/tsconfig.build.json',
-  'packages/data-runtime/tsconfig.build.json',
-  'services/docling/tsconfig.model-resources.json',
-]) {
-  execFileSync(compiler, ['-p', configuration, '--pretty', 'false'], {cwd: root, stdio: 'inherit'});
-}
-await rm(output, {recursive: true, force: true});
-execFileSync(compiler, ['-p', configuration, '--pretty', 'false'],
-  {cwd: root, stdio: 'inherit'});
+await withCoreBuildLock(root, async signal => {
+  for (const [key, directory, configuration] of [
+    ['node-runtime', 'packages/node-runtime', 'packages/node-runtime/tsconfig.json'],
+    ['agent-core', 'packages/agent-core', 'packages/agent-core/tsconfig.build.json'],
+    ['data-runtime', 'packages/data-runtime', 'packages/data-runtime/tsconfig.build.json'],
+    ['docling-model-contract', 'services/docling', 'services/docling/tsconfig.model-resources.json'],
+    ['core', 'services/core', coreConfiguration],
+  ] as const) {
+    signal.throwIfAborted();
+    const compile = (extra: readonly string[] = []) => execFileSync(compiler,
+      ['-p', configuration, '--pretty', 'false', '--noEmitOnError', ...extra], {cwd: root, stdio: 'inherit'});
+    if (incremental) {
+      // The pure model contract shares Docling's public lib with its complete
+      // service. Compile this closure separately; never clear the service output.
+      const outputDirectory = key === 'docling-model-contract' ? '.cache/core-build/docling-model-contract-output' : directory + '/lib';
+      const result = await emitIncrementalProject({root, key, configuration, outputDirectory,
+        sourceDirectories: key === 'core' ? [directory + '/src', directory + '/tests'] : [directory + '/src'],
+        compile: buildInfo => {compile(['--incremental', '--tsBuildInfoFile', buildInfo, '--outDir', path.join(root, outputDirectory)]);},
+        ...(key === 'core' ? {prepareResources: copyResources} : {}),
+      });
+      if (key === 'docling-model-contract') {
+        const files = (await readdir(path.join(root, outputDirectory))).sort();
+        if (JSON.stringify(files) !== JSON.stringify(['model-resources.d.mts', 'model-resources.mjs'])) throw new Error('CORE_MODEL_CONTRACT_OUTPUT_INVALID');
+        for (const file of files) await writeChanged(path.join(root, directory, 'lib', file), await readFile(path.join(root, outputDirectory, file)));
+      }
+      console.log(`[core-build] ${key}: ${result.reused ? 'incremental' : 'rebuilt'} ${result.elapsedMs.toFixed(0)}ms`);
+    } else {
+      if (key === 'core') await rm(output, {recursive: true, force: true});
+      compile();
+      if (key === 'core') await copyResources();
+    }
+    signal.throwIfAborted();
+  }
+});
 
 // URL-relative original resources retain their source paths and bytes. Code is
 // emitted only by TypeScript, never copied into the executable artifact as TS.
-for (const directory of ['src', 'tests']) {
-  await cp(path.join(service, directory), path.join(output, directory), {
-    recursive: true,
-    filter: file => !/\.(?:[cm]?ts|tsx)$/u.test(file),
-  });
+async function copyResources(): Promise<void> {
+  for (const directory of ['src', 'tests']) await copyCoreResources(path.join(service, directory), path.join(output, directory));
+  const metadata = JSON.parse(await readFile(path.join(service, 'package.json'), 'utf8')) as {imports: Record<string, string>};
+  const imports = Object.fromEntries(Object.entries(metadata.imports).map(([name, target]) => [name, target.replace(/\.mts$/u, '.mjs')]));
+  await writeChanged(path.join(output, 'package.json'), Buffer.from(JSON.stringify({...metadata, imports}, null, 2) + '\n'));
 }
-const metadata = JSON.parse(await readFile(path.join(service, 'package.json'), 'utf8')) as {
-  imports: Record<string, string>;
-};
-const imports = Object.fromEntries(Object.entries(metadata.imports).map(([name, target]) =>
-  [name, target.replace(/\.mts$/u, '.mjs')]));
-await mkdir(output, {recursive: true});
-await writeFile(path.join(output, 'package.json'), JSON.stringify({...metadata, imports}, null, 2) + '\n');
 process.stdout.write('Core runtime emitted at services/core/lib (production profile).\n');

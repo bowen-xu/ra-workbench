@@ -25,6 +25,12 @@ Node Core，完整迁移及功能一致性仍在验收。
 ## 当前 Core 检查
 
 - `pnpm build:core`：使用固定 TypeScript 7 严格构建原 Core 和既有公开运行时生产者。
+- `pnpm build:core:incremental`：复用同一编译器的增量状态；先核对每个生产者的完整
+  输出、源码清单和构建范围，常规产物缺失／损坏时重新生成。无变化的代码和资源保留
+  文件时间戳，移除源码或切换测试范围不会遗留旧成品。缓存只在 `.cache/core-build/`。
+- `pnpm check:core-build`：严格检查构建脚本并使用真实 TypeScript 编译器验证缓存、
+  叶子修改、资源、失败恢复、范围切换及中断清理。干净构建和增量构建共用输出锁；
+  强制终止后若留下 `build.lock`，先核对其中 PID 已退出，再只移除此锁重试。
 - `pnpm check:core-runtime`：执行成品 JavaScript 的默认资源、原启动和旧笔记标题读取合同；
   该入口会打开 loopback 服务，调试时服务与客户端须在同一沙箱外网络环境运行。
 - `pnpm check:content`：严格构建原内容存储、HBS 与旧 schema 测试，然后关闭 Node
