@@ -8,7 +8,7 @@ import type {LiteratureTraceService} from '../literature-trace/service.mts';
 import {prepareAnalysisWorkflow, completeAnalysisOverview, failAnalysisAttempt} from '../literature-trace/service/analysis-workflow.mts';
 export class NativeAnalysisHost implements AnalysisHost {
   constructor(readonly store: AppStore, readonly execution: AnalysisExecution, readonly service: LiteratureTraceService, readonly key: string) {}
-  prepareSources(draft: PaperAnalysisStartDraft): Promise<void> {return this.execution.prepareSources(draft.paperId, draft.attachmentIds);}
+  prepareSources(draft: PaperAnalysisStartDraft): Promise<void> {return this.execution.prepare(draft.paperId, draft.attachmentIds);}
   prepare(draft: PaperAnalysisStartDraft): Promise<PreparedWorkflow> {return prepareAnalysisWorkflow(this.service, this.store, this.key, draft);}
   overview(draft: DoclingPaperOverviewDraft, signal: CancellationSignal): Promise<string> {return this.execution.overview(draft, signal);}
   complete(workflow: string, run: string): Promise<PaperAnalysisWorkflow> {return completeAnalysisOverview(this.service, this.store, this.key, workflow, run);}

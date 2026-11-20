@@ -1,3 +1,4 @@
+import {readShape} from '@research-assistant/workbench-backend-sdk/serde';
 // Original core/ai/error.rs, Workbench c54f796.
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {CandidateValidationError} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
@@ -116,7 +117,9 @@ export class AiCommandError extends Error {
     const value = error instanceof AiError ? error : AiError.fromStorage(error), failure = value.kind === 'NativeWorkflow' ? fields(value.detail).failure : undefined;
     return new AiCommandError(failure?.code ?? value.code(), value.userMessage(), failure === undefined ? {} : {nativeFailure: failure.toJSON()});
   }
-  static fromAnalysisWorkflow(value: JsonValue): AiCommandError {
+  static fromAnalysisWorkflow(input: unknown): AiCommandError {
+    let value: JsonValue;
+    try {value = readShape({kind: 'json'}, input) as JsonValue;} catch {value = null;}
     if (!isWireObject(value) || typeof value.code !== 'string' || typeof value.message !== 'string') {
       return AiCommandError.from(new AiError('NativeWorkflow', {code: 'native_workflow_failed', failure: NativeHostError.forProfile(NativeProfile.NoteTraceDecision,
         'plugin_host_response_mismatch', 'Core 论文分析错误缺少规范代码或说明。')}));
