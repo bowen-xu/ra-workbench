@@ -1,3 +1,4 @@
+import {NativeHostError} from '../../runtime-plugins/native/diagnostics.mts';
 // Original coherent app/literature_catalog_check/catalog_reads.rs acceptance.
 import {createHash} from 'node:crypto';
 import type {AppStore} from '../../storage/index.mts';
@@ -16,9 +17,10 @@ export async function check(store:AppStore,service:LiteratureTraceService,key:st
   const one=await read({kind:'get',id:'paper-new'});
   if(!rustEqual(one,all.slice(0,1))||!rustEqual(decodeJsonValue(CatalogItemSerde.encode(one[0]!)),fixture.expected()))throw new Error('complete catalog DTO differs from the original fields/order/null rules');
   for(const id of ['missing','paper-trashed','paper-archived']){let error;try{await read({kind:'get',id});throw new Error('original expected catalog absence error');}catch(cause){error=cause;}
+    if(!(error instanceof NativeHostError))throw error;
     if(error.code!=='not_found'||error.packageKey!==key||error.instanceId===null||error.requestId===null)throw new Error('catalog absence diagnostic lost its identity');
   }
-  const large='x'.repeat(64*1024*1024+1),db=await store.connection();try{await db.run("update bibliographic_items set abstract_text=?1 where id='paper-new'",[large]);}finally{await db.close();}
+  const large='x'.repeat(64*1024*1024+1),db=await store.connection();try{await db.raw.run("update bibliographic_items set abstract_text=?1 where id='paper-new'",[large]);}finally{await db.close();}
   const output=await read({kind:'get',id:'paper-new'});if(output[0]!.abstractText!==large)throw new Error('large catalog text was truncated');
   const finalTrace=await service.decide(key,input());if(!rustEqual(finalTrace.decision,initial.decision)||finalTrace.instanceId!==initial.instanceId||finalTrace.requestId===initial.requestId)throw new Error('catalog reads replaced or invalidated the original trace host');
   const expected=fixture.expected();return{listOrder:ids(all),serializedFields:expected!==null&&typeof expected==='object'&&!Array.isArray(expected)?BigInt(Object.keys(expected).length):null,searchCases:3n,missingCases:3n,largeTextBytes:BigInt(Buffer.byteLength(large)),largeTextSha256:createHash('sha256').update(large).digest('hex'),sameHostTraceProfile:true,instanceId:initial.instanceId,traceBeforeRequestId:initial.requestId,traceAfterRequestId:finalTrace.requestId,coreOnly:true};

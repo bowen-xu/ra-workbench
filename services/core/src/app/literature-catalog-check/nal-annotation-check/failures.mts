@@ -28,7 +28,7 @@ export async function invalidBeforeSql(store:AppStore,service:LiteratureTraceSer
 }
 export async function observeNotes(store:AppStore):Promise<BigUint64Array>{
   const attempts=new BigUint64Array(new SharedArrayBuffer(8)),db=await store.connection();
-  try{await db.raw.createScalarFunction('observe_annotation_cli_note',0,{utf8:true},()=>{Atomics.add(attempts,0,1n);return 0n;});
+  try{db.raw.function('observe_annotation_cli_note',{directOnly:false},()=>{Atomics.add(attempts,0,1n);return 0n;});
     await db.raw.exec('create temp trigger observe_annotation_cli_note_insert after insert on note_pages\n         begin select observe_annotation_cli_note(); end;');return attempts;
   }finally{await db.close();}
 }

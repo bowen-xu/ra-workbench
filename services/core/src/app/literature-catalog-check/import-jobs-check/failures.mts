@@ -13,7 +13,7 @@ async function rejected(store:AppStore,service:LiteratureTraceService,key:string
  if((request.kind==='get'||request.kind==='cancel')&&progress.jobId!==request.id)throw new Error('import error lost the requested job identity');if(request.kind==='bibtex'&&request.drafts.length!==0&&!uuid(progress.jobId))throw new Error('failed BibTeX operation lost its allocated job identity');
  if(Buffer.from(encodeJsonValue(value)).toString('utf8').includes(fixture.PRIVATE))throw new Error('public import diagnostic exposed private synthetic SQL trigger text');await readback.assertNote(store,note);return{request,error:value,before,after:await readback.snapshot(store)};
 }
-async function exec(store:AppStore,sql:string):Promise<void>{const db=await store.connection();try{await db.exec(sql);}finally{await db.close();}}
+async function exec(store:AppStore,sql:string):Promise<void>{const db=await store.connection();try{await db.raw.exec(sql);}finally{await db.close();}}
 export async function run(store:AppStore,service:LiteratureTraceService,key:string,note:JsonValue,calls:unknown[]){
  const failures:Awaited<ReturnType<typeof rejected>>[]=[];
  for(const[request,code,phase]of[[{kind:'bibtex',drafts:[]},'invalid_input','preparation'],[{kind:'get',id:'import-cli-missing'},'not_found','job-read'],[{kind:'cancel',id:fixture.DONE},'not_found','cancel'],[{kind:'cancel',id:'import-cli-missing'},'not_found','cancel']]as const){const failure=await rejected(store,service,key,note,request,{code,phase,sqlite:null});if(!rustEqual(failure.before,failure.after))throw new Error('empty/missing/finished import rejection changed fixed data');failures.push(failure);}

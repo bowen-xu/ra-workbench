@@ -24,7 +24,7 @@ export async function seed(store:AppStore):Promise<[string,BigUint64Array]>{
     const changed=await tx.run("update ai_provider_settings set enabled=1,region='cn-beijing',model_id='text-embedding-v4'\n        where provider_id='qwen-embedding'",[]);if(changed.changes!==1&&changed.changes!==1n)throw new Error('synthetic embedding settings missing');return note;
   });
   const attempts=new BigUint64Array(new SharedArrayBuffer(8));
-  await db.raw.createScalarFunction('observe_bootstrap_cli_queue',0,{utf8:true},()=>{Atomics.add(attempts,0,1n);return 0n;});
+  db.raw.function('observe_bootstrap_cli_queue',{directOnly:false},()=>{Atomics.add(attempts,0,1n);return 0n;});
   await db.raw.exec('create temp trigger observe_bootstrap_cli_queue_insert after insert on embedding_outbox_jobs\n        begin select observe_bootstrap_cli_queue();end;');return[note,attempts];
   }finally{await db.close();}
 }
