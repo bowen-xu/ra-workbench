@@ -30,6 +30,12 @@ export async function openFixtureConnection(filename = ':memory:'): Promise<Conn
     runtime.close();
   };
   try {
+    // Original fixed RAISE reasons declared by the authored failure fixtures;
+    // no database/parameter-derived text is admitted to the public catalog.
+    if (adapter === 'worker') {
+      if (connection.declareErrorMessages === undefined) throw new Error('CORE_TEST_SQL_DIAGNOSTICS_MISSING');
+      await connection.declareErrorMessages(['late link reset failure', 'title rollback', 'synthetic paste failure']);
+    }
     connection.configure('integerMode', 'mixed');
     registerProjectionFunctions(connection, runtime);
   } catch (cause) {

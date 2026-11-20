@@ -3,11 +3,12 @@ import {NativeConnection, type NativeStatement, type OpenOptions} from './connec
 import type {NativeBackup} from './backup.mts';
 import {record, number, mode, command, failure, RemoteScalarError, type Command} from './worker-protocol.mts';
 import {workerCopy} from './worker-copy.mts';
+import {sqlErrorMessages} from '../sql-error-messages.mts';
 
 const input: unknown = workerData;
 if (parentPort === null || !record(input) || typeof input.filename !== 'string' || !record(input.options) || typeof input.options.libraryPath !== 'string' || !(input.replies instanceof MessagePort)) throw new Error('SQLITE_WORKER_INPUT_INVALID');
 const port = parentPort, replies = input.replies;
-const options: OpenOptions = {libraryPath: input.options.libraryPath, integerMode: mode(input.options.integerMode), readonly: input.options.readonly === true};
+const options: OpenOptions = {libraryPath: input.options.libraryPath, integerMode: mode(input.options.integerMode), readonly: input.options.readonly === true, errorMessages: sqlErrorMessages(input.options.errorMessages ?? [])};
 const db = await NativeConnection.open(input.filename, options);
 const statements = new Map<number, NativeStatement>(), backups = new Map<number, NativeBackup>();
 let nextToken = 0, nextCall = 0, currentJob: number | undefined, tail: Promise<void> = Promise.resolve(), totalChanges: number | bigint = 0;
@@ -62,6 +63,7 @@ async function execute(request: Command): Promise<unknown> {
       return;
     case 'function': db.registerFunction(request.name, request.options, request.arity, (...args: unknown[]) => scalar(request.key, args)); return;
     case 'observe': await db.observe(request.rules); return;
+    case 'errorMessages': await db.declareErrorMessages(request.messages); return;
     case 'backup': {
       const value = db.backup(request.filename), token = nextToken++;
       backups.set(token, value); return token;

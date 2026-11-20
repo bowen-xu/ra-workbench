@@ -9,6 +9,7 @@ import {record, number, mode, options as functionOptions, decodeFailure, type Co
 import {WorkerBackup, WorkerStatement} from './worker-cursors.mts';
 import {row, rows, mutation} from './worker-values.mts';
 import {workerCopy} from './worker-copy.mts';
+import {sqlErrorMessages} from '../sql-error-messages.mts';
 
 type Scalar = (...args: never[]) => unknown;
 type Row = Record<string, SqlValue>;
@@ -39,7 +40,9 @@ export class WorkerConnection implements Connection, AsyncDisposable {
   private transactionOpen = false;
   private total = 0n;
   private mode: IntegerMode;
+  private readonly errorMessages: Set<string>;
   private constructor(filename: string, options: OpenOptions) {
+    this.errorMessages = new Set(sqlErrorMessages(options.errorMessages ?? []));
     this.mode = options.integerMode ?? 'mixed';
     const channel = new MessageChannel(); this.replies = channel.port1;
     const extension = import.meta.url.endsWith('.mts') ? '.mts' : '.mjs';
@@ -85,7 +88,15 @@ export class WorkerConnection implements Connection, AsyncDisposable {
     this.isOpen = value.open; this.transactionOpen = value.inTransaction;
     this.total = BigInt(value.totalChanges);
     if (value.ok === true) pending.resolve(value.value);
-    else pending.reject(decodeFailure(value.error, pending.causes));
+    else pending.reject(decodeFailure(value.error, pending.causes, 0, this.errorMessages));
+  }
+  declareErrorMessages(messages: readonly string[]): Promise<void> {
+    const declared = sqlErrorMessages(messages);
+    return this.exclusive(async () => {
+      const combined = sqlErrorMessages([...this.errorMessages, ...declared]);
+      await this.send({op: 'errorMessages', messages: declared});
+      for (const message of combined) this.errorMessages.add(message);
+    });
   }
   private scalar(message: Record<string, unknown>): void {
     if (typeof message.call !== 'number' || typeof message.job !== 'number' || typeof message.key !== 'number' || !Array.isArray(message.args) || !(message.signal instanceof SharedArrayBuffer) || message.signal.byteLength !== 4) {this.fail(new Error('SQLITE_WORKER_SCALAR_INVALID')); return;}

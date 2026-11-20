@@ -5,10 +5,11 @@ import {NativeSqliteError, type FunctionOptions, type IntegerMode, type SqlValue
 import {NativeBackup} from './backup.mts';
 import {authorizer as observationAuthorizer} from './authorizer.mts';
 import {sqlInputDiagnostic} from '../sql-input-error.mts';
+import {sqlErrorMessages, sqlTriggerMessage} from '../sql-error-messages.mts';
 import type {SqlObservation} from '../sql-authorizer.mts';
 export type Row = Record<string, SqlValue>;
 export interface RunResult {readonly lastID: number | bigint; readonly changes: number}
-export interface OpenOptions {readonly libraryPath: string; readonly readonly?: boolean; readonly integerMode?: IntegerMode}
+export interface OpenOptions {readonly libraryPath: string; readonly readonly?: boolean; readonly integerMode?: IntegerMode; readonly errorMessages?: readonly string[]}
 type Callback = ReturnType<typeof koffi.register>;
 interface OperationScope {active: boolean; tail: Promise<void>}
 const MIN = -(1n << 63n), MAX = (1n << 63n) - 1n;
@@ -37,11 +38,14 @@ export class NativeConnection implements AsyncDisposable {
   private mode: IntegerMode;
   private isOpen = true;
   private nativeClosing = false;
+  private readonly errorMessages = new Set<string>();
   private constructor(readonly filename: string, readonly handle: unknown, readonly libraryPath: string, mode: IntegerMode) {this.api=apiFor(libraryPath);this.mode=mode;}
   static async open(filename: string, options: OpenOptions): Promise<NativeConnection> {
+    const messages = sqlErrorMessages(options.errorMessages ?? []);
     const api=apiFor(options.libraryPath),output: unknown[]=[null];
     const status=await asynchronous(api.open,[sqlText(filename),output,(options.readonly?1:2|4)|0x10000,null]);
     const connection=new NativeConnection(filename,output[0],options.libraryPath,options.integerMode??'mixed');
+    for (const message of messages) connection.errorMessages.add(message);
     try{connection.check(status,'open');connection.check(api.extendedResults(connection.handle,1),'extended_results');return connection;}
     catch(cause){if(output[0]!=null)try{await connection.close();}catch(cleanup){throw new AggregateError([cause,cleanup],'SQLITE_OPEN_CLEANUP_FAILED',{cause});}throw cause;}
   }
@@ -88,8 +92,17 @@ export class NativeConnection implements AsyncDisposable {
     const current = (extended & 255) === (status & 255);
     const input = current && status === 1 && operation === 'prepare' && cause === undefined
       ? sqlInputDiagnostic(this.api.errorMessage(this.handle)) : undefined;
+    const triggerMessage = current && extended === 1811 && cause === undefined
+      ? sqlTriggerMessage(extended, operation, this.api.errorMessage(this.handle), this.errorMessages) : undefined;
     throw new NativeSqliteError(current ? extended : status, operation,
-      {...(cause === undefined ? {} : {cause: cause.cause}), ...(input === undefined ? {} : {input})});
+      {...(cause === undefined ? {} : {cause: cause.cause}), ...(input === undefined ? {} : {input}), ...(triggerMessage === undefined ? {} : {triggerMessage})});
+  }
+  declareErrorMessages(messages: readonly string[]): Promise<void> {
+    const declared = sqlErrorMessages(messages);
+    return this.exclusive(async () => {
+      const combined = sqlErrorMessages([...this.errorMessages, ...declared]);
+      for (const message of combined) this.errorMessages.add(message);
+    });
   }
   readInteger(value: bigint|number, mode: IntegerMode = this.mode): number|bigint {
     const exact=BigInt(value);if(mode==='bigint')return exact;

@@ -19,8 +19,21 @@ lease through its nested statements. Close stops admission, waits for accepted
 work, finalizes statements and backups, closes the actual database and only then
 unregisters SQL callbacks. Interrupt is disabled while physical close is running.
 The backup destination is private and unused between backup initialization and
-finish. Errors preserve SQLite codes and original callback causes without SQL or
-native error text in their public messages.
+finish. Errors preserve SQLite codes and original callback causes. SQL and bound
+values are excluded from public messages. The only engine-text exception is an
+exact match for a previously declared fixed RAISE reason, with extended code
+`SQLITE_CONSTRAINT_TRIGGER` (1811) and a step/exec/reset/finalize operation.
+
+App builds that finite public-message catalog from its verified, owned migration
+sources. The extractor recognizes complete single-quoted RAISE literals and
+excludes expression messages; it must not consume external SQL, database schema
+or row values. An owned SQL producer may also await `declareErrorMessages` before
+executing its own fixed SQL. Declarations are bounded, copied and serialized with
+the connection queue. The worker and receiving Core require the same exact
+catalog membership and reject malformed or mismatched diagnostic fields. Unknown
+messages retain the numeric code and operation; they never become catalog entries.
+The original synthetic failure fixtures separately declare their three fixed
+reasons; those test reasons are not part of App's production migration catalog.
 
 The private prepare error may additionally carry a bounded ASCII missing-column
 identifier. It is extracted immediately from `sqlite3_errmsg` while the
@@ -64,7 +77,9 @@ environment; the root Emscripten namespace is not substituted for that package's
 own declaration version. It runs the native connection and Core worker suites.
 They cover original scalar producers with `trusted_schema=off`, actual BEGIN/FTS
 authorizer counts and rejection, rollback, binding and cursor reuse, WAL reopen,
-backup cleanup, interruption and accepted work draining before close. These
+backup cleanup, interruption and accepted work draining before close. They also
+cover declared trigger reasons, dynamic-value exclusion, unknown literals and
+forged worker error rejection. These
 lower-level suites retain explicit per-platform fixture library selection.
 The real AppStore has executed
 the complete unchanged migration chain and checksums, a gated read joined before

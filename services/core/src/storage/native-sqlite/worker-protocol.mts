@@ -3,6 +3,7 @@ import {NativeSqliteError} from './types.mts';
 import type {SqlFunctionOptions} from '../sql-functions.mts';
 import {sqlObservations, type SqlObservation} from '../sql-authorizer.mts';
 import {sqlInputDiagnostic, type SqlInputDiagnostic} from '../sql-input-error.mts';
+import {sqlErrorMessages, sqlTriggerMessage} from '../sql-error-messages.mts';
 
 export type Command =
   | {readonly op: 'exec'; readonly sql: string}
@@ -13,6 +14,7 @@ export type Command =
   | {readonly op: 'configure'; readonly option: 'integerMode'; readonly value: IntegerMode}
   | {readonly op: 'configure'; readonly option: 'busyTimeout'; readonly value: number}
   | {readonly op: 'observe'; readonly rules: readonly SqlObservation[] | null}
+  | {readonly op: 'errorMessages'; readonly messages: readonly string[]}
   | {readonly op: 'backup'; readonly filename: string}
   | {readonly op: 'backupStep'; readonly token: number; readonly pages: number}
   | {readonly op: 'backupFinish'; readonly token: number}
@@ -51,6 +53,7 @@ export function command(value: unknown): Command {
       throw new TypeError('SQLITE_WORKER_CONFIGURATION_INVALID');
     }
     case 'observe': return {op: 'observe', rules: value.rules === null ? null : sqlObservations(value.rules)};
+    case 'errorMessages': return {op: 'errorMessages', messages: sqlErrorMessages(value.messages)};
     case 'backup': return {op: 'backup', filename: text(value.filename)};
     case 'backupStep': {
       if (value.pages !== -1) number(value.pages);
@@ -67,27 +70,29 @@ export class RemoteScalarError extends Error {
   constructor(readonly call: number) {super('SQLITE_SCALAR_CALLBACK_FAILED');}
 }
 export type Failure =
-  | {readonly kind: 'sqlite'; readonly errno: number; readonly operation: string; readonly cause?: Failure; readonly input?: SqlInputDiagnostic}
+  | {readonly kind: 'sqlite'; readonly errno: number; readonly operation: string; readonly cause?: Failure; readonly input?: SqlInputDiagnostic; readonly triggerMessage?: string}
   | {readonly kind: 'callback'; readonly call: number}
   | {readonly kind: 'aggregate'; readonly errors: readonly Failure[]; readonly cause?: Failure}
   | {readonly kind: 'error'; readonly code: string};
 export function failure(cause: unknown, depth = 0): Failure {
   if (depth > 12) return {kind: 'error', code: 'SQLITE_WORKER_CAUSE_DEPTH'};
   if (cause instanceof RemoteScalarError) return {kind: 'callback', call: cause.call};
-  if (cause instanceof NativeSqliteError) return {kind: 'sqlite', errno: cause.errno, operation: cause.operation, ...(cause.cause === undefined ? {} : {cause: failure(cause.cause, depth + 1)}), ...(cause.input === undefined ? {} : {input: cause.input})};
+  if (cause instanceof NativeSqliteError) return {kind: 'sqlite', errno: cause.errno, operation: cause.operation, ...(cause.cause === undefined ? {} : {cause: failure(cause.cause, depth + 1)}), ...(cause.input === undefined ? {} : {input: cause.input}), ...(cause.triggerMessage === undefined ? {} : {triggerMessage: cause.triggerMessage})};
   if (cause instanceof AggregateError) return {kind: 'aggregate', errors: cause.errors.map((item: unknown) => failure(item, depth + 1)), ...(cause.cause === undefined ? {} : {cause: failure(cause.cause, depth + 1)})};
   return {kind: 'error', code: cause instanceof Error && /^SQLITE_[A-Z_]+$/.test(cause.message) ? cause.message : 'SQLITE_WORKER_OPERATION_FAILED'};
 }
-export function decodeFailure(value: unknown, callbacks: ReadonlyMap<number, unknown>, depth = 0): unknown {
+export function decodeFailure(value: unknown, callbacks: ReadonlyMap<number, unknown>, depth = 0, messages: ReadonlySet<string> = new Set()): unknown {
   if (depth > 12 || !record(value)) return new Error('SQLITE_WORKER_FAILURE_INVALID');
   if (value.kind === 'callback' && typeof value.call === 'number') return callbacks.has(value.call) ? callbacks.get(value.call) : new Error('SQLITE_SCALAR_CALLBACK_CAUSE_MISSING');
-  const cause = value.cause === undefined ? undefined : {cause: decodeFailure(value.cause, callbacks, depth + 1)};
+  const cause = value.cause === undefined ? undefined : {cause: decodeFailure(value.cause, callbacks, depth + 1, messages)};
   if (value.kind === 'sqlite' && typeof value.errno === 'number' && typeof value.operation === 'string') {
     const input = record(value.input) && value.input.kind === 'missing-column' && typeof value.input.column === 'string'
       ? sqlInputDiagnostic(`no such column: ${value.input.column}`) : undefined;
     if (value.input !== undefined && (input === undefined || value.errno !== 1 || value.operation !== 'prepare')) return new Error('SQLITE_WORKER_FAILURE_INVALID');
-    return new NativeSqliteError(value.errno, value.operation, {...cause, ...(input === undefined ? {} : {input})});
+    const triggerMessage = sqlTriggerMessage(value.errno, value.operation, value.triggerMessage, messages);
+    if (value.triggerMessage !== undefined && triggerMessage === undefined) return new Error('SQLITE_WORKER_FAILURE_INVALID');
+    return new NativeSqliteError(value.errno, value.operation, {...cause, ...(input === undefined ? {} : {input}), ...(triggerMessage === undefined ? {} : {triggerMessage})});
   }
-  if (value.kind === 'aggregate' && Array.isArray(value.errors)) return new AggregateError(value.errors.map(item => decodeFailure(item, callbacks, depth + 1)), 'SQLITE_WORKER_CLEANUP_FAILED', cause);
+  if (value.kind === 'aggregate' && Array.isArray(value.errors)) return new AggregateError(value.errors.map(item => decodeFailure(item, callbacks, depth + 1, messages)), 'SQLITE_WORKER_CLEANUP_FAILED', cause);
   return new Error(value.kind === 'error' && typeof value.code === 'string' && /^SQLITE_[A-Z_]+$/.test(value.code) ? value.code : 'SQLITE_WORKER_FAILURE_INVALID', cause);
 }

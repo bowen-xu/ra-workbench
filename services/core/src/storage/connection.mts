@@ -47,5 +47,7 @@ export interface Connection extends SqlFunctions {
   close(): Promise<void>;
   interrupt(): void;
   observe?(rules: readonly SqlObservation[] | null): Promise<void>;
+  /** Fixed public reasons supplied by an owned SQL producer, not user data. */
+  declareErrorMessages?(messages: readonly string[]): Promise<void>;
 }
 export type ConnectionFactory = (filename: string) => Promise<Connection>;

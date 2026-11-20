@@ -9,8 +9,9 @@ const errors = ['SQLITE_OK','SQLITE_ERROR','SQLITE_INTERNAL','SQLITE_PERM','SQLI
 export class NativeSqliteError extends Error {
   readonly code: string;
   readonly input: SqlInputDiagnostic | undefined;
-  constructor(readonly errno: number, readonly operation: string, options?: ErrorOptions & {readonly input?: SqlInputDiagnostic}) {
+  readonly triggerMessage: string | undefined;
+  constructor(readonly errno: number, readonly operation: string, options?: ErrorOptions & {readonly input?: SqlInputDiagnostic; readonly triggerMessage?: string}) {
     const code = errors[errno & 255] ?? 'SQLITE_ERROR';
-    super(`${code}: ${operation} (sqliteExtendedCode=${errno})`, options); this.code = code; this.name = 'NativeSqliteError'; this.input = options?.input;
+    super(`${code}: ${operation} (sqliteExtendedCode=${errno})${options?.triggerMessage === undefined ? '' : ': ' + options.triggerMessage}`, options); this.code = code; this.name = 'NativeSqliteError'; this.input = options?.input; this.triggerMessage = options?.triggerMessage;
   }
 }
