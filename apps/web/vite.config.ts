@@ -6,9 +6,9 @@ import {workbenchCompositionPlugin} from "./workbenchCompositionPlugin.ts";
 import {runtimeSdkPlugin, workbenchSdkSourcePlugin} from "./runtimeSdkPlugin.ts";
 
 
-export default defineConfig(({command}) => {
+export default defineConfig(({command, mode}) => {
   const selection = "none";
-  const runtime = command === "build" ? "1" : undefined;
+  const runtime = command === "build" || mode === "desktop-development" ? "1" : undefined;
   return {
     clearScreen: false,
     define: {

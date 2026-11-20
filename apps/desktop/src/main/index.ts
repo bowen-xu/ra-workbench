@@ -138,7 +138,11 @@ async function start(): Promise<void> {
   }
 }
 
-if (process.argv.includes('--verify-native-start')) {
+if (process.argv.includes('--desktop-development')) {
+  void import('./development-bootstrap.js').then(module => module.startDevelopmentSnapshot(applicationRoot, process.env.RA_DESKTOP_DEVELOPMENT_GENERATION)).catch(error => {
+    console.error(error instanceof Error ? error.message : 'DESKTOP_DEVELOPMENT_START_FAILED'); app.exit(1);
+  });
+} else if (process.argv.includes('--verify-native-start')) {
   void import('./native-start-verification.js').then(module => module.verifyNativeStart(applicationRoot)).catch(error => {
     console.error(error instanceof Error ? error.message : 'NATIVE_VERIFICATION_FAILED'); app.exit(1);
   });

@@ -6,6 +6,7 @@ import {installTerminationGuard} from '../../../../services/core/src/app/desktop
 import {installQuitMenu} from '../../../../services/core/src/app/desktop-lifecycle/menu.mjs';
 import type {AssetValue, DesktopPlugin, HostOperation} from '../../../../services/core/src/app/electron-protocol.mjs';
 import type {ElectronCoreHost, ElectronCoreProcess} from './electron-core-process.js';
+import {developmentRendererOrigin, developmentRendererResponse} from './development-renderer.js';
 
 /** Physical Electron APIs stay in main. This object registers the exact finite
  * bootstrap capabilities; renderer access needs its separate command adapters. */
@@ -21,7 +22,9 @@ export class ElectronCoreMainHost implements ElectronCoreHost {
   private readonly updaterError = (cause: Error) => this.report(cause.message);
   constructor(private readonly window: BrowserWindow, private readonly assetRoot: string,
     private readonly receiveEvent: (name: string, bytes: Uint8Array) => void,
-    readonly report: (message: string) => void) {}
+    readonly report: (message: string) => void, private readonly rendererServer?: string) {
+    if (rendererServer !== undefined) developmentRendererOrigin(rendererServer);
+  }
   attach(core: ElectronCoreProcess): void {
     if (this.core !== undefined) throw new Error('CORE_HOST_ALREADY_ATTACHED'); this.core = core;
     this.window.once('closed', () => core.windowDestroyed());
@@ -42,7 +45,13 @@ export class ElectronCoreMainHost implements ElectronCoreHost {
       }
       case 'register-protocol':
         if (this.protocolInstalled) throw new Error('CORE_PROTOCOL_ALREADY_REGISTERED');
-        protocol.handle(operation.scheme, request => this.backend().resource(request)); this.protocolInstalled = true; return;
+        protocol.handle(operation.scheme, async request => {
+          if (this.rendererServer !== undefined) {
+            const response = await developmentRendererResponse(request, this.rendererServer, (input, init) => net.fetch(String(input), init));
+            if (response !== undefined) return response;
+          }
+          return this.backend().resource(request);
+        }); this.protocolInstalled = true; return;
       case 'install-termination-guard':
         if (this.terminationInstalled) throw new Error('CORE_TERMINATION_ALREADY_REGISTERED');
         this.releaseTermination = installTerminationGuard(app, this.quitSurface); this.terminationInstalled = true; return;

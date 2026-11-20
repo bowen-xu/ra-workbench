@@ -49,7 +49,9 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
   console.info('CORE_MIGRATION_CHECKPOINT: quit-deferred');
   assert.equal(exited, false); assert.equal(window.isDestroyed(), false); assert.equal(await core.ping(), ready.processId);
   const shown = new Promise<void>(resolve => window.once('show', () => resolve()));
+  console.info('CORE_MIGRATION_CHECKPOINT: reopen-requested visible=' + window.isVisible());
   await core.reopen(false); await shown; assert.equal(window.isVisible(), true); window.hide();
+  console.info('CORE_MIGRATION_CHECKPOINT: reopen-verified');
   renderer = new ElectronRendererBridge(window, core);
   const scopes: string[] = [], openWebview = core.openWebview.bind(core);
   core.openWebview = async () => {const id = await openWebview(); scopes.push(id); return id;};

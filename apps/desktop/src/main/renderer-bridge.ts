@@ -21,6 +21,7 @@ export class ElectronRendererBridge {
   private frame: Promise<string> | undefined;
   private readonly subscriptions = new Map<string, number>();
   private readonly listeners = new Map<string, string>();
+  private readonly waiting = new Map<string, Set<{resolve(): void; reject(cause: unknown): void}>>();
   private disposed = false;
   private readonly operations: ElectronDesktopOperations;
   constructor(private readonly window: BrowserWindow, private readonly core: Pick<ElectronCoreProcess, 'openWebview' | 'closeWebview' | 'invoke'>) {
@@ -46,7 +47,8 @@ export class ElectronRendererBridge {
     });
     ipcMain.handle('desktop:listen', (event, ...args: unknown[]) => {
       this.authorize(event); const name = this.eventName(args), token = randomUUID();
-      this.listeners.set(token, name); this.subscriptions.set(name, (this.subscriptions.get(name) ?? 0) + 1); return token;
+      this.listeners.set(token, name); this.subscriptions.set(name, (this.subscriptions.get(name) ?? 0) + 1);
+      for (const pending of this.waiting.get(name) ?? []) pending.resolve(); this.waiting.delete(name); return token;
     });
     ipcMain.on('desktop:unlisten', this.unlisten);
     ipcMain.handle('desktop:window-hide', (event, ...args: unknown[]) => this.windowOperation(event, () => {this.noArguments(args); this.window.hide();}));
@@ -85,12 +87,22 @@ export class ElectronRendererBridge {
       if (count <= 1) this.subscriptions.delete(name); else this.subscriptions.set(name, count - 1);
     } catch {/* A late unlisten from a destroyed/replaced frame has no authority. */}
   };
+  /** Main-only readiness; this adds no preload or renderer operation. */
+  whenSubscribed(name: string): Promise<void> {
+    if (this.disposed || this.window.isDestroyed()) return Promise.reject(new Error('DESKTOP_BRIDGE_DISPOSED'));
+    if (this.subscriptions.has(name)) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const pending = this.waiting.get(name) ?? new Set(); pending.add({resolve, reject}); this.waiting.set(name, pending);
+    });
+  }
   publish(name: string, bytes: Uint8Array): void {
     if (this.disposed || this.window.isDestroyed() || !this.subscriptions.has(name)
       || this.window.webContents.mainFrame.origin !== 'tauri://localhost') return;
     this.window.webContents.send('desktop:event', {event: name, json: text(bytes)});
   }
   private reset(): void {
+    for (const pending of this.waiting.values()) for (const waiter of pending) waiter.reject(new Error('DESKTOP_FRAME_REPLACED'));
+    this.waiting.clear();
     this.generation++; this.subscriptions.clear(); this.listeners.clear();
     const frame = this.frame; this.frame = undefined;
     if (frame !== undefined) void frame.then(id => this.core.closeWebview(id), () => undefined);

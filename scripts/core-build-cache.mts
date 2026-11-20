@@ -10,7 +10,7 @@ interface Project {
   readonly configuration: string;
   readonly sourceDirectories: readonly string[];
   readonly outputDirectory: string;
-  compile(buildInfo: string): void;
+  compile(buildInfo: string): void | Promise<void>;
   prepareResources?(): Promise<void>;
 }
 const digest = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
@@ -88,7 +88,7 @@ export async function emitIncrementalProject(project: Project): Promise<{readonl
   }
   // A failing compiler never publishes a receipt or restarts a runtime. Retain
   // its nonzero status; the next invocation checks prior output before reuse.
-  project.compile(buildInfo);
+  await project.compile(buildInfo);
   await project.prepareResources?.();
   const receipt: Receipt = {version: 1, configuration: project.configuration, outputDirectory: project.outputDirectory, sources,
     outputs: await hashes(output), buildInfo: digest(await readFile(buildInfo))};

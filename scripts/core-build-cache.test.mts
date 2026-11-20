@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import {execFileSync, spawn} from 'node:child_process';
+import {execFile, spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {test, type TestContext} from 'node:test';
+import {promisify} from 'node:util';
 import {copyCoreResources, emitIncrementalProject, withCoreBuildLock} from './core-build-cache.mts';
 import {compilerExecutable} from './typescript-compiler.mts';
+const compile = promisify(execFile);
 
 async function fixture(t: TestContext) {
   const base = path.resolve('.tmp/stages-3/core-build-cache-tests'); await mkdir(base, {recursive: true});
@@ -22,7 +24,7 @@ async function fixture(t: TestContext) {
   await writeFile(file('tsconfig.json'), JSON.stringify(configuration));
   const build = (configuration = 'tsconfig.json') => emitIncrementalProject({root, key: 'fixture', configuration,
     outputDirectory: 'lib', sourceDirectories: ['src'],
-    compile: buildInfo => {execFileSync(compilerExecutable(), ['-p', file(configuration), '--incremental', '--tsBuildInfoFile', buildInfo, '--pretty', 'false'], {stdio: 'pipe'});},
+    compile: async buildInfo => {await compile(compilerExecutable(), ['-p', file(configuration), '--incremental', '--tsBuildInfoFile', buildInfo, '--pretty', 'false']);},
     prepareResources: () => copyCoreResources(file('src'), file('lib')),
   });
   return {root, file, build, configuration};

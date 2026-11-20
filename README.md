@@ -24,6 +24,18 @@ Node Core，完整迁移及功能一致性仍在验收。
 
 ## 当前 Core 检查
 
+- `pnpm dev:desktop`：启动原生产组件树、Vite 热更新及 Electron/Node Core。默认开发资料
+  位于 `.tmp/desktop-development/profile`，当前启动器限 macOS arm64。前端更新交给 Vite；
+  Core／main／preload 修改先严格增量构建并冻结本次自有产物，成功后经过原界面保存／退出
+  门控，等待实际退出才替换整套应用。编译失败保留原窗口；保存未放行时继续等待，终端
+  中断也请求同一退出流程。首次或 bootstrap 改动通过既有 `bundle:dev` 重建，其他启动
+  复用经路径、开发标识、签名和 bootstrap 字节检查的 `.tmp` 应用。
+- `pnpm check:desktop-development-contracts`：严格检查桌面／开发脚本，执行调度、代理
+  与桥接合同。`pnpm check:desktop-development` 每次先重建临时应用，以隔离合成笔记
+  验证真实 CSS HMR、失败保留、保存门控、重启冷重开及最终正常退出；显式禁用 Docling，
+  不调用模型／供应商。服务与客户端须在同一沙箱外网络环境运行。React 组件状态热保留
+  及其他平台另行验收。
+
 - `pnpm build:core`：使用固定 TypeScript 7 严格构建原 Core 和既有公开运行时生产者。
 - `pnpm build:core:incremental`：复用同一编译器的增量状态；先核对每个生产者的完整
   输出、源码清单和构建范围，常规产物缺失／损坏时重新生成。无变化的代码和资源保留

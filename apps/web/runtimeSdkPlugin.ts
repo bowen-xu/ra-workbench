@@ -252,7 +252,7 @@ export function runtimeSdkPlugin(enabled = process.env.RESEARCH_ASSISTANT_RUNTIM
     name: "workbench-runtime-sdk",
     api: {facades: facades.map(value => ({...value, source: value.source.replace(repository, "")}))},
     config(_config, environment) {
-      if (environment.command !== "build") throw new Error("runtime_sdk_requires_build: serve the constructed Core product");
+      if (environment.command !== "build") return;
       // Native ESM imports of SDK entries do not run Vite's dynamic CSS
       // preloader. Core HTML must load their original shared UI styles too.
       return {build: {cssCodeSplit: false, rolldownOptions: {
@@ -269,7 +269,11 @@ export function runtimeSdkPlugin(enabled = process.env.RESEARCH_ASSISTANT_RUNTIM
         && !output.startsWith(path.join(repository, "artifacts") + path.sep))
         throw new Error("runtime_sdk_output_invalid: use the normal Web dist or a repository artifacts/.tmp output");
     },
-    resolveId(id) {if (id.startsWith(prefix) && facades.some(value => id === prefix + value.name)) return "\0" + id;},
+    resolveId(id) {
+      const served = facades.find(value => id === '/sdk/v1/' + value.name + '.js');
+      if (served) return '\0' + prefix + served.name;
+      if (id.startsWith(prefix) && facades.some(value => id === prefix + value.name)) return "\0" + id;
+    },
     load(id) {
       const facade = facades.find(value => id === "\0" + prefix + value.name);
       if (facade) return facadeModule(facade);

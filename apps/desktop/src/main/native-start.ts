@@ -6,7 +6,7 @@ import {ElectronCoreMainHost} from './electron-core-host.js';
 import {ElectronCoreProcess} from './electron-core-process.js';
 import {ElectronRendererBridge} from './renderer-bridge.js';
 
-export async function startNativeDesktop(applicationRoot: string, initialization?: DesktopInitialization, visible = true) {
+export async function startNativeDesktop(applicationRoot: string, initialization?: DesktopInitialization, visible = true, rendererServer?: string) {
   await app.whenReady();
   const profile = app.getPath('userData');
   const options: DesktopInitialization = initialization ?? {identifier: 'com.bowenxu.research-assistant.dev', version: app.getVersion(),
@@ -23,7 +23,7 @@ export async function startNativeDesktop(applicationRoot: string, initialization
   window.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
   window.webContents.on('will-navigate', event => event.preventDefault());
   let bridge: ElectronRendererBridge | undefined;
-  const host = new ElectronCoreMainHost(window, path.join(applicationRoot, 'renderer'), (name, bytes) => bridge?.publish(name, bytes), message => console.error(message));
+  const host = new ElectronCoreMainHost(window, path.join(applicationRoot, 'renderer'), (name, bytes) => bridge?.publish(name, bytes), message => console.error(message), rendererServer);
   const core = new ElectronCoreProcess(path.join(applicationRoot, 'services/core/lib/src/app/electron-entry.mjs'), options, host);
   host.attach(core); bridge = new ElectronRendererBridge(window, core);
   // macOS installs its sole termination guard through the original bootstrap.

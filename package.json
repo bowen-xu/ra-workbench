@@ -30,6 +30,9 @@
     "vitest": "4.1.10"
   },
   "scripts": {
+    "dev:desktop": "node scripts/electron-development.mts",
+    "check:desktop-development-contracts": "tsc -p apps/desktop/tsconfig.json --noEmit --pretty false && tsc -p scripts/tsconfig.electron-development.json --pretty false && node --test scripts/desktop-development-supervisor.test.mts apps/desktop/tests/development-renderer.test.mts && vitest run apps/desktop/tests/renderer-bridge.test.ts",
+    "check:desktop-development": "node scripts/check-electron-development.mts",
     "build:desktop-renderer": "node scripts/build-desktop-renderer.mts",
     "build:core": "node scripts/build-core-runtime.mts",
     "build:core:incremental": "node scripts/build-core-runtime.mts --incremental",

@@ -1,0 +1,33 @@
+import {app} from 'electron';
+import {readFile} from 'node:fs/promises';
+import path from 'node:path';
+import {startNativeDesktop} from './native-start.js';
+import {developmentRendererOrigin} from './development-renderer.js';
+import {decodeInitialization, type DesktopInitialization} from '../../../../services/core/src/app/electron-protocol.mjs';
+
+/** Private parent channel requests the original UI save/quit gate. No force kill,
+ * timeout-based restart, raw evaluation or extra renderer capability is exposed. */
+export async function startDevelopmentDesktop(applicationRoot: string): Promise<void> {
+  if (process.send === undefined || !process.connected) throw new Error('DESKTOP_DEV_PARENT_CHANNEL_REQUIRED');
+  const renderer = developmentRendererOrigin(process.env.RA_DESKTOP_RENDERER_URL ?? '');
+  let initialization: DesktopInitialization | undefined;
+  if (process.argv.includes('--verify-desktop-development')) {
+    const source = decodeInitialization(JSON.parse(await readFile(path.join(app.getPath('userData'), 'core-initialization.json'), 'utf8')));
+    initialization = {...source, paths: {...source.paths, resources: applicationRoot}};
+  }
+  const {core, window, bridge} = await startNativeDesktop(applicationRoot, initialization, !process.argv.includes('--verify-desktop-development'), renderer);
+  const quit = async () => {await bridge.whenSubscribed('app-quit-request'); await core.requestQuit();};
+  process.on('message', (message: unknown) => {
+    if (message === null || typeof message !== 'object' || !('kind' in message) || message.kind !== 'development-quit'
+      || !('id' in message) || typeof message.id !== 'string') return;
+    const id = message.id;
+    void quit().then(() => process.send?.({kind: 'development-quit-result', id, ok: true}),
+      cause => process.send?.({kind: 'development-quit-result', id, ok: false, message: cause instanceof Error ? cause.message : 'DESKTOP_DEV_QUIT_FAILED'}));
+  });
+  process.once('disconnect', () => {void quit().catch(cause => console.error(cause instanceof Error ? cause.message : 'DESKTOP_DEV_QUIT_FAILED'));});
+  const ready = await core.ready;
+  await bridge.whenSubscribed('app-quit-request');
+  if (process.argv.includes('--verify-desktop-development')) (await import('./development-verification.js')).installDevelopmentVerification(window, core);
+  process.send({kind: 'development-ready', processId: process.pid, coreProcessId: ready.processId, url: window.webContents.getURL()});
+  app.on('will-quit', () => {if (process.connected) process.disconnect();});
+}

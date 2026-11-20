@@ -48,3 +48,18 @@ it('window failures carry stable code and identity through a plain reply', () =>
   expect(handler('desktop:window-zoom')(event, 7)).toMatchObject({ok: false, error: {code: 'DESKTOP_ZOOM_INVALID', requestId: expect.any(String)}});
   expect(contents.setZoomFactor).not.toHaveBeenCalled();
 });
+it('main readiness waits for the authorized current renderer subscription', async () => {
+  const {owner, handler, event, frame} = fixture();
+  let ready = false; const waiting = owner.whenSubscribed('app-quit-request').then(() => {ready = true;});
+  await Promise.resolve(); expect(ready).toBe(false);
+  expect(() => handler('desktop:listen')({...event, senderFrame: {...frame}} as IpcMainInvokeEvent, 'app-quit-request')).toThrow('DESKTOP_IPC_DENIED');
+  expect(ready).toBe(false);
+  handler('desktop:listen')(event, 'app-quit-request'); await waiting; expect(ready).toBe(true);
+  await expect(owner.whenSubscribed('app-quit-request')).resolves.toBeUndefined();
+});
+it('navigation invalidates a pending readiness wait and the next document can subscribe', async () => {
+  const {owner, handler, event, navigate} = fixture();
+  const old = expect(owner.whenSubscribed('app-quit-request')).rejects.toThrow('DESKTOP_FRAME_REPLACED');
+  navigate(); await old;
+  const current = owner.whenSubscribed('app-quit-request'); handler('desktop:listen')(event, 'app-quit-request'); await current;
+});
