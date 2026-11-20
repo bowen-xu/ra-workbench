@@ -18,7 +18,7 @@ class Host implements AnalysisHost {
   stage(name: string): void {assert.equal(this.manager.activeRequest('paper'), 'request'); assert.throws(() => this.manager.registerForPaper('other', 'paper')); this.events.push(name);}
   async prepareSources(draft: PaperAnalysisStartDraft): Promise<void> {assert.equal(draft.clientRequestId, 'request'); this.stage('sources');}
   async prepare(_draft: PaperAnalysisStartDraft): Promise<PreparedWorkflow> {
-    this.stage('prepare'); await setImmediate(); if (this.branch === 'After') this.signal.cancel();
+    this.stage('prepare'); await setImmediate(); if (this.branch === 'After') await this.signal.cancel();
     return {workflow: workflow(), overviewDraft: {paperId: 'paper', attachmentIds: [], contextSnapshotId: 'snapshot', overviewProfileSelectionRevision: 1n,
       paperTemplateRef: null, modelSelection: null, imageAssets: [], sharedConversationId: nil, sharedRequestId: nil}};
   }
@@ -36,7 +36,7 @@ class Host implements AnalysisHost {
 test('cancellation_unknown_outcome_and_completion_keep_the_original_request_and_lease', async () => {
   for (const branch of ['Before', 'After', 'CreateUnknown', 'TerminalUnknown', 'Failure', 'Success'] as const) {
     const manager = new PaperAnalysisWorkflowManager(), lease = manager.registerForPaper('request', 'paper'), signal = lease.signal();
-    if (branch === 'Before') signal.cancel(); const host = new Host(branch, signal.clone(), manager.clone());
+    if (branch === 'Before') await signal.cancel(); const host = new Host(branch, signal, manager.clone());
     const draft: PaperAnalysisStartDraft = {regenerate: false, clientRequestId: 'request', paperId: 'paper', attachmentIds: [], overviewProfileSelectionRevision: 1n,
       paperTemplateRef: null, modelSelection: null, imageAssets: [], skillSourceIds: [], resourceInputs: []};
     let result: {ok: true; value: PaperAnalysisWorkflow} | {ok: false; error: unknown};

@@ -7,7 +7,7 @@ import {QwenEmbeddingRequestSerde, QwenEmbeddingResponseSerde, type QwenEmbeddin
 import {HttpExchange} from './http-owner.mts';
 export interface EmbeddingHttpWire {respond(request: Request): Promise<Response>}
 const MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
-function embeddingEndpoint(baseUrl: string): URL {
+export function embeddingEndpoint(baseUrl: string): URL {
   let endpoint: URL; try {endpoint = new URL(baseUrl.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, ''));} catch {throw new ProviderError('InvalidRequest');}
   if (endpoint.protocol !== 'https:' || !endpoint.hostname.endsWith('.aliyuncs.com') || endpoint.username !== '' || endpoint.password !== '' || endpoint.search !== '' || endpoint.hash !== ''
     || endpoint.pathname.replace(/\/+$/u, '') !== '/compatible-mode/v1') throw new ProviderError('InvalidRequest');
@@ -18,7 +18,7 @@ function validateRequest(request: EmbeddingRequest): void {
   if (trim(request.modelId) === '' || Buffer.byteLength(request.modelId) > 200 || request.inputs.length === 0 || request.inputs.length > 20 || request.inputs.some(input => trim(input) === '')
     || request.dimension === 0n || request.dimension > 4096n) throw new ProviderError('InvalidRequest');
 }
-function normalize(payload: QwenEmbeddingResponse, count: number, dimension: bigint): EmbeddingResponse {
+export function normalize(payload: QwenEmbeddingResponse, count: number, dimension: bigint): EmbeddingResponse {
   if (payload.data.length !== count) throw new ProviderError('InvalidResponse');
   const vectors: (readonly number[] | undefined)[] = Array.from({length: count});
   for (const item of payload.data) {
@@ -46,7 +46,7 @@ export class QwenEmbeddingProvider implements EmbeddingProvider {
     const exchange = new HttpExchange(request.timeoutMs);
     try {
       const body = QwenEmbeddingRequestSerde.encode({model: request.modelId, input: request.inputs, dimensions: request.dimension, encoding_format: 'float'});
-      const pending = new Request(this.endpoint, {method: 'POST', redirect: 'manual', headers: {authorization: `Bearer ${this.credential.expose()}`, 'content-type': 'application/json'}, body});
+      const pending = new Request(this.endpoint, {method: 'POST', redirect: 'manual', headers: {authorization: `Bearer ${this.credential.expose()}`, 'content-type': 'application/json'}, body: Uint8Array.from(body)});
       const responseResult = await cancellation.race(exchange.send(pending, this.wire === undefined ? undefined : request => this.wire!.respond(request)));
       if (!responseResult.ok) throw new ProviderError('Canceled'); const response = responseResult.value;
       if (!response.ok) throw mapHttpError(response.status, response.headers.get('retry-after'));

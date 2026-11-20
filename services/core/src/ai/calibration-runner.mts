@@ -1,10 +1,12 @@
+import {text as sqlText} from '../storage/sql-values.mts';
+import {decodeJsonValue,encodePrettyJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original core/ai/calibration_runner.rs, Workbench c54f796. Only explicit synthetic fixtures are accepted.
 import {readFile,open} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import sqlite3 from '@appthreat/sqlite3';
 import {JsonCredentialStore} from './credential.mts';
 import {DeepSeekGenerationProvider,CancellationSignal,type ProviderUsage,type GenerationMessage} from './provider/index.mts';
-import {ScenarioFixtureSerde,CalibrationResponseSerde,type ScenarioFixture,type Scenario,type CalibrationResponse,type RunArtifact,type RunCase,type RunUsage} from './calibration-runner.wire.mts';
+import {ScenarioFixtureSerde,CalibrationResponseSerde,RunArtifactSerde,type ScenarioFixture,type Scenario,type CalibrationResponse,type RunArtifact,type RunCase,type RunUsage} from './calibration-runner.wire.mts';
 export * from './calibration-runner.wire.mts';
 const PIPELINE_VERSION='human-calibration-evidence-id-v2',PROMPT_VERSION='human-calibration-case-v2',U64_MAX=18446744073709551615n;
 export interface CalibrationRunOptions{scenariosPath:string;outputPath:string;credentialsPath:string;caseId:string|null;baseUrl:string;modelId:string;timeoutMs:bigint;maxOutputTokens:number;pricing:CalibrationPricing|null}
@@ -22,5 +24,5 @@ function add(left:bigint|null,right:bigint|null):bigint|null{if(left===null||rig
 export function estimateCost(usage:ProviderUsage,pricing:CalibrationPricing):bigint|null{const output=usage.outputTokens===null?null:tokenCost(usage.outputTokens,pricing.outputMicrousdPerMillion),input=usage.cacheHitTokens!==null&&usage.cacheMissTokens!==null?add(tokenCost(usage.cacheHitTokens,pricing.cacheHitMicrousdPerMillion),tokenCost(usage.cacheMissTokens,pricing.cacheMissMicrousdPerMillion)):usage.inputTokens===null?null:tokenCost(usage.inputTokens,pricing.inputMicrousdPerMillion);return add(input,output);}
 export function tokenCost(tokens:bigint,rate:bigint):bigint|null{const product=tokens*rate;if(product>U64_MAX||product+999999n>U64_MAX)return null;return (product+999999n)/1000000n;}
 function elapsedMs(started:bigint):bigint{const value=(process.hrtime.bigint()-started)/1000000n;return value>U64_MAX?U64_MAX:value;}
-async function utcNow():Promise<string>{try{const db=await sqlite3.open(':memory:');try{const row=await db.get("select strftime('%Y-%m-%dT%H:%M:%fZ', 'now') as timestamp");return row.timestamp;}finally{await db.close();}}catch{throw '无法生成校准运行时间戳';}}
-async function writeCreateNew(path:string,artifact:RunArtifact):Promise<void>{let bytes:string;try{bytes=JSON.stringify(artifact,(_key,value)=>typeof value==='bigint'?JSON.rawJSON(String(value)):value,2);}catch{throw '无法编码校准 run artifact';}let output;try{output=await open(path,'wx',0o600);}catch{throw '无法 create-new 写入校准 artifact；请确认父目录和目标路径';}await using file=output;try{await file.writeFile(bytes+'\n');await file.sync();}catch{throw '写入校准 artifact 失败';}}
+async function utcNow():Promise<string>{try{const db=await sqlite3.open(':memory:');try{const row=await db.get("select strftime('%Y-%m-%dT%H:%M:%fZ', 'now') as timestamp");if(row===undefined)throw new Error('missing timestamp');return sqlText(row.timestamp);}finally{await db.close();}}catch{throw '无法生成校准运行时间戳';}}
+export async function writeCreateNew(path:string,artifact:RunArtifact):Promise<void>{let bytes:string;try{bytes=new TextDecoder().decode(encodePrettyJsonValue(decodeJsonValue(RunArtifactSerde.encode(artifact))));}catch{throw '无法编码校准 run artifact';}let output;try{output=await open(path,'wx',0o600);}catch{throw '无法 create-new 写入校准 artifact；请确认父目录和目标路径';}await using file=output;try{await file.writeFile(bytes+'\n');await file.sync();}catch{throw '写入校准 artifact 失败';}}

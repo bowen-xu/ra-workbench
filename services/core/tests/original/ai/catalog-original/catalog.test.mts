@@ -33,8 +33,8 @@ test('truncation_policy_survives_cache_without_rejecting_unknown_catalog_values'
   assert.ok(tokens); assert.deepEqual([tokens.mode, tokens.limit], ['tokens', 10000n]);
   const bytes = bundled.model('gpt-5.2')?.truncation_policy; assert.ok(bytes);
   assert.deepEqual([bytes.mode, bytes.limit], ['bytes', 10000n]);
-  assert.deepEqual(sharedTruncationPolicy(tokens), {Tokens: 10000n});
-  assert.deepEqual(sharedTruncationPolicy(bytes), {Bytes: 10000n});
+  assert.deepEqual(sharedTruncationPolicy(tokens), {kind:'tokens',limit:10000n});
+  assert.deepEqual(sharedTruncationPolicy(bytes), {kind:'bytes',limit:10000n});
   assert.equal(sharedTruncationPolicy({mode: 'tokens', limit: -1n}), null);
 });
 

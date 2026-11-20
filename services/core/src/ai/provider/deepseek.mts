@@ -6,11 +6,11 @@ import {ProviderError, type GenerationRequest, type GenerationResponse, type Pro
 import {DeepSeekRequestSerde, DeepSeekResponseSerde, type DeepSeekRequest, type DeepSeekResponse} from './deepseek.wire.mts';
 import {HttpExchange} from './http-owner.mts';
 const MAX_RESPONSE_BYTES = 1024 * 1024;
-function fromGeneration(request: GenerationRequest): DeepSeekRequest {
+export function fromGeneration(request: GenerationRequest): DeepSeekRequest {
   return {model: request.modelId, messages: request.messages.map(message => ({role: message.role, content: message.content})), thinking: {type: request.thinkingMode},
     max_tokens: request.maxOutputTokens, response_format: {type: 'json_object'}, stream: false};
 }
-function intoGeneration(payload: DeepSeekResponse): GenerationResponse {
+export function intoGeneration(payload: DeepSeekResponse): GenerationResponse {
   const choice = payload.choices[0]; if (payload.choices.length !== 1 || choice === undefined) throw new ProviderError('InvalidResponse');
   const failures: Readonly<Record<string, ProviderErrorKind>> = {length: 'TruncatedOutput', content_filter: 'ContentFiltered', tool_calls: 'ForbiddenToolCall', insufficient_system_resource: 'TemporaryUnavailable'};
   if (choice.finish_reason !== 'stop') throw new ProviderError(failures[choice.finish_reason] ?? 'InvalidResponse');
@@ -19,7 +19,7 @@ function intoGeneration(payload: DeepSeekResponse): GenerationResponse {
   return {modelId: payload.model, content, usage: {inputTokens: payload.usage?.prompt_tokens ?? null, outputTokens: payload.usage?.completion_tokens ?? null,
     cacheHitTokens: payload.usage?.prompt_cache_hit_tokens ?? null, cacheMissTokens: payload.usage?.prompt_cache_miss_tokens ?? null}};
 }
-function mapHttpError(status: number, retryAfter: string | null): ProviderError {
+export function mapHttpError(status: number, retryAfter: string | null): ProviderError {
   const kind: ProviderErrorKind = status === 400 || status === 422 ? 'InvalidRequest' : status === 401 || status === 403 ? 'Authentication' : status === 402 ? 'InsufficientBalance'
     : status === 429 ? 'RateLimited' : status >= 500 && status <= 599 ? 'TemporaryUnavailable' : 'InvalidResponse';
   let retryAfterMs: bigint | null = null;
@@ -41,7 +41,7 @@ export class DeepSeekGenerationProvider implements GenerationProvider {
     try {
       const requestBody = DeepSeekRequestSerde.encode(fromGeneration(request));
       const responseResult = await cancellation.race(exchange.send(new Request(this.endpoint, {method: 'POST', redirect: 'manual',
-        headers: {authorization: `Bearer ${this.credential.expose()}`, 'content-type': 'application/json'}, body: requestBody})));
+        headers: {authorization: `Bearer ${this.credential.expose()}`, 'content-type': 'application/json'}, body: Uint8Array.from(requestBody)})));
       if (!responseResult.ok) throw new ProviderError('Canceled'); const response = responseResult.value;
       if (!response.ok) throw mapHttpError(response.status, response.headers.get('retry-after'));
       const length = response.headers.get('content-length'); if (length !== null && /^\d+$/u.test(length) && BigInt(length) > BigInt(MAX_RESPONSE_BYTES)) throw new ProviderError('InvalidResponse');

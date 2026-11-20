@@ -14,7 +14,7 @@ export type {CodexCatalogVersions};
 export {isVersion as validCatalogVersion} from './versions.mts';
 export * as commands from './commands.mts';
 export const CLIENT_VERSION='0.146.0',MODELS_URL='https://chatgpt.com/backend-api/codex/models';
-const TTL=300;
+export const TTL=300;
 export class CatalogSnapshot {
   constructor(readonly models:CatalogModel[],readonly status:LlmCatalogStatus,private readonly accountScopeValue:string|null){}
   accountScope(){return this.accountScopeValue;}

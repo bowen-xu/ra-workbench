@@ -24,7 +24,7 @@ const PROVIDER_MESSAGES: Readonly<Record<string, string>> = {
   truncated_output: 'provider 输出达到长度限制，未采用不完整结果', content_filtered: 'provider 未返回可用内容；本次结果未被采用',
 };
 const option = (value: unknown): string => value === undefined || value === null ? 'None' : `Some(${typeof value === 'string' ? JSON.stringify(value) : String(value)})`;
-function fields(detail: Detail | undefined): AiFailureDetails {return typeof detail === 'object' && detail !== null ? detail : {};}
+function fields(detail: Detail | undefined): AiFailureDetails {return typeof detail === 'object' && detail !== null && !(detail instanceof Error) ? detail : {};}
 function display(kind: AiErrorKind, detail: Detail | undefined): string {
   const value = typeof detail === 'string' ? detail : detail instanceof Error ? detail.message : '', data = fields(detail);
   switch (kind) {
