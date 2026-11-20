@@ -1,7 +1,7 @@
 // Original child_creation/status.rs inline cleanup identity test.
 import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';
 import {cleanupIntent} from '../../../../src/agent/child-creation/status.mts';
-import {uuidV5} from '../../../../src/agent/runtime/uuid.mts';
+import {uuidV5} from '../../../../src/runtime/uuid.mts';
 import {wire} from '../responses-continuation-original/fixture.mts';
 test('cleanup_intent_is_bound_to_the_original_child_and_version',()=>{
   const child=randomUUID(),request=randomUUID(),requestBytes=Buffer.from(request.replaceAll('-',''),'hex');

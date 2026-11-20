@@ -1,7 +1,7 @@
 // Original child_creation/tests.rs real file-backed SQL/journal fixture.
 import {randomUUID} from 'node:crypto';import {join} from 'node:path';
 import Sqlite from 'better-sqlite3';
-import {Database} from '../../../../src/data-interface.mts';
+import {Database} from '../../../../src/data-interface/index.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import {CreationIntent,CreationIntentSerde,intent,Host,type CreationFailure} from '../../../../src/agent/child-creation.mts';
 import {readShape} from '@research-assistant/workbench-backend-sdk/serde';

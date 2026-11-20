@@ -57,6 +57,7 @@
     "check:sqlite-callback": "node --experimental-transform-types --test tests/compatibility/sqlite-callback-contract.mts",
     "check:sqlite-connection": "tsc -p services/core/tsconfig.sql-worker.json --pretty false && node --experimental-transform-types --test tests/compatibility/native-sqlite-connection.mts tests/integration/core-sql-worker.mts tests/integration/sql-trigger-diagnostics.mts",
     "check:core-agent-transport": "node scripts/check-core-agent-transport.mts",
-    "check:core-agent-workspace": "node scripts/check-core-agent-workspace.mts"
+    "check:core-agent-workspace": "node scripts/check-core-agent-workspace.mts",
+    "check:core-agent-mcp": "node scripts/check-core-agent-mcp.mts"
   }
 }

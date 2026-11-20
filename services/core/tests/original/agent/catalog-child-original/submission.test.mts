@@ -6,7 +6,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {ran
 import {CatalogError,CatalogMutationError,CatalogDataFailure,childSubmissionRequestId} from '@research-assistant/agent-core/conversation';
 import {SubmissionFailure,uncertain,toolError} from '../../../../src/agent/child-submission.mts';
 import {CatalogMutationCommandError} from '../../../../src/agent/catalog-commands.mts';
-import {uuidV5} from '../../../../src/agent/runtime/uuid.mts';
+import {uuidV5} from '../../../../src/runtime/uuid.mts';
 test('validation_before_receipt_lookup_does_not_authorize_cleanup',()=>{
   assert.ok(uncertain(new CatalogMutationError(new CatalogError('InvalidInput'))));assert.ok(uncertain(new CatalogMutationError(new CatalogError('NotFound'))));
 });

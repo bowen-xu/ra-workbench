@@ -6,7 +6,7 @@ import {ItemKindSerde} from '@research-assistant/agent-core/protocol';
 import {SqliteConversationCatalog} from '../../../../src/agent/repository.mts';
 import {writingToolChildId,paperToolChildId,noteToolChildId,intent,Host,create} from '../../../../src/agent/child-creation.mts';
 import {RESOURCE,command,open,temporary} from './fixture.mts';
-import {uuidV5} from '../../../../src/agent/runtime/uuid.mts';
+import {uuidV5} from '../../../../src/runtime/uuid.mts';
 test('writing_tool_child_identity_is_rebuilt_from_the_accepted_call',()=>{
   const turn='00000000-0000-0000-0000-000000000046',provider='call:复现/1';
   const accepted={type:'toolCall',callId:'00000000-0000-0000-0000-000000000047',name:'research_spawn_subtask',providerCallId:provider,namespace:null};
@@ -28,7 +28,7 @@ test('child_creation_phases_are_stable_distinct_and_preserve_raw_binding',()=>{
   assert.notEqual(writing.operation_id,paper.operation_id);assert.notEqual(writing.operation_id,note.operation_id);assert.notEqual(paper.operation_id,note.operation_id);
 });
 test('managed_child_creation_returns_its_phase_proof_and_replays_without_submitting',async t=>{
-  const db=open(temporary(t)),catalog=new SqliteConversationCatalog(db),original=command(Host.Note),proof=await create(catalog,original);
+  const db=(await open(temporary(t))),catalog=new SqliteConversationCatalog(db),original=command(Host.Note),proof=await create(catalog,original);
   assert.equal(proof.operation_id,original.operation_id);assert.equal(proof.conversation_id,original.id);assert.equal(proof.sql_fence,0n);assert.ok(!proof.replayed);
   const replay={...proof,replayed:true};assert.deepEqual(await create(catalog,original),replay);
   assert.deepEqual(await catalog.createBoundStatus(original),{kind:'committed',proof:replay});assert.equal((await catalog.read(original.id,original.binding)).durable_count,0n);db.shutdown();

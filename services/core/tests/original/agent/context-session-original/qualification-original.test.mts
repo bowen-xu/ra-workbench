@@ -21,7 +21,7 @@ import {registration} from '../../../../src/agent/context-session/resource-tools
 import {loadDocumentValue} from '../../../../src/notes/index.mts';
 import {materializeIn as materializeNoteIn} from '../../../../src/notes/agent-context.mts';
 import {source as catalogSource} from '../../../../src/agent/context-session/catalog.mts';
-import {NoteDocumentSerde} from '../../../../src/notes/contracts.mts';
+import {NoteDocumentSerde} from '../../../../src/notes/model.mts';
 import {withDb, id, scalar, kind, type Resource} from './fixture.mts';
 import {Fixture, open, mention, model, saveNote, NOTE_BODY, PORTRAIT_BODY} from './qualification-original-fixture.mts';
 import {SQL} from './references-original-resources.mts';

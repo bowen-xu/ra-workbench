@@ -42,6 +42,6 @@ export const limits=():RunLimits=>({model_calls:null,tool_calls:null,output_byte
 export const call=(name:string,id='call'):ToolCall=>({namespace:null,rawArgumentsJson:null,callId:id,name,arguments:{}});
 export function assertCanceled(sink:Sink){assert.equal(sink.events.filter(event=>event.type==='turnFinished'&&event.outcome==='canceled').length,1);const last=sink.events.at(-1);assert.ok(last?.type==='turnFinished'&&last.outcome==='canceled');}
 export const canceledModel=(error:unknown)=>error instanceof ModelError&&error.code==='Canceled';
-export const canceledRun=(error:unknown)=>error instanceof RunError&&error.code==='Model'&&error.original instanceof ModelError&&error.original.code==='Canceled';
+export const canceledRun=(error:unknown)=>error instanceof RunError&&error.code==='Model'&&error.modelError instanceof ModelError&&error.modelError.code==='Canceled';
 // Rust poll_fn + yield_now observation: observe settlement once, without manufacturing a result.
 export async function assertPending<T>(operation:Promise<T>){let settled=false;void operation.then(()=>{settled=true;},()=>{settled=true;});await yieldNow();assert.ok(!settled,'owner operation must remain pending');}

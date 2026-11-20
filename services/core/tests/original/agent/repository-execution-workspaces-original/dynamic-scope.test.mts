@@ -4,8 +4,8 @@ import {must} from '../model-contracts-original/fixture.mts';
 // Original execution_workspaces/tests/dynamic_scope.rs all three cases and grant fixture.
 import test from 'node:test';import assert from 'node:assert/strict';
 import {SubmissionInputSerde} from '@research-assistant/agent-core/submission';import {decodeJsonValue,encodeJsonValue,type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {ResourceSerde} from '../../../../src/agent/context-session/sources.wire.mts';import {grants} from '../../../../src/agent/context-session/resource-grants.mts';
-import {source} from '../../../../src/agent/writing-resources/test-sources.mts';
+import {ResourceSerde} from '../../../../src/agent/context-session/sources/contracts.mts';import {grants} from '../../../../src/agent/context-session/resource-grants.mts';
+import {source} from '../../writing-resources/test-sources.mts';
 import {raw,setup,workspace,submissions,tx,id,kind,clone,type Connection} from './fixture.mts';
 const encode=(value:JsonValue)=>new TextDecoder().decode(encodeJsonValue(value));
 async function withGrant(){const db=await raw(),{request,manuscript,manifest}=await setup(db),input=clone((await submissions.read(db,manifest.identity.conversation_id,request))!.input),resource={kind:'manuscript',resourceId:manuscript,newMemberAccess:'readWrite',groupAccess:null,parts:[]},grant=clone((await grants(db,[resource],source()))[0]),anchor=decodeJsonValue(Buffer.from(must(grant).anchor!));record(must(anchor)).contextOwner={kind:'manuscript',resourceId:manuscript};record(must(anchor)).contextScope=decodeJsonValue(ResourceSerde.encode(resource));record(must(anchor)).supplementalContext=false;must(grant).anchor=encode(anchor);input.context.push(grant);return{db,request,manuscript,manifest,input};}

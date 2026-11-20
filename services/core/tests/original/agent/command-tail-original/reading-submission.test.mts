@@ -5,7 +5,7 @@ import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wi
 import * as paper from '../../../../src/agent/reading-submission.mts';
 import {insertIn,insertInWithImages} from '../../../../src/agent/repository/submissions.mts';
 import {freeze} from '../../../../src/agent/config/profile-snapshot.mts';import {ProfileKind} from '../../../../src/agent/config/profiles.mts';
-import {AppStore} from '../../../../src/storage/app-store.mts';import {HbsOperationError} from '../../../../src/runtime-plugins/literature-hbs.mts';import {NativeHostError,NativeProfile} from '../../../../src/runtime-plugins/native.mts';
+import {AppStore} from '../../../../src/storage/app-store.mts';import {HbsOperationError} from '../../../../src/runtime-plugins/literature-hbs/failure.mts';import {NativeHostError,NativeProfile} from '../../../../src/runtime-plugins/native/index.mts';
 import {openDatabase} from '../../notes/document-save-fixture.mts';import {temporary} from '../repository-storage-original/fixture.mts';import {object} from './queue-status-fixture.mts';import {database,populateDatabase,record,uuid} from './reading-submission-fixture.mts';
 const wire=(error:paper.Error)=>decodeJsonValue(paper.ErrorSerde.encode(error));
 const validateRecord=(value:ReturnType<typeof record>,paperId:string,snapshot:string)=>paper.validateRecordWithImages(value,paperId,snapshot,false);

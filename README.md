@@ -50,6 +50,12 @@ Node Core，完整迁移及功能一致性仍在验收。
   4 个环境门控子入口只在相应独立进程内执行；不调用模型／供应商，不表示完整 Core
   Agent 或阶段三验收完成。独立构建范围为 `--with-agent-transport-tests`。
 
+- `pnpm check:core-agent-mcp`：严格构建完整原 MCP 组，关闭 TypeScript 加载后执行
+  7 个文件。38 项本地用例通过，覆盖真实 stdio、loopback HTTP、敏感头、发送前帧拒绝、
+  发现／授权、共享生命周期和实际 SQL worker；1 项原本忽略的外部 RMCP 案例仍须单独
+  验收。须在沙箱外运行，不连接用户服务器、模型或供应商。构建范围为
+  `--with-agent-mcp-tests`。
+
 - `pnpm check:core-agent-workspace`：严格构建完整原工作副本组和完整原进程组，关闭
   TypeScript 加载后串行执行 24 个文件、119 项检查。包含真实目录／文件身份、字节快照、
   读写锁、执行意图、PTY、描述符隔离、macOS 僵尸／进程组恢复、取消观察、原压缩／停止

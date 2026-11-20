@@ -10,7 +10,7 @@ import {CatalogCommandError,CatalogMutationProofDto,CatalogMutationProofDtoSerde
 import {mutable} from '../model-contracts-original/fixture.mts';
 import {CatalogDataFailure} from '@research-assistant/agent-core/conversation';
 import {CatalogMutationCommandError,CatalogMutationCommandErrorSerde,CatalogMutationStatusDto,CatalogMutationStatusDtoSerde} from '../../../../src/agent/catalog-commands.mts';
-import {SqlImmediateFailure,SqlImmediateDiagnostic} from '../../../../src/data-interface.mts';
+import {SqlImmediateFailure,SqlImmediateDiagnostic} from '../../../../src/data-interface/index.mts';
 test('proof_has_only_immutable_identity_and_decimal_fence_without_current_metadata',()=>{
   const proof={operation_id:'00000000-0000-0000-0000-000000000001',conversation_id:'00000000-0000-0000-000000000002',epoch:'00000000-0000-0000-000000000003',sql_fence:18446744073709551615n,replayed:true};
   const value=writeShape(CatalogMutationProofDtoSerde.shape,CatalogMutationProofDto.new(proof,'agent.conversation.rename'));
