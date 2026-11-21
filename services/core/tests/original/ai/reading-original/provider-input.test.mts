@@ -11,7 +11,7 @@ import {freshBootstrap, emptyPrepared, textItem, priorTurn, takeCompleteSseLines
 
 test('provider_input_places_paper_content_before_the_final_user_message', () => {
   const prepared: PaperAiReadingPrepareResult = {...emptyPrepared(), contextItems: [textItem(),
-    {id: 'P1-TABLE1', paperId: 'paper', attachmentId: 'att', contentSha256: 'a'.repeat(64), parseRunId: 'run', rawRef: '#/tables/0', kind: 'table', label: null, pageIndex: 0, regions: [], charspan: null, sourceTextHash: 'table-hash', text: null, tableJson: {cells: [['A', 'B']]}},
+    {id: 'P1-TABLE1', paperId: 'paper', attachmentId: 'att', contentSha256: 'a'.repeat(64), parseRunId: 'run', rawRef: '#/tables/0', kind: 'table', label: null, pageIndex: 0, regions: [], charspan: null, sourceTextHash: 'table-hash', text: null, tableJson: {some: {cells: [['A', 'B']]}}},
     {id: 'P1-F1', paperId: 'paper', attachmentId: 'att', contentSha256: 'a'.repeat(64), parseRunId: 'run', rawRef: '#/pictures/0', kind: 'picture', label: 'figure', pageIndex: 0, regions: [], charspan: null, sourceTextHash: null, text: null, tableJson: null}],
     imageRequests: [{contextItemId: 'P1-F1', attachmentId: 'att', pageIndex: 0, regions: [], label: null}], textItemCount: 0n, tableItemCount: 0n, pictureItemCount: 1n};
   const assets = new Map([['P1-F1', {contextItemId: 'P1-F1', contentSha256: 'b'.repeat(64), dataUrl: 'data:image/png;base64,AAAA'}]]);

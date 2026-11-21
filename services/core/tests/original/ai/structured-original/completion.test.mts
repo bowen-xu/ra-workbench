@@ -47,8 +47,8 @@ test('portrait_receipt_observes_current_saved_template_and_rejects_its_failed_dr
   assert.equal((await write(db, input(template.id, wrong, 'wrong-proposal'))).status, 'applied');
   const root = await mkdtemp(join(tmpdir(), 'portrait-completion-original-')); try {
     const store = await AppStore.forTest(db, join(root, 'objects')), [, observed] = await receipt(store, target.id, template.id, conversation, request);
-    assert.ok(typeof observed === 'object' && observed !== null && 'required' in observed && observed.required.content !== null, 'saved template observation');
-    assert.equal(object(array(object(observed.required.content).fields)[0]).id, 'result');
+    assert.ok(observed.kind === 'required' && observed.content !== null, 'saved template observation');
+    assert.equal(object(array(object(observed.content.some).fields)[0]).id, 'result');
     {await using guard = await store.connection();
       const correct = {kind: 'reading_template_v1', schemaVersion: 1n, name: '本文模板', fields: [{id: 'question', title: '问题', question: '回应什么问题？'}]};
       const correction = {...input(template.id, correct, 'correct-template'), expectedRevision: 1n}; assert.equal((await write(guard.raw, correction)).status, 'applied');

@@ -1,6 +1,8 @@
 /** Original paper_overview_docling.rs cfg(test) helpers and evidence_store.rs wrapper. */
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 import type {Connection} from '../../../../src/storage/connection.mts';
 import type {AiRun, AiOverviewProfileContext, PaperAiReadingContextItem} from '../../../../src/ai/model.mts';
 import type {StoredImageAsset} from '../../../../src/ai/reading-contracts.mts';
@@ -11,7 +13,7 @@ import {Flow} from '../../../../src/ai/structured-resource-validation/flow.mts';
 import {AiError} from '../../../../src/ai/error.mts';
 
 export async function persistDoclingEvidence(db: Connection, run: AiRun, items: readonly PaperAiReadingContextItem[], assets: ReadonlyMap<string, StoredImageAsset>) {
-  const sql = (name: string) => readFile(new URL(`../../../../../../tests/fixtures/native-resources-v1/literature/analysis-docling-evidence-${name}.v1.sql`, import.meta.url), 'utf8');
+  const sql = (name: string) => readFile(join(testRepositoryRoot(), `tests/fixtures/native-resources-v1/literature/analysis-docling-evidence-${name}.v1.sql`), 'utf8');
   const statements: DoclingStatements = {existing: await sql('existing'), title: await sql('title'), bundle: await sql('bundle'), anchor: await sql('anchor'), item: await sql('item'), context: await sql('context')};
   const source = {run, items, assets};
   try {
@@ -20,7 +22,7 @@ export async function persistDoclingEvidence(db: Connection, run: AiRun, items: 
         let pageIndex: bigint, quote: string, context: string;
         switch (item.id) {
           case 'P1-T1': {
-            assert.equal(item.pageIndex, 0); assert.deepEqual(item.regions, []); assert.notEqual(item.text, null);
+            assert.equal(item.pageIndex, 0); assert.deepEqual(item.regions, []); assert.notEqual(item.text, null); assert.ok(item.text !== null);
             pageIndex = 0n; quote = item.text; context = `[P1-T1] kind=text page=1 rawRef=#/texts/0 text=${quote}`; break;
           }
           case 'P1-TABLE1':
@@ -31,7 +33,7 @@ export async function persistDoclingEvidence(db: Connection, run: AiRun, items: 
         return {anchorId: `docling:${runId}:${item.id}`, pageIndex, pageLabel: (pageIndex + 1n).toString(), rectsJson: '[]', quote, context};
       } catch (error) {if (error instanceof AiError) throw Flow.original(error); throw error;}
     });
-  } catch (error) {if (error instanceof BoundaryError) throw error.intoStatic(); throw error;}
+  } catch (error) {if (BoundaryError.isStatic(error, (cause): cause is AiError => cause instanceof AiError)) throw error.intoStatic(); throw error;}
 }
 export async function insertPaperFixture(connection: Connection): Promise<void> {
   await connection.run("insert into bibliographic_items (id, item_type, title, created_at, updated_at)\n                 values ('paper', 'journalArticle', 'Paper', 'now', 'now')");
@@ -44,8 +46,8 @@ export async function insertRunFixture(connection: Connection, run: AiRun): Prom
 }
 export function runFixture(overviewProfile: AiOverviewProfileContext | null): AiRun {
   return {id: 'run', taskKind: 'paper_overview', status: 'generating', providerId: 'fixture-generation', modelId: 'fixture-v1', reasoningEffort: null,
-    pipelineVersion: 'paper-overview-docling-runtime-v1', promptVersion: 'paper-overview-docling-context-v3', outputSchemaVersion: 1,
-    userGoal: 'goal', scopeHash: 'f'.repeat(64), inputItemCount: 1, maxInputTokens: 64000, maxOutputTokens: 4000, timeoutMs: 120000n,
+    pipelineVersion: 'paper-overview-docling-runtime-v1', promptVersion: 'paper-overview-docling-context-v3', outputSchemaVersion: 1n,
+    userGoal: 'goal', scopeHash: 'f'.repeat(64), inputItemCount: 1n, maxInputTokens: 64000n, maxOutputTokens: 4000n, timeoutMs: 120000n,
     cloudConsentVersion: null, cloudConsentedAt: null, cancelRequested: false, inputTokens: null, outputTokens: null, cacheHitTokens: null, cacheMissTokens: null,
     errorCode: null, errorMessage: null, createdAt: 'now', startedAt: null, finishedAt: null, updatedAt: 'now', scopeItems: [], stages: [],
     overviewRetry: null, overviewProfile, suggestionCandidateKind: null, matrixSynthesisContext: null, sharedConversationId: null, sharedRequestId: null,

@@ -5,15 +5,15 @@ import {createHash} from 'node:crypto';
 import {mkdtemp, mkdir, writeFile, rm, symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join, dirname} from 'node:path';
-import sqlite3 from '@appthreat/sqlite3';
+import {openFixtureConnection} from '../../agent/sqlite-fixture-owner.mts';
 import {PaperReadingFacts, readVerifiedImage, MAX_IMAGE_BYTES} from '../../../../src/ai/reading-support.mts';
 
 test('latest_parse_run_requires_current_attachment_hash', async () => {
-  const db = await sqlite3.open(':memory:');
+  const db = await openFixtureConnection(':memory:');
   try {
     await db.exec('create table docling_parse_runs(\n                    id text primary key, attachment_id text, content_sha256 text,\n                    parse_status text, json_content text, created_at text, finished_at text\n                );');
     await db.run("insert into docling_parse_runs values ('old', 'att', ?1, 'success', '{}', '2', '2')", ['b'.repeat(64)]);
-    assert.equal(await new PaperReadingFacts(db).latestParseRun('att', 'a'.repeat(64)), null);
+    assert.equal(await new PaperReadingFacts(db).latestParseRunWithSource('att', 'a'.repeat(64)), null);
   } finally {await db.close();}
 });
 test('verifies_exact_bytes_and_rejects_changed_metadata_or_content', async () => {

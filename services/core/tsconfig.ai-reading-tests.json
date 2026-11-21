@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "typeRoots": ["./node_modules/@types", "../../node_modules/@types"]
+  },
+  "include": [
+    "src/**/*.mts",
+    "src/**/*.ts",
+    "tests/original/ai/reading-original/**/*.mts",
+    "tests/original/ai/structured-original/**/*.mts",
+    "tests/contracts/ai-reading-table-json.test.mts"
+  ],
+  "exclude": []
+}

@@ -18,7 +18,8 @@ test('domain_hooks_finish_inside_the_original_owned_turn', async () => {
   for (const fail of [false, true]) {
     const root = await mkdtemp(join(tmpdir(), 'domain-hooks-original-'));
     try {
-      const app = await store(root), sessions = await AgentSessionService.fromAppStore(app), conversation = randomUUID(), id = ConversationId.fromUuid(conversation);
+      await using fixture = await store(root);
+      const app = fixture.app, sessions = await AgentSessionService.fromAppStore(app), conversation = randomUUID(), id = ConversationId.fromUuid(conversation);
       await sessions.create(id); const request = randomUUID(), model = {providerId: 'openai', modelId: 'gpt-5.6-terra', revision: 'synthetic-wire-v1'};
       const submissions = new SqliteSubmissionStore(app.sharedAgentConnection());
       const record = await submissions.put(conversation, request, {text: fail ? 'fail' : 'success', model: structuredClone(model), userInput: [], skillInstructions: [],

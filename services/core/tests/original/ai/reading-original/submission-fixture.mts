@@ -3,6 +3,7 @@ import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 import assert from 'node:assert/strict';
 import {after} from 'node:test';
 import {openNoteProjectionRuntime} from '../../../../src/notes/catalog/node-runtime.mts';
+import {sources as coreSources} from '../../../../src/app/core-sources.mts';
 import {appendFileSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import type {SubmissionInput} from '@research-assistant/agent-core/submission';
@@ -66,16 +67,14 @@ export class Wire implements PreviewResponsesWire {
     return new Response(frames.map(frame => `data: ${json(frame)}\n\n`).join(''), {status: 200, headers: {'content-type': 'text/event-stream'}});
   }
 }
-export async function store(root: string): Promise<AppStore> {
+export async function store(root: string) {
   const runtime=await openNoteProjectionRuntime();
   try {const opened=await AppStore.openWithPaths({dataDirectory: root, agentConfigurationDirectory: join(root, 'configuration')}, AppStorePorts.withEvents(new RuntimeEvents(() => {}), {
-    noteProjectionRuntime:runtime, nativeNoteTrace: null, writingContextSource: null, writingResourceSource: writingResourceSource(), paperMetadataSource: null,
-    retrievalTraceSource: null, retrievalPreviewSource: null, semanticIndexSource: null, paperPortraitSource: null,
-    contextCatalogSource: contextCatalogSource(), generationPolicySource: null, paperGenerationSource: null, paperReadingSource: null,
-    paperAnalysisSource: null, candidateRecoverySource: null, writingCompileFeedbackSource: null,
-    ...(process.platform === 'win32' ? {} : {writingWorkspaceSource: null}),
-    ...(process.platform === 'darwin' ? {writingWorkspaceCompileSource: null} : {}),
+    ...coreSources(), noteProjectionRuntime:runtime, writingResourceSource: writingResourceSource(),
+    contextCatalogSource: contextCatalogSource(),
   }));
-  after(async()=>{await opened.sharedAgentConnection().close();runtime.close();});return opened;
+  let closing: Promise<void> | undefined;
+  const close = (): Promise<void> => closing ??= (async () => {await opened.sharedAgentConnection().close();runtime.close();})();
+  after(close); return {app: opened, [Symbol.asyncDispose]: close};
   }catch(cause){runtime.close();throw cause;}
 }

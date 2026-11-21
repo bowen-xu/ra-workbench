@@ -2,7 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import sqlite3 from '@appthreat/sqlite3';
+import {openFixtureConnection} from '../../agent/sqlite-fixture-owner.mts';
 import {ConversationId} from '@research-assistant/agent-core/conversation';
 import {ModelError} from '@research-assistant/agent-core/model';
 import {migrateThrough} from '../../storage-migration-fixture.mts';
@@ -31,7 +31,7 @@ test('canceled_shared_task_wins_over_a_dropped_result_channel', () => {
   });
 });
 test('converts_legacy_input_without_losing_image_source_identity', () => {
-  const messages = providerMessages({auditText: 'ignored', systemText: 'system', messages: [{role: 'User', text: 'inspect',
+  const messages = providerMessages({auditText: 'ignored', systemText: 'system', messages: [{role: 'user', text: 'inspect',
     images: [{contextItemId: 'P1-F2', contextText: 'figure', dataUrl: 'data:image/png;base64,iVBORw0KGgo='}]}]}, true);
   const system = messages[0]; assert.equal(system?.kind, 'system'); assert.ok(system?.kind === 'system' && system.text.includes('valid JSON'));
   const user = messages[1]; assert.equal(user?.kind, 'user'); assert.ok(user?.kind === 'user');
@@ -45,14 +45,14 @@ test('rejects_non_png_or_malformed_data_urls', () => {
   assert.throws(() => decodeImage('data:image/png;base64,not-base64'));
 });
 test('projection_sink_persists_normalized_events_to_shared_history', async () => {
-  const db = await sqlite3.open(':memory:'); await migrateThrough(db, 67);
+  const db = await openFixtureConnection(':memory:'); await migrateThrough(db, 67);
   try {
     const service = AgentSessionService.new(new SqliteConversationStore(db, 'Paper transport'));
     const conversationId = ConversationId.fromUuid(randomUUID()); await service.create(conversationId);
     const turnId = randomUUID(), itemId = randomUUID(), requestId = randomUUID();
     await service.commitPayloads(conversationId, requestId, [
       {type: 'turnStarted', taskKind: 'regular', turnId, contextSnapshotId: randomUUID(), model: {providerId: 'test', modelId: 'paper-test', revision: null}},
-      {type: 'itemStarted', turnId, itemId, kind: {type: 'assistantMessage', phase: null}},
+      {type: 'itemStarted', turnId, itemId, kind: {type: 'assistantMessage'}},
     ]);
     const sink = new ProjectionSink(null, {service, conversationId, requestId});
     await sink.emit({type: 'textDelta', turnId, itemId, text: 'shared event'});

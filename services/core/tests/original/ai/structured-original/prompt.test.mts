@@ -34,9 +34,9 @@ function submission(kind: string): SubmissionInput {
 }
 test('outgoing_provider_user_message_is_the_admitted_task_not_the_legacy_envelope', () => {
   const admitted = submission('structuredReading');
-  const input: ProviderInput = {auditText: 'old audit', systemText: 'No tools. Return JSON only.', messages: [{role: 'user', text: '[{"kind":"task_prompt","content":"old"}]',
+  let input: ProviderInput = {auditText: 'old audit', systemText: 'No tools. Return JSON only.', messages: [{role: 'user', text: '[{"kind":"task_prompt","content":"old"}]',
     images: [{contextItemId: 'old-picture', contextText: 'preloaded excerpt', dataUrl: 'not an image'}]}]};
-  decorateSubmission(input, admitted, 'Synthetic accepted task policy'); assert.equal(input.auditText, admitted.text);
+  input = decorateSubmission(input, admitted, 'Synthetic accepted task policy'); assert.equal(input.auditText, admitted.text);
   const messages = providerMessages(input, false), last = messages.at(-1); assert.equal(last?.kind, 'user'); assert.ok(last?.kind === 'user');
   assert.deepEqual(last.content[0], {kind: 'text', text: admitted.text}); assert.equal(messages.length, 2);
   assert.equal(last.content.length, 1, 'source bodies and figures must be read on demand');

@@ -7,7 +7,7 @@ import {NativeProfile} from '../../../../src/runtime-plugins/native/profile.mts'
 import {object} from './fixture.mts';
 
 test('provider_failures_have_actionable_sanitized_messages', () => {
-  for (const [code, fragment] of [['invalid_request', '模型 ID'], ['invalid_response', '无法解析'], ['temporary_unavailable', '稍后重试'], ['forbidden_tool_call', '禁止的工具调用']]) {
+  for (const [code, fragment] of [['invalid_request', '模型 ID'], ['invalid_response', '无法解析'], ['temporary_unavailable', '稍后重试'], ['forbidden_tool_call', '禁止的工具调用']] as const) {
     const message = new AiError('Provider', code).userMessage(); assert.ok(message.includes(fragment)); assert.ok(!message.includes('http'));
   }
 });

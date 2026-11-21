@@ -19,7 +19,7 @@ test('portrait_generation_grants_its_own_template_and_persists_the_same_context_
     const portrait = await resources.findByPaper(db, 'paper', 'portrait'), template = await resources.ensurePaperTemplate(db, 'paper');
     await db.run('update structured_resources set template_id=?2,template_revision=1 where id=?1', [portrait.id, template.id]);
     const grants = await paperGrants(db, 'paper', [], conversation, 'portrait', 'frozen-source', writingSource());
-    const anchors = grants.map(row => {assert.notEqual(row.anchor, null); return object(decodeJsonValue(Buffer.from(row.anchor)));});
+    const anchors = grants.map(row => {assert.notEqual(row.anchor, null); assert.ok(row.anchor !== null); return object(decodeJsonValue(Buffer.from(row.anchor)));});
     const own = anchors.filter(anchor => object(anchor.resource).resourceId === template.id);
     assert.equal(own.length, 1, 'a readonly duplicate must not weaken the writable template target'); assert.equal(own[0]?.contextAccess, 'readWrite');
     assert.ok(anchors.every(anchor => anchor.sourceSnapshotId === 'frozen-source')); assert.ok(anchors.some(anchor => anchor.resourceKind === 'structuredReading'));
