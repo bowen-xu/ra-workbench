@@ -4,6 +4,7 @@ import {mkdir, mkdtemp, rm} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {setImmediate, setTimeout} from 'node:timers/promises';
 import {WorkerConnection} from '../../services/core/src/storage/native-sqlite/worker-connection.mts';
+import {NativeConnection} from '../../services/core/src/storage/native-sqlite/connection.mts';
 import {NativeSqliteError,type Authorization} from '../../services/core/src/storage/native-sqlite/types.mts';
 import {observeSql} from '../../services/core/src/storage/sql-authorizer.mts';
 import {allArrays} from '../../services/core/src/storage/positional-sql.mts';
@@ -231,4 +232,95 @@ test('callback deadlines cannot substitute a stale reply or confirm close before
     let closed=false;const closing=db.close().then(()=>{closed=true;});await setImmediate();assert.equal(closed,false);
     held.release();await closing;assert.equal(db.open,false);
   }finally{released.release();secondReleased.release();held.release();await first.catch(()=>undefined);await db.close();}
+});
+
+test('physical commit vetoes retain SQLite extended errors, rollback notifications and hook replacement', {timeout: 30000}, async () => {
+  for (const open of [(file: string) => NativeConnection.open(file, {libraryPath}), factory]) {
+    await using db = await open(':memory:');
+    await db.exec('create table hooked(id integer primary key,value integer)');
+    const events: string[] = [];
+    db.commitHook(() => {events.push('commit'); return true;});
+    db.rollbackHook(() => {events.push('rollback');});
+    await db.exec('begin;insert into hooked values(1,10)');
+    await assert.rejects(db.exec('commit'), cause => cause instanceof NativeSqliteError && cause.errno === 531);
+    assert.deepEqual(events, ['commit', 'rollback']); assert.equal(db.inTransaction, false);
+    assert.deepEqual(await db.get('select count(*) as count from hooked'), {count: 0});
+    db.commitHook(() => {events.push('replacement'); return false;});
+    await db.run('insert into hooked values(2,20)');
+    db.commitHook(null); db.rollbackHook(null);
+    await db.exec('begin;insert into hooked values(3,30);rollback');
+    assert.deepEqual(events, ['commit', 'rollback', 'replacement']);
+    assert.deepEqual(await db.all('select id from hooked'), [{id: 2}]);
+  }
+});
+
+test('physical update notifications retain exact rowids, trigger writes and original SQLite exclusions', {timeout: 30000}, async () => {
+  for (const open of [(file: string) => NativeConnection.open(file, {libraryPath}), factory]) {
+    await using db = await open(':memory:');
+    await db.exec('create table hooked(id integer primary key,value integer);create table audit(id integer primary key);create table no_rowid(id integer primary key) without rowid;create trigger track after insert on hooked begin insert into audit values(new.id);end;');
+    const events: unknown[] = [];
+    db.updateHook((action, database, table, rowid) => {events.push([action, database, table, rowid]);});
+    await db.run('insert into hooked values(?,10)', 9007199254740993n);
+    await db.exec('update hooked set value=20;delete from hooked where value=20;insert into no_rowid values(1)');
+    assert.deepEqual(events, [
+      ['insert', 'main', 'hooked', 9007199254740993n], ['insert', 'main', 'audit', 9007199254740993n],
+      ['update', 'main', 'hooked', 9007199254740993n], ['delete', 'main', 'hooked', 9007199254740993n],
+    ]);
+    db.updateHook(null); await db.exec('insert into hooked values(1,10)'); assert.equal(events.length, 4);
+  }
+});
+
+test('hook exceptions retain their owner identity without inventing rollback for notification failures', {timeout: 30000}, async () => {
+  for (const open of [(file: string) => NativeConnection.open(file, {libraryPath}), factory]) {
+    await using db = await open(':memory:');
+    await db.exec('create table hooked(id integer primary key)');
+    const commitCause = new Error('synthetic commit cause'), updateCause = new Error('synthetic update cause'), rollbackCause = new Error('synthetic rollback cause');
+    db.commitHook(() => {throw commitCause;});
+    db.rollbackHook(() => {throw rollbackCause;});
+    await assert.rejects(db.run('insert into hooked values(1)'), cause => cause instanceof NativeSqliteError && cause.errno === 531 && cause.cause === commitCause);
+    db.commitHook(null); db.rollbackHook(null);
+    db.updateHook(() => {throw updateCause;});
+    await assert.rejects(db.run('insert into hooked values(2)'), cause => cause === updateCause);
+    db.updateHook(null);
+    assert.equal(db.inTransaction, false); assert.deepEqual(await db.all('select id from hooked'), [{id: 2}]);
+    db.rollbackHook(() => {throw rollbackCause;});
+    await db.exec('begin;insert into hooked values(3)');
+    await assert.rejects(db.exec('rollback'), cause => cause === rollbackCause);
+    db.rollbackHook(null); assert.equal(db.inTransaction, false);
+    assert.deepEqual(await db.all('select id from hooked'), [{id: 2}]);
+  }
+});
+
+test('async update and commit hooks retain the physical statement, callback reentry fence and queued SQL', {timeout: 30000}, async () => {
+  const db = await factory(':memory:'), entered = callbackGate(), released = callbackGate();
+  let writing: Promise<unknown> | undefined;
+  try {
+    await db.exec('create table hooked(id integer primary key)');
+    const events: string[] = [];
+    db.updateHook(async () => {
+      events.push('update'); entered.release(); await released.promise;
+      await assert.rejects(db.get('select 1'), callbackReentry);
+      assert.throws(() => db.commitHook(null), callbackReentry);
+    });
+    db.commitHook(async () => {await setImmediate(); events.push('commit'); return false;});
+    writing = db.run('insert into hooked values(1)'); await entered.promise;
+    let read = false; const reading = db.get('select count(*) as count from hooked').then(value => {read = true; return value;});
+    await setImmediate(); assert.equal(read, false); assert.deepEqual(events, ['update']);
+    released.release(); await writing; assert.deepEqual(await reading, {count: 1});
+    assert.deepEqual(events, ['update', 'commit']);
+  } finally {released.release(); await writing?.catch(() => undefined); await db.close();}
+});
+
+test('commit hook deadlines veto the actual commit and close still drains the accepted Node callback', {timeout: 30000}, async () => {
+  const db = await factory(':memory:'), entered = callbackGate(), released = callbackGate();
+  try {
+    await db.exec('create table hooked(id integer primary key)');
+    db.commitHook(async () => {entered.release(); await released.promise; return false;}, 1000);
+    const writing = db.run('insert into hooked values(1)'); await entered.promise;
+    await assert.rejects(writing, cause => cause instanceof NativeSqliteError && cause.errno === 531 && cause.cause instanceof Error && cause.cause.message === 'SQLITE_WORKER_SCALAR_TIMEOUT');
+    assert.equal(db.inTransaction, false);
+    db.commitHook(null); assert.deepEqual(await db.get('select count(*) as count from hooked'), {count: 0});
+    let closed = false; const closing = db.close().then(() => {closed = true;});
+    await setImmediate(); assert.equal(closed, false); released.release(); await closing;
+  } finally {released.release(); await db.close();}
 });

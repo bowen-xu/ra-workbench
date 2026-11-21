@@ -4,6 +4,9 @@ type ForeignFunction = ReturnType<ReturnType<typeof koffi.load>['func']>;
 const libraries = new Map<string, ReturnType<typeof create>>();
 export const Scalar = koffi.proto('void RaSqlScalar(void *context, int argc, void *argv)');
 export const Authorizer = koffi.proto('int RaSqlAuthorizer(void *data, int action, const char *arg1, const char *arg2, const char *database, const char *accessor)');
+export const CommitHook = koffi.proto('int RaSqlCommitHook(void *data)');
+export const RollbackHook = koffi.proto('void RaSqlRollbackHook(void *data)');
+export const UpdateHook = koffi.proto('void RaSqlUpdateHook(void *data, int action, const char *database, const char *table, int64_t rowid)');
 function create(path: string) {
   const lib = koffi.load(path), fn = (signature: string) => lib.func(signature);
   return {
@@ -29,6 +32,9 @@ function create(path: string) {
     backupInit: fn('void *sqlite3_backup_init(void *destination, const char *destination_name, void *source, const char *source_name)'),
     backupStep: fn('int sqlite3_backup_step(void *backup, int pages)'), backupFinish: fn('int sqlite3_backup_finish(void *backup)'),
     setAuthorizer: lib.func('sqlite3_set_authorizer', 'int', ['void*', koffi.pointer(Authorizer), 'void*']),
+    setCommitHook: lib.func('sqlite3_commit_hook', 'void*', ['void*', koffi.pointer(CommitHook), 'void*']),
+    setRollbackHook: lib.func('sqlite3_rollback_hook', 'void*', ['void*', koffi.pointer(RollbackHook), 'void*']),
+    setUpdateHook: lib.func('sqlite3_update_hook', 'void*', ['void*', koffi.pointer(UpdateHook), 'void*']),
     createFunction: lib.func('sqlite3_create_function_v2', 'int', ['void*','str','int','int','void*',koffi.pointer(Scalar),'void*','void*','void*']),
   };
 }

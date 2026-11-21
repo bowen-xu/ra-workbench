@@ -4,7 +4,7 @@ import type {Connection, IntegerMode, MutationResult} from '../connection.mts';
 import type {SqlFunctionOptions} from '../sql-functions.mts';
 import {sqlObservations, type SqlObservation} from '../sql-authorizer.mts';
 import type {OpenOptions} from './connection.mts';
-import {NativeSqliteError, type SqlValue,type AuthorizerContext,type Authorization} from './types.mts';
+import {NativeSqliteError, type SqlValue,type AuthorizerContext,type Authorization,type HookKind,type UpdateAction} from './types.mts';
 import {record, number, mode, options as functionOptions, callbackTimeout,decodeFailure, type Command} from './worker-protocol.mts';
 import {WorkerBackup, WorkerStatement} from './worker-cursors.mts';
 import {row, rows, mutation} from './worker-values.mts';
@@ -190,6 +190,27 @@ export class WorkerConnection implements Connection, AsyncDisposable {
     return this;
   }
   async exec(sql: string): Promise<void> {await this.execute({op: 'exec', sql});}
+  /** The actual SQLite call waits for these callbacks, including Node awaits. */
+  commitHook(callback: (() => boolean | Promise<boolean>) | null, timeoutMs = 30000): this {
+    return this.configureHook('commit', callback, timeoutMs);
+  }
+  rollbackHook(callback: (() => void | Promise<void>) | null, timeoutMs = 30000): this {
+    return this.configureHook('rollback', callback, timeoutMs);
+  }
+  updateHook(callback: ((action: UpdateAction, database: string, table: string, rowid: bigint) => void | Promise<void>) | null, timeoutMs = 30000): this {
+    const action = callback === null ? null : (operation: unknown, database: unknown, table: unknown, rowid: unknown) => {
+      if ((operation !== 'insert' && operation !== 'update' && operation !== 'delete') || typeof database !== 'string' || typeof table !== 'string' || typeof rowid !== 'bigint') throw new TypeError('SQLITE_WORKER_UPDATE_HOOK_INVALID');
+      return callback(operation, database, table, rowid);
+    };
+    return this.configureHook('update', action, timeoutMs);
+  }
+  private configureHook(hook: HookKind, action: Scalar | null, timeoutMs: number): this {
+    const timeout = callbackTimeout(timeoutMs);
+    const key = action === null ? null : this.nextFunction++;
+    if (key !== null && action !== null) this.functions.set(key, {action, asynchronous: true});
+    this.configureCommand({op: 'hook', hook, key, callbackTimeoutMs: timeout});
+    return this;
+  }
   async get<T = Row>(sql: string, ...values: unknown[]): Promise<T | undefined> {return row<T>(await this.execute({op: 'get', sql, values}));}
   async all<T = Row>(sql: string, ...values: unknown[]): Promise<T[]> {return rows<T>(await this.execute({op: 'all', sql, values}));}
   async run(sql: string, ...values: unknown[]): Promise<MutationResult> {return mutation(await this.execute({op: 'run', sql, values}));}

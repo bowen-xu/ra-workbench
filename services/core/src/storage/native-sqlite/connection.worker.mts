@@ -72,6 +72,17 @@ async function execute(request: Command): Promise<unknown> {
       return;
     }
     case 'observe': await db.observe(request.rules); return;
+    case 'hook': {
+      const key = request.key;
+      if (request.hook === 'commit') db.commitHook(key === null ? null : () => {
+        const veto = scalar(key, [], request.callbackTimeoutMs);
+        if (typeof veto !== 'boolean') throw new TypeError('SQLITE_COMMIT_HOOK_RESULT_INVALID');
+        return veto;
+      });
+      else if (request.hook === 'rollback') db.rollbackHook(key === null ? null : () => {scalar(key, [], request.callbackTimeoutMs);});
+      else db.updateHook(key === null ? null : (...args) => {scalar(key, args, request.callbackTimeoutMs);});
+      return;
+    }
     case 'errorMessages': await db.declareErrorMessages(request.messages); return;
     case 'backup': {
       const value = db.backup(request.filename,'main','main',request.filenameIsDestination), token = nextToken++;

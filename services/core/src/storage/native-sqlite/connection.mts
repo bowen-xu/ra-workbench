@@ -1,7 +1,7 @@
 import {AsyncLocalStorage} from 'node:async_hooks';
 import koffi from 'koffi';
-import {apiFor, asynchronous, Scalar, Authorizer, copyBytes, readText, type Api} from './api.mts';
-import {NativeSqliteError, type FunctionOptions, type IntegerMode, type SqlValue, type AuthorizerContext, type Authorization} from './types.mts';
+import {apiFor, asynchronous, Scalar, Authorizer, CommitHook, RollbackHook, UpdateHook, copyBytes, readText, type Api} from './api.mts';
+import {NativeSqliteError, type FunctionOptions, type IntegerMode, type SqlValue, type AuthorizerContext, type Authorization, type HookKind, type UpdateAction} from './types.mts';
 import {NativeBackup} from './backup.mts';
 import {authorizer as observationAuthorizer} from './authorizer.mts';
 import {sqlInputDiagnostic} from '../sql-input-error.mts';
@@ -35,6 +35,7 @@ export class NativeConnection implements AsyncDisposable {
   private callbackDepth = 0;
   private callbackFailure: {cause: unknown} | undefined;
   private currentAuthorizer: Callback | undefined;
+  private readonly hooks = new Map<HookKind, Callback>();
   private mode: IntegerMode;
   private isOpen = true;
   private nativeClosing = false;
@@ -91,7 +92,7 @@ export class NativeConnection implements AsyncDisposable {
     });
   }
   check(status: number, operation: string): void {
-    if(status===0)return;
+    if(status===0){this.checkCallbacks();return;}
     const cause=this.callbackFailure;this.callbackFailure=undefined;
     const extended: number = this.open && this.handle != null ? this.api.extended(this.handle) : status;
     // Some API misuse codes do not overwrite SQLite's last SQL error.
@@ -102,6 +103,13 @@ export class NativeConnection implements AsyncDisposable {
       ? sqlTriggerMessage(extended, operation, this.api.errorMessage(this.handle), this.errorMessages) : undefined;
     throw new NativeSqliteError(current ? extended : status, operation,
       {...(cause === undefined ? {} : {cause: cause.cause}), ...(input === undefined ? {} : {input}), ...(triggerMessage === undefined ? {} : {triggerMessage})});
+  }
+  /** Notification hooks cannot veto a write. Report their failure after the
+   * native call settles, without claiming that SQLite rolled the write back. */
+  private checkCallbacks(): void {
+    const failure = this.callbackFailure;
+    this.callbackFailure = undefined;
+    if (failure !== undefined) throw failure.cause;
   }
   declareErrorMessages(messages: readonly string[]): Promise<void> {
     const declared = sqlErrorMessages(messages);
@@ -137,7 +145,7 @@ export class NativeConnection implements AsyncDisposable {
     const callback=koffi.register((context:unknown,argc:number,argv:unknown)=>{
       this.callbackDepth++;
       try{const pointers:unknown=argc===0?[]:koffi.decode(argv,koffi.array('void*',argc));if(!Array.isArray(pointers))throw new NativeSqliteError(20,'function_arguments');const args=pointers.map(pointer=>this.value(pointer));this.result(context,Reflect.apply(implementation,undefined,args));}
-      catch(cause){this.callbackFailure={cause};this.api.resultError(context,'SQLITE_FUNCTION_FAILED',-1);}
+      catch(cause){this.callbackFailure??={cause};this.api.resultError(context,'SQLITE_FUNCTION_FAILED',-1);}
       finally{this.callbackDepth--;}
     },koffi.pointer(Scalar));
     const flags=1|(options.deterministic?0x800:0)|(options.innocuous?0x200000:0)|(options.directOnly!==false?0x80000:0);
@@ -167,11 +175,58 @@ export class NativeConnection implements AsyncDisposable {
     this.idle();let registered:Callback|undefined;
     if(callback!==null)registered=koffi.register((_data:unknown,code:number,argument1:string|null,argument2:string|null,database:string|null,accessor:string|null)=>{
       this.callbackDepth++;try{const decision=callback({code,argument1,argument2,database,accessor});if(decision==='allow')return 0;if(decision==='ignore')return 2;if(decision==='deny')return 1;throw new TypeError('SQLITE_AUTHORIZATION_INVALID');}
-      catch(cause){this.callbackFailure={cause};return 1;}finally{this.callbackDepth--;}
+      catch(cause){this.callbackFailure??={cause};return 1;}finally{this.callbackDepth--;}
     },koffi.pointer(Authorizer));
     try{this.check(this.api.setAuthorizer(this.handle,registered??null,null),'authorizer');}
     catch(cause){if(registered!==undefined)koffi.unregister(registered);throw cause;}
     if(this.currentAuthorizer!==undefined)koffi.unregister(this.currentAuthorizer);this.currentAuthorizer=registered;return this;
+  }
+  commitHook(callback: (() => boolean) | null): this {
+    this.idle();
+    const registered = callback === null ? undefined : koffi.register(() => {
+      this.callbackDepth++;
+      try {
+        const veto = callback();
+        if (typeof veto !== 'boolean') throw new TypeError('SQLITE_COMMIT_HOOK_RESULT_INVALID');
+        return veto ? 1 : 0;
+      } catch (cause) {this.callbackFailure ??= {cause}; return 1;}
+      finally {this.callbackDepth--;}
+    }, koffi.pointer(CommitHook));
+    return this.replaceHook('commit', registered);
+  }
+  rollbackHook(callback: (() => void) | null): this {
+    this.idle();
+    const registered = callback === null ? undefined : koffi.register(() => {
+      this.callbackDepth++;
+      try {callback();}
+      catch (cause) {this.callbackFailure ??= {cause};}
+      finally {this.callbackDepth--;}
+    }, koffi.pointer(RollbackHook));
+    return this.replaceHook('rollback', registered);
+  }
+  updateHook(callback: ((action: UpdateAction, database: string, table: string, rowid: bigint) => void) | null): this {
+    this.idle();
+    const registered = callback === null ? undefined : koffi.register((_data: unknown, code: number, database: string, table: string, rowid: number | bigint) => {
+      this.callbackDepth++;
+      try {
+        const action = code === 18 ? 'insert' : code === 23 ? 'update' : code === 9 ? 'delete' : undefined;
+        if (action === undefined) throw new TypeError('SQLITE_UPDATE_HOOK_ACTION_INVALID');
+        callback(action, database, table, BigInt(rowid));
+      } catch (cause) {this.callbackFailure ??= {cause};}
+      finally {this.callbackDepth--;}
+    }, koffi.pointer(UpdateHook));
+    return this.replaceHook('update', registered);
+  }
+  private replaceHook(kind: HookKind, registered: Callback | undefined): this {
+    const install = {commit: this.api.setCommitHook, rollback: this.api.setRollbackHook, update: this.api.setUpdateHook}[kind];
+    // These APIs return the previous user-data pointer, not a SQLite status.
+    try {install(this.handle, registered ?? null, null);}
+    catch (cause) {if (registered !== undefined) koffi.unregister(registered); throw cause;}
+    const previous = this.hooks.get(kind);
+    if (previous !== undefined) koffi.unregister(previous);
+    if (registered === undefined) this.hooks.delete(kind);
+    else this.hooks.set(kind, registered);
+    return this;
   }
   interrupt(): void {if(this.open&&!this.nativeClosing&&this.backupDestination===undefined)this.api.interrupt(this.handle);}
   async observe(rules: readonly SqlObservation[] | null): Promise<void> {this.authorizer(rules === null ? null : observationAuthorizer(rules));}
@@ -187,6 +242,7 @@ export class NativeConnection implements AsyncDisposable {
       for(const backup of [...this.backups])await backup.physicalFinish();
       for(const statement of [...this.statements])await statement.finish();
       this.check(this.api.setAuthorizer(this.handle,null,null),'clear_authorizer');
+      for (const kind of this.hooks.keys()) this.replaceHook(kind, undefined);
       this.nativeClosing=true;
       try{this.check(await asynchronous(this.api.close,[this.handle]),'close');}catch(cause){this.nativeClosing=false;throw cause;}this.isOpen=false;
       if(this.currentAuthorizer!==undefined)koffi.unregister(this.currentAuthorizer);this.currentAuthorizer=undefined;
@@ -223,7 +279,7 @@ export class NativeStatement {
     else if(value instanceof RegExp){this.bindValue(index,String(value));return;}
     else throw new TypeError('SQLITE_BIND_VALUE_INVALID');this.owner.check(code,'bind');
   }
-  private async next():Promise<SqlValue[]|undefined>{this.active();if(this.done)return;const api=this.owner.api,code=await asynchronous(api.step,[this.handle]);if(code===101){this.done=true;return;}if(code!==100){this.stepFailed=true;this.owner.check(code,'step');throw new NativeSqliteError(21,'step_result');}
+  private async next():Promise<SqlValue[]|undefined>{this.active();if(this.done)return;const api=this.owner.api,code=await asynchronous(api.step,[this.handle]);if(code===101){this.done=true;this.owner.check(0,'step');return;}if(code!==100){this.stepFailed=true;this.owner.check(code,'step');throw new NativeSqliteError(21,'step_result');}this.owner.check(0,'step');
     const row:SqlValue[]=[];for(let index=0;index<this.columns.length;index++)switch(api.columnType(this.handle,index)){
       case 1:row.push(this.owner.readInteger(api.integer(this.handle,index),this.integerMode));break;case 2:row.push(api.real(this.handle,index));break;
       case 3:{const bytes=api.text(this.handle,index);row.push(readText(bytes,api.bytes(this.handle,index)));break;}

@@ -1,4 +1,4 @@
-import type {IntegerMode} from './types.mts';
+import type {IntegerMode, HookKind} from './types.mts';
 import {NativeSqliteError} from './types.mts';
 import type {SqlFunctionOptions} from '../sql-functions.mts';
 import {sqlObservations, type SqlObservation} from '../sql-authorizer.mts';
@@ -12,6 +12,7 @@ export type Command =
   | {readonly op: 'statement'; readonly token: number; readonly action: 'bind' | 'get' | 'all' | 'run' | 'reset' | 'finalize'; readonly values: readonly unknown[]; readonly array: boolean}
   | {readonly op: 'function'; readonly key: number; readonly name: string; readonly arity: number; readonly options: SqlFunctionOptions; readonly callbackTimeoutMs?: number}
   | {readonly op: 'authorizer'; readonly key: number | null; readonly callbackTimeoutMs: number}
+  | {readonly op: 'hook'; readonly hook: HookKind; readonly key: number | null; readonly callbackTimeoutMs: number}
   | {readonly op: 'configure'; readonly option: 'integerMode'; readonly value: IntegerMode}
   | {readonly op: 'configure'; readonly option: 'busyTimeout'; readonly value: number}
   | {readonly op: 'observe'; readonly rules: readonly SqlObservation[] | null}
@@ -54,6 +55,11 @@ export function command(value: unknown): Command {
     }
     case 'function': return {op: 'function', key: number(value.key), name: text(value.name), arity: number(value.arity), options: options(value.options), ...(value.callbackTimeoutMs===undefined?{}:{callbackTimeoutMs:callbackTimeout(value.callbackTimeoutMs)})};
     case 'authorizer': return {op:'authorizer',key:value.key===null?null:number(value.key),callbackTimeoutMs:callbackTimeout(value.callbackTimeoutMs)};
+    case 'hook': {
+      const hook = value.hook;
+      if (hook !== 'commit' && hook !== 'rollback' && hook !== 'update') throw new TypeError('SQLITE_WORKER_HOOK_INVALID');
+      return {op: 'hook', hook, key: value.key === null ? null : number(value.key), callbackTimeoutMs: callbackTimeout(value.callbackTimeoutMs)};
+    }
     case 'configure': {
       if (value.option === 'integerMode') return {op: 'configure', option: 'integerMode', value: mode(value.value)};
       if (value.option === 'busyTimeout') return {op: 'configure', option: 'busyTimeout', value: number(value.value)};
