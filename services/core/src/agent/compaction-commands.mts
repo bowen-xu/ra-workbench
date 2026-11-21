@@ -88,16 +88,16 @@ export class BoundTransport extends ModelTransport {
   constructor(readonly store: AppStore, readonly request: StartRequest, readonly record: SubmissionRecord, readonly inner: ModelTransport) {super();}
   override toolOutputPolicy() {return this.inner.toolOutputPolicy();}
   override preTurnCompaction(...args: Parameters<ModelTransport['preTurnCompaction']>) {return this.inner.preTurnCompaction(...args);}
-  override prepareContextPolicy() {return this.inner.prepareContextPolicy();}
+  override prepareContextPolicy(...args: Parameters<ModelTransport['prepareContextPolicy']>) {return this.inner.prepareContextPolicy(...args);}
   override preparedCompactionStrategy() {return this.inner.preparedCompactionStrategy();}
   override supportsCompactionKind(...args: Parameters<ModelTransport['supportsCompactionKind']>) {return this.inner.supportsCompactionKind(...args);}
-  override async validateCompactionWindow(checkpoint: ContextCheckpoint, request: ModelRequest): Promise<void> {await this.authorizeRequest(request); await this.inner.validateCompactionWindow(checkpoint, request);}
+  override async validateCompactionWindow(checkpoint: ContextCheckpoint, request: ModelRequest, signal?: AbortSignal): Promise<void> {await this.authorizeRequest(request, signal); await this.inner.validateCompactionWindow(checkpoint, request, signal);}
   override contextAccounting() {return this.inner.contextAccounting();}
   override capabilities() {return this.inner.capabilities();}
   override supportsNamespaceTools() {return this.inner.supportsNamespaceTools();}
-  override async authorizeRequest(request: ModelRequest): Promise<void> {let saved; try {saved = await restore(this.store, this.request);} catch {throw new ModelError('InvalidRequest');} if (!ownedValueEqual(saved, this.record) || !ownedValueEqual(request.model, this.record.input.model)) throw new ModelError('InvalidRequest');}
-  override async startTextCompaction(request: ModelRequest) {await this.authorizeRequest(request); return this.inner.startTextCompaction(request);}
-  override async start(request: ModelRequest) {await this.authorizeRequest(request); return this.inner.start(request);}
+  override async authorizeRequest(request: ModelRequest, signal?: AbortSignal): Promise<void> {if(signal?.aborted)throw new ModelError('Canceled');let saved; try {saved = await restore(this.store, this.request);} catch {throw new ModelError('InvalidRequest');} if(signal?.aborted)throw new ModelError('Canceled');if (!ownedValueEqual(saved, this.record) || !ownedValueEqual(request.model, this.record.input.model)) throw new ModelError('InvalidRequest');}
+  override async startTextCompaction(request: ModelRequest, signal?: AbortSignal) {await this.authorizeRequest(request, signal); return this.inner.startTextCompaction(request, signal);}
+  override async start(request: ModelRequest, signal?: AbortSignal) {await this.authorizeRequest(request, signal); return this.inner.start(request, signal);}
 }
 
 // Same Core bindings used by the original in-module regression tests.
