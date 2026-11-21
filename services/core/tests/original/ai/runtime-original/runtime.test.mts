@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readdir, readFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import sqlite3 from '@appthreat/sqlite3';
+import {openFixtureConnection} from '../../agent/sqlite-fixture-owner.mts';
 import {writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import * as llm from '../../../../src/ai/llm-configuration.mts';
 import * as runs from '../../../../src/ai/run-repository.mts';
@@ -13,7 +13,8 @@ import {saveProviderSettings} from '../../../../src/ai/settings-repository.mts';
 import {AiError} from '../../../../src/ai/error.mts';
 import {AiRunProgressEventSerde} from '../../../../src/ai/model.wire.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
-import {database, TestDirectory, diagnosticDraft, savedDraft, deepseekDraft, preview} from './fixture.mts';
+import {database, TestDirectory, diagnosticDraft, savedDraft, deepseekDraft, preview, finishRun} from './fixture.mts';
+import {insertRun} from '../repository-original/fixture.mts';
 const aiError = (kind: AiError['kind']) => (error: unknown) => error instanceof AiError && error.kind === kind;
 
 test('model_routes_prefer_run_then_use_case_then_kind_default', async () => {
@@ -52,18 +53,18 @@ test('provider_settings_require_credentials_and_allowlisted_urls', async () => {
 test('scope_preview_is_stable_and_start_requires_exact_confirmation', async () => {
   const db = await database(); await using directory = await TestDirectory.new(); const credentials = directory.credentials(); try {
     const draft = diagnosticDraft('fixture-generation'), first = await preview(db, credentials, draft), second = await preview(db, credentials, draft); assert.equal(first.scopeHash, second.scopeHash);
-    await assert.rejects(runs.insertRun(db, credentials, draft), aiError('InvalidInput')); draft.confirmedScopeHash = first.scopeHash;
-    const run = await runs.insertRun(db, credentials, draft); assert.equal(run.status, 'queued'); assert.deepEqual(run.scopeItems, []);
+    await assert.rejects(insertRun(db, credentials, draft), aiError('InvalidInput')); draft.confirmedScopeHash = first.scopeHash;
+    const run = await insertRun(db, credentials, draft); assert.equal(run.status, 'queued'); assert.deepEqual(run.scopeItems, []);
   } finally {await db.close();}
 });
 test('stages_and_cancel_reach_explicit_terminal_states_transactionally', async () => {
   const db = await database(); await using directory = await TestDirectory.new(); const credentials = directory.credentials(); try {
-    const draft = diagnosticDraft('fixture-generation'); draft.confirmedScopeHash = (await preview(db, credentials, draft)).scopeHash; const run = await runs.insertRun(db, credentials, draft);
+    const draft = diagnosticDraft('fixture-generation'); draft.confirmedScopeHash = (await preview(db, credentials, draft)).scopeHash; const run = await insertRun(db, credentials, draft);
     const stageId = await state.beginStage(db, run.id, 'resolving_scope', run.scopeHash); await state.completeStage(db, stageId, {outputHash: run.scopeHash, inputTokens: null, outputTokens: null, durationMs: 1n});
     const failed = await state.beginStage(db, run.id, 'generating', run.scopeHash); await state.failStage(db, failed, 'rate_limited', 'provider attempt 失败', 2n);
     const retry = await state.beginStage(db, run.id, 'generating', run.scopeHash); await state.completeStage(db, retry, {outputHash: run.scopeHash, inputTokens: 2n, outputTokens: 1n, durationMs: 1n});
     assert.equal(await state.requestCancel(db, run.id), true); await assert.rejects(state.beginStage(db, run.id, 'retrieving', null), aiError('Canceled'));
-    await state.finishRun(db, run.id, 'canceled', 'canceled', 'AI 运行已取消', null); const canceled = await runs.getRun(db, run.id);
+    await finishRun(db, run.id, 'canceled', 'canceled', 'AI 运行已取消', null); const canceled = await runs.getRun(db, run.id);
     assert.equal(canceled.status, 'canceled'); assert.equal(canceled.cancelRequested, true); const attempts = canceled.stages.filter(stage => stage.stageKind === 'generating'); assert.equal(attempts.length, 2);
     assert.deepEqual([attempts[0]?.attempt, attempts[0]?.status], [1n, 'failed']); assert.deepEqual([attempts[1]?.attempt, attempts[1]?.status], [2n, 'succeeded']);
   } finally {await db.close();}
@@ -72,27 +73,27 @@ test('cloud_run_requires_current_consent_after_preview', async () => {
   const db = await database(); await using directory = await TestDirectory.new(); const credentials = directory.credentials(); try {
     await credentials.set('deepseek', `test-${randomUUID()}`); await saveProviderSettings(db, credentials, deepseekDraft());
     const draft = diagnosticDraft('deepseek'); draft.confirmedScopeHash = (await preview(db, credentials, draft)).scopeHash;
-    await assert.rejects(runs.insertRun(db, credentials, draft), aiError('InvalidInput')); draft.cloudConsentVersion = 'ai-cloud-consent-v1';
-    assert.notEqual((await runs.insertRun(db, credentials, draft)).cloudConsentedAt, null);
+    await assert.rejects(insertRun(db, credentials, draft), aiError('InvalidInput')); draft.cloudConsentVersion = 'ai-cloud-consent-v1';
+    assert.notEqual((await insertRun(db, credentials, draft)).cloudConsentedAt, null);
   } finally {await db.close();}
 });
 test('fixture_pipeline_records_every_stage_and_normalized_usage', async () => {
   const db = await database(); await using directory = await TestDirectory.new(); const credentials = directory.credentials(); try {
-    const draft = diagnosticDraft('fixture-generation'); draft.confirmedScopeHash = (await preview(db, credentials, draft)).scopeHash; const run = await runs.insertRun(db, credentials, draft); let inputHash = run.scopeHash;
+    const draft = diagnosticDraft('fixture-generation'); draft.confirmedScopeHash = (await preview(db, credentials, draft)).scopeHash; const run = await insertRun(db, credentials, draft); let inputHash = run.scopeHash;
     for (const kind of ['resolving_scope', 'retrieving', 'extracting_evidence', 'generating', 'validating']) {
       const stage = await state.beginStage(db, run.id, kind, inputHash); inputHash = kind.padEnd(64, '0');
       await state.completeStage(db, stage, {outputHash: inputHash, inputTokens: 12n, outputTokens: 8n, durationMs: 1n});
     }
-    await state.finishRun(db, run.id, 'partial', 'candidate_pipeline_pending', '业务候选管线尚未接入', [12n, 8n, 0n, 12n]);
+    await finishRun(db, run.id, 'partial', 'candidate_pipeline_pending', '业务候选管线尚未接入', [12n, 8n, 0n, 12n]);
     const completed = await runs.getRun(db, run.id); assert.equal(completed.stages.length, 5); assert.ok(completed.stages.every(stage => stage.status === 'succeeded'));
     assert.deepEqual([completed.inputTokens, completed.outputTokens], [12n, 8n]);
   } finally {await db.close();}
 });
 test('runtime_secret_is_confined_to_the_credential_file', async () => {
-  await using directory = await TestDirectory.new(); const databasePath = join(directory.path, 'runtime.sqlite3'), db = await sqlite3.open(databasePath); await migrate(db);
+  await using directory = await TestDirectory.new(); const databasePath = join(directory.path, 'runtime.sqlite3'), db = await openFixtureConnection(databasePath); await migrate(db);
   const credentials = directory.credentials(), secret = `secret-${randomUUID()}`; try {
     await credentials.set('deepseek', secret); await saveProviderSettings(db, credentials, deepseekDraft());
-    const draft = diagnosticDraft('deepseek'); draft.confirmedScopeHash = (await preview(db, credentials, draft)).scopeHash; draft.cloudConsentVersion = 'ai-cloud-consent-v1'; await runs.insertRun(db, credentials, draft);
+    const draft = diagnosticDraft('deepseek'); draft.confirmedScopeHash = (await preview(db, credentials, draft)).scopeHash; draft.cloudConsentVersion = 'ai-cloud-consent-v1'; await insertRun(db, credentials, draft);
   } finally {await db.close();}
   for (const entry of await readdir(directory.path)) {if (entry === 'credentials.json') continue; const bytes = await readFile(join(directory.path, entry)); assert.equal(bytes.includes(Buffer.from(secret)), false);}
 });

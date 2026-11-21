@@ -7,7 +7,7 @@ import {GenerationStorageUnknown} from '../../../../src/ai/generation-storage-fa
 import {AiError} from '../../../../src/ai/error.mts';
 import {ProviderError} from '../../../../src/ai/provider/model.mts';
 import {legacyRetryDelay} from '../../../../src/ai/run-manager.mts';
-import {RetryPolicy} from '@research-assistant/agent-core/resilience';
+import type {RetryPolicy} from '@research-assistant/agent-core/resilience';
 test('generation_storage_unknown_keeps_original_identity_and_first_diagnostic', () => {
   const manager = new AiRunManager(), run = randomUUID();
   for (const cause of ['sql_commit_outcome_unknown', 'later_failure']) manager.rememberTerminalUnknown(new AiError('GenerationStorageUnknown', GenerationStorageUnknown.unsettled(run, 'evidence_bundle', 'commit', cause)));
@@ -25,10 +25,13 @@ test('terminal_unknown_keeps_original_diagnostic_for_only_its_run', () => {
 test('legacy_run_projection_does_not_globally_serialize_conversations', async () => {
   const manager = new AiRunManager(), first = manager.register('run-1'), second = manager.register('run-2');
   assert.throws(() => manager.register('run-1')); assert.equal(await manager.cancel('run-1'), true);
-  assert.equal(first.isCancelled(), true); assert.equal(second.isCancelled(), false); manager.remove('run-1'); manager.remove('run-2');
+  assert.equal(first.isCancelled(), true); assert.equal(second.isCancelled(), false);
+  // Original same-module cfg(test) cleanup on the same registry owner.
+  const remove: unknown = Reflect.get(manager, 'remove'); assert.ok(typeof remove === 'function');
+  Reflect.apply(remove, manager, ['run-1']); Reflect.apply(remove, manager, ['run-2']);
 });
 test('legacy_retry_uses_shared_policy_and_provider_retry_after_floor', () => {
-  const policy = new RetryPolicy({maxAttempts: 2, baseDelayMs: 250n, maxDelayMs: 2000n});
+  const policy: RetryPolicy = {max_attempts: 2, base_delay_ms: 250n, max_delay_ms: 2000n};
   const error = ProviderError.withRetryAfter('RateLimited', 900n); assert.equal(legacyRetryDelay(policy, error, 0), 900n);
   assert.equal(legacyRetryDelay(policy, error, 1), null); assert.equal(legacyRetryDelay(policy, ProviderError.new('InvalidRequest'), 0), null);
 });

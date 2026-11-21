@@ -10,7 +10,9 @@
     "tests/original/notes/agent-rewrite-candidate.test.mts",
     "tests/contracts/original-fixture-values.test.mts",
     "tests/original/ai/configuration-original/selection.test.mts",
-    "tests/original/ai/runtime-original/embedding.test.mts"
+    "tests/original/ai/runtime-original/embedding.test.mts",
+    "tests/original/ai/runtime-original/runtime.test.mts",
+    "tests/original/ai/runtime-original/lifecycle.test.mts"
   ],
   "exclude": []
 }
