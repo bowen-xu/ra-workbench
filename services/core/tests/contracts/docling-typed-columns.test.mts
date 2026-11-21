@@ -12,7 +12,8 @@ test('typed text reads retain actual INTEGER and REAL storage classes for equal 
       assert.throws(() => columnText(value, column, 'synthetic_column', storage), error => {
         assert.ok(error instanceof InvalidColumnType);
         assert.equal(error.column, column); assert.equal(error.columnName, 'synthetic_column');
-        assert.equal(error.sqlType, expected); assert.equal(error.kind, 'InvalidColumnType'); return true;
+        assert.equal(error.sqlType, expected); assert.equal(error.kind, 'InvalidColumnType');
+        assert.equal(error.message, `Invalid column type ${expected} at index: ${column}, name: synthetic_column`); return true;
       });
     }
   } finally {await db.close();}

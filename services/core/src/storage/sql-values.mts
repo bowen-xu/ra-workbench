@@ -12,7 +12,7 @@ export type SqlStorageType = 'Null' | 'Integer' | 'Real' | 'Text' | 'Blob';
 export class InvalidColumnType extends TypeError {
   readonly kind = 'InvalidColumnType';
   constructor(readonly column: number, readonly columnName: string, readonly sqlType: SqlStorageType) {
-    super('Invalid SQLite column type: expected TEXT'); this.name = 'InvalidColumnType';
+    super(`Invalid column type ${sqlType} at index: ${column}, name: ${columnName}`); this.name = 'InvalidColumnType';
   }
 }
 
