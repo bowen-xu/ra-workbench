@@ -22,13 +22,13 @@ import {object} from '../provider-original/fixture.mts';
 export async function expectedPreview(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage, db: Connection, request: PaperContextRequest) {
   const resources = await PreviewResources.load(catalog, package_);
   for (const capture of [await resources.header(db, request), await resources.preflight(db, request)]) {
-    const decision = await previewFor(catalog, package_, capture.input); assert.equal(decision.kind, 'validated');
+    const decision = await previewFor(catalog, package_, capture.input); assert.ok('validated' in decision);
   }
-  const decision = await previewFor(catalog, package_, (await resources.snapshot(db, request)).input); assert.equal(decision.kind, 'previewed');
-  assert.ok(decision.kind === 'previewed', 'unexpected preview decision'); return decision.preview;
+  const decision = await previewFor(catalog, package_, (await resources.snapshot(db, request)).input); assert.ok('previewed' in decision);
+  assert.ok('previewed' in decision, 'unexpected preview decision'); return decision.previewed.preview;
 }
 export async function seedSnapshot(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage, db: Connection, paper: string, prepared: PaperAiReadingPrepareResult, imageHashes: ReadonlyMap<string, string>) {
-  const resources = await PaperContextResources.load(catalog, package_), input = {paperId: paper, attachmentStatuses: structuredClone(prepared.attachmentStatuses), contextItems: structuredClone(prepared.contextItems), imageHashes};
+  const resources = await PaperContextResources.load(catalog, package_), input = {paperId: paper, attachmentStatuses: structuredClone(prepared.attachmentStatuses), contextItems: structuredClone(prepared.contextItems), imageHashes:Object.fromEntries(imageHashes)};
   const decision = await contextReply(catalog, package_, {operation: 'project', cborBase64: encodePayload(input, context.SnapshotProjectionInputV1Serde)});
   assert.ok(decision.status === 'projected', 'snapshot projection response'); const projection = decodePayload(decision.projectionCborBase64, context.SnapshotProjectionV1Serde), captured = await resources.captureSnapshot(db, projection);
   return resources.applySnapshot(db, paper, projection, captured, captured.existing?.contextHash ?? null);
@@ -47,11 +47,11 @@ export async function controlledPackage(t: TestContext) {
 export async function policyCatalog(input: CatalogInput): Promise<CatalogOutput> {
   const path = new URL('../../../../../../tests/fixtures/paper-context-policy-v1/cases.json', import.meta.url), cases = decodeJsonValue(await readFile(path)); assert.ok(Array.isArray(cases));
   for (const row of cases) {assert.ok(Array.isArray(row) && row.length === 2); const expected = readShape(CatalogInputSerde.shape, row[0]);
-    if (isDeepStrictEqual(expected, input)) return readShape(CatalogOutputSerde.shape, row[1]);}
+    if (isDeepStrictEqual(expected, input)) {assert.ok(row[1]!==undefined);return CatalogOutputSerde.decode(encodeJsonValue(row[1]));}}
   return assert.fail('missing fixed Core context policy response');
 }
 async function contextReply(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage, input: PaperContextInputV1) {
-  const request: CatalogInput = {kind: 'preparePaperContext', input}, native = object(object(package_.manifest).native), entry = native.entry; assert.equal(typeof entry, 'string');
+  const request: CatalogInput = {kind: 'preparePaperContext', input}, native = object(object(package_.manifest).native), entry = native.entry; assert.equal(typeof entry, 'string');assert.ok(typeof entry==='string');
   const executable = await catalog.resource(package_.packageKey, entry), output = Buffer.from(executable.bytes).subarray(0, 2).equals(Buffer.from('#!')) ? await policyCatalog(request) : await catalogOracle(catalog, package_.packageKey, request);
   assert.ok(output.kind === 'paperContext', 'context response'); return output.outcome.decision;
 }
