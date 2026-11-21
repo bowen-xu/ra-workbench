@@ -94,6 +94,13 @@ Node Core，完整迁移及功能一致性仍在验收。
   冻结历史／提案和状态／诊断 JSON；完整命令业务链仍须验收。构建范围为
   `--with-agent-values-tests`。
 
+- `node scripts/build-core-runtime.mts --with-agent-resources-tests`：严格构建完整原资源工具测试，
+  成品位于 `services/core/lib/tests/original/agent/context-session-resource-tools-original/`。
+  以 `RA_CORE_TEST_SQL_ADAPTER=worker node --no-experimental-strip-types --test --test-concurrency=1 --test-timeout=180000 services/core/lib/tests/original/agent/context-session-resource-tools-original/*.test.mjs`
+  执行完整范围。本机 35 项中 31 项通过、4 项失败、零跳过：当前空目录／元数据来源及
+  未绑定的文献 Native 阅读来源仍影响原目录与结构化证据案例，不视为全组通过。
+  外层时限覆盖原 3,000 条笔记／1,200 条路径建库，原取消两秒时限不变。
+
 - `pnpm dev:desktop`：启动原生产组件树、Vite 热更新及 Electron/Node Core。默认开发资料
   位于 `.tmp/desktop-development/profile`，当前启动器限 macOS arm64。前端更新交给 Vite；
   Core／main／preload 修改先严格增量构建并冻结本次自有产物，成功后经过原界面保存／退出

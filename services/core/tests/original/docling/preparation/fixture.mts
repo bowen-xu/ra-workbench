@@ -7,6 +7,7 @@ import sqlite3 from '@appthreat/sqlite3';
 import {AppStore} from '../../../../src/storage/app-store.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import {DoclingError} from '../../../../src/docling/error.mts';
+import {ParseControl} from '../../../../src/docling/task-control.mts';
 import {DoclingPreparation, currentHash} from '../../../../src/docling/preparation.mts';
 import type {AttachmentParser} from '../../../../src/docling/preparation.mts';
 import {saveParseResponse} from '../../../../src/docling/repository.mts';
@@ -38,13 +39,17 @@ export class Parser implements AttachmentParser {
     return preparation;
   }
   waitStarted(): Promise<void> {return this.started.acquire();}
-  async parse(store: AppStore, item: string, attachment: string) {
+  parse(store: AppStore, item: string, attachment: string) {return this.parseControlled(store, item, attachment, new ParseControl());}
+  async parseControlled(store: AppStore, item: string, attachment: string, control: ParseControl) {
     this.calls++;
     // Keep the original ownership/hash producer. It is currently private and
     // remains an explicit central-repair export gate, not a raw-SQL substitute.
     const hash = await currentHash(store, item, attachment);
     this.started.add();
-    await this.release.acquire();
+    // Rust drops this pending future when its final owner leaves. Node must
+    // express that ownership explicitly before any database effect can resume.
+    await Promise.race([this.release.acquire(), control.cancelled().then(() => {throw new DoclingError('Cancelled');})]);
+    if (control.isCancelled()) throw new DoclingError('Cancelled');
     if (this.fail) throw new DoclingError('Request', 'synthetic private transport detail');
     const db = await store.connection();
     try {

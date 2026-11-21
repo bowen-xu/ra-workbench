@@ -5,7 +5,7 @@ import {FileKindPolicyV1Serde,fileKindPolicyIsTextPath,type FileKindPolicyV1} fr
 import {sourceDirectory,type WritingResourceFile,type WritingResourceSource} from '../../../src/agent/writing-resources.mts';
 import {allArrays} from '../../../src/storage/positional-sql.mts';
 import type {Connection} from '../../../src/storage/connection.mts';
-const fixture = (name: string) => new URL('../../../../../tests/fixtures/context-resources-v1/writing_projects/' + name, import.meta.url);
+const fixture = (name: string) => new URL('../resources/context-resources-v1/writing_projects/' + name, import.meta.url);
 let policy: FileKindPolicyV1 | undefined;
 function fileKinds(): FileKindPolicyV1 {
   return policy ??= FileKindPolicyV1Serde.decode(readFileSync(fixture('project-file-kinds.v1.json')));

@@ -8,7 +8,7 @@ export type Mutable<T> = T extends Uint8Array ? T
   : T extends object ? {-readonly [K in keyof T]: Mutable<T[K]>} : T;
 export const mutable = <T,>(value:T):Mutable<T> => structuredClone(value) as Mutable<T>;
 export function borrowMutable<T extends object>(value:T):{-readonly [Key in keyof T]:T[Key]} {return value;}
-export {sqlInteger} from '../../sqlite-values.mts';
+export {sqlInteger,sqlText,sqlValues} from '../../sqlite-values.mts';
 export function defined<T>(value:T|undefined):T {
   if(value===undefined)throw new Error('original fixture expected a defined value');
   return value;
@@ -30,3 +30,5 @@ export function nativeScope():NativeScope {
   return {model:{providerId:'fixture',modelId:'fixture',revision:null},
     account_scope:'00000000-0000-0000-0000-000000000001'};
 }
+
+export function jsonInteger(value:JsonValue|undefined):bigint{assert.ok(typeof value==='bigint');return value;}

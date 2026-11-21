@@ -18,3 +18,6 @@ export function sqlInteger(value:unknown):bigint {
   assert.ok(typeof value==='number'||typeof value==='bigint');
   return toI64(value);
 }
+
+export function sqlText(value:unknown):string{assert.ok(typeof value==='string');return value;}
+export function sqlValues(row:Record<string,unknown>|undefined):unknown[]{assert.ok(row);return Object.values(row);}

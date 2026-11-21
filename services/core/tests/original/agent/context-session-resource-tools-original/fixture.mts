@@ -1,3 +1,5 @@
+import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
+import {ContextTextSerde,type ContextText} from '@research-assistant/agent-core/submission';
 // Original resource_tools/tests.rs fixture/note/tools/call; same real Core/SQLite/source owners.
 import assert from 'node:assert/strict';import {join} from 'node:path';import type {TestContext} from 'node:test';import {encodeJsonValue,decodeJsonValue,type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';import {ResourceTools,registration,noteReadError} from '../../../../src/agent/context-session/resource-tools.mts';import {grants} from '../../../../src/agent/context-session/resource-grants.mts';import {insertIn} from '../../../../src/agent/repository/submissions.mts';import {insertReadingFixture} from '../../notes/context-fixture.mts';import {AppStore,database,withDb,id,TempDir,writingSource,type Resource} from '../context-session-original/fixture.mts';export {assert,join,encodeJsonValue,decodeJsonValue,ResourceTools,registration,noteReadError,grants,insertIn,AppStore,database,withDb,id,TempDir,writingSource,type JsonValue,type Resource};
 export const json=(value:JsonValue)=>new TextDecoder().decode(encodeJsonValue(value));
@@ -6,3 +8,6 @@ export async function note(store:AppStore,body:string){return withDb(store,async
 export async function tools(store:AppStore,conversation:string,resources:Resource[]){return withDb(store,async db=>{await db.exec('BEGIN DEFERRED');try{const input={remoteCompactionV2:null,text:'Explain sources',userInput:[],skillInstructions:[],model:{providerId:'fixture',modelId:'fixture',revision:null},reasoningEffort:null,serviceTier:null,context:await grants(db,resources,writingSource()),instructions:[],instructionConfigs:[],skills:[]},record=await insertIn(db,conversation,id(),input);await db.exec('COMMIT');return new ResourceTools(store,record,null);}catch(error){await db.exec('ROLLBACK');throw error;}});}
 export const call=(name:string,args:JsonValue)=>({namespace:null,rawArgumentsJson:null,callId:id(),name,arguments:args});
 export const kind=(expected:string)=>(error:unknown)=>typeof error==='object'&&error!==null&&'kind'in error&&error.kind===expected;
+
+const contextSerde=defineSerde<readonly ContextText[]>({kind:'array',item:ContextTextSerde.shape});
+export const contextJson=(value:readonly ContextText[])=>new TextDecoder().decode(contextSerde.encode(value));

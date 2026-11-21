@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import path from 'node:path';
 import type {TestContext} from 'node:test';
 import {decodeJsonValue, encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import * as catalog from '../../../../src/agent/context-session/catalog.mts';
+import * as catalog from './catalog-bindings.mts';
 import {materialize} from '../../../../src/agent/context-session/sources.mts';
 import {PaperMetadataError} from '../../../../src/agent/paper-metadata.mts';
 import {raw, database, id, writingSource, withDb, AppStore, TempDir, kind, type Resource, type Selection, type Part} from './fixture.mts';
