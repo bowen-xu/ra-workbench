@@ -233,6 +233,7 @@ export class WorkerConnection implements Connection, AsyncDisposable {
       await this.request({op: 'close'});
       if (await this.exited !== 0) throw new Error('SQLITE_WORKER_CLOSE_FAILED');
       this.replies.close(); this.functions.clear();
+      this.callbackContext.disable(); this.context.disable();
       if (errors.length !== 0) throw new AggregateError(errors, 'SQLITE_WORKER_CONFIGURATION_FAILED');
     });
   }
