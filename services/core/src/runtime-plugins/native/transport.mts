@@ -30,15 +30,17 @@ export class NativeHost implements AsyncDisposable {
   outputReading: OwnedTask<WireResponse> | null = null;
   payloadInflight = false;
   private disposed = false;
-  private constructor(readonly process: PipeProcess, readonly input: PipeInput, public staged: StagedHost | null, readonly key: string, readonly profile: NativeProfile) {
+  /** Original cfg(test) settlement observation; no process outcome is supplied by this hook. */
+  protected afterFailedSettlement?: (signal?: AbortSignal) => Promise<void>;
+  protected constructor(readonly process: PipeProcess, readonly input: PipeInput, public staged: StagedHost | null, readonly key: string, readonly profile: NativeProfile) {
     this.decoder = FrameDecoder.withMaxFrameBytes(NativeProfile.maxFrameBytes(profile));
   }
-  static spawn(staged: StagedHost, key: string): NativeHost {return NativeHost.spawnFor(staged, key, NativeProfile.WritingPreview);}
+  static spawn(staged: StagedHost, key: string): NativeHost {return this.spawnFor(staged, key, NativeProfile.WritingPreview);}
   static spawnFor(staged: StagedHost, key: string, profile: NativeProfile): NativeHost {
     if (staged.profile !== profile) throw NativeHostError.forProfile(profile, 'plugin_host_profile_unsupported', '原生插件资源不属于所选执行协议。').package(key);
     const spec: ProcessSpec = {program: staged.executable, arguments: profile === NativeProfile.WritingProjects ? ['--project-files-v2'] : [],
       directory: (staged.inputDirectory ?? staged.directory).path(), environment: new Map()};
-    try {const [process, input] = PipeProcess.spawn(spec); return new NativeHost(process, input, staged, key, profile);}
+    try {const [process, input] = PipeProcess.spawn(spec); return new this(process, input, staged, key, profile);}
     catch (cause) {throw NativeHostError.forProfile(profile, 'plugin_host_spawn_failed', String(cause)).package(key);}
   }
   packageKey(): string {return this.key;}
@@ -82,7 +84,7 @@ export class NativeHost implements AsyncDisposable {
   projectCall(input: ProjectInput, waitMs: number, signal?: AbortSignal): Promise<ProjectOutput> {return projectCalls.projectCall(this, input, waitMs, signal);}
   projectPreviewCall(sourcePath: string, waitMs: number, signal?: AbortSignal): Promise<writing.ImportPreview> {return projectCalls.projectPreviewCall(this, sourcePath, waitMs, signal);}
   readProjectResponse(response: WireResponse, expected: ProjectInput, signal?: AbortSignal): Promise<WireResponse> {return projectCalls.readProjectResponse(this, response, expected, signal);}
-  private async drain(strictProtocolTail: boolean): Promise<void> {
+  protected async drain(strictProtocolTail: boolean): Promise<void> {
     try {await deadline(2000, async signal => {
       while (true) {
         let chunk; try {chunk = await this.process.nextOutput(signal);} catch (cause) {if (signal.aborted) throw signal.reason; throw this.error('plugin_host_cleanup_failed', String(cause));}
@@ -92,10 +94,11 @@ export class NativeHost implements AsyncDisposable {
       }
     });} catch (cause) {if (cause instanceof NativeWaitTimeout) throw this.error('plugin_host_cleanup_timeout', '原生插件尚未完成排空／回收；不能确认收尾成功。'); throw cause;}
   }
-  async finishFailed(error: NativeHostError): Promise<void> {
+  protected terminateFailed(): void {this.process.terminate();}
+  async finishFailed(error: NativeHostError, signal?: AbortSignal): Promise<void> {
     this.failed = true; this.input.close(); await this.finishInput(); const cleanup = await this.clearInput(); if (cleanup !== null) error.addCleanup(cleanup);
     const hadCachedExit = this.process.exit() !== null; let termination: ProcessError | null = null;
-    try {this.process.terminate();} catch (cause) {termination = cause as ProcessError;}
+    try {this.terminateFailed();} catch (cause) {termination = cause as ProcessError;}
     const diagnostic = termination === null ? null : NativeTerminationDiagnostic.fromInitialGroupTermination(termination, hadCachedExit);
     let drainError: unknown = null; try {await this.drain(false);} catch (cause) {drainError = cause;}
     let inputError: string | null = null; if (this.process.exit() !== null) {this.payloadInflight = false; inputError = await this.clearInput();}
@@ -103,13 +106,16 @@ export class NativeHost implements AsyncDisposable {
     else if (termination !== null) error.addCleanup(String(termination));
     if (drainError !== null) error.addCleanup(String(drainError)); if (inputError !== null) error.addCleanup(inputError);
     const detail = this.error(error.code, error.message); error.instanceId = detail.instanceId; error.requestId = detail.requestId; error.exitCode = detail.exitCode; error.signal = detail.signal;
+    await this.afterFailedSettlement?.(signal); signal?.throwIfAborted();
   }
-  async shutdown(): Promise<void> {
-    if (this.isFailed()) {const error = this.error('plugin_host_connection_failed', '原生插件连接已失效。数据未重放。'); await this.finishFailed(error); if (error.cleanupError !== null || error.terminationError !== null) throw error; return;}
+  async shutdown(signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
+    if (this.isFailed()) {const error = this.error('plugin_host_connection_failed', '原生插件连接已失效。数据未重放。'); await this.finishFailed(error, signal); if (error.cleanupError !== null || error.terminationError !== null) throw error; return;}
     const request = this.profile === NativeProfile.WritingPreview ? this.writingRequest({kind: 'shutdown'}) : this.profile === NativeProfile.WritingProjects ? this.projectRequest({kind: 'shutdown'}) : this.literatureRequest({kind: 'shutdown'});
-    try {await this.exchange(request, null, 2000);} catch (cause) {if (cause instanceof NativeHostError) await this.finishFailed(cause); throw cause;}
-    this.input.close(); try {await this.drain(true);} catch (cause) {if (cause instanceof NativeHostError) await this.finishFailed(cause); throw cause;}
+    try {await this.exchange(request, null, 2000, signal);} catch (cause) {if (cause instanceof NativeHostError) await this.finishFailed(cause, signal); throw cause;}
+    this.input.close(); try {await this.drain(true);} catch (cause) {if (cause instanceof NativeHostError) await this.finishFailed(cause, signal); throw cause;}
     const exit = this.process.exit(); if (exit !== null && exit.code !== 0) throw this.error('plugin_host_exit_failed', '原生插件关闭后返回非零退出状态。');
+    signal?.throwIfAborted();
   }
   async [Symbol.asyncDispose](): Promise<void> {
     if (this.disposed) return; this.disposed = true; await this.clearInput(); this.inputStaging?.abort(); this.outputReading?.abort(); this.input.close();

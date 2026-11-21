@@ -5,6 +5,9 @@ import type {NativeHost} from '../../../../src/runtime-plugins/native/transport.
 import {deadline, waitOwned} from '../../../../src/runtime-plugins/native/owned-task.mts';
 
 export class OriginalNativePreviewService extends NativePreviewService {
+  get hostForTest(): NativeHost | null {return this.host;}
+  get cleanupFenceForTest() {return this.cleanupFailed;}
+  lockHostForTest() {return this.hostMutex.acquire();}
   async installHostForTest(host: NativeHost): Promise<void> {
     const slot = await this.hostMutex.acquire();
     try {assert.equal(this.host, null); this.host = host;} finally {slot.release();}

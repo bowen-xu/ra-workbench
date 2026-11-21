@@ -65,10 +65,23 @@ export class AsyncRwLock {
   private writer = false;
   private readonly pending: {write: boolean; resolve(lease: Lease<void>): void}[] = [];
   isIdle(): boolean {return this.readers === 0 && !this.writer && this.pending.length === 0;}
-  read(): Promise<Lease<void>> {return this.acquire(false);}
-  write(): Promise<Lease<void>> {return this.acquire(true);}
-  private acquire(write: boolean): Promise<Lease<void>> {
-    return new Promise(resolve => {this.pending.push({write, resolve}); this.drain();});
+  read(signal?: AbortSignal): Promise<Lease<void>> {return this.acquire(false, signal);}
+  write(signal?: AbortSignal): Promise<Lease<void>> {return this.acquire(true, signal);}
+  private acquire(write: boolean, signal?: AbortSignal): Promise<Lease<void>> {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) {reject(signal.reason); return;}
+      const waiting = {write, resolve: (lease: Lease<void>): void => {
+        signal?.removeEventListener('abort', cancel); resolve(lease);
+      }};
+      const cancel = (): void => {
+        const index = this.pending.indexOf(waiting);
+        if (index < 0) return; // A delivered guard belongs to its holder.
+        this.pending.splice(index, 1); signal?.removeEventListener('abort', cancel);
+        reject(signal?.reason); this.drain();
+      };
+      this.pending.push(waiting); signal?.addEventListener('abort', cancel, {once: true});
+      if (signal?.aborted) cancel(); else this.drain();
+    });
   }
   private drain(): void {
     if (this.writer) return;

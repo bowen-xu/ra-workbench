@@ -34,46 +34,53 @@ export class NativePreviewService {
   protected host: NativeHost | null = null;
   private stopping = false;
   private readonly stopped = new AbortController();
-  private readonly cleanupFailed: CleanupFence = {value: false};
+  protected readonly cleanupFailed: CleanupFence = {value: false};
   private readonly projectOperations = new AsyncRwLock();
-  private queued = 0;
   constructor(private readonly catalog: RuntimePluginCatalog) {}
-  async preview(packageKey: string, sourcePath: string): Promise<ImportPreview> {
+  async preview(packageKey: string, sourcePath: string, signal?: AbortSignal): Promise<ImportPreview> {
+    signal?.throwIfAborted();
     if (!this.catalog.nativeWritingPreview) throw NativeHostError.new('plugin_host_disabled', '当前组合未启用原生导入预览试点。').package(packageKey);
-    const reply = await this.call(packageKey, {kind: 'legacyPreview', sourcePath}); if (reply.kind !== 'preview') throw NativeHostError.new('plugin_host_response_mismatch', '原生导入预览结果种类不匹配。'); return reply.preview;
+    const reply = await this.call(packageKey, {kind: 'legacyPreview', sourcePath}, signal); if (reply.kind !== 'preview') throw NativeHostError.new('plugin_host_response_mismatch', '原生导入预览结果种类不匹配。'); return reply.preview;
   }
-  async projectDecision(key: string, input: Input): Promise<DecidedProject> {
-    const reply = await this.call(key, {kind: 'projectDecision', input}); if (reply.kind !== 'project') throw NativeHostError.new('plugin_host_response_mismatch', '写作工程结果种类不匹配。'); return reply.output;
+  async projectDecision(key: string, input: Input, signal?: AbortSignal): Promise<DecidedProject> {
+    const reply = await this.call(key, {kind: 'projectDecision', input}, signal); if (reply.kind !== 'project') throw NativeHostError.new('plugin_host_response_mismatch', '写作工程结果种类不匹配。'); return reply.output;
   }
-  async projectOperation(key: string): Promise<ProjectOperation> {
-    const operation = await this.projectOperations.read();
+  async projectOperation(key: string, signal?: AbortSignal): Promise<ProjectOperation> {
+    const operation = await this.projectOperations.read(signal);
+    if (signal?.aborted) {operation.release(); throw signal.reason;}
     if (this.stopping) {operation.release(); throw NativeHostError.forProfile(NativeProfile.WritingProjects, 'plugin_host_stopping', '应用正在关闭原生插件。').package(key);}
     if (this.cleanupFailed.value) {operation.release(); throw NativeHostError.forProfile(NativeProfile.WritingProjects, 'plugin_host_cleanup_blocked', '旧原生实例未确认回收；请重启应用后再试。').package(key);}
     return ProjectOperation.own(operation);
   }
-  async projectPreview(key: string, sourcePath: string): Promise<ImportPreview> {
-    const reply = await this.call(key, {kind: 'projectPreview', sourcePath}); if (reply.kind !== 'preview') throw NativeHostError.new('plugin_host_response_mismatch', '写作导入预览结果种类不匹配。'); return reply.preview;
+  async projectPreview(key: string, sourcePath: string, signal?: AbortSignal): Promise<ImportPreview> {
+    const reply = await this.call(key, {kind: 'projectPreview', sourcePath}, signal); if (reply.kind !== 'preview') throw NativeHostError.new('plugin_host_response_mismatch', '写作导入预览结果种类不匹配。'); return reply.preview;
   }
-  private async call(packageKey: string, call: WritingCall): Promise<WritingReply> {
+  private async call(packageKey: string, call: WritingCall, outer?: AbortSignal): Promise<WritingReply> {
+    outer?.throwIfAborted();
     if (this.cleanupFailed.value) throw NativeHostError.new('plugin_host_cleanup_blocked', '旧原生实例未确认回收；请重启应用后再试。').package(packageKey);
     if (this.stopping) throw NativeHostError.new('plugin_host_stopping', '应用正在关闭原生插件。');
     if (process.platform === 'win32') throw NativeHostError.new('plugin_host_platform_unsupported', '此平台尚未提供原生插件进程拥有者。');
-    if (call.kind === 'legacyPreview' && this.queued !== 0) throw NativeHostError.new('plugin_host_busy', '原生导入预览已有在途请求。').package(packageKey);
-    this.queued++; const lease = await this.hostMutex.acquire();
+    const lease = call.kind === 'legacyPreview' ? this.hostMutex.tryAcquire() : await this.hostMutex.acquire(outer);
+    if (lease === null) throw NativeHostError.new('plugin_host_busy', '原生导入预览已有在途请求。').package(packageKey);
     try {
+      outer?.throwIfAborted();
       if (this.cleanupFailed.value) throw NativeHostError.new('plugin_host_cleanup_blocked', '旧原生实例未确认回收；请重启应用后再试。').package(packageKey);
       if (this.stopping) throw NativeHostError.new('plugin_host_stopping', '应用正在关闭原生插件。');
-      try {return await this.callInner(packageKey, call, this.stopped.signal);}
+      const signal = outer === undefined ? this.stopped.signal : AbortSignal.any([this.stopped.signal, outer]);
+      try {return await this.callInner(packageKey, call, signal);}
       catch (cause) {
+        // Dropping the original caller leaves its poisoned slot for the next
+        // explicit call/shutdown. Application stop still owns actual retirement.
+        if (outer?.aborted && !this.stopping) throw cause;
         let error = cause instanceof NativeHostError ? cause : this.stopping ? NativeHostError.new('plugin_host_stopping', '应用正在关闭原生插件。') : null;
         if (error === null) throw cause;
         if (this.host !== null && (this.host.isFailed() || this.stopping)) {
           const host = this.host; this.host = null; const cleanup = new CleanupGuard(this.cleanupFailed);
-          try {await host.finishFailed(error); cleanup.finish(error);} finally {cleanup[Symbol.dispose](); await host[Symbol.asyncDispose]();}
+          try {await host.finishFailed(error, outer); cleanup.finish(error);} finally {cleanup[Symbol.dispose](); await host[Symbol.asyncDispose]();}
         }
         throw error.package(packageKey);
       }
-    } finally {this.queued--; lease.release();}
+    } finally {lease.release();}
   }
   private async callInner(key: string, call: WritingCall, signal: AbortSignal): Promise<WritingReply> {
     const profile = call.kind === 'legacyPreview' ? NativeProfile.WritingPreview : NativeProfile.WritingProjects;
@@ -83,13 +90,13 @@ export class NativePreviewService {
       if (this.host.isFailed()) {
         const old = this.host; this.host = null; const cleanup = new CleanupGuard(this.cleanupFailed);
         const diagnostic = NativeHostError.new('plugin_host_cancelled', profile === NativeProfile.WritingPreview ? '上次导入预览已取消，旧连接不可复用。数据库未写入。' : '上次写作调用未完成，旧连接不可复用；请核对原操作。');
-        try {await old.finishFailed(diagnostic); cleanup.finish(diagnostic);} finally {cleanup[Symbol.dispose](); await old[Symbol.asyncDispose]();}
+        try {await old.finishFailed(diagnostic, signal); cleanup.finish(diagnostic);} finally {cleanup[Symbol.dispose](); await old[Symbol.asyncDispose]();}
         if (diagnostic.cleanupError !== null || diagnostic.terminationError !== null) throw diagnostic;
       }
     }
     if (this.host === null) {
       const staging = new OwnedTask(() => profile === NativeProfile.WritingPreview ? stage(this.catalog, key) : stageFor(this.catalog, key, profile),
-        async value => {try {await value.inputDirectory?.[Symbol.asyncDispose]();} finally {await value.directory[Symbol.asyncDispose]();}}, () => {this.cleanupFailed.value = true;});
+        async value => {try {await value.inputDirectory?.[Symbol.asyncDispose]();} finally {try {await value.directory[Symbol.asyncDispose]();} finally {await value.session[Symbol.asyncDispose]();}}}, () => {this.cleanupFailed.value = true;});
       try {await deadline(10_000, async startupSignal => {
         const staged = await staging.take(startupSignal); this.host = profile === NativeProfile.WritingPreview ? NativeHost.spawn(staged, key) : NativeHost.spawnFor(staged, key, profile);
         await this.host.initialize(startupSignal);
@@ -106,14 +113,15 @@ export class NativePreviewService {
     if (response.kind === 'previewImportResult') {if (response.outcome.status === 'success') return {kind: 'preview', preview: response.outcome.preview}; throw host.domainError(response.outcome.error);}
     throw NativeHostError.new('plugin_host_protocol_invalid', '原生插件回复种类与导入预览不匹配。');
   }
-  async shutdown(): Promise<void> {
+  async shutdown(signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
     this.stopping = true; this.stopped.abort(NativeHostError.new('plugin_host_stopping', '应用正在关闭原生插件。'));
-    const operations = await this.projectOperations.write();
+    const operations = await this.projectOperations.write(signal);
     try {
-      const slot = await this.hostMutex.acquire();
-      try {if (this.host !== null) {
+      const slot = await this.hostMutex.acquire(signal);
+      try {signal?.throwIfAborted(); if (this.host !== null) {
         const host = this.host; this.host = null; const cleanup = new CleanupGuard(this.cleanupFailed);
-        try {await host.shutdown(); cleanup.finish(null);} catch (cause) {cleanup.finish(cause instanceof NativeHostError ? cause : null); throw cause;}
+        try {await host.shutdown(signal); signal?.throwIfAborted(); cleanup.finish(null);} catch (cause) {if (cause instanceof NativeHostError) cleanup.finish(cause); throw cause;}
         finally {cleanup[Symbol.dispose](); await host[Symbol.asyncDispose]();}
       }} finally {slot.release();}
       if (this.cleanupFailed.value) {const error = NativeHostError.new('plugin_host_cleanup_blocked', '原生实例或输入未确认收尾；不能报告关闭成功。'); error.addCleanup('先前原生实例或输入清理失败。'); throw error;}
