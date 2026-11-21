@@ -487,6 +487,9 @@ importers:
       fflate:
         specifier: 0.8.3
         version: 0.8.3
+      jpeg2000:
+        specifier: 1.1.1
+        version: 1.1.1
       onnxruntime-node:
         specifier: 1.31.1
         version: 1.31.1
@@ -2205,6 +2208,9 @@ packages:
   isexe@4.0.0:
     resolution: {integrity: sha512-FFUtZMpoZ8RqHS3XeXEmHWLA4thH+ZxCv2lOiPIn1Xc7CxrqhWzNSDzD+/chS/zbYezmiwWLdQC09JdQKmthOw==}
     engines: {node: '>=20'}
+
+  jpeg2000@1.1.1:
+    resolution: {integrity: sha512-keyTI3PY83W4AoeAw8aNJp7LUaU+OcZAga7QiUZPF+LtSY721kuIMNBkJmEXem6v7+lR8I85tcJTGEz8dHNIyQ==}
 
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
@@ -4973,6 +4979,8 @@ snapshots:
 
   isexe@4.0.0:
     optional: true
+
+  jpeg2000@1.1.1: {}
 
   js-tokens@4.0.0: {}
 

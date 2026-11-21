@@ -23,9 +23,24 @@ The complete engine source transfer under `src/engine/` additionally adapts the
 original pipeline, page assembly, document/JSON model, model stages, OCR and
 Tesseract orchestration from these same pinned MIT sources. Image resampling
 adaptations retain the separate image-rs MIT notice in `src/engine/IMAGE-LICENSE-MIT`.
-New external format-codec and tokenizer imports are still source-stage integration
-work; their dependency pins, notices and exact output compatibility must be
-resolved before those paths are accepted as runnable application functionality.
+The JPX adapter uses the pinned `jpeg2000@1.1.1` package. Its Apache-2.0 notice
+is reproduced below; the adapter retains the original tile, component, alpha and
+reduction contracts and is covered by the focused fixture tests in
+`tests/original/render/jpx-adapter.test.mts`. The remaining tiny-skia and
+ttf-parser imports are still source-stage integration work.
+
+## jpeg2000
+
+Apache License 2.0
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use
+this file except in compliance with the License. You may obtain a copy of the
+License at https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software distributed
+under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+CONDITIONS OF ANY KIND, either express or implied. See the License for the
+specific language governing permissions and limitations under the License.
 
 ## docling-pdf and docling-core
 

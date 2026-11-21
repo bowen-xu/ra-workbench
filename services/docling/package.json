@@ -9,6 +9,7 @@
     "@research-assistant/workbench-backend-sdk": "0.1.0",
     "fast-png": "8.0.0",
     "fflate": "0.8.3",
+    "jpeg2000": "1.1.1",
     "onnxruntime-node": "1.31.1",
     "ws": "8.23.0"
   },

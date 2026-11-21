@@ -39,7 +39,7 @@ export function loadSamples(document: PdfDocument, stream: PdfStream, resources:
   if (codec.name === 'JPXDecode') {
     const indexed = !isMask && colour !== null && ColorSpace.parse(document, colour, resources)?.kind === 'Indexed', softMask = getInt(document, dictionary, 'SMaskInData') ?? 0n;
     const shift = Math.min(reductionShift, 3), target: [number, number] | null = reductionShift > 0 && width > 0 && height > 0 ? [Math.max(Math.floor(width / 2 ** shift), 1), Math.max(Math.floor(height / 2 ** shift), 1)] : null;
-    try {const image = jpx.decode(data, indexed, target); return {kind: 'Samples', samples: new Samples(image.width, image.height, 8, image.ncomp, image.data, image.width * image.ncomp, false, softMask > 0n ? image.alpha : null)};}
+    try {const image = jpx.decode(data, indexed, target, count); return {kind: 'Samples', samples: new Samples(image.width, image.height, 8, image.ncomp, image.data, image.width * image.ncomp, false, softMask > 0n ? image.alpha : null)};}
     catch (cause) {debugLog(`docling-pdf render: JPX not decoded (${String(cause)})`); return {kind: 'Placeholder'};}
   }
   debugLog(`docling-pdf render: no ${codec.name} decoder, drawing a placeholder`); return {kind: 'Placeholder'};
