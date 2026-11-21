@@ -9,7 +9,9 @@
   "include": [
     "src/**/*.mts",
     "src/**/*.ts",
-    "tests/original/agent/service-lifecycle-original/**/*.mts"
+    "tests/original/agent/service-lifecycle-original/**/*.mts",
+    "tests/original/agent/service-admission-original/**/*.mts",
+    "tests/original/agent/service-recovery-original/**/*.mts"
   ],
   "exclude": []
 }

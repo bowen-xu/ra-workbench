@@ -107,9 +107,10 @@ Node Core，完整迁移及功能一致性仍在验收。
   跨模型拒绝、提交／回滚故障与原表重命名传播；不调用供应商或模型。
   构建范围为 `--with-agent-checkpoint-tests`，完整 Agent 与旧库矩阵另行验收。
 
-- `pnpm check:core-agent-service`：严格构建完整原会话生命周期组，关闭 TypeScript 加载，
-  以真实 SQL worker 和 `/bin/cat` 执行。本机 7 文件、26 项通过、零跳过，覆盖跨批导入锁、
-  通知／历史、失败恢复、任务回执、子进程清理及可重试退出。构建范围为
+- `pnpm check:core-agent-service`：严格构建完整原会话生命周期、准入与恢复三组，关闭
+  TypeScript 加载，以真实 SQL worker 和 `/bin/cat` 执行。本机 19 文件、66 项父案例通过、
+  零跳过；父案例另执行四个门控进程退出切点。覆盖导入锁、通知／历史、输入去重、
+  删除／丢弃／回滚、Steer 冷恢复、结算及可重试退出。构建范围为
   `--with-agent-service-tests`；不调用供应商或模型，完整 Agent 验收仍开放。
 
 - `pnpm dev:desktop`：启动原生产组件树、Vite 热更新及 Electron/Node Core。默认开发资料

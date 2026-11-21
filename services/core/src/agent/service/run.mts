@@ -1,3 +1,4 @@
+import {SqlImmediateFailure} from '../../data-interface/sql-immediate/types.mts';
 // Original service/run.rs: one registry owner covers setup, execution and reconciliation.
 import {randomUUID} from 'node:crypto';
 import type {ConversationId} from '@research-assistant/agent-core/conversation';
@@ -38,7 +39,7 @@ export async function reconcileStoppedTurn(this: AgentSessionService, id: Conver
   } finally {guard.release();}
 }
 export function settlementDiagnostic(task: TaskSettlement, cause: unknown): ToolOutcomeDiagnostic | null {
-  const error = cause as {diagnostic(): {phase: string; safeCause: string; operationId: string | null; sqliteCode: string | null; sqliteExtendedCode: bigint | null} | null; code(): string};
-  const detail = error.diagnostic?.(); if (detail == null) return null;
-  try {return ToolOutcomeDiagnostic.tryFromValue({code: error.code(), phase: detail.phase, safeCause: detail.safeCause, conversationId: task.conversation_id, requestId: task.request_id, turnId: task.turn_id, operationId: detail.operationId, sqliteCode: detail.sqliteCode, sqliteExtendedCode: detail.sqliteExtendedCode});} catch {return null;}
+  if(!(cause instanceof SqlImmediateFailure))return null;
+  const detail = cause.diagnostic(); if (detail === undefined) return null;
+  try {return ToolOutcomeDiagnostic.tryFromValue({code: cause.code, phase: detail.phase, safeCause: detail.safeCause, conversationId: task.conversation_id, requestId: task.request_id, turnId: task.turn_id, operationId: detail.operationId, sqliteCode: detail.sqliteCode, sqliteExtendedCode: detail.sqliteExtendedCode === null ? null : BigInt(detail.sqliteExtendedCode)});} catch {return null;}
 }

@@ -1,13 +1,16 @@
 // Original service/rollback.rs: task admission and durable session serialize rollback.
 import {AgentEvent, type EventPayload} from '@research-assistant/agent-core/protocol';
-import {HistoryQuery, type ConversationId} from '@research-assistant/agent-core/conversation';
+import {HistoryQuery, StoreError, type ConversationId} from '@research-assistant/agent-core/conversation';
 import {DurableConversation, SessionError, type CommittedBatch} from '@research-assistant/agent-core/session';
 import {AgentServiceError, freshLease, nowMs, type AgentSessionService} from '../service.mts';
 export interface ConversationRollbackRequest {conversation_id: ConversationId; request_id: string; expected_watermark: bigint; expected_last_turn: string; user_turns: number}
 export async function rollbackConversation(this: AgentSessionService, request: ConversationRollbackRequest): Promise<CommittedBatch> {
+  try {
   if (request.request_id === '00000000-0000-0000-0000-000000000000' || request.expected_last_turn === '00000000-0000-0000-0000-000000000000' || request.user_turns === 0 || request.expected_watermark >= 9_007_199_254_740_991n) throw new SessionError('InvalidBatch');
   // Eager job owns admission/guard through completion; abandoning the waiter cannot drop it.
-  const worker = rollbackOwned.call(this, request); return worker;
+  const worker = rollbackOwned.call(this, request); return await worker;
+
+  }catch(cause){if(cause instanceof SessionError)throw new AgentServiceError('Session',cause);if(cause instanceof StoreError)throw new AgentServiceError('Storage',cause);throw cause;}
 }
 async function rollbackOwned(this: AgentSessionService, request: ConversationRollbackRequest): Promise<CommittedBatch> {
   const id = request.conversation_id; let reservation;

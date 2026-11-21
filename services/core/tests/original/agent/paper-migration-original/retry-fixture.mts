@@ -1,3 +1,4 @@
+import type {SqlRow} from '../../../../src/storage/connection.mts';
 import {defined} from '../model-contracts-original/fixture.mts';
 import {must} from '../model-contracts-original/fixture.mts';
 // Original rename_retry.rs complete managed fixture, metadata/phase reads and named_pending.
@@ -10,8 +11,8 @@ export class Fixture{
  async close(shutdown=true){await this.sessions[Symbol.asyncDispose]();await this.catalog[Symbol.asyncDispose]();if(shutdown)await this.store.sharedAgentConnection().shutdown();else await this.store[Symbol.asyncDispose]();}
  async exec(sql:string,parameters=[]){return withSql(this.store,db=>db.run(sql,parameters));}
  async batch(sql:string){return withSql(this.store,db=>db.exec(sql));}
- async sql(sql:string,parameters=[]){return withSql(this.store,db=>parameters.length?db.run(sql,parameters):db.exec(sql));}
- async row(sql:string,parameters=[]){return withSql(this.store,async db=>Object.values(await db.get(sql,parameters)));}
+ async sql(sql:string,parameters=[]){return withSql(this.store,async db=>{if(parameters.length)await db.run(sql,parameters);else await db.exec(sql);});}
+ async row(sql:string,parameters=[]){return withSql(this.store,async db=>Object.values(await db.get<SqlRow>(sql,parameters).then(must)));}
  async rows(sql:string,parameters=[]){return withSql(this.store,async db=>(await db.all(sql,parameters)).map(Object.values));}
  async migrate(){return migrateSession(this.store,this.catalog,this.sessions,'paper',defined(await this.legacy()));}
 }

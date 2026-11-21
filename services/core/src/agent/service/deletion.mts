@@ -41,7 +41,7 @@ async function deleteBatchOwned(this: AgentSessionService, catalog: SqliteConver
 export function deleteConversation(this: AgentSessionService, store: ConversationDeletionStore, request: ConversationDeletionRequest): Promise<ConversationDeletionReceipt> {return this.deleteConversationOwned(store, request, null);}
 export function deleteConversationInEpoch(this: AgentSessionService, store: ConversationDeletionStore, request: ConversationDeletionRequest, expected: string): Promise<ConversationDeletionReceipt> {if (expected === '00000000-0000-0000-0000-000000000000') throw catalogError('InvalidInput'); return this.deleteConversationOwned(store, request, expected);}
 export async function deleteConversationOwned(this: AgentSessionService, store: ConversationDeletionStore, request: ConversationDeletionRequest, expected: string | null): Promise<ConversationDeletionReceipt> {
-  request.validate(); const id = request.conversation_id; if (this.deleting.has(id)) throw catalogError('Busy'); this.deleting.add(id);
+  try{request.validate();}catch(cause){if(cause instanceof CatalogError)throw new ConversationDeletionError(cause);throw cause;} const id = request.conversation_id; if (this.deleting.has(id)) throw catalogError('Busy'); this.deleting.add(id);
   // Eager owned job retains marker/guards independently of an IPC receiver's lifetime.
   const worker = (async () => {using marker = new DeletionMarker(this, id); let reserved;
     try {reserved = this.taskRegistry.reserveIdle(id);} catch (cause) {throw catalogError(['Active', 'Capacity'].includes((cause as {kind: string}).kind) ? 'Busy' : 'Unavailable');} using admission = reserved;
