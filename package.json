@@ -81,6 +81,7 @@
     "check:core-writing-runtime": "tsc -p scripts/tsconfig.core-build.json --pretty false && node scripts/check-core-writing-runtime.mts",
     "check:core-authenticated-fixtures": "node scripts/check-core-authenticated-fixtures.mts",
     "check:core-docling": "node scripts/check-core-docling.mts",
+    "check:docling-service": "node --experimental-transform-types --test --test-concurrency=1 services/docling/src/control.test.mts services/docling/src/lifecycle.test.mts services/docling/src/model-resources.test.mts services/docling/src/service.test.mts services/docling/src/main.test.mts",
     "check:core-context": "node scripts/check-core-context.mts",
     "check:core-note-catalog": "node scripts/check-core-note-catalog.mts",
     "check:journal-runtime": "node scripts/check-journal-runtime.mts"
