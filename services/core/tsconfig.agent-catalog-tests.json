@@ -9,9 +9,8 @@
   "include": [
     "src/**/*.mts",
     "src/**/*.ts",
-    "tests/original/agent/repository-catalog-original/**/*.mts"
+    "tests/original/agent/repository-catalog-original/**/*.mts",
+    "tests/contracts/original-concurrency.test.mts"
   ],
-  "exclude": [
-    "tests/original/agent/repository-catalog-original/worker-retention.test.mts"
-  ]
+  "exclude": []
 }
