@@ -151,7 +151,7 @@ export class LoadedFont {
             const first = w.value[i], second = w.value[i + 1], third = w.value[i + 2];
             const c = first === undefined ? null : num(deref(doc, first)), o2 = second === undefined ? null : deref(doc, second);
             if (c !== null && o2?.kind === 'array') {
-              for (let k = 0; k < o2.value.length; k++) { const wv = num(deref(doc, o2.value[k])); if (wv !== null) widths.set((u32(c) + k) >>> 0, wv); }
+              for (let k = 0; k < o2.value.length; k++) { const wv = num(deref(doc, o2.value[k]!)); if (wv !== null) widths.set((u32(c) + k) >>> 0, wv); }
               i += 2;
             } else if (c !== null && o2 !== null) {
               const c2Value = num(o2), wv = third === undefined ? null : num(deref(doc, third));
@@ -164,7 +164,7 @@ export class LoadedFont {
     } else {
       const first = getInt(doc, fdict, 'FirstChar') ?? 0n, w = get(doc, fdict, 'Widths');
       if (w?.kind === 'array') {
-        for (let k = 0; k < w.value.length; k++) { const wv = num(deref(doc, w.value[k])), code = first + BigInt(k); if (wv !== null && code >= 0n && code <= 255n) widths.set(Number(code), wv); }
+        for (let k = 0; k < w.value.length; k++) { const wv = num(deref(doc, w.value[k]!)), code = first + BigInt(k); if (wv !== null && code >= 0n && code <= 255n) widths.set(Number(code), wv); }
         if (w.value.length > 0) defaultWidth = (desc === null ? null : getNum(doc, desc, 'MissingWidth')) ?? 0;
       }
       if (widths.size === 0) { const missing = desc === null ? null : getNum(doc, desc, 'MissingWidth'); if (missing !== null && missing > 0) defaultWidth = missing; }
@@ -293,7 +293,7 @@ export class LoadedFont {
     const ch = this.unicodeOf(code, cid); return ch === null ? null : face.glyphIndex(ch);
   }
 }
-function mapCid(map: Uint8Array, cid: number): number { const i = cid * 2; return map[i] === undefined || map[i + 1] === undefined ? 0 : (map[i] << 8) | map[i + 1]; }
+function mapCid(map: Uint8Array, cid: number): number { const i = cid * 2; return map[i] === undefined || map[i + 1] === undefined ? 0 : (map[i]! << 8) | map[i + 1]!; }
 function gidFromName(name: string): number | null {
   for (const prefix of ['glyph', 'index', 'cid', 'g', 'G']) if (name.startsWith(prefix)) { const rest = name.slice(prefix.length); if (/^[0-9]+$/.test(rest)) { const value = BigInt(rest); return value <= 65535n ? Number(value) : null; } }
   return null;

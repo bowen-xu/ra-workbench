@@ -135,8 +135,8 @@ export async function bufferedParallel<Page, Prepared, Rows, Output>(walk: PageW
   options: ScheduleOptions, progress: ((done: number, selected: number) => void) | null): Promise<BufferedPages<Output>> {
   const work = new BoundedChannel<Indexed<Page>>(workers.length * Math.max(options.layoutBatch, 2));
   const pages: (readonly [number, Output])[] = [];
-  let firstError: Result<void> = {ok: true, value: undefined}, done = 0, timedOut = false;
-  const failed = (error: unknown): void => {if (firstError.ok) firstError = {ok: false, error};};
+  let firstError: unknown | null = null, done = 0, timedOut = false;
+  const failed = (error: unknown): void => {firstError ??= error;};
   const running = workers.map(worker => capture(() => runPool(worker, work, options, (index, result) => {
     if (result.ok) {pages.push([index, result.value]); done++; progress?.(done, selected);}
     else if (isTimeout(result.error)) timedOut = true;
@@ -155,7 +155,7 @@ export async function bufferedParallel<Page, Prepared, Rows, Output>(walk: PageW
     else failed(rendered.error);
   }
   await Promise.all(running);
-  if (!firstError.ok) throw firstError.error;
+  if (firstError !== null) throw firstError;
   pages.sort((a, b) => a[0] - b[0]);
   return {pages, done: pages.length, timedOut};
 }

@@ -11,7 +11,7 @@ function put(canvas:RgbImage,x:number,y:number,pixel:Uint8Array,blend:Blend):voi
   if(blend.kind==='gray')canvas.data.set([pixel[0]!,pixel[0]!,pixel[0]!],offset);
   else if(blend.kind==='rgb')canvas.data.set(pixel.subarray(0,3),offset);
   else if(blend.kind==='ramp'){const[p0,p1]=blend.palette,value=pixel[0]!;for(let c=0;c<3;c++)canvas.data[offset+c]=(p0[c]!+Math.trunc((p1[c]!-p0[c]!)*value/255))&255;}
-  else{const coverage=pixel[0]!;if(coverage===0)return;for(let c=0;c<3;c++)canvas.data[offset+c]=Math.trunc((canvas.data[offset+c]!*(255-coverage)+blend.fill[c]!*coverage)/255);}
+  else if(blend.kind==='mask'){const coverage=pixel[0]!;if(coverage===0)return;for(let c=0;c<3;c++)canvas.data[offset+c]=Math.trunc((canvas.data[offset+c]!*(255-coverage)+blend.fill[c]!*coverage)/255);}
 }
 export function draw(canvas:RgbImage,image:Decoded,matrix:M,clipping:Rect,fill:Rgb|null):void{
   const imageRect=FRect.fromPoints([matrix.apply(0,1),matrix.apply(0,0),matrix.apply(1,1),matrix.apply(1,0)]).outer();

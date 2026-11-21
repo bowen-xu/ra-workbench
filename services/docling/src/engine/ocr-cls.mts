@@ -42,7 +42,8 @@ export class TextlineCls {
       const output = await this.session.run({[this.session.inputNames[0]!]: new runtime.Tensor('float32', data, [batch.length, 3, CLS_H, CLS_W])});
       const tensor = output[this.session.outputNames[0]!];
       if (tensor === undefined || tensor.type !== 'float32' || !(tensor.data instanceof Float32Array) || tensor.dims[1] !== 2) throw new Error(`ocr-cls: unexpected output shape ${tensor?.dims}`);
-      batch.forEach((index, k) => {out[index] = isUpsideDown(tensor.data.subarray(k * 2, k * 2 + 2));});
+      const values = tensor.data as Float32Array;
+      batch.forEach((index, k) => {out[index] = isUpsideDown(values.subarray(k * 2, k * 2 + 2));});
     }
     return out;
   }

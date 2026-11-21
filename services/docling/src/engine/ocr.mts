@@ -47,7 +47,8 @@ async function recognizeBatch(session: InferenceSession, chars: readonly string[
   const output = outputs[session.outputNames[0]!];
   if (output === undefined || output.type !== 'float32' || !(output.data instanceof Float32Array)) throw new Error('ocr: extract rec: expected f32 tensor');
   const timesteps = output.dims[1]!, classes = output.dims[2]!;
-  return chunk.map((_, i) => decodeRowScored(chars, output.data.subarray(i * timesteps * classes, (i + 1) * timesteps * classes), classes));
+  const values = output.data as Float32Array;
+  return chunk.map((_, i) => decodeRowScored(chars, values.subarray(i * timesteps * classes, (i + 1) * timesteps * classes), classes));
 }
 
 export class OcrModel {

@@ -45,7 +45,7 @@ export class DetModel {
       }
       const dims = output.dims, ph = dims[2], pw = dims[3];
       if (dims.length !== 4 || ph === undefined || pw === undefined) throw new Error(`ocr-det: unexpected output shape [${dims.join(', ')}]`);
-      return timed('ocr.det.post', () => dbBoxes(output.data, pw, ph, image.width, image.height));
+      return timed('ocr.det.post', () => dbBoxes(output.data as Float32Array, pw, ph, image.width, image.height));
     } finally {
       input.dispose();
       if (outputs !== undefined) for (const output of Object.values(outputs)) output.dispose();
