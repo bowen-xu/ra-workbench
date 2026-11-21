@@ -23,7 +23,7 @@ test('clean_human_edit_clears_old_verification_protection_before_the_next_agent_
 test('invalid_partial_first_generation_undo_is_rejected_and_whole_generation_undo_remains_available', async t => {
   const db = await database(t), target = await paper(db), generated = (await h.write(db, draft(target.id, reading('初次生成。'), 'initial'))).resource;
   const kept = await decision(db, generated, 'keep', null, ['research_question']);
-  const error = await failure(async () => {try {await s.reviewWith(h.Sources.rejectingAt({}, '$', 'declared incomplete partial-undo response'), db, {resourceId: target.id, expectedRevision: kept.revision, requestId: 'bad-partial', action: 'undo', fieldIds: null, scope: 'all'}, s.ReviewRoute.Static);} catch (cause) {if (cause instanceof BoundaryError) throw cause.intoStatic(); throw cause;}});
+  const error = await failure(async () => {try {await s.reviewWith(h.Sources.rejectingAt({}, '$', 'declared incomplete partial-undo response'), db, {resourceId: target.id, expectedRevision: kept.revision, requestId: 'bad-partial', action: 'undo', fieldIds: null, scope: 'all'}, s.ReviewRoute.Static);} catch (cause) {if (cause instanceof BoundaryError) {assert.ok(BoundaryError.isStatic(cause, (value): value is s.Error => value instanceof s.Error)); throw cause.intoStatic();} throw cause;}});
   assert.ok(String(error).includes('撤销快捷键')); assert.equal((await s.get(db, target.id)).revision, kept.revision);
   const undone = await decision(db, kept, 'undoGeneration'); assert.equal(undone.content, null); assert.equal(undone.reviewBaseline, null);
 });

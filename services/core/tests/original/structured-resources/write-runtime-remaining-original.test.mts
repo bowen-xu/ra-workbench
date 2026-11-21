@@ -1,4 +1,4 @@
-/** Original tests/write_runtime.rs all eight cases and stateful policy/settlement helpers. Source-only. */
+/** Original tests/write_runtime.rs all eight cases and stateful policy/settlement helpers, using the actual SQL worker. */
 import test from 'node:test'; import assert from 'node:assert/strict'; import {join} from 'node:path';
 import type {AiEvidenceBundle} from '../../../src/ai/candidate-contracts.mts';
 import {AiError} from '../../../src/ai/error.mts';
@@ -16,8 +16,8 @@ import type {InstallAuthorizer} from './write-runtime-authorizer-contract.mts';
 import {database, directory, template, draft, structured as s, sql, count, json, parse, object, at, failure, type Connection, type JsonValue} from './remaining-original-fixture.mts';
 class Policy implements StructuredPolicy<HbsNeed> {
   ready = false; calls = 0; origin = false; technical = false; reject = false;
-  async validate(_kind: string, _value: JsonValue, _evidence: AiEvidenceBundle): Promise<JsonValue> {throw new Error('template cannot consume overview validation');}
-  async validateEditableTemplate(value: JsonValue): Promise<JsonValue> {
+  validate(_kind: string, _value: JsonValue, _evidence: AiEvidenceBundle): JsonValue {throw new Error('template cannot consume overview validation');}
+  validateEditableTemplate(value: JsonValue): JsonValue {
     this.calls++;
     if (!this.ready) throw Flow.need({kind: 'editableTemplate', slot: 0n, input: {candidateJson: json(value)}} satisfies HbsNeed);
     if (this.technical) throw Flow.fail(new Failure(new AiError('InvalidInput', '来源读取尚未完成'), FailureCause.SourceReadUnavailable));
@@ -28,7 +28,7 @@ class Policy implements StructuredPolicy<HbsNeed> {
 class Sources implements HbsSources<HbsNeed, Policy> {
   policy = new Policy(); reading = 0;
   policyOnly(): Policy {return this.policy;}
-  require(): ValidationSources<Policy> {this.reading++; throw Flow.need({kind: 'sources'} satisfies HbsNeed);}
+  require(): ValidationSources<HbsNeed, Policy> {this.reading++; throw Flow.need({kind: 'sources'} satisfies HbsNeed);}
   eagerValidationSources(): boolean {return false;} explicitSettlement(): boolean {return true;}
 }
 function target(db: Connection): Promise<s.Resource> {return s.createTemplate(db, 'runtime-template', 'create-runtime-template', 'test-conversation');}

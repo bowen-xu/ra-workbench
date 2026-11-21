@@ -1,3 +1,4 @@
+import {issuesJson} from './remaining-original-fixture.mts';
 /** Original tests/profiles.rs three full cases and real deployed profile resolution. */
 import test from 'node:test'; import assert from 'node:assert/strict';
 import {resolve} from '../../../src/structured-resources/legacy-profiles.mts';
@@ -15,7 +16,7 @@ test('frozen_profile_composition_and_manual_body_migrate_to_an_editable_paper_te
   await candidateFixture(db, 'frozen-profile-source', 'Frozen profile source.', 'research_question', candidate); await db.run(sql('profiles', 2), [json([{profileId: 'generic_overview', profileVersion: 1n}])]); await db.run(sql('profiles', 3), []);
   await s.importStartupWithEvidence(new h.ReadingEvidence(), db, startup(), source()); const saved = await s.get(db, target.id), template = await s.getVersion(db, saved.templateRef!.resourceId, saved.templateRef!.revision);
   assert.equal(template.paperId, 'paper'); assert.equal(at(content(template), 'fields', 1, 'id'), 'argument'); const body = content(saved); assert.equal(at(body, 'profileId'), 'paper_template_v1'); assert.equal(at(body, 'fields', 0, 'statements', 0, 'evidenceQuotes', 0, 'quote'), 'Frozen profile source.'); assert.equal(at(body, 'fields', 1, 'statements', 0, 'text'), '既有人工论证正文。');
-  const input = draft(target.id, json(body), 'edit-composed-import'); input.expectedRevision = saved.revision; input.editorKind = 'human'; const edited = await h.write(db, input); assert.equal(edited.status, 'applied', json(edited.errors));
+  const input = draft(target.id, json(body), 'edit-composed-import'); input.expectedRevision = saved.revision; input.editorKind = 'human'; const edited = await h.write(db, input); assert.equal(edited.status, 'applied', issuesJson(edited.errors));
 });
 test('explicitly_selected_single_profile_without_body_binds_its_exact_global_version', async t => {
   const db = await database(t), target = await paper(db); await db.run(sql('profiles', 4), [json([{profileId: 'philosophical_conceptual', profileVersion: 1n}])]); const result = await s.importStartupWithEvidence(new h.ReadingEvidence(), db, startup(), source()); assert.equal(result.importedPaperCount, 1n);

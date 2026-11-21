@@ -1,6 +1,6 @@
 /** Pure physical callback boundary for original rusqlite Connection::authorizer.
  * This is a binding contract, not a declarative-rule approximation: original callback body is in the test.
- * @appthreat/sqlite3 9.1.0 does not expose the required stateful callback; Node binding remains unresolved.
+ * The Node binding delegates to the same real worker callback adapter as the other original SQL tests.
  */
 import type {Connection} from './remaining-original-fixture.mts';
 export type AuthAction = {kind: 'transaction'; operation: 'unknown' | 'rollback' | 'begin'} | {kind: 'other'};

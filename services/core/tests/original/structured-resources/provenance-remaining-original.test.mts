@@ -1,3 +1,4 @@
+import {issuesJson, validationIssues} from './remaining-original-fixture.mts';
 /** Full original tests/provenance.rs five cases, including every scenario/field and exact frozen quote. */
 import test from 'node:test'; import assert from 'node:assert/strict';
 import {evidenceWith} from '../../../src/ai/structured-resource-validation.mts';
@@ -7,7 +8,7 @@ import {sources, fieldSources} from '../../../src/structured-resources/provenanc
 import {database, paper, reading, draft, decision, startup, structured as s, hbsSources as h, sql, json, parse, content, object, array, at, assign, failure, scalar} from './remaining-original-fixture.mts';
 import {source} from '../writing-resources/test-sources.mts';
 import {candidate, candidateFixture, adopt} from './provenance-remaining-original-fixture.mts';
-async function validationErrors(action: () => Promise<unknown>): Promise<unknown> {return failure(async () => {try {await action();} catch (cause) {if (cause instanceof Flow) throw cause.intoStatic(); throw cause;}});}
+async function validationErrors(action: () => Promise<unknown>): Promise<unknown> {return failure(async () => {try {await action();} catch (cause) {if (cause instanceof Flow) {assert.ok(Flow.isStatic(cause, validationIssues)); throw cause.intoStatic();} throw cause;}});}
 test('snapshot_sources_mark_replaced_attachments_stale_without_changing_frozen_quote', async t => {
   const db = await database(t); await paper(db); const original = 'a'.repeat(64), replacement = 'b'.repeat(64);
   for (const sha of [original, replacement]) await db.run(sql('provenance', 0), [sha]);
@@ -31,7 +32,7 @@ test('partial_generic_presentation_and_extra_manual_units_remain_editable', asyn
     await s.importLegacyWithEvidence(new h.ReadingEvidence(), db, {requestId: 'partial-generic', catalog: null, paperId: 'paper', presentation: {fields: [{candidateId: 'source', fieldId: 'research_question'}], hiddenUnitIds: []}});
     const imported = await s.get(db, target.id), body = content(imported); assert.equal(array(at(body, 'fields')).length, 6);
     if (extra) {assert.equal(at(body, 'retainedFields', 0, 'field'), 'other'); assert.equal(at(body, 'retainedFields', 0, 'statements', 0, 'text'), '不应丢弃的自由人工正文。');} else assert.equal(Object.hasOwn(object(body), 'retainedFields'), false);
-    const input = draft(target.id, json(body), 'edit-generic-import'); input.expectedRevision = imported.revision; input.editorKind = 'human'; const edited = await h.write(db, input); assert.equal(edited.status, 'applied', json(edited.errors));
+    const input = draft(target.id, json(body), 'edit-generic-import'); input.expectedRevision = imported.revision; input.editorKind = 'human'; const edited = await h.write(db, input); assert.equal(edited.status, 'applied', issuesJson(edited.errors));
   }
 });
 test('legacy_reading_snapshot_wins_over_absent_or_newer_portrait_and_portrait_only_stays_a_proposal', async t => {
@@ -41,7 +42,7 @@ test('legacy_reading_snapshot_wins_over_absent_or_newer_portrait_and_portrait_on
     if (scenario !== 'absent-portrait') await candidateFixture(db, 'portrait-z', 'Portrait source.', 'question', {kind: 'paper_portrait_v1', schemaVersion: 1n, coverage: '新版画像建议', claims: ['genre', 'mode', 'paradigm'].map(id => ({id, dimension: id, label: '不确定', description: '证据不足。', certainty: 'uncertain', evidence: []})), template: [{id: 'replacement', title: '新画像模板', question: '新版建议字段', claimIds: []}]});
     await s.importLegacyWithEvidence(new h.ReadingEvidence(), db, {requestId: scenario, catalog: null, paperId: 'paper', presentation: null}); const template = await s.ensurePaperTemplate(db, 'paper'), current = await s.get(db, target.id);
     if (scenario === 'portrait-only') {assert.equal(template.content, null); assert.equal(current.content, null); assert.equal(current.templateRef, null); const proposal = (await s.readText(db, template.id, null, false)).draft!; assert.ok(proposal.content.includes('新画像模板'));}
-    else {assert.equal(at(content(template), 'fields', 0, 'title'), '旧正式标题', scenario); assert.equal(current.templateRef!.resourceId, template.id); const input = draft(target.id, json(content(current)), `${scenario}-edit`); input.expectedRevision = current.revision; input.editorKind = 'human'; const result = await h.write(db, input); assert.equal(result.status, 'applied', `${scenario}: ${json(result.errors)}`);}
+    else {assert.equal(at(content(template), 'fields', 0, 'title'), '旧正式标题', scenario); assert.equal(current.templateRef!.resourceId, template.id); const input = draft(target.id, json(content(current)), `${scenario}-edit`); input.expectedRevision = current.revision; input.editorKind = 'human'; const result = await h.write(db, input); assert.equal(result.status, 'applied', `${scenario}: ${issuesJson(result.errors)}`);}
   }
 });
 test('mixed_legacy_fields_keep_exact_sources_through_edit_undo_and_template_reactivation', async t => {
@@ -53,5 +54,5 @@ test('mixed_legacy_fields_keep_exact_sources_through_edit_undo_and_template_reac
   assert.deepEqual(await fieldSources(db, moved.id, moved.revision, '$retained:research_question'), ['candidate-a']); assert.ok(moved.reviewedFieldIds.includes('$retained:research_question'));
   const restored = await adopt(db, moved, ['research_question', 'approach'], 'restore-active'); assert.deepEqual(await fieldSources(db, restored.id, restored.revision, 'research_question'), ['candidate-a']); assert.ok(restored.reviewedFieldIds.includes('research_question'));
   const wrong = structuredClone(content(restored)); assign(wrong, ['fields', 0, 'statements', 0, 'evidenceQuotes', 0, 'quote'], 'Different exact source.'); const invalid = draft(restored.id, json(wrong), 'cross-source-quote'); invalid.expectedRevision = restored.revision; assert.equal((await h.write(db, invalid)).status, 'invalid');
-  const input = draft(restored.id, json(content(restored)), 'repair-mixed'); input.expectedRevision = restored.revision; const repaired = await h.write(db, input); assert.equal(repaired.status, 'applied', json(repaired.errors));
+  const input = draft(restored.id, json(content(restored)), 'repair-mixed'); input.expectedRevision = restored.revision; const repaired = await h.write(db, input); assert.equal(repaired.status, 'applied', issuesJson(repaired.errors));
 });

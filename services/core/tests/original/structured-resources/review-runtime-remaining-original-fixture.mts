@@ -11,19 +11,19 @@ import {ResourceSerde, DraftSerde} from '../../../src/structured-resources/model
 import {database as originalDatabase, structured as s, hbsSources as h, sql, json, parse, reading as originalReading, count, scalar, v4, type Connection, type JsonValue} from './remaining-original-fixture.mts';
 export class Policy implements StructuredPolicy<HbsNeed>, s.ReviewPolicy<HbsNeed> {
   selectionPause = false; validationPause = false; reject = false; selected: UnreviewedSelectionInputV1[] = []; validated = 0;
-  async validateEditableTemplate(value: JsonValue): Promise<JsonValue> {return value;}
-  async validate(kind: string, value: JsonValue, evidence: AiEvidenceBundle): Promise<JsonValue> {
+  validateEditableTemplate(value: JsonValue): JsonValue {return value;}
+  validate(kind: string, value: JsonValue, evidence: AiEvidenceBundle): JsonValue {
     this.validated++;
     if (this.validationPause) throw Flow.need({kind: 'structured', slot: 0n, input: {target: kind === 'portrait' ? 'portrait' : 'overview', candidateJson: json(value), evidence: evidence.items.map(item => ({citationKey: item.citationKey, quoteExact: item.quoteExact}))}} satisfies HbsNeed);
     if (this.reject) throw Flow.fail(new Failure(new AiError('InvalidInput', '合成领域拒绝'), FailureCause.NativeRejection({packageKey: 'synthetic-package', instanceId: 'synthetic-instance', nativeRequestId: 'synthetic-native-request'})));
     return h.acceptedResponse(value);
   }
-  async selectUnreviewed(input: UnreviewedSelectionInputV1): Promise<string[]> {this.selected.push(structuredClone(input)); if (this.selectionPause) throw {kind: 'unreviewed', slot: 0n, input} satisfies HbsNeed; return h.unreviewedSelection(input);}
+  selectUnreviewed(input: UnreviewedSelectionInputV1): string[] {this.selected.push(structuredClone(input)); if (this.selectionPause) throw {kind: 'unreviewed', slot: 0n, input} satisfies HbsNeed; return h.unreviewedSelection(input);}
 }
 export class Sources implements HbsSources<HbsNeed, Policy> {
   policy = new Policy(); ready = true; requires = 0; readonly reading = new h.ReadingEvidence();
   policyOnly(): Policy {return this.policy;}
-  require(): ValidationSources<Policy> {this.requires++; if (!this.ready) throw Flow.need({kind: 'sources'} satisfies HbsNeed); return {policy: this.policy, reading: this.reading};}
+  require(): ValidationSources<HbsNeed, Policy> {this.requires++; if (!this.ready) throw Flow.need({kind: 'sources'} satisfies HbsNeed); return {policy: this.policy, reading: this.reading};}
   eagerValidationSources(): boolean {return false;} explicitSettlement(): boolean {return true;}
 }
 export async function database(t: TestContext): Promise<Connection> {const db = await originalDatabase(t); await db.run(sql('review-fixture', 0), []); return db;}

@@ -11,13 +11,20 @@ import {migrate} from '../../../src/storage/testing-migrations.mts';
 import type {Connection} from '../../../src/storage/connection.mts';
 import {v4} from '../../../src/runtime/uuid.mts';
 import * as structured from '../../../src/structured-resources/index.mts';
+import {ValidationIssueSerde, type ValidationIssue} from '../../../src/structured-resources/model.mts';
 import * as hbsSources from '../hbs-storage/test-sources.mts';
 import {sql} from './remaining-original-sql.mts';
 export {structured, hbsSources, sql, v4, openDatabase, migrate};
 export type {Connection, JsonValue, JsonOption};
 export {object, array, at, assign} from '../hbs-storage/fixture.mts';
 export function json(value: JsonValue): string {return Buffer.from(encodeCanonicalJsonValue(value)).toString('utf8');}
-export function parse(text: string): JsonValue {return decodeJsonValue(text);}
+export function parse(text: string): JsonValue {return decodeJsonValue(Buffer.from(text, 'utf8'));}
+export function issuesJson(issues: readonly ValidationIssue[]): string {return json(issues.map(issue => parse(Buffer.from(ValidationIssueSerde.encode(issue)).toString('utf8'))));}
+export function validationIssues(value: unknown): value is ValidationIssue[] {
+  return Array.isArray(value) && value.every((issue: unknown) => typeof issue === 'object' && issue !== null
+    && 'path' in issue && typeof issue.path === 'string' && 'code' in issue && typeof issue.code === 'string'
+    && 'message' in issue && typeof issue.message === 'string');
+}
 export function content(resource: structured.Resource): JsonValue {assert.notEqual(resource.content, null); return resource.content!.some;}
 export function baseline(resource: structured.Resource): JsonValue {assert.notEqual(resource.reviewBaseline, null); return resource.reviewBaseline!.some;}
 export async function database(t: TestContext, filename = ':memory:'): Promise<Connection> {const db = await openDatabase(filename); t.after(async () => {if (db.open) await db.close();}); await migrate(db); return db;}
