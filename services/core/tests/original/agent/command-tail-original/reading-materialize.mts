@@ -1,3 +1,4 @@
+import {StaticPaperContextReader} from '../../../../src/agent/reading-context.mts';
 /** Original materialize.rs cfg(test) materialize_in, plus prepare_with_epoch's original cfg unmanaged branch. */
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import {isNilUuid} from '@research-assistant/agent-core/primitives';
@@ -10,7 +11,7 @@ import type {Connection} from '../../../../src/storage/connection.mts';
 import {PaperPrepareIntent} from '../../../../src/data-interface/sql-immediate/paper-prepare.mts';
 import {WorkerRetention} from '../../../../src/agent/repository/catalog/worker-retention.mts';
 import {prepare as prepareTransaction} from './reading-transaction.mts';
-export async function materializeIn(tx:Connection,store:AppStore,request:PrepareRequest,model:Model):Promise<SubmissionRecord>{await checkBinding(tx,request.conversationId,request.paperId);let source;try{source=store.requirePaperReadingSource();}catch{throw new PaperError('Unavailable');}try{return await materializeAfterBinding(tx,store,request,model,source);}catch(flow){if(!(flow instanceof Flow))throw flow;if(flow.kind==='fail')throw flow.failure.error;throw new globalThis.Error('static paper materialization cannot pause');}}
+export async function materializeIn(tx:Connection,store:AppStore,request:PrepareRequest,model:Model):Promise<SubmissionRecord>{await checkBinding(tx,request.conversationId,request.paperId);let source;try{source=store.requirePaperReadingSource();}catch{throw new PaperError('Unavailable');}try{return await materializeAfterBinding(tx,store,request,model,new StaticPaperContextReader(source));}catch(flow){if(!(flow instanceof Flow))throw flow;if(flow.kind==='fail')throw flow.failure.error;throw new globalThis.Error('static paper materialization cannot pause');}}
 async function blocking<T>(body:()=>Promise<T>):Promise<T>{const owner=new WorkerRetention();let result:{ok:true;value:T}|{ok:false;error:unknown};try{result=await owner.spawn(async()=>{try{return{ok:true as const,value:await body()};}catch(error){return{ok:false as const,error};}});}catch{throw new PaperError('Unavailable');}finally{await owner[Symbol.asyncDispose]();}if(!result.ok)throw result.error;return result.value;}
 /** Complete original prepare_with_epoch including its cfg(test) managed choice and unmanaged materialization. */
 export async function prepareWithEpochForTest(store:AppStore,models:AgentModelResolver,request:PrepareRequest,expectedEpoch:string|null){

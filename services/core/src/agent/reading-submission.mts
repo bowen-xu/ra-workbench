@@ -31,7 +31,7 @@ export const ReceiptSerde = defineSerde<Receipt>({kind: 'struct', denyUnknown: t
 const MESSAGES = {InvalidInput: 'invalid paper submission', Unbound: 'paper conversation binding unavailable', Conflict: 'paper snapshot changed; review the selected sources again', ModelUnavailable: 'paper model configuration unavailable', Budget: 'paper submission source exceeds its budget', Unavailable: 'paper submission unavailable', OutcomeUnknown: 'paper submission outcome unknown', Source: '', Storage: 'paper submission storage failure'} as const;
 export class StorageFailure {
   constructor(readonly code: string, readonly operationId: string, readonly epoch: string | null, readonly sqlFence: string | null, readonly phase: string, readonly safeCause: string, readonly sqliteCode: string | null, readonly sqliteExtendedCode: number | null) {}
-  toJSON(): JsonValue {return {code: this.code, reason: {operationId: this.operationId, epoch: this.epoch, sqlFence: this.sqlFence, phase: this.phase, safeCause: this.safeCause, sqliteCode: this.sqliteCode, sqliteExtendedCode: this.sqliteExtendedCode}};}
+  toJSON(): JsonValue {return {code: this.code, reason: {operationId: this.operationId, epoch: this.epoch, sqlFence: this.sqlFence, phase: this.phase, safeCause: this.safeCause, sqliteCode: this.sqliteCode, sqliteExtendedCode: this.sqliteExtendedCode === null ? null : BigInt(this.sqliteExtendedCode)}};}
 }
 export class Error extends globalThis.Error {
   constructor(readonly kind: keyof typeof MESSAGES, readonly detail: Unknown | SourceFailure | StorageFailure | null = null) {super(kind === 'Source' && detail instanceof SourceFailure ? detail.message : MESSAGES[kind]); this.name = 'PaperSubmissionError';}
