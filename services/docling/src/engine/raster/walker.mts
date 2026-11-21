@@ -84,20 +84,20 @@ export class Walker {
 
   /** re's five path points transformed separately in f32, intersected and rounded. */
   rectClip(ctx: Ctx, ctm: M, re: readonly number[]): Rect {
-    const [x, y, w, h] = re;
+    const [x, y, w, h] = [re[0]!, re[1]!, re[2]!, re[3]!];
     const right = Math.fround(x + w);
     const top = Math.fround(y + h);
     const user: Point[] = [[x, y], [right, y], [right, top], [x, top], [x, y]];
     const dev: Point[] = [];
     for (let i = 0; i < user.length; i++) {
-      const [px, py] = user[i];
+      const [px, py] = user[i]!;
       const [ux, uy] = ctm.apply(px, py);
       const point = ctx.obj2dev.apply(ux, uy);
       dev.push(point);
-      if (i > 0 && point[0] !== dev[i - 1][0] && point[1] !== dev[i - 1][1]) throw new Error('non-rectangular clip');
+      if (i > 0 && point[0] !== dev[i - 1]![0] && point[1] !== dev[i - 1]![1]) throw new Error('non-rectangular clip');
     }
-    if (dev[0][0] !== dev[3][0] && dev[0][1] !== dev[3][1]) throw new Error('non-rectangular clip');
-    const r = new FRect(dev[0][0], dev[0][1], dev[2][0], dev[2][1]);
+    if (dev[0]![0] !== dev[3]![0] && dev[0]![1] !== dev[3]![1]) throw new Error('non-rectangular clip');
+    const r = new FRect(dev[0]![0], dev[0]![1], dev[2]![0], dev[2]![1]);
     r.normalize();
     r.intersect(new FRect(0, 0, Math.fround(ctx.device.right), Math.fround(ctx.device.bottom)));
     return r.outer();
@@ -187,7 +187,7 @@ export class Walker {
           const v = nums(args);
           if (v !== null && v.length >= 3) {
             const n = v.length;
-            st.fill = [toByte(v[n - 3]), toByte(v[n - 2]), toByte(v[n - 1])];
+            st.fill = [toByte(v[n - 3]!), toByte(v[n - 2]!), toByte(v[n - 1]!)];
           }
           st.fillCs = 'rgb';
           break;
@@ -201,10 +201,10 @@ export class Walker {
             const v = all.length > 4 ? all.slice(all.length - 4) : all;
             switch (st.fillCs) {
               case 'gray':
-                if (v.length > 0) { const b = toByte(v[0]); st.fill = [b, b, b]; }
+                if (v.length > 0) { const b = toByte(v[0]!); st.fill = [b, b, b]; }
                 break;
               case 'rgb':
-                if (v.length >= 3) st.fill = [toByte(v[0]), toByte(v[1]), toByte(v[2])];
+                if (v.length >= 3) st.fill = [toByte(v[0]!), toByte(v[1]!), toByte(v[2]!)];
                 break;
               case 'other': st.fill = null; break;
             }
@@ -266,10 +266,10 @@ export class Walker {
     if (bbox?.kind === 'array') {
       const v = bbox.value.map(o => resolveObject(ctx.doc, o)).map(o => o === null ? null : num(o)).filter(v => v !== null);
       if (v.length !== 4) throw new Error('form /BBox');
-      const l = Math.min(v[0], v[2]);
-      const r = Math.max(v[0], v[2]);
-      const bottom = Math.min(v[1], v[3]);
-      const top = Math.max(v[1], v[3]);
+      const l = Math.min(v[0]!, v[2]!);
+      const r = Math.max(v[0]!, v[2]!);
+      const bottom = Math.min(v[1]!, v[3]!);
+      const top = Math.max(v[1]!, v[3]!);
       const clip = this.rectClip(inner, formMatrix, [l, bottom, Math.fround(r - l), Math.fround(top - bottom)]);
       innerState.clip.intersect(clip);
     }

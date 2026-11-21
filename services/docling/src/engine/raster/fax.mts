@@ -50,13 +50,13 @@ export function decode(src: Uint8Array, p: Params, height: number): (Uint8Array 
       let bitpos0 = bitpos.value;
       const bitpos1 = Math.floor((bitpos.value + 7) / 8) * 8;
       while (byteAlign && bitpos0 < bitpos1) {
-        if ((src[Math.floor(bitpos0 / 8)] & (1 << (7 - bitpos0 % 8))) !== 0) byteAlign = false;
+        if (((src[Math.floor(bitpos0 / 8)] ?? 0) & (1 << (7 - bitpos0 % 8))) !== 0) byteAlign = false;
         else bitpos0++;
       }
       if (byteAlign) bitpos.value = bitpos1;
     }
     if (p.blackIs1) {
-      for (let i = 0; i < line.length; i++) line[i] = ~line[i];
+      for (let i = 0; i < line.length; i++) line[i] = ~(line[i] ?? 0);
     }
     out.push(line);
   }
@@ -80,16 +80,16 @@ function findBit(buf: Uint8Array, max: number, start: number, bit: boolean): num
   const xor = bit ? 0 : 0xff;
   let pos = start;
   while (pos < max && pos % 8 !== 0) {
-    if ((((buf[Math.floor(pos / 8)] ^ xor) >> (7 - pos % 8)) & 1) === 1) return pos;
+    if (((((buf[Math.floor(pos / 8)] ?? 0) ^ xor) >> (7 - pos % 8)) & 1) === 1) return pos;
     pos++;
   }
   while (pos + 8 <= max) {
-    const b = buf[Math.floor(pos / 8)] ^ xor;
+    const b = (buf[Math.floor(pos / 8)] ?? 0) ^ xor;
     if (b !== 0) return pos + Math.clz32(b) - 24;
     pos += 8;
   }
   while (pos < max) {
-    if ((((buf[Math.floor(pos / 8)] ^ xor) >> (7 - pos % 8)) & 1) === 1) return pos;
+    if (((((buf[Math.floor(pos / 8)] ?? 0) ^ xor) >> (7 - pos % 8)) & 1) === 1) return pos;
     pos++;
   }
   return max;
@@ -97,7 +97,7 @@ function findBit(buf: Uint8Array, max: number, start: number, bit: boolean): num
 
 /** FaxG4FindB1B2: reference transitions to the right of a0. */
 function findB1B2(reference: Uint8Array, columns: number, a0: number, a0color: boolean): [number, number] {
-  let firstBit = a0 < 0 || (reference[Math.floor(a0 / 8)] & (1 << (7 - a0 % 8))) !== 0;
+  let firstBit = a0 < 0 || ((reference[Math.floor(a0 / 8)] ?? 0) & (1 << (7 - a0 % 8))) !== 0;
   let b1 = findBit(reference, columns, a0 + 1, !firstBit);
   if (b1 >= columns) return [columns, columns];
   if (firstBit !== a0color) {
@@ -117,11 +117,11 @@ function fillBits(dest: Uint8Array, columns: number, startpos: number, endpos: n
   const firstByte = Math.floor(startpos / 8);
   const lastByte = Math.floor((endpos - 1) / 8);
   if (firstByte === lastByte) {
-    for (let i = startpos % 8; i <= (endpos - 1) % 8; i++) dest[firstByte] = dest[firstByte] - (1 << (7 - i));
+    for (let i = startpos % 8; i <= (endpos - 1) % 8; i++) dest[firstByte] = (dest[firstByte] ?? 0) - (1 << (7 - i));
     return;
   }
-  for (let i = startpos % 8; i < 8; i++) dest[firstByte] = dest[firstByte] - (1 << (7 - i));
-  for (let i = 0; i <= (endpos - 1) % 8; i++) dest[lastByte] = dest[lastByte] - (1 << (7 - i));
+  for (let i = startpos % 8; i < 8; i++) dest[firstByte] = (dest[firstByte] ?? 0) - (1 << (7 - i));
+  for (let i = 0; i <= (endpos - 1) % 8; i++) dest[lastByte] = (dest[lastByte] ?? 0) - (1 << (7 - i));
   if (lastByte > firstByte + 1) dest.fill(0, firstByte + 1, lastByte);
 }
 
@@ -136,11 +136,11 @@ function getRun(ins: Uint8Array, src: Uint8Array, bitpos: BitPosition): number |
     off++;
     if (n === 0xff || bitpos.value >= bitsize) return null;
     code = (code << 1) >>> 0;
-    if ((src[Math.floor(bitpos.value / 8)] & (1 << (7 - bitpos.value % 8))) !== 0) code = (code + 1) >>> 0;
+    if (((src[Math.floor(bitpos.value / 8)] ?? 0) & (1 << (7 - bitpos.value % 8))) !== 0) code = (code + 1) >>> 0;
     bitpos.value++;
     const next = off + n * 3;
     while (off < next) {
-      if (ins[off] === code) return ins[off + 1] + ins[off + 2] * 256;
+      if (ins[off] === code) return (ins[off + 1] ?? 0) + (ins[off + 2] ?? 0) * 256;
       off += 3;
     }
   }
