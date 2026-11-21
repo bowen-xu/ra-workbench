@@ -6,10 +6,13 @@ import {setImmediate} from 'node:timers/promises';
 import {F64BitsV1} from '@research-assistant/workbench-backend-sdk/duplicate-review';
 import {CatalogOutputSerde, type CatalogOutput} from '@research-assistant/workbench-backend-sdk/catalog';
 import {EvidenceMatrixDraftSerde} from '@research-assistant/workbench-backend-sdk/evidence-matrix';
+import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
+import {PluginDataError} from '../../src/data-interface/plugin-resources.mts';
+import {OriginalSqlFailure} from '../../src/data-interface/original-sql-failure.mts';
 import {Database} from '../../src/data-interface/database.mts';
 import {migrate} from '../../src/storage/testing-migrations.mts';
 import {openFixtureConnection} from '../original/agent/sqlite-fixture-owner.mts';
-import {copyDto, requiredValue, object, string, array} from '../original/serde-value.mts';
+import {copyDto, requiredValue, object, string, array, record} from '../original/serde-value.mts';
 import {withSqlGuard} from '../original/sqlite-guard.mts';
 import {draft, cell, statement} from '../original/runtime-plugins/literature-trace/context-metadata-original/matrix-fixture.mts';
 
@@ -100,4 +103,17 @@ test('owned codec copies preserve opaque SDK constructors and exact floating poi
   row.leftTitle = 'Edited'; assert.equal(initial.leftTitle, 'Original');
   assert.ok(row.confidenceBits instanceof F64BitsV1); assert.notEqual(row.confidenceBits, initial.confidenceBits);
   assert.equal(row.confidenceBits.asString(), initial.confidenceBits.asString()); assert.ok(Object.is(row.confidenceBits.toF64(), -0));
+});
+
+
+test('raw original failure observations retain identity and the existing private-cause redaction', () => {
+  const data = new PluginDataError('synthetic_failure', 'safe original cause', 'package', 'resource', 1, 'execute');
+  data.originalSqlFailure = OriginalSqlFailure.capture(new Error('synthetic private persisted cause'));
+  const failure = NativeHostError.new('storage_error', 'safe original failure'); failure.dataError = data;
+  assert.equal(record(failure), failure); assert.equal(record(failure).dataError, data);
+  assert.equal(record(record(failure).dataError), data);
+  assert.ok(data.originalSqlFailure.message().includes('synthetic private persisted cause'));
+  assert.equal(JSON.stringify(failure.toJSON()).includes('synthetic private persisted cause'), false);
+  const opaque = {count: 9007199254740993n, pending: false, text: ''}; assert.equal(record(opaque), opaque);
+  for (const invalid of [null, undefined, [], '', 0, false]) assert.throws(() => record(invalid));
 });

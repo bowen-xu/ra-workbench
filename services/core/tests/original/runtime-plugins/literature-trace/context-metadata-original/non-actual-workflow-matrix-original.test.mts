@@ -1,3 +1,4 @@
+import {record as requireFixtureRecord} from "../../../serde-value.mts";
 /** Complete original matrix.rs cases, original selected-scope/response branches and SQL. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +19,7 @@ test('matrix_outcomes_reject_unselected_sources_and_wrong_decision_family', asyn
     [{kind: 'matrixEvidence', input: {kind: 'sources', sources: []}}, {kind: 'matrixEvidence', decision: {kind: 'validated', rejection: null}}],
     [{kind: 'candidateReview', input: {kind: 'derivedValidation', input: {kind: 'provenance', provenanceKind: 'ai_suggestion'}}}, {kind: 'candidateReview', decision: {kind: 'validated', rejection: null}}],
   ];
-  for (const [input, decision] of cases) {const f = await Fixture.create(t); await configure(f, output(input, decision)); const diagnostic = await failure(f.service.analysisWorkflowDecision(f.key, input)); assert.equal(diagnostic.code, 'plugin_host_response_mismatch'); assert.ok(diagnostic.instanceId !== null); assert.ok(diagnostic.requestId !== null); assert.equal(await withDb(f.store, db => scalar(db, SQL['analysis_workflow_waits/matrix.rs'][0]!)), 0n); await f.service.shutdown();}
+  for (const [input, decision] of cases) {const f = await Fixture.create(t); await configure(f, output(input, decision)); const diagnostic = await failure(f.service.analysisWorkflowDecision(f.key, input)); assert.equal(requireFixtureRecord(diagnostic).code, 'plugin_host_response_mismatch'); assert.ok(requireFixtureRecord(diagnostic).instanceId !== null); assert.ok(requireFixtureRecord(diagnostic).requestId !== null); assert.equal(await withDb(f.store, db => scalar(db, SQL['analysis_workflow_waits/matrix.rs'][0]!)), 0n); await f.service.shutdown();}
 });
 test('matrix_preview_wait_releases_guard_and_rechecks_original_matrix_revision', async t => {
   const f = await Fixture.create(t), [credentials, input] = await seededTask(f), draft = await fixtures.task(input); draft.paperTemplateRef = null; draft.overviewProfileSelectionRevision = null; await matrixFixture.seed(f); await withDb(f.store, db => db.exec(SQL['analysis_workflow_waits/matrix.rs'][1]!));

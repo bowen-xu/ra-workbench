@@ -20,6 +20,12 @@ export function string(value: JsonValue | undefined): string {
   return value;
 }
 
+/** Catch/SQL observations retain unknown fields until each field is checked. */
+export function record(value: unknown): Record<string, unknown> {
+  assert.ok(typeof value === 'object' && value !== null && !Array.isArray(value), 'original fixture record required');
+  return value as Record<string, unknown>;
+}
+
 export function array(value: JsonValue | undefined): JsonValue[] {
   assert.ok(Array.isArray(value), 'original JSON array required');
   return value;

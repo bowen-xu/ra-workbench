@@ -44,7 +44,7 @@ test('provider_settings_require_credentials_and_allowlisted_urls', async () => {
     const draft = deepseekDraft(); await assert.rejects(saveProviderSettings(db, credentials, structuredClone(draft)), aiError('CredentialMissing'));
     const secret = `test-${randomUUID()}`; await credentials.set('deepseek', secret); const saved = await saveProviderSettings(db, credentials, draft); assert.equal(saved.enabled, true);
     assert.ok(saved.credentialMask !== null && !saved.credentialMask.includes(secret));
-    const row = await db.get("select provider_id || base_url || model_id from ai_provider_settings where provider_id = 'deepseek'"); assert.ok(row); const value = Object.values(row)[0]; assert.equal(typeof value, 'string'); assert.ok(!value.includes(secret));
+    const row = await db.get("select provider_id || base_url || model_id from ai_provider_settings where provider_id = 'deepseek'"); assert.ok(row); const value = Object.values(row)[0]; assert.equal(typeof value, 'string'); assert.ok(typeof value === 'string'); assert.ok(!value.includes(secret));
     await assert.rejects(saveProviderSettings(db, credentials, {...savedDraft(saved), baseUrl: 'https://example.com'}), aiError('InvalidInput'));
     await assert.rejects(saveProviderSettings(db, credentials, {...savedDraft(saved), modelId: 'deepseek-chat'}), aiError('InvalidInput'));
   } finally {await db.close();}

@@ -28,7 +28,7 @@ test('original_core_startup_import_and_once_only_marker_use_real_two_read_facet'
     await migrate(db); await db.exec("insert into bibliographic_items(id,item_type,title,created_at,updated_at) values('paper','journalArticle','Synthetic paper','now','now');insert into structured_reading_units(id,paper_id,unit_kind,title,body,epistemic_role,created_at,updated_at) values('unit','paper','research_question','Question','Original manual body.','question','now','now');");
     const draft = () => ({catalog:null,presentations:[],contexts:[]}), pending = await importStartupWithEvidence(null, db, draft(), null); assert.deepEqual(pending.deferredPaperIds, ['paper']);
     const first = await importStartupWithEvidence(f.resources, db, draft(), null); assert.equal(first.importedPaperCount, 1n); assert.deepEqual(first.deferredPaperIds, []);
-    const before = await scalar(db, "select content_json from structured_resources where paper_id='paper' and kind='structuredReading'"); assert.equal(typeof before, 'string'); assert.ok(before.includes('Original manual body.'));
+    const before = await scalar(db, "select content_json from structured_resources where paper_id='paper' and kind='structuredReading'"); assert.equal(typeof before, 'string'); assert.ok(typeof before === 'string'); assert.ok(before.includes('Original manual body.'));
     await db.run("update structured_reading_units set body='Later legacy body must not reproject' where id='unit'"); const again = await importStartupWithEvidence(f.resources, db, draft(), null); assert.equal(again.importedPaperCount, 0n); assert.equal(await scalar(db, "select content_json from structured_resources where paper_id='paper' and kind='structuredReading'"), before);
   } finally {await db.close();}
 });

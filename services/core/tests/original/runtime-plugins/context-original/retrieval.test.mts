@@ -1,3 +1,4 @@
+import {record as requireFixtureRecord} from "../../serde-value.mts";
 import {join as joinFixturePath} from 'node:path';
 import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 /** Original literature_retrieval/execute/tests.rs: real state, SQL and decode order. */
@@ -38,7 +39,7 @@ test('complete_prefix_rechecks_changed_and_previously_missing_rows_before_native
     const f=await fixture(t);await using db=await f.state.store.connection();for(const id of ['first','missing'])await f.state.resources.capture(db,f.state.reads,'concept-identity',[{kind:'text',value:id}]);
     const initial=await rejected(consume(db,f.state,reply()));assert.ok(initial instanceof RetrievalError&&initial.kind==='Rejected');await db.exec(sql);
     const error=await rejected(consume(db,f.state,reply()));assert.ok(error instanceof RetrievalError&&error.kind==='Data');assert.equal(error.data.code,'plugin_data_snapshot_changed');
-    const wire=error.intoWire('client','trace','read','notStarted');assert.equal(wire.nativeFailure.kind,'sourceData');assert.ok(!('nativeRequestId' in wire.nativeFailure));assert.equal(db.isAutocommit(),true);
+    const wire=error.intoWire('client','trace','read','notStarted');assert.equal(requireFixtureRecord(wire.nativeFailure).kind,'sourceData');assert.ok(!('nativeRequestId' in requireFixtureRecord(wire.nativeFailure)));assert.equal(db.isAutocommit(),true);
   }
 });
 async function seedTrace(f:Awaited<ReturnType<typeof fixture>>) {await using db=await f.state.store.connection();await db.run("insert into concept_retrieval_traces(id,query_sha256,status,config_json,context_text,context_sha256,seed_count,edge_count,source_count,external_paper_count,created_at,expires_at) values('trace',?1,'previewed','{\"semanticStatus\":\"used\"}','context',?1,2,0,0,0,'now','future')",['a'.repeat(64)]);}

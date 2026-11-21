@@ -6,7 +6,8 @@
   "include": [
     "src/**/*.mts",
     "src/**/*.ts",
-    "tests/original/runtime-plugins/attachments-original/**/*.mts"
+    "tests/original/runtime-plugins/attachments-original/**/*.mts",
+    "tests/original/runtime-plugins/general-import-reading-original/pdf*.mts"
   ],
   "exclude": []
 }
