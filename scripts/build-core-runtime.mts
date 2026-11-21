@@ -30,6 +30,7 @@ const testConfigurations = new Map([
   ['--with-agent-profile-tests', 'services/core/tsconfig.agent-profile-tests.json'],
   ['--with-writing-runtime-tests', 'services/core/tsconfig.writing-runtime-tests.json'],
   ['--with-native-runtime-tests', 'services/core/tsconfig.native-runtime-tests.json'],
+  ['--with-sql-original-tests', 'services/core/tsconfig.sql-original-tests.json'],
 ]);
 const allowed = new Set(['--incremental', ...testConfigurations.keys()]);
 if (new Set(arguments_).size !== arguments_.length || arguments_.some(value => !allowed.has(value))

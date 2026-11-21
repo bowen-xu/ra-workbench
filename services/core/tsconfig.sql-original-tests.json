@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "typeRoots": ["./node_modules/@types", "../../node_modules/@types"]
+  },
+  "include": [
+    "src/**/*.mts",
+    "src/**/*.ts",
+    "tests/original/ai/repository-original/generated.test.mts",
+    "tests/original/ai/repository-original/portrait.test.mts",
+    "tests/contracts/original-sql-hook-bindings.test.mts"
+  ],
+  "exclude": []
+}

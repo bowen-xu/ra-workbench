@@ -1,3 +1,4 @@
+import {originalSql} from "../../sqlite-hooks.mts";
 import {join as joinFixturePath} from 'node:path';
 import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 /** Full original duplicate_undo fixture, sharing the unique original Core Note fixture. */
@@ -28,6 +29,6 @@ export class Fixture {
 export async function failure(operation:Promise<unknown>){try{await operation;}catch(error){assert.ok(error instanceof UndoFailure);return error;}return assert.fail('original undo operation must fail');}
 export function nalTable(name:string){return name.startsWith('nal_')||name==='concepts';}
 export function nestedTable(name:string){return name.startsWith('collection')||name==='item_relation_assignments'||nalTable(name);}
-export function clearAuthorizer(f:Fixture){return f.data.read(async db=>{db.authorizer(null);});}
+export function clearAuthorizer(f:Fixture){return f.data.read(async db=>{originalSql(db).authorizer(null);});}
 export function revisions(f:Fixture){return f.data.read(async db=>{const collection=await db.get('select revision from collection_state',[]),nal=await db.get('select revision from nal_state',[]);assert.ok(collection&&nal);return[Object.values(collection)[0],Object.values(nal)[0]] as const;});}
 export async function failure(operation:Promise<unknown>){try{await operation;}catch(error){assert.ok(error instanceof UndoFailure);return error;}return assert.fail('original undo operation must fail');}

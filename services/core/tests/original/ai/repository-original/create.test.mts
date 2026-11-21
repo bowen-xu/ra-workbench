@@ -1,3 +1,4 @@
+import {originalSql, Authorization, type AuthContext} from "../../sqlite-hooks.mts";
 /** All six original run_repository/create_tests.rs identity/settlement cases. */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,7 +7,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import sqlite3 from '@appthreat/sqlite3';
-import {Authorization, type AuthContext} from '../../../../src/storage/connection.mts';
+
 import {Database} from '../../../../src/data-interface/database.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import {RunCreateIdentities} from '../../../../src/ai/run-repository/create.mts';
@@ -58,21 +59,21 @@ test('guarded_creation_blocks_owner_when_commit_fails', async () => {
 });
 test('guarded_creation_preserves_unknown_when_rollback_fails', async () => {
   const f = await guardedFixture(); try {
-    const guard = await f.owner.lock(); await guard.raw.exec("create temp trigger fault_scope before insert on main.ai_scope_items\n         begin select raise(abort, 'fixture scope failure'); end;"); guard.raw.authorizer(denyRollback);
+    const guard = await f.owner.lock(); await guard.raw.exec("create temp trigger fault_scope before insert on main.ai_scope_items\n         begin select raise(abort, 'fixture scope failure'); end;"); originalSql(guard.raw).authorizer(denyRollback);
     const error = await expectAiError(insertRunGuarded(guard, f.credentials.credentials(), f.draft, null), 'RunCreationUnknown');
     assert.ok(typeof error.detail === 'object' && error.detail !== null && 'phase' in error.detail); assert.equal(error.detail.phase, 'rollback'); assert.equal(error.detail.safeCause, 'sql_rollback_failed'); assert.equal(error.detail.priorCode, 'storage_error');
-    assert.ok(error.userMessage().includes('原错误码：storage_error')); assert.equal(guard.raw.inTransaction, true); guard.raw.authorizer(null); await guard.raw.exec('rollback');
+    assert.ok(error.userMessage().includes('原错误码：storage_error')); assert.equal(guard.raw.inTransaction, true); originalSql(guard.raw).authorizer(null); await guard.raw.exec('rollback');
     await guard.close(); await assert.rejects(f.owner.lock(), 'manual cleanup must not clear the recovery barrier'); await f.owner.shutdown();
     const reopened = await Database.open(await sqlite3.open(f.path), join(f.root, 'log')); await using held = await reopened.lock(); assert.equal(await scalar(held.raw, 'select count(*) from ai_runs'), 0n);
   } finally {await f.cleanup();}
 });
 test('commit_and_cleanup_failure_keep_the_original_sqlite_code', async () => {
   const f = await guardedFixture(true); try {
-    const guard = await f.owner.lock(); await guard.raw.exec(commitFault); guard.raw.authorizer(denyRollback);
+    const guard = await f.owner.lock(); await guard.raw.exec(commitFault); originalSql(guard.raw).authorizer(denyRollback);
     const error = await expectAiError(insertRunGuarded(guard, f.credentials.credentials(), f.draft, null), 'RunCreationUnknown');
     assert.ok(typeof error.detail === 'object' && error.detail !== null && 'phase' in error.detail); assert.equal(error.detail.phase, 'commit'); assert.equal(error.detail.safeCause, 'sql_commit_unknown_cleanup_failed'); assert.equal(error.detail.sqliteExtendedCode, 787);
     const message = error.userMessage(); assert.ok(message.includes('sql_commit_unknown_cleanup_failed')); assert.ok(message.includes('SQLite 扩展码：787')); assert.ok(!message.includes('missing'));
-    assert.equal(guard.raw.inTransaction, true); guard.raw.authorizer(null); await guard.raw.exec('rollback'); await guard.close(); await assert.rejects(f.owner.lock());
+    assert.equal(guard.raw.inTransaction, true); originalSql(guard.raw).authorizer(null); await guard.raw.exec('rollback'); await guard.close(); await assert.rejects(f.owner.lock());
   } finally {await f.cleanup();}
 });
 test('guarded_creation_preserves_confirmed_rejection_and_allows_later_creation', async () => {

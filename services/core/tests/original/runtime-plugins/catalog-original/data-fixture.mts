@@ -1,3 +1,4 @@
+import {originalSql, type AuthContext, Authorization} from "../../sqlite-hooks.mts";
 import {join as joinFixturePath} from 'node:path';
 import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 /** Full original literature_catalog/data/fixture.rs. */
@@ -6,8 +7,8 @@ import type {TestContext} from 'node:test';
 import {mkdir,writeFile,copyFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import sqlite3 from '@appthreat/sqlite3';
-import type {Connection,AuthContext} from '../../../../src/storage/connection.mts';
-import {Authorization} from '../../../../src/storage/connection.mts';
+import type {Connection} from '../../../../src/storage/connection.mts';
+
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import {Database} from '../../../../src/data-interface/database.mts';
 import type {DataRows,DataValue} from '@research-assistant/workbench-backend-sdk/data';
@@ -43,5 +44,5 @@ export class Fixture {
 export async function insertItem(db:Connection,id:string,title:string,year:bigint|null,at:string){await db.run("insert into bibliographic_items(id,item_type,title,issued_year,created_at,updated_at) values(?1,'journalArticle',?2,?3,?4,?4)",[id,title,year,at]);}
 export function text(value:string):DataValue{return{kind:'text',value};}
 export function texts(rows:DataRows):string[]{return rows.rows.map(row=>{const field=row[0];assert.ok(field?.kind==='text','expected original text ID');return field.value;});}
-export function observeReads(db:Connection):string[]{const reads:string[]=[];db.authorizer((context:AuthContext)=>{const action=context.action;if(action.kind==='Read')reads.push(action.tableName);else if(action.kind==='Transaction')reads.push('TRANSACTION');return Authorization.Allow;});return reads;}
-export function stopObserving(db:Connection){db.authorizer(null);}
+export function observeReads(db:Connection):string[]{const reads:string[]=[];originalSql(db).authorizer((context:AuthContext)=>{const action=context.action;if(action.kind==='Read')reads.push(action.tableName);else if(action.kind==='Transaction')reads.push('TRANSACTION');return Authorization.Allow;});return reads;}
+export function stopObserving(db:Connection){originalSql(db).authorizer(null);}

@@ -1,3 +1,4 @@
+import {originalSql} from "../sqlite-hooks.mts";
 /** Original five ignored actual-package HTTP acceptance bodies, source only. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,7 +40,7 @@ test('actual_package_http_failures_preserve_original_atomicity_parent_state_and_
   const unauthorized = await server.client.post(`http://${server.shared.host}/connector/saveItems`).header('X-Zotero-Connector-API-Version', '3').header('X-Research-Assistant-Connector-API-Version', '2').header(INSTANCE_HEADER, server.shared.instanceId).header(TOKEN_HEADER, '0'.repeat(64)).json(payload()).send(); assert.equal(unauthorized.status, 401); await server.shutdown();
 });
 test('actual_package_http_unknown_commit_fences_storage_and_reopen_recovers_original_session', actualPackage, async t => {
-  const directory = await temporaryDirectory(t), server = await TestServer.startWithBinding(directory, await selected()); await withDb(server.shared.store, async db => {db.commitHook(() => true);});
+  const directory = await temporaryDirectory(t), server = await TestServer.startWithBinding(directory, await selected()); await withDb(server.shared.store, async db => {originalSql(db).commitHook(() => true);});
   const response = await server.post('saveItems').json(payload()).send(); assert.equal(response.status, 500); const error = object(response.json()); assert.equal(error.error, 'storage_error'); assert.equal(object(error.saveOutcome!).status, 'unknown'); assert.equal(typeof error.requestId, 'string'); await assert.rejects(server.shared.store.connection()); await server.shutdownFenced();
   const reopened = await TestServer.startWithBinding(directory, await selected()); assert.deepEqual(await withDb(reopened.shared.store, db => tuple(db, SQL[13])), [0n]); const saved = await save(reopened, payload()); assert.deepEqual(await save(reopened, payload()), saved); await reopened.shutdown();
 });

@@ -1,3 +1,4 @@
+import {originalSql, Authorization, type AuthContext} from "../../sqlite-hooks.mts";
 /** All eight shared_outcome_tests.rs originals; real SQL/hook/fence owners. */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +9,7 @@ import {join} from 'node:path';
 import sqlite3 from '@appthreat/sqlite3';
 import {AgentEvent, encodeAgentEvent, type EventPayload} from '@research-assistant/agent-core/protocol';
 import {ConversationId} from '@research-assistant/agent-core/conversation';
-import {Authorization, SqliteError, SQLITE_BUSY_SNAPSHOT, type AuthContext, type Connection} from '../../../../src/storage/connection.mts';
+import {SqliteError, SQLITE_BUSY_SNAPSHOT, type Connection} from '../../../../src/storage/connection.mts';
 import {Database} from '../../../../src/data-interface/database.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import {finishRunGuarded, finishRun, ensureSharedRunOutcome} from '../../../../src/ai/run-state-repository.mts';
@@ -32,7 +33,7 @@ test('guarded_terminal_commit_failure_blocks_the_data_owner', async () => {
 test('guarded_terminal_rollback_failure_preserves_original_error_and_blocks', async () => {
   const f = await guardedFixture(); try {
     const guard = await f.owner.lock(); await guard.raw.exec("create temp trigger fault_terminal before update on main.ai_runs begin select raise(abort,'fixture failure'); end;");
-    guard.raw.authorizer((context: AuthContext) => context.action.kind === 'Transaction' && context.action.operation === 'Rollback' ? Authorization.Deny : Authorization.Allow);
+    originalSql(guard.raw).authorizer((context: AuthContext) => context.action.kind === 'Transaction' && context.action.operation === 'Rollback' ? Authorization.Deny : Authorization.Allow);
     const error = await expectAiError(finishRunGuarded(guard, f.run, 'failed', null, null, null), 'RunTerminalUnknown'); assert.ok(typeof error.detail === 'object' && error.detail !== null && 'phase' in error.detail);
     assert.equal(error.detail.phase, 'rollback'); assert.equal(error.detail.safeCause, 'sql_rollback_failed'); assert.equal(error.detail.priorCode, 'storage_error');
     clearAuthorizer(guard.raw); await guard.raw.exec('rollback'); await guard.close(); await assert.rejects(f.owner.lock());
@@ -61,7 +62,7 @@ test('terminal_projection_rejects_a_changed_shared_binding_snapshot', async () =
     await db.run(generatingSql, [run, 'a'.repeat(64)]); await db.run("insert into agent_conversations(id,title) values(?1,'fixture')", [conversation]);
     const peer = await sqlite3.open(path); let injected = false;
     try {
-      db.authorizer((context: AuthContext) => {
+      originalSql(db).authorizer((context: AuthContext) => {
         if (context.action.kind === 'Update' && context.action.tableName === 'ai_runs' && !injected) {
           injected = true;
           // Original hook synchronously commits through the second connection.

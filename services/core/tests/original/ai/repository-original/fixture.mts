@@ -1,8 +1,9 @@
+import {originalSql, type AuthContext, Authorization} from "../../sqlite-hooks.mts";
 /** Original run_repository/create_tests.rs helpers and legacy_binding_fault_tests.rs. */
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import type {Connection, AuthContext} from '../../../../src/storage/connection.mts';
-import {Authorization} from '../../../../src/storage/connection.mts';
+import type {Connection} from '../../../../src/storage/connection.mts';
+
 import type {DatabaseGuard} from '../../../../src/data-interface/database.mts';
 import type {AiTaskSpecDraft} from '../../../../src/ai/model.mts';
 import type {JsonCredentialStore} from '../../../../src/ai/credential.mts';
@@ -37,11 +38,11 @@ export async function insertRunWithSharedSubmission(connection: Connection, cred
 /** Deny schema only after the real target write is prepared; no fake counter. */
 export function denySchemaAfterWrite(db: Connection, target: string): {value: boolean} {
   let armed = false; const denied = {value: false};
-  db.authorizer((context: AuthContext) => {
+  originalSql(db).authorizer((context: AuthContext) => {
     const action = context.action;
     if ((action.kind === 'Insert' || action.kind === 'Update') && action.tableName === target) {armed = true; return Authorization.Allow;}
     if (action.kind === 'Read' && action.tableName === 'sqlite_master' && armed) {denied.value = true; return Authorization.Deny;}
     return Authorization.Allow;
   }); return denied;
 }
-export function clearAuthorizer(db: Connection): void {db.authorizer(null);}
+export function clearAuthorizer(db: Connection): void {originalSql(db).authorizer(null);}

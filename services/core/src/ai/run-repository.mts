@@ -50,7 +50,9 @@ function runFromRow(row: SqlRow): AiRun {return {
   scopeItems: [], stages: [], overviewRetry: null, overviewProfile: null, suggestionCandidateKind: null, matrixSynthesisContext: null, sharedConversationId: null, sharedRequestId: null, sharedTurnId: null, sharedTurnOutcome: null, sharedCandidateId: null, sharedTerminalStatus: null,
 };}
 async function sharedTurnId(connection: Connection, conversationId: ConversationId, requestId: string): Promise<string | null> {
-  const row = await connection.get('select turn_id from agent_submissions where conversation_id=?1 and request_id=?2', [conversationId, requestId]) as SqlRow | undefined;
+  let row: SqlRow | undefined;
+  try {row = await connection.get<SqlRow>('select turn_id from agent_submissions where conversation_id=?1 and request_id=?2', [conversationId, requestId]);}
+  catch (cause) {throw AiError.fromDatabase(cause);}
   if (row === undefined) return null; try {return normalizeUuid(text(row, 'turn_id'));} catch {throw AiError.fromDatabase(new Error('Invalid query'));}
 }
 async function listScopeItems(connection: Connection, runId: string): Promise<AiScopeItem[]> {

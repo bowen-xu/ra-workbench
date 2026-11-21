@@ -1,3 +1,4 @@
+import {originalSql} from "../../sqlite-hooks.mts";
 import {join as joinFixturePath} from 'node:path';
 import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 /** Full original literature_lifecycle/tests/fixture.rs; no replacement state owner. */
@@ -17,4 +18,4 @@ export class Fixture {
   async reopenFenced(){await assert.rejects(this.data.db.lock());assert.equal(this.data.db.strongCount(),1);await this.data.db[Symbol.asyncDispose]();const sql=await sqlite3.open(this.databasePath);await migrate(sql);this.data.db=await Database.open(sql,join(dirname(this.databasePath),'data-log'));return this;}
 }
 export async function failure(operation:Promise<unknown>){try{await operation;}catch(error){assert.ok(error instanceof LifecycleFailure);return error;}return assert.fail('original lifecycle operation must fail');}
-export function recordOrder(db:Connection){const order:string[]=[];db.createScalarFunction('synthetic_lifecycle_record',1,{utf8:true},(value:string)=>{order.push(value);return 0n;});return order;}
+export function recordOrder(db:Connection){const order:string[]=[];originalSql(db).createScalarFunction('synthetic_lifecycle_record',1,{utf8:true},(value:string)=>{order.push(value);return 0n;});return order;}

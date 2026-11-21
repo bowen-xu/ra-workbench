@@ -13,6 +13,10 @@ import {insertOverviewProfile} from '../../overview-profile-repository.mts';
 import {insertSuggestionContext} from '../../suggestion-context-repository.mts';
 import {insertMatrixSynthesisContext} from '../../matrix-synthesis-context-repository.mts';
 export async function insertRunRecords(source: PaperGenerationSource, tx: Connection, draft: AiTaskSpecDraft, sharedSubmission: readonly [string, string] | null, identities: RunCreateIdentities, preview: AiTaskPreview, retryContext: AiOverviewRetryContext | null): Promise<AiRun> {
+  try {return await insertRecords(source, tx, draft, sharedSubmission, identities, preview, retryContext);}
+  catch (cause) {if (cause instanceof AiError) throw cause; throw AiError.fromDatabase(cause);}
+}
+async function insertRecords(source: PaperGenerationSource, tx: Connection, draft: AiTaskSpecDraft, sharedSubmission: readonly [string, string] | null, identities: RunCreateIdentities, preview: AiTaskPreview, retryContext: AiOverviewRetryContext | null): Promise<AiRun> {
   const runId = identities.run; await insertRunRecord(tx, runId, draft, preview);
   const hasLegacyBindings = boolean(await requiredRow(tx, "select exists(select 1 from sqlite_master where type='table' and name='agent_legacy_ai_run_bindings') as value", []), 'value');
   if (hasLegacyBindings && usesSharedAgentCompatibility(draft.taskKind)) {
