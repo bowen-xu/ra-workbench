@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { classifyBoundary, boundaryKey, collectWorkbenchImports, checkWorkbenchBoundaries, findExcludedWorkbenchPluginSources } from "./workbench-boundaries.mts";
+import { classifyBoundary, boundaryKey, collectWorkbenchImports, checkWorkbenchBoundaries, findExcludedWorkbenchPluginSources, type BoundaryEdge, type BoundaryPolicy, type BoundaryBaseline } from "./workbench-boundaries.mts";
 
-const roots = [];
-function fixture(files) {
+const roots: string[] = [];
+function fixture(files: Readonly<Record<string, string>>): string {
   const root = mkdtempSync(join(tmpdir(), "workbench-boundaries-"));
   roots.push(root);
   for (const [file, text] of Object.entries(files)) {
@@ -17,14 +17,19 @@ function fixture(files) {
 }
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
+function requireEdge(edge: BoundaryEdge | undefined): BoundaryEdge {
+  if (edge === undefined) throw new Error("Expected original import edge");
+  return edge;
+}
+
 const core = "apps/web/src/core/", plugin = "apps/web/src/plugins/demo/";
-const policy = {
+const policy: BoundaryPolicy = {
   schemaVersion: 1,
   publicEntries: [core + "public/ui.ts", plugin + "public/workspace.ts"],
   contracts: [core + "contracts/ui.ts", plugin + "public/contracts.ts"],
 };
-const empty = { schemaVersion: 1, workItems: { migration: "Migrate exact old edges" }, exceptions: [] };
-const check = root => checkWorkbenchBoundaries(collectWorkbenchImports(root), policy, empty);
+const empty: BoundaryBaseline = { schemaVersion: 1, workItems: { migration: "Migrate exact old edges" }, exceptions: [] };
+const check = (root: string) => checkWorkbenchBoundaries(collectWorkbenchImports(root), policy, empty);
 const support = {
   [core + "private.ts"]: "export const value = 1; export const other = 2;",
   [core + "public/ui.ts"]: 'export {value} from "../private";',
@@ -69,7 +74,7 @@ describe("Web ownership boundaries", () => {
     expect(report.violations).toEqual([expect.objectContaining({
       from: "tests/ui/writing.pw.ts", target, kind: "dynamic-import", names: "*", reason: "core-plugin-implementation",
     })]);
-    const baseline = {...empty, exceptions: [["tests/ui/writing.pw.ts", target, "dynamic-import", "*", 1, "migration"]]};
+    const baseline: BoundaryBaseline = {...empty, exceptions: [["tests/ui/writing.pw.ts", target, "dynamic-import", "*", 1, "migration"]]};
     expect(checkWorkbenchBoundaries(collectWorkbenchImports(root), policy, baseline).ok).toBe(false);
   });
 
@@ -105,7 +110,7 @@ describe("Web ownership boundaries", () => {
   it("does not let Core import root implementations or private types", () => {
     for (const typeOnly of [false, true]) {
       const edge = {from: core + "feature.ts", target: "plugins/demo/src/private.ts", kind: "import", names: "pluginValue", typeOnly, line: 1};
-      const baseline = {...empty, exceptions: [[edge.from, edge.target, edge.kind, edge.names, 1, "migration"]]};
+      const baseline: BoundaryBaseline = {...empty, exceptions: [[edge.from, edge.target, edge.kind, edge.names, 1, "migration"]]};
       expect(checkWorkbenchBoundaries([edge], policy, baseline).violations[0]).toMatchObject({reason: "core-plugin-implementation"});
     }
     const contract = "plugins/demo/src/public/contracts.ts", scoped = {...policy, contracts: [...policy.contracts, contract]};
@@ -135,7 +140,7 @@ describe("Web ownership boundaries", () => {
       [plugin + "feature.test.tsx", "dynamic-import", entry], [plugin + "feature.test.tsx", "mock", entry],
       [plugin + "feature.test.tsx", "export", entry],
       ["tests/ui/feature.pw.ts", "import", entry], ["tests/unit/feature.test.js", "import", entry],
-    ]) expect(checkWorkbenchBoundaries([{from, target, kind, names: "bind", line: 1}], scoped, empty).violations[0]).toMatchObject({reason: "application-reverse-import"});
+    ] as const) expect(checkWorkbenchBoundaries([{from, target, kind, names: "bind", line: 1}], scoped, empty).violations[0]).toMatchObject({reason: "application-reverse-import"});
   });
   it("rejects broad, duplicated or public test assembly entry declarations", () => {
     const entry = "apps/web/src/app/Configuration.testSupport.tsx";
@@ -158,7 +163,7 @@ describe("Web ownership boundaries", () => {
       [plugin + "feature.test.ts", "dynamic-import", entry],
       ["tests/unit/feature.test.ts", "dynamic-import", entry],
       ["tests/ui/continuity.pw.ts", "import", entry],
-    ]) {
+    ] as const) {
       const edge = {from, target, kind, names: "*", typeOnly: false, line: 1};
       expect(checkWorkbenchBoundaries([edge], scoped, empty).violations[0]).toMatchObject({reason: "application-reverse-import"});
     }
@@ -205,7 +210,7 @@ describe("Web ownership boundaries", () => {
   it("does not grandfather Core implementation dependencies on application or plugin implementations", () => {
     for (const target of [plugin + "private.ts", "apps/web/src/app/adapter.ts"]) {
       const edge = {from:core + "feature.ts",target,kind:"import",names:"value",typeOnly:false,line:1};
-      const baseline = {...empty,exceptions:[[edge.from,edge.target,edge.kind,edge.names,1,"migration"]]};
+      const baseline: BoundaryBaseline = {...empty,exceptions:[[edge.from,edge.target,edge.kind,edge.names,1,"migration"]]};
       expect(checkWorkbenchBoundaries([edge],policy,baseline).violations).toHaveLength(1);
     }
   });
@@ -274,6 +279,27 @@ describe("Web ownership boundaries", () => {
     expect(check(root).violations[0]).toMatchObject({reason:"contract-private-import"});
   });
 
+  it("retains the compiler-resolved installed public package identity and actual declaration filename case", () => {
+    const root = fixture({...support,
+      "node_modules/@research-assistant/core/package.json": JSON.stringify({name:"@research-assistant/core",type:"module",exports:{"./hbs":{types:"./lib/Hbs.d.ts"}}}),
+      "node_modules/@research-assistant/core/lib/Hbs.d.ts": "export interface HbsView {readonly id:string}",
+      [core + "contracts/ui.ts"]: 'import type {HbsView} from "@research-assistant/core/hbs"; export type View = HbsView;',
+    });
+    const edge = requireEdge(collectWorkbenchImports(root).find(edge => edge.specifier === "@research-assistant/core/hbs"));
+    expect(edge).toMatchObject({target:"packages/core/src/Hbs.ts",names:"type:HbsView",typeOnly:true});
+    expect(check(root).ok).toBe(true);
+  });
+
+  it("does not grant public identity when a package-shaped alias resolves to a differently named package", () => {
+    const root = fixture({...support,
+      "apps/web/tsconfig.app.json": JSON.stringify({compilerOptions:{baseUrl:".",paths:{"@research-assistant/fake":["../../node_modules/@research-assistant/core/lib/Hbs.d.ts"]}}}),
+      "node_modules/@research-assistant/core/package.json": JSON.stringify({name:"@research-assistant/core",type:"module",types:"./lib/Hbs.d.ts"}),
+      "node_modules/@research-assistant/core/lib/Hbs.d.ts": "export interface HbsView {readonly id:string}",
+      [core + "contracts/ui.ts"]: 'import type {HbsView} from "@research-assistant/fake"; export type View = HbsView;',
+    });
+    expect(check(root).violations[0]).toMatchObject({reason:"contract-private-import"});
+  });
+
   it("rejects reverse core dependencies even when the plugin offers a public implementation", () => {
     const root = fixture({ ...support, [core + "feature.ts"]: 'import {pluginValue} from "../plugins/demo/public/workspace";' });
     expect(check(root).violations[0]).toMatchObject({ reason: "core-plugin-implementation" });
@@ -308,8 +334,8 @@ describe("Web ownership boundaries", () => {
 
   it("rejects a second runtime import occurrence even when a legacy budget would cover it", () => {
     const root = fixture({...support, [runtimeSource]: 'async function importRuntimeModule(entryUrl: string) { await import(entryUrl); return import(entryUrl); }'});
-    const edges = collectWorkbenchImports(root), edge = edges.find(value => value.computed);
-    const baseline = {...empty, exceptions: [[edge.from, edge.target, edge.kind, edge.names, 2, "migration"]]};
+    const edges = collectWorkbenchImports(root), edge = requireEdge(edges.find(value => value.computed));
+    const baseline: BoundaryBaseline = {...empty, exceptions: [[edge.from, edge.target, edge.kind, edge.names, 2, "migration"]]};
     expect(checkWorkbenchBoundaries(edges, runtimePolicy, empty).violations).toEqual([expect.objectContaining({reason: "computed-import", enclosingFunction: "importRuntimeModule"})]);
     expect(checkWorkbenchBoundaries(edges, runtimePolicy, baseline).violations).toHaveLength(1);
   });
@@ -327,7 +353,7 @@ describe("Web ownership boundaries", () => {
     for (const source of [core + "contracts/unlisted.ts", core + "runtime/contracts.ts", core + "public/unlisted.ts"]) {
       expect(() => checkWorkbenchBoundaries([], {...policy, runtimeImportPorts: [{...runtimePort, source}]}, empty)).toThrow("cannot be a public entry or contract");
     }
-    for (const key of ["contracts", "publicEntries"]) {
+    for (const key of ["contracts", "publicEntries"] as const) {
       expect(() => checkWorkbenchBoundaries([], {...runtimePolicy, [key]: [...policy[key], runtimeSource]}, empty)).toThrow("cannot be a public entry or contract");
     }
     const root = fixture({...support, [core + "contracts/ui.ts"]: 'export async function importRuntimeModule(entryUrl: string) { return import(entryUrl); }'});
@@ -357,8 +383,8 @@ describe("Web ownership boundaries", () => {
 
   it("requires the exact imported names and occurrence count and reports retired exceptions", () => {
     const root = fixture({ ...support, [plugin + "feature.ts"]: 'import {value} from "../../core/private";' });
-    const edges = collectWorkbenchImports(root), edge = edges.find(row => row.from === plugin + "feature.ts");
-    const baseline = { ...empty, exceptions: [[edge.from, edge.target, edge.kind, edge.names, 1, "migration"]] };
+    const edges = collectWorkbenchImports(root), edge = requireEdge(edges.find(row => row.from === plugin + "feature.ts"));
+    const baseline: BoundaryBaseline = { ...empty, exceptions: [[edge.from, edge.target, edge.kind, edge.names, 1, "migration"]] };
     expect(checkWorkbenchBoundaries(edges, policy, baseline).ok).toBe(true);
     const differentName = { ...edge, names: "other" };
     expect(checkWorkbenchBoundaries([differentName], policy, baseline)).toMatchObject({ ok: false });
@@ -368,14 +394,14 @@ describe("Web ownership boundaries", () => {
 
   it("never uses a migration exception to legitimize a new public surface", () => {
     const edge = { from: core + "public/ui.ts", target: plugin + "private.ts", kind: "import", names: "pluginValue", typeOnly: false, line: 1 };
-    const baseline = { ...empty, exceptions: [[edge.from, edge.target, edge.kind, edge.names, 1, "migration"]] };
+    const baseline: BoundaryBaseline = { ...empty, exceptions: [[edge.from, edge.target, edge.kind, edge.names, 1, "migration"]] };
     expect(checkWorkbenchBoundaries([edge], policy, baseline).violations).toHaveLength(1);
   });
 });
 
 it("keeps Core test and preview-host access within Workbench ownership", () => {
   const policy = {contracts: [], publicEntries: []};
-  const edge = (from, target) => ({from, target, kind: "import", names: "value", typeOnly: false});
+  const edge = (from: string, target: string): BoundaryEdge => ({from, target, kind: "import", names: "value", typeOnly: false});
   expect(classifyBoundary(edge("tests/ui/reader.browser.ts", "apps/web/src/core/private.ts"), policy)).toBeNull();
   expect(classifyBoundary(edge("preview-host/index.ts", "apps/web/src/app/preview.tsx"), policy)).toBeNull();
   expect(classifyBoundary(edge("tests/ui/reader.browser.ts", "plugins/ra-literature-library/src/private.ts"), policy)).toBe("core-plugin-implementation");

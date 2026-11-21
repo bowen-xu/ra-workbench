@@ -1,18 +1,53 @@
 import {logicalProjectPath, projectSources} from "./project-layout.mts";
 import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
-import { createRequire } from "node:module";
+import * as ts from "typescript/unstable/ast";
+import {InspectionProgram, type ModuleRequest} from "./typescript-program.mts";
 import { dirname, extname, relative, resolve, sep } from "node:path";
 
-// Reuse the installed compiler and its resolver, including tsconfig path aliases.
-const require = createRequire(new URL("../apps/web/package.json", import.meta.url));
-const ts = require("typescript");
-const prefix = "apps/web/src/";
-const toPosix = value => value.split(sep).join("/");
-const platformImport = name => name.startsWith("@tauri-apps/");
-const rootPluginSource = file => /^plugins\/([^/]+)\/src\//u.exec(file);
-const workbenchSource = file => file.startsWith(prefix) || file.startsWith("tests/") || file.startsWith("preview-host/") || Boolean(rootPluginSource(file));
+export interface BoundaryEdge {
+  from: string;
+  target: string;
+  kind: string;
+  names: string;
+  typeOnly?: boolean;
+  line?: number;
+  computed?: boolean;
+  enclosingFunction?: string;
+  specifier?: string;
+}
+export interface BoundarySurfaces {
+  readonly publicEntries: readonly string[];
+  readonly contracts: readonly string[];
+  readonly browserTestEntries?: readonly string[];
+  readonly browserTestHelpers?: readonly string[];
+  readonly testAssemblyEntries?: readonly string[];
+}
+export interface RuntimeImportPort {
+  readonly source: string;
+  readonly kind: string;
+  readonly expression: string;
+  readonly function: string;
+  readonly count: number;
+  readonly description: string;
+}
+export interface BoundaryPolicy extends BoundarySurfaces {
+  readonly schemaVersion: number;
+  readonly runtimeImportPorts?: readonly RuntimeImportPort[];
+}
+export interface BoundaryBaseline {
+  readonly schemaVersion: number;
+  readonly workItems: Readonly<Record<string, string>>;
+  readonly exceptions: readonly (readonly [string, string, string, string, number, string])[];
+}
 
-function owner(file) {
+// Use the installed TS7 program/checker, including original tsconfig aliases.
+const prefix = "apps/web/src/";
+const toPosix = (value: string): string => value.split(sep).join("/");
+const platformImport = (name: string): boolean => name.startsWith("@tauri-apps/");
+const rootPluginSource = (file: string) => /^plugins\/([^/]+)\/src\//u.exec(file);
+const workbenchSource = (file: string): boolean => file.startsWith(prefix) || file.startsWith("tests/") || file.startsWith("preview-host/") || Boolean(rootPluginSource(file));
+
+function owner(file: string): string {
   if (file.startsWith("preview-host/")) return "preview-host";
   if (file.startsWith("tests/") || file.startsWith(prefix) && !file.startsWith(prefix + "plugins/") && /\.(?:test|spec|browser|testSupport)\.tsx?$/u.test(file)) return "core-test";
   const rootPlugin = rootPluginSource(file);
@@ -27,7 +62,7 @@ function owner(file) {
 
 /** Source lists are repository-relative. A pure contract is admitted only by
  * its exact policy path, never by a public/contracts directory prefix. */
-export function findExcludedWorkbenchPluginSources(sources, selectedIds, contracts = []) {
+export function findExcludedWorkbenchPluginSources(sources: readonly string[], selectedIds: readonly string[], contracts: readonly string[] = []): string[] {
   const selected = new Set(selectedIds), pureContracts = new Set(contracts);
   return sources.filter(source => {
     const path = source.replaceAll("\\", "/"), sourceOwner = owner(path);
@@ -35,7 +70,7 @@ export function findExcludedWorkbenchPluginSources(sources, selectedIds, contrac
   });
 }
 
-function walk(directory) {
+function walk(directory: string): string[] {
   if (!existsSync(directory)) return [];
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     if (["node_modules", ".generated"].includes(entry.name)) return [];
@@ -45,7 +80,7 @@ function walk(directory) {
   });
 }
 
-function namedBindings(node) {
+function namedBindings(node: ts.Node): string {
   if (ts.isImportDeclaration(node)) {
     const clause = node.importClause;
     if (!clause) return "side-effect";
@@ -53,7 +88,7 @@ function namedBindings(node) {
     if (clause.namedBindings) {
       if (ts.isNamespaceImport(clause.namedBindings)) names.push("*");
       else names.push(...clause.namedBindings.elements.map(element =>
-        `${clause.isTypeOnly || element.isTypeOnly ? "type:" : ""}${(element.propertyName ?? element.name).text}`));
+        `${clause.phaseModifier === ts.SyntaxKind.TypeKeyword || element.isTypeOnly ? "type:" : ""}${(element.propertyName ?? element.name).text}`));
     }
     return names.sort().join(",");
   }
@@ -66,11 +101,11 @@ function namedBindings(node) {
   return "*";
 }
 
-function isTypeOnly(node) {
+function isTypeOnly(node: ts.Node): boolean {
   if (ts.isImportTypeNode(node)) return true;
   if (ts.isImportDeclaration(node)) {
     const clause = node.importClause;
-    return Boolean(clause?.isTypeOnly || (clause && !clause.name && clause.namedBindings &&
+    return Boolean(clause?.phaseModifier === ts.SyntaxKind.TypeKeyword || (clause && !clause.name && clause.namedBindings &&
       ts.isNamedImports(clause.namedBindings) && clause.namedBindings.elements.length &&
       clause.namedBindings.elements.every(element => element.isTypeOnly)));
   }
@@ -79,10 +114,10 @@ function isTypeOnly(node) {
       node.exportClause.elements.every(element => element.isTypeOnly)));
 }
 
-function enclosingFunctionName(node) {
+function enclosingFunctionName(node: ts.Node): string | undefined {
   for (let parent = node.parent; parent; parent = parent.parent) {
-    if (!ts.isFunctionLike(parent)) continue;
-    if (parent.name && ts.isIdentifier(parent.name)) return parent.name.text;
+    if (!ts.isFunctionLikeDeclaration(parent)) continue;
+    if ('name' in parent && parent.name && ts.isIdentifier(parent.name)) return parent.name.text;
     if ((ts.isArrowFunction(parent) || ts.isFunctionExpression(parent)) && ts.isVariableDeclaration(parent.parent)
       && ts.isIdentifier(parent.parent.name)) return parent.parent.name.text;
     // A nested anonymous callback is its own site, not its named outer owner.
@@ -93,7 +128,7 @@ function enclosingFunctionName(node) {
 /** Collect literal dependencies, resource imports, mocks and computed import sites.
  * This is an import-boundary check, not a proof of process or permission isolation.
  */
-export function collectWorkbenchImports(root, directories) {
+export function collectWorkbenchImports(root: string, directories?: readonly string[]): BoundaryEdge[] {
   root = realpathSync(root);
   if (directories === undefined) {
     const plugins = resolve(root, "plugins");
@@ -101,112 +136,117 @@ export function collectWorkbenchImports(root, directories) {
       .filter(entry => !projectSources.some(([physical]) => physical === `plugins/${entry.name}`)).filter(entry => entry.isDirectory() || (entry.isSymbolicLink() && ["literature_library", "note_manager", "writing_projects"].includes(entry.name))).map(entry => `plugins/${entry.name}/src`) : [];
     directories = ["apps/web/src", "preview-host", ...pluginSources, "tests", "docs/ui-templates/reorder-template"];
   }
-  const configFile = resolve(root, "apps/web/tsconfig.app.json");
-  const config = existsSync(configFile) ? ts.readConfigFile(configFile, ts.sys.readFile) : { config: {} };
-  if (config.error) throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, "\n"));
-  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, dirname(configFile));
-  const options = { moduleResolution: ts.ModuleResolutionKind.Bundler, module: ts.ModuleKind.ESNext, ...parsed.options };
-  const cache = ts.createModuleResolutionCache(root, value => value, options);
-  const edges = [];
-  const record = (file, specifier, kind, names, typeOnly, line, enclosingFunction) => {
-    const from = logicalProjectPath(root, realpathSync(file));
-    if (specifier === null) {
-      edges.push({ from, target: "<computed>", kind, names, typeOnly, line, computed: true,
-        ...(enclosingFunction === undefined ? {} : {enclosingFunction}) });
-      return;
+  const files = directories.flatMap(directory => walk(resolve(root, directory))).sort();
+  const inspection = new InspectionProgram(root, files.filter(file => extname(file) !== ".css"), resolve(root, "apps/web/tsconfig.app.json"));
+  const edges: BoundaryEdge[] = [];
+  const pending: {edge: BoundaryEdge; request: ModuleRequest; clean: string}[] = [];
+  try {
+    const record = (file: string, specifier: string | null, kind: string, names: string, typeOnly: boolean, line: number, enclosingFunction?: string): void => {
+      const from = logicalProjectPath(root, realpathSync(file));
+      if (specifier === null) {
+        edges.push({ from, target: "<computed>", kind, names, typeOnly, line, computed: true,
+          ...(enclosingFunction === undefined ? {} : {enclosingFunction}) });
+        return;
+      }
+      let target;
+      const clean = specifier.split(/[?#]/u)[0] ?? specifier;
+      const moduleName = (clean.startsWith("/plugins/literature_library/src/") || clean.startsWith("/plugins/writing_projects/src/")) ? resolve(root, clean.slice(1))
+        : clean.startsWith("/src/") ? resolve(root, "apps/web", clean.slice(1))
+        : clean.startsWith("/@fs/") ? clean.slice(4) : clean;
+      // This exact generated entry belongs to App composition, even though the
+      // TypeScript resolver sees only its ambient declaration. It must not be
+      // treated as an external package that Core/plugins could import freely.
+      if (clean === "virtual:workbench-composition") target = resolve(root, prefix + "app/workbenchComposition.ts");
+      // A URL loads the actual resource, not the .d.ts file TypeScript may prefer.
+      else if (kind === "resource-url" && (moduleName.startsWith(".") || moduleName.startsWith("/"))) {
+        const resource = resolve(dirname(file), moduleName);
+        if (existsSync(resource)) target = resource;
+      }
+      const edge: BoundaryEdge = {from, target: target === undefined ? specifier : logicalProjectPath(root, realpathSync(target)), kind, names, typeOnly, line, specifier};
+      if (platformImport(specifier)) edge.target = specifier;
+      else if (target === undefined) pending.push({edge, request: {containingFile: file, specifier: moduleName}, clean});
+      edges.push(edge);
+    };
+    for (const file of files) {
+      const text = readFileSync(file, "utf8");
+      if (extname(file) === ".css") {
+        // Ignore comments and keep offsets stable for actionable diagnostics.
+        const css = text.replace(/\/\*[\s\S]*?\*\//g, value => value.replace(/[^\n]/g, " "));
+        for (const match of css.matchAll(/@import\s+(?:url\(\s*)?(?:(["'])(.*?)\1|([^\s);]+))/g)) {
+          const specifier = match[2] ?? match[3];
+          if (specifier !== undefined) record(file, specifier, "css-import", "*", false, css.slice(0, match.index).split("\n").length);
+        }
+        continue;
+      }
+      const source = inspection.sourceFile(file);
+      if (/\/contracts\/|\/contracts\.ts$/.test(toPosix(file))) {
+        for (const statement of source.statements) {
+          if (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement) || ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) continue;
+          edges.push({from: toPosix(relative(root, file)), target: "<runtime>", kind: "declaration",
+            names: ts.SyntaxKind[statement.kind], typeOnly: false,
+            line: source.getLineAndCharacterOfPosition(statement.getStart(source)).line + 1});
+        }
+      }
+      const add = (node: ts.Node, specifier: ts.Node, kind: string): void => record(file,
+        ts.isStringLiteralLikeNode(specifier) ? specifier.text : null, kind,
+        ts.isStringLiteralLikeNode(specifier) ? namedBindings(node) : specifier.getText(source),
+        isTypeOnly(node), source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
+        ts.isStringLiteralLikeNode(specifier) ? undefined : enclosingFunctionName(node));
+      function visit(node: ts.Node): void {
+        if (ts.isImportDeclaration(node)) add(node, node.moduleSpecifier, "import");
+        else if (ts.isExportDeclaration(node) && node.moduleSpecifier) add(node, node.moduleSpecifier, "export");
+        else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) add(node, node.argument.literal, "import-type");
+        else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference) && node.moduleReference.expression)
+          add(node, node.moduleReference.expression, "require");
+        else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "URL" &&
+          node.arguments?.[0] && node.arguments[1]?.getText(source) === "import.meta.url") add(node, node.arguments[0], "resource-url");
+        else if (ts.isCallExpression(node) && node.arguments[0]) {
+          if (node.expression.kind === ts.SyntaxKind.ImportKeyword) add(node, node.arguments[0], "dynamic-import");
+          else if (ts.isIdentifier(node.expression) && node.expression.text === "require") add(node, node.arguments[0], "require");
+          else if (ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.expression) &&
+            ["vi", "vitest"].includes(node.expression.expression.text) && ["mock", "doMock", "importActual"].includes(node.expression.name.text))
+            add(node, node.arguments[0], "mock");
+        }
+        node.forEachChild(visit);
+      }
+      visit(source);
     }
-    let target;
-    const clean = specifier.split(/[?#]/)[0];
-    const moduleName = (clean.startsWith("/plugins/literature_library/src/") || clean.startsWith("/plugins/writing_projects/src/")) ? resolve(root, clean.slice(1))
-      : clean.startsWith("/src/") ? resolve(root, "apps/web", clean.slice(1))
-      : clean.startsWith("/@fs/") ? clean.slice(4) : clean;
-    // This exact generated entry belongs to App composition, even though the
-    // TypeScript resolver sees only its ambient declaration. It must not be
-    // treated as an external package that Core/plugins could import freely.
-    if (clean === "virtual:workbench-composition") target = resolve(root, prefix + "app/workbenchComposition.ts");
-    // A URL loads the actual resource, not the .d.ts file TypeScript may prefer.
-    else if (kind === "resource-url" && (moduleName.startsWith(".") || moduleName.startsWith("/"))) {
-      const resource = resolve(dirname(file), moduleName);
-      if (existsSync(resource)) target = resource;
-    }
-    const resolution = target ? undefined : ts.resolveModuleName(moduleName, file, options, ts.sys, cache).resolvedModule;
-    if (resolution) target = resolution.resolvedFileName;
-    if (!target && (moduleName.startsWith(".") || moduleName.startsWith("/"))) {
-      const resource = resolve(dirname(file), moduleName);
-      if (existsSync(resource)) target = resource;
-    }
-    if (target) target = logicalProjectPath(root, realpathSync(target));
-    // Published package declarations retain the existing logical contract
-    // identity after pnpm installs them under a content-addressed directory.
-    const publicName = /^@research-assistant\/([^/]+)(?:\/|$)/u.exec(clean)?.[1];
-    if (resolution?.isExternalLibraryImport && publicName && resolution.packageId?.name === "@research-assistant/" + publicName) {
-      const installedPrefix = "/node_modules/@research-assistant/" + publicName + "/lib/";
-      const resolved = toPosix(realpathSync(resolution.resolvedFileName));
-      const offset = resolved.lastIndexOf(installedPrefix);
-      if (offset >= 0) target = "packages/" + publicName + "/src/" + resolved.slice(offset + installedPrefix.length).replace(/\.d\.ts$/u, ".ts");
-    }
-    if (platformImport(specifier)) target = specifier;
-    // Retain external imports too: contract files must never import runtime code.
-    target ??= specifier;
-    edges.push({ from, target, kind, names, typeOnly, line, specifier });
-  };
-  for (const file of directories.flatMap(directory => walk(resolve(root, directory))).sort()) {
-    const text = readFileSync(file, "utf8");
-    if (extname(file) === ".css") {
-      // Ignore comments and keep offsets stable for actionable diagnostics.
-      const css = text.replace(/\/\*[\s\S]*?\*\//g, value => value.replace(/[^\n]/g, " "));
-      for (const match of css.matchAll(/@import\s+(?:url\(\s*)?(?:(["'])(.*?)\1|([^\s);]+))/g))
-        record(file, match[2] ?? match[3], "css-import", "*", false, css.slice(0, match.index).split("\n").length);
-      continue;
-    }
-    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-    if (/\/contracts\/|\/contracts\.ts$/.test(toPosix(file))) {
-      for (const statement of source.statements) {
-        if (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement) || ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) continue;
-        edges.push({from: toPosix(relative(root, file)), target: "<runtime>", kind: "declaration",
-          names: ts.SyntaxKind[statement.kind], typeOnly: false,
-          line: source.getLineAndCharacterOfPosition(statement.getStart(source)).line + 1});
+    const resolved = inspection.resolveModules(pending.map(value => value.request));
+    for (const {edge, request, clean} of pending) {
+      const resolution = resolved.get(request);
+      let target = resolution?.fileName;
+      if (target === undefined && (request.specifier.startsWith(".") || request.specifier.startsWith("/"))) {
+        const resource = resolve(dirname(request.containingFile), request.specifier);
+        if (existsSync(resource)) target = resource;
+      }
+      if (target !== undefined) edge.target = logicalProjectPath(root, realpathSync(target));
+      const publicName = /^@research-assistant\/([^/]+)(?:\/|$)/u.exec(clean)?.[1];
+      if (resolution?.isExternalLibraryImport && publicName && resolution.packageJsonDirectory) {
+        const metadata: unknown = JSON.parse(readFileSync(resolve(resolution.packageJsonDirectory, "package.json"), "utf8"));
+        if (metadata !== null && typeof metadata === "object" && "name" in metadata && metadata.name === "@research-assistant/" + publicName) {
+          const installedPrefix = "/node_modules/@research-assistant/" + publicName + "/lib/";
+          const resolvedPath = toPosix(realpathSync(resolution.fileName));
+          const offset = resolvedPath.lastIndexOf(installedPrefix);
+          if (offset >= 0) edge.target = "packages/" + publicName + "/src/" + resolvedPath.slice(offset + installedPrefix.length).replace(/\.d\.ts$/u, ".ts");
+        }
       }
     }
-    const add = (node, specifier, kind) => record(file,
-      ts.isStringLiteralLike(specifier) ? specifier.text : null, kind,
-      ts.isStringLiteralLike(specifier) ? namedBindings(node) : specifier.getText(source),
-      isTypeOnly(node), source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
-      ts.isStringLiteralLike(specifier) ? undefined : enclosingFunctionName(node));
-    function visit(node) {
-      if (ts.isImportDeclaration(node)) add(node, node.moduleSpecifier, "import");
-      else if (ts.isExportDeclaration(node) && node.moduleSpecifier) add(node, node.moduleSpecifier, "export");
-      else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) add(node, node.argument.literal, "import-type");
-      else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference) && node.moduleReference.expression)
-        add(node, node.moduleReference.expression, "require");
-      else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "URL" &&
-        node.arguments?.[0] && node.arguments[1]?.getText(source) === "import.meta.url") add(node, node.arguments[0], "resource-url");
-      else if (ts.isCallExpression(node) && node.arguments[0]) {
-        if (node.expression.kind === ts.SyntaxKind.ImportKeyword) add(node, node.arguments[0], "dynamic-import");
-        else if (ts.isIdentifier(node.expression) && node.expression.text === "require") add(node, node.arguments[0], "require");
-        else if (ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.expression) &&
-          ["vi", "vitest"].includes(node.expression.expression.text) && ["mock", "doMock", "importActual"].includes(node.expression.name.text))
-          add(node, node.arguments[0], "mock");
-      }
-      ts.forEachChild(node, visit);
-    }
-    visit(source);
-  }
-  return edges;
+    return edges;
+  } finally {inspection.close();}
 }
 
 /** One exception is one concrete source/target/kind/imported-name set, with an
  * occurrence budget. Formatting and line movement do not silently widen it.
  */
-export function boundaryKey(edge) {
+export function boundaryKey(edge: Pick<BoundaryEdge, 'from' | 'target' | 'kind' | 'names'>): string {
   return JSON.stringify([edge.from, edge.target, edge.kind, edge.names]);
 }
 
-function runtimeImportPortKey(source, kind, expression, functionName) {
+function runtimeImportPortKey(source: string, kind: string, expression: string, functionName: string | undefined): string {
   return JSON.stringify([source, kind, expression, functionName]);
 }
 
-export function classifyBoundary(edge, policy) {
+export function classifyBoundary(edge: BoundaryEdge, policy: BoundarySurfaces): string | null {
   const sourceOwner = owner(edge.from), targetOwner = owner(edge.target);
   const sourceContract = policy.contracts.includes(edge.from);
   const sourcePublic = policy.publicEntries.includes(edge.from);
@@ -252,9 +292,9 @@ export function classifyBoundary(edge, policy) {
   return targetPublic || (edge.typeOnly && targetContract) ? null : "consumer-private-import";
 }
 
-export function checkWorkbenchBoundaries(edges, policy, baseline) {
+export function checkWorkbenchBoundaries(edges: readonly BoundaryEdge[], policy: BoundaryPolicy, baseline: BoundaryBaseline) {
   if (policy.schemaVersion !== 1 || baseline.schemaVersion !== 1) throw new Error("Unsupported boundary policy schema");
-  for (const name of ["publicEntries", "contracts"])
+  for (const name of ["publicEntries", "contracts"] as const)
     if (!Array.isArray(policy[name]) || new Set(policy[name]).size !== policy[name].length)
       throw new Error(`Invalid boundary policy ${name}`);
   if ([...policy.publicEntries, ...policy.contracts].some(path => !workbenchSource(path) || path.includes("*") || path.includes("..")))
@@ -278,7 +318,7 @@ export function checkWorkbenchBoundaries(edges, policy, baseline) {
     throw new Error("A test assembly entry is not a plugin API, contract or browser driver entry");
   const runtimeImportPorts = policy.runtimeImportPorts ?? [];
   if (!Array.isArray(runtimeImportPorts)) throw new Error("Runtime import ports must be an array of exact Core sites");
-  const runtimePorts = new Map();
+  const runtimePorts = new Map<string, RuntimeImportPort>();
   for (const port of runtimeImportPorts) {
     if (!port || typeof port !== "object" || Array.isArray(port) || typeof port.source !== "string"
       || !/^apps\/web\/src\/core\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.tsx?$/.test(port.source)
@@ -294,14 +334,14 @@ export function checkWorkbenchBoundaries(edges, policy, baseline) {
     if (runtimePorts.has(key)) throw new Error("Duplicate runtime import port " + key);
     runtimePorts.set(key, port);
   }
-  const allowance = new Map();
+  const allowance = new Map<string, {count: number; workItem: string}>();
   for (const [from, target, kind, names, count, workItem] of baseline.exceptions) {
     if (!Number.isInteger(count) || count < 1 || !baseline.workItems[workItem]) throw new Error("Invalid boundary exception");
     const key = boundaryKey({ from, target, kind, names });
     if (allowance.has(key)) throw new Error(`Duplicate boundary exception ${key}`);
     allowance.set(key, { count, workItem });
   }
-  const violations = [], active = new Map(), runtimeCounts = new Map();
+  const violations: (BoundaryEdge & {reason: string})[] = [], active = new Map<string, number>(), runtimeCounts = new Map<string, number>();
   for (const edge of edges) {
     const reason = classifyBoundary(edge, policy);
     if (!reason) continue;

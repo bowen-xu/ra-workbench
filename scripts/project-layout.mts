@@ -9,9 +9,9 @@ export const projectSources = [
   ["plugins/ra-literature-library", "plugins/literature_library"],
   ["plugins/ra-note-manager", "plugins/note_manager"],
   ["plugins/ra-writing-projects", "plugins/writing_projects"],
-];
+] as const;
 
-export function logicalProjectPath(root, file) {
+export function logicalProjectPath(root: string, file: string): string {
   const relative = path.relative(root, file).split(path.sep).join("/");
   const mapping = projectSources.find(([physical]) => relative === physical || relative.startsWith(physical + "/"));
   return mapping ? mapping[1] + relative.slice(mapping[0].length) : relative;

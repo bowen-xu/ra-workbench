@@ -48,7 +48,7 @@ export function prepareCodexRuntime(
   const executableName = platform === "win32" ? "codex.exe" : "codex";
   const source = resolve(packageRoot, "vendor", triple, "bin", executableName);
   if (!existsSync(source)) throw new Error(`The pinned @openai/codex package does not contain ${source}`);
-  const destinationDirectory = resolve(root, "apps/desktop/src-tauri/.generated/codex");
+  const destinationDirectory = resolve(root, "apps/desktop/.generated/codex");
   const destination = resolve(destinationDirectory, executableName);
   const temporary = `${destination}.preparing`;
   const marker = resolve(destinationDirectory, "runtime.json");
