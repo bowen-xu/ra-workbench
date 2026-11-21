@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import sqlite3 from '@appthreat/sqlite3';
+import {openFixtureConnection} from '../../agent/sqlite-fixture-owner.mts';
 import {ContextMetadataResources} from '../../../../src/runtime-plugins/context-metadata.mts';
 import {Failure} from '../../../../src/ai/structured-resource-validation/flow.mts';
 import {PaperMetadataError} from '../../../../src/agent/paper-metadata.mts';
@@ -23,7 +23,7 @@ test('captures_original_values_order_archived_visibility_without_writes', async 
 });
 test('header_missing_sql_and_string_errors_keep_original_stage_and_safe_cause', async () => {
   await using f = await metadataPackage(); const resources = await ContextMetadataResources.load(f.catalog, f.package);
-  for (const db of [await sqlite3.open(':memory:'), await metadataDatabase()]) {try {assert.equal(dataCause(metadataFailure(await rejected(resources.capture(db, 'missing')), 'SourceUnavailable')).resourceId, 'literature.context-metadata.header');} finally {await db.close();}}
+  for (const db of [await openFixtureConnection(':memory:'), await metadataDatabase()]) {try {assert.equal(dataCause(metadataFailure(await rejected(resources.capture(db, 'missing')), 'SourceUnavailable')).resourceId, 'literature.context-metadata.header');} finally {await db.close();}}
   const db = await metadataDatabase(); try {originalSql(db).createScalarFunction('json_object', -1, {}, () => 7n); await db.exec('drop table item_creators; drop table identifiers');
     const cause = dataCause(metadataFailure(await rejected(resources.capture(db, 'paper')), 'SourceUnavailable')); assert.equal(cause.resourceId, 'literature.context-metadata.header'); assert.equal(cause.packageKey, f.package.packageKey); assert.notEqual(cause.safeCause, '');
   } finally {await db.close();}

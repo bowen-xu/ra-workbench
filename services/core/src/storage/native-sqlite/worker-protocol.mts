@@ -9,7 +9,7 @@ export type Command =
   | {readonly op: 'exec'; readonly sql: string}
   | {readonly op: 'prepare'; readonly sql: string; readonly integerMode?: IntegerMode}
   | {readonly op: 'get' | 'all' | 'run'; readonly sql: string; readonly values: readonly unknown[]}
-  | {readonly op: 'statement'; readonly token: number; readonly action: 'bind' | 'get' | 'all' | 'run' | 'reset' | 'finalize'; readonly values: readonly unknown[]; readonly array: boolean}
+  | {readonly op: 'statement'; readonly token: number; readonly action: 'bind' | 'get' | 'getTyped' | 'all' | 'run' | 'reset' | 'finalize'; readonly values: readonly unknown[]; readonly array: boolean}
   | {readonly op: 'function'; readonly key: number; readonly name: string; readonly arity: number; readonly options: SqlFunctionOptions; readonly callbackTimeoutMs?: number}
   | {readonly op: 'authorizer'; readonly key: number | null; readonly callbackTimeoutMs: number}
   | {readonly op: 'hook'; readonly hook: HookKind; readonly key: number | null; readonly callbackTimeoutMs: number}
@@ -49,7 +49,7 @@ export function command(value: unknown): Command {
     case 'get': case 'all': case 'run': return {op: value.op, sql: text(value.sql), values: values(value.values)};
     case 'statement': {
       const {action} = value;
-      if (action !== 'bind' && action !== 'get' && action !== 'all' && action !== 'run' && action !== 'reset' && action !== 'finalize') throw new TypeError('SQLITE_WORKER_STATEMENT_ACTION_INVALID');
+      if (action !== 'bind' && action !== 'get' && action !== 'getTyped' && action !== 'all' && action !== 'run' && action !== 'reset' && action !== 'finalize') throw new TypeError('SQLITE_WORKER_STATEMENT_ACTION_INVALID');
       if (typeof value.array !== 'boolean') throw new TypeError('SQLITE_WORKER_ROW_MODE_INVALID');
       return {op: 'statement', token: number(value.token), action, values: values(value.values), array: value.array};
     }

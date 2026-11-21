@@ -16,6 +16,14 @@ export class InvalidColumnType extends TypeError {
   }
 }
 
+/** Original JSON/domain conversion failure; the originating cause stays local. */
+export class FromSqlConversionFailure extends Error {
+  readonly kind = 'FromSqlConversionFailure';
+  constructor(readonly column: number, readonly sqlType: SqlStorageType, cause: unknown) {
+    super(`Conversion error from type ${sqlType} at index: ${column}`, {cause}); this.name = 'FromSqlConversionFailure';
+  }
+}
+
 /** Read typeof(column) in the same SQL row: mixed Node numbers cannot distinguish
  * INTEGER 1 from REAL 1.0. Domain callers keep the original column-read order. */
 export function columnText(value: unknown, column: number, name: string, storage: unknown): string {

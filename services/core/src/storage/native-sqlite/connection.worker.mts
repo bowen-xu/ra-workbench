@@ -50,6 +50,7 @@ async function execute(request: Command): Promise<unknown> {
       const value = statement(request.token);
       switch (request.action) {
         case 'bind': await value.bind(...request.values); return;
+        case 'getTyped': return value.getTyped();
         case 'get': return value.get(request.array ? {rowMode: 'array'} : undefined);
         case 'all': if (request.values.length) await value.bind(...request.values); return value.all(undefined, request.array ? {rowMode: 'array'} : undefined);
         case 'run': return value.run(...request.values);

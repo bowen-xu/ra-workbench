@@ -2,13 +2,18 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readdir} from 'node:fs/promises';
+import {CancellationSignal} from '../../../../src/ai/provider/cancellation.mts';
 import {ConceptRetrievalManager} from '../../../../src/runtime-plugins/literature-retrieval/manager.mts';
 import {ResearchExportManager} from '../../../../src/runtime-plugins/literature-export/manager.mts';
 import {ResearchExportError} from '../../../../src/runtime-plugins/literature-export/index.mts';
 import {writeExport} from '../../../../src/runtime-plugins/literature-export/writer.mts';
 import {TempDir} from '../general-original/fixture.mts';
+function register(manager: ConceptRetrievalManager, id: string): CancellationSignal {
+  const method: unknown = Reflect.get(manager, 'register'); assert.ok(typeof method === 'function');
+  const signal: unknown = Reflect.apply(method, manager, [id]); assert.ok(signal instanceof CancellationSignal); return signal;
+}
 test('cancellation_is_scoped_to_the_registered_preview', async () => {
-  const manager = new ConceptRetrievalManager(), first = manager.register('preview-1'), second = manager.register('preview-2'); assert.equal(await manager.cancel('preview-1'), true); assert.equal(first.isCancelled(), true); assert.equal(second.isCancelled(), false); manager.release('preview-1'); assert.equal(await manager.cancel('missing'), false);
+  const manager = new ConceptRetrievalManager(), first = register(manager, 'preview-1'), second = register(manager, 'preview-2'); assert.equal(await manager.cancel('preview-1'), true); assert.equal(first.isCancelled(), true); assert.equal(second.isCancelled(), false); manager.release('preview-1'); assert.equal(await manager.cancel('missing'), false);
 });
 test('owned_registration_releases_on_return_and_unwind_without_releasing_other_slots', async () => {
   const manager = new ConceptRetrievalManager(); using other = manager.registerOwned('other'); const registration = manager.registerOwned('request'); assert.throws(() => manager.registerOwned('request')); registration[Symbol.dispose](); assert.equal(await manager.cancel('request'), false);

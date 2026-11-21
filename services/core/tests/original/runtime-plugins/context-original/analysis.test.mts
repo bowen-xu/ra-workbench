@@ -2,8 +2,9 @@ import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 /** Full original analysis capture4 + failure2 + manager3 cases and SQL helpers. */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import sqlite3 from '@appthreat/sqlite3';
-import {InvalidColumnType, FromSqlConversionFailure} from '../../../../src/storage/connection.mts';
+import {openFixtureConnection} from '../../agent/sqlite-fixture-owner.mts';
+import type {HistoryRequestV1} from '@research-assistant/workbench-backend-sdk/analysis-history';
+import {InvalidColumnType, FromSqlConversionFailure} from '../../../../src/storage/sql-values.mts';
 import {capture} from '../../../../src/runtime-plugins/literature-analysis/capture.mts';
 import {Error as HistoryError} from '../../../../src/runtime-plugins/literature-analysis/failure.mts';
 import {AnalysisError} from '../../../../src/runtime-plugins/literature-analysis/error.mts';
@@ -11,35 +12,36 @@ import * as workflowFailure from '../../../../src/runtime-plugins/literature-ana
 import {PaperAnalysisWorkflowManager} from '../../../../src/runtime-plugins/literature-analysis/manager.mts';
 import {NativeHostError} from '../../../../src/runtime-plugins/native/diagnostics.mts';
 import {NativeProfile} from '../../../../src/runtime-plugins/native/profile.mts';
+import {AnalysisSupportError} from '../../../../src/ai/analysis-support.mts';
 import {AiError, AiCommandError} from '../../../../src/ai/error.mts';
 import {BoundaryFailure} from '../../../../src/hbs-storage/boundary.mts';
 import {Failure} from '../../../../src/ai/structured-resource-validation/flow.mts';
 import {rejected, object} from './fixture.mts';
 function statements() {return {workflow: "select 'workflow','paper','snapshot','failed','provider','model',null,'v1',null,1,null,'old','now',null,null where ?1 is not null", latest: "select 'workflow' where ?1 is not null", turns: "select 'turn','workflow',0,'paper_overview','interrupted',null,'old',null where ?1 is not null", attempts: "select 'attempt','turn',1,'interrupted','[]','provider','model',null,null,null,null,null,null,null,null,null,'old',null,null,null,null,null,null,null,null,null,null,null where ?1 is not null"};}
-const request = () => ({kind: 'get', workflowId: 'workflow'});
+const request = (): HistoryRequestV1 => ({kind: 'get', workflowId: 'workflow'});
 test('absent_header_preserves_lazy_reads', async () => {
-  const db = await sqlite3.open(':memory:'); try {const sql = statements(); sql.workflow = "select 'never' where ?1 is null"; sql.turns = 'select * from must_not_be_read where ?1 is not null'; assert.equal(await capture(db, request(), sql), null);
+  const db = await openFixtureConnection(':memory:'); try {const sql = statements(); sql.workflow = "select 'never' where ?1 is null"; sql.turns = 'select * from must_not_be_read where ?1 is not null'; assert.equal(await capture(db, request(), sql), null);
     sql.latest = "select 'never' where ?1 is null"; sql.workflow = 'select * from must_not_be_read where ?1 is not null'; assert.equal(await capture(db, {kind:'latest',paperId:'paper'}, sql), null);
   } finally {await db.close();}
 });
 test('workflow_optional_conversation_keeps_original_decode_position', async () => {
-  const db = await sqlite3.open(':memory:'); try {const sql = statements(); sql.workflow = "select 'workflow',x'ff','snapshot','failed','provider','model',null,'v1',null,1,null,'old','now',null,x'ff' where ?1 is not null";
+  const db = await openFixtureConnection(':memory:'); try {const sql = statements(); sql.workflow = "select 'workflow',x'ff','snapshot','failed','provider','model',null,'v1',null,1,null,'old','now',null,x'ff' where ?1 is not null";
     const error = await rejected(capture(db, request(), sql)); assert.ok(error instanceof AiError && error.kind === 'Database'); assert.ok(error.databaseError instanceof InvalidColumnType); assert.equal(requireFixtureValue(error.databaseError).column, 14); assert.equal(requireFixtureValue(error.databaseError).sqlType, 'Blob');
   } finally {await db.close();}
 });
 test('attempt_json_is_decoded_before_its_identifier_and_shared_ids', async () => {
-  const db = await sqlite3.open(':memory:'); try {const sql = statements(); sql.attempts = "select x'ff','turn',1,'interrupted','broken','provider','model',null,null,null,null,null,null,null,null,null,'old',null,null,null,null,null,x'ff',null,null,null,null,null where ?1 is not null";
+  const db = await openFixtureConnection(':memory:'); try {const sql = statements(); sql.attempts = "select x'ff','turn',1,'interrupted','broken','provider','model',null,null,null,null,null,null,null,null,null,'old',null,null,null,null,null,x'ff',null,null,null,null,null where ?1 is not null";
     const error = await rejected(capture(db, request(), sql)); assert.ok(error instanceof AiError && error.kind === 'Database'); assert.ok(error.databaseError instanceof FromSqlConversionFailure); assert.equal(requireFixtureValue(error.databaseError).column, 4); assert.equal(requireFixtureValue(error.databaseError).sqlType, 'Text');
   } finally {await db.close();}
 });
 test('owned_capture_keeps_messages_and_releases_the_connection', async () => {
-  const db = await sqlite3.open(':memory:'), owned = await capture(db, request(), statements()); assert.ok(owned); assert.equal(owned.row.id, 'workflow'); assert.equal(owned.turns[0]?.attempts[0]?.status, 'interrupted'); assert.deepEqual(owned.turns[0]?.attempts[0]?.normalizedMessages, []);
+  const db = await openFixtureConnection(':memory:'), owned = await capture(db, request(), statements()); assert.ok(owned); assert.equal(owned.row.id, 'workflow'); assert.equal(owned.turns[0]?.attempts[0]?.status, 'interrupted'); assert.deepEqual(owned.turns[0]?.attempts[0]?.normalizedMessages, []);
   await db.close(); assert.equal(owned.turns[0]?.row.id, 'turn');
 });
 test('workflow_boundary_keeps_existing_native_identity_and_original_null_shape', () => {
   const failure = () => {const native = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'plugin_host_source_changed', 'Safe source changed').package('selected-package'); native.instanceId = 'actual-instance'; native.requestId = 'actual-request'; return new AiError('NativeWorkflow', {code:'native_workflow_failed',failure:native});};
   const wire = workflowFailure.original(failure(), 'source-read', 'notStarted'); assert.equal(wire.code, 'plugin_host_source_changed'); const native = object(wire.nativeFailure); assert.equal(native.packageKey, 'selected-package'); assert.equal(native.instanceId, 'actual-instance'); assert.equal(native.requestId, 'actual-request');
-  const boundary = workflowFailure.boundary(new BoundaryFailure(Failure.original(new AnalysisError('Core', AiCommandError.from(failure()))), 'write', 'rolledBack')); assert.deepEqual(boundary.nativeFailure, wire.nativeFailure);
+  const boundary = workflowFailure.boundary(new BoundaryFailure(Failure.original(new AnalysisError('Core', new AnalysisSupportError(failure()))), 'write', 'rolledBack')); assert.deepEqual(boundary.nativeFailure, wire.nativeFailure);
   const original = workflowFailure.original(new AiError('InvalidInput', 'original cause'), 'validation', 'notStarted'); assert.equal(Object.hasOwn(original, 'nativeFailure'), true); assert.equal(original.nativeFailure, null); assert.equal(original.message, 'original cause');
 });
 test('history_read_retains_the_actual_native_message_and_read_only_outcome', () => {

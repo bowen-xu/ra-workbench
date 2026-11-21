@@ -80,6 +80,7 @@
     "check:core-native-runtime": "tsc -p scripts/tsconfig.core-build.json --pretty false && node scripts/check-core-native-runtime.mts",
     "check:core-writing-runtime": "tsc -p scripts/tsconfig.core-build.json --pretty false && node scripts/check-core-writing-runtime.mts",
     "check:core-authenticated-fixtures": "node scripts/check-core-authenticated-fixtures.mts",
-    "check:core-docling": "node scripts/check-core-docling.mts"
+    "check:core-docling": "node scripts/check-core-docling.mts",
+    "check:core-context": "node scripts/check-core-context.mts"
   }
 }

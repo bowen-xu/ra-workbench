@@ -35,6 +35,7 @@ const testConfigurations = new Map([
   ['--with-ai-reading-tests', 'services/core/tsconfig.ai-reading-tests.json'],
   ['--with-authenticated-tests', 'services/core/tsconfig.authenticated-tests.json'],
   ['--with-docling-tests', 'services/core/tsconfig.docling-tests.json'],
+  ['--with-context-tests', 'services/core/tsconfig.context-tests.json'],
   ['--with-structured-tests', 'services/core/tsconfig.structured-tests.json'],
   ['--with-public-entry-tests', 'services/core/tsconfig.public-entry-tests.json'],
   ['--with-browser-tests', 'services/core/tsconfig.browser-tests.json'],

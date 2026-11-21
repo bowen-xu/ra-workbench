@@ -1,3 +1,4 @@
+import type {SqlStorageType} from './sql-values.mts';
 import type {SqlFunctions} from './sql-functions.mts';
 import type {SqlObservation} from './sql-authorizer.mts';
 
@@ -8,11 +9,20 @@ export interface MutationResult {
   readonly lastID: number | bigint;
   readonly changes: number;
 }
+/** Typed reads retain INTEGER as bigint and TEXT as owned UTF-8 bytes.
+ * Column consumers decode text in the original read order. */
+export interface TypedSqlRow {
+  /** INTEGER stays bigint; TEXT stays raw UTF-8 until the consumer reads it. */
+  readonly values: readonly unknown[];
+  readonly columns: readonly {readonly name: string; readonly type: SqlStorageType}[];
+}
 export interface Statement {
   readonly columns: readonly {readonly name: string}[] | undefined;
   readonly readonly: boolean | undefined;
   readonly parameterCount: number | undefined;
   bind(...values: unknown[]): Promise<unknown>;
+  /** Actual runtime column types, captured by the physical owner with the row. */
+  getTyped?(): Promise<TypedSqlRow | undefined>;
   get(): Promise<SqlRow | undefined>;
   get(options: {rowMode: 'array'}): Promise<SqlRow | unknown[] | undefined>;
   all(): Promise<SqlRow[]>;

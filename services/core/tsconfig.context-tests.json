@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "typeRoots": [
+      "./node_modules/@types",
+      "../../node_modules/@types"
+    ]
+  },
+  "include": [
+    "src/**/*.mts",
+    "src/**/*.ts",
+    "tests/original/runtime-plugins/context-original/**/*.mts",
+    "tests/contracts/sqlite-typed-rows.test.mts",
+    "tests/contracts/sql-bind-boundaries.test.mts"
+  ],
+  "exclude": []
+}

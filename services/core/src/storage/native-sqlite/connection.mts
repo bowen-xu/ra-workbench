@@ -1,3 +1,5 @@
+import type {TypedSqlRow} from '../connection.mts';
+import type {SqlStorageType} from '../sql-values.mts';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import koffi from 'koffi';
 import {apiFor, asynchronous, Scalar, Authorizer, CommitHook, RollbackHook, UpdateHook, copyBytes, readText, type Api} from './api.mts';
@@ -271,7 +273,7 @@ export class NativeStatement {
     if(value===undefined||value===null)code=api.bindNull(this.handle,index);
     else if(typeof value==='bigint')code=api.bindInteger(this.handle,index,integer(value));
     else if(typeof value==='boolean')code=api.bindInteger(this.handle,index,value?1n:0n);
-    else if(typeof value==='number')code=Number.isInteger(value)&&Number.isFinite(value)?api.bindInteger(this.handle,index,integer(BigInt(value))):api.bindReal(this.handle,index,value);
+    else if(typeof value==='number')code=Number.isInteger(value)&&Number.isFinite(value)&&!Object.is(value,-0)?api.bindInteger(this.handle,index,integer(BigInt(value))):api.bindReal(this.handle,index,value);
     else if(typeof value==='string'){if(!value.isWellFormed())throw new TypeError('SQLITE_TEXT_INVALID');const bytes=Buffer.from(value+'\0');code=api.bindText(this.handle,index,bytes,bytes.length-1,-1,1);}
     else if(value instanceof Uint8Array)code=value.byteLength===0?api.bindEmptyBlob(this.handle,index,0):api.bindBlob(this.handle,index,value,value.byteLength,-1);
     else if(value instanceof ArrayBuffer||value instanceof DataView){const bytes=value instanceof DataView?new Uint8Array(value.buffer,value.byteOffset,value.byteLength):new Uint8Array(value);code=bytes.length===0?api.bindEmptyBlob(this.handle,index,0):api.bindBlob(this.handle,index,bytes,bytes.length,-1);}
@@ -279,13 +281,35 @@ export class NativeStatement {
     else if(value instanceof RegExp){this.bindValue(index,String(value));return;}
     else throw new TypeError('SQLITE_BIND_VALUE_INVALID');this.owner.check(code,'bind');
   }
-  private async next():Promise<SqlValue[]|undefined>{this.active();if(this.done)return;const api=this.owner.api,code=await asynchronous(api.step,[this.handle]);if(code===101){this.done=true;this.owner.check(0,'step');return;}if(code!==100){this.stepFailed=true;this.owner.check(code,'step');throw new NativeSqliteError(21,'step_result');}this.owner.check(0,'step');
-    const row:SqlValue[]=[];for(let index=0;index<this.columns.length;index++)switch(api.columnType(this.handle,index)){
-      case 1:row.push(this.owner.readInteger(api.integer(this.handle,index),this.integerMode));break;case 2:row.push(api.real(this.handle,index));break;
-      case 3:{const bytes=api.text(this.handle,index);row.push(readText(bytes,api.bytes(this.handle,index)));break;}
-      case 4:{const bytes=api.blob(this.handle,index);row.push(copyBytes(bytes,api.bytes(this.handle,index)));break;}case 5:row.push(null);break;default:throw new NativeSqliteError(20,'invalid_column_type');
-    }return row;
+  private next(rawTyped: true): Promise<TypedSqlRow | undefined>;
+  private next(rawTyped?: false): Promise<SqlValue[] | undefined>;
+  private async next(rawTyped=false): Promise<SqlValue[] | TypedSqlRow | undefined> {
+    this.active(); if (this.done) return;
+    const api=this.owner.api, code=await asynchronous(api.step,[this.handle]);
+    if(code===101){this.done=true;this.owner.check(0,'step');return;}
+    if(code!==100){this.stepFailed=true;this.owner.check(code,'step');throw new NativeSqliteError(21,'step_result');}
+    this.owner.check(0,'step');
+    const row:SqlValue[]=[], columns: {name: string; type: SqlStorageType}[] | undefined=rawTyped?[]:undefined;
+    for (const [index, column] of this.columns.entries()) {
+      // Observe the initial type before any API can convert a column's value.
+      const storage=api.columnType(this.handle,index);
+      if (columns !== undefined) {
+        let type:SqlStorageType;
+        switch(storage){case 1:type='Integer';break;case 2:type='Real';break;case 3:type='Text';break;case 4:type='Blob';break;case 5:type='Null';break;default:throw new NativeSqliteError(20,'invalid_column_type');}
+        columns.push({name:column.name,type});
+      }
+      switch(storage){
+        case 1:row.push(rawTyped?BigInt(api.integer(this.handle,index)):this.owner.readInteger(api.integer(this.handle,index),this.integerMode));break;
+        case 2:row.push(api.real(this.handle,index));break;
+        case 3:{const bytes=api.text(this.handle,index);row.push(rawTyped?copyBytes(bytes,api.bytes(this.handle,index)):readText(bytes,api.bytes(this.handle,index)));break;}
+        case 4:{const bytes=api.blob(this.handle,index);row.push(copyBytes(bytes,api.bytes(this.handle,index)));break;}
+        case 5:row.push(null);break;
+        default:throw new NativeSqliteError(20,'invalid_column_type');
+      }
+    }
+    return columns===undefined?row:{values:row,columns};
   }
+  getTyped():Promise<TypedSqlRow|undefined>{return this.owner.exclusive(()=>this.next(true));}
   get<T=Row>(options?:{rowMode:'array'}):Promise<T|undefined>{return this.owner.exclusive(async()=>{const row=await this.next();if(row===undefined)return;const value=options?.rowMode==='array'?row:Object.fromEntries(this.columns.map((column,index)=>[column.name,row[index]]));return value as T;});}
   all<T=Row>(values?: readonly unknown[], options?: {rowMode: 'array'}):Promise<T[]>{return this.owner.exclusive(async()=>{if(values!==undefined)await this.bind(values);const rows:T[]=[];for(;;){const row=await this.get<T>(options);if(row===undefined)return rows;rows.push(row);}});}
   run(...values: unknown[]):Promise<RunResult>{return this.owner.exclusive(async()=>{if(values.length)await this.bind(...values);while(await this.next()!==undefined){}const changes=Number(this.owner.api.changes(this.owner.handle));if(!Number.isSafeInteger(changes)||changes<0)throw new RangeError('SQLITE_CHANGES_PRECISION_LOSS');return{lastID:this.owner.readInteger(this.owner.api.lastId(this.owner.handle)),changes};});}

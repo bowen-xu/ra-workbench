@@ -1,17 +1,18 @@
-import type {MutationResult, Statement} from '../connection.mts';
+import type {TypedSqlRow, MutationResult, Statement} from '../connection.mts';
 import type {WorkerConnection} from './worker-connection.mts';
 import {number} from './worker-protocol.mts';
-import {row, rows, mutation} from './worker-values.mts';
+import {row, rows, mutation, typedRow} from './worker-values.mts';
 import {NativeSqliteError} from './types.mts';
 
 export class WorkerStatement implements Statement, AsyncDisposable {
   private finalizing: Promise<void> | undefined;
   constructor(private readonly owner: WorkerConnection, private readonly token: number, readonly columns: readonly {readonly name: string}[], readonly readonly: boolean, readonly parameterCount: number) {}
-  private execute(action: 'bind' | 'get' | 'all' | 'run' | 'reset', values: readonly unknown[] = [], array = false): Promise<unknown> {
+  private execute(action: 'bind' | 'get' | 'getTyped' | 'all' | 'run' | 'reset', values: readonly unknown[] = [], array = false): Promise<unknown> {
     if (this.finalizing !== undefined) return Promise.reject(new NativeSqliteError(21, 'statement_finalized'));
     return this.owner.execute({op: 'statement', token: this.token, action, values, array});
   }
   async bind(...values: unknown[]): Promise<this> {await this.execute('bind', values); return this;}
+  async getTyped(): Promise<TypedSqlRow | undefined> {return typedRow(await this.execute('getTyped'));}
   async get<T = Record<string, unknown>>(options?: {rowMode: 'array'}): Promise<T | undefined> {return row<T>(await this.execute('get', [], options?.rowMode === 'array'), options?.rowMode === 'array');}
   async all<T = Record<string, unknown>>(values?: readonly unknown[], options?: {rowMode: 'array'}): Promise<T[]> {return rows<T>(await this.execute('all', values === undefined ? [] : [values], options?.rowMode === 'array'), options?.rowMode === 'array');}
   async run(...values: unknown[]): Promise<MutationResult> {return mutation(await this.execute('run', values));}

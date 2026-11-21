@@ -20,7 +20,10 @@ async function server(response: Buffer) {
         for (const byte of chunk) {request.push(byte); if (Buffer.from(request).subarray(-4).equals(Buffer.from('\r\n\r\n'))) {complete = true; break;} assert.ok(request.length < 8192);}
         if (complete) break;
       }
-      await new Promise<void>((resolve, reject) => socket.end(response, error => error ? reject(error) : resolve()));
+      await new Promise<void>((resolve, reject) => {
+        const failed = (error: Error) => reject(error); socket.once('error', failed);
+        socket.end(response, () => {socket.off('error', failed); resolve();});
+      });
       received.resolve(new TextDecoder('utf8', {fatal:true}).decode(Uint8Array.from(request))); listener.close();
     })().catch(error => {received.reject(error); socket.destroy(); listener.close();});
   });
