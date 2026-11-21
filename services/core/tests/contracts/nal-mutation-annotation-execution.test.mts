@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import type {Connection} from '../../src/storage/connection.mts';
 import {test, type TestContext} from 'node:test';
 import sqlite3 from '@appthreat/sqlite3';
 import {fixture} from './nal-mutation-annotation-fixture.mts';
@@ -17,7 +18,7 @@ import {NalAnnotationPrepareInputSerde, NalAnnotationPreparationSerde, type NalA
 import type {NalAnnotation} from '@research-assistant/workbench-backend-sdk/nal-annotation';
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
-const conceptSeed = async (db: Fixture['db']) => {await db.exec("INSERT INTO concepts(id,label) VALUES('concept','Concept')");};
+const conceptSeed = async (db: Connection) => {await db.exec("INSERT INTO concepts(id,label) VALUES('concept','Concept')");};
 const annotation: NalAnnotation = {id: 'annotation', targetKind: 'concept', targetId: 'concept', notePageId: 'note'};
 const noOp = {kind: 'unlink_annotation', id: 'missing'} as const;
 const noOpPlan = {kind: 'unlinkAnnotation', id: 'missing'} as const;

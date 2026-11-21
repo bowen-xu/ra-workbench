@@ -1,3 +1,4 @@
+import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** All original structured_source/tests/fixture.rs helpers; same canonical test policy owner. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -65,7 +66,7 @@ export class Fixture {
   async lifecycle(): Promise<string> {try {return await fs.readFile(this.log, 'utf8');} catch {return '';}}
   async entered(index: number): Promise<boolean> {try {await timed((async () => {for (;;) {if ((await this.lifecycle()).split(/\r?\n/).some(line => line === `call ${index}`)) break; await delay(5);}})()); return true;} catch {return false;}}
   counts() {return this.db(counts);}
-  async proof(): Promise<JsonValue> {return this.db(async db => {const raw = await scalar(db, SQL['tests/fixture.rs'][0]!, [this.record.conversationId, this.record.requestId]); assert.equal(typeof raw, 'string'); return decodeJsonValue(Buffer.from(raw));});}
+  async proof(): Promise<JsonValue> {return this.db(async db => {const raw = await scalar(db, SQL['tests/fixture.rs'][0]!, [this.record.conversation_id, this.record.request_id]); assert.equal(typeof raw, 'string'); return decodeJsonValue(Buffer.from(raw));});}
   rawParse(value: string) {return this.db(db => db.run(SQL['tests/fixture.rs'][1]!, [value]));}
   async snapshotSubmission(snapshot: string): Promise<void> {this.record = await submission(this.store, snapshot);}
 }
@@ -73,7 +74,7 @@ export async function buildResponse(build: context.PaperContextBuildInputV1): Pr
 export function open(directory: string) {return openWithSources(directory, appStoreSourcesDefault());}
 export function openWithSources(directory: string, sources: AppStoreSources): Promise<AppStore> {return AppStore.openWithPaths({dataDirectory: directory, agentConfigurationDirectory: path.join(directory, 'configuration')}, AppStorePorts.withEvents(new RuntimeEvents(() => {}), sources));}
 export async function counts(db: Connection): Promise<readonly [bigint, bigint]> {return [await scalar(db, SQL['tests/fixture.rs'][2]!) as bigint, await scalar(db, SQL['tests/fixture.rs'][3]!) as bigint];}
-export async function scalar(db: Connection, sql: string, args: readonly unknown[] = []) {const statement = await db.prepare(sql); try {return statement.allSync(args, {rowMode: 'array'})[0]![0];} finally {await statement.finalize();}}
+export async function scalar(db: Connection, sql: string, args: readonly unknown[] = []) {const statement = await db.prepare(sql); try {return (await readArrayRows(statement, args))[0]![0];} finally {await statement.finalize();}}
 export function submission(store: AppStore, snapshot: string | null): Promise<SubmissionRecord> {return withDb(store, async db => {const id = randomUUID(); await db.run(SQL['tests/fixture.rs'][4]!, [id]); await db.exec('BEGIN'); try {
   const grants = await resourceGrants.grants(db, [{kind: 'paper', resourceId: 'paper', attachmentId: 'selected', pageIndex: 0}], null); if (snapshot !== null) {const anchor = decodeJsonValue(Buffer.from(grants[0]!.anchor!)); anchor.sourceSnapshotId = snapshot; grants[0]!.anchor = json(anchor);}
   const input: SubmissionInput = {remoteCompactionV2: null, text: 'Read only granted PDF page', userInput: [], skillInstructions: [], model: {providerId: 'fixture-generation', modelId: 'fixture-v1', revision: null}, reasoningEffort: null, serviceTier: null, context: grants, instructions: [], instructionConfigs: [], skills: []}, record = await insertIn(db, id, randomUUID(), input); await db.exec('COMMIT'); return record;

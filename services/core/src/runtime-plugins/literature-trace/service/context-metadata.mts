@@ -53,9 +53,9 @@ async function readContextMetadataOwned(owner: LiteratureTraceService, store: Ap
   } finally {lifetime.release();}
 }
 function available(owner: LiteratureTraceService): void {try {owner.available();} catch (cause) {throw metadataNativeError(cause as NativeHostError, 'admission');}}
-function metadataNativeError(error: NativeHostError, phase: string): SourceReadError {return SourceReadError.native(error, phase, 'notStarted');}
+export function metadataNativeError(error: NativeHostError, phase: string): SourceReadError {return SourceReadError.native(error, phase, 'notStarted');}
 /** Only the three fixed resources have known logical identities; other package errors retain their original diagnostics. */
-function metadataResourceError(error: RuntimePluginError, packageKey: string): NativeHostError {
+export function metadataResourceError(error: RuntimePluginError, packageKey: string): NativeHostError {
   const resource = error.resourcePath === 'data/context-metadata-header.v1.sql' ? 'header' : error.resourcePath === 'data/context-metadata-creators.v1.sql' ? 'creators' : error.resourcePath === 'data/context-metadata-identifiers.v1.sql' ? 'identifiers' : null;
   const native = LiteratureTraceService.error(error.code, error.message).package(packageKey);
   if (resource !== null) {const failure = new PluginDataError('plugin_data_resource_unavailable', '文献元数据固定读取资源不可用。', packageKey, `literature.context-metadata.${resource}`, 1, 'resource'); failure.safeCause = error.code; native.dataError = failure;}

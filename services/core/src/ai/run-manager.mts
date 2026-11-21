@@ -110,7 +110,7 @@ export function validateDiagnostic(content: string): void {let value; try {value
 export function providerError(error: ProviderError): AiError {if (error.modelError !== null) return mapModelError(error.modelError); return error.kind === 'Canceled' ? new AiError('Canceled') : error.kind === 'Timeout' ? new AiError('Timeout') : new AiError('Provider', ProviderErrorKind.code(error.kind));}
 export function hashText(value: string): string {return createHash('sha256').update(value).digest('hex');}
 export function elapsedMs(started: bigint): bigint {const elapsed = (now() - started) / 1_000_000n; return elapsed > I64_MAX ? I64_MAX : elapsed;}
-function legacyRetryDelay(policy: RetryPolicy, error: ProviderError, completedAttempts: number): bigint | null {
+export function legacyRetryDelay(policy: RetryPolicy, error: ProviderError, completedAttempts: number): bigint | null {
   const kind = error.kind === 'RateLimited' ? 'RateLimited' : ['TemporaryUnavailable', 'Timeout'].includes(error.kind) ? 'Unavailable' : 'InvalidRequest', decision = decideRetry(policy, new ModelError(kind), completedAttempts + 1);
   if (decision.kind !== 'retry') return null; const floor = error.retryAfterMs === null ? 0n : error.retryAfterMs < policy.max_delay_ms ? error.retryAfterMs : policy.max_delay_ms; return decision.delay_ms > floor ? decision.delay_ms : floor;
 }

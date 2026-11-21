@@ -1,3 +1,4 @@
+import type {MutableDto} from '../../serde-value.mts';
 /** Entire original candidate_test_fixture.rs helper, c54f796; no current Agent turn. */
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -53,7 +54,7 @@ export class TestDirectory implements AsyncDisposable {
   async [Symbol.asyncDispose](): Promise<void> {await rm(this.path, {recursive: true, force: true});}
 }
 export async function database() {const connection = await sqlite3.open(':memory:'); await migrate(connection); return connection;}
-export function selectionDraft(anchorId: string): AiTaskSpecDraft {
+export function selectionDraft(anchorId: string): MutableDto<AiTaskSpecDraft> {
   return {taskKind: 'selection_explanation', providerId: 'fixture-generation', modelSelection: null, userGoal: '解释选区概念', pipelineVersion: 'selection-runtime-v1', promptVersion: 'selection-quote-first-v1',
     outputSchemaVersion: 1n, maxInputTokens: 4096n, maxOutputTokens: 1024n, timeoutMs: 5000n, scopeItems: [{itemKind: 'anchor', objectId: anchorId, parentObjectId: null, contentSha256: null, objectRevision: null}],
     overviewFields: [], overviewProfileSelectionRevision: null, paperTemplateRef: null, suggestionCandidateKind: null, matrixSynthesisContext: null,

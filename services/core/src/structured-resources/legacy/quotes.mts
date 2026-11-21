@@ -9,7 +9,7 @@ type Quotes = Map<string, Set<string>>;
 export async function fill(reading: ExplicitReadingEvidence, db: Connection, paper: string, content: JsonValue, fieldSources: ReadonlyMap<string, readonly string[]>): Promise<JsonValue> {
   return fillWith(content, fieldSources, async source => {try {return (await explicitEvidence(reading, db, paper, source)).items.map(item => [item.citationKey, item.quoteExact] as const);} catch (cause) {if (cause instanceof ExplicitEvidenceError) throw Error.fromEvidence(cause); throw cause;}});
 }
-async function fillWith(content: JsonValue, fieldSources: ReadonlyMap<string, readonly string[]>, load: (source: string) => Promise<readonly (readonly [string, string])[]>): Promise<JsonValue> {
+export async function fillWith(content: JsonValue, fieldSources: ReadonlyMap<string, readonly string[]>, load: (source: string) => Promise<readonly (readonly [string, string])[]>): Promise<JsonValue> {
   const candidate = structuredClone(content), cache = new Map<string, readonly (readonly [string, string])[]>();
   for (const property of ['fields', 'retainedFields']) {
     const value = get(candidate, property); if (value === undefined) continue; const fields = array(value); if (fields === null) throw invalid();

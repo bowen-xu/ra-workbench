@@ -95,7 +95,7 @@ test('optional base reads stop at the first typed row and restore SQLite integer
 
 test('raw SQL errors and non-Error unwinds survive finalization and restore integer mode',async t=>{
   const f=await fixture(t);const before=f.db.integerMode,sentinel=Symbol('unwind');
-  const db=connectionWith(f.db,{prepare(sql,next){const actual=next();return new Proxy(actual,{get(target,property){if(property==='finalize')return async()=>{await target.finalize();throw new Error('finalize');};const value:unknown=Reflect.get(target,property);return typeof value==='function'?value.bind(target):value;}});}});
+  const db=connectionWith(f.db,{async prepare(sql,next){const actual=await next();return new Proxy(actual,{get(target,property){if(property==='finalize')return async()=>{await target.finalize();throw new Error('finalize');};const value:unknown=Reflect.get(target,property);return typeof value==='function'?value.bind(target):value;}});}});
   await assert.rejects(rawRows(db,'select 1',[],()=>{throw sentinel;}),error=>error===sentinel);assert.equal(f.db.integerMode,before);
   await assert.rejects(rawRows(f.db,'select * from nonexistent',[]),error=>{assert.ok(error instanceof Error);assert.equal(error instanceof Flow,false);return true;});assert.equal(f.db.integerMode,before);
 });

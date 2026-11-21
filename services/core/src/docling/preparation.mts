@@ -107,7 +107,7 @@ async function currentHash(store: AppStore, item: string, attachment: string): P
   } catch (cause) { if (cause instanceof DoclingError) throw cause; throw new DoclingError('Database', String(cause), { cause }); }
   finally { await guard.close(); }
 }
-async function cached(store: AppStore, item: string, attachment: string, hash: string, identity: string | null): Promise<DoclingParseRunDetail | null> {
+export async function cached(store: AppStore, item: string, attachment: string, hash: string, identity: string | null): Promise<DoclingParseRunDetail | null> {
   const guard = await store.connection();
   try {
     const row = await guard.raw.get<{ id: string }>(`select id from docling_parse_runs where item_id=?1 and attachment_id=?2

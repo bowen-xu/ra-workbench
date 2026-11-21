@@ -42,7 +42,7 @@ async function runRealCompileAgentWithBinding(bridge: CodexAppServerManager, wor
   const record = await step('Setup', writing.prepare(models, {resources: [], userInput: [], conversationId, requestId: randomUUID(), text: 'Call research_compile_workspace exactly once with rootPath `main.tex` and engine `pdflatex`. After the tool returns, reply with only COMPILE_READY.',
     context: {manuscriptId, files: [{relativePath: 'main.tex', expectedDiskSha256: sourceHash, buffer: null, selection: null}]}, retrieval: null, sessionConfig: null, turnConfig: null, model: selection}));
   const receipt = {conversationId, requestId: record.record.request_id, manuscriptId}, prepared = await step('Admission', writing.prepareWorkspace(receipt, record.record.context_snapshot_id, {manuscriptId, buffers: []}));
-  const approved = await step('Admission', writing.approveWorkspace(prepared)), approvedRoot = approved.lease.workingDirectory();
+  const approved = await step('Admission', writing.approveWorkspace(prepared)), approvedRoot = await approved.lease.workingDirectory();
   await step('Setup', mkdir(join(approvedRoot, 'sections'), {recursive: true})); await step('Setup', writeFile(join(approvedRoot, 'main.tex'), '\\documentclass{article}\n\\begin{document}\n\\input{sections/introduction}\n\\end{document}\n'));
   await step('Setup', writeFile(join(approvedRoot, 'sections/introduction.tex'), '\\section{Agent nested source.}\n')); approved[Symbol.dispose]();
   const model = record.record.input.model, requestId = record.record.request_id, turnId = record.record.turn_id, snapshot = record.record.context_snapshot_id;

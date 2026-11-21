@@ -1,3 +1,4 @@
+import {allArrays as readArrayRows} from '../../../src/storage/positional-sql.mts';
 /** Original ai_candidate_recovery_tests/optional_owner{,/fixture}.rs complete helpers. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -24,7 +25,7 @@ import {object} from '../platform/service-original-fixture.mts';
 import {SQL} from './optional-owner-original-sql.mts';
 export {AppStore, AppStorePorts, AgentSessionService, RuntimeEvents, RuntimePluginCatalog, LiteratureTraceService, readTurnOutcome};
 export type {AppStoreSources};
-export async function tuple(db: Connection, sql: string, parameters: readonly unknown[] = []): Promise<unknown[]> {const statement = await db.prepare(sql); try {const rows = statement.allSync(parameters, {rowMode: 'array'}); assert.equal(rows.length, 1); return rows[0]!.map(value => {if (typeof value !== 'number') return value; assert.ok(Number.isSafeInteger(value), 'original i64/u64 row observation'); return BigInt(value);});} finally {await statement.finalize();}}
+export async function tuple(db: Connection, sql: string, parameters: readonly unknown[] = []): Promise<unknown[]> {const statement = await db.prepare(sql); try {const rows = (await readArrayRows(statement, parameters)); assert.equal(rows.length, 1); return rows[0]!.map(value => {if (typeof value !== 'number') return value; assert.ok(Number.isSafeInteger(value), 'original i64/u64 row observation'); return BigInt(value);});} finally {await statement.finalize();}}
 export async function withDb<T>(store: AppStore, operation: (db: Connection) => Promise<T>): Promise<T> {const guard = await store.connection(); try {return await operation(guard.raw);} finally {await guard.close();}}
 export function paths(directory: string) {return {dataDirectory: directory, agentConfigurationDirectory: path.join(directory, 'configuration')};}
 export function open(directory: string, sources: AppStoreSources): Promise<AppStore> {return AppStore.openWithPaths(paths(directory), AppStorePorts.withEvents(new RuntimeEvents(() => {}), sources));}

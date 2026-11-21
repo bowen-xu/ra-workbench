@@ -7,7 +7,7 @@ import {actualPackage, expectedMetadata, metadataRecord, compareRead, Fixture, w
 import {SQL} from './actual-package-resources.mts';
 function object(value: JsonValue): Record<string, JsonValue> {assert.ok(value !== null && typeof value === 'object' && !Array.isArray(value)); return value;}
 function array(value: JsonValue): JsonValue[] {assert.ok(Array.isArray(value)); return value;}
-function text(value: JsonValue): string {assert.equal(typeof value, 'string'); return value;}
+function text(value: JsonValue): string {assert.ok(typeof value === 'string'); return value;}
 test('actual_controlled_package_metadata_bytes_match_app_static_oracle', {skip: 'requires explicit repository .tmp package root and exact content key'}, async t => {
   const [catalog, key] = await actualPackage(), fixture = await Fixture.create(t);
   await withDb(fixture.store, async db => {await db.run(SQL[0]!, ['Unicode Ω\nquoted "value" and \\ slash']); await db.run(SQL[1]!);}); await fixture.mixed(true); await fixture.bindActualPackage(catalog, key);

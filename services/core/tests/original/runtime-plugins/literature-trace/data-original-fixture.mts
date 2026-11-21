@@ -1,3 +1,4 @@
+import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Original literature_trace/data/fixture.rs: real paired file database, package resources and caller transactions. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -52,7 +53,7 @@ export async function onConnection<T>(db: Database, action: (raw: Connection) =>
 /** Original bounded query_row ordinal semantics, never object-property enumeration. */
 export async function row(db: Connection, sql: string, parameters: readonly unknown[] = []): Promise<unknown[]> {
   const statement = await db.prepare(sql);
-  try {const rows = statement.allSync(parameters, {rowMode: 'array'}); assert.ok(rows.length > 0); return rows[0];}
+  try {const rows = (await readArrayRows(statement, parameters)); assert.ok(rows.length > 0); return rows[0];}
   finally {await statement.finalize();}
 }
 export async function integer(db: Connection, sql: string, parameters: readonly unknown[] = []): Promise<bigint> {const value = (await row(db, sql, parameters))[0]; assert.ok(typeof value === 'number' || typeof value === 'bigint'); return BigInt(value);}

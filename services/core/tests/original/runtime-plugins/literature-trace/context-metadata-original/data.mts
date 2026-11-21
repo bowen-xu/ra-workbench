@@ -1,3 +1,4 @@
+import {insertReadingFixture} from '../../../notes/context-fixture.mts';
 /** Complete original context_metadata/tests/fixture/data.rs. Real Core storage, Note and submission owners. */
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -21,7 +22,7 @@ export async function withDb<T>(store: AppStore, action: (db: Connection) => Pro
 export function seed(store: AppStore, paper: string): Promise<readonly [string, string]> {
   return withDb(store, async db => {
     await db.run(SQL.data[0]!, [paper]); await db.run(SQL.data[1]!); await db.run(SQL.data[2]!, [paper]); await db.run(SQL.data[3]!, [paper]);
-    const note = await notes.insertReadingFixture(db, randomUUID(), 'Note Ω'); await db.run(SQL.data[4]!, [note, paper]);
+    const note = await insertReadingFixture(db, randomUUID(), 'Note Ω'); await db.run(SQL.data[4]!, [note, paper]);
     const portrait = (await ensurePaperResources(db, paper)).find(resource => resource.kind === 'portrait'); assert.ok(portrait);
     await db.run(SQL.data[5]!, [Buffer.from(encodeJsonValue({description: 'Portrait Ω'})).toString(), portrait.id]); return [note, portrait.id];
   });
@@ -33,7 +34,7 @@ export function submission(store: AppStore, resources: readonly Resource[]): Pro
   } catch (cause) {await db.exec('ROLLBACK'); throw cause;}});
 }
 export function budgetNotes(store: AppStore, first: string): Promise<string> {
-  return withDb(store, async db => {const second = await notes.insertReadingFixture(db, randomUUID(), 'Budget fixture'); await db.run(SQL.data[7]!, [second]);
+  return withDb(store, async db => {const second = await insertReadingFixture(db, randomUUID(), 'Budget fixture'); await db.run(SQL.data[7]!, [second]);
     // Each original Note remains within its own limits; the two confirmed views exceed the shared search budget.
     const text = 'x'.repeat(1_500_000), content = Buffer.from(encodeJsonValue({kind: 'inline', items: [{type: 'text', text, styles: []}]})).toString();
     for (const page of [first, second]) {await db.run(SQL.data[8]!, [content, text, page]); for (const position of [1n, 2n]) await db.run(SQL.data[9]!, [randomUUID(), page, position, content, text]);} return second;

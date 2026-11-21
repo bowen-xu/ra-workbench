@@ -47,7 +47,7 @@ test('workflow_rejects_rebound_submission_scope_before_reusing_the_host', async 
   }
 });
 test('creation_releases_the_original_transaction_and_rejects_changed_admission_facts', async t => {
-  const f = await Fixture.create(t), provider = (await withDb(f.store, db => rowValues(db, SQL['analysis_workflow_waits.rs'][1]!)))[0]; assert.equal(typeof provider, 'string');
+  const f = await Fixture.create(t), provider = (await withDb(f.store, db => rowValues(db, SQL['analysis_workflow_waits.rs'][1]!)))[0]; assert.ok(typeof provider === 'string');
   await withDb(f.store, db => db.run(SQL['analysis_workflow_waits.rs'][2]!, ['d'.repeat(64)]));
   const draft = {paperId: 'paper', contextSnapshotId: 'admission-snapshot', providerId: provider, modelId: 'model', reasoningEffort: null, promptSetVersion: 'v3'};
   const directory = path.join(f.package_.path, 'writing/data'); await addCapability(f);

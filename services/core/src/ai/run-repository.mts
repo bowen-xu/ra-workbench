@@ -39,7 +39,7 @@ export async function getRun(connection: Connection, runId: string): Promise<AiR
   }
   return run;
 }
-function sharedOutcomeLabel(outcome: TurnOutcome): string {switch (outcome) {case 'completed': return 'completed'; case 'failed': return 'failed'; case 'canceled': return 'canceled'; case 'interrupted': return 'interrupted';}}
+export function sharedOutcomeLabel(outcome: TurnOutcome): string {switch (outcome) {case 'completed': return 'completed'; case 'failed': return 'failed'; case 'canceled': return 'canceled'; case 'interrupted': return 'interrupted';}}
 export async function listRuns(connection: Connection, limit: bigint): Promise<AiRun[]> {
   if (limit < 1n || limit > 100n) throw new AiError('InvalidInput', '运行列表数量无效');
   const rows = await connection.all('select id from ai_runs order by created_at desc limit ?1', [limit]) as SqlRow[], runs: AiRun[] = [];

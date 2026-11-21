@@ -1,3 +1,4 @@
+import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Complete original nal_bootstrap/tests/fixture.rs and nal_query/tests/fixture.rs.
  * Only the original finite canned Native replies are synthetic; SQL/log/Core retain their owners. */
 import assert from 'node:assert/strict';
@@ -34,7 +35,7 @@ export type {Connection};
 export const WAIT = 8000;
 export async function rows(db: Connection, sql: string): Promise<readonly (readonly unknown[])[]> {
   const statement = await db.prepare(sql);
-  try {return statement.allSync([], {rowMode: 'array'});} finally {await statement.finalize();}
+  try {return (await readArrayRows(statement, []));} finally {await statement.finalize();}
 }
 export async function locked<T>(db: Database, action: (raw: Connection) => Promise<T>): Promise<T> {
   const guard = await db.lock(); try {return await action(guard.raw);} finally {await guard.close();}

@@ -17,7 +17,7 @@ export class CommandError extends Error {
   static fromOperation(cause: HbsOperationError, request: string | null): CommandError {const [message, nativeFailure] = cause.intoWire(), error = this.fromCause(message, request); return new CommandError(error.code, message, request, nativeFailure);}
   toJSON(): JsonValue {return {code: this.code, message: this.message, ...(this.requestId === null ? {} : {requestId: this.requestId}), ...(this.nativeFailure === null ? {} : {nativeFailure: decodeJsonValue(NativeFailureSerde.encode(this.nativeFailure))})};}
 }
-function identity(kind: string, resource: string): void {if (kind !== 'note' && kind !== 'structured') throw 'MODEL_INVALID_KIND：仅允许笔记与结构化资源'; try {normalizeUuid(resource);} catch {throw 'MODEL_INVALID_RESOURCE：资源身份无效';}}
+export function identity(kind: string, resource: string): void {if (kind !== 'note' && kind !== 'structured') throw 'MODEL_INVALID_KIND：仅允许笔记与结构化资源'; try {normalizeUuid(resource);} catch {throw 'MODEL_INVALID_RESOURCE：资源身份无效';}}
 function bounded<T>(value: T, serde?: Serde<T>): void {const bytes = serde === undefined ? encodeCanonicalJsonValue(value as JsonValue) : serde.encode(value); if (bytes.byteLength > 64 * 1024 * 1024) throw 'MODEL_REQUEST_TOO_LARGE：请求超过容量限制';}
 export async function hbsReadDocument(store: AppStore, kind: string, resourceId: string): Promise<JsonValue> {try {identity(kind, resourceId); return await readHbsForSession(store, kind, resourceId, 'Document');} catch (cause) {throw CommandError.fromCause(message(cause), null);}}
 export async function hbsCommitDocument(store: AppStore, service: LiteratureTraceService, kind: string, resourceId: string, request: Commit): Promise<JsonValue> {
@@ -36,5 +36,5 @@ export async function hbsSavePreservation(store: AppStore, service: LiteratureTr
   try {return await structuredHbs(service, store.clone(), resourceId, {kind: 'savePreservation', value: checkpoint}) as JsonValue;} catch (cause) {throw CommandError.fromOperation(cause as HbsOperationError, null);}
 }
 function staticPath(store: AppStore, kind: string): boolean {return kind !== 'structured' || store.generationPolicySource() != null || store.paperReadingSource() != null;}
-function staticWorkerFailure(request: string | null): CommandError {return CommandError.fromCause('MODEL_STORAGE_ERROR：Core HBS 工作线程未能确认结算；原请求与内容已保留。', request);}
+export function staticWorkerFailure(request: string | null): CommandError {return CommandError.fromCause('MODEL_STORAGE_ERROR：Core HBS 工作线程未能确认结算；原请求与内容已保留。', request);}
 async function staticWorker<T>(operation: () => Promise<T>, request: string | null): Promise<T> {let result; try {result = await new OwnedTask(async () => {try {return {Ok: await operation()};} catch (cause) {return {Err: message(cause)};}}).take();} catch {throw staticWorkerFailure(request);} if ('Err' in result) throw CommandError.fromCause(result.Err!, request); return result.Ok!;}

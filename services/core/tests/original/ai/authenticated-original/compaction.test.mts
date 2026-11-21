@@ -23,11 +23,11 @@ async function compactAndContinue(bridge: CodexAppServerManager): Promise<void> 
       {kind: 'system', text: 'Synthetic transport acceptance. No tools.'},
       {kind: 'user', sourceItemId: null, content: [{kind: 'text', text: 'For this synthetic conversation, the fictional sample is called Cedar. This is test data with no research evidence or personal information.'}]}],
       tools: [], maxOutputTokens: 1024, parallelToolCalls: false, reasoningEffort: null}, maxResultBytes: MAX_BYTES});
-  if (candidate.output.kind !== 'remoteOpaque' || candidate.credentialScopeId === null) throw new CompactionFailure('InvalidOutput');
+  if (candidate.output.kind !== 'remoteOpaque' || candidate.credential_scope_id === null) throw new CompactionFailure('InvalidOutput');
   // Actual opaque output passes unchanged; no encrypted content is decoded,
   // manufactured, logged or persisted by this original acceptance fixture.
   const continuation = new ResponsesContinuation(randomUUID(), structuredClone(model), MAX_BYTES);
-  continuation.bindCompactionSync(candidate.credentialScopeId, model, candidate.output.item, 0n);
+  continuation.bindCompactionSync(candidate.credential_scope_id, model, candidate.output.item, 0n);
   const next = chatgptTransport(bridge, continuation, capabilities);
   try {await consumeSynthetic(await next.start({capturedHistory: null, requestId: randomUUID(), model, messages: [
     {kind: 'system', text: 'Synthetic transport acceptance. Reply briefly.'}, {kind: 'user', sourceItemId: null, content: [{kind: 'text', text: 'Reply with only OK.'}]}],

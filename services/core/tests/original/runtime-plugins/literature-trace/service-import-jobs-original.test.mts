@@ -1,3 +1,4 @@
+import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Complete original three import-job service tests and committed_state/sql_state helpers. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +9,7 @@ import {failure} from '../native/package-original-fixture.mts';
 import {Fixture, tasks, timeout, WAIT, PAGE, sleep, exists, SAVED_ID, encodeJsonValue, decodeJsonValue} from './service-import-jobs-original-fixture.mts';
 import {SQL} from './service-import-jobs-original-resources.mts';
 const unix = {skip: process.platform === 'win32'};
-async function rows(db: Connection, sql: string, args: readonly unknown[] = []) {const statement = await db.prepare(sql); try {return statement.allSync(args, {rowMode: 'array'});} finally {await statement.finalize();}}
+async function rows(db: Connection, sql: string, args: readonly unknown[] = []) {const statement = await db.prepare(sql); try {return (await readArrayRows(statement, args));} finally {await statement.finalize();}}
 async function probe<T>(pending: Promise<T>, milliseconds: number) {try {return {timedOut: false, result: {ok: true, value: await timeout(pending, milliseconds)}} as const;} catch (error) {if (tasks.isElapsed(error)) return {timedOut: true} as const; return {timedOut: false, result: {ok: false, error}} as const;}}
 async function sqlState(db: Connection) {
   const jobs = (await rows(db, SQL.state[0]!)).map(row => {for (const i of [0, 1, 2, 6, 7]) assert.equal(typeof row[i], 'string'); for (const i of [3, 4, 5]) assert.equal(typeof row[i], 'bigint'); return [...row.slice(0, 5), row[5] !== 0n, ...row.slice(6)];});

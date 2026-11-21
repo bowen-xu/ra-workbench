@@ -24,7 +24,7 @@ import {Flow} from '../../../../../src/ai/structured-resource-validation/flow.mt
 export {EVIDENCE_WRITE_SQL, EVIDENCE_READ_SQL, MATRIX_SQL, DERIVED_SQL, MATRIX_CONTEXT_SQL} from './workflow-wait-fixtures-resources.mts';
 const object = (value: JsonValue | undefined): Record<string, JsonValue> => {assert.ok(value !== null && value !== undefined && typeof value === 'object' && !Array.isArray(value)); return value;};
 const array = (value: JsonValue | undefined): JsonValue[] => {assert.ok(Array.isArray(value)); return value;};
-const string = (value: JsonValue | undefined): string => {assert.equal(typeof value, 'string'); return value;};
+const string = (value: JsonValue | undefined): string => {assert.ok(typeof value === 'string'); return value;};
 const fromValue = <T>(serde: Serde<T>, value: JsonValue | undefined): T => {assert.ok(value !== undefined); return serde.decode(encodeJsonValue(value));};
 const asValue = <T>(serde: Serde<T>, value: T): JsonValue => decodeJsonValue(serde.encode(value));
 async function responses(): Promise<Record<string, JsonValue>> {return object(decodeJsonValue(await readFile(new URL('../../../../../../../tests/fixtures/workflow-wait-responses-v1/responses.json', import.meta.url))));}

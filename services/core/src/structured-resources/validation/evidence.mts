@@ -27,7 +27,7 @@ export async function validateFieldSourcesWith(reading: ReadingValidationEvidenc
     }
   }
 }
-function validateQuote(field_: string, quote: JsonValue, originals: readonly string[]): void {
+export function validateQuote(field_: string, quote: JsonValue, originals: readonly string[]): void {
   const fieldName = diagnosticExcerpt(field_, 64), id = diagnosticExcerpt(string(field(quote, 'evidenceItemId')) ?? '<非字符串>', 80);
   if (originals.length === 0) throw `字段${fieldName}的证据 ID ${id} 不在当前字段允许的原文证据范围内；请重新读取已授权来源，使用工具返回的 evidenceItemId，不要根据页码猜测 ID。`;
   const text = string(field(quote, 'quote'));

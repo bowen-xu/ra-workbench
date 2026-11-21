@@ -22,7 +22,7 @@ import * as persist from './persist.mts';
 interface Progress{trace:string|null;leaseReleaseConfirmed:boolean|null;traceWriteStarted:boolean}
 type Result<T>={Ok:T}|{Err:Error};
 type Reply=readonly[Decision,DecisionOrigin];
-class State{
+export class State{
   reads=new ReadSet();leaseReleaseConfirmed:boolean|null=null;traceWriteStarted=false;
   constructor(readonly store:AppStore,readonly resources:RetrievalResources,readonly trace:string,readonly paper:string|null,readonly query:string,readonly fts:string,readonly querySha256:string){}
   async read<T>(operation:(db:Connection,state:State)=>Promise<T>):Promise<Result<T>>{
@@ -34,7 +34,7 @@ class State{
   async release(){const result=await this.read(async(db,state)=>{await state.resources.execute(db,'lease-release',[state.trace]);state.leaseReleaseConfirmed=true;});unwrap(result);}
 }
 function unwrap<T>(result:Result<T>):T{if('Err'in result)throw result.Err;return result.Ok;}
-async function consume(db:Connection,state:State,reply:Reply){try{await state.resources.recheck(db,state.reads);}catch(cause){throw new Error('Data',cause);}return checked(reply);}
+export async function consume(db:Connection,state:State,reply:Reply){try{await state.resources.recheck(db,state.reads);}catch(cause){throw new Error('Data',cause);}return checked(reply);}
 function checked(reply:Reply):Reply{const[decision,origin]=reply;if(decision.stage==='rejected')throw new Error('Rejected',{message:decision.message,origin});return reply;}
 async function rule(service:LiteratureTraceService,key:string,input:Input):Promise<Reply>{try{return await service.conceptRetrievalRule(key,input);}catch(cause){throw Error.from(cause);}}
 export async function preview(service:LiteratureTraceService,store:AppStore,key:string,embedding:EmbeddingAccess,draft:ConceptRetrievalPreviewDraft,signal:CancellationSignal):Promise<ConceptRetrievalPreview>{const client=draft.clientRequestId,progress:Progress={trace:null,leaseReleaseConfirmed:null,traceWriteStarted:false};try{return await run(service,store,key,embedding,draft,signal,progress);}catch(cause){if(!(cause instanceof Error))throw cause;const unknown=cause.kind==='Unsettled',wire=cause.intoWire(client,progress.trace,'execution','notStarted');if(!unknown){if(progress.leaseReleaseConfirmed!==null)wire.leaseReleaseConfirmed=progress.leaseReleaseConfirmed;wire.traceWriteStarted=progress.traceWriteStarted;}throw wire;}}

@@ -1,3 +1,4 @@
+import {allArrays as readArrayRows} from '../../../src/storage/positional-sql.mts';
 /** Original structured_resources/tests.rs fixtures. Actual migration, SQL, HBS policies and codecs. */
 import assert from 'node:assert/strict';
 import type {TestContext} from 'node:test';
@@ -22,7 +23,7 @@ export function baseline(resource: structured.Resource): JsonValue {assert.notEq
 export async function database(t: TestContext, filename = ':memory:'): Promise<Connection> {const db = await openDatabase(filename); t.after(async () => {if (db.open) await db.close();}); await migrate(db); return db;}
 export async function directory(t: TestContext): Promise<string> {const root = resolve('.tmp/stages-3/structured-original'); await mkdir(root, {recursive: true}); const path = await mkdtemp(join(root, 'case-')); t.after(() => rm(path, {recursive: true, force: true})); return path;}
 /** Bounded original fixture queries preserve SQLite ordinal columns, including duplicate names. */
-export async function rows(db: Connection, query: string, params: readonly unknown[] = []): Promise<unknown[][]> {const statement = await db.prepare(query); try {return statement.allSync(params, {rowMode: 'array'});} finally {await statement.finalize();}}
+export async function rows(db: Connection, query: string, params: readonly unknown[] = []): Promise<unknown[][]> {const statement = await db.prepare(query); try {return (await readArrayRows(statement, params));} finally {await statement.finalize();}}
 export async function scalar(db: Connection, query: string, params: readonly unknown[] = []): Promise<unknown> {const result = await rows(db, query, params); assert.ok(result.length > 0); return result[0]![0];}
 export async function count(db: Connection, query: string, params: readonly unknown[] = []): Promise<bigint> {const value = await scalar(db, query, params); assert.ok(typeof value === 'number' || typeof value === 'bigint'); return BigInt(value);}
 export function template(): string {return json({kind: 'reading_template_v1', schemaVersion: 1n, name: '测试模板', fields: [{id: 'question', title: '问题', question: '研究回应的问题。'}]});}

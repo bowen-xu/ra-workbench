@@ -1,7 +1,7 @@
 // Original literature_derived_view/resources.rs. Fixed SQL bytes stay in the selected package.
 import type {RuntimePluginCatalog, RuntimePluginPackage} from '../index.mts';
 import {loadText} from '../data.mts';
-const ASSETS: readonly (readonly [string,string,string])[] = [
+export const ASSETS: readonly (readonly [string,string,string])[] = [
   [
     "ids",
     "derived-view-ids.v1.sql",

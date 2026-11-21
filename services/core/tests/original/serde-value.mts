@@ -15,4 +15,15 @@ export function object(value: JsonValue | undefined): Record<string, JsonValue> 
   return value;
 }
 
+/** A freshly owned test DTO may be edited without making the public SDK mutable.
+ * Homomorphic mapping preserves tuple positions as well as ordinary arrays.
+ */
+// Keep recursive opaque JSON payloads at their public boundary; original object/array
+// helpers narrow those values before editing. This also avoids unbounded expansion.
+export type MutableDto<T> = [JsonValue] extends [T] ? T
+  : T extends Uint8Array ? T
+  : T extends (...arguments_: never[]) => unknown ? T
+  : T extends object ? {-readonly [K in keyof T]: MutableDto<T[K]>} : T;
+export function copyDto<T>(value: T): MutableDto<T> {return structuredClone(value) as MutableDto<T>;}
+
 export const fixedUuid = (n: bigint): string => '00000000-0000-0000-0000-' + n.toString(16).padStart(12, '0');

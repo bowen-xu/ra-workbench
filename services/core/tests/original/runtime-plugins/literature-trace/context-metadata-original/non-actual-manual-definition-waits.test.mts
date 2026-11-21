@@ -1,3 +1,4 @@
+import {allArrays as readArrayRows} from '../../../../../src/storage/positional-sql.mts';
 /** Full original manual_definition_waits.rs fixture/spawn/rows and three cases. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,7 +26,7 @@ async function fixture(t: TestContext): Promise<readonly [Fixture, DefinitionCla
   for (const [ordinal, input] of inputs.entries()) {const decision = {kind: 'knowledgeValidation', decision: await knowledge('manual_definition_waits', input)}, wire = {kind: 'knowledgeValidation', ordinal: BigInt(ordinal), input}; outputs.push({kind: 'analysisWorkflow', outcome: {input: {cborBase64: encodePayload(wire, WorkflowInputV1Serde)}, decisionCborBase64: encodePayload(decision, WorkflowDecisionV1Serde)}});}
   const directory = path.join(f.package_.path, 'writing'), file = path.join(directory, 'manifest.json'), manifest = await readManifest(file); for (const id of ['literature.analysis-workflow', 'literature.concepts']) array(manifest.provides).push({id, version: 1n}); await fs.writeFile(file, encodeJsonValue(manifest)); await installKnowledgeSql(directory); await f.configure(outputs, 1, false); await f.bind(); return [f, draft];
 }
-function rows(f: Fixture): Promise<bigint> {return withDb(f.store, async db => {const statement = await db.prepare(SQL['manual_definition_waits.rs'][1]!); try {return statement.allSync([], {rowMode: 'array'})[0]![0] as bigint;} finally {await statement.finalize();}});}
+function rows(f: Fixture): Promise<bigint> {return withDb(f.store, async db => {const statement = await db.prepare(SQL['manual_definition_waits.rs'][1]!); try {return (await readArrayRows(statement, []))[0]![0] as bigint;} finally {await statement.finalize();}});}
 function spawn(f: Fixture, draft: DefinitionClaimDraft) {const service = f.service, store = f.store.clone(), key = f.key; return tasks.spawn(() => service.saveDefinition(store, key, draft));}
 test('manual_definition_wait_releases_guard_and_rejects_changed_canonical', async t => {
   const [f, draft] = await fixture(t), call = spawn(f, draft); if (!await f.entered(1)) {await f.release(); const result = await call.promise.then(Ok => ({Ok}), Err => ({Err})); assert.fail(`definition gate not reached: ${String(result)}`);} assert.equal(await rows(f), 0n); await withDb(f.store, db => db.exec(SQL['manual_definition_waits.rs'][2]!)); await f.release(); let error; try {await call.promise; assert.fail('expected changed canonical failure');} catch (cause) {error = cause as import('../../../../../src/ai/error.mts').AiError;} assert.equal(error.code(), 'plugin_host_source_changed'); assert.equal(await rows(f), 0n); await f.service.shutdown();

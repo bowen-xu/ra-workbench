@@ -1,3 +1,4 @@
+import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Full literature_reference_records/tests/fixture.rs and exact canned prepared data. */
 import assert from 'node:assert/strict';import type {TestContext} from 'node:test';import {mkdir,copyFile,writeFile} from 'node:fs/promises';import {join} from 'node:path';import {fileURLToPath} from 'node:url';import sqlite3 from '@appthreat/sqlite3';
 import {rustTrim} from '@research-assistant/agent-core/primitives';import {ReferenceRecordDraftSerde,ReferenceMetadataFieldSerde,type ReferenceRecordDraft} from '@research-assistant/workbench-backend-sdk/reference-records';import {writeShape} from '@research-assistant/workbench-backend-sdk/serde';import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -13,7 +14,7 @@ export class Fixture {
   save(value:ReferenceRecordDraft){return this.db.withGuard(db=>save(db,this.resources,plan(value)));}
   records(paper:string){return this.read(db=>list(db,this.resources,paper));}
   count(table:string){return this.read(db=>scalar(db,`select count(*) from ${table}`));}
-  prefix(){return this.read(async db=>{const note=await notes.loadDocumentValue(db,PAGE),statement=await db.prepare('select id,item_id,attachment_id,page_index,quote_exact from source_anchors order by id');try{return{note,anchors:statement.allSync([],{rowMode:'array'})};}finally{await statement.finalize();}});}
+  prefix(){return this.read(async db=>{const note=await notes.loadDocumentValue(db,PAGE),statement=await db.prepare('select id,item_id,attachment_id,page_index,quote_exact from source_anchors order by id');try{return{note,anchors:(await readArrayRows(statement, []))};}finally{await statement.finalize();}});}
   async reopen(){await this.db[Symbol.asyncDispose]();this.db=await open(this.directory.path);return this;}
 }
 export function draft(){return{id:null as string|null,citingPaperId:'citing',sourceAnchorId:'reference-anchor',rawText:'  Synthetic bibliography reference  ',fields:[],parseState:'unparsed',identityState:'unverified',matchedItemId:null as string|null,semanticState:'unreviewed',usageKind:null as string|null,usageSummary:'',usageAnchorId:null as string|null,expectedRevision:null as bigint|null,changeReason:'  manual_capture  '} satisfies ReferenceRecordDraft;}

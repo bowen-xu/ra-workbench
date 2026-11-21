@@ -16,7 +16,7 @@ import {LiteratureTraceService} from '../../service.mts';
 import * as template from '../analysis-workflow/template.mts';
 import {paperConfirmationStage, stageName} from '../paper-confirmation.mts';
 interface Observation {input: PaperConfirmationInputV1; encoded: string; result: PaperConfirmationResultV1; origin: DecisionOrigin;}
-class Policy implements ConfirmationPolicy<PaperConfirmationInputV1> {
+export class Policy implements ConfirmationPolicy<PaperConfirmationInputV1> {
   observations: Observation[] = []; lastOrigin: DecisionOrigin | null = null;
   decide(input: PaperConfirmationInputV1): PaperConfirmationDecisionV1 {
     const previous = this.observations.find(entry => sameRule(entry.input, input)); if (previous === undefined) throw Flow.need<AiError, PaperConfirmationInputV1>(input);
@@ -28,7 +28,7 @@ class Policy implements ConfirmationPolicy<PaperConfirmationInputV1> {
   explicitSettlement(): boolean {return true;}
   completeModule(): void {this.observations = []; this.lastOrigin = null;}
 }
-function sameRule(left: PaperConfirmationInputV1, right: PaperConfirmationInputV1): boolean {
+export function sameRule(left: PaperConfirmationInputV1, right: PaperConfirmationInputV1): boolean {
   if (left.kind !== right.kind) return false;
   if (left.kind === 'request' && right.kind === 'request') return left.request.kind === right.request.kind;
   if (left.kind === 'undoReplayKey' && right.kind === 'undoReplayKey') return left.paper === right.paper;
@@ -113,7 +113,7 @@ function failed(failure: Failure<AiError>, key: string, last: DecisionOrigin | n
   else if (last !== null) return template.rejected(error, last);
   return error;
 }
-function unsettled(key: string): AiError {
+export function unsettled(key: string): AiError {
   const failure = LiteratureTraceService.error('plugin_host_source_worker_unsettled', '确认操作未确认完成，请核对原批次和幂等键。').package(key);
   failure.paperConfirmation = {phase: 'execution', outcome: 'unknown', objectId: null, revision: null, databaseError: null, rollbackError: null};
   return new AiError('NativeWorkflow', {code: 'data_operation_outcome_unknown', failure});

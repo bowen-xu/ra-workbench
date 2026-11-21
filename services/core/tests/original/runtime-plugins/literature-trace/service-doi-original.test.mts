@@ -1,3 +1,4 @@
+import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Complete original DOI completion tests with the original managed child, not Native policy tests. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +8,7 @@ import type {MetadataPreviewV1} from '@research-assistant/workbench-backend-sdk/
 import {Fixture, tasks, wait, SQL, CatalogInputSerde, CatalogDraftSerde, decodeJsonValue, encodeJsonValue, type CatalogInput} from './service-doi-original-fixture.mts';
 const unix = {skip: process.platform === 'win32'};
 function current(input: CatalogInput) {assert.equal(input.kind, 'doiPreview'); if (input.kind !== 'doiPreview') assert.fail('not DOI'); assert.equal(input.input.kind, 'candidate'); if (input.input.kind !== 'candidate') assert.fail('not Candidate'); assert.ok(input.input.current); return input.input.current;}
-async function rows(database: Database, sql: string, args: readonly unknown[] = []) {return database.withGuard(async guard => {const statement = await guard.raw.prepare(sql); try {return statement.allSync(args, {rowMode: 'array'});} finally {await statement.finalize();}});}
+async function rows(database: Database, sql: string, args: readonly unknown[] = []) {return database.withGuard(async guard => {const statement = await guard.raw.prepare(sql); try {return (await readArrayRows(statement, args));} finally {await statement.finalize();}});}
 async function assertStored(database: Database, preview: MetadataPreviewV1, resultId: string, jobState: string): Promise<void> {
   const stored = (await rows(database, SQL.tests[2]!, [preview.id, resultId]))[0]!;
   assert.deepEqual(stored, ['survivor', preview.sourceKind, '10.1000/synthetic', Buffer.from(CatalogDraftSerde.encode(preview.draft)).toString(), '{"synthetic":true}']);

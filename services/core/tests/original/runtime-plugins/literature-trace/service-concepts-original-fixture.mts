@@ -1,3 +1,4 @@
+import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Complete original service/concepts/tests/fixture.rs, including canned frame and actual Core SQL/log/Note. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -32,7 +33,7 @@ function preparation(): ConceptPreparationV1 {
     term: {text: source.preferredTerm, normalizedText: 'synthetic concept', language: 'en', rejection: null}, rules: {provenanceKind: 'human_original', editorKind: 'human', initialRevision: 1n, termObjectKind: 'term', conceptObjectKind: 'concept', termReason: 'manual_create', conceptReason: 'manual_create', newExpectedRejection: null}}};
 }
 async function snapshot(db: Connection): Promise<Snapshot> {
-  const rows = new Map<string, string[]>(); for (const [index, key] of ['terms', 'concepts', 'links', 'revisions', 'representations', 'records', 'jobs'].entries()) {const statement = await db.prepare(SQL.concepts[index]!); try {rows.set(key, statement.allSync([], {rowMode: 'array'}).map(row => {assert.equal(typeof row[0], 'string'); return row[0] as string;}));} finally {await statement.finalize();}}
+  const rows = new Map<string, string[]>(); for (const [index, key] of ['terms', 'concepts', 'links', 'revisions', 'representations', 'records', 'jobs'].entries()) {const statement = await db.prepare(SQL.concepts[index]!); try {rows.set(key, (await readArrayRows(statement, [])).map(row => {assert.equal(typeof row[0], 'string'); return row[0] as string;}));} finally {await statement.finalize();}}
   return {document: decodeJsonValue(NoteDocumentSerde.encode(await loadDocumentValue(db, PAGE))), rows};
 }
 export class Fixture {

@@ -1,3 +1,4 @@
+import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Entire original literature_attachments/tests/fixture.rs and resources test package. */
 import assert from 'node:assert/strict';import type {TestContext} from 'node:test';
 import {mkdir,writeFile,readdir,copyFile,readFile} from 'node:fs/promises';import {join} from 'node:path';import {fileURLToPath} from 'node:url';
@@ -27,7 +28,7 @@ export class Fixture {
   async stored(attachment:string){return this.sql(async db=>{const row=await db.get('select o.relative_path from content_objects o join attachments a on a.content_sha256=o.sha256 where a.id=?1',[attachment]);assert.ok(row);const relative=Object.values(row)[0];assert.equal(typeof relative,'string');return join(this.store.contentDirectory(),relative);});}
   async remove(attachmentId:string){const result=await this.run({kind:'remove',itemId:'paper',attachmentId});assert.equal(result.kind,'removed');return result.value;}
   async read(attachmentId:string){const result=await this.run({kind:'read',attachmentId});assert.equal(result.kind,'bytes');return result.value;}
-  rows(sql:string){return this.sql(async db=>{const statement=await db.prepare(sql);try{return statement.allSync([],{rowMode:'array'});}finally{await statement.finalize();}});}
+  rows(sql:string){return this.sql(async db=>{const statement=await db.prepare(sql);try{return (await readArrayRows(statement, []));}finally{await statement.finalize();}});}
   async prefix(){const values=[];for(const sql of ['select * from attachments order by id','select * from content_objects order by sha256','select * from duplicate_candidates order by id','select * from attachment_page_texts order by attachment_id,page_index','select * from full_text_index_jobs order by attachment_id','select * from reading_states order by item_id','select * from literature_search order by item_id'])values.push(await this.rows(sql));return values;}
   async reopen(){await this.close();this.store=await open(this.directory.path);return this;}
   async autocommit(){return this.sql(async db=>db.isAutocommit());}

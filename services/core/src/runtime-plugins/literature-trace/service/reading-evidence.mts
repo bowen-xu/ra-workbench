@@ -110,7 +110,7 @@ async function readingOwned(owner: LiteratureTraceService, database: SharedDatab
   } finally {lifetime.release();}
 }
 
-async function select(catalog: RuntimePluginCatalog, explicit: string | null): Promise<ReadingEvidenceResources | null> {
+export async function select(catalog: RuntimePluginCatalog, explicit: string | null): Promise<ReadingEvidenceResources | null> {
   let key: string;
   if (explicit !== null) key = explicit;
   else {
@@ -132,7 +132,7 @@ async function select(catalog: RuntimePluginCatalog, explicit: string | null): P
   catch (cause) {throw traceRuntimeError(cause).package(key);}
 }
 
-function unavailable(): NativeHostError {
+export function unavailable(): NativeHostError {
   const error = AiCommandError.from(new AiError('CapabilityUnavailable', 'literature_library.paper_reading_source'));
   return LiteratureTraceService.error(error.code(), error.message);
 }

@@ -1,7 +1,7 @@
 // Original literature_evidence/resources.rs. Only fixed exact-hash resources; cfgtest for_test is deferred.
 import type {RuntimePluginCatalog,RuntimePluginPackage} from '../index.mts';
 import {loadText} from '../data.mts';
-const ASSETS=[
+export const ASSETS=[
   [
     "claims",
     "evidence-read-claims.v1.sql",

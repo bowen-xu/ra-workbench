@@ -1,3 +1,4 @@
+import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Full original structured_hbs/tests/fixture.rs; shared original policies remain their existing owner. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -47,6 +48,6 @@ export class Fixture {
   }
 }
 export async function withStore<T>(store: AppStore, action: (db: Connection) => Promise<T>): Promise<T> {const db = await store.connection(); try {return await action(db.raw);} finally {await db.close();}}
-export async function scalar(db: Connection, sql: string, values: readonly unknown[] = []): Promise<unknown> {const statement = await db.prepare(sql); try {return statement.allSync(values, {rowMode: 'array'})[0]![0];} finally {await statement.finalize();}}
+export async function scalar(db: Connection, sql: string, values: readonly unknown[] = []): Promise<unknown> {const statement = await db.prepare(sql); try {return (await readArrayRows(statement, values))[0]![0];} finally {await statement.finalize();}}
 export async function hostAbsent(fixture: Fixture): Promise<void> {const slot = await fixture.service.hostMutex.acquire(); try {assert.equal(fixture.service.host, null);} finally {slot.release();}}
 export async function calls(fixture: Fixture): Promise<number> {return (await fixture.lifecycle()).split(/\r?\n/).filter(line => line.startsWith('call ')).length;}

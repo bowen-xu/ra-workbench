@@ -2,7 +2,7 @@
 import type {RuntimePluginCatalog,RuntimePluginPackage} from '../index.mts';
 import {loadText} from '../data.mts';
 import {EvidenceReadSql} from '../literature-evidence/resources.mts';
-const ASSETS=[
+export const ASSETS=[
   [
     "claim",
     "evidence-write-claim.v1.sql",

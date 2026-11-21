@@ -65,11 +65,11 @@ test('candidate recovery keeps ordinal duplicate columns and exact token values 
   const db = await sqlite3.open(':memory:'); t.after(() => db.close()); db.configure('integerMode', 'mixed');
   const sql = `select 'candidate' as duplicate,'run' as duplicate,'overview','portrait','failed',null,null,'provider','model',null,'scope',9007199254740993,null,'original-hash','revision-hash','{}'`;
   const statements: RecoveryStatements = {candidates: sql, targets: '', runStage: '', run: '', attempt: '', turn: '', concept: '', workflow: '', audit: ''};
-  const candidates = strandedCandidates(db, statements), candidate = candidates[0]; assert.ok(candidate);
+  const candidates = await strandedCandidates(db, statements), candidate = candidates[0]; assert.ok(candidate);
   assert.equal(candidates.length, 1); assert.equal(candidate.candidateId(), 'candidate');
   assert.equal(candidate.record.runId, 'run'); assert.equal(candidate.record.inputTokens, 9007199254740993n);
   assert.equal(candidate.record.outputTokens, null);
   assert.deepEqual(candidate.input(), {taskKind: 'overview', candidateKind: 'portrait', originalPayloadHash: 'original-hash', revisionPayloadHash: 'revision-hash', payloadJson: '{}'});
   assert.equal(await sharedCandidateCompleted(db, 'candidate'), true);
-  assert.throws(() => strandedCandidates(db, {...statements, candidates: sql.replace('9007199254740993', "'9007199254740993'")}), cause => cause instanceof StorageError && cause.kind === 'Database');
+  await assert.rejects(() => strandedCandidates(db, {...statements, candidates: sql.replace('9007199254740993', "'9007199254740993'")}), cause => cause instanceof StorageError && cause.kind === 'Database');
 });

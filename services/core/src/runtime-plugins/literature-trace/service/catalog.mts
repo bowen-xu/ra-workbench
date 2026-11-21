@@ -65,6 +65,6 @@ async function runCatalog(owner: LiteratureTraceService, key: string, database: 
   if (projected.outcome.kind === 'success') return projected.outcome.items; throw host.error('not_found', '找不到文献或附件');
 }
 function itemRows(db: Connection, resources: CatalogResources, ids: readonly string[], visibility: Visibility): Promise<CatalogItemRows[]> {return visibility === 'active' ? captureItems(db, resources, ids) : captureTrashedItems(db, resources, ids);}
-function projectionIdsMatch(outcome: CatalogProjectionOutcome, ids: readonly string[]): boolean {return outcome.kind === 'notFound' || outcome.items.length === ids.length && outcome.items.every((item, index) => item.id === ids[index]);}
+export function projectionIdsMatch(outcome: CatalogProjectionOutcome, ids: readonly string[]): boolean {return outcome.kind === 'notFound' || outcome.items.length === ids.length && outcome.items.every((item, index) => item.id === ids[index]);}
 function dataError(cause: PluginDataError): NativeHostError {const error = LiteratureTraceService.error(cause.code === 'plugin_data_snapshot_changed' ? cause.code : 'storage_error', `${cause.message}：${cause.safeCause}`); error.dataError = cause; return error;}
 function bindError(host: NativeHost, error: NativeHostError): NativeHostError {const identity = host.requestIdentity(); if (identity !== null) {error.instanceId = identity[0]; error.requestId = identity[1];} return error;}

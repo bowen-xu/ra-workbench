@@ -28,7 +28,7 @@ test('history_rejects_wrong_echo_kind_and_result_tree_with_actual_request_identi
   for (let mode = 0; mode < 3; mode += 1) {
     const f = await Fixture.create(t); let wrong = response(); assert.equal(wrong.kind, 'analysisHistory');
     switch (mode) {case 0: wrong.outcome.input.cborBase64 = encodePayload({request: {kind: 'latest', paperId: 'other'}, workflow: null}, HistoryInputV1Serde); break; case 1: wrong.outcome.resultCborBase64 = encodePayload({Err: 'notFound'}, HistoryResultV1Serde); break; default: wrong = await f.response();}
-    await configure(f, [wrong], null); const diagnostic = await failure(read(f)); assert.equal(diagnostic.code, 'plugin_host_response_mismatch'); assert.equal(diagnostic.nativeFailure.packageKey, f.key); assert.equal(typeof diagnostic.nativeFailure.instanceId, 'string'); assert.equal(typeof diagnostic.nativeFailure.nativeRequestId, 'string'); await hostAbsent(f); await f.service.shutdown();
+    await configure(f, [wrong], null); const diagnostic = await failure(read(f)); assert.equal(diagnostic.code, 'plugin_host_response_mismatch'); assert.equal(diagnostic.nativeFailure.packageKey, f.key); assert.ok(typeof diagnostic.nativeFailure.instanceId === 'string'); assert.ok(typeof diagnostic.nativeFailure.nativeRequestId === 'string'); await hostAbsent(f); await f.service.shutdown();
   }
 });
 test('history_detached_waiter_releases_database_and_shutdown_drains_native_owner', async t => {

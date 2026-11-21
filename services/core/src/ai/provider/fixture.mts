@@ -42,7 +42,7 @@ function suggestionContent(request: GenerationRequest): string | undefined {
   }
   return encoded({kind: task, schemaVersion: 1n, suggestions: [suggestion]});
 }
-function profiledOverviewContent(request: GenerationRequest): string | undefined {
+export function profiledOverviewContent(request: GenerationRequest): string | undefined {
   const prompt = request.messages.map(message => object(message.content)).find(value => value?.profileId === 'reviewed_profile_composition_v1');
   if (prompt === undefined || !Object.hasOwn(prompt, 'profileRefs') || !Array.isArray(prompt.requiredFields)) return undefined;
   const fields: JsonValue[] = [];

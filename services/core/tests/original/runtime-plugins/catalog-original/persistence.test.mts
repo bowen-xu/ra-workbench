@@ -1,3 +1,4 @@
+import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Original save/tests/persistence.rs: all prepared values, read order and cold pair reopen. */
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {Fixture,plan,scalar,rowValues,saveFailure} from './save-fixture.mts';
@@ -6,9 +7,9 @@ import {SaveOutcome} from '../../../../src/runtime-plugins/literature-catalog/sa
 test('saves_complete_plan_with_original_fts_timestamps_and_reopens_sql_log_pair',async t=>{
   const f=await Fixture.new(t),result=await f.persist(plan(null));parseUuid(result.itemId);assert.equal(result.items.length,1);assert.deepEqual(result.items[0].main.rows[0][0],{kind:'text',value:result.itemId});
   await f.read(async db=>{assert.equal(db.isAutocommit(),true);const [created,updated]=await rowValues(db,'select created_at,updated_at from bibliographic_items where id=?1',[result.itemId]);assert.equal(created,updated);assert.ok(typeof created==='string'&&created.includes('T')&&created.endsWith('Z'));
-    for(const table of ['creators','identifiers','tags']){const statement=await db.prepare(`select id from ${table}`);try{for(const row of statement.allSync([],{rowMode:'array'})){assert.equal(typeof row[0],'string');parseUuid(row[0]);}}finally{await statement.finalize();}}
+    for(const table of ['creators','identifiers','tags']){const statement=await db.prepare(`select id from ${table}`);try{for(const row of (await readArrayRows(statement, []))){assert.equal(typeof row[0],'string');parseUuid(row[0]);}}finally{await statement.finalize();}}
     assert.equal(await scalar(db,'select count(*) from metadata_provenance where confirmed_by_user=1'),17n);
-    for(const query of ['Synthetic','Family','First']){const s=await db.prepare('select item_id from literature_search where literature_search match ?1');try{assert.deepEqual(s.allSync([query],{rowMode:'array'}).map(row=>row[0]),[result.itemId]);}finally{await s.finalize();}}
+    for(const query of ['Synthetic','Family','First']){const s=await db.prepare('select item_id from literature_search where literature_search match ?1');try{assert.deepEqual((await readArrayRows(s, [query])).map(row=>row[0]),[result.itemId]);}finally{await s.finalize();}}
   });await f.reopen();assert.equal(await f.count('bibliographic_items'),1n);assert.equal(await f.count('item_tags'),2n);assert.equal(await f.count('metadata_provenance'),17n);
 });
 test('update_retains_created_reading_raw_bibtex_and_original_confirmed_max',async t=>{

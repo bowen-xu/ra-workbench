@@ -6,7 +6,7 @@ import type {PaperTemplateSnapshot} from './paper-template.mts';
 import {validSnapshot} from './paper-template.mts';
 import {AiError} from './error.mts';
 import {text, integer, boolean, requiredRow, type SqlRow} from './sql-values.mts';
-function context(paperId: string, selectionRevision: bigint, template: PaperTemplateSnapshot): AiOverviewProfileContext {
+export function context(paperId: string, selectionRevision: bigint, template: PaperTemplateSnapshot): AiOverviewProfileContext {
   if (!validSnapshot(template)) throw new AiError('InvalidInput', '阅读模板快照无效');
   return {paperId, selectionRevision, profileRefs: [], fieldKinds: template.fields.map(field => field.id), paperTemplate: template};
 }

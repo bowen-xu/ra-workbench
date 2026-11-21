@@ -1,3 +1,4 @@
+import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Full original nal_annotation/tests/fixture.rs and nal_mutation/tests/fixture.rs bodies. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -67,7 +68,7 @@ export class AnnotationFixture {
 }
 export interface AnnotationSnapshot {flags: readonly unknown[]; notes: readonly (readonly unknown[])[]; annotations: readonly (readonly unknown[])[]; totalChanges: bigint;}
 export async function annotationSnapshot(db: import('../../../../src/storage/connection.mts').Connection): Promise<AnnotationSnapshot> {return {flags: (await rows(db, RESOURCES.nal_annotation.sql[3]))[0]!, notes: await queryRows(db, RESOURCES.nal_annotation.sql[4], [ANNOTATION_PAGE]), annotations: await rows(db, RESOURCES.nal_annotation.sql[5]), totalChanges: db.totalChanges};}
-async function queryRows(db: import('../../../../src/storage/connection.mts').Connection, sql: string, bindings: readonly unknown[]) {const statement = await db.prepare(sql); try {return statement.allSync(bindings, {rowMode: 'array'});} finally {await statement.finalize();}}
+async function queryRows(db: import('../../../../src/storage/connection.mts').Connection, sql: string, bindings: readonly unknown[]) {const statement = await db.prepare(sql); try {return (await readArrayRows(statement, bindings));} finally {await statement.finalize();}}
 export class MutationFixture {
   private constructor(readonly owner: Managed) {}
   get db() {return this.owner.db;} get service() {return this.owner.service;} get key() {return this.owner.key;} get data() {return this.owner.data;} get initialIdentity() {return this.owner.initialIdentity;}

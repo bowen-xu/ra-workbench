@@ -98,7 +98,7 @@ async function finishRunGuardedTransaction(connection: Connection, runId: string
 function terminalUnknown(runId: string, phase: string, safeCause: string, cause: unknown, priorCode: string | null): AiError {
   const safe = cause === null ? null : SafeDatabaseError.sql(phase, cause); return new AiError('RunTerminalUnknown', {runId, phase, safeCause, priorCode, sqliteCode: safe?.sqliteCode ?? null, sqliteExtendedCode: safe?.sqliteExtendedCode ?? null});
 }
-async function ensureSharedRunOutcome(connection: Connection, runId: string, legacyStatus: string): Promise<void> {
+export async function ensureSharedRunOutcome(connection: Connection, runId: string, legacyStatus: string): Promise<void> {
   if (!boolean(await requiredRow(connection, "select exists(select 1 from sqlite_master where type='table' and name='agent_legacy_ai_run_bindings') as value", []), 'value')) return;
   const binding = await connection.get('select conversation_id, request_id, candidate_id from agent_legacy_ai_run_bindings where ai_run_id = ?1', [runId]) as SqlRow | undefined; if (binding === undefined) return;
   const submission = await connection.get('select turn_id from agent_submissions where conversation_id = ?1 and request_id = ?2', [text(binding, 'conversation_id'), text(binding, 'request_id')]) as SqlRow | undefined; if (submission === undefined) throw new AiError('TemporaryUnavailable');
