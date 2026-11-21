@@ -59,6 +59,7 @@ await withCoreBuildLock(root, async signal => {
     ['node-runtime', 'packages/node-runtime', 'packages/node-runtime/tsconfig.json'],
     ['agent-core', 'packages/agent-core', 'packages/agent-core/tsconfig.build.json'],
     ['data-runtime', 'packages/data-runtime', 'packages/data-runtime/tsconfig.build.json'],
+    ['tiny-skia', 'packages/tiny-skia', 'packages/tiny-skia/tsconfig.build.json'],
     ['docling-model-contract', 'services/docling', 'services/docling/tsconfig.model-resources.json'],
     ['core', 'services/core', coreConfiguration],
   ] as const) {

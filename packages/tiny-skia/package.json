@@ -8,8 +8,11 @@
   },
   "exports": {
     ".": {
-      "types": "./src/index.mts",
-      "import": "./src/index.mts"
+      "types": "./lib/index.d.mts",
+      "import": "./lib/index.mjs"
     }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
   }
 }

@@ -29,7 +29,7 @@ test('model_identity_matches_publication_tool', async t => {
   const model = await manifest(root);
   const files = encodeJsonValue(model.files.map(file => ({path: file.path, sha256: file.sha256, sizeBytes: BigInt(file.sizeBytes)})));
   const output = spawnSync('node', ['--input-type=module', '-e',
-    "import {modelBundleName} from './scripts/docling-models.mts'; console.log(modelBundleName(JSON.parse(process.argv[1])))", files],
+    "import {modelBundleName} from './scripts/docling-models.mts'; console.log(modelBundleName(JSON.parse(process.argv[1])))", Buffer.from(files).toString('utf8')],
     {cwd: fileURLToPath(new URL('../../../../', import.meta.url))});
   assert.ifError(output.error);
   assert.equal(output.status, 0);
