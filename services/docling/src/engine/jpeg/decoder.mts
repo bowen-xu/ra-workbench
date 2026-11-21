@@ -81,14 +81,14 @@ export class Decoder {
           case 0xdb: this.dqt(seg); break;
           case 0xdd:
             if (seg.length < 2) throw new JpegError('Corrupt', 'DRI');
-            this.restartInterval = (seg[0] << 8) | seg[1];
+            this.restartInterval = (seg[0]! << 8) | seg[1]!;
             break;
           case 0xdc: throw new JpegError('Unsupported', 'DNL');
           case 0xe0:
             if ([0x4a, 0x46, 0x49, 0x46, 0].every((b, i) => seg[i] === b)) this.sawJfif = true;
             break;
           case 0xee:
-            if (seg.length >= 12 && [0x41, 0x64, 0x6f, 0x62, 0x65].every((b, i) => seg[i] === b)) this.adobeTransform = seg[11];
+            if (seg.length >= 12 && [0x41, 0x64, 0x6f, 0x62, 0x65].every((b, i) => seg[i] === b)) this.adobeTransform = seg[11] ?? null;
             break;
           case 0xda:
             if (headerOnly) {
@@ -107,20 +107,20 @@ export class Decoder {
   frame(seg: Uint8Array): void {
     if (seg.length < 6) throw new JpegError('Corrupt', 'SOF');
     if (seg[0] !== 8) throw new JpegError('Unsupported', 'sample precision other than 8');
-    this.height = (seg[1] << 8) | seg[2];
-    this.width = (seg[3] << 8) | seg[4];
-    const n = seg[5];
+    this.height = (seg[1]! << 8) | seg[2]!;
+    this.width = (seg[3]! << 8) | seg[4]!;
+    const n = seg[5]!;
     if (this.height === 0) throw new JpegError('Unsupported', 'DNL-defined height');
     if (this.width === 0 || !(n === 1 || n === 3 || n === 4)) throw new JpegError('Unsupported', 'component count');
     if (seg.length < 6 + 3 * n) throw new JpegError('Corrupt', 'SOF components');
     this.comps.length = 0;
     for (let i = 0; i < n; i++) {
       const c = seg.subarray(6 + 3 * i, 9 + 3 * i);
-      const h = c[1] >> 4;
-      const v = c[1] & 15;
-      if (h < 1 || h > 4 || v < 1 || v > 4 || c[2] > 3) throw new JpegError('Corrupt', 'sampling factors');
+      const h = c[1]! >> 4;
+      const v = c[1]! & 15;
+      if (h < 1 || h > 4 || v < 1 || v > 4 || c[2]! > 3) throw new JpegError('Corrupt', 'sampling factors');
       this.comps.push({
-        id: c[0], h, v, tq: c[2], bw: 0, bh: 0, dw: 0, dh: 0, dct: 8,
+        id: c[0]!, h, v, tq: c[2]!, bw: 0, bh: 0, dw: 0, dh: 0, dct: 8,
         coefs: new Int16Array(), samples: new Uint8Array(), dcTbl: 0, acTbl: 0, dcPred: 0,
       });
     }
@@ -150,8 +150,8 @@ export class Decoder {
     let seg = segment;
     while (seg.length > 0) {
       if (seg.length < 17) throw new JpegError('Corrupt', 'DHT');
-      const kind = seg[0] >> 4;
-      const id = seg[0] & 15;
+      const kind = seg[0]! >> 4;
+      const id = seg[0]! & 15;
       if (id > 3 || kind > 1) throw new JpegError('Corrupt', 'DHT id');
       const bits = seg.slice(1, 17);
       const total = bits.reduce((sum, b) => sum + b, 0);
@@ -166,14 +166,14 @@ export class Decoder {
   dqt(segment: Uint8Array): void {
     let seg = segment;
     while (seg.length > 0) {
-      const pq = seg[0] >> 4;
-      const tq = seg[0] & 15;
+      const pq = seg[0]! >> 4;
+      const tq = seg[0]! & 15;
       if (tq > 3 || pq > 1) throw new JpegError('Corrupt', 'DQT id');
       const n = pq === 0 ? 64 : 128;
       if (seg.length < 1 + n) throw new JpegError('Corrupt', 'DQT');
       for (let k = 0; k < 64; k++) {
-        const v = pq === 0 ? seg[1 + k] : (seg[1 + 2 * k] << 8) | seg[2 + 2 * k];
-        this.qt[tq][ZIGZAG[k]] = v;
+        const v = pq === 0 ? seg[1 + k]! : (seg[1 + 2 * k]! << 8) | seg[2 + 2 * k]!;
+        this.qt[tq]![ZIGZAG[k]!] = v;
       }
       this.qtPresent[tq] = true;
       seg = seg.subarray(1 + n);
@@ -188,24 +188,24 @@ export class Decoder {
     const inScan: number[] = [];
     for (let i = 0; i < ns; i++) {
       const cs = seg[1 + 2 * i];
-      const t = seg[2 + 2 * i];
+      const t = seg[2 + 2 * i]!;
       const ci = this.comps.findIndex(c => c.id === cs);
       if (ci < 0) throw new JpegError('Corrupt', 'SOS component');
-      this.comps[ci].dcTbl = Math.min(t >> 4, 3);
-      this.comps[ci].acTbl = Math.min(t & 15, 3);
+      this.comps[ci]!.dcTbl = Math.min(t >> 4, 3);
+      this.comps[ci]!.acTbl = Math.min(t & 15, 3);
       inScan.push(ci);
     }
-    const ss = seg[1 + 2 * ns];
-    const se = seg[2 + 2 * ns];
-    const ah = seg[3 + 2 * ns] >> 4;
-    const al = seg[3 + 2 * ns] & 15;
+    const ss = seg[1 + 2 * ns]!;
+    const se = seg[2 + 2 * ns]!;
+    const ah = seg[3 + 2 * ns]! >> 4;
+    const al = seg[3 + 2 * ns]! & 15;
     if (this.progressive) {
       if (ss > se || se > 63 || (ss === 0 && se !== 0) || (ss > 0 && ns !== 1) || al > 13) throw new JpegError('Corrupt', 'progressive scan parameters');
     } else if (ss !== 0 || se !== 63 || ah !== 0 || al !== 0) throw new JpegError('Corrupt', 'sequential scan parameters');
     for (const c of this.comps) c.dcPred = 0;
     this.eobrun = 0;
     const rd = new Reader(this.data, start);
-    const c = this.comps[inScan[0]];
+    const c = this.comps[inScan[0]!]!;
     const mcusX = ns === 1 ? Math.ceil(this.width * c.h / (this.hmax * 8)) : this.mcux;
     const mcusY = ns === 1 ? Math.ceil(this.height * c.v / (this.vmax * 8)) : this.mcuy;
     const total = mcusX * mcusY;
@@ -213,10 +213,10 @@ export class Decoder {
     for (let my = 0; my < mcusY; my++) {
       for (let mx = 0; mx < mcusX; mx++) {
         if (this.restartInterval > 0 && count > 0 && count % this.restartInterval === 0) this.restart(rd);
-        if (ns === 1) this.block(rd, inScan[0], mx, my, ss, se, ah, al);
+        if (ns === 1) this.block(rd, inScan[0]!, mx, my, ss, se, ah, al);
         else {
           for (const ci of inScan) {
-            const { h, v } = this.comps[ci];
+            const { h, v } = this.comps[ci]!;
             for (let by = 0; by < v; by++) {
               for (let bx = 0; bx < h; bx++) this.block(rd, ci, mx * h + bx, my * v + by, ss, se, ah, al);
             }
@@ -232,7 +232,7 @@ export class Decoder {
   restart(rd: Reader): void {
     let p = rd.markerPosition();
     while (p < this.data.length && this.data[p] === 0xff) p++;
-    if (p < this.data.length && this.data[p] >= 0xd0 && this.data[p] <= 0xd7) p++;
+    if (p < this.data.length && this.data[p]! >= 0xd0 && this.data[p]! <= 0xd7) p++;
     rd.reset();
     rd.pos = p;
     for (const c of this.comps) c.dcPred = 0;
@@ -240,12 +240,12 @@ export class Decoder {
   }
 
   block(rd: Reader, ci: number, bx: number, by: number, ss: number, se: number, ah: number, al: number): void {
-    const c = this.comps[ci];
+    const c = this.comps[ci]!;
     const { bw, bh } = c;
     if (bx >= bw || by >= bh) throw new JpegError('Corrupt', 'block outside the grid');
     const bi = by * bw + bx;
-    const dc = this.dc[c.dcTbl];
-    const ac = this.ac[c.acTbl];
+    const dc = this.dc[c.dcTbl]!;
+    const ac = this.ac[c.acTbl]!;
     if (!this.progressive) {
       const coef = new Int16Array(64);
       const t = rd.decode(dc);
@@ -263,10 +263,10 @@ export class Decoder {
         }
         k += r;
         if (k > 63) break;
-        coef[ZIGZAG[k]] = rd.receiveExtend(s);
+        coef[ZIGZAG[k]!] = rd.receiveExtend(s);
         k++;
       }
-      idct(c.dct, coef, this.qt[Math.min(c.tq, 3)], c.samples, bi, bw);
+      idct(c.dct, coef, this.qt[Math.min(c.tq, 3)]!, c.samples, bi, bw);
       return;
     }
     const coef = c.coefs.subarray(bi * 64, bi * 64 + 64);
@@ -276,7 +276,7 @@ export class Decoder {
         const diff = rd.receiveExtend(t);
         c.dcPred = (c.dcPred + diff) | 0;
         coef[0] = c.dcPred << al;
-      } else if (rd.bit() === 1) coef[0] |= 1 << al;
+      } else if (rd.bit() === 1) coef[0] = (coef[0] ?? 0) | (1 << al);
       return;
     }
     if (ah === 0) {
@@ -291,7 +291,7 @@ export class Decoder {
           k += r;
           if (k > 63) break;
           const v = rd.receiveExtend(s);
-          coef[ZIGZAG[k]] = v << al;
+          coef[ZIGZAG[k]!] = v << al;
         } else {
           if (r !== 15) {
             this.eobrun = 1 << r;
@@ -321,9 +321,10 @@ export class Decoder {
           break;
         }
         for (;;) {
-          const pos = ZIGZAG[k];
-          if (coef[pos] !== 0) {
-            if (rd.bit() === 1 && (coef[pos] & p1) === 0) coef[pos] = coef[pos] + (coef[pos] >= 0 ? p1 : m1);
+          const pos = ZIGZAG[k]!;
+          const value = coef[pos]!;
+          if (value !== 0) {
+            if (rd.bit() === 1 && (value & p1) === 0) coef[pos] = value + (value >= 0 ? p1 : m1);
           } else {
             r--;
             if (r < 0) break;
@@ -331,14 +332,15 @@ export class Decoder {
           k++;
           if (k > se) break;
         }
-        if (s !== 0 && k <= se) coef[ZIGZAG[k]] = s;
+        if (s !== 0 && k <= se) coef[ZIGZAG[k]!] = s;
         k++;
       }
     }
     if (this.eobrun > 0) {
       while (k <= se) {
-        const pos = ZIGZAG[k];
-        if (coef[pos] !== 0 && rd.bit() === 1 && (coef[pos] & p1) === 0) coef[pos] = coef[pos] + (coef[pos] >= 0 ? p1 : m1);
+        const pos = ZIGZAG[k]!;
+        const value = coef[pos]!;
+        if (value !== 0 && rd.bit() === 1 && (value & p1) === 0) coef[pos] = value + (value >= 0 ? p1 : m1);
         k++;
       }
       this.eobrun--;
@@ -353,7 +355,7 @@ export class Decoder {
     }
     if (this.progressive) {
       for (const c of this.comps) {
-        const q = this.qt[Math.min(c.tq, 3)];
+        const q = this.qt[Math.min(c.tq, 3)]!;
         const bw = c.bw;
         for (let bi = 0; bi < c.bw * c.bh; bi++) {
           const coef = c.coefs.slice(bi * 64, bi * 64 + 64);
@@ -369,40 +371,37 @@ export class Decoder {
     const space = this.colorSpace();
     const convert = n === 3 && space === 'YCbCr' && (colorTransform || this.adobeTransform !== null);
     const out = new Uint8Array(w * h * n);
-    if (n === 1) out.set(planes[0].subarray(0, w * h));
+    const p0 = planes[0]!, p1 = planes[1]!, p2 = planes[2]!, p3 = planes[3]!;
+    if (n === 1) out.set(p0.subarray(0, w * h));
     else if (n === 4) {
       const ycck = this.adobeTransform === 2;
       const t = yccTables();
       for (let i = 0; i < w * h; i++) {
         if (ycck) {
-          const y = planes[0][i];
-          const cb = planes[1][i];
-          const cr = planes[2][i];
-          out[4 * i] = rangeLimit(255 - (y + t.crR[cr]));
-          out[4 * i + 1] = rangeLimit(255 - (y + ((t.cbG[cb] + t.crG[cr]) >> 16)));
-          out[4 * i + 2] = rangeLimit(255 - (y + t.cbB[cb]));
+          const y = p0[i]!, cb = p1[i]!, cr = p2[i]!;
+          out[4 * i] = rangeLimit(255 - (y + t.crR[cr]!));
+          out[4 * i + 1] = rangeLimit(255 - (y + ((t.cbG[cb]! + t.crG[cr]!) >> 16)));
+          out[4 * i + 2] = rangeLimit(255 - (y + t.cbB[cb]!));
         } else {
-          out[4 * i] = planes[0][i];
-          out[4 * i + 1] = planes[1][i];
-          out[4 * i + 2] = planes[2][i];
+          out[4 * i] = p0[i]!;
+          out[4 * i + 1] = p1[i]!;
+          out[4 * i + 2] = p2[i]!;
         }
-        out[4 * i + 3] = planes[3][i];
+        out[4 * i + 3] = p3[i]!;
       }
     } else if (convert) {
       const t = yccTables();
       for (let i = 0; i < w * h; i++) {
-        const y = planes[0][i];
-        const cb = planes[1][i];
-        const cr = planes[2][i];
-        out[3 * i] = rangeLimit(y + t.crR[cr]);
-        out[3 * i + 1] = rangeLimit(y + ((t.cbG[cb] + t.crG[cr]) >> 16));
-        out[3 * i + 2] = rangeLimit(y + t.cbB[cb]);
+        const y = p0[i]!, cb = p1[i]!, cr = p2[i]!;
+        out[3 * i] = rangeLimit(y + t.crR[cr]!);
+        out[3 * i + 1] = rangeLimit(y + ((t.cbG[cb]! + t.crG[cr]!) >> 16));
+        out[3 * i + 2] = rangeLimit(y + t.cbB[cb]!);
       }
     } else {
       for (let i = 0; i < w * h; i++) {
-        out[3 * i] = planes[0][i];
-        out[3 * i + 1] = planes[1][i];
-        out[3 * i + 2] = planes[2][i];
+        out[3 * i] = p0[i]!;
+        out[3 * i + 1] = p1[i]!;
+        out[3 * i + 2] = p2[i]!;
       }
     }
     return { width: w, height: h, channels: n, data: out, adobeInverted: n === 4 && this.adobeTransform !== null };
@@ -412,7 +411,7 @@ export class Decoder {
     if (this.comps.length === 1) return 'Gray';
     if (this.sawJfif) return 'YCbCr';
     if (this.adobeTransform !== null) return this.adobeTransform === 0 ? 'Rgb' : 'YCbCr';
-    const ids = [this.comps[0].id, this.comps[1].id, this.comps[2].id];
+    const ids = [this.comps[0]!.id, this.comps[1]!.id, this.comps[2]!.id];
     return ids[0] === 0x52 && ids[1] === 0x47 && ids[2] === 0x42 ? 'Rgb' : 'YCbCr';
   }
 
@@ -433,7 +432,7 @@ export class Decoder {
     const replicate = (hExp: number, vExp: number): void => {
       for (let y = 0; y < h; y++) {
         const src = row(Math.floor(y / vExp));
-        for (let x = 0; x < w; x++) out[y * w + x] = src[Math.min(Math.floor(x / hExp), dw - 1)];
+        for (let x = 0; x < w; x++) out[y * w + x] = src[Math.min(Math.floor(x / hExp), dw - 1)] ?? 0;
       }
     };
     if (hIn === hOut && vIn === vOut) {
@@ -454,7 +453,7 @@ export class Decoder {
           const near = row(r);
           const far = v === 0 ? row(Math.max(r - 1, 0)) : row(r + 1);
           const bias = v === 0 ? 1 : 2;
-          for (let x = 0; x < w; x++) out[y * w + x] = (3 * near[x] + far[x] + bias) >> 2;
+          for (let x = 0; x < w; x++) out[y * w + x] = (3 * (near[x] ?? 0) + (far[x] ?? 0) + bias) >> 2;
         }
       }
     } else if (hIn * 2 === hOut && vIn * 2 === vOut) {
