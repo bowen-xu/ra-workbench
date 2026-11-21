@@ -14,12 +14,12 @@ import type {
 } from './object-model.mts';
 import {idKey} from './object-model.mts';
 
-const encoder = new TextEncoder();
 const decoder = new TextDecoder('latin1');
 const white = (value: number | undefined): boolean => value === 0 || value === 9 || value === 10 || value === 12 || value === 13 || value === 32;
 const delimiter = (value: number | undefined): boolean => value === undefined || white(value) || '()<>[]{}/%'.includes(String.fromCharCode(value));
 
-function bytes(value: string): Uint8Array { return encoder.encode(value); }
+/** PDF syntax strings in this owner are byte-oriented, not UTF-8 text. */
+function bytes(value: string): Uint8Array { return Uint8Array.from(value, character => character.charCodeAt(0) & 255); }
 function latin(value: Uint8Array): string { return decoder.decode(value); }
 function asName(value: Uint8Array): string { return latin(value); }
 function escapedName(value: string): Uint8Array {
