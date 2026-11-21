@@ -27,3 +27,23 @@ export function resource(document: PdfDocument, resources: PdfDictionary | null,
   return asDict(document, owner)?.get(text(resourceName)) ?? null;
 }
 export function streamData(document: PdfDocument, stream: PdfStream): Uint8Array | null {return document.decompressStream(stream);}
+
+/** Stable cache/debug representation matching the original Map traversal. */
+export function formatDictionaryDebug(dictionary: PdfDictionary): string {
+  const format = (object: PdfObject, depth: number): string => {
+    if (depth > 32) return '<depth>';
+    switch (object.kind) {
+      case 'null': return 'null';
+      case 'boolean': return object.value ? 'true' : 'false';
+      case 'integer': return object.value.toString();
+      case 'real': return String(object.value);
+      case 'name': return `/${Buffer.from(object.value).toString('latin1')}`;
+      case 'string': return `<${Buffer.from(object.value).toString('hex')}>`;
+      case 'reference': return `${object.id[0]} ${object.id[1]} R`;
+      case 'array': return `[${object.value.map(item => format(item, depth + 1)).join(',')}]`;
+      case 'dictionary': return `<<${[...object.value].sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => `${key}:${format(value, depth + 1)}`).join(',')}>>`;
+      case 'stream': return `stream:${format({kind: 'dictionary', value: object.value.dict}, depth + 1)}`;
+    }
+  };
+  return format({kind: 'dictionary', value: dictionary}, 0);
+}
