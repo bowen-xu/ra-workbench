@@ -8,5 +8,5 @@ export const input=(scope:SteeringScope)=>({skill_instructions:[],user_input:[],
 export const source=(f:Awaited<ReturnType<typeof setup>>)=>new SessionTurnInput(f.service,f.store,f.scope,null,new Set());
 export async function reopen(path:string){const db=await open(path);await migrate(db);const owner=shared(db);return{db,owner,service:new AgentSessionService(new SqliteConversationStore(owner,'restart')),store:new SqliteSteeringStore(owner)};}
 // Original abrupt process-lifetime fixture deliberately does not finish the turn or call graceful shutdown.
-export async function abrupt(f:{db:Connection,service:AgentSessionService,store:SqliteSteeringStore,owner:ReturnType<typeof shared>}){dropSessionOwners(f.service);await f.owner.shutdown();}
+export async function abrupt(f:{db:Connection,service:AgentSessionService,store:SqliteSteeringStore,owner:ReturnType<typeof shared>}){dropSessionOwners(f.service);await f.db.close();}
 export async function projection(f:Awaited<ReturnType<typeof setup>>){using slot=f.service.slot(f.scope.conversation_id,false);const held=await slot.lock();try{return must(held.owner.value).projection();}finally{held.release();}}
