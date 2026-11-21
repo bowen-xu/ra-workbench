@@ -4,19 +4,24 @@ import type {Connection, IntegerMode, MutationResult} from '../connection.mts';
 import type {SqlFunctionOptions} from '../sql-functions.mts';
 import {sqlObservations, type SqlObservation} from '../sql-authorizer.mts';
 import type {OpenOptions} from './connection.mts';
-import {NativeSqliteError, type SqlValue} from './types.mts';
-import {record, number, mode, options as functionOptions, decodeFailure, type Command} from './worker-protocol.mts';
+import {NativeSqliteError, type SqlValue,type AuthorizerContext,type Authorization} from './types.mts';
+import {record, number, mode, options as functionOptions, callbackTimeout,decodeFailure, type Command} from './worker-protocol.mts';
 import {WorkerBackup, WorkerStatement} from './worker-cursors.mts';
 import {row, rows, mutation} from './worker-values.mts';
 import {workerCopy} from './worker-copy.mts';
 import {sqlErrorMessages} from '../sql-error-messages.mts';
 
 type Scalar = (...args: never[]) => unknown;
+interface Callback {readonly action:Scalar;readonly asynchronous:boolean}
 type Row = Record<string, SqlValue>;
 interface Pending {resolve(value: unknown): void; reject(cause: unknown): void; readonly causes: Map<number, unknown>}
 interface Scope {active: boolean; tail: Promise<void>}
 function scalarValue(value: unknown): value is SqlValue | undefined | boolean {
   return value === undefined || value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean' || value instanceof Uint8Array;
+}
+function authorizerContext(value:unknown):value is AuthorizerContext {
+  return record(value)&&typeof value.code==='number'&&Number.isInteger(value.code)
+    &&[value.argument1,value.argument2,value.database,value.accessor].every(item=>item===null||typeof item==='string');
 }
 
 /** Core retains its admission mutex; this owner serializes one worker connection. */
@@ -26,7 +31,9 @@ export class WorkerConnection implements Connection, AsyncDisposable {
   private readonly ready: Promise<void>;
   private readonly exited: Promise<number>;
   private readonly pending = new Map<number, Pending>();
-  private readonly functions = new Map<number, Scalar>();
+  private readonly functions = new Map<number, Callback>();
+  private readonly callbackJobs = new Set<Promise<void>>();
+  private readonly callbackContext = new AsyncLocalStorage<{active:boolean}>();
   private readonly context = new AsyncLocalStorage<Scope>();
   private nextRequest = 0;
   private nextFunction = 0;
@@ -35,7 +42,6 @@ export class WorkerConnection implements Connection, AsyncDisposable {
   private closing: Promise<void> | undefined;
   private physicalClosing = false;
   private fault: unknown;
-  private scalarDepth = 0;
   private isOpen = true;
   private transactionOpen = false;
   private total = 0n;
@@ -99,18 +105,24 @@ export class WorkerConnection implements Connection, AsyncDisposable {
     });
   }
   private scalar(message: Record<string, unknown>): void {
+    const job=this.completeScalar(message);
+    this.callbackJobs.add(job);
+    job.then(()=>{this.callbackJobs.delete(job);},cause=>{this.callbackJobs.delete(job);this.fail(cause);});
+  }
+  private async completeScalar(message: Record<string, unknown>): Promise<void> {
     if (typeof message.call !== 'number' || typeof message.job !== 'number' || typeof message.key !== 'number' || !Array.isArray(message.args) || !(message.signal instanceof SharedArrayBuffer) || message.signal.byteLength !== 4) {this.fail(new Error('SQLITE_WORKER_SCALAR_INVALID')); return;}
-    const pending = this.pending.get(message.job), callback = this.functions.get(message.key), signal = new Int32Array(message.signal);
-    this.scalarDepth++;
+    const pending = this.pending.get(message.job), callback = this.functions.get(message.key), signal = new Int32Array(message.signal),args=message.args;
+    const scope={active:true};
     try {
       if (pending === undefined || callback === undefined) throw new Error('SQLITE_WORKER_SCALAR_MISSING');
-      const value: unknown = Reflect.apply(callback, undefined, message.args);
+      const returned:unknown=this.callbackContext.run(scope,()=>Reflect.apply(callback.action,undefined,args));
+      const value:unknown=callback.asynchronous?await returned:returned;
       if (!scalarValue(value)) throw new TypeError('SQLITE_FUNCTION_RESULT_INVALID');
       this.replies.postMessage({call: message.call, ok: true, value: workerCopy(value)});
     } catch (cause) {
       pending?.causes.set(message.call, cause);
       this.replies.postMessage({call: message.call, ok: false});
-    } finally {this.scalarDepth--; Atomics.store(signal, 0, 1); Atomics.notify(signal, 0);}
+    } finally {scope.active=false; Atomics.store(signal, 0, 1); Atomics.notify(signal, 0);}
   }
   private request(command: Command): Promise<unknown> {
     if (this.fault !== undefined) return Promise.reject(this.fault);
@@ -129,7 +141,7 @@ export class WorkerConnection implements Connection, AsyncDisposable {
     });
   }
   private exclusive<T>(action: () => Promise<T>): Promise<T> {
-    if (this.scalarDepth !== 0) throw new NativeSqliteError(21, 'callback_reentry');
+    if (this.callbackContext.getStore()?.active) throw new NativeSqliteError(21, 'callback_reentry');
     const parent = this.context.getStore();
     if (parent?.active) {const result = this.schedule(parent.tail, action); parent.tail = result.then(() => undefined, () => undefined); return result;}
     if (!this.open || this.closing !== undefined) return Promise.reject(new NativeSqliteError(21, 'closed'));
@@ -139,7 +151,7 @@ export class WorkerConnection implements Connection, AsyncDisposable {
   execute(command: Command): Promise<unknown> {return this.exclusive(() => this.send(command));}
   release(command: Command): Promise<void> {return this.closing ?? this.execute(command).then(() => undefined);}
   private configureCommand(command: Command): void {
-    if (this.scalarDepth !== 0) throw new NativeSqliteError(21, 'callback_reentry');
+    if (this.callbackContext.getStore()?.active) throw new NativeSqliteError(21, 'callback_reentry');
     if (!this.open || this.closing !== undefined) throw new NativeSqliteError(21, 'closed');
     this.configuration = this.configuration.then(async () => {await this.request(command);});
     // The next SQL operation or close observes the original registration error.
@@ -154,8 +166,27 @@ export class WorkerConnection implements Connection, AsyncDisposable {
   }
   function<F extends Scalar>(name: string, options: SqlFunctionOptions, callback: F): this {
     const key = this.nextFunction++;
-    this.functions.set(key, callback);
+    this.functions.set(key, {action:callback,asynchronous:false});
     this.configureCommand({op: 'function', key, name, arity: callback.length, options: functionOptions(options)});
+    return this;
+  }
+  /** Explicit bridge for original callbacks whose worker remains blocked during a Node await. */
+  asyncFunction<F extends Scalar>(name:string,options:SqlFunctionOptions,arity:number,callback:F,timeoutMs=30000):this {
+    const timeout=callbackTimeout(timeoutMs),count=number(arity),key=this.nextFunction++;
+    this.functions.set(key,{action:callback,asynchronous:true});
+    this.configureCommand({op:'function',key,name,arity:count,options:functionOptions(options),callbackTimeoutMs:timeout});
+    return this;
+  }
+  authorizer(callback:((context:AuthorizerContext)=>Authorization|Promise<Authorization>)|null,timeoutMs=30000):this {
+    const timeout=callbackTimeout(timeoutMs);
+    if(callback===null){this.configureCommand({op:'authorizer',key:null,callbackTimeoutMs:timeout});return this;}
+    const key=this.nextFunction++;
+    const action=(value:unknown)=>{
+      if(!authorizerContext(value))throw new TypeError('SQLITE_WORKER_AUTHORIZER_INVALID');
+      return callback(value);
+    };
+    this.functions.set(key,{action,asynchronous:true});
+    this.configureCommand({op:'authorizer',key,callbackTimeoutMs:timeout});
     return this;
   }
   async exec(sql: string): Promise<void> {await this.execute({op: 'exec', sql});}
@@ -189,11 +220,14 @@ export class WorkerConnection implements Connection, AsyncDisposable {
   }
   interrupt(): void {if (this.open && !this.physicalClosing) this.worker.postMessage({kind: 'interrupt'});}
   close(): Promise<void> {
-    if (this.scalarDepth !== 0) throw new NativeSqliteError(21, 'callback_reentry');
+    if (this.callbackContext.getStore()?.active) throw new NativeSqliteError(21, 'callback_reentry');
     if (this.closing !== undefined) return this.closing;
     if (this.context.getStore()?.active) return Promise.reject(new NativeSqliteError(21, 'close_inside_operation'));
     return this.closing = this.tail.then(async () => {
       const errors: unknown[] = [];
+      // A timed-out physical call may leave an accepted Node callback running.
+      // Its original owner must settle before connection close can be confirmed.
+      await Promise.allSettled([...this.callbackJobs]);
       try {await this.configuration;} catch (cause) {errors.push(cause);}
       this.physicalClosing = true;
       await this.request({op: 'close'});

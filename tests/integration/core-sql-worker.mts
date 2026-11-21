@@ -4,7 +4,7 @@ import {mkdir, mkdtemp, rm} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {setImmediate, setTimeout} from 'node:timers/promises';
 import {WorkerConnection} from '../../services/core/src/storage/native-sqlite/worker-connection.mts';
-import {NativeSqliteError} from '../../services/core/src/storage/native-sqlite/types.mts';
+import {NativeSqliteError,type Authorization} from '../../services/core/src/storage/native-sqlite/types.mts';
 import {observeSql} from '../../services/core/src/storage/sql-authorizer.mts';
 import {allArrays} from '../../services/core/src/storage/positional-sql.mts';
 import {BootstrapResources} from '../../services/core/src/app/bootstrap-resources.mts';
@@ -142,4 +142,93 @@ test('the real AppStore migrates, drains a worker read before projection disposa
     assert.deepEqual(await db.raw.get('select count(*) as count from schema_migrations'), {count: MIGRATIONS.length});
     assert.equal(db.raw.inTransaction, false);
   } finally {await db.close();}
+});
+
+function callbackGate() {
+  let release!:()=>void;
+  return {promise:new Promise<void>(resolve=>{release=resolve;}),release:()=>release()};
+}
+function callbackReentry(cause:unknown):boolean {
+  return cause instanceof NativeSqliteError&&cause.operation==='callback_reentry';
+}
+
+test('explicit async scalar waits retain SQLite while external SQL queues and callback reentry is refused',{timeout:30000},async()=>{
+  const db=await WorkerConnection.open(':memory:',{libraryPath,integerMode:'bigint'}),entered=callbackGate(),released=callbackGate();
+  await db.exec('pragma trusted_schema=off;create table async_input(value integer);create table async_output(value integer);');
+  db.asyncFunction('original_waiting_scalar',{innocuous:true,directOnly:false},1,async(value:unknown)=>{
+    assert.equal(typeof value,'bigint');entered.release();await released.promise;
+    await assert.rejects(db.get('select 1'),callbackReentry);
+    assert.throws(()=>db.function('reentry',{},()=>0n),callbackReentry);
+    assert.throws(()=>db.close(),callbackReentry);
+    assert.ok(typeof value==='bigint');return value+1n;
+  });
+  await db.exec('create trigger async_result after insert on async_input begin insert into async_output values(original_waiting_scalar(new.value));end;');
+  const writing=db.run('insert into async_input values(?)',9007199254740993n);
+  try {
+    await entered.promise;
+    let readFinished=false,closed=false;
+    const reading=db.get('select value from async_output').then(value=>{readFinished=true;return value;}),closing=db.close().then(()=>{closed=true;});
+    await setImmediate();assert.equal(readFinished,false);assert.equal(closed,false);
+    released.release();await writing;assert.deepEqual(await reading,{value:9007199254740994n});await closing;assert.equal(db.open,false);
+  }finally{released.release();await writing.catch(()=>undefined);await db.close();}
+});
+
+test('the synchronous scalar contract still rejects Promise results and async failures retain their original local cause',{timeout:30000},async()=>{
+  const db=await factory(':memory:');
+  try {
+    db.function('still_synchronous',{},async()=>5n);
+    await assert.rejects(db.get('select still_synchronous()'),cause=>cause instanceof NativeSqliteError&&cause.cause instanceof TypeError&&cause.cause.message==='SQLITE_FUNCTION_RESULT_INVALID');
+    const original=new Error('private synthetic async callback cause');
+    db.asyncFunction('original_async_failure',{},0,async()=>{await setImmediate();throw original;});
+    await assert.rejects(db.get('select original_async_failure()'),cause=>{
+      assert.ok(cause instanceof NativeSqliteError);assert.equal(cause.cause,original);
+      assert.equal(cause.message.includes('private synthetic'),false);assert.equal(JSON.stringify(cause).includes('private synthetic'),false);return true;
+    });
+    assert.deepEqual(await db.get('select 9 as value'),{value:9});
+    assert.throws(()=>db.asyncFunction('invalid_timeout',{},0,()=>0n,0),/SQLITE_WORKER_CALLBACK_TIMEOUT_INVALID/);
+    assert.deepEqual(await db.get('select 10 as value'),{value:10});
+  }finally{await db.close();}
+});
+
+test('dynamic async authorizers preserve native denial, read gates, replacement, ignore and exception identity',{timeout:30000},async()=>{
+  const db=await factory(':memory:'),entered=callbackGate(),released=callbackGate();
+  try {
+    await db.exec("create table original_authorized(value text);insert into original_authorized values('synthetic value');");
+    let begins=0;
+    db.authorizer(async(context):Promise<Authorization>=>{await setImmediate();if(context.code===22&&context.argument1==='BEGIN'){begins++;return 'deny';}return 'allow';});
+    await assert.rejects(db.transaction(async tx=>{await tx.run("insert into original_authorized values('must not write')");}),failure('SQLITE_AUTH'));assert.equal(begins,1);
+    let gateSeen=false;
+    db.authorizer(async(context):Promise<Authorization>=>{
+      if(context.code===20&&context.argument1==='original_authorized'&&!gateSeen){gateSeen=true;entered.release();await released.promise;await assert.rejects(db.get('select 1'),callbackReentry);}
+      return context.code===20&&context.argument1==='original_authorized'&&context.argument2==='value'?'ignore':'allow';
+    });
+    const reading=db.get('select value from original_authorized');
+    try{await entered.promise;released.release();assert.deepEqual(await reading,{value:null});}finally{released.release();await reading.catch(()=>undefined);}
+    const original=new Error('private synthetic authorizer cause');
+    db.authorizer(async(context):Promise<Authorization>=>{if(context.code===20){await setImmediate();throw original;}return 'allow';});
+    await assert.rejects(db.get('select value from original_authorized'),cause=>cause instanceof NativeSqliteError&&cause.code==='SQLITE_AUTH'&&cause.cause===original);
+    db.authorizer(null);assert.deepEqual(await db.get('select value from original_authorized'),{value:'synthetic value'});
+    await observeSql(db,[{action:22,argument1:'BEGIN',decision:'deny'}]);await assert.rejects(db.exec('begin'),failure('SQLITE_AUTH'));
+    await observeSql(db,null);assert.deepEqual(await db.get('select count(*) as count from original_authorized'),{count:1});
+  }finally{released.release();await db.close();}
+});
+
+test('callback deadlines cannot substitute a stale reply or confirm close before accepted Node callbacks settle',{timeout:30000},async()=>{
+  const db=await factory(':memory:'),entered=callbackGate(),released=callbackGate(),secondEntered=callbackGate(),secondReleased=callbackGate(),held=callbackGate();let calls=0;
+  db.asyncFunction('original_callback_deadline',{},0,async()=>{
+    const call=++calls;
+    if(call===1){entered.release();await released.promise;}else{secondEntered.release();await secondReleased.promise;}
+    return BigInt(call);
+  },1000);
+  const first=db.get('select original_callback_deadline() as value');
+  try {
+    await entered.promise;await assert.rejects(first,cause=>cause instanceof NativeSqliteError);
+    const second=db.get('select original_callback_deadline() as value');await secondEntered.promise;
+    released.release();await setImmediate();secondReleased.release();assert.deepEqual(await second,{value:2});
+    const started=callbackGate();
+    db.asyncFunction('original_close_deadline',{},0,async()=>{started.release();await held.promise;return 3n;},1000);
+    const third=db.get('select original_close_deadline() as value');await started.promise;await assert.rejects(third,cause=>cause instanceof NativeSqliteError);
+    let closed=false;const closing=db.close().then(()=>{closed=true;});await setImmediate();assert.equal(closed,false);
+    held.release();await closing;assert.equal(db.open,false);
+  }finally{released.release();secondReleased.release();held.release();await first.catch(()=>undefined);await db.close();}
 });

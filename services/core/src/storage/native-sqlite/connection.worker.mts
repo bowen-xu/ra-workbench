@@ -13,10 +13,10 @@ const db = await NativeConnection.open(input.filename, options);
 const statements = new Map<number, NativeStatement>(), backups = new Map<number, NativeBackup>();
 let nextToken = 0, nextCall = 0, currentJob: number | undefined, tail: Promise<void> = Promise.resolve(), totalChanges: number | bigint = 0;
 
-function scalar(key: number, args: readonly unknown[]): unknown {
+function scalar(key: number, args: readonly unknown[], timeoutMs=30000): unknown {
   const call = nextCall++, signal = new Int32Array(new SharedArrayBuffer(4));
   port.postMessage({kind: 'scalar', job: currentJob, call, key, args: workerCopy(args), signal: signal.buffer});
-  const deadline = performance.now() + 30000;
+  const deadline = performance.now() + timeoutMs;
   for (;;) {
     const response: unknown = receiveMessageOnPort(replies)?.message;
     if (record(response) && response.call === call) {
@@ -61,7 +61,16 @@ async function execute(request: Command): Promise<unknown> {
       if (request.option === 'integerMode') db.configure(request.option, request.value);
       else db.configure(request.option, request.value);
       return;
-    case 'function': db.registerFunction(request.name, request.options, request.arity, (...args: unknown[]) => scalar(request.key, args)); return;
+    case 'function': db.registerFunction(request.name, request.options, request.arity, (...args: unknown[]) => scalar(request.key, args,request.callbackTimeoutMs)); return;
+    case 'authorizer': {
+      const key=request.key;
+      db.authorizer(key===null?null:context=>{
+        const decision=scalar(key,[context],request.callbackTimeoutMs);
+        if(decision!=='allow'&&decision!=='deny'&&decision!=='ignore')throw new TypeError('SQLITE_AUTHORIZATION_INVALID');
+        return decision;
+      });
+      return;
+    }
     case 'observe': await db.observe(request.rules); return;
     case 'errorMessages': await db.declareErrorMessages(request.messages); return;
     case 'backup': {

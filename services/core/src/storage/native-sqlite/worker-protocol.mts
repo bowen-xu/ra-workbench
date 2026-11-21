@@ -10,7 +10,8 @@ export type Command =
   | {readonly op: 'prepare'; readonly sql: string; readonly integerMode?: IntegerMode}
   | {readonly op: 'get' | 'all' | 'run'; readonly sql: string; readonly values: readonly unknown[]}
   | {readonly op: 'statement'; readonly token: number; readonly action: 'bind' | 'get' | 'all' | 'run' | 'reset' | 'finalize'; readonly values: readonly unknown[]; readonly array: boolean}
-  | {readonly op: 'function'; readonly key: number; readonly name: string; readonly arity: number; readonly options: SqlFunctionOptions}
+  | {readonly op: 'function'; readonly key: number; readonly name: string; readonly arity: number; readonly options: SqlFunctionOptions; readonly callbackTimeoutMs?: number}
+  | {readonly op: 'authorizer'; readonly key: number | null; readonly callbackTimeoutMs: number}
   | {readonly op: 'configure'; readonly option: 'integerMode'; readonly value: IntegerMode}
   | {readonly op: 'configure'; readonly option: 'busyTimeout'; readonly value: number}
   | {readonly op: 'observe'; readonly rules: readonly SqlObservation[] | null}
@@ -22,6 +23,11 @@ export type Command =
 
 export function record(value: unknown): value is Record<string, unknown> {return typeof value === 'object' && value !== null;}
 export function number(value: unknown): number {if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new TypeError('SQLITE_WORKER_INTEGER_INVALID'); return value;}
+export function callbackTimeout(value: unknown): number {
+  const timeout=number(value);
+  if(timeout===0||timeout>2147483647)throw new RangeError('SQLITE_WORKER_CALLBACK_TIMEOUT_INVALID');
+  return timeout;
+}
 function text(value: unknown): string {if (typeof value !== 'string') throw new TypeError('SQLITE_WORKER_TEXT_INVALID'); return value;}
 function values(value: unknown): readonly unknown[] {if (!Array.isArray(value)) throw new TypeError('SQLITE_WORKER_VALUES_INVALID'); return value;}
 export function mode(value: unknown): IntegerMode {if (value !== 'number' && value !== 'bigint' && value !== 'mixed') throw new TypeError('SQLITE_WORKER_INTEGER_MODE_INVALID'); return value;}
@@ -46,7 +52,8 @@ export function command(value: unknown): Command {
       if (typeof value.array !== 'boolean') throw new TypeError('SQLITE_WORKER_ROW_MODE_INVALID');
       return {op: 'statement', token: number(value.token), action, values: values(value.values), array: value.array};
     }
-    case 'function': return {op: 'function', key: number(value.key), name: text(value.name), arity: number(value.arity), options: options(value.options)};
+    case 'function': return {op: 'function', key: number(value.key), name: text(value.name), arity: number(value.arity), options: options(value.options), ...(value.callbackTimeoutMs===undefined?{}:{callbackTimeoutMs:callbackTimeout(value.callbackTimeoutMs)})};
+    case 'authorizer': return {op:'authorizer',key:value.key===null?null:number(value.key),callbackTimeoutMs:callbackTimeout(value.callbackTimeoutMs)};
     case 'configure': {
       if (value.option === 'integerMode') return {op: 'configure', option: 'integerMode', value: mode(value.value)};
       if (value.option === 'busyTimeout') return {op: 'configure', option: 'busyTimeout', value: number(value.value)};
