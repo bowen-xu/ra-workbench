@@ -37,6 +37,22 @@ export class Account {
     if (account.used + CONTROL_BYTES > hard) throw account.quota(account.used, hard);
     return account;
   }
+  static async inventoryFiles(filenames: readonly string[], hard: bigint, maintenance: bigint): Promise<Account> {
+    const account = new Account(hard, maintenance);
+    for (const filename of new Set(filenames)) {
+      let metadata;
+      try {metadata = await lstat(filename, {bigint: true});}
+      catch (cause) {
+        if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') continue;
+        throw cause;
+      }
+      if (!metadata.isFile()) throw new Error('log extent inventory requires regular engine files');
+      const key = account.next++; account.used += metadata.size;
+      account.paths.set(filename, key); account.files.set(key, {extent: metadata.size, linked: true, leases: 0});
+    }
+    if (account.used + CONTROL_BYTES > hard) throw account.quota(account.used, hard);
+    return account;
+  }
   usage(): ExtentUsage {
     this.ready(); return {managedFileExtentBytes: this.used, reservedBytes: CONTROL_BYTES + (this.reservation?.bytes ?? 0n),
       hardLimitBytes: this.hard, maintenanceReserveBytes: this.maintenanceReserve, managedFiles: this.files.size};

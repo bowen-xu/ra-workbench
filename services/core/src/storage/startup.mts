@@ -1,4 +1,5 @@
 import type {SqliteLog} from '@research-assistant/data-runtime/sqlite';
+import type {Account} from '@research-assistant/data-runtime';
 import {Database} from '../data-interface/database.mts';
 import {register as registerOperationIdentity} from '../data-interface/operation-identity.mts';
 import {registerProjectionFunctions} from '../notes/projection-functions.mts';
@@ -9,14 +10,14 @@ import {MIGRATIONS} from './migrations.mts';
 import {registerFunctions} from './schema-compat.mts';
 import * as terminalQueue from './startup-terminal-queue.mts';
 
-export async function prepare(connection: Connection, filename: string, locked?: SqliteLog): Promise<{connection: Connection; log?: SqliteLog}> {
+export async function prepare(connection: Connection, filename: string, locked?: SqliteLog, extentAccount?: Account): Promise<{connection: Connection; log?: SqliteLog}> {
   const versions = await appliedVersions(connection); validateKnownVersions(versions);
   if (!locked) return {connection};
   await validatePairedSchema(connection, versions);
   await registerProjectionFunctions(connection); registerFunctions(connection); registerOperationIdentity(connection);
   await connection.exec('pragma foreign_keys = on; pragma journal_mode = wal; pragma synchronous = full;');
   await terminalQueue.prepare(connection, versions);
-  return Database.prepareSchemaMigration(connection, filename, locked);
+  return Database.prepareSchemaMigration(connection, filename, locked, extentAccount);
 }
 export async function appliedVersions(connection: Connection): Promise<number[]> {
   if (!await tableExists(connection, 'schema_migrations')) return [];

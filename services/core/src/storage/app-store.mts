@@ -33,6 +33,7 @@ import type {SqliteLog} from '@research-assistant/data-runtime/sqlite';
 import {registerProjectionFunctions} from '../notes/projection-functions.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {PdfObjectStore} from '../content/pdf-objects.mts';
+import {Account} from '@research-assistant/data-runtime';
 
 type StorePorts = {-readonly [K in keyof Omit<AppStorePorts, 'events'>]: AppStorePorts[K]} & {events?: AppStorePorts['events']};
 interface SharedStoreState {
@@ -73,6 +74,7 @@ export class AppStore {
     catch (cause) {throw new StorageError('CreateDirectory', '', cause);}
     const databasePath = path.join(paths.dataDirectory, 'research-assistant.sqlite3');
     const logPath = path.join(paths.dataDirectory, 'data-log.sqlite');
+    const extentAccount = await Account.inventoryFiles([logPath, logPath + '-wal', logPath + '-shm'], 256n * 1024n * 1024n, 16n * 1024n * 1024n);
     const exists = async (filename: string): Promise<boolean> => {
       try {await stat(filename); return true;} catch (cause) {
         if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') return false;
@@ -87,16 +89,16 @@ export class AppStore {
     try {
       connection.configure('integerMode', 'mixed');
       registerProjectionFunctions(connection, projectionRuntime);
-      startupLog = await Database.lockExistingPair(connection, logPath);
+      startupLog = await Database.lockExistingPair(connection, logPath, extentAccount);
       if (databaseExisted) await backupBeforePendingMigrationsLocked(connection, path.join(paths.dataDirectory, 'backups'), startupLog);
-      const prepared = await prepare(connection, logPath, startupLog);
+      const prepared = await prepare(connection, logPath, startupLog, extentAccount);
       startupLog = prepared.log ?? startupLog;
       await migrateWithRecoverySources(prepared.connection, {
         ...(ports.paperAnalysisSource === undefined ? {} : {paperAnalysisSource: ports.paperAnalysisSource}),
         ...(ports.candidateRecoverySource === undefined ? {} : {candidateRecoverySource: ports.candidateRecoverySource}),
         ...(ports.nativeNoteTrace === undefined ? {} : {native: ports.nativeNoteTrace}),
       });
-      database = await Database.open(prepared.connection, logPath, prepared.log);
+      database = await Database.open(prepared.connection, logPath, prepared.log, undefined, extentAccount);
       return new AppStore(paths, ports, {connection: database, contentIo: new AsyncRwLock(), retained: new Set(),
         bibliographyIo: new AsyncMutex(undefined), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals()});
     } catch (cause) {

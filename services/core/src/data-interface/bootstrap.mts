@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {stat} from 'node:fs/promises';
 import {SqliteLog, type SqliteLogOptions} from '@research-assistant/data-runtime/sqlite';
+import type {Account} from '@research-assistant/data-runtime';
 import type {Connection} from '../storage/connection.mts';
 import {DataError} from './error.mts';
 
@@ -16,7 +17,7 @@ function epoch(value: unknown): string {
     || value === '00000000-0000-0000-0000-000000000000') throw new DataError('Pair', 'invalid SQL epoch');
   return value;
 }
-export async function lockExistingPair(database: Connection, filename: string): Promise<SqliteLog | undefined> {
+export async function lockExistingPair(database: Connection, filename: string, extentAccount?: Account): Promise<SqliteLog | undefined> {
   const paired = await database.get("select exists(select 1 from sqlite_master where name='data_runtime_state') as paired");
   if (paired?.paired !== 1) {
     if (await logHasFiles(filename)) throw new DataError('Pair', 'orphan log before SQL migration');
@@ -30,16 +31,16 @@ export async function lockExistingPair(database: Connection, filename: string): 
   const identity = epoch(row.epoch);
   if (row.schema_version !== 1) throw new DataError('Pair', 'unsupported SQL pairing schema or epoch');
   if (row.bootstrap_state === 'preparing' && BigInt(String(row.materialized_position)) === 0n) {
-    return SqliteLog.open(filename, {epoch: identity, initialize: 'preparing'});
+    return SqliteLog.open(filename, {epoch: identity, initialize: 'preparing', ...(extentAccount === undefined ? {} : {extentAccount})});
   }
   if (row.bootstrap_state === 'ready') {
     if (!await logHasFiles(filename)) throw new DataError('Pair', 'paired database log is missing before migration');
-    return SqliteLog.open(filename, {epoch: identity});
+    return SqliteLog.open(filename, {epoch: identity, ...(extentAccount === undefined ? {} : {extentAccount})});
   }
   throw new DataError('Pair', 'invalid incomplete pair bootstrap');
 }
 export async function openPair(database: Connection, filename: string, claimLog: (log: SqliteLog) => void, locked?: SqliteLog,
-  options: Pick<SqliteLogOptions, 'connectionFactory'> = {}): Promise<SqliteLog> {
+  options: Pick<SqliteLogOptions, 'connectionFactory' | 'extentAccount'> = {}): Promise<SqliteLog> {
   const row = await database.get('select epoch,materialized_position,bootstrap_state from data_runtime_state where singleton=1');
   const hasLog = await logHasFiles(filename);
   let identity: string; let preparing: boolean;

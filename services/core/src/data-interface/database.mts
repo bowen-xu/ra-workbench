@@ -42,6 +42,7 @@ import * as receipts from './sql-immediate/receipts.mts';
 import {Coordinator} from '@research-assistant/data-runtime';
 import type {AdmissionGuard, CodecCounters, ReadFence, WriteOptions, WriteReceipt} from '@research-assistant/data-runtime';
 import type {SqliteLog} from '@research-assistant/data-runtime/sqlite';
+import type {Account} from '@research-assistant/data-runtime';
 import {AsyncMutex} from '../storage/synchronization.mts';
 import type {Connection} from '../storage/connection.mts';
 import {DataError} from './error.mts';
@@ -52,7 +53,12 @@ import {register} from './operation-identity.mts';
 
 type Tail<T extends readonly unknown[]> = T extends readonly [unknown, ...infer R] ? R : never;
 export type SharedDatabase = Database;
-export type IntoDatabase = Database | Connection;
+export type IntoDatabase = Database;
+/** Original production implementation is identity; raw connections use the explicit test factory. */
+export function intoDatabase(value: IntoDatabase): Database {
+  if (!(value instanceof Database)) throw new TypeError('paired application Database is required');
+  return value;
+}
 
 /** SQL is released before admission, including rollback at the caller boundary. */
 export class DatabaseGuard implements AsyncDisposable {
@@ -71,13 +77,13 @@ export class Database implements AsyncDisposable {
   private shared = false;
   private closeTask: Promise<void> | undefined;
   private constructor(readonly raw: AsyncMutex<Connection>, readonly owner: Coordinator<JournalCommand, bigint> | undefined) {}
-  static async open(connection: Connection, filename: string, locked?: SqliteLog, counters?: CodecCounters): Promise<Database> {
+  static async open(connection: Connection, filename: string, locked?: SqliteLog, counters?: CodecCounters, extentAccount?: Account): Promise<Database> {
     // This factory consumes SQL and any prelocked log, including setup failures.
     let log = locked;
     try {
       register(connection); await connection.exec('pragma synchronous=full;');
       const raw = new AsyncMutex(connection);
-      log = await bootstrap.openPair(connection, filename, acquired => {log = acquired;}, locked);
+      log = await bootstrap.openPair(connection, filename, acquired => {log = acquired;}, locked, extentAccount === undefined ? {} : {extentAccount});
       let owner: Coordinator<JournalCommand, bigint>;
       try {owner = await Coordinator.openObserved(log, new SqlProjector(raw), {}, counters, 'caller');}
       catch (cause) {throw new DataError('Admission', String(cause), cause);}
@@ -100,10 +106,10 @@ export class Database implements AsyncDisposable {
     }
   }
   static forCompatibilityFixture(connection: Connection): Database {return new Database(new AsyncMutex(connection), undefined);}
-  static lockExistingPair(connection: Connection, filename: string): Promise<SqliteLog | undefined> {return bootstrap.lockExistingPair(connection, filename);}
+  static lockExistingPair(connection: Connection, filename: string, extentAccount?: Account): Promise<SqliteLog | undefined> {return bootstrap.lockExistingPair(connection, filename, extentAccount);}
   share(): SharedDatabase {this.shared = true; return this;}
-  static async prepareSchemaMigration(connection: Connection, filename: string, locked: SqliteLog): Promise<{connection: Connection; log: SqliteLog}> {
-    const database = await Database.open(connection, filename, locked);
+  static async prepareSchemaMigration(connection: Connection, filename: string, locked: SqliteLog, extentAccount?: Account): Promise<{connection: Connection; log: SqliteLog}> {
+    const database = await Database.open(connection, filename, locked, undefined, extentAccount);
     if (database.shared) throw new DataError('Pair', 'startup database was shared before migration');
     if (!database.owner) throw new DataError('Unavailable');
     const {log} = await database.owner.shutdownIntoParts();
