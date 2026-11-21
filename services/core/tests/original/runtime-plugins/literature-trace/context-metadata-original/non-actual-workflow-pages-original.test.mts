@@ -1,3 +1,4 @@
+import {withDbGuard} from './data.mts';
 /** Complete pages.rs fixture and two cases, plus selection.rs's complete case. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,9 +19,9 @@ export async function fixture(t: TestContext, kind: string) {
     draft.suggestionCandidateKind = null; await withDb(f.store, db => db.run(SQL['analysis_workflow_waits/pages.rs'][0]!, ['a'.repeat(64)]));
     draft.scopeItems = [{itemKind: 'anchor', objectId: 'reference-anchor', parentObjectId: null, contentSha256: null, objectRevision: null}];
   }
-  const run = await withDb(f.store, async db => {
-    const preview = await fixtures.preview(db, credentials, draft); draft.confirmedScopeHash = preview.scopeHash; draft.cloudConsentVersion = 'ai-cloud-consent-v1'; const identities = runs.RunCreateIdentities.new(draft, randomUUID(), null);
-    return runs.insertPreparedRunGuarded(db, draft, null, identities, db => fixtures.preview(db, credentials, draft), () => {throw new AiError('TemporaryUnavailable');});
+  const run = await withDbGuard(f.store, async guard => {const db=guard.raw;
+    const preview = await fixtures.preview(db, credentials, draft); draft.confirmedScopeHash = preview.scopeHash; draft.cloudConsentVersion = 'ai-cloud-consent-v1'; const identities = new runs.RunCreateIdentities(draft, randomUUID(), null);
+    return runs.insertPreparedRunGuarded(guard, draft, null, identities, db => fixtures.preview(db, credentials, draft), () => {throw new AiError('TemporaryUnavailable');});
   });
   const inputs = await withDb(f.store, async db => {
     const facts = new TaskEvidenceFacts(db);

@@ -1,3 +1,4 @@
+import {appStoreSourcesDefault} from '../../../src/storage/source-defaults.mts';
 import {object as requireJsonObject} from "../serde-value.mts";
 /** Complete original browser_connector/test_support.rs and actual_package_tests.rs fixtures. */
 import assert from 'node:assert/strict';
@@ -50,7 +51,7 @@ export class TestServer {
     await new Promise<void>((resolve, reject) => {listener.once('error', reject); listener.listen(0, '127.0.0.1', resolve);}); const address = listener.address(); assert.ok(address !== null && typeof address !== 'string');
     const host = `127.0.0.1:${address.port}`, identity = await ReceiverIdentity.open(path.join(directory, 'receiver')), token = newConnectionToken();
     let store: AppStore;
-    if (binding !== null) store = await AppStore.openWithPaths({dataDirectory: directory, agentConfigurationDirectory: path.join(directory, 'configuration')}, AppStorePorts.withEvents(new RuntimeEvents(() => {}), {}));
+    if (binding !== null) store = await AppStore.openWithPaths({dataDirectory: directory, agentConfigurationDirectory: path.join(directory, 'configuration')}, AppStorePorts.withEvents(new RuntimeEvents(() => {}), appStoreSourcesDefault()));
     else {const db = await openDatabase(path.join(directory, 'capture.sqlite3')); await migrate(db); store = await AppStore.forTest(db, content);}
     if (binding !== null) store = store.withNativeNoteTrace(binding); const wait = store.nativeNoteTrace() == null ? 10 : 70;
     const shared: Shared = {store, capture: dispatch, identity, environment: 'development', instanceId: randomUUID().replaceAll('-', ''), connectionToken: token, active: true, host, app: null, version: '0.8.0'};

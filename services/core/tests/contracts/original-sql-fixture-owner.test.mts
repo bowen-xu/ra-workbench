@@ -41,3 +41,16 @@ test('original SQL fixture preserves the native callback close API', async () =>
   });
   assert.equal(db.open, false);
 });
+
+test('callback and Promise close observers share completed SQL and projection teardown', async () => {
+  const db=await openFixtureConnection(),runtime=projectionRuntimeFor(db);
+  const pending=db.close();
+  const callbacks=Array.from({length:2},()=>new Promise<void>((resolve,reject)=>{
+    const returned=db.close(function(error){
+      try {assert.equal(this,db);if(error)throw error;assert.equal(db.open,false);assert.throws(()=>runtime.text.fold('closed'),cause=>cause instanceof NoteProjectionRuntimeError&&cause.code==='note_query_runtime_closed');resolve();}
+      catch(cause){reject(cause);}
+    });
+    assert.equal(returned,db);
+  }));
+  await pending;await Promise.all(callbacks);
+});

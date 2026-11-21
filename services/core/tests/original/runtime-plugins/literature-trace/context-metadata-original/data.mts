@@ -1,3 +1,4 @@
+import type {DatabaseGuard} from '../../../../../src/data-interface/database.mts';
 import {insertReadingFixture} from '../../../notes/context-fixture.mts';
 import {withSqlGuard} from '../../../sqlite-guard.mts';
 /** Complete original context_metadata/tests/fixture/data.rs. Real Core storage, Note and submission owners. */
@@ -41,3 +42,6 @@ export function budgetNotes(store: AppStore, first: string): Promise<string> {
     for (const page of [first, second]) {await db.run(SQL.data[8]!, [content, text, page]); for (const position of [1n, 2n]) await db.run(SQL.data[9]!, [randomUUID(), page, position, content, text]);} return second;
   });
 }
+
+/** Retain the same Core admission guard when the original caller needs recovery fencing. */
+export async function withDbGuard<T>(store:AppStore,action:(guard:DatabaseGuard)=>T|Promise<T>):Promise<T>{await using guard=await store.connection();return await action(guard);}

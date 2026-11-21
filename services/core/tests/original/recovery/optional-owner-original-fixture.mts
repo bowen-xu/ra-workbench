@@ -1,3 +1,8 @@
+import type {NoteTraceBinding} from '../../../src/runtime-plugins/literature-trace/binding.mts';
+import {fromJson} from '../serde-value.mts';
+import {sqlInteger} from '../sqlite-values.mts';
+import {NoteDocumentSerde} from '../../../src/notes/model.mts';
+import {appStoreSourcesDefault} from '../../../src/storage/source-defaults.mts';
 import {object as requireJsonObject} from "../serde-value.mts";
 import {allArrays as readArrayRows} from '../../../src/storage/positional-sql.mts';
 /** Original ai_candidate_recovery_tests/optional_owner{,/fixture}.rs complete helpers. */
@@ -29,7 +34,7 @@ export type {AppStoreSources};
 export async function tuple(db: Connection, sql: string, parameters: readonly unknown[] = []): Promise<unknown[]> {const statement = await db.prepare(sql); try {const rows = (await readArrayRows(statement, parameters)); assert.equal(rows.length, 1); return rows[0]!.map(value => {if (typeof value !== 'number') return value; assert.ok(Number.isSafeInteger(value), 'original i64/u64 row observation'); return BigInt(value);});} finally {await statement.finalize();}}
 export async function withDb<T>(store: AppStore, operation: (db: Connection) => Promise<T>): Promise<T> {const guard = await store.connection(); try {return await operation(guard.raw);} finally {await guard.close();}}
 export function paths(directory: string) {return {dataDirectory: directory, agentConfigurationDirectory: path.join(directory, 'configuration')};}
-export function open(directory: string, sources: AppStoreSources): Promise<AppStore> {return AppStore.openWithPaths(paths(directory), AppStorePorts.withEvents(new RuntimeEvents(() => {}), sources));}
+export function open(directory: string, sources: Partial<AppStoreSources>): Promise<AppStore> {return AppStore.openWithPaths(paths(directory), AppStorePorts.withEvents(new RuntimeEvents(() => {}), {...appStoreSourcesDefault(),...sources}));}
 export function state(store: AppStore, run: string): Promise<unknown[]> {return withDb(store, db => tuple(db, SQL.owner[0], [run]));}
 export async function assertRetained(store: AppStore, conversation: ConversationId, turn: string, recovered: boolean): Promise<void> {
   await withDb(store, async db => {
@@ -39,10 +44,10 @@ export async function assertRetained(store: AppStore, conversation: Conversation
 }
 export async function saveCoreNote(store: AppStore, page: string, operation: string) {
   return withDb(store, async db => {
-    const document = {schemaVersion: 1, pageId: page, blocks: [{id: 'optional-owner-note', type: 'paragraph', props: {}, content: {kind: 'inline', items: [{type: 'text', text: 'initial', styles: []}]}, children: []}]};
+    const document = fromJson(NoteDocumentSerde,{schemaVersion: 1n, pageId: page, blocks: [{id: 'optional-owner-note', type: 'paragraph', props: {}, content: {kind: 'inline', items: [{type: 'text', text: 'initial', styles: []}]}, children: []}]});
     const initial = object(await notes.seed(db, page, document)), saved = structuredClone(initial.saved!), blocks = object(saved).blocks; assert.ok(Array.isArray(blocks));
     const items = object(object(blocks[0]!).content!).items; assert.ok(Array.isArray(items)); object(items[0]!).text = 'Core note remains available';
-    const result = object(await commit(store.generationPolicySource(), store.paperReadingSource(), db, 'note', page, {id: operation, expectedVersion: initial.version, saved, baseline: initial.baseline!})), snapshot = object(result.snapshot!);
+    const result = object(await commit(store.generationPolicySource(), store.paperReadingSource(), db, 'note', page, {id: operation, expectedVersion: sqlInteger(initial.version), saved, baseline: initial.baseline!})), snapshot = object(result.snapshot!);
     assert.deepEqual(snapshot.saved, saved); assert.deepEqual(snapshot.baseline, initial.baseline); return structuredClone(snapshot);
   });
 }
@@ -69,7 +74,7 @@ export async function pendingCompletion(directory: string, originalCause: boolea
   const observer = await openDatabase(filename); try {assert.deepEqual(await tuple(observer, SQL.fixture[15]), [1n]); assert.equal(await readTurnOutcome(observer, conversation, turn), null);} finally {await observer.close();}
   return [run, conversation, turn];
 }
-export async function nativeSources(): Promise<[AppStoreSources, LiteratureTraceService]> {
+export async function nativeSources(): Promise<[AppStoreSources & {nativeNoteTrace:NoteTraceBinding}, LiteratureTraceService]> {
   const explicit = process.env.RESEARCH_ASSISTANT_CONTEXT_METADATA_PACKAGE_ROOT, selectedKey = explicit === undefined ? null : process.env.RESEARCH_ASSISTANT_CONTEXT_METADATA_PACKAGE_KEY;
   if (explicit !== undefined) assert.ok(selectedKey, 'exact native package key');
   const independent = process.env.RESEARCH_ASSISTANT_TEST_LITERATURE_PACKAGE; if (explicit === undefined) assert.ok(independent, 'explicit independent literature package');
@@ -78,5 +83,5 @@ export async function nativeSources(): Promise<[AppStoreSources, LiteratureTrace
   const catalog = new RuntimePluginCatalog(root).withNativeWritingPreview(true), listing = await catalog.discover(), package_ = listing.packages.find(item => selectedKey === null ? requireJsonObject(item.manifest).id === 'literature_library' : item.packageKey === selectedKey);
   assert.ok(package_, 'exact independent literature package'); assert.equal(requireJsonObject(package_.manifest).id, 'literature_library'); const key = package_.packageKey, entry = object(requireJsonObject(package_.manifest).native).entry; assert.equal(typeof entry, 'string');
   const resource = await catalog.resource(key, entry as string); assert.equal(Buffer.from(resource.bytes).subarray(0, 2).equals(Buffer.from('#!')), false, 'compiled production host required');
-  const service = new LiteratureTraceService(catalog); return [{nativeNoteTrace: {service, packageKey: key}}, service];
+  const service = new LiteratureTraceService(catalog); return [{...appStoreSourcesDefault(),nativeNoteTrace: {service, packageKey: key}}, service];
 }

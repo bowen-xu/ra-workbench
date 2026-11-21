@@ -1,3 +1,6 @@
+import {knowledgeSqlForTest} from './knowledge-sql-test-source.mts';
+import type {Connection} from '../../../../../src/storage/connection.mts';
+import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {requiredValue as requireFixtureValue} from "../../../serde-value.mts";
 import {originalSql} from "../../../sqlite-hooks.mts";
 /** Original concept_evolution.rs, including real failure hooks and persisted readback. */
@@ -25,11 +28,11 @@ test('actual_package_evolution_original_order_snapshots_get_and_reopen',requires
   f=await reopenActualFixture(f,false);assert.deepEqual(await get(f,run.id),run);assert.deepEqual(await rows(f),[1,2]);await close(f);
 });
 test('actual_package_evolution_errors_empty_runs_and_existing_foundation_results',requiresPackage,async t=>{
-  let f=await fixture(t);for(const[id,code]of[[' ','invalid_input'],['missing','not_found']]){const error=await rejected(analyze(f,id));assert.equal(error.code,code);if(code==='invalid_input')assert.ok(error.requestId);}
+  let f=await fixture(t);for(const[id,code]of[[' ','invalid_input'],['missing','not_found']] as const){const error=await rejected(analyze(f,id));assert.equal(error.code,code);if(code==='invalid_input')assert.ok(error.requestId);}
   assert.equal((await rejected(analyze(f,'Ω'.repeat(81)))).code,'invalid_input');assert.equal((await rejected(get(f,' '.repeat(161)))).code,'invalid_input');assert.deepEqual(await rows(f),[0,0]);
   await withDb(f.store,db=>db.exec("insert into concepts(id,label,explanation,created_at,updated_at) values('empty','Empty','','now','now');"));
   const empty=await analyze(f,'empty');assert.equal(empty.resultCount,0n);assert.deepEqual(empty.evolutionEvents,[]);assert.equal(empty.status,'succeeded');
-  const id=await withDb(f.store,async db=>{const sql=KnowledgeSql.forTest(KNOWLEDGE_SQL),run=await algorithmRuns.start(db,sql,'shared_foundations','foundational-concept-weighted-jaccard',1n,{paperCount:2},['paper-1','paper-2']);
+  const id=await withDb(f.store,async db=>{const sql=knowledgeSqlForTest(KNOWLEDGE_SQL),run=await startAlgorithmRun(db,sql,'shared_foundations','foundational-concept-weighted-jaccard',1n,{paperCount:2},['paper-1','paper-2']);
     await db.run("insert into paper_foundation_similarity_results(run_id,ordinal,left_paper_id,left_paper_title,right_paper_id,right_paper_title,shared_concepts_json,weighted_jaccard,shared_concept_count,left_foundation_count,right_foundation_count) values(?1,0,'paper-1','Left','paper-2','Right','[]',0,0,0,0)",[run.id]);await algorithmRuns.finish(db,sql,run.id,1n);return run.id;});
   const run=await get(f,id);assert.equal(run.algorithmKind,'shared_foundations');assert.equal(run.foundationSimilarities.length,1);assert.deepEqual(run.evolutionEvents,[]);f=await reopenActualFixture(f,false);assert.deepEqual(await get(f,id),run);await close(f);
 });
@@ -69,3 +72,6 @@ test('actual_package_evolution_autocommit_failures_retain_known_run_and_actual_p
     const error=await rejected(analyze(f,'concept-shared'));assert.equal(error.code,'storage_error');const detail=must(error.conceptAlgorithm);assert.equal(detail.phase,start?'start':'finish');assert.equal(detail.outcome,'StatementFailed');assert.ok(detail.databaseError);const id=must(detail.objectId);assert.equal(await withDb(f.store,db=>(!db.inTransaction)),true);assert.deepEqual(await rows(f),start?[1,0]:[1,2]);const run=await get(f,id);assert.equal(run.status,start?'running':'succeeded');f=await reopenActualFixture(f,false);assert.deepEqual(await get(f,id),run);await close(f);
   }
 });
+
+/** Archived algorithm_runs.rs cfg(test)::start, through the same prepare/insert owners. */
+async function startAlgorithmRun(db:Connection,sql:KnowledgeSql,kind:string,id:string,version:bigint,parameters:JsonValue,papers:readonly string[]){const prepared=await algorithmRuns.prepare(db,sql,parameters,papers);await algorithmRuns.insert(db,sql,kind,id,version,prepared);return prepared.snapshot;}
