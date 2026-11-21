@@ -29,7 +29,7 @@ export async function startElectronDevelopment(options: ElectronDevelopmentOptio
   const server = await createServer({root: path.join(root, 'apps/web'), configFile: path.join(root, 'apps/web/vite.config.ts'),
     mode: 'desktop-development', envDir: false, clearScreen: false, cacheDir: path.join(root, '.cache/vite-desktop-development'),
     define: {__APP_VERSION__: JSON.stringify(metadata.version)}, server: {host: '127.0.0.1', port, strictPort: true,
-      cors: {origin: 'tauri://localhost'}, ws: {host: '127.0.0.1', clientPort: port, protocol: 'ws'},
+      cors: {origin: renderer}, ws: {host: '127.0.0.1', clientPort: port, protocol: 'ws'},
       fs: {deny: ['**/confidential/**', '**/.git/**', '**/.env*', '**/*.{crt,pem}', '**/id_rsa*']},
       watch: {ignored: ['**/.tmp/**', '**/.cache/**']},
     }});
