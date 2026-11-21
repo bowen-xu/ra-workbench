@@ -2,7 +2,7 @@ import {parentPort, workerData, MessagePort, receiveMessageOnPort} from 'node:wo
 import {NativeConnection, type NativeStatement, type OpenOptions} from './connection.mts';
 import type {NativeBackup} from './backup.mts';
 import {record, number, mode, command, failure, RemoteScalarError, type Command} from './worker-protocol.mts';
-import {workerCopy} from './worker-copy.mts';
+import {workerCopy, workerWireCopy} from './worker-copy.mts';
 import {sqlErrorMessages} from '../sql-error-messages.mts';
 
 const input: unknown = workerData;
@@ -19,7 +19,7 @@ let nextToken = 0, nextCall = 0, currentJob: number | undefined, tail: Promise<v
 
 function scalar(key: number, args: readonly unknown[], timeoutMs=30000): unknown {
   const call = nextCall++, signal = new Int32Array(new SharedArrayBuffer(4));
-  port.postMessage({kind: 'scalar', job: currentJob, call, key, args: workerCopy(args), signal: signal.buffer});
+  port.postMessage({kind: 'scalar', job: currentJob, call, key, args: workerWireCopy(args), signal: signal.buffer});
   const deadline = performance.now() + timeoutMs;
   for (;;) {
     const response: unknown = receiveMessageOnPort(replies)?.message;
@@ -108,7 +108,7 @@ port.on('message', (message: unknown) => {
     try {
       const request = command(message.command), value = await execute(request);
       if (db.open) totalChanges = db.totalChanges;
-      port.postMessage({kind: 'result', id, ok: true, value: workerCopy(value), open: db.open, inTransaction: db.open ? db.inTransaction : false, totalChanges});
+      port.postMessage({kind: 'result', id, ok: true, value: workerWireCopy(value), open: db.open, inTransaction: db.open ? db.inTransaction : false, totalChanges});
       if (request.op === 'close') {replies.close(); port.close();}
     } catch (cause) {
       if (db.open) totalChanges = db.totalChanges;

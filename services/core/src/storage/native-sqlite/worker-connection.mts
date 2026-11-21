@@ -8,7 +8,7 @@ import {NativeSqliteError, type SqlValue,type AuthorizerContext,type Authorizati
 import {record, number, mode, options as functionOptions, callbackTimeout,decodeFailure, type Command} from './worker-protocol.mts';
 import {WorkerBackup, WorkerStatement} from './worker-cursors.mts';
 import {row, rows, mutation} from './worker-values.mts';
-import {workerCopy} from './worker-copy.mts';
+import {workerCopy, restoreWorkerWire} from './worker-copy.mts';
 import {sqlErrorMessages} from '../sql-error-messages.mts';
 
 type Scalar = (...args: never[]) => unknown;
@@ -93,7 +93,7 @@ export class WorkerConnection implements Connection, AsyncDisposable {
     if (typeof value.open !== 'boolean' || typeof value.inTransaction !== 'boolean' || (typeof value.totalChanges !== 'number' && typeof value.totalChanges !== 'bigint')) {pending.reject(new Error('SQLITE_WORKER_STATE_INVALID')); return;}
     this.isOpen = value.open; this.transactionOpen = value.inTransaction;
     this.total = BigInt(value.totalChanges);
-    if (value.ok === true) pending.resolve(value.value);
+    if (value.ok === true) pending.resolve(restoreWorkerWire(value.value));
     else pending.reject(decodeFailure(value.error, pending.causes, 0, this.errorMessages));
   }
   declareErrorMessages(messages: readonly string[]): Promise<void> {
@@ -111,7 +111,9 @@ export class WorkerConnection implements Connection, AsyncDisposable {
   }
   private async completeScalar(message: Record<string, unknown>): Promise<void> {
     if (typeof message.call !== 'number' || typeof message.job !== 'number' || typeof message.key !== 'number' || !Array.isArray(message.args) || !(message.signal instanceof SharedArrayBuffer) || message.signal.byteLength !== 4) {this.fail(new Error('SQLITE_WORKER_SCALAR_INVALID')); return;}
-    const pending = this.pending.get(message.job), callback = this.functions.get(message.key), signal = new Int32Array(message.signal),args=message.args;
+    const pending = this.pending.get(message.job), callback = this.functions.get(message.key), signal = new Int32Array(message.signal), restoredArgs = restoreWorkerWire(message.args);
+    if (!Array.isArray(restoredArgs)) {this.fail(new Error('SQLITE_WORKER_SCALAR_INVALID')); return;}
+    const args = restoredArgs;
     const scope={active:true};
     try {
       if (pending === undefined || callback === undefined) throw new Error('SQLITE_WORKER_SCALAR_MISSING');

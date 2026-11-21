@@ -2,6 +2,8 @@ import {typedRow} from '../../src/storage/native-sqlite/worker-values.mts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {openFixtureConnection} from '../original/agent/sqlite-fixture-owner.mts';
+import {WorkerConnection} from '../../src/storage/native-sqlite/worker-connection.mts';
+import {sqliteLibraryResource} from '../../src/app/sqlite-library-resource.mts';
 import {capture} from '../../src/runtime-plugins/literature-analysis/capture.mts';
 import {AiError} from '../../src/ai/error.mts';
 import {FromSqlConversionFailure} from '../../src/storage/sql-values.mts';
@@ -50,6 +52,17 @@ test('native binding preserves negative zero as REAL before SQL evaluates the pa
     const row = await statement.getTyped(); assert.ok(row);
     assert.equal(row.columns[0]?.type, 'Real'); assert.ok(Object.is(row.values[0], -0));
   } finally {await statement.finalize(); await db.close();}
+});
+
+test('worker boundary preserves a native negative zero REAL result', async () => {
+  const db = await WorkerConnection.open(':memory:', {
+    libraryPath: sqliteLibraryResource(process.platform, process.env.RESEARCH_ASSISTANT_SQLITE_LIBRARY),
+  });
+  try {
+    const row = await db.get<{signed_zero: number}>('select -0.0 as signed_zero');
+    assert.ok(row);
+    assert.ok(Object.is(row.signed_zero, -0));
+  } finally {await db.close();}
 });
 
 test('typed worker rows reject mismatched storage metadata before exposing a value', () => {
