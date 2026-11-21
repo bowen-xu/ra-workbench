@@ -3,6 +3,7 @@ import type {SqlStorageType} from '../sql-values.mts';
 import {statementCounter, statementCount} from './statement-status.mts';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import koffi from 'koffi';
+import {IoVfs} from './io-vfs.mts';
 import {apiFor, asynchronous, Scalar, Authorizer, CommitHook, RollbackHook, UpdateHook, copyBytes, readText, type Api} from './api.mts';
 import {NativeSqliteError, type FunctionOptions, type IntegerMode, type SqlValue, type AuthorizerContext, type Authorization, type HookKind, type UpdateAction} from './types.mts';
 import {NativeBackup} from './backup.mts';
@@ -12,7 +13,7 @@ import {sqlErrorMessages, sqlTriggerMessage} from '../sql-error-messages.mts';
 import type {SqlObservation} from '../sql-authorizer.mts';
 export type Row = Record<string, SqlValue>;
 export interface RunResult {readonly lastID: number | bigint; readonly changes: number}
-export interface OpenOptions {readonly libraryPath: string; readonly readonly?: boolean; readonly integerMode?: IntegerMode; readonly errorMessages?: readonly string[]}
+export interface OpenOptions {readonly libraryPath: string; readonly readonly?: boolean; readonly integerMode?: IntegerMode; readonly errorMessages?: readonly string[]; readonly ioCounters?: SharedArrayBuffer}
 type Callback = ReturnType<typeof koffi.register>;
 interface OperationScope {active: boolean; tail: Promise<void>}
 const MIN = -(1n << 63n), MAX = (1n << 63n) - 1n;
@@ -44,19 +45,22 @@ export class NativeConnection implements AsyncDisposable {
   private nativeClosing = false;
   private backupDestination: {totalChanges:number|bigint;inTransaction:boolean}|undefined;
   private readonly errorMessages = new Set<string>();
-  private constructor(readonly filename: string, readonly handle: unknown, readonly libraryPath: string, mode: IntegerMode) {this.api=apiFor(libraryPath);this.mode=mode;}
+  private constructor(readonly filename: string, readonly handle: unknown, readonly libraryPath: string, mode: IntegerMode, private readonly ioVfs?: IoVfs) {this.api=apiFor(libraryPath);this.mode=mode;}
   static async open(filename: string, options: OpenOptions): Promise<NativeConnection> {
     const messages = sqlErrorMessages(options.errorMessages ?? []);
     const api=apiFor(options.libraryPath),output: unknown[]=[null];
-    const status=await asynchronous(api.open,[sqlText(filename),output,(options.readonly?1:2|4)|0x10000,null]);
-    const connection=new NativeConnection(filename,output[0],options.libraryPath,options.integerMode??'mixed');
+    const ioVfs=options.ioCounters===undefined?undefined:new IoVfs(options.libraryPath,options.ioCounters);
+    let status: number;
+    try {status=await asynchronous(api.open,[sqlText(filename),output,(options.readonly?1:2|4)|0x10000,ioVfs?.name??null]);}
+    catch(cause){ioVfs?.[Symbol.dispose]();throw cause;}
+    const connection=new NativeConnection(filename,output[0],options.libraryPath,options.integerMode??'mixed',ioVfs);
     for (const message of messages) connection.errorMessages.add(message);
     try{connection.check(status,'open');connection.check(api.extendedResults(connection.handle,1),'extended_results');
       // The archived bundled engine uses modern ALTER propagation. Some system
       // builds default to legacy mode, leaving deployed triggers on renamed views.
       await connection.exec('pragma legacy_alter_table=off');
       return connection;}
-    catch(cause){if(output[0]!=null)try{await connection.close();}catch(cleanup){throw new AggregateError([cause,cleanup],'SQLITE_OPEN_CLEANUP_FAILED',{cause});}throw cause;}
+    catch(cause){if(output[0]!=null)try{await connection.close();}catch(cleanup){throw new AggregateError([cause,cleanup],'SQLITE_OPEN_CLEANUP_FAILED',{cause});}else ioVfs?.[Symbol.dispose]();throw cause;}
   }
   get integerMode(): IntegerMode {return this.mode;}
   get totalChanges(): number | bigint {if(!this.open||this.nativeClosing)throw new NativeSqliteError(21,'closed');return this.backupDestination?.totalChanges??this.readInteger(this.api.totalChanges(this.handle));}
@@ -95,6 +99,8 @@ export class NativeConnection implements AsyncDisposable {
     });
   }
   check(status: number, operation: string): void {
+    const ioFailure=this.ioVfs?.takeFailure();
+    if(ioFailure!==undefined){this.callbackFailure??={cause:ioFailure};if(status===0)status=10;}
     if(status===0){this.checkCallbacks();return;}
     const cause=this.callbackFailure;this.callbackFailure=undefined;
     const extended: number = this.open && this.handle != null ? this.api.extended(this.handle) : status;
@@ -247,9 +253,14 @@ export class NativeConnection implements AsyncDisposable {
       this.check(this.api.setAuthorizer(this.handle,null,null),'clear_authorizer');
       for (const kind of this.hooks.keys()) this.replaceHook(kind, undefined);
       this.nativeClosing=true;
-      try{this.check(await asynchronous(this.api.close,[this.handle]),'close');}catch(cause){this.nativeClosing=false;throw cause;}this.isOpen=false;
+      let status: number;
+      try{status=await asynchronous(this.api.close,[this.handle]);}catch(cause){this.nativeClosing=false;throw cause;}
+      if(status!==0){this.nativeClosing=false;this.check(status,'close');}
+      this.isOpen=false;
       if(this.currentAuthorizer!==undefined)koffi.unregister(this.currentAuthorizer);this.currentAuthorizer=undefined;
       for(const callback of this.callbacks)koffi.unregister(callback);this.callbacks=[];
+      this.ioVfs?.[Symbol.dispose]();
+      this.check(status,'close');
     });return this.closing;
   }
   [Symbol.asyncDispose](): Promise<void> {return this.close();}

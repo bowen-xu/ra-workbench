@@ -38,8 +38,8 @@ test('pending_and_sql_dedup_reject_changed_payload_and_cas_rejection_does_not_po
  await assert.rejects(runtime.write(changed),/data_operation_conflict/);assert.equal((await runtime.write(first)).position,1n);assert.equal((await runtime.write(command(2n,4n))).position,3n);await runtime.close();
 });
 test('fixed_fence_and_legacy_sql_transaction_exclude_concurrent_admission',async()=>{
- const fake=projector();const runtime=await open(await directory(),fake);await runtime.write(command(0n,1n));let release:()=>void;let entered:()=>void;
- const held=new Promise<void>(resolve=>{release=resolve;});const ready=new Promise<void>(resolve=>{entered=resolve;});const guarded=runtime.materializeGuard(async guard=>{assert.equal(guard.fence().position,1n);entered();await held;fake.sql.external=1n;});
+ const fake=projector();const runtime=await open(await directory(),fake);await runtime.write(command(0n,1n));
+ const {promise:held,resolve:release}=Promise.withResolvers<void>();const {promise:ready,resolve:entered}=Promise.withResolvers<void>();const guarded=runtime.materializeGuard(async guard=>{assert.equal(guard.fence().position,1n);entered();await held;fake.sql.external=1n;});
  await ready;let done=false;const next=command(1n,2n);next.expected_external=1n;const worker=runtime.write(next).then(value=>{done=true;return value;});await new Promise<void>(resolve=>setImmediate(resolve));assert.equal(done,false);release();await guarded;
  assert.equal((await worker).position,2n);const snapshot=await runtime.query(async()=>fake.sql.total);assert.deepEqual([snapshot.fence.position,snapshot.value],[2n,3n]);await runtime.close();
 });

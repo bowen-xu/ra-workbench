@@ -1,15 +1,25 @@
 export interface LogIoSnapshot {readonly writeCalls: bigint; readonly writeBytes: bigint; readonly writeErrors: bigint; readonly syncCalls: bigint; readonly syncErrors: bigint;}
 /** Actual delegated I/O attempts and successful returned bytes; never device traffic. */
 export class LogIoCounters {
-  private readonly counters = {writeCalls: 0n, writeBytes: 0n, writeErrors: 0n, syncCalls: 0n, syncErrors: 0n};
-  snapshot(): LogIoSnapshot {return {...this.counters};}
+  private readonly counters: BigUint64Array;
+  /** The same five atomic counters may be borrowed by the actual I/O worker.
+   * Sharing does not transfer log ownership or measure device traffic. */
+  constructor(private readonly state = new SharedArrayBuffer(40)) {
+    if (!(state instanceof SharedArrayBuffer) || state.byteLength !== 40) throw new TypeError('LOG_IO_COUNTERS_INVALID');
+    this.counters = new BigUint64Array(state);
+  }
+  sharedState(): SharedArrayBuffer {return this.state;}
+  snapshot(): LogIoSnapshot {
+    const [writeCalls, writeBytes, writeErrors, syncCalls, syncErrors] = Array.from({length: 5}, (_, index) => Atomics.load(this.counters, index));
+    return {writeCalls: writeCalls!, writeBytes: writeBytes!, writeErrors: writeErrors!, syncCalls: syncCalls!, syncErrors: syncErrors!};
+  }
   async write(action: () => Promise<number>): Promise<number> {
-    this.counters.writeCalls++;
-    try {const count = await action(); this.counters.writeBytes += BigInt(count); return count;}
-    catch (cause) {this.counters.writeErrors++; throw cause;}
+    Atomics.add(this.counters, 0, 1n);
+    try {const count = await action(); Atomics.add(this.counters, 1, BigInt(count)); return count;}
+    catch (cause) {Atomics.add(this.counters, 2, 1n); throw cause;}
   }
   async sync(action: () => Promise<void>): Promise<void> {
-    this.counters.syncCalls++;
-    try {await action();} catch (cause) {this.counters.syncErrors++; throw cause;}
+    Atomics.add(this.counters, 3, 1n);
+    try {await action();} catch (cause) {Atomics.add(this.counters, 4, 1n); throw cause;}
   }
 }

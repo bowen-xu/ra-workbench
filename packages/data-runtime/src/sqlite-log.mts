@@ -8,7 +8,18 @@ import {migrateLogSchema} from './sqlite-log-schema.mts';
 import {MAX_POSITION, decodeState, decodePosition, positionKey, validateEnvelope} from './envelope.mts';
 import {LogError} from './error.mts';
 
-type Connection = Awaited<ReturnType<typeof sqlite3.open>>;
+/** Finite SQL operations used by this producer. App-selected physical owners
+ * can supply the same SQLite format without a dependency back to Core. */
+export interface LogConnection {
+  configure(option: 'integerMode', mode: 'mixed'): unknown;
+  exec(sql: string): Promise<void>;
+  get(sql: string, ...values: unknown[]): Promise<Record<string, unknown> | undefined>;
+  all(sql: string, ...values: unknown[]): Promise<Record<string, unknown>[]>;
+  run(sql: string, ...values: unknown[]): Promise<unknown>;
+  transaction<T>(action: (connection: LogConnection) => Promise<T>): Promise<T>;
+  backup(filename: string): {step(pages: number): Promise<boolean>; finish(): Promise<unknown>};
+  close(): Promise<void>;
+}
 export type LogFaultPhase = 'beforeAppend' | 'afterAppendCommit' | 'beforeSyncCommit'
   | 'afterSyncCommit' | 'beforeCompactCommit' | 'afterCompactCommit';
 
@@ -19,6 +30,8 @@ export interface SqliteLogOptions {
   readonly maxManagedBytes?: number;
   readonly maintenanceReserveBytes?: number;
   readonly maintenanceBytes?: number;
+  /** Optional host physical connection. The log owns and closes its result. */
+  readonly connectionFactory?: (filename: string) => Promise<LogConnection>;
   /** Test hooks surround actual native transactions and never replace storage. */
   readonly fault?: (phase: LogFaultPhase) => void | Promise<void>;
 }
@@ -40,7 +53,7 @@ export interface MaterializedPrefixAnchor {
 
 /** A separately paired WAL database stores the accepted recoverable suffix. */
 export class SqliteLog implements DurableLog {
-  private readonly connection: Connection;
+  private readonly connection: LogConnection;
   private readonly filename: string;
   private readonly options: SqliteLogOptions;
   private readonly maxManagedBytes: number;
@@ -50,7 +63,7 @@ export class SqliteLog implements DurableLog {
   private poisoned = false;
   private closed = false;
 
-  private constructor(connection: Connection, filename: string, options: SqliteLogOptions) {
+  private constructor(connection: LogConnection, filename: string, options: SqliteLogOptions) {
     this.connection = connection;
     this.filename = filename;
     this.options = options;
@@ -65,7 +78,7 @@ export class SqliteLog implements DurableLog {
     if (!existed && options.initialize === undefined) throw new DataRuntimeError('data_missing_log');
     if (existed && options.initialize === 'fresh') throw new DataRuntimeError('data_invalid_pairing');
     await mkdir(path.dirname(filename), {recursive: true, mode: 0o700});
-    const connection = await sqlite3.open(filename);
+    const connection: LogConnection = await (options.connectionFactory ?? sqlite3.open)(filename);
     const owner = new SqliteLog(connection, filename, options);
     try {
       owner.validateOptions();
@@ -215,13 +228,13 @@ export class SqliteLog implements DurableLog {
       for (let position = start; position < end; position++) {
         const row = rows[result.length];
         if (!row || decodePosition(row.position) !== position) throw new LogError('Corrupt', {reason: 'retained entry is missing'});
-        if (!Buffer.isBuffer(row.payload) || !Buffer.isBuffer(row.checksum)
+        if (!(row.payload instanceof Uint8Array) || !(row.checksum instanceof Uint8Array)
           || !createHash('sha256').update(row.payload).digest().equals(row.checksum)) throw new LogError('Corrupt', {reason: 'retained entry checksum differs'});
         if (row.payload.length > bytes - used) {
           if (result.length === 0) throw new LogError('RecordTooLarge');
           break;
         }
-        result.push(validateEnvelope({schemaVersion: 1, storeEpoch: head.epoch, position: decodePosition(row.position), payload: row.payload}, head, position));
+        result.push(validateEnvelope({schemaVersion: 1, storeEpoch: head.epoch, position: decodePosition(row.position), payload: Buffer.from(row.payload)}, head, position));
         used += row.payload.length;
       }
       return result;

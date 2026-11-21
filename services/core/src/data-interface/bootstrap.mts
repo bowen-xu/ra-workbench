@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {stat} from 'node:fs/promises';
-import {SqliteLog} from '@research-assistant/data-runtime/sqlite';
+import {SqliteLog, type SqliteLogOptions} from '@research-assistant/data-runtime/sqlite';
 import type {Connection} from '../storage/connection.mts';
 import {DataError} from './error.mts';
 
@@ -38,7 +38,8 @@ export async function lockExistingPair(database: Connection, filename: string): 
   }
   throw new DataError('Pair', 'invalid incomplete pair bootstrap');
 }
-export async function openPair(database: Connection, filename: string, claimLog: (log: SqliteLog) => void, locked?: SqliteLog): Promise<SqliteLog> {
+export async function openPair(database: Connection, filename: string, claimLog: (log: SqliteLog) => void, locked?: SqliteLog,
+  options: Pick<SqliteLogOptions, 'connectionFactory'> = {}): Promise<SqliteLog> {
   const row = await database.get('select epoch,materialized_position,bootstrap_state from data_runtime_state where singleton=1');
   const hasLog = await logHasFiles(filename);
   let identity: string; let preparing: boolean;
@@ -56,7 +57,7 @@ export async function openPair(database: Connection, filename: string, claimLog:
   if (locked) {
     if ((await locked.head()).epoch !== identity) throw new DataError('Pair', 'startup log epoch changed');
     log = locked;
-  } else log = await SqliteLog.open(filename, {epoch: identity, ...(preparing ? {initialize: 'preparing' as const} : {})});
+  } else log = await SqliteLog.open(filename, {...options, epoch: identity, ...(preparing ? {initialize: 'preparing' as const} : {})});
   // Publish ownership before any later validation or bootstrap publication can fail.
   claimLog(log);
   if (preparing) {

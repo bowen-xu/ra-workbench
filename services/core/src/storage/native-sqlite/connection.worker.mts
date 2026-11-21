@@ -9,6 +9,10 @@ const input: unknown = workerData;
 if (parentPort === null || !record(input) || typeof input.filename !== 'string' || !record(input.options) || typeof input.options.libraryPath !== 'string' || !(input.replies instanceof MessagePort)) throw new Error('SQLITE_WORKER_INPUT_INVALID');
 const port = parentPort, replies = input.replies;
 const options: OpenOptions = {libraryPath: input.options.libraryPath, integerMode: mode(input.options.integerMode), readonly: input.options.readonly === true, errorMessages: sqlErrorMessages(input.options.errorMessages ?? [])};
+if (input.options.ioCounters !== undefined) {
+  if (!(input.options.ioCounters instanceof SharedArrayBuffer) || input.options.ioCounters.byteLength !== 40) throw new Error('SQLITE_WORKER_IO_COUNTERS_INVALID');
+  Object.assign(options, {ioCounters: input.options.ioCounters});
+}
 const db = await NativeConnection.open(input.filename, options);
 const statements = new Map<number, NativeStatement>(), backups = new Map<number, NativeBackup>();
 let nextToken = 0, nextCall = 0, currentJob: number | undefined, tail: Promise<void> = Promise.resolve(), totalChanges: number | bigint = 0;

@@ -1,9 +1,8 @@
 import {createHash} from 'node:crypto';
-import sqlite3 from '@appthreat/sqlite3';
+import type {LogConnection} from './sqlite-log.mts';
 import {DataRuntimeError} from './contracts.mts';
 import {VERSION_THREE} from './sqlite-log-schema-three.mts';
 
-type Connection = Awaited<ReturnType<typeof sqlite3.open>>;
 
 // Version 1 is the deployed stage-two definition in sqlite-log.mts. Keep it
 // byte-stable. This numbered migration adds durable import provenance.
@@ -16,7 +15,7 @@ create table log_schema_migrations(version integer primary key,sha256 text not n
 `;
 const VERSION_TWO_HASH = createHash('sha256').update(VERSION_TWO).digest('hex');
 
-export async function migrateLogSchema(database: Connection): Promise<void> {
+export async function migrateLogSchema(database: LogConnection): Promise<void> {
   const version = Number((await database.get('pragma user_version'))?.user_version);
   if (version > 3 || version < 0) throw new DataRuntimeError('data_log_schema_unsupported');
   if (version < 2) {
