@@ -1,3 +1,4 @@
+import {observeSql} from '../../src/storage/sql-authorizer.mts';
 import assert from 'node:assert/strict';
 import {randomUUID, createHash} from 'node:crypto';
 import {test} from 'node:test';
@@ -39,9 +40,10 @@ function preview(paper: string): PaperContextPreview {
 }
 
 test('resource and note command entries load independently without a previously initialized Note context codec', async () => {
-  for (const entry of ['agent/resource-catalog.mts', 'agent/note-submission.mts']) {
-    const url = new URL('../../src/' + entry, import.meta.url).href;
-    const {stdout} = await promisify(execFile)(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e',
+  const emitted = import.meta.url.endsWith('.mjs');
+  for (const entry of ['agent/resource-catalog', 'agent/note-submission']) {
+    const url = new URL('../../src/' + entry + (emitted ? '.mjs' : '.mts'), import.meta.url).href;
+    const {stdout} = await promisify(execFile)(process.execPath, [emitted ? '--no-experimental-strip-types' : '--experimental-transform-types', '--input-type=module', '-e',
       `await import(${JSON.stringify(url)}); console.log('loaded');`]);
     assert.equal(stdout.trim(), 'loaded');
   }
@@ -83,8 +85,8 @@ test('request validation and SQL refusal retain original classification and rele
   const f = await fixture(t), id = randomUUID(), request = {conversationId: conversation, kind: 'note', resourceId: id};
   for (const changed of [{...request, conversationId: '00000000-0000-0000-0000-000000000000'}, {...request, kind: 'other'},
     {...request, resourceId: ' \u0085 '}, {...request, resourceId: '中'.repeat(342)}]) await assert.rejects(authorize(f.store, changed), isError('Invalid'));
-  f.sql.authorizer({default: 'allow', deny: [{action: sqlite3.READ, table: 'agent_conversations'}]});
-  try {await assert.rejects(authorize(f.store, request), isError('Unavailable'));} finally {f.sql.authorizer(null);}
+  await observeSql(f.sql, [{action: sqlite3.READ, argument1: 'agent_conversations', decision: 'deny'}]);
+  try {await assert.rejects(authorize(f.store, request), isError('Unavailable'));} finally {await observeSql(f.sql, null);}
   await f.database.withGuard(async () => {}); assert.equal(f.sql.inTransaction, false);
 });
 

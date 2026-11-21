@@ -1,3 +1,4 @@
+import {observeSql} from '../../src/storage/sql-authorizer.mts';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mkdtemp, mkdir, rm} from 'node:fs/promises';
@@ -5,6 +6,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {test, type TestContext} from 'node:test';
 import sqlite3 from '@appthreat/sqlite3';
+import {NativeSqliteError} from '../../src/storage/native-sqlite/types.mts';
 import {OwnedTransaction, BoundaryError, settleWith, confirmWith} from '../../src/hbs-storage/boundary.mts';
 import {Flow} from '../../src/ai/structured-resource-validation/flow.mts';
 import {openNoteProjectionRuntime} from '../../src/notes/catalog/node-runtime.mts';
@@ -15,11 +17,18 @@ import {sources} from '../../src/app/core-sources.mts';
 import {createTemplate, Error as ResourceError} from '../../src/structured-resources/index.mts';
 import type {Connection} from '../../src/storage/connection.mts';
 
-const sqlCode = (code: string) => (cause: unknown): boolean => cause instanceof Error && 'code' in cause && cause.code === code;
+const sqlCode = (code: string) => (cause: unknown): boolean => code === 'SQLITE_CONSTRAINT_FOREIGNKEY'
+  ? cause instanceof NativeSqliteError && cause.errno === 787
+  : cause instanceof Error && 'code' in cause && cause.code === code;
+const openConnection = (() => {
+  const factory = sources().sqlConnectionFactory;
+  if (factory === undefined) throw new Error('OWNED_TRANSACTION_SQL_FACTORY_MISSING');
+  return factory;
+})();
 async function database(t: TestContext): Promise<Connection> {
-  const db = await sqlite3.open(':memory:');
+  const db = await openConnection(':memory:');
   db.configure('integerMode', 'bigint');
-  t.after(async () => {db.authorizer(null); if (db.inTransaction) await db.exec('ROLLBACK'); await db.close();});
+  t.after(async () => {await observeSql(db, null); if (db.inTransaction) await db.exec('ROLLBACK'); await db.close();});
   await db.exec('create table fixture(value text)');
   return db;
 }
@@ -62,7 +71,7 @@ test('all begin entries refuse nesting without rolling back the existing owner',
 test('immediate transactions reserve the writer before any write and release it after rollback', async t => {
   const temporary = fileURLToPath(new URL('../../../../.tmp/', import.meta.url)); await mkdir(temporary, {recursive: true});
   const directory = await mkdtemp(join(temporary, 'owned-transaction-'));
-  const first = await sqlite3.open(join(directory, 'data.sqlite')), second = await sqlite3.open(join(directory, 'data.sqlite'));
+  const first = await openConnection(join(directory, 'data.sqlite')), second = await openConnection(join(directory, 'data.sqlite'));
   t.after(async () => {for (const db of [second, first]) {if (db.inTransaction) await db.exec('ROLLBACK'); await db.close();} await rm(directory, {recursive: true, force: true});});
   await first.exec('create table fixture(value text); pragma busy_timeout=0'); await second.exec('pragma busy_timeout=0');
   const writer = await OwnedTransaction.beginImmediate(first);
@@ -116,13 +125,13 @@ test('a validation pause is exposed only after actual rollback and autocommit co
 test('SQLite rollback denial cannot be reported as a confirmed validation pause', async t => {
   const db = await database(t), tx = await OwnedTransaction.beginImmediate(db);
   await db.run("insert into fixture values('unsettled')");
-  db.authorizer({default: 'allow', deny: [{action: sqlite3.TRANSACTION, arg1: 'ROLLBACK'}]});
+  await observeSql(db, [{action: sqlite3.TRANSACTION, argument1: 'ROLLBACK', decision: 'deny'}]);
   const settled = await settleWith(tx, {ok: false, error: Flow.need<string, string>('synthetic-validation')}, 'validation', true, true, String, String);
   assert.ok(settled.kind === 'failure'); assert.equal(settled.value.outcome, 'unknown');
   assert.equal(settled.value.rollbackError?.sqliteCode, 'AuthorizationForStatementDenied');
   assert.throws(() => confirmWith(db, settled, true, String), cause => cause instanceof BoundaryError && cause.kind === 'failure' && cause.failure.needsRecovery());
   await tx[Symbol.asyncDispose](); assert.equal(db.inTransaction, true);
-  db.authorizer(null); await db.exec('ROLLBACK'); assert.deepEqual(await db.all('select value from fixture'), []);
+  await observeSql(db, null); await db.exec('ROLLBACK'); assert.deepEqual(await db.all('select value from fixture'), []);
 });
 
 test('real template creation retains request ownership, atomic rollback and retry identity', async t => {

@@ -1,3 +1,4 @@
+import {observeSql} from '../../src/storage/sql-authorizer.mts';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {test} from 'node:test';
@@ -27,9 +28,9 @@ test('host authorization retains original refusal reasons and confirmed rollback
   await f.sql.run("insert into agent_conversation_bindings(conversation_id,resource_kind,resource_id) values(?1,'note',?2)", conversation, note);
   await assert.rejects(agentSetHostShellAuthorization(f.store, conversation, true), error => error === '对话宿主已不可用');
   await f.sql.run("insert into note_pages(id,title,created_at,updated_at) values(?1,'Synthetic','now','now')", note);
-  f.sql.authorizer({default: 'allow', deny: [{action: sqlite3.INSERT, table: 'agent_host_shell_grants'}]});
+  await observeSql(f.sql, [{action: sqlite3.INSERT, argument1: 'agent_host_shell_grants', decision: 'deny'}]);
   try {await assert.rejects(agentSetHostShellAuthorization(f.store, conversation, true), error => error === '无法保存授权');}
-  finally {f.sql.authorizer(null);}
+  finally {await observeSql(f.sql, null);}
   assert.equal(f.sql.inTransaction, false); assert.equal((await f.sql.get('select count(*) as count from agent_host_shell_grants'))?.count, 0);
   await agentSetHostShellAuthorization(f.store, conversation, true);
   await f.sql.run('update agent_conversations set archived=1 where id=?1', conversation);
@@ -58,8 +59,8 @@ test('host list retains original ordering and limit and releases its iterator an
   await assert.rejects(agentListExecutionHosts(f.store), error => error === '授权身份无效');
   await f.sql.run("delete from agent_conversations where id='invalid'");
   assert.equal((await agentListExecutionHosts(f.store)).length, 256);
-  f.sql.authorizer({default: 'allow', deny: [{action: sqlite3.READ, table: 'agent_conversations'}]});
+  await observeSql(f.sql, [{action: sqlite3.READ, argument1: 'agent_conversations', decision: 'deny'}]);
   try {await assert.rejects(agentListExecutionHosts(f.store), error => error === '无法读取授权');}
-  finally {f.sql.authorizer(null);}
+  finally {await observeSql(f.sql, null);}
   assert.equal((await agentListExecutionHosts(f.store)).length, 256); await f.database.withGuard(async () => {});
 });

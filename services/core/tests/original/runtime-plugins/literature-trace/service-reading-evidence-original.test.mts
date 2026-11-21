@@ -1,3 +1,4 @@
+import {originalSql} from "../../sqlite-hooks.mts";
 /** All original reading_evidence/tests.rs tests, including both accepted provider branches. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +9,7 @@ const unix = {skip: process.platform === 'win32'};
 test('accepted_legacy_and_provider_absent_startup_drain_after_caller_abort', unix, async t => {
   for (const provider of [true, false]) {
     const fixture = await Fixture.create(t, provider), table = provider ? 'structured_resource_legacy_imports' : 'structured_resources', [enteredTx, enteredRx] = tasks.channel<void>(), [releaseTx, releaseRx] = tasks.channel<void>(), attempts = new BigUint64Array(new SharedArrayBuffer(8)), expired = new Int32Array(new SharedArrayBuffer(4));
-    await locked(fixture.db, async db => {db.updateHook((action: string, database: string, found: string, _rowid: bigint) => {if (action === 'insert' && database === 'main' && found === table && Atomics.add(attempts, 0, 1n) === 0n) {try {enteredTx.send(undefined);} catch { /* Original ignored send result. */ } try {releaseRx.recvTimeout(WAIT);} catch {Atomics.store(expired, 0, 1);}}});});
+    await locked(fixture.db, async db => {originalSql(db).updateHook(async (action: string, database: string, found: string, _rowid: bigint) => {if (action === 'insert' && database === 'main' && found === table && Atomics.add(attempts, 0, 1n) === 0n) {try {enteredTx.send(undefined);} catch { /* Original ignored send result. */ } try {await releaseRx.recvTimeout(WAIT);} catch {Atomics.store(expired, 0, 1);}}});});
     const owner = fixture.service, db = fixture.db, key = fixture.key, client = tasks.spawn(async () => {if (provider) {await owner.structuredLegacy(db, key, Fixture.legacy());} else {const draft = Fixture.startup(); draft.catalog = {some: {templates: [{id: 'synthetic-catalog', label: 'Synthetic template', fields: [{id: 'question', title: 'Question', question: 'What was studied?'}]}]}}; await owner.structuredStartup(db, null, draft, null);}});
     try {await timeout(tasks.spawnBlocking(() => enteredRx.recvTimeout(WAIT)).promise);} catch (entered) {try {releaseTx.send(undefined);} catch { /* Original ignored release result. */ } client.abort(); try {await client.promise;} catch { /* Original awaits cancellation. */ } const closed = await timeout(fixture.service.shutdown()).then(() => 'closed', String); assert.fail(`original Core transaction not reached: ${String(entered)}; cleanup ${closed}`);}
     client.abort(); let cancelled = false; try {await timeout(client.promise);} catch (cause) {cancelled = tasks.isCancelled(cause);}

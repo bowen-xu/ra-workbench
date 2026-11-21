@@ -1,3 +1,4 @@
+import {originalSql} from "../../../sqlite-hooks.mts";
 import {copyDto} from '../../../serde-value.mts';
 /** Original derived_views.rs full five ignored cases. */
 import {test} from 'node:test';import assert from 'node:assert/strict';
@@ -27,7 +28,7 @@ test('actual_package_derived_views_history_failure_rolls_back_create_and_update'
   }
 });
 test('actual_package_derived_views_unknown_settlement_fences_then_normal_reopen_recovers',requiresPackage,async t=>{
-  for(const rollback of[false,true]){let[f,draft]=await setup(t);await withDb(f.store,async db=>{if(rollback){await db.exec("create temp trigger synthetic_derived_failure before insert on derived_research_view_revisions begin select raise(abort,'private-derived'); end;");db.authorizer(context=>context.action.kind==='Transaction'&&context.action.operation==='Rollback'?'Deny':'Allow');}else db.commitHook(()=>true);});
+  for(const rollback of[false,true]){let[f,draft]=await setup(t);await withDb(f.store,async db=>{if(rollback){await db.exec("create temp trigger synthetic_derived_failure before insert on derived_research_view_revisions begin select raise(abort,'private-derived'); end;");originalSql(db).authorizer(context=>context.action.kind==='Transaction'&&context.action.operation==='Rollback'?"deny":"allow");}else originalSql(db).commitHook(()=>true);});
     const error=await rejected(save(f,draft)),diagnostic=must(error.derivedView);assert.equal(diagnostic.outcome,'Unknown');assert.equal(diagnostic.rollbackError!=null,rollback);parseUuid(must(diagnostic.objectId));assert.ok(error.operationId);assert.ok(error.message.includes('禁止自动重试'));await assert.rejects(f.store.connection());f=await reopenActualFixture(f,true);assert.deepEqual(await counts(f),[0,0]);await close(f);
   }
 });

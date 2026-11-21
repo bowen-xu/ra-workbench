@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {setImmediate} from 'node:timers/promises';
 import {sources} from '../../src/app/core-sources.mts';
 import {NativeSqliteError} from '../../src/storage/native-sqlite/types.mts';
 import {originalSql, Authorization, type AuthContext} from '../original/sqlite-hooks.mts';
@@ -42,4 +43,48 @@ test('original scalar arity and UTF8-only trigger flags use the real worker func
     await assert.rejects(db.get('select original_observe()'), cause => cause instanceof NativeSqliteError && cause.errno === 1);
     assert.throws(() => hooks.createScalarFunction('bad', -2, {}, () => 0), /ORIGINAL_SQL_FUNCTION_ARITY_INVALID/);
   } finally {await db.close();}
+});
+
+test('original hook barriers await Node releases while the real SQL statement and queued reads remain owned', {timeout: 30000}, async t => {
+  for (const kind of ['authorizer', 'update', 'scalar'] as const) await t.test(kind, async () => {
+    const db = await factory(':memory:');
+    const entered = Promise.withResolvers<void>(), release = new Int32Array(new SharedArrayBuffer(4));
+    let paused = false;
+    async function barrier(): Promise<void> {
+      if (paused) return;
+      paused = true; entered.resolve();
+      while (Atomics.load(release, 0) === 0) await Atomics.waitAsync(release, 0, 0).value;
+    }
+    try {
+      await db.exec('create table input(value text);');
+      const hooks = originalSql(db);
+      if (kind === 'authorizer') hooks.authorizer(async context => {
+        if (context.action.kind === 'Insert' && context.action.tableName === 'input') await barrier();
+        return Authorization.Allow;
+      });
+      if (kind === 'update') hooks.updateHook(async (action, database, table) => {
+        if (action === 'insert' && database === 'main' && table === 'input') await barrier();
+      });
+      if (kind === 'scalar') {
+        hooks.createScalarFunction('original_barrier', 0, {utf8: true}, async () => {await barrier(); return 0n;});
+        await db.exec('create trigger paused_insert after insert on input begin select original_barrier();end;');
+      }
+      let settled = false, readSettled = false;
+      const write = db.run("insert into input values('synthetic')");
+      write.then(() => {settled = true;}, () => {settled = true;});
+      await entered.promise;
+      const queued = db.get('select count(*) as count from input');
+      queued.then(() => {readSettled = true;}, () => {readSettled = true;});
+      await setImmediate();
+      assert.equal(settled, false, 'a pending hook released its physical statement');
+      assert.equal(readSettled, false, 'a queued read passed the pending hook');
+      Atomics.store(release, 0, 1); Atomics.notify(release, 0);
+      assert.equal((await write).changes, 1);
+      assert.deepEqual(await queued, {count: 1});
+      assert.equal(paused, true);
+    } finally {
+      Atomics.store(release, 0, 1); Atomics.notify(release, 0);
+      await db.close();
+    }
+  });
 });

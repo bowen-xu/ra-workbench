@@ -8,7 +8,12 @@
     "src/**/*.ts",
     "tests/original/ai/repository-original/generated.test.mts",
     "tests/original/ai/repository-original/portrait.test.mts",
-    "tests/contracts/original-sql-hook-bindings.test.mts"
+    "tests/contracts/original-sql-hook-bindings.test.mts",
+    "tests/contracts/context-configuration-receipts.test.mts",
+    "tests/contracts/host-resource-catalog.test.mts",
+    "tests/contracts/host-shell-authorization.test.mts",
+    "tests/contracts/owned-transaction-boundary.test.mts",
+    "tests/contracts/paper-prepare-replay.test.mts"
   ],
   "exclude": []
 }

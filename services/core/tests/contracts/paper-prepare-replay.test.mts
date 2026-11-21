@@ -1,3 +1,4 @@
+import {observeSql} from '../../src/storage/sql-authorizer.mts';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {test} from 'node:test';
@@ -85,10 +86,10 @@ test('invalid scope column types retain the SQL read failure phase without inven
 });
 
 test('actual SQL denial preserves safe status and the original operation identity', async t => {
-  const f = await fixture(t), command = intent(); f.sql.authorizer({default: 'allow', deny: [{action: sqlite3.READ, table: 'agent_submissions'}]});
+  const f = await fixture(t), command = intent(); await observeSql(f.sql, [{action: sqlite3.READ, argument1: 'agent_submissions', decision: 'deny'}]);
   try {await assert.rejects(f.database.replayPaperPrepareWithReader(command, f.reader), cause => {
     assert.ok(cause instanceof Flow); const error = cause.failure.error; assert.ok(error instanceof SqlImmediateFailure); assert.equal(error.kind, 'Unavailable'); assert.equal(error.diagnostic()?.operationId, command.operation()); assert.equal(error.diagnostic()?.sqliteExtendedCode, 23); return true;
-  });} finally {f.sql.authorizer(null);}
+  });} finally {await observeSql(f.sql, null);}
 });
 
 test('finite preview conflicts keep their domain class after reading the stored observation', async t => {

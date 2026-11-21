@@ -1,3 +1,4 @@
+import {originalSql, type Authorization} from "../../sqlite-hooks.mts";
 /** Original three service attachment lifecycle tests, all closures and original 8-second waits retained. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,13 +24,13 @@ test('readonly_attachment_rejects_changed_sql_before_execution', async t => {
 });
 test('cancelled_read_is_drained_before_shutdown_and_new_reads_are_rejected', async t => {
   const f = await fixture(t), [enteredTx, enteredRx] = tasks.channel<void>(), [releaseTx, releaseRx] = tasks.channel<void>(), timedOut = new Int32Array(new SharedArrayBuffer(4)); let paused = false;
-  const guard = await f.store.connection(); try {guard.raw.authorizer((context: SqlReadContext) => {if (!paused && context.action.kind === 'read' && context.action.tableName === 'attachments') {paused = true; enteredTx.send(undefined); try {releaseRx.recvTimeout(WAIT);} catch {Atomics.store(timedOut, 0, 1);}} return 'allow';});} finally {await guard.close();}
+  const guard = await f.store.connection(); try {originalSql(guard.raw).authorizer(async (context: SqlReadContext): Promise<Authorization> => {if (!paused && context.action.kind === "Read" && context.action.tableName === 'attachments') {paused = true; enteredTx.send(undefined); try {await releaseRx.recvTimeout(WAIT);} catch {Atomics.store(timedOut, 0, 1);}} return 'allow';});} finally {await guard.close();}
   const client = tasks.spawn(() => f.service.attachments(f.store.clone(), f.key, f.read()));
   try {await tasks.spawnBlocking(() => enteredRx.recvTimeout(WAIT)).promise;} catch {releaseTx.send(undefined); assert.fail('read did not reach SQL barrier');}
   client.abort(); let cancelled = false; try {await client.promise;} catch (cause) {cancelled = tasks.isCancelled(cause);}
   let ended = false; const shutdown = f.service.shutdown().finally(() => {ended = true;}); await Promise.resolve(); const waiting = !ended;
   const rejected = failure(() => timeout(f.service.attachments(f.store.clone(), f.key, f.read()))); let released = false; try {releaseTx.send(undefined); released = true;} catch { /* Original send().is_ok() is asserted after drain. */ }
   const drained = await timeout(shutdown).then(() => ({ok: true} as const), (error: unknown) => ({ok: false, error} as const)); assert.ok(cancelled && waiting); assert.ok(released && Atomics.load(timedOut, 0) === 0); if (!drained.ok) throw drained.error;
-  const reset = await f.store.connection(); try {reset.raw.authorizer(null);} finally {await reset.close();}
+  const reset = await f.store.connection(); try {originalSql(reset.raw).authorizer(null);} finally {await reset.close();}
   const error = await rejected; assert.equal(error.code, 'plugin_host_stopping'); assert.equal(error.packageKey, f.key);
 });

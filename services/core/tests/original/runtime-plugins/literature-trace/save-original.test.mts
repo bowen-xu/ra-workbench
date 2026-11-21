@@ -1,3 +1,4 @@
+import {originalSql} from "../../sqlite-hooks.mts";
 /** All original save lifecycle tests and full task/UDF actions. Physical task/channel binding remains explicit. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -43,7 +44,7 @@ test('aborted_client_does_not_abort_t1_and_shutdown_waits_for_one_reopenable_com
     try {
       // Full original connection-local scalar callback: observe, notify, block, return i64 zero.
       // The physical producer must execute this callback on its owned SQL thread.
-      await guard.raw.createScalarFunction('test_catalog_save_barrier', 0, 1, () => {Atomics.add(attempts, 0, 1n); enteredTx.send(undefined); releaseRx.recv(); return 0n;});
+      await originalSql(guard.raw).createScalarFunction('test_catalog_save_barrier', 0, {utf8: true}, async () => {Atomics.add(attempts, 0, 1n); enteredTx.send(undefined); await releaseRx.recv(); return 0n;});
       await guard.raw.exec(SQL[5]);
     } finally {await guard.close();}
   }

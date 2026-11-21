@@ -1,3 +1,4 @@
+import {observeSql} from '../../src/storage/sql-authorizer.mts';
 import assert from 'node:assert/strict';
 import {createHash, randomUUID} from 'node:crypto';
 import {test} from 'node:test';
@@ -64,13 +65,13 @@ test('seed capability errors preserve the original code, request and reusable SQ
 
 test('actual seed SQL denial retains SQLite status and rolls back the original registration', async t => {
   const f = await fixture(t), save = await intent(f), seed = new ContextConfigurationSeedIntent(save.operationId, conversation, save.expectedEpoch);
-  f.sql.authorizer({default: 'allow', deny: [{action: sqlite3.READ, table: 'bibliographic_items'}]});
+  await observeSql(f.sql, [{action: sqlite3.READ, argument1: 'bibliographic_items', decision: 'deny'}]);
   try {await assert.rejects(seedContextConfigurationWith(f.database, seed, async tx => {
     try {await tx.all('select id from bibliographic_items');} catch (error) {assert.ok(error instanceof Error); throw AiError.fromDatabase(error);}
   }), error => {
     assert.ok(error instanceof ContextConfigurationFailure && error.original instanceof SqlImmediateFailure);
     assert.equal(error.original.kind, 'Unavailable'); assert.equal(error.original.diagnostic()?.sqliteExtendedCode, 23); assert.equal(error.original.diagnostic()?.operationId, seed.operationId); return true;
-  });} finally {f.sql.authorizer(null);}
+  });} finally {await observeSql(f.sql, null);}
   assert.equal(f.sql.inTransaction, false); assert.equal((await f.database.contextConfigurationSeedStatus(seed)).kind, 'noSqlReceipt');
 });
 

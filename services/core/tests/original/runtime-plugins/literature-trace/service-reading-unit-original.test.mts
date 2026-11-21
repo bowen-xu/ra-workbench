@@ -1,3 +1,4 @@
+import {originalSql} from "../../sqlite-hooks.mts";
 /** Complete original accepted reading-unit SQL cancellation/shutdown/cold-reopen case. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,7 +7,7 @@ import {Fixture, request, tasks, locked, WAIT, timeout} from './service-reading-
 test('aborted_reading_unit_caller_retains_accepted_sql_until_shutdown_and_cold_reopen', {skip: process.platform === 'win32'}, async t => {
   const fixture = await Fixture.create(t), before = await fixture.snapshot(); assert.equal(fixture.db.logged(), true); assert.deepEqual(before.rows.get('units'), []);
   const [enteredTx, enteredRx] = tasks.channel<void>(), [releaseTx, releaseRx] = tasks.channel<void>(), attempts = new BigUint64Array(new SharedArrayBuffer(8)), timedOut = new Int32Array(new SharedArrayBuffer(4));
-  await locked(fixture.db, async db => {db.updateHook((action: string, database: string, table: string, _rowid: bigint) => {if (action === 'insert' && database === 'main' && table === 'structured_reading_units') {Atomics.add(attempts, 0, 1n); try {enteredTx.send(undefined);} catch { /* Original ignored send result. */ } try {releaseRx.recvTimeout(WAIT);} catch {Atomics.store(timedOut, 0, 1);}}});});
+  await locked(fixture.db, async db => {originalSql(db).updateHook(async (action: string, database: string, table: string, _rowid: bigint) => {if (action === 'insert' && database === 'main' && table === 'structured_reading_units') {Atomics.add(attempts, 0, 1n); try {enteredTx.send(undefined);} catch { /* Original ignored send result. */ } try {await releaseRx.recvTimeout(WAIT);} catch {Atomics.store(timedOut, 0, 1);}}});});
   const service = fixture.service, database = fixture.db, key = fixture.key, client = tasks.spawn(() => service.readingUnits(database, key, request()));
   try {await timeout(tasks.spawnBlocking(() => enteredRx.recvTimeout(WAIT)).promise);} catch (entered) {try {releaseTx.send(undefined);} catch { /* Original ignored release result. */ } client.abort(); try {await client.promise;} catch { /* Original awaits cancelled task. */ } const cleanup = await timeout(fixture.service.shutdown()).then(() => 'closed', String); assert.fail(`concept SQL barrier was not reached: ${String(entered)}; cleanup: ${cleanup}`);}
   client.abort(); let cancelled = false; try {await timeout(client.promise);} catch (cause) {cancelled = tasks.isCancelled(cause);}

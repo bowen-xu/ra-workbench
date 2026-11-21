@@ -1,3 +1,4 @@
+import {originalSql} from "../../../sqlite-hooks.mts";
 /** Original concept_evolution.rs, including real failure hooks and persisted readback. */
 import {test,type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,7 +44,7 @@ test('actual_package_evolution_finish_failure_preserves_original_committed_resul
   assert.equal(run.status,'running');assert.equal(run.resultCount,0n);assert.equal(run.evolutionEvents.length,2);f=await reopenActualFixture(f,false);assert.deepEqual(await get(f,id),run);await close(f);
 });
 test('actual_package_evolution_unknown_result_commit_fences_and_reopens_original_run',requiresPackage,async t=>{
-  let f=await fixture(t),commits=0;await withDb(f.store,db=>db.commitHook(()=>commits++===1));const error=await rejected(analyze(f,'concept-shared'));assert.equal(error.code,'data_operation_outcome_unknown');
+  let f=await fixture(t),commits=0;await withDb(f.store,db=>originalSql(db).commitHook(()=>commits++===1));const error=await rejected(analyze(f,'concept-shared'));assert.equal(error.code,'data_operation_outcome_unknown');
   const detail=must(error.conceptAlgorithm);assert.equal(detail.outcome,'Unknown');const id=must(detail.objectId);await assert.rejects(f.store.connection());f=await reopenActualFixture(f,true);assert.deepEqual(await rows(f),[1,0]);assert.equal((await get(f,id)).status,'running');await close(f);
 });
 test('actual_package_evolution_chunks_preserve_current_versions_order_and_source_fallback',requiresPackage,async t=>{
@@ -57,9 +58,9 @@ test('actual_package_evolution_chunks_preserve_current_versions_order_and_source
   const repeated=await analyze(f,'concept-shared');assert.notEqual(repeated.id,run.id);assert.equal(repeated.parametersHash,run.parametersHash);assert.equal(repeated.paperScopeHash,run.paperScopeHash);assert.deepEqual(repeated.evolutionEvents,run.evolutionEvents);await close(f);
 });
 test('actual_package_evolution_source_read_and_postcommit_read_failures_keep_original_stages',requiresPackage,async t=>{
-  for(const postcommit of[false,true]){let f=await fixture(t),commits=0;await withDb(f.store,db=>{db.commitHook(()=>{commits++;return false;});db.authorizer(context=>{const deny=postcommit?commits>=3&&context.action.kind==='Read'&&context.action.tableName==='concept_algorithm_runs':context.action.kind==='Read'&&context.action.tableName==='paper_concept_assertion_revisions';return deny?'Deny':'Allow';});});
+  for(const postcommit of[false,true]){let f=await fixture(t),commits=0;await withDb(f.store,db=>{originalSql(db).commitHook(()=>{commits++;return false;});originalSql(db).authorizer(context=>{const deny=postcommit?commits>=3&&context.action.kind==='Read'&&context.action.tableName==='concept_algorithm_runs':context.action.kind==='Read'&&context.action.tableName==='paper_concept_assertion_revisions';return deny?"deny":"allow";});});
     const error=await rejected(analyze(f,'concept-shared')),detail=must(error.conceptAlgorithm),id=must(detail.objectId);if(postcommit){assert.equal(detail.phase,'postcommit-read');assert.equal(detail.outcome,'Committed');}
-    await withDb(f.store,db=>db.authorizer(null));const run=await get(f,id);assert.equal(run.status,postcommit?'succeeded':'failed');assert.deepEqual(await rows(f),postcommit?[1,2]:[1,0]);f=await reopenActualFixture(f,false);assert.deepEqual(await get(f,id),run);await close(f);
+    await withDb(f.store,db=>originalSql(db).authorizer(null));const run=await get(f,id);assert.equal(run.status,postcommit?'succeeded':'failed');assert.deepEqual(await rows(f),postcommit?[1,2]:[1,0]);f=await reopenActualFixture(f,false);assert.deepEqual(await get(f,id),run);await close(f);
   }
 });
 test('actual_package_evolution_autocommit_failures_retain_known_run_and_actual_partial_writes',requiresPackage,async t=>{

@@ -16,7 +16,7 @@ import {fixture as baseFixture,key,sha} from './writing-file-recovery-fixture.mt
 import {statements} from './writing-file-mutations-sql.mts';
 export {key,sha,statements};
 export async function fixture(t:TestContext){
- let connection:Connection|undefined;t.after(async()=>{if(connection?.open){connection.authorizer(null);if(connection.inTransaction)await connection.exec('ROLLBACK');}});
+ let connection:Awaited<ReturnType<typeof baseFixture>>['db']|undefined;t.after(async()=>{if(connection?.open){connection.authorizer(null);if(connection.inTransaction)await connection.exec('ROLLBACK');}});
  const f=await baseFixture(t),db=f.db;connection=db;
  await db.exec(`pragma foreign_keys=on;drop table manuscript_files;
  create table manuscript_files(manuscript_id text references manuscripts(id) on delete cascade,relative_path text,file_kind text,byte_size integer,sha256 text,modified_at text,primary key(manuscript_id,relative_path));

@@ -1,3 +1,4 @@
+import {originalSql} from "../../sqlite-hooks.mts";
 /** All four original nal_annotation/tests.rs closures and assertions. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,9 +27,9 @@ test('normal_annotation_admission_waits_and_rechecks_stop_or_cleanup_without_rep
 });
 test('invalid_annotation_is_rejected_by_the_first_call_without_any_database_statement', unix, async t => {
   const fixture = await Fixture.invalid(t), before = await fixture.snapshot(), calls = new BigUint64Array(new SharedArrayBuffer(8));
-  await locked(fixture.db, async db => {db.authorizer(() => {Atomics.add(calls, 0, 1n); return 'allow';});});
+  await locked(fixture.db, async db => {originalSql(db).authorizer(() => {Atomics.add(calls, 0, 1n); return 'allow';});});
   const invalid = {...request(), targetId: ' \t'}, result = timeout(fixture.service.ensureNalAnnotation(fixture.db, fixture.key, invalid)); let error; try {await result; assert.fail('expected rejection');} catch (cause) {error = cause as import('../../../../src/runtime-plugins/native/diagnostics.mts').NativeHostError;}
-  const observed = Atomics.load(calls, 0); await locked(fixture.db, async db => {db.authorizer(null);});
+  const observed = Atomics.load(calls, 0); await locked(fixture.db, async db => {originalSql(db).authorizer(null);});
   assert.equal(error.code, 'invalid_input'); assert.equal(error.message, '笔记目标或标题无效'); assert.equal(observed, 0n, 'invalid input entered R0 or another SQL path'); const diagnostic = error.toJSON(); assert.equal(diagnostic.annotationOutcome.status, 'notStarted'); assert.equal(Object.hasOwn(diagnostic.annotationOutcome, 'revision'), false); assert.deepEqual(await fixture.snapshot(), before);
   const slot = await fixture.service.hostMutex.acquire(); try {assert.ok(fixture.service.host !== null);} finally {slot.release();} assert.equal((await fs.readdir(fixture.inputDirectory)).length, 0); await timeout(fixture.service.shutdown()); await fixture.assertCleaned(); await fixture.db.shutdown();
 });
@@ -42,7 +43,7 @@ test('aborted_existing_annotation_waiter_keeps_startup_t1_owned_until_shutdown_a
   // Original canned Existing/empty-import facts; actual Core startup writer remains owned.
   const fixture = await Fixture.existing(t), observed = tasks.notify(); fixture.service.admissionObserved = observed; const before = await fixture.snapshot(); assert.deepEqual(before.flags, [0n, 0n, 0n]); assert.equal(before.notes.length, 1); assert.equal(before.annotations.length, 1); assert.equal(fixture.db.logged(), true);
   const [enteredTx, enteredRx] = tasks.channel<void>(), [releaseTx, releaseRx] = tasks.channel<void>(), attempts = new BigUint64Array(new SharedArrayBuffer(8));
-  await locked(fixture.db, async db => {db.function('test_annotation_startup_barrier', {deterministic: false}, () => {Atomics.add(attempts, 0, 1n); enteredTx.send(undefined); releaseRx.recv(); return 0n;}); await db.exec(RESOURCES.nal_annotation.testSql[1]);});
+  await locked(fixture.db, async db => {originalSql(db).createScalarFunction('test_annotation_startup_barrier', 0, {utf8: true, deterministic: false}, async () => {Atomics.add(attempts, 0, 1n); enteredTx.send(undefined); await releaseRx.recv(); return 0n;}); await db.exec(RESOURCES.nal_annotation.testSql[1]);});
   const service = fixture.service, database = fixture.db, key = fixture.key, client = tasks.spawn(() => service.ensureNalAnnotation(database, key, request())); await timeout(tasks.spawnBlocking(() => enteredRx.recvTimeout(WAIT)).promise); await timeout(observed.notified());
   const queued = tasks.spawn(() => service.annotationOwned(database, key, request())); await timeout(observed.notified()); const queuedWaiting = !tasks.isFinished(queued); client.abort(); let cancelled = false; try {await client.promise;} catch (cause) {cancelled = tasks.isCancelled(cause);}
   const hostProbe = fixture.service.hostMutex.tryAcquire(), retainedHost = hostProbe === null; hostProbe?.release(); const shutdown = fixture.service.shutdown(), pending = await tasks.pollPending(shutdown), stopping = fixture.service.stopping; releaseTx.send(undefined);
