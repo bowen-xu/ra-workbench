@@ -17,6 +17,7 @@ import {capture} from './request-history-ref.mts';
 const invalid = (): never => {throw RunError.fromModel(new ModelError('InvalidRequest'));};
 const identity = (value: unknown): string => Buffer.from(encodeCanonicalJsonValue(value)).toString();
 export async function request(this: AgentExecution, service: AgentSessionService, submissions: SubmissionStore, record: SubmissionRecord, history: ConversationProjection, preparation: RequestPreparation): Promise<ModelRequest> {
+  try {
   const {compactOnly, signal, materializer, toolDefinitions: tools, canonicalOut, retainedImagesOut: retained} = preparation;
   if (signal.isCancelled()) throw RunError.fromModel(new ModelError('Canceled')); if (!sameModel(record.input.model, this.model)) invalid();
   await canceled(signal, abort => this.transport.prepareContextPolicy(abort));
@@ -78,6 +79,7 @@ export async function request(this: AgentExecution, service: AgentSessionService
   }
   const hookContext = await this.runCompactSessionStart(service, record, signal), position = messages.length - 1; if (position < 0 || messages[position]?.kind !== 'user') invalid(); messages.splice(position, 0, ...hookContext);
   this.checkContextWindow(messages, tools, checkpoint); if (signal.isCancelled()) throw RunError.fromModel(new ModelError('Canceled')); const prepared = build(messages); validateModelRequest(prepared, this.transport.capabilities()); return prepared;
+  } catch (cause) {if (cause instanceof ModelError) throw RunError.fromModel(cause); throw cause;}
 }
 import {imageError} from '../execution.mts';
 export function projectHistoryToolResults(messages: ModelMessage[], history: ConversationProjection, policy: toolOutput.ToolOutputPolicy | null, hardCap: bigint): void {
