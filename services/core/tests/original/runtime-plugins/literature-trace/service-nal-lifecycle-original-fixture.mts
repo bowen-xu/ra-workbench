@@ -49,7 +49,7 @@ export async function flags(db: Connection): Promise<readonly [bigint, bigint, b
 export async function domainCounts(db: Connection): Promise<readonly bigint[]> {
   const result: bigint[] = [];
   for (const table of ['terms', 'concepts', 'research_object_revisions', 'semantic_representations', 'embedding_spaces', 'embedding_index_generations', 'embedding_records', 'embedding_outbox_jobs', 'nal_statements', 'nal_annotations', 'nal_relation_rules']) {
-    const value = (await rows(db, `select count(*) from ${table}`))[0]![0]; assert.equal(typeof value, 'bigint'); result.push(value);
+    const value = (await rows(db, `select count(*) from ${table}`))[0]![0]; assert.equal(typeof value, 'bigint'); assert.ok(typeof value === 'bigint'); result.push(value);
   }
   return result;
 }
@@ -57,6 +57,7 @@ export async function storedRow(db: Connection): Promise<StoredRow> {
   const row = (await rows(db, SQL.query[0]!))[0]!;
   assert.equal(typeof row[0], 'bigint'); assert.equal(typeof row[1], 'string');
   assert.ok(row[2] === null || typeof row[2] === 'string');
+  assert.ok(typeof row[0] === 'bigint' && typeof row[1] === 'string');
   return {revision: row[0], definitionsJson: row[1], cacheJson: row[2], legacyImported: row[3] !== 0n};
 }
 async function managed(t: TestContext, script: string, capability: string, resources: readonly string[], bootstrap: boolean) {

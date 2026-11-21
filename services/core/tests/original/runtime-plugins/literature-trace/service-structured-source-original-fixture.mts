@@ -1,3 +1,4 @@
+import {errorWire} from './fixture-values.mts';
 import type {MutableDto} from "../../serde-value.mts";
 import {copyDto} from "../../serde-value.mts";
 import {object as requireJsonObject} from "../../serde-value.mts";
@@ -88,4 +89,4 @@ export async function callCount(f: Fixture): Promise<number> {return (await f.li
 export async function hostAbsent(f: Fixture): Promise<void> {const slot = await f.service.hostMutex.acquire(); try {assert.equal(f.service.host, null);} finally {slot.release();}}
 export async function awaitOwner(f: Fixture): Promise<void> {await timed((async () => {for (;;) {const guard = f.service.doiOperations.tryWrite(); if (guard !== null) {guard.release(); break;} await delay(5);}})());}
 export async function errorOf<T>(pending: Promise<T>): Promise<unknown> {try {await pending;} catch (cause) {return cause;} return assert.fail('original expected error');}
-export function wire(error: {toJSON(): JsonValue}): JsonValue {return error.toJSON();}
+export const wire = errorWire;

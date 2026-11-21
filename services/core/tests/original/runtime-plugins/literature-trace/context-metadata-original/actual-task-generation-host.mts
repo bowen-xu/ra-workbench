@@ -39,11 +39,12 @@ export class Wire implements PreviewResponsesWire {
 }
 export class Host implements OverviewHost<LlmModelSelection> {
   pageCommitUnknown=false;
-  private constructor(readonly run:AiRun,private readonly store:AppStore,private readonly execution:DoclingExecution,private readonly signal:CancellationSignal){}
+  private constructor(readonly run:AiRun,private readonly store:AppStore,private readonly execution:DoclingExecution,private readonly signal:CancellationSignal,private readonly sessions:AgentSessionService){}
   static async create(f:Fixture,_credentials:JsonCredentialStore,run:AiRun,signal:CancellationSignal,payload:JsonValue){
-    const wire=new Wire(payload),models=resolverForPreview(f.store,async(host,selection)=>{assert.equal(host,'Review');const selected=must(selection);assert.deepEqual([selected.providerId,selected.modelId],['openai','gpt-5.6-terra']);const identity:ModelIdentity={provider_id:selected.providerId,model_id:selected.modelId,revision:null},capabilities:ModelCapabilities={vision:false,tools:false,parallelTools:false,reasoningEfforts:[]};return preparedForPreview(identity,null,null,capabilities,wire,'00000000-0000-0000-0000-000000000517');});
-    const sessions=await AgentSessionService.fromAppStore(f.store),execution=new DoclingExecution(f.store.clone(),models,sessions);return[new Host(run,f.store.clone(),execution,signal),wire]as const;
+    const wire=new Wire(payload),models=resolverForPreview(f.store,async(host,selection)=>{assert.equal(host,'Review');const selected=must(selection);assert.deepEqual([selected.providerId,selected.modelId],['openai','gpt-5.6-terra']);const identity:ModelIdentity={providerId:selected.providerId,modelId:selected.modelId,revision:null},capabilities:ModelCapabilities={vision:false,tools:false,parallelTools:false,reasoningEfforts:[]};return preparedForPreview(identity,null,null,capabilities,wire,'00000000-0000-0000-0000-000000000517');});
+    const sessions=await AgentSessionService.fromAppStore(f.store),execution=new DoclingExecution(f.store.clone(),models,sessions);return[new Host(run,f.store.clone(),execution,signal,sessions),wire]as const;
   }
+  async [Symbol.asyncDispose]():Promise<void>{await this.sessions.shutdown();}
   private data<T>(call:(access:GenerationAccess)=>Promise<T>):Promise<T>{return this.store.clone().blocking(async store=>{await using db=await store.connection();return call(new GenerationAccess(db));});}
   terminalFailure(error:AiError){const run=this.run.id,status=error.code()==='canceled'?'canceled':'failed',code=error.code(),message=error.message;return this.data(data=>data.finish(run,status,code,message,null));}
   async resolveStage(){const started=process.hrtime.bigint(),stage=await this.begin('resolving_scope',this.run.scopeHash),raced=await this.signal.race({async run(){},async[Symbol.asyncDispose](){}});if(!raced.ok){const error=new AiError('Canceled');await this.fail(stage,error,started);throw error;}const hash=hashText(this.run.scopeHash+':resolving_scope');await this.complete(stage,hash,started);return hash;}

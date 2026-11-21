@@ -1,6 +1,8 @@
 /** Original wait_policy_fixtures/sql.rs ordered 75-statement resource set; exact Core fixture bytes. */
 import {readFileSync} from 'node:fs';
-const source=(name:string)=>readFileSync(new URL('../../../../../../../tests/fixtures/native-resources-v1/literature/'+name,import.meta.url),'utf8');
+import {join} from 'node:path';
+import {testRepositoryRoot} from '../../../../../src/runtime/test-repository.mts';
+const source=(name:string)=>readFileSync(join(testRepositoryRoot(),'tests/fixtures/native-resources-v1/literature',name),'utf8');
 export const KNOWLEDGE_SQL:readonly(readonly[string,string])[]=[
  ["concept-foundations-scope.v1.sql",source("concept-foundations-scope.v1.sql")],
  ["concept-foundations-insert.v1.sql",source("concept-foundations-insert.v1.sql")],

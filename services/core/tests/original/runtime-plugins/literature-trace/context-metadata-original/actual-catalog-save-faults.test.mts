@@ -1,3 +1,4 @@
+import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {SaveOutcome} from '../../../../../src/runtime-plugins/literature-catalog/save/error.mts';
 import {NativeHostError} from '../../../../../src/runtime-plugins/native/diagnostics.mts';
 import {requiredValue as requireFixtureValue} from "../../../serde-value.mts";
@@ -8,7 +9,7 @@ import {CatalogDraftSerde} from '@research-assistant/workbench-backend-sdk/catal
 import {actualPackage} from './actual-package-fixture.mts';
 import {Fixture,withDb,rowValues,close,reopenActualFixture,must,requiresPackage} from './actual-matrix-fixture.mts';
 async function fixture(t:Parameters<typeof Fixture.create>[0]){const[catalog,key]=await actualPackage(),f=await Fixture.create(t);await f.bindActualPackage(catalog,key);await f.service.readCatalog(f.store.sharedAgentConnection(),f.key,{kind:'list',query:null});return f;}
-function draft(){return CatalogDraftSerde.decodeValue({id:null,itemType:'journalArticle',title:'C07 actual catalog save',issuedYear:2026,creators:[{familyName:'Example',givenName:'Ada'}],tags:['synthetic'],sourceKind:'user'});}
+function draft(){return CatalogDraftSerde.decode(encodeJsonValue({id:null,itemType:'journalArticle',title:'C07 actual catalog save',issuedYear:2026,creators:[{familyName:'Example',givenName:'Ada'}],tags:['synthetic'],sourceKind:'user'}));}
 const save=(f:Fixture)=>f.service.saveCatalog(f.store.sharedAgentConnection(),f.key,draft());
 async function identity(f:Fixture){const guard=await f.service.hostMutex.acquire();try{const host=must(f.service.host);return[host.process.processId(),must(host.requestIdentity())[0]]as const;}finally{guard.release();}}
 function terminate(pid:number){assert.ok(pid>1);process.kill(pid,'SIGKILL');}
