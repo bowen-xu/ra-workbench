@@ -8,6 +8,7 @@ import {fileURLToPath} from 'node:url';
 import sqlite3 from '@appthreat/sqlite3';
 import {SqliteLog} from '../../packages/data-runtime/src/sqlite-log.mts';
 import type {SqliteLogOptions} from '../../packages/data-runtime/src/sqlite-log.mts';
+import {Account} from '../../packages/data-runtime/src/extent.mts';
 import {MAX_POSITION, positionKey} from '../../packages/data-runtime/src/envelope.mts';
 const root=fileURLToPath(new URL('../../.tmp/stages-3/original-log/',import.meta.url));await mkdir(root,{recursive:true});
 async function filename() {return path.join(await mkdtemp(path.join(root,'case-')),'log.sqlite');}
@@ -23,6 +24,13 @@ test('serial_unsynced_writes_reopen_before_a_desktop_file_fills',async()=>{
  assert.equal((await log.head()).synced,0n);assert.ok((await log.purge()).bytesOnDisk<4194304);await log.close();
  log=await SqliteLog.open(file,{epoch});assert.equal((await log.head()).position,41n);const records=await log.readRange(1n,100,4096);
  assert.equal(records.length,41);assert.deepEqual(records[40]?.payload,Buffer.from('mutation-41'));await log.append(42n,Buffer.from('after reopen'),false);assert.equal((await log.head()).position,42n);await log.close();
+});
+test('optional_extent_account_tracks_sqlite_wal_growth_and_purge',async()=>{
+ const file=await filename(),dir=path.dirname(file),account=await Account.inventory(dir,1024n*1024n,128n*1024n),epoch=randomUUID();
+ const log=await fresh(file,{epoch,maxManagedBytes:1024*1024,maintenanceReserveBytes:128*1024,extentAccount:account});
+ const opened=account.usage().managedFileExtentBytes;await log.append(1n,Buffer.alloc(32*1024,7),false);const appended=account.usage().managedFileExtentBytes;assert.ok(appended>opened);
+ await log.sync();await log.purge();const {stat}=await import('node:fs/promises');const sizes=await Promise.all(['','-wal','-shm'].map(async suffix=>{try{return BigInt((await stat(file+suffix)).size);}catch{return 0n;}}));
+ assert.equal(account.usage().managedFileExtentBytes,sizes.reduce((sum,size)=>sum+size,0n));await log.close();
 });
 test('bounded_reads_report_an_oversized_first_record_and_never_skip_it',async()=>{
  const log=await fresh(await filename());await log.append(1n,Buffer.from('large-record'),false);await log.append(2n,Buffer.from('x'),false);

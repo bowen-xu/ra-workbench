@@ -70,6 +70,14 @@ export class Account {
     this.paths.delete(from);
     this.paths.set(to, key);
   }
+  /** Reconcile a physically owned file without creating a caller lease. */
+  observe(filename: string, actual: bigint): void {
+    this.ready(); if (actual < 0n) throw new RangeError('log extent size is negative');
+    let key = this.paths.get(filename);
+    if (key === undefined) {key = this.next++; this.paths.set(filename, key); this.files.set(key, {extent: 0n, linked: true, leases: 0});}
+    const current = this.info(key).extent;
+    if (actual > current) this.grow(key, actual); else if (actual < current) this.truncate(key, actual);
+  }
   grow(key: bigint, end: bigint): void {
     this.ready(); const old = this.info(key).extent; if (end <= old) return;
     const delta = end - old; const reserved = this.reservation?.bytes ?? 0n;

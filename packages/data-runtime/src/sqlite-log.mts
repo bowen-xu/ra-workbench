@@ -7,6 +7,7 @@ import type {DurableLog, LogEntry, LogHead, Maintenance} from './contracts.mts';
 import {migrateLogSchema} from './sqlite-log-schema.mts';
 import {MAX_POSITION, decodeState, decodePosition, positionKey, validateEnvelope} from './envelope.mts';
 import {LogError} from './error.mts';
+import {Account, type Reservation} from './extent.mts';
 
 /** Finite SQL operations used by this producer. App-selected physical owners
  * can supply the same SQLite format without a dependency back to Core. */
@@ -30,6 +31,9 @@ export interface SqliteLogOptions {
   readonly maxManagedBytes?: number;
   readonly maintenanceReserveBytes?: number;
   readonly maintenanceBytes?: number;
+  /** Optional physical extent ledger owned by the caller. It observes the
+   * SQLite database, WAL and SHM files without taking a file lease. */
+  readonly extentAccount?: Account;
   /** Optional host physical connection. The log owns and closes its result. */
   readonly connectionFactory?: (filename: string) => Promise<LogConnection>;
   /** Test hooks surround actual native transactions and never replace storage. */
@@ -112,6 +116,7 @@ export class SqliteLog implements DurableLog {
       }
       await connection.exec('pragma journal_mode=wal; pragma synchronous=normal; pragma wal_autocheckpoint=0;');
       owner.pageSize = Number((await connection.get('pragma page_size'))?.page_size);
+      await owner.refreshExtent();
       const head = await owner.head();
       if (head.epoch !== options.epoch || (options.initialize === 'preparing' && head.position !== 0n)) {
         throw new DataRuntimeError('data_epoch_mismatch');
@@ -196,6 +201,9 @@ export class SqliteLog implements DurableLog {
     if (await this.managedBytes() + reservation > this.maxManagedBytes - this.reserveBytes) {
       throw new DataRuntimeError('data_capacity_not_accepted', {epoch: head.epoch, position});
     }
+    let extentReservation: Reservation | undefined;
+    try {extentReservation = this.options.extentAccount?.reserve(BigInt(reservation), 'admission');}
+    catch (cause) {throw new DataRuntimeError('data_capacity_not_accepted', {epoch: head.epoch, position, cause});}
     try {
       await this.options.fault?.('beforeAppend');
       if (device) await this.connection.exec('pragma synchronous=full');
@@ -206,11 +214,12 @@ export class SqliteLog implements DurableLog {
           positionKey(position), device ? 1 : 0, positionKey(position));
       });
       await this.options.fault?.('afterAppendCommit');
+      await this.refreshExtent();
       if (device) await this.connection.exec('pragma synchronous=normal');
     } catch (cause) {
       this.poisoned = true;
       throw new DataRuntimeError('data_commit_unknown', {epoch: head.epoch, position, cause});
-    }
+    } finally {extentReservation?.close();}
   }
 
   async readRange(start: bigint, records: number, bytes: number): Promise<readonly LogEntry[]> {
@@ -254,6 +263,7 @@ export class SqliteLog implements DurableLog {
         await this.options.fault?.('beforeSyncCommit');
       });
       await this.options.fault?.('afterSyncCommit');
+      await this.refreshExtent();
       await this.connection.exec('pragma synchronous=normal;');
       return head.position;
     } catch (cause) {
@@ -275,6 +285,7 @@ export class SqliteLog implements DurableLog {
       });
       await this.options.fault?.('afterCompactCommit');
       await this.connection.exec('pragma incremental_vacuum; pragma wal_checkpoint(truncate); pragma synchronous=normal;');
+      await this.refreshExtent();
     } catch (cause) {
       this.poisoned = true;
       throw new DataRuntimeError('data_reclaim_unknown', {epoch: head.epoch, position: through, cause});
@@ -313,6 +324,7 @@ export class SqliteLog implements DurableLog {
     this.ensureReady();
     try {
       await this.connection.exec('pragma incremental_vacuum; pragma wal_checkpoint(truncate);');
+      await this.refreshExtent();
       let logicalBytes = 0;
       let bytesOnDisk = 0;
       let files = 0;
@@ -350,6 +362,10 @@ export class SqliteLog implements DurableLog {
       || this.maxManagedBytes <= this.reserveBytes + 128 * 1024) {
       throw new DataRuntimeError('data_invalid_configuration');
     }
+  }
+  private async refreshExtent(): Promise<void> {
+    const account = this.options.extentAccount; if (account === undefined) return;
+    for (const suffix of ['', '-wal', '-shm']) account.observe(this.filename + suffix, BigInt(await fileBytes(this.filename + suffix) ?? 0));
   }
 }
 
