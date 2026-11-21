@@ -31,7 +31,7 @@ import type {AiCandidate} from '@research-assistant/workbench-backend-sdk/candid
 import {catalogOracle} from '../../native/package-original-fixture.mts';
 import {actualPackage} from './actual-package-fixture.mts';
 
-function unwrap<T, E>(result: SerdeResult<T, E>): T {if ('Err' in result) throw result.Err; return result.Ok;}
+export function unwrap<T, E>(result: SerdeResult<T, E>): T {if ('Err' in result) throw result.Err; return result.Ok;}
 function resultPayload<T, E>(value: string, ok: Serde<T>, error: Serde<E>): T {return unwrap(decodePayload(value, defineSerde<SerdeResult<T, E>>({kind: 'enum', variants: [{name: 'Ok', shape: ok.shape}, {name: 'Err', shape: error.shape}]})));}
 export async function catalog(input: CatalogInput): Promise<CatalogOutput> {const [owner, key] = await actualPackage(); return catalogOracle(owner, key, input);}
 export async function workflow(input: W.WorkflowInputV1): Promise<W.WorkflowDecisionV1> {
