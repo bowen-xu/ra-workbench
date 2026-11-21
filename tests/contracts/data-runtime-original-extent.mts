@@ -32,6 +32,11 @@ test('reservation_denial_has_no_file_side_effects_and_maintenance_uses_protected
   assert.throws(()=>account.reserve(131072n,'admission'));assert.equal((await readdir(dir)).length,0);
   const reservation=account.reserve(131072n,'maintenance');assert.equal(account.usage().reservedBytes,196608n);reservation.close();assert.equal(account.usage().reservedBytes,65536n);
 });
+test('tracked_rename_rejection_keeps_the_source_ledger_entry',async()=>{
+  const dir=await directory(),source=path.join(dir,'source'),target=path.join(dir,'target');await writeFile(source,Buffer.alloc(17));await writeFile(target,Buffer.alloc(23));
+  const account=await Account.inventory(dir,1048576n,131072n);assert.throws(()=>account.rename(source,target),/replaced a tracked file/);
+  assert.equal(account.usage().managedFileExtentBytes,40n);account.unlink(source);account.unlink(target);assert.equal(account.usage().managedFileExtentBytes,0n);
+});
 test('inventory_over_budget_preserves_existing_files',async () => {
   const dir=await directory();const filename=path.join(dir,'old');await writeFile(filename,Buffer.alloc(204800));
   await assert.rejects(Account.inventory(dir,262144n,65536n));assert.equal((await stat(filename)).size,204800);

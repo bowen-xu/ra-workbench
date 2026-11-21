@@ -49,19 +49,22 @@ export class ExtentWriter<Writer extends ManagedWriter> implements ManagedWriter
 export class ExtentFileSystem<Handle extends ManagedHandle, Reader extends ManagedReader, Writer extends ManagedWriter> {
   constructor(private readonly inner: ManagedFileSystem<Handle, Reader, Writer>, readonly account: Account, private readonly io: LogIoCounters) {}
   async create(filename: string): Promise<ExtentHandle<Handle>> {
-    const inner = await this.inner.create(filename); const lease = this.account.acquire(filename, await inner.fileSize());
-    return new ExtentHandle(inner, lease, this.io);
+    const inner = await this.inner.create(filename);
+    try {return new ExtentHandle(inner, this.account.acquire(filename, await inner.fileSize()), this.io);}
+    catch (cause) {try {await inner.close();} catch (cleanup) {throw new AggregateError([cause, cleanup], 'LOG_EXTENT_CREATE_CLEANUP_FAILED', {cause});} throw cause;}
   }
   async open(filename: string, permission: 'read' | 'write'): Promise<ExtentHandle<Handle>> {
-    const inner = await this.inner.open(filename, permission); const lease = this.account.acquire(filename, await inner.fileSize());
-    return new ExtentHandle(inner, lease, this.io);
+    const inner = await this.inner.open(filename, permission);
+    try {return new ExtentHandle(inner, this.account.acquire(filename, await inner.fileSize()), this.io);}
+    catch (cause) {try {await inner.close();} catch (cleanup) {throw new AggregateError([cause, cleanup], 'LOG_EXTENT_OPEN_CLEANUP_FAILED', {cause});} throw cause;}
   }
   async delete(filename: string): Promise<void> {await this.inner.delete(filename); this.account.unlink(filename);}
   async rename(from: string, to: string): Promise<void> {await this.inner.rename(from, to); this.account.rename(from, to);}
   async newReader(handle: ExtentHandle<Handle>): Promise<ExtentReader<Reader>> {return new ExtentReader(await this.inner.newReader(handle.inner), handle.lease.retain());}
   async newWriter(handle: ExtentHandle<Handle>): Promise<ExtentWriter<Writer>> {
-    const inner = await this.inner.newWriter(handle.inner); const offset = await inner.seek({kind: 'current', offset: 0n});
-    return new ExtentWriter(inner, handle.lease.retain(), this.io, offset);
+    const inner = await this.inner.newWriter(handle.inner);
+    try {const offset = await inner.seek({kind: 'current', offset: 0n}); return new ExtentWriter(inner, handle.lease.retain(), this.io, offset);}
+    catch (cause) {try {await inner.close();} catch (cleanup) {throw new AggregateError([cause, cleanup], 'LOG_EXTENT_WRITER_CLEANUP_FAILED', {cause});} throw cause;}
   }
   deleteMetadata(filename: string): Promise<void> {return this.inner.deleteMetadata(filename);}
   existsMetadata(filename: string): Promise<boolean> {return this.inner.existsMetadata(filename);}

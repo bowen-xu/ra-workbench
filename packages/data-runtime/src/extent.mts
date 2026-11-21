@@ -66,8 +66,8 @@ export class Account {
   }
   rename(from: string, to: string): void {
     this.ready(); const key = this.paths.get(from); if (key === undefined) return;
-    this.paths.delete(from);
     if (this.paths.has(to)) throw new Error('log extent rename replaced a tracked file');
+    this.paths.delete(from);
     this.paths.set(to, key);
   }
   grow(key: bigint, end: bigint): void {
