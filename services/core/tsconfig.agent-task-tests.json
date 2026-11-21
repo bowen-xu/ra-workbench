@@ -8,7 +8,8 @@
     "src/**/*.ts",
     "tests/original/agent/execution-task-contracts-original/**/*.mts",
     "tests/original/ai/provider-original/cancellation.test.mts",
-    "tests/contracts/agent-task-cancellation.test.mts"
+    "tests/contracts/agent-task-cancellation.test.mts",
+    "tests/contracts/core-host-locks.test.mts"
   ],
   "exclude": []
 }

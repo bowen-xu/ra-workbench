@@ -8,6 +8,7 @@ import {validateChild, type SubtaskSpec} from '@research-assistant/agent-core/su
 import {AgentCancellation} from './cancellation.mts';
 import {reserveIdle, reserveIdleForBatch, waitForReservations} from './tasks/reservation.mts';
 import {AsyncMutex} from '../storage/synchronization.mts';
+import {waitOwned} from '../runtime-plugins/native/owned-task.mts';
 export const MAX_TASKS = 128;
 export const MAX_RECENT_RECEIPTS = 128;
 export type TaskCompletion = 'Completed' | 'Canceled' | 'Failed' | 'RecoveryRequired';
@@ -41,16 +42,16 @@ export class TaskEntry {
     }
     return this.cancellationRequest;
   }
-  async wait(): Promise<TaskObservation> {
-    const guard = await this.join.acquire();
+  async wait(signal?: AbortSignal): Promise<TaskObservation> {
+    const guard = await this.join.acquire(signal);
     try {
       const task = guard.value;
       if (task.result === null) {
-        const result: TaskObservation = task.handle === null ? {completion: 'RecoveryRequired', diagnostic: null} : await task.handle;
+        const result: TaskObservation = task.handle === null ? {completion: 'RecoveryRequired', diagnostic: null} : await waitOwned(task.handle, signal);
         task.handle = null;
         task.result = result;
       }
-      if (this.cancellationRequest !== null) await this.cancellationRequest;
+      if (this.cancellationRequest !== null) await waitOwned(this.cancellationRequest, signal);
       return {...task.result};
     } finally {guard.release();}
   }
@@ -58,8 +59,8 @@ export class TaskEntry {
 export class TaskReceipt {
   constructor(readonly entry: TaskEntry) {}
   runId(): string {return this.entry.runId;} turnId(): string | null {return this.entry.turnId;} isFinished(): boolean {return this.entry.finished;}
-  async wait(): Promise<TaskCompletion> {return (await this.entry.wait()).completion;}
-  observe(): Promise<TaskObservation> {return this.entry.wait();}
+  async wait(signal?: AbortSignal): Promise<TaskCompletion> {return (await this.entry.wait(signal)).completion;}
+  observe(signal?: AbortSignal): Promise<TaskObservation> {return this.entry.wait(signal);}
 }
 export class RegistryState {
   closing = false; readonly tasks = new Map<ConversationId, TaskEntry>(); readonly recent: [ConversationId, TaskEntry][] = [];

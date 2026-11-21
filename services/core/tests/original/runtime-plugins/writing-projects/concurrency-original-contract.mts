@@ -2,7 +2,7 @@
 import type {Connection} from '../../../../src/storage/connection.mts';
 export interface Sender<T> {send(value: T): void;}
 export interface Receiver<T> {recvTimeout(timeoutMs: number): T; recv(): T;}
-export interface Notify {notifyOne(): void; notified(): Promise<void>;}
+export interface Notify {notifyOne(): void; notified(signal?: AbortSignal): Promise<void>;}
 export interface Task<T> {abort(): void; join(): Promise<T>;}
 export type AuthAction = {kind: 'read'; tableName: string; columnName: string} | {kind: 'transaction'; operation: 'begin' | 'commit' | 'rollback'} | {kind: 'other'};
 export interface Concurrency {

@@ -11,11 +11,23 @@ export class AsyncMutex<Value> {
   private reservations = 0;
   private poisoned = false;
   constructor(private readonly value: Value) {}
-  async acquire(): Promise<MutexLease<Value>> {
+  async acquire(signal?: AbortSignal): Promise<MutexLease<Value>> {
+    signal?.throwIfAborted();
     const {previous, lease} = this.reserve();
-    await previous;
-    if (this.poisoned) {lease.release(); throw new MutexPoisonedError();}
-    return lease;
+    try {
+      if (signal === undefined) await previous;
+      else await new Promise<void>((resolve, reject) => {
+        const abort = (): void => {signal.removeEventListener('abort', abort); reject(signal.reason);};
+        signal.addEventListener('abort', abort, {once: true});
+        if (signal.aborted) {abort(); return;}
+        previous.then(() => {signal.removeEventListener('abort', abort); resolve();}, cause => {
+          signal.removeEventListener('abort', abort); reject(cause);
+        });
+      });
+      signal?.throwIfAborted();
+      if (this.poisoned) throw new MutexPoisonedError();
+      return lease;
+    } catch (cause) {lease.release(); throw cause;}
   }
   isIdle(): boolean {return this.reservations === 0;}
   tryAcquire(): MutexLease<Value> | null {
