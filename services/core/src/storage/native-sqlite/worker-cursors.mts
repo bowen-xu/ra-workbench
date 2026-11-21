@@ -26,8 +26,8 @@ export class WorkerStatement implements Statement, AsyncDisposable {
 export class WorkerBackup implements AsyncDisposable {
   private readonly ready: Promise<number>;
   private finishing: Promise<void> | undefined;
-  constructor(private readonly owner: WorkerConnection, filename: string) {
-    this.ready = owner.execute({op: 'backup', filename}).then(number);
+  constructor(private readonly owner: WorkerConnection, filename: string, filenameIsDestination = true) {
+    this.ready = owner.execute({op: 'backup', filename, filenameIsDestination}).then(number);
     this.ready.catch(() => undefined);
   }
   async step(pages: number): Promise<boolean> {

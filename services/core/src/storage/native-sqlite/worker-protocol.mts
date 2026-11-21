@@ -15,7 +15,7 @@ export type Command =
   | {readonly op: 'configure'; readonly option: 'busyTimeout'; readonly value: number}
   | {readonly op: 'observe'; readonly rules: readonly SqlObservation[] | null}
   | {readonly op: 'errorMessages'; readonly messages: readonly string[]}
-  | {readonly op: 'backup'; readonly filename: string}
+  | {readonly op: 'backup'; readonly filename: string; readonly filenameIsDestination?: boolean}
   | {readonly op: 'backupStep'; readonly token: number; readonly pages: number}
   | {readonly op: 'backupFinish'; readonly token: number}
   | {readonly op: 'close'};
@@ -54,7 +54,10 @@ export function command(value: unknown): Command {
     }
     case 'observe': return {op: 'observe', rules: value.rules === null ? null : sqlObservations(value.rules)};
     case 'errorMessages': return {op: 'errorMessages', messages: sqlErrorMessages(value.messages)};
-    case 'backup': return {op: 'backup', filename: text(value.filename)};
+    case 'backup': {
+      if(value.filenameIsDestination!==undefined&&typeof value.filenameIsDestination!=='boolean')throw new TypeError('SQLITE_WORKER_BACKUP_DIRECTION_INVALID');
+      return {op:'backup',filename:text(value.filename),filenameIsDestination:value.filenameIsDestination??true};
+    }
     case 'backupStep': {
       if (value.pages !== -1) number(value.pages);
       return {op: 'backupStep', token: number(value.token), pages: value.pages === -1 ? -1 : number(value.pages)};

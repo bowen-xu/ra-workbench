@@ -43,7 +43,7 @@ export interface Connection extends SqlFunctions {
   prepare(sql: string, options?: {integerMode: IntegerMode}): Promise<Statement>;
   iterate(sql: string, ...values: unknown[]): AsyncIterableIterator<SqlRow>;
   transaction<T>(action: (connection: Connection) => Promise<T>, options?: {mode?: 'deferred' | 'immediate' | 'exclusive'}): Promise<T>;
-  backup(filename: string): Backup;
+  backup(filename: string, destinationName?: string, sourceName?: string, filenameIsDestination?: boolean): Backup;
   close(): Promise<void>;
   interrupt(): void;
   observe?(rules: readonly SqlObservation[] | null): Promise<void>;

@@ -38,6 +38,7 @@ export class NativeConnection implements AsyncDisposable {
   private mode: IntegerMode;
   private isOpen = true;
   private nativeClosing = false;
+  private backupDestination: {totalChanges:number|bigint;inTransaction:boolean}|undefined;
   private readonly errorMessages = new Set<string>();
   private constructor(readonly filename: string, readonly handle: unknown, readonly libraryPath: string, mode: IntegerMode) {this.api=apiFor(libraryPath);this.mode=mode;}
   static async open(filename: string, options: OpenOptions): Promise<NativeConnection> {
@@ -54,9 +55,9 @@ export class NativeConnection implements AsyncDisposable {
     catch(cause){if(output[0]!=null)try{await connection.close();}catch(cleanup){throw new AggregateError([cause,cleanup],'SQLITE_OPEN_CLEANUP_FAILED',{cause});}throw cause;}
   }
   get integerMode(): IntegerMode {return this.mode;}
-  get totalChanges(): number | bigint {if(!this.open||this.nativeClosing)throw new NativeSqliteError(21,'closed');return this.readInteger(this.api.totalChanges(this.handle));}
+  get totalChanges(): number | bigint {if(!this.open||this.nativeClosing)throw new NativeSqliteError(21,'closed');return this.backupDestination?.totalChanges??this.readInteger(this.api.totalChanges(this.handle));}
   get open(): boolean {return this.isOpen;}
-  get inTransaction(): boolean {if(!this.open||this.nativeClosing)throw new NativeSqliteError(21,'closed');return this.api.autocommit(this.handle)===0;}
+  get inTransaction(): boolean {if(!this.open||this.nativeClosing)throw new NativeSqliteError(21,'closed');return this.backupDestination?.inTransaction??(this.api.autocommit(this.handle)===0);}
   configure(option: 'integerMode', value: IntegerMode): this;
   configure(option: 'busyTimeout', value: number): this;
   configure(option: 'integerMode'|'busyTimeout', value: IntegerMode|number): this {
@@ -65,8 +66,9 @@ export class NativeConnection implements AsyncDisposable {
     else{if(typeof value!=='number'||!Number.isInteger(value)||value<0||value>2147483647)throw new RangeError('SQLITE_BUSY_TIMEOUT_INVALID');this.check(this.api.busyTimeout(this.handle,value),'busy_timeout');}
     return this;
   }
-  private idle(): void {if(!this.open||this.closing!==undefined)throw new NativeSqliteError(21,'closed');if(this.accepted!==0||this.callbackDepth!==0)throw new NativeSqliteError(5,'connection_busy');}
-  exclusive<T>(action: ()=>Promise<T>): Promise<T> {
+  private idle(): void {if(this.backupDestination!==undefined)throw new NativeSqliteError(5,'backup_destination_busy');if(!this.open||this.closing!==undefined)throw new NativeSqliteError(21,'closed');if(this.accepted!==0||this.callbackDepth!==0)throw new NativeSqliteError(5,'connection_busy');}
+  exclusive<T>(operation: ()=>Promise<T>, backup = false): Promise<T> {
+    const action=()=>{if(this.backupDestination!==undefined&&!backup)throw new NativeSqliteError(5,'backup_destination_busy');return operation();};
     if(this.callbackDepth!==0)throw new NativeSqliteError(21,'callback_reentry');
     const parent = this.context.getStore();
     if (parent?.active) {
@@ -171,9 +173,12 @@ export class NativeConnection implements AsyncDisposable {
     catch(cause){if(registered!==undefined)koffi.unregister(registered);throw cause;}
     if(this.currentAuthorizer!==undefined)koffi.unregister(this.currentAuthorizer);this.currentAuthorizer=registered;return this;
   }
-  interrupt(): void {if(this.open&&!this.nativeClosing)this.api.interrupt(this.handle);}
+  interrupt(): void {if(this.open&&!this.nativeClosing&&this.backupDestination===undefined)this.api.interrupt(this.handle);}
   async observe(rules: readonly SqlObservation[] | null): Promise<void> {this.authorizer(rules === null ? null : observationAuthorizer(rules));}
-  backup(filename: string): NativeBackup {return new NativeBackup(this, () => NativeConnection.open(filename, {libraryPath: this.libraryPath}));}
+  backup(filename: string, destinationName = 'main', sourceName = 'main', filenameIsDestination = true): NativeBackup {
+    if(destinationName!=='main'||sourceName!=='main'||typeof filenameIsDestination!=='boolean')throw new NativeSqliteError(21,'backup_options');
+    return new NativeBackup(this, () => NativeConnection.open(filename, {libraryPath: this.libraryPath,readonly:!filenameIsDestination}),filenameIsDestination);
+  }
   close(): Promise<void> {
     if(this.callbackDepth!==0)throw new NativeSqliteError(21,'callback_reentry');
     if(this.closing!==undefined)return this.closing;
@@ -189,7 +194,9 @@ export class NativeConnection implements AsyncDisposable {
     });return this.closing;
   }
   [Symbol.asyncDispose](): Promise<void> {return this.close();}
-  finalized(action:()=>Promise<void>):Promise<void>{return this.closing===undefined?this.exclusive(action):this.closing;}
+  finalized(action:()=>Promise<void>,backup=false):Promise<void>{return this.closing===undefined?this.exclusive(action,backup):this.closing;}
+  beginBackupDestination():void{this.backupDestination={totalChanges:this.totalChanges,inTransaction:this.inTransaction};}
+  endBackupDestination():void{this.backupDestination=undefined;}
 }
 
 export class NativeStatement {

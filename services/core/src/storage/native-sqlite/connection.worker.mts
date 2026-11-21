@@ -65,11 +65,11 @@ async function execute(request: Command): Promise<unknown> {
     case 'observe': await db.observe(request.rules); return;
     case 'errorMessages': await db.declareErrorMessages(request.messages); return;
     case 'backup': {
-      const value = db.backup(request.filename), token = nextToken++;
+      const value = db.backup(request.filename,'main','main',request.filenameIsDestination), token = nextToken++;
       backups.set(token, value); return token;
     }
     case 'backupStep': return backup(request.token).step(request.pages);
-    case 'backupFinish': await backup(request.token).finish(); backups.delete(request.token); return;
+    case 'backupFinish': try{await backup(request.token).finish();}finally{backups.delete(request.token);}return;
     case 'close': await db.close(); return;
   }
 }

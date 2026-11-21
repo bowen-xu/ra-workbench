@@ -183,7 +183,10 @@ export class WorkerConnection implements Connection, AsyncDisposable {
     });
   }
   async observe(rules: readonly SqlObservation[] | null): Promise<void> {await this.execute({op: 'observe', rules: rules === null ? null : sqlObservations(rules)});}
-  backup(filename: string): WorkerBackup {return new WorkerBackup(this, filename);}
+  backup(filename: string, destinationName = 'main', sourceName = 'main', filenameIsDestination = true): WorkerBackup {
+    if(destinationName!=='main'||sourceName!=='main'||typeof filenameIsDestination!=='boolean')throw new NativeSqliteError(21,'backup_options');
+    return new WorkerBackup(this, filename,filenameIsDestination);
+  }
   interrupt(): void {if (this.open && !this.physicalClosing) this.worker.postMessage({kind: 'interrupt'});}
   close(): Promise<void> {
     if (this.scalarDepth !== 0) throw new NativeSqliteError(21, 'callback_reentry');
