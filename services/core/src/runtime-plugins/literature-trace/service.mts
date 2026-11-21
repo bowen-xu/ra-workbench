@@ -108,6 +108,8 @@ export class LiteratureTraceService {
   duplicateReviewOwned(...args: WithoutOwner<Parameters<typeof duplicateReviewOwnedImpl>>): ReturnType<typeof duplicateReviewOwnedImpl> {
     return duplicateReviewOwnedImpl(this, ...args);
   }
+  /** Passive original cfg(test) notification immediately before owned host admission. */
+  admissionObserved: {notifyOne(): void} | undefined;
   readonly hostMutex = new AsyncMutex(undefined);
   host: NativeHost | null = null;
   stopping = false;

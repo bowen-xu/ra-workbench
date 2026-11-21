@@ -36,6 +36,7 @@ export interface PackageSnapshot {readonly configuredRoot: string; readonly cont
 export type Discovered = readonly [RuntimePluginPackage, PackageSnapshot][];
 interface SharedCatalog {
   references: number;
+  discoveryCount: bigint;
   bundledRoot: string | null; readonly snapshots: AsyncMutex<Map<string, PackageSnapshot>>; readonly discovery: AsyncMutex<void>;
   management: ManagedPlugins | null; readonly nativeStaging: AsyncMutex<{session: StagingSession | null}>;
 }
@@ -44,7 +45,9 @@ export class RuntimePluginCatalog implements AsyncDisposable {
   private disposed = false;
   nativeWritingPreview = false;
   readonly shared: SharedCatalog;
-  constructor(readonly root: string | null, shared?: SharedCatalog) {this.shared = shared ?? {references: 0, bundledRoot: null, snapshots: new AsyncMutex(new Map()), discovery: new AsyncMutex(undefined), management: null, nativeStaging: new AsyncMutex({session: null})}; this.shared.references++;}
+  constructor(readonly root: string | null, shared?: SharedCatalog) {this.shared = shared ?? {references: 0, discoveryCount: 0n, bundledRoot: null, snapshots: new AsyncMutex(new Map()), discovery: new AsyncMutex(undefined), management: null, nativeStaging: new AsyncMutex({session: null})}; this.shared.references++;}
+  /** Original cfg(test) count: actual discovery attempts, shared across clones. */
+  get discoveryCount(): bigint {return this.shared.discoveryCount;}
   get nativeStaging() {return this.shared.nativeStaging;}
   clone(): RuntimePluginCatalog {const value = new RuntimePluginCatalog(this.root, this.shared); value.nativeWritingPreview = this.nativeWritingPreview; return value;}
   withNativeWritingPreview(enabled: boolean): this {this.nativeWritingPreview = enabled; return this;}
@@ -54,6 +57,7 @@ export class RuntimePluginCatalog implements AsyncDisposable {
   bundledPackages(): Promise<Discovered> {const root = this.root ?? this.shared.bundledRoot; return root === null ? Promise.resolve([]) : discover(root);}
   discover(): Promise<RuntimePluginListing> {return this.shared.discovery.run(() => this.discoverLocked());}
   private async discoverLocked(): Promise<RuntimePluginListing> {
+    this.shared.discoveryCount++;
     let discovered = await this.bundledPackages(); if (this.shared.management !== null) discovered = await this.shared.management.select(discovered);
     return this.shared.snapshots.run(async snapshots => {
       const additional = new Set(discovered.map(([package_]) => package_.packageKey).filter(key => !snapshots.has(key))).size;
