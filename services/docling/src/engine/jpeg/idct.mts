@@ -29,7 +29,7 @@ function idct4x4(coef: Int16Array, q: Uint16Array, samples: Uint8Array, bi: numb
   const FIX_1_847759065 = 15137;
   const FIX_2_172734803 = 17799;
   const FIX_2_562915447 = 20995;
-  const dq = (k: number): number => mul(coef[k], q[k]);
+  const dq = (k: number): number => mul(coef[k]!, q[k]!);
   const ws = new Int32Array(32);
   for (let col = 0; col < 8; col++) {
     if (col === 4) continue;
@@ -61,17 +61,18 @@ function idct4x4(coef: Int16Array, q: Uint16Array, samples: Uint8Array, bi: numb
   const by = Math.floor(bi / bw);
   for (let row = 0; row < 4; row++) {
     const w = ws.subarray(row * 8, row * 8 + 8);
+    const wv = (index: number): number => w[index]!;
     const off = (by * 4 + row) * stride + bx * 4;
     const out = samples.subarray(off, off + 4);
     if ([1, 2, 3, 5, 6, 7].every(k => w[k] === 0)) {
-      out.fill(idctRangeLimit(descale(w[0], PASS1_BITS + 3)));
+      out.fill(idctRangeLimit(descale(wv(0), PASS1_BITS + 3)));
       continue;
     }
-    let tmp0 = w[0] << (CONST_BITS + 1);
-    let tmp2 = add(mul(w[2], FIX_1_847759065), mul(w[6], -FIX_0_765366865));
+    let tmp0 = wv(0) << (CONST_BITS + 1);
+    let tmp2 = add(mul(wv(2), FIX_1_847759065), mul(wv(6), -FIX_0_765366865));
     const tmp10 = add(tmp0, tmp2);
     const tmp12 = sub(tmp0, tmp2);
-    const [z1, z2, z3, z4] = [w[7], w[5], w[3], w[1]];
+    const [z1, z2, z3, z4] = [wv(7), wv(5), wv(3), wv(1)];
     tmp0 = add(add(add(mul(z1, -FIX_0_211164243), mul(z2, FIX_1_451774981)), mul(z3, -FIX_2_172734803)), mul(z4, FIX_1_061594337));
     tmp2 = add(add(add(mul(z1, -FIX_0_509795579), mul(z2, -FIX_0_601344887)), mul(z3, FIX_0_899976223)), mul(z4, FIX_2_562915447));
     const n = CONST_BITS + PASS1_BITS + 3 + 1;
@@ -88,7 +89,7 @@ function idct2x2(coef: Int16Array, q: Uint16Array, samples: Uint8Array, bi: numb
   const FIX_0_850430095 = 6967;
   const FIX_1_272758580 = 10426;
   const FIX_3_624509785 = 29692;
-  const dq = (k: number): number => mul(coef[k], q[k]);
+  const dq = (k: number): number => mul(coef[k]!, q[k]!);
   const ws = new Int32Array(16);
   for (const col of [0, 1, 3, 5, 7]) {
     if ([1, 3, 5, 7].every(r => coef[r * 8 + col] === 0)) {
@@ -108,14 +109,15 @@ function idct2x2(coef: Int16Array, q: Uint16Array, samples: Uint8Array, bi: numb
   const by = Math.floor(bi / bw);
   for (let row = 0; row < 2; row++) {
     const w = ws.subarray(row * 8, row * 8 + 8);
+    const wv = (index: number): number => w[index]!;
     const off = (by * 2 + row) * stride + bx * 2;
     const out = samples.subarray(off, off + 2);
     if ([1, 3, 5, 7].every(k => w[k] === 0)) {
-      out.fill(idctRangeLimit(descale(w[0], PASS1_BITS + 3)));
+      out.fill(idctRangeLimit(descale(wv(0), PASS1_BITS + 3)));
       continue;
     }
-    const tmp10 = w[0] << (CONST_BITS + 2);
-    const tmp0 = add(add(add(mul(w[7], -FIX_0_720959822), mul(w[5], FIX_0_850430095)), mul(w[3], -FIX_1_272758580)), mul(w[1], FIX_3_624509785));
+    const tmp10 = wv(0) << (CONST_BITS + 2);
+    const tmp0 = add(add(add(mul(wv(7), -FIX_0_720959822), mul(wv(5), FIX_0_850430095)), mul(wv(3), -FIX_1_272758580)), mul(wv(1), FIX_3_624509785));
     const n = CONST_BITS + PASS1_BITS + 3 + 2;
     out[0] = idctRangeLimit(descale(add(tmp10, tmp0), n));
     out[1] = idctRangeLimit(descale(sub(tmp10, tmp0), n));
@@ -124,7 +126,7 @@ function idct2x2(coef: Int16Array, q: Uint16Array, samples: Uint8Array, bi: numb
 
 /** jpeg_idct_1x1: just the DC term, scaled by one eighth. */
 function idct1x1(coef: Int16Array, q: Uint16Array, samples: Uint8Array, bi: number, bw: number): void {
-  const dc = descale(mul(coef[0], q[0]), 3);
+  const dc = descale(mul(coef[0]!, q[0]!), 3);
   const bx = bi % bw;
   const by = Math.floor(bi / bw);
   samples[by * bw + bx] = idctRangeLimit(dc);
@@ -144,7 +146,7 @@ function idctIslow(coef: Int16Array, q: Uint16Array, samples: Uint8Array, bi: nu
   const FIX_2_053119869 = 16819;
   const FIX_2_562915447 = 20995;
   const FIX_3_072711026 = 25172;
-  const dq = (k: number): number => mul(coef[k], q[k]);
+  const dq = (k: number): number => mul(coef[k]!, q[k]!);
   const ws = new Int32Array(64);
   // Pass 1: columns.
   for (let col = 0; col < 8; col++) {
@@ -203,28 +205,29 @@ function idctIslow(coef: Int16Array, q: Uint16Array, samples: Uint8Array, bi: nu
   const by = Math.floor(bi / bw);
   for (let row = 0; row < 8; row++) {
     const w = ws.subarray(row * 8, row * 8 + 8);
+    const wv = (index: number): number => w[index]!;
     const outOff = (by * 8 + row) * stride + bx * 8;
     const out = samples.subarray(outOff, outOff + 8);
     const n = CONST_BITS + PASS1_BITS + 3;
     if (w.subarray(1).every(v => v === 0)) {
-      out.fill(idctRangeLimit(descale(w[0], PASS1_BITS + 3)));
+      out.fill(idctRangeLimit(descale(wv(0), PASS1_BITS + 3)));
       continue;
     }
-    let z2 = w[2];
-    let z3 = w[6];
+    let z2 = wv(2);
+    let z3 = wv(6);
     let z1 = mul(add(z2, z3), FIX_0_541196100);
     let tmp2 = add(z1, mul(z3, -FIX_1_847759065));
     let tmp3 = add(z1, mul(z2, FIX_0_765366865));
-    let tmp0 = add(w[0], w[4]) << CONST_BITS;
-    let tmp1 = sub(w[0], w[4]) << CONST_BITS;
+    let tmp0 = add(wv(0), wv(4)) << CONST_BITS;
+    let tmp1 = sub(wv(0), wv(4)) << CONST_BITS;
     const tmp10 = add(tmp0, tmp3);
     const tmp13 = sub(tmp0, tmp3);
     const tmp11 = add(tmp1, tmp2);
     const tmp12 = sub(tmp1, tmp2);
-    tmp0 = w[7];
-    tmp1 = w[5];
-    tmp2 = w[3];
-    tmp3 = w[1];
+    tmp0 = wv(7);
+    tmp1 = wv(5);
+    tmp2 = wv(3);
+    tmp3 = wv(1);
     z1 = add(tmp0, tmp3);
     z2 = add(tmp1, tmp2);
     z3 = add(tmp0, tmp2);
