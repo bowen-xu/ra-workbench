@@ -18,6 +18,21 @@ const adapters: Readonly<Record<string, () => Promise<Connection>>> = {
 };
 
 for (const [name, open] of Object.entries(adapters)) {
+  test(`renamed trigger bodies target the canonical table on ${name}`, async t => {
+    const db = await open(); t.after(async () => {if (db.open) await db.close();});
+    const policy = await db.get('pragma legacy_alter_table');
+    assert.ok(policy?.legacy_alter_table === 0 || policy?.legacy_alter_table === 0n);
+    await db.exec(`create table old_body(id integer primary key,body text);
+      create table request(id integer primary key);
+      create trigger body_projection after insert on request begin
+        insert into old_body values(new.id,'retained body'); end;
+      alter table old_body rename to canonical_body;
+      create view old_body as select * from canonical_body;
+      insert into request values(1);`);
+    assert.deepEqual(await db.get('select body from canonical_body where id=1'), {body: 'retained body'});
+    const trigger = await db.get("select sql from sqlite_schema where name='body_projection'");
+    assert.ok(typeof trigger?.sql === 'string' && trigger.sql.includes('canonical_body'));
+  });
   test(`deployed note headers retain the original narrow read fallback on ${name}`, async t => {
     const db = await open(); t.after(async () => {if (db.open) await db.close();});
     db.configure('integerMode', 'mixed');

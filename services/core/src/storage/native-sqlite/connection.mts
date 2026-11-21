@@ -46,7 +46,11 @@ export class NativeConnection implements AsyncDisposable {
     const status=await asynchronous(api.open,[sqlText(filename),output,(options.readonly?1:2|4)|0x10000,null]);
     const connection=new NativeConnection(filename,output[0],options.libraryPath,options.integerMode??'mixed');
     for (const message of messages) connection.errorMessages.add(message);
-    try{connection.check(status,'open');connection.check(api.extendedResults(connection.handle,1),'extended_results');return connection;}
+    try{connection.check(status,'open');connection.check(api.extendedResults(connection.handle,1),'extended_results');
+      // The archived bundled engine uses modern ALTER propagation. Some system
+      // builds default to legacy mode, leaving deployed triggers on renamed views.
+      await connection.exec('pragma legacy_alter_table=off');
+      return connection;}
     catch(cause){if(output[0]!=null)try{await connection.close();}catch(cleanup){throw new AggregateError([cause,cleanup],'SQLITE_OPEN_CLEANUP_FAILED',{cause});}throw cause;}
   }
   get integerMode(): IntegerMode {return this.mode;}

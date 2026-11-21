@@ -1,3 +1,6 @@
+import {DataError} from '../../../../src/data-interface/error.mts';
+import type {Database} from '../../../../src/data-interface/database.mts';
+import {observeSql} from '../../../../src/storage/sql-authorizer.mts';
 // Original context_windows_tests fixture/append and rollback test helpers.
 import assert from 'node:assert/strict';import sqlite3 from '@appthreat/sqlite3';
 import {AgentEvent,type EventPayload} from '@research-assistant/agent-core/protocol';
@@ -25,4 +28,11 @@ export async function chain(db:Connection):Promise<readonly[ContextCheckpoint,Co
 export const marker=(saved:ContextCheckpoint,seq:bigint)=>AgentEvent.new(saved.conversation_id,seq,1n,id(),{type:'conversationRolledBack',turnId:saved.turn_id,userTurns:1});
 export const write=(db:Connection,event:AgentEvent,batch:string)=>appendBatch(db,event.conversationId(),batch,event.seq()-1n,[event]);
 export const persistence=(conversation:string,phase:string,safe_cause:string,extended?:number)=>(error:unknown)=>{if(typeof error!=='object'||error===null||!('code'in error)||error.code!=='PersistenceDiagnostic'||!('diagnostic'in error))return false;const value=error.diagnostic;return typeof value==='object'&&value!==null&&'conversation_id'in value&&value.conversation_id===conversation&&'phase'in value&&value.phase===phase&&'safe_cause'in value&&value.safe_cause===safe_cause&&(extended===undefined||'sqlite_extended_code'in value&&value.sqlite_extended_code===extended);};
-export function denyRollback(db:Connection):void {db.authorizer({default:'allow',deny:[{action:sqlite3.TRANSACTION,arg1:'ROLLBACK'}]});}
+export async function denyRollback(db:Connection):Promise<void> {await observeSql(db,[{action:sqlite3.TRANSACTION,argument1:'ROLLBACK',decision:'deny'}]);}
+
+/** Rust Drop has no Result; Node final teardown reports the already fenced
+ * drain while still closing known handles. Keep every other close failure. */
+export async function closeFencedFixture(owner:Database, connection:Connection):Promise<void> {
+  await assert.rejects(owner.close(), error=>error instanceof DataError&&error.kind==='Admission'&&error.cause instanceof Error&&'code'in error.cause&&error.cause.code==='data_recovery_required');
+  assert.equal(connection.open,false,'the original physical SQL handle is closed before paired reopen');
+}

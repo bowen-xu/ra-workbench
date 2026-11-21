@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "typeRoots": [
+      "./node_modules/@types",
+      "../../node_modules/@types"
+    ]
+  },
+  "include": [
+    "src/**/*.mts",
+    "src/**/*.ts",
+    "tests/original/agent/repository-responses-state-original/**/*.mts",
+    "tests/original/agent/repository-context-windows-original/managed.test.mts",
+    "tests/original/agent/repository-context-windows-original/session-start.test.mts",
+    "tests/contracts/note-legacy-header.test.mts"
+  ],
+  "exclude": []
+}
