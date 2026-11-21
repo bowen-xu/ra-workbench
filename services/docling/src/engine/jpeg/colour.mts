@@ -12,8 +12,8 @@ export function rangeLimit(x: number): number { return Math.min(255, Math.max(0,
 /** Original h2v1_fancy_upsample triangle filter and alternating rounding. */
 export function h2v1Fancy(input: Uint8Array, out: Uint8Array): void {
   const n = input.length;
-  const at = (i: number): number => input[i];
-  out[0] = input[0];
+  const at = (i: number): number => input[i] ?? 0;
+  out[0] = input[0] ?? 0;
   out[1] = (at(0) * 3 + at(1) + 2) >> 2;
   for (let i = 1; i < n - 1; i++) {
     const v = at(i) * 3;
@@ -21,13 +21,13 @@ export function h2v1Fancy(input: Uint8Array, out: Uint8Array): void {
     out[2 * i + 1] = (v + at(i + 1) + 2) >> 2;
   }
   out[2 * (n - 1)] = (at(n - 1) * 3 + at(n - 2) + 1) >> 2;
-  out[2 * (n - 1) + 1] = input[n - 1];
+  out[2 * (n - 1) + 1] = input[n - 1] ?? 0;
 }
 
 /** Original h2v2_fancy_upsample vertical and horizontal triangle filter. */
 export function h2v2Fancy(near: Uint8Array, far: Uint8Array, out: Uint8Array): void {
   const n = near.length;
-  const colsum = (i: number): number => near[i] * 3 + far[i];
+  const colsum = (i: number): number => (near[i] ?? 0) * 3 + (far[i] ?? 0);
   let current = colsum(0);
   let next = colsum(1);
   out[0] = (current * 4 + 8) >> 4;

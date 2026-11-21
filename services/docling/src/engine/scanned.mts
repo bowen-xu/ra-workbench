@@ -18,5 +18,5 @@ export function dropDuplicateTextClaims(regions:Region[],cells:readonly TextCell
   }}return regions.filter((_,i)=>!drop[i]);
 }
 export function assemblePage(page:PdfPage,regions:Region[]):AssembledPage{return assemblePageWithTables(page,regions,[]);}
-export function assemblePageWithTables(page:PdfPage,regions:Region[],tables:(TableGrid|null)[]):AssembledPage{tables.length=Math.min(tables.length,regions.length);while(tables.length<regions.length)tables.push(null);return assembly.assemblePage(page,regions,tables,regions.map(()=>null),null);}
+export function assemblePageWithTables(page:PdfPage,regions:Region[],tables:(TableGrid|null)[]):AssembledPage{tables.length=Math.min(tables.length,regions.length);while(tables.length<regions.length)tables.push(null);const [nodes,links]=assembly.assemblePage(page,regions,tables,regions.map(()=>null),null);return [nodes.slice(),links.map(link=>[link[0],link[1]] as [string,string])];}
 export function finishDocument(name:string,pages:AssembledPage[]):DoclingDocument{const document=new DoclingDocument(name);pages.forEach(([nodes,links],i)=>{assembly.stampPageNo(nodes,i+1);document.nodes.push(...nodes);document.links.push(...links);});assembly.mergeContinuations(document.nodes);return document;}

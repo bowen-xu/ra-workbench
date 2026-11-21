@@ -15,7 +15,7 @@ export class Huffman {
     let code = 0;
     let k = 0;
     for (let l = 1; l <= 16; l++) {
-      const n = bits[l - 1];
+      const n = bits[l - 1] ?? 0;
       if (n === 0) table.maxcode[l] = -1;
       else {
         table.valptr[l] = k;
@@ -53,7 +53,7 @@ export class Reader {
         if (next === 0) { this.pos += 2; byte = 0xff; }
         else if (next === 0xff) { this.pos++; continue; }
         else { this.marker = next; byte = 0; }
-      } else { byte = this.data[this.pos]; this.pos++; }
+      } else { byte = this.data[this.pos] ?? 0; this.pos++; }
       this.acc = BigInt.asUintN(64, this.acc | (BigInt(byte) << BigInt(56 - this.nbits)));
       this.nbits += 8;
     }
@@ -80,12 +80,12 @@ export class Reader {
     if (!h.present) throw new JpegError('Corrupt', 'missing Huffman table');
     let code = this.bit();
     let l = 1;
-    while (code > h.maxcode[l]) {
+    while (code > (h.maxcode[l] ?? 0x7fffffff)) {
       code = (code << 1) | this.bit();
       l++;
       if (l > 16) return 0;
     }
-    const idx = h.valptr[l] + code - h.mincode[l];
+    const idx = (h.valptr[l] ?? 0) + code - (h.mincode[l] ?? 0);
     return h.values[idx] ?? 0;
   }
 
