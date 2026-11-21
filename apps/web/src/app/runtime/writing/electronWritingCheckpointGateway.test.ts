@@ -1,6 +1,6 @@
 import {expect, it, vi} from "vitest";
-import fixture from "../../../../../../packages/writing/fixtures/document-checkpoint-v1.json";
-import receiptFixture from "../../../../../../packages/writing/fixtures/document-checkpoint-editor-receipt-v1.json";
+import fixture from "../../../../../../../ra-workbench-sdk/packages/writing/fixtures/document-checkpoint-v1.json";
+import receiptFixture from "../../../../../../../ra-workbench-sdk/packages/writing/fixtures/document-checkpoint-editor-receipt-v1.json";
 import {electronWritingCheckpointGateway} from "./electronWritingCheckpointGateway";
 import {invoke} from "../../../core/runtime/platformCore";
 vi.mock("../../../core/runtime/platformCore", () => ({invoke: vi.fn()}));

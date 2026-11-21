@@ -38,7 +38,7 @@ describe("Agent formula delimiters", async () => {
     expect(viewports.map(node => node.getAttribute("data-math-display"))).toEqual(["false", "true"]);
     expect(viewports.every(node => node.querySelectorAll(".katex").length === 1)).toBe(true);
     expect(host.querySelectorAll("math")).toHaveLength(2);
-    expect(host.querySelector(".katex-sizing.reset-size6.size3")).not.toBeNull();
+    expect(host.querySelector(".sizing.reset-size6.size3")).not.toBeNull();
     expect(host.querySelector(".agent-math-viewport .agent-math-viewport")).toBeNull();
   });
 });
