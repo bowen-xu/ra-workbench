@@ -14,7 +14,7 @@ export function filters(doc:PdfDocument,dict:PdfDictionary):[string,PdfDictionar
   return names.map((name,i)=>[name,parms[i]??null]);
 }
 export function apply(doc:PdfDocument,data:Uint8Array,chain:FilterChain):[Uint8Array,ImageCodec|null]{
-  let current=data.slice();
+  let current: Uint8Array<ArrayBufferLike> = new Uint8Array(data);
   for(const[name,parms]of chain)switch(name){
     case'FlateDecode':case'Fl':current=predictor(doc,inflate(current),parms);break;
     case'LZWDecode':case'LZW':current=predictor(doc,lzw(current,parms===null||int(doc,parms.get('EarlyChange'),1n)!==0n),parms);break;

@@ -2,7 +2,7 @@
 type Target = { kind: 'Glyph' } | { kind: 'Global' } | { kind: 'Local'; fd: number };
 type Flow = 'Continue' | 'End' | 'Fail';
 type Dict = Map<number, number[]>;
-const be16 = (d: Uint8Array, at: number): number | null => at < 0 || at + 2 > d.length ? null : (d[at] << 8) | d[at + 1];
+const be16 = (d: Uint8Array, at: number): number | null => at < 0 || at + 2 > d.length ? null : (d[at]! << 8) | d[at + 1]!;
 const be32 = (d: Uint8Array, at: number): number | null => at < 0 || at + 4 > d.length ? null : new DataView(d.buffer, d.byteOffset + at, 4).getUint32(0, false);
 const targetRank = (t: Target): number => t.kind === 'Glyph' ? 0 : t.kind === 'Global' ? 1 : 2;
 const targetKey = (t: Target): string => t.kind === 'Local' ? `Local:${t.fd}` : t.kind;
@@ -71,11 +71,11 @@ class Index {
       for (const b of d.subarray(o, o + offSize)) raw = raw * 256 + b;
       bounds.push(dataStart + raw);
     }
-    if (bounds.some((v, i) => i > 0 && bounds[i - 1] > v) || bounds[bounds.length - 1] > d.length) return null;
-    return [new Index(offSize, offsetsAt, bounds), bounds[bounds.length - 1]];
+    if (bounds.some((v, i) => i > 0 && bounds[i - 1]! > v) || bounds[bounds.length - 1]! > d.length) return null;
+    return [new Index(offSize, offsetsAt, bounds), bounds[bounds.length - 1]!];
   }
   count(): number { return Math.max(0, this.bounds.length - 1); }
-  entry(i: number): [number, number] { return [this.bounds[i], this.bounds[i + 1]]; }
+  entry(i: number): [number, number] { return [this.bounds[i]!, this.bounds[i + 1]!]; }
   bias(): number { return this.count() < 1240 ? 107 : this.count() < 33900 ? 1131 : 32768; }
 }
 
@@ -161,10 +161,10 @@ function dict(b: Uint8Array): Dict | null {
   let operands: number[] = [];
   let i = 0;
   while (i < b.length) {
-    const b0 = b[i];
+    const b0 = b[i]!;
     if (b0 <= 21) {
       let op = b0;
-      if (b0 === 12) { i++; if (b[i] === undefined) return null; op = 0x0c00 | b[i]; }
+      if (b0 === 12) { i++; if (b[i] === undefined) return null; op = 0x0c00 | b[i]!; }
       out.set(op, operands);
       operands = [];
       i++;
@@ -179,11 +179,11 @@ function dict(b: Uint8Array): Dict | null {
     } else if (b0 === 30) {
       // Original walk deliberately substitutes zero: this real is never an offset.
       i++;
-      while (i < b.length && (b[i] & 0x0f) !== 0x0f && (b[i] >> 4) !== 0x0f) i++;
+      while (i < b.length && (b[i]! & 0x0f) !== 0x0f && (b[i]! >> 4) !== 0x0f) i++;
       i++; operands.push(0);
     } else if (b0 >= 32 && b0 <= 246) { operands.push(b0 - 139); i++; }
-    else if (b0 >= 247 && b0 <= 250) { if (b[i + 1] === undefined) return null; operands.push((b0 - 247) * 256 + b[i + 1] + 108); i += 2; }
-    else if (b0 >= 251 && b0 <= 254) { if (b[i + 1] === undefined) return null; operands.push(-(b0 - 251) * 256 - b[i + 1] - 108); i += 2; }
+    else if (b0 >= 247 && b0 <= 250) { if (b[i + 1] === undefined) return null; operands.push((b0 - 247) * 256 + b[i + 1]! + 108); i += 2; }
+    else if (b0 >= 251 && b0 <= 254) { if (b[i + 1] === undefined) return null; operands.push(-(b0 - 251) * 256 - b[i + 1]! - 108); i += 2; }
     else return null;
   }
   return out;
@@ -202,7 +202,7 @@ class Walker {
     while (pos < end) {
       if (this.budget === 0 || this.stack.length > 48) return 'Fail';
       this.budget--;
-      const b0 = d[pos];
+      const b0 = d[pos]!;
       const byte = (k: number): number | undefined => pos + k < end ? d[pos + k] : undefined;
       if (b0 >= 32 && b0 <= 246) { this.stack.push(b0 - 139); pos++; }
       else if (b0 >= 247 && b0 <= 250) { const b1 = byte(1); if (b1 === undefined) return 'Fail'; this.stack.push((b0 - 247) * 256 + b1 + 108); pos += 2; }
@@ -256,16 +256,16 @@ function compact(d: Uint8Array, index: Index, positions: readonly number[]): num
     let p = s;
     while (p < e) {
       if (positions[cut] === p && p + 2 <= e) { cut++; removed++; p += 2; continue; }
-      data.push(d[p]); p++;
+      data.push(d[p]!); p++;
     }
   }
   bounds.push(data.length);
   if (removed === 0) return 0;
   for (let i = 0; i < bounds.length; i++) {
-    const v = bounds[i] + 1;
+    const v = bounds[i]! + 1;
     const at = index.offsetsAt + i * index.offSize;
     for (let k = 0; k < index.offSize; k++) d[at + k] = Math.floor(v / 2 ** (8 * (index.offSize - 1 - k))) & 255;
   }
-  d.set(data, index.bounds[0]);
+  d.set(data, index.bounds[0]!);
   return removed;
 }
