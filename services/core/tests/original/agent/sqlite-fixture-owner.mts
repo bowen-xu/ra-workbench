@@ -9,7 +9,7 @@ import {sources} from '../../../src/app/core-sources.mts';
  * Each connection owns its runtime. Close SQL callbacks before releasing Wasm;
  * node:test also drains connections whose original case omits explicit close.
  */
-export async function openFixtureConnection(filename = ':memory:'): Promise<Connection> {
+export async function openFixtureConnection(filename = ':memory:', closeOwner?: (connection: Connection) => Promise<void>): Promise<Connection> {
   const adapter = process.env.RA_CORE_TEST_SQL_ADAPTER ?? 'compatibility';
   if (adapter !== 'compatibility' && adapter !== 'worker') throw new Error('CORE_TEST_SQL_ADAPTER_INVALID');
   const runtime = await openNoteProjectionRuntime();
@@ -52,6 +52,6 @@ export async function openFixtureConnection(filename = ':memory:'): Promise<Conn
     try {await close();} catch (cleanup) {throw new AggregateError([cause, cleanup], 'fixture_sql_registration_cleanup_failed');}
     throw cause;
   }
-  after(close);
+  after(() => closeOwner === undefined ? close() : closeOwner(connection));
   return connection;
 }
