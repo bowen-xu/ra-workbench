@@ -1,3 +1,5 @@
+import {closeDatabase} from '../catalog-child-original/sql-fixture.mts';
+import {openFixtureConnection} from './sql-fixture.mts';
 /** Original core/agent/text_tools/tests.rs complete shared fixture and helpers. */
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -20,7 +22,10 @@ import {source} from '../../writing-resources/test-sources.mts';
 import {TempDir} from '../../runtime-plugins/general-original/fixture.mts';
 export {notes, decisions, TempDir};
 export {json} from '../../ai/provider-original/fixture.mts';
-export {scalar, rowValues} from '../../ai/repository-original/fixture.mts';
+import {scalar as sqlScalar,rowValues as sqlRowValues,sqlInteger} from '../../sqlite-values.mts';
+function originalSqlValue(value:unknown):unknown{return typeof value==='number'&&Number.isInteger(value)?sqlInteger(value):value;}
+export async function scalar(...args:Parameters<typeof sqlScalar>):Promise<unknown>{return originalSqlValue(await sqlScalar(...args));}
+export async function rowValues(...args:Parameters<typeof sqlRowValues>):Promise<readonly unknown[]>{return(await sqlRowValues(...args)).map(originalSqlValue);}
 export interface Fixture {root:TempDir;tools:TextTools;page:string;parent:string}
 export function object(value:JsonValue|undefined):Record<string,JsonValue>{assert.ok(isJsonObject(value));return value;}
 export function array(value:JsonValue|undefined):JsonValue[]{assert.ok(Array.isArray(value));return value;}
@@ -28,12 +33,12 @@ export function string(value:JsonValue|undefined):string{assert.equal(typeof val
 export async function page(db:Connection,title:string,parent:string|null,body:string):Promise<string>{
  const id=randomUUID();
  await db.run("insert into note_pages(id,title,parent_page_id,position,status,is_favorite,revision,schema_version,created_at,updated_at) values(?1,?2,?3,0,'active',0,0,1,'now','now')",[id,title,parent]);
- const document:notes.NoteDocument={title:null,schemaVersion:1,pageId:id,blocks:[{id:randomUUID(),type:'paragraph',props:{privateSidecar:'kept'},content:{kind:'inline',items:[{type:'text',text:body,styles:[]}]},children:[]}]};
+ const document:notes.NoteDocument={title:null,schemaVersion:1n,pageId:id,blocks:[{id:randomUUID(),type:'paragraph',props:{privateSidecar:'kept'},content:{kind:'inline',items:[{type:'text',text:body,styles:[]}]},children:[]}]};
  await db.exec('BEGIN');try{await notes.saveDocumentIn(db,{document,expectedRevision:0n,saveReason:'manual'});await db.exec('COMMIT');}catch(error){await db.exec('ROLLBACK');throw error;}return id;
 }
-export async function fixture(t:TestContext,write:boolean):Promise<Fixture>{return fixtureWithStore(t,write,async root=>{const db=await sqlite3.open(join(root,'fixture.sqlite3'));await migrate(db);return AppStore.forTest(db,join(root,'objects'));});}
+export async function fixture(t:TestContext,write:boolean):Promise<Fixture>{return fixtureWithStore(t,write,async root=>{const db=await openFixtureConnection(join(root,'fixture.sqlite3'));await migrate(db);return AppStore.forTest(db,join(root,'objects'));});}
 export async function fixtureWithStore(t:TestContext,write:boolean,open:(root:string)=>Promise<AppStore>):Promise<Fixture>{
- const root=await TempDir.new();t.after(()=>root[Symbol.asyncDispose]());const store=await open(root.path);const db=await store.connection();
+ const root=await TempDir.new();const store=await open(root.path);t.after(async()=>{await closeDatabase(store.sharedAgentConnection());await root[Symbol.asyncDispose]();});const db=await store.connection();
  try{const parent=await page(db.raw,'Parent',null,'parent'),pageId=await page(db.raw,'Note',null,'old'),conversation=randomUUID();
  await db.raw.run("insert into agent_conversations(id,title) values(?1,'Text patch fixture')",[conversation]);
  const resources:Resource[]=[parent,pageId].map(resourceId=>({kind:'noteGroup',resourceId,newMemberAccess:null,groupAccess:null,parts:[{resource:{kind:'note',resourceId},label:'Note',selected:true,access:write?'readWrite':'readOnly'}]}));
