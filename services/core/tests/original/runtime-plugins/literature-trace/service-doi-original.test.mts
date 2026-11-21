@@ -1,5 +1,5 @@
 import {object as requireJsonObject} from "../../serde-value.mts";
-import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
+import {typedArrayRows as readArrayRows} from '../../sqlite-values.mts';
 /** Complete original DOI completion tests with the original managed child, not Native policy tests. */
 import test from 'node:test';
 import assert from 'node:assert/strict';

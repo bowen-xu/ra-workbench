@@ -1,7 +1,9 @@
+import {fixtureLifetime,ownFixtureDatabase,ownFixtureService} from './save-original-platform-node.mts';
+import {closeFixtureDatabase} from '../../database-fixture-owner.mts';
 import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 import {join as joinFixturePath} from 'node:path';
 import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
-import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
+import {typedArrayRows as readArrayRows} from '../../sqlite-values.mts';
 /** Complete original service/concepts/tests/fixture.rs, including canned frame and actual Core SQL/log/Note. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -41,19 +43,20 @@ async function snapshot(db: Connection): Promise<Snapshot> {
 export class Fixture {
   private constructor(readonly data: TempDir, readonly db: Database, readonly service: LiteratureTraceService, readonly key: string, private readonly inputDirectory: string, private readonly executionDirectory: string) {}
   static async create(t: TestContext): Promise<Fixture> {
+    const lifetime=fixtureLifetime(t);
     const output = Buffer.from(CatalogOutputSerde.encode({kind: 'researchConceptPreparation', outcome: preparation()})).toString(); assert.equal(output.includes("'"), false, 'fixed synthetic shell literal');
     const {root: package_, catalog} = await literatureFixture(t, Buffer.from(HOST.replace('__PREPARATION__', output))), root = path.join(package_.path, 'writing'), file = path.join(root, 'manifest.json'), manifest = await readManifest(file); array(manifest.provides).push({id: CAPABILITY_ID, version: 1n}); await fs.writeFile(file, encodeJsonValue(manifest));
     const source = joinFixturePath(testRepositoryRoot(), 'tests/fixtures/native-resources-v1/literature/'); for (const name of await fs.readdir(source)) if (path.extname(name) === '.sql') await fs.copyFile(path.join(source, name), path.join(root, 'data', name));
-    const key = requireFixtureValue((await catalog.discover()).packages[0]).packageKey, data = await TempDir.create(t), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); await sql.exec('BEGIN DEFERRED');
+    const key = requireFixtureValue((await catalog.discover()).packages[0]).packageKey, data = lifetime.use(await TempDir.create()), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); await sql.exec('BEGIN DEFERRED');
     try {await createPageWithPaperIn(sql, {title: 'Synthetic concept lifecycle Core Note', parentPageId: null, parentBlockPosition: null}, null, PAGE); const document = await loadDocumentValue(sql, PAGE);
       const changed = {...document, blocks: document.blocks.map((block, index) => index === 0 ? {...block, content: {kind: 'inline', items: [{type: 'text', text: 'Core Note survives cancelled concept caller and host shutdown', styles: []}]}} : block)};
       await saveDocumentIn(sql, {document: changed, expectedRevision: 0n, saveReason: 'manual'}); await sql.exec('COMMIT');} catch (cause) {await sql.exec('ROLLBACK'); throw cause;}
-    const db = (await Database.open(sql, path.join(data.path, 'data-log'))).share(), staged = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(staged.inputDirectory); const input = staged.inputDirectory.path(), execution = staged.directory.path(), host = NativeHost.spawnFor(staged, key, NativeProfile.NoteTraceDecision); await timeout(host.initialize());
-    const service = new LiteratureTraceService(catalog), slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();} return new Fixture(data, db, service, key, input, execution);
+    const db = (await ownFixtureDatabase(lifetime,sql, path.join(data.path, 'data-log'))).share(), staged = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(staged.inputDirectory); const input = staged.inputDirectory.path(), execution = staged.directory.path(), host = lifetime.use(NativeHost.spawnFor(staged, key, NativeProfile.NoteTraceDecision)); await timeout(host.initialize());
+    const service = ownFixtureService(lifetime,catalog), slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();} return new Fixture(data, db, service, key, input, execution);
   }
   async snapshot(): Promise<Snapshot> {const guard = await this.db.lock(); try {return snapshot(guard.raw);} finally {await guard.close();}}
   async assertCleaned(): Promise<void> {const guard = await this.service.hostMutex.acquire(); try {assert.equal(this.service.host, null);} finally {guard.release();} assert.equal(this.service.cleanupFailed.value, false); assert.equal(await exists(this.inputDirectory), false); assert.equal(await exists(this.executionDirectory), false);}
-  async coldSnapshot(): Promise<Snapshot> {assert.equal(tasks.strongCount(this.service), 1); assert.equal(tasks.strongCount(this.db), 1); await this.db.shutdown(); await this.db.raw.run(connection => connection.close());
-    const sql = await openDatabase(path.join(this.data.path, 'store.sqlite3')); await migrate(sql); const reopened = await Database.open(sql, path.join(this.data.path, 'data-log')), guard = await reopened.lock(); let state: Snapshot; try {state = await snapshot(guard.raw);} finally {await guard.close();} await reopened.shutdown(); if (sql.open) await sql.close(); return state;
+  async coldSnapshot(): Promise<Snapshot> {tasks.assertOperationsReleased(this.service); tasks.assertOperationsReleased(this.db); await this.db.shutdown(); await closeFixtureDatabase(this.db);
+    const sql = await openDatabase(path.join(this.data.path, 'store.sqlite3')); await migrate(sql); await using reopened = await Database.open(sql, path.join(this.data.path, 'data-log')); const guard = await reopened.lock(); let state: Snapshot; try {state = await snapshot(guard.raw);} finally {await guard.close();} await reopened.shutdown(); await closeFixtureDatabase(reopened); return state;
   }
 }

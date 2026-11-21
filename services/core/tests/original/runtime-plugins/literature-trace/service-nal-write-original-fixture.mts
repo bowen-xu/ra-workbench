@@ -1,7 +1,9 @@
+import {fixtureLifetime,ownFixtureDatabase,ownFixtureService} from './save-original-platform-node.mts';
+import {closeFixtureDatabase} from '../../database-fixture-owner.mts';
 import {sqlInteger} from '../../sqlite-values.mts';
 import {copyDto} from "../../serde-value.mts";
 import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
-import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
+import {typedArrayRows as readArrayRows} from '../../sqlite-values.mts';
 /** Full original nal_annotation/tests/fixture.rs and nal_mutation/tests/fixture.rs bodies. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -38,21 +40,22 @@ function mutationBootstrap(): BootstrapPreparationV1 {
   return {concepts: [], import: {kind: 'prepared', membership: null, tagged: null, collections: [], linkedPredicate: null, typePredicates: [], relatedFieldProbe: null, subfieldPredicate: null, linkedStatements: [], relationStatements: [], membershipStatements: [], assignmentStatements: []}, repair: {kind: 'prepared', relation: null, rewrites: []}, cleanup: {kind: 'skipped'}, finalProjection: {kind: 'prepared', rawState: {revision: 2n, concepts: [], statements: [], annotations: [], relationConceptIds: []}, rules: []}, terminal: null};
 }
 async function managed(t: TestContext, script: string, annotationMode: boolean) {
+  const lifetime=fixtureLifetime(t);
   const {root: package_, catalog} = await literatureFixture(t, Buffer.from(script)), root = path.join(package_.path, 'writing'), file = path.join(root, 'manifest.json'), manifest = await readManifest(file);
   array(manifest.provides).push({id: annotationMode ? 'literature.nal-annotation' : 'literature.nal-mutation', version: 1n}); await fs.writeFile(file, encodeJsonValue(manifest));
   const prefixes = annotationMode ? ['nal-bootstrap-', 'nal-annotation-'] : ['nal-bootstrap-', 'nal-annotation-', 'nal-mutation-'], resources = (await fs.readdir(resourceDirectory())).filter(name => prefixes.some(prefix => name.startsWith(prefix)) && name.endsWith('.v1.sql')).sort();
   assert.equal(resources.length, annotationMode ? 48 : 57, annotationMode ? '45 startup and three annotation resources' : '45 startup + 3 annotation + 9 mutation resources');
   for (const name of resources) await fs.copyFile(path.join(resourceDirectory(), name), path.join(root, 'data', name));
-  const key = requireFixtureValue((await catalog.discover()).packages[0]).packageKey, data = await TempDir.create(t), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); await sql.exec('BEGIN');
+  const key = requireFixtureValue((await catalog.discover()).packages[0]).packageKey, data = lifetime.use(await TempDir.create()), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); await sql.exec('BEGIN');
   try {
     const page = await createPageWithPaperIn(sql, {title: annotationMode ? 'Existing lifecycle note' : 'Synthetic mutation lifecycle note', parentPageId: null, parentBlockPosition: null}, null, annotationMode ? ANNOTATION_PAGE : MUTATION_PAGE);
     if (annotationMode) {assert.equal(page, ANNOTATION_PAGE); await sql.run(RESOURCES.nal_annotation.sql[0], [TARGET, SUBJECT, PREDICATE]); await sql.run(RESOURCES.nal_annotation.sql[1], [ANNOTATION, TARGET, ANNOTATION_PAGE]); await sql.run(RESOURCES.nal_annotation.sql[2]);}
     else {const document = copyDto(await loadDocumentValue(sql, MUTATION_PAGE)); document.blocks[0]!.content = {kind: 'inline', items: [{type: 'text', text: BODY, styles: []}]}; await saveDocumentIn(sql, {document, expectedRevision: 0n, saveReason: 'manual'}); await sql.run(RESOURCES.nal_mutation.sql[0]);}
     await sql.exec('COMMIT');
   } catch (cause) {await sql.exec('ROLLBACK'); throw cause;}
-  const db = await Database.open(sql, path.join(data.path, 'data-log')), staged = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(staged.inputDirectory);
-  const inputDirectory = staged.inputDirectory.path(), executionDirectory = staged.directory.path(), executable = staged.executable, host = NativeHost.spawnFor(staged, key, NativeProfile.NoteTraceDecision); await timeout(host.initialize()); const initialIdentity = host.requestIdentity(); assert.ok(initialIdentity);
-  const service = new LiteratureTraceService(catalog), slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}
+  const db = await ownFixtureDatabase(lifetime,sql, path.join(data.path, 'data-log')), staged = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(staged.inputDirectory);
+  const inputDirectory = staged.inputDirectory.path(), executionDirectory = staged.directory.path(), executable = staged.executable, host = lifetime.use(NativeHost.spawnFor(staged, key, NativeProfile.NoteTraceDecision)); await timeout(host.initialize()); const initialIdentity = host.requestIdentity(); assert.ok(initialIdentity);
+  const service = ownFixtureService(lifetime,catalog), slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}
   return {package_, data, db, service, key, inputDirectory, executionDirectory, executable, initialIdentity};
 }
 type Managed = Awaited<ReturnType<typeof managed>>;
@@ -84,9 +87,9 @@ export class MutationFixture {
   }
   snapshot() {return locked(this.db, mutationSnapshot);} assertCleaned() {return cleaned(this.owner, false);}
   async coldSnapshot(fenced: boolean) {
-    assert.equal(tasks.strongCount(this.service), 1); assert.equal(tasks.strongCount(this.db), 1); tasks.releaseOwner(this.service);
-    if (fenced) await assert.rejects(this.db.lock()); else await this.db.shutdown(); tasks.releaseOwner(this.db);
-    const sql = await openDatabase(path.join(this.data.path, 'store.sqlite3')); await migrate(sql); const reopened = await Database.open(sql, path.join(this.data.path, 'data-log')), state = await locked(reopened, mutationSnapshot); await reopened.shutdown(); return state;
+    tasks.assertOperationsReleased(this.service); tasks.assertOperationsReleased(this.db); await this.service.shutdown();
+    if (fenced) await assert.rejects(this.db.lock()); else await this.db.shutdown(); await closeFixtureDatabase(this.db);
+    const sql = await openDatabase(path.join(this.data.path, 'store.sqlite3')); await migrate(sql); await using reopened = await Database.open(sql, path.join(this.data.path, 'data-log')); const state = await locked(reopened, mutationSnapshot); await reopened.shutdown(); await closeFixtureDatabase(reopened); return state;
   }
 }
 export interface MutationSnapshot {flags: readonly unknown[]; document: JsonValue; counts: readonly (readonly [string, bigint])[];}

@@ -1,3 +1,5 @@
+import {fixtureLifetime,ownFixtureDatabase,ownFixtureService} from './save-original-platform-node.mts';
+import {closeFixtureDatabase} from '../../database-fixture-owner.mts';
 import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 /** Complete original reading_evidence/tests/fixture.rs over the original Core SQL/log owner. */
 import assert from 'node:assert/strict';
@@ -30,10 +32,13 @@ export async function package_(t: TestContext) {
 export class Fixture {
   private constructor(readonly package_: TempDir, private readonly data: TempDir, readonly db: Database, readonly service: LiteratureTraceService, readonly key: string, private readonly input: string | null, private readonly execution: string | null) {}
   static async create(t: TestContext, provider: boolean): Promise<Fixture> {
+    const lifetime=fixtureLifetime(t);
     const {root: packageRoot, catalog, key} = await package_(t); if (!provider) await fs.rm(path.join(packageRoot.path, 'writing'), {recursive: true});
-    const data = await TempDir.create(t), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); await sql.exec(SQL.fixture[0]!);
-    const db = await Database.open(sql, path.join(data.path, 'data-log')), service = new LiteratureTraceService(catalog); let input: string | null = null, execution: string | null = null;
-    if (provider) {const staged = await stageFor(service.catalog, key, NativeProfile.NoteTraceDecision); assert.ok(staged.inputDirectory); input = staged.inputDirectory.path(); execution = staged.directory.path(); const host = NativeHost.spawnFor(staged, key, NativeProfile.NoteTraceDecision); await timeout(host.initialize()); const slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}}
+    const data = lifetime.use(await TempDir.create()), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); await sql.exec(SQL.fixture[0]!);
+    const db = await ownFixtureDatabase(lifetime,sql, path.join(data.path, 'data-log')); let input: string | null = null, execution: string | null = null, host: NativeHost | undefined;
+    if (provider) {const staged = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(staged.inputDirectory); input = staged.inputDirectory.path(); execution = staged.directory.path(); host = lifetime.use(NativeHost.spawnFor(staged, key, NativeProfile.NoteTraceDecision)); await timeout(host.initialize());}
+    const service = ownFixtureService(lifetime,catalog);
+    if (host !== undefined) {const slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}}
     return new Fixture(packageRoot, data, db, service, key, input, execution);
   }
   static legacy(): LegacyImportDraft {return {requestId: 'synthetic-legacy', catalog: null, paperId: 'paper', presentation: null};}
@@ -44,9 +49,9 @@ export class Fixture {
   async assertClosed(): Promise<void> {const slot = await this.service.hostMutex.acquire(); try {assert.equal(this.service.host, null);} finally {slot.release();} assert.equal(this.service.cleanupFailed.value, false); for (const file of [this.input, this.execution]) if (file !== null) assert.equal(await exists(file), false, `temporary host owner not cleaned: ${file}`);}
   async coldReopen(): Promise<readonly [bigint, string]> {
     const templates = await locked(this.db, db => templateVersions(db));
-    assert.equal(tasks.strongCount(this.service), 1); assert.equal(tasks.strongCount(this.db), 1); tasks.releaseOwner(this.service); await this.db.shutdown(); await this.db.raw.run(connection => connection.close()); tasks.releaseOwner(this.db);
-    const sql = await openDatabase(path.join(this.data.path, 'store.sqlite3')); await migrate(sql); const db = await Database.open(sql, path.join(this.data.path, 'data-log'));
-    const value = await locked(db, async raw => {assert.deepEqual(await templateVersions(raw), templates); const count = (await rows(raw, SQL.fixture[1]!))[0]![0] as bigint; return [count, (await rows(raw, SQL.fixture[3]!))[0]![0] as string] as const;}); await db.shutdown(); return value;
+    tasks.assertOperationsReleased(this.service); tasks.assertOperationsReleased(this.db); await this.service.shutdown(); await this.db.shutdown(); await closeFixtureDatabase(this.db);
+    const sql = await openDatabase(path.join(this.data.path, 'store.sqlite3')); await migrate(sql); await using db = await Database.open(sql, path.join(this.data.path, 'data-log'));
+    const value = await locked(db, async raw => {assert.deepEqual(await templateVersions(raw), templates); const count = (await rows(raw, SQL.fixture[1]!))[0]![0] as bigint; return [count, (await rows(raw, SQL.fixture[3]!))[0]![0] as string] as const;}); await db.shutdown(); await closeFixtureDatabase(db); return value;
   }
 }
 async function templateVersions(db: Parameters<typeof rows>[0]) {return rows(db, SQL.fixture[4]!);}

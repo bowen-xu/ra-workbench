@@ -1,3 +1,4 @@
+import {closeFixtureDatabase} from '../../database-fixture-owner.mts';
 import {object as requireJsonObject} from "../../serde-value.mts";
 import {originalSql} from "../../sqlite-hooks.mts";
 /** All four original nal_annotation/tests.rs closures and assertions. */
@@ -21,8 +22,8 @@ test('normal_annotation_admission_waits_and_rechecks_stop_or_cleanup_without_rep
     const slot = await fixture.service.hostMutex.acquire(); try {assert.equal(fixture.service.host!.error('test', 'test').instanceId, instance);} finally {slot.release();}
     fixture.service.stopping = false; fixture.service.cleanupFailed.value = false; await timeout(fixture.service.shutdown()); await fixture.assertCleaned(); assert.ok(waiting, `normal annotation did not wait for its host: ${String(error ?? result)}`);
     if (blocked !== null) {assert.equal((error as {code: string}).code, blocked); assert.deepEqual((await fixture.snapshot()).flags, [0n, 0n, 0n]);} else {if (error) throw error; assert.deepEqual(result, annotation()); assert.deepEqual((await fixture.snapshot()).flags, [1n, 1n, 2n]);}
-    const committed = await fixture.snapshot(), data = fixture.data, db = fixture.db; tasks.releaseOwner(fixture.service); await db.shutdown(); tasks.releaseOwner(db);
-    const sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); const reopened = await Database.open(sql, path.join(data.path, 'data-log'));
+    const committed = await fixture.snapshot(), data = fixture.data, db = fixture.db; await fixture.service.shutdown(); await db.shutdown(); await closeFixtureDatabase(db);
+    const sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); await using reopened = await Database.open(sql, path.join(data.path, 'data-log'));
     await locked(reopened, async raw => {assert.deepEqual(decodeJsonValue(NoteDocumentSerde.encode(await loadDocumentValue(raw, PAGE))), note); const cold = await annotationSnapshot(raw); assert.deepEqual([cold.flags, cold.notes, cold.annotations], [committed.flags, committed.notes, committed.annotations]);}); await reopened.shutdown();
   }
 });
@@ -49,8 +50,8 @@ test('aborted_existing_annotation_waiter_keeps_startup_t1_owned_until_shutdown_a
   const queued = tasks.spawn(() => service.annotationOwned(database, key, request())); await timeout(observed.notified()); const queuedWaiting = !tasks.isFinished(queued); client.abort(); let cancelled = false; try {await client.promise;} catch (cause) {cancelled = tasks.isCancelled(cause);}
   const hostProbe = fixture.service.hostMutex.tryAcquire(), retainedHost = hostProbe === null; hostProbe?.release(); const shutdown = fixture.service.shutdown(), pending = await tasks.pollPending(shutdown), stopping = fixture.service.stopping; releaseTx.send(undefined);
   assert.ok(cancelled && retainedHost, 'outer abort released accepted T1'); assert.ok(stopping && pending, 'shutdown did not wait for accepted T1'); await timeout(shutdown); const queuedError = await failure(() => timeout(queued.promise)); assert.ok(queuedWaiting, `concurrent annotation did not wait for accepted SQL: ${String(queuedError)}`); assert.equal(queuedError.code, 'plugin_host_stopping'); assert.equal(Atomics.load(attempts, 0), 1n);
-  await fixture.assertCleaned(); const committed = await fixture.snapshot(); assert.deepEqual(committed.flags, [1n, 1n, 2n]); assert.deepEqual(committed.notes, before.notes); assert.deepEqual(committed.annotations, before.annotations); assert.equal(tasks.strongCount(fixture.db), 1); assert.equal(tasks.strongCount(fixture.service), 1);
+  await fixture.assertCleaned(); const committed = await fixture.snapshot(); assert.deepEqual(committed.flags, [1n, 1n, 2n]); assert.deepEqual(committed.notes, before.notes); assert.deepEqual(committed.annotations, before.annotations); tasks.assertOperationsReleased(fixture.db); tasks.assertOperationsReleased(fixture.service);
   // Cancelled client has no receipt; release all old owners and reopen the actual SQL/log pair.
-  const data = fixture.data, db = fixture.db; tasks.releaseOwner(fixture.service); await db.shutdown(); tasks.releaseOwner(db); const sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); const reopened = await Database.open(sql, path.join(data.path, 'data-log'));
+  const data = fixture.data, db = fixture.db; await fixture.service.shutdown(); await db.shutdown(); await closeFixtureDatabase(db); const sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); await using reopened = await Database.open(sql, path.join(data.path, 'data-log'));
   await locked(reopened, async raw => {const cold = await annotationSnapshot(raw); assert.deepEqual(cold.flags, committed.flags); assert.deepEqual(cold.notes, committed.notes); assert.deepEqual(cold.annotations, committed.annotations);}); await reopened.shutdown();
 });

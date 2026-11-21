@@ -1,3 +1,4 @@
+import {closeFixtureDatabase} from '../../../database-fixture-owner.mts';
 import {isFixtureJson} from '../fixture-values.mts';
 import {CandidateValidationErrorSerde} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -61,7 +62,7 @@ export function compareRead(actual: Readonly<Record<string, JsonValue>>, expecte
 export async function reopenActualFixture(f: Fixture, fenced: boolean): Promise<Fixture> {
   await f.service.shutdown(); let shutdownError: unknown; try {await f.store.sharedAgentConnection().shutdown();} catch (cause) {shutdownError = cause;}
   if (fenced) {assert.notEqual(shutdownError, undefined); assert.ok(String(shutdownError).includes('data_recovery_required'));} else if (shutdownError !== undefined) throw shutdownError;
-  tasks.releaseOwner(f.store); f.store = await AppStore.openWithPaths({dataDirectory: f._data.path, agentConfigurationDirectory: path.join(f._data.path, 'configuration')}, AppStorePorts.withEvents(new RuntimeEvents(() => undefined), appStoreSourcesDefault())); const [catalog, key] = await actualPackage(); await f.bindActualPackage(catalog, key); return f;
+  await closeFixtureDatabase(f.store.sharedAgentConnection()); f.store = await AppStore.openWithPaths({dataDirectory: f._data.path, agentConfigurationDirectory: path.join(f._data.path, 'configuration')}, AppStorePorts.withEvents(new RuntimeEvents(() => undefined), appStoreSourcesDefault())); const [catalog, key] = await actualPackage(); await f.bindActualPackage(catalog, key); return f;
 }
 function candidateQuotes(bundle: AiEvidenceBundle) {return bundle.items.map(item => ({citationKey: item.citationKey, quoteExact: item.quoteExact}));}
 function encodeCandidate(payload: Parameters<typeof CandidatePayloadSerde.encode>[0]): string {try {return encodePayload(payload, CandidatePayloadSerde);} catch {throw new AiError('TemporaryUnavailable');}}

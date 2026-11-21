@@ -1,3 +1,4 @@
+import {closeFixtureDatabase} from '../../database-fixture-owner.mts';
 import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 /** All original duplicate_review/tests/fixture.rs bodies. Only finite wire replies are canned. */
 import assert from 'node:assert/strict';
@@ -39,7 +40,7 @@ export class Fixture {
   async steps(): Promise<string[]> {return (await fs.readFile(this.calls, 'utf8')).split(/\r?\n/).filter((line, i, lines) => i !== lines.length - 1 || line !== '');}
   observation() {return observation(this.data);}
   async assertCleaned(): Promise<void> {const slot = await this.service.hostMutex.acquire(); try {assert.equal(this.service.host, null);} finally {slot.release();} assert.equal(this.service.cleanupFailed.value, false); assert.equal(await exists(this.inputDirectory), false); assert.equal(await exists(this.executionDirectory), false);}
-  cold() {assert.equal(tasks.strongCount(this.service), 1); assert.equal(tasks.strongCount(this.data.db), 1); tasks.releaseOwner(this.service); return this.data.reopen();}
-  async releaseFenced(): Promise<void> {assert.equal(tasks.strongCount(this.service), 1); assert.equal(tasks.strongCount(this.data.db), 1); await assert.rejects(this.data.db.lock()); tasks.releaseOwner(this.service); tasks.releaseOwner(this.data.db);}
+  async cold() {tasks.assertOperationsReleased(this.service); tasks.assertOperationsReleased(this.data.db); await this.service.shutdown(); return this.data.reopen();}
+  async releaseFenced(): Promise<void> {tasks.assertOperationsReleased(this.service); tasks.assertOperationsReleased(this.data.db); await assert.rejects(this.data.db.lock()); await this.service.shutdown(); await closeFixtureDatabase(this.data.db);}
 }
 export function observation(data: CoreFixture): Promise<readonly [string | null, boolean, bigint]> {return data.read(async db => {const row = (await rows(db, SQL.fixture[1]))[0]!; assert.ok(row[0] === null || typeof row[0] === 'string'); assert.equal(typeof row[2], 'bigint'); assert.ok(typeof row[2]==='bigint'); return [row[0], row[1] !== 0n, row[2]] as const;});}

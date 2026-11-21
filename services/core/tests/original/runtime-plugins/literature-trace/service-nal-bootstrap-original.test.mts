@@ -1,3 +1,4 @@
+import {closeFixtureDatabase} from '../../database-fixture-owner.mts';
 import {originalSql} from '../../sqlite-hooks.mts';
 import {object as requireJsonObject} from "../../serde-value.mts";
 /** Original service/nal_bootstrap/tests.rs all four case bodies. No platform bridge executes during source transfer. */
@@ -28,10 +29,10 @@ test('aborted_bootstrap_waiter_keeps_t1_owned_and_shutdown_waits_for_one_cold_re
   releaseTx.send(undefined);
   assert.ok(cancelled && retainedHost, 'aborted waiter released the owned bootstrap'); assert.ok(stopping && pending, 'shutdown completed before accepted T1 was released');
   await timeout(shutdown); assert.equal(Atomics.load(attempts, 0), 1n); await fixture.assertCleaned(); const committed = await fixture.snapshot();
-  assert.deepEqual(committed[0], [1n, 1n, 2n]); assert.ok(committed[1].every(count => count === 0n)); assert.equal(tasks.strongCount(fixture.db), 1); assert.equal(tasks.strongCount(fixture.service), 1);
+  assert.deepEqual(committed[0], [1n, 1n, 2n]); assert.ok(committed[1].every(count => count === 0n)); tasks.assertOperationsReleased(fixture.db); tasks.assertOperationsReleased(fixture.service);
   // No success receipt comes from the cancelled waiter. Drop every old service/SQL/log owner before reopening.
-  const data = fixture.data, db = fixture.db; tasks.releaseOwner(fixture.service); await db.shutdown(); await db.raw.run(connection => connection.close()); tasks.releaseOwner(db);
-  const sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); const reopened = await Database.open(sql, path.join(data.path, 'data-log'));
+  const data = fixture.data, db = fixture.db; await fixture.service.shutdown(); await db.shutdown(); await closeFixtureDatabase(db);
+  const sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); await using reopened = await Database.open(sql, path.join(data.path, 'data-log'));
   await locked(reopened, async raw => {assert.deepEqual(await flags(raw), committed[0]); assert.deepEqual(await domainCounts(raw), committed[1]);}); await reopened.shutdown();
 });
 test('a_wrong_first_operation_retires_the_exact_host_and_inputs_without_persistent_writes', unix, async t => {

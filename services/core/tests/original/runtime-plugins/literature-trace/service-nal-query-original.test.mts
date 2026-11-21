@@ -1,3 +1,4 @@
+import {closeFixtureDatabase} from '../../database-fixture-owner.mts';
 import {originalSql} from '../../sqlite-hooks.mts';
 import {string as requireJsonString} from "../../serde-value.mts";
 /** Original service/nal_query/tests.rs all three original cancellation/rejection/unknown-outcome bodies. */
@@ -23,10 +24,10 @@ test('aborted_query_client_keeps_t1_owned_until_shutdown_and_one_cold_reopenable
   const hostProbe = fixture.service.hostMutex.tryAcquire(), retainedHostOwner = hostProbe === null; hostProbe?.release();
   const shutdown = fixture.service.shutdown(), pending = await tasks.pollPending(shutdown), stopping = fixture.service.stopping;
   releaseTx.send(undefined); assert.ok(cancelled && retainedHostOwner, 'client abort released the Core-owned query save'); assert.ok(stopping && pending, 'shutdown did not wait for the accepted T1');
-  await timeout(shutdown); assert.equal(Atomics.load(attempts, 0), 1n); await fixture.assertCleaned(); const stored = storedRowDecode((await fixture.snapshot())[0]); assert.deepEqual(stored, {revision: 1n, content: fixture.content}); assert.equal(tasks.strongCount(fixture.db), 1); assert.equal(tasks.strongCount(fixture.service), 1);
+  await timeout(shutdown); assert.equal(Atomics.load(attempts, 0), 1n); await fixture.assertCleaned(); const stored = storedRowDecode((await fixture.snapshot())[0]); assert.deepEqual(stored, {revision: 1n, content: fixture.content}); tasks.assertOperationsReleased(fixture.db); tasks.assertOperationsReleased(fixture.service);
   // Preserve the original cold pair reopen after releasing all old SQL/log/service owners.
-  const data = fixture.data, db = fixture.db; tasks.releaseOwner(fixture.service); await db.shutdown(); await db.raw.run(connection => connection.close()); tasks.releaseOwner(db);
-  const sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); const reopened = await Database.open(sql, path.join(data.path, 'data-log'));
+  const data = fixture.data, db = fixture.db; await fixture.service.shutdown(); await db.shutdown(); await closeFixtureDatabase(db);
+  const sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); await using reopened = await Database.open(sql, path.join(data.path, 'data-log'));
   await locked(reopened, async raw => {assert.deepEqual(storedRowDecode(await storedRow(raw)), stored); assert.equal((await rows(raw, SQL.queryTest[1]!))[0]![0], 1n);}); await reopened.shutdown();
 });
 test('unequal_raw_query_row_in_a_valid_reply_retires_host_without_any_database_write', unix, async t => {

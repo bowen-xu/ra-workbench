@@ -1,5 +1,6 @@
+import {fixtureLifetime,ownFixtureDatabase,ownFixtureService} from './save-original-platform-node.mts';
 import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
-import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
+import {typedArrayRows as readArrayRows} from '../../sqlite-values.mts';
 /** Complete original nal_bootstrap/tests/fixture.rs and nal_query/tests/fixture.rs.
  * Only the original finite canned Native replies are synthetic; SQL/log/Core retain their owners. */
 import assert from 'node:assert/strict';
@@ -26,10 +27,9 @@ import {BOOTSTRAP_HOST, QUERY_HOST, SQL} from './service-nal-lifecycle-original-
 import type {ServiceLifecyclePlatform} from './service-lifecycle-original-contract.mts';
 import {platform} from './save-original-platform-node.mts';
 
-/** std Future::poll, Arc drop/count and mpsc only; no Core action or outcome is implemented by this bridge. */
+/** Original Future polling, actual owned-operation release and mpsc only; no Core action or outcome is implemented by this bridge. */
 export interface NalLifecyclePlatform extends ServiceLifecyclePlatform {
   pollPending<T>(pending: Promise<T>): Promise<boolean>;
-  releaseOwner(owner: object): void;
 }
 export const tasks: NalLifecyclePlatform = platform;
 export {Database, openDatabase, migrate, storedRowDecode, SQL};
@@ -61,15 +61,16 @@ export async function storedRow(db: Connection): Promise<StoredRow> {
   return {revision: row[0], definitionsJson: row[1], cacheJson: row[2], legacyImported: row[3] !== 0n};
 }
 async function managed(t: TestContext, script: string, capability: string, resources: readonly string[], bootstrap: boolean) {
+  const lifetime=fixtureLifetime(t);
   const {root: package_, catalog} = await literatureFixture(t, Buffer.from(script)), root = path.join(package_.path, 'writing'), file = path.join(root, 'manifest.json'), manifest = await readManifest(file);
   array(manifest.provides).push({id: capability, version: 1n}); await fs.writeFile(file, encodeJsonValue(manifest));
   for (const name of resources) await fs.copyFile(path.join(resourceDirectory(), name), path.join(root, 'data', name));
-  const key = requireFixtureValue((await catalog.discover()).packages[0]).packageKey, data = await TempDir.create(t), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql);
+  const key = requireFixtureValue((await catalog.discover()).packages[0]).packageKey, data = lifetime.use(await TempDir.create()), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql);
   // Original fixture starts at revision 0; migration 0171's product default remains untouched.
   if (bootstrap) await sql.run(SQL.bootstrap[0]!);
-  const db = await Database.open(sql, path.join(data.path, 'data-log')), staged = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(staged.inputDirectory);
-  const inputDirectory = staged.inputDirectory.path(), executionDirectory = staged.directory.path(), executable = staged.executable, host = NativeHost.spawnFor(staged, key, NativeProfile.NoteTraceDecision); await timeout(host.initialize());
-  const service = new LiteratureTraceService(catalog), slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}
+  const db = await ownFixtureDatabase(lifetime,sql, path.join(data.path, 'data-log')), staged = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(staged.inputDirectory);
+  const inputDirectory = staged.inputDirectory.path(), executionDirectory = staged.directory.path(), executable = staged.executable, host = lifetime.use(NativeHost.spawnFor(staged, key, NativeProfile.NoteTraceDecision)); await timeout(host.initialize());
+  const service = ownFixtureService(lifetime,catalog), slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}
   return {package_, data, db, service, key, inputDirectory, executionDirectory, executable};
 }
 type Managed = Awaited<ReturnType<typeof managed>>;

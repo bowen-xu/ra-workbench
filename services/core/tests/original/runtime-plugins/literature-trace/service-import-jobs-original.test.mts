@@ -2,7 +2,7 @@ import {originalSql} from '../../sqlite-hooks.mts';
 import {sqlText} from '../../sqlite-values.mts';
 import {copyDto} from "../../serde-value.mts";
 import {object as requireJsonObject} from "../../serde-value.mts";
-import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
+import {typedArrayRows as readArrayRows} from '../../sqlite-values.mts';
 /** Complete original three import-job service tests and committed_state/sql_state helpers. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,7 +35,7 @@ test('aborted_wait_keeps_one_batch_and_shutdown_waits_for_sql_then_real_cold_reo
   const client = start(fixture); await fixture.prepareSeen(); await fixture.releasePrepare(); await timeout(tasks.spawnBlocking(() => enteredRx.recvTimeout(WAIT)).promise); client.abort(); let cancelled: unknown; try {await client.promise;} catch (cause) {cancelled = cause;}
   const hostProbe = fixture.service.hostMutex.tryAcquire(), retainedOwner = hostProbe === null; hostProbe?.release(); const service = fixture.service, shutdown = tasks.spawn(() => service.shutdown()); await timeout((async () => {while (!fixture.service.stopping) await sleep(5);})());
   const held = await probe(shutdown.promise, 100); releaseTx.send(undefined); const waited = held.timedOut, result = held.timedOut ? await timeout(shutdown.promise).then(value => ({ok: true, value} as const), (error: unknown) => ({ok: false, error} as const)) : held.result;
-  assert.ok(tasks.isCancelled(cancelled)); assert.ok(retainedOwner, 'client abort released the accepted host/SQL owner'); assert.ok(waited, 'shutdown completed before actual batch SQL was released'); if (!result.ok) throw result.error; assert.equal(Atomics.load(attempts, 0), 1n); await cleaned(fixture); assert.deepEqual(await fixture.data.note(), note); const state = await committedState(fixture); tasks.releaseOwner(fixture.service); const reopened = await fixture.data.reopen(); assert.deepEqual(await reopened.note(), note); assert.deepEqual(await reopened.read(sqlState), state); await reopened.db.shutdown();
+  assert.ok(tasks.isCancelled(cancelled)); assert.ok(retainedOwner, 'client abort released the accepted host/SQL owner'); assert.ok(waited, 'shutdown completed before actual batch SQL was released'); if (!result.ok) throw result.error; assert.equal(Atomics.load(attempts, 0), 1n); await cleaned(fixture); assert.deepEqual(await fixture.data.note(), note); const state = await committedState(fixture); await fixture.service.shutdown(); const reopened = await fixture.data.reopen(); assert.deepEqual(await reopened.note(), note); assert.deepEqual(await reopened.read(sqlState), state); await reopened.db.shutdown();
 });
 test('cancel_zero_not_found_is_domain_but_nonzero_false_not_found_retires_real_host', unix, async t => {
   for (const [id, exists_, expected] of [['missing-job', false, 'not_found'], ['cancel-target', true, 'plugin_host_response_mismatch']] as const) {

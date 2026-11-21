@@ -1,12 +1,13 @@
+import {fixtureLifetime,ownFixtureStore,ownFixtureService} from './save-original-platform-node.mts';
 import {must} from '../../agent/model-contracts-original/fixture.mts';
-import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
+import {typedArrayRows as readArrayRows} from '../../sqlite-values.mts';
 /** Full original structured_hbs/tests/fixture.rs; shared original policies remain their existing owner. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type {TestContext} from 'node:test';
 import {CatalogOutputSerde, type CatalogOutput} from '@research-assistant/workbench-backend-sdk/catalog';
-import {decodeJsonValue, encodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {decodeJsonValue, encodeJsonValue, encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {StructuredValidationInputV1} from '@research-assistant/workbench-backend-sdk/structured-validation';
 import {CAPABILITY_ID as REVIEW_CAPABILITY} from '@research-assistant/workbench-backend-sdk/review-selection';
 import {CAPABILITY_ID as TEMPLATE_CAPABILITY} from '@research-assistant/workbench-backend-sdk/editable-template';
@@ -25,7 +26,7 @@ import * as testSources from '../../hbs-storage/test-sources.mts';
 import {HOST, SQL} from './service-structured-hbs-original-resources.mts';
 export {RuntimeEvents, resources, selection, testSources, tasks, locked, rows, timeout, SQL, encodeJsonValue, decodeJsonValue};
 export type {JsonValue, CatalogOutput, Connection};
-export const json = (value: JsonValue) => Buffer.from(encodeJsonValue(value)).toString();
+export const json = (value: JsonValue) => Buffer.from(encodeCanonicalJsonValue(value)).toString();
 export function portrait(index: number): JsonValue {return {kind: 'paper_portrait_v1', schemaVersion: 1n, coverage: `Synthetic coverage ${index}`, claims: ['genre', 'mode', 'paradigm'].map((dimension, i) => ({id: `claim_${i}`, dimension, label: 'Uncertain', description: 'Original synthetic description.', certainty: 'uncertain', evidence: []})), template: [{id: 'model', title: 'Model', question: 'What model?', claimIds: ['claim_1']}]};}
 export function checkpoint(values: readonly JsonValue[]): JsonValue {return {format: 1n, kind: 'structured', content: values[0]!, ancestor: values[1]!, baselineAncestor: values[2]!, observed: {version: 0n, saved: values[3]!, baseline: values[4]!}, reviewAncestor: values[5]!, ordinary: []};}
 export function input(value: JsonValue): StructuredValidationInputV1 {return {target: 'portrait', candidateJson: json(value), evidence: []};}
@@ -33,13 +34,14 @@ function outputs(values: readonly CatalogOutput[]): string {return values.map((v
 export class Fixture {
   private constructor(readonly logRoot: TempDir, readonly package_: TempDir, readonly data: TempDir, readonly store: AppStore, readonly service: LiteratureTraceService, public id: string, public key: string, readonly log: string) {}
   static async new(t: TestContext, values: readonly JsonValue[], rejected: boolean, events: RuntimeEvents) {
+    const lifetime=fixtureLifetime(t);
     // Original finite frames test the real owner/transaction path; no domain policy is recreated here.
     const replies: CatalogOutput[] = values.map(value => ({kind: 'structuredValidation', outcome: rejected ? {status: 'rejected', input: input(value), error: {kind: 'validation', detail: {path: '$.claims[0]', message: 'Original synthetic policy rejection'}}} : {status: 'validated', input: input(value), canonicalJson: json(value)}}));
-    const logRoot = await TempDir.create(t), log = path.join(logRoot.path, 'lifecycle.log'), host = HOST.replaceAll('__LOG__', log).replaceAll('__OUTPUTS__', outputs(replies)), {root: package_, catalog} = await literatureFixture(t, Buffer.from(host)), directory = path.join(package_.path, 'writing'), manifest = path.join(directory, 'manifest.json'), value = await readManifest(manifest); array(value.provides).push({id: 'literature.structured-validation', version: 1n}, {id: 'literature.reading-evidence', version: 1n}); await fs.writeFile(manifest, encodeJsonValue(value));
+    const logRoot = lifetime.use(await TempDir.create()), log = path.join(logRoot.path, 'lifecycle.log'), host = HOST.replaceAll('__LOG__', log).replaceAll('__OUTPUTS__', outputs(replies)), {root: package_, catalog} = await literatureFixture(t, Buffer.from(host)), directory = path.join(package_.path, 'writing'), manifest = path.join(directory, 'manifest.json'), value = await readManifest(manifest); array(value.provides).push({id: 'literature.structured-validation', version: 1n}, {id: 'literature.reading-evidence', version: 1n}); await fs.writeFile(manifest, encodeJsonValue(value));
     for (const name of ['snapshot-hash', 'snapshot-rows', 'validation-latest']) {const file = `reading-evidence-${name}.v1.sql`; await fs.copyFile(path.join(resourceDirectory(), file), path.join(directory, 'data', file));}
-    const key = must((await catalog.discover()).packages[0]).packageKey, data = await TempDir.create(t), store = await AppStore.openWithPaths({dataDirectory: data.path, agentConfigurationDirectory: path.join(data.path, 'configuration')} satisfies AppStorePaths, AppStorePorts.withEvents(events, appStoreSourcesDefault()));
+    const key = must((await catalog.discover()).packages[0]).packageKey, data = lifetime.use(await TempDir.create()), store = await ownFixtureStore(lifetime,{dataDirectory: data.path, agentConfigurationDirectory: path.join(data.path, 'configuration')} satisfies AppStorePaths, AppStorePorts.withEvents(events, appStoreSourcesDefault()));
     let id: string; const db = await store.connection(); try {await db.raw.run(SQL['tests/fixture.rs'][0]!); const reading = await selection.select(catalog, key); await resources.importStartupWithEvidence(reading, db.raw, {catalog: null, presentations: [], contexts: []}, null); id = (await resources.findByPaper(db.raw, 'paper', 'portrait'))!.id;} finally {await db.close();}
-    return new Fixture(logRoot, package_, data, store, new LiteratureTraceService(catalog), id!, key, log);
+    return new Fixture(logRoot, package_, data, store, ownFixtureService(lifetime,catalog), id!, key, log);
   }
   read<T>(action: (db: Connection) => Promise<T>) {return withStore(this.store, action);}
   async lifecycle(): Promise<string> {try {return await fs.readFile(this.log, 'utf8');} catch {return '';}}

@@ -1,6 +1,7 @@
+import {fixtureLifetime,ownFixtureDatabase,ownFixtureService} from './save-original-platform-node.mts';
 import {copyDto} from "../../serde-value.mts";
 import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
-import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
+import {typedArrayRows as readArrayRows} from '../../sqlite-values.mts';
 /** Complete original doi/tests/fixture.rs; Core SQL/log/Note and owned stdio retain their actual owners. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -41,13 +42,14 @@ export type {CatalogInput};
 export class Fixture {
   private constructor(readonly data: CoreFixture, readonly service: LiteratureTraceService, readonly key: string, readonly instance: string, readonly jobId: string, readonly resultId: string, private readonly storage: DoiStorage, private readonly observations: TempDir, private readonly inputs: string, private readonly executable: string, private readonly gate: Gate, readonly package_: TempDir) {}
   static async create(t: TestContext, wrongEcho: boolean): Promise<Fixture> {
-    const data = await CoreFixture.new(t), observations = await TempDir.create(t), gate = Gate.create(observations.path, tasks.fifo), directory = observations.path; assert.equal(directory.includes("'"), false);
+    const lifetime=fixtureLifetime(t);
+    const data = await CoreFixture.new(t), observations = lifetime.use(await TempDir.create()), gate = lifetime.use(Gate.create(observations.path, tasks.fifo)), directory = observations.path; assert.equal(directory.includes("'"), false);
     const script = HOST.replaceAll('__OBS__', directory).replaceAll('__STOP__', wrongEcho ? 'yes' : 'no'), {root: package_, catalog} = await literatureFixture(t, Buffer.from(script)), root = path.join(package_.path, 'writing'), file = path.join(root, 'manifest.json'), manifest = await readManifest(file);
     for (const id of ['literature.catalog-read', 'literature.import-jobs', 'literature.doi-preview']) array(manifest.provides).push({id, version: 1n}); await fs.writeFile(file, encodeJsonValue(manifest));
     await copyResources(root); const selected = (await catalog.discover()).packages[0], key = requireFixtureValue(selected).packageKey, storage: DoiStorage = {database: data.db, resources: await DoiResources.load(catalog, requireFixtureValue(selected)), jobs: await ImportJobsResources.load(catalog, requireFixtureValue(selected)), catalog: await CatalogResources.load(catalog, requireFixtureValue(selected))};
     const guard = await data.db.lock(); let jobId: string, resultId: string; try {[jobId, resultId] = await createJob(guard, storage.jobs, 'doi', '10.1000/synthetic', ' Raw DOI input '); await guard.raw.exec(SQL.fixture[0]!);} finally {await guard.close();}
-    const stage = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(stage.inputDirectory); const inputs = stage.inputDirectory.path(), executable = stage.directory.path(), host = NativeHost.spawnFor(stage, key, NativeProfile.NoteTraceDecision); await wait(host.initialize()); const identity = host.requestIdentity(); assert.ok(identity);
-    const instance = identity[0], service = new LiteratureTraceService(catalog), slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}
+    const stage = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(stage.inputDirectory); const inputs = stage.inputDirectory.path(), executable = stage.directory.path(), host = lifetime.use(NativeHost.spawnFor(stage, key, NativeProfile.NoteTraceDecision)); await wait(host.initialize()); const identity = host.requestIdentity(); assert.ok(identity);
+    const instance = identity[0], service = ownFixtureService(lifetime,catalog), slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}
     return new Fixture(data, service, key, instance, jobId, resultId, storage, observations, inputs, executable, gate, package_);
   }
   start(): SourceTask<MetadataPreviewV1> {
@@ -68,6 +70,6 @@ export class Fixture {
   async steps(): Promise<string[]> {const text = await fs.readFile(path.join(this.observations.path, 'calls'), 'utf8'); return text.split(/\r?\n/).filter((line, index, lines) => index !== lines.length - 1 || line !== '');}
   saveNote() {const database = this.data.db; return wait(tasks.spawnBlocking(() => database.withGuard(async guard => {const db = guard.raw; await db.exec('BEGIN'); try {const statement = await db.prepare(SQL.fixture[2]!); let expectedRevision: bigint; try {expectedRevision = (await readArrayRows(statement, [PAGE]))[0]![0] as bigint;} finally {await statement.finalize();} const document = copyDto(await loadDocumentValue(db, PAGE)); document.blocks[0]!.content = {kind: 'inline', items: [{type: 'text', text: 'Saved while DOI Candidate waits', styles: []}]}; await saveDocumentIn(db, {document, expectedRevision, saveReason: 'manual'}); await db.exec('COMMIT'); return decodeJsonValue(NoteDocumentSerde.encode(await loadDocumentValue(db, PAGE)));} catch (cause) {await db.exec('ROLLBACK'); throw cause;}})).promise);}
   async assertCleaned(): Promise<void> {const slot = await this.service.hostMutex.acquire(); try {assert.equal(this.service.host, null);} finally {slot.release();} assert.equal(this.service.cleanupFailed.value, false); assert.equal(await exists(this.inputs), false); assert.equal(await exists(this.executable), false);}
-  async cold(): Promise<CoreFixture> {tasks.releaseOwner(this.storage); assert.equal(tasks.strongCount(this.service), 1); tasks.releaseOwner(this.service); assert.equal(tasks.strongCount(this.data.db), 1); return this.data.reopen();}
+  async cold(): Promise<CoreFixture> {tasks.assertOperationsReleased(this.storage.database); tasks.assertOperationsReleased(this.service); await this.service.shutdown(); tasks.assertOperationsReleased(this.data.db); return this.data.reopen();}
 }
 async function copyResources(directory: string): Promise<void> {for (const name of RESOURCE_NAMES) {const file = `${name}.v1.sql`; await fs.copyFile(path.join(resourceDirectory(), file), path.join(directory, 'data', file));}}
