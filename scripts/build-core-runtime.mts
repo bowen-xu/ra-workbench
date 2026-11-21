@@ -25,6 +25,7 @@ const testConfigurations = new Map([
   ['--with-agent-resources-tests', 'services/core/tsconfig.agent-resources-tests.json'],
   ['--with-agent-checkpoint-tests', 'services/core/tsconfig.agent-checkpoint-tests.json'],
   ['--with-agent-service-tests', 'services/core/tsconfig.agent-service-tests.json'],
+  ['--with-agent-context-tests', 'services/core/tsconfig.agent-context-tests.json'],
 ]);
 const allowed = new Set(['--incremental', ...testConfigurations.keys()]);
 if (new Set(arguments_).size !== arguments_.length || arguments_.some(value => !allowed.has(value))

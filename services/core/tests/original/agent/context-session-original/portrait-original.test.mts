@@ -1,3 +1,4 @@
+import {observeSql} from '../../../../src/storage/sql-authorizer.mts';
 /** Complete portrait_context_tests.rs isolated read schema, helpers and both error/transaction cases. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,8 +23,8 @@ test('portrait_materialize_uses_current_exclusive_revisions_and_the_original_tra
 test('portrait_materialize_preserves_metadata_sql_row_and_json_error_stages', async t => {
   const temporary = await TempDir.create(t), store = await AppStore.forTest(await database(t), path.join(temporary.path, 'objects')); await withDb(store, async db => {
     // The authorizer runs on this connection's owned SQLite thread, as in the original.
-    const bodyRead = new Int32Array(new SharedArrayBuffer(4)), lateMetadataError = new Int32Array(new SharedArrayBuffer(4)); db.authorizer(context => {if (context.action.kind === 'read' && context.action.tableName === 'ai_candidates') {Atomics.store(bodyRead, 0, 1); return 'deny';} if (context.action.kind === 'read' && context.action.tableName === 'identifiers' && Atomics.load(lateMetadataError, 0) !== 0) return 'deny'; return 'allow';});
-    await assert.rejects(materialize(db, store, 'missing'), kind('SourceUnavailable')); assert.equal(Atomics.load(bodyRead, 0), 0); await assert.rejects(materialize(db, store, 'paper'), kind('Unavailable')); assert.equal(Atomics.load(bodyRead, 0), 1); Atomics.store(bodyRead, 0, 0); Atomics.store(lateMetadataError, 0, 1); await assert.rejects(materialize(db, store, 'paper'), kind('Unavailable')); assert.equal(Atomics.load(bodyRead, 0), 0); db.authorizer(null);
+    const bodyRead = new BigUint64Array(new SharedArrayBuffer(8));const bodyRule={action:20,argument1:'ai_candidates',decision:'deny',count:{buffer:bodyRead.buffer,index:0}} as const;await observeSql(db,[bodyRule]);
+    await assert.rejects(materialize(db, store, 'missing'), kind('SourceUnavailable')); assert.equal(Atomics.load(bodyRead, 0), 0n); await assert.rejects(materialize(db, store, 'paper'), kind('Unavailable')); assert.equal(Atomics.load(bodyRead, 0), 1n); Atomics.store(bodyRead, 0, 0n); await observeSql(db,[bodyRule,{action:20,argument1:'identifiers',decision:'deny'}]); await assert.rejects(materialize(db, store, 'paper'), kind('Unavailable')); assert.equal(Atomics.load(bodyRead, 0), 0n); await observeSql(db,null);
     await candidate(db, 'bad-json', 'a', ['paper'], 'not-json'); let changes = db.totalChanges; await assert.rejects(materialize(db, store, 'paper'), kind('SourceUnavailable')); assert.equal(db.totalChanges, changes); await candidate(db, 'bad-row', 'b', ['paper'], 'placeholder'); await db.run(SQL['portrait_context_tests.rs'][11]!, [Buffer.from([1, 2])]); changes = db.totalChanges; await assert.rejects(materialize(db, store, 'paper'), kind('Unavailable')); assert.equal(db.totalChanges, changes); assert.equal(db.inTransaction, false);
   });
 });

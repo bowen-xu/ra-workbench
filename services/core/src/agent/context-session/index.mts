@@ -7,7 +7,7 @@ import type {Connection} from '../../storage/connection.mts';
 import {read as readSubmission} from '../repository/submissions.mts';
 import type {RetrievalSelection} from '../retrieval-context.mts';
 import type {Confirmation} from '../queue-contract.mts';
-import type {ContextCatalogFailure, ContextCatalogReadError} from '../context-catalog.mts';
+import {ContextCatalogFailure, ContextCatalogReadError} from '../context-catalog.mts';
 import * as catalog from './catalog.mts';
 import * as sources from './sources.mts';
 import * as queue from './queue.mts';
@@ -19,7 +19,7 @@ const MESSAGES = {InvalidInput: 'invalid context request', ConversationUnavailab
 export class Error extends globalThis.Error {
   constructor(readonly kind: keyof typeof MESSAGES | 'NoteTextViewUnstable' | 'NativeCatalogUnavailable', readonly detail?: unknown) {const fields = detail as {page_id?: string; request_id?: string} | undefined; super(kind === 'NoteTextViewUnstable' ? `MODEL_NOTE_TEXT_VIEW_UNSTABLE: note text encoding cannot round-trip; page=${fields?.page_id}; request=${fields?.request_id}; preserve editor content; this is not a resource-change error` : kind === 'NativeCatalogUnavailable' ? String(detail) : MESSAGES[kind]);}
   static fromCatalog(error: ContextCatalogReadError): Error {return error.kind === 'Native' ? new Error('NativeCatalogUnavailable', error.original) : new Error(error.kind === 'SourceUnavailable' ? 'SourceUnavailable' : 'Unavailable');}
-  toWire(): unknown {if (this.kind === 'NativeCatalogUnavailable') return this.detail; const name = this.kind.slice(0, 1).toLowerCase() + this.kind.slice(1); return this.kind === 'NoteTextViewUnstable' || this.kind === 'QueueAdmissionUnknown' ? {[name]: this.detail} : name;}
+  toWire(): unknown {if (this.kind === 'NativeCatalogUnavailable') {if(this.detail instanceof ContextCatalogFailure){const fields=this.detail.toJSON();return {...fields,...(fields.resourceVersion===undefined?{}:{resourceVersion:BigInt(fields.resourceVersion)}),...(fields.sqliteExtendedCode===undefined?{}:{sqliteExtendedCode:BigInt(fields.sqliteExtendedCode)})};}return this.detail;} const name = this.kind.slice(0, 1).toLowerCase() + this.kind.slice(1); return this.kind === 'NoteTextViewUnstable' || this.kind === 'QueueAdmissionUnknown' ? {[name]: this.detail} : name;}
 }
 export interface PrepareRequest {conversationId: string; requestId: string; text: string; userInput: readonly import('@research-assistant/agent-api').UserInput[]; resources: sources.Resource[]; retrieval: RetrievalSelection | null; model: ModelSelection | null; queue: Confirmation | null}
 export interface Receipt {conversationId: string; requestId: string}
@@ -30,9 +30,12 @@ export const agentSearchContextResources = (store: AppStore, query: string): Pro
 export async function searchResources(store: AppStore, query: string): Promise<sources.Selection[]> {const guard = await store.connection(); try {return await sources.search(guard.raw, query);} finally {await guard.close();}}
 export const agentSearchContextCatalog = (store: AppStore, query: string): Promise<sources.Selection[]> => searchCatalog(store, query);
 export async function searchCatalog(store: AppStore, query: string): Promise<sources.Selection[]> {
+  try{
   const note = store.nativeNoteTrace(), writing = store.nativeWritingContext(); if ((note !== null || writing !== null) && Buffer.byteLength(query) > 512) throw new Error('InvalidInput');
   const papers = note === null ? null : await note.service.contextCatalogResources(note.packageKey), manuscripts = writing === null ? null : await writing.contextCatalogResources();
-  const guard = await store.connection(); try {const source = store.contextCatalogSource(); if (manuscripts !== null) return catalog.searchWithReaders(guard.raw, query, papers ?? (source.searchPapers === null ? null : source), manuscripts); return papers === null ? catalog.search(source, guard.raw, query, store.writingResourceSource()) : catalog.searchWithPapers(source, guard.raw, query, store.writingResourceSource(), papers);} finally {await guard.close();}
+  const guard = await store.connection(); try {const source = store.contextCatalogSource(); if (manuscripts !== null) return await catalog.searchWithReaders(guard.raw, query, papers ?? (source.searchPapers === null ? null : source), manuscripts); return await (papers === null ? catalog.search(source, guard.raw, query, store.writingResourceSource()) : catalog.searchWithPapers(source, guard.raw, query, store.writingResourceSource(), papers));} finally {await guard.close();}
+
+  }catch(cause){if(cause instanceof ContextCatalogReadError)throw Error.fromCatalog(cause);throw cause;}
 }
 export interface Conversation {conversationId: string; title: string}
 export const agentRecommendContext = (store: AppStore, candidate: sources.Selection): Promise<sources.Selection> => recommendation.recommend(store, candidate);

@@ -113,6 +113,12 @@ Node Core，完整迁移及功能一致性仍在验收。
   删除／丢弃／回滚、Steer 冷恢复、结算及可重试退出。构建范围为
   `--with-agent-service-tests`；不调用供应商或模型，完整 Agent 验收仍开放。
 
+- `node scripts/build-core-runtime.mts --with-agent-context-tests`：严格构建完整原上下文服务组。
+  从本工程根目录运行 `RA_CORE_TEST_SQL_ADAPTER=worker node --no-experimental-strip-types --test --test-concurrency=1 --test-timeout=180000 services/core/lib/tests/original/agent/context-session-original/*.test.mjs`。
+  本机 16 文件、52 项：37 通过、5 失败、10 项保留原独立写作包门控。目录／画像默认来源
+  尚未绑定，相关目录与推荐断言保留；不视为全组验收通过。Native 目录安全诊断、
+  Core-only 资源准备／队列／冷重开已运行；不调用模型或供应商。
+
 - `pnpm dev:desktop`：启动原生产组件树、Vite 热更新及 Electron/Node Core。默认开发资料
   位于 `.tmp/desktop-development/profile`，当前启动器限 macOS arm64。前端更新交给 Vite；
   Core／main／preload 修改先严格增量构建并冻结本次自有产物，成功后经过原界面保存／退出

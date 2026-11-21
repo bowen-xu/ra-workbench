@@ -1,9 +1,10 @@
+import {decodeFixtureJson} from './fixture.mts';
 /** All six original context_session/tests.rs cases, request/model closures and real reopen bodies. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {encodeJsonValue, decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {SubmissionInput} from '@research-assistant/agent-core/submission';
 import {PrepareRequestSerde, materializeIn, checkConversation, restore} from '../../../../src/agent/context-session/index.mts';
 import * as submissions from '../../../../src/agent/repository/submissions.mts';
@@ -30,7 +31,7 @@ test('conversations_do_not_require_resources_and_directory_configuration_selects
 });
 test('pdf_grants_load_only_current_docling_on_read_without_index_fallback', async t => {
   const db = await database(t), root = await TempDir.create(t), hash = 'a'.repeat(64); await db.run(SQL[8]!); await db.run(SQL[9]!, [hash]); await db.run(SQL[10]!, [hash]); await db.run(SQL[11]!); const store = await AppStore.forTest(db, path.join(root.path, 'objects')); await fs.mkdir(store.contentDirectory(), {recursive: true}); await fs.writeFile(path.join(store.contentDirectory(), 'synthetic.pdf'), Buffer.from('fixture')); const resource: Resource = {kind: 'paper', resourceId: 'paper', attachmentId: 'attachment', pageIndex: null};
-  await withDb(store, async db => {await grants(db, [resource], writingSource()); await assert.rejects(materialize(db, store, [resource]), kind('PaperNotParsed')); const document = {texts: [{self_ref: '#/texts/0', text: 'Docling evidence', prov: [{page_no: 1n}]}], tables: [{data: {table_cells: [{text: 'Cell evidence'}]}}]}; await db.run(SQL[12]!, [hash, Buffer.from(encodeJsonValue(document)).toString()]); const selected = await materialize(db, store, [resource]); assert.deepEqual(decodeJsonValue(selected[0]!.text), document); assert.equal(selected[0]!.text.includes('indexed text'), false); const page: Resource = {kind: 'paper', resourceId: 'paper', attachmentId: 'attachment', pageIndex: 0n}, scoped = await materialize(db, store, [page]); assert.ok(scoped[0]!.text.includes('Docling evidence')); assert.equal(scoped[0]!.text.includes('Cell evidence'), false); await db.run(SQL[13]!, ['b'.repeat(64)]); await db.run(SQL[14]!, ['b'.repeat(64)]); await assert.rejects(materialize(db, store, [resource]), kind('PaperNotParsed'));});
+  await withDb(store, async db => {await grants(db, [resource], writingSource()); await assert.rejects(materialize(db, store, [resource]), kind('PaperNotParsed')); const document = {texts: [{self_ref: '#/texts/0', text: 'Docling evidence', prov: [{page_no: 1n}]}], tables: [{data: {table_cells: [{text: 'Cell evidence'}]}}]}; await db.run(SQL[12]!, [hash, Buffer.from(encodeJsonValue(document)).toString()]); const selected = await materialize(db, store, [resource]); assert.deepEqual(decodeFixtureJson(selected[0]!.text), document); assert.equal(selected[0]!.text.includes('indexed text'), false); const page: Resource = {kind: 'paper', resourceId: 'paper', attachmentId: 'attachment', pageIndex: 0}, scoped = await materialize(db, store, [page]); assert.ok(scoped[0]!.text.includes('Docling evidence')); assert.equal(scoped[0]!.text.includes('Cell evidence'), false); await db.run(SQL[13]!, ['b'.repeat(64)]); await db.run(SQL[14]!, ['b'.repeat(64)]); await assert.rejects(materialize(db, store, [resource]), kind('PaperNotParsed'));});
 });
 test('source_deserialization_rejects_client_content_or_arbitrary_paths', () => {assert.throws(() => ResourceSerde.decode(encodeJsonValue({kind: 'paper', resourceId: 'x', text: 'injected'}))); assert.throws(() => ResourceSerde.decode(encodeJsonValue({kind: 'unknown', resourceId: 'x'})));});
 test('reopening_restores_frozen_note_content_and_isolates_receipts', async t => {

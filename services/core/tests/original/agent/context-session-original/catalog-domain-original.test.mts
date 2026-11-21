@@ -1,3 +1,4 @@
+import {observeSql} from '../../../../src/storage/sql-authorizer.mts';
 /** Complete original catalog_domain_tests.rs helper/loop/authorizer and both case bodies. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,5 +25,5 @@ test('search_catalog_uses_domain_queries_with_original_bounds_order_and_parts', 
 });
 test('catalog_candidate_errors_and_optional_paths_keep_original_validation_order', async t => {
   const db = await database(t), source = applicationCatalog(); assert.deepEqual(await catalog.search(source, db, 'not-present', null), []); await manuscript(db, 'not-a-uuid', 'Boundary', 'now', 'active'); await assert.rejects(catalog.search(source, db, 'Boundary', null), kind('Unavailable')); const rows = await catalog.search(source, db, 'Boundary', writingSource()); assert.ok(rows[0]?.resource.kind === 'manuscript' && rows[0].resource.resourceId === 'not-a-uuid' && rows[0].resource.parts.length === 0); await file(db, 'not-a-uuid', 'main.tex', 'tex'); await assert.rejects(catalog.search(source, db, 'Boundary', writingSource()), kind('Unavailable'));
-  const changes = db.totalChanges; db.authorizer(context => context.action.kind === 'read' && context.action.tableName === 'bibliographic_items' ? 'deny' : 'allow'); const exact = 'é'.repeat(256); assert.equal(Buffer.byteLength(exact), 512); await assert.rejects(catalog.search(source, db, exact, null), kind('Unavailable')); await assert.rejects(catalog.search(source, db, exact + 'a', null), kind('InvalidInput')); db.authorizer(null); assert.equal(db.totalChanges, changes); assert.equal(db.inTransaction, false);
+  const changes = db.totalChanges; await observeSql(db,[{action:20,argument1:'bibliographic_items',decision:'deny'}]); const exact = 'é'.repeat(256); assert.equal(Buffer.byteLength(exact), 512); await assert.rejects(catalog.search(source, db, exact, null), kind('Unavailable')); await assert.rejects(catalog.search(source, db, exact + 'a', null), kind('InvalidInput')); await observeSql(db,null); assert.equal(db.totalChanges, changes); assert.equal(db.inTransaction, false);
 });

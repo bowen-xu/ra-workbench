@@ -1,3 +1,13 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {RuntimePluginCatalog} from '../../../../src/runtime-plugins/index.mts';
+import {NativePreviewService} from '../../../../src/runtime-plugins/native/index.mts';
+import {Binding} from '../../../../src/runtime-plugins/writing-projects/context.mts';
+import {decodeJsonValue,type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {ContextCatalogReadError} from '../../../../src/agent/context-catalog.mts';
+import {Error as ContextError} from '../../../../src/agent/context-session/error.mts';
+import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {WorkerStatement} from '../../../../src/storage/native-sqlite/worker-cursors.mts';
 import type {SqlBindValue} from '../../../../src/storage/connection.mts';
 /** Original in-memory SQLite db helpers; original domain operations stay with their producers. */
@@ -19,3 +29,10 @@ export async function values(db: Connection, sql: string, parameters: readonly S
 export async function scalar(db: Connection, sql: string, parameters: readonly SqlBindValue[] = []): Promise<bigint> {const [value] = await values(db, sql, parameters); assert.ok(typeof value==='number'||typeof value==='bigint');return BigInt(value);}
 export async function withDb<T>(store: import('../../../../src/storage/app-store.mts').AppStore, action: (db: Connection) => Promise<T> | T): Promise<T> {const guard = await store.connection(); try {return await action(guard.raw);} finally {await guard.close();}}
 export const kind = (expected: string) => (error: unknown): boolean => error !== null && typeof error === 'object' && 'kind' in error && error.kind === expected;
+
+export function decodeFixtureJson(value:string|Uint8Array):JsonValue {return decodeJsonValue(typeof value==='string'?Buffer.from(value,'utf8'):value);}
+export function catalogReadError(value:unknown):ContextCatalogReadError {assert.ok(value instanceof ContextCatalogReadError);return value;}
+export async function failure(pending:Promise<unknown>):Promise<ContextError> {try{await pending;}catch(cause){assert.ok(cause instanceof ContextError);return cause;}return assert.fail('expected original catalog error');}
+export function wire(error:ContextError):JsonValue {return decodeJsonValue(encodeJsonValue(error.toWire() as JsonValue));}
+
+export async function binding(): Promise<Binding> {const selected = process.env.RESEARCH_ASSISTANT_TEST_WRITING_V2_PACKAGES; assert.ok(selected, 'actual independent writing package collection'); const root = await fs.realpath(selected), temporary = fileURLToPath(new URL('../../../../../../.tmp/', import.meta.url)); assert.ok(root === temporary || root.startsWith(temporary + path.sep)); const catalog = new RuntimePluginCatalog(root), packages = await catalog.discover(); assert.equal(packages.packages.length, 1); return new Binding(new NativePreviewService(catalog), catalog, packages.packages[0]!.packageKey);}

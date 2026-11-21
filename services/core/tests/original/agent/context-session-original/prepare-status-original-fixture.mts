@@ -9,7 +9,7 @@ import {encodeJsonValue, decodeJsonValue, type JsonValue} from '@research-assist
 import {createPageWithPaperIn, saveDocumentIn} from '../../../../src/notes/index.mts';
 import {prepare, type Response} from '../../../../src/agent/context-session/prepare-status.mts';
 import type {PrepareRequest, Preview} from '../../../../src/agent/context-session/index.mts';
-import {binding} from './catalog-writing-runtime-original.test.mts';
+import {binding} from './fixture.mts';
 import {ResourceSerde, id, type Connection, type Resource} from './fixture.mts';
 export {binding, prepare};
 export {writingTestFixture, writingTestRequest} from '../../runtime-plugins/writing-projects/writing-context-original-fixture.mts';
@@ -23,7 +23,9 @@ const inputs = defineSerde<readonly UserInput[]>({kind: 'array', item: {kind: 'r
 export function fileMention(text: string, resource: Resource): UserInput[] {return [...inputs.decode(encodeJsonValue([{type: 'text', text, textElements: []}, {type: 'mention', name: 'main.tex', target: {kind: 'file', sourceId: 'context:' + Buffer.from(ResourceSerde.encode(resource)).toString(), resourceId: resource.resourceId}}]))];}
 export async function note(db: Connection): Promise<string> {
   await db.exec('BEGIN DEFERRED'); const page = await createPageWithPaperIn(db, {title: 'Core source note', parentPageId: null, parentBlockPosition: null}, null, null);
-  await saveDocumentIn(db, {document: {schemaVersion: 1n, pageId: page, title: null, blocks: [{id: id(), blockType: 'paragraph', props: {}, content: {kind: 'inline', items: [{type: 'text', text: 'Frozen Core note', styles: []}]}, children: []}]}, expectedRevision: 0n, saveReason: 'manual'}); await db.exec('COMMIT'); parseUuid(page); return page;
+  await saveDocumentIn(db, {document: {schemaVersion: 1n, pageId: page, title: null, blocks: [{id: id(), type: 'paragraph', props: {}, content: {kind: 'inline', items: [{type: 'text', text: 'Frozen Core note', styles: []}]}, children: []}]}, expectedRevision: 0n, saveReason: 'manual'}); await db.exec('COMMIT'); parseUuid(page); return page;
 }
 export function call(name: string, id: string, arguments_: JsonValue): ToolCall {return {namespace: null, rawArgumentsJson: null, callId: id, name, arguments: arguments_};}
-export async function failure(pending: Promise<unknown>): Promise<{toWire(): unknown}> {try {await pending;} catch (cause) {assert.ok(cause !== null && typeof cause === 'object' && 'toWire' in cause && typeof cause.toWire === 'function'); return cause;} return assert.fail('expected original preparation failure');}
+export async function failure(pending: Promise<unknown>): Promise<{toWire(): unknown}> {try {await pending;} catch (cause) {assert.ok(hasWire(cause)); return cause;} return assert.fail('expected original preparation failure');}
+
+function hasWire(value:unknown):value is {toWire():unknown} {return value!==null&&typeof value==='object'&&'toWire'in value&&typeof value.toWire==='function';}

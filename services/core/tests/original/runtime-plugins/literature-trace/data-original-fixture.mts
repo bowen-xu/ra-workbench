@@ -23,7 +23,8 @@ export const FUTURE = '2999-01-01T00:00:00.000Z', PAST = '2000-01-01T00:00:00.00
 export const READ_HASH = '3dc4391e2def0bbaf1318012d8e66ba6a1007e680f12d961d82f9cb8402da016';
 export const EXPIRE_HASH = 'f9558d513ed49347de972312fd1562453b39d46397ec20c96578c67dd0173424';
 export const MARK_HASH = 'bf5ab9a69362afebd1eb5c27669d2fdbcca17acf7b2f21c6abfc06dc5fb672b4';
-export function resourceDirectory(): string {return fileURLToPath(new URL('../../../../../../tests/fixtures/native-resources-v1/literature/', import.meta.url));}
+import {resourceDirectory} from './resource-directory-original.mts';
+export {resourceDirectory} from './resource-directory-original.mts';
 export function hash(text: string): string {return createHash('sha256').update(text).digest('hex');}
 export function ready(): TraceDecision {return {status: 'ready', markSent: ORIGINAL_MARK_SENT};}
 

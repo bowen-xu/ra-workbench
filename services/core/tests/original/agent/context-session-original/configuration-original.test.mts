@@ -1,3 +1,4 @@
+import {array} from '../model-contracts-original/fixture.mts';
 import {record} from '../model-contracts-original/fixture.mts';
 import {must} from '../model-contracts-original/fixture.mts';
 /** Complete original configuration_tests.rs fixture/selected and all four cases. */
@@ -14,7 +15,7 @@ test('native_explicit_empty_wins_over_legacy_choices_without_validation', async 
   const [db, conversation] = await fixture(t, false); await seedIn(db, conversation, [], writingSource()); const original = await readIn(db, conversation); assert.ok(original); await importLegacyIn(db, conversation, selected(), writingSource()); await importLegacyIn(db, conversation, {invalid: 'old cache'}, writingSource()); const saved = await readIn(db, conversation); assert.ok(saved); assert.equal(saved.revision, original.revision); assert.deepEqual(saved.state, original.state);
 });
 test('archived_configuration_recovers_temporary_selections_without_write_authority', async t => {
-  const [db, conversation] = await fixture(t, true), state = selected(); await importLegacyIn(db, conversation, state, writingSource()); const saved = await readIn(db, conversation); assert.ok(saved); assert.equal(saved.revision, 1n); assert.deepEqual(saved.state, state); assert.equal(must(record(must(saved.state)).persistent).length, 1); assert.equal(must(record(must(saved.state)).temporary).length, 1); await assert.rejects(check(db, conversation, true), kind('ConversationUnavailable')); await assert.rejects(seedIn(db, conversation, [], writingSource()), kind('ConversationUnavailable'));
+  const [db, conversation] = await fixture(t, true), state = selected(); await importLegacyIn(db, conversation, state, writingSource()); const saved = await readIn(db, conversation); assert.ok(saved); assert.equal(saved.revision, 1n); assert.deepEqual(saved.state, state); assert.equal(array(record(must(saved.state)).persistent).length, 1); assert.equal(array(record(must(saved.state)).temporary).length, 1); await assert.rejects(check(db, conversation, true), kind('ConversationUnavailable')); await assert.rejects(seedIn(db, conversation, [], writingSource()), kind('ConversationUnavailable'));
 });
 test('deleted_conversations_are_skipped_without_creating_configuration', async t => {
   const [db, conversation] = await fixture(t, false); await db.run(SQL['configuration_tests.rs'][2]!, [conversation]); await importLegacyIn(db, conversation, selected(), writingSource()); assert.equal(await scalar(db, SQL['configuration_tests.rs'][3]!), 0n);

@@ -1,3 +1,4 @@
+import {decodeFixtureJson} from './fixture.mts';
 import {record} from '../model-contracts-original/fixture.mts';
 import {must} from '../model-contracts-original/fixture.mts';
 /** Complete original catalog_tests.rs paper_db and all six test/helper bodies. */
@@ -6,7 +7,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import type {TestContext} from 'node:test';
-import {decodeJsonValue, encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import * as catalog from './catalog-bindings.mts';
 import {materialize} from '../../../../src/agent/context-session/sources.mts';
 import {PaperMetadataError} from '../../../../src/agent/paper-metadata.mts';
@@ -24,12 +25,12 @@ test('catalog_groups_metadata_and_portrait_even_without_pdf_and_rechecks_child_o
   const foreign: Part = {resource: {kind: 'paperMetadata', resourceId: 'other'}, label: 'Metadata', selected: true, access: 'readWrite'}; await assert.rejects(catalog.validateParts(db, group, group.resourceId, [foreign], writingSource()), kind('InvalidInput')); await assert.rejects(catalog.metadata(db, 'other', testSources.metadata));
 });
 test('unchecked_sources_are_not_read_and_permissions_survive_native_freezing', async t => {
-  const db = await paperDb(t), root = await TempDir.create(t), store = (await AppStore.forTest(db, path.join(root.path, 'objects'))).withTestPaperMetadataSource(testSources.metadata), group = (await withDb(store, db => catalog.search(testSources.catalog(), db, '', writingSource())))[0]!.resource; if (group.kind !== 'paperGroup') assert.fail('group'); const parts = group.parts; parts[0]!.access = 'readWrite'; for (const part of parts.slice(1)) part.selected = false; const resource: Resource = {kind: 'paperGroup', newMemberAccess: null, groupAccess: null, resourceId: 'paper', parts}, frozen = await withDb(store, db => materialize(db, store, [resource])); assert.equal(frozen.length, 1); const anchor = decodeJsonValue(frozen[0]!.anchor!); assert.equal(record(must(anchor)).contextAccess, 'readWrite'); assert.equal(record(must(anchor)).content, 'metadata');
+  const db = await paperDb(t), root = await TempDir.create(t), store = (await AppStore.forTest(db, path.join(root.path, 'objects'))).withTestPaperMetadataSource(testSources.metadata), group = (await withDb(store, db => catalog.search(testSources.catalog(), db, '', writingSource())))[0]!.resource; if (group.kind !== 'paperGroup') assert.fail('group'); const parts = group.parts; parts[0]!.access = 'readWrite'; for (const part of parts.slice(1)) part.selected = false; const resource: Resource = {kind: 'paperGroup', newMemberAccess: null, groupAccess: null, resourceId: 'paper', parts}, frozen = await withDb(store, db => materialize(db, store, [resource])); assert.equal(frozen.length, 1); const anchor = decodeFixtureJson(frozen[0]!.anchor!); assert.equal(record(must(anchor)).contextAccess, 'readWrite'); assert.equal(record(must(anchor)).content, 'metadata');
   await withDb(store, db => db.exec(SQL['catalog_tests.rs'][6]!)); if (resource.kind !== 'paperGroup') assert.fail('paper group'); resource.parts[0]!.selected = false; assert.deepEqual(await withDb(store, db => materialize(db, store, [resource])), []);
 });
 test('metadata_source_keeps_core_identity_revision_and_the_callers_transaction', async t => {
   const root = await TempDir.create(t), store = (await AppStore.forTest(await paperDb(t), path.join(root.path, 'objects'))).withTestPaperMetadataSource(testSources.metadata), resources: Resource[] = [{kind: 'paperMetadata', resourceId: 'paper'}];
-  await withDb(store, async db => {const before = (await materialize(db, store, resources))[0]!; await db.exec('BEGIN DEFERRED'); await db.run(SQL['catalog_tests.rs'][7]!); const current = (await materialize(db, store, resources))[0]!, expected = decodeJsonValue('{"title":"Uncommitted Ω","itemType":"document","abstract":"","year":null,"container":"","volume":"","issue":"","pages":"","url":"","language":"","bibtexKey":"","creators":[],"identifiers":[]}');
+  await withDb(store, async db => {const before = (await materialize(db, store, resources))[0]!; await db.exec('BEGIN DEFERRED'); await db.run(SQL['catalog_tests.rs'][7]!); const current = (await materialize(db, store, resources))[0]!, expected = decodeFixtureJson('{"title":"Uncommitted Ω","itemType":"document","abstract":"","year":null,"container":"","volume":"","issue":"","pages":"","url":"","language":"","bibtexKey":"","creators":[],"identifiers":[]}');
     assert.equal(current.text, Buffer.from(encodeCanonicalJsonValue(expected)).toString()); assert.equal(current.sourceId, 'paper:paper:metadata'); assert.equal(current.resourceId, 'paper'); assert.equal(current.kind, 'paper'); assert.equal(current.anchor, '{"content":"metadata"}'); assert.equal(current.revision, `sha256:${createHash('sha256').update(current.text).digest('hex')}`); assert.notEqual(current.revision, before.revision); await db.exec('ROLLBACK'); const restored = (await materialize(db, store, resources))[0]!; assert.equal(restored.text, before.text); assert.equal(restored.revision, before.revision); assert.equal(restored.sourceId, before.sourceId);
   });
 });
