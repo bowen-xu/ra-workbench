@@ -26,3 +26,9 @@ export const alphabetical = (character: string): boolean => /^\p{Alphabetic}$/u.
 export const upper = (character: string): boolean => /^\p{Uppercase}$/u.test(character);
 export const asciiDigit = (character: string): boolean => /^[0-9]$/u.test(character);
 export const markerFamily = (family: string): Marker => ({family, depth: 1, token: null, ambiguous: false});
+/** Compress the distinct Rust sort keys present in a document into 1-based levels. */
+export function compressKeys<K>(keys: Map<number, K>): Map<number, number> {
+  const distinct = [...new Set(keys.values())].sort((left, right) => left < right ? -1 : left > right ? 1 : 0);
+  const levels = new Map(distinct.map((key, index) => [key, index + 1] as const));
+  return new Map([...keys].map(([index, key]) => [index, levels.get(key)!] as const));
+}

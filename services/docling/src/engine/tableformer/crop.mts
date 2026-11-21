@@ -3,7 +3,6 @@ import type {RgbImage} from '../../image-preprocessing.mts';
 import {cropImm} from '../imageops.mts';
 import type {Box4} from '../document.mts';
 import {f32, f32ToU32} from '../document/f32.mts';
-import {cropImm} from '../imageops.mts';
 import {timed} from '../timing.mts';
 import {interArea} from './inter-area.mts';
 function roundTiesEven(value: number): number {

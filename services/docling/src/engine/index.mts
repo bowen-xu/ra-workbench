@@ -52,5 +52,3 @@ export function convertImageWithOptions(bytes:Uint8Array,name:string,noTableForm
 }
 export function convertPages(pages:PdfPage[],name:string):Promise<DoclingDocument>{return convertPagesWithOptions(pages,name,false,false,false,new EnrichmentOptions());}
 export function convertPagesWithOptions(pages:PdfPage[],name:string,noTableFormer:boolean,noOcr:boolean,noTextPanels:boolean,enrich:EnrichmentOptions):Promise<DoclingDocument>{return oneShot(pipeline=>pipeline.noTableFormer(noTableFormer).noTextPanels(noTextPanels).noOcr(noOcr).enrichments(enrich).processPages(pages,name));}
-export function convertPages(pages:PdfPage[],name:string):Promise<DoclingDocument>{return convertPagesWithOptions(pages,name,false,false,false,new EnrichmentOptions());}
-export function convertPagesWithOptions(pages:PdfPage[],name:string,noTableFormer:boolean,noOcr:boolean,noTextPanels:boolean,enrich:EnrichmentOptions):Promise<DoclingDocument>{return oneShot(pipeline=>pipeline.noTableFormer(noTableFormer).noTextPanels(noTextPanels).noOcr(noOcr).enrichments(enrich).processPages(pages,name));}

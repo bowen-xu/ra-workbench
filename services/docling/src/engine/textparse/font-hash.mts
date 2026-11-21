@@ -12,3 +12,4 @@ export function hashByteSlice(bytes:Uint8Array):bigint {
   let last=(BigInt(bytes.length+8)&255n)<<56n;for(let k=0;i+k<bytes.length;k++)last|=BigInt(bytes[i+k]!)<<BigInt(k*8);
   word(last);v2^=255n;round();round();round();return(v0^v1^v2^v3)&MASK;
 }
+export const hashBytes = hashByteSlice;
