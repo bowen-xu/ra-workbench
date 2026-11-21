@@ -1,3 +1,4 @@
+import {copyDto} from '../serde-value.mts';
 // All five original notes/agent_rewrite/candidate/tests.rs cases, c54f796.
 import assert from'node:assert/strict';
 import{test}from'node:test';
@@ -36,8 +37,8 @@ test('whole_page_limits_apply_after_a_valid_small_selection_rewrite',()=>{
 test('valid_but_different_page_title_or_revision_is_not_a_rebase',()=>{
   const original=source([block('selected')],null);
   for(const field of['pageId','title','pageRevision']){
-    const current=structuredClone(original),value=raw(current.text);value[field]=field==='pageId'?randomUUID():field==='title'?'New title':5n;current.text=json(value);
-    assert.equal(typeof value.pageId,'string');current.resourceId=value.pageId;current.revision=`revision:${value.pageRevision}:sha256:${hash(current.text)}`;
+    const current=copyDto(original),value=raw(current.text);value[field]=field==='pageId'?randomUUID():field==='title'?'New title':5n;current.text=json(value);
+    assert.ok(typeof value.pageId==='string');current.resourceId=value.pageId;current.revision=`revision:${value.pageRevision}:sha256:${hash(current.text)}`;
     current.sourceId=`note:${hash(json([current.resourceId,null]))}`;current.anchor=json({schemaVersion:1n,pageId:current.resourceId,pageRevision:value.pageRevision!,blockId:null});
     assert.doesNotThrow(()=>preview(current,[edit('selected')]));assert.throws(()=>candidate(original,current,[edit('selected')]),field);
   }

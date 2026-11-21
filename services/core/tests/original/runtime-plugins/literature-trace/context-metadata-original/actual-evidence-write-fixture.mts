@@ -1,9 +1,10 @@
+import {type MutableDto} from '../../../serde-value.mts';
 import {copyDto} from '../../../serde-value.mts';
 /** All original evidence_write.rs setup/draft/source/call/save/create/link/links/claims/counts/outcome helpers. */
 import assert from 'node:assert/strict';import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';import {ClaimDraftSerde,type ClaimDraft,type NewEvidenceDraft} from '@research-assistant/workbench-backend-sdk/evidence-write';import type {ClaimsRequest} from '../../../../../src/runtime-plugins/literature-claims/index.mts';import type {NativeHostError} from '../../../../../src/runtime-plugins/native/diagnostics.mts';import {fixture,withDb,rowValues,object,type Fixture} from './actual-matrix-fixture.mts';
 export {fixture as setup};
 export function draft(){return copyDto(ClaimDraftSerde.decode(encodeJsonValue({projectId:'matrix-project',statement:' Human claim Ω ',changeReason:' manual_from_overview_source '})));}
-export function source(stance:string):NewEvidenceDraft{return{anchorId:'matrix-first-anchor',stance,rationale:' Manually chosen Ω '};}
+export function source(stance:string):MutableDto<NewEvidenceDraft>{return copyDto<NewEvidenceDraft>({anchorId:'matrix-first-anchor',stance,rationale:' Manually chosen Ω '});}
 export function call(f:Fixture,request:ClaimsRequest){return f.service.evidenceWrite(f.store.sharedAgentConnection(),f.key,request);}
 export async function save(f:Fixture,draft:ClaimDraft){const value=await call(f,{kind:'save',draft});assert.equal(value.kind,'claim');if(value.kind!=='claim')assert.fail('claim result');return value.claim;}
 export async function create(f:Fixture,claim:ClaimDraft,evidence:NewEvidenceDraft){const value=await call(f,{kind:'create',claim,evidence});assert.equal(value.kind,'claim');if(value.kind!=='claim')assert.fail('claim result');return value.claim;}

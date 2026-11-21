@@ -1,3 +1,4 @@
+import {type MutableDto, copyDto} from '../../../serde-value.mts';
 import {allArrays as readArrayRows} from '../../../../../src/storage/positional-sql.mts';
 /** Full original evidence_write_waits.rs Static/sql/draft/ready/setup/start/counts/finish and five cases. */
 import test from 'node:test';
@@ -23,7 +24,7 @@ import {claimsSqlForTest, evidenceReadSqlForTest} from './fixed-sql-test-sources
 import {SQL} from './non-actual-matrix-evidence-resources.mts';
 class Static implements claims.ClaimsPolicy {validate(input: EvidenceWriteInputV1): void {if (input.kind === 'claim') {assert.ok(['Manual original Ω', 'Concurrent accepted edit'].includes(input.statement)); assert.equal(input.epistemicRole, 'assertion');} else assert.fail('fixture preparation saves only a claim');}}
 function sql() {return claimsSqlForTest(EVIDENCE_WRITE_SQL, evidenceReadSqlForTest(EVIDENCE_READ_SQL));}
-function draft(): ClaimDraft {return ClaimDraftSerde.decode(encodeJsonValue({projectId: 'matrix-project', statement: ' Manual original Ω '}));}
+function draft(): MutableDto<ClaimDraft> {return copyDto<ClaimDraft>(ClaimDraftSerde.decode(encodeJsonValue({projectId: 'matrix-project', statement: ' Manual original Ω '})));}
 function ready(): CatalogOutput {return {kind: 'evidenceWriteDecision', decision: {rejection: null}};}
 async function setup(t: TestContext, update: boolean, outputs: readonly CatalogOutput[], gate: number | null): Promise<readonly [Fixture, ClaimDraft]> {
   const f = await Fixture.create(t); await seed(f); const claim = draft(); if (update) {const original = await withDb(f.store, db => claims.saveClaimFrom(sql(), new Static(), false, db, structuredClone(claim))); claim.id = original.id; claim.expectedRevision = 1n; claim.statement = 'First requested edit';}

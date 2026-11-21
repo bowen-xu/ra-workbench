@@ -1,3 +1,4 @@
+import {copyDto} from '../../serde-value.mts';
 /** Complete original data/tests.rs fixture and all11 immutable-grant cases. */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -37,7 +38,7 @@ test('rejects_a_foreign_owner_even_when_the_digest_matches', async () => {
   await using f = await Fixture.new(SQL); assertError(await failure(AcceptedDataResource.load(f.catalog, f.package_, 'literature_library', RESOURCE, grant(SQL))), 'runtime_plugin_data_owner_mismatch', f.package_.packageKey, RESOURCE);
 });
 test('rejects_a_forged_package_manifest_and_a_changed_manifest_file', async () => {
-  await using f = await Fixture.new(SQL); const forged = structuredClone(f.package_); forged.manifest = {...object(forged.manifest), version: 'forged-version'};
+  await using f = await Fixture.new(SQL); const forged = copyDto(f.package_); forged.manifest = {...object(forged.manifest), version: 'forged-version'};
   assertError(await failure(AcceptedDataResource.load(f.catalog, forged, OWNER, RESOURCE, grant(SQL))), 'runtime_plugin_data_manifest_mismatch', f.package_.packageKey, RESOURCE);
   await writeFile(join(f.directory, 'manifest.json'), '{changed}'); assertError(await failure(f.load(grant(SQL))), 'runtime_plugin_resource_changed', f.package_.packageKey, 'manifest.json');
 });

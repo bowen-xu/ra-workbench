@@ -70,6 +70,7 @@
     "check:core-agent-profiles": "node scripts/check-core-agent-profiles.mts",
     "check:core-all-types": "tsc -p services/core/tsconfig.all-tests.json --pretty false",
     "check:core-sql-original": "node scripts/check-core-sql-original.mts",
+    "check:core-fixture-values": "node scripts/check-core-fixture-values.mts",
     "check:core-native-runtime": "tsc -p scripts/tsconfig.core-build.json --pretty false && node scripts/check-core-native-runtime.mts",
     "check:core-writing-runtime": "tsc -p scripts/tsconfig.core-build.json --pretty false && node scripts/check-core-writing-runtime.mts"
   }

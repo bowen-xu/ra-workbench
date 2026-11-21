@@ -1,4 +1,5 @@
 import {insertReadingFixture} from '../../../notes/context-fixture.mts';
+import {withSqlGuard} from '../../../sqlite-guard.mts';
 /** Complete original context_metadata/tests/fixture/data.rs. Real Core storage, Note and submission owners. */
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -18,7 +19,7 @@ import {insertIn} from '../../../../../src/agent/repository/submissions.mts';
 import {SQL} from './resources.mts';
 export {AppStore};
 export function open(directory: string): Promise<AppStore> {return AppStore.openWithPaths({dataDirectory: directory, agentConfigurationDirectory: path.join(directory, 'configuration')}, AppStorePorts.withEvents(new RuntimeEvents(() => undefined), appStoreSourcesDefault()));}
-export async function withDb<T>(store: AppStore, action: (db: Connection) => Promise<T>): Promise<T> {const guard = await store.connection(); try {return await action(guard.raw);} finally {await guard.close();}}
+export function withDb<T>(store: AppStore, action: (db: Connection) => T | Promise<T>): Promise<T> {return withSqlGuard(() => store.connection(), action);}
 export function seed(store: AppStore, paper: string): Promise<readonly [string, string]> {
   return withDb(store, async db => {
     await db.run(SQL.data[0]!, [paper]); await db.run(SQL.data[1]!); await db.run(SQL.data[2]!, [paper]); await db.run(SQL.data[3]!, [paper]);

@@ -1,3 +1,4 @@
+import {copyDto} from '../../serde-value.mts';
 import {join as joinFixturePath} from 'node:path';
 import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 /** Full literature_concepts/tests/fixture.rs, finite canned Native reply only. */
@@ -12,7 +13,7 @@ async function open(directory:string){const sql=await sqlite3.open(join(director
 export class Fixture {
   private constructor(readonly directory:TempDir,public db:Database,readonly resources:ConceptResources){}
   static async new(t:TestContext){const directory=await TempDir.new(),db=await open(directory.path),root=join(directory.path,'packages/literature');await mkdir(join(root,'data'),{recursive:true});await writeFile(join(root,'manifest.json'),'{"id":"literature_library","entry":"index.js","styles":[]}');await writeFile(join(root,'index.js'),'export {};\n');const original=joinFixturePath(testRepositoryRoot(), 'tests/fixtures/native-resources-v1/literature/');for(const name of await readdir(original))if(name.endsWith('.sql'))await copyFile(join(original,name),join(root,'data',name));const catalog=new RuntimePluginCatalog(join(directory.path,'packages')),package_=(await catalog.discover()).packages[0],resources=await ConceptResources.load(catalog,package_),f=new Fixture(directory,db,resources);
-    await f.read(async sql=>{await sql.exec('BEGIN');await notes.createPageWithPaperIn(sql,{title:'Synthetic Core note before concept save',parentPageId:null,parentBlockPosition:null},null,PAGE);const document=structuredClone(await notes.loadDocumentValue(sql,PAGE));document.blocks[0].content={kind:'inline',items:[{type:'text',text:'Core Note remains independent of concept writes',styles:[]}]};await notes.saveDocumentIn(sql,{document,expectedRevision:0n,saveReason:'manual'});await sql.exec('COMMIT');});t.after(async()=>{await f.db[Symbol.asyncDispose]();await directory[Symbol.asyncDispose]();});return f;
+    await f.read(async sql=>{await sql.exec('BEGIN');await notes.createPageWithPaperIn(sql,{title:'Synthetic Core note before concept save',parentPageId:null,parentBlockPosition:null},null,PAGE);const document=copyDto(await notes.loadDocumentValue(sql,PAGE));document.blocks[0].content={kind:'inline',items:[{type:'text',text:'Core Note remains independent of concept writes',styles:[]}]};await notes.saveDocumentIn(sql,{document,expectedRevision:0n,saveReason:'manual'});await sql.exec('COMMIT');});t.after(async()=>{await f.db[Symbol.asyncDispose]();await directory[Symbol.asyncDispose]();});return f;
   }
   read<T>(fn:(db:Connection)=>Promise<T>){return this.db.withGuard(db=>fn(db.raw));}
   apply(value:ConceptPreparationV1){return this.db.withGuard(db=>apply(db,this.resources,value));}

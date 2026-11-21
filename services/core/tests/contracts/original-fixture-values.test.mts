@@ -1,0 +1,80 @@
+import test, {type TestContext} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdir, mkdtemp, rm} from 'node:fs/promises';
+import path from 'node:path';
+import {setImmediate} from 'node:timers/promises';
+import {F64BitsV1} from '@research-assistant/workbench-backend-sdk/duplicate-review';
+import {CatalogOutputSerde, type CatalogOutput} from '@research-assistant/workbench-backend-sdk/catalog';
+import {EvidenceMatrixDraftSerde} from '@research-assistant/workbench-backend-sdk/evidence-matrix';
+import {Database} from '../../src/data-interface/database.mts';
+import {migrate} from '../../src/storage/testing-migrations.mts';
+import {openFixtureConnection} from '../original/agent/sqlite-fixture-owner.mts';
+import {copyDto} from '../original/serde-value.mts';
+import {withSqlGuard} from '../original/sqlite-guard.mts';
+import {draft, cell, statement} from '../original/runtime-plugins/literature-trace/context-metadata-original/matrix-fixture.mts';
+
+async function database(t: TestContext): Promise<Database> {
+  const parent = path.resolve('.tmp/stages-3/core-owned-fixture-values/databases');
+  await mkdir(parent, {recursive: true});
+  const root = await mkdtemp(path.join(parent, 'fixture-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const sql = await openFixtureConnection(path.join(root, 'data.sqlite'));
+  await migrate(sql);
+  return Database.open(sql, path.join(root, 'log'));
+}
+function gate() {
+  let release!: () => void;
+  const promise = new Promise<void>(resolve => {release = resolve;});
+  return {promise, release};
+}
+
+test('original fixture reads settle synchronous values and failures before releasing the real SQL guard', {timeout: 30000}, async t => {
+  await using owner = await database(t);
+  assert.equal(await withSqlGuard(() => owner.lock(), sql => sql.inTransaction), false);
+  const original = new Error('synthetic original fixture failure');
+  await assert.rejects(withSqlGuard(() => owner.lock(), () => {throw original;}), cause => cause === original);
+  await assert.rejects(withSqlGuard(() => owner.lock(), async () => {await setImmediate(); throw original;}), cause => cause === original);
+  assert.deepEqual(await withSqlGuard(() => owner.lock(), sql => sql.get('select 7 as value')), {value: 7});
+});
+
+test('an awaited original fixture read retains Core admission while another actual SQL read queues', {timeout: 30000}, async t => {
+  await using owner = await database(t);
+  const entered = gate(), released = gate();
+  const first = withSqlGuard(() => owner.lock(), async sql => {
+    await sql.exec('create table original_fixture(value text)');
+    entered.release(); await released.promise;
+    await sql.run('insert into original_fixture values(?)', 'synthetic');
+    return 'settled';
+  });
+  let queued: Promise<unknown> | undefined;
+  try {
+    await entered.promise;
+    let read = false;
+    queued = withSqlGuard(() => owner.lock(), async sql => {read = true; return sql.get('select value from original_fixture');});
+    await setImmediate(); assert.equal(read, false);
+    released.release(); assert.equal(await first, 'settled'); assert.deepEqual(await queued, {value: 'synthetic'});
+  } finally {released.release(); await Promise.allSettled([first, ...(queued === undefined ? [] : [queued])]);}
+});
+
+test('owned matrix fixture DTOs retain separate arrays, exact revisions and their actual public decoder', () => {
+  const first = draft(), second = draft();
+  first.id = 'synthetic-owned'; first.expectedRevision = 9007199254740993n; first.paperIds.reverse();
+  const dimension = first.dimensions[0]; assert.ok(dimension); dimension.label = 'Edited';
+  assert.equal(second.id, null); assert.deepEqual(second.paperIds, ['paper', 'matrix-second']);
+  assert.equal(second.dimensions[0]?.label, 'Claims');
+  assert.deepEqual(EvidenceMatrixDraftSerde.decode(EvidenceMatrixDraftSerde.encode(first)), first);
+  const populated = cell('synthetic-owned'); populated.coverageState = 'populated'; populated.statements.push(statement());
+  const changed = copyDto(populated); const selected = changed.statements[0]; assert.ok(selected); selected.evidenceAnchorIds.push('other');
+  assert.deepEqual(populated.statements[0]?.evidenceAnchorIds, ['matrix-first-anchor']);
+});
+
+test('owned codec copies preserve opaque SDK constructors and exact floating point bits', () => {
+  const original: CatalogOutput = {kind: 'duplicateCandidates', items: [{id: 'candidate', leftItemId: 'left', leftTitle: 'Original', rightItemId: 'right', rightTitle: 'Synthetic', reason: 'doi', confidenceBits: F64BitsV1.fromF64(-0)}]};
+  const changed = copyDto(original, CatalogOutputSerde);
+  assert.equal(changed.kind, 'duplicateCandidates');
+  if (changed.kind !== 'duplicateCandidates') assert.fail('wrong copied variant');
+  const row = changed.items[0], initial = original.items[0]; assert.ok(row && initial);
+  row.leftTitle = 'Edited'; assert.equal(initial.leftTitle, 'Original');
+  assert.ok(row.confidenceBits instanceof F64BitsV1); assert.notEqual(row.confidenceBits, initial.confidenceBits);
+  assert.equal(row.confidenceBits.asString(), initial.confidenceBits.asString()); assert.ok(Object.is(row.confidenceBits.toF64(), -0));
+});

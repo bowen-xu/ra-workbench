@@ -1,3 +1,4 @@
+import {copyDto} from '../../../serde-value.mts';
 /** Original derived_views.rs full five ignored cases. */
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {DerivedResearchViewDraftSerde} from '@research-assistant/workbench-backend-sdk/derived-view';
@@ -14,7 +15,7 @@ test('actual_package_derived_views_create_update_preserve_history_and_reopen',re
   const error=await rejected(save(f,draft));assert.equal(error.code,'revision_conflict');assert.equal(error.currentRevision,2n);f=await reopenActualFixture(f,false);assert.deepEqual(await list(f),[changed]);assert.deepEqual(await counts(f),[1,2]);await close(f);
 });
 test('actual_package_derived_views_preserve_original_validation_order_and_scope',requiresPackage,async t=>{
-  const[f,draft]=await setup(t),created=await save(f,structuredClone(draft));for(const[kind,message]of[[0,'派生研究视图参数无效'],[1,'派生视图输入无效'],[2,'派生视图输入修订不在项目范围内'],[3,'派生视图条目必须由所选输入证据支持'],[4,'派生视图不能移动到另一项目'],[5,'新派生视图不能携带预期版本']]as const){const invalid=structuredClone(draft);
+  const[f,draft]=await setup(t),created=await save(f,structuredClone(draft));for(const[kind,message]of[[0,'派生研究视图参数无效'],[1,'派生视图输入无效'],[2,'派生视图输入修订不在项目范围内'],[3,'派生视图条目必须由所选输入证据支持'],[4,'派生视图不能移动到另一项目'],[5,'新派生视图不能携带预期版本']]as const){const invalid=copyDto(draft);
     switch(kind){case 0:invalid.title='';invalid.inputs[0].objectKind='other';break;case 1:invalid.inputs[0].objectKind='other';break;case 2:invalid.inputs[0].objectRevision=999n;break;case 3:invalid.items[0].evidenceAnchorIds=['unselected-anchor'];break;case 4:await withDb(f.store,async db=>{await db.run("insert into research_projects(id,title,summary,created_at) values('other','Other','','now')");await db.run("insert into project_items(project_id,item_id,added_at) values('other','paper','now'),('other','matrix-second','now')");await db.run("update evidence_matrices set project_id='other'");});invalid.projectId='other';invalid.id=created.id;invalid.expectedRevision=1n;break;default:await withDb(f.store,db=>db.run("update evidence_matrices set project_id='matrix-project'"));invalid.expectedRevision=9n;}
     const error=await rejected(save(f,invalid));assert.ok(error.message.includes(message),String(kind)+': '+error.message);assert.deepEqual(await counts(f),[1,1]);
   }await close(f);

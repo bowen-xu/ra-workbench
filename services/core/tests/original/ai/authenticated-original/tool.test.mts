@@ -1,3 +1,4 @@
+import {type MutableDto, copyDto} from '../../serde-value.mts';
 /** Complete original ignored tool_smoke.rs two-call checkpoint acceptance. */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,10 +28,10 @@ async function response(transport: ResponsesTransport, request: ModelRequest) {
 }
 async function roundtrip(bridge: CodexAppServerManager, directory: string, effort: string | null): Promise<void> {
   const model = {providerId: 'openai', modelId: 'gpt-5.6-terra', revision: null}, scope = randomUUID(), state = new ResponsesContinuation(scope, structuredClone(model), 1024 * 1024);
-  const request: ModelRequest = {capturedHistory: null, requestId: randomUUID(), model: structuredClone(model),
+  const request: MutableDto<ModelRequest> = copyDto<ModelRequest>({capturedHistory: null, requestId: randomUUID(), model: structuredClone(model),
     messages: [{kind: 'user', sourceItemId: null, content: [{kind: 'text', text: 'Synthetic tool test: call synthetic_lookup exactly once with empty arguments. After its result, reply with only the returned code. Do not guess the code or call again.'}]}],
     tools: [{namespace: null, name: 'synthetic_lookup', description: 'Returns a synthetic verification code; no files, network or user data.', parameters: {type: 'object', properties: {}, additionalProperties: false}}],
-    maxOutputTokens: 256, parallelToolCalls: false, reasoningEffort: effort};
+    maxOutputTokens: 256, parallelToolCalls: false, reasoningEffort: effort});
   const first = await response(transport(bridge, state, effort), structuredClone(request));
   if (first.toolCalls.length !== 1 || first.toolCalls[0]?.name !== 'synthetic_lookup') throw new ModelError('InvalidStream');
   const call = parseToolCallIntent(first.toolCalls[0]); assert.deepEqual(call.arguments, {});

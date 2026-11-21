@@ -11,6 +11,7 @@ import {ContentSerde, savePlanEncode, storedRowDecode, type Content, type Stored
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {Database} from '../../../../src/data-interface/database.mts';
 import type {Connection} from '../../../../src/storage/connection.mts';
+import {withSqlGuard} from '../../sqlite-guard.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import {LiteratureTraceService} from '../../../../src/runtime-plugins/literature-trace/service.mts';
 import {NativeHost} from '../../../../src/runtime-plugins/native/transport.mts';
@@ -37,8 +38,8 @@ export async function rows(db: Connection, sql: string): Promise<readonly (reado
   const statement = await db.prepare(sql);
   try {return (await readArrayRows(statement, []));} finally {await statement.finalize();}
 }
-export async function locked<T>(db: Database, action: (raw: Connection) => Promise<T>): Promise<T> {
-  const guard = await db.lock(); try {return await action(guard.raw);} finally {await guard.close();}
+export function locked<T>(db: Database, action: (raw: Connection) => T | Promise<T>): Promise<T> {
+  return withSqlGuard(() => db.lock(), action);
 }
 export async function flags(db: Connection): Promise<readonly [bigint, bigint, bigint]> {
   const row = (await rows(db, SQL.bootstrap[1]!))[0]!;

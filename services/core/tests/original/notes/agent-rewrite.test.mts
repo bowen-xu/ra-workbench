@@ -1,3 +1,4 @@
+import {copyDto} from '../serde-value.mts';
 // All four original notes/agent_rewrite/tests.rs assertions; source-only port.
 import assert from 'node:assert/strict';
 import{test}from'node:test';
@@ -25,7 +26,7 @@ test('refuses_lossy_unknown_fields_invalid_content_and_duplicate_or_empty_operat
   const nested=block('text');object(array(object(nested.content).items)[0]).future=true;assert.throws(()=>preview(source([nested],null),[edit('text')]));
 });
 test('rejects_corrupted_identity_and_selection_even_if_the_body_hash_is_recomputed',()=>{
-  const valid=source([block('text')],'text');let corrupt=structuredClone(valid);corrupt.text+=' ';assert.throws(()=>preview(corrupt,[edit('text')]));
+  const valid=source([block('text')],'text');let corrupt=copyDto(valid);corrupt.text+=' ';assert.throws(()=>preview(corrupt,[edit('text')]));
   corrupt=structuredClone(valid);corrupt.resourceId=randomUUID();assert.throws(()=>preview(corrupt,[edit('text')]));
   corrupt=structuredClone(valid);corrupt.sourceId+='0';assert.throws(()=>preview(corrupt,[edit('text')]));
   corrupt=structuredClone(valid);corrupt.kind='manuscript';assert.throws(()=>preview(corrupt,[edit('text')]));

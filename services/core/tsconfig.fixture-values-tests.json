@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "typeRoots": ["./node_modules/@types", "../../node_modules/@types"]
+  },
+  "include": [
+    "src/**/*.mts",
+    "src/**/*.ts",
+    "tests/original/notes/agent-rewrite.test.mts",
+    "tests/original/notes/agent-rewrite-candidate.test.mts",
+    "tests/contracts/original-fixture-values.test.mts"
+  ],
+  "exclude": []
+}

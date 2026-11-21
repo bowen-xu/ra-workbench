@@ -1,3 +1,4 @@
+import {type MutableDto, copyDto} from '../../serde-value.mts';
 /** Original ai/tests.rs directory, database, draft and saved-settings helpers. */
 import {mkdir, rm} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
@@ -12,10 +13,10 @@ export class TestDirectory implements AsyncDisposable {
   credentials(): JsonCredentialStore {return JsonCredentialStore.fromPath(join(this.path, 'credentials.json'));}
   async [Symbol.asyncDispose](): Promise<void> {await rm(this.path, {recursive: true, force: true});}
 }
-export function diagnosticDraft(providerId: string): AiTaskSpecDraft {return {taskKind: 'provider_diagnostic', providerId, modelSelection: null, userGoal: '',
+export function diagnosticDraft(providerId: string): MutableDto<AiTaskSpecDraft> {return copyDto<AiTaskSpecDraft>({taskKind: 'provider_diagnostic', providerId, modelSelection: null, userGoal: '',
   pipelineVersion: 'diagnostic-v1', promptVersion: 'diagnostic-v1', outputSchemaVersion: 1n, maxInputTokens: 128n, maxOutputTokens: 64n, timeoutMs: 5000n,
   scopeItems: [], overviewFields: [], overviewProfileSelectionRevision: null, paperTemplateRef: null, suggestionCandidateKind: null, matrixSynthesisContext: null,
-  baseCandidateId: null, baseCandidateRevision: null, confirmedScopeHash: null, cloudConsentVersion: null};}
+  baseCandidateId: null, baseCandidateRevision: null, confirmedScopeHash: null, cloudConsentVersion: null});}
 export function savedDraft(settings: AiProviderSettings): AiProviderSettingsDraft {return {providerId: settings.providerId, enabled: settings.enabled, baseUrl: settings.baseUrl,
   region: settings.region, modelId: settings.modelId, thinkingMode: settings.thinkingMode, timeoutMs: settings.timeoutMs};}
 export function deepseekDraft(): AiProviderSettingsDraft {return {providerId: 'deepseek', enabled: true, baseUrl: 'https://api.deepseek.com', region: '', modelId: 'deepseek-v4-flash', thinkingMode: 'disabled', timeoutMs: 60000n};}

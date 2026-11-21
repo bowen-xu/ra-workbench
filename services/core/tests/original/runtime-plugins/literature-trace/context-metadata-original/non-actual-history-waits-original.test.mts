@@ -1,10 +1,11 @@
+import {type MutableDto, copyDto} from '../../../serde-value.mts';
 /** Complete original analysis_history_waits.rs helpers and all three cases. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {HistoryInputV1Serde, HistoryResultV1Serde, type HistoryRequestV1} from '@research-assistant/workbench-backend-sdk/analysis-history';
-import type {CatalogOutput} from '@research-assistant/workbench-backend-sdk/catalog';
+import {CatalogOutputSerde,type CatalogOutput} from '@research-assistant/workbench-backend-sdk/catalog';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {readSelected} from '../../../../../src/runtime-plugins/literature-analysis/commands.mts';
 import {PaperAnalysisWorkflowManager} from '../../../../../src/runtime-plugins/literature-analysis/manager.mts';
@@ -13,7 +14,7 @@ import {readManifest, array} from '../../native/package-original-fixture.mts';
 import {Fixture, tasks, withDb, timeout, WAIT, failure, hostAbsent, encodePayload} from './workflow-wait-original-fixture.mts';
 import {SQL} from './non-actual-workflow-history-resources.mts';
 function request(): HistoryRequestV1 {return {kind: 'latest', paperId: 'paper'};}
-function response(): CatalogOutput {return {kind: 'analysisHistory', outcome: {input: {cborBase64: encodePayload({request: request(), workflow: null}, HistoryInputV1Serde)}, resultCborBase64: encodePayload({Ok: null}, HistoryResultV1Serde)}};}
+function response(): MutableDto<CatalogOutput> {return copyDto<CatalogOutput>({kind: 'analysisHistory', outcome: {input: {cborBase64: encodePayload({request: request(), workflow: null}, HistoryInputV1Serde)}, resultCborBase64: encodePayload({Ok: null}, HistoryResultV1Serde)}},CatalogOutputSerde);}
 async function configure(f: Fixture, outputs: readonly CatalogOutput[], gate: number | null): Promise<void> {
   const directory = path.join(f.package_.path, 'writing'), manifest = path.join(directory, 'manifest.json'), value = await readManifest(manifest); array(value.provides).push({id: 'literature.analysis-history', version: 1n}); await fs.writeFile(manifest, encodeJsonValue(value));
   for (const name of ['workflow', 'latest', 'turns', 'attempts']) {const file = `analysis-history-${name}.v1.sql`; await fs.copyFile(path.join(resourceDirectory(), file), path.join(directory, 'data', file));} await f.configure(outputs, gate, false);

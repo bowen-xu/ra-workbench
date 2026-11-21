@@ -1,3 +1,4 @@
+import {type MutableDto, copyDto} from '../../../serde-value.mts';
 /** Complete original analysis_workflow_waits/fixtures.rs helpers and Deferred adapter. */
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -28,7 +29,7 @@ const string = (value: JsonValue | undefined): string => {assert.ok(typeof value
 const fromValue = <T,>(serde: Serde<T>, value: JsonValue | undefined): T => {assert.ok(value !== undefined); return serde.decode(encodeJsonValue(value));};
 const asValue = <T,>(serde: Serde<T>, value: T): JsonValue => decodeJsonValue(serde.encode(value));
 async function responses(): Promise<Record<string, JsonValue>> {return object(decodeJsonValue(await readFile(new URL('../../../../../../../tests/fixtures/workflow-wait-responses-v1/responses.json', import.meta.url))));}
-export async function task(input: OverviewTaskInputV1): Promise<AiTaskSpecDraft> {const source = await responses(), observed = object(asValue(OverviewTaskInputV1Serde, input)), reference = input.template; assert.ok(reference !== null); object(observed.template).templateResourceId = '__template_id__'; assert.deepEqual(observed, source.taskInput); const draft = object(structuredClone(source.task)); draft.paperTemplateRef = asValue(PaperTemplateRefSerde, reference); return fromValue(AiTaskSpecDraftSerde, draft);}
+export async function task(input: OverviewTaskInputV1): Promise<MutableDto<AiTaskSpecDraft>> {const source = await responses(), observed = object(asValue(OverviewTaskInputV1Serde, input)), reference = input.template; assert.ok(reference !== null); object(observed.template).templateResourceId = '__template_id__'; assert.deepEqual(observed, source.taskInput); const draft = object(structuredClone(source.task)); draft.paperTemplateRef = asValue(PaperTemplateRefSerde, reference); return copyDto<AiTaskSpecDraft>(fromValue(AiTaskSpecDraftSerde, draft));}
 export async function context() {return decodePayload(string((await responses()).contextCbor), PreparedPaperContextV1Serde);}
 export async function pageRows(attachment: AttachmentEvidence, pages: readonly (readonly [bigint, string])[]) {const fixture = await responses(), input = object(fixture.pageInput); assert.deepEqual(asValue(AttachmentEvidenceSerde, attachment), input.attachment); assert.deepEqual(pages, input.pages); return array(fixture.pageRows).map(value => fromValue(PreparedPageEvidenceSerde, value));}
 export async function selectionRows(source: AnchorEvidence | null) {const fixture = await responses(); assert.ok(source !== null); assert.deepEqual(asValue(AnchorEvidenceSerde, source), fixture.selectionInput); return array(fixture.selection).map(value => fromValue(AiEvidencePreviewSerde, value));}
