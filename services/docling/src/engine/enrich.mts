@@ -81,14 +81,14 @@ export class CodeFormula {
     const features = floatOutput(vision, 'image_features', 'code-formula: vision output').slice();
     const prompt = `<|start_of_role|>user:${imagePrompt(rows, columns)}<${kind}><end_of_utterance>\nassistant:`;
     const ids = this.tokenizer.encode(prompt, {add_special_tokens: false}).ids.map(BigInt), seq = ids.length;
-    const embeddings = await this.embedIds(ids), positionsOfImages = ids.flatMap((id, i) => id === IMAGE_TOKEN_ID ? [i] : []);
+    const embeddings = await this.embedIds(ids), positionsOfImages = ids.flatMap((id: bigint, i: number) => id === IMAGE_TOKEN_ID ? [i] : []);
     if (positionsOfImages.length !== nTiles * IMAGE_SEQ_LEN) throw new Error(`code-formula: ${positionsOfImages.length} image tokens for ${nTiles} tiles`);
-    positionsOfImages.forEach((position, i) => embeddings.set(features.subarray(i * HIDDEN, (i + 1) * HIDDEN), position * HIDDEN));
+    positionsOfImages.forEach((position: number, i: number) => embeddings.set(features.subarray(i * HIDDEN, (i + 1) * HIDDEN), position * HIDDEN));
     const empty = (): Tensor => new runtime.Tensor('float32', new Float32Array(), [N_LAYERS, 1, N_KV, 0, HEAD_DIM]);
     let cache: [Tensor, Tensor] | null = null, pastLength = 0, positions = Array.from({length: seq}, (_, i) => BigInt(i));
     let input = embeddings, inputSeq = seq; const outputIds: number[] = [];
     for (let step = 0; step < Math.max(0, MODEL_MAX_LEN - seq); step++) {
-      const out = await this.decoder.run({inputs_embeds: new runtime.Tensor('float32', input, [1, inputSeq, HIDDEN]),
+      const out: InferenceSession.ReturnType = await this.decoder.run({inputs_embeds: new runtime.Tensor('float32', input, [1, inputSeq, HIDDEN]),
         position_ids: new runtime.Tensor('int64', BigInt64Array.from(positions), [1, positions.length]), past_k: cache?.[0] ?? empty(), past_v: cache?.[1] ?? empty()});
       const logits = floatOutput(out, 'logits', 'code-formula: logits');
       let best = -1;
