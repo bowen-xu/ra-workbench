@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "typeRoots": ["./node_modules/@types", "../../node_modules/@types"]
+  },
+  "include": [
+    "src/**/*.mts",
+    "src/**/*.ts",
+    "tests/original/platform/browser-connector-original.test.mts",
+    "tests/original/platform/browser-lease-original.test.mts"
+  ],
+  "exclude": []
+}

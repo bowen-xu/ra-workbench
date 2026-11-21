@@ -34,6 +34,7 @@ const testConfigurations = new Map([
   ['--with-fixture-values-tests', 'services/core/tsconfig.fixture-values-tests.json'],
   ['--with-structured-tests', 'services/core/tsconfig.structured-tests.json'],
   ['--with-public-entry-tests', 'services/core/tsconfig.public-entry-tests.json'],
+  ['--with-browser-tests', 'services/core/tsconfig.browser-tests.json'],
 ]);
 const allowed = new Set(['--incremental', ...testConfigurations.keys()]);
 if (new Set(arguments_).size !== arguments_.length || arguments_.some(value => !allowed.has(value))
