@@ -1,6 +1,6 @@
 // Original sqlite_store_tests.rs and sqlite_store.rs::commit_race_tests.
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
-import {HistoryQuery,LiveConversation} from '@research-assistant/agent-core/conversation';
+import {StoreError,HistoryQuery,LiveConversation} from '@research-assistant/agent-core/conversation';
 import {decodeAgentEvent,ConversationProjection} from '@research-assistant/agent-core/protocol';
 import {decodeJsonValue,encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {SqliteConversationStore} from '../../../../src/agent/repository/sqlite-store.mts';
@@ -9,14 +9,14 @@ import {database,id,lease,shared,stringCodec,kind,count,Notify} from './fixture.
 async function setup(){const connection=await database(),owner=shared(connection);return {connection,owner,store:new SqliteConversationStore<string>(owner,'Paper',stringCodec),conversation:id()};}
 test('live_owner_uses_lazy_sqlite_storage_and_preserves_committed_prefix',async()=>{
  const {store,conversation}=await setup(),live=await LiveConversation.create(store,lease(conversation)),query=new HistoryQuery(conversation,0n,10);
- await assert.rejects(store.history(query),error=>kind('NotFound')(error)&&error.conversation_id===conversation);
+ await assert.rejects(store.history(query),error=>error instanceof StoreError&&kind('NotFound')(error)&&error.conversation_id===conversation);
  await live.append(['first']);assert.equal(await live.persist(),1n);await live.append(['unsaved']);live.discard();
  const [resumed,page]=await LiveConversation.resume(store,lease(conversation),10);assert.deepEqual(page.items,['first']);await resumed.append(['second']);assert.equal(await resumed.shutdown(),2n);assert.deepEqual((await store.history(query)).items,['first','second']);
 });
 test('failed_first_commit_does_not_materialize_metadata_and_can_retry',async()=>{
  const {connection,store,conversation}=await setup(),live=await LiveConversation.create(store,lease(conversation));
  await connection.exec("create trigger fail_item before insert on agent_items begin select raise(abort, 'injected'); end;");await live.append(['pending']);await assert.rejects(live.persist(),kind('Unavailable'));
- await assert.rejects(store.history(new HistoryQuery(conversation,0n,10)),error=>kind('NotFound')(error)&&error.conversation_id===conversation);await connection.exec('drop trigger fail_item;');assert.equal(await live.persist(),1n);assert.equal(await live.flush(),1n);
+ await assert.rejects(store.history(new HistoryQuery(conversation,0n,10)),error=>error instanceof StoreError&&kind('NotFound')(error)&&error.conversation_id===conversation);await connection.exec('drop trigger fail_item;');assert.equal(await live.persist(),1n);assert.equal(await live.flush(),1n);
 });
 test('empty_persist_is_durable_and_competing_or_stale_handles_do_not_close_it',async()=>{
  const {store,conversation}=await setup(),oldLease=lease(conversation),old=await LiveConversation.create(store,oldLease);assert.equal(await old.persist(),0n);
@@ -34,7 +34,7 @@ test('dropping_queued_flush_or_owner_cancels_before_database_commit',async()=>{
  }
 });
 test('typed_events_survive_storage_and_rebuild_the_conversation',async()=>{
- const {owner}=await setup(),values=decodeJsonValue(readFileSync(new URL('../../../../../../tests/fixtures/agent-events-v1.json',import.meta.url)));assert.ok(Array.isArray(values));const events=values.map(value=>decodeAgentEvent(encodeJsonValue(value))),conversation=events[0]!.conversationId();
+ const {owner}=await setup(),values=decodeJsonValue(readFileSync(new URL('../history-control-original/fixtures/agent-events-v1.json',import.meta.url)));assert.ok(Array.isArray(values));const events=values.map(value=>decodeAgentEvent(encodeJsonValue(value))),conversation=events[0]!.conversationId();
  const store=new SqliteConversationStore(owner,'Protocol fixture',agentEventCodec),live=await LiveConversation.create(store,lease(conversation));await live.append(events);assert.equal(await live.shutdown(),BigInt(events.length));
  const [resumed,page]=await LiveConversation.resume(store,lease(conversation),100);assert.deepEqual(page.items,events);const projection=new ConversationProjection(conversation);for(const event of page.items)projection.apply(event);assert.equal(projection.turn('00000000-0000-0000-0000-000000000002')!.outcome,'completed');resumed[Symbol.dispose]();
 });

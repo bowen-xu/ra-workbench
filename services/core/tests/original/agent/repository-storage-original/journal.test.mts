@@ -1,14 +1,14 @@
 // c54f796 repository/tests.rs: all six original tests and SQL failure trigger.
-import test from 'node:test';import assert from 'node:assert/strict';import sqlite3 from '@appthreat/sqlite3';import {join} from 'node:path';
+import test from 'node:test';import assert from 'node:assert/strict';import {openFixtureConnection} from '../sqlite-fixture-owner.mts';import {join} from 'node:path';
 import {HistoryQuery} from '@research-assistant/agent-core/conversation';
 import {createConversation,appendBatch,readHistory} from '../../../../src/agent/repository/journal.mts';
 import {database,id,stringCodec,temporary,migrateThrough,kind,count} from './fixture.mts';
 import type {Connection} from '../../../../src/storage/connection.mts';
 const history=async(db:Connection,conversation:ReturnType<typeof id>)=>(await readHistory(db,new HistoryQuery(conversation,0n,500),stringCodec)).items;
 test('journal_survives_close_and_reopens_without_codex_files',async t=>{
- const path=join(temporary(t),'research.sqlite3'),conversation=id(),batch=id();let db=await sqlite3.open(path);await migrateThrough(db,67);
+ const path=join(temporary(t),'research.sqlite3'),conversation=id(),batch=id();let db=await openFixtureConnection(path);await migrateThrough(db,67);
  await createConversation(db,conversation,'Paper');await appendBatch(db,conversation,batch,0n,['first','second'],stringCodec);await db.close();
- db=await sqlite3.open(path);try{await db.exec('pragma foreign_keys=on');assert.deepEqual(await history(db,conversation),['first','second']);assert.equal(await appendBatch(db,conversation,batch,0n,['first','second'],stringCodec),2n);assert.equal((await history(db,conversation)).length,2);}finally{await db.close();}
+ db=await openFixtureConnection(path);try{await db.exec('pragma foreign_keys=on');assert.deepEqual(await history(db,conversation),['first','second']);assert.equal(await appendBatch(db,conversation,batch,0n,['first','second'],stringCodec),2n);assert.equal((await history(db,conversation)).length,2);}finally{await db.close();}
 });
 test('partial_insert_failure_rolls_back_items_batch_and_watermark',async()=>{
  const db=await database(),conversation=id(),batch=id();try{await createConversation(db,conversation,'Paper');

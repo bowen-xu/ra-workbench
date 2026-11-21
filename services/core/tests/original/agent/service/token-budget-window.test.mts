@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'; import {test} from 'node:test'; import {randomUUID} from 'node:crypto';
 import {DurableConversation, SessionError} from '@research-assistant/agent-core/session';
 import {StoreError} from '@research-assistant/agent-core/conversation';
-import {TokenBudgetPolicy, defaultTokenBudgetSettings, type TokenBudgetStatus} from '@research-assistant/agent-core/context';
+import {TokenBudgetPolicy, defaultTokenBudgetSettings, type TokenBudgetStatus} from '@research-assistant/agent-core/context/token-budget';
 import {serviceSetup, serviceStart as start, event, uuid} from '../repository/session-fixture.mts';
 import type {AgentSessionService} from '../../../../src/agent/service.mts';
 function policy(): TokenBudgetPolicy {return TokenBudgetPolicy.resolve({...defaultTokenBudgetSettings(), reminder_threshold_tokens: 20n,
@@ -11,8 +11,9 @@ function status(): TokenBudgetStatus {return {active_context_tokens: 100n, auto_
   full_context_window_limit: 200n, base_window_tokens_remaining: 0n, full_context_window_limit_reached: false, token_limit_reached: false};}
 /** The original service Slot mutex guards the real session for the entire operation. */
 async function withSession<Result>(service: AgentSessionService, id: string, action: (session: DurableConversation) => Result | Promise<Result>): Promise<Result> {
-  const owner = await service.slot(id, false).acquire();
-  try {assert.notEqual(owner.value, null); if (owner.value === null) throw new Error('session is not open'); return await action(owner.value);}
+  using handle = service.slot(id, false);
+  const owner = await handle.lock();
+  try {assert.notEqual(owner.owner.value, null); if (owner.owner.value === null) throw new Error('session is not open'); return await action(owner.owner.value);}
   finally {owner.release();}
 }
 test('persisted_claim_requires_acknowledgement_and_ambiguous_writes_fence_the_owner', async t => {

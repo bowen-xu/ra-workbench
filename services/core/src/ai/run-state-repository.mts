@@ -66,6 +66,10 @@ async function finishRunIn(tx: Connection, runId: string, status: string, errorC
              error_code = ?3, error_message = ?4,
              finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
          where run_id = ?1 and status in ('queued', 'running')`, [runId, status, errorCode, errorMessage]);
+
+  if (boolean(await requiredRow(tx, "select exists(select 1 from sqlite_master where type='table' and name='agent_legacy_ai_run_bindings') as value", []), 'value')) {
+    await tx.run('update agent_legacy_ai_run_bindings set terminal_status = ?2 where ai_run_id = ?1', [runId, status]);
+  }
 }
 export async function finishRunGuarded(guard: DatabaseGuard, runId: string, status: string, errorCode: string | null, errorMessage: string | null, usage: Usage): Promise<void> {
   if (!['needs_review', 'partial', 'failed', 'canceled'].includes(status)) throw new AiError('InvalidInput', '无效的 AI 运行终态');
