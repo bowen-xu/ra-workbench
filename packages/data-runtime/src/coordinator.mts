@@ -19,6 +19,7 @@ export class Coordinator<Command, Result> {
   private pendingSizes: number[] = [];
   private pendingBytes = 0;
   private blocked = false;
+  private inspectionPoisoned = false;
   private closed = false;
   private queue: Promise<void> = Promise.resolve();
   private operations = 0;
@@ -243,9 +244,15 @@ export class Coordinator<Command, Result> {
   }
 
   inspectionGuard<Value>(inspect: (snapshot: InspectionSnapshot) => Promise<Value>): Promise<Value> {
-    // This is available when blocked/closed and performs no storage callbacks.
-    return this.exclusive(async () => inspect({accepted: this.fence(), materialized: this.materialized,
-      pendingRecords: this.pending.length, pendingBytes: this.pendingBytes, blocked: this.blocked, closed: this.closed}));
+    // Inspection callbacks are caller-owned, but a panic/rejection poisons the
+    // same admission owner: it may have observed a partially consumed status.
+    return this.exclusive(async () => {
+      if (this.inspectionPoisoned) throw new DataRuntimeError('data_recovery_required', {epoch: this.epoch});
+      const snapshot = {accepted: this.fence(), materialized: this.materialized,
+        pendingRecords: this.pending.length, pendingBytes: this.pendingBytes, blocked: this.blocked, closed: this.closed};
+      try {return await inspect(snapshot);}
+      catch (cause) {this.inspectionPoisoned = true; throw cause;}
+    });
   }
 
   inspect(): Promise<InspectionSnapshot> {
@@ -314,6 +321,7 @@ export class Coordinator<Command, Result> {
     try {
       await this.log.append(record.position, payload, device);
     } catch (cause) {
+      if (cause instanceof DataRuntimeError && cause.code === 'data_recovery_required') throw cause;
       if (cause instanceof DataRuntimeError && cause.code === 'data_capacity_not_accepted') {
         let reclaimed: boolean;
         try {
@@ -421,7 +429,7 @@ export class Coordinator<Command, Result> {
   }
 
   private ensureReady(): void {
-    if (this.blocked) throw new DataRuntimeError('data_recovery_required', {epoch: this.epoch});
+    if (this.blocked || this.inspectionPoisoned) throw new DataRuntimeError('data_recovery_required', {epoch: this.epoch});
     if (this.closed) throw new DataRuntimeError('data_owner_closed', {epoch: this.epoch});
   }
 
