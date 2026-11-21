@@ -8,7 +8,9 @@
     "src/**/*.ts",
     "tests/original/notes/agent-rewrite.test.mts",
     "tests/original/notes/agent-rewrite-candidate.test.mts",
-    "tests/contracts/original-fixture-values.test.mts"
+    "tests/contracts/original-fixture-values.test.mts",
+    "tests/original/ai/configuration-original/selection.test.mts",
+    "tests/original/ai/runtime-original/embedding.test.mts"
   ],
   "exclude": []
 }

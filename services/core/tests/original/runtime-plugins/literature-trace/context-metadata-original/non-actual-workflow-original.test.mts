@@ -1,3 +1,6 @@
+import {CatalogOutputSerde} from '@research-assistant/workbench-backend-sdk/catalog';
+import type {MutableDto} from "../../../serde-value.mts";
+import {copyDto} from "../../../serde-value.mts";
 import {record as requireFixtureRecord} from "../../../serde-value.mts";
 /** All six original analysis_workflow_waits.rs cases and their complete branches. */
 import test from 'node:test';
@@ -29,7 +32,7 @@ test('workflow_capability_rejection_happens_before_host_admission', async t => {
 });
 test('workflow_rejects_wrong_echo_output_kind_and_leaf_with_real_request_identity', async t => {
   for (let mode = 0; mode < 4; mode += 1) {
-    const f = await Fixture.create(t); let reply = response(); assert.equal(reply.kind, 'analysisWorkflow');
+    const f = await Fixture.create(t); let reply = copyDto(response(), CatalogOutputSerde); assert.equal(reply.kind, 'analysisWorkflow'); assert.ok(reply.kind === 'analysisWorkflow');
     switch (mode) {case 0: reply.outcome.input.cborBase64 = encodePayload({kind: 'validateStart', revision: 2n, hasTemplate: false}, WorkflowInputV1Serde); break; case 1: reply.outcome.decisionCborBase64 = encodePayload({kind: 'status', status: 'overview_running'}, WorkflowDecisionV1Serde); break; case 2: reply.outcome.decisionCborBase64 = 'invalid base64'; break; default: reply = await f.response();}
     await configure(f, reply); const diagnostic = await failure(f.service.analysisWorkflowDecision(f.key, request()));
     assert.equal(requireFixtureRecord(diagnostic).code, 'plugin_host_response_mismatch'); assert.ok(requireFixtureRecord(diagnostic).instanceId !== null); assert.ok(requireFixtureRecord(diagnostic).requestId !== null); await hostAbsent(f); await f.service.shutdown();
@@ -41,7 +44,7 @@ test('workflow_rejects_malformed_prompt_leaf_before_reusing_the_host', async t =
 });
 test('workflow_rejects_rebound_submission_scope_before_reusing_the_host', async t => {
   for (let mode = 0; mode < 3; mode += 1) {
-    const request_: WorkflowInputV1 = {kind: 'submissionScope', taskKind: 'paper_overview', paperIds: ['paper'], attachmentIds: ['selected']}, scope: SubmissionScopeV1 = {paperId: 'paper', kind: 'structuredReading', attachmentIds: ['selected'], systemText: 'synthetic contract'};
+    const request_: WorkflowInputV1 = {kind: 'submissionScope', taskKind: 'paper_overview', paperIds: ['paper'], attachmentIds: ['selected']}, scope: MutableDto<SubmissionScopeV1> = copyDto<SubmissionScopeV1>({paperId: 'paper', kind: 'structuredReading', attachmentIds: ['selected'], systemText: 'synthetic contract'});
     switch (mode) {case 0: scope.paperId = 'different'; break; case 1: scope.attachmentIds = ['different']; break; default: scope.kind = 'arbitrary';}
     const reply = output(request_, {kind: 'submissionScope', result: {Ok: scope}}), f = await Fixture.create(t); await configure(f, reply); const diagnostic = await failure(f.service.analysisWorkflowDecision(f.key, request_));
     assert.equal(requireFixtureRecord(diagnostic).code, 'plugin_host_response_mismatch'); assert.ok(requireFixtureRecord(diagnostic).instanceId !== null); assert.ok(requireFixtureRecord(diagnostic).requestId !== null); await hostAbsent(f); await f.service.shutdown();

@@ -1,3 +1,5 @@
+import type {MutableDto} from "../../serde-value.mts";
+import {copyDto} from "../../serde-value.mts";
 import {object as requireJsonObject} from "../../serde-value.mts";
 import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
@@ -35,8 +37,8 @@ export {tasks, rows, withDb, policy, context, PaperContextResources, AppStore, a
 export type {Connection, TestContext, JsonValue, CatalogOutput, SubmissionRecord, ToolCall};
 export const WAIT = 10000, json = (value: JsonValue) => Buffer.from(encodeJsonValue(value)).toString();
 export const timed = <T,>(pending: Promise<T>) => timeout(pending, WAIT);
-export interface Prepared {build: CatalogOutput; project: CatalogOutput; digest: CatalogOutput; projection: context.SnapshotProjectionV1;}
-export function outcome(input: PaperContextInputV1, decision: PaperContextDecisionV1): CatalogOutput {return {kind: 'paperContext', outcome: {input, decision}};}
+export interface Prepared {build: MutableDto<CatalogOutput>; project: MutableDto<CatalogOutput>; digest: MutableDto<CatalogOutput>; projection: context.SnapshotProjectionV1;}
+export function outcome(input: PaperContextInputV1, decision: PaperContextDecisionV1): MutableDto<CatalogOutput> {return copyDto<CatalogOutput>({kind: 'paperContext', outcome: {input, decision}}, CatalogOutputSerde);}
 export class Fixture {
   private constructor(readonly package_: TempDir, readonly data: TempDir, readonly control: TempDir, public store: AppStore, readonly service: LiteratureTraceService, public key: string, public record: SubmissionRecord, readonly call: ToolCall, readonly log: string, readonly releasePath: string) {}
   static new(t: TestContext) {return this.withSources(t, appStoreSourcesDefault());}
@@ -52,7 +54,7 @@ export class Fixture {
   async buildInput(): Promise<context.PaperContextBuildInputV1> {const package_ = (await this.service.catalog.discover()).packages[0], resources = await PaperContextResources.load(this.service.catalog, requireFixtureValue(package_)); return this.db(async db => (await resources.captureBuild(db, 'paper', ['selected'])).input);}
   async buildOnly() {return (await buildResponse(await this.buildInput()))[0];}
   async prepared(): Promise<Prepared> {
-    const [built, prepared] = await buildResponse(await this.buildInput()), pages = authorizedPages([['selected', 0]]); prepared.contextItems = restrictItems(prepared.contextItems, pages);
+    const [built, prepared] = await buildResponse(await this.buildInput()), pages = authorizedPages([['selected', 0]]); prepared.contextItems = copyDto(restrictItems(prepared.contextItems, pages));
     const input: context.SnapshotProjectionInputV1 = {paperId: 'paper', attachmentStatuses: prepared.attachmentStatuses, contextItems: prepared.contextItems, imageHashes: new Map()}, projection = await policy.project(input), projected = outcome({operation: 'project', cborBase64: encodePayload(input, context.SnapshotProjectionInputV1Serde)}, {status: 'projected', projectionCborBase64: encodePayload(projection, context.SnapshotProjectionV1Serde)});
     const digestInput: context.SnapshotDigestInputV1 = {paperId: 'paper', contextSchemaVersion: projection.contextSchemaVersion, attachments: structuredClone(projection.attachments), items: structuredClone(projection.items)}, digest = await policy.digest(digestInput);
     return {build: built, project: projected, digest: outcome({operation: 'digest', cborBase64: encodePayload(digestInput, context.SnapshotDigestInputV1Serde)}, {status: 'digested', contextHash: digest}), projection};
@@ -72,13 +74,13 @@ export class Fixture {
   rawParse(value: string) {return this.db(db => db.run(SQL['tests/fixture.rs'][1]!, [value]));}
   async snapshotSubmission(snapshot: string): Promise<void> {this.record = await submission(this.store, snapshot);}
 }
-export async function buildResponse(build: context.PaperContextBuildInputV1): Promise<readonly [CatalogOutput, context.PreparedPaperContextV1]> {const prepared = await policy.build(build); return [outcome({operation: 'build', cborBase64: encodePayload(build, context.PaperContextBuildInputV1Serde)}, {status: 'built', preparedCborBase64: encodePayload(prepared, context.PreparedPaperContextV1Serde)}), prepared];}
+export async function buildResponse(build: context.PaperContextBuildInputV1): Promise<readonly [MutableDto<CatalogOutput>, MutableDto<context.PreparedPaperContextV1>]> {const prepared = copyDto(await policy.build(build)); return [outcome({operation: 'build', cborBase64: encodePayload(build, context.PaperContextBuildInputV1Serde)}, {status: 'built', preparedCborBase64: encodePayload(prepared, context.PreparedPaperContextV1Serde)}), prepared];}
 export function open(directory: string) {return openWithSources(directory, appStoreSourcesDefault());}
 export function openWithSources(directory: string, sources: AppStoreSources): Promise<AppStore> {return AppStore.openWithPaths({dataDirectory: directory, agentConfigurationDirectory: path.join(directory, 'configuration')}, AppStorePorts.withEvents(new RuntimeEvents(() => {}), sources));}
 export async function counts(db: Connection): Promise<readonly [bigint, bigint]> {return [await scalar(db, SQL['tests/fixture.rs'][2]!) as bigint, await scalar(db, SQL['tests/fixture.rs'][3]!) as bigint];}
 export async function scalar(db: Connection, sql: string, args: readonly unknown[] = []) {const statement = await db.prepare(sql); try {return (await readArrayRows(statement, args))[0]![0];} finally {await statement.finalize();}}
 export function submission(store: AppStore, snapshot: string | null): Promise<SubmissionRecord> {return withDb(store, async db => {const id = randomUUID(); await db.run(SQL['tests/fixture.rs'][4]!, [id]); await db.exec('BEGIN'); try {
-  const grants = await resourceGrants.grants(db, [{kind: 'paper', resourceId: 'paper', attachmentId: 'selected', pageIndex: 0}], null); if (snapshot !== null) {const anchor = decodeJsonValue(Buffer.from(grants[0]!.anchor!)); requireJsonObject(anchor).sourceSnapshotId = snapshot; grants[0]!.anchor = json(anchor);}
+  const grants = copyDto(await resourceGrants.grants(db, [{kind: 'paper', resourceId: 'paper', attachmentId: 'selected', pageIndex: 0}], null)); if (snapshot !== null) {const anchor = decodeJsonValue(Buffer.from(grants[0]!.anchor!)); requireJsonObject(anchor).sourceSnapshotId = snapshot; grants[0]!.anchor = json(anchor);}
   const input: SubmissionInput = {remoteCompactionV2: null, text: 'Read only granted PDF page', userInput: [], skillInstructions: [], model: {providerId: 'fixture-generation', modelId: 'fixture-v1', revision: null}, reasoningEffort: null, serviceTier: null, context: grants, instructions: [], instructionConfigs: [], skills: []}, record = await insertIn(db, id, randomUUID(), input); await db.exec('COMMIT'); return record;
   } catch (cause) {await db.exec('ROLLBACK'); throw cause;}});}
 export function seed(store: AppStore): Promise<void> {return withDb(store, async db => {await db.run(SQL['tests/fixture.rs'][5]!); for (const [file, hash, text] of [['selected', 'a'.repeat(64), 'Authorized source'], ['unselected', 'b'.repeat(64), 'Unshared secret']]) {await db.run(SQL['tests/fixture.rs'][6]!, [hash, `${file}.pdf`]); await db.run(SQL['tests/fixture.rs'][7]!, [file, hash, `${file}.pdf`]); const raw = {pages: {'1': {page_no: 1n, size: {width: 200, height: 400}}, '2': {page_no: 2n, size: {width: 200, height: 400}}}, texts: [{self_ref: '#/texts/0', text, prov: [{page_no: 1n, bbox: {l: 20, t: 40, r: 120, b: 80}}]}, {self_ref: '#/texts/1', text: 'Ungranted page', prov: [{page_no: 2n, bbox: {l: 20, t: 40, r: 120, b: 80}}]}]}; await db.run(SQL['tests/fixture.rs'][8]!, [`parse-${file}`, file, hash, json(raw)]);}});}

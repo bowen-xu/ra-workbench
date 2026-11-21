@@ -9,9 +9,8 @@ export function bridge(generation: string): CodexAppServerManager {
   // a profile. Tests invoke the already-started request/reader boundary only.
   const manager = new CodexAppServerManager('', '', '', '');
   manager.process.generation = generation; manager.process.initialized = true;
-  // Original broadcast(8) fixture. Preserve the same production owner even
-  // while its current readonly field prevents this original fixture access.
-  manager.notifications = new Broadcast<unknown>(8);
+  // Original same-module cfg(test) field replacement; retain the actual manager.
+  assert.ok(Reflect.set(manager, 'notifications', new Broadcast<unknown>(8)));
   return manager;
 }
 export function channel() {

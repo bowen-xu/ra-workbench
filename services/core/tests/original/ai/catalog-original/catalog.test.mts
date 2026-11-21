@@ -140,7 +140,7 @@ test('account_revocation_during_fetch_neither_publishes_nor_persists_metadata', 
   const f = await fixture(); t.after(() => f.close());
   // Original fixture mutates the SAME catalog transport. The current private
   // readonly slot is an explicit source-first access gate, never a second catalog.
-  f.catalog.transport = new RevokingTransport(f.auth);
+  assert.ok(Reflect.set(f.catalog, 'transport', new RevokingTransport(f.auth)));
   await assert.rejects(f.catalog.load(true), error => error instanceof AiError && error.kind === 'Provider' && error.detail === 'authentication');
   await assert.rejects(stat(f.catalog.directory), {code: 'ENOENT'});
 });

@@ -28,7 +28,7 @@ test('disabled_missing_or_unknown_selection_never_falls_back_to_global', async t
 });
 test('chatgpt_selection_does_not_read_api_key_store_or_invoke_old_runtime', async t => {
   const f = await fixture(); t.after(() => f.close());
-  f.resolver.credentials = JsonCredentialStore.fromPath(f.directory);
+  assert.ok(Reflect.set(f.resolver, 'credentials', JsonCredentialStore.fromPath(f.directory)));
   await assert.rejects(f.resolver.prepare(AgentHost.Writing, selection('openai', 'codex-model')), preparationError('ChatGptTransportUnavailable'));
 });
 test('stored_endpoint_tampering_and_invalid_override_fail_before_transport', async t => {
@@ -47,7 +47,7 @@ test('explicit_reasoning_survives_legacy_normalization_and_freezes_before_transp
   assert.throws(() => prepared.intoChatTransport({vision: false, tools: true, parallelTools: false, reasoningEfforts: []}, OutputTokenParameter.MaxTokens), error => error instanceof AgentModelPreparationError && error.kind === 'Transport' && error.modelError instanceof ModelError && error.modelError.code === 'UnsupportedCapability');
 });
 test('cached_fixture_prepares_without_touching_keys_or_starting_inference', async t => {
-  const f = await fixture(); t.after(() => f.close()); f.resolver.credentials = JsonCredentialStore.fromPath(f.directory);
+  const f = await fixture(); t.after(() => f.close()); assert.ok(Reflect.set(f.resolver, 'credentials', JsonCredentialStore.fromPath(f.directory)));
   const source = new UnavailableChatGpt(); f.resolver.chatgpt = source;
   const prepared = await f.resolver.prepare(AgentHost.Writing, selection('openai', 'gpt-5.6-terra')); assert.equal(prepared.isChatgpt(), true);
   const model = structuredClone(prepared.identity()), effort = prepared.reasoningEffort();
