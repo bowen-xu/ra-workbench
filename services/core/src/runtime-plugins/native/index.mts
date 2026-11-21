@@ -30,8 +30,8 @@ export class ProjectOperation implements Disposable {
 }
 /** One application-owned host and one pending call; original requests are never retried. */
 export class NativePreviewService {
-  private readonly hostMutex = new AsyncMutex(undefined);
-  private host: NativeHost | null = null;
+  protected readonly hostMutex = new AsyncMutex(undefined);
+  protected host: NativeHost | null = null;
   private stopping = false;
   private readonly stopped = new AbortController();
   private readonly cleanupFailed: CleanupFence = {value: false};

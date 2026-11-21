@@ -1,2 +1,3 @@
-/** Original Rust String::as_ptr identity observation, pending explicit language-boundary fixture binding. No JS value-equality substitute. */
-export type AllocationIdentity = (text: string) => bigint;
+/** Original String::as_ptr on the test-owned UTF8 text slot; never a JS value-equality substitute. */
+export interface TextAllocationOwner {text: string;}
+export type AllocationIdentity = (owner: TextAllocationOwner) => bigint;

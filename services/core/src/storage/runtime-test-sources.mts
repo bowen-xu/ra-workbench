@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import {lstat, realpath} from 'node:fs/promises';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
 import type {AppStore} from './app-store.mts';
 import {isJsonObject} from '@research-assistant/agent-core/primitives';
 import {RuntimePluginCatalog} from '../runtime-plugins/index.mts';
 import {LiteratureTraceService} from '../runtime-plugins/literature-trace/service.mts';
 import {NativePreviewService} from '../runtime-plugins/native/index.mts';
+import {testRepositoryRoot} from '../runtime/test-repository.mts';
 /** Original opt-in compiled package fixture; no default package or real data lookup. */
 async function selectedDirectory(variable: string): Promise<string | undefined> {
   const selected = process.env[variable]; if (selected === undefined) return undefined;
   assert.ok((await lstat(selected)).isDirectory(), 'native test packages require a real directory');
   const directory = await realpath(selected);
-  const temporary = await realpath(fileURLToPath(new URL('../../../../.tmp/', import.meta.url)));
+  const temporary = await realpath(path.join(testRepositoryRoot(), '.tmp'));
   const relative = path.relative(temporary, directory);
   assert.ok(relative !== '' && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative));
   return directory;
