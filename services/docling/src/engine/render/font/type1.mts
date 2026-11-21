@@ -19,7 +19,7 @@ function float(s: string): number | null {
 function decrypt(data: Uint8Array, r: number, skip: number): Uint8Array {
   const out = new Uint8Array(data.length);
   for (let i = 0; i < data.length; i++) {
-    const c = data[i]; out[i] = c ^ (r >> 8);
+    const c = data[i]!; out[i] = c ^ (r >> 8);
     r = (Math.imul((c + r) & 0xffff, 52845) + 22719) & 0xffff;
   }
   return out.length > skip ? out.slice(skip) : new Uint8Array();
@@ -46,7 +46,7 @@ export class Type1Font {
     const data = unwrapPfb(raw), eexec = find(data, ascii('eexec'));
     if (eexec === null) return null;
     const clear = data.subarray(0, eexec); let pos = eexec + 5;
-    while (pos < data.length && [13, 10, 32, 9].includes(data[pos])) pos++;
+    while (pos < data.length && [13, 10, 32, 9].includes(data[pos]!)) pos++;
     const encPart = data.subarray(pos); let bin: Uint8Array;
     if (encPart.length >= 4 && encPart.subarray(0, 4).every(isHex)) {
       const out: number[] = []; let hi: number | null = null;
@@ -76,13 +76,13 @@ export class Type1Font {
           const d = find(section.subarray(i), ascii('dup ')); if (d === null) break;
           const at = i + d + 4, tokens: Uint8Array[] = []; let tokenStart = at;
           for (let p = at; p <= section.length && tokens.length < 3; p++) {
-            if (p === section.length || white(section[p])) { if (p > tokenStart) tokens.push(section.subarray(tokenStart, p)); tokenStart = p + 1; }
+            if (p === section.length || white(section[p]!)) { if (p > tokenStart) tokens.push(section.subarray(tokenStart, p)); tokenStart = p + 1; }
           }
           if (tokens.length >= 2) {
-            const numberText = utf8(tokens[0]);
-            if (numberText !== null && /^\+?[0-9]+$/.test(numberText) && tokens[1][0] === 47) {
+            const numberText = utf8(tokens[0]!);
+            if (numberText !== null && /^\+?[0-9]+$/.test(numberText) && tokens[1]![0] === 47) {
               const code = BigInt(numberText);
-              if (code <= 255n) encoding.set(Number(code), new TextDecoder().decode(tokens[1].subarray(1)));
+              if (code <= 255n) encoding.set(Number(code), new TextDecoder().decode(tokens[1]!.subarray(1)));
             }
           }
           i = at;
@@ -112,8 +112,8 @@ function find(hay: Uint8Array, needle: Uint8Array): number | null {
 }
 function parseIntAfter(data: Uint8Array, pos: number): bigint | null {
   const s = data.subarray(pos, Math.min(data.length, pos + 32)); let start = 0;
-  while (start < s.length && white(s[start])) start++;
-  let end = start; while (end < s.length && !white(s[end])) end++;
+  while (start < s.length && white(s[start]!)) start++;
+  let end = start; while (end < s.length && !white(s[end]!)) end++;
   const token = utf8(s.subarray(start, end)); return token === null ? null : i64(token);
 }
 function parseArray6(data: Uint8Array, pos: number): [number, number, number, number, number, number] | null {
@@ -121,7 +121,7 @@ function parseArray6(data: Uint8Array, pos: number): [number, number, number, nu
   const open = pos + foundOpen, foundClose = find(data.subarray(open), ascii(']')); if (foundClose === null) return null;
   const text = utf8(data.subarray(open + 1, open + foundClose)); if (text === null) return null;
   const vals = text.split(/\p{White_Space}+/u).filter(s => s !== '').map(float).filter(v => v !== null);
-  return vals.length !== 6 ? null : [vals[0], vals[1], vals[2], vals[3], vals[4], vals[5]];
+  return vals.length !== 6 ? null : [vals[0]!, vals[1]!, vals[2]!, vals[3]!, vals[4]!, vals[5]!];
 }
 function parseSubrs(privateData: Uint8Array, lenIv: number): Uint8Array[] {
   const out: Uint8Array[] = [], p = find(privateData, ascii('/Subrs')); if (p === null) return out;
@@ -167,16 +167,16 @@ function parseCharstrings(privateData: Uint8Array, lenIv: number): Map<string, U
   return map.size === 0 ? null : map;
 }
 function readInt(data: Uint8Array, pos: number): [bigint, number] | null {
-  while (pos < data.length && white(data[pos])) pos++;
+  while (pos < data.length && white(data[pos]!)) pos++;
   const start = pos;
-  while (pos < data.length && ((data[pos] >= 48 && data[pos] <= 57) || (pos === start && data[pos] === 45))) pos++;
+  while (pos < data.length && ((data[pos]! >= 48 && data[pos]! <= 57) || (pos === start && data[pos] === 45))) pos++;
   if (pos === start) return null;
   const text = utf8(data.subarray(start, pos)), value = text === null ? null : i64(text);
   return value === null ? null : [value, pos];
 }
 function skipToken(data: Uint8Array, pos: number): number | null {
-  while (pos < data.length && white(data[pos])) pos++;
-  const start = pos; while (pos < data.length && !white(data[pos])) pos++;
+  while (pos < data.length && white(data[pos]!)) pos++;
+  const start = pos; while (pos < data.length && !white(data[pos]!)) pos++;
   return pos === start ? null : pos;
 }
 
@@ -200,13 +200,13 @@ class Interp {
     if (this.depth > 30) return true;
     let i = 0;
     while (i < cs.length) {
-      const v = cs[i++];
+      const v = cs[i++]!;
       if (v >= 32 && v <= 246) { this.stack.push(v - 139); continue; }
       if (v >= 247 && v <= 250) { this.stack.push((v - 247) * 256 + (cs[i++] ?? 0) + 108); continue; }
       if (v >= 251 && v <= 254) { this.stack.push(-(v - 251) * 256 - (cs[i++] ?? 0) - 108); continue; }
       if (v === 255) { if (i + 4 > cs.length) return true; this.stack.push(new DataView(cs.buffer, cs.byteOffset + i, 4).getInt32(0, false)); i += 4; continue; }
       switch (v) {
-        case 13: if (this.stack.length >= 2) { this.sbx = this.stack[0]; this.width = this.stack[1]; this.x = this.sbx; this.y = 0; } this.stack.length = 0; break;
+        case 13: if (this.stack.length >= 2) { this.sbx = this.stack[0]!; this.width = this.stack[1]!; this.x = this.sbx; this.y = 0; } this.stack.length = 0; break;
         case 9: this.close(); this.stack.length = 0; break;
         case 1: case 3: this.stack.length = 0; break;
         case 21: { const [dx, dy] = this.take2(); this.x += dx; this.y += dy; this.afterMove(); break; }
@@ -215,9 +215,9 @@ class Interp {
         case 5: { const [dx, dy] = this.take2(); this.x += dx; this.y += dy; this.lineTo(this.x, this.y); break; }
         case 6: this.x += this.take1(); this.lineTo(this.x, this.y); break;
         case 7: this.y += this.take1(); this.lineTo(this.x, this.y); break;
-        case 8: if (this.stack.length >= 6) this.rrcurveto(this.stack[0], this.stack[1], this.stack[2], this.stack[3], this.stack[4], this.stack[5]); this.stack.length = 0; break;
-        case 30: if (this.stack.length >= 4) this.rrcurveto(0, this.stack[0], this.stack[1], this.stack[2], this.stack[3], 0); this.stack.length = 0; break;
-        case 31: if (this.stack.length >= 4) this.rrcurveto(this.stack[0], 0, this.stack[1], this.stack[2], 0, this.stack[3]); this.stack.length = 0; break;
+        case 8: if (this.stack.length >= 6) this.rrcurveto(this.stack[0]!, this.stack[1]!, this.stack[2]!, this.stack[3]!, this.stack[4]!, this.stack[5]!); this.stack.length = 0; break;
+        case 30: if (this.stack.length >= 4) this.rrcurveto(0, this.stack[0]!, this.stack[1]!, this.stack[2]!, this.stack[3]!, 0); this.stack.length = 0; break;
+        case 31: if (this.stack.length >= 4) this.rrcurveto(this.stack[0]!, 0, this.stack[1]!, this.stack[2]!, 0, this.stack[3]!); this.stack.length = 0; break;
         case 10: {
           const n = this.stack.pop(); if (n === undefined) continue;
           const index = Math.trunc(n); if (index >= 0) { const sub = this.font.subrs[index]; if (sub !== undefined) { this.depth++; const done = this.run(sub.slice()); this.depth--; if (done) return true; } }
@@ -230,13 +230,13 @@ class Interp {
           switch (v2) {
             case 0: case 1: case 2: this.stack.length = 0; break;
             case 6:
-              if (this.stack.length >= 5) { const s = this.stack.slice(); this.stack.length = 0; this.seac(s[0], s[1], s[2], Math.trunc(s[3]), Math.trunc(s[4])); }
+              if (this.stack.length >= 5) { const s = this.stack.slice(); this.stack.length = 0; this.seac(s[0]!, s[1]!, s[2]!, Math.trunc(s[3]!), Math.trunc(s[4]!)); }
               return true;
-            case 7: if (this.stack.length >= 4) { this.sbx = this.stack[0]; this.sby = this.stack[1]; this.width = this.stack[2]; this.x = this.sbx; this.y = this.sby; } this.stack.length = 0; break;
+            case 7: if (this.stack.length >= 4) { this.sbx = this.stack[0]!; this.sby = this.stack[1]!; this.width = this.stack[2]!; this.x = this.sbx; this.y = this.sby; } this.stack.length = 0; break;
             case 12: { const b = this.stack.pop() ?? 1, a = this.stack.pop() ?? 0; this.stack.push(b !== 0 ? a / b : 0); break; }
             case 16: this.callothersubr(); break;
             case 17: this.stack.push(this.psStack.pop() ?? 0); break;
-            case 33: if (this.stack.length >= 2) { this.x = this.stack[0]; this.y = this.stack[1]; } this.stack.length = 0; break;
+            case 33: if (this.stack.length >= 2) { this.x = this.stack[0]!; this.y = this.stack[1]!; } this.stack.length = 0; break;
             default: this.stack.length = 0; break;
           }
           break;
@@ -265,9 +265,9 @@ class Interp {
         if (pts !== null) {
           if (pts.length >= 7) {
             const p = pts.slice(1, 7);
-            this.curveTo(p[0][0], p[0][1], p[1][0], p[1][1], p[2][0], p[2][1]);
-            this.curveTo(p[3][0], p[3][1], p[4][0], p[4][1], p[5][0], p[5][1]);
-            this.x = p[5][0]; this.y = p[5][1];
+            this.curveTo(p[0]![0], p[0]![1], p[1]![0], p[1]![1], p[2]![0], p[2]![1]);
+            this.curveTo(p[3]![0], p[3]![1], p[4]![0], p[4]![1], p[5]![0], p[5]![1]);
+            this.x = p[5]![0]; this.y = p[5]![1];
           } else { const last = pts.at(-1); if (last !== undefined) this.lineTo(last[0], last[1]); }
         }
         this.psStack = [this.y, this.x]; break;
