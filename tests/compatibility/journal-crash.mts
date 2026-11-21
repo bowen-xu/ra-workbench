@@ -14,7 +14,9 @@ const phases = ['accepted', 'device', 'beforeAppend', 'afterAppendCommit', 'befo
 const results: {phase: string; accepted: string; materialized: string; receipts: number}[] = [];
 for (const phase of phases) {
   const target = path.join(directory, phase);
-  const child = spawn(process.execPath, [fileURLToPath(new URL('./journal-crash-child.mts', import.meta.url)), target, phase],
+  const extension = import.meta.url.endsWith('.mts') ? '.mts' : '.mjs';
+  const loading = process.execArgv.filter(value => /^--(?:no-)?experimental-(?:strip|transform)-types$/u.test(value));
+  const child = spawn(process.execPath, [...loading, fileURLToPath(new URL('./journal-crash-child' + extension, import.meta.url)), target, phase],
     {stdio: ['ignore', 'pipe', 'pipe']});
   let output = '';
   let errorOutput = '';

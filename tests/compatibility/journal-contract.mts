@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {createHash, randomUUID} from 'node:crypto';
 import {mkdir, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -8,6 +8,8 @@ import {Coordinator} from '../../packages/data-runtime/src/coordinator.mts';
 import {DataRuntimeError} from '../../packages/data-runtime/src/contracts.mts';
 import {canonicalJson} from '../../packages/data-runtime/src/codec.mts';
 import {SqliteLog} from '../../packages/data-runtime/src/sqlite-log.mts';
+import {LogError} from '../../packages/data-runtime/src/error.mts';
+import {positionKey} from '../../packages/data-runtime/src/envelope.mts';
 import {makeCommand, openFixture} from './journal-fixture.mts';
 import type {Command, ProjectionFault} from './journal-fixture.mts';
 import type {LogFaultPhase} from '../../packages/data-runtime/src/sqlite-log.mts';
@@ -190,7 +192,9 @@ await scenario('proof-gated-reclaim-and-receipts-survive', async target => {
   fixture.projector.retentionSafe = true;
   assert.equal(await fixture.owner.maintain(), true);
   assert.equal((await fixture.log.head()).compacted, 1n);
-  assert.equal((await fixture.log.readRange(1n, 10, 100000)).length, 0);
+  // Original log.rs::read_range and compact_only_deletes_the_attested_prefix.
+  await assert.rejects(fixture.log.readRange(1n, 10, 100000), error => error instanceof LogError && error.kind === 'Compacted');
+  assert.deepEqual(await fixture.log.readRange(2n, 10, 100000), []);
   assert.equal((await fixture.owner.write(command)).replayed, true);
   await fixture.owner.close(false);
   await fixture.projector.database.close();
@@ -321,9 +325,22 @@ await scenario('corrupt-payload-fails-recovery', async target => {
   await fixture.owner.close(false);
   await fixture.projector.database.close();
   const database = await sqlite3.open(path.join(target, 'journal.sqlite'));
-  await database.run('update log_entries set payload=?', Buffer.from('{"schemaVersion":999}'));
+  // Valid physical checksum isolates the original record-decoding rejection.
+  const bytes = Buffer.from('{"schemaVersion":999}');
+  await database.run('update log_entries set payload=?,checksum=?', bytes, createHash('sha256').update(bytes).digest());
   await database.close();
   await assert.rejects(openFixture(target), code('data_corrupt_record'));
+});
+
+await scenario('physical-checksum-corruption-fails-before-record-decoding', async target => {
+  const fixture = await openFixture(target);
+  await fixture.owner.write(makeCommand(1));
+  await fixture.owner.close(false);
+  await fixture.projector.database.close();
+  const database = await sqlite3.open(path.join(target, 'journal.sqlite'));
+  try {await database.run('update log_entries set payload=?', Buffer.from('synthetic changed bytes'));}
+  finally {await database.close();}
+  await assert.rejects(openFixture(target), error => error instanceof LogError && error.kind === 'Corrupt');
 });
 
 await scenario('positions-beyond-javascript-safe-integer', async target => {
@@ -335,7 +352,7 @@ await scenario('positions-beyond-javascript-safe-integer', async target => {
   await sql.run('update pair set position=?,durable_position=?', position, position);
   await sql.close();
   const log = await sqlite3.open(path.join(target, 'journal.sqlite'));
-  await log.run('update log_state set accepted=?,synced=?,compacted=?', position, position, position);
+  await log.run('update log_state set accepted=?,synced=?,compacted=?', positionKey(position), positionKey(position), positionKey(position));
   await log.close();
   const reopened = await openFixture(target);
   const command = makeCommand(1);
@@ -347,7 +364,9 @@ await scenario('positions-beyond-javascript-safe-integer', async target => {
 
 await scenario('strict-codec-and-invalid-configuration', async target => {
   assert.equal(canonicalJson({'10': 'a', '2': 'b', '🙂': 'c', '\uffff': 'd'}), '{"10":"a","2":"b","￿":"d","🙂":"c"}');
-  for (const invalid of [NaN, Infinity, 9007199254740992, 1n, undefined, '\ud800', new Date(), Array(1)]) assert.throws(() => canonicalJson(invalid));
+  assert.equal(canonicalJson([1n, 9007199254740993n, 18446744073709551615n, -9223372036854775808n]), '[1,9007199254740993,18446744073709551615,-9223372036854775808]');
+  assert.equal(canonicalJson(9007199254740992), '9007199254740992.0');
+  for (const invalid of [NaN, Infinity, undefined, '\ud800', new Date(), Array(1)]) assert.throws(() => canonicalJson(invalid));
   const cyclic: Record<string, unknown> = {}; cyclic.self = cyclic;
   assert.throws(() => canonicalJson(cyclic));
   const fixture = await openFixture(target);

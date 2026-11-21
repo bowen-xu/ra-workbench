@@ -234,7 +234,7 @@ export class SqliteLog implements DurableLog {
           if (result.length === 0) throw new LogError('RecordTooLarge');
           break;
         }
-        result.push(validateEnvelope({schemaVersion: 1, storeEpoch: head.epoch, position: decodePosition(row.position), payload: Buffer.from(row.payload)}, head, position));
+        result.push(validateEnvelope({schemaVersion: 1, storeEpoch: head.epoch, position: decodePosition(row.position), payload: row.payload}, head, position));
         used += row.payload.length;
       }
       return result;

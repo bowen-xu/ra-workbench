@@ -82,6 +82,7 @@
     "check:core-authenticated-fixtures": "node scripts/check-core-authenticated-fixtures.mts",
     "check:core-docling": "node scripts/check-core-docling.mts",
     "check:core-context": "node scripts/check-core-context.mts",
-    "check:core-note-catalog": "node scripts/check-core-note-catalog.mts"
+    "check:core-note-catalog": "node scripts/check-core-note-catalog.mts",
+    "check:journal-runtime": "node scripts/check-journal-runtime.mts"
   }
 }

@@ -1,0 +1,23 @@
+{
+  "extends": "../../tsconfig.node.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "noEmitOnError": true,
+    "rewriteRelativeImportExtensions": true,
+    "lib": ["ES2024"],
+    "rootDir": "../..",
+    "outDir": "../../.tmp/journal-runtime/lib"
+  },
+  "include": [
+    "../../packages/data-runtime/src/**/*.mts",
+    "../../scripts/check-journal-runtime.mts",
+    "journal-contract.mts",
+    "journal-crash.mts",
+    "journal-crash-child.mts",
+    "../../tests/contracts/data-runtime-original-coordinator.mts",
+    "../../tests/contracts/data-runtime-original-extent.mts",
+    "../../tests/contracts/data-runtime-original-recovery.mts",
+    "../../tests/contracts/data-runtime-original-log.mts"
+  ],
+  "exclude": []
+}
