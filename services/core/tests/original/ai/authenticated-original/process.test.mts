@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {AgentChatGptAuthentication, AuthenticationError} from '../../../../src/agent/authentication/index.mts';
 import {REQUEST_TIMEOUT} from '../../../../src/ai/codex-app-server.mts';
-import {object} from '../provider-original/fixture.mts';
+import {record as object} from '../../serde-value.mts';
 import {bridgeForProfile} from './fixture.mts';
 test('bundled_auth_bridge_accepts_protocol_and_requires_its_own_login', {skip: 'requires the prepared bundled Codex runtime; uses a disposable empty profile'}, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'empty-auth-original-')); try {

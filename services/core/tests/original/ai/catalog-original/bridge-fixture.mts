@@ -13,6 +13,12 @@ export function bridge(generation: string): CodexAppServerManager {
   assert.ok(Reflect.set(manager, 'notifications', new Broadcast<unknown>(8)));
   return manager;
 }
+/** Original same-module request access on the actual manager and pending map. */
+export function requestStarted(manager: CodexAppServerManager, method: string, params: unknown, timeout: number, signal?: AbortSignal): Promise<unknown> {
+  const methodValue: unknown = Reflect.get(manager, 'requestStarted'); assert.ok(typeof methodValue === 'function');
+  const result: unknown = Reflect.apply(methodValue, manager, [method, params, timeout, signal]);
+  assert.ok(result instanceof Promise); return result;
+}
 export function channel() {
   const {promise, resolve, reject} = Promise.withResolvers<unknown>();
   let state: 'Empty' | 'Value' | 'Error' = 'Empty';

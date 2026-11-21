@@ -6,7 +6,9 @@ import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {CodexCatalogVersionsSerde as VersionFieldsSerde} from './versions.wire.mts';
 export interface CodexCatalogVersions {runtimeVersion:string;selectedVersion:string;availableVersions:string[]}
 export const CodexCatalogVersionsSerde = defineSerde<CodexCatalogVersions>(VersionFieldsSerde.shape);
-const RELEASE_URL='https://api.github.com/repos/openai/codex/releases/latest',MAX_RELEASE_BYTES=1024*1024,MAX_VERSIONS=20;
+const RELEASE_URL='https://api.github.com/repos/openai/codex/releases/latest',MAX_RELEASE_BYTES=1024*1024;
+// Original same-module cfg(test) history-bound observation.
+export const MAX_VERSIONS=20;
 export function defaultVersions():CodexCatalogVersions{return {runtimeVersion:CLIENT_VERSION,selectedVersion:CLIENT_VERSION,availableVersions:[CLIENT_VERSION]};}
 export function versionKey(value:string):readonly[number,number,number]|null {const parts=value.split('.');if(parts.length!==3||parts.some(part=>part.length===0||part.length>9||!/^\d+$/u.test(part)||part.length>1&&part.startsWith('0')))return null;return parts.map(Number) as [number,number,number];}
 export function isVersion(value:string):boolean{return typeof value==='string'&&versionKey(value)!==null;}

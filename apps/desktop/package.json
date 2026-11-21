@@ -1,5 +1,8 @@
 {
   "name": "@research-assistant/desktop",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "devDependencies": {
+    "@openai/codex": "0.146.0"
+  }
 }

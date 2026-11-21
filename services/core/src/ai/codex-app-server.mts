@@ -1,5 +1,7 @@
 // Original core/ai/codex_app_server.rs, Workbench c54f796. Authentication-only bundled process.
 import {spawn,type ChildProcessWithoutNullStreams} from 'node:child_process';
+import {AsyncMutex as CoreMutex} from '../storage/synchronization.mts';
+import {waitOwned} from '../runtime-plugins/native/owned-task.mts';
 import {mkdir,chmod,stat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
@@ -11,7 +13,13 @@ import {AiError} from './error.mts';
 import {PendingRequest,type Pending} from './codex-app-server/pending-request.mts';
 import {spawnReader,failPending} from './codex-app-server/process-reader.mts';
 export const REQUEST_TIMEOUT=30_000;
-export class AsyncMutex {private tail:Promise<void>=Promise.resolve();async lock():Promise<AsyncDisposable>{let release!:()=>void;const previous=this.tail;this.tail=new Promise(resolve=>{release=resolve;});await previous;let disposed=false;return {[Symbol.asyncDispose]:async()=>{if(!disposed){disposed=true;release();}}};}}
+export class AsyncMutex {
+  private readonly owner = new CoreMutex(undefined);
+  async lock(signal?: AbortSignal): Promise<AsyncDisposable> {
+    const lease = await this.owner.acquire(signal);
+    return {[Symbol.asyncDispose]: async () => {lease.release();}};
+  }
+}
 export class WatchValue<T>{private listeners=new Set<(value:T)=>void>();constructor(private value:T){}borrow(){return this.value;}sendReplace(value:T){const previous=this.value;this.value=value;for(const listener of this.listeners)listener(value);return previous;}subscribe(listener:(value:T)=>void):Disposable{this.listeners.add(listener);return {[Symbol.dispose]:()=>this.listeners.delete(listener)};}}
 export class Broadcast<T>{private listeners=new Set<{queue:T[];wake:(()=>void)|null;lagged:boolean}>();constructor(private readonly capacity:number){}send(value:T){for(const receiver of this.listeners){if(receiver.queue.length===this.capacity){receiver.queue.shift();receiver.lagged=true;}receiver.queue.push(value);receiver.wake?.();receiver.wake=null;}}subscribe():AsyncIterableIterator<T>&AsyncDisposable{const receiver={queue:[] as T[],wake:null as (()=>void)|null,lagged:false};this.listeners.add(receiver);let closed=false;const stream:AsyncIterableIterator<T>&AsyncDisposable={[Symbol.asyncIterator](){return this;},next:async()=>{while(!closed&&receiver.queue.length===0)await new Promise<void>(resolve=>{receiver.wake=resolve;});if(receiver.lagged){receiver.lagged=false;throw new Error('broadcast receiver lagged');}return closed?{done:true,value:undefined}:{done:false,value:receiver.queue.shift()!};},[Symbol.asyncDispose]:async()=>{closed=true;this.listeners.delete(receiver);receiver.wake?.();}};return stream;}}
 export class CodexAppServerManager implements AsyncDisposable {
@@ -25,11 +33,43 @@ export class CodexAppServerManager implements AsyncDisposable {
   }
   private async request(method:string,params:unknown,timeout:number){if(!authRpcMethodAllowed(method))throw new AiError('InvalidInput','Codex app-server 仅允许认证桥接 RPC');await this.ensureStarted();return this.requestStarted(method,params,timeout);}
   authStatus(){return this.request('getAuthStatus',{includeToken:true,refreshToken:true},REQUEST_TIMEOUT);}
-  private async requestStarted(method:string,params:unknown,timeout:number):Promise<any>{const id=this.nextId;this.nextId=BigInt.asUintN(64,id+1n);let resolve!:(value:unknown)=>void,reject!:(cause:AiError)=>void;const response=new Promise((yes,no)=>{resolve=yes;reject=no;});response.catch(()=>{});using pending=PendingRequest.register(this.pending,id,{resolve,reject});let timer:ReturnType<typeof setTimeout>|undefined;try{await this.write({id:Number(id),method,params});return await Promise.race([response,new Promise((_,no)=>{timer=setTimeout(()=>no(new AiError('Timeout')),timeout);})]);}finally{if(timer!==undefined)clearTimeout(timer);}}
+  private async requestStarted(method: string, params: unknown, timeout: number, signal?: AbortSignal): Promise<unknown> {
+    signal?.throwIfAborted();
+    const id = this.nextId; this.nextId = BigInt.asUintN(64, id + 1n);
+    const {promise: response, resolve, reject} = Promise.withResolvers<unknown>();
+    using pending = PendingRequest.register(this.pending, id, {resolve, reject});
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A canceled observer drops only its registration. An accepted Node write
+    // retains the same process lease until its physical callback settles.
+    const write = this.write({id: Number(id), method, params}, signal);
+    const observedResponse = response.catch(cause => {throw cause;});
+    observedResponse.catch(() => {}); // The reader may fail before the pipe write settles.
+    try {
+      await waitOwned(write, signal);
+      return await waitOwned(Promise.race([observedResponse, new Promise<never>((_, no) => {
+        timer = setTimeout(() => no(new AiError('Timeout')), timeout);
+      })]), signal);
+    } finally {if (timer !== undefined) clearTimeout(timer);}
+  }
   private notifyStarted(method:string,params:unknown){return this.write({method,params});}
-  private async write(message:unknown):Promise<void>{let bytes:string;try{bytes=JSON.stringify(message)+'\n';}catch{throw new AiError('TemporaryUnavailable');}await using lock=await this.processLock.lock();const stdin=this.process.stdin;if(!stdin)throw new AiError('TemporaryUnavailable');await new Promise<void>((resolve,reject)=>stdin.write(bytes,cause=>cause?reject(new AiError('TemporaryUnavailable')):resolve()));}
-  async accountStatus():Promise<ChatGptAccountStatus>{await this.ensureStarted();let account:unknown,error:unknown;try{account=await this.requestStarted('account/read',{refreshToken:false},REQUEST_TIMEOUT);}catch(cause){error=cause;}let credential:unknown|null=null;try{credential=await this.requestStarted('getAuthStatus',{includeToken:true,refreshToken:true},REQUEST_TIMEOUT);}catch{}if(error&&credential===null)throw error;return accountStatusFromProbes(error?null:account,credential);}
-  async startLogin():Promise<ChatGptLoginStart>{this.authEpoch.sendReplace(randomUUID());await using auth=await this.authLock.lock();this.authEpoch.sendReplace(randomUUID());const result=await this.request('account/login/start',{type:'chatgpt',useHostedLoginSuccessPage:true,appBrand:'chatgpt'},REQUEST_TIMEOUT);if(typeof result?.loginId!=='string'||typeof result?.authUrl!=='string'||!authUrlAllowed(result.authUrl))throw new AiError('Provider','invalid_response');return {loginId:result.loginId,authUrl:result.authUrl};}
+  private async write(message: unknown, signal?: AbortSignal): Promise<void> {
+    let bytes: string; try {bytes = JSON.stringify(message) + '\n';} catch {throw new AiError('TemporaryUnavailable');}
+    await using lock = await this.processLock.lock(signal);
+    signal?.throwIfAborted();
+    const stdin = this.process.stdin; if (!stdin) throw new AiError('TemporaryUnavailable');
+    await new Promise<void>((resolve, reject) => stdin.write(bytes, cause => cause ? reject(new AiError('TemporaryUnavailable')) : resolve()));
+  }
+  async accountStatus(): Promise<ChatGptAccountStatus> {
+    await this.ensureStarted();
+    let account: AccountProbe;
+    try {account = {ok: true, value: await this.requestStarted('account/read', {refreshToken: false}, REQUEST_TIMEOUT)};}
+    catch (cause) {account = {ok: false, error: cause};}
+    let credential: unknown | null = null;
+    try {credential = await this.requestStarted('getAuthStatus', {includeToken: true, refreshToken: true}, REQUEST_TIMEOUT);}
+    catch { /* Original Option probe: account failure is retained separately. */ }
+    return accountStatusFromProbes(account, credential);
+  }
+  async startLogin():Promise<ChatGptLoginStart>{this.authEpoch.sendReplace(randomUUID());await using auth=await this.authLock.lock();this.authEpoch.sendReplace(randomUUID());const result=await this.request('account/login/start',{type:'chatgpt',useHostedLoginSuccessPage:true,appBrand:'chatgpt'},REQUEST_TIMEOUT);if(typeof result!=='object'||result===null||!('loginId' in result)||typeof result.loginId!=='string'||!('authUrl' in result)||typeof result.authUrl!=='string'||!authUrlAllowed(result.authUrl))throw new AiError('Provider','invalid_response');return {loginId:result.loginId,authUrl:result.authUrl};}
   async cancelLogin(loginId:string):Promise<void>{if(loginId.trim()==='')return;await this.request('account/login/cancel',{loginId},REQUEST_TIMEOUT);}
   async logout():Promise<void>{this.authEpoch.sendReplace(randomUUID());await using auth=await this.authLock.lock();this.authEpoch.sendReplace(randomUUID());await this.request('account/logout',{},REQUEST_TIMEOUT);}
   async stop():Promise<void>{await using lock=await this.processLock.lock();this.process.generation=randomUUID();this.authEpoch.sendReplace(randomUUID());failPending(this);this.process.initialized=false;this.process.stdin=null;const child=this.process.child;this.process.child=null;if(child){child.kill('SIGKILL');await new Promise<void>(resolve=>{if(child.exitCode!==null||child.signalCode!==null)resolve();else child.once('exit',()=>resolve());});}}
@@ -37,6 +77,15 @@ export class CodexAppServerManager implements AsyncDisposable {
 }
 export function hasManagedCredential(value:any):boolean{return value?.authMethod==='chatgpt'&&value?.requiresOpenaiAuth===true&&typeof value?.authToken==='string'&&value.authToken.length>0;}
 export function authUrlAllowed(value:string):boolean{try{const url=new URL(value),host=url.hostname;return url.protocol==='https:'&&(host==='openai.com'||host.endsWith('.openai.com')||host==='chatgpt.com'||host.endsWith('.chatgpt.com'))&&url.username===''&&url.password==='';}catch{return false;}}
-export function accountStatusFromProbes(result:any,credential:any):ChatGptAccountStatus{const account=result?.account,authType=typeof account?.type==='string'?account.type:'';return {runtimeAvailable:true,configured:authType==='chatgpt'&&hasManagedCredential(credential),authType,email:typeof account?.email==='string'?account.email:null,planType:typeof account?.planType==='string'?account.planType:null};}
+export type AccountProbe = {readonly ok: true; readonly value: unknown} | {readonly ok: false; readonly error: unknown};
+export function accountStatusFromProbes(probe: AccountProbe, credential: unknown | null): ChatGptAccountStatus {
+  if (!probe.ok && credential === null) throw probe.error;
+  const result = probe.ok ? probe.value : null;
+  const account = typeof result === 'object' && result !== null && 'account' in result ? result.account : null;
+  const authType = typeof account === 'object' && account !== null && 'type' in account && typeof account.type === 'string' ? account.type : '';
+  const email = typeof account === 'object' && account !== null && 'email' in account && typeof account.email === 'string' ? account.email : null;
+  const planType = typeof account === 'object' && account !== null && 'planType' in account && typeof account.planType === 'string' ? account.planType : null;
+  return {runtimeAvailable: true, configured: authType === 'chatgpt' && hasManagedCredential(credential), authType, email, planType};
+}
 export function authRpcMethodAllowed(method:string):boolean{return ['initialize','account/read','account/login/start','account/login/cancel','account/logout','getAuthStatus'].includes(method);}
 export async function createPrivateDirectory(path:string):Promise<void>{try{await mkdir(path,{recursive:true});if(process.platform!=='win32')await chmod(path,0o700);}catch(cause){if(!(cause instanceof Error))throw cause;throw new AiError('CredentialIo',cause);}}

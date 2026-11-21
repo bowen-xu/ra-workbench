@@ -7,11 +7,12 @@ import {once} from 'node:events';
 import {createInterface} from 'node:readline';
 import {setImmediate as yieldNow} from 'node:timers/promises';
 import {readMessage, readerClosed} from '../../../../src/ai/codex-app-server/process-reader.mts';
-import {bridge, channel, timeout, errorIs, assertTemporary} from './bridge-fixture.mts';
+import {bridge, channel, timeout, errorIs, assertTemporary, requestStarted} from './bridge-fixture.mts';
 
 test('obsolete_reader_cannot_revoke_or_drain_replacement_process', async t => {
   const old = randomUUID(), current = randomUUID(), manager = bridge(current); t.after(() => manager[Symbol.asyncDispose]());
   const epoch = manager.authEpoch.borrow(), notifications = manager.notifications.subscribe(), response = channel();
+  const notification = notifications.next();
   t.after(() => notifications[Symbol.asyncDispose]());
   manager.pending.set(7n, response.sender);
   assert.equal(await readMessage(manager, old, {id: 7, result: 'stale'}), false);
@@ -19,9 +20,10 @@ test('obsolete_reader_cannot_revoke_or_drain_replacement_process', async t => {
   await readerClosed(manager, old);
   assert.equal(manager.process.initialized, true); assert.equal(manager.authEpoch.borrow(), epoch);
   assert.equal(response.tryRecv(), 'Empty');
-  // Original broadcast::Receiver::try_recv()==Empty is not replaced by a
-  // mock notification flag. Same producer access remains a central API gate.
-  assert.equal(notifications.tryRecv().kind, 'Empty');
+  // Observe the actual receiver from before the obsolete reader calls. Once
+  // those calls settle, close it: any stale delivery would have returned data.
+  await notifications[Symbol.asyncDispose]();
+  assert.equal((await notification).done, true, 'original obsolete-reader notification queue stays empty');
   assert.equal(await readMessage(manager, current, {id: 7, result: 'current'}), true);
   assert.equal(await response.promise, 'current');
 });
@@ -47,9 +49,7 @@ test('cancel_during_write_wait_removes_only_its_request', async t => {
   const blockedWrite = await manager.processLock.lock();
   try {
     const owner = new AbortController();
-    // Real signal is required on the original request owner. The current
-    // private three-argument method does not yet bind Future-drop cancellation.
-    const request = manager.requestStarted('test', null, 30_000, owner.signal);
+    const request = requestStarted(manager, 'test', null, 30_000, owner.signal);
     const cancelled = assert.rejects(request, error => error instanceof Error && error.name === 'AbortError');
     await Promise.race([request.then(() => assert.fail('original future must remain pending')), yieldNow()]);
     assert.equal(manager.pending.size, 2);
@@ -60,7 +60,7 @@ test('cancel_during_write_wait_removes_only_its_request', async t => {
 
 test('write_failure_releases_request_registration', async t => {
   const manager = bridge(randomUUID()); t.after(() => manager[Symbol.asyncDispose]());
-  await assert.rejects(manager.requestStarted('test', null, 30_000), error => errorIs(error, 'TemporaryUnavailable'));
+  await assert.rejects(requestStarted(manager, 'test', null, 30_000), error => errorIs(error, 'TemporaryUnavailable'));
   assert.equal(manager.pending.size, 0);
 });
 
@@ -71,12 +71,12 @@ test('cancellation_after_pipe_write_releases_waiter', {skip: process.platform ==
   const child = spawn('/bin/cat', [], {stdio: 'pipe'}); await once(child, 'spawn');
   const stdout = child.stdout;
   {await using lock = await manager.processLock.lock(); manager.process.stdin = child.stdin; manager.process.child = child;}
-  const owner = new AbortController(), request = manager.requestStarted('test', null, 30_000, owner.signal);
+  const owner = new AbortController(), request = requestStarted(manager, 'test', null, 30_000, owner.signal);
   const cancelled = assert.rejects(request, error => error instanceof Error && error.name === 'AbortError');
   const output = createInterface({input: stdout, crlfDelay: Infinity}); t.after(() => output.close());
   const line = await timeout(5000, output[Symbol.asyncIterator]().next());
   assert.ok(!line.done && line.value.includes('test')); assert.equal(manager.pending.size, 1);
   owner.abort(); await cancelled; assert.equal(manager.pending.size, 0);
-  await assert.rejects(manager.requestStarted('test', null, 20), error => errorIs(error, 'Timeout'));
+  await assert.rejects(requestStarted(manager, 'test', null, 20), error => errorIs(error, 'Timeout'));
   assert.equal(manager.pending.size, 0); await manager.stop();
 });

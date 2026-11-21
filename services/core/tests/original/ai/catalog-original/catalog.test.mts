@@ -1,5 +1,6 @@
 /** All twelve original codex_model_catalog/tests.rs cases. Source-only transfer. */
 import {test} from 'node:test';
+import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 import assert from 'node:assert/strict';
 import {mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -113,13 +114,13 @@ test('malformed_duplicate_or_unsafe_metadata_is_rejected', () => {
 });
 
 test('adapter_version_and_sanitized_bundle_remain_tied_to_the_reviewed_sidecar', async () => {
-  const packageValue = decodeJsonValue(await readFile(new URL('../../../../../../package.json', import.meta.url)));
+  const packageValue = decodeJsonValue(await readFile(join(testRepositoryRoot(), 'apps/desktop/package.json')));
   assert.ok(isJsonObject(packageValue) && isJsonObject(packageValue.devDependencies));
   assert.equal(packageValue.devDependencies['@openai/codex'], CLIENT_VERSION);
   const snapshot = await bundledSnapshot(); validate(snapshot.models);
   const source: JsonValue = {models: [{slug: 'fixture', display_name: 'Fixture', visibility: 'list', context_window: 272000n,
     base_instructions: 'must not be persisted', model_messages: {secret: 'not metadata'}, unknown_field: true}]};
-  const parsed = decodeModels(Buffer.from(encodeJsonValue(source))), encoded = encodeJsonValue(parsed.map(wire));
+  const parsed = decodeModels(Buffer.from(encodeJsonValue(source))), encoded = Buffer.from(encodeJsonValue(parsed.map(wire)));
   assert.ok(!encoded.includes('base_instructions')); assert.ok(!encoded.includes('model_messages')); assert.ok(!encoded.includes('unknown_field'));
   assert.throws(() => decodeModels(Buffer.from('not json'))); assert.throws(() => decodeModels(Buffer.from('{}')));
   assert.throws(() => decodeModels(Buffer.alloc(cache.MAX_BYTES + 1, ' ')));
