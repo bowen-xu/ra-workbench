@@ -67,15 +67,15 @@ export class DurableConversation extends SessionTokenBudgetOwner implements Disp
   clearNewContextWindowRequest(): void {this.newContextWindowRequested = false; this.tokenBudgetWindow?.clearNewContextWindowRequest();}
   projection(): ConversationProjection {return this.#projection;}
   needsRecovery(): boolean {return this.needsRecoveryState;}
-  async commit(events: readonly AgentEvent[]): Promise<CommittedBatch> {
+  async commit(events: readonly AgentEvent[], signal?: AbortSignal): Promise<CommittedBatch> {
     try {
       if (this.needsRecoveryState) throw new SessionError('RecoveryRequired');
       if (events.length === 0 || events.length > 500) throw new SessionError('InvalidBatch');
       const candidate = this.#projection.clone(), rolledBack = events.some(event => event.payload().type === 'conversationRolledBack');
       for (const event of events) if (candidate.apply(event) !== 'applied') throw new SessionError('InvalidBatch');
       this.needsRecoveryState = true;
-      await this.#live.append(events);
-      const watermark = await this.#live.flush();
+      await this.#live.append(events, signal);
+      const watermark = await this.#live.flush(signal);
       if (watermark !== candidate.seq()) throw new StoreError('CorruptHistory');
       this.#projection = candidate; this.needsRecoveryState = false;
       if (rolledBack) {this.contextWindowNeedsReconcile = true; this.clearNewContextWindowRequest();}
