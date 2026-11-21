@@ -1,20 +1,18 @@
+import {sqlInteger} from '../model-contracts-original/fixture.mts';
+import {observeSql} from '../../../../src/storage/sql-authorizer.mts';
 import {must} from '../model-contracts-original/fixture.mts';
 // Original repository/steering/tests.rs setup_kind, append, input, consume.
 import sqlite3 from '@appthreat/sqlite3';import {AgentEvent,type EventPayload,type TaskKind} from '@research-assistant/agent-core/protocol';import type {SteeringInput,SteeringScope} from '@research-assistant/agent-core/steering';
 import {insertIn} from '../../../../src/agent/repository/submissions.mts';import {createConversation,appendBatch} from '../../../../src/agent/repository/journal.mts';import {Database} from '../../../../src/data-interface/database.mts';
 import {id,raw,open,migrateThrough,shared,type Connection} from '../repository-canonical-history-original/fixture.mts';
 export * from '../repository-canonical-history-original/fixture.mts';export {Database,sqlite3};export {SqliteSteeringStore} from '../../../../src/agent/repository/steering.mts';export {SteeringError} from '@research-assistant/agent-core/steering';export type {SteeringScope,SteeringInput};
-export const mismatch=(actual:string)=>(error:unknown)=>error instanceof Error&&'code'in error&&error.code==='ExpectedTurnMismatch'&&'actualTurnId'in error&&error.actualTurnId===actual;
-export function denyWrites(db:Connection){db.authorizer({default:'allow',deny:[{action:sqlite3.INSERT},{action:sqlite3.UPDATE},{action:sqlite3.DELETE}]});}
-export function allow(db:Connection){db.authorizer(null);}
+export function denyWrites(db:Connection){return observeSql(db,[{action:sqlite3.INSERT,decision:'deny'},{action:sqlite3.UPDATE,decision:'deny'},{action:sqlite3.DELETE,decision:'deny'}]);}
+export function allow(db:Connection){return observeSql(db,null);}
 export async function managed(path:string,log:string){const{db,scope}=await setup(await open(path));const{migrate}=await import('../../../../src/storage/testing-migrations.mts');await migrate(db);await db.exec('pragma foreign_keys=on');return{db:await Database.open(db,log),scope};}
 export async function setup(db:Connection,taskKind:TaskKind='regular'){await migrateThrough(db,122);const conversation_id=id();await createConversation(db,conversation_id,'test');const model={providerId:'fixture',modelId:'test',revision:null};await db.exec('begin deferred');let record;try{record=await insertIn(db,conversation_id,id(),{remoteCompactionV2:null,userInput:[],skillInstructions:[],instructions:[],instructionConfigs:[],skills:[],text:'original',model,reasoningEffort:null,serviceTier:null,context:[]});await db.exec('commit');}catch(error){await db.exec('rollback');throw error;}const scope={conversation_id,turn_id:record.turn_id};await append(db,scope,[{type:'turnStarted',taskKind,turnId:scope.turn_id,contextSnapshotId:record.context_snapshot_id,model}]);return{db,owner:shared(db),scope};}
-export async function append(db:Connection,scope:SteeringScope,payloads:EventPayload[]){const count=BigInt(must(must(must(must((await db.get('select durable_count from agent_conversations where id=?1',[scope.conversation_id])))))).durable_count);await appendBatch(db,scope.conversation_id,id(),count,payloads.map((payload,index)=>AgentEvent.new(scope.conversation_id,count+BigInt(index+1),0n,id(),payload)));}
+export async function append(db:Connection,scope:SteeringScope,payloads:EventPayload[]){const count=sqlInteger(must(await db.get<{durable_count:unknown}>('select durable_count from agent_conversations where id=?1',[scope.conversation_id])).durable_count);await appendBatch(db,scope.conversation_id,id(),count,payloads.map((payload,index)=>AgentEvent.new(scope.conversation_id,count+BigInt(index+1),0n,id(),payload)));}
 export const input=(scope:SteeringScope,text:string):SteeringInput=>({skill_instructions:[],user_input:[],scope,input_id:id(),text});
 export const consume=(db:Connection,value:SteeringInput,text:string)=>append(db,value.scope,[{type:'itemStarted',turnId:value.scope.turn_id,itemId:value.input_id,kind:{type:'userMessage'}},{type:'textDelta',turnId:value.scope.turn_id,itemId:value.input_id,text},{type:'itemCompleted',turnId:value.scope.turn_id,itemId:value.input_id}]);
-export const denyWrites=(db:Connection)=>db.authorizer({default:'allow',deny:[{action:sqlite3.INSERT},{action:sqlite3.UPDATE},{action:sqlite3.DELETE}]});
-export const allow=(db:Connection)=>db.authorizer(null);
-export async function managed(path:string,log:string){const{db,scope}=await setup(await open(path));const{migrate}=await import('../../../../src/storage/testing-migrations.mts');await migrate(db);await db.exec('pragma foreign_keys=on');return{db:await Database.open(db,log),scope};}
 export const finish=(db:Connection,scope:SteeringScope)=>append(db,scope,[{type:'turnFinished',turnId:scope.turn_id,outcome:'canceled'}]);
-export const mismatch=(actual:string)=>(error:unknown)=>error instanceof SteeringError&&error.kind==='ExpectedTurnMismatch'&&error.actualTurnId===actual;
+export const mismatch=(actual:string)=>(error:unknown)=>error instanceof SteeringError&&error.code==='ExpectedTurnMismatch'&&error.actualTurnId===actual;
 import {SteeringError} from '@research-assistant/agent-core/steering';

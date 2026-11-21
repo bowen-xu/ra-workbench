@@ -65,6 +65,7 @@
     "check:core-agent-catalog": "node scripts/check-core-agent-catalog.mts",
     "check:core-agent-values": "node scripts/check-core-agent-values.mts",
     "check:core-agent-checkpoints": "node scripts/check-core-agent-checkpoints.mts",
-    "check:core-agent-service": "node scripts/check-core-agent-service.mts"
+    "check:core-agent-service": "node scripts/check-core-agent-service.mts",
+    "check:core-agent-queues": "node scripts/check-core-agent-queues.mts"
   }
 }
