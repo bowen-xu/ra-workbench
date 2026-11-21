@@ -118,6 +118,12 @@ Node Core，完整迁移及功能一致性仍在验收。
   保留冻结输入、重复准入、停止封锁、提交／回滚故障及原 SQL／日志对重开；
   构建范围 `--with-agent-queue-tests`，完整 Agent 与其他平台验收仍开放。
 
+- `pnpm check:core-agent-profiles`：严格构建原模型切换、提交快照和规范历史三组，
+  成品 JavaScript 使用真实 SQL worker／合成 HTTP。20 文件、75 个原身份全部执行通过：
+  74 项生产配置，1 项原开发门控在同一产物的隔离开发配置中执行。
+  覆盖预算／角色冻结、跨模型编解码、认证拒绝、远程取消／回退、历史升级和配对重开；
+  构建范围 `--with-agent-profile-tests`，不调用供应商，完整 Agent 验收仍开放。
+
 - `node scripts/build-core-runtime.mts --with-agent-context-tests`：严格构建完整原上下文服务组。
   从本工程根目录运行 `RA_CORE_TEST_SQL_ADAPTER=worker node --no-experimental-strip-types --test --test-concurrency=1 --test-timeout=180000 services/core/lib/tests/original/agent/context-session-original/*.test.mjs`。
   本机 16 文件、52 项：37 通过、5 失败、10 项保留原独立写作包门控。目录／画像默认来源
