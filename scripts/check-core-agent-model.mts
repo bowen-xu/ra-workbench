@@ -16,9 +16,12 @@ for (const group of groups) {
   }
 }
 if (tests.length === 0) throw new Error('CORE_AGENT_MODEL_TESTS_MISSING');
+const originalTestFiles = tests.length;
+tests.push(path.join(root, 'services/core/lib/tests/contracts/agent-model-cancellation.test.mjs'));
+tests.push(path.join(root, 'services/core/lib/tests/contracts/original-concurrency.test.mjs'));
 // Two original transport-error cases use actual loopback sockets. Run this
 // process outside the sandbox so servers and clients share a network namespace.
 execFileSync(process.execPath, ['--no-experimental-strip-types', '--test', '--test-concurrency=1',
   '--test-timeout=30000', ...tests.sort()], {cwd: root, stdio: 'inherit',
     env: {...process.env, RA_CORE_TEST_SQL_ADAPTER: 'worker'}});
-console.info(JSON.stringify({status: 'passed', originalTestFiles: tests.length, emittedJavaScript: true}));
+console.info(JSON.stringify({status: 'passed', originalTestFiles, regressionTestFiles: 2, emittedJavaScript: true}));

@@ -5,8 +5,9 @@ export function waitOwned<T>(pending: Promise<T>, signal?: AbortSignal): Promise
   return new Promise((resolve, reject) => {
     const cancel = () => {signal.removeEventListener('abort', cancel); reject(signal.reason);};
     signal.addEventListener('abort', cancel, {once: true});
-    if (signal.aborted) {cancel(); return;}
     pending.then(value => {signal.removeEventListener('abort', cancel); resolve(value);}, cause => {signal.removeEventListener('abort', cancel); reject(cause);});
+    // Even an already canceled observer must keep the accepted work's rejection observed.
+    if (signal.aborted) cancel();
   });
 }
 export async function deadline<T>(waitMs: number, action: (signal: AbortSignal) => Promise<T>, outer?: AbortSignal): Promise<T> {

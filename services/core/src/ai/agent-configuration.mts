@@ -3,6 +3,7 @@ import type {Connection} from '../storage/connection.mts';
 import type {AppStore} from '../storage/app-store.mts';
 import type {SharedDatabase} from '../data-interface/database.mts';
 import {WorkerRetention} from '../agent/repository/catalog/worker-retention.mts';
+import {waitOwned} from '../runtime-plugins/native/owned-task.mts';
 import type {ChatGptCredentialSource} from '../agent/authentication/index.mts';
 import type {ModelIdentity} from '@research-assistant/agent-core/protocol';
 import {rustTrim} from '@research-assistant/agent-core/primitives';
@@ -43,10 +44,14 @@ export class AgentModelResolver {
   async prepareCompactionHooksForProfile(host:AgentHost,record:SubmissionRecord,profile:AgentExecutionProfile,workspace:HookWorkspaceHandle){let budget;try{budget=profile.hookContextBudget(record.input.model);}catch{throw new AgentModelPreparationError('Transport',new ModelError('UnsupportedCapability'));}return this.prepareHooks(host,record,workspace,budget);}
   async prepareStopHooks(host:AgentHost,record:SubmissionRecord,workspace:HookWorkspaceHandle,target:StopTarget){return this.nativeHooks?this.nativeHooks.prepareStopTarget(host,record,workspace,target):null;}
   private async prepareHooks(host:AgentHost,record:SubmissionRecord,workspace:HookWorkspaceHandle,budget:HookContextBudget|null):Promise<PreparedCompactionHooks>{try{if(this.compactionHooks)return await this.compactionHooks.prepare(host,record);if(process.platform==='darwin'&&this.nativeHooks)return await this.nativeHooks.prepare(host,record,workspace,budget);return null;}catch(cause){throw new AgentModelPreparationError('Transport',cause as ModelError);}}
-  prepare(host:AgentHost,selection:AgentModelSelection|null){return this.prepareRetained(host,selection);}
-  async prepareRetained(host: AgentHost, selection: AgentModelSelection | null, retention?: WorkerRetention): Promise<PreparedAgentModel> {
+  prepare(host:AgentHost,selection:AgentModelSelection|null,signal?:AbortSignal){return this.prepareRetained(host,selection,undefined,signal);}
+  async prepareRetained(host: AgentHost, selection: AgentModelSelection | null, retention?: WorkerRetention, signal?:AbortSignal): Promise<PreparedAgentModel> {
+    signal?.throwIfAborted();
     selection = structuredClone(selection);
-    if (this.preview) return this.preview(host, selection);
+    if (this.preview) {
+      const result = await waitOwned(Promise.resolve(this.preview(host, selection)), signal);
+      signal?.throwIfAborted(); return result;
+    }
     const database = this.connection, credentials = this.credentials.clone(), chatgpt = this.chatgpt, metadata = this.contextMetadata;
     // Rust prepare() supplies a default retention owner; Database owns SQL, not workers.
     await using temporaryRetention = retention === undefined ? new WorkerRetention() : null;
@@ -61,12 +66,15 @@ export class AgentModelResolver {
         const result = await prepare(guard.raw, credentials, host, selection, chatgpt);
         if (metadata !== null && !result.isChatgpt()) result.contextWindow = await cachedExactContextWindow(metadata, result.model);
         return result;
-      });
+      }, signal);
     } catch (cause) {
+      if (signal?.aborted) throw signal.reason;
       if (cause instanceof AgentModelPreparationError) throw cause;
       throw new AgentModelPreparationError('Worker');
     }
-    await catalog.resolveCatalog(this, prepared);
+    signal?.throwIfAborted();
+    await waitOwned(catalog.resolveCatalog(this, prepared), signal);
+    signal?.throwIfAborted();
     return prepared;
   }
   codexCatalogVersions(refresh:boolean){return catalog.codexCatalogVersions(this,refresh);}

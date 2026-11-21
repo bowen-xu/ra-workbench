@@ -14,7 +14,9 @@
     "tests/original/agent/responses-continuation-original/**/*.mts",
     "tests/original/agent/responses-decoder-original/**/*.mts",
     "tests/original/agent/responses-wire-original/**/*.mts",
-    "tests/original/agent/context-budget-original/**/*.mts"
+    "tests/original/agent/context-budget-original/**/*.mts",
+    "tests/contracts/agent-model-cancellation.test.mts",
+    "tests/contracts/original-concurrency.test.mts"
   ],
   "exclude": []
 }

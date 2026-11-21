@@ -6,6 +6,8 @@ import {Gate} from '../original/runtime-plugins/writing-projects/retained-file-o
 import {createPreparationConcurrency} from '../original/agent/writing-submission-original/prepare-model-retention-original-node.mts';
 import {WorkerConnection} from '../../src/storage/native-sqlite/worker-connection.mts';
 import {NativeSqliteError} from '../../src/storage/native-sqlite/types.mts';
+import {waitOwned} from '../../src/runtime-plugins/native/owned-task.mts';
+import {WorkerRetention} from '../../src/agent/repository/catalog/worker-retention.mts';
 
 const runtime = createConcurrency();
 const libraryPath = process.platform === 'darwin' ? '/usr/lib/libsqlite3.dylib' : 'libsqlite3.so.0';
@@ -116,4 +118,33 @@ test('preparation integer decoding rejects fractional SQL values without losing 
   await assert.rejects(db.get('select original_integer(1.5)'), cause => cause instanceof NativeSqliteError
     && cause.cause instanceof TypeError && cause.cause.message === 'SQLITE_INTEGER_REQUIRED');
   assert.deepEqual(await db.get('select original_integer(-9007199254740993) as value'), {value: -9007199254740993n});
+});
+
+test('an already canceled observer still observes late rejection of accepted work', async () => {
+  const controller = new AbortController(), reason = new Error('observer already left');
+  const [release, released] = runtime.channel<void>();
+  const original = new Error('synthetic accepted work failure');
+  const pending = (async () => {await released.recv(); throw original;})();
+  controller.abort(reason);
+  await assert.rejects(waitOwned(pending, controller.signal), cause => cause === reason);
+  release.send(undefined);
+  // node:test treats an unobserved accepted rejection as a test failure.
+  await setImmediate();
+});
+
+test('retained work releases exactly once after cancellation during its synchronous start', async () => {
+  const controller = new AbortController(), reason = new Error('observer left during start');
+  const [release, released] = runtime.channel<void>(), [closed, closing] = runtime.channel<void>();
+  let closes = 0, started = 0;
+  await using owner = new WorkerRetention({async [Symbol.asyncDispose]() {closes++; closed.send(undefined);}});
+  const pending = owner.spawn(async () => {
+    started++; controller.abort(reason); await released.recv();
+    throw new Error('synthetic retained work rejection');
+  }, controller.signal);
+  await assert.rejects(pending, cause => cause === reason);
+  await owner[Symbol.asyncDispose](); assert.equal(closes, 0);
+  release.send(undefined); await within(closing.recv()); await setImmediate();
+  assert.equal(started, 1); assert.equal(closes, 1);
+  assert.throws(() => owner.spawn(() => {started++;}, controller.signal), cause => cause === reason);
+  assert.equal(started, 1);
 });
