@@ -4,8 +4,10 @@ import type {SqlFunctionOptions} from '../sql-functions.mts';
 import {sqlObservations, type SqlObservation} from '../sql-authorizer.mts';
 import {sqlInputDiagnostic, type SqlInputDiagnostic} from '../sql-input-error.mts';
 import {sqlErrorMessages, sqlTriggerMessage} from '../sql-error-messages.mts';
+import {statementCounter} from './statement-status.mts';
 
 export type Command =
+  | {readonly op: 'statementStatus'; readonly token: number; readonly counter: number; readonly reset: boolean}
   | {readonly op: 'exec'; readonly sql: string}
   | {readonly op: 'prepare'; readonly sql: string; readonly integerMode?: IntegerMode}
   | {readonly op: 'get' | 'all' | 'run'; readonly sql: string; readonly values: readonly unknown[]}
@@ -44,6 +46,10 @@ export function options(value: unknown): SqlFunctionOptions {
 export function command(value: unknown): Command {
   if (!record(value)) throw new TypeError('SQLITE_WORKER_COMMAND_INVALID');
   switch (value.op) {
+    case 'statementStatus': {
+      if (typeof value.reset !== 'boolean') throw new TypeError('SQLITE_STATEMENT_RESET_INVALID');
+      return {op: 'statementStatus', token: number(value.token), counter: statementCounter(value.counter), reset: value.reset};
+    }
     case 'exec': return {op: value.op, sql: text(value.sql)};
     case 'prepare': return {op: value.op, sql: text(value.sql), ...(value.integerMode === undefined ? {} : {integerMode: mode(value.integerMode)})};
     case 'get': case 'all': case 'run': return {op: value.op, sql: text(value.sql), values: values(value.values)};

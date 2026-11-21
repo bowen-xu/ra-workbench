@@ -58,6 +58,7 @@ async function execute(request: Command): Promise<unknown> {
         case 'finalize': await value.finalize(); statements.delete(request.token); return;
       }
     }
+    case 'statementStatus': return statement(request.token).status(request.counter, request.reset);
     case 'configure':
       if (request.option === 'integerMode') db.configure(request.option, request.value);
       else db.configure(request.option, request.value);

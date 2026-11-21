@@ -19,6 +19,7 @@ function create(path: string) {
     step: fn('int sqlite3_step(void *statement)'), finalize: fn('int sqlite3_finalize(void *statement)'), reset: fn('int sqlite3_reset(void *statement)'), clearBindings: fn('int sqlite3_clear_bindings(void *statement)'),
     count: fn('int sqlite3_column_count(void *statement)'), columnName: fn('const char *sqlite3_column_name(void *statement, int column)'), columnType: fn('int sqlite3_column_type(void *statement, int column)'),
     readonly: fn('int sqlite3_stmt_readonly(void *statement)'), totalChanges: fn('int64_t sqlite3_total_changes64(void *db)'),
+    statementStatus: fn('int sqlite3_stmt_status(void *statement, int counter, int reset)'),
     parameterCount: fn('int sqlite3_bind_parameter_count(void *statement)'), parameterName: fn('const char *sqlite3_bind_parameter_name(void *statement, int parameter)'),
     bindNull: fn('int sqlite3_bind_null(void *statement, int parameter)'), bindInteger: fn('int sqlite3_bind_int64(void *statement, int parameter, int64_t value)'), bindReal: fn('int sqlite3_bind_double(void *statement, int parameter, double value)'),
     bindText: fn('int sqlite3_bind_text64(void *statement, int parameter, const void *value, uint64_t bytes, intptr_t destructor, uint8_t encoding)'),

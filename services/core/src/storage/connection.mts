@@ -23,6 +23,8 @@ export interface Statement {
   bind(...values: unknown[]): Promise<unknown>;
   /** Actual runtime column types, captured by the physical owner with the row. */
   getTyped?(): Promise<TypedSqlRow | undefined>;
+  /** Original physical statement counters; reset returns the pre-reset value. */
+  status?(counter: number, reset?: boolean): number | Promise<number>;
   get(): Promise<SqlRow | undefined>;
   get(options: {rowMode: 'array'}): Promise<SqlRow | unknown[] | undefined>;
   all(): Promise<SqlRow[]>;

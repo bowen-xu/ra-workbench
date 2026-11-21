@@ -3,6 +3,7 @@ import type {WorkerConnection} from './worker-connection.mts';
 import {number} from './worker-protocol.mts';
 import {row, rows, mutation, typedRow} from './worker-values.mts';
 import {NativeSqliteError} from './types.mts';
+import {statementCounter, statementCount} from './statement-status.mts';
 
 export class WorkerStatement implements Statement, AsyncDisposable {
   private finalizing: Promise<void> | undefined;
@@ -13,6 +14,12 @@ export class WorkerStatement implements Statement, AsyncDisposable {
   }
   async bind(...values: unknown[]): Promise<this> {await this.execute('bind', values); return this;}
   async getTyped(): Promise<TypedSqlRow | undefined> {return typedRow(await this.execute('getTyped'));}
+  async status(counter: number, reset = false): Promise<number> {
+    if (this.finalizing !== undefined) throw new NativeSqliteError(21, 'statement_finalized');
+    statementCounter(counter);
+    if (typeof reset !== 'boolean') throw new TypeError('SQLITE_STATEMENT_RESET_INVALID');
+    return statementCount(await this.owner.execute({op: 'statementStatus', token: this.token, counter, reset}));
+  }
   async get<T = Record<string, unknown>>(options?: {rowMode: 'array'}): Promise<T | undefined> {return row<T>(await this.execute('get', [], options?.rowMode === 'array'), options?.rowMode === 'array');}
   async all<T = Record<string, unknown>>(values?: readonly unknown[], options?: {rowMode: 'array'}): Promise<T[]> {return rows<T>(await this.execute('all', values === undefined ? [] : [values], options?.rowMode === 'array'), options?.rowMode === 'array');}
   async run(...values: unknown[]): Promise<MutationResult> {return mutation(await this.execute('run', values));}

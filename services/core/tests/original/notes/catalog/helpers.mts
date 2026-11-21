@@ -42,11 +42,11 @@ export async function commit(db: Connection, operation: (db: Connection) => Prom
 }
 export async function measure(db: Connection, sql: string, parameters: readonly unknown[]) {
   const statement = await db.prepare(sql);
-  try {const rows = await statement.all(parameters) as SqlRow[]; return {rows, fullscan: statement.status(sqlite3.STMTSTATUS_FULLSCAN_STEP), steps: statement.status(sqlite3.STMTSTATUS_VM_STEP), sorts: statement.status(sqlite3.STMTSTATUS_SORT)};}
+  try {assert.ok(statement.status); await statement.bind(parameters); const rows = await statement.all(); return {rows, fullscan: await statement.status(sqlite3.STMTSTATUS_FULLSCAN_STEP), steps: await statement.status(sqlite3.STMTSTATUS_VM_STEP), sorts: await statement.status(sqlite3.STMTSTATUS_SORT)};}
   finally {await statement.finalize();}
 }
 export async function measureWrite(db: Connection, sql: string, parameters: readonly unknown[]): Promise<number> {
-  const statement = await db.prepare(sql); try {await statement.run(parameters); return statement.status(sqlite3.STMTSTATUS_VM_STEP);} finally {await statement.finalize();}
+  const statement = await db.prepare(sql); try {assert.ok(statement.status); await statement.run(parameters); return await statement.status(sqlite3.STMTSTATUS_VM_STEP);} finally {await statement.finalize();}
 }
 export async function plan(db: Connection, sql: string, parameters: readonly unknown[]): Promise<string> {return (await db.all(`explain query plan ${sql}`, parameters) as SqlRow[]).map(row => readText(row, 'detail')).join(';');}
 export async function fileDatabase(context: TestContext, prefix: string) {

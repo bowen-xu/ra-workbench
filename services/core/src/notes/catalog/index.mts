@@ -34,6 +34,15 @@ export function querySql(favorites: boolean, category: boolean): string {
 /** Original same-package test entry; the production command supplies one durable preparation batch. */
 export function queryFrom(connection: Connection, query: PageCatalogQuery): Promise<PageCatalogPage> {return queryWithPreparationBudget(connection, query, null);}
 export async function queryWithPreparationBudget(connection: Connection, query: PageCatalogQuery, preparationBatches: bigint | null): Promise<PageCatalogPage> {
+  try {return await queryWithPreparationBudgetInner(connection, query, preparationBatches);}
+  catch (cause) {
+    // Original rusqlite -> NotesError conversion, after the real transaction's cleanup.
+    if (cause instanceof Error && 'code' in cause && typeof cause.code === 'string' && /^SQLITE_[A-Z_]+$/.test(cause.code)
+      && 'errno' in cause && typeof cause.errno === 'number' && Number.isInteger(cause.errno)) throw NotesError.fromDatabase(cause);
+    throw cause;
+  }
+}
+async function queryWithPreparationBudgetInner(connection: Connection, query: PageCatalogQuery, preparationBatches: bigint | null): Promise<PageCatalogPage> {
   if (!['all', 'independent', 'dependent'].includes(query.category) || !['recent', 'favorites', 'archive', 'trash'].includes(query.view)
     || query.limit !== null && (query.limit < 1n || query.limit > 200n) || query.search !== null && Buffer.byteLength(query.search) > 4096) throw invalid('note_catalog_query_invalid：笔记列表查询范围无效。');
   if (query.sort !== null) sorted.ordering(query.sort);

@@ -1,5 +1,6 @@
 import type {TypedSqlRow} from '../connection.mts';
 import type {SqlStorageType} from '../sql-values.mts';
+import {statementCounter, statementCount} from './statement-status.mts';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import koffi from 'koffi';
 import {apiFor, asynchronous, Scalar, Authorizer, CommitHook, RollbackHook, UpdateHook, copyBytes, readText, type Api} from './api.mts';
@@ -310,6 +311,13 @@ export class NativeStatement {
     return columns===undefined?row:{values:row,columns};
   }
   getTyped():Promise<TypedSqlRow|undefined>{return this.owner.exclusive(()=>this.next(true));}
+  status(counter: number, reset = false): Promise<number> {
+    return this.owner.exclusive(async () => {
+      this.active(); statementCounter(counter);
+      if (typeof reset !== 'boolean') throw new TypeError('SQLITE_STATEMENT_RESET_INVALID');
+      return statementCount(this.owner.api.statementStatus(this.handle, counter, reset ? 1 : 0));
+    });
+  }
   get<T=Row>(options?:{rowMode:'array'}):Promise<T|undefined>{return this.owner.exclusive(async()=>{const row=await this.next();if(row===undefined)return;const value=options?.rowMode==='array'?row:Object.fromEntries(this.columns.map((column,index)=>[column.name,row[index]]));return value as T;});}
   all<T=Row>(values?: readonly unknown[], options?: {rowMode: 'array'}):Promise<T[]>{return this.owner.exclusive(async()=>{if(values!==undefined)await this.bind(values);const rows:T[]=[];for(;;){const row=await this.get<T>(options);if(row===undefined)return rows;rows.push(row);}});}
   run(...values: unknown[]):Promise<RunResult>{return this.owner.exclusive(async()=>{if(values.length)await this.bind(...values);while(await this.next()!==undefined){}const changes=Number(this.owner.api.changes(this.owner.handle));if(!Number.isSafeInteger(changes)||changes<0)throw new RangeError('SQLITE_CHANGES_PRECISION_LOSS');return{lastID:this.owner.readInteger(this.owner.api.lastId(this.owner.handle)),changes};});}

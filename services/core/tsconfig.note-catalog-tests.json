@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {"typeRoots": ["./node_modules/@types", "../../node_modules/@types"]},
+  "include": [
+    "src/**/*.mts", "src/**/*.ts",
+    "tests/original/notes/catalog/**/*.mts",
+    "tests/original/notes/draft-original.test.mts",
+    "tests/original/notes/metadata-batch-original*.mts",
+    "tests/contracts/sqlite-statement-status.test.mts"
+  ],
+  "exclude": []
+}

@@ -1,3 +1,5 @@
+import {join} from 'node:path';
+import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 import {readFile} from 'node:fs/promises';
 import {assert, test, migratedConnection, insertPaperFixture, reading, jsonParse, jsonString, text, integer, commit, fileDatabase, migrateThrough, migrate} from './helpers.mts';
 import type {Connection} from './helpers.mts';
@@ -10,7 +12,7 @@ async function save(db: Connection, id: string, document: NoteDocument): Promise
 const bodyCount = (db: Connection, term: string) => integer(db, 'select count(*) from note_catalog_block_search where note_catalog_block_search match ?1', [`"${term}"`]);
 async function assertIntegrity(db: Connection): Promise<void> {for (const table of ['note_catalog_block_search', 'note_catalog_metadata_search']) await db.run(`insert into ${table}(${table},rank) values('integrity-check',1)`, []); assert.deepEqual(await db.all('pragma foreign_key_check'), []);}
 test('catalog_text_uses_the_shared_frontend_semantic_fixtures', async context => {
-  const fixtures = jsonParse(await readFile(new URL('../../../../../../tests/contracts/note-catalog-text.json', import.meta.url), 'utf8')); assert.ok(Array.isArray(fixtures)); const db = await migratedConnection(context); await insertPaperFixture(db);
+  const fixtures = jsonParse(await readFile(join(testRepositoryRoot(), 'tests/contracts/note-catalog-text.json'), 'utf8')); assert.ok(Array.isArray(fixtures)); const db = await migratedConnection(context); await insertPaperFixture(db);
   for (const fixture of fixtures) {
     const quote = jsonField(fixture, 'quote'), value = jsonField(fixture, 'document'); assert.ok(typeof quote === 'string' && value !== undefined);
     const id = await reading(db, 'page_note', quote), document = NoteDocumentSerde.decode(encodeCanonicalJsonValue(value)); await save(db, id, document);
