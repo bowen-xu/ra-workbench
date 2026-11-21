@@ -7,21 +7,24 @@ import {DoclingPreparation, cached} from '../../../../src/docling/preparation.mt
 import {ParseControl} from '../../../../src/docling/task-control.mts';
 import {PARSER_REVISION} from '@research-assistant/docling-service/model-resources';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {attachment, fixture, Semaphore} from './fixture.mts';
+import {sqlInteger} from '../../sqlite-values.mts';
+import {attachment, fixture, Semaphore, waitForWaiters} from './fixture.mts';
 
 test('concurrent_reading_and_chat_share_one_parse_then_reuse_the_saved_version', async t => {
   const f = await fixture(); t.after(() => f.close());
   const a = f.preparation.ensure(f.store, 'paper', 'pdf');
   const b = f.preparation.prepare(f.store, 'paper', 'pdf', false);
-  const release = (async () => {await f.parser.waitStarted(); await yieldNow(); f.parser.release.add();})();
+  const release = (async () => {await f.parser.waitStarted(); await waitForWaiters(f.preparation, 2); f.parser.release.add();})();
   const [first, second] = await Promise.all([a, b, release]);
   assert.equal(first.id, second.id);
   assert.equal(f.parser.calls, 1);
   assert.equal((await f.preparation.ensure(f.store, 'paper', 'pdf')).id, first.id);
   assert.equal(f.parser.calls, 1);
-  // Original private Weak<OnceCell> ownership observation. Do not replace with
-  // an unrelated map length or omit the released-owner assertion.
-  for (const flight of f.preparation.flights.lock().values()) assert.equal(flight.strongCount(), 0);
+  // The Node manager owns live conversions strongly in this same map, then
+  // removes them after the final waiter drains. Every retained entry would
+  // retain a conversion; an empty map is the original zero-live-owner condition.
+  const flights: unknown = Reflect.get(f.preparation, 'flights');
+  assert.ok(flights instanceof Map); assert.equal(flights.size, 0);
 });
 
 test('cancelling_one_waiter_does_not_restart_the_other_waiters_conversion', async t => {
@@ -31,7 +34,7 @@ test('cancelling_one_waiter_does_not_restart_the_other_waiters_conversion', asyn
   const firstCancelled = assert.rejects(first, {kind: 'Cancelled'});
   await f.parser.waitStarted();
   const second = f.preparation.ensure(f.store, 'paper', 'pdf');
-  await Promise.race([second.then(() => assert.fail('conversion must still be waiting')), yieldNow()]);
+  await Promise.race([second.then(() => assert.fail('conversion must still be waiting')), waitForWaiters(f.preparation, 2)]);
   owner.abort();
   await firstCancelled;
   f.parser.release.add();
@@ -57,7 +60,7 @@ test('simultaneous_failures_are_shared_but_a_later_attempt_can_retry', async t =
   const f = await fixture(); t.after(() => f.close()); f.parser.fail = true;
   const a = f.preparation.ensure(f.store, 'paper', 'pdf');
   const b = f.preparation.ensure(f.store, 'paper', 'pdf');
-  const release = (async () => {await f.parser.waitStarted(); await yieldNow(); f.parser.release.add();})();
+  const release = (async () => {await f.parser.waitStarted(); await waitForWaiters(f.preparation, 2); f.parser.release.add();})();
   const [first, second] = await Promise.all([Promise.allSettled([a, b]), release]);
   assert.equal(second, undefined);
   const [left, right] = first;
@@ -118,7 +121,7 @@ test('manual_cancel_detaches_only_its_waiter_and_preserves_shared_progress', asy
   const a = assert.rejects(f.preparation.prepareControlled(f.store, 'paper', 'pdf', true, observer), {kind: 'Cancelled'});
   const b = f.preparation.ensure(f.store, 'paper', 'pdf');
   const release = (async () => {
-    await f.parser.waitStarted(); await yieldNow(); observer.cancel(); await yieldNow(); f.parser.release.add();
+    await f.parser.waitStarted(); await waitForWaiters(f.preparation, 2); observer.cancel(); await yieldNow(); f.parser.release.add();
   })();
   await Promise.all([a, b, release]);
   assert.equal(f.parser.calls, 1);
@@ -160,5 +163,5 @@ test('last_manual_waiter_confirms_cancellation_only_after_the_processing_boundar
   assert.equal(result.ok, false);
   if (result.ok) assert.fail('original cancellation must return an error');
   assert.ok(result.error instanceof DoclingError && result.error.kind === 'Cancelled');
-  assert.equal((await f.db.get<{count: bigint}>('select count(*) as count from docling_parse_runs'))?.count, 0n);
+  assert.equal(sqlInteger((await f.db.get<{count: unknown}>('select count(*) as count from docling_parse_runs'))?.count), 0n);
 });

@@ -7,9 +7,8 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {ModelResources} from '../../../src/docling/models.mts';
-import {REQUIRED_FILES, SOURCE_ENGINE_COMMIT, SOURCE_ENGINE_VERSION, verifyModelResources} from '@research-assistant/docling-service/model-resources';
+import {REQUIRED_FILES, SOURCE_ENGINE_COMMIT, SOURCE_ENGINE_VERSION, verifyModelResources, ModelManifestSerde} from '@research-assistant/docling-service/model-resources';
 import type {ModelManifest} from '@research-assistant/docling-service/model-resources';
-import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 
 function manifest(bytes: Uint8Array, version: string): ModelManifest {
   return {schemaVersion: 1, engineVersion: SOURCE_ENGINE_VERSION, engineCommit: SOURCE_ENGINE_COMMIT,
@@ -26,7 +25,7 @@ test('installs_updates_and_preserves_active_models_on_corrupt_download', async t
     // Exactly the original test server: every non-latest path serves the same
     // current bytes. No production route/version logic is copied here.
     if (new URL(request.url ?? '/', 'http://127.0.0.1').pathname.endsWith('latest.json')) {
-      response.end(encodeJsonValue({...served.manifest, files: served.manifest.files.map(file => ({...file}))}));
+      response.end(ModelManifestSerde.encode({...served.manifest, files: served.manifest.files.map(file => ({...file, sizeBytes: BigInt(file.sizeBytes)}))}));
     } else response.end(served.bytes);
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));

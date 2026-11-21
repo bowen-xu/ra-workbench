@@ -1,7 +1,7 @@
 /** Original page_document JSON size bound, omitted by the earlier port. */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import sqlite3 from '@appthreat/sqlite3';
+import {openFixtureConnection} from '../agent/sqlite-fixture-owner.mts';
 import {buildPageOverlay} from '../../../src/docling/overlay.mts';
 import {pageDocument, readPage} from '../../../src/docling/overlay-repository.mts';
 import type {DoclingParseRunDetail} from '../../../src/docling/model.mts';
@@ -9,7 +9,7 @@ import {encodeJsonValue, isJsonObject} from '@research-assistant/workbench-backe
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 
 async function connection(document: JsonValue | null) {
-  const db = await sqlite3.open(':memory:');
+  const db = await openFixtureConnection(':memory:');
   await db.exec('create table docling_parse_runs(id text primary key,attachment_id text,parse_status text,json_content text,created_at text,finished_at text);');
   await db.run("insert into docling_parse_runs values('run','attachment','success',?1,'2026-10-24','2026-10-24')", [document === null ? null : encodeJsonValue(document)]);
   return db;

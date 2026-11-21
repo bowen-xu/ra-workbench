@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {decodeJsonValue, encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {toI64, toU64} from '@research-assistant/workbench-backend-sdk/integers';
 import type { Connection } from '../storage/connection.mts';
+import {columnText} from '../storage/sql-values.mts';
 import { DoclingError } from './error.mts';
 import type { DoclingParseRunDetail, DoclingParseRunSummary, DoclingSettings, DoclingSettingsDraft, JsonValue } from './model.mts';
 import { validatedUrl } from './models.mts';
@@ -65,9 +66,10 @@ function validateSettings(draft: DoclingSettingsDraft): void {
   validatedUrl(draft.modelManifestUrl);
 }
 export async function contentSha256ForAttachment(connection: Connection, attachmentId: string): Promise<string> {
-  const row = await connection.get<{ content_sha256: string }>('select content_sha256 from attachments where id = ?1', [attachmentId]).catch(databaseError);
+  const row = await connection.get('select content_sha256, typeof(content_sha256) as hash_storage_type from attachments where id = ?1', [attachmentId]).catch(databaseError);
   if (!row) throw new DoclingError('InvalidResponse', '找不到附件的内容哈希');
-  return row.content_sha256;
+  try {return columnText(row.content_sha256, 0, 'content_sha256', row.hash_storage_type);}
+  catch (cause) {return databaseError(cause);}
 }
 export async function saveParseResponse(connection: Connection, response: ParsedDoclingResponse): Promise<DoclingParseRunDetail> {
   const id = randomUUID();

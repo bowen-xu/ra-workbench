@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import sqlite3 from '@appthreat/sqlite3';
+import {setImmediate as yieldNow} from 'node:timers/promises';
+import {openFixtureConnection} from '../../agent/sqlite-fixture-owner.mts';
 import {AppStore} from '../../../../src/storage/app-store.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import {DoclingError} from '../../../../src/docling/error.mts';
@@ -61,6 +62,23 @@ export class Parser implements AttachmentParser {
   }
 }
 
+/** Original select polls the synchronous Rust capture before yielding. Node's
+ * SQL capture awaits its worker, so observe the same manager's actual admission. */
+export async function waitForWaiters(preparation: DoclingPreparation, count: number): Promise<void> {
+  const deadline = performance.now() + 5000;
+  for (;;) {
+    const flights: unknown = Reflect.get(preparation, 'flights'); assert.ok(flights instanceof Map);
+    let waiters = 0;
+    for (const value of flights.values()) {
+      assert.ok(typeof value === 'object' && value !== null && 'waiters' in value && typeof value.waiters === 'number');
+      waiters += value.waiters;
+    }
+    if (waiters === count) return;
+    assert.ok(performance.now() < deadline, 'original shared conversion admission deadline');
+    await yieldNow();
+  }
+}
+
 export async function attachment(store: AppStore, item: string, id: string, hash: string): Promise<void> {
   const db = await store.connection();
   try {
@@ -71,7 +89,7 @@ export async function attachment(store: AppStore, item: string, id: string, hash
 
 export async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'docling-preparation-original-'));
-  const db = await sqlite3.open(':memory:');
+  const db = await openFixtureConnection(':memory:');
   await migrate(db);
   await db.run("insert into bibliographic_items(id,item_type,title,created_at,updated_at) values ('paper','document','Fixture','now','now')");
   const objects = join(root, 'objects'); await mkdir(objects);
@@ -79,6 +97,6 @@ export async function fixture() {
   await attachment(store, 'paper', 'pdf', 'a'.repeat(64));
   const parser = new Parser(), preparation = parser.install(store);
   return {root, store, parser, preparation, db, async close() {
-    await db.close(); await rm(root, {recursive: true, force: true});
+    await store.sharedAgentConnection().close(); await rm(root, {recursive: true, force: true});
   }};
 }
