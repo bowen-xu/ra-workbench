@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 import {originalSql, Authorization, type AuthContext} from "../../sqlite-hooks.mts";
 /** All eight shared_outcome_tests.rs originals; real SQL/hook/fence owners. */
 import {test} from 'node:test';
@@ -72,7 +73,7 @@ test('terminal_projection_rejects_a_changed_shared_binding_snapshot', async () =
       });
       let failure: unknown; try {await finishRun(db, run, 'failed', null, null, null);} catch (error) {failure = error;}
       clearAuthorizer(db); assert.equal(injected, true); assert.ok(failure instanceof AiError && failure.kind === 'Database');
-      assert.ok(failure.databaseError instanceof SqliteError); assert.equal(failure.databaseError.extendedCode, SQLITE_BUSY_SNAPSHOT);
+      assert.ok(failure.databaseError instanceof SqliteError); assert.equal(requireFixtureValue(failure.databaseError).extendedCode, SQLITE_BUSY_SNAPSHOT);
       assert.deepEqual(await rowValues(db, 'select run.status, binding.terminal_status from ai_runs run join agent_legacy_ai_run_bindings binding on binding.ai_run_id=run.id where run.id=?1', [run]), ['generating', null]);
       await expectAiError(finishRun(db, run, 'failed', null, null, null), 'TemporaryUnavailable');
     } finally {await peer.close();}

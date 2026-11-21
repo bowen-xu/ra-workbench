@@ -9,6 +9,36 @@ import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts'
 function test(name: string, action: TestFn) {return runTest(name, {timeout: 3000}, action);}
 async function rejected(action: () => Promise<unknown>): Promise<unknown> {try {await action();} catch (cause) {return cause;} return assert.fail('expected failure');}
 
+test('tryWrite reserves the actual writer immediately and releases only its own lease', async () => {
+  const lock = new AsyncRwLock(), first = lock.tryWrite(); assert.ok(first);
+  assert.equal(lock.tryWrite(), null); let entered = false;
+  const reader = lock.read().then(guard => {entered = true; return guard;});
+  await Promise.resolve(); assert.equal(entered, false);
+  first.release(); using held = await reader;
+  first.release(); first[Symbol.dispose](); assert.equal(lock.tryWrite(), null);
+  held.release(); using next = lock.tryWrite(); assert.ok(next);
+});
+
+test('failed tryWrite attempts cannot overtake queued writers or their following readers', async () => {
+  const lock = new AsyncRwLock(), reading = await lock.read(), order: string[] = [];
+  const writer = lock.write().then(guard => {order.push('writer'); return guard;});
+  const reader = lock.read().then(guard => {order.push('reader'); return guard;});
+  for (let i = 0; i < 128; i++) assert.equal(lock.tryWrite(), null);
+  reading.release(); assert.equal(lock.tryWrite(), null);
+  using writing = await writer; assert.deepEqual(order, ['writer']);
+  writing.release(); assert.equal(lock.tryWrite(), null);
+  using later = await reader; assert.deepEqual(order, ['writer', 'reader']);
+  later.release(); using free = lock.tryWrite(); assert.ok(free);
+});
+
+test('canceling a queued writer does not retain an immediate writer reservation', async () => {
+  const lock = new AsyncRwLock(), reading = await lock.read(), controller = new AbortController();
+  const pending = lock.write(controller.signal), failure = new Error('synthetic queued writer canceled');
+  controller.abort(failure); assert.equal(await rejected(() => pending), failure);
+  assert.equal(lock.tryWrite(), null); reading.release();
+  using writing = lock.tryWrite(); assert.ok(writing);
+});
+
 test('tryAcquire reserves a free mutex synchronously and returns the same protected value', () => {
   const value = {id: 'same-owner'}, lock = new AsyncMutex(value), first = lock.tryAcquire();
   assert.ok(first); assert.equal(first.value, value); assert.equal(lock.tryAcquire(), null);

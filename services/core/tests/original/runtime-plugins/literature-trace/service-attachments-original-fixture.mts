@@ -23,5 +23,5 @@ export async function fixture(t: TestContext) {
   const selected = (await catalog.discover()).packages[0], resources = await AttachmentResources.load(catalog, requireFixtureValue(selected)), data = await TempDir.create(t), db = await openDatabase(); t.after(async () => {if (db.open) await db.close();}); await migrate(db); await db.exec(SQL.attachments[0]);
   const objects = path.join(data.path, 'objects'); await fs.mkdir(objects); const store = await AppStore.forTest(db, objects), sourcePdf = path.join(data.path, 'source.pdf'); await fs.writeFile(sourcePdf, PDF);
   const result = await execute(store, resources, {kind: 'attach', itemId: 'paper', path: sourcePdf}, null); assert.equal(result.kind, 'attachment'); if (result.kind !== 'attachment') assert.fail('attachment');
-  return {package_, data, service: new LiteratureTraceService(catalog), store, key: selected.packageKey, attachmentId: result.value.id, read: (): AttachmentRequest => ({kind: 'read', attachmentId: result.value.id})};
+  return {package_, data, service: new LiteratureTraceService(catalog), store, key: requireFixtureValue(selected).packageKey, attachmentId: result.value.id, read: (): AttachmentRequest => ({kind: 'read', attachmentId: result.value.id})};
 }

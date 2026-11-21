@@ -36,8 +36,8 @@ test('review_wrong_late_result_has_identity_and_writes_nothing', async t => {
 });
 test('accepted_review_survives_caller_loss_and_drains_during_shutdown', async t => {
   for (const close of [false, true]) {
-    const [f, request] = await fixture(t, false, false, 0), owner = f.service, store = f.store.clone(), key = f.key, call = tasks.spawn(() => owner.decideAnalysisCandidate(store, key, request)); assert.equal(await f.entered(0), true); call.abort(); assert.equal(tasks.isCancelled(await failure(call.promise)), true); assert.equal(f.service.doiOperations.tryAcquireWrite(), null);
+    const [f, request] = await fixture(t, false, false, 0), owner = f.service, store = f.store.clone(), key = f.key, call = tasks.spawn(() => owner.decideAnalysisCandidate(store, key, request)); assert.equal(await f.entered(0), true); call.abort(); assert.equal(tasks.isCancelled(await failure(call.promise)), true); assert.equal(f.service.doiOperations.tryWrite(), null);
     if (close) {const stopped = stopping(f), shutdown = tasks.spawn(() => owner.shutdown()); await timeout(stopped, WAIT); await f.release(); await timeout(shutdown.promise, WAIT);}
-    else {await f.release(); const drained = await timeout(f.service.doiOperations.acquireWrite(), WAIT); drained.release(); await f.service.shutdown();}
+    else {await f.release(); const drained = await timeout(f.service.doiOperations.write(), WAIT); drained.release(); await f.service.shutdown();}
   }
 });

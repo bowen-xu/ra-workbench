@@ -36,9 +36,9 @@ test('citation_wrong_native_decode_writes_nothing_and_preserves_request_identity
 });
 test('accepted_citation_survives_caller_loss_and_drains_on_shutdown', async t => {
   for (const close of [false, true]) {
-    const [f, draft] = await fixture(t, false), owner = f.service, store = f.store.clone(), key = f.key, call = tasks.spawn(() => owner.recordCandidateCitationAssessment(store, key, draft)); assert.equal(await f.entered(0), true); call.abort(); assert.equal(tasks.isCancelled(await failure(call.promise)), true); assert.equal(f.service.doiOperations.tryAcquireWrite(), null);
+    const [f, draft] = await fixture(t, false), owner = f.service, store = f.store.clone(), key = f.key, call = tasks.spawn(() => owner.recordCandidateCitationAssessment(store, key, draft)); assert.equal(await f.entered(0), true); call.abort(); assert.equal(tasks.isCancelled(await failure(call.promise)), true); assert.equal(f.service.doiOperations.tryWrite(), null);
     if (close) {const stopped = stopping(f), shutdown = tasks.spawn(() => owner.shutdown()); await timeout(stopped, WAIT); await f.release(); await timeout(shutdown.promise, WAIT);}
-    else {await f.release(); const drained = await timeout(f.service.doiOperations.acquireWrite(), WAIT); drained.release(); await f.service.shutdown();}
+    else {await f.release(); const drained = await timeout(f.service.doiOperations.write(), WAIT); drained.release(); await f.service.shutdown();}
     await withDb(f.store, db => assert.equal(db.inTransaction, false)); assert.equal(await count(f), close ? 0n : 1n);
   }
 });

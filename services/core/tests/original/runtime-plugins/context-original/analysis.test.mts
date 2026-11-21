@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 /** Full original analysis capture4 + failure2 + manager3 cases and SQL helpers. */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,12 +24,12 @@ test('absent_header_preserves_lazy_reads', async () => {
 });
 test('workflow_optional_conversation_keeps_original_decode_position', async () => {
   const db = await sqlite3.open(':memory:'); try {const sql = statements(); sql.workflow = "select 'workflow',x'ff','snapshot','failed','provider','model',null,'v1',null,1,null,'old','now',null,x'ff' where ?1 is not null";
-    const error = await rejected(capture(db, request(), sql)); assert.ok(error instanceof AiError && error.kind === 'Database'); assert.ok(error.databaseError instanceof InvalidColumnType); assert.equal(error.databaseError.column, 14); assert.equal(error.databaseError.sqlType, 'Blob');
+    const error = await rejected(capture(db, request(), sql)); assert.ok(error instanceof AiError && error.kind === 'Database'); assert.ok(error.databaseError instanceof InvalidColumnType); assert.equal(requireFixtureValue(error.databaseError).column, 14); assert.equal(requireFixtureValue(error.databaseError).sqlType, 'Blob');
   } finally {await db.close();}
 });
 test('attempt_json_is_decoded_before_its_identifier_and_shared_ids', async () => {
   const db = await sqlite3.open(':memory:'); try {const sql = statements(); sql.attempts = "select x'ff','turn',1,'interrupted','broken','provider','model',null,null,null,null,null,null,null,null,null,'old',null,null,null,null,null,x'ff',null,null,null,null,null where ?1 is not null";
-    const error = await rejected(capture(db, request(), sql)); assert.ok(error instanceof AiError && error.kind === 'Database'); assert.ok(error.databaseError instanceof FromSqlConversionFailure); assert.equal(error.databaseError.column, 4); assert.equal(error.databaseError.sqlType, 'Text');
+    const error = await rejected(capture(db, request(), sql)); assert.ok(error instanceof AiError && error.kind === 'Database'); assert.ok(error.databaseError instanceof FromSqlConversionFailure); assert.equal(requireFixtureValue(error.databaseError).column, 4); assert.equal(requireFixtureValue(error.databaseError).sqlType, 'Text');
   } finally {await db.close();}
 });
 test('owned_capture_keeps_messages_and_releases_the_connection', async () => {

@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 /** Entire synthetic owned-turn hook/wire fixture from submissions/tests.rs. */
 import assert from 'node:assert/strict';
 import {after} from 'node:test';
@@ -42,7 +43,7 @@ class Hook implements PreparedPaperWorkflow {
 }
 export function prepare(store: AppStore, conversation: string, request: string, frozen: SubmissionInput | null): PreparedPaperWorkflow {
   assert.notEqual(frozen, null, 'the real submission must already be persisted'); trace(store, 'prepare');
-  return new Hook(store, conversation, request, frozen.text === 'fail');
+  return new Hook(store, conversation, request, requireFixtureValue(frozen).text === 'fail');
 }
 export class Wire implements PreviewResponsesWire {
   receipt: TaskReceipt | null = null;

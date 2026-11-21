@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 import {object as requireJsonObject} from "../../serde-value.mts";
 import {originalSql, type Authorization} from "../../sqlite-hooks.mts";
 /** All five original nal_mutation/tests.rs closures, including actual SQL hook/poll ordering. */
@@ -19,7 +20,7 @@ test('normal_mutation_admission_waits_and_rechecks_stop_or_cleanup_without_repla
     if (blocked === 'plugin_host_stopping') fixture.service.stopping = true; if (blocked === 'plugin_host_cleanup_blocked') fixture.service.cleanupFailed.value = true; held.release(); let result, error; try {result = await timeout(pendingRequest.promise);} catch (cause) {error = cause;}
     const slot = await fixture.service.hostMutex.acquire(); try {assert.equal(fixture.service.host!.error('test', 'test').instanceId, instance);} finally {slot.release();} fixture.service.stopping = false; fixture.service.cleanupFailed.value = false;
     await timeout(fixture.service.shutdown()); await fixture.assertCleaned(); assert.ok(waiting, `normal mutation did not wait for its host: ${String(error ?? result)}`);
-    if (blocked !== null) {assert.equal((error as NativeHostError).code, blocked); assert.deepEqual((await fixture.snapshot()).flags, [0n, 0n, 0n]);} else {if (error) throw error; assert.equal(result.revision, 3n); assert.deepEqual((await fixture.snapshot()).flags, [1n, 1n, 3n]);}
+    if (blocked !== null) {assert.equal((error as NativeHostError).code, blocked); assert.deepEqual((await fixture.snapshot()).flags, [0n, 0n, 0n]);} else {if (error) throw error; assert.equal(requireFixtureValue(result).revision, 3n); assert.deepEqual((await fixture.snapshot()).flags, [1n, 1n, 3n]);}
     const committed = await fixture.snapshot(); assert.deepEqual(committed.document, note); assert.deepEqual(await fixture.coldSnapshot(false), committed);
   }
 });

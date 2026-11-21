@@ -65,6 +65,17 @@ export class AsyncRwLock {
   private writer = false;
   private readonly pending: {write: boolean; resolve(lease: Lease<void>): void}[] = [];
   isIdle(): boolean {return this.readers === 0 && !this.writer && this.pending.length === 0;}
+  /** Original try_write: refuse immediately without joining or overtaking the queue. */
+  tryWrite(): Lease<void> | null {
+    if (!this.isIdle()) return null;
+    this.writer = true;
+    let released = false;
+    const release = (): void => {
+      if (released) return;
+      released = true; this.writer = false; this.drain();
+    };
+    return {value: undefined, release, [Symbol.dispose]: release};
+  }
   read(signal?: AbortSignal): Promise<Lease<void>> {return this.acquire(false, signal);}
   write(signal?: AbortSignal): Promise<Lease<void>> {return this.acquire(true, signal);}
   private acquire(write: boolean, signal?: AbortSignal): Promise<Lease<void>> {

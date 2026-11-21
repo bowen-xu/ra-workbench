@@ -38,9 +38,9 @@ test('page_evidence_wait_releases_guard_and_rejects_changed_page_before_publicat
 test('accepted_page_evidence_keeps_lease_after_caller_loss_and_drains_on_shutdown', async t => {
   for (const close of [false, true]) {
     const [f, run, outputs] = await fixture(t, 'paper_suggestions'); await f.configure(outputs, 1, false); const owner = f.service, store = f.store.clone(), key = f.key, call = tasks.spawn(() => owner.persistPageTaskEvidence(store, key, run)); assert.equal(await f.entered(1), true); call.abort(); const aborted = await failure(call.promise); assert.equal(tasks.isCancelled(aborted), true);
-    const denied = f.service.doiOperations.tryAcquireWrite(); assert.equal(denied, null);
+    const denied = f.service.doiOperations.tryWrite(); assert.equal(denied, null);
     if (close) {const stopped = stopping(f), shutdown = tasks.spawn(() => owner.shutdown()); await timeout(stopped, WAIT); await f.release(); await timeout(shutdown.promise, WAIT); await hostAbsent(f);}
-    else {await f.release(); const drained = await timeout(f.service.doiOperations.acquireWrite(), WAIT); drained.release(); await f.service.shutdown();}
+    else {await f.release(); const drained = await timeout(f.service.doiOperations.write(), WAIT); drained.release(); await f.service.shutdown();}
     await withDb(f.store, async db => {assert.equal(db.inTransaction, false); assert.equal(await scalar(db, SQL['analysis_workflow_waits/pages.rs'][3]!), close ? 0n : 1n);});
   }
 });

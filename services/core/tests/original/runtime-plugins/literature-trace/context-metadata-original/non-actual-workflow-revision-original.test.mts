@@ -33,9 +33,9 @@ test('revision_late_wrong_native_response_writes_nothing_and_keeps_request_ident
 });
 test('accepted_revision_survives_caller_loss_and_drains_on_shutdown', async t => {
   for (const close of [false, true]) {
-    const [f, request] = await fixture(t, false), id = request.candidateId, owner = f.service, store = f.store.clone(), key = f.key, call = tasks.spawn(() => owner.reviseAnalysisCandidate(store, key, request)); assert.equal(await f.entered(0), true); call.abort(); assert.equal(tasks.isCancelled(await failure(call.promise)), true); assert.equal(f.service.doiOperations.tryAcquireWrite(), null);
+    const [f, request] = await fixture(t, false), id = request.candidateId, owner = f.service, store = f.store.clone(), key = f.key, call = tasks.spawn(() => owner.reviseAnalysisCandidate(store, key, request)); assert.equal(await f.entered(0), true); call.abort(); assert.equal(tasks.isCancelled(await failure(call.promise)), true); assert.equal(f.service.doiOperations.tryWrite(), null);
     if (close) {const stopped = stopping(f), shutdown = tasks.spawn(() => owner.shutdown()); await timeout(stopped, WAIT); await f.release(); await timeout(shutdown.promise, WAIT);}
-    else {await f.release(); const drained = await timeout(f.service.doiOperations.acquireWrite(), WAIT); drained.release(); await f.service.shutdown();}
+    else {await f.release(); const drained = await timeout(f.service.doiOperations.write(), WAIT); drained.release(); await f.service.shutdown();}
     assert.equal(await revisions(f, id), close ? 1n : 2n); await withDb(f.store, db => assert.equal(db.inTransaction, false));
   }
 });
