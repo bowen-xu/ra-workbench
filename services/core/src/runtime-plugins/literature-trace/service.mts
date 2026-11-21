@@ -20,6 +20,7 @@ import {duplicateReviewOwned as duplicateReviewOwnedImpl} from './service/duplic
 import type {SnapshotInput, TraceDecision} from '@research-assistant/workbench-backend-sdk/literature-trace-protocol';
 import type {SerdeResult} from '@research-assistant/workbench-backend-sdk/serde';
 import {AsyncMutex, AsyncRwLock} from '../../storage/synchronization.mts';
+import {ioKind} from '../../agent/process.mts';
 import {RuntimePluginError, type RuntimePluginCatalog} from '../index.mts';
 import {NativeHostError} from '../native/diagnostics.mts';
 import {NativeProfile} from '../native/profile.mts';
@@ -191,15 +192,21 @@ export class LiteratureTraceService {
     });
     try {return await task.take();} catch (cause) {if (cause instanceof NativeHostError) throw cause; throw LiteratureTraceService.error('plugin_host_accept_failed', '原生插件包核对任务未完成。').package(packageKey);}
   }
-  async decide(packageKey: string, input: SnapshotInput): Promise<DecidedTrace> {
+  async decide(packageKey: string, input: SnapshotInput, caller?: AbortSignal): Promise<DecidedTrace> {
     try {this.available();} catch (cause) {throw (cause as NativeHostError).package(packageKey);}
+    caller?.throwIfAborted();
     if (process.platform === 'win32') throw LiteratureTraceService.error('plugin_host_platform_unsupported', '此平台尚未提供原生插件进程拥有者。').package(packageKey);
+    const signal = caller === undefined ? this.stopped.signal : AbortSignal.any([this.stopped.signal, caller]);
     const lock = this.hostMutex.tryAcquire();
     if (lock === null) throw LiteratureTraceService.error('plugin_host_busy', '文献原生实例已有在途请求。').package(packageKey);
     try {
       this.available();
-      try {return await this.decideInner(packageKey, input, this.stopped.signal);}
+      try {return await this.decideInner(packageKey, input, signal);}
       catch (cause) {
+        // Rust Future drop bypassed this service's error/retirement branch.
+        // Exchange still joins input cleanup and poisons the same host; only
+        // explicit continuation or shutdown may retire that retained instance.
+        if (caller?.aborted && !this.stopped.signal.aborted) throw cause;
         const error = this.stopped.signal.aborted ? LiteratureTraceService.error('plugin_host_stopping', '应用正在关闭原生插件。') : cause;
         if (!(error instanceof NativeHostError)) throw error;
         if (this.host !== null && (this.host.isFailed() || this.stopping)) await this.retire(error);
@@ -235,7 +242,17 @@ export class LiteratureTraceService {
   }
   private async retire(error: NativeHostError): Promise<void> {
     const host = this.host; if (host === null) return; this.host = null; const cleanup = new CleanupGuard(this.cleanupFailed);
-    try {await host.finishFailed(error); cleanup.finish(error);} finally {cleanup[Symbol.dispose](); await host[Symbol.asyncDispose]();}
+    try {await host.finishFailed(error); cleanup.finish(error);}
+    finally {
+      try {await host[Symbol.asyncDispose]();}
+      catch (cause) {
+        this.cleanupFailed.value = true;
+        // Rust TempDir Drop cannot replace the request's declared failure.
+        // Preserve the physical cleanup fault without exposing a private path.
+        if (!(cause instanceof Error && 'code' in cause && 'syscall' in cause)) throw cause;
+        error.addCleanup(`原生临时资源清理失败：${ioKind(cause)}`);
+      } finally {cleanup[Symbol.dispose]();}
+    }
   }
   async finishDomain<T>(result: SerdeResult<T, NativeHostError>): Promise<T> {
     if ('Ok' in result) return result.Ok;

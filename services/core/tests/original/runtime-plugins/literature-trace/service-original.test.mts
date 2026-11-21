@@ -1,4 +1,4 @@
-/** All five Unix original service/tests.rs cases. FutureDrop still requires actual decide signal wiring. */
+/** All five Unix original service/tests.rs cases, including actual FutureDrop cancellation. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs/promises';
