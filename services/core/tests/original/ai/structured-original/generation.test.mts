@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 /** Every original structured_generation/tests.rs permission/configuration case. */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -73,7 +74,7 @@ test('configured_whole_paper_groups_resolve_effective_members_without_promoting_
     const target = await resources.findByPaper(db, 'paper', 'portrait');
     const grants = await paperGrants(db, 'paper', [], conversation, 'portrait', null, writingSource()); requireWritableTarget(grants, target.id);
     assert.ok(grants.every(grant => promptResource(grant) !== null)); assert.throws(() => requireWritableTarget(grants, 'another-paper-target'));
-    const readonly = structuredClone(state); readonly.persistent[0].resource.groupAccess = 'readOnly';
+    const readonly = structuredClone(state); requireFixtureValue(readonly.persistent[0]).resource.groupAccess = 'readOnly';
     await db.run('update agent_context_configurations set state_json=?2 where conversation_id=?1', [conversation, json(readonly)]);
     const restricted = await paperGrants(db, 'paper', [], conversation, 'portrait', null, writingSource()); assert.throws(() => requireWritableTarget(restricted, target.id));
     assert.ok(restricted.every(grant => {assert.ok(grant.anchor); return object(decodeJsonValue(Buffer.from(grant.anchor))).contextAccess === 'readOnly';}));

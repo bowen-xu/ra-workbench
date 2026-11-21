@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 import {join as joinFixturePath} from 'node:path';
 import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 /** Complete original literature_nal_query/tests/fixture.rs. */
@@ -6,7 +7,7 @@ export {NalQueryResources,QueryFailure,save};export {rejected} from '../context-
 async function open(directory:string){const db=await sqlite3.open(join(directory,'query.sqlite3'));await migrate(db);return Database.open(db,join(directory,'data-log'));}
 export class Fixture {
   private constructor(readonly directory:TempDir,public db:Database,readonly resources:NalQueryResources){}
-  static async new(t:TestContext){const directory=await TempDir.new(),db=await open(directory.path),root=join(directory.path,'packages/literature');await mkdir(join(root,'data'),{recursive:true});await writeFile(join(root,'manifest.json'),'{"id":"literature_library","entry":"index.js","styles":[]}');await writeFile(join(root,'index.js'),'export {};');const source=joinFixturePath(testRepositoryRoot(), 'tests/fixtures/native-resources-v1/literature/');for(const name of ['nal-query-read.v1.sql','nal-query-save.v1.sql'])await copyFile(join(source,name),join(root,'data',name));const catalog=new RuntimePluginCatalog(join(directory.path,'packages')),selected=(await catalog.discover()).packages[0],resources=await NalQueryResources.load(catalog,selected),f=new Fixture(directory,db,resources);t.after(async()=>{await f.db[Symbol.asyncDispose]();await directory[Symbol.asyncDispose]();});return f;}
+  static async new(t:TestContext){const directory=await TempDir.new(),db=await open(directory.path),root=join(directory.path,'packages/literature');await mkdir(join(root,'data'),{recursive:true});await writeFile(join(root,'manifest.json'),'{"id":"literature_library","entry":"index.js","styles":[]}');await writeFile(join(root,'index.js'),'export {};');const source=joinFixturePath(testRepositoryRoot(), 'tests/fixtures/native-resources-v1/literature/');for(const name of ['nal-query-read.v1.sql','nal-query-save.v1.sql'])await copyFile(join(source,name),join(root,'data',name));const catalog=new RuntimePluginCatalog(join(directory.path,'packages')),selected=(await catalog.discover()).packages[0],resources=await NalQueryResources.load(catalog,requireFixtureValue(selected)),f=new Fixture(directory,db,resources);t.after(async()=>{await f.db[Symbol.asyncDispose]();await directory[Symbol.asyncDispose]();});return f;}
   read<T>(fn:(db:Connection)=>Promise<T>){return this.db.withGuard(db=>fn(db.raw));}
   async reopen(){await this.db[Symbol.asyncDispose]();this.db=await open(this.directory.path);return this;}
   raw(){return this.read(db=>this.resources.readRaw(db));}

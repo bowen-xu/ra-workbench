@@ -9,7 +9,7 @@ import {EvidenceMatrixDraftSerde} from '@research-assistant/workbench-backend-sd
 import {Database} from '../../src/data-interface/database.mts';
 import {migrate} from '../../src/storage/testing-migrations.mts';
 import {openFixtureConnection} from '../original/agent/sqlite-fixture-owner.mts';
-import {copyDto} from '../original/serde-value.mts';
+import {copyDto, requiredValue} from '../original/serde-value.mts';
 import {withSqlGuard} from '../original/sqlite-guard.mts';
 import {draft, cell, statement} from '../original/runtime-plugins/literature-trace/context-metadata-original/matrix-fixture.mts';
 
@@ -27,6 +27,14 @@ function gate() {
   const promise = new Promise<void>(resolve => {release = resolve;});
   return {promise, release};
 }
+
+test('required original fixture values preserve false, zero, empty text and opaque identity', () => {
+  const opaque = F64BitsV1.fromF64(-0);
+  for (const value of [false, 0, 0n, '', opaque] as const) assert.equal(requiredValue(value), value);
+  assert.equal(requiredValue(opaque).toF64(), -0);
+  assert.throws(() => requiredValue(null), /original fixture value required/);
+  assert.throws(() => requiredValue(undefined), /original fixture value required/);
+});
 
 test('original fixture reads settle synchronous values and failures before releasing the real SQL guard', {timeout: 30000}, async t => {
   await using owner = await database(t);

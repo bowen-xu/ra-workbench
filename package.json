@@ -74,6 +74,7 @@
     "check:core-structured": "node scripts/check-core-structured.mts",
     "check:core-public-entries": "node scripts/check-core-public-entries.mts",
     "check:core-browser": "node scripts/check-core-browser.mts",
+    "check:core-catalog-resources": "node scripts/check-core-catalog-resources.mts",
     "check:core-native-runtime": "tsc -p scripts/tsconfig.core-build.json --pretty false && node scripts/check-core-native-runtime.mts",
     "check:core-writing-runtime": "tsc -p scripts/tsconfig.core-build.json --pretty false && node scripts/check-core-writing-runtime.mts"
   }

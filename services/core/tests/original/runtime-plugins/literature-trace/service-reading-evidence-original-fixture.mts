@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 /** Complete original reading_evidence/tests/fixture.rs over the original Core SQL/log owner. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -24,7 +25,7 @@ export async function package_(t: TestContext) {
   const {root, catalog} = await literatureFixture(t, Buffer.from(HOST)), directory = path.join(root.path, 'writing'), file = path.join(directory, 'manifest.json'), manifest = await readManifest(file);
   array(manifest.provides).push({id: CAPABILITY_ID, version: 1n}); await fs.writeFile(file, encodeJsonValue(manifest));
   for (const name of ['reading-evidence-snapshot-hash.v1.sql', 'reading-evidence-snapshot-rows.v1.sql']) await fs.copyFile(path.join(resourceDirectory(), name), path.join(directory, 'data', name));
-  const key = (await catalog.discover()).packages[0].packageKey; return {root, catalog, key};
+  const key = requireFixtureValue((await catalog.discover()).packages[0]).packageKey; return {root, catalog, key};
 }
 export class Fixture {
   private constructor(readonly package_: TempDir, private readonly data: TempDir, readonly db: Database, readonly service: LiteratureTraceService, readonly key: string, private readonly input: string | null, private readonly execution: string | null) {}

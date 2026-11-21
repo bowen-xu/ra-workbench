@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 import {originalSql} from "../../sqlite-hooks.mts";
 import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Original save/tests/persistence.rs: all prepared values, read order and cold pair reopen. */
@@ -6,11 +7,11 @@ import {Fixture,plan,scalar,rowValues,saveFailure} from './save-fixture.mts';
 import {parse as parseUuid} from '../../../../src/runtime/uuid.mts';
 import {SaveOutcome} from '../../../../src/runtime-plugins/literature-catalog/save.mts';
 test('saves_complete_plan_with_original_fts_timestamps_and_reopens_sql_log_pair',async t=>{
-  const f=await Fixture.new(t),result=await f.persist(plan(null));parseUuid(result.itemId);assert.equal(result.items.length,1);assert.deepEqual(result.items[0].main.rows[0][0],{kind:'text',value:result.itemId});
+  const f=await Fixture.new(t),result=await f.persist(plan(null));parseUuid(result.itemId);assert.equal(result.items.length,1);assert.deepEqual(requireFixtureValue(requireFixtureValue(result.items[0]).main.rows[0])[0],{kind:'text',value:result.itemId});
   await f.read(async db=>{assert.equal((!db.inTransaction),true);const [created,updated]=await rowValues(db,'select created_at,updated_at from bibliographic_items where id=?1',[result.itemId]);assert.equal(created,updated);assert.ok(typeof created==='string'&&created.includes('T')&&created.endsWith('Z'));
-    for(const table of ['creators','identifiers','tags']){const statement=await db.prepare(`select id from ${table}`);try{for(const row of (await readArrayRows(statement, []))){assert.equal(typeof row[0],'string');parseUuid(row[0]);}}finally{await statement.finalize();}}
+    for(const table of ['creators','identifiers','tags'] as const){const statement=await db.prepare(`select id from ${table}`);try{for(const row of (await readArrayRows(statement, []))){assert.equal(typeof row[0],'string');assert.ok(typeof row[0]==='string');parseUuid(row[0]);}}finally{await statement.finalize();}}
     assert.equal(await scalar(db,'select count(*) from metadata_provenance where confirmed_by_user=1'),17n);
-    for(const query of ['Synthetic','Family','First']){const s=await db.prepare('select item_id from literature_search where literature_search match ?1');try{assert.deepEqual((await readArrayRows(s, [query])).map(row=>row[0]),[result.itemId]);}finally{await s.finalize();}}
+    for(const query of ['Synthetic','Family','First'] as const){const s=await db.prepare('select item_id from literature_search where literature_search match ?1');try{assert.deepEqual((await readArrayRows(s, [query])).map(row=>row[0]),[result.itemId]);}finally{await s.finalize();}}
   });await f.reopen();assert.equal(await f.count('bibliographic_items'),1n);assert.equal(await f.count('item_tags'),2n);assert.equal(await f.count('metadata_provenance'),17n);
 });
 test('update_retains_created_reading_raw_bibtex_and_original_confirmed_max',async t=>{
@@ -30,7 +31,7 @@ test('doi_candidates_are_collected_before_any_candidate_insert',async t=>{
   const failure=await saveFailure(f.persist(plan('new-item')));assert.deepEqual(failure.outcome,SaveOutcome.RolledBack);assert.equal(failure.cause.kind,'data');assert.equal(failure.cause.diagnostic.resourceId,'literature.catalog-save.duplicate-doi-ids');assert.equal(observed,0,'the first row must not be inserted before later rows decode');assert.equal(await f.count('bibliographic_items'),2n);assert.equal(await f.count('duplicate_candidates'),0n);
 });
 test('hidden_updates_commit_before_domain_not_found_without_clearing_visibility',async t=>{
-  const f=await Fixture.new(t);for(const[id,column]of[['archived','archived_at'],['trashed','trashed_at']]){await f.persist(plan(id));await f.read(db=>db.run(`update bibliographic_items set ${column}='hidden' where id=?1`,[id]));const update=plan(id);update.item.title='Committed hidden title';const result=await f.persist(update);assert.equal(result.itemId,id);assert.equal(result.items.length,1);assert.deepEqual(result.items[0].main.rows,[]);assert.equal(result.items[0].related,null);assert.equal(await f.read(db=>scalar(db,'select title from bibliographic_items where id=?1',[id])),'Committed hidden title');}await f.reopen();assert.equal(await f.count('bibliographic_items'),2n);
+  const f=await Fixture.new(t);for(const[id,column]of[['archived','archived_at'],['trashed','trashed_at']] as const){await f.persist(plan(id));await f.read(db=>db.run(`update bibliographic_items set ${column}='hidden' where id=?1`,[id]));const update=plan(id);update.item.title='Committed hidden title';const result=await f.persist(update);assert.equal(result.itemId,id);assert.equal(result.items.length,1);assert.deepEqual(requireFixtureValue(result.items[0]).main.rows,[]);assert.equal(requireFixtureValue(result.items[0]).related,null);assert.equal(await f.read(db=>scalar(db,'select title from bibliographic_items where id=?1',[id])),'Committed hidden title');}await f.reopen();assert.equal(await f.count('bibliographic_items'),2n);
 });
 test('capture_failure_keeps_explicit_commit_outcome_and_original_item_identity',async t=>{
   const f=await Fixture.new(t);await f.read(db=>db.exec("create trigger corrupt_creator_for_read after insert on creators begin update creators set family_name=x'01' where id=new.id; end;"));const failure=await saveFailure(f.persist(plan('committed-item')));assert.deepEqual(failure.outcome,SaveOutcome.Committed('committed-item'));assert.equal(failure.cause.kind,'data');assert.equal(failure.cause.diagnostic.resourceId,'literature.catalog.item-creators');await f.read(async db=>{assert.equal((!db.inTransaction),true);});await f.reopen();assert.equal(await f.count('bibliographic_items'),1n);

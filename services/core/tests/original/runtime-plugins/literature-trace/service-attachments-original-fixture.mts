@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 import {join as joinFixturePath} from 'node:path';
 import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 /** Complete original service/attachments/tests.rs Fixture::new and read. */
@@ -19,7 +20,7 @@ export async function fixture(t: TestContext) {
   array(manifest.provides).push({id: 'literature.attachments', version: 1n}); await fs.writeFile(file, encodeJsonValue(manifest));
   const source = joinFixturePath(testRepositoryRoot(), 'tests/fixtures/native-resources-v1/literature/');
   for (const name of await fs.readdir(source)) if (name.startsWith('attachment-') || name === 'catalog-save-duplicate-insert.v1.sql') await fs.copyFile(path.join(source, name), path.join(directory, 'data', name));
-  const selected = (await catalog.discover()).packages[0], resources = await AttachmentResources.load(catalog, selected), data = await TempDir.create(t), db = await openDatabase(); t.after(async () => {if (db.open) await db.close();}); await migrate(db); await db.exec(SQL.attachments[0]);
+  const selected = (await catalog.discover()).packages[0], resources = await AttachmentResources.load(catalog, requireFixtureValue(selected)), data = await TempDir.create(t), db = await openDatabase(); t.after(async () => {if (db.open) await db.close();}); await migrate(db); await db.exec(SQL.attachments[0]);
   const objects = path.join(data.path, 'objects'); await fs.mkdir(objects); const store = await AppStore.forTest(db, objects), sourcePdf = path.join(data.path, 'source.pdf'); await fs.writeFile(sourcePdf, PDF);
   const result = await execute(store, resources, {kind: 'attach', itemId: 'paper', path: sourcePdf}, null); assert.equal(result.kind, 'attachment'); if (result.kind !== 'attachment') assert.fail('attachment');
   return {package_, data, service: new LiteratureTraceService(catalog), store, key: selected.packageKey, attachmentId: result.value.id, read: (): AttachmentRequest => ({kind: 'read', attachmentId: result.value.id})};

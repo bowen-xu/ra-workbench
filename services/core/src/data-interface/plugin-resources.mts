@@ -3,6 +3,7 @@ import type {DataAccess, DataCall, DataResult, DataRows, DataValue} from '@resea
 import type {AcceptedDataResource} from '../runtime-plugins/data.mts';
 import type {Connection} from '../storage/connection.mts';
 import {OriginalSqlFailure} from './original-sql-failure.mts';
+import {SafeDatabaseError} from '../runtime-plugins/native/safe-database-error.mts';
 export {PreparedDataWrite} from './plugin-resources/prepared-write.mts';
 export * from './plugin-resources/read-only.mts';
 export type Statement = Awaited<ReturnType<Connection['prepare']>>;
@@ -118,9 +119,10 @@ export function failure(resource: AcceptedDataResource, phase: string, code: str
 export function sqlFailure(resource: AcceptedDataResource, phase: string, cause: unknown): PluginDataError {
   const error = failure(resource, phase, 'plugin_data_sql_failed', '插件数据操作失败；当前事务由原 Core 调用方处理。');
   if (cause instanceof Error) error.originalSqlFailure = OriginalSqlFailure.capture(cause);
-  if (typeof cause === 'object' && cause !== null) {
-    if ('code' in cause && typeof cause.code === 'string' && /^SQLITE_[A-Z_]+$/.test(cause.code)) {error.sqliteCode = cause.code; error.safeCause = cause.code;}
-    if ('errno' in cause && typeof cause.errno === 'number') error.sqliteExtendedCode = cause.errno;
+  const sql = SafeDatabaseError.sql(phase, cause);
+  if (sql.sqliteCode !== null) {
+    error.sqliteCode = sql.sqliteCode; error.safeCause = sql.sqliteCode;
+    if (sql.sqliteExtendedCode !== null) error.sqliteExtendedCode = sql.sqliteExtendedCode;
   }
   const known = new Set(['multiple_statements','invalid_query','parameter_count_mismatch','invalid_parameter_name','invalid_column_type',
     'invalid_column_index','integral_value_out_of_range','column_conversion_failed','invalid_utf8','query_returned_no_rows']);

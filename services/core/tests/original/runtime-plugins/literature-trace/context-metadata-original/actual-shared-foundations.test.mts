@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../../serde-value.mts";
 import {originalSql} from "../../../sqlite-hooks.mts";
 /** Original shared_foundations.rs full seven ignored cases, all original SQL/hook order. */
 import {test,type TestContext} from 'node:test';import assert from 'node:assert/strict';
@@ -29,7 +30,7 @@ test('actual_package_foundations_autocommit_failures_retain_known_run_and_actual
 });
 test('actual_package_foundations_original_ranking_snapshots_scope_and_reopen',requiresPackage,async t=>{
   let f=await fixture(t);const run=await analyze(f);assert.equal(run.status,'succeeded');assert.equal(run.algorithmId,'foundational-concept-weighted-jaccard');assert.equal(run.algorithmVersion,1n);assert.equal(run.conceptRevisionWatermark,1n);assert.equal(run.relationRevisionWatermark,0n);assert.equal(run.resultCount,3n);assert.deepEqual(run.evolutionEvents,[]);
-  assert.deepEqual(run.foundationSimilarities.map(row=>[row.leftPaperId,row.rightPaperId,row.weightedJaccard]),[['paper-1','paper-2',0.5],['paper-1','paper-3',0.5],['paper-2','paper-3',0.0]]);assert.equal(run.foundationSimilarities[0].sharedConcepts[0].label,'Shared foundation');assert.equal(run.foundationSimilarities[0].sharedConcepts[0].weight,1/(1+Math.log(2)));for(const[ordinal,row]of run.foundationSimilarities.entries())assert.equal(row.ordinal,BigInt(ordinal));
+  assert.deepEqual(run.foundationSimilarities.map(row=>[row.leftPaperId,row.rightPaperId,row.weightedJaccard]),[['paper-1','paper-2',0.5],['paper-1','paper-3',0.5],['paper-2','paper-3',0.0]]);assert.equal(requireFixtureValue(requireFixtureValue(run.foundationSimilarities[0]).sharedConcepts[0]).label,'Shared foundation');assert.equal(requireFixtureValue(requireFixtureValue(run.foundationSimilarities[0]).sharedConcepts[0]).weight,1/(1+Math.log(2)));for(const[ordinal,row]of run.foundationSimilarities.entries())assert.equal(row.ordinal,BigInt(ordinal));
   const binding=must(f.store.nativeNoteTrace()),duplicateScope=await f.service.sharedFoundations(f.store,binding.packageKey,{paperIds:[' paper-3 ','paper-1','paper-2','paper-1']});assert.deepEqual(duplicateScope.foundationSimilarities,run.foundationSimilarities);assert.equal(duplicateScope.paperScopeHash,run.paperScopeHash);assert.equal(duplicateScope.parametersHash,run.parametersHash);f=await reopenActualFixture(f,false);assert.deepEqual(await get(f,run.id),run);await close(f);
 });
 test('actual_package_foundations_original_scope_error_priority_and_fifty_empty_papers',requiresPackage,async t=>{

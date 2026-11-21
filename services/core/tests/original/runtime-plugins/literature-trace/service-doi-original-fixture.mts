@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Complete original doi/tests/fixture.rs; Core SQL/log/Note and owned stdio retain their actual owners. */
 import assert from 'node:assert/strict';
@@ -42,7 +43,7 @@ export class Fixture {
     const data = await CoreFixture.new(t), observations = await TempDir.create(t), gate = Gate.create(observations.path, tasks.fifo), directory = observations.path; assert.equal(directory.includes("'"), false);
     const script = HOST.replaceAll('__OBS__', directory).replaceAll('__STOP__', wrongEcho ? 'yes' : 'no'), {root: package_, catalog} = await literatureFixture(t, Buffer.from(script)), root = path.join(package_.path, 'writing'), file = path.join(root, 'manifest.json'), manifest = await readManifest(file);
     for (const id of ['literature.catalog-read', 'literature.import-jobs', 'literature.doi-preview']) array(manifest.provides).push({id, version: 1n}); await fs.writeFile(file, encodeJsonValue(manifest));
-    await copyResources(root); const selected = (await catalog.discover()).packages[0], key = selected.packageKey, storage: DoiStorage = {database: data.db, resources: await DoiResources.load(catalog, selected), jobs: await ImportJobsResources.load(catalog, selected), catalog: await CatalogResources.load(catalog, selected)};
+    await copyResources(root); const selected = (await catalog.discover()).packages[0], key = selected.packageKey, storage: DoiStorage = {database: data.db, resources: await DoiResources.load(catalog, requireFixtureValue(selected)), jobs: await ImportJobsResources.load(catalog, requireFixtureValue(selected)), catalog: await CatalogResources.load(catalog, requireFixtureValue(selected))};
     const guard = await data.db.lock(); let jobId: string, resultId: string; try {[jobId, resultId] = await createJob(guard, storage.jobs, 'doi', '10.1000/synthetic', ' Raw DOI input '); await guard.raw.exec(SQL.fixture[0]!);} finally {await guard.close();}
     const stage = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(stage.inputDirectory); const inputs = stage.inputDirectory.path(), executable = stage.directory.path(), host = NativeHost.spawnFor(stage, key, NativeProfile.NoteTraceDecision); await wait(host.initialize()); const identity = host.requestIdentity(); assert.ok(identity);
     const instance = identity[0], service = new LiteratureTraceService(catalog), slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}

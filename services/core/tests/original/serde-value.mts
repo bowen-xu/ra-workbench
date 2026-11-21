@@ -15,6 +15,12 @@ export function object(value: JsonValue | undefined): Record<string, JsonValue> 
   return value;
 }
 
+/** Original test unwrap/expect: retain the same present value and reject absence. */
+export function requiredValue<T>(value: T): NonNullable<T> {
+  assert.ok(value !== null && value !== undefined, 'original fixture value required');
+  return value;
+}
+
 /** A freshly owned test DTO may be edited without making the public SDK mutable.
  * Homomorphic mapping preserves tuple positions as well as ordinary arrays.
  */

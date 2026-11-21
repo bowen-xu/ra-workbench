@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 /** All five original selection_tests.rs bodies, including original ignored timing. */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,7 +32,7 @@ test('selected_package_keeps_snapshot_bound_and_unknown_resources_closed', async
 });
 test('repeated_package_acceptance_timing', {skip: 'synthetic filesystem timing comparison; run explicitly with --nocapture'}, async () => {
   await using f = await fixture(); for (let i = 0; i < 1024; i++) await writeFile(join(f.directory, `assets/${i}.js`), Buffer.alloc(1024, ' ')); await writeFile(join(f.directory, 'assets/large.bin'), Buffer.alloc(8 * 1024 * 1024));
-  const catalog = new RuntimePluginCatalog(f.root.path), key = (await catalog.discover()).packages[0].packageKey, CALLS = 20; let before = performance.now();
+  const catalog = new RuntimePluginCatalog(f.root.path), key = requireFixtureValue((await catalog.discover()).packages[0]).packageKey, CALLS = 20; let before = performance.now();
   for (let i = 0; i < CALLS; i++) assert.equal((await catalog.discover()).packages[0]?.packageKey, key); const rescanning = performance.now() - before; before = performance.now();
   for (let i = 0; i < CALLS; i++) {assert.equal((await catalog.package(key)).packageKey, key); await catalog.resource(key, 'index.js');} const selected = performance.now() - before;
   assert.equal(catalog.discoveryCount, BigInt(CALLS + 1)); console.error(`synthetic package, 1029 files / about 9 MiB, ${CALLS} calls: full discovery ${rescanning}ms, selected manifest + resource ${selected}ms`);

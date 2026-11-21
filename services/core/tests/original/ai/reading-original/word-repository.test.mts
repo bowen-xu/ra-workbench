@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 /** Original word_explanation_repository.rs upgrade/reopen regression, c54f796. */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,7 +31,7 @@ test('upgrades_reopens_and_keeps_word_aids_separate_from_annotations', async () 
     assert.deepEqual(await checksums(db), before); assert.deepEqual(await list(db, 'pdf', hash), [first]);
     assert.deepEqual(await list(db, 'pdf', 'b'.repeat(64)), []);
     const stale = structuredClone(draft); stale.contentSha256 = 'b'.repeat(64); await assert.rejects(save(db, stale));
-    const invalid = structuredClone(draft); invalid.segments[0].rects[0].width = 2.0; await assert.rejects(save(db, invalid));
+    const invalid = structuredClone(draft); requireFixtureValue(requireFixtureValue(invalid.segments[0]).rects[0]).width = 2.0; await assert.rejects(save(db, invalid));
     assert.equal((await db.get('select count(*) as count from word_explanations'))?.count, 1n);
   } finally {await db.close(); await rm(path, {force: true});}
 });

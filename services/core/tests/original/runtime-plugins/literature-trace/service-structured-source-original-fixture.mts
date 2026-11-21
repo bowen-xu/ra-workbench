@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** All original structured_source/tests/fixture.rs helpers; same canonical test policy owner. */
 import assert from 'node:assert/strict';
@@ -43,11 +44,11 @@ export class Fixture {
     array(manifest.provides).push(...['literature.paper-context', 'literature.paper-context-preview', 'literature.paper-context-prepare', 'literature.reading-evidence', 'literature.paper-retrieval-trace'].map(id => ({id, version: 1n}))); await fs.writeFile(manifestFile, encodeJsonValue(manifest));
     for (const name of ['attachments-paper-exists', 'attachments-all', 'attachments-exact', 'snapshot-load-header', 'snapshot-load-attachments', 'snapshot-load-items', 'snapshot-persist-find-hash', 'snapshot-membership', 'snapshot-item-geometry', 'snapshot-repair-delete-items', 'snapshot-repair-delete-attachments', 'snapshot-repair-delete-header', 'snapshot-persist-insert-header', 'snapshot-persist-insert-attachment', 'snapshot-persist-insert-item', 'preview-header', 'preview-items-budget', 'preview-attachments-budget', 'session-latest', 'session-summary']) {const file = `paper-context-${name}.v1.sql`; await fs.copyFile(path.join(resourceDirectory(), file), path.join(directory, 'data', file));}
     for (const name of ['snapshot-hash', 'snapshot-rows']) {const file = `reading-evidence-${name}.v1.sql`; await fs.copyFile(path.join(resourceDirectory(), file), path.join(directory, 'data', file));}
-    const key = (await catalog.discover()).packages[0].packageKey, service = new LiteratureTraceService(catalog), data = await TempDir.create(t), store = await openWithSources(data.path, sources); await seed(store); const record = await submission(store, null), call: ToolCall = {namespace: null, rawArgumentsJson: null, callId: randomUUID(), name: 'research_read_source', arguments: {fileId: 'selected', view: 'structured'}};
+    const key = requireFixtureValue((await catalog.discover()).packages[0]).packageKey, service = new LiteratureTraceService(catalog), data = await TempDir.create(t), store = await openWithSources(data.path, sources); await seed(store); const record = await submission(store, null), call: ToolCall = {namespace: null, rawArgumentsJson: null, callId: randomUUID(), name: 'research_read_source', arguments: {fileId: 'selected', view: 'structured'}};
     return new Fixture(package_, data, control, store, service, key, record, call, log, release);
   }
   db<T>(action: (db: Connection) => Promise<T>) {return withDb(this.store, action);}
-  async buildInput(): Promise<context.PaperContextBuildInputV1> {const package_ = (await this.service.catalog.discover()).packages[0], resources = await PaperContextResources.load(this.service.catalog, package_); return this.db(async db => (await resources.captureBuild(db, 'paper', ['selected'])).input);}
+  async buildInput(): Promise<context.PaperContextBuildInputV1> {const package_ = (await this.service.catalog.discover()).packages[0], resources = await PaperContextResources.load(this.service.catalog, requireFixtureValue(package_)); return this.db(async db => (await resources.captureBuild(db, 'paper', ['selected'])).input);}
   async buildOnly() {return (await buildResponse(await this.buildInput()))[0];}
   async prepared(): Promise<Prepared> {
     const [built, prepared] = await buildResponse(await this.buildInput()), pages = authorizedPages([['selected', 0]]); prepared.contextItems = restrictItems(prepared.contextItems, pages);
@@ -58,7 +59,7 @@ export class Fixture {
   async configure(outputs: readonly CatalogOutput[], gate: number | null, transportFailure: boolean): Promise<void> {
     const slot = this.service.hostMutex.tryAcquire(); assert.ok(slot); try {assert.equal(this.service.host, null);} finally {slot.release();}
     const cases = outputs.map((output, index) => {const value = Buffer.from(CatalogOutputSerde.encode(output)).toString(); assert.equal(value.includes("'"), false); return `${index}) printf '%s' '${value}' > "$result";;`;}).join('\n'), wait = gate === null ? '' : `if [ "$number" = ${gate} ]; then while [ ! -f '${this.releasePath}' ]; do /bin/sleep 0.01; done; fi`;
-    await fs.writeFile(path.join(this.package_.path, 'writing/host'), HOST.replaceAll('__LOG__', this.log).replaceAll('__GATE__', wait).replaceAll('__TRANSPORT__', transportFailure ? 'exit 42' : ':').replaceAll('__OUTPUTS__', cases)); this.key = (await this.service.catalog.discover()).packages[0].packageKey; this.store = this.store.clone().withNativeNoteTrace({service: this.service, packageKey: this.key});
+    await fs.writeFile(path.join(this.package_.path, 'writing/host'), HOST.replaceAll('__LOG__', this.log).replaceAll('__GATE__', wait).replaceAll('__TRANSPORT__', transportFailure ? 'exit 42' : ':').replaceAll('__OUTPUTS__', cases)); this.key = requireFixtureValue((await this.service.catalog.discover()).packages[0]).packageKey; this.store = this.store.clone().withNativeNoteTrace({service: this.service, packageKey: this.key});
   }
   read() {return this.service.readStructuredSource(this.store.clone(), this.key, structuredClone(this.record), structuredClone(this.call));}
   spawn() {const service = this.service, store = this.store.clone(), key = this.key, record = structuredClone(this.record), call = structuredClone(this.call); return tasks.spawn(() => service.readStructuredSource(store, key, record, call));}

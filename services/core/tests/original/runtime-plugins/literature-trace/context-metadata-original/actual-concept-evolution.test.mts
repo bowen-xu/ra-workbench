@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../../serde-value.mts";
 import {originalSql} from "../../../sqlite-hooks.mts";
 /** Original concept_evolution.rs, including real failure hooks and persisted readback. */
 import {test,type TestContext} from 'node:test';
@@ -19,7 +20,7 @@ async function rejected<T>(operation:Promise<T>){try{await operation;}catch(erro
 test('actual_package_evolution_original_order_snapshots_get_and_reopen',requiresPackage,async t=>{
   let f=await fixture(t);const run=await analyze(f,' concept-shared ');
   assert.equal(run.status,'succeeded');assert.equal(run.algorithmId,'accepted-paper-concept-timeline');assert.equal(run.algorithmVersion,1n);assert.equal(run.resultCount,2n);
-  assert.equal(run.evolutionEvents[0].paperId,'paper-1');assert.equal(run.evolutionEvents[0].eventKind,'introduced');assert.equal(run.evolutionEvents[1].paperId,'paper-2');assert.equal(run.evolutionEvents[1].eventKind,'adapted');
+  assert.equal(requireFixtureValue(run.evolutionEvents[0]).paperId,'paper-1');assert.equal(requireFixtureValue(run.evolutionEvents[0]).eventKind,'introduced');assert.equal(requireFixtureValue(run.evolutionEvents[1]).paperId,'paper-2');assert.equal(requireFixtureValue(run.evolutionEvents[1]).eventKind,'adapted');
   assert.equal(run.conceptRevisionWatermark,1n);assert.equal(run.relationRevisionWatermark,0n);assert.deepEqual(await rows(f),[1,2]);assert.deepEqual(await get(f,' '+run.id+' '),run);
   f=await reopenActualFixture(f,false);assert.deepEqual(await get(f,run.id),run);assert.deepEqual(await rows(f),[1,2]);await close(f);
 });
@@ -54,7 +55,7 @@ test('actual_package_evolution_chunks_preserve_current_versions_order_and_source
     await insertAssertion(db,'usage-assertion','paper-3','concept-shared','prerequisite','pre_existing','Usage concept resolution');await db.exec("update paper_concept_assertions set concept_id=null,term_usage_id='evolution-usage-3' where id='usage-assertion'; pragma foreign_keys=on;");
   });
   const run=await analyze(f,'concept-shared');assert.equal(run.resultCount,68n);assert.equal(run.conceptRevisionWatermark,5n);const first=run.evolutionEvents[0];assert.equal(first.assertionId,'assertion-1');assert.equal(first.assertionRevision,2n);assert.equal(first.conceptRevision,3n);assert.equal(first.explanation,'Current explanation Ω');assert.equal(first.eventKind,'reused');assert.equal(first.evidenceAnchorId,'evolution-anchor-1');
-  assert.equal(run.evolutionEvents[65].assertionId,'batch-064');assert.equal(run.evolutionEvents[66].paperId,'paper-3');assert.equal(run.evolutionEvents[66].evidenceAnchorId,'evolution-anchor-3');assert.equal(run.evolutionEvents[67].paperId,'paper-2');for(const[ordinal,event]of run.evolutionEvents.entries())assert.equal(event.ordinal,BigInt(ordinal));
+  assert.equal(requireFixtureValue(run.evolutionEvents[65]).assertionId,'batch-064');assert.equal(requireFixtureValue(run.evolutionEvents[66]).paperId,'paper-3');assert.equal(requireFixtureValue(run.evolutionEvents[66]).evidenceAnchorId,'evolution-anchor-3');assert.equal(requireFixtureValue(run.evolutionEvents[67]).paperId,'paper-2');for(const[ordinal,event]of run.evolutionEvents.entries())assert.equal(event.ordinal,BigInt(ordinal));
   const repeated=await analyze(f,'concept-shared');assert.notEqual(repeated.id,run.id);assert.equal(repeated.parametersHash,run.parametersHash);assert.equal(repeated.paperScopeHash,run.paperScopeHash);assert.deepEqual(repeated.evolutionEvents,run.evolutionEvents);await close(f);
 });
 test('actual_package_evolution_source_read_and_postcommit_read_failures_keep_original_stages',requiresPackage,async t=>{

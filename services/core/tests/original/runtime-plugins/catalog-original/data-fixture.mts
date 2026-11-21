@@ -6,7 +6,11 @@ import assert from 'node:assert/strict';
 import type {TestContext} from 'node:test';
 import {mkdir,writeFile,copyFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import sqlite3 from '@appthreat/sqlite3';
+import {sources} from '../../../../src/app/core-sources.mts';
+import {openNoteProjectionRuntime} from '../../../../src/notes/catalog/node-runtime.mts';
+import {registerProjectionFunctions} from '../../../../src/notes/projection-functions.mts';
+import {DataRuntimeError} from '@research-assistant/data-runtime';
+import {DataError} from '../../../../src/data-interface/error.mts';
 import type {Connection} from '../../../../src/storage/connection.mts';
 
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
@@ -16,7 +20,15 @@ import {RuntimePluginCatalog} from '../../../../src/runtime-plugins/index.mts';
 import {CatalogResources} from '../../../../src/runtime-plugins/literature-catalog/data.mts';
 import {TempDir} from '../general-original/fixture.mts';
 export {TempDir,RuntimePluginCatalog,CatalogResources};
-export {scalar,rowValues} from '../../ai/repository-original/fixture.mts';
+/** Original typed row.get::<_, i64> reads; the Core SQL owner keeps its own mode. */
+export async function rowValues(db:Connection,sql:string,bindings:readonly(string|bigint)[]=[]):Promise<readonly unknown[]> {
+  const statement=await db.prepare(sql,{integerMode:'bigint'});
+  try {await statement.bind([...bindings]);const row=await statement.get({rowMode:'array'});assert.ok(Array.isArray(row));return row;}
+  finally {await statement.finalize();}
+}
+export async function scalar(db:Connection,sql:string,bindings:readonly(string|bigint)[]=[]):Promise<unknown> {
+  return (await rowValues(db,sql,bindings))[0];
+}
 export {json} from '../../ai/provider-original/fixture.mts';
 export {rejected} from '../context-original/fixture.mts';
 export const FILES=['list-active-ids','search-fts-ids','search-year-ids','item-main','item-creators','item-tags','item-attachments','item-project-ids','item-metadata-sources','list-trash-ids','search-trash-fts-ids','search-trash-year-ids'] as const;
@@ -25,9 +37,32 @@ export async function package_(directory:string) {
   const source=joinFixturePath(testRepositoryRoot(), 'tests/fixtures/native-resources-v1/literature/');for(const name of FILES){const file=`catalog-${name}.v1.sql`;await copyFile(join(source,file),join(root,'data',file));}
   const catalog=new RuntimePluginCatalog(join(directory,'packages')),selected=(await catalog.discover()).packages[0];assert.ok(selected);return {catalog,package:selected};
 }
+export type CatalogProjection = Awaited<ReturnType<typeof openNoteProjectionRuntime>>;
+/** Rust fixture Drop retires both physical owners even after a recovery fence. */
+export async function closeCatalogDatabase(db:Database):Promise<void> {
+  try {await db.close();} catch(cause) {
+    assert.ok(cause instanceof DataError && cause.kind==='Admission' && cause.cause instanceof DataRuntimeError
+      && cause.cause.code==='data_recovery_required');
+  }
+}
+/** Each original fixture owns its real SQL/log pair and warmed projection runtime. */
+export async function openCatalogDatabase(filename:string,logfile:string) {
+  const projection=await openNoteProjectionRuntime();let connection:Connection|undefined;
+  try {
+    const factory=sources().sqlConnectionFactory;
+    if(factory===undefined)throw new Error('CATALOG_FIXTURE_SQL_FACTORY_MISSING');
+    connection=await factory(filename);registerProjectionFunctions(connection,projection);
+    await migrate(connection);const db=await Database.open(connection,logfile);
+    return {db,projection};
+  } catch(cause) {
+    try {await connection?.close();} catch(cleanup) {throw new AggregateError([cause,cleanup],'catalog fixture cleanup failed');}
+    projection.close();
+    throw cause;
+  }
+}
 export class Fixture {
   private constructor(readonly directory:TempDir,readonly db:Database,readonly resources:CatalogResources){}
-  static async new(t:TestContext) {const directory=await TempDir.new(),connection=await sqlite3.open(join(directory.path,'catalog.sqlite3'));await migrate(connection);const db=await Database.open(connection,join(directory.path,'data-log')),p=await package_(directory.path),resources=await CatalogResources.load(p.catalog,p.package);assert.equal(resources.packageKey(),p.package.packageKey);const f=new Fixture(directory,db,resources);t.after(async()=>{await db.shutdown();await db.raw.run(db=>db.close());await directory[Symbol.asyncDispose]();});return f;}
+  static async new(t:TestContext) {const directory=await TempDir.new(),{db,projection}=await openCatalogDatabase(join(directory.path,'catalog.sqlite3'),join(directory.path,'data-log'));t.after(async()=>{await closeCatalogDatabase(db);projection.close();await directory[Symbol.asyncDispose]();});const p=await package_(directory.path),resources=await CatalogResources.load(p.catalog,p.package);assert.equal(resources.packageKey(),p.package.packageKey);return new Fixture(directory,db,resources);}
   async read<T>(fn:(db:Connection)=>Promise<T>):Promise<T>{const guard=await this.db.lock();try{return await fn(guard.raw);}finally{await guard.close();}}
   async trashResources(){const p=await package_(this.directory.path);return CatalogResources.loadTrash(p.catalog,p.package);}
   item(id:string,title:string,year:bigint|null,at:string){return this.read(db=>insertItem(db,id,title,year,at));}
@@ -43,6 +78,7 @@ export class Fixture {
 }
 export async function insertItem(db:Connection,id:string,title:string,year:bigint|null,at:string){await db.run("insert into bibliographic_items(id,item_type,title,issued_year,created_at,updated_at) values(?1,'journalArticle',?2,?3,?4,?4)",[id,title,year,at]);}
 export function text(value:string):DataValue{return{kind:'text',value};}
+export function nullValue():DataValue{return{kind:'null',value:null};}
 export function texts(rows:DataRows):string[]{return rows.rows.map(row=>{const field=row[0];assert.ok(field?.kind==='text','expected original text ID');return field.value;});}
 export function observeReads(db:Connection):string[]{const reads:string[]=[];originalSql(db).authorizer((context:AuthContext)=>{const action=context.action;if(action.kind==='Read')reads.push(action.tableName);else if(action.kind==='Transaction')reads.push('TRANSACTION');return Authorization.Allow;});return reads;}
 export function stopObserving(db:Connection){originalSql(db).authorizer(null);}

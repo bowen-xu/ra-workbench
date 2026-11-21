@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 /** Original paper_reading_shared_transport/tool_loop_tests.rs, c54f796. */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -46,5 +47,5 @@ test('structured_transport_allows_read_invalid_write_and_same_turn_repair', asyn
   const result = await consumeVisionStream(transport, request, null, null, 'fixture', null, null, tools);
   assert.equal(result.content, 'Saved successfully'); assert.equal(result.inputTokens, null); assert.equal(result.outputTokens, null);
   assert.equal(tools.calls, 3); assert.equal(transport.requests.length, 4);
-  assert.ok(transport.requests[2].messages.some(message => message.kind === 'toolResult' && message.content.includes('evidenceQuotes missing')));
+  assert.ok(requireFixtureValue(transport.requests[2]).messages.some(message => message.kind === 'toolResult' && message.content.includes('evidenceQuotes missing')));
 });

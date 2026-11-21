@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Full original nal_annotation/tests/fixture.rs and nal_mutation/tests/fixture.rs bodies. */
 import assert from 'node:assert/strict';
@@ -40,7 +41,7 @@ async function managed(t: TestContext, script: string, annotationMode: boolean) 
   const prefixes = annotationMode ? ['nal-bootstrap-', 'nal-annotation-'] : ['nal-bootstrap-', 'nal-annotation-', 'nal-mutation-'], resources = (await fs.readdir(resourceDirectory())).filter(name => prefixes.some(prefix => name.startsWith(prefix)) && name.endsWith('.v1.sql')).sort();
   assert.equal(resources.length, annotationMode ? 48 : 57, annotationMode ? '45 startup and three annotation resources' : '45 startup + 3 annotation + 9 mutation resources');
   for (const name of resources) await fs.copyFile(path.join(resourceDirectory(), name), path.join(root, 'data', name));
-  const key = (await catalog.discover()).packages[0].packageKey, data = await TempDir.create(t), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); await sql.exec('BEGIN');
+  const key = requireFixtureValue((await catalog.discover()).packages[0]).packageKey, data = await TempDir.create(t), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); await sql.exec('BEGIN');
   try {
     const page = await createPageWithPaperIn(sql, {title: annotationMode ? 'Existing lifecycle note' : 'Synthetic mutation lifecycle note', parentPageId: null, parentBlockPosition: null}, null, annotationMode ? ANNOTATION_PAGE : MUTATION_PAGE);
     if (annotationMode) {assert.equal(page, ANNOTATION_PAGE); await sql.run(RESOURCES.nal_annotation.sql[0], [TARGET, SUBJECT, PREDICATE]); await sql.run(RESOURCES.nal_annotation.sql[1], [ANNOTATION, TARGET, ANNOTATION_PAGE]); await sql.run(RESOURCES.nal_annotation.sql[2]);}

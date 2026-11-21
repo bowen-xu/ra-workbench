@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 import {join as joinFixturePath} from 'node:path';
 import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
@@ -43,7 +44,7 @@ export class Fixture {
     const output = Buffer.from(CatalogOutputSerde.encode({kind: 'researchConceptPreparation', outcome: preparation()})).toString(); assert.equal(output.includes("'"), false, 'fixed synthetic shell literal');
     const {root: package_, catalog} = await literatureFixture(t, Buffer.from(HOST.replace('__PREPARATION__', output))), root = path.join(package_.path, 'writing'), file = path.join(root, 'manifest.json'), manifest = await readManifest(file); array(manifest.provides).push({id: CAPABILITY_ID, version: 1n}); await fs.writeFile(file, encodeJsonValue(manifest));
     const source = joinFixturePath(testRepositoryRoot(), 'tests/fixtures/native-resources-v1/literature/'); for (const name of await fs.readdir(source)) if (path.extname(name) === '.sql') await fs.copyFile(path.join(source, name), path.join(root, 'data', name));
-    const key = (await catalog.discover()).packages[0].packageKey, data = await TempDir.create(t), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); await sql.exec('BEGIN DEFERRED');
+    const key = requireFixtureValue((await catalog.discover()).packages[0]).packageKey, data = await TempDir.create(t), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); await sql.exec('BEGIN DEFERRED');
     try {await createPageWithPaperIn(sql, {title: 'Synthetic concept lifecycle Core Note', parentPageId: null, parentBlockPosition: null}, null, PAGE); const document = await loadDocumentValue(sql, PAGE);
       const changed = {...document, blocks: document.blocks.map((block, index) => index === 0 ? {...block, content: {kind: 'inline', items: [{type: 'text', text: 'Core Note survives cancelled concept caller and host shutdown', styles: []}]}} : block)};
       await saveDocumentIn(sql, {document: changed, expectedRevision: 0n, saveReason: 'manual'}); await sql.exec('COMMIT');} catch (cause) {await sql.exec('ROLLBACK'); throw cause;}

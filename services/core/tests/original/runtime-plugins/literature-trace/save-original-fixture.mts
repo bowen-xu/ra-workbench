@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 /** Complete original service/save/tests/fixture.rs constructor, host and prepare gate. */
 import assert from 'node:assert/strict';
 import type {TestContext} from 'node:test';
@@ -37,7 +38,7 @@ export class Fixture {
       ['catalog', ['list-active-ids', 'search-fts-ids', 'search-year-ids', 'item-main', 'item-creators', 'item-tags', 'item-attachments', 'item-project-ids', 'item-metadata-sources']],
       ['catalog-save', ['item-upsert', 'creators-delete', 'creator-insert', 'item-creator-insert', 'doi-delete', 'doi-insert', 'tags-delete', 'tag-insert', 'item-tag-insert', 'provenance-upsert', 'search-delete', 'search-insert', 'duplicate-doi-ids', 'duplicate-title-ids', 'duplicate-insert']]
     ] as const) for (const name of names) {const filename = `${prefix}-${name}.v1.sql`; await fs.copyFile(path.join(resourceDirectory(), filename), path.join(root, 'data', filename));}
-    const key = (await catalog.discover()).packages[0].packageKey, data = await TempDir.create(t), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql);
+    const key = requireFixtureValue((await catalog.discover()).packages[0]).packageKey, data = await TempDir.create(t), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql);
     const db = await Database.open(sql, path.join(data.path, 'data-log')), staged = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(staged.inputDirectory);
     const directory = staged.inputDirectory.path(), executable = staged.directory.path(), host = NativeHost.spawnFor(staged, key, NativeProfile.NoteTraceDecision); await timeout(host.initialize());
     const service = new LiteratureTraceService(catalog), slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}

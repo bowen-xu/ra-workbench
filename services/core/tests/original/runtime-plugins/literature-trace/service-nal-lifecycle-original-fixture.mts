@@ -1,3 +1,4 @@
+import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Complete original nal_bootstrap/tests/fixture.rs and nal_query/tests/fixture.rs.
  * Only the original finite canned Native replies are synthetic; SQL/log/Core retain their owners. */
@@ -62,7 +63,7 @@ async function managed(t: TestContext, script: string, capability: string, resou
   const {root: package_, catalog} = await literatureFixture(t, Buffer.from(script)), root = path.join(package_.path, 'writing'), file = path.join(root, 'manifest.json'), manifest = await readManifest(file);
   array(manifest.provides).push({id: capability, version: 1n}); await fs.writeFile(file, encodeJsonValue(manifest));
   for (const name of resources) await fs.copyFile(path.join(resourceDirectory(), name), path.join(root, 'data', name));
-  const key = (await catalog.discover()).packages[0].packageKey, data = await TempDir.create(t), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql);
+  const key = requireFixtureValue((await catalog.discover()).packages[0]).packageKey, data = await TempDir.create(t), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql);
   // Original fixture starts at revision 0; migration 0171's product default remains untouched.
   if (bootstrap) await sql.run(SQL.bootstrap[0]!);
   const db = await Database.open(sql, path.join(data.path, 'data-log')), staged = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(staged.inputDirectory);
