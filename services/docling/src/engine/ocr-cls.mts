@@ -6,6 +6,7 @@ import {resizeBilinear} from './ocr-det.mts';
 import {ModelContext} from './model-context.mts';
 import {f32 as f} from './document/f32.mts';
 export const CLS_H = 80, CLS_W = 160, CLS_BATCH = 6, CLS_THRESH = f(0.9);
+export function resolveClsPath(context: ModelContext): string {return context.path('ocr_textline_ori.onnx', 'DOCLING_OCR_TEXTLINE_ORI_ONNX');}
 export function prepCls(crop: RgbImage): Float32Array {
   const n = CLS_H * CLS_W, data = new Float32Array(3 * n);
   if (crop.width === 0 || crop.height === 0) return data;

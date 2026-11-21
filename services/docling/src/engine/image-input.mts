@@ -4,6 +4,7 @@ import {PdfError} from './error.mts';
 import {unsigned} from './env.mts';
 import {buildFeatures} from './platform/build-features.mts';
 import {openImageReader} from './platform/image-reader.mts';
+import type {ImageOrientation} from './platform/image-reader.mts';
 import {openHeif} from './platform/heif.mts';
 export function isHeif(bytes:Uint8Array):boolean{
   if(bytes.length<12||Buffer.from(bytes.subarray(4,8)).toString('ascii')!=='ftyp')return false;
@@ -21,7 +22,7 @@ export async function decodeImageWithMaxSide(bytes:Uint8Array,maxSide:number):Pr
   if(isHeif(bytes)){if(buildFeatures.heif)return decodeHeif(bytes,maxSide);throw new PdfError('Pdfium','HEIC/HEIF input needs a build with the `heif` cargo feature (rebuild with --features heif; links the system libheif)');}
   try{
     const reader=await openImageReader(bytes,{guessFormat:true,maxImageWidth:maxSide,maxImageHeight:maxSide,maxAlloc:256*1024*1024});
-    try{const decoder=await reader.intoDecoder();try{let orientation;try{orientation=await decoder.orientation();}catch{orientation='NoTransforms';}const image=await decoder.decode();try{await image.applyOrientation(orientation);return await image.intoRgb8();}finally{await image.close();}}finally{await decoder.close();}}finally{await reader.close();}
+    try{const decoder=await reader.intoDecoder();try{let orientation:ImageOrientation;try{orientation=await decoder.orientation();}catch{orientation='NoTransforms';}const image=await decoder.decode();try{await image.applyOrientation(orientation);return await image.intoRgb8();}finally{await image.close();}}finally{await decoder.close();}}finally{await reader.close();}
   }catch(error){throw new PdfError('Pdfium',`image: ${error instanceof Error?error.message:String(error)}`,{cause:error});}
 }
 export function decodeImageLimited(bytes:Uint8Array):Promise<RgbImage>{const cap=Number(unsigned(process.env.DOCLING_RS_MAX_IMAGE_PIXELS??'',0xffff_ffffn)??30_000n);return decodeImageWithMaxSide(bytes,cap);}

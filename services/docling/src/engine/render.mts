@@ -23,7 +23,7 @@ export function pixelsForExtent(extent: number): number {
   return Number.isNaN(value) ? 0 : value >= 0xffff_ffff ? 0xffff_ffff : Math.trunc(value);
 }
 export class Renderer {
-  private constructor(readonly meta: PdfMeta, private readonly shared: Shared) {}
+  constructor(readonly meta: PdfMeta, private readonly shared: Shared) {}
   static new(meta: PdfMeta): Renderer {return new Renderer(meta, Shared.default());}
   static withBitmapHint(meta: PdfMeta, hint: number): Renderer {return new Renderer(meta, Shared.withBitmapHint(hint));}
   renderScaled(index: number, scale: number): RgbImage | null {

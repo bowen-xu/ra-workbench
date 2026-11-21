@@ -31,7 +31,7 @@ export class Pipeline {
   private primaryWorker: Worker | null = null;
   private pool: Worker[] = [];
   private readonly tables: SharedModelSlot<TableFormer>;
-  private readonly classifier: SharedModelSlot<PictureClassifier>;
+  readonly classifier: SharedModelSlot<PictureClassifier>;
   private readonly codeFormula: SharedModelSlot<CodeFormula>;
   private readonly targetWorkers = pdfWorkerCount();
   private readonly parallelMin = positiveInteger('DOCLING_RS_PDF_PARALLEL_MIN') ?? 4;
@@ -43,10 +43,10 @@ export class Pipeline {
   private enrichment = new EnrichmentOptions();
   private pageRange: Range = null;
   private language = OcrLang.fromEnv();
-  private engine = OcrEngine.fromEnv();
+  engine = OcrEngine.fromEnv();
   private tesseractLanguage: string | null = null;
-  private ocrRenderScale = scaleFromEnv();
-  private pictureRenderScale = pictureScaleFromEnv();
+  ocrRenderScale = scaleFromEnv();
+  pictureRenderScale = pictureScaleFromEnv();
   private orient = textlineOrientationFromEnv();
   private mode = OcrMode.fromEnv();
   private images = new ImageOutput();
@@ -136,7 +136,7 @@ export class Pipeline {
       enrich: new EnrichmentOptions(this.enrichment.pictureClassification, this.enrichment.code, this.enrichment.formula), noOcr: this.disableMl, skipOcr: this.skipRecognition, forceFullPageOcr: this.forceOcr || OcrMode.forcesFullPage(this.mode), noTextPanels: this.disableTextPanels,
       ocrLang: this.language, ocrEngine: this.engine, tesseractLang: this.tesseractLanguage, ocrScale: this.ocrRenderScale, textlineOrientation: this.orient, images: new ImageOutput(this.images.scale, this.images.pageImages)});
   }
-  private async primary(): Promise<Worker> {return this.primaryWorker ??= await this.loadWorker(intraThreads());}
+  async primary(): Promise<Worker> {return this.primaryWorker ??= await this.loadWorker(intraThreads());}
   private async ensurePoolFor(pages: number): Promise<void> {
     const wanted = Math.min(Math.max(pages, 2), this.targetWorkers), need = Math.max(0, wanted - this.pool.length);
     if (need === 0) return;

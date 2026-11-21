@@ -10,8 +10,6 @@ export type Pair = readonly [number, number];
 export type Vertex = readonly [Pair, Rgb];
 export type Triangle = readonly [readonly [Pair, Pair, Pair], Rgb];
 export type Patch = readonly [readonly Pair[], Rgb];
-export type Triangle = readonly [readonly [Pair, Pair, Pair], Rgb];
-export type Patch = readonly [readonly Pair[], Rgb];
 export function shapeMask(width: number, height: number, device: Path, rule: FillRule, keep: Box2, parent: Mask | null): Mask | null {
   const mask = Mask.new(width, height); if (mask === null) return null;
   mask.fillPath(device, rule, true, Transform.identity()); const bounds = device.bounds();

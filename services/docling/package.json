@@ -3,16 +3,19 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "ws": "8.23.0",
-    "@research-assistant/workbench-backend-sdk": "0.1.0",
     "@embedpdf/pdfium": "2.15.1",
+    "@huggingface/tokenizers": "0.2.0",
+    "@research-assistant/node-runtime": "workspace:*",
+    "@research-assistant/workbench-backend-sdk": "0.1.0",
+    "fast-png": "8.0.0",
+    "fflate": "0.8.3",
     "onnxruntime-node": "1.31.1",
-    "@research-assistant/node-runtime": "workspace:*"
+    "ws": "8.23.0"
   },
   "devDependencies": {
+    "@types/node": "24.19.2",
     "@types/ws": "8.18.2",
-    "electron": "45.3.3",
-    "@types/node": "24.19.2"
+    "electron": "45.3.3"
   },
   "version": "0.8.0",
   "exports": {
