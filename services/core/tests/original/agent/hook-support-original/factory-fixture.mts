@@ -4,7 +4,7 @@ import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import {hooks,Observer,temporary} from '../hook-original/fixture.mts';export {hooks,Observer,temporary};
 export class Authority{
   sourceAllowed=true;invocationAllowed=true;grants=0;checks=0;constructor(readonly root:string,readonly record:SubmissionRecord,readonly revision:string){}
-  authorizeSource(root:InstructionRootIdentity,host:AgentHost,record:SubmissionRecord){assert.equal(root.canonicalPath,this.root);assert.equal(host,'notes');assert.deepEqual(record,this.record);if(!this.sourceAllowed)throw new HookConfigError();}
+  authorizeSource(root:InstructionRootIdentity,host:AgentHost,record:SubmissionRecord){assert.equal(root.canonicalPath,this.root);assert.equal(host,'Notes');assert.deepEqual(record,this.record);if(!this.sourceAllowed)throw new HookConfigError();}
   authorizeCommand(root:InstructionRootIdentity,hook:ConfiguredHook,revision:string,_host:AgentHost,record:SubmissionRecord){assert.equal(root.canonicalPath,this.root);assert.deepEqual(record,this.record);this.grants++;if(revision!==this.revision)throw new HookConfigError();return{process:hook.candidate(),transcript_path:null,launcher:null};}
   check(_id:string,revision:string,request:hooks.CompactionHookRequest){this.checks++;assert.deepEqual(request.model,this.record.input.model);assert.equal(request.turn_id,this.record.turn_id);assert.equal(request.conversation_id,this.record.conversation_id);if(revision!==this.revision||!this.invocationAllowed)throw new HookConfigError();}
 }

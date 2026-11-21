@@ -37,9 +37,9 @@ test('general_host_loads_frozen_skill_and_reference_only_on_demand_after_restore
     const registered = await application.registration(store.clone(), structuredClone(record), new OwnedToolRegistration([], new RejectingToolExecutor())), [definitions, executor] = registered.intoParts();
     assert.equal(definitions.filter(definition => definition.name === 'research_load_skill').length, 1);
     assert.ok(definitions.every(definition => !definition.description.includes('Synthetic detailed schema') && !JSON.stringify(definition.parameters).includes('Synthetic detailed schema')));
-    const loaded = await executor.authorizeAndExecute({namespace: null, rawArgumentsJson: null, callId: 'load', name: 'research_load_skill', arguments: {identity}});
+    const loaded = await executor.authorizeAndExecute({namespace: null, rawArgumentsJson: null, callId: 'load', name: 'research_load_skill', arguments: {identity: {...identity}}});
     assert.equal(loaded.is_error, false); assert.ok(loaded.content.includes('Read schema.md'));
-    const reference = await executor.authorizeAndExecute({namespace: null, rawArgumentsJson: null, callId: 'schema', name: 'research_read_skill_resource', arguments: {identity, path: 'schema.md', expected_revision: null}});
+    const reference = await executor.authorizeAndExecute({namespace: null, rawArgumentsJson: null, callId: 'schema', name: 'research_read_skill_resource', arguments: {identity: {...identity}, path: 'schema.md', expected_revision: null}});
     assert.equal(reference.is_error, false); assert.ok(reference.content.includes('Synthetic detailed schema'));
   }
 });
