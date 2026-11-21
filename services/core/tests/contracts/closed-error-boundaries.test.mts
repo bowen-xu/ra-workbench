@@ -1,3 +1,4 @@
+import {object as requireJsonObject} from "../original/serde-value.mts";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {NativeHostError, NativeHostErrorSerde} from '../../src/runtime-plugins/native/diagnostics.mts';
@@ -61,7 +62,7 @@ test('Native conversion entries retain original identity, phase and diagnostic f
   assert.equal(ResearchExportRouteError.fromNative(cause).detail, cause);
   assert.deepEqual(IndexError.fromNative(cause, 'rolledBack').detail, {error: cause, outcome: 'rolledBack'});
   const workflow = workflowNative(cause, 'validation', 'rolledBack'); assert.equal(workflow.code, cause.code); assert.equal(workflow.message, cause.message);
-  assert.ok(workflow.nativeFailure); assert.equal(workflow.nativeFailure.phase, 'validation'); assert.equal(workflow.nativeFailure.outcome, 'rolledBack');
+  assert.ok(workflow.nativeFailure); assert.equal(requireJsonObject(workflow.nativeFailure).phase, 'validation'); assert.equal(requireJsonObject(workflow.nativeFailure).outcome, 'rolledBack');
   const captured = technical(cause); assert.equal(captured.kind, 'NativeWorkflow'); assert.equal(captured.code(), 'native_workflow_failed');
   const note = host(receipt, 'fallback', cause); assert.equal(note.kind, 'Native'); assert.ok(note.diagnostic);
   assert.equal(note.diagnostic.nativeRequestId, cause.requestId); assert.equal(note.diagnostic.requestId, receipt.requestId);

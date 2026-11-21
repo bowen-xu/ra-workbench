@@ -1,3 +1,4 @@
+import {string as requireJsonString} from "../../serde-value.mts";
 import {originalSql, Authorization, type AuthContext} from "../../sqlite-hooks.mts";
 /** All six original run_repository/create_tests.rs identity/settlement cases. */
 import {test} from 'node:test';
@@ -49,10 +50,10 @@ test('prepared_run_rejects_changed_model_after_confirmed_rollback', async () => 
 test('guarded_creation_blocks_owner_when_commit_fails', async () => {
   const f = await guardedFixture(true); try {
     const guard = await f.owner.lock(); await guard.raw.exec(commitFault); const error = await expectAiError(insertRunGuarded(guard, f.credentials.credentials(), f.draft, null), 'RunCreationUnknown');
-    const detail = error.detail; assert.ok(typeof detail === 'object' && detail !== null && 'runId' in detail); const runId = detail.runId; assert.ok(runId);
+    const detail = error.detail; assert.ok(typeof detail === 'object' && detail !== null && 'runId' in detail); const runId = detail.runId; assert.ok(runId); assert.ok(typeof runId === 'string');
     assert.equal(detail.phase, 'commit'); assert.equal(detail.safeCause, 'sql_commit_outcome_unknown'); assert.equal(detail.priorCode, null);
     assert.notEqual(detail.sqliteCode, null); assert.notEqual(detail.sqliteExtendedCode, null); assert.equal(error.code(), 'data_operation_outcome_unknown'); assert.ok(error.userMessage().includes(runId));
-    const wire = AiCommandError.from(error).toJSON(); assert.equal(wire.code, 'data_operation_outcome_unknown'); assert.equal(typeof wire.message, 'string'); assert.ok(wire.message.includes(runId));
+    const wire = AiCommandError.from(error).toJSON(); assert.equal(wire.code, 'data_operation_outcome_unknown'); assert.equal(typeof wire.message, 'string'); assert.ok(requireJsonString(wire.message).includes(runId));
     assert.equal(guard.raw.inTransaction, false); await guard.close(); await assert.rejects(f.owner.lock(), 'unknown commit blocks further admission'); await f.owner.shutdown();
     const reopened = await Database.open(await sqlite3.open(f.path), join(f.root, 'log')); await using held = await reopened.lock(); assert.equal(await scalar(held.raw, 'select count(*) from ai_runs where id=?1', [runId]), 0n, 'the failed commit was rolled back on this fixture');
   } finally {await f.cleanup();}

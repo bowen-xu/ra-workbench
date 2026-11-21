@@ -1,3 +1,4 @@
+import {object as requireJsonObject} from "../../serde-value.mts";
 /** Original service/nal_bootstrap/tests.rs all four case bodies. No platform bridge executes during source transfer. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,7 +40,7 @@ test('a_wrong_first_operation_retires_the_exact_host_and_inputs_without_persiste
 });
 test('unknown_bootstrap_error_retains_safe_problem_and_observation_without_claiming_commit_or_replay', unix, () => {
   const error = bootstrapFailure(new BootstrapFailure(new BootstrapProblem('importFlag', 'network', {kind: 'invalidBinding', diagnostic: 'fixed_safe_binding_problem'}), {status: 'unknown', observedRevision: 2n}, SafeDatabaseError.invariant('bootstrap_transaction_unsettled', 'rollback')));
-  const value = error.toJSON(); assert.equal(value.code, 'storage_error'); assert.equal(value.message, '关系网络提交或回滚结果未知，禁止自动重试。'); assert.deepEqual(value.bootstrapOutcome, {status: 'unknown', observedRevision: 2n}); assert.equal(value.bootstrapProblem.phase, 'importFlag'); assert.equal(value.bootstrapProblem.cause.kind, 'invalidBinding'); assert.equal(value.bootstrapProblem.cause.diagnostic, 'fixed_safe_binding_problem'); assert.equal(value.bootstrapRollbackError.safeCause, 'bootstrap_transaction_unsettled'); assert.equal(Object.hasOwn(value.bootstrapOutcome, 'revision'), false); assert.equal(Object.hasOwn(value, 'saveOutcome'), false);
+  const value = error.toJSON(); assert.equal(value.code, 'storage_error'); assert.equal(value.message, '关系网络提交或回滚结果未知，禁止自动重试。'); assert.deepEqual(value.bootstrapOutcome, {status: 'unknown', observedRevision: 2n}); assert.equal(requireJsonObject(value.bootstrapProblem).phase, 'importFlag'); assert.equal(requireJsonObject(requireJsonObject(value.bootstrapProblem).cause).kind, 'invalidBinding'); assert.equal(requireJsonObject(requireJsonObject(value.bootstrapProblem).cause).diagnostic, 'fixed_safe_binding_problem'); assert.equal(requireJsonObject(value.bootstrapRollbackError).safeCause, 'bootstrap_transaction_unsettled'); assert.equal(Object.hasOwn(value.bootstrapOutcome, 'revision'), false); assert.equal(Object.hasOwn(value, 'saveOutcome'), false);
 });
 test('a_typed_maximum_statement_count_is_rejected_before_identity_allocation_or_t1', unix, async t => {
   const fixture = await BootstrapFixture.impossibleCount(t), before = await fixture.snapshot(), error = await failure(() => timeout(fixture.service.readNalBootstrap(fixture.db, fixture.key)));

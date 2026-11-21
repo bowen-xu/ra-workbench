@@ -1,3 +1,4 @@
+import {object as requireJsonObject} from "../../../serde-value.mts";
 /** Complete original actual_package.rs helper bodies. Only explicit already-built controlled artifacts are selected. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -44,7 +45,7 @@ export async function actualPackage(): Promise<readonly [RuntimePluginCatalog, s
   const catalog = new RuntimePluginCatalog(root).withNativeWritingPreview(true), listing = await catalog.discover(); let key: string;
   if (requestedKey !== null) key = requestedKey;
   else {assert.ok(selectedPackage); const found = listing.packages.find(item => catalog.snapshots.get(item.packageKey)!.realDirectory === selectedPackage); assert.ok(found, 'exact selected package directory must be present'); key = found.packageKey;}
-  assert.ok(/^[0-9a-f]{64}$/.test(key)); const selected_ = listing.packages.find(item => item.packageKey === key); assert.ok(selected_, 'exact requested package must be present'); assert.equal(selected_.manifest.id, 'literature_library'); const entry = selected_.manifest.native.entry; assert.ok(typeof entry === 'string'); const bytes = (await catalog.resource(key, entry)).bytes; assert.equal(Buffer.from(bytes).subarray(0, 2).equals(Buffer.from('#!')), false, 'the explicit acceptance requires a compiled host, not the shell fixture'); await acceptContextMetadata(catalog, key); return [catalog, key];
+  assert.ok(/^[0-9a-f]{64}$/.test(key)); const selected_ = listing.packages.find(item => item.packageKey === key); assert.ok(selected_, 'exact requested package must be present'); assert.equal(requireJsonObject(selected_.manifest).id, 'literature_library'); const entry = requireJsonObject(requireJsonObject(selected_.manifest).native).entry; assert.ok(typeof entry === 'string'); const bytes = (await catalog.resource(key, entry)).bytes; assert.equal(Buffer.from(bytes).subarray(0, 2).equals(Buffer.from('#!')), false, 'the explicit acceptance requires a compiled host, not the shell fixture'); await acceptContextMetadata(catalog, key); return [catalog, key];
 }
 export async function preparedContext(db: Connection, paper: string, attachments: readonly string[]): Promise<PreparedPaperContext> {
   const [catalog, key] = await actualPackage(), selected = (await catalog.discover()).packages.find(item => item.packageKey === key); assert.ok(selected, 'exact selected context package'); let resources: PaperContextResources;

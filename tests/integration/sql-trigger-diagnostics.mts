@@ -6,10 +6,24 @@ import {NativeSqliteError} from '../../services/core/src/storage/native-sqlite/t
 import {decodeFailure} from '../../services/core/src/storage/native-sqlite/worker-protocol.mts';
 import {sources} from '../../services/core/src/app/core-sources.mts';
 import {staticSqlErrorMessages, sqlErrorMessages} from '../../services/core/src/storage/sql-error-messages.mts';
+import {OriginalSqlFailure} from '../../services/core/src/data-interface/original-sql-failure.mts';
 
 const libraryPath = process.platform === 'darwin' ? '/usr/lib/libsqlite3.dylib' : 'libsqlite3.so.0';
 const reason = "synthetic owner's fixed failure";
 for (const Connection of [NativeConnection, WorkerConnection]) {
+  test(`${Connection.name} retains the fixed RESTRICT reason for the original foreign-key decision`, async () => {
+    await using db = await Connection.open(':memory:', {libraryPath});
+    await db.exec('pragma foreign_keys=on;create table parent(id primary key);create table child(id references parent(id) on delete restrict);insert into parent values(1);insert into child values(1);');
+    await assert.rejects(db.run('delete from parent where id=1'), (cause: unknown) => {
+      assert.ok(cause instanceof NativeSqliteError);
+      assert.equal(cause.errno, 1811); assert.equal(cause.triggerMessage, 'FOREIGN KEY constraint failed');
+      const owned = OriginalSqlFailure.capture(cause);
+      assert.equal(owned.message(), 'FOREIGN KEY constraint failed'); assert.equal(owned.toJSON(), undefined);
+      return true;
+    });
+    assert.deepEqual(await db.get('select count(*) as count from parent'), {count: 1});
+    assert.equal(db.inTransaction, false);
+  });
   test(`${Connection.name} preserves declared RAISE reasons through exec, prepared writes and rollback`, async () => {
     await using db = await Connection.open(':memory:', {libraryPath, errorMessages: [reason]});
     await db.exec("create table input(value text); create trigger stop before insert on input begin select raise(abort,'synthetic owner''s fixed failure'); end;");

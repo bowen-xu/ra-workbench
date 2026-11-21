@@ -4,6 +4,6 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "files": ["build-core-runtime.mts", "core-build-cache.mts", "core-build-cache.test.mts", "check-core-agent-model.mts", "check-core-agent-transport.mts", "check-core-agent-workspace.mts", "check-core-agent-mcp.mts", "check-core-agent-catalog-child.mts", "check-core-agent-commands.mts", "check-core-agent-tasks.mts", "check-core-agent-catalog.mts", "check-core-agent-values.mts", "check-core-agent-checkpoints.mts", "check-core-agent-service.mts", "check-core-writing-runtime.mts", "check-core-native-runtime.mts", "check-core-public-entries.mts", "check-core-browser.mts", "check-core-catalog-resources.mts"],
+  "files": ["build-core-runtime.mts", "core-build-cache.mts", "core-build-cache.test.mts", "check-core-agent-model.mts", "check-core-agent-transport.mts", "check-core-agent-workspace.mts", "check-core-agent-mcp.mts", "check-core-agent-catalog-child.mts", "check-core-agent-commands.mts", "check-core-agent-tasks.mts", "check-core-agent-catalog.mts", "check-core-agent-values.mts", "check-core-agent-checkpoints.mts", "check-core-agent-service.mts", "check-core-writing-runtime.mts", "check-core-native-runtime.mts", "check-core-public-entries.mts", "check-core-browser.mts", "check-core-catalog-resources.mts", "check-core-attachment-resources.mts"],
   "include": []
 }

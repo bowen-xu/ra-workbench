@@ -1,3 +1,4 @@
+import {string as requireJsonString} from "../../serde-value.mts";
 /** Original service/nal_query/tests.rs all three original cancellation/rejection/unknown-outcome bodies. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,5 +34,5 @@ test('unequal_raw_query_row_in_a_valid_reply_retires_host_without_any_database_w
   await fixture.assertCleaned(); assert.deepEqual(await fixture.snapshot(), before, 'read projection performed a database write'); const diagnostic = Buffer.from(encodeJsonValue(error.toJSON())).toString(); for (const privateValue of [' [] ', 'definitionsJson', fixture.data.path]) assert.equal(diagnostic.includes(privateValue), false); await timeout(fixture.service.shutdown()); await fixture.db.shutdown();
 });
 test('unknown_query_failure_json_keeps_an_observation_without_exposing_a_cas_retry_message', unix, () => {
-  const value = queryFailure(new QueryFailure({kind: 'conflict'}, {status: 'unknown', observedRevision: 7n}, null)).toJSON(); assert.equal(value.code, 'storage_error'); assert.deepEqual(value.queryOutcome, {status: 'unknown', observedRevision: 7n}); assert.equal(value.queryErrorKind, 'nal_query_cas_conflict'); assert.equal(value.message.includes('查询集合已变化'), false); assert.equal(Object.hasOwn(value, 'saveOutcome'), false);
+  const value = queryFailure(new QueryFailure({kind: 'conflict'}, {status: 'unknown', observedRevision: 7n}, null)).toJSON(); assert.equal(value.code, 'storage_error'); assert.deepEqual(value.queryOutcome, {status: 'unknown', observedRevision: 7n}); assert.equal(value.queryErrorKind, 'nal_query_cas_conflict'); assert.equal(requireJsonString(value.message).includes('查询集合已变化'), false); assert.equal(Object.hasOwn(value, 'saveOutcome'), false);
 });

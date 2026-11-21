@@ -1,3 +1,7 @@
+/** Fixed SQLite RESTRICT-trigger text, verified against src/fkey.c at 9d7c5df.
+ * It contains no database value; other engine text still requires declaration. */
+const SQLITE_FIXED_TRIGGER_REASONS: ReadonlySet<string> = new Set(['FOREIGN KEY constraint failed']);
+
 /** Messages declared by an owned SQL producer, never learned from a database,
  * query parameters, provider output or arbitrary engine error text. */
 export function sqlErrorMessages(value: unknown): readonly string[] {
@@ -25,5 +29,5 @@ export function staticSqlErrorMessages(sources: readonly string[]): readonly str
 }
 
 export function sqlTriggerMessage(errno: number, operation: string, message: unknown, declared: ReadonlySet<string>): string | undefined {
-  return errno === 1811 && (operation === 'step' || operation === 'exec' || operation === 'reset' || operation === 'finalize') && typeof message === 'string' && declared.has(message) ? message : undefined;
+  return errno === 1811 && (operation === 'step' || operation === 'exec' || operation === 'reset' || operation === 'finalize') && typeof message === 'string' && (declared.has(message) || SQLITE_FIXED_TRIGGER_REASONS.has(message)) ? message : undefined;
 }

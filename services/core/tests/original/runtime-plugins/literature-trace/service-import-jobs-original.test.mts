@@ -1,3 +1,4 @@
+import {object as requireJsonObject} from "../../serde-value.mts";
 import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Complete original three import-job service tests and committed_state/sql_state helpers. */
 import test from 'node:test';
@@ -16,7 +17,7 @@ async function sqlState(db: Connection) {
   const results = (await rows(db, SQL.state[1]!)).map(row => {for (const i of [0, 1, 2, 3, 4, 7, 8]) assert.equal(typeof row[i], 'string'); for (const i of [5, 6]) assert.ok(row[i] === null || typeof row[i] === 'string'); return row;});
   const items = (await rows(db, SQL.state[2]!)).map(row => {assert.ok(row.every(value => typeof value === 'string')); return row;}); const fts = (await rows(db, SQL.state[3]!, [SAVED_ID]))[0]![0]; assert.equal(typeof fts, 'bigint'); return {jobs, results, items, fts};
 }
-async function committedState(fixture: Fixture) {const state = await fixture.data.read(sqlState); assert.equal(state.jobs[0]![1], 'completed'); assert.equal(state.jobs[0]![2], 'bibtex'); assert.equal(state.jobs[0]![3], 1n); assert.equal(state.jobs[0]![4], 1n); assert.equal(state.results.length, 1); assert.equal(state.results[0]![4], 'imported'); assert.equal(state.results[0]![5], SAVED_ID); assert.equal(state.items.length, 1); assert.equal(state.items[0]![0], SAVED_ID); assert.equal(state.fts, 1n); const raw = decodeJsonValue(state.results[0]![3]); assert.equal(raw.sourceKind, 'original-raw-source'); return state;}
+async function committedState(fixture: Fixture) {const state = await fixture.data.read(sqlState); assert.equal(state.jobs[0]![1], 'completed'); assert.equal(state.jobs[0]![2], 'bibtex'); assert.equal(state.jobs[0]![3], 1n); assert.equal(state.jobs[0]![4], 1n); assert.equal(state.results.length, 1); assert.equal(state.results[0]![4], 'imported'); assert.equal(state.results[0]![5], SAVED_ID); assert.equal(state.items.length, 1); assert.equal(state.items[0]![0], SAVED_ID); assert.equal(state.fts, 1n); const raw = decodeJsonValue(state.results[0]![3]); assert.equal(requireJsonObject(raw).sourceKind, 'original-raw-source'); return state;}
 async function cleaned(fixture: Fixture) {const slot = await fixture.service.hostMutex.acquire(); try {assert.equal(fixture.service.host, null);} finally {slot.release();} assert.ok(!await exists(fixture.directory) && !await exists(fixture.executable));}
 function start(f: Fixture) {const service = f.service, database = f.data.db, key = f.key, draft = structuredClone(f.draft); return tasks.spawn(() => service.applyImportJobs(database, key, {kind: 'bibtex', drafts: [draft]}));}
 test('held_real_prepare_allows_the_original_core_note_writer_before_batch_dispatch', unix, async t => {

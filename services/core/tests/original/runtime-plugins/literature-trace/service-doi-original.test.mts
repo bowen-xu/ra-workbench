@@ -1,3 +1,4 @@
+import {object as requireJsonObject} from "../../serde-value.mts";
 import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Complete original DOI completion tests with the original managed child, not Native policy tests. */
 import test from 'node:test';
@@ -28,7 +29,7 @@ test('changed_related_readset_reprepares_only_candidate_same_ids_and_writes_once
   const saved = await fixture.saveNote(); await fixture.data.read(db => db.run(SQL.tests[0]!)); const stale = await fixture.release(1, firstInput, false), [secondFrame, secondInput] = await fixture.entered(2);
   assert.equal(tasks.isFinished(task), false); assert.deepEqual(await fixture.counts(), [0n, 0n, 0n]); assert.equal(firstFrame.instanceId, secondFrame.instanceId); assert.notEqual(firstFrame.requestId, secondFrame.requestId);
   const secondCurrent = current(secondInput); assert.deepEqual(firstCurrent.main, secondCurrent.main); assert.deepEqual(firstCurrent.related!.creators, secondCurrent.related!.creators); assert.notDeepEqual(firstCurrent.related!.metadataSources, secondCurrent.related!.metadataSources);
-  const firstEcho = decodeJsonValue(CatalogInputSerde.encode(firstInput)), secondEcho = decodeJsonValue(CatalogInputSerde.encode(secondInput)); firstEcho.input.current = null; secondEcho.input.current = null; assert.deepEqual(firstEcho, secondEcho);
+  const firstEcho = decodeJsonValue(CatalogInputSerde.encode(firstInput)), secondEcho = decodeJsonValue(CatalogInputSerde.encode(secondInput)); requireJsonObject(requireJsonObject(firstEcho).input).current = null; requireJsonObject(requireJsonObject(secondEcho).input).current = null; assert.deepEqual(firstEcho, secondEcho);
   const expected = await fixture.release(2, secondInput, false); assert.equal(expected.id, stale.id); assert.equal(stale.diffs[0]!.userConfirmed, false); assert.equal(expected.diffs[0]!.userConfirmed, true);
   const preview = await wait(task.promise); assert.deepEqual(preview, expected); assert.deepEqual(await fixture.counts(), [1n, 1n, 1n]); assert.deepEqual(await fixture.data.note(), saved); await assertStored(fixture.data.db, preview, fixture.resultId, 'queued'); await wait(fixture.service.shutdown()); await fixture.assertCleaned(); assert.deepEqual(await fixture.steps(), ['initialize', 'candidate', 'candidate', 'shutdown']);
   const resultId = fixture.resultId, cold = await fixture.cold(); assert.deepEqual(await cold.note(), saved); await assertStored(cold.db, preview, resultId, 'interrupted'); assert.equal((await rows(cold.db, SQL.tests[1]!))[0]![0], 1n);

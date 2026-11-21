@@ -15,6 +15,16 @@ export function object(value: JsonValue | undefined): Record<string, JsonValue> 
   return value;
 }
 
+export function string(value: JsonValue | undefined): string {
+  assert.ok(typeof value === 'string', 'original JSON string required');
+  return value;
+}
+
+export function array(value: JsonValue | undefined): JsonValue[] {
+  assert.ok(Array.isArray(value), 'original JSON array required');
+  return value;
+}
+
 /** Original test unwrap/expect: retain the same present value and reject absence. */
 export function requiredValue<T>(value: T): NonNullable<T> {
   assert.ok(value !== null && value !== undefined, 'original fixture value required');

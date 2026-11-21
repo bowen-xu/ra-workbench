@@ -9,7 +9,7 @@ import {EvidenceMatrixDraftSerde} from '@research-assistant/workbench-backend-sd
 import {Database} from '../../src/data-interface/database.mts';
 import {migrate} from '../../src/storage/testing-migrations.mts';
 import {openFixtureConnection} from '../original/agent/sqlite-fixture-owner.mts';
-import {copyDto, requiredValue} from '../original/serde-value.mts';
+import {copyDto, requiredValue, object, string, array} from '../original/serde-value.mts';
 import {withSqlGuard} from '../original/sqlite-guard.mts';
 import {draft, cell, statement} from '../original/runtime-plugins/literature-trace/context-metadata-original/matrix-fixture.mts';
 
@@ -34,6 +34,21 @@ test('required original fixture values preserve false, zero, empty text and opaq
   assert.equal(requiredValue(opaque).toF64(), -0);
   assert.throws(() => requiredValue(null), /original fixture value required/);
   assert.throws(() => requiredValue(undefined), /original fixture value required/);
+});
+
+test('original JSON guards retain exact values and reject incompatible object and text shapes', () => {
+  const value = {text: 'Ω🙂', empty: '', integer: 9007199254740993n, nested: {present: false}};
+  assert.equal(object(value), value);
+  assert.equal(string(object(value).text), 'Ω🙂');
+  assert.equal(string(object(value).empty), '');
+  assert.equal(object(value).integer, 9007199254740993n);
+  assert.deepEqual(object(object(value).nested), {present: false});
+  const items = [value, null, 9007199254740993n];
+  assert.equal(array(items), items);
+  assert.deepEqual(array(items), [value, null, 9007199254740993n]);
+  for (const invalid of [null, undefined, [], 0, false, 'text']) assert.throws(() => object(invalid));
+  for (const invalid of [null, undefined, [], {}, 0, false]) assert.throws(() => string(invalid));
+  for (const invalid of [null, undefined, {}, '', 0, false]) assert.throws(() => array(invalid));
 });
 
 test('original fixture reads settle synchronous values and failures before releasing the real SQL guard', {timeout: 30000}, async t => {

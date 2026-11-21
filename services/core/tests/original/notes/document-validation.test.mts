@@ -1,3 +1,4 @@
+import {object as requireJsonObject} from "../serde-value.mts";
 // Original core/notes/document_validation.rs inline tests and document_caption_tests.rs.
 // Source transfer only: preserve original assertions; compilation/execution is deferred.
 import assert from 'node:assert/strict';
@@ -63,7 +64,7 @@ test('caption_validation_preserves_literal_newlines_alignment_and_image_width', 
 test('legacy_table_caption_can_remain_absent', () => {
   const document = captionDocument('table', ''), props = document.blocks[0]?.props;
   assert.ok(props !== undefined && props !== null && typeof props === 'object' && !Array.isArray(props));
-  delete props.caption; validateDocument(document); assert.equal(Object.hasOwn(props, 'caption'), false);
+  delete requireJsonObject(props).caption; validateDocument(document); assert.equal(Object.hasOwn(props, 'caption'), false);
 });
 test('captions_still_count_original_utf8_bytes_once_towards_the_document_budget', () => {
   for (const kind of ['image', 'table']) {
