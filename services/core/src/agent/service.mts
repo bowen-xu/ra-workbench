@@ -89,7 +89,7 @@ export class AgentSessionService {
   async create(id: ConversationId): Promise<ConversationProjection> {using slot = this.slot(id, true); const guard = await slot.lock(); try {if (guard.owner.value !== null) throw new StoreError('AlreadyExists'); const session = await DurableConversation.create(this.store, freshLease(id)), projection = session.projection().clone(); guard.owner.value = session; return projection;} finally {guard.release();}}
   async open(id: ConversationId): Promise<ConversationProjection> {
     using slot = this.slot(id, true); const guard = this.deleting.has(id) ? await slot.lock() : slot.tryLock(); if (guard === null) return this.readProjection(id);
-    try {const existing = guard.owner.value; if (existing !== null) {if (existing.needsRecovery()) throw new SessionError('RecoveryRequired'); return existing.projection().clone();}
+    try {const existing = guard.owner.value; if (existing !== null) {if (existing.needsRecovery()) throw new AgentServiceError('Session', new SessionError('RecoveryRequired')); return existing.projection().clone();}
       const session = await DurableConversation.resume(this.store, freshLease(id)); try {await this.checkLegacyRecovery(id, session); const receipt = await session.interruptRecoveredTurn(randomUUID(), nowMs()); if (receipt !== null) this.notify(id, receipt); const projection = session.projection().clone(); guard.owner.value = session; return projection;} catch (cause) {session[Symbol.dispose](); throw cause;}
     } finally {guard.release();}
   }

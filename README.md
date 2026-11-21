@@ -107,6 +107,11 @@ Node Core，完整迁移及功能一致性仍在验收。
   跨模型拒绝、提交／回滚故障与原表重命名传播；不调用供应商或模型。
   构建范围为 `--with-agent-checkpoint-tests`，完整 Agent 与旧库矩阵另行验收。
 
+- `pnpm check:core-agent-service`：严格构建完整原会话生命周期组，关闭 TypeScript 加载，
+  以真实 SQL worker 和 `/bin/cat` 执行。本机 7 文件、26 项通过、零跳过，覆盖跨批导入锁、
+  通知／历史、失败恢复、任务回执、子进程清理及可重试退出。构建范围为
+  `--with-agent-service-tests`；不调用供应商或模型，完整 Agent 验收仍开放。
+
 - `pnpm dev:desktop`：启动原生产组件树、Vite 热更新及 Electron/Node Core。默认开发资料
   位于 `.tmp/desktop-development/profile`，当前启动器限 macOS arm64。前端更新交给 Vite；
   Core／main／preload 修改先严格增量构建并冻结本次自有产物，成功后经过原界面保存／退出
