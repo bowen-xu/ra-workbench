@@ -1,3 +1,4 @@
+import {array as jsonArray} from '../../serde-value.mts';
 import {ReferenceMetadataFieldSerde} from '@research-assistant/workbench-backend-sdk/reference-records';
 import {writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import {copyDto} from "../../serde-value.mts";
@@ -70,5 +71,5 @@ export class Fixture {
 export async function saveNote(database: Database): Promise<JsonValue> {
   return locked(database, async db => {await db.exec('BEGIN'); try {const query = await db.prepare(SQL.fixture[3]!); let expectedRevision: bigint; try {expectedRevision = (await readArrayRows(query, [PAGE]))[0]![0] as bigint;} finally {await query.finalize();} const document = copyDto(await loadDocumentValue(db, PAGE)); document.blocks[0]!.content = {kind: 'inline', items: [{type: 'text', text: 'Core Note saved while reference preparation waits', styles: []}]}; await saveDocumentIn(db, {document, expectedRevision, saveReason: 'manual'}); await db.exec('COMMIT');} catch (cause) {await db.exec('ROLLBACK'); throw cause;} return decodeJsonValue(NoteDocumentSerde.encode(await loadDocumentValue(db, PAGE)));});
 }
-export interface Snapshot {records: JsonValue[]; revisions: JsonValue[]; anchors: JsonValue[]; note: JsonValue;}
-export function snapshot(database: Database): Promise<Snapshot> {return locked(database, async db => {const read = async (index: number) => (await rows(db, SQL.snapshot[index]!)).map(row => {assert.equal(typeof row[0], 'string'); assert.ok(typeof row[0] === 'string'); return decodeJsonValue(Buffer.from(row[0]));}); return {records: await read(0), revisions: await read(1), anchors: await read(2), note: decodeJsonValue(NoteDocumentSerde.encode(await loadDocumentValue(db, PAGE)))};});}
+export interface Snapshot {records: JsonValue[][]; revisions: JsonValue[][]; anchors: JsonValue[][]; note: JsonValue;}
+export function snapshot(database: Database): Promise<Snapshot> {return locked(database, async db => {const read = async (index: number) => (await rows(db, SQL.snapshot[index]!)).map(row => {assert.equal(typeof row[0], 'string'); assert.ok(typeof row[0] === 'string'); return jsonArray(decodeJsonValue(Buffer.from(row[0])));}); return {records: await read(0), revisions: await read(1), anchors: await read(2), note: decodeJsonValue(NoteDocumentSerde.encode(await loadDocumentValue(db, PAGE)))};});}

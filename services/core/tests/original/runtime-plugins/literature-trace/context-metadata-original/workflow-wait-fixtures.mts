@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {type MutableDto, copyDto} from '../../../serde-value.mts';
 /** Complete original analysis_workflow_waits/fixtures.rs helpers and Deferred adapter. */
 import assert from 'node:assert/strict';
@@ -23,7 +24,7 @@ import {TemplateFacts} from '../../../../../src/ai/template-facts.mts';
 import {decideWith, type GenericReviewAdapter, type ReviewPlan, type ReviewPromotion, type AiCandidate, type AiReviewDecisionDraft} from '../../../../../src/ai/review-support.mts';
 import {Flow} from '../../../../../src/ai/structured-resource-validation/flow.mts';
 export {EVIDENCE_WRITE_SQL, EVIDENCE_READ_SQL, MATRIX_SQL, DERIVED_SQL, MATRIX_CONTEXT_SQL} from './workflow-wait-fixtures-resources.mts';
-const object = (value: JsonValue | undefined): Record<string, JsonValue> => {assert.ok(value !== null && value !== undefined && typeof value === 'object' && !Array.isArray(value)); return value;};
+const object = (value: JsonValue | undefined): Record<string, JsonValue> => {assert.ok(isJsonObject(value)); return value;};
 const array = (value: JsonValue | undefined): JsonValue[] => {assert.ok(Array.isArray(value)); return value;};
 const string = (value: JsonValue | undefined): string => {assert.ok(typeof value === 'string'); return value;};
 const fromValue = <T,>(serde: Serde<T>, value: JsonValue | undefined): T => {assert.ok(value !== undefined); return serde.decode(encodeJsonValue(value));};
@@ -68,4 +69,4 @@ class Deferred implements GenericReviewAdapter<never> {
   projectContainsPaper(_db: Connection, _project: string, _paper: string): never {throw new Error('deferred fixture has no project');}
   promote(_db: Connection, _plan: ReviewPlan): ReviewPromotion<never> {throw new Error('deferred fixture has no promotion');}
 }
-export async function deferCandidate(db: Connection, draft: AiReviewDecisionDraft): Promise<AiCandidate> {assert.equal(draft.action, 'defer'); assert.equal(draft.projectId, null); try {return await decideWith(db, draft, true, new Deferred());} catch (cause) {if (cause instanceof Flow) throw cause.intoStatic(); throw cause;}}
+export async function deferCandidate(db: Connection, draft: AiReviewDecisionDraft): Promise<AiCandidate> {assert.equal(draft.action, 'defer'); assert.equal(draft.projectId, null); try {return await decideWith(db, draft, true, new Deferred());} catch (cause) {if (Flow.isStatic(cause,(error):error is AiError=>error instanceof AiError)) throw cause.intoStatic(); throw cause;}}

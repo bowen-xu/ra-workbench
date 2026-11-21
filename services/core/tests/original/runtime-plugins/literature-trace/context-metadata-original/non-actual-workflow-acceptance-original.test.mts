@@ -1,3 +1,4 @@
+import {candidateReviewObservation} from '@research-assistant/workbench-backend-sdk/candidate-review/contracts';
 /** Complete original acceptance.rs output/fixture/count helpers and four cases. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +17,7 @@ function output(input: WorkflowInputV1, wrong: boolean) {
 }
 async function fixture(t: TestContext, replay: boolean, wrong: boolean, wait: number): Promise<readonly [Fixture, AiReviewDecisionDraft]> {
   const [f, citation] = await citationFixture(t, false), candidate = await withDb(f.store, db => new ReviewFacts(db).candidate(citation.candidateId)), request: AiReviewDecisionDraft = {candidateId: candidate.id, candidateRevision: 1n, action: 'defer', rationale: 'Synthetic review', idempotencyKey: 'controlled-review', readingUnitTitle: null, projectId: null};
-  const inputs: WorkflowInputV1[] = [{kind: 'candidateReview', input: {kind: 'validateDraft', draft: structuredClone(request)}}, {kind: 'candidateReview', input: {kind: 'candidate', draft: structuredClone(request), observation: candidate.reviewObservation(1n)}}];
+  const inputs: WorkflowInputV1[] = [{kind: 'candidateReview', input: {kind: 'validateDraft', draft: structuredClone(request)}}, {kind: 'candidateReview', input: {kind: 'candidate', draft: structuredClone(request), observation: candidateReviewObservation(candidate,1n)}}];
   if (replay) inputs.push({kind: 'candidateReview', input: {kind: 'replay', draft: structuredClone(request), existing: [candidate.id, 1n, 'defer', 'Synthetic review']}});
   else {const [value, keys] = currentPayloadSource(candidate); inputs.push({kind: 'candidate', input: {kind: 'decode', content: Buffer.from(encodeJsonValue(value)).toString(), evidenceKeys: keys}});}
   const outputs = inputs.map((input, index) => output(input, wrong && index === 2)); await f.configure(outputs, wait, false); return [f, request];

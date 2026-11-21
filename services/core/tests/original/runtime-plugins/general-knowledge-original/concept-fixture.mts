@@ -28,7 +28,7 @@ export class Fixture {
     ['revisions','select json_array(id,object_kind,object_id,revision,snapshot_json,editor_kind,change_reason,created_at) from research_object_revisions order by id'],
     ['representations','select json_array(id,subject_id,subject_revision,language,render_version,rendered_text,input_sha256,created_at) from semantic_representations order by id'],
     ['records','select json_array(id,representation_id,embedding_space_id,index_generation_id,lance_row_id,status) from embedding_records order by id'],
-    ['jobs','select json_array(id,embedding_record_id,attempt,status,idempotency_key) from embedding_outbox_jobs order by id']]){const rows=await db.all(sql,[]);result[key]=rows.map(row=>{const value=Object.values(row)[0];assert.equal(typeof value,'string');return value;});}return result;});}
+    ['jobs','select json_array(id,embedding_record_id,attempt,status,idempotency_key) from embedding_outbox_jobs order by id']] as const){const rows=await db.all(sql,[]);result[key]=rows.map(row=>{const value=Object.values(row)[0];assert.equal(typeof value,'string');assert.ok(typeof value==='string');return value;});}return result;});}
   async reopen(){// Original drops the fenced pair; admission/shutdown is deliberately not used.
     await this.db[Symbol.asyncDispose]();this.db=await open(this.directory.path);return this;}
 }

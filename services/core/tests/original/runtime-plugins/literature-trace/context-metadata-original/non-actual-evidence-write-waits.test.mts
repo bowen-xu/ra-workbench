@@ -1,3 +1,4 @@
+import {sqlInteger} from '../../../sqlite-values.mts';
 import {string as requireJsonString} from '../../../serde-value.mts';
 import {object as requireJsonObject} from "../../../serde-value.mts";
 import {originalSql} from "../../../sqlite-hooks.mts";
@@ -35,7 +36,7 @@ async function setup(t: TestContext, update: boolean, outputs: readonly CatalogO
   for (const suffix of ['claim', 'revision', 'update', 'insert', 'history', 'link-upsert', 'link-lookup']) {const file = `evidence-write-${suffix}.v1.sql`; await fs.copyFile(path.join(resourceDirectory(), file), path.join(directory, 'data', file));} for (const suffix of ['claims', 'source', 'sources', 'links']) {const file = `evidence-read-${suffix}.v1.sql`; await fs.copyFile(path.join(resourceDirectory(), file), path.join(directory, 'data', file));} await f.configure(outputs, gate, false); return [f, claim];
 }
 function start(f: Fixture, claim: ClaimDraft) {const service = f.service, db = f.store.sharedAgentConnection(), key = f.key; return tasks.spawn(() => service.evidenceWrite(db, key, {kind: 'create', claim, evidence: {anchorId: 'matrix-first-anchor', stance: 'context', rationale: 'Chosen source'}}));}
-function counts(f: Fixture): Promise<readonly [bigint, bigint, bigint]> {return withDb(f.store, async db => {const statement = await db.prepare(SQL['evidence_write_waits.rs'][0]!); try {return (await readArrayRows(statement, []))[0] as readonly [bigint, bigint, bigint];} finally {await statement.finalize();}});}
+function counts(f: Fixture): Promise<readonly [bigint, bigint, bigint]> {return withDb(f.store, async db => {const statement = await db.prepare(SQL['evidence_write_waits.rs'][0]!); try {const row=(await readArrayRows(statement, []))[0];assert.ok(row);return [sqlInteger(row[0]),sqlInteger(row[1]),sqlInteger(row[2])] as const;} finally {await statement.finalize();}});}
 async function finish(f: Fixture): Promise<void> {await f.service.shutdown(); await f.store.sharedAgentConnection().shutdown();}
 async function failure(pending: Promise<unknown>): Promise<NativeHostError> {try {await pending;} catch (cause) {return cause as NativeHostError;} return assert.fail('expected original evidence failure');}
 test('evidence_write_stance_wait_rolls_back_claim_prefix_releases_guard_and_rechecks_cas', async t => {

@@ -20,7 +20,7 @@ async function configure(f: Fixture, outputs: readonly CatalogOutput[], gate: nu
   const directory = path.join(f.package_.path, 'writing'), manifest = path.join(directory, 'manifest.json'), value = await readManifest(manifest); array(value.provides).push({id: 'literature.analysis-history', version: 1n}); await fs.writeFile(manifest, encodeJsonValue(value));
   for (const name of ['workflow', 'latest', 'turns', 'attempts']) {const file = `analysis-history-${name}.v1.sql`; await fs.copyFile(path.join(resourceDirectory(), file), path.join(directory, 'data', file));} await f.configure(outputs, gate, false);
 }
-function read(f: Fixture) {return readSelected(f.store.clone(), PaperAnalysisWorkflowManager.default(), request());}
+function read(f: Fixture) {return readSelected(f.store.clone(), new PaperAnalysisWorkflowManager(), request());}
 test('history_absent_capability_and_changed_resource_fail_before_host_without_fallback', async t => {
   const f = await Fixture.create(t); await f.bind(); let diagnostic = await failure(read(f)); assert.equal(requireFixtureRecord(diagnostic).code, 'plugin_host_capability_unavailable'); await hostAbsent(f);
   await configure(f, [response()], null); await fs.writeFile(path.join(f.package_.path, 'writing/data/analysis-history-latest.v1.sql'), SQL['analysis_history_waits.rs'][0]!); diagnostic = await failure(read(f)); assert.equal(requireFixtureRecord(diagnostic).code, 'plugin_host_package_unavailable'); assert.equal(requireFixtureRecord(requireFixtureRecord(diagnostic).nativeFailure).outcome, 'notStarted'); await hostAbsent(f);
@@ -34,6 +34,6 @@ test('history_rejects_wrong_echo_kind_and_result_tree_with_actual_request_identi
   }
 });
 test('history_detached_waiter_releases_database_and_shutdown_drains_native_owner', async t => {
-  const f = await Fixture.create(t); await configure(f, [response()], 0); const store = f.store.clone(), caller = tasks.spawn(() => readSelected(store, PaperAnalysisWorkflowManager.default(), request())), entered = await f.entered(0); caller.abort(); const canceled = tasks.isCancelled(await failure(caller.promise)), writerStore = f.store.clone(), independent = await timeout(tasks.spawnBlocking(() => withDb(writerStore, async db => (await db.run(SQL['analysis_history_waits.rs'][1]!)).changes)).promise, WAIT);
+  const f = await Fixture.create(t); await configure(f, [response()], 0); const store = f.store.clone(), caller = tasks.spawn(() => readSelected(store, new PaperAnalysisWorkflowManager(), request())), entered = await f.entered(0); caller.abort(); const canceled = tasks.isCancelled(await failure(caller.promise)), writerStore = f.store.clone(), independent = await timeout(tasks.spawnBlocking(() => withDb(writerStore, async db => (await db.run(SQL['analysis_history_waits.rs'][1]!)).changes)).promise, WAIT);
   let shutdownError: unknown = null; try {await timeout(f.service.shutdown(), WAIT);} catch (cause) {shutdownError = cause;} await f.release(); assert.equal(entered, true); assert.equal(canceled, true); assert.equal(independent, 1n); if (shutdownError !== null) throw shutdownError; await hostAbsent(f); assert.equal(requireFixtureRecord((await failure(read(f)))).code, 'plugin_host_stopping');
 });

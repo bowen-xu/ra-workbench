@@ -84,7 +84,7 @@ test('snapshot_limit_rejects_the_whole_new_scan_without_evicting_existing_urls',
 test('discovery_rejects_package_directory_and_resource_symlinks', {skip: process.platform === 'win32'}, async () => {
   await using outside = await TempDir.new(); const external = await package_(outside.path, 'external'); await using root = await TempDir.new(); await symlink(external, join(root.path, 'linked-package')); const catalog = new RuntimePluginCatalog(root.path);
   await failure(catalog.discover(), 'runtime_plugin_resource_unsupported'); await rm(join(root.path, 'linked-package')); const directory = await package_(root.path, 'notes');
-  for (const [target, link] of [[join(external, 'index.js'),join(directory,'external.js')],[join(external,'assets'),join(directory,'external-dir')],[join(directory,'index.js'),join(directory,'internal.js')]]) {await symlink(target, link); await failure(catalog.discover(), 'runtime_plugin_resource_unsupported'); await rm(link);}
+  for (const [target, link] of [[join(external, 'index.js'),join(directory,'external.js')],[join(external,'assets'),join(directory,'external-dir')],[join(directory,'index.js'),join(directory,'internal.js')]] as const) {await symlink(target, link); await failure(catalog.discover(), 'runtime_plugin_resource_unsupported'); await rm(link);}
 });
 test('requests_reject_file_or_directory_replaced_with_an_external_symlink', {skip: process.platform === 'win32'}, async () => {
   await using f = await fixture(); await using outside = await TempDir.new(); await writeFile(join(outside.path, 'other.js'), 'do not return'); await rm(join(f.directory, 'index.js')); await symlink(join(outside.path, 'other.js'), join(f.directory, 'index.js'));

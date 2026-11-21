@@ -1,3 +1,4 @@
+import {sqlInteger} from '../../sqlite-values.mts';
 import {copyDto} from "../../serde-value.mts";
 import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
@@ -69,7 +70,7 @@ export class AnnotationFixture {
   snapshot() {return locked(this.db, annotationSnapshot);} assertCleaned() {return cleaned(this.owner, true);}
 }
 export interface AnnotationSnapshot {flags: readonly unknown[]; notes: readonly (readonly unknown[])[]; annotations: readonly (readonly unknown[])[]; totalChanges: bigint;}
-export async function annotationSnapshot(db: import('../../../../src/storage/connection.mts').Connection): Promise<AnnotationSnapshot> {return {flags: (await rows(db, RESOURCES.nal_annotation.sql[3]))[0]!, notes: await queryRows(db, RESOURCES.nal_annotation.sql[4], [ANNOTATION_PAGE]), annotations: await rows(db, RESOURCES.nal_annotation.sql[5]), totalChanges: db.totalChanges};}
+export async function annotationSnapshot(db: import('../../../../src/storage/connection.mts').Connection): Promise<AnnotationSnapshot> {return {flags: (await rows(db, RESOURCES.nal_annotation.sql[3]))[0]!, notes: await queryRows(db, RESOURCES.nal_annotation.sql[4], [ANNOTATION_PAGE]), annotations: await rows(db, RESOURCES.nal_annotation.sql[5]), totalChanges: sqlInteger(db.totalChanges)};}
 async function queryRows(db: import('../../../../src/storage/connection.mts').Connection, sql: string, bindings: readonly unknown[]) {const statement = await db.prepare(sql); try {return (await readArrayRows(statement, bindings));} finally {await statement.finalize();}}
 export class MutationFixture {
   private constructor(readonly owner: Managed) {}
@@ -89,5 +90,5 @@ export class MutationFixture {
   }
 }
 export interface MutationSnapshot {flags: readonly unknown[]; document: JsonValue; counts: readonly (readonly [string, bigint])[];}
-export async function mutationSnapshot(db: import('../../../../src/storage/connection.mts').Connection): Promise<MutationSnapshot> {const counts: [string, bigint][] = []; for (const table of ['terms', 'concepts', 'research_object_revisions', 'semantic_representations', 'embedding_records', 'embedding_outbox_jobs', 'nal_statements', 'nal_annotations', 'note_pages', 'note_blocks', 'note_revisions']) {const value = (await rows(db, `select count(*) from ${table}`))[0]![0]; assert.equal(typeof value, 'bigint'); counts.push([table, value]);} return {flags: (await rows(db, RESOURCES.nal_mutation.sql[1]))[0]!, document: decodeJsonValue(NoteDocumentSerde.encode(await loadDocumentValue(db, MUTATION_PAGE))), counts};}
+export async function mutationSnapshot(db: import('../../../../src/storage/connection.mts').Connection): Promise<MutationSnapshot> {const counts: [string, bigint][] = []; for (const table of ['terms', 'concepts', 'research_object_revisions', 'semantic_representations', 'embedding_records', 'embedding_outbox_jobs', 'nal_statements', 'nal_annotations', 'note_pages', 'note_blocks', 'note_revisions']) {const value = (await rows(db, `select count(*) from ${table}`))[0]![0]; assert.equal(typeof value, 'bigint'); assert.ok(typeof value==='bigint'); counts.push([table, value]);} return {flags: (await rows(db, RESOURCES.nal_mutation.sql[1]))[0]!, document: decodeJsonValue(NoteDocumentSerde.encode(await loadDocumentValue(db, MUTATION_PAGE))), counts};}
 export async function saveNote(database: Database, page: string, text: string): Promise<JsonValue> {return locked(database, async db => {await db.exec('BEGIN'); try {const document = copyDto(await loadDocumentValue(db, page)), revision = (await queryRows(db, RESOURCES.nal_annotation.testSql[0], [page]))[0]![0] as bigint; document.blocks[0]!.content = {kind: 'inline', items: [{type: 'text', text, styles: []}]}; await saveDocumentIn(db, {document, expectedRevision: revision, saveReason: 'manual'}); await db.exec('COMMIT');} catch (cause) {await db.exec('ROLLBACK'); throw cause;} return decodeJsonValue(NoteDocumentSerde.encode(await loadDocumentValue(db, page)));});}
