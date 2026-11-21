@@ -8,4 +8,4 @@ export async function count(f: Fixture): Promise<bigint> {return db(f, connectio
 export function sourceRoot(f: Fixture): string {return join(f.store.manuscriptDirectory(), f.manuscript, 'source');}
 export function wire<T>(serde: Serde<T>, value: T): JsonValue {return decodeJsonValue(serde.encode(value));}
 export function string(value: JsonValue): string {return Buffer.from(encodeCanonicalJsonValue(value)).toString();}
-export async function failed<T>(body: () => Promise<T>): Promise<unknown> {try {await body();} catch (cause) {return cause;} assert.fail('original operation must reject');}
+export async function failed<T>(body: () => T | Promise<T>): Promise<unknown> {try {await body();} catch (cause) {return cause;} assert.fail('original operation must reject');}
