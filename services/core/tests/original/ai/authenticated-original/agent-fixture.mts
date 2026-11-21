@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash, randomUUID} from 'node:crypto';
 import {mkdir, writeFile, stat} from 'node:fs/promises';
 import {join} from 'node:path';
+import {toAgentModelSelection, type ModelSelection} from '../../../../src/agent/model.mts';
 import type {AppStore} from '../../../../src/storage/app-store.mts';
 import {ConversationId} from '@research-assistant/agent-core/conversation';
 import {createConversation} from '../../../../src/agent/repository.mts';
@@ -11,7 +12,8 @@ export class AcceptanceError extends Error {constructor(readonly kind: Acceptanc
 export function check(condition: unknown, kind: AcceptanceKind): asserts condition {if (!condition) throw new AcceptanceError(kind);}
 export async function step<T>(kind: AcceptanceKind, operation: Promise<T>): Promise<T> {try {return await operation;} catch {throw new AcceptanceError(kind);}}
 export function sha256Hex(bytes: Uint8Array | string): string {return createHash('sha256').update(bytes).digest('hex');}
-export const selection = {providerId: 'openai', modelId: 'gpt-5.6-terra', reasoningEffort: null, serviceTier: null};
+export const selection: ModelSelection = {provider_id: 'openai', model_id: 'gpt-5.6-terra', reasoning_effort: null, service_tier: null};
+export const writingSelection = toAgentModelSelection(selection);
 export async function seedWritingManuscript(store: AppStore): Promise<readonly [string, string, string, string, string]> {
   const conversation = randomUUID(), manuscript = randomUUID(), verificationCode = randomUUID().replaceAll('-', ''), source = join(store.manuscriptDirectory(), manuscript, 'source');
   await mkdir(source, {recursive: true}); const text = `Frozen manuscript business source\nverification code: ${verificationCode}`; await writeFile(join(source, 'main.tex'), text); const hash = sha256Hex(text);

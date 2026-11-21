@@ -16,7 +16,7 @@ import {AgentChatGptAuthentication} from '../../../../src/agent/authentication/i
 import {WritingSubmissionService} from '../../../../src/agent/writing-submission.mts';
 import {executionProfile} from '../../../../src/agent/execution-profile.mts';
 import type {CodexAppServerManager} from '../../../../src/ai/codex-app-server.mts';
-import {check, step, sha256Hex, seedWritingManuscript, selection, AcceptanceError} from './agent-fixture.mts';
+import {check, step, sha256Hex, seedWritingManuscript, writingSelection, AcceptanceError} from './agent-fixture.mts';
 import {object} from '../provider-original/fixture.mts';
 export async function runSharedAgent(bridge: CodexAppServerManager, work: string, includeChild: boolean, dirtyBuffer: boolean, selectedContext: boolean, reopenBetweenTurns: boolean): Promise<void> {
   const databasePath = join(work, 'writing-agent.sqlite'), objectsPath = join(work, 'objects'), db = await step('Setup', sqlite3.open(databasePath)); await step('Setup', migrate(db));
@@ -24,17 +24,17 @@ export async function runSharedAgent(bridge: CodexAppServerManager, work: string
   const [conversation, manuscript, sourceId, sourceHash, verificationCode] = await seedWritingManuscript(store), includeBuffer = dirtyBuffer || selectedContext,
     bufferRevision = includeBuffer ? randomUUID() : null, expectedCode = includeBuffer ? `dirty-${randomUUID().replaceAll('-', '')}` : verificationCode;
   const bufferText = includeBuffer ? selectedContext ? `prefix\nverification code: ${expectedCode}\nsuffix` : `Unsaved editor buffer\nverification code: ${expectedCode}` : null;
-  const sourceSelection = selectedContext ? {startUtf16: 'prefix\nverification code: '.length, endUtf16: 'prefix\nverification code: '.length + expectedCode.length} : null;
+  const sourceSelection = selectedContext ? {startUtf16: BigInt('prefix\nverification code: '.length), endUtf16: BigInt('prefix\nverification code: '.length + expectedCode.length)} : null;
   let models = AgentModelResolver.fromAppStore(store, JsonCredentialStore.fromPath(join(work, 'credentials.json'))).withChatgpt(new AgentChatGptAuthentication(bridge));
   let writing = WritingSubmissionService.fromAppStore(store).withModelResolver(models);
   const context = {manuscriptId: manuscript, files: [{relativePath: 'main.tex', expectedDiskSha256: sourceHash,
     buffer: bufferText !== null && bufferRevision !== null ? {revision: bufferRevision, text: bufferText} : null, selection: sourceSelection}]};
   const request = (text: string) => ({resources: [], userInput: [], conversationId: conversation, requestId: randomUUID(), text, context,
-    retrieval: null, sessionConfig: null, turnConfig: null, model: structuredClone(selection)});
+    retrieval: null, sessionConfig: null, turnConfig: null, model: structuredClone(writingSelection)});
   const record = await step('Setup', writing.prepare(models, request(`You must call research_read_source exactly once for sourceId ${sourceId} before answering. Do not answer from memory or metadata. After the tool returns, reply with only the verification code contained in that source.`)));
   check(record.record.input.model.providerId === 'openai' && record.record.input.model.modelId === 'gpt-5.6-terra', 'Setup');
-  const turnId = record.record.turn_id, model = record.record.input.model, profile = executionProfile(model, 'ChatGptDefault');
-  const admission = await step('Admission', writing.startConfirmed(service, record, {receipt: {conversationId: conversation, requestId: record.record.request_id, manuscriptId: manuscript}, contextSnapshotId: record.record.context_snapshot_id, model}, profile));
+  const turnId = record.record.turn_id, model = record.record.input.model, profile = executionProfile(model, 'chatGptDefault');
+  const admission = await step('Admission', writing.startConfirmed(service, record, {receipt: {conversation_id: conversation, request_id: record.record.request_id, manuscript_id: manuscript}, contextSnapshotId: record.record.context_snapshot_id, model}, profile));
   check(admission.kind === 'Started', 'Admission'); const task = await admission.owned.task.wait(), projection = await step('Projection', service.open(ConversationId.fromUuid(conversation))), turn = projection.turn(turnId); check(turn, 'Projection');
   const items = [...turn.items.values()]; check(items.some(item => item.kind.type === 'toolCall' && item.kind.name === 'research_read_source'), 'MissingToolCall');
   check(items.some(item => item.kind.type === 'toolResult' && item.kind.isError === false && item.text.includes(expectedCode)), 'MissingToolResult');
@@ -43,14 +43,14 @@ export async function runSharedAgent(bridge: CodexAppServerManager, work: string
   if (reopenBetweenTurns) {
     // Original drops all old session/database owners before reopening. The real
     // Node owner must expose this disposal; no GC/finalizer/no-op is substituted.
-    await service.shutdown(); await store[Symbol.asyncDispose]();
+    await service.shutdown(); await store.sharedAgentConnection().close();
     store = await AppStore.forTest(await step('Setup', sqlite3.open(databasePath)), objectsPath); service = await step('Setup', AgentSessionService.fromAppStore(store));
     models = AgentModelResolver.fromAppStore(store, JsonCredentialStore.fromPath(join(work, 'credentials.json'))).withChatgpt(new AgentChatGptAuthentication(bridge));
     writing = WritingSubmissionService.fromAppStore(store).withModelResolver(models);
   }
   const second = await step('Setup', writing.prepare(models, request(`You must call research_read_source exactly once for sourceId ${sourceId} before answering. Do not answer from memory or metadata. After the tool returns, reply with only the verification code contained in that source again.`)));
   const secondTurnId = second.record.turn_id, secondModel = second.record.input.model;
-  const secondAdmission = await step('Admission', writing.startConfirmed(service, second, {receipt: {conversationId: conversation, requestId: second.record.request_id, manuscriptId: manuscript}, contextSnapshotId: second.record.context_snapshot_id, model: secondModel}, executionProfile(secondModel, 'ChatGptDefault')));
+  const secondAdmission = await step('Admission', writing.startConfirmed(service, second, {receipt: {conversation_id: conversation, request_id: second.record.request_id, manuscript_id: manuscript}, contextSnapshotId: second.record.context_snapshot_id, model: secondModel}, executionProfile(secondModel, 'chatGptDefault')));
   check(secondAdmission.kind === 'Started', 'Admission'); check(await secondAdmission.owned.task.wait() === 'Completed', 'Task');
   const secondTurn = (await step('Projection', service.open(ConversationId.fromUuid(conversation)))).turn(secondTurnId); check(secondTurn, 'Projection');
   const secondItems = [...secondTurn.items.values()]; check(secondTurn.outcome === 'completed' && secondItems.some(item => item.kind.type === 'toolCall' && item.kind.name === 'research_read_source') && secondItems.some(item => item.kind.type === 'assistantMessage' && item.text.trim() !== ''), 'Projection');
@@ -58,7 +58,7 @@ export async function runSharedAgent(bridge: CodexAppServerManager, work: string
   if (!includeChild) {check(sha256Hex(await step('Setup', disk())) === sourceHash, 'Application'); return;}
   const childRequest = await step('Setup', writing.prepare(models, request('Call research_spawn_subtask exactly once with the prompt `Reply with only CHILD_OK.`. After the child task is started, reply with only CHILD_STARTED.')));
   const childParentTurnId = childRequest.record.turn_id, childModel = childRequest.record.input.model;
-  const childAdmission = await step('Admission', writing.startConfirmed(service, childRequest, {receipt: {conversationId: conversation, requestId: childRequest.record.request_id, manuscriptId: manuscript}, contextSnapshotId: childRequest.record.context_snapshot_id, model: childModel}, executionProfile(childModel, 'ChatGptDefault')));
+  const childAdmission = await step('Admission', writing.startConfirmed(service, childRequest, {receipt: {conversation_id: conversation, request_id: childRequest.record.request_id, manuscript_id: manuscript}, contextSnapshotId: childRequest.record.context_snapshot_id, model: childModel}, executionProfile(childModel, 'chatGptDefault')));
   check(childAdmission.kind === 'Started', 'Admission'); check(await childAdmission.owned.task.wait() === 'Completed', 'Task');
   const childParent = (await step('Projection', service.open(ConversationId.fromUuid(conversation)))).turn(childParentTurnId); check(childParent, 'ChildTurnMissing');
   let response: ReturnType<typeof object> | null = null;

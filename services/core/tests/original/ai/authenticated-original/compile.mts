@@ -1,7 +1,8 @@
 /** Complete original compile acceptance and nested SyncTeX result verification. */
 import {mkdir, writeFile, readFile, realpath} from 'node:fs/promises';
 import {join, dirname, relative, isAbsolute} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
+import {LatexToolchainInfoSerde} from '@research-assistant/workbench-backend-sdk/writing-compile';
 import {randomUUID} from 'node:crypto';
 import sqlite3 from '@appthreat/sqlite3';
 import {ConversationId} from '@research-assistant/agent-core/conversation';
@@ -20,9 +21,9 @@ import {executionProfile} from '../../../../src/agent/execution-profile.mts';
 import {JsonCredentialStore} from '../../../../src/ai/credential.mts';
 import type {CodexAppServerManager} from '../../../../src/ai/codex-app-server.mts';
 import {json, object} from '../provider-original/fixture.mts';
-import {check, step, seedWritingManuscript, sha256Hex, selection} from './agent-fixture.mts';
+import {check, step, seedWritingManuscript, sha256Hex, writingSelection} from './agent-fixture.mts';
 export async function runRealCompileAgent(bridge: CodexAppServerManager, work: string): Promise<void> {
-  const repository = fileURLToPath(new URL('../../../../../../', import.meta.url)), packages = process.env.RESEARCH_ASSISTANT_TEST_WRITING_V2_PACKAGES; check(packages, 'Setup');
+  const repository = testRepositoryRoot(), packages = process.env.RESEARCH_ASSISTANT_TEST_WRITING_V2_PACKAGES; check(packages, 'Setup');
   const directory = await step('Setup', realpath(packages)), inside = relative(join(repository, '.tmp'), directory); check(!isAbsolute(inside) && inside !== '..' && !inside.startsWith('../'), 'Setup');
   const catalog = new RuntimePluginCatalog(directory), listing = await step('Setup', catalog.discover()); check(listing.packages.length === 1, 'Setup'); const package_ = listing.packages[0]; check(package_, 'Setup');
   const service = new NativePreviewService(catalog), binding = new Binding(service, catalog, package_.packageKey); let failure: unknown;
@@ -40,13 +41,13 @@ async function runRealCompileAgentWithBinding(bridge: CodexAppServerManager, wor
   const models = AgentModelResolver.fromAppStore(store, JsonCredentialStore.fromPath(join(work, 'credentials.json'))).withChatgpt(new AgentChatGptAuthentication(bridge));
   const writing = WritingSubmissionService.fromAppStore(store).withModelResolver(models), sourcePath = join(store.manuscriptDirectory(), manuscriptId, 'source/main.tex'), original = await step('Setup', readFile(sourcePath));
   const record = await step('Setup', writing.prepare(models, {resources: [], userInput: [], conversationId, requestId: randomUUID(), text: 'Call research_compile_workspace exactly once with rootPath `main.tex` and engine `pdflatex`. After the tool returns, reply with only COMPILE_READY.',
-    context: {manuscriptId, files: [{relativePath: 'main.tex', expectedDiskSha256: sourceHash, buffer: null, selection: null}]}, retrieval: null, sessionConfig: null, turnConfig: null, model: selection}));
-  const receipt = {conversationId, requestId: record.record.request_id, manuscriptId}, prepared = await step('Admission', writing.prepareWorkspace(receipt, record.record.context_snapshot_id, {manuscriptId, buffers: []}));
+    context: {manuscriptId, files: [{relativePath: 'main.tex', expectedDiskSha256: sourceHash, buffer: null, selection: null}]}, retrieval: null, sessionConfig: null, turnConfig: null, model: writingSelection}));
+  const receipt = {conversation_id: conversationId, request_id: record.record.request_id, manuscript_id: manuscriptId}, prepared = await step('Admission', writing.prepareWorkspace(receipt, record.record.context_snapshot_id, {manuscriptId, buffers: []}));
   const approved = await step('Admission', writing.approveWorkspace(prepared)), approvedRoot = await approved.lease.workingDirectory();
   await step('Setup', mkdir(join(approvedRoot, 'sections'), {recursive: true})); await step('Setup', writeFile(join(approvedRoot, 'main.tex'), '\\documentclass{article}\n\\begin{document}\n\\input{sections/introduction}\n\\end{document}\n'));
-  await step('Setup', writeFile(join(approvedRoot, 'sections/introduction.tex'), '\\section{Agent nested source.}\n')); approved[Symbol.dispose]();
+  await step('Setup', writeFile(join(approvedRoot, 'sections/introduction.tex'), '\\section{Agent nested source.}\n')); await approved.lease[Symbol.asyncDispose]();
   const model = record.record.input.model, requestId = record.record.request_id, turnId = record.record.turn_id, snapshot = record.record.context_snapshot_id;
-  const admission = await step('Admission', writing.startConfirmed(service, record, {receipt, contextSnapshotId: snapshot, model}, executionProfile(model, 'ChatGptDefault')));
+  const admission = await step('Admission', writing.startConfirmed(service, record, {receipt, contextSnapshotId: snapshot, model}, executionProfile(model, 'chatGptDefault')));
   check(admission.kind === 'Started', 'Admission'); check(await admission.owned.task.wait() === 'Completed', 'Task');
   const turn = (await step('Projection', service.open(ConversationId.fromUuid(conversationId)))).turn(turnId); check(turn?.outcome === 'completed', 'Projection'); const items = [...turn.items.values()];
   check(items.some(item => item.kind.type === 'toolCall' && item.kind.name === 'research_compile_workspace'), 'MissingCompileCall');
@@ -57,7 +58,7 @@ async function runRealCompileAgentWithBinding(bridge: CodexAppServerManager, wor
   } catch {}}
   check(result && typeof result.resultId === 'string', 'CompileResult'); const resultDirectory = join(store.writingCacheDirectory(), 'agent-compile-results', result.resultId);
   await step('CompileResult', store.blocking(async compileStore => {
-    await using synctex = await AgentCompileSource.new(binding); const toolchainJson = json(await synctex.detect(compileStore));
+    await using synctex = await AgentCompileSource.new(binding); const toolchainJson = Buffer.from(LatexToolchainInfoSerde.encode(await synctex.detect(compileStore))).toString();
     const query = {toolchainJson, runtimeHome: join(compileStore.writingCacheDirectory(), 'toolchain-home'), snapshot: join(resultDirectory, 'source'), outputDirectory: resultDirectory, pdf: join(resultDirectory, 'result.pdf')};
     const forward = await synctex.forward(query, 'sections/introduction.tex', 1, 0), match = forward[0]; check(match, 'CompileResult');
     const inverse = await synctex.inverse(query, match.page, match.x + match.width / 2, match.y + match.height / 2); check(inverse.some(location => location.relativePath === 'sections/introduction.tex'), 'CompileResult');

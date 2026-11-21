@@ -41,13 +41,13 @@ export async function runRealNoteChildAgent(bridge: CodexAppServerManager, work:
   const store = await AppStore.forTest(db, join(work, 'note-child-objects')), models = AgentModelResolver.fromAppStore(store, JsonCredentialStore.fromPath(join(work, 'note-child-credentials.json'))).withChatgpt(new AgentChatGptAuthentication(bridge));
   const service = await step('Setup', AgentSessionService.fromAppStore(store)), parent = await step('Setup', noteSubmission.prepare(store, models, {userInput: [], conversationId, requestId: randomUUID(), text: 'This parent submission only provides the frozen note scope.',
     context: {pageId, expectedRevision: 0n, blockId: null}, retrieval: null, model: selection, sessionConfig: null, turnConfig: null}));
-  const owner = await step('Admission', service.startOwnedTurn(ConversationId.fromUuid(conversationId), activeParent));
+  const owner = await step('Admission', Promise.resolve().then(() => service.startOwnedTurn(ConversationId.fromUuid(conversationId), activeParent)));
   const child = await step('Admission', childCommands.spawnNoteChild(store, new SqliteConversationCatalog(store.sharedAgentConnection()), models, service,
     {parentConversationId: conversationId, parentTurnId: parent.turn_id, pageId, prompt: 'Reply with only NOTE_CHILD_OK.', approvedServers: new Set()}));
   let turn: Awaited<ReturnType<typeof service.open>> extends {turn(id: string): infer T} ? T : never;
   for (let i = 0; i < 120; i++) {const value = (await step('Projection', service.open(ConversationId.fromUuid(child.childConversationId)))).turn(child.turnId); if (value && value.outcome !== null) {turn = value; break;} await sleep(500);}
   check(turn, 'ChildTurnTimeout'); check(turn.outcome === 'completed', 'ChildOutcome'); check([...turn.items.values()].some(item => item.kind.type === 'assistantMessage' && item.text.includes('NOTE_CHILD_OK')), 'ChildAnswerMissing');
-  await step('Task', service.tasks().cancel(ConversationId.fromUuid(conversationId), owner.task.runId())); await owner.task.wait();
+  await step('Task', Promise.resolve().then(() => service.tasks().cancel(ConversationId.fromUuid(conversationId), owner.task.runId()))); await owner.task.wait();
 }
 export async function runRealReadingNoteChildAgent(bridge: CodexAppServerManager, work: string): Promise<void> {
   const db = await step('Setup', sqlite3.open(':memory:')); await step('Setup', migrate(db)); const conversationId = randomUUID(), readingNoteId = randomUUID();
@@ -57,13 +57,13 @@ export async function runRealReadingNoteChildAgent(bridge: CodexAppServerManager
   const store = await AppStore.forTest(db, join(work, 'reading-note-child-objects')), models = AgentModelResolver.fromAppStore(store, JsonCredentialStore.fromPath(join(work, 'reading-note-child-credentials.json'))).withChatgpt(new AgentChatGptAuthentication(bridge));
   const service = await step('Setup', AgentSessionService.fromAppStore(store)), parent = await step('Setup', readingSubmission.prepare(store, models, {userInput: [], conversationId, requestId: randomUUID(), text: 'This parent submission only provides the frozen reading-note scope.',
     context: {readingNoteId, expectedRevision: 0n}, retrieval: null, model: selection, sessionConfig: null, turnConfig: null}));
-  const owner = await step('Admission', service.startOwnedTurn(ConversationId.fromUuid(conversationId), activeParent));
+  const owner = await step('Admission', Promise.resolve().then(() => service.startOwnedTurn(ConversationId.fromUuid(conversationId), activeParent)));
   const child = await step('Admission', childCommands.spawnReadingNoteChild(store, new SqliteConversationCatalog(store.sharedAgentConnection()), models, service,
     {parentConversationId: conversationId, parentTurnId: parent.turn_id, readingNoteId, prompt: 'Reply with only READING_NOTE_CHILD_OK.', approvedServers: new Set()}));
   let turn: Awaited<ReturnType<typeof service.open>> extends {turn(id: string): infer T} ? T : never;
   for (let i = 0; i < 120; i++) {const value = (await step('Projection', service.open(ConversationId.fromUuid(child.childConversationId)))).turn(child.turnId); if (value && value.outcome !== null) {turn = value; break;} await sleep(500);}
   check(turn, 'ChildTurnTimeout'); check(turn.outcome === 'completed', 'ChildOutcome'); check([...turn.items.values()].some(item => item.kind.type === 'assistantMessage' && item.text.includes('READING_NOTE_CHILD_OK')), 'ChildAnswerMissing');
-  await step('Task', service.tasks().cancel(ConversationId.fromUuid(conversationId), owner.task.runId())); await owner.task.wait();
+  await step('Task', Promise.resolve().then(() => service.tasks().cancel(ConversationId.fromUuid(conversationId), owner.task.runId()))); await owner.task.wait();
 }
 export async function runRealNoteRewriteAgent(bridge: CodexAppServerManager, work: string, fixture: string): Promise<void> {
   check(isAbsolute(fixture) && await absent(join(fixture, 'research-assistant.sqlite3')), 'Setup'); await step('Setup', mkdir(fixture, {recursive: true}));
@@ -79,7 +79,7 @@ export async function runRealNoteRewriteAgent(bridge: CodexAppServerManager, wor
   const record = await step('Setup', noteSubmission.prepare(store, models, {userInput: [], conversationId, requestId: randomUUID(),
     text: `Call research_propose_note_rewrite exactly once for sourceId \`${source.sourceId}\` and blockId \`rewrite-target\`. Replace the block with one plain unstyled text item whose complete text is \`The experiment produced a clear result.\`. Do not call any other tool, do not claim the note was saved, and finally reply with only NOTE_REWRITE_READY.`,
     context, retrieval: null, model: selection, sessionConfig: null, turnConfig: null}));
-  const service = await step('Setup', AgentSessionService.fromAppStore(store)), admission = await step('Admission', noteStart.start(store, models, service, {conversationId, requestId: record.request_id, pageId, contextSnapshotId: record.context_snapshot_id, model: record.input.model, mode: 'ChatGptDefault'}));
+  const service = await step('Setup', AgentSessionService.fromAppStore(store)), admission = await step('Admission', noteStart.start(store, models, service, {conversationId, requestId: record.request_id, pageId, contextSnapshotId: record.context_snapshot_id, model: record.input.model, mode: 'chatGptDefault'}));
   check(admission.kind === 'Started', 'Admission'); check(await admission.owned.task.wait() === 'Completed', 'Task'); const turn = (await step('Projection', service.open(ConversationId.fromUuid(conversationId)))).turn(record.turn_id);
   check(turn && turn.outcome === 'completed' && [...turn.items.values()].some(item => item.kind.type === 'assistantMessage' && item.text.includes('NOTE_REWRITE_READY')), 'Projection');
   const resultId = turn.itemOrder.find(id => {const item = turn.items.get(id); return item?.kind.type === 'toolResult' && item.kind.isError === false && item.text.includes('"kind":"noteInlineRewrite"');}); check(resultId, 'MissingToolResult');
@@ -101,7 +101,7 @@ export async function runRealReadingNoteAgent(bridge: CodexAppServerManager, wor
   await step('Setup', db.run("insert into agent_conversation_bindings(conversation_id,resource_kind,resource_id)\n         values(?1,'readingNote',?2)", [conversationId, readingNoteId]));
   const store = await AppStore.forTest(db, join(fixture, 'objects')), models = AgentModelResolver.fromAppStore(store, JsonCredentialStore.fromPath(join(work, 'reading-note-scope-credentials.json'))).withChatgpt(new AgentChatGptAuthentication(bridge));
   const record = await step('Setup', readingSubmission.prepare(store, models, {userInput: [], conversationId, requestId: randomUUID(), text: 'Read the frozen reading-note body and quote. If both concern decreased latency, reply with only READING_NOTE_SCOPE_OK. Do not call any tool and do not claim to edit anything.', context: {readingNoteId, expectedRevision: 0n}, retrieval: null, model: selection, sessionConfig: null, turnConfig: null}));
-  const service = await step('Setup', AgentSessionService.fromAppStore(store)), admission = await step('Admission', readingStart.start(store, models, service, {conversationId, requestId: record.request_id, readingNoteId, contextSnapshotId: record.context_snapshot_id, model: record.input.model, mode: 'ChatGptDefault'}));
+  const service = await step('Setup', AgentSessionService.fromAppStore(store)), admission = await step('Admission', readingStart.start(store, models, service, {conversationId, requestId: record.request_id, readingNoteId, contextSnapshotId: record.context_snapshot_id, model: record.input.model, mode: 'chatGptDefault'}));
   check(admission.kind === 'Started', 'Admission'); check(await admission.owned.task.wait() === 'Completed', 'Task'); const turn = (await step('Projection', service.open(ConversationId.fromUuid(conversationId)))).turn(record.turn_id); check(turn, 'Projection');
   const items = [...turn.items.values()]; check(turn.outcome === 'completed' && items.some(item => item.kind.type === 'assistantMessage' && item.text.includes('READING_NOTE_SCOPE_OK')) && !items.some(item => item.kind.type === 'toolCall' || item.kind.type === 'toolResult'), 'Projection');
   let error: unknown; try {await noteSubmission.restore(store, {conversationId, requestId: record.request_id, pageId: readingNoteId});} catch (cause) {error = cause;}

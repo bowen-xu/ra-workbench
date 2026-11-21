@@ -1,31 +1,44 @@
 /** Original opt-in authenticated_smoke.rs helpers; importing performs no I/O. */
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 import {execFileSync} from 'node:child_process';
 import {mkdtemp, stat, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {ModelError, type ContentPart, type ModelCapabilities, type ModelStream} from '@research-assistant/agent-core/model';
 import type {ModelIdentity} from '@research-assistant/agent-core/protocol';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {AgentChatGptAuthentication} from '../../../../src/agent/authentication/index.mts';
-import {ResponsesTransport, type ResponsesReceiptSink, type ResponsesReceipt} from '../../../../src/agent/model/responses-transport.mts';
-import {CodexAppServerManager, ProcessState} from '../../../../src/ai/codex-app-server.mts';
+import {ResponsesTransport, ResponsesReceiptSink, type ResponsesReceipt} from '../../../../src/agent/model/responses-transport.mts';
+import {CodexAppServerManager} from '../../../../src/ai/codex-app-server.mts';
 import {AsyncMutex} from '../../../../src/storage/synchronization.mts';
-import {Broadcast} from '../../../../src/runtime/broadcast.mts';
-import {WatchValue} from '../../../../src/runtime/watch-value.mts';
 export {timeout} from '../provider-original/fixture.mts';
 export const PROFILE_OWNER = new AsyncMutex<void>(undefined);
-export const bundledCodexPath = fileURLToPath(new URL('../../../../../../apps/desktop/.generated/codex/codex', import.meta.url));
-export class ReceiptCounter implements ResponsesReceiptSink {
+export const bundledCodexPath = join(testRepositoryRoot(), 'apps/desktop/.generated/codex/codex');
+export class ReceiptCounter extends ResponsesReceiptSink {
   count = 0n;
-  async prepareInput(_scope: string, _model: ModelIdentity, input: JsonValue[]): Promise<JsonValue[]> {return input;}
+  async prepareInput(_scope: string, _model: ModelIdentity, input: readonly JsonValue[]): Promise<readonly JsonValue[]> {return input;}
   async preserve(_receipt: ResponsesReceipt): Promise<void> {this.count++;}
 }
 export function bridgeForProfile(home: string, work: string): CodexAppServerManager {
-  return new CodexAppServerManager({codexPath: bundledCodexPath, codexHome: home, workRoot: join(work, 'work'), nextId: 1n, pending: new Map(),
-    notifications: new Broadcast(1024), process: new AsyncMutex(new ProcessState()), startLock: new AsyncMutex<void>(undefined), authLock: new AsyncMutex<void>(undefined), authEpoch: new WatchValue(randomUUID())});
+  const manifest: unknown = JSON.parse(readFileSync(join(testRepositoryRoot(), 'package.json'), 'utf8'));
+  assert.ok(typeof manifest === 'object' && manifest !== null && 'version' in manifest && typeof manifest.version === 'string');
+  return new CodexAppServerManager(bundledCodexPath, home, join(work, 'work'), manifest.version);
+}
+/** Original same-module cfg(test) access; observe the actual counter under test. */
+export function nextRequestId(bridge: CodexAppServerManager): bigint {
+  const id: unknown = Reflect.get(bridge, 'nextId'); assert.equal(typeof id, 'bigint');
+  assert.ok(typeof id === 'bigint'); return id;
+}
+export async function processState(bridge: CodexAppServerManager) {
+  await using lock = await bridge.processLock.lock(); return {...bridge.process};
+}
+export function authRequest(bridge: CodexAppServerManager, method: string, params: unknown, milliseconds: number): Promise<unknown> {
+  const request: unknown = Reflect.get(bridge, 'request'); assert.ok(typeof request === 'function');
+  const result: unknown = Reflect.apply(request, bridge, [method, params, milliseconds]);
+  assert.ok(result instanceof Promise); return result;
 }
 export async function developmentBridge() {
   assert.equal(process.env.RESEARCH_AGENT_CHATGPT_SMOKE, '1', 'set RESEARCH_AGENT_CHATGPT_SMOKE=1 to authorize this synthetic model call');

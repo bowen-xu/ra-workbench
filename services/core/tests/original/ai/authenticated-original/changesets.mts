@@ -14,7 +14,7 @@ import {JsonCredentialStore} from '../../../../src/ai/credential.mts';
 import {executionProfile} from '../../../../src/agent/execution-profile.mts';
 import type {ApplicationScope} from '../../../../src/agent/repository/proposal-applications.mts';
 import type {CodexAppServerManager} from '../../../../src/ai/codex-app-server.mts';
-import {check, step, sha256Hex, seedWritingManuscript, selection} from './agent-fixture.mts';
+import {check, step, sha256Hex, seedWritingManuscript, writingSelection} from './agent-fixture.mts';
 async function exists(path: string) {try {await access(path); return true;} catch {return false;}}
 export async function runRealChangesetAgent(bridge: CodexAppServerManager, work: string, rejectStaleEditor: boolean, persistedFixture: string | null): Promise<void> {
   if (persistedFixture !== null) {check(isAbsolute(persistedFixture) && !await exists(join(persistedFixture, 'research-assistant.sqlite3')), 'Setup'); await step('Setup', mkdir(persistedFixture, {recursive: true}));}
@@ -23,14 +23,14 @@ export async function runRealChangesetAgent(bridge: CodexAppServerManager, work:
   const [conversationId, manuscriptId, sourceId, sourceHash] = await seedWritingManuscript(store);
   const models = AgentModelResolver.fromAppStore(store, JsonCredentialStore.fromPath(join(work, 'credentials.json'))).withChatgpt(new AgentChatGptAuthentication(bridge));
   const writing = WritingSubmissionService.fromAppStore(store).withModelResolver(models), path = join(store.manuscriptDirectory(), manuscriptId, 'source/main.tex'), original = await step('Setup', readFile(path));
-  const editor = rejectStaleEditor ? {sessionId: randomUUID(), revision: randomUUID()} : null, editorText = 'Unsaved editor baseline before the Agent turn.';
+  const editor = rejectStaleEditor ? {session_id: randomUUID(), revision: randomUUID()} : null, editorText = 'Unsaved editor baseline before the Agent turn.';
   const record = await step('Setup', writing.prepare(models, {resources: [], userInput: [], conversationId, requestId: randomUUID(),
     text: `Use the approved isolated writing workspace. First call research_exec_command exactly once with a shell command that replaces main.tex with a minimal valid LaTeX article containing the sentence \`Agent changeset revision.\`. Then call research_review_workspace_changes exactly once. Do not claim that the live manuscript was changed or that the proposal was published. Finally reply with only CHANGESET_READY. The manuscript source is ${sourceId}.`,
-    context: {manuscriptId, files: [{relativePath: 'main.tex', expectedDiskSha256: sourceHash, buffer: editor === null ? null : {revision: editor.revision, text: editorText}, selection: null}]}, retrieval: null, sessionConfig: null, turnConfig: null, model: selection}));
-  const receipt = {conversationId, requestId: record.record.request_id, manuscriptId}, snapshot = record.record.context_snapshot_id;
+    context: {manuscriptId, files: [{relativePath: 'main.tex', expectedDiskSha256: sourceHash, buffer: editor === null ? null : {revision: editor.revision, text: editorText}, selection: null}]}, retrieval: null, sessionConfig: null, turnConfig: null, model: writingSelection}));
+  const receipt = {conversation_id: conversationId, request_id: record.record.request_id, manuscript_id: manuscriptId}, snapshot = record.record.context_snapshot_id;
   const prepared = await step('Admission', writing.prepareWorkspace(receipt, snapshot, {manuscriptId, buffers: editor === null ? [] : [{path: 'main.tex', expectedDiskSha256: sourceHash, editor, text: editorText}]}));
   await step('Admission', writing.approveWorkspace(prepared)); const model = record.record.input.model, turnId = record.record.turn_id;
-  const admission = await step('Admission', writing.startConfirmed(service, record, {receipt, contextSnapshotId: snapshot, model}, executionProfile(model, 'ChatGptDefault')));
+  const admission = await step('Admission', writing.startConfirmed(service, record, {receipt, contextSnapshotId: snapshot, model}, executionProfile(model, 'chatGptDefault')));
   check(admission.kind === 'Started', 'Admission'); check(await admission.owned.task.wait() === 'Completed', 'Task');
   const turn = (await step('Projection', service.open(ConversationId.fromUuid(conversationId)))).turn(turnId); check(turn?.outcome === 'completed', 'Projection'); const items = [...turn.items.values()];
   check(items.some(item => item.kind.type === 'toolCall' && item.kind.name === 'research_exec_command'), 'MissingShellCall');
@@ -56,10 +56,10 @@ export interface ChangesetTurnRequest {conversationId: string; manuscriptId: str
 async function runChangesetTurn(writing: WritingSubmissionService, models: AgentModelResolver, service: AgentSessionService, request: ChangesetTurnRequest) {
   const requestId = randomUUID(), record = await step('Setup', writing.prepare(models, {resources: [], userInput: [], conversationId: request.conversationId, requestId,
     text: `${request.text} The manuscript source is ${request.sourceId}.`, context: {manuscriptId: request.manuscriptId, files: [{relativePath: 'main.tex', expectedDiskSha256: request.sourceHash, buffer: null, selection: null}]},
-    retrieval: null, sessionConfig: null, turnConfig: null, model: selection}));
-  const receipt = {conversationId: request.conversationId, requestId, manuscriptId: request.manuscriptId}, snapshot = record.record.context_snapshot_id;
+    retrieval: null, sessionConfig: null, turnConfig: null, model: writingSelection}));
+  const receipt = {conversation_id: request.conversationId, request_id: requestId, manuscript_id: request.manuscriptId}, snapshot = record.record.context_snapshot_id;
   const prepared = await step('Admission', writing.prepareWorkspace(receipt, snapshot, {manuscriptId: request.manuscriptId, buffers: []})); await step('Admission', writing.approveWorkspace(prepared));
-  const model = record.record.input.model, turnId = record.record.turn_id, admission = await step('Admission', writing.startConfirmed(service, record, {receipt, contextSnapshotId: snapshot, model}, executionProfile(model, 'ChatGptDefault')));
+  const model = record.record.input.model, turnId = record.record.turn_id, admission = await step('Admission', writing.startConfirmed(service, record, {receipt, contextSnapshotId: snapshot, model}, executionProfile(model, 'chatGptDefault')));
   check(admission.kind === 'Started', 'Admission'); check(await admission.owned.task.wait() === 'Completed', 'Task');
   const turn = (await step('Projection', service.open(ConversationId.fromUuid(request.conversationId)))).turn(turnId); check(turn, 'Projection'); const items = [...turn.items.values()];
   check(turn.outcome === 'completed' && items.some(item => item.kind.type === 'toolCall' && item.kind.name === 'research_exec_command') &&
