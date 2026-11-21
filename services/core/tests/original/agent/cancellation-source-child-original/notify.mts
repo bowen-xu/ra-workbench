@@ -2,6 +2,7 @@
 export class Notify {
   private permit=false;private readonly waiters:Array<()=>void>=[];
   notifyOne():void{const waiter=this.waiters.shift();if(waiter)waiter();else this.permit=true;}
+  notifyWaiters():void{for(const waiter of this.waiters.splice(0))waiter();}
   notified(signal?:AbortSignal):Promise<void>{
     if(signal?.aborted)return Promise.reject(signal.reason);
     if(this.permit){this.permit=false;return Promise.resolve();}
