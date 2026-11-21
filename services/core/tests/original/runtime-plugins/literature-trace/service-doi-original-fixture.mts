@@ -33,7 +33,7 @@ import {HOST, SQL, RESOURCE_NAMES} from './service-doi-original-resources.mts';
 export interface DoiTasks extends NalLifecyclePlatform {readonly fifo: FifoPlatform; isFinished<T>(task: SourceTask<T>): boolean;}
 export const tasks: DoiTasks = platform;
 export const WAIT = 12000;
-export const wait = <T>(pending: Promise<T>): Promise<T> => timeout(pending, WAIT);
+export const wait = <T,>(pending: Promise<T>): Promise<T> => timeout(pending, WAIT);
 export {SQL, CatalogInputSerde, decodeJsonValue, encodeJsonValue, CatalogDraftSerde};
 export type {CatalogInput};
 export class Fixture {

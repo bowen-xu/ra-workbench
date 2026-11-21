@@ -1,8 +1,9 @@
+import {join as joinFixturePath} from 'node:path';
+import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 /** Complete original Core literature_context/test_fixture.rs, single test owner. */
 import assert from 'node:assert/strict';
 import {readFile, writeFile, copyFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import type {TestContext} from 'node:test';
 import {decodeJsonValue, encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -37,7 +38,7 @@ export async function controlledPackage(t: TestContext) {
   const {root, catalog} = await literatureFixture(t, Buffer.from('#!/bin/sh\nexit 42\n')), packagePath = join(root.path, 'writing'), manifest = join(packagePath, 'manifest.json');
   const value = object(decodeJsonValue(await readFile(manifest))), provides = value.provides; assert.ok(Array.isArray(provides));
   provides.push({id: 'literature.paper-context', version: 1n}, {id: 'literature.paper-context-preview', version: 1n}, {id: 'literature.paper-context-prepare', version: 1n}, {id: 'literature.reading-evidence', version: 1n});
-  await writeFile(manifest, encodeJsonValue(value)); const source = fileURLToPath(new URL('../../../../../../tests/fixtures/native-resources-v1/literature/', import.meta.url));
+  await writeFile(manifest, encodeJsonValue(value)); const source = joinFixturePath(testRepositoryRoot(), 'tests/fixtures/native-resources-v1/literature/');
   for (const name of ['attachments-paper-exists', 'attachments-all', 'attachments-exact', 'snapshot-load-header', 'snapshot-load-attachments', 'snapshot-load-items', 'snapshot-persist-find-hash', 'snapshot-membership', 'snapshot-item-geometry', 'snapshot-repair-delete-items', 'snapshot-repair-delete-attachments', 'snapshot-repair-delete-header', 'snapshot-persist-insert-header', 'snapshot-persist-insert-attachment', 'snapshot-persist-insert-item', 'preview-header', 'preview-items-budget', 'preview-attachments-budget', 'session-latest', 'session-summary']) {
     const file = `paper-context-${name}.v1.sql`; await copyFile(join(source, file), join(packagePath, 'data', file));
   }

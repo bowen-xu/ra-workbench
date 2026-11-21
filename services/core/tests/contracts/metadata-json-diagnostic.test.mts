@@ -1,3 +1,5 @@
+import {join as joinFixturePath} from 'node:path';
+import {testRepositoryRoot} from '../../src/runtime/test-repository.mts';
 import assert from 'node:assert/strict';
 import {copyFile, mkdir, mkdtemp, readdir, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -20,7 +22,7 @@ test('metadata retains original codec categories, preconditions and typed SQL fa
   await mkdir(join(directory, 'data'), {recursive: true});
   await writeFile(join(directory, 'manifest.json'), '{"id":"literature_library","entry":"index.js","styles":[]}');
   await writeFile(join(directory, 'index.js'), 'export {};\n');
-  const fixtures = fileURLToPath(new URL('../../../../tests/fixtures/native-resources-v1/literature/', import.meta.url));
+  const fixtures = joinFixturePath(testRepositoryRoot(), 'tests/fixtures/native-resources-v1/literature/');
   for (const name of await readdir(fixtures)) {
     if (name.endsWith('.sql')) await copyFile(join(fixtures, name), join(directory, 'data', name));
   }

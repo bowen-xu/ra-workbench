@@ -13,7 +13,7 @@ import {literatureFixture, exists} from '../native/package-original-fixture.mts'
 import {deadline, waitOwned} from '../../../../src/runtime-plugins/native/owned-task.mts';
 import {service_INITIALIZE} from './foundations-original-resources.mts';
 export const WAIT = 8000;
-export const timeout = <T>(pending: Promise<T>, milliseconds = WAIT): Promise<T> => deadline(milliseconds, signal => waitOwned(pending, signal));
+export const timeout = <T,>(pending: Promise<T>, milliseconds = WAIT): Promise<T> => deadline(milliseconds, signal => waitOwned(pending, signal));
 export function script(body: string): Uint8Array {return Buffer.from(`#!/bin/sh\n${service_INITIALIZE}${body}\n`);}
 export function input(): SnapshotInput {return {query: ' raw question ', row: null};}
 export async function warm(t: TestContext, body: string) {

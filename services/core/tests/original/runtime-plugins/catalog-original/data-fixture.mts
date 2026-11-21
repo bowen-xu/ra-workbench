@@ -1,9 +1,10 @@
+import {join as joinFixturePath} from 'node:path';
+import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 /** Full original literature_catalog/data/fixture.rs. */
 import assert from 'node:assert/strict';
 import type {TestContext} from 'node:test';
 import {mkdir,writeFile,copyFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import sqlite3 from '@appthreat/sqlite3';
 import type {Connection,AuthContext} from '../../../../src/storage/connection.mts';
 import {Authorization} from '../../../../src/storage/connection.mts';
@@ -20,7 +21,7 @@ export {rejected} from '../context-original/fixture.mts';
 export const FILES=['list-active-ids','search-fts-ids','search-year-ids','item-main','item-creators','item-tags','item-attachments','item-project-ids','item-metadata-sources','list-trash-ids','search-trash-fts-ids','search-trash-year-ids'] as const;
 export async function package_(directory:string) {
   const root=join(directory,'packages/literature');await mkdir(join(root,'data'),{recursive:true});await writeFile(join(root,'index.js'),'export {};');await writeFile(join(root,'manifest.json'),'{"id":"literature_library","entry":"index.js","styles":[]}');
-  const source=fileURLToPath(new URL('../../../../../../tests/fixtures/native-resources-v1/literature/',import.meta.url));for(const name of FILES){const file=`catalog-${name}.v1.sql`;await copyFile(join(source,file),join(root,'data',file));}
+  const source=joinFixturePath(testRepositoryRoot(), 'tests/fixtures/native-resources-v1/literature/');for(const name of FILES){const file=`catalog-${name}.v1.sql`;await copyFile(join(source,file),join(root,'data',file));}
   const catalog=new RuntimePluginCatalog(join(directory,'packages')),selected=(await catalog.discover()).packages[0];assert.ok(selected);return {catalog,package:selected};
 }
 export class Fixture {

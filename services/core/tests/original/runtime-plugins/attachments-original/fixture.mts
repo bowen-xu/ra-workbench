@@ -1,8 +1,9 @@
+import {join as joinFixturePath} from 'node:path';
+import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Entire original literature_attachments/tests/fixture.rs and resources test package. */
 import assert from 'node:assert/strict';import type {TestContext} from 'node:test';
-import {mkdir,writeFile,readdir,copyFile,readFile} from 'node:fs/promises';import {join} from 'node:path';import {fileURLToPath} from 'node:url';
-import sqlite3 from '@appthreat/sqlite3';
+import {mkdir,writeFile,readdir,copyFile,readFile} from 'node:fs/promises';import {join} from 'node:path';import sqlite3 from '@appthreat/sqlite3';
 import type {AttachmentPlanV1} from '@research-assistant/workbench-backend-sdk/attachments';
 import {AppStore} from '../../../../src/storage/app-store.mts';import type {Connection} from '../../../../src/storage/connection.mts';import {migrate} from '../../../../src/storage/testing-migrations.mts';import {Database} from '../../../../src/data-interface/database.mts';
 import {execute,AttachmentResources,AttachmentFailure,type AttachmentRequest} from '../../../../src/runtime-plugins/literature-attachments/index.mts';
@@ -12,7 +13,7 @@ export {RuntimePluginCatalog,TempDir,exists,AttachmentResources,AttachmentFailur
 export {json} from '../../ai/provider-original/fixture.mts';export {scalar,rowValues} from '../../ai/repository-original/fixture.mts';export {rejected} from '../context-original/fixture.mts';
 export const PDF=Buffer.from('%PDF-1.7\nSynthetic attachment\0\xff\n','latin1');
 export const text=(value:string)=>value;
-const originals=fileURLToPath(new URL('../../../../../../tests/fixtures/native-resources-v1/literature/',import.meta.url));
+const originals=joinFixturePath(testRepositoryRoot(), 'tests/fixtures/native-resources-v1/literature/');
 export async function package_(directory:string,onlySpecs=false){const selected=join(directory,'packages/literature');await mkdir(join(selected,'data'),{recursive:true});await writeFile(join(selected,'manifest.json'),'{"id":"literature_library","entry":"entry.js","styles":[]}');await writeFile(join(selected,'entry.js'),'export {};\n');
   for(const name of onlySpecs?SPECS.map(spec=>spec.file):await readdir(originals))if(onlySpecs||name.startsWith('attachment-')||name==='catalog-save-duplicate-insert.v1.sql')await copyFile(join(originals,name),join(selected,'data',name));const catalog=new RuntimePluginCatalog(join(directory,'packages')),selectedPackage=(await catalog.discover()).packages[0];assert.ok(selectedPackage);return{catalog,package:selectedPackage};}
 export async function resourcePackage(t:TestContext){const directory=await TempDir.new();t.after(()=>directory[Symbol.asyncDispose]());return{directory,...await package_(directory.path,true)};}
@@ -31,7 +32,7 @@ export class Fixture {
   rows(sql:string){return this.sql(async db=>{const statement=await db.prepare(sql);try{return (await readArrayRows(statement, []));}finally{await statement.finalize();}});}
   async prefix(){const values=[];for(const sql of ['select * from attachments order by id','select * from content_objects order by sha256','select * from duplicate_candidates order by id','select * from attachment_page_texts order by attachment_id,page_index','select * from full_text_index_jobs order by attachment_id','select * from reading_states order by item_id','select * from literature_search order by item_id'])values.push(await this.rows(sql));return values;}
   async reopen(){await this.close();this.store=await open(this.directory.path);return this;}
-  async autocommit(){return this.sql(async db=>db.isAutocommit());}
+  async autocommit(){return this.sql(async db=>(!db.inTransaction));}
 }
 export async function failure(operation:Promise<unknown>){try{await operation;}catch(error){assert.ok(error instanceof AttachmentFailure);return error;}return assert.fail('original attachment operation must fail');}
 export function bits64(value:number){const view=new DataView(new ArrayBuffer(8));view.setFloat64(0,value,true);return view.getBigUint64(0,true);}

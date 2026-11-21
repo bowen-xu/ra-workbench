@@ -53,11 +53,11 @@ export async function onConnection<T>(db: Database, action: (raw: Connection) =>
 /** Original bounded query_row ordinal semantics, never object-property enumeration. */
 export async function row(db: Connection, sql: string, parameters: readonly unknown[] = []): Promise<unknown[]> {
   const statement = await db.prepare(sql);
-  try {const rows = (await readArrayRows(statement, parameters)); assert.ok(rows.length > 0); return rows[0];}
+  try {const rows = (await readArrayRows(statement, parameters)); assert.ok(rows.length > 0); const first = rows[0]; assert.ok(first); return first;}
   finally {await statement.finalize();}
 }
 export async function integer(db: Connection, sql: string, parameters: readonly unknown[] = []): Promise<bigint> {const value = (await row(db, sql, parameters))[0]; assert.ok(typeof value === 'number' || typeof value === 'bigint'); return BigInt(value);}
-export async function status(db: Connection): Promise<string> {const value = (await row(db, dataFixtureSql[1], [TRACE_ID]))[0]; assert.equal(typeof value, 'string'); return value;}
+export async function status(db: Connection): Promise<string> {const value = (await row(db, dataFixtureSql[1], [TRACE_ID]))[0]; assert.ok(typeof value === 'string'); return value;}
 export function coreNote(tx: Connection, title: string): Promise<string> {return createPageWithPaperIn(tx, {title, parentPageId: null, parentBlockPosition: null}, null, null);}
 
 export class DatabaseFixture {
@@ -88,7 +88,7 @@ export class PackageFixture {
     await fs.writeFile(path.join(root, 'manifest.json'), '{"id":"literature_library","entry":"index.js","styles":[]}');
     for (const name of ['read', 'expire', 'mark-sent']) {const filename = `trace-${name}.v1.sql`; await fs.copyFile(path.join(resourceDirectory(), filename), path.join(root, 'data', filename));}
     const catalog = new RuntimePluginCatalog(directory.path), package_ = (await catalog.discover()).packages[0];
-    return new PackageFixture(directory, catalog, package_);
+    assert.ok(package_); return new PackageFixture(directory, catalog, package_);
   }
   resources(): Promise<TraceResources> {return TraceResources.load(this.catalog, this.package_);}
 }

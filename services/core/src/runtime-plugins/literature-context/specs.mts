@@ -347,3 +347,6 @@ export const SPECS: readonly Spec[] = [
 ];
 export function spec(id: Resource): Spec {const value = SPECS[id]; if (value === undefined) throw new Error('fixed resource index'); return value;}
 export async function load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<AcceptedDataResource[]> {const resources: AcceptedDataResource[] = []; for (const value of SPECS) resources.push(await AcceptedDataResource.load(catalog, package_, 'literature_library', 'data/paper-context-' + value.name + '.v1.sql', {id: 'literature.paper-context.' + value.name, version: 1, sha256: value.sha, access: value.write ? 'write' : 'read', parameters: [...value.parameters], columns: value.codecs.map(field)})); return resources;}
+
+/** Original specs.rs::name, using the same fixed resource table. */
+export function name(index: number): string {const value = SPECS[index]; if (value === undefined) throw new Error('fixed resource index'); return value.name;}

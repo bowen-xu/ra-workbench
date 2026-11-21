@@ -1,9 +1,10 @@
+import {join as joinFixturePath} from 'node:path';
+import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 /** Full original literature_catalog/save/tests/fixture.rs; prepared plans are not replanned. */
 import assert from 'node:assert/strict';
 import type {TestContext} from 'node:test';
 import {mkdir,writeFile,copyFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import sqlite3 from '@appthreat/sqlite3';
 import type {CatalogSavePlan} from '@research-assistant/workbench-backend-sdk/catalog-save';
 import type {Connection} from '../../../../src/storage/connection.mts';
@@ -16,7 +17,7 @@ export {rowValues,json} from './data-fixture.mts';
 const READS=FILES.slice(0,9),WRITES=['item-upsert','creators-delete','creator-insert','item-creator-insert','doi-delete','doi-insert','tags-delete','tag-insert','item-tag-insert','provenance-upsert','search-delete','search-insert','duplicate-doi-ids','duplicate-title-ids','duplicate-insert'];
 export async function package_(directory:string,name:string) {
   const root=join(directory,name,'literature');await mkdir(join(root,'data'),{recursive:true});await writeFile(join(root,'manifest.json'),'{"id":"literature_library","entry":"index.js","styles":[]}');await writeFile(join(root,'index.js'),`export const fixture = ${JSON.stringify(name)};`);
-  const original=fileURLToPath(new URL('../../../../../../tests/fixtures/native-resources-v1/literature/',import.meta.url));for(const name of READS){const file=`catalog-${name}.v1.sql`;await copyFile(join(original,file),join(root,'data',file));}for(const name of WRITES){const file=`catalog-save-${name}.v1.sql`;await copyFile(join(original,file),join(root,'data',file));}
+  const original=joinFixturePath(testRepositoryRoot(), 'tests/fixtures/native-resources-v1/literature/');for(const name of READS){const file=`catalog-${name}.v1.sql`;await copyFile(join(original,file),join(root,'data',file));}for(const name of WRITES){const file=`catalog-save-${name}.v1.sql`;await copyFile(join(original,file),join(root,'data',file));}
   const catalog=new RuntimePluginCatalog(join(directory,name)),selected=(await catalog.discover()).packages[0];assert.ok(selected);const writes=await SaveResources.load(catalog,selected),reads=await CatalogResources.load(catalog,selected);assert.equal(writes.packageKey(),reads.packageKey());return {writes,reads};
 }
 export class Fixture {

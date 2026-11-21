@@ -1,3 +1,4 @@
+import {must} from '../../agent/model-contracts-original/fixture.mts';
 import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Full original structured_hbs/tests/fixture.rs; shared original policies remain their existing owner. */
 import assert from 'node:assert/strict';
@@ -10,7 +11,8 @@ import type {StructuredValidationInputV1} from '@research-assistant/workbench-ba
 import {CAPABILITY_ID as REVIEW_CAPABILITY} from '@research-assistant/workbench-backend-sdk/review-selection';
 import {CAPABILITY_ID as TEMPLATE_CAPABILITY} from '@research-assistant/workbench-backend-sdk/editable-template';
 import {RuntimeEvents} from '../../../../src/runtime-events.mts';
-import {AppStore, AppStorePaths, AppStorePorts} from '../../../../src/storage/app-store.mts';
+import {AppStore} from '../../../../src/storage/app-store.mts';
+import {AppStorePorts, type AppStorePaths} from '../../../../src/storage/ports.mts';
 import {appStoreSourcesDefault} from '../../../../src/storage/source-defaults.mts';
 import type {Connection} from '../../../../src/storage/connection.mts';
 import * as resources from '../../../../src/structured-resources.mts';
@@ -35,7 +37,7 @@ export class Fixture {
     const replies: CatalogOutput[] = values.map(value => ({kind: 'structuredValidation', outcome: rejected ? {status: 'rejected', input: input(value), error: {kind: 'validation', detail: {path: '$.claims[0]', message: 'Original synthetic policy rejection'}}} : {status: 'validated', input: input(value), canonicalJson: json(value)}}));
     const logRoot = await TempDir.create(t), log = path.join(logRoot.path, 'lifecycle.log'), host = HOST.replaceAll('__LOG__', log).replaceAll('__OUTPUTS__', outputs(replies)), {root: package_, catalog} = await literatureFixture(t, Buffer.from(host)), directory = path.join(package_.path, 'writing'), manifest = path.join(directory, 'manifest.json'), value = await readManifest(manifest); array(value.provides).push({id: 'literature.structured-validation', version: 1n}, {id: 'literature.reading-evidence', version: 1n}); await fs.writeFile(manifest, encodeJsonValue(value));
     for (const name of ['snapshot-hash', 'snapshot-rows', 'validation-latest']) {const file = `reading-evidence-${name}.v1.sql`; await fs.copyFile(path.join(resourceDirectory(), file), path.join(directory, 'data', file));}
-    const key = (await catalog.discover()).packages[0].packageKey, data = await TempDir.create(t), store = await AppStore.openWithPaths(new AppStorePaths(data.path, path.join(data.path, 'configuration')), AppStorePorts.withEvents(events, appStoreSourcesDefault()));
+    const key = must((await catalog.discover()).packages[0]).packageKey, data = await TempDir.create(t), store = await AppStore.openWithPaths({dataDirectory: data.path, agentConfigurationDirectory: path.join(data.path, 'configuration')} satisfies AppStorePaths, AppStorePorts.withEvents(events, appStoreSourcesDefault()));
     let id: string; const db = await store.connection(); try {await db.raw.run(SQL['tests/fixture.rs'][0]!); const reading = await selection.select(catalog, key); await resources.importStartupWithEvidence(reading, db.raw, {catalog: null, presentations: [], contexts: []}, null); id = (await resources.findByPaper(db.raw, 'paper', 'portrait'))!.id;} finally {await db.close();}
     return new Fixture(logRoot, package_, data, store, new LiteratureTraceService(catalog), id!, key, log);
   }
@@ -44,7 +46,7 @@ export class Fixture {
   async responses(values: readonly CatalogOutput[]): Promise<void> {
     const slot = this.service.hostMutex.tryAcquire(); assert.ok(slot); try {assert.equal(this.service.host, null);} finally {slot.release();} const directory = path.join(this.package_.path, 'writing'); await fs.writeFile(path.join(directory, 'host'), HOST.replaceAll('__LOG__', this.log).replaceAll('__OUTPUTS__', outputs(values)));
     for (const [kind, capability] of [['unreviewedFields', REVIEW_CAPABILITY], ['editableTemplate', TEMPLATE_CAPABILITY]] as const) if (values.some(value => value.kind === kind)) {const file = path.join(directory, 'manifest.json'), manifest = await readManifest(file); array(manifest.provides).push({id: capability, version: 1n}); await fs.writeFile(file, encodeJsonValue(manifest));}
-    this.key = (await this.service.catalog.discover()).packages[0].packageKey;
+    this.key = must((await this.service.catalog.discover()).packages[0]).packageKey;
   }
 }
 export async function withStore<T>(store: AppStore, action: (db: Connection) => Promise<T>): Promise<T> {const db = await store.connection(); try {return await action(db.raw);} finally {await db.close();}}

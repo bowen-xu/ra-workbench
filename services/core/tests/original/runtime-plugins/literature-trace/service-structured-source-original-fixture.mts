@@ -32,7 +32,7 @@ import {HOST, SQL} from './service-structured-source-original-resources.mts';
 export {tasks, rows, withDb, policy, context, PaperContextResources, AppStore, appStoreSourcesDefault, encodePayload, decodeJsonValue, encodeJsonValue, randomUUID, fs, path, delay, SQL};
 export type {Connection, TestContext, JsonValue, CatalogOutput, SubmissionRecord, ToolCall};
 export const WAIT = 10000, json = (value: JsonValue) => Buffer.from(encodeJsonValue(value)).toString();
-export const timed = <T>(pending: Promise<T>) => timeout(pending, WAIT);
+export const timed = <T,>(pending: Promise<T>) => timeout(pending, WAIT);
 export interface Prepared {build: CatalogOutput; project: CatalogOutput; digest: CatalogOutput; projection: context.SnapshotProjectionV1;}
 export function outcome(input: PaperContextInputV1, decision: PaperContextDecisionV1): CatalogOutput {return {kind: 'paperContext', outcome: {input, decision}};}
 export class Fixture {

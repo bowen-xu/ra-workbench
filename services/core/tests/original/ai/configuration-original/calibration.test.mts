@@ -1,7 +1,8 @@
+import {join as joinFixturePath} from 'node:path';
+import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 /** All six original calibration_runner_tests.rs cases and full synthetic helpers. */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {fileURLToPath} from 'node:url';
 import {selectScenarios, calibrationMessages, buildRunCase, readFixture, evidenceItems, measuredUsage} from '../../../../src/ai/calibration-runner.mts';
 import type {CalibrationPricing, Scenario, ScenarioFixture} from '../../../../src/ai/calibration-runner.mts';
 import type {ProviderUsage} from '../../../../src/ai/provider/model.mts';
@@ -38,7 +39,7 @@ test('response_decoder_maps_known_evidence_ids_to_verbatim_source_and_rejects_un
   assert.throws(() => buildRunCase(scenario(), json(unknown), 15n, defaultUsage(), null));
 });
 test('frozen_v2_fixture_has_a_bounded_exact_evidence_inventory', async () => {
-  const path = fileURLToPath(new URL('../../../../../../tests/fixtures/ai/cases/m0-cases-v2.json', import.meta.url));
+  const path = joinFixturePath(testRepositoryRoot(), 'tests/fixtures/ai/cases/m0-cases-v2.json');
   const fixture = await readFixture(path); assert.equal(fixture.cases.length, 48);
   for (const scenario of fixture.cases) {
     const evidence = evidenceItems(scenario); assert.ok(evidence.length > 0); assert.ok(evidence.length <= 64);

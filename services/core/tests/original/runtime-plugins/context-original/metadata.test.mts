@@ -13,9 +13,9 @@ function metadataFailure(value: unknown, kind: PaperMetadataError['kind']): Fail
 function dataCause(value: Failure<PaperMetadataError>): PluginDataError {assert.equal(value.cause.kind, 'sourceData'); assert.ok(value.cause.kind === 'sourceData'); return value.cause.error;}
 test('captures_original_values_order_archived_visibility_without_writes', async () => {
   await using f = await metadataPackage(); const resources = await ContextMetadataResources.load(f.catalog, f.package), db = await metadataDatabase(); try {
-    const changes = await db.totalChanges(), captured = await resources.capture(db, 'paper'); assert.equal(resources.packageKey(), f.package.packageKey); assert.equal(captured.input.paperId, 'paper');
+    const changes = await db.totalChanges, captured = await resources.capture(db, 'paper'); assert.equal(resources.packageKey(), f.package.packageKey); assert.equal(captured.input.paperId, 'paper');
     assert.deepEqual(captured.input.base, {title:'题录 Ω',itemType:'article',abstract:null,year:2026n,container:null,volume:'',issue:null,pages:null,url:null,language:'zh',bibtexKey:'key'});
-    assert.deepEqual(captured.input.creators, [['  机构','author'],['B Given ','editor']]); assert.deepEqual(captured.input.identifiers, [['doi','first'],['doi','second'],['url','url']]); assert.equal(await db.totalChanges(), changes); assert.equal(db.inTransaction, false);
+    assert.deepEqual(captured.input.creators, [['  机构','author'],['B Given ','editor']]); assert.deepEqual(captured.input.identifiers, [['doi','first'],['doi','second'],['url','url']]); assert.equal(await db.totalChanges, changes); assert.equal(db.inTransaction, false);
     await db.run("update bibliographic_items set archived_at='now'"); assert.deepEqual(await resources.capture(db, 'paper'), captured); await db.run('update bibliographic_items set issued_year=null'); assert.equal(object((await resources.capture(db, 'paper')).input.base).year, null);
     await db.run("update bibliographic_items set trashed_at='now'"); metadataFailure(await rejected(resources.capture(db, 'paper')), 'SourceUnavailable');
   } finally {await db.close();}

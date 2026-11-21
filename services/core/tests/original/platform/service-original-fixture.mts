@@ -11,8 +11,8 @@ export async function temporaryDirectory(t: TestContext): Promise<string> {
   await fs.mkdir(parent, {recursive: true}); const root = await fs.mkdtemp(path.join(parent, 'case-'));
   t.after(() => fs.rm(root, {recursive: true, force: true})); return root;
 }
-export function object(value: JsonValue): Record<string, JsonValue> {assert.ok(isJsonObject(value)); return value;}
-export function array(value: JsonValue): JsonValue[] {assert.ok(Array.isArray(value)); return value;}
+export function object(value: JsonValue | undefined): Record<string, JsonValue> {assert.ok(isJsonObject(value)); return value;}
+export function array(value: JsonValue | undefined): JsonValue[] {assert.ok(Array.isArray(value)); return value;}
 export function stringify(value: JsonValue): string {return Buffer.from(encodeJsonValue(value)).toString();}
 export function parse(value: string): JsonValue {return decodeJsonValue(Buffer.from(value));}
 export function failure(action: () => unknown): unknown {try {action();} catch (cause) {return cause;} assert.fail('original operation unexpectedly succeeded');}

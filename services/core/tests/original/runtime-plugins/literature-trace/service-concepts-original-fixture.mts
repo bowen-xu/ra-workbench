@@ -1,9 +1,10 @@
+import {join as joinFixturePath} from 'node:path';
+import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 import {allArrays as readArrayRows} from '../../../../src/storage/positional-sql.mts';
 /** Complete original service/concepts/tests/fixture.rs, including canned frame and actual Core SQL/log/Note. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
 import type {TestContext} from 'node:test';
 import type {ConceptDraft, ConceptPreparationV1} from '@research-assistant/workbench-backend-sdk/concepts';
 import {CAPABILITY_ID} from '@research-assistant/workbench-backend-sdk/concepts';
@@ -41,7 +42,7 @@ export class Fixture {
   static async create(t: TestContext): Promise<Fixture> {
     const output = Buffer.from(CatalogOutputSerde.encode({kind: 'researchConceptPreparation', outcome: preparation()})).toString(); assert.equal(output.includes("'"), false, 'fixed synthetic shell literal');
     const {root: package_, catalog} = await literatureFixture(t, Buffer.from(HOST.replace('__PREPARATION__', output))), root = path.join(package_.path, 'writing'), file = path.join(root, 'manifest.json'), manifest = await readManifest(file); array(manifest.provides).push({id: CAPABILITY_ID, version: 1n}); await fs.writeFile(file, encodeJsonValue(manifest));
-    const source = fileURLToPath(new URL('../../../../../../tests/fixtures/native-resources-v1/literature/', import.meta.url)); for (const name of await fs.readdir(source)) if (path.extname(name) === '.sql') await fs.copyFile(path.join(source, name), path.join(root, 'data', name));
+    const source = joinFixturePath(testRepositoryRoot(), 'tests/fixtures/native-resources-v1/literature/'); for (const name of await fs.readdir(source)) if (path.extname(name) === '.sql') await fs.copyFile(path.join(source, name), path.join(root, 'data', name));
     const key = (await catalog.discover()).packages[0].packageKey, data = await TempDir.create(t), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); await sql.exec('BEGIN DEFERRED');
     try {await createPageWithPaperIn(sql, {title: 'Synthetic concept lifecycle Core Note', parentPageId: null, parentBlockPosition: null}, null, PAGE); const document = await loadDocumentValue(sql, PAGE);
       const changed = {...document, blocks: document.blocks.map((block, index) => index === 0 ? {...block, content: {kind: 'inline', items: [{type: 'text', text: 'Core Note survives cancelled concept caller and host shutdown', styles: []}]}} : block)};

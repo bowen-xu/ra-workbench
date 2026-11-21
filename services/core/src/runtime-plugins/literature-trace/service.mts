@@ -1,3 +1,21 @@
+import {bindResourceTemplate as bindResourceTemplateImpl} from './service/structured-hbs.mts';
+import {structuredHbs as structuredHbsImpl} from './service/structured-hbs.mts';
+import {reviewResource as reviewResourceImpl} from './service/structured-hbs.mts';
+import {restoreResourceHistory as restoreResourceHistoryImpl} from './service/structured-hbs.mts';
+import {validateAnalysisAttemptInput as validateAnalysisAttemptInputImpl} from './service/analysis-workflow/attempt.mts';
+import {planAnalysisAttempt as planAnalysisAttemptImpl} from './service/analysis-workflow/attempt.mts';
+import {startAnalysisAttempt as startAnalysisAttemptImpl} from './service/analysis-workflow/attempt/admission.mts';
+import {prepareAnalysisContext as prepareAnalysisContextImpl} from './service/paper-prepare.mts';
+import {preparePortraitSources as preparePortraitSourcesImpl} from './service/paper-prepare.mts';
+import {createAnalysisWorkflow as createAnalysisWorkflowImpl} from './service/analysis-workflow/creation.mts';
+import {readAnalysisHistory as readAnalysisHistoryImpl} from './service/analysis-history.mts';
+import {completeAnalysisOverview as completeAnalysisOverviewImpl} from './service/analysis-workflow/attempt/completion.mts';
+import {projectDoclingEvidenceRow as projectDoclingEvidenceRowImpl} from './service/analysis-workflow/docling.mts';
+import {failAnalysisAttempt as failAnalysisAttemptImpl} from './service/analysis-workflow/failure.mts';
+import {paperConfirmationStage as paperConfirmationStageImpl} from './service/paper-confirmation.mts';
+import {annotationOwned as annotationOwnedImpl} from './service/nal-annotation.mts';
+import {mutationOwned as mutationOwnedImpl} from './service/nal-mutation.mts';
+import {duplicateReviewOwned as duplicateReviewOwnedImpl} from './service/duplicate-review.mts';
 // Original literature_trace/service.rs. One accepted-operation and Native instance owner.
 import type {SnapshotInput, TraceDecision} from '@research-assistant/workbench-backend-sdk/literature-trace-protocol';
 import type {SerdeResult} from '@research-assistant/workbench-backend-sdk/serde';
@@ -36,6 +54,60 @@ type WithoutOwner<Args extends readonly unknown[]> = Args extends readonly [unkn
 export interface DecidedTrace {readonly decision: TraceDecision; readonly instanceId: string; readonly requestId: string}
 /** Domain-method source files extend this same owner during the common integration pass. */
 export class LiteratureTraceService {
+  bindResourceTemplate(...args: WithoutOwner<Parameters<typeof bindResourceTemplateImpl>>): ReturnType<typeof bindResourceTemplateImpl> {
+    return bindResourceTemplateImpl(this, ...args);
+  }
+  structuredHbs(...args: WithoutOwner<Parameters<typeof structuredHbsImpl>>): ReturnType<typeof structuredHbsImpl> {
+    return structuredHbsImpl(this, ...args);
+  }
+  reviewResource(...args: WithoutOwner<Parameters<typeof reviewResourceImpl>>): ReturnType<typeof reviewResourceImpl> {
+    return reviewResourceImpl(this, ...args);
+  }
+  restoreResourceHistory(...args: WithoutOwner<Parameters<typeof restoreResourceHistoryImpl>>): ReturnType<typeof restoreResourceHistoryImpl> {
+    return restoreResourceHistoryImpl(this, ...args);
+  }
+  validateAnalysisAttemptInput(...args: WithoutOwner<Parameters<typeof validateAnalysisAttemptInputImpl>>): ReturnType<typeof validateAnalysisAttemptInputImpl> {
+    return validateAnalysisAttemptInputImpl(this, ...args);
+  }
+  planAnalysisAttempt(...args: WithoutOwner<Parameters<typeof planAnalysisAttemptImpl>>): ReturnType<typeof planAnalysisAttemptImpl> {
+    return planAnalysisAttemptImpl(this, ...args);
+  }
+  startAnalysisAttempt(...args: WithoutOwner<Parameters<typeof startAnalysisAttemptImpl>>): ReturnType<typeof startAnalysisAttemptImpl> {
+    return startAnalysisAttemptImpl(this, ...args);
+  }
+  prepareAnalysisContext(...args: WithoutOwner<Parameters<typeof prepareAnalysisContextImpl>>): ReturnType<typeof prepareAnalysisContextImpl> {
+    return prepareAnalysisContextImpl(this, ...args);
+  }
+  preparePortraitSources(...args: WithoutOwner<Parameters<typeof preparePortraitSourcesImpl>>): ReturnType<typeof preparePortraitSourcesImpl> {
+    return preparePortraitSourcesImpl(this, ...args);
+  }
+  createAnalysisWorkflow(...args: WithoutOwner<Parameters<typeof createAnalysisWorkflowImpl>>): ReturnType<typeof createAnalysisWorkflowImpl> {
+    return createAnalysisWorkflowImpl(this, ...args);
+  }
+  readAnalysisHistory(...args: WithoutOwner<Parameters<typeof readAnalysisHistoryImpl>>): ReturnType<typeof readAnalysisHistoryImpl> {
+    return readAnalysisHistoryImpl(this, ...args);
+  }
+  completeAnalysisOverview(...args: WithoutOwner<Parameters<typeof completeAnalysisOverviewImpl>>): ReturnType<typeof completeAnalysisOverviewImpl> {
+    return completeAnalysisOverviewImpl(this, ...args);
+  }
+  projectDoclingEvidenceRow(...args: WithoutOwner<Parameters<typeof projectDoclingEvidenceRowImpl>>): ReturnType<typeof projectDoclingEvidenceRowImpl> {
+    return projectDoclingEvidenceRowImpl(this, ...args);
+  }
+  failAnalysisAttempt(...args: WithoutOwner<Parameters<typeof failAnalysisAttemptImpl>>): ReturnType<typeof failAnalysisAttemptImpl> {
+    return failAnalysisAttemptImpl(this, ...args);
+  }
+  paperConfirmationStage(...args: WithoutOwner<Parameters<typeof paperConfirmationStageImpl>>): ReturnType<typeof paperConfirmationStageImpl> {
+    return paperConfirmationStageImpl(this, ...args);
+  }
+  annotationOwned(...args: WithoutOwner<Parameters<typeof annotationOwnedImpl>>): ReturnType<typeof annotationOwnedImpl> {
+    return annotationOwnedImpl(this, ...args);
+  }
+  mutationOwned(...args: WithoutOwner<Parameters<typeof mutationOwnedImpl>>): ReturnType<typeof mutationOwnedImpl> {
+    return mutationOwnedImpl(this, ...args);
+  }
+  duplicateReviewOwned(...args: WithoutOwner<Parameters<typeof duplicateReviewOwnedImpl>>): ReturnType<typeof duplicateReviewOwnedImpl> {
+    return duplicateReviewOwnedImpl(this, ...args);
+  }
   readonly hostMutex = new AsyncMutex(undefined);
   host: NativeHost | null = null;
   stopping = false;

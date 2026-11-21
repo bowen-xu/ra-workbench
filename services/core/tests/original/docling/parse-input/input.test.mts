@@ -29,7 +29,7 @@ test('native_location_needs_only_content_path_and_returns_owned_input_without_wr
     assert.equal((await db.raw.get<{changes: bigint}>('select total_changes() as changes'))?.changes, before?.changes);
     // Original no-retained-transaction assertion. Driver binding is a gate,
     // never inferred from unchanged total_changes or from an empty query.
-    assert.equal(db.raw.isAutocommit(), true);
+    assert.equal((!db.raw.inTransaction), true);
     assert.deepEqual(await readFile(path), await readFile(f.object));
   } finally {await db.close();}
 });

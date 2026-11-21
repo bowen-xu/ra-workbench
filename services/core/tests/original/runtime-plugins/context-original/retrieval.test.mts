@@ -1,9 +1,10 @@
+import {join as joinFixturePath} from 'node:path';
+import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 /** Original literature_retrieval/execute/tests.rs: real state, SQL and decode order. */
 import {test, type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,writeFile,readdir,copyFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {decodeJsonValue,encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {decodeTraceMatchKinds} from '@research-assistant/workbench-backend-sdk/concept-retrieval';
@@ -21,7 +22,7 @@ import {rejected} from './fixture.mts';
 async function fixture(t:TestContext) {
   const package_=await literatureFixture(t,Buffer.from('#!/bin/sh\nexit 42\n')),directory=join(package_.root.path,'writing'),manifest=join(directory,'manifest.json');
   const value=object(decodeJsonValue(await readFile(manifest))); array(value.provides).push({id:'literature.concept-retrieval',version:1n}); await writeFile(manifest,encodeJsonValue(value));
-  const source=fileURLToPath(new URL('../../../../../../tests/fixtures/native-resources-v1/literature/',import.meta.url)); let copied=0;
+  const source=joinFixturePath(testRepositoryRoot(), 'tests/fixtures/native-resources-v1/literature/'); let copied=0;
   for(const file of await readdir(source))if(file.startsWith('concept-retrieval-')) {await copyFile(join(source,file),join(directory,'data',file));copied++;} assert.equal(copied,19);
   const selected=(await package_.catalog.discover()).packages[0];assert.ok(selected);const accepted=await acceptConceptRetrieval(package_.catalog,selected.packageKey),resources=await RetrievalResources.load(package_.catalog,accepted),data=await TempDir.create(t);
   // Preserve original AppStoreSources::default/with_events producer. Its test
