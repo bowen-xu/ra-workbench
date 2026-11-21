@@ -19,6 +19,7 @@
     "tests/contracts/electron-note-editor.mts",
     "tests/contracts/note-legacy-header.test.mts",
     "tests/contracts/sqlite-online-backup.test.mts",
+    "tests/contracts/sqlite-extent-account.test.mts",
     "tests/contracts/sensitive-headers.test.mts",
     "tests/contracts/agent-native-fixture.test.mts",
     "tests/original/agent/authentication-contracts-original/authentication.test.mts",

@@ -1,6 +1,7 @@
 import type {SqlStorageType} from './sql-values.mts';
 import type {SqlFunctions} from './sql-functions.mts';
 import type {SqlObservation} from './sql-authorizer.mts';
+import type {Account} from '@research-assistant/data-runtime';
 
 export type IntegerMode = 'number' | 'bigint' | 'mixed';
 export type SqlRow = Record<string, unknown>;
@@ -62,4 +63,4 @@ export interface Connection extends SqlFunctions {
   /** Fixed public reasons supplied by an owned SQL producer, not user data. */
   declareErrorMessages?(messages: readonly string[]): Promise<void>;
 }
-export type ConnectionFactory = (filename: string) => Promise<Connection>;
+export type ConnectionFactory = (filename: string, options?: {readonly extentAccount?: Account}) => Promise<Connection>;

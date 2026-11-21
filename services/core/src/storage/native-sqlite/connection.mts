@@ -11,9 +11,10 @@ import {authorizer as observationAuthorizer} from './authorizer.mts';
 import {sqlInputDiagnostic} from '../sql-input-error.mts';
 import {sqlErrorMessages, sqlTriggerMessage} from '../sql-error-messages.mts';
 import type {SqlObservation} from '../sql-authorizer.mts';
+import type {Account} from '@research-assistant/data-runtime';
 export type Row = Record<string, SqlValue>;
 export interface RunResult {readonly lastID: number | bigint; readonly changes: number}
-export interface OpenOptions {readonly libraryPath: string; readonly readonly?: boolean; readonly integerMode?: IntegerMode; readonly errorMessages?: readonly string[]; readonly ioCounters?: SharedArrayBuffer}
+export interface OpenOptions {readonly libraryPath: string; readonly readonly?: boolean; readonly integerMode?: IntegerMode; readonly errorMessages?: readonly string[]; readonly ioCounters?: SharedArrayBuffer; readonly extentAccount?: Account}
 type Callback = ReturnType<typeof koffi.register>;
 interface OperationScope {active: boolean; tail: Promise<void>}
 const MIN = -(1n << 63n), MAX = (1n << 63n) - 1n;

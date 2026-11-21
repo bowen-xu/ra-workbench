@@ -10,6 +10,8 @@ import {WorkerBackup, WorkerStatement} from './worker-cursors.mts';
 import {row, rows, mutation} from './worker-values.mts';
 import {workerCopy, restoreWorkerWire} from './worker-copy.mts';
 import {sqlErrorMessages} from '../sql-error-messages.mts';
+import {stat} from 'node:fs/promises';
+import type {Account} from '@research-assistant/data-runtime';
 
 type Scalar = (...args: never[]) => unknown;
 interface Callback {readonly action:Scalar;readonly asynchronous:boolean}
@@ -47,12 +49,16 @@ export class WorkerConnection implements Connection, AsyncDisposable {
   private total = 0n;
   private mode: IntegerMode;
   private readonly errorMessages: Set<string>;
+  private readonly filename: string;
+  private readonly extentAccount: Account | undefined;
   private constructor(filename: string, options: OpenOptions) {
+    this.filename = filename; this.extentAccount = options.extentAccount;
     this.errorMessages = new Set(sqlErrorMessages(options.errorMessages ?? []));
     this.mode = options.integerMode ?? 'mixed';
     const channel = new MessageChannel(); this.replies = channel.port1;
     const extension = import.meta.url.endsWith('.mts') ? '.mts' : '.mjs';
-    this.worker = new Worker(new URL(`./connection.worker${extension}`, import.meta.url), {workerData: {filename, options: {...options, integerMode: this.mode}, replies: channel.port2}, transferList: [channel.port2]});
+    const {extentAccount: _extentAccount, ...workerOptions} = options;
+    this.worker = new Worker(new URL(`./connection.worker${extension}`, import.meta.url), {workerData: {filename, options: {...workerOptions, integerMode: this.mode}, replies: channel.port2}, transferList: [channel.port2]});
     this.ready = new Promise((resolve, reject) => {
       this.worker.once('message', (value: unknown) => {if (record(value) && value.kind === 'ready') resolve(); else reject(new Error('SQLITE_WORKER_READY_INVALID'));});
       this.worker.once('error', reject);
@@ -150,7 +156,7 @@ export class WorkerConnection implements Connection, AsyncDisposable {
     const result = this.schedule(this.tail, action); this.tail = result.then(() => undefined, () => undefined); return result;
   }
   /** Internal cursor commands keep the same admission and worker queue. */
-  execute(command: Command): Promise<unknown> {return this.exclusive(() => this.send(command));}
+  execute(command: Command): Promise<unknown> {return this.exclusive(async () => {const value = await this.send(command); await this.observeExtent(); return value;});}
   release(command: Command): Promise<void> {return this.closing ?? this.execute(command).then(() => undefined);}
   private configureCommand(command: Command): void {
     if (this.callbackContext.getStore()?.active) throw new NativeSqliteError(21, 'callback_reentry');
@@ -158,6 +164,13 @@ export class WorkerConnection implements Connection, AsyncDisposable {
     this.configuration = this.configuration.then(async () => {await this.request(command);});
     // The next SQL operation or close observes the original registration error.
     this.configuration.catch(() => undefined);
+  }
+  private async observeExtent(): Promise<void> {
+    const account = this.extentAccount; if (account === undefined || this.filename === ':memory:') return;
+    for (const suffix of ['', '-wal', '-shm']) {
+      try {account.observe(this.filename + suffix, BigInt((await stat(this.filename + suffix)).size));}
+      catch (cause) {if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') account.observe(this.filename + suffix, 0n); else throw cause;}
+    }
   }
   configure(option: 'integerMode', value: IntegerMode): this;
   configure(option: 'busyTimeout', value: number): this;

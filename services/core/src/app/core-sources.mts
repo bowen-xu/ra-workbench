@@ -8,5 +8,5 @@ import {staticSqlErrorMessages} from '../storage/sql-error-messages.mts';
 const errorMessages = staticSqlErrorMessages(MIGRATIONS.map(migration => migration.sql));
 export function sources(): AppStoreSources {
   const libraryPath = sqliteLibraryResource(process.platform, process.env.RESEARCH_ASSISTANT_SQLITE_LIBRARY);
-  return {contextCatalogSource: source(), sqlConnectionFactory: filename => WorkerConnection.open(filename, {libraryPath, errorMessages})};
+  return {contextCatalogSource: source(), sqlConnectionFactory: (filename, options) => WorkerConnection.open(filename, {libraryPath, errorMessages, ...(options?.extentAccount === undefined ? {} : {extentAccount: options.extentAccount})})};
 }
