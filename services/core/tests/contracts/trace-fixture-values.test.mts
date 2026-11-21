@@ -1,3 +1,4 @@
+import {templateSnapshotValue, sqlCount} from '../original/runtime-plugins/literature-trace/fixture-values.mts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {NativeConnection} from '../../src/storage/native-sqlite/connection.mts';
@@ -37,4 +38,13 @@ test('original cfg-test resource constructors retain actual producers and delega
   assert.equal(reads.get('claims'), 'claims'); assert.equal(claims.reads, reads); assert.equal(claims.get('claim'), 'claim');
   const matrix = matrixSqlForTest([...seven, ...seven]), derived = derivedSqlForTest(seven);
   assert.equal(matrix.get('ids'), 'claim'); assert.equal(derived.get('ids'), 'claim');
+});
+
+test('original fixture values encode public template identities and exact bounded SQL counts', () => {
+  const value = {reference: {templateResourceId: 'synthetic-template', templateResourceRevision: 9223372036854775807n}, fields: [{id: 'question', title: '问题', question: 'What?', claimIds: [], color: null}]};
+  assert.deepEqual(templateSnapshotValue(value), {templateResourceId: 'synthetic-template', templateResourceRevision: 9223372036854775807n, fields: [{id: 'question', title: '问题', question: 'What?', claimIds: []}]});
+  assert.equal(templateSnapshotValue(null), null);
+  assert.equal(sqlCount(7n), 7); assert.equal(sqlCount(7), 7);
+  assert.equal(sqlCount(BigInt(Number.MAX_SAFE_INTEGER)), Number.MAX_SAFE_INTEGER);
+  for (const invalid of [undefined, '7', 0.5, -1n, BigInt(Number.MAX_SAFE_INTEGER) + 1n]) assert.throws(() => sqlCount(invalid));
 });

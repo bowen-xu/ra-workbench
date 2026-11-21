@@ -30,11 +30,11 @@ export async function package_(t: TestContext) {
 export class Fixture {
   private constructor(readonly package_: TempDir, private readonly data: TempDir, readonly db: Database, readonly service: LiteratureTraceService, readonly key: string, private readonly input: string | null, private readonly execution: string | null) {}
   static async create(t: TestContext, provider: boolean): Promise<Fixture> {
-    const {root: package_, catalog, key} = await package_(t); if (!provider) await fs.rm(path.join(package_.path, 'writing'), {recursive: true});
+    const {root: packageRoot, catalog, key} = await package_(t); if (!provider) await fs.rm(path.join(packageRoot.path, 'writing'), {recursive: true});
     const data = await TempDir.create(t), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); await sql.exec(SQL.fixture[0]!);
     const db = await Database.open(sql, path.join(data.path, 'data-log')), service = new LiteratureTraceService(catalog); let input: string | null = null, execution: string | null = null;
     if (provider) {const staged = await stageFor(service.catalog, key, NativeProfile.NoteTraceDecision); assert.ok(staged.inputDirectory); input = staged.inputDirectory.path(); execution = staged.directory.path(); const host = NativeHost.spawnFor(staged, key, NativeProfile.NoteTraceDecision); await timeout(host.initialize()); const slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}}
-    return new Fixture(package_, data, db, service, key, input, execution);
+    return new Fixture(packageRoot, data, db, service, key, input, execution);
   }
   static legacy(): LegacyImportDraft {return {requestId: 'synthetic-legacy', catalog: null, paperId: 'paper', presentation: null};}
   static startup(): StartupImportDraft {return {catalog: null, presentations: [], contexts: []};}

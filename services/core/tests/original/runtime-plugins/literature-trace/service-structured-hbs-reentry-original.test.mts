@@ -1,3 +1,4 @@
+import {record} from '../../serde-value.mts';
 /** Original structured_hbs/tests/reentry.rs two complete tests. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +14,7 @@ test('unsettled_transaction_upgrades_existing_read_failure_to_unknown_and_fences
 test('durable_receipt_and_cas_take_priority_over_a_pending_cached_rejection', async t => {
   const values = [portrait(0), portrait(1)], fixture = await Fixture.new(t, values, false, new RuntimeEvents(() => {})), request = () => ({id: 'core-reentry:1', expectedVersion: 0n, saved: structuredClone(values[0]!), baseline: structuredClone(values[1]!)}), receipt = await fixture.service.structuredHbs(fixture.store, fixture.id, {kind: 'commit', value: request()});
   const sources = async () => {const value = new RuntimeHbsSources(); value.reading = await selection.select(fixture.service.catalog, fixture.key); assert.equal(value.policy.store(0n, input(values[0]!), {Err: {kind: 'invalidInput', detail: 'cached rejection must remain unused'}}, {packageKey: fixture.key, instanceId: 'synthetic-unused-origin', nativeRequestId: 'synthetic-unused-native:1'}), true); return value;};
-  const [, replay] = await attempt(fixture.store, fixture.id, {kind: 'commit', value: request()}, await sources()); assert.equal(replay.ok, true); if (!replay.ok) throw replay.error; assert.deepEqual(replay.value, receipt);
-  const stale = {...request(), id: 'core-reentry:2'}, [, conflict] = await attempt(fixture.store, fixture.id, {kind: 'commit', value: stale}, await sources()); assert.equal(conflict.ok, true); if (!conflict.ok) throw conflict.error; assert.equal(conflict.value.type, 'conflict');
+  const [, replay] = await attempt(fixture.store, fixture.id, {kind: 'commit', value: request()}, await sources()); assert.equal(replay.ok, true); assert.deepEqual(replay.value, receipt);
+  const stale = {...request(), id: 'core-reentry:2'}, [, conflict] = await attempt(fixture.store, fixture.id, {kind: 'commit', value: stale}, await sources()); assert.equal(conflict.ok, true); assert.equal(record(conflict.value).type, 'conflict');
   const reused = {...request(), saved: portrait(99)}, [, refused] = await attempt(fixture.store, fixture.id, {kind: 'commit', value: reused}, await sources()); assert.ok(!refused.ok && refused.error.kind === 'failure', 'request fingerprint refusal before cached policy'); assert.ok(refused.error.failure.failure.error.startsWith('MODEL_REQUEST_ID_REUSED')); assert.equal(await calls(fixture), 2); await fixture.service.shutdown();
 });

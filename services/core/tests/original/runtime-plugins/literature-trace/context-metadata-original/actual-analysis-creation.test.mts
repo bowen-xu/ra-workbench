@@ -1,3 +1,4 @@
+import {sqlText} from '../../../sqlite-values.mts';
 import {copyDto} from "../../../serde-value.mts";
 import {requiredValue as requireFixtureValue} from "../../../serde-value.mts";
 /** Original analysis_creation.rs: creation, original conversation reuse, supersession and rollback. */
@@ -5,7 +6,7 @@ import {test} from 'node:test';import assert from 'node:assert/strict';
 import type {PaperAnalysisWorkflowDraft} from '@research-assistant/workbench-backend-sdk/analysis-workflow';
 import {actualPackage} from './actual-package-fixture.mts';
 import {Fixture,withDb,rowValues,scalar,object,must,requiresPackage} from './actual-matrix-fixture.mts';
-async function seed(f:Fixture):Promise<PaperAnalysisWorkflowDraft>{return withDb(f.store,async db=>{const provider=(await rowValues(db,'select provider_id from ai_provider_settings order by provider_id limit 1'))[0];assert.equal(typeof provider,'string');await db.run("insert into paper_context_snapshots(id,paper_id,context_hash,context_schema_version,created_at) values('create-snapshot','paper',?1,1,'old')",['f'.repeat(64)]);return{paperId:'paper',contextSnapshotId:'create-snapshot',providerId:provider,modelId:'original-model',reasoningEffort:'high',promptSetVersion:'paper-analysis-tools-v3'};});}
+async function seed(f:Fixture):Promise<PaperAnalysisWorkflowDraft>{return withDb(f.store,async db=>{const provider=(await rowValues(db,'select provider_id from ai_provider_settings order by provider_id limit 1'))[0];assert.equal(typeof provider,'string');await db.run("insert into paper_context_snapshots(id,paper_id,context_hash,context_schema_version,created_at) values('create-snapshot','paper',?1,1,'old')",['f'.repeat(64)]);return{paperId:'paper',contextSnapshotId:'create-snapshot',providerId:sqlText(provider),modelId:'original-model',reasoningEffort:'high',promptSetVersion:'paper-analysis-tools-v3'};});}
 const create=(f:Fixture,draft:PaperAnalysisWorkflowDraft)=>f.service.createAnalysisWorkflow(f.store,f.key,draft);
 const counts=(f:Fixture)=>withDb(f.store,db=>rowValues(db,'select (select count(*) from paper_analysis_workflows),(select count(*) from paper_analysis_turns),(select count(*) from agent_paper_analysis_bindings),(select count(*) from paper_generation_conversations)'));
 test('actual_package_creates_original_workflow_and_reuses_or_replaces_the_shared_conversation',requiresPackage,async t=>{

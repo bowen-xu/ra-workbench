@@ -1,3 +1,6 @@
+import {isFixtureJson} from './fixture-values.mts';
+import {ResourceOperationErrorSerde} from '../../../../src/runtime-plugins/literature-hbs/operation.mts';
+import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 /** Original structured_hbs/tests/write_flow.rs four complete tests and five original helpers. */
 import test from 'node:test';
@@ -25,7 +28,7 @@ test('malformed_json_and_stale_resource_settle_before_an_unused_plugin_decision'
 });
 test('mismatched_template_input_is_technical_and_preserves_durable_stage_without_normal_result', async t => {
   const value = template('Original dispatch'), fixture = await prepared(t, [response(template('Wrong input'), false)]), input = await write(fixture, json(value)); let error;
-  try {await fixture.service.writeResource(fixture.store, structuredClone(input)); assert.fail('expected mismatched template rejection');} catch (cause) {error = cause as import('../../../../src/structured-resources.mts').WriteError;}
+  try {await fixture.service.writeResource(fixture.store, structuredClone(input)); assert.fail('expected mismatched template rejection');} catch (cause) {assert.ok(isFixtureJson(cause));error = ResourceOperationErrorSerde.decode(encodeJsonValue(cause));}
   assert.equal(error.code, 'storage_error'); assert.equal(error.requestId, input.requestId); assert.ok(error.message.includes('重试原保存请求')); const native = error.nativeFailure!; assert.equal(native.code, 'plugin_host_response_mismatch'); assert.equal(native.kind, 'technical');
   await fixture.read(async db => {assert.equal(db.inTransaction, false); const resource = await resources.get(db, fixture.id); await resources.attachLatestDraft(db, resource); assert.equal(resource.draft!.content, input.content); for (const sql of SQL['tests/write_flow.rs']) assert.equal(await scalar(db, sql, [input.requestId]), 0n);}); await fixture.service.shutdown();
 });

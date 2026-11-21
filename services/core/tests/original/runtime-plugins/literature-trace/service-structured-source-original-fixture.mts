@@ -1,3 +1,4 @@
+import {sqlText} from '../../sqlite-values.mts';
 import {errorWire} from './fixture-values.mts';
 import type {MutableDto} from "../../serde-value.mts";
 import {copyDto} from "../../serde-value.mts";
@@ -56,7 +57,7 @@ export class Fixture {
   async buildOnly() {return (await buildResponse(await this.buildInput()))[0];}
   async prepared(): Promise<Prepared> {
     const [built, prepared] = await buildResponse(await this.buildInput()), pages = authorizedPages([['selected', 0]]); prepared.contextItems = copyDto(restrictItems(prepared.contextItems, pages));
-    const input: context.SnapshotProjectionInputV1 = {paperId: 'paper', attachmentStatuses: prepared.attachmentStatuses, contextItems: prepared.contextItems, imageHashes: new Map()}, projection = await policy.project(input), projected = outcome({operation: 'project', cborBase64: encodePayload(input, context.SnapshotProjectionInputV1Serde)}, {status: 'projected', projectionCborBase64: encodePayload(projection, context.SnapshotProjectionV1Serde)});
+    const input: context.SnapshotProjectionInputV1 = {paperId: 'paper', attachmentStatuses: prepared.attachmentStatuses, contextItems: prepared.contextItems, imageHashes: {}}, projection = await policy.project(input), projected = outcome({operation: 'project', cborBase64: encodePayload(input, context.SnapshotProjectionInputV1Serde)}, {status: 'projected', projectionCborBase64: encodePayload(projection, context.SnapshotProjectionV1Serde)});
     const digestInput: context.SnapshotDigestInputV1 = {paperId: 'paper', contextSchemaVersion: projection.contextSchemaVersion, attachments: structuredClone(projection.attachments), items: structuredClone(projection.items)}, digest = await policy.digest(digestInput);
     return {build: built, project: projected, digest: outcome({operation: 'digest', cborBase64: encodePayload(digestInput, context.SnapshotDigestInputV1Serde)}, {status: 'digested', contextHash: digest}), projection};
   }
@@ -71,7 +72,7 @@ export class Fixture {
   async lifecycle(): Promise<string> {try {return await fs.readFile(this.log, 'utf8');} catch {return '';}}
   async entered(index: number): Promise<boolean> {try {await timed((async () => {for (;;) {if ((await this.lifecycle()).split(/\r?\n/).some(line => line === `call ${index}`)) break; await delay(5);}})()); return true;} catch {return false;}}
   counts() {return this.db(counts);}
-  async proof(): Promise<JsonValue> {return this.db(async db => {const raw = await scalar(db, SQL['tests/fixture.rs'][0]!, [this.record.conversation_id, this.record.request_id]); assert.equal(typeof raw, 'string'); return decodeJsonValue(Buffer.from(raw));});}
+  async proof(): Promise<JsonValue> {return this.db(async db => {const raw = await scalar(db, SQL['tests/fixture.rs'][0]!, [this.record.conversation_id, this.record.request_id]); assert.equal(typeof raw, 'string'); return decodeJsonValue(Buffer.from(sqlText(raw)));});}
   rawParse(value: string) {return this.db(db => db.run(SQL['tests/fixture.rs'][1]!, [value]));}
   async snapshotSubmission(snapshot: string): Promise<void> {this.record = await submission(this.store, snapshot);}
 }
@@ -84,7 +85,7 @@ export function submission(store: AppStore, snapshot: string | null): Promise<Su
   const grants = copyDto(await resourceGrants.grants(db, [{kind: 'paper', resourceId: 'paper', attachmentId: 'selected', pageIndex: 0}], null)); if (snapshot !== null) {const anchor = decodeJsonValue(Buffer.from(grants[0]!.anchor!)); requireJsonObject(anchor).sourceSnapshotId = snapshot; grants[0]!.anchor = json(anchor);}
   const input: SubmissionInput = {remoteCompactionV2: null, text: 'Read only granted PDF page', userInput: [], skillInstructions: [], model: {providerId: 'fixture-generation', modelId: 'fixture-v1', revision: null}, reasoningEffort: null, serviceTier: null, context: grants, instructions: [], instructionConfigs: [], skills: []}, record = await insertIn(db, id, randomUUID(), input); await db.exec('COMMIT'); return record;
   } catch (cause) {await db.exec('ROLLBACK'); throw cause;}});}
-export function seed(store: AppStore): Promise<void> {return withDb(store, async db => {await db.run(SQL['tests/fixture.rs'][5]!); for (const [file, hash, text] of [['selected', 'a'.repeat(64), 'Authorized source'], ['unselected', 'b'.repeat(64), 'Unshared secret']]) {await db.run(SQL['tests/fixture.rs'][6]!, [hash, `${file}.pdf`]); await db.run(SQL['tests/fixture.rs'][7]!, [file, hash, `${file}.pdf`]); const raw = {pages: {'1': {page_no: 1n, size: {width: 200, height: 400}}, '2': {page_no: 2n, size: {width: 200, height: 400}}}, texts: [{self_ref: '#/texts/0', text, prov: [{page_no: 1n, bbox: {l: 20, t: 40, r: 120, b: 80}}]}, {self_ref: '#/texts/1', text: 'Ungranted page', prov: [{page_no: 2n, bbox: {l: 20, t: 40, r: 120, b: 80}}]}]}; await db.run(SQL['tests/fixture.rs'][8]!, [`parse-${file}`, file, hash, json(raw)]);}});}
+export function seed(store: AppStore): Promise<void> {return withDb(store, async db => {await db.run(SQL['tests/fixture.rs'][5]!); for (const [file, hash, text] of [['selected', 'a'.repeat(64), 'Authorized source'], ['unselected', 'b'.repeat(64), 'Unshared secret']] as const) {await db.run(SQL['tests/fixture.rs'][6]!, [hash, `${file}.pdf`]); await db.run(SQL['tests/fixture.rs'][7]!, [file, hash, `${file}.pdf`]); const raw = {pages: {'1': {page_no: 1n, size: {width: 200, height: 400}}, '2': {page_no: 2n, size: {width: 200, height: 400}}}, texts: [{self_ref: '#/texts/0', text, prov: [{page_no: 1n, bbox: {l: 20, t: 40, r: 120, b: 80}}]}, {self_ref: '#/texts/1', text: 'Ungranted page', prov: [{page_no: 2n, bbox: {l: 20, t: 40, r: 120, b: 80}}]}]}; await db.run(SQL['tests/fixture.rs'][8]!, [`parse-${file}`, file, hash, json(raw)]);}});}
 export async function callCount(f: Fixture): Promise<number> {return (await f.lifecycle()).split(/\r?\n/).filter(line => line.startsWith('call ')).length;}
 export async function hostAbsent(f: Fixture): Promise<void> {const slot = await f.service.hostMutex.acquire(); try {assert.equal(f.service.host, null);} finally {slot.release();}}
 export async function awaitOwner(f: Fixture): Promise<void> {await timed((async () => {for (;;) {const guard = f.service.doiOperations.tryWrite(); if (guard !== null) {guard.release(); break;} await delay(5);}})());}

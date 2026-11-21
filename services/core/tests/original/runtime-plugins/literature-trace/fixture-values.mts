@@ -1,3 +1,6 @@
+import {PaperTemplateSnapshotSerde, type PaperTemplateSnapshot} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
+import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {sqlInteger} from '../../sqlite-values.mts';
 import assert from 'node:assert/strict';
 import {isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 
@@ -14,4 +17,15 @@ export function errorWire(error: unknown): Record<string, JsonValue> {
   assert.ok(isFixtureJson(value));
   assert.ok(isJsonObject(value));
   return value;
+}
+
+/** Original serde_json::to_value for the owned public template snapshot. */
+export function templateSnapshotValue(value: PaperTemplateSnapshot | null): JsonValue {
+  return value === null ? null : decodeJsonValue(PaperTemplateSnapshotSerde.encode(value));
+}
+/** Original small fixture counts remain numbers after exact SQL integer validation. */
+export function sqlCount(value: unknown): number {
+  const count = sqlInteger(value);
+  assert.ok(count >= 0n && count <= BigInt(Number.MAX_SAFE_INTEGER));
+  return Number(count);
 }

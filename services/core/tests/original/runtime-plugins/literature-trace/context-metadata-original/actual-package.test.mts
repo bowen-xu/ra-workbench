@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {copyDto} from "../../../serde-value.mts";
 /** Original ignored actual-controlled-package metadata oracle test; never builds/copies a private plugin. */
 import test from 'node:test';
@@ -6,9 +7,9 @@ import {encodeJsonValue, decodeJsonValue, type JsonValue} from '@research-assist
 import * as sourceTools from '../../../../../src/agent/source-tools.mts';
 import {actualPackage, expectedMetadata, metadataRecord, compareRead, Fixture, withDb} from './actual-package-fixture.mts';
 import {SQL} from './actual-package-resources.mts';
-function object(value: JsonValue): Record<string, JsonValue> {assert.ok(value !== null && typeof value === 'object' && !Array.isArray(value)); return value;}
-function array(value: JsonValue): JsonValue[] {assert.ok(Array.isArray(value)); return value;}
-function text(value: JsonValue): string {assert.ok(typeof value === 'string'); return value;}
+function object(value: JsonValue | undefined): Record<string, JsonValue> {assert.ok(isJsonObject(value)); return value;}
+function array(value: JsonValue | undefined): JsonValue[] {assert.ok(Array.isArray(value)); return value;}
+function text(value: JsonValue | undefined): string {assert.ok(typeof value === 'string'); return value;}
 test('actual_controlled_package_metadata_bytes_match_app_static_oracle', {skip: 'requires explicit repository .tmp package root and exact content key'}, async t => {
   const [catalog, key] = await actualPackage(), fixture = await Fixture.create(t);
   await withDb(fixture.store, async db => {await db.run(SQL[0]!, ['Unicode Ω\nquoted "value" and \\ slash']); await db.run(SQL[1]!);}); await fixture.mixed(true); await fixture.bindActualPackage(catalog, key);
@@ -21,5 +22,5 @@ test('actual_controlled_package_metadata_bytes_match_app_static_oracle', {skip: 
   const again = await fixture.execute(search); assert.ok(!again.is_error, again.content); assert.deepEqual(decodeJsonValue(Buffer.from(again.content, 'utf8')), first); assert.equal(await fixture.proofs(), 2n);
   const slot = await fixture.service.hostMutex.acquire(); try {const host = fixture.service.host; assert.ok(host, 'actual package host was used'); assert.equal(host.packageKey(), key); assert.notEqual(host.requestIdentity(), null);} finally {slot.release();}
   frozen.input.context[0]!.text = await withDb(fixture.store, db => expectedMetadata(db, 'paper')); assert.deepEqual(Buffer.from(frozen.input.context[0]!.text), Buffer.from(metadataBody)); await fixture.service.shutdown(); const stopped = await fixture.service.hostMutex.acquire(); try {assert.equal(fixture.service.host, null);} finally {stopped.release();}
-  console.log(Buffer.from(encodeJsonValue({acceptance: 'actual-controlled-context-metadata-package', packageKey: key, readViewId: full.readViewId, metadataProofs: 0n, mixedCoreProofs: 2n, normalHostShutdown: true})).toString());
+  console.log(Buffer.from(encodeJsonValue({acceptance: 'actual-controlled-context-metadata-package', packageKey: key, readViewId: text(full.readViewId), metadataProofs: 0n, mixedCoreProofs: 2n, normalHostShutdown: true})).toString());
 });

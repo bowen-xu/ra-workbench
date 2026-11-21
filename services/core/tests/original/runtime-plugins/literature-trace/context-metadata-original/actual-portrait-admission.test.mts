@@ -4,7 +4,7 @@ import {originalSql} from "../../../sqlite-hooks.mts";
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {AiCommandError, AiError} from '../../../../../src/ai/error.mts';
-import {AiEvidenceBundleSerde} from '../../../../../src/ai/candidate-contracts.mts';
+import {AiEvidenceBundleSerde} from '@research-assistant/workbench-backend-sdk/candidate-review/contracts';
 import {actualPackage,preparedPreview} from './actual-package-fixture.mts';
 import {seededTask,stablePreview} from './actual-analysis-overview-fixture.mts';
 import * as protocol from './protocol.mts';

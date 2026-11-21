@@ -1,3 +1,4 @@
+import {PrepareRequest} from '../../../../src/ai/paper-reading-contracts.mts';
 import {requiredValue as requireFixtureValue} from "../../serde-value.mts";
 import {RetrievalSelection} from '../../../../src/agent/retrieval-context.mts';
 /** Original paper preparation/preview/submission/retrieval/turn helper bodies; same Core writers. */
@@ -16,11 +17,11 @@ import {insertIn} from '../../../../src/agent/repository/submissions.mts';
 import {submissionContextFromPreview} from '../../../../src/ai/paper-context/agent-preview.mts';
 import {Fixture, context, policy, PaperContextResources, outcome, encodePayload, randomUUID, scalar, rows, SQL, tasks, type JsonValue} from './service-structured-source-original-fixture.mts';
 export {preparation, previews, readingSources};
-export const prepareRequest = () => ({paperId: 'paper', attachmentIds: ['selected'], imageAssets: []});
+export const prepareRequest = () => new PrepareRequest('paper', ['selected'], []);
 export async function catalogResponse(input: CatalogInput): Promise<CatalogOutput> {return policy.policyCatalog(input);}
 export async function preparationOutputs(f: Fixture): Promise<CatalogOutput[]> {
-  const package_ = (await f.service.catalog.discover()).packages[0], resources = await PaperContextResources.load(f.service.catalog, requireFixtureValue(package_)), capture = await f.db(db => resources.captureBuild(db, 'paper', ['selected'])), prepared = await policy.build(capture.input), projection: context.SnapshotProjectionInputV1 = {paperId: 'paper', attachmentStatuses: structuredClone(prepared.attachmentStatuses), contextItems: prepared.contextItems, imageHashes: new Map()};
-  const inputs = [{operation: 'build', cborBase64: encodePayload(capture.input, context.PaperContextBuildInputV1Serde)}, {operation: 'prepare', cborBase64: encodePayload({kind: 'snapshotReady', attachmentStatuses: prepared.attachmentStatuses}, PaperPreparationInputV1Serde)}, {operation: 'project', cborBase64: encodePayload(projection, context.SnapshotProjectionInputV1Serde)}] as const; return Promise.all(inputs.map(input => catalogResponse({kind: 'preparePaperContext', input})));
+  const package_ = (await f.service.catalog.discover()).packages[0], resources = await PaperContextResources.load(f.service.catalog, requireFixtureValue(package_)), capture = await f.db(db => resources.captureBuild(db, 'paper', ['selected'])), prepared = await policy.build(capture.input), projection: context.SnapshotProjectionInputV1 = {paperId: 'paper', attachmentStatuses: structuredClone(prepared.attachmentStatuses), contextItems: prepared.contextItems, imageHashes: {}};
+  const inputs = [{operation: 'build', cborBase64: encodePayload(capture.input, context.PaperContextBuildInputV1Serde)}, {operation: 'prepare', cborBase64: encodePayload({snapshotReady: {attachmentStatuses: prepared.attachmentStatuses}}, PaperPreparationInputV1Serde)}, {operation: 'project', cborBase64: encodePayload(projection, context.SnapshotProjectionInputV1Serde)}] as const; return Promise.all(inputs.map(input => catalogResponse({kind: 'preparePaperContext', input})));
 }
 export function spawnPreparation(f: Fixture) {const store = f.store.clone(); return tasks.spawn(() => preparation.prepareContext(store, prepareRequest()));}
 export async function preparePreview(f: Fixture): Promise<readonly [PaperContextRequest, CatalogOutput[]]> {

@@ -1,3 +1,6 @@
+import {isFixtureJson} from './fixture-values.mts';
+import {ResourceOperationErrorSerde} from '../../../../src/runtime-plugins/literature-hbs/operation.mts';
+import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 /** Original structured_hbs/tests/review_flow.rs three complete cases and five helpers. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,7 +24,7 @@ test('trusted_keep_undo_redo_keeps_one_immutable_package_and_the_original_owner'
 });
 test('out_of_scope_selection_is_a_matched_technical_failure_before_any_review_write', async t => {
   const fixture = await Fixture.new(t, [], false, new RuntimeEvents(() => {})), original = await candidate(fixture); await fixture.responses([{kind: 'unreviewedFields', selection: {input: selection(original), selectedFieldIds: ['outside-pending']}}]); const request = keep(original); let error;
-  try {await fixture.service.reviewResource(fixture.store, structuredClone(request)); assert.fail('expected review rejection');} catch (cause) {error = cause as import('../../../../src/structured-resources.mts').ResourceError;}
+  try {await fixture.service.reviewResource(fixture.store, structuredClone(request)); assert.fail('expected review rejection');} catch (cause) {assert.ok(isFixtureJson(cause));error = ResourceOperationErrorSerde.decode(encodeJsonValue(cause));}
   assert.equal(error.requestId, request.requestId); const diagnostic = error.nativeFailure!; assert.equal(diagnostic.kind, 'technical'); assert.equal(diagnostic.outcome, 'rolledBack'); assert.equal(diagnostic.code, 'plugin_host_response_mismatch'); assert.ok(diagnostic.instanceId !== null); assert.ok(diagnostic.nativeRequestId !== null);
   await fixture.read(async db => {const after = await resources.get(db, original.id); assert.equal(after.revision, original.revision); assert.deepEqual(after.content, original.content); assert.deepEqual(after.reviewBaseline, original.reviewBaseline); assert.equal(await scalar(db, SQL['tests/review_flow.rs'][0]!, [request.requestId]), 0n);}); await fixture.service.shutdown();
 });
