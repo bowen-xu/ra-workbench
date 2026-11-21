@@ -1,6 +1,6 @@
 // Complete synthetic CFF INDEX/DICT/charstring/outline fixture from font/dotsection.rs tests (MIT).
 import assert from 'node:assert/strict';
-import * as ttfParser from 'ttf-parser';
+import * as ttfParser from '../../../../src/engine/render/font/ttf-parser-compat.mts';
 import {f32Min, f32Max} from '../../../../src/engine/document/f32.mts';
 const u16 = (value: number): Buffer => {const result = Buffer.alloc(2); result.writeUInt16BE(value & 0xffff); return result;};
 export function index(entries: readonly Uint8Array[]): Buffer {const output = [u16(entries.length)]; if (entries.length === 0) return Buffer.concat(output); output.push(Buffer.from([2])); let offset = 1; output.push(u16(offset)); for (const entry of entries) {offset += entry.length; output.push(u16(offset));} output.push(...entries.map(entry => Buffer.from(entry))); return Buffer.concat(output);}

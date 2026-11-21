@@ -350,6 +350,12 @@ importers:
         specifier: 2.15.2
         version: 2.15.2
 
+  packages/tiny-skia:
+    dependencies:
+      canvaskit-wasm:
+        specifier: 0.42.0
+        version: 0.42.0
+
   packages/ui: {}
 
   services/core:
@@ -475,6 +481,9 @@ importers:
       '@huggingface/tokenizers':
         specifier: 0.2.0
         version: 0.2.0
+      '@pdf-lib/fontkit':
+        specifier: 1.1.1
+        version: 1.1.1
       '@research-assistant/node-runtime':
         specifier: workspace:*
         version: link:../../packages/node-runtime
@@ -493,6 +502,9 @@ importers:
       onnxruntime-node:
         specifier: 1.31.1
         version: 1.31.1
+      tiny-skia:
+        specifier: workspace:*
+        version: link:../../packages/tiny-skia
       ws:
         specifier: 8.23.0
         version: 8.23.0
@@ -1694,6 +1706,9 @@ packages:
   '@vitest/utils@4.1.10':
     resolution: {integrity: sha512-fy9am/HWxbaGt/Sawrp90vt6Y6jQwf1RX77cz3uwoJwJVMli/e1IEwRPnMNJ7vKfPTwo0diXifkpPvwH9v7nGA==}
 
+  '@webgpu/types@0.1.21':
+    resolution: {integrity: sha512-pUrWq3V5PiSGFLeLxoGqReTZmiiXwY3jRkIG5sLLKjyqNxrwm/04b4nw7LSmGWJcKk59XOM/YRTUwOzo4MMlow==}
+
   abbrev@5.0.0:
     resolution: {integrity: sha512-/XrFJgzQQQHpti1raDJC6m4ws6aNktmjBlhk8Fdlk7LwCEuDoieEJJY9OFHjfiFJFFRM2tK+Ky/IsfbbmlMu1w==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
@@ -1770,6 +1785,9 @@ packages:
 
   caniuse-lite@1.0.30001826:
     resolution: {integrity: sha512-wTB+9tIbLro/BCXwLuNV1meHE4L9dS6dArMDwgYfNBPMYScqClHyGunhkCSDtHhe/69Xl0sHlKgBVZ+fNsYtWA==}
+
+  canvaskit-wasm@0.42.0:
+    resolution: {integrity: sha512-N3ikotmzYwDVAcpQKDMptBT2P5pIEWS9ywdmrQA2awwaMF9cxKEFuxZZHv9ay1Em9kDjxDsPtwUzDm1uNj136g==}
 
   cborg@7.0.0:
     resolution: {integrity: sha512-YYXJ+ozY26INm46oz2P+iOww/LhrfgPz2CuHaskDcitt0rKyh6LlWhNCfMlxxcdD+k7m0TspkRvcPPXAGYzZ8w==}
@@ -4380,6 +4398,8 @@ snapshots:
       convert-source-map: 2.0.0
       tinyrainbow: 3.2.0
 
+  '@webgpu/types@0.1.21': {}
+
   abbrev@5.0.0:
     optional: true
 
@@ -4462,6 +4482,10 @@ snapshots:
     optional: true
 
   caniuse-lite@1.0.30001826: {}
+
+  canvaskit-wasm@0.42.0:
+    dependencies:
+      '@webgpu/types': 0.1.21
 
   cborg@7.0.0: {}
 

@@ -198,7 +198,11 @@ function objectBytes(value: PdfObject): Uint8Array {
     case 'string': { const text = latin(value.value).replace(/[\\()]/gu, '\\$&').replace(/\r/gu, '\\r').replace(/\n/gu, '\\n'); return bytes('(' + text + ')'); }
     case 'reference': return bytes(`${value.id[0]} ${value.id[1]} R`); case 'array': return bytes('[ ' + value.value.map(item => latin(objectBytes(item))).join(' ') + ' ]');
     case 'dictionary': return bytes('<< ' + [...value.value].map(([key, item]) => `/${key} ${latin(objectBytes(item))}`).join(' ') + ' >>');
-    case 'stream': { const dictionary = new Map(value.value.dict); dictionary.set('Length', {kind: 'integer', value: BigInt(value.value.content.length)}); return bytes(latin(objectBytes({kind: 'dictionary', value: dictionary})) + '\nstream\n' + latin(value.value.content) + '\nendstream'); }
+    case 'stream': {
+      const dictionary = new Map(value.value.dict); dictionary.set('Length', {kind: 'integer', value: BigInt(value.value.content.length)});
+      const prefix = bytes(latin(objectBytes({kind: 'dictionary', value: dictionary})) + '\nstream\n'), suffix = bytes('\nendstream'), output = new Uint8Array(prefix.length + value.value.content.length + suffix.length);
+      output.set(prefix); output.set(value.value.content, prefix.length); output.set(suffix, prefix.length + value.value.content.length); return output;
+    }
   }
 }
 

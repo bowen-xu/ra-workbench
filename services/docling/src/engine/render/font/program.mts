@@ -1,6 +1,6 @@
 /** Original outline builders and embedded sfnt/CFF program discovery. */
 import * as tinySkia from 'tiny-skia';
-import * as ttfParser from 'ttf-parser';
+import * as ttfParser from './ttf-parser-compat.mts';
 import { Mat } from '../geom.mts';
 import { strip, stripSfnt } from './dotsection.mts';
 import type { GlyphPath, Program } from './types.mts';

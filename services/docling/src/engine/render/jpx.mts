@@ -9,8 +9,8 @@ export function decode(bytes: Uint8Array, indexed: boolean, target: readonly [nu
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0 || channels <= 0) throw new Error('jpx: empty image');
   const full = interleaveTiles(image.tiles, width, height, channels);
   const resized = target === null ? {width, height, data: full} : resize(full, width, height, channels, target);
-  const alphaChannels = expectedComponents !== null && expectedComponents > 0 && channels === expectedComponents + 1;
-  const ncomp = alphaChannels ? expectedComponents! : channels;
+  const alphaChannels = (expectedComponents !== null && expectedComponents > 0 && channels === expectedComponents + 1) || (expectedComponents === null && channels === 4);
+  const ncomp = alphaChannels ? (expectedComponents ?? channels - 1) : channels;
   const color: Color = indexed ? 'Other' : expectedComponents === 1 || (expectedComponents === null && ncomp === 1) ? 'Gray' : expectedComponents === 3 || (expectedComponents === null && ncomp === 3) ? 'Rgb' : expectedComponents === 4 && !alphaChannels ? 'Cmyk' : 'Other';
   if (!alphaChannels) return {width: resized.width, height: resized.height, ncomp, data: resized.data, alpha: null, color};
   const data = new Uint8Array(resized.width * resized.height * ncomp), alpha = new Uint8Array(resized.width * resized.height);

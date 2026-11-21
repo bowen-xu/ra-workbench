@@ -27,7 +27,20 @@ The JPX adapter uses the pinned `jpeg2000@1.1.1` package. Its Apache-2.0 notice
 is reproduced below; the adapter retains the original tile, component, alpha and
 reduction contracts and is covered by the focused fixture tests in
 `tests/original/render/jpx-adapter.test.mts`. The remaining tiny-skia and
-ttf-parser imports are still source-stage integration work.
+ttf-parser imports are now provided by the project-owned `tiny-skia` and
+`ttf-parser-compat.mts` adapters. CanvasKit and fontkit remain replaceable
+third-party runtime implementations; they are covered by the original render
+and font contract groups.
+
+## CanvasKit and fontkit
+
+`packages/tiny-skia` uses `canvaskit-wasm@0.42.0`, Copyright (c) 2011 Google
+Inc., under the BSD-3-Clause license. Redistribution must retain the copyright,
+conditions and disclaimer from the package's `LICENSE` file.
+
+The font adapter uses `@pdf-lib/fontkit@1.1.1`, licensed under the MIT license.
+The package's upstream attribution and license terms remain part of the
+distribution; the adapter adds no copied font data.
 
 ## jpeg2000
 

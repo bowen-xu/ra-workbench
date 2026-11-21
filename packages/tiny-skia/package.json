@@ -1,0 +1,15 @@
+{
+  "name": "tiny-skia",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "canvaskit-wasm": "0.42.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.mts",
+      "import": "./src/index.mts"
+    }
+  }
+}

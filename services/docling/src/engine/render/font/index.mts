@@ -1,5 +1,5 @@
 /** Original PDF renderer font loading, code/glyph selection and document cache. */
-import * as ttfParser from 'ttf-parser';
+import * as ttfParser from './ttf-parser-compat.mts';
 import type * as tinySkia from 'tiny-skia';
 import type { ObjectId, PdfDictionary, PdfDocument, PdfObject, PdfStream } from '../../pdf/object-model.mts';
 import { Mat } from '../geom.mts';

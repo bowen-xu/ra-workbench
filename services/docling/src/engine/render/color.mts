@@ -103,7 +103,7 @@ export class ColorSpace {
   }
 }
 
-function labToRgb(l: number, a: number, b: number, white: Triple): Triple {
+export function labToRgb(l: number, a: number, b: number, white: Triple): Triple {
   const m = (l + 16) / 116, ll = m + a / 500, n = m - b / 200;
   const g = (x: number): number => x >= 6 / 29 ? x * x * x : 108 / 841 * (x - 4 / 29);
   const x = white[0] * g(ll), y = white[1] * g(m), z = white[2] * g(n);

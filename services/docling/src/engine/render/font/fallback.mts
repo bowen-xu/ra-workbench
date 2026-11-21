@@ -1,7 +1,7 @@
 /** Original deployment-first/host-font fallback resolver (docling-pdf, MIT). */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, extname, basename, delimiter } from 'node:path';
-import * as ttfParser from 'ttf-parser';
+import * as ttfParser from './ttf-parser-compat.mts';
 import { resolveAsset } from '../../assets.mts';
 import { flag, nonempty, debugLog } from '../../env.mts';
 
@@ -29,7 +29,7 @@ function fontDirs(): string[] {
     system ? { home: process.env['HOME'] ?? null, windir: process.env['WINDIR'] ?? null } : null);
 }
 
-function fontDirsFrom(models: string, extra: string | null, host: HostDirs | null): string[] {
+export function fontDirsFrom(models: string, extra: string | null, host: HostDirs | null): string[] {
   const dirs = [models];
   if (extra !== null) dirs.push(...extra.split(delimiter));
   if (host === null) return dirs;
