@@ -16,8 +16,8 @@ import {Fixture} from './save-original-fixture.mts';
 import {timeout, WAIT} from './service-original-fixture.mts';
 import {saveSql as SQL} from './foundations-original-resources.mts';
 import type {SaveTaskPlatform} from './save-original-task-contract.mts';
-// Missing pure Node worker/owned-task/channel binding is a later physical gate, not a replacement action.
-import {platform} from './save-original-platform-node.mts';
+// Original closures use the Node observer/channel binding and actual Core owners.
+import {platform} from './save-original-task-node.mts';
 const tasks: SaveTaskPlatform = platform;
 const unix = {skip: process.platform === 'win32'};
 async function probe<T>(pending: Promise<T>, milliseconds: number): Promise<{timedOut: true} | {timedOut: false; value: T}> {try {return {timedOut: false, value: await timeout(pending, milliseconds)};} catch (cause) {if (cause instanceof NativeWaitTimeout) return {timedOut: true}; throw cause;}}
@@ -34,7 +34,7 @@ test('real_project_exit_after_commit_keeps_the_committed_outcome_and_never_repla
   assert.equal(error.code, 'plugin_host_exited'); assert.equal(error.exitCode, 41); assert.ok(error.saveOutcome); assert.equal(error.saveOutcome.status, 'committed'); if (error.saveOutcome.status !== 'committed') assert.fail(`expected known committed output failure: ${error}`);
   const itemId = error.saveOutcome.itemId; parse(itemId); assert.equal(error.packageKey, fixture.key); assert.ok(error.instanceId !== null && error.requestId !== null); assert.equal(error.cleanupError, null, `safe cleanup diagnostic: ${error}`); assert.equal(fixture.service.host, null); assert.equal(await exists(fixture.directory) || await exists(fixture.executable), false);
   await onConnection(fixture.db, async db => {assert.deepEqual(await row(db, SQL[1]), [itemId, 'Committed synthetic title']); for (const sql of [SQL[2], SQL[3], SQL[4]]) assert.equal(await integer(db, sql), 1n);});
-  await timeout(fixture.service.shutdown()); await fixture.db.shutdown(); await fixture.db.raw.run(async raw => {if (raw.open) await raw.close();});
+  await timeout(fixture.service.shutdown()); await fixture.db.close();
 });
 
 test('aborted_client_does_not_abort_t1_and_shutdown_waits_for_one_reopenable_commit', unix, async t => {
@@ -58,8 +58,8 @@ test('aborted_client_does_not_abort_t1_and_shutdown_waits_for_one_reopenable_com
   const waitedForT1 = observation.timedOut; if (observation.timedOut) await timeout(shutdown.promise);
   assert.equal(cancelled.ok, false); if (cancelled.ok) assert.fail('client did not cancel'); assert.equal(tasks.isCancelled(cancelled.error), true); assert.equal(retainedHostOwner, true, 'client abort released the Core-owned save'); assert.equal(waitedForT1, true, 'shutdown completed before the active SQL was released');
   assert.equal(Atomics.load(attempts, 0), 1n); assert.equal(fixture.service.host, null); assert.equal(await exists(fixture.directory) || await exists(fixture.executable), false);
-  await fixture.db.shutdown(); await fixture.db.raw.run(async raw => {if (raw.open) await raw.close();});
+  await fixture.db.close();
   const sql = await openDatabase(path.join(fixture.data.path, 'store.sqlite3')); await migrate(sql); const reopened = await Database.open(sql, path.join(fixture.data.path, 'data-log'));
   await onConnection(reopened, async db => {assert.deepEqual(await row(db, SQL[6]), ['lifecycle-synthetic-id', 'Committed synthetic title']); assert.equal(await integer(db, SQL[7]), 1n); assert.equal(await integer(db, SQL[8]), 1n);});
-  await reopened.shutdown(); if (sql.open) await sql.close();
+  await reopened.close();
 });

@@ -15,7 +15,7 @@ import {NativeHost} from '../../../../src/runtime-plugins/native/transport.mts';
 import {NativeProfile} from '../../../../src/runtime-plugins/native/profile.mts';
 import {LiteratureTraceService} from '../../../../src/runtime-plugins/literature-trace/service.mts';
 import {literatureFixture, TempDir, readManifest, array, exists} from '../native/package-original-fixture.mts';
-import {openDatabase} from '../../notes/document-save-fixture.mts';
+import {openFixtureConnection} from '../../agent/sqlite-fixture-owner.mts';
 import {resourceDirectory} from './data-original-fixture.mts';
 import {timeout} from './service-original-fixture.mts';
 import {save_HOST} from './foundations-original-resources.mts';
@@ -38,10 +38,13 @@ export class Fixture {
       ['catalog', ['list-active-ids', 'search-fts-ids', 'search-year-ids', 'item-main', 'item-creators', 'item-tags', 'item-attachments', 'item-project-ids', 'item-metadata-sources']],
       ['catalog-save', ['item-upsert', 'creators-delete', 'creator-insert', 'item-creator-insert', 'doi-delete', 'doi-insert', 'tags-delete', 'tag-insert', 'item-tag-insert', 'provenance-upsert', 'search-delete', 'search-insert', 'duplicate-doi-ids', 'duplicate-title-ids', 'duplicate-insert']]
     ] as const) for (const name of names) {const filename = `${prefix}-${name}.v1.sql`; await fs.copyFile(path.join(resourceDirectory(), filename), path.join(root, 'data', filename));}
-    const key = requireFixtureValue((await catalog.discover()).packages[0]).packageKey, data = await TempDir.create(t), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql);
-    const db = await Database.open(sql, path.join(data.path, 'data-log')), staged = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(staged.inputDirectory);
+    const key = requireFixtureValue((await catalog.discover()).packages[0]).packageKey, data = await TempDir.create();
+    let db:Database|undefined,service:LiteratureTraceService|undefined;
+    t.after(async()=>{await service?.shutdown();await db?.close();await data[Symbol.asyncDispose]();});
+    const sql = await openFixtureConnection(path.join(data.path, 'store.sqlite3'),async connection=>{if(db)await db.close();else await connection.close();});await migrate(sql);
+    db = await Database.open(sql, path.join(data.path, 'data-log'));const staged = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(staged.inputDirectory);
     const directory = staged.inputDirectory.path(), executable = staged.directory.path(), host = NativeHost.spawnFor(staged, key, NativeProfile.NoteTraceDecision); await timeout(host.initialize());
-    const service = new LiteratureTraceService(catalog), slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}
+    service = new LiteratureTraceService(catalog);const slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}
     const draft = CatalogDraftSerde.decode(encodeJsonValue({id, itemType: 'journalArticle', title: '  Committed synthetic title  ', abstractText: ' Synthetic abstract ', issuedYear: 2026n, containerTitle: ' Journal ', bibtexKey: 'synthetic', creators: [{familyName: 'Example', givenName: 'Ada'}], tags: ['synthetic'], sourceKind: 'user'}));
     return new Fixture(package_, data, db, service, key, directory, executable, draft);
   }

@@ -1,3 +1,4 @@
+import {originalSql} from '../../sqlite-hooks.mts';
 import {sqlText} from '../../sqlite-values.mts';
 import {copyDto} from "../../serde-value.mts";
 import {object as requireJsonObject} from "../../serde-value.mts";
@@ -30,7 +31,7 @@ test('held_real_prepare_allows_the_original_core_note_writer_before_batch_dispat
 });
 test('aborted_wait_keeps_one_batch_and_shutdown_waits_for_sql_then_real_cold_reopen', unix, async t => {
   const fixture = await Fixture.create(t, true), note = await fixture.data.note(), [enteredTx, enteredRx] = tasks.channel<void>(), [releaseTx, releaseRx] = tasks.channel<void>(), attempts = new BigUint64Array(new SharedArrayBuffer(8));
-  await fixture.data.read(async db => {db.function('test_import_batch_barrier', {deterministic: false}, () => {Atomics.add(attempts, 0, 1n); enteredTx.send(undefined); releaseRx.recv(); return 0n;}); await db.exec(SQL.tests[1]!);});
+  await fixture.data.read(async db => {originalSql(db).createScalarFunction('test_import_batch_barrier', 0, {deterministic: false}, async () => {Atomics.add(attempts, 0, 1n); enteredTx.send(undefined); await releaseRx.recv(); return 0n;}); await db.exec(SQL.tests[1]!);});
   const client = start(fixture); await fixture.prepareSeen(); await fixture.releasePrepare(); await timeout(tasks.spawnBlocking(() => enteredRx.recvTimeout(WAIT)).promise); client.abort(); let cancelled: unknown; try {await client.promise;} catch (cause) {cancelled = cause;}
   const hostProbe = fixture.service.hostMutex.tryAcquire(), retainedOwner = hostProbe === null; hostProbe?.release(); const service = fixture.service, shutdown = tasks.spawn(() => service.shutdown()); await timeout((async () => {while (!fixture.service.stopping) await sleep(5);})());
   const held = await probe(shutdown.promise, 100); releaseTx.send(undefined); const waited = held.timedOut, result = held.timedOut ? await timeout(shutdown.promise).then(value => ({ok: true, value} as const), (error: unknown) => ({ok: false, error} as const)) : held.result;

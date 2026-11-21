@@ -7,10 +7,10 @@ import path from 'node:path';
 import {fixture, PDF} from './service-attachments-original-fixture.mts';
 import {failure} from '../native/package-original-fixture.mts';
 import {timeout, WAIT} from './service-original-fixture.mts';
-import type {ServiceLifecyclePlatform, SqlReadContext} from './service-lifecycle-original-contract.mts';
-// Real worker/channel/Arc adapter remains a physical gate. No fixture action/result dispatcher.
-import {platform} from './save-original-platform-node.mts';
-const tasks: ServiceLifecyclePlatform = platform;
+import type {SqlReadContext} from './service-lifecycle-original-contract.mts';
+// Original closures use the Node observer/channel binding and actual Core owners.
+import {platform} from './save-original-task-node.mts';
+const tasks = platform;
 test('pdf_bytes_position_and_index_reads_complete_while_host_is_busy', async t => {
   const f = await fixture(t), host = await f.service.hostMutex.acquire();
   try {const [bytes, state, indexed] = await timeout(Promise.all([f.service.attachments(f.store.clone(), f.key, f.read()), f.service.attachments(f.store.clone(), f.key, {kind: 'getState', itemId: 'paper', attachmentId: f.attachmentId}), f.service.attachments(f.store.clone(), f.key, {kind: 'isIndexed', attachmentId: f.attachmentId})]));

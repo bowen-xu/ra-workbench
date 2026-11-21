@@ -7,14 +7,14 @@ import {Fixture, RuntimeEvents, portrait, resources, tasks as sharedTasks, timeo
 import type {ReferenceTasks} from './service-reference-original-fixture.mts';
 import type {Receiver} from './save-original-task-contract.mts';
 import {openDatabase} from './service-nal-lifecycle-original-fixture.mts';
-interface StdMutex<T> {lock(): {value: T; release(): void};}
+interface StdMutex<T> {lock(): Promise<{value: T; release(): void}>;}
 interface HbsTasks extends ReferenceTasks {mutex<T>(value: T): StdMutex<T>;}
 const tasks: HbsTasks = sharedTasks, WAIT = 8000;
 async function entered(receiver: Receiver<void>): Promise<boolean> {try {await timeout(tasks.spawnBlocking(() => receiver.recvTimeout(WAIT)).promise); return true;} catch {return false;}}
 const trySend = (sender: {send(value: void): void}) => {try {sender.send(undefined);} catch { /* Original let _ = send. */ }};
 test('aborted_caller_and_shutdown_retain_final_sql_metadata_and_notification', async t => {
   const [notifyEntered, notifyRx] = tasks.channel<void>(), [notifyRelease, notifyReleaseRx] = tasks.channel<void>(), receiver = tasks.mutex(notifyReleaseRx), notifications = new BigUint64Array(new SharedArrayBuffer(8));
-  const events = new RuntimeEvents(name => {if (name === 'research-assistant:structured-resource-changed') {Atomics.add(notifications, 0, 1n); trySend(notifyEntered); let locked; try {locked = receiver.lock();} catch {throw new Error('synthetic notify lock');} try {try {locked.value.recvTimeout(WAIT);} catch {throw new Error('synthetic notify release');}} finally {locked.release();}}});
+  const events = new RuntimeEvents(async name => {if (name === 'research-assistant:structured-resource-changed') {Atomics.add(notifications, 0, 1n); trySend(notifyEntered); let locked; try {locked = await receiver.lock();} catch {throw new Error('synthetic notify lock');} try {try {await locked.value.recvTimeout(WAIT);} catch {throw new Error('synthetic notify release');}} finally {locked.release();}}});
   const values = [portrait(0), portrait(1)], fixture = await Fixture.new(t, values, false, events), [sqlEntered, sqlRx] = tasks.channel<void>(), [sqlRelease, sqlReleaseRx] = tasks.channel<void>(), commits = new BigUint64Array(new SharedArrayBuffer(8));
   await fixture.read(async db => {originalSql(db).updateHook(async (action: string, database: string, table: string, _rowid: bigint) => {if (action === 'insert' && database === 'main' && table === 'hbs_commit_receipts') {Atomics.add(commits, 0, 1n); trySend(sqlEntered); try {await sqlReleaseRx.recvTimeout(WAIT);} catch { /* Original ignored receive error. */ }}});});
   const service = fixture.service, store = fixture.store, id = fixture.id, caller = tasks.spawn(() => service.structuredHbs(store, id, {kind: 'commit', value: {id: 'core-hbs-cancel:1', expectedVersion: 0n, saved: structuredClone(values[0]!), baseline: structuredClone(values[1]!)}}));

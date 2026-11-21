@@ -1,3 +1,4 @@
+import {originalSql} from '../../sqlite-hooks.mts';
 import {string as requireJsonString} from "../../serde-value.mts";
 /** Original service/nal_query/tests.rs all three original cancellation/rejection/unknown-outcome bodies. */
 import test from 'node:test';
@@ -14,7 +15,7 @@ const unix = {skip: process.platform === 'win32'};
 test('aborted_query_client_keeps_t1_owned_until_shutdown_and_one_cold_reopenable_commit', unix, async t => {
   const fixture = await QueryFixture.prepareSave(t); assert.equal(fixture.db.logged(), true);
   const [enteredTx, enteredRx] = tasks.channel<void>(), [releaseTx, releaseRx] = tasks.channel<void>(), attempts = new BigUint64Array(new SharedArrayBuffer(8));
-  await locked(fixture.db, async db => {db.function('test_nal_query_save_barrier', {deterministic: false}, () => {Atomics.add(attempts, 0, 1n); enteredTx.send(undefined); releaseRx.recv(); return 0n;}); await db.exec(SQL.queryTest[0]!);});
+  await locked(fixture.db, async db => {originalSql(db).createScalarFunction('test_nal_query_save_barrier', 0, {deterministic: false}, async () => {Atomics.add(attempts, 0, 1n); enteredTx.send(undefined); await releaseRx.recv(); return 0n;}); await db.exec(SQL.queryTest[0]!);});
   const service = fixture.service, database = fixture.db, key = fixture.key, content = structuredClone(fixture.content), client = tasks.spawn(() => service.saveNalQueries(database, key, content, 0n));
   await timeout(tasks.spawnBlocking(() => enteredRx.recvTimeout(WAIT)).promise);
   // Only the external wait is aborted; the accepted SQL worker and original host mutex remain owned.

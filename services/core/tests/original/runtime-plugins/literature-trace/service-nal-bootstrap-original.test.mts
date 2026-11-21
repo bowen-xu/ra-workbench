@@ -1,3 +1,4 @@
+import {originalSql} from '../../sqlite-hooks.mts';
 import {object as requireJsonObject} from "../../serde-value.mts";
 /** Original service/nal_bootstrap/tests.rs all four case bodies. No platform bridge executes during source transfer. */
 import test from 'node:test';
@@ -16,7 +17,7 @@ test('aborted_bootstrap_waiter_keeps_t1_owned_and_shutdown_waits_for_one_cold_re
   const fixture = await BootstrapFixture.twoPhases(t); assert.equal(fixture.db.logged(), true); assert.deepEqual((await fixture.snapshot())[0], [0n, 0n, 0n]);
   const [enteredTx, enteredRx] = tasks.channel<void>(), [releaseTx, releaseRx] = tasks.channel<void>(), attempts = new BigUint64Array(new SharedArrayBuffer(8));
   await locked(fixture.db, async db => {
-    db.function('test_bootstrap_flag_barrier', {deterministic: false}, () => {Atomics.add(attempts, 0, 1n); enteredTx.send(undefined); releaseRx.recv(); return 0n;});
+    originalSql(db).createScalarFunction('test_bootstrap_flag_barrier', 0, {deterministic: false}, async () => {Atomics.add(attempts, 0, 1n); enteredTx.send(undefined); await releaseRx.recv(); return 0n;});
     await db.exec(SQL.bootstrapTest[0]!);
   });
   const service = fixture.service, database = fixture.db, key = fixture.key, client = tasks.spawn(() => service.readNalBootstrap(database, key));
