@@ -1,4 +1,4 @@
-/** Original finite FFI operation boundary, now asynchronous TypeScript over Node-API. */
+/** Original finite Node-API operation boundary, now asynchronous TypeScript over Node-API. */
 import { SEMANTIC_ENGINE_ABI_VERSION } from '@research-assistant/semantic-engine-api';
 import type { EngineEnvelope, EngineRequest, EngineResponse } from '@research-assistant/semantic-engine-api';
 import { decodeEngineRequest, decodeOpenRequest, encodeEngineEnvelope } from '@research-assistant/workbench-backend-sdk/semantic-engine';

@@ -45,7 +45,7 @@ export class LanceDbStore {
     try { rows = await this.table.query().toArrow(); }
     catch (cause) { throw new EngineError('LanceDb', '', { cause }); }
     const rowIds = stringColumn(rows, 'row_id'), hashes = stringColumn(rows, 'input_sha256'), vectors = rows.getChild('vector');
-    if (!vectors || !(vectors.type instanceof FixedSizeList) || !(vectors.type.valueType instanceof Float32)) throw new EngineError('IncompatibleSchema');
+    if (!vectors || !isArrowType(vectors.type, 16) || !isArrowType(vectors.type.valueType, 3)) throw new EngineError('IncompatibleSchema');
     const metadata: StoredVectorMetadata[] = [];
     for (let index = 0; index < rows.numRows; index++) {
       const vector = vectors.get(index); if (!vector) throw new EngineError('IncompatibleSchema');
@@ -64,9 +64,10 @@ export class LanceDbStore {
     let rows: ArrowTable;
     try { rows = await this.table.vectorSearch(vector).distanceType('cosine').limit(Number(limit)).toArrow(); }
     catch (cause) { throw new EngineError('LanceDb', '', { cause }); }
+    if (rows.numRows === 0) return [];
     const ids = stringColumn(rows, 'row_id'), representations = stringColumn(rows, 'representation_id'), subjects = stringColumn(rows, 'subject_id');
     const revisions = rows.getChild('subject_revision'), distances = rows.getChild('_distance');
-    if (!revisions || !(revisions.type instanceof Int64) || !distances || !(distances.type instanceof Float32)) throw new EngineError('IncompatibleSchema');
+    if (!revisions || !isArrowType(revisions.type, 2) || !distances || !isArrowType(distances.type, 3)) throw new EngineError('IncompatibleSchema');
     const hits: SemanticVectorSearchHit[] = [];
     for (let index = 0; index < rows.numRows; index++) {
       const rowId = ids.get(index), representationId = representations.get(index), subjectId = subjects.get(index), revision = revisions.get(index), distance = distances.get(index);
@@ -112,7 +113,11 @@ function sameField(left: Field, right: Field): boolean {
   return true;
 }
 function sameSchema(left: Schema, right: Schema): boolean { return sameMetadata(left.metadata, right.metadata) && left.fields.length === right.fields.length && left.fields.every((field, index) => !!right.fields[index] && sameField(field, right.fields[index])); }
-function stringColumn(rows: ArrowTable, name: string) { const column = rows.getChild(name); if (!column || !(column.type instanceof Utf8)) throw new EngineError('IncompatibleSchema'); return column; }
+function stringColumn(rows: ArrowTable, name: string) { const column = rows.getChild(name); if (!column || !isArrowType(column.type, 5)) throw new EngineError('IncompatibleSchema'); return column; }
+/** LanceDB may return Arrow objects from its bundled dependency copy. Compare
+ * the stable Arrow type IDs instead of instanceof, which is realm/package-copy
+ * sensitive while the schema contract itself is unchanged. */
+function isArrowType(type: {readonly typeId?: number} | undefined, expected: number): boolean { return type?.typeId === expected; }
 function validId(value: string): boolean { return /^[A-Za-z0-9_-]{1,160}$/.test(value); }
 function hasText(value: string): boolean { return /[^\p{White_Space}]/u.test(value); }
 function literal(value: string): string { return `'${value.replaceAll("'", "''")}'`; }

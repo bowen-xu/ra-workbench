@@ -6,8 +6,8 @@ import type { EngineRequest, EngineResponse, OpenRequest, SemanticNamespace, Sem
 import { decodeEngineEnvelope, encodeEngineRequest, encodeOpenRequest } from '@research-assistant/workbench-backend-sdk/semantic-engine';
 import { VectorError } from './error.mts';
 import type { SemanticVectorStore } from './model.mts';
-import type { EngineHandle, EngineReply } from './runtime/ffi.mts';
-type EngineModule = typeof import('./runtime/ffi.mts');
+import type { EngineHandle, EngineReply } from './runtime/node-api.mts';
+type EngineModule = typeof import('./runtime/node-api.mts');
 
 class EngineSession {
   private closing = false;
@@ -70,7 +70,7 @@ export async function loadLibrary(modulePath = requiredEngineModulePath()): Prom
   try {
     const native: unknown = await import(pathToFileURL(modulePath).href);
     if (!native || typeof native !== 'object' || !('connect' in native) || typeof native.connect !== 'function') throw new Error('required semantic engine export is missing');
-    const engine = await import('./runtime/ffi.mts');
+    const engine = await import('./runtime/node-api.mts');
     if (engine.abiVersion() !== SEMANTIC_ENGINE_ABI_VERSION) throw new VectorError('EngineAbiMismatch');
     return engine;
   } catch (cause) { if (cause instanceof VectorError) throw cause; throw new VectorError('EngineLoad', 'native Node SDK module could not load', { cause }); }
