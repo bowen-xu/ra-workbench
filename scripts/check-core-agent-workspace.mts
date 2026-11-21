@@ -17,9 +17,11 @@ for(const relative of ['tests/original/agent/workspace','tests/original/agent/pr
 // Complete original process consumers, retaining their actual Hook launchers and stdin/drain owners.
 for(const file of ['compaction-process.test.mjs','stop-process.test.mjs'])
   tests.push(path.join(root,'services/core/lib/tests/original/agent/hook-original',file));
+const originalTestFiles=tests.length;
+tests.push(path.join(root,'services/core/lib/tests/contracts/compile-workspace-bindings.test.mjs'));
 // Real filesystem descriptors, SQL workers, PTYs and owned child processes.
 // Run the complete check outside the sandbox; all data are isolated fixtures.
 execFileSync(process.execPath, ['--no-experimental-strip-types', '--test', '--test-concurrency=1',
   '--test-timeout=30000', ...tests], {cwd: root, stdio: 'inherit',
     env: {...process.env, RA_CORE_TEST_SQL_ADAPTER: 'worker'}});
-console.info(JSON.stringify({status: 'passed', originalTestFiles: tests.length, emittedJavaScript: true}));
+console.info(JSON.stringify({status: 'passed', originalTestFiles, contractTestFiles: 1, emittedJavaScript: true}));
