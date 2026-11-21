@@ -7,4 +7,4 @@ export function ownerProcessId(owner: ProcessOwner): number {
   assert.ok(pid !== null && pid !== undefined, 'owned child has not been reaped');
   return pid;
 }
-export function pipeProcessId(pipe: PipeProcess): number {return ownerProcessId(pipe.owner);}
+export function pipeProcessId(pipe: PipeProcess): number {return pipe.processId();}

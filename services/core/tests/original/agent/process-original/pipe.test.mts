@@ -1,3 +1,4 @@
+import {pipeProcessId} from '../cfg-test-original/process-id-sources.mts';
 // Original process/pipe/tests.rs seven complete byte/process-group lifecycle tests.
 import test from 'node:test';import assert from 'node:assert/strict';
 import {writeFileSync,existsSync} from 'node:fs';import {join} from 'node:path';import {setTimeout as sleep} from 'node:timers/promises';
@@ -51,6 +52,6 @@ test('spawn_failures_are_typed_and_do_not_echo_command_arguments',{skip:!unix},t
 test('pipe_command_has_an_independent_session_and_process_group',{skip:!unix},async t=>{
   const [value,input]=PipeProcess.spawn(spec(temporary(t),`printf '%s' "$$"; exec /bin/sleep 60`,'agent-process-test'));input.close();
   const output=await timeout(5000,value.nextOutput());assert.ok(output);const pid=Number(bytes(output.bytes).toString()),lib=posix().library;
-  assert.equal(lib.func('int getsid(int pid)')(pid),pid);assert.equal(lib.func('int getpgid(int pid)')(pid),pid);
+  assert.equal(pipeProcessId(value),pid);assert.equal(lib.func('int getsid(int pid)')(pid),pid);assert.equal(lib.func('int getpgid(int pid)')(pid),pid);
   assert.notEqual(lib.func('int getsid(int pid)')(0),pid);value.terminate();await drain(value);
 });
