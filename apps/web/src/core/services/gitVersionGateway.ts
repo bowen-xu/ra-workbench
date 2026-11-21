@@ -21,7 +21,7 @@ const browserGitVersionGateway: ManuscriptVersionGateway = {
   async latestRestoreScope() { return unavailable(); },
 };
 
-const tauriGitVersionGateway: ManuscriptVersionGateway = {
+const electronGitVersionGateway: ManuscriptVersionGateway = {
   async initialize(manuscriptId) {
     return invoke<GitRepositoryView>("agent_initialize_manuscript_git_repository", { request: { manuscriptId } });
   },
@@ -67,5 +67,5 @@ const tauriGitVersionGateway: ManuscriptVersionGateway = {
 };
 
 export function getManuscriptVersionGateway(): ManuscriptVersionGateway {
-  return resolveAppGateway("getManuscriptVersionGateway", isDesktopRuntime() ? tauriGitVersionGateway : browserGitVersionGateway);
+  return resolveAppGateway("getManuscriptVersionGateway", isDesktopRuntime() ? electronGitVersionGateway : browserGitVersionGateway);
 }

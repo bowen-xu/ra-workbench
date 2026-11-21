@@ -25,15 +25,15 @@ export function speechInputHostFailure({
   hostname = typeof window === "undefined" ? "" : window.location.hostname,
   platform = typeof navigator === "undefined" ? "" : navigator.platform,
   protocol = typeof window === "undefined" ? "" : window.location.protocol,
-  tauriInternals = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window,
+  electronBridge = typeof window !== "undefined" && "researchAssistantDesktop" in window,
 }: {
   readonly desktop?: boolean;
   readonly hostname?: string;
   readonly platform?: string;
   readonly protocol?: string;
-  readonly tauriInternals?: boolean;
+  readonly electronBridge?: boolean;
 } = {}): string | undefined {
-  const unbundledDevelopment = tauriInternals
+  const unbundledDevelopment = electronBridge
     && /Mac/i.test(platform)
     && (protocol === "http:" || protocol === "https:")
     && (hostname === "127.0.0.1" || hostname === "localhost");

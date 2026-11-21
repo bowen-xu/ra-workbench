@@ -11,10 +11,10 @@ const browserGateway: GitWorktreeGateway = {
   async remove() { return unavailable(); },
 };
 
-const tauriGateway: GitWorktreeGateway = {
+const electronGateway: GitWorktreeGateway = {
   list: (manuscriptId) => invoke<readonly ManuscriptGitWorktree[]>("agent_list_git_worktrees", { request: { manuscriptId } }),
   create: (manuscriptId, revision) => invoke<ManuscriptGitWorktree>("agent_create_git_worktree", { request: { manuscriptId, ...(revision === undefined ? {} : { revision }) } }),
   remove: async (manuscriptId, worktreeId, discardChanges) => { await invoke("agent_remove_git_worktree", { request: { manuscriptId, worktreeId, discardChanges } }); },
 };
 
-export function getGitWorktreeGateway(): GitWorktreeGateway { return resolveAppGateway("getGitWorktreeGateway", isDesktopRuntime() ? tauriGateway : browserGateway); }
+export function getGitWorktreeGateway(): GitWorktreeGateway { return resolveAppGateway("getGitWorktreeGateway", isDesktopRuntime() ? electronGateway : browserGateway); }

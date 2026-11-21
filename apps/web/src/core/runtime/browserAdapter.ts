@@ -1,4 +1,3 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { getAppRuntime, type AppRuntime } from "./appRuntime";
 import {hasElectronBridge, desktopPlatformOperation} from './desktopTransport';
 import {diagnosticError} from '../services/diagnosticError';
@@ -9,7 +8,7 @@ export interface BrowserAdapter {
 }
 
 const systemBrowser: BrowserAdapter = {open: url => hasElectronBridge()
-  ? desktopPlatformOperation(platform => platform.opener.openWeb(url)) : openUrl(url)};
+  ? desktopPlatformOperation(platform => platform.opener.openWeb(url)) : Promise.reject(new Error('DESKTOP_OPENER_UNAVAILABLE'))};
 const webBrowser: BrowserAdapter = {
   async open(url) { window.open(url, "_blank", "noopener,noreferrer"); },
 };

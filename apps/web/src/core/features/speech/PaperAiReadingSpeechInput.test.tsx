@@ -18,9 +18,8 @@ import {
 } from "./PaperAiReadingSpeechInput";
 
 const notifications = vi.hoisted(() => ({ error: vi.fn(), warning: vi.fn() }));
-const tauri = vi.hoisted(() => ({ isTauri: vi.fn(() => false) }));
 vi.mock("../../services/notifications", () => ({ notify: notifications }));
-vi.mock("@tauri-apps/api/core", () => ({ isTauri: tauri.isTauri }));
+vi.mock("../../runtime/appRuntime", () => ({hasPlatformCapabilities: () => true}));
 
 class FakeSpeechRecognition implements SpeechRecognitionLike {
   static latest: FakeSpeechRecognition | undefined;
@@ -57,8 +56,6 @@ describe("Paper AI reading speech input", () => {
     (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     notifications.error.mockReset();
     notifications.warning.mockReset();
-    tauri.isTauri.mockReset();
-    tauri.isTauri.mockReturnValue(false);
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -67,7 +64,7 @@ describe("Paper AI reading speech input", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     Reflect.deleteProperty(window, "webkitSpeechRecognition");
-    Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
+    Reflect.deleteProperty(window, "researchAssistantDesktop");
     Reflect.deleteProperty(window, "confirm");
     vi.restoreAllMocks();
     FakeSpeechRecognition.latest = undefined;
@@ -94,11 +91,10 @@ describe("Paper AI reading speech input", () => {
     expect(button?.getAttribute("aria-label")).toBe("当前环境不支持语音输入");
   });
 
-  it("blocks Web Speech before start in an unbundled Tauri development process", async () => {
-    tauri.isTauri.mockReturnValue(true);
+  it("blocks Web Speech before start in an unbundled Electron development process", async () => {
     vi.spyOn(window.navigator, "platform", "get").mockReturnValue("MacIntel");
     Object.assign(window, {
-      __TAURI_INTERNALS__: {},
+      researchAssistantDesktop: {},
       webkitSpeechRecognition: FakeSpeechRecognition,
     });
     await act(async () => root.render(<Harness />));
@@ -109,21 +105,21 @@ describe("Paper AI reading speech input", () => {
       hostname: "127.0.0.1",
       platform: "MacIntel",
       protocol: "http:",
-      tauriInternals: true,
+      electronBridge: true,
     })).toContain("裸进程");
     expect(speechInputHostFailure({
       desktop: true,
       hostname: "localhost",
       platform: "MacIntel",
-      protocol: "tauri:",
-      tauriInternals: true,
+      protocol: "file:",
+      electronBridge: true,
     })).toBeUndefined();
     expect(speechInputHostFailure({
       desktop: true,
       hostname: "localhost",
       platform: "Win32",
       protocol: "http:",
-      tauriInternals: true,
+      electronBridge: true,
     })).toBeUndefined();
     expect(button?.disabled).toBe(false);
     expect(button?.getAttribute("aria-label")).toContain("pnpm bundle:dev");

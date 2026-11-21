@@ -24,10 +24,10 @@ const gateway = vi.hoisted(() => ({
   disconnectService: vi.fn(),
 }));
 
-vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => true }));
 vi.mock("../../services/doclingGateway", () => ({
   getDoclingGateway: () => gateway as unknown as DoclingGateway,
 }));
+vi.mock("../../runtime/appRuntime", () => ({hasPlatformCapabilities: () => true}));
 vi.mock("../../services/notifications", () => ({
   notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
 }));

@@ -2,7 +2,7 @@ import {beforeEach, expect, it, vi} from "vitest";
 import {PluginPackageError, WORKBENCH_UI_RUNTIME} from "@research-assistant/workbench-sdk";
 import type {invoke} from "../../../core/runtime/platformCore";
 import {createNativeWritingPreview} from "./nativeWritingPreview";
-import {tauriWritingGateway} from "./tauriWritingGateway";
+import {electronWritingGateway} from "./electronWritingGateway";
 
 const platform = vi.hoisted(() => ({invoke: vi.fn()}));
 vi.mock("../../../core/runtime/platformCore", () => ({invoke: platform.invoke}));
@@ -43,7 +43,7 @@ it("keeps the exact static command, source and receipt when Core disables the tr
 
 it("uses the real production gateway and only forwards the selected content key and source", async () => {
   platform.invoke.mockResolvedValueOnce(catalog()).mockResolvedValueOnce(receipt);
-  await expect(tauriWritingGateway.previewImport(sourcePath)).resolves.toBe(receipt);
+  await expect(electronWritingGateway.previewImport(sourcePath)).resolves.toBe(receipt);
   expect(platform.invoke.mock.calls).toEqual([
     ["list_runtime_plugin_packages"], ["preview_runtime_manuscript_import", {packageKey, sourcePath}],
   ]);

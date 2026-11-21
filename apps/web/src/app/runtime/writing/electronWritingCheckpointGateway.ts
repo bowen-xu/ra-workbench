@@ -2,7 +2,7 @@ import {invoke as invokePlatform} from "../../../core/runtime/platformCore";
 import {decodeWritingCheckpointRecord, decodeWritingDocumentCheckpoint} from "@research-assistant/writing";
 import type {WritingCheckpointGateway} from "@research-assistant/data/writing";
 
-export function createTauriWritingCheckpointGateway(invoke: typeof invokePlatform = invokePlatform): WritingCheckpointGateway {
+export function createElectronWritingCheckpointGateway(invoke: typeof invokePlatform = invokePlatform): WritingCheckpointGateway {
   return {
     async save(write) {
       const expected = decodeWritingDocumentCheckpoint(write.checkpoint);
@@ -22,4 +22,4 @@ export function createTauriWritingCheckpointGateway(invoke: typeof invokePlatfor
   };
 }
 
-export const tauriWritingCheckpointGateway = createTauriWritingCheckpointGateway();
+export const electronWritingCheckpointGateway = createElectronWritingCheckpointGateway();

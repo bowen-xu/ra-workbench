@@ -3,7 +3,7 @@ import type {WritingNoteAssetGateway} from "@research-assistant/data/writing";
 
 /** App owns these three fixed commands; it does not select an asset owner or
  * repeat the writing host's validation, naming, storage or recovery rules. */
-export function createTauriWritingNoteAssetGateway(
+export function createElectronWritingNoteAssetGateway(
   dispatch: typeof invoke,
 ): WritingNoteAssetGateway {
   return {
@@ -13,4 +13,4 @@ export function createTauriWritingNoteAssetGateway(
   };
 }
 
-export const tauriWritingNoteAssetGateway = createTauriWritingNoteAssetGateway(invoke);
+export const electronWritingNoteAssetGateway = createElectronWritingNoteAssetGateway(invoke);

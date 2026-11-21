@@ -3,7 +3,7 @@ import {afterEach, expect, it, vi} from "vitest";
 import {readClipboardText} from "./platformClipboard";
 const mocks=vi.hoisted(() => ({desktop:false,native:vi.fn()}));
 vi.mock("./platformCore", () => ({isDesktopRuntime:() => mocks.desktop}));
-vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({readText:mocks.native}));
+vi.mock("./desktopTransport", () => ({hasElectronBridge:() => mocks.desktop, desktopPlatformOperation: (operation: (platform: unknown) => unknown) => operation({clipboard:{readText:mocks.native}})}));
 afterEach(() => {mocks.desktop=false; mocks.native.mockReset(); vi.unstubAllGlobals();});
 it("uses the native text-only adapter on desktop and browser clipboard in preview",async () => {
   const browser=vi.fn().mockResolvedValue("browser");

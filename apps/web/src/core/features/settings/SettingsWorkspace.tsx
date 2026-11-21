@@ -64,7 +64,7 @@ export function SettingsWorkspace({ onOpenApiSettings, active: visible = true, b
           <section className="settings-section"><h3>关于应用</h3>
             <SettingGroup label="关于应用">
               <SettingRow title="应用版本"><span>{__APP_VERSION__}</span></SettingRow>
-              <SettingRow title="运行环境"><span>{isDesktopRuntime() ? "Tauri 2 · 本地桌面" : "浏览器预览"}</span></SettingRow>
+              <SettingRow title="运行环境"><span>{isDesktopRuntime() ? "Electron 2 · 本地桌面" : "浏览器预览"}</span></SettingRow>
               <SettingRow title="数据存储" description={isDesktopRuntime() ? "数据保存在本机应用数据目录。" : "浏览器数据与桌面应用隔离保存。"}>
                 <span>{isDesktopRuntime() ? "SQLite" : storageBackend(getAppRuntime().storage)}</span>
               </SettingRow>

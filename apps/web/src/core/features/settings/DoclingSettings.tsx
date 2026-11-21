@@ -164,7 +164,7 @@ export function DoclingSettings({ onManageModels, active: visible = true }: { re
           维持本客户端租约；断开不会终止其他客户端或直接杀死 daemon。
         </SettingsHint>
       </h2>
-      <p>使用原生 Rust Docling 与 FP32 模型解析 PDF，无需 Python 或 Conda。</p>
+      <p>使用原生 TypeScript Docling 与 FP32 模型解析 PDF，无需 Python 或 Conda。</p>
       <SettingGroup label="Docling 服务配置">
         <SettingRow title="启用本地 Docling 服务">
           <input

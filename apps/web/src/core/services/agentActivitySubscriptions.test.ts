@@ -8,7 +8,7 @@ const native = vi.hoisted(() => ({
   stop: vi.fn(),
   listen: vi.fn(),
 }));
-vi.mock("@tauri-apps/api/event", () => ({listen: native.listen}));
+vi.mock("../runtime/platformEvents", () => ({listen: native.listen}));
 
 import { agentCatalogGateway, agentSubtaskGateway } from "./agentGateway";
 

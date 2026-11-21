@@ -2,8 +2,11 @@ import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {getManuscriptVersionGateway, type ManuscriptVersionGateway} from "../public/gitVersions";
 import {selectAppRuntime, type AppRuntime} from "../runtime/appRuntime";
 
-const native = vi.hoisted(() => ({invoke: vi.fn(), isTauri: () => false}));
-vi.mock("@tauri-apps/api/core", () => native);
+const native = vi.hoisted(() => ({invoke: vi.fn()}));
+vi.mock("../runtime/platformCore", async () => {
+  const actual = await vi.importActual<typeof import("../runtime/platformCore")>("../runtime/platformCore");
+  return {...actual, invoke: native.invoke};
+});
 const storage: Storage = {length: 0, key: () => null, getItem: () => null, setItem() {}, removeItem() {}, clear() {}};
 const manuscriptId = "manuscript", commit = {sha: "commit-sha", timestampUnixSeconds: 7, subject: "saved version"};
 const scope = {conversationId: "conversation", requestId: "request", manuscriptId, contextSnapshotId: "snapshot"};

@@ -1,4 +1,3 @@
-import { isTauri } from "@tauri-apps/api/core";
 import {hasElectronBridge} from './desktopTransport';
 import type { AppGateways } from "./appGatewayTypes";
 import { getAppStorage, selectAppStorage } from "./appStorage";
@@ -36,7 +35,7 @@ export function selectAppRuntime(runtime: AppRuntime): void {
   selectAppStorage(runtime.storage);
 }
 export function getAppRuntime(): AppRuntime {
-  return selected ?? { mode: hasElectronBridge() || isTauri() ? "desktop" : "browser", get storage() { return getAppStorage(); }, gateways: {}, dispose() {} };
+  return selected ?? { mode: hasElectronBridge() ? "desktop" : "browser", get storage() { return getAppStorage(); }, gateways: {}, dispose() {} };
 }
 export function hasPlatformCapabilities(): boolean { return getAppRuntime().mode !== "browser"; }
 export function isAppPreview(): boolean { return selected?.mode === "preview"; }

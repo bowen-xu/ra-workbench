@@ -2,7 +2,10 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 
 const native = vi.hoisted(() => ({invoke: vi.fn()}));
-vi.mock("@tauri-apps/api/core", () => ({invoke: native.invoke, isTauri: () => true}));
+vi.mock("./desktopTransport", async () => {
+  const actual = await vi.importActual<typeof import("./desktopTransport")>("./desktopTransport");
+  return {...actual, hasElectronBridge: () => true, invokeDesktop: native.invoke};
+});
 beforeEach(() => {vi.resetModules(); native.invoke.mockReset(); vi.stubEnv("VITE_NATIVE_COMMAND_TRACE", "1");});
 afterEach(() => {vi.unstubAllEnvs(); delete (window as unknown as Record<string, unknown>).__nativeCommandDiagnostics;});
 

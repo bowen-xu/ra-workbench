@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const tauriMocks = vi.hoisted(() => ({
+const desktopMocks = vi.hoisted(() => ({
   invoke: vi.fn(async () => undefined),
-  isTauri: vi.fn(() => true),
   listen: vi.fn(),
   getCurrentWindow: vi.fn(),
   hide: vi.fn(async () => undefined),
@@ -14,15 +13,13 @@ const tauriMocks = vi.hoisted(() => ({
   keydownHandler: undefined as ((event: KeyboardEvent) => void) | undefined,
 }));
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: tauriMocks.invoke,
-  isTauri: tauriMocks.isTauri,
+vi.mock("../core/runtime/platformCore", () => ({
+  invoke: desktopMocks.invoke,
+  isDesktopRuntime: () => true,
 }));
-vi.mock("@tauri-apps/api/event", () => ({
-  listen: tauriMocks.listen,
-}));
-vi.mock("@tauri-apps/api/window", () => ({
-  getCurrentWindow: tauriMocks.getCurrentWindow,
+vi.mock("../core/runtime/platformEvents", () => ({listen: desktopMocks.listen}));
+vi.mock("../core/runtime/platformWindow", () => ({
+  getCurrentWindow: desktopMocks.getCurrentWindow,
 }));
 
 import { getReaderCloseCoordinator } from "../core/workspace/DocumentCloseCoordinator";
@@ -33,28 +30,28 @@ import {registerStoragePersistence} from "../core/runtime/storagePersistence";
 beforeEach(() => {
   selectAppStorage({length:0,key:()=>null,getItem:()=>null,setItem:()=>{},removeItem:()=>{},clear:()=>{}});
   vi.clearAllMocks();
-  tauriMocks.quitHandler = undefined;
-  tauriMocks.closeHandler = undefined;
-  tauriMocks.keydownHandler = undefined;
-  tauriMocks.listen.mockImplementation(async (_event: string, handler: () => Promise<void>) => {
-    tauriMocks.quitHandler = handler;
+  desktopMocks.quitHandler = undefined;
+  desktopMocks.closeHandler = undefined;
+  desktopMocks.keydownHandler = undefined;
+  desktopMocks.listen.mockImplementation(async (_event: string, handler: () => Promise<void>) => {
+    desktopMocks.quitHandler = handler;
     return vi.fn();
   });
-  tauriMocks.onCloseRequested.mockImplementation(async (
+  desktopMocks.onCloseRequested.mockImplementation(async (
     handler: (event: { preventDefault(): void }) => Promise<void>,
   ) => {
-    tauriMocks.closeHandler = handler;
+    desktopMocks.closeHandler = handler;
     return vi.fn();
   });
-  tauriMocks.getCurrentWindow.mockReturnValue({
-    hide: tauriMocks.hide,
-    isVisible: tauriMocks.isVisible,
-    close: tauriMocks.close,
-    onCloseRequested: tauriMocks.onCloseRequested,
+  desktopMocks.getCurrentWindow.mockReturnValue({
+    hide: desktopMocks.hide,
+    isVisible: desktopMocks.isVisible,
+    close: desktopMocks.close,
+    onCloseRequested: desktopMocks.onCloseRequested,
   });
   vi.stubGlobal("window", {
     addEventListener: vi.fn((event: string, handler: (event: KeyboardEvent) => void) => {
-      if (event === "keydown") tauriMocks.keydownHandler = handler;
+      if (event === "keydown") desktopMocks.keydownHandler = handler;
     }),
     removeEventListener: vi.fn(),
   });
@@ -68,9 +65,9 @@ describe("desktop reader lifecycle policy", () => {
     selectAppStorage(storage);
     const onError=vi.fn(),stop=await installDesktopLifecycle({onError});
     try {
-      await tauriMocks.quitHandler?.();
-      expect(tauriMocks.invoke).not.toHaveBeenCalled();expect(onError).toHaveBeenCalledWith(expect.stringContaining("WORKSPACE_STORAGE_FAILED"));
-      await tauriMocks.quitHandler?.();expect(flush).toHaveBeenCalledTimes(2);expect(tauriMocks.invoke).toHaveBeenCalledWith("confirm_app_quit");
+      await desktopMocks.quitHandler?.();
+      expect(desktopMocks.invoke).not.toHaveBeenCalled();expect(onError).toHaveBeenCalledWith(expect.stringContaining("WORKSPACE_STORAGE_FAILED"));
+      await desktopMocks.quitHandler?.();expect(flush).toHaveBeenCalledTimes(2);expect(desktopMocks.invoke).toHaveBeenCalledWith("confirm_app_quit");
     } finally {stop();}
   });
   it("maps Cmd+W to the active PDF tab before the native window", async () => {
@@ -85,7 +82,7 @@ describe("desktop reader lifecycle policy", () => {
     const uninstall = await installDesktopLifecycle();
     try {
       let prevented = false;
-      tauriMocks.keydownHandler?.({
+      desktopMocks.keydownHandler?.({
         key: "w",
         metaKey: true,
         ctrlKey: false,
@@ -95,7 +92,7 @@ describe("desktop reader lifecycle policy", () => {
       } as KeyboardEvent);
       await vi.waitFor(() => expect(commit).toHaveBeenCalledOnce());
       expect(prevented).toBe(true);
-      expect(tauriMocks.close).not.toHaveBeenCalled();
+      expect(desktopMocks.close).not.toHaveBeenCalled();
     } finally {
       uninstall();
       unregister();
@@ -105,7 +102,7 @@ describe("desktop reader lifecycle policy", () => {
   it("prepares and hides the window for Cmd+W when no reader tab is active", async () => {
     const uninstall = await installDesktopLifecycle();
     try {
-      tauriMocks.keydownHandler?.({
+      desktopMocks.keydownHandler?.({
         key: "w",
         metaKey: true,
         ctrlKey: false,
@@ -113,10 +110,10 @@ describe("desktop reader lifecycle policy", () => {
         defaultPrevented: false,
         preventDefault: vi.fn(),
       } as unknown as KeyboardEvent);
-      await vi.waitFor(() => expect(tauriMocks.hide).toHaveBeenCalledOnce());
-      expect(tauriMocks.isVisible).toHaveBeenCalledOnce();
-      expect(tauriMocks.close).not.toHaveBeenCalled();
-      expect(tauriMocks.invoke).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(desktopMocks.hide).toHaveBeenCalledOnce());
+      expect(desktopMocks.isVisible).toHaveBeenCalledOnce();
+      expect(desktopMocks.close).not.toHaveBeenCalled();
+      expect(desktopMocks.invoke).not.toHaveBeenCalled();
     } finally {
       uninstall();
     }
@@ -132,13 +129,13 @@ describe("desktop reader lifecycle policy", () => {
     const uninstall = await installDesktopLifecycle();
     try {
       const preventDefault = vi.fn();
-      await tauriMocks.closeHandler?.({ preventDefault });
+      await desktopMocks.closeHandler?.({ preventDefault });
       expect(preventDefault).toHaveBeenCalledOnce();
       expect(prepare).toHaveBeenCalledOnce();
-      expect(tauriMocks.hide).toHaveBeenCalledOnce();
-      expect(tauriMocks.isVisible).toHaveBeenCalledOnce();
-      expect(prepare.mock.invocationCallOrder[0]).toBeLessThan(tauriMocks.hide.mock.invocationCallOrder[0] ?? 0);
-      expect(tauriMocks.hide.mock.invocationCallOrder[0]).toBeLessThan(tauriMocks.isVisible.mock.invocationCallOrder[0] ?? 0);
+      expect(desktopMocks.hide).toHaveBeenCalledOnce();
+      expect(desktopMocks.isVisible).toHaveBeenCalledOnce();
+      expect(prepare.mock.invocationCallOrder[0]).toBeLessThan(desktopMocks.hide.mock.invocationCallOrder[0] ?? 0);
+      expect(desktopMocks.hide.mock.invocationCallOrder[0]).toBeLessThan(desktopMocks.isVisible.mock.invocationCallOrder[0] ?? 0);
     } finally {
       uninstall();
       unregister();
@@ -154,10 +151,10 @@ describe("desktop reader lifecycle policy", () => {
     });
     const uninstall = await installDesktopLifecycle();
     try {
-      await tauriMocks.quitHandler?.();
+      await desktopMocks.quitHandler?.();
       expect(prepare).toHaveBeenCalledOnce();
-      expect(tauriMocks.invoke).toHaveBeenCalledWith("confirm_app_quit");
-      expect(prepare.mock.invocationCallOrder[0]).toBeLessThan(tauriMocks.invoke.mock.invocationCallOrder[0] ?? 0);
+      expect(desktopMocks.invoke).toHaveBeenCalledWith("confirm_app_quit");
+      expect(prepare.mock.invocationCallOrder[0]).toBeLessThan(desktopMocks.invoke.mock.invocationCallOrder[0] ?? 0);
     } finally {
       uninstall();
       unregister();
@@ -172,10 +169,10 @@ describe("desktop reader lifecycle policy", () => {
     });
     const uninstall = await installDesktopLifecycle();
     try {
-      await tauriMocks.closeHandler?.({ preventDefault: vi.fn() });
-      await tauriMocks.quitHandler?.();
-      expect(tauriMocks.hide).not.toHaveBeenCalled();
-      expect(tauriMocks.invoke).not.toHaveBeenCalled();
+      await desktopMocks.closeHandler?.({ preventDefault: vi.fn() });
+      await desktopMocks.quitHandler?.();
+      expect(desktopMocks.hide).not.toHaveBeenCalled();
+      expect(desktopMocks.invoke).not.toHaveBeenCalled();
     } finally {
       uninstall();
       unregister();
@@ -184,14 +181,14 @@ describe("desktop reader lifecycle policy", () => {
 
   it("reports native Agent shutdown failure and permits another quit attempt", async () => {
     const onError = vi.fn();
-    tauriMocks.invoke.mockRejectedValueOnce(new Error("Agent 会话尚未完成保存，请稍后重试退出。"));
+    desktopMocks.invoke.mockRejectedValueOnce(new Error("Agent 会话尚未完成保存，请稍后重试退出。"));
     const uninstall = await installDesktopLifecycle({ onError });
     try {
-      await tauriMocks.quitHandler?.();
+      await desktopMocks.quitHandler?.();
       expect(onError).toHaveBeenCalledWith("退出应用失败：Agent 会话尚未完成保存，请稍后重试退出。");
-      expect(tauriMocks.hide).not.toHaveBeenCalled();
-      await tauriMocks.quitHandler?.();
-      expect(tauriMocks.invoke).toHaveBeenCalledTimes(2);
+      expect(desktopMocks.hide).not.toHaveBeenCalled();
+      await desktopMocks.quitHandler?.();
+      expect(desktopMocks.invoke).toHaveBeenCalledTimes(2);
     } finally {
       uninstall();
     }
@@ -199,15 +196,15 @@ describe("desktop reader lifecycle policy", () => {
 
   it("reports a failed hide and releases the lock so closing can be retried", async () => {
     const onError = vi.fn();
-    tauriMocks.hide.mockRejectedValueOnce(new Error("window.hide not allowed"));
+    desktopMocks.hide.mockRejectedValueOnce(new Error("window.hide not allowed"));
     const uninstall = await installDesktopLifecycle({ onError });
     try {
-      await tauriMocks.closeHandler?.({ preventDefault: vi.fn() });
+      await desktopMocks.closeHandler?.({ preventDefault: vi.fn() });
       expect(onError).toHaveBeenCalledWith("关闭窗口失败：window.hide not allowed");
 
-      await tauriMocks.closeHandler?.({ preventDefault: vi.fn() });
-      expect(tauriMocks.hide).toHaveBeenCalledTimes(2);
-      expect(tauriMocks.isVisible).toHaveBeenCalledOnce();
+      await desktopMocks.closeHandler?.({ preventDefault: vi.fn() });
+      expect(desktopMocks.hide).toHaveBeenCalledTimes(2);
+      expect(desktopMocks.isVisible).toHaveBeenCalledOnce();
     } finally {
       uninstall();
     }
@@ -215,10 +212,10 @@ describe("desktop reader lifecycle policy", () => {
 
   it("reports when the native window remains visible after hide", async () => {
     const onError = vi.fn();
-    tauriMocks.isVisible.mockResolvedValueOnce(true);
+    desktopMocks.isVisible.mockResolvedValueOnce(true);
     const uninstall = await installDesktopLifecycle({ onError });
     try {
-      await tauriMocks.closeHandler?.({ preventDefault: vi.fn() });
+      await desktopMocks.closeHandler?.({ preventDefault: vi.fn() });
       expect(onError).toHaveBeenCalledWith("关闭窗口失败：窗口仍然可见，请重试");
     } finally {
       uninstall();

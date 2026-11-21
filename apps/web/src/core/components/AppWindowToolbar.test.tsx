@@ -61,16 +61,16 @@ describe("AppWindowToolbar", () => {
     const onBack = vi.fn();
     await act(async () => root.render(<AppWindowToolbar canGoBack canGoForward={false} onBack={onBack} onForward={() => undefined} sidebarExpanded onToggleSidebar={() => undefined} tabHostActive />));
     const toolbar = container.querySelector("header")!;
-    expect(toolbar.getAttribute("data-tauri-drag-region")).toBe("deep");
-    expect(toolbar.querySelectorAll("[data-tauri-drag-region]")).toHaveLength(0);
-    // Tauri skips buttons/roles before reaching a deep ancestor, including portal tabs.
-    for (const button of toolbar.querySelectorAll("button")) expect(button.hasAttribute("data-tauri-drag-region")).toBe(false);
+    expect(toolbar.getAttribute("data-electron-drag-region")).toBe("deep");
+    expect(toolbar.querySelectorAll("[data-electron-drag-region]")).toHaveLength(0);
+    // Electron skips buttons/roles before reaching a deep ancestor, including portal tabs.
+    for (const button of toolbar.querySelectorAll("button")) expect(button.hasAttribute("data-electron-drag-region")).toBe(false);
     await act(async () => toolbar.querySelector<HTMLButtonElement>('[aria-label="后退"]')!.click());
     expect(onBack).toHaveBeenCalledOnce();
   });
 
   it("leaves browser and preview toolbars free of native drag regions", async () => {
     await act(async () => root.render(<AppWindowToolbar canGoBack={false} canGoForward={false} onBack={() => undefined} onForward={() => undefined} sidebarExpanded onToggleSidebar={() => undefined} />));
-    expect(container.querySelector("[data-tauri-drag-region]")).toBeNull();
+    expect(container.querySelector("[data-electron-drag-region]")).toBeNull();
   });
 });

@@ -1,9 +1,9 @@
 import type {LoadedRuntimePlugin} from "../../../core/runtime/plugins/loader";
 import {getAppRuntime} from "../../../core/runtime/appRuntime";
 import {invoke as invokePlatform} from "../../../core/runtime/platformCore";
-import {createTauriWritingGateway} from "./tauriWritingGateway";
-import {createTauriWritingCheckpointGateway} from "./tauriWritingCheckpointGateway";
-import {createTauriWritingNoteAssetGateway} from "./tauriWritingNoteAssetGateway";
+import {createElectronWritingGateway} from "./electronWritingGateway";
+import {createElectronWritingCheckpointGateway} from "./electronWritingCheckpointGateway";
+import {createElectronWritingNoteAssetGateway} from "./electronWritingNoteAssetGateway";
 import {nativeWritingOperationFailure} from "./nativeWritingPreview";
 
 /** The existing adapters keep argument construction and response decoding. */
@@ -94,7 +94,7 @@ export function bindRuntimeWritingWorkbench(plugin: LoadedRuntimePlugin, assertR
     try {return await dispatch(target, {...args, packageKey}) as T;}
     catch (reason) {throw nativeWritingOperationFailure(reason, key);}
   }
-  const gateway = createTauriWritingGateway(invoke, async sourcePath => {
+  const gateway = createElectronWritingGateway(invoke, async sourcePath => {
     current();
     if (!manifest.provides.some(capability => capability.id === "writing.import-preview" && capability.version === 1))
       throw unavailable("writing_gateway_unavailable", "当前写作包尚未提供导入预览。", packageKey);
@@ -102,10 +102,10 @@ export function bindRuntimeWritingWorkbench(plugin: LoadedRuntimePlugin, assertR
     catch (reason) {throw nativeWritingOperationFailure(reason, packageKey);}
   });
   const previousCheckpoint = runtime.gateways.getWritingCheckpointGateway;
-  const checkpoints = previousCheckpoint ?? createTauriWritingCheckpointGateway(invoke);
+  const checkpoints = previousCheckpoint ?? createElectronWritingCheckpointGateway(invoke);
   const previousAssets = runtime.gateways.getWritingNoteAssetGateway;
   const assets = runtime.mode === "desktop"
-    ? previousAssets ?? createTauriWritingNoteAssetGateway(invoke)
+    ? previousAssets ?? createElectronWritingNoteAssetGateway(invoke)
     : undefined;
   runtime.gateways.getWritingGateway = gateway;
   runtime.gateways.getWritingCheckpointGateway = checkpoints;

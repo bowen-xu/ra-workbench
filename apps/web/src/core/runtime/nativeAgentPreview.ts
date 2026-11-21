@@ -1,6 +1,5 @@
 import type { AgentModelIdentity } from "@research-assistant/core/agent";
-import type { EventCallback } from "@tauri-apps/api/event";
-import type { PlatformEvents } from "./platformEvents";
+import type { EventCallback, PlatformEvents } from "./platformEvents";
 import {NativePreviewResumeHold} from "./nativePreviewResumeHold";
 
 export interface NativeAgentPreviewBootstrap {

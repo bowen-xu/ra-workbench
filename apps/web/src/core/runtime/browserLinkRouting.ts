@@ -9,7 +9,7 @@ export function openBrowserPageFromUi(url: string, runtime?: AppRuntime): void {
 
 /** One application owner covers React, portaled controls and PDF.js annotations.
  * Shared editor defaults disable its mouseup open; capture owns the final click
- * before Tauri's anchor interceptor.
+ * before Electron's anchor interceptor.
  * Internal addresses, fragments, downloads and context menus keep their owners.
  */
 export function installBrowserLinkRouting(document: Document, runtime: AppRuntime): () => void {

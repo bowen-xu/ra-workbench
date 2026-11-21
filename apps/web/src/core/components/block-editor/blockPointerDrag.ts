@@ -123,7 +123,7 @@ export function startBlockPointerDrag(
 
   function move(event: PointerEvent): void {
     if (event.pointerId !== initial.pointerId) return;
-    // Captured Tauri gestures can report buttons=0 on a move before pointerup.
+    // Captured Electron gestures can report buttons=0 on a move before pointerup.
     // Only explicit up/cancel/capture loss ends the gesture; ending here removes
     // the up listener and silently discards an accepted drop. See the regression
     // evidence in docs/testing/note-block-drag-regression.md.

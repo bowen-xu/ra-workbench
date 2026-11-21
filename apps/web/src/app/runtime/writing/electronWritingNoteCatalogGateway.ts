@@ -15,7 +15,7 @@ async function command(invoke: typeof invokePlatform, name: string, args: Record
   }
 }
 
-export function createTauriWritingNoteCatalogGateway(invoke: typeof invokePlatform = invokePlatform): WritingNoteCatalogGateway {
+export function createElectronWritingNoteCatalogGateway(invoke: typeof invokePlatform = invokePlatform): WritingNoteCatalogGateway {
   return {
     async queryWritingNoteCatalog(query) {
       return decodeWritingNoteCatalogPage(await command(invoke, "query_writing_note_catalog",{query}),query.limit ?? 20);
@@ -26,4 +26,4 @@ export function createTauriWritingNoteCatalogGateway(invoke: typeof invokePlatfo
   };
 }
 
-export const tauriWritingNoteCatalogGateway = createTauriWritingNoteCatalogGateway();
+export const electronWritingNoteCatalogGateway = createElectronWritingNoteCatalogGateway();

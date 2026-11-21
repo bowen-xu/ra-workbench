@@ -187,9 +187,9 @@
     "setLauncherInternalActivity",
     "storagePersistence",
     "synchronizeNoteReviewBaseline",
-    "tauriWritingCheckpointGateway",
-    "tauriWritingGateway",
-    "tauriWritingNoteAssetGateway",
+    "electronWritingCheckpointGateway",
+    "electronWritingGateway",
+    "electronWritingNoteAssetGateway",
     "textInstallPort",
     "upgradeWritingCatalog",
     "upgradeWritingCheckpoints",
@@ -658,29 +658,29 @@
       "types": []
     },
     {
-      "name": "tauri-writing-checkpoint-gateway",
-      "source": "apps/web/src/app/runtime/writing/tauriWritingCheckpointGateway.ts",
+      "name": "electron-writing-checkpoint-gateway",
+      "source": "apps/web/src/app/runtime/writing/electronWritingCheckpointGateway.ts",
       "exports": [
-        "createTauriWritingCheckpointGateway",
-        "tauriWritingCheckpointGateway"
+        "createElectronWritingCheckpointGateway",
+        "electronWritingCheckpointGateway"
       ],
       "types": []
     },
     {
-      "name": "tauri-writing-gateway",
-      "source": "apps/web/src/app/runtime/writing/tauriWritingGateway.ts",
+      "name": "electron-writing-gateway",
+      "source": "apps/web/src/app/runtime/writing/electronWritingGateway.ts",
       "exports": [
-        "createTauriWritingGateway",
-        "tauriWritingGateway"
+        "createElectronWritingGateway",
+        "electronWritingGateway"
       ],
       "types": []
     },
     {
-      "name": "tauri-writing-note-asset-gateway",
-      "source": "apps/web/src/app/runtime/writing/tauriWritingNoteAssetGateway.ts",
+      "name": "electron-writing-note-asset-gateway",
+      "source": "apps/web/src/app/runtime/writing/electronWritingNoteAssetGateway.ts",
       "exports": [
-        "createTauriWritingNoteAssetGateway",
-        "tauriWritingNoteAssetGateway"
+        "createElectronWritingNoteAssetGateway",
+        "electronWritingNoteAssetGateway"
       ],
       "types": []
     },
@@ -3820,7 +3820,7 @@
       "exports": [
         "invoke",
         "isDesktopRuntime",
-        "isTauri"
+        "hasElectronBridge"
       ],
       "types": []
     },

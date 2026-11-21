@@ -1,5 +1,5 @@
 import {createRoot} from "react-dom/client";
-import {isTauri, invoke} from "./core/runtime/platformCore";
+import {hasElectronBridge, invoke} from "./core/runtime/platformCore";
 import {composition} from "virtual:workbench-composition";
 import {WorkbenchApp} from "./app/WorkbenchApp";
 import {ProductionWorkbenchRoot} from "./app/ProductionWorkbenchRoot";
@@ -17,19 +17,19 @@ import "./core/styles.css";
 async function bootstrap() {
   const target = document.getElementById("root");
   if (!target) throw new Error("Root element was not found");
-  if (import.meta.env.DEV && !isTauri() && new URLSearchParams(location.search).get("preview") === "plugin-settings") {
+  if (import.meta.env.DEV && !hasElectronBridge() && new URLSearchParams(location.search).get("preview") === "plugin-settings") {
     const {mountPluginSettingsPreview} = await import("./app/previews/settings/PluginSettingsPreview");
     mountPluginSettingsPreview(target);
     return;
   }
   let runtimeDisposed = false;
   let runtimePluginLoading: {dispose(): void} | undefined;
-  const runtime: AppRuntime = {mode: isTauri() ? "desktop" : "browser", storage: localStorage, gateways: {}, dispose() {
+  const runtime: AppRuntime = {mode: hasElectronBridge() ? "desktop" : "browser", storage: localStorage, gateways: {}, dispose() {
     runtimeDisposed = true;
     runtimePluginLoading?.dispose();
   }};
   selectAppRuntime(runtime); composition.configureRuntime(runtime);
-  const runtimePlugins = __RUNTIME_PLUGINS__ && isTauri()
+  const runtimePlugins = __RUNTIME_PLUGINS__ && hasElectronBridge()
     ? createRuntimePluginWorkbench({storage: getAppStorage()}) : undefined;
   addEventListener("pagehide", () => runtime.dispose(), {once: true});
   addEventListener("pageshow", event => {if (event.persisted) location.reload();});
@@ -38,7 +38,7 @@ async function bootstrap() {
       <WorkbenchApp composition={composition} {...(runtimePlugins ? {runtimePlugins} : {})}/>
     </ProductionWorkbenchRoot></DeveloperModeProvider></StructuredResourceStartupGate>
   </AppRuntimeProvider></>);
-  if (__RUNTIME_PLUGINS__ && isTauri()) {
+  if (__RUNTIME_PLUGINS__ && hasElectronBridge()) {
     const report = (reason: unknown) => {
       if (runtimeDisposed) return;
       const error = reason instanceof Error ? reason : new Error(String(reason));

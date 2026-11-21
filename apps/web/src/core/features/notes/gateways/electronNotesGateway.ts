@@ -62,7 +62,7 @@ async function command<T>(name: string, args?: Record<string, unknown>): Promise
   }
 }
 
-export const tauriNotePageCatalogGateway: NotePageCatalogGateway = {
+export const electronNotePageCatalogGateway: NotePageCatalogGateway = {
   queryNotePageCatalog: async (query, options) => {
     // Each native dispatch prepares at most 100 old metadata rows. Cancellation
     // stops before the next dispatch; committed progress remains resumable.
@@ -80,8 +80,8 @@ export const tauriNotePageCatalogGateway: NotePageCatalogGateway = {
   },
 };
 
-export const tauriNotesGateway: NotesGateway = {
-  pageCatalog: tauriNotePageCatalogGateway,
+export const electronNotesGateway: NotesGateway = {
+  pageCatalog: electronNotePageCatalogGateway,
   loadIndexDocuments: pageIds => command("load_note_index_documents", {pageIds}),
   listPageMetadata: ids => command("list_note_page_metadata", {ids}),
   applyMetadataBatch: request => command("apply_note_metadata_batch", {request}),
@@ -110,12 +110,12 @@ export const tauriNotesGateway: NotesGateway = {
   },
   async setPageStatus(request: NoteStatusUpdate<NotePageId>): Promise<NotePage> {
     if (!["active", "archived", "trashed"].includes(request.status)) throw new NotesGatewayError("invalid_input", "笔记状态无效");
-    const receipt = await tauriNotesGateway.applyMetadataBatch({operationId: crypto.randomUUID(),
+    const receipt = await electronNotesGateway.applyMetadataBatch({operationId: crypto.randomUUID(),
       action: request.status === "active" ? "restore" : request.status === "trashed" ? "trash" : "archive",
       items: [{id: request.id, expectedRevision: request.expectedRevision}]});
     const failure = receipt.failures[0];
     if (failure) throw new NotesGatewayError(failure.code as NotesErrorCode, failure.message, failure.currentRevision);
-    const page = receipt.pages.find(page => page.id === request.id) ?? (await tauriNotesGateway.listPageMetadata([request.id]))[0];
+    const page = receipt.pages.find(page => page.id === request.id) ?? (await electronNotesGateway.listPageMetadata([request.id]))[0];
     if (!page) throw new NotesGatewayError("not_found", "笔记不存在");
     return page;
   },

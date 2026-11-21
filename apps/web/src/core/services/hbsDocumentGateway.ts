@@ -65,7 +65,7 @@ function dispatch(command: string, kind: AppHbsDocumentKind, resourceId: string,
   }
   return invoke(command, {kind, resourceId, ...(command === "hbs_commit_document" ? {request: value}
     : command === "hbs_save_preservation" ? {checkpoint: value} : {})}).catch(reason => {
-      // Tauri serializes command errors as objects. Keep the safe diagnostic
+      // Electron serializes command errors as objects. Keep the safe diagnostic
       // fields so the framework-independent session does not print [object Object].
       throw hbsDocumentError(reason);
     });

@@ -31,7 +31,7 @@ const unavailableMetadata: DoclingAttachmentMetadataPort = {
 };
 
 function desktopOnly(): Error {
-  return new Error("Docling 结构化 PDF 解析只在 Tauri 桌面模式中可用");
+  return new Error("Docling 结构化 PDF 解析只在 Electron 桌面模式中可用");
 }
 
 const browserGateway: DoclingGateway = {

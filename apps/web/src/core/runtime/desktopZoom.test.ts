@@ -7,7 +7,7 @@ import {readWorkspaceState,writeWorkspaceState} from "./workspaceState";
 
 const native = vi.hoisted(() => ({desktop: true, setZoom: vi.fn()}));
 vi.mock("./platformCore", () => ({isDesktopRuntime: () => native.desktop}));
-vi.mock("@tauri-apps/api/webview", () => ({getCurrentWebview: () => ({setZoom: native.setZoom})}));
+vi.mock("./platformWindow", () => ({getCurrentWebview: () => ({setZoom: native.setZoom})}));
 let stop: (() => void) | undefined;
 beforeEach(() => {
   localStorage.clear();selectAppStorage(localStorage);

@@ -28,7 +28,7 @@ import type {
 } from "@research-assistant/writing";
 
 import type { WritingGateway } from "@research-assistant/data/writing";
-import {createTauriWritingNoteCatalogGateway, tauriWritingNoteCatalogGateway} from "./tauriWritingNoteCatalogGateway";
+import {createElectronWritingNoteCatalogGateway, electronWritingNoteCatalogGateway} from "./electronWritingNoteCatalogGateway";
 import {previewWritingImport} from "./nativeWritingPreview";
 
 type NativeCitationCandidate = Omit<CitationCandidate, "issuedYear" | "citationKey"> & {
@@ -37,12 +37,12 @@ type NativeCitationCandidate = Omit<CitationCandidate, "issuedYear" | "citationK
 };
 
 /** Static and package-bound assembly share the original method and codec implementation. */
-export function createTauriWritingGateway(
+export function createElectronWritingGateway(
   invoke: typeof invokePlatform = invokePlatform,
   previewImport: WritingGateway["previewImport"] = previewWritingImport,
 ): WritingGateway {
   return {
-    noteCatalog: invoke === invokePlatform ? tauriWritingNoteCatalogGateway : createTauriWritingNoteCatalogGateway(invoke),
+    noteCatalog: invoke === invokePlatform ? electronWritingNoteCatalogGateway : createElectronWritingNoteCatalogGateway(invoke),
     listBibliographyEntries: (manuscriptId, includeUnusedAutomatic = false) => invoke("list_manuscript_bibliography_entries", { manuscriptId, includeUnusedAutomatic }),
     removeUnusedImportedBibliographyEntries: manuscriptId => invoke("remove_unused_imported_bibliography_entries", {manuscriptId}),
     linkBibliographyEntry: (manuscriptId, entryId, literatureItemId) => invoke("link_manuscript_bibliography_entry", { manuscriptId, entryId, literatureItemId }),
@@ -187,4 +187,4 @@ export function createTauriWritingGateway(
   };
 }
 
-export const tauriWritingGateway = createTauriWritingGateway();
+export const electronWritingGateway = createElectronWritingGateway();

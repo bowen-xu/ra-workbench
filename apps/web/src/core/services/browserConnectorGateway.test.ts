@@ -7,7 +7,7 @@ vi.mock("../runtime/platformCore", () => ({
   isDesktopRuntime: () => native.desktop,
   invoke: native.invoke,
 }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: native.listen }));
+vi.mock("../runtime/platformEvents", () => ({listen: native.listen}));
 
 beforeEach(() => { vi.clearAllMocks(); native.desktop = true; });
 
