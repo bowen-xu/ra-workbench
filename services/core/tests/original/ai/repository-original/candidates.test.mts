@@ -1,3 +1,4 @@
+import {sqlInteger} from '../../sqlite-values.mts';
 /** Original candidate persistence1/query2 bodies, including exact corruption fixtures. */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,8 +10,8 @@ test('committed_candidate_does_not_depend_on_optional_view_assembly', async () =
     await db.exec('drop table ai_candidate_summary_versions;'); const committed = await save(db, run.id, bundle, content);
     await assert.rejects(getCandidate(db, committed.id)); await assert.rejects(listCandidates(db, null, null));
     const repeated = await save(db, run.id, bundle, content); assert.equal(repeated.id, committed.id); assert.equal(repeated.payloadHash(), committed.payloadHash());
-    assert.equal(await scalar(db, 'select count(*) from ai_candidates where run_id = ?1', [run.id]), 1n);
-    assert.equal(await scalar(db, 'select count(*) from ai_candidate_revisions where candidate_id = ?1', [committed.id]), 1n);
+    assert.equal(sqlInteger(await scalar(db, 'select count(*) from ai_candidates where run_id = ?1', [run.id])), 1n);
+    assert.equal(sqlInteger(await scalar(db, 'select count(*) from ai_candidate_revisions where candidate_id = ?1', [committed.id])), 1n);
   } finally {await db.close();}
 });
 test('paper_scope_filters_before_loading_other_papers_history', async () => {
