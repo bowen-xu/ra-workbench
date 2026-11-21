@@ -35,7 +35,7 @@ export function prepareTool(runner: TurnRunner, call: ToolCallIntent, request: M
   state.usedCalls.add(call.callId); state.toolCount = count;
   return {intent: structuredClone(call), call: null, call_id: runner.ids.nextId(), feedback: null, failure: null, index, parallel: false};
 }
-export function validateTool(runner: TurnRunner, tool: PreparedTool, request: ModelRequest): void {
+export async function validateTool(runner: TurnRunner, tool: PreparedTool, request: ModelRequest): Promise<void> {
   const namespace = tool.intent.namespace, route = runner.tools.resolveQualifiedName(namespace, tool.intent.name);
   if (route === 'notFound' || namespace !== null && route !== 'registered') {
     tool.feedback = namespace !== null ? feedback.unsupportedNamespace() : feedback.unknownTool(); return;
@@ -50,7 +50,7 @@ export function validateTool(runner: TurnRunner, tool: PreparedTool, request: Mo
       ? `Arguments must be valid JSON (syntax error at line ${location.line}, column ${location.column}).`
       : 'Arguments must be valid JSON.'); return;
   }
-  try {tool.feedback = feedback.validate(runner.tools, call);} catch (error) {
+  try {tool.feedback = await feedback.validate(runner.tools, call);} catch (error) {
     if (!(error instanceof RunError)) throw error;
     tool.failure = error.code === 'ToolRejected' ? rejectedCall(tool.intent, request, 'executor_validation_rejected', tool.index) : error;
     tool.feedback = feedback.notStarted();
@@ -105,7 +105,7 @@ export async function finalize(runner: TurnRunner, turnId: string, call: ToolCal
     name: intent.name, providerCallId: intent.callId, namespace: null}, text: intent.rawArgumentsJson, phase: null, source: null});
   appendItem(request, {canonicalItemId: null, normalized: {type: 'toolCall', ...intent}, native: null}, itemId);
   if (context !== null) await context.observeItem(turnId, request);
-  validateTool(runner, tool, request); await persistToolIntent(runner, turnId, tool);
+  await validateTool(runner, tool, request); await persistToolIntent(runner, turnId, tool);
   const queue = new ToolQueue(runner.tools); queue.admit(tool); await finishTools(runner, turnId, queue, request, context, true);
 }
 export function failurePriority(error: RunError): number {

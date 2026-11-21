@@ -17,7 +17,7 @@ export abstract class ToolExecutor {
   async cancelPending(_call: ToolCall): Promise<void> {}
   async finalizationCall(): Promise<ToolCall | null> {return null;}
   async releaseForFinalization(): Promise<boolean> {return false;}
-  abstract validate(call: ToolCall): void;
+  abstract validate(call: ToolCall): void | Promise<void>;
   abstract authorizeAndExecute(call: ToolCall,signal?:AbortSignal): Promise<ToolOutput>;
   requiresResultReceipt(_call: ToolCall): boolean {return true;}
   childCreationIntent(_call: ToolCall): CreateBoundConversation | null {return null;}

@@ -99,12 +99,12 @@ export class ToolRegistry extends ToolExecutor {
       const call = await owner.finalizationCall();
       if (call !== null) {
         if (this.#executorForCall(call) !== owner) throw new RunError('ToolRejected');
-        this.validate(call); return call;
+        await this.validate(call); return call;
       }
     }
     return null;
   }
-  override validate(call: ToolCall): void {this.#executorForCall(call).validate(call);}
+  override validate(call: ToolCall): void | Promise<void> {return this.#executorForCall(call).validate(call);}
   override async authorizeAndExecute(call: ToolCall,signal?:AbortSignal): Promise<ToolOutput> {return this.#executorForCall(call).authorizeAndExecute(call,signal);}
   override async resultCommitted(call: ToolCall): Promise<void> {await this.#executorForCall(call).resultCommitted(call);}
 }

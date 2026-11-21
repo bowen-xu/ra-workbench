@@ -17,8 +17,8 @@ function checkedMessage(message: string): string {
   if (rustTrim(message) === '' || [...message].length > 1024 || hasControl(message)) throw new RunError('ToolRejected');
   return message;
 }
-export function validate(tools: ToolExecutor, call: ToolCall): ToolOutput | null {
-  try {tools.validate(call); return null;} catch (error) {
+export async function validate(tools: ToolExecutor, call: ToolCall): Promise<ToolOutput | null> {
+  try {await tools.validate(call); return null;} catch (error) {
     if (error instanceof RunError && error.code === 'ToolNotFound') return unknownTool();
     if (error instanceof RunError && error.code === 'ToolArguments') return invalidArguments(checkedMessage(error.detail ?? ''));
     throw error;

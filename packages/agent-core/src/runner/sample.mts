@@ -52,7 +52,7 @@ export async function sample(runner: TurnRunner, turnId: string, request: RunReq
           const acceptedId = await output.accept(runner, turnId, request.requestId, item, prepared.call_id);
           appendStreamItem(request, item, acceptedId, start);
           if (context !== null) await context.observeItem(turnId, request);
-          validateTool(runner, prepared, request);
+          await validateTool(runner, prepared, request);
           if (!toolsPhase) {await runner.sink.emit({type: 'phaseChanged', turnId, phase: 'runningTools'}); toolsPhase = true;}
           await persistToolIntent(runner, turnId, prepared); queue.admit(prepared);
         } else {
