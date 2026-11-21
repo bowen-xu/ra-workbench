@@ -7,8 +7,8 @@ import sqlite3 from '@appthreat/sqlite3';
 import {ConversationId} from '@research-assistant/agent-core/conversation';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {RuntimePluginCatalog} from '../../../../src/runtime-plugins/index.mts';
-import {NativePreviewService} from '../../../../src/runtime-plugins/native/service.mts';
-import type {Binding} from '../../../../src/runtime-plugins/writing-projects/context.mts';
+import {NativePreviewService} from '../../../../src/runtime-plugins/native/index.mts';
+import {Binding} from '../../../../src/runtime-plugins/writing-projects/context.mts';
 import {AgentCompileSource} from '../../../../src/runtime-plugins/writing-projects/compile/workspace.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import {AppStore} from '../../../../src/storage/app-store.mts';
@@ -25,7 +25,7 @@ export async function runRealCompileAgent(bridge: CodexAppServerManager, work: s
   const repository = fileURLToPath(new URL('../../../../../../', import.meta.url)), packages = process.env.RESEARCH_ASSISTANT_TEST_WRITING_V2_PACKAGES; check(packages, 'Setup');
   const directory = await step('Setup', realpath(packages)), inside = relative(join(repository, '.tmp'), directory); check(!isAbsolute(inside) && inside !== '..' && !inside.startsWith('../'), 'Setup');
   const catalog = new RuntimePluginCatalog(directory), listing = await step('Setup', catalog.discover()); check(listing.packages.length === 1, 'Setup'); const package_ = listing.packages[0]; check(package_, 'Setup');
-  const service = new NativePreviewService(catalog), binding = {service, catalog, packageKey: package_.packageKey}; let failure: unknown;
+  const service = new NativePreviewService(catalog), binding = new Binding(service, catalog, package_.packageKey); let failure: unknown;
   try {await runRealCompileAgentWithBinding(bridge, work, binding);} catch (error) {failure = error;}
   try {await step('Setup', service.shutdown());} catch (error) {failure ??= error;} if (failure !== undefined) throw failure;
 }

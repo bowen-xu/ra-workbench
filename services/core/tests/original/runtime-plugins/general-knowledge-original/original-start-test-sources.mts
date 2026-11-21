@@ -3,7 +3,7 @@
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {Connection} from '../../../../src/storage/connection.mts';
 import type {KnowledgeSql} from '../../../../src/runtime-plugins/literature-knowledge-promotion/resources.mts';
-import type {KnowledgePolicy} from '../../../../src/runtime-plugins/literature-knowledge-promotion.mts';
+import type {KnowledgePolicy} from '../../../../src/runtime-plugins/literature-knowledge-promotion/index.mts';
 import * as algorithmRuns from '../../../../src/runtime-plugins/literature-knowledge-promotion/algorithm-runs.mts';
 import * as evolution from '../../../../src/runtime-plugins/literature-knowledge-promotion/evolution.mts';
 export async function algorithmRunStart(connection: Connection, sql: KnowledgeSql, algorithmKind: string, algorithmId: string, algorithmVersion: bigint, parameters: JsonValue, paperIds: readonly string[]): Promise<algorithmRuns.RunSnapshot> {

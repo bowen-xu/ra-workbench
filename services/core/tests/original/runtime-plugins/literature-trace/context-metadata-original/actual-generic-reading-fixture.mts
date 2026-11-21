@@ -3,7 +3,7 @@ import {type MutableDto, copyDto} from '../../../serde-value.mts';
 import assert from 'node:assert/strict';import type {TestContext} from 'node:test';import {randomUUID} from 'node:crypto';
 import {encodeCanonicalJsonValue,type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {AiCandidate,AiReviewDecisionDraft} from '@research-assistant/workbench-backend-sdk/candidate-review/contracts';
-import {candidatePayloadCitationReferences} from '@research-assistant/workbench-backend-sdk/candidate-contracts/payloads';
+import {candidatePayloadCitationReferences} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import {ReviewFacts,currentPayloadSource} from '../../../../../src/ai/review-support.mts';import {hashText} from '../../../../../src/ai/generation-support.mts';
 import {actualPackage} from './actual-package-fixture.mts';import {seededTask} from './actual-analysis-overview-fixture.mts';import * as protocol from './protocol.mts';import {json} from './actual-analysis-template-fixture.mts';
 import {Fixture,withDb,rowValues,scalar,object,array,string} from './actual-matrix-fixture.mts';export {close} from './actual-matrix-fixture.mts';

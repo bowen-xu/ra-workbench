@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {AiTaskSpecDraft} from '../../../../../src/ai/generation-support.mts';import type {JsonCredentialStore} from '../../../../../src/ai/credential.mts';
 import type {AiCandidate} from '@research-assistant/workbench-backend-sdk/candidate-review/contracts';import type {AiSuggestionItemDecisionDraft,AiSuggestionResolutionDraft} from '@research-assistant/workbench-backend-sdk/candidate-review/items';
-import {candidatePayloadCitationReferences} from '@research-assistant/workbench-backend-sdk/candidate-contracts/payloads';
+import {candidatePayloadCitationReferences} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import {CancellationSignal} from '../../../../../src/ai/provider/cancellation.mts';import {executeSuggestions} from '../../../../../src/ai/suggestion-execution.mts';import {ReviewFacts,currentPayloadSource} from '../../../../../src/ai/review-support.mts';
 import {admit,assertCompleted} from './actual-suggestion-generation-fixture.mts';import {Host} from './actual-task-generation-host.mts';import * as protocol from './protocol.mts';
 import {Fixture,withDb,rowValues,scalar,object,string,must} from './actual-matrix-fixture.mts';export {payload,setup} from './actual-suggestion-generation-fixture.mts';export {close} from './actual-matrix-fixture.mts';

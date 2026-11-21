@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {sources as coreSources} from '../../../src/core-sources.mts';
+import {sources as coreSources} from '../../../src/app/core-sources.mts';
 import {StorageError} from '../../../src/storage/error.mts';
 import {NativeHostError} from '../../../src/runtime-plugins/native/index.mts';
 import * as notes from '../../../src/notes/hbs.mts';

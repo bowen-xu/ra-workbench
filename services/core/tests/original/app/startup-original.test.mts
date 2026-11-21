@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict';import {test} from 'node:test';
 import {selectNativePackage,selectStartupPackage,runStartupPurge,startupCatalogError} from '../../../src/app/runtime-plugins.mts';
 import {NativeHostError} from '../../../src/runtime-plugins/native/diagnostics.mts';import {NativeProfile} from '../../../src/runtime-plugins/native/profile.mts';
-import {acceptTrashCleanup} from '../../../src/runtime-plugins/native/accept.mts';import {TrashCleanupResources} from '../../../src/runtime-plugins/literature-trash-cleanup.mts';
-import {CAPABILITY_ID} from '@research-assistant/workbench-backend-sdk/trash-cleanup';import {encodeJsonValue,type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {acceptTrashCleanup} from '../../../src/runtime-plugins/native/package.mts';import {TrashCleanupResources} from '../../../src/runtime-plugins/literature-trash-cleanup/index.mts';
+import {CAPABILITY_ID} from '@research-assistant/workbench-backend-sdk/trash-cleanup';import {encodeJsonValue,isJsonObject,type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {Fixture,fs,path,RuntimePluginCatalog,unexpectedPurge,bounded} from './startup-fixture.mts';
-function object(v:JsonValue|undefined):Record<string,JsonValue>{assert.ok(v!==undefined&&v!==null&&typeof v==='object'&&!Array.isArray(v));return v;}
+function object(v:JsonValue|undefined):Record<string,JsonValue>{assert.ok(isJsonObject(v));return v;}
 test('each_native_profile_selects_only_its_exact_unique_deployed_package',()=>{
  const packages=[{packageKey:'a'.repeat(64),manifest:{id:'literature_library'}},{packageKey:'b'.repeat(64),manifest:{id:'writing_projects'}},{packageKey:'c'.repeat(64),manifest:{id:'note_manager'}}];
  for(const[profile,key]of[[NativeProfile.NoteTraceDecision,'a'],[NativeProfile.WritingProjects,'b']]as const){assert.equal(selectNativePackage(packages,profile),key.repeat(64));assert.equal(selectNativePackage(packages.slice(2),profile),null);const duplicated=['d','e'].map(key=>({packageKey:key.repeat(64),manifest:{id:NativeProfile.pluginId(profile)}}));assert.throws(()=>selectNativePackage(duplicated,profile),cause=>cause instanceof NativeHostError&&cause.code==='plugin_host_package_ambiguous'&&cause.pluginId===NativeProfile.pluginId(profile));}

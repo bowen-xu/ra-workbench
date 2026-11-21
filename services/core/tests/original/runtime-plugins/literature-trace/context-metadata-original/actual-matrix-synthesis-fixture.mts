@@ -1,3 +1,4 @@
+import {fromJson} from '../../../serde-value.mts';
 /** All original matrix_synthesis.rs helper bodies; no generation stage or review owner is replaced. */
 import assert from 'node:assert/strict';import type {TestContext} from 'node:test';import {randomUUID} from 'node:crypto';
 import type {JsonCredentialStore} from '../../../../../src/ai/credential.mts';
@@ -8,8 +9,8 @@ import {ReviewFacts,currentPayloadSource} from '../../../../../src/ai/review-sup
 import {installDefaults} from '../../../../../src/agent/skills/bundled.mts';
 import type {AiCandidate,AiReviewDecisionDraft} from '@research-assistant/workbench-backend-sdk/candidate-review/contracts';
 import {CandidatePayloadSerde} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
-import {candidatePayloadCitationReferences} from '@research-assistant/workbench-backend-sdk/candidate-contracts/payloads';
-import {readShape} from '@research-assistant/workbench-backend-sdk/serde';
+import {candidatePayloadCitationReferences} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
+
 import type {DerivedViewInputRef} from '@research-assistant/workbench-backend-sdk/generation';
 import {seed,draft as matrixDraft,cell,statement} from './matrix-fixture.mts';
 import {actualPackage} from './actual-package-fixture.mts';import {suggestionTask,stablePreview} from './actual-analysis-overview-fixture.mts';
@@ -24,7 +25,7 @@ export async function setup(t:TestContext){const[catalog,key]=await actualPackag
 export async function admit(f:Fixture,credentials:JsonCredentialStore,draft:AiTaskSpecDraft){const preview=await f.service.previewAnalysisOverview(f.store,credentials,f.key,structuredClone(draft));draft.confirmedScopeHash=preview.scopeHash;draft.cloudConsentVersion='ai-cloud-consent-v1';return f.service.admitAnalysisOverview(f.store,credentials,f.key,draft,null);}
 export function payload(){return{kind:'derived_research_view_v1',schemaVersion:1,viewKind:'taxonomy',title:'Frozen comparison Ω',scopeNote:'Two selected cells only.',items:[{id:'comparison',text:'Two sources support this provisional comparison.',epistemicRole:'synthesis',evidenceItemIds:['ev-source-1','ev-source-2'],hasConflict:true}]};}
 export async function generated(t:TestContext){const[f,credentials,draft]=await setup(t),run=await admit(f,credentials,draft),signal=new CancellationSignal(),[host,wire]=await Host.create(f,credentials,run,signal,payload());await executeResearchTask(host,run,signal);assert.equal(wire.calls,1);const candidate=await withDb(f.store,async db=>{const row=await db.get('select id from ai_candidates where run_id=?1',[run.id]);assert.ok(row&&typeof row.id==='string');return new ReviewFacts(db).candidate(row.id);});await host[Symbol.asyncDispose]();return[f,candidate]as const;}
-export async function qualify(f:Fixture,candidate:AiCandidate){const[value]=currentPayloadSource(candidate),payload=readShape(CandidatePayloadSerde.shape,value);for(const reference of candidatePayloadCitationReferences(payload)){for(const key of reference.evidenceItemIds){const item=must(candidate.evidenceBundle.items.find(item=>item.citationKey===key));await f.service.recordCandidateCitationAssessment(f.store,f.key,{candidateId:candidate.id,candidateRevision:candidate.currentRevision,statementId:reference.statementId,evidenceItemId:item.id,expectedAssessmentRevision:0n,semanticRelation:'supports',rationale:'Checked synthetic evidence.',idempotencyKey:'matrix-'+candidate.currentRevision+'-'+key});}}
+export async function qualify(f:Fixture,candidate:AiCandidate){const[value]=currentPayloadSource(candidate),payload=fromJson(CandidatePayloadSerde,value);for(const reference of candidatePayloadCitationReferences(payload)){for(const key of reference.evidenceItemIds){const item=must(candidate.evidenceBundle.items.find(item=>item.citationKey===key));await f.service.recordCandidateCitationAssessment(f.store,f.key,{candidateId:candidate.id,candidateRevision:candidate.currentRevision,statementId:reference.statementId,evidenceItemId:item.id,expectedAssessmentRevision:0n,semanticRelation:'supports',rationale:'Checked synthetic evidence.',idempotencyKey:'matrix-'+candidate.currentRevision+'-'+key});}}
   await withDb(f.store,db=>db.run("insert into ai_evidence_inspections(id,candidate_id,candidate_revision,evidence_item_id,viewed_at) values(?1,?2,?3,?4,'now')",[randomUUID(),candidate.id,candidate.currentRevision,candidate.evidenceBundle.items[0].id]));return withDb(f.store,db=>new ReviewFacts(db).candidate(candidate.id));
 }
 export function review(candidate:AiCandidate,action:string):AiReviewDecisionDraft{return{candidateId:candidate.id,candidateRevision:candidate.currentRevision,action,rationale:'Checked selected matrix evidence Ω',idempotencyKey:'matrix-review-'+action,readingUnitTitle:null,projectId:'matrix-project'};}

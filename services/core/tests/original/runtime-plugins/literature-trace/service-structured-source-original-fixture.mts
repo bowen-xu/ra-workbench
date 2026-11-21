@@ -6,7 +6,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import type {TestContext} from 'node:test';
-import type {ToolCall} from '@research-assistant/agent-core/protocol';
+import type {ToolCall} from '@research-assistant/agent-core/model';
 import type {SubmissionInput, SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {CatalogOutput} from '@research-assistant/workbench-backend-sdk/catalog';
 import {CatalogOutputSerde} from '@research-assistant/workbench-backend-sdk/catalog';

@@ -11,7 +11,7 @@ import type {PaperTemplateRef, AiOverviewProfileContext} from '@research-assista
 import {encodePayload} from '@research-assistant/workbench-backend-sdk/paper-context-wire';
 import {RuntimePluginCatalog} from '../../../../../src/runtime-plugins/index.mts';
 import {acceptContextMetadata} from '../../../../../src/runtime-plugins/native/package.mts';
-import {PaperContextResources} from '../../../../../src/runtime-plugins/literature-context/index.mts';
+import {PaperContextResources} from '../../../../../src/runtime-plugins/literature-context.mts';
 import {ContextMetadataResources} from '../../../../../src/runtime-plugins/context-metadata.mts';
 import type {Connection} from '../../../../../src/storage/connection.mts';
 import {AiError} from '../../../../../src/ai/error.mts';

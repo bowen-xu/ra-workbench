@@ -1,6 +1,6 @@
 /** Original semantic_index/backfill.rs including original save-before-backfill failure ordering. */
 import {test} from 'node:test';import assert from 'node:assert/strict';import {join} from 'node:path';
-import {saveSelected} from '../../../../../src/model-settings-app.mts';
+import {saveSelected} from '../../../../../src/app/model-settings.mts';
 import type {AiProviderSettingsDraft} from '../../../../../src/ai/embedding-settings.mts';
 import * as retrieval from '../../../../../src/runtime-plugins/literature-retrieval/commands.mts';import {ConceptRetrievalManager} from '../../../../../src/runtime-plugins/literature-retrieval/manager.mts';
 import {fixture,IndexEmbedding,jobInfo,waitJob,start,SemanticIndexManager,JsonCredentialStore,requiresEngine,requiresPackage} from './actual-semantic-index-fixture.mts';

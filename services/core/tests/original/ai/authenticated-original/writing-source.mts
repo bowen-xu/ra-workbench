@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import sqlite3 from '@appthreat/sqlite3';
 import {ConversationId} from '@research-assistant/agent-core/conversation';
-import {normalizeUuid} from '@research-assistant/agent-core/primitives';
+import {normalizeUuid} from '@research-assistant/agent-core/conversation';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import {AppStore} from '../../../../src/storage/app-store.mts';
