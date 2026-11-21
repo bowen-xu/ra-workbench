@@ -21,6 +21,7 @@ export class Coordinator<Command, Result> {
   private blocked = false;
   private closed = false;
   private queue: Promise<void> = Promise.resolve();
+  private operations = 0;
   private lastReclaimAttempt = 0n;
   private lastReclaimExtent: number | undefined;
   private readonly counters: CodecCounters | undefined;
@@ -429,8 +430,12 @@ export class Coordinator<Command, Result> {
     return this.projector.decodeResult(decodeJsonValue(commandFingerprint(resultValue(this.projector, result)).bytes));
   }
 
+  /** Actual accepted queue ownership, including callers that stopped observing. */
+  operationsIdle(): boolean {return this.operations === 0;}
+
   private exclusive<Value>(operation: () => Promise<Value>): Promise<Value> {
-    const pending = this.queue.then(operation);
+    this.operations++;
+    const pending = this.queue.then(operation).finally(() => {this.operations--;});
     this.queue = pending.then(() => undefined, () => undefined);
     return pending;
   }

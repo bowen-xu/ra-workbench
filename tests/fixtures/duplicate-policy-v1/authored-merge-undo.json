@@ -1,0 +1,85 @@
+{
+  "formatVersion": 1,
+  "basis": "Authored finite Core consumer reply for original duplicate_merge/tests.rs::complete_merge_and_original_undo_preserve_the_core_note; not a Native policy observation",
+  "cases": [
+    {
+      "kind": "undo",
+      "input": {
+        "classification": {
+          "nal": {
+            "before": [],
+            "after": [
+              {
+                "id": "0a2d6b8b-fb9d-41c0-8822-ade143827264",
+                "subject": {
+                  "kind": "product",
+                  "terms": [
+                    {
+                      "kind": "paper",
+                      "id": "survivor"
+                    },
+                    {
+                      "kind": "concept",
+                      "id": "6c65ad3f-b0b3-41fe-a922-ecd4cf464e32"
+                    }
+                  ]
+                },
+                "predicate": {
+                  "kind": "concept",
+                  "id": "5de8e98a-19ee-463f-a9e7-29caa3e10fda"
+                },
+                "origin": "legacy"
+              }
+            ],
+            "before_annotations": [],
+            "after_annotations": []
+          },
+          "beforeMemberships": [],
+          "beforeAssignments": [],
+          "afterMemberships": [
+            {
+              "itemId": "survivor",
+              "collectionId": "c"
+            }
+          ],
+          "afterAssignments": []
+        },
+        "candidateId": "merge-candidate",
+        "attachmentIds": [
+          "attachment"
+        ],
+        "identifierIds": [],
+        "anchorIds": [
+          "anchor"
+        ],
+        "addedProjectIds": [],
+        "addedTagIds": [],
+        "addedProvenanceFields": [],
+        "createdReadingState": false,
+        "mergedArchivedAt": null
+      },
+      "output": {
+        "snapshotSha256": "017cfc58ec2ec189e5a5d52fd7792132eae5d782ae0402beccbc4eedc5f5f383",
+        "classification": {
+          "expectedMembershipsJson": "[{\"itemId\":\"survivor\",\"collectionId\":\"c\"}]",
+          "expectedAssignmentsJson": "[]",
+          "deleteAssignments": [],
+          "deleteMemberships": [
+            {
+              "itemId": "survivor",
+              "collectionId": "c"
+            }
+          ],
+          "nal": {
+            "expectedStatementsJson": "[{\"id\":\"0a2d6b8b-fb9d-41c0-8822-ade143827264\",\"subject\":{\"kind\":\"product\",\"terms\":[{\"kind\":\"paper\",\"id\":\"survivor\"},{\"kind\":\"concept\",\"id\":\"6c65ad3f-b0b3-41fe-a922-ecd4cf464e32\"}]},\"predicate\":{\"kind\":\"concept\",\"id\":\"5de8e98a-19ee-463f-a9e7-29caa3e10fda\"},\"origin\":\"legacy\"}]",
+            "expectedAnnotationsJson": "[]",
+            "deleteStatementIds": [
+              "0a2d6b8b-fb9d-41c0-8822-ade143827264"
+            ],
+            "deleteAnnotationIds": []
+          }
+        }
+      }
+    }
+  ]
+}
