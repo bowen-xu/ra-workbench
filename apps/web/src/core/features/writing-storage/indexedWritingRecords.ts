@@ -1,6 +1,6 @@
 import { writingRecordStores, writingRecordRevision, type BrowserWritingRecords, type WritingRecordSnapshot } from "./browserWritingRecords";
 import {createWritingCatalogOwner} from "./writingCatalogOwner";
-import {applyWritingCatalogChanges, writingCatalogRuntimeForChanges} from "./writingCatalogWrites";
+import {applyWritingCatalogChanges, prepareWritingCatalogSortKeys, writingCatalogRuntimeForChanges} from "./writingCatalogWrites";
 import {writingCatalogStores} from "./writingCatalogState";
 
 function storageError(reason: unknown): Error {
@@ -71,6 +71,7 @@ export function indexedWritingRecords(database: IDBDatabase): BrowserWritingReco
     commit: (expectedRevision, changes) => track(async () => {
       const revisionKey = writingRecordRevision(changes.map(change => change.store));
       const runtime = await writingCatalogRuntimeForChanges(database,changes);
+      if (runtime) await prepareWritingCatalogSortKeys(database,changes,runtime);
       return new Promise<void>((resolve, reject) => {
       const tx = database.transaction([...new Set(["metadata", ...changes.map(change => change.store),...(runtime ? ["writingProjects","writingFiles",...writingCatalogStores] : [])])], "readwrite", {durability: "strict"});
       const meta = tx.objectStore("metadata"), current = meta.get(revisionKey);

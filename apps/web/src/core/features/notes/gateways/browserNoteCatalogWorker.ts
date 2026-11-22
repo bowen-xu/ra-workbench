@@ -59,8 +59,9 @@ self.onmessage = (event: MessageEvent<Request>) => {
       const runtime = await open();
       const collation = createCollation(runtime.connection);
       try {
-        const key = collation.sortKey(event.data.text);
-        self.postMessage({id: event.data.id, ok: true, key}, [key.slice().buffer as ArrayBuffer]);
+        const key = collation.sortKey(event.data.text), transferable = key.slice();
+        const send = self.postMessage as unknown as (message: unknown, transfer?: readonly Transferable[]) => void;
+        send({id: event.data.id, ok: true, key: transferable}, [transferable.buffer as unknown as Transferable]);
       } finally {collation.close();}
     } catch (cause) {
       self.postMessage({id: event.data.id, ok: false, message: cause instanceof Error ? cause.message : String(cause)});

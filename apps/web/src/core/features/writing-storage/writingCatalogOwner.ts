@@ -4,7 +4,7 @@ import {loadBrowserNoteCatalogRuntime} from "../notes/gateways/browserNoteCatalo
 import type {WritingRecordChange} from "./browserWritingRecords";
 import {decodeWritingBody, decodeWritingFile} from "./writingRecordCodec";
 import {projectWritingCatalogContent, type WritingCatalogContent} from "./writingCatalogProjection";
-import {applyWritingCatalogChanges} from "./writingCatalogWrites";
+import {applyWritingCatalogChanges, prepareWritingCatalogSortKeys} from "./writingCatalogWrites";
 import {changeWritingCatalogCounts, refreshWritingCatalogIssues, useWritingCatalogRuntime, writingCatalogState, writingCatalogStores, type WritingCatalogState, type WritingCatalogWork} from "./writingCatalogState";
 
 const projectionStores = [...writingCatalogStores,"writingProjects","writingFiles","writingBodies"];
@@ -77,6 +77,8 @@ async function prepareBatch(database: IDBDatabase, retryErrors: boolean, scope: 
         ? projectWritingCatalogContent(body.content) : {error: "writing_note_catalog_hash_mismatch：正文与文件登记不一致；原记录已保留。"});
     } catch { prepared.set(row.key,{error: "writing_note_catalog_record_invalid：写作笔记文件记录无效；原记录已保留。"}); }
   }
+  const candidateChanges = selected.filter(row => row.file !== undefined).map(row => ({store: "writingFiles" as const,key: row.key,value: row.file}));
+  if (candidateChanges.length) await prepareWritingCatalogSortKeys(database,candidateChanges,runtime);
   const tx = database.transaction(projectionStores,"readwrite"), done = catalogTransactionDone(tx);
   try {
     const changes: WritingRecordChange[] = [];

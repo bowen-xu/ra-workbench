@@ -1,4 +1,4 @@
-import {isWritingNotePath, type ManuscriptFile} from "@research-assistant/writing";
+import {isWritingNotePath, writingNoteTitle, type ManuscriptFile} from "@research-assistant/writing";
 import {noteSearchGrams, type NoteCatalogHeader, type NoteCatalogRuntime} from "@research-assistant/data/notes";
 import {catalogRequest, type BrowserCatalogBody} from "../notes/gateways/browserNoteCatalogStore";
 import {catalogPostingUpdater} from "../notes/gateways/browserCatalogPostings";
@@ -8,6 +8,30 @@ import {projectWritingCatalogContent, projectWritingCatalogHeader, writingCatalo
 import {changeWritingCatalogCounts, refreshWritingCatalogIssues, useWritingCatalogRuntime, writingCatalogState, type WritingCatalogWork} from "./writingCatalogState";
 import {catalogTransactionDone} from "../notes/gateways/browserNoteCatalogStore";
 import {loadBrowserNoteCatalogRuntime} from "../notes/gateways/browserNoteCatalogRuntime";
+
+/** Prepare exact sort keys before the caller opens its canonical write transaction. */
+export async function prepareWritingCatalogSortKeys(database: IDBDatabase, changes: readonly WritingRecordChange[], runtime: NoteCatalogRuntime): Promise<void> {
+  if (!runtime.prepareSortKeys) return;
+  const texts = new Set<string>();
+  const read = database.transaction(["writingFiles", "writingProjects"], "readonly");
+  const done = catalogTransactionDone(read);
+  try {
+    for (const change of changes) {
+      if (change.store === "writingFiles") {
+        const raw = change.value ?? await catalogRequest(read.objectStore("writingFiles").get(change.key));
+        if (raw !== undefined) {
+          const file = decodeWritingFile(raw); texts.add(writingNoteTitle(file.relativePath));
+          const project = await catalogRequest(read.objectStore("writingProjects").get(file.manuscriptId));
+          if (project !== undefined) texts.add(decodeWritingProject(project).manuscript.title);
+        }
+      }
+      if (change.store === "writingProjects" && change.value !== undefined)
+        texts.add(decodeWritingProject(change.value).manuscript.title);
+    }
+    await done;
+  } catch (reason) {await done.catch(() => undefined); throw reason;}
+  await runtime.prepareSortKeys([...texts]);
+}
 
 function fileIdentity(key: string): readonly [string,string] {
   const value: unknown = JSON.parse(key);

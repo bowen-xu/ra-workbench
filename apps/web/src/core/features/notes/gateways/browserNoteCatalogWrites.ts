@@ -6,6 +6,56 @@ import {catalogPostingUpdater} from "./browserCatalogPostings";
 
 import {invalidateCatalogScope} from "./browserNoteCatalogScopes";
 
+/** Prepare exact DuckDB/ICU keys before opening a write transaction. IndexedDB
+ * transactions cannot remain active across a Worker round trip. */
+export async function prepareBrowserNoteCatalogSortKeys(database: IDBDatabase, changes: readonly NoteWrite[], runtime: NoteCatalogRuntime): Promise<void> {
+  if (!runtime.prepareSortKeys) return;
+  const affected = new Set<string>();
+  const incoming = new Map(changes.map(change => [`${change.store}:${change.key}`, change]));
+  const pageOf = (value: unknown): string | undefined => {
+    if (!value || typeof value !== "object") return;
+    const row = value as Record<string, unknown>;
+    return typeof row.pageId === "string" ? row.pageId : typeof row.sourcePageId === "string" ? row.sourcePageId : undefined;
+  };
+  for (const change of changes) {
+    if (["pages", "documents"].includes(change.store)) affected.add(change.key);
+    if (change.store === "sources" || change.store === "links") {
+      const nextPage = pageOf(change.value); if (nextPage) affected.add(nextPage);
+      const old = await new Promise<unknown>((resolve, reject) => {
+        const tx = database.transaction(change.store, "readonly"), request = tx.objectStore(change.store).get(change.key);
+        request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
+      });
+      const oldPage = pageOf(old); if (oldPage) affected.add(oldPage);
+    }
+  }
+  const names = ["pages", "sources", "links", "catalogHeaders"] as const;
+  const tx = database.transaction([...names], "readonly");
+  const done = new Promise<void>((resolve, reject) => {tx.oncomplete = () => resolve(); tx.onabort = tx.onerror = () => reject(tx.error);});
+  const texts = new Set<string>(["独立笔记", "附属笔记"]);
+  try {
+    for (const pageId of affected) {
+      const pageChange = incoming.get(`pages:${pageId}`), page = (pageChange?.value ?? await catalogRequest(tx.objectStore("pages").get(pageId))) as NotePage | undefined;
+      const header = await catalogRequest(tx.objectStore("catalogHeaders").get(`page:${pageId}`)) as NoteCatalogHeader | undefined;
+      if (!page && !header) continue;
+      const sourceRows = page ? await catalogRequest(tx.objectStore("sources").index("pageId").getAll(pageId)) as NoteReadingSource[] : [];
+      const linkRows = page ? await catalogRequest(tx.objectStore("links").index("sourcePageId").getAll(pageId)) as NoteLink[] : [];
+      for (const change of changes.filter(value => (value.store === "sources" || value.store === "links") && pageOf(value.value) === pageId)) {
+        const rows = change.store === "sources" ? sourceRows : linkRows;
+        const index = rows.findIndex(row => String(row.id) === change.key);
+        if (change.value === undefined) {if (index >= 0) rows.splice(index, 1);} else if (index >= 0) rows[index] = change.value as never; else rows.push(change.value as never);
+      }
+      if (page) texts.add(page.title);
+      const labels = linkRows.filter(link => link.target.kind === "paper" || link.target.kind === "manuscript").map(link => link.target.labelSnapshot).filter(Boolean);
+      for (const label of labels) texts.add(label);
+      const source = sourceRows[0];
+      if (source) texts.add(source.source.paperTitle);
+      if (header) {texts.add(header.item.title); if (header.item.owner?.label) texts.add(header.item.owner.label); if (header.item.sourceLabel) texts.add(header.item.sourceLabel);}
+    }
+    await done;
+  } catch (reason) {await done.catch(() => undefined); throw reason;}
+  await runtime.prepareSortKeys([...texts]);
+}
+
 /** Keep no-op display projections off the multiEntry sorting index. Compare
  * text metadata independently of binary keys; authoring revisions/generation
  * are owned by the caller and must still advance for an actual body save. */

@@ -2,7 +2,7 @@ import {createIndexedPostingStore} from "./browserCatalogPostingRows";
 import { NotesGatewayError, type NoteCatalogRuntime, type NotePageCatalogPage, type NoteSearchQuery, type NoteSearchPage } from "@research-assistant/data/notes";
 import type {NoteIndexQuery} from "@research-assistant/core/notes";
 import {browserCatalogStores, createCatalogStores} from "./browserNoteCatalogStore";
-import {applyBrowserNoteCatalogChanges} from "./browserNoteCatalogWrites";
+import {applyBrowserNoteCatalogChanges, prepareBrowserNoteCatalogSortKeys} from "./browserNoteCatalogWrites";
 import {loadBrowserNoteCatalogRuntime} from "./browserNoteCatalogRuntime";
 import {queryOwnedBrowserNoteCatalog} from "./browserNoteCatalogOwner";
 import {queryBrowserNoteObjects} from "./browserNoteObjectSearch";
@@ -170,12 +170,17 @@ export async function openIndexedDatabase(name: string): Promise<BrowserNotesDat
       transaction.onabort = transaction.onerror = () => reject(selectionError ?? cause(transaction.error ?? new Error("读取笔记事务失败")));
     }),
     commit: async (expectedVersion,changes) => {
-      try { await commitChanges(expectedVersion,changes); }
+      try {
+        if (runtime && changes.some(change => ["pages","documents","sources","links","navigation"].includes(change.store)))
+          await prepareBrowserNoteCatalogSortKeys(database,changes,runtime);
+        await commitChanges(expectedVersion,changes);
+      }
       catch (reason) {
         if (reason !== needsRuntime) throw reason;
         // Abort before any canonical mutation, initialize outside IDB, then
         // retry the same original CAS. An intervening edit still conflicts.
         runtime = await loadBrowserNoteCatalogRuntime();
+        await prepareBrowserNoteCatalogSortKeys(database,changes,runtime);
         await commitChanges(expectedVersion,changes);
       }
     },
