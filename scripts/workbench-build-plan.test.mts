@@ -6,7 +6,7 @@ import {readWorkbenchBuildPlan} from "./workbench-build-plan.mts";
 test("builds only the dynamic Core and its actual SDK facade producers", async () => {
   const plan = await readWorkbenchBuildPlan("none");
   assert.deepEqual(plan.plugins, []);
-  assert.deepEqual(plan.cargoFeatures, []);
+  assert.deepEqual(plan.unavailableOptional, []);
   assert.ok(plan.runtimeSdkTypeRoots.includes("apps/web/src/core/public/noteDocuments.ts"));
   assert.ok(plan.runtimeSdkTypeRoots.includes("apps/web/src/core/public/layout.ts"));
   assert.ok(plan.runtimeSdkTypeRoots.every(source => source.startsWith("apps/web/src/core/public/") && source.endsWith(".ts")));

@@ -37,7 +37,7 @@ export async function buildWorkbenchWeb({checkBoundaries = false, planOnly = fal
     const config = path.join(output, "tsconfig.json");
     const roots = ["apps/web/src/env.d.ts", "apps/web/src/main.selected.tsx", ...(plan.runtimeSdkTypeRoots ?? [])];
     await fs.writeFile(config, JSON.stringify({extends: path.join(root, "tsconfig.base.json"), compilerOptions: {
-      jsx: "react-jsx", lib: ["ES2022", "DOM", "DOM.Iterable"], noEmit: true, resolveJsonModule: true,
+      jsx: "react-jsx", lib: ["ES2022", "ESNext.Disposable", "DOM", "DOM.Iterable"], noEmit: true, resolveJsonModule: true,
     }, files: roots.map(file => path.join(root, file))}, null, 2));
     run("node", [path.join(root, "apps/web/node_modules/typescript/bin/tsc"), "-p", config, "--pretty", "false"]);
     const list = spawnSync("node", [path.join(root, "apps/web/node_modules/typescript/bin/tsc"), "-p", config, "--listFilesOnly"], {cwd: root, encoding: "utf8"});
@@ -48,8 +48,7 @@ export async function buildWorkbenchWeb({checkBoundaries = false, planOnly = fal
     if (excluded.length) throw new Error(`plugin_type_closure_violation：\n${excluded.join("\n")}`);
     await fs.writeFile(path.join(output, "typescript-sources.json"), JSON.stringify(sources, null, 2));
     if (plan.runtimeSdkTypeRoots) await fs.writeFile(path.join(output, "typescript-roots.json"), JSON.stringify({roots, runtimeSdkTypeRoots: plan.runtimeSdkTypeRoots}, null, 2));
-    return {status: "passed", plugins: evidence.plugins,
-      cargo: ["--no-default-features", ...(evidence.cargoFeatures.length ? ["--features", evidence.cargoFeatures.join(",")] : [])]};
+    return {status: "passed", plugins: evidence.plugins, unavailableOptional: evidence.unavailableOptional};
   });
   await materializeWorkbenchWeb({root, receipt});
   return receipt;
@@ -60,6 +59,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const args = process.argv.slice(2).filter(value => value !== "--plan");
   if (args.length !== 2 || args[0] !== "--plugins" || !args[1]) throw new Error("Usage: pnpm build:workbench [--plan] --plugins none");
   const result = await buildWorkbenchWeb({checkBoundaries: true, planOnly, input: args[1]});
-  console.log(JSON.stringify(planOnly ? result : {plugins: result.plugins, cargo: result.cargo,
+  console.log(JSON.stringify(planOnly ? result : {plugins: result.plugins, unavailableOptional: result.unavailableOptional,
     evidence: result.output, output: result.output, receipt: result.receipt, cacheHit: result.cacheHit}));
 }

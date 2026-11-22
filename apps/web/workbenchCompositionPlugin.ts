@@ -3,7 +3,7 @@ import {fileURLToPath} from "node:url";
 
 const virtual = "virtual:workbench-composition";
 const resolved = "\0" + virtual;
-const selection = Object.freeze({plugins: Object.freeze([]), cargoFeatures: Object.freeze([]), unavailableOptional: Object.freeze([])});
+const selection = Object.freeze({plugins: Object.freeze([]), unavailableOptional: Object.freeze([])});
 
 /** All production builds contain the same Core. Plugin selection happens in
  * runtime discovery and cannot reintroduce a statically linked domain. */

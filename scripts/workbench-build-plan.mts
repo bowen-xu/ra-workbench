@@ -17,7 +17,7 @@ export async function readWorkbenchBuildPlan(input = process.env.RESEARCH_ASSIST
     const plugins = loaded?.config.plugins?.flat(Infinity) ?? [];
     const plugin = plugins.find(value => value && typeof value === "object" && value.name === "workbench-runtime-core");
     const plan = plugin?.api?.selection;
-    if (!plan || !Array.isArray(plan.plugins) || !Array.isArray(plan.cargoFeatures)) throw new Error("plugin_build_plan_unavailable");
+    if (!plan || !Array.isArray(plan.plugins) || !Array.isArray(plan.unavailableOptional)) throw new Error("workbench_build_plan_unavailable");
     const runtime = plugins.find(value => value && typeof value === "object" && value.name === "workbench-runtime-sdk");
     let runtimeSdkTypeRoots;
     if (runtime) {
@@ -34,7 +34,7 @@ export async function readWorkbenchBuildPlan(input = process.env.RESEARCH_ASSIST
       }))];
       if (!runtimeSdkTypeRoots.length) throw new Error("runtime_sdk_type_roots_unavailable");
     }
-    return {plugins: [...plan.plugins], cargoFeatures: [...plan.cargoFeatures], unavailableOptional: [...plan.unavailableOptional],
+    return {plugins: [...plan.plugins], unavailableOptional: [...plan.unavailableOptional],
       ...(runtimeSdkTypeRoots ? {runtimeSdkTypeRoots} : {})};
   } finally {
     if (previous === undefined) delete process.env[key]; else process.env[key] = previous;
