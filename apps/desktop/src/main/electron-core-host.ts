@@ -97,7 +97,7 @@ export class ElectronCoreMainHost implements ElectronCoreHost {
   registrations(): readonly string[] {return [...this.plugins.keys(), ...(this.updaterInstalled ? ['updater'] : []), ...(this.protocolInstalled ? ['protocol'] : []),
     ...(this.terminationInstalled ? ['termination'] : []), ...(this.menuInstalled ? ['quit-menu'] : [])];}
   dispose(): void {
-    if (this.protocolInstalled) {protocol.unhandle('tauri'); this.protocolInstalled = false;}
+    if (this.protocolInstalled) {protocol.unhandle('ra-workbench-core'); this.protocolInstalled = false;}
     if (this.updaterInstalled) {autoUpdater.removeListener('error', this.updaterError); this.updaterInstalled = false;}
     if (this.menuInstalled) {Menu.setApplicationMenu(this.previousMenu); this.menuInstalled = false;}
     this.releaseTermination?.(); this.releaseTermination = undefined; this.terminationInstalled = false;

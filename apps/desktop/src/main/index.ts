@@ -14,7 +14,7 @@ const verifyingCore = process.argv.includes('--verify-core-bootstrap');
 if (!process.env.RA_DEVELOPMENT_DATA_DIRECTORY) throw new Error('DEVELOPMENT_DATA_DIRECTORY_REQUIRED');
 app.setPath('userData', process.env.RA_DEVELOPMENT_DATA_DIRECTORY);
 app.setName('Research Assistant Dev');
-protocol.registerSchemesAsPrivileged(['ra-workbench', 'tauri'].map(scheme => ({scheme, privileges: {
+protocol.registerSchemesAsPrivileged(['ra-workbench', 'ra-workbench-core'].map(scheme => ({scheme, privileges: {
   standard: true, secure: true, supportFetchAPI: true, stream: true,
 }})));
 

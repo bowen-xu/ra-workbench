@@ -25,7 +25,7 @@ function harness(t: TestContext) {
   const asset: CoreAsset = {bytes: shared, mimeType: 'application/octet-stream', cspHeader: "default-src 'none'"};
   const platform: RuntimePluginPlatform = {
     protocol: {handle(scheme, callback) {
-      assert.equal(scheme, 'tauri'); handler = async request => {const response = await callback(request); assert.ok(response instanceof Response); return response;};
+      assert.equal(scheme, 'ra-workbench-core'); handler = async request => {const response = await callback(request); assert.ok(response instanceof Response); return response;};
     }},
     resourceDirectory: async () => '/synthetic/unopened/resources', appDataDirectory: async () => '/synthetic/unopened/data',
     async resolveAsset(value) {resolutions.push(value); return value === '/asset.bin' ? asset : null;},
@@ -39,30 +39,30 @@ function harness(t: TestContext) {
 }
 
 test('production Core asset handler copies exact bytes, keeps headers and returns empty HEAD bodies', async t => {
-  const h = harness(t), response = await h.request('tauri://localhost/asset.bin');
+  const h = harness(t), response = await h.request('ra-workbench-core://localhost/asset.bin');
   h.shared.fill(7);
   assert.deepEqual(new Uint8Array(await response.arrayBuffer()), new Uint8Array([0, 255, 128, 1]));
   assert.equal(response.headers.get('content-type'), 'application/octet-stream');
   assert.equal(response.headers.get('content-security-policy'), "default-src 'none'");
-  assert.equal(response.headers.get('access-control-allow-origin'), 'tauri://localhost');
+  assert.equal(response.headers.get('access-control-allow-origin'), 'ra-workbench-core://localhost');
   assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(response.headers.get('x-synthetic-core'), 'present');
-  assert.equal((await h.request('tauri://localhost/asset.bin', 'HEAD')).status, 200);
-  assert.equal(await (await h.request('tauri://localhost/asset.bin', 'HEAD')).text(), '');
+  assert.equal((await h.request('ra-workbench-core://localhost/asset.bin', 'HEAD')).status, 200);
+  assert.equal(await (await h.request('ra-workbench-core://localhost/asset.bin', 'HEAD')).text(), '');
   assert.equal((await h.request('https://example.invalid/asset.bin')).status, 403);
-  assert.equal((await h.request('tauri://localhost/asset.bin', 'POST')).status, 405);
-  assert.equal((await h.request('tauri://localhost/missing')).status, 404);
+  assert.equal((await h.request('ra-workbench-core://localhost/asset.bin', 'POST')).status, 405);
+  assert.equal((await h.request('ra-workbench-core://localhost/missing')).status, 404);
 });
 
 test('production package handler preserves known resource status and identity and propagates foreign exceptions', async t => {
   const h = harness(t), key = 'a'.repeat(64), cause = RuntimePluginError.new('runtime_plugin_resource_changed', 'safe changed resource').package(key).resource('entry.js');
   const resource = t.mock.method(h.app.catalog, 'resource', async () => {throw cause;});
-  const response = await h.request(`tauri://localhost/plugins/${key}/entry.js`);
+  const response = await h.request(`ra-workbench-core://localhost/plugins/${key}/entry.js`);
   assert.equal(response.status, 409); assert.deepEqual(await response.json(), cause.toJSON());
   assert.equal(response.headers.get('cache-control'), 'no-store');
   resource.mock.restore(); const unexpected = Symbol('unexpected resource failure');
   t.mock.method(h.app.catalog, 'resource', async () => {throw unexpected;});
-  await assert.rejects(h.request(`tauri://localhost/plugins/${key}/entry.js`), error => error === unexpected);
+  await assert.rejects(h.request(`ra-workbench-core://localhost/plugins/${key}/entry.js`), error => error === unexpected);
 });
 
 test('optional startup binding reports known catalog errors and leaves foreign failures intact', async t => {

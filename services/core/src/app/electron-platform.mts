@@ -50,7 +50,7 @@ export class ElectronCorePlatform implements DesktopBootstrapPlatform {
       show: async () => {await this.host({name: 'window-show'});}, focus: async () => {await this.host({name: 'window-focus'});}};
     this.runtimePluginPlatform = {
       protocol: {handle: (scheme: string, handler: (request: Request) => Response | Promise<Response>) => {
-        if (scheme !== 'tauri' || this.resourceHandler !== undefined) throw new Error('CORE_RESOURCE_HANDLER_INVALID');
+        if (scheme !== 'ra-workbench-core' || this.resourceHandler !== undefined) throw new Error('CORE_RESOURCE_HANDLER_INVALID');
         this.resourceHandler = handler; this.registration.push(this.host({name: 'register-protocol', scheme}));
       }},
       resourceDirectory: async () => options.paths.resources, appDataDirectory: async () => options.paths.data,

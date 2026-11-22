@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
-import {app, BrowserWindow, Menu, net} from 'electron';
+import {app, BrowserWindow, Menu, net, protocol} from 'electron';
+import {pathToFileURL} from 'node:url';
 import {decodeInitialization} from '../../../../services/core/src/app/electron-protocol.mjs';
 import {ElectronCoreMainHost} from './electron-core-host.js';
 import {ElectronCoreProcess} from './electron-core-process.js';
@@ -16,6 +17,13 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
   console.info('CORE_MIGRATION_CHECKPOINT: paths-loaded');
   await app.whenReady();
   console.info('CORE_MIGRATION_CHECKPOINT: app-ready');
+  const rendererRoot = path.join(applicationRoot, 'renderer');
+  protocol.handle('ra-workbench', request => {
+    const url = new URL(request.url), relative = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
+    const resolved = path.resolve(rendererRoot, relative);
+    if (url.hostname !== 'app' || !resolved.startsWith(rendererRoot + path.sep)) return new Response('DESKTOP_RESOURCE_DENIED', {status: 403});
+    return net.fetch(pathToFileURL(resolved).href);
+  });
   const window = new BrowserWindow({show: false, webPreferences: {preload: path.join(applicationRoot, 'apps/desktop/src/preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false}});
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   window.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
@@ -35,12 +43,12 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
   assert.ok(ready.commandNames.includes('confirm_app_quit')); assert.equal(await core.ping(), ready.processId);
   assert.deepEqual([...host.registrations()].sort(), ['clipboard-manager', 'dialog', 'opener', 'process', 'protocol', 'quit-menu', 'termination', 'updater'].sort());
   assert.ok(Menu.getApplicationMenu()?.getMenuItemById('research-assistant-request-quit'));
-  const asset = await net.fetch('tauri://localhost/index.html');
-  assert.equal(asset.status, 200); assert.equal(asset.headers.get('access-control-allow-origin'), 'tauri://localhost');
+  const asset = await net.fetch('ra-workbench-core://localhost/index.html');
+  assert.equal(asset.status, 200); assert.equal(asset.headers.get('access-control-allow-origin'), 'ra-workbench-core://localhost');
   const resourceBytes = (await asset.arrayBuffer()).byteLength; assert.ok(resourceBytes > 0);
-  const forbidden = await net.fetch('tauri://localhost/index.html', {method: 'POST'}); assert.equal(forbidden.status, 405);
-  const invalidOrigin = await core.resource(new Request('tauri://other/index.html')); assert.equal(invalidOrigin.status, 403);
-  await assert.rejects(core.resource(new Request('tauri://localhost/%2F..%2Foutside')),
+  const forbidden = await net.fetch('ra-workbench-core://localhost/index.html', {method: 'POST'}); assert.equal(forbidden.status, 405);
+  const invalidOrigin = await core.resource(new Request('ra-workbench-core://other/index.html')); assert.equal(invalidOrigin.status, 403);
+  await assert.rejects(core.resource(new Request('ra-workbench-core://localhost/%2F..%2Foutside')),
     (cause: unknown) => cause instanceof Error && 'code' in cause && cause.code === 'CORE_ASSET_PATH_DENIED' && 'requestId' in cause);
   assert.equal(await core.ping(), ready.processId);
   console.info('CORE_MIGRATION_CHECKPOINT: resources-verified');
@@ -67,7 +75,7 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
   renderer = new ElectronRendererBridge(window, core);
   const scopes: string[] = [], openWebview = core.openWebview.bind(core);
   core.openWebview = async () => {const id = await openWebview(); scopes.push(id); return id;};
-  await window.loadURL('tauri://localhost/index.html');
+  await window.loadURL('ra-workbench://app/index.html');
   const preload: unknown = await window.webContents.executeJavaScript(`(async () => {
     const bridge = window.researchAssistantDesktop;
     if (bridge.protocolVersion !== 2) throw new Error('PRELOAD_PROTOCOL_INVALID');
@@ -105,7 +113,7 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
   assert.equal(await window.webContents.executeJavaScript(`window.researchAssistantDesktop.invoke('list_projects', '{}').then(reply => reply.ok)`), true);
   assert.equal(scopes.length, 2); assert.notEqual(scopes[0], scopes[1]);
   const denied = new BrowserWindow({show: false, webPreferences: {preload: path.join(applicationRoot, 'apps/desktop/src/preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false}});
-  await denied.loadURL('tauri://localhost/index.html');
+  await denied.loadURL('ra-workbench://app/index.html');
   assert.equal(await denied.webContents.executeJavaScript(`window.researchAssistantDesktop.invoke('create_project', '{}').then(() => false, error => String(error).includes('DESKTOP_IPC_DENIED'))`), true);
   assert.equal(await denied.webContents.executeJavaScript(`window.researchAssistantDesktop.platform.paths.downloads().then(() => false, error => String(error).includes('DESKTOP_IPC_DENIED'))`), true);
   denied.destroy();

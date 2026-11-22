@@ -1,6 +1,7 @@
-import {app, BrowserWindow} from 'electron';
+import {app, BrowserWindow, net, protocol} from 'electron';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
+import {pathToFileURL} from 'node:url';
 import type {DesktopInitialization} from '../../../../services/core/src/app/electron-protocol.mjs';
 import {ElectronCoreMainHost} from './electron-core-host.js';
 import {ElectronCoreProcess} from './electron-core-process.js';
@@ -8,6 +9,13 @@ import {ElectronRendererBridge} from './renderer-bridge.js';
 
 export async function startNativeDesktop(applicationRoot: string, initialization?: DesktopInitialization, visible = true, rendererServer?: string) {
   await app.whenReady();
+  const rendererRoot = path.join(applicationRoot, 'renderer');
+  protocol.handle('ra-workbench', request => {
+    const url = new URL(request.url), relative = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
+    const resolved = path.resolve(rendererRoot, relative);
+    if (url.hostname !== 'app' || !resolved.startsWith(rendererRoot + path.sep)) return new Response('DESKTOP_RESOURCE_DENIED', {status: 403});
+    return net.fetch(pathToFileURL(resolved).href);
+  });
   const profile = app.getPath('userData');
   const options: DesktopInitialization = initialization ?? {identifier: 'com.bowenxu.research-assistant.dev', version: app.getVersion(),
     isDebugBuild: false, usesDevelopmentData: true, paths: {data: path.join(profile, 'data'), configuration: path.join(profile, 'configuration'),
@@ -32,7 +40,7 @@ export async function startNativeDesktop(applicationRoot: string, initialization
   app.on('activate', () => {void core.reopen(!window.isDestroyed() && window.isVisible()).catch(cause => console.error(cause instanceof Error ? cause.message : 'DESKTOP_REOPEN_FAILED'));});
   void core.exited.then(code => {bridge?.dispose(); host.dispose(); app.exit(code);});
   await core.ready;
-  await window.loadURL('tauri://localhost/index.html');
+  await window.loadURL('ra-workbench://app/index.html');
   if (visible) window.show();
   return {window, core, bridge, host};
 }

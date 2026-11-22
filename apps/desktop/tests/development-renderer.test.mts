@@ -9,15 +9,15 @@ test('the development server accepts only an explicit loopback HTTP origin', () 
 test('the proxy preserves Vite query strings without forwarding credentials or redirects', async () => {
   const requests: {url: string; init: RequestInit | undefined}[] = [];
   const fetcher: typeof fetch = async (input, init) => {requests.push({url: String(input), init}); return new Response('export default true', {headers: {'content-type': 'text/javascript'}});};
-  const response = await developmentRendererResponse(new Request('tauri://localhost/src/file.svg?import&t=1', {headers: {authorization: 'synthetic-secret', cookie: 'synthetic-private'}}), 'http://127.0.0.1:5173', fetcher);
+  const response = await developmentRendererResponse(new Request('ra-workbench-core://localhost/src/file.svg?import&t=1', {headers: {authorization: 'synthetic-secret', cookie: 'synthetic-private'}}), 'http://127.0.0.1:5173', fetcher);
   assert.ok(response); assert.equal(await response.text(), 'export default true'); assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(requests[0]?.url, 'http://127.0.0.1:5173/src/file.svg?import&t=1'); assert.equal(requests[0]?.init?.redirect, 'error');
   const headers = new Headers(requests[0]?.init?.headers); assert.equal(headers.get('authorization'), null); assert.equal(headers.get('cookie'), null);
 });
 test('plugin resources retain the original Core protocol owner and wrong origins or methods cannot proxy', async () => {
   let fetched = 0; const fetcher: typeof fetch = async () => {fetched++; return new Response('unexpected');};
-  for (const suffix of ['/plugins', '/plugins/package/entry.js']) assert.equal(await developmentRendererResponse(new Request('tauri://localhost' + suffix), 'http://127.0.0.1:5173', fetcher), undefined);
-  assert.equal((await developmentRendererResponse(new Request('tauri://other/index.html'), 'http://127.0.0.1:5173', fetcher))?.status, 403);
-  assert.equal((await developmentRendererResponse(new Request('tauri://localhost/index.html', {method: 'POST'}), 'http://127.0.0.1:5173', fetcher))?.status, 405);
+  for (const suffix of ['/plugins', '/plugins/package/entry.js']) assert.equal(await developmentRendererResponse(new Request('ra-workbench-core://localhost' + suffix), 'http://127.0.0.1:5173', fetcher), undefined);
+  assert.equal((await developmentRendererResponse(new Request('ra-workbench-core://other/index.html'), 'http://127.0.0.1:5173', fetcher))?.status, 403);
+  assert.equal((await developmentRendererResponse(new Request('ra-workbench-core://localhost/index.html', {method: 'POST'}), 'http://127.0.0.1:5173', fetcher))?.status, 405);
   assert.equal(fetched, 0);
 });

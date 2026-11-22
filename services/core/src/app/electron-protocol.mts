@@ -12,7 +12,7 @@ export interface DesktopInitialization {
 export interface AssetValue {readonly bytes: Uint8Array; readonly mimeType: string; readonly cspHeader: string | null}
 export type HostOperation =
   | {readonly name: 'register-plugin'; readonly plugin: DesktopPlugin}
-  | {readonly name: 'register-protocol'; readonly scheme: 'tauri'}
+  | {readonly name: 'register-protocol'; readonly scheme: 'ra-workbench-core'}
   | {readonly name: 'install-termination-guard' | 'install-quit-menu' | 'install-updater' | 'window-show' | 'window-focus'}
   | {readonly name: 'resolve-asset'; readonly path: string; readonly https: boolean}
   | CommandHostOperation;
@@ -44,7 +44,7 @@ export function decodeHostOperation(value: unknown): HostOperation {
     case 'register-plugin':
       if (value.plugin === 'process' || value.plugin === 'dialog' || value.plugin === 'clipboard-manager' || value.plugin === 'opener') return {name: value.name, plugin: value.plugin};
       break;
-    case 'register-protocol': if (value.scheme === 'tauri') return {name: value.name, scheme: value.scheme}; break;
+    case 'register-protocol': if (value.scheme === 'ra-workbench-core') return {name: value.name, scheme: value.scheme}; break;
     case 'install-termination-guard': case 'install-quit-menu': case 'install-updater': case 'window-show': case 'window-focus': return {name: value.name};
     case 'resolve-asset': if (typeof value.path === 'string' && typeof value.https === 'boolean') return {name: value.name, path: value.path, https: value.https};
       break;

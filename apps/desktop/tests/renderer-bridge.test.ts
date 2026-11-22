@@ -8,7 +8,7 @@ vi.mock('electron', () => ({ipcMain: ipc}));
 let bridge: ElectronRendererBridge | undefined;
 afterEach(() => {bridge?.dispose(); bridge = undefined; vi.clearAllMocks();});
 function fixture() {
-  const frame = {origin: 'tauri://localhost'};
+  const frame = {origin: 'ra-workbench://app'};
   const contents = {mainFrame: frame, on: vi.fn(), removeListener: vi.fn(), send: vi.fn(), setZoomFactor: vi.fn()};
   const window = {webContents: contents, isDestroyed: () => false, on: vi.fn(), once: vi.fn(), removeListener: vi.fn(), hide: vi.fn(), isVisible: () => true};
   const core = {openWebview: vi.fn(async () => 'scope'), closeWebview: vi.fn(), invoke: vi.fn(async (_scope: string, command: string, _bytes: Uint8Array) => ({requestId: 'request', command, ok: true as const, result: {kind: 'json' as const, bytes: new TextEncoder().encode('{"revision":9007199254740993}')}}))};
@@ -25,7 +25,7 @@ function fixture() {
   }
   function navigate() {
     const value: unknown = contents.on.mock.calls.find(call => call[0] === 'did-start-navigation')?.[1];
-    if (typeof value !== 'function') throw new Error('navigation missing'); value({}, 'tauri://localhost/index.html', false, true);
+    if (typeof value !== 'function') throw new Error('navigation missing'); value({}, 'ra-workbench://app/index.html', false, true);
   }
   return {owner, core, contents, event, frame, handler, unlisten, navigate};
 }

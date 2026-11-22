@@ -74,7 +74,7 @@ export class ElectronRendererBridge {
   private authorize(event: IpcMainEvent | IpcMainInvokeEvent): void {
     if (this.disposed || this.window.isDestroyed() || event.sender !== this.window.webContents
       || event.senderFrame === null || event.senderFrame !== this.window.webContents.mainFrame
-      || event.senderFrame.origin !== 'tauri://localhost') throw new Error('DESKTOP_IPC_DENIED');
+      || event.senderFrame.origin !== 'ra-workbench://app') throw new Error('DESKTOP_IPC_DENIED');
   }
   private noArguments(args: readonly unknown[]) {if (args.length !== 0) throw new Error('DESKTOP_IPC_INVALID');}
   private eventName(args: readonly unknown[]): string {
@@ -97,7 +97,7 @@ export class ElectronRendererBridge {
   }
   publish(name: string, bytes: Uint8Array): void {
     if (this.disposed || this.window.isDestroyed() || !this.subscriptions.has(name)
-      || this.window.webContents.mainFrame.origin !== 'tauri://localhost') return;
+      || this.window.webContents.mainFrame.origin !== 'ra-workbench://app') return;
     this.window.webContents.send('desktop:event', {event: name, json: text(bytes)});
   }
   private reset(): void {
