@@ -48,7 +48,19 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
   app.quit(); await quitRequested.promise;
   console.info('CORE_MIGRATION_CHECKPOINT: quit-deferred');
   assert.equal(exited, false); assert.equal(window.isDestroyed(), false); assert.equal(await core.ping(), ready.processId);
-  const shown = new Promise<void>(resolve => window.once('show', () => resolve()));
+  // On macOS, app.quit() is cancelled by the before-quit guard. Electron then
+  // makes a hidden window visible again without emitting a second `show`
+  // event, so observe the actual visibility state instead of relying on that
+  // one-shot event.
+  const shown = new Promise<void>((resolve, reject) => {
+    const deadline = performance.now() + 5000;
+    const poll = () => {
+      if (window.isVisible()) {resolve(); return;}
+      if (performance.now() >= deadline) {reject(new Error('CORE_REOPEN_WINDOW_TIMEOUT')); return;}
+      setTimeout(poll, 25);
+    };
+    poll();
+  });
   console.info('CORE_MIGRATION_CHECKPOINT: reopen-requested visible=' + window.isVisible());
   await core.reopen(false); await shown; assert.equal(window.isVisible(), true); window.hide();
   console.info('CORE_MIGRATION_CHECKPOINT: reopen-verified');

@@ -132,6 +132,7 @@ async function hashFiles(directory: string, prefix = ''): Promise<{path: string;
   }
   return files;
 }
+await mkdir(path.join(root, '.tmp/stages-1-2'), {recursive: true});
 await writeFile(path.join(root, '.tmp/stages-1-2/development-bundle.json'), JSON.stringify({
   status: 'passed', bundle: resolved, identifier, platform: process.platform, architecture: process.arch,
   distribution: 'unpacked-development-app', dependencies: Object.fromEntries(dependencies),
