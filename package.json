@@ -92,6 +92,7 @@
     "check:core-note-catalog": "node scripts/check-core-note-catalog.mts",
     "check:journal-runtime": "node scripts/check-journal-runtime.mts",
     "check:data-runtime-all": "node scripts/check-data-runtime-all.mts",
+    "check:data-migration-startup": "node --experimental-transform-types --test --test-concurrency=1 --test-timeout=120000 tests/integration/data-migration-original-startup.mts",
     "check:data-migration-terminal-upgrades": "node --experimental-transform-types --test --test-concurrency=1 --test-timeout=120000 tests/integration/data-migration-original-terminal-upgrades.mts tests/integration/data-migration-original-terminal-upgrades-startup.mts",
     "check:query-worker": "node --experimental-transform-types --test --test-timeout=30000 tests/integration/data-migration-original-query-worker.mts"
   }

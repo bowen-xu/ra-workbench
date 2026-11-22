@@ -14,9 +14,18 @@ export async function prepare(connection: Connection, filename: string, locked?:
   const versions = await appliedVersions(connection); validateKnownVersions(versions);
   if (!locked) return {connection};
   await validatePairedSchema(connection, versions);
-  await registerProjectionFunctions(connection); registerFunctions(connection); registerOperationIdentity(connection);
-  await connection.exec('pragma foreign_keys = on; pragma journal_mode = wal; pragma synchronous = full;');
-  await terminalQueue.prepare(connection, versions);
+  try {
+    await registerProjectionFunctions(connection); registerFunctions(connection); registerOperationIdentity(connection);
+    await connection.exec('pragma foreign_keys = on; pragma journal_mode = wal; pragma synchronous = full;');
+    await terminalQueue.prepare(connection, versions);
+  } catch (cause) {
+    const cleanup: unknown[] = [];
+    if (connection.open) try {await connection.close();} catch (error) {cleanup.push(error);}
+    try {await locked.close();} catch (error) {cleanup.push(error);}
+    if (cleanup.length > 0) throw new StorageError('Database', 'DATA_RUNTIME_STARTUP_SETUP_CLEANUP_FAILED', new AggregateError([cause, ...cleanup]));
+    if (cause instanceof StorageError) throw cause;
+    throw new StorageError('Database', 'DATA_RUNTIME_STARTUP_SETUP_FAILED', cause);
+  }
   return Database.prepareSchemaMigration(connection, filename, locked, extentAccount);
 }
 export async function appliedVersions(connection: Connection): Promise<number[]> {
