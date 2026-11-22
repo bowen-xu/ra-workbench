@@ -87,7 +87,9 @@ export class Account {
   }
   /** Validate a physical rename before its delegate mutates the filesystem. */
   assertRename(from: string, to: string): void {
-    this.ready(); if (this.paths.has(from) && this.paths.has(to)) throw new Error('log extent rename replaced a tracked file');
+    this.ready(); if (this.paths.has(to) && (!this.paths.has(from) || this.paths.get(from) !== this.paths.get(to))) {
+      throw new Error('log extent rename replaced a tracked file');
+    }
   }
   /** Reconcile a physically owned file without creating a caller lease. */
   observe(filename: string, actual: bigint): void {

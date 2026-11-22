@@ -51,6 +51,11 @@ test('create_quota_rejection_removes_the_new_physical_file',async()=>{
   const dir=await directory(),filename=path.join(dir,'rejected'),account=await Account.inventory(dir,65536n,0n),fs=new ExtentFileSystem(new OversizedCreateFileSystem(),account,new LogIoCounters());
   await assert.rejects(fs.create(filename)); await assert.rejects(stat(filename),{code:'ENOENT'}); assert.equal(account.usage().managedFileExtentBytes,0n);
 });
+test('untracked_source_cannot_replace_a_tracked_target',async()=>{
+  const dir=await directory(),target=path.join(dir,'target'),source=path.join(dir,'source');await writeFile(target,Buffer.alloc(23));
+  const fs=await setup(dir);await writeFile(source,Buffer.alloc(17));await assert.rejects(fs.rename(source,target),/replaced a tracked file/);
+  assert.equal((await stat(source)).size,17);assert.equal((await stat(target)).size,23);fs.account.unlink(target);fs.account.unlink(source);
+});
 test('inventory_over_budget_preserves_existing_files',async () => {
   const dir=await directory();const filename=path.join(dir,'old');await writeFile(filename,Buffer.alloc(204800));
   await assert.rejects(Account.inventory(dir,262144n,65536n));assert.equal((await stat(filename)).size,204800);
