@@ -1,10 +1,19 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {developmentRendererOrigin, developmentRendererResponse} from '../src/main/development-renderer.ts';
+import {developmentRendererDocumentResponse, developmentRendererOrigin, developmentRendererResponse} from '../src/main/development-renderer.ts';
 
 test('the development server accepts only an explicit loopback HTTP origin', () => {
   assert.equal(developmentRendererOrigin('http://127.0.0.1:5173'), 'http://127.0.0.1:5173');
   for (const value of ['https://127.0.0.1:5173', 'http://localhost:5173', 'http://example.com:5173', 'http://user:password@127.0.0.1:5173', 'http://127.0.0.1:5173/path', 'http://127.0.0.1:5173/?key=value', 'http://127.0.0.1']) assert.throws(() => developmentRendererOrigin(value));
+});
+test('the renderer protocol proxies Vite documents without widening the app origin', async () => {
+  const requests: {url: string; init: RequestInit | undefined}[] = [];
+  const fetcher: typeof fetch = async (input, init) => {requests.push({url: String(input), init}); return new Response('<html>ok</html>', {headers: {'content-type': 'text/html'}});};
+  const response = await developmentRendererDocumentResponse(new Request('ra-workbench://app/index.html?hmr=1', {headers: {cookie: 'private'}}), 'http://127.0.0.1:5173', fetcher);
+  assert.equal(await response.text(), '<html>ok</html>'); assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(requests[0]?.url, 'http://127.0.0.1:5173/index.html?hmr=1');
+  assert.equal(new Headers(requests[0]?.init?.headers).get('cookie'), null);
+  assert.equal((await developmentRendererDocumentResponse(new Request('ra-workbench://other/index.html'), 'http://127.0.0.1:5173', fetcher)).status, 403);
 });
 test('the proxy preserves Vite query strings without forwarding credentials or redirects', async () => {
   const requests: {url: string; init: RequestInit | undefined}[] = [];

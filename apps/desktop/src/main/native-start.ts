@@ -5,12 +5,14 @@ import {pathToFileURL} from 'node:url';
 import type {DesktopInitialization} from '../../../../services/core/src/app/electron-protocol.mjs';
 import {ElectronCoreMainHost} from './electron-core-host.js';
 import {ElectronCoreProcess} from './electron-core-process.js';
+import {developmentRendererDocumentResponse} from './development-renderer.js';
 import {ElectronRendererBridge} from './renderer-bridge.js';
 
 export async function startNativeDesktop(applicationRoot: string, initialization?: DesktopInitialization, visible = true, rendererServer?: string) {
   await app.whenReady();
   const rendererRoot = path.join(applicationRoot, 'renderer');
-  protocol.handle('ra-workbench', request => {
+  protocol.handle('ra-workbench', async request => {
+    if (rendererServer !== undefined) return developmentRendererDocumentResponse(request, rendererServer, (input, init) => net.fetch(String(input), init));
     const url = new URL(request.url), relative = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
     const resolved = path.resolve(rendererRoot, relative);
     if (url.hostname !== 'app' || !resolved.startsWith(rendererRoot + path.sep)) return new Response('DESKTOP_RESOURCE_DENIED', {status: 403});

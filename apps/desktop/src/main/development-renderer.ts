@@ -6,6 +6,19 @@ export function developmentRendererOrigin(value: string): string {
   return url.origin;
 }
 
+/** Development documents are served by Vite, while the renderer keeps the
+ * same opaque app origin used by the production bridge. */
+export async function developmentRendererDocumentResponse(request: Request, origin: string,
+  fetchResource: typeof fetch): Promise<Response> {
+  const input = new URL(request.url);
+  if (input.protocol !== 'ra-workbench:' || input.hostname !== 'app' || input.port || input.username || input.password) return new Response('DESKTOP_DEV_RENDERER_DENIED', {status: 403});
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('DESKTOP_DEV_METHOD_DENIED', {status: 405});
+  const target = new URL(developmentRendererOrigin(origin)); target.pathname = input.pathname; target.search = input.search;
+  const response = await fetchResource(target, {method: request.method, redirect: 'error', headers: {accept: request.headers.get('accept') ?? '*/*'}});
+  const headers = new Headers(response.headers); headers.set('cache-control', 'no-store'); headers.set('x-content-type-options', 'nosniff');
+  return new Response(request.method === 'HEAD' ? null : response.body, {status: response.status, statusText: response.statusText, headers});
+}
+
 /** Plugin resources retain the original Core protocol and package checks. */
 export async function developmentRendererResponse(request: Request, origin: string,
   fetchResource: typeof fetch): Promise<Response | undefined> {
