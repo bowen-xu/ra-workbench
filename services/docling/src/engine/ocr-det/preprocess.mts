@@ -35,8 +35,9 @@ export function detInputSizeCapped(w: number, h: number, maxSide: number): [numb
   return rw > 0n && rh > 0n ? [Number(BigInt.asUintN(32, rw)), Number(BigInt.asUintN(32, rh))] : null;
 }
 
-/** Original image-crate fallback, including DOCLING_RS_SLOW_RESIZE's scalar path.
- * The optional Rust SIMD acceleration is separately recorded, not approximated. */
+/** Portable TypeScript image-crate-compatible path, including the
+ * DOCLING_RS_SLOW_RESIZE scalar contract. A native accelerator may replace
+ * this producer later without changing detector bytes. */
 export function resizeBilinear(image: RgbImage, width: number, height: number): RgbImage {
   return resizeTriangle(image, width, height);
 }
