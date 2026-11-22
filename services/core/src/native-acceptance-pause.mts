@@ -2,12 +2,17 @@
 import {chmod, lstat, stat, unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createServer, type Server, type Socket} from 'node:net';
+import {createHash} from 'node:crypto';
 import {ModelError} from '@research-assistant/agent-core/model';
 import {requireDevelopmentBuild} from './app/development-build.mts';
 export type EndpointName = 'ModelResponse';
 export const EndpointName = {ModelResponse: 'ModelResponse'} as const;
 export function fileName(name: EndpointName): string {switch (name) {case 'ModelResponse': return 'model-release.sock';}}
-function requireAcceptanceBuild(): void {requireDevelopmentBuild(); if (process.platform === 'win32') throw new Error('native acceptance pause is absent from non-Unix builds');}
+export function endpointPath(root: string, name: EndpointName): string {
+  if (process.platform !== 'win32') return join(root, fileName(name));
+  return `\\\\.\\pipe\\research-assistant-${createHash('sha256').update(root + '\0' + name).digest('hex').slice(0, 32)}`;
+}
+function requireAcceptanceBuild(): void {requireDevelopmentBuild();}
 /** Original Endpoint Drop. Ownership begins only after a successful bind; existing paths are never removed. */
 class Endpoint implements AsyncDisposable {
   owned = false;
@@ -35,9 +40,11 @@ export class Gate implements AsyncDisposable {
     requireAcceptanceBuild(); signal?.throwIfAborted();
     // The caller has validated the exact synthetic root and scope. Preserve the original private-root mask check.
     let mode: number; try {mode = (await stat(root)).mode;} catch {throw new ModelError('InvalidRequest');}
-    if ((mode & 0o077) !== 0) throw new ModelError('InvalidRequest');
-    const path = join(root, fileName(name));
-    try {await lstat(path); throw new ModelError('InvalidRequest');} catch (cause) {if (!(typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT')) throw new ModelError('InvalidRequest');}
+    if (process.platform !== 'win32' && (mode & 0o077) !== 0) throw new ModelError('InvalidRequest');
+    const path = endpointPath(root, name);
+    if (process.platform !== 'win32') {
+      try {await lstat(path); throw new ModelError('InvalidRequest');} catch (cause) {if (!(typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT')) throw new ModelError('InvalidRequest');}
+    }
     signal?.throwIfAborted(); const listener = createServer({pauseOnConnect: true}), endpoint = new Endpoint(path), gate = new Gate(listener, endpoint);
     try {
       try {await new Promise<void>((resolve, reject) => {
@@ -47,7 +54,7 @@ export class Gate implements AsyncDisposable {
       });} catch {throw new ModelError('InvalidRequest');}
       endpoint.owned = true;
       // Node's listener is nonblocking. The original Unix permission operation still precedes returning a usable Gate.
-      try {await chmod(path, 0o600);} catch {throw new ModelError('Unavailable');}
+      if (process.platform !== 'win32') {try {await chmod(path, 0o600);} catch {throw new ModelError('Unavailable');}}
       signal?.throwIfAborted(); return gate;
     } catch (cause) {await gate[Symbol.asyncDispose](); throw cause;}
   }
