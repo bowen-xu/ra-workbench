@@ -33,7 +33,7 @@ export class LanceDbStore {
     } catch (cause) { if (cause instanceof EngineError) throw cause; throw new EngineError('LanceDb', '', { cause }); }
   }
   async contains(rowId: string, inputSha256: string): Promise<boolean> {
-    if (!validId(rowId) || Buffer.byteLength(inputSha256) !== 64) throw new EngineError('InvalidInput', 'vector row identity is invalid');
+    if (!validId(rowId) || !validHash(inputSha256)) throw new EngineError('InvalidInput', 'vector row identity is invalid');
     try {
       const rows = await this.table.query().where(`row_id = ${literal(rowId)} and input_sha256 = ${literal(inputSha256)}`).limit(1).toArrow();
       return rows.numRows === 1;
@@ -84,7 +84,7 @@ export class LanceDbStore {
   }
   private validateRow(row: SemanticVectorRow): void {
     if (!validId(row.row_id) || !hasText(row.representation_id) || !hasText(row.subject_kind) || !hasText(row.subject_id) || row.subject_revision < 1n
-      || !hasText(row.representation_kind) || Buffer.byteLength(row.input_sha256) !== 64 || !validId(row.embedding_space_id) || row.generation < 1n
+      || !hasText(row.representation_kind) || !validHash(row.input_sha256) || !validId(row.embedding_space_id) || row.generation < 1n
       || row.vector.length !== this.dimension || row.vector.some(value => !Number.isFinite(Math.fround(value))) || !hasText(row.created_at)) throw new EngineError('InvalidInput', 'vector row is invalid');
   }
   private batch(row: SemanticVectorRow): ArrowTable {
@@ -119,5 +119,6 @@ function stringColumn(rows: ArrowTable, name: string) { const column = rows.getC
  * sensitive while the schema contract itself is unchanged. */
 function isArrowType(type: {readonly typeId?: number} | undefined, expected: number): boolean { return type?.typeId === expected; }
 function validId(value: string): boolean { return /^[A-Za-z0-9_-]{1,160}$/.test(value); }
+function validHash(value: string): boolean { return /^[0-9a-f]{64}$/iu.test(value); }
 function hasText(value: string): boolean { return /[^\p{White_Space}]/u.test(value); }
 function literal(value: string): string { return `'${value.replaceAll("'", "''")}'`; }
