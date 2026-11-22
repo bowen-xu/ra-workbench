@@ -4,7 +4,7 @@ import {browserCatalogStores,catalogRequest,catalogTransactionDone,type BrowserC
 import {catalogScopesReady,catalogStatuses,type BodyPreparation,type CatalogStatus} from "./browserNoteCatalogScopes";
 import {joinBrowserNoteCatalogPreparation} from "./browserNoteCatalogPreparation";
 import {loadBrowserNoteCatalogRuntime} from "./browserNoteCatalogRuntime";
-import {applyBrowserNoteCatalogChanges} from "./browserNoteCatalogWrites";
+import {applyBrowserNoteCatalogChanges, prepareBrowserNoteCatalogSortKeys} from "./browserNoteCatalogWrites";
 import type {NoteWrite} from "./browserNotesDatabase";
 
 /** Scan only the requested lifecycle range, in stable identity order. Reading
@@ -22,18 +22,21 @@ export async function ensureBrowserCatalogBodies(database: IDBDatabase, mode: Bo
     const runtime = await loadBrowserNoteCatalogRuntime();
     for (;;) {
       batchSignal.throwIfAborted();
-      const transaction = database.transaction([...browserCatalogStores,"pages","documents","sources","links","navigation","version"],"readwrite");
-      const done = catalogTransactionDone(transaction);
+      const snapshot = database.transaction([...browserCatalogStores,"pages","documents","sources","links","navigation","version"],"readonly");
+      const snapshotDone = catalogTransactionDone(snapshot);
+      let snapshotState: BrowserCatalogState;
+      let rows: {id: string;cursor: string;page?: NotePage}[] = [];
+      let snapshotAfter: string | undefined;
+      let changes: NoteWrite[] = [];
+      let missingBodies = new Set<string>();
       try {
-        const states = transaction.objectStore("catalogState");
-        const state = await catalogRequest(states.get("current")) as BrowserCatalogState;
-        if (catalogScopesReady(state,mode,[status])) {await done;return;}
-        const after = (mode === "titles" ? state?.readingTitleScopes : state?.bodyScopes)?.[status]?.after;
+        snapshotState = await catalogRequest(snapshot.objectStore("catalogState").get("current")) as BrowserCatalogState;
+        if (catalogScopesReady(snapshotState,mode,[status])) {await snapshotDone;return;}
+        snapshotAfter = (mode === "titles" ? snapshotState?.readingTitleScopes : snapshotState?.bodyScopes)?.[status]?.after;
         const prefix = mode === "titles" ? ["reading",status] : [status];
-        const rows: {id: string;cursor: string;page?: NotePage}[] = [];
         await new Promise<void>((resolve,reject) => {
-          const index = mode === "titles" ? transaction.objectStore("catalogHeaders").index("readingStatus") : transaction.objectStore("pages").index("statusId");
-          const request = index.openCursor(IDBKeyRange.bound(after ? [...prefix,after] : prefix,[...prefix,[]],Boolean(after),true));
+          const index = mode === "titles" ? snapshot.objectStore("catalogHeaders").index("readingStatus") : snapshot.objectStore("pages").index("statusId");
+          const request = index.openCursor(IDBKeyRange.bound(snapshotAfter ? [...prefix,snapshotAfter] : prefix,[...prefix,[]],Boolean(snapshotAfter),true));
           request.onerror = () => reject(request.error);
           request.onsuccess = () => {
             const cursor = request.result;
@@ -46,15 +49,28 @@ export async function ensureBrowserCatalogBodies(database: IDBDatabase, mode: Bo
             if (rows.length === 8) resolve();else cursor.continue();
           };
         });
-        const changes: NoteWrite[] = [], missingBodies = new Set<string>();
         for (const row of rows) {
-          if (await catalogRequest(transaction.objectStore("catalogBodies").getKey(`page:${row.id}`))) continue;
-          const document = await catalogRequest(transaction.objectStore("documents").get(row.id));
+          if (await catalogRequest(snapshot.objectStore("catalogBodies").getKey(`page:${row.id}`))) continue;
+          const document = await catalogRequest(snapshot.objectStore("documents").get(row.id));
           if (!document) throw new NotesGatewayError("index_failed",`note_catalog_document_missing：笔记正文缺失（pageId=${row.id}），原始元数据已保留。`);
           if (row.page) changes.push({store: "pages",key: row.id,value: row.page});
           missingBodies.add(row.id);
           changes.push({store: "documents",key: row.id,value: document});
         }
+        await snapshotDone;
+      } catch (reason) {
+        await snapshotDone.catch(() => undefined);throw reason;
+      }
+      await prepareBrowserNoteCatalogSortKeys(database,changes,runtime);
+      batchSignal.throwIfAborted();
+      const transaction = database.transaction([...browserCatalogStores,"pages","documents","sources","links","navigation","version"],"readwrite");
+      const done = catalogTransactionDone(transaction);
+      try {
+        const states = transaction.objectStore("catalogState");
+        const state = await catalogRequest(states.get("current")) as BrowserCatalogState;
+        const after = (mode === "titles" ? state?.readingTitleScopes : state?.bodyScopes)?.[status]?.after;
+        if (catalogScopesReady(state,mode,[status])) {await done;return;}
+        if (state.generation !== snapshotState.generation || after !== snapshotAfter) {await done;continue;}
         await applyBrowserNoteCatalogChanges(transaction,changes,runtime,{knownMissingBodies: missingBodies});
         const current = await catalogRequest(states.get("current")) as BrowserCatalogState;
         const complete = rows.length < 8;

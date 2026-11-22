@@ -1,7 +1,7 @@
 import type {NoteIndexItem, NoteIndexQuery, NotePage} from "@research-assistant/core/notes";
 import {NotesGatewayError} from "@research-assistant/data/notes";
 import {loadBrowserNoteCatalogRuntime} from "./browserNoteCatalogRuntime";
-import {applyBrowserNoteCatalogChanges} from "./browserNoteCatalogWrites";
+import {applyBrowserNoteCatalogChanges, prepareBrowserNoteCatalogSortKeys} from "./browserNoteCatalogWrites";
 import {catalogRequest, browserCatalogStores, catalogTransactionDone, queryBrowserNoteCatalog, validateNoteCatalogQuery, type BrowserCatalogState} from "./browserNoteCatalogStore";
 import {ensureBrowserCatalogBodies} from "./browserNoteCatalogBodyPreparation";
 import {catalogQueryStatuses,catalogStatuses,CatalogScopeNotReady,type CatalogStatus} from "./browserNoteCatalogScopes";
@@ -36,15 +36,17 @@ export function ensureBrowserNoteCatalog(database: IDBDatabase, mode: "metadata"
     let favorites: {version: number;positions: ReadonlyMap<string,number>} | undefined;
     for (;;) {
       batchSignal.throwIfAborted();
-      const transaction = database.transaction(projectionStores.filter(name => name !== "documents"),"readwrite"), done = catalogTransactionDone(transaction);
+      const snapshot = database.transaction(projectionStores.filter(name => name !== "documents"),"readonly"), snapshotDone = catalogTransactionDone(snapshot);
+      let snapshotState: BrowserCatalogState | undefined;
+      let rows: {id: string;page: NotePage}[] = [];
+      let snapshotAfter: string | undefined;
+      let snapshotVersion = 0;
       try {
-        const states = transaction.objectStore("catalogState");
-        const state = await catalogRequest(states.get("current")) as BrowserCatalogState | undefined;
-        if (readyFor(state)) {await done;return;}
-        const after = extended ? state?.searchMetadataCursor : state?.headerCursor;
-        const rows: {id: string;page: NotePage}[] = [];
+        snapshotState = await catalogRequest(snapshot.objectStore("catalogState").get("current")) as BrowserCatalogState | undefined;
+        if (readyFor(snapshotState)) {await snapshotDone;return;}
+        snapshotAfter = extended ? snapshotState?.searchMetadataCursor : snapshotState?.headerCursor;
         await new Promise<void>((resolve,reject) => {
-          const request = transaction.objectStore("pages").openCursor(after ? IDBKeyRange.lowerBound(after,true) : undefined);
+          const request = snapshot.objectStore("pages").openCursor(snapshotAfter ? IDBKeyRange.lowerBound(snapshotAfter,true) : undefined);
           request.onerror = () => reject(request.error);
           request.onsuccess = () => {
             const cursor = request.result;
@@ -53,12 +55,24 @@ export function ensureBrowserNoteCatalog(database: IDBDatabase, mode: "metadata"
             if (rows.length === 100) resolve();else cursor.continue();
           };
         });
-        const version = await catalogRequest(transaction.objectStore("version").get("current")) as number | undefined ?? 0;
-        if (!favorites || favorites.version !== version) {
-          const order = await catalogRequest(transaction.objectStore("navigation").get("favoriteOrder")) as string[] | undefined ?? [];
-          favorites = {version,positions: new Map(order.map((id,index) => [id,index]))};
+        snapshotVersion = await catalogRequest(snapshot.objectStore("version").get("current")) as number | undefined ?? 0;
+        if (!favorites || favorites.version !== snapshotVersion) {
+          const order = await catalogRequest(snapshot.objectStore("navigation").get("favoriteOrder")) as string[] | undefined ?? [];
+          favorites = {version: snapshotVersion,positions: new Map(order.map((id,index) => [id,index]))};
         }
-        await applyBrowserNoteCatalogChanges(transaction,rows.map(row => ({store: "pages",key: row.id,value: row.page})),runtime,{favoritePositions: favorites.positions});
+      } catch (reason) {
+        await snapshotDone.catch(() => undefined);throw reason;
+      }
+      await prepareBrowserNoteCatalogSortKeys(database,rows.map(row => ({store: "pages",key: row.id,value: row.page})),runtime);
+      batchSignal.throwIfAborted();
+      const transaction = database.transaction(projectionStores.filter(name => name !== "documents"),"readwrite"), done = catalogTransactionDone(transaction);
+      try {
+        const states = transaction.objectStore("catalogState");
+        const state = await catalogRequest(states.get("current")) as BrowserCatalogState | undefined;
+        if (readyFor(state)) {await done;return;}
+        const after = extended ? state?.searchMetadataCursor : state?.headerCursor;
+        if ((state?.generation ?? 0) !== (snapshotState?.generation ?? 0) || after !== snapshotAfter) {await done;continue;}
+        await applyBrowserNoteCatalogChanges(transaction,rows.map(row => ({store: "pages",key: row.id,value: row.page})),runtime,{favoritePositions: favorites?.version === snapshotVersion ? favorites.positions : undefined});
         const current = await catalogRequest(states.get("current")) as BrowserCatalogState;
         const complete = rows.length < 100;
         const progress = extended ? {searchMetadataReady: complete,...(rows.length ? {searchMetadataCursor: rows.at(-1)!.id} : {})}

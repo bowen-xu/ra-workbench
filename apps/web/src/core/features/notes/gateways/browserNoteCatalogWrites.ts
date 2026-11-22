@@ -49,6 +49,11 @@ export async function prepareBrowserNoteCatalogSortKeys(database: IDBDatabase, c
       for (const label of labels) texts.add(label);
       const source = sourceRows[0];
       if (source) texts.add(source.source.paperTitle);
+      const document = incoming.get(`documents:${pageId}`);
+      if (source && document?.value !== undefined) {
+        const text = noteDocumentPlainText(decodeNoteDocument(document.value));
+        texts.add(runtime.displayTitle(text, "", ""));
+      }
       if (header) {texts.add(header.item.title); if (header.item.owner?.label) texts.add(header.item.owner.label); if (header.item.sourceLabel) texts.add(header.item.sourceLabel);}
     }
     await done;
