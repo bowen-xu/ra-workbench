@@ -18,7 +18,7 @@ export async function buildWorkbenchWeb({checkBoundaries = false, planOnly = fal
   const plan = await readWorkbenchBuildPlan(input);
   if (planOnly) return plan;
   // Explicit composition builds also validate the source boundary.
-  if (checkBoundaries) run("node", ["scripts/check-workbench-boundaries.mjs"]);
+  if (checkBoundaries) run(process.execPath, ["--experimental-transform-types", "scripts/check-workbench-boundaries.mts"]);
   const {withCachedBuild} = await import("../.dependencies/sdk/tooling/build-artifacts.mjs");
   const receipt = await withCachedBuild({
     root, kind: "workbench-web",
@@ -28,8 +28,8 @@ export async function buildWorkbenchWeb({checkBoundaries = false, planOnly = fal
   }, async context => {
     const output = context.output;
     await fs.mkdir(output, {recursive: true});
-    run("node", ["scripts/prepare-note-query.mjs"]);
-    run("node", ["scripts/prepare-dictionary.mjs"]);
+    run(process.execPath, ["--experimental-transform-types", "scripts/prepare-note-query.mts"]);
+    run(process.execPath, ["--experimental-transform-types", "scripts/prepare-dictionary.mts"]);
     run("pnpm", ["exec", "tsc", "-b"], path.join(root, "apps/web"));
     run("pnpm", ["exec", "vite", "build", "--outDir", path.join(output, "web"), "--emptyOutDir"],
       path.join(root, "apps/web"), {...process.env, RESEARCH_ASSISTANT_BUILTIN_PLUGINS: "none"});

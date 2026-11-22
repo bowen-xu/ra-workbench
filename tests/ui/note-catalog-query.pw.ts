@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 
 test('persistent note catalog bounds reads and atomically maintains search', async ({page}) => {
   test.setTimeout(120_000);
-  execFileSync(process.execPath,[projectPath("scripts/prepare-note-query.mjs")],{stdio:'pipe'});
+  execFileSync(process.execPath,["--experimental-transform-types",projectPath("scripts/prepare-note-query.mts")],{stdio:'pipe'});
   await page.goto('/@vite/client');
   const result = await page.evaluate(async (coreFile) => {
     const gateway = '/src/core/features/notes/gateways/';
@@ -110,7 +110,7 @@ test('persistent note catalog bounds reads and atomically maintains search', asy
 
 for (const legacyVersion of [1,2]) test(`production browser database upgrades v${legacyVersion} metadata without loading all bodies and maintains canonical CAS`, async ({page}) => {
   test.setTimeout(120_000);
-  execFileSync(process.execPath,[projectPath("scripts/prepare-note-query.mjs")],{stdio:'pipe'});
+  execFileSync(process.execPath,["--experimental-transform-types",projectPath("scripts/prepare-note-query.mts")],{stdio:'pipe'});
   await page.goto('/@vite/client');
   const result = await page.evaluate(async ({coreFile,legacyVersion}) => {
     const gateway = '/src/core/features/notes/gateways/';
@@ -207,7 +207,7 @@ for (const legacyVersion of [1,2]) test(`production browser database upgrades v$
 });
 
 test('a late reading source invalidates only missing reading-title progress', async ({page}) => {
-  execFileSync(process.execPath,[projectPath("scripts/prepare-note-query.mjs")],{stdio:'pipe'});
+  execFileSync(process.execPath,["--experimental-transform-types",projectPath("scripts/prepare-note-query.mts")],{stdio:'pipe'});
   await page.goto('/@vite/client');
   const result = await page.evaluate(async coreFile => {
     const gateway='/src/core/features/notes/gateways/';
