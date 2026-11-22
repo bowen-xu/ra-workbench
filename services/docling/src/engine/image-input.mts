@@ -19,7 +19,7 @@ export async function decodeHeif(bytes:Uint8Array,maxSide:number):Promise<RgbIma
   }catch(error){throw new PdfError('Pdfium',`heif: ${error instanceof Error?error.message:String(error)}`,{cause:error});}
 }
 export async function decodeImageWithMaxSide(bytes:Uint8Array,maxSide:number):Promise<RgbImage>{
-  if(isHeif(bytes)){if(buildFeatures.heif)return decodeHeif(bytes,maxSide);throw new PdfError('Pdfium','HEIC/HEIF input needs a build with the `heif` cargo feature (rebuild with --features heif; links the system libheif)');}
+  if(isHeif(bytes)){if(buildFeatures.heif)return decodeHeif(bytes,maxSide);throw new PdfError('Pdfium','HEIC/HEIF input requires a reviewed native decoder; this TypeScript build does not enable the HEIF platform adapter');}
   try{
     const reader=await openImageReader(bytes,{guessFormat:true,maxImageWidth:maxSide,maxImageHeight:maxSide,maxAlloc:256*1024*1024});
     try{const decoder=await reader.intoDecoder();try{let orientation:ImageOrientation;try{orientation=await decoder.orientation();}catch{orientation='NoTransforms';}const image=await decoder.decode();try{await image.applyOrientation(orientation);return await image.intoRgb8();}finally{await image.close();}}finally{await decoder.close();}}finally{await reader.close();}
