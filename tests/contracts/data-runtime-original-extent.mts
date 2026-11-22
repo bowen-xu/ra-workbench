@@ -37,6 +37,13 @@ test('tracked_rename_rejection_keeps_the_source_ledger_entry',async()=>{
   const account=await Account.inventory(dir,1048576n,131072n);assert.throws(()=>account.rename(source,target),/replaced a tracked file/);
   assert.equal(account.usage().managedFileExtentBytes,40n);account.unlink(source);account.unlink(target);assert.equal(account.usage().managedFileExtentBytes,0n);
 });
+test('filesystem_rename_validates_the_target_before_moving_physical_bytes',async()=>{
+  const dir=await directory(),fs=await setup(dir),source=path.join(dir,'source'),target=path.join(dir,'target');
+  const sourceHandle=await fs.create(source),targetHandle=await fs.create(target);await sourceHandle.truncate(17n);await targetHandle.truncate(23n);
+  await assert.rejects(fs.rename(source,target),/replaced a tracked file/);
+  assert.equal((await stat(source)).size,17);assert.equal((await stat(target)).size,23);
+  await sourceHandle.close();await targetHandle.close();await fs.delete(source);await fs.delete(target);
+});
 test('inventory_over_budget_preserves_existing_files',async () => {
   const dir=await directory();const filename=path.join(dir,'old');await writeFile(filename,Buffer.alloc(204800));
   await assert.rejects(Account.inventory(dir,262144n,65536n));assert.equal((await stat(filename)).size,204800);

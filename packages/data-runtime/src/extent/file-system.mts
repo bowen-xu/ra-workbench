@@ -59,7 +59,9 @@ export class ExtentFileSystem<Handle extends ManagedHandle, Reader extends Manag
     catch (cause) {try {await inner.close();} catch (cleanup) {throw new AggregateError([cause, cleanup], 'LOG_EXTENT_OPEN_CLEANUP_FAILED', {cause});} throw cause;}
   }
   async delete(filename: string): Promise<void> {await this.inner.delete(filename); this.account.unlink(filename);}
-  async rename(from: string, to: string): Promise<void> {await this.inner.rename(from, to); this.account.rename(from, to);}
+  async rename(from: string, to: string): Promise<void> {
+    this.account.assertRename(from, to); await this.inner.rename(from, to); this.account.rename(from, to);
+  }
   async newReader(handle: ExtentHandle<Handle>): Promise<ExtentReader<Reader>> {return new ExtentReader(await this.inner.newReader(handle.inner), handle.lease.retain());}
   async newWriter(handle: ExtentHandle<Handle>): Promise<ExtentWriter<Writer>> {
     const inner = await this.inner.newWriter(handle.inner);

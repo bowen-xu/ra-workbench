@@ -81,10 +81,13 @@ export class Account {
     if (info.leases === 0) this.remove(key);
   }
   rename(from: string, to: string): void {
-    this.ready(); const key = this.paths.get(from); if (key === undefined) return;
-    if (this.paths.has(to)) throw new Error('log extent rename replaced a tracked file');
+    this.assertRename(from, to); const key = this.paths.get(from); if (key === undefined) return;
     this.paths.delete(from);
     this.paths.set(to, key);
+  }
+  /** Validate a physical rename before its delegate mutates the filesystem. */
+  assertRename(from: string, to: string): void {
+    this.ready(); if (this.paths.has(from) && this.paths.has(to)) throw new Error('log extent rename replaced a tracked file');
   }
   /** Reconcile a physically owned file without creating a caller lease. */
   observe(filename: string, actual: bigint): void {
