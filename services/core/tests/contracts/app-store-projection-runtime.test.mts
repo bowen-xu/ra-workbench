@@ -53,7 +53,8 @@ test('AppStore open and paired reopen borrow the App-selected real projection ru
       assert.equal((await sql.get('select value from reopen_fixture where id=1'))?.value, '原始资料');
       assert.deepEqual(await sql.get('select epoch,materialized_position,bootstrap_state from data_runtime_state where singleton=1'), state);
       assert.equal((await sql.get("select hex(ra_note_sort_key_v1('笔记10')) as key"))?.key, '532369C20F0C');
-      await assert.rejects(checkReady(sql, {category: 'all', view: 'all', limit: null, cursor: null, search: null, sort: null}, false, runtime.collation.collationVersion), /note_catalog_order_version/u);
+      await checkReady(sql, {category: 'all', view: 'all', limit: null, cursor: null, search: null, sort: null}, false, runtime.collation.collationVersion);
+      assert.equal((await sql.get('select collation_version from note_catalog_order_state where id=1'))?.collation_version, runtime.collation.collationVersion);
     });
   } finally {
     try {if (store !== undefined) await closeStore(store);}

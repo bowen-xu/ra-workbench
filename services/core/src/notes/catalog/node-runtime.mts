@@ -84,7 +84,8 @@ async function verifyExtension(file: string, signal?: AbortSignal): Promise<void
 /**
  * Uses existing local official artifacts only. The official blocking loader uses
  * its fixed cache; verify it before LOAD so missing resources cannot trigger a download.
- * This creates a versioned candidate, not an automatic old-key/catalog cutover.
+ * This creates the pinned versioned producer. Persisted-key cutover is performed
+ * only by migration 234, after its atomic rebuild has completed.
  */
 export async function openNoteProjectionRuntime(options: NodeNoteProjectionOptions = {}): Promise<NodeNoteProjectionRuntime> {
   options.signal?.throwIfAborted();
