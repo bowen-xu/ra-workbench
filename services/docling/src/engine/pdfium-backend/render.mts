@@ -14,7 +14,7 @@ export function checkedRenderDims(wPx:number,hPx:number,pageNo:number):[number,n
   maxSide??=Number(unsigned(process.env.DOCLING_RS_MAX_RENDER_PIXELS??'',0xffff_ffffn)??15000n);
   const w=Math.max(1,Math.round(wPx)),h=Math.max(1,Math.round(hPx));if(w>maxSide||h>maxSide)throw new PdfError('Pdfium',`page ${pageNo}: render size ${w.toFixed(0)}x${h.toFixed(0)} px exceeds the ${maxSide}px per-side cap (raise DOCLING_RS_MAX_RENDER_PIXELS); the page's declared size is implausibly large`);return[w,h];
 }
-export function noRaster(index:number):PdfError{return new PdfError('Document',`page ${index+1}: no page renderer — the file's object model could not be read (lopdf), the docling-parse renderer plugin is not installed (.docling-parse/lib) and pdfium is not available (the \`pdfium\` feature + PDFIUM_DYNAMIC_LIB_PATH / .pdfium/lib)`);}
+export function noRaster(index:number):PdfError{return new PdfError('Document',`page ${index+1}: no page renderer — the file's object model could not be read (lopdf), the docling-parse renderer plugin is not installed (.docling-parse/lib) and the PDFium platform adapter is not available (configure PDFIUM_DYNAMIC_LIB_PATH or .pdfium/lib)`);}
 export function rustBitmap(meta:PdfMeta|null,renderer:Renderer|null,pdfiumPage:boolean,index:number,width:number,height:number,bitmapHint:number):RgbImage|null{
   if(!meta)return null;const image=timed('raster.render',()=>rasterRender(meta,index,width,height));if(image)return image;
   if(pdfiumPage&&choice()===Choice.Pdfium)return null;if(!renderer)return null;return timed('render.page',()=>renderer.renderWithHint(index,width,height,bitmapHint));

@@ -43,13 +43,13 @@ export function plugin():Plugin|null{
   if(cached!==undefined)return cached;
   const selection=choice();if(selection!==Choice.DoclingParse)return cached=null;
   try{const loaded=Plugin.load();debugLog(`docling-pdf: rendering page images with docling-parse ${loaded.version} (${loaded.path})`);return cached=loaded;}
-  catch(error){console.error(`docling-pdf: DOCLING_RS_RENDERER=docling-parse but the renderer plugin is unavailable (${String(error)}); rendering with the Rust renderer`);return cached=null;}
+  catch(error){console.error(`docling-pdf: DOCLING_RS_RENDERER=docling-parse but the renderer plugin is unavailable (${String(error)}); falling back to the TypeScript renderer`);return cached=null;}
 }
 export function activeName():string{return plugin()?'docling-parse':choice()===Choice.Pdfium?'pdfium':'rust';}
 export class Doc {
   private closed=false;
   private constructor(private readonly plugin:Plugin,private readonly handle:unknown){}
-  static openIfEnabled(bytes:Uint8Array,password:string|null):Doc|null{const p=plugin();if(!p)return null;try{return Doc.open(p,bytes,password);}catch(error){console.error(`docling-pdf: docling-parse could not open the document (${String(error)}); rendering with the Rust renderer`);return null;}}
+  static openIfEnabled(bytes:Uint8Array,password:string|null):Doc|null{const p=plugin();if(!p)return null;try{return Doc.open(p,bytes,password);}catch(error){console.error(`docling-pdf: docling-parse could not open the document (${String(error)}); falling back to the TypeScript renderer`);return null;}}
   private static open(p:Plugin,bytes:Uint8Array,password:string|null):Doc{const error=new Uint8Array(ERR_LEN),handle=p.open(bytes,bytes.length,cstring(password),error,error.length);if(handle===null)throw new Error(errorString(error));return new Doc(p,handle);}
   pageCount():number{return Math.max(0,this.plugin.pageCount(this.handle));}
   render(page:number,scale:number,bitmapHint:number):RgbImage{

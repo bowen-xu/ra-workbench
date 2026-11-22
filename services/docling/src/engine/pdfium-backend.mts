@@ -24,7 +24,7 @@ export class PdfDocument {
 let warned=false;
 export async function bindOrSkip(metaOk:boolean):Promise<Lib|null>{
   if(metaOk&&choice()!==Choice.Pdfium)return null;
-  try{return await Lib.bind();}catch(error){if(!metaOk)throw error;if(!warned){warned=true;console.error(`docling-pdf: DOCLING_RS_RENDERER=pdfium but the pdfium library could not be loaded (${String(error)}); rendering with the Rust renderer`);}return null;}
+  try{return await Lib.bind();}catch(error){if(!metaOk)throw error;if(!warned){warned=true;console.error(`docling-pdf: DOCLING_RS_RENDERER=pdfium but the pdfium library could not be loaded (${String(error)}); falling back to the TypeScript renderer`);}return null;}
 }
 export async function pageCount(bytes:Uint8Array,password:string|null):Promise<number>{
   const meta=await timedAsync('meta.open',()=>PdfMeta.openWithPassword(bytes,password));if(meta)return meta.pageCount();
