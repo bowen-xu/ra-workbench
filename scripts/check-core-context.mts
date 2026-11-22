@@ -17,5 +17,5 @@ execFileSync(process.execPath, ['--no-experimental-strip-types', '--test', '--te
   path.join(root, 'services/core/lib/tests/contracts/sql-bind-boundaries.test.mjs')],
 {cwd: root, stdio: 'inherit', env: {...process.env, RA_CORE_TEST_SQL_ADAPTER: 'worker',
   HTTP_PROXY: '', HTTPS_PROXY: '', ALL_PROXY: '', http_proxy: '', https_proxy: '', all_proxy: '', NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1'}});
-console.info(JSON.stringify({status: 'passed', originalTestFiles: files.length, originalCases: 39, regressionCases: 4, existingContractCases: 6,
+console.info(JSON.stringify({status: 'passed', originalTestFiles: files.length, originalCases: 39, regressionCases: 5, existingContractCases: 6,
   emittedJavaScript: true, sqlAdapter: 'worker', completeCoreAcceptance: false}));
