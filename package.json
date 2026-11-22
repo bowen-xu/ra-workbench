@@ -69,6 +69,7 @@
     "check:core-agent-queues": "node scripts/check-core-agent-queues.mts",
     "check:core-agent-profiles": "node scripts/check-core-agent-profiles.mts",
     "check:core-all-types": "node scripts/build-core-runtime.mts --incremental && tsc -p services/core/tsconfig.all-tests.json --pretty false",
+    "check:no-rust": "node scripts/check-no-rust.mts",
     "check:core-sql-original": "node scripts/check-core-sql-original.mts",
     "check:core-fixture-values": "node scripts/check-core-fixture-values.mts",
     "check:core-ai-reading": "node scripts/check-core-ai-reading.mts",
