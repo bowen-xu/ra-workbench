@@ -6,6 +6,7 @@ import type {WorkspaceIdentity, FileVersion} from '@research-assistant/agent-cor
 import type {WritingWorkspaceRequest} from '../agent/writing-workspace.mts';
 import {checkAbsent} from '../agent/writing-workspace/absence.mts';
 import {randomUUID} from 'node:crypto';
+import {setImmediate as yieldImmediate} from 'node:timers/promises';
 import {mkdir, stat, statfs} from 'node:fs/promises';
 import path from 'node:path';
 import sqlite3 from '@appthreat/sqlite3';
@@ -157,7 +158,10 @@ export class AppStore {
     return this.blocking(async store => store.shared.connection.withGuard(async guard => query(guard.raw)));
   }
   async blocking<Value>(operation: (store: AppStore) => Promise<Value>): Promise<Value> {
-    // Native SQLite calls and filesystem operations are asynchronous; mutex waits yield.
+    // Native SQLite calls run in WorkerConnection's physical worker and filesystem
+    // operations use Node's async APIs. Yield once before entering the owned
+    // operation so a caller never observes a synchronous lock/IO turn.
+    await yieldImmediate();
     return operation(this.clone());
   }
   notifyStructuredResourceChanged(resourceId: string, paperId: string | null = null): void {
