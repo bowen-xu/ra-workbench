@@ -1,10 +1,34 @@
 import {decodeNoteDocument, noteDocumentPlainText, type NotePage, type NoteReadingSource, type NoteLink} from "@research-assistant/core/notes";
 import {projectNoteCatalogHeader, noteSearchGrams, NOTE_SEARCH_GRAM_VERSION, type NoteCatalogHeader, type NoteCatalogRuntime, NotesGatewayError} from "@research-assistant/data/notes";
-import {catalogRequest, type BrowserCatalogBody, type BrowserCatalogState} from "./browserNoteCatalogStore";
+import {browserCatalogStores,catalogRequest,catalogTransactionDone, type BrowserCatalogBody, type BrowserCatalogState} from "./browserNoteCatalogStore";
 import type {NoteWrite} from "./browserNotesDatabase";
 import {catalogPostingUpdater} from "./browserCatalogPostings";
 
 import {invalidateCatalogScope} from "./browserNoteCatalogScopes";
+
+/** A candidate engine or normalization change invalidates only derived data.
+ * Canonical pages/documents remain untouched while the next query rebuilds the
+ * projection from its resumable metadata/body passes. */
+export async function resetBrowserNoteCatalogProjection(database: IDBDatabase): Promise<void> {
+  const transaction = database.transaction(browserCatalogStores,"readwrite"), done = catalogTransactionDone(transaction);
+  try {
+    for (const store of browserCatalogStores) transaction.objectStore(store).clear();
+    await done;
+  } catch (reason) {
+    try {transaction.abort();} catch { /* completed */ }
+    await done.catch(() => undefined);
+    throw reason;
+  }
+}
+
+export function isBrowserNoteCatalogProjectionVersionMismatch(reason: unknown): reason is NotesGatewayError {
+  return reason instanceof NotesGatewayError && reason.code === "index_failed" && reason.message.includes("note_catalog_projection_version");
+}
+
+export function assertBrowserNoteCatalogProjectionVersion(state: BrowserCatalogState | undefined, runtime: NoteCatalogRuntime): void {
+  if (state && (state.gramVersion !== NOTE_SEARCH_GRAM_VERSION || state.collationVersion !== runtime.collationVersion || state.normalizationVersion !== runtime.normalizationVersion))
+    throw new NotesGatewayError("index_failed", "note_catalog_projection_version：笔记查询投影版本已变化，请重建派生索引，原始笔记未改动。");
+}
 
 /** Prepare exact DuckDB/ICU keys before opening a write transaction. IndexedDB
  * transactions cannot remain active across a Worker round trip. */
@@ -86,8 +110,7 @@ export async function applyBrowserNoteCatalogChanges(transaction: IDBTransaction
   const states = transaction.objectStore("catalogState");
   const current = await catalogRequest(states.get("current")) as BrowserCatalogState | undefined;
   let state: BrowserCatalogState = current ?? {generation: 0,nextOrdinal: 1,collationVersion: runtime.collationVersion,normalizationVersion: runtime.normalizationVersion,gramVersion: NOTE_SEARCH_GRAM_VERSION,searchReady: false};
-  if (state.gramVersion !== NOTE_SEARCH_GRAM_VERSION || state.collationVersion !== runtime.collationVersion || state.normalizationVersion !== runtime.normalizationVersion)
-    throw new NotesGatewayError("index_failed", "note_catalog_projection_version：笔记查询投影版本已变化，请重建派生索引，原始笔记未改动。");
+  assertBrowserNoteCatalogProjectionVersion(state,runtime);
   const headers = transaction.objectStore("catalogHeaders"), bodies = transaction.objectStore("catalogBodies");
   const affected = new Set<string>();
   const sourceChanges = new Map<string, NoteWrite[]>(), linkChanges = new Map<string, NoteWrite[]>();

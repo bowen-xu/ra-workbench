@@ -2,6 +2,7 @@ import type {NotePage, NoteReadingSource} from "@research-assistant/core/notes";
 import {NotesGatewayError, NOTE_SEARCH_GRAM_VERSION, noteCatalogObjectOrderKey, type NoteCatalogHeader, type NoteSearchQuery, type NoteSearchPage, type NoteSearchResult} from "@research-assistant/data/notes";
 import {catalogScopesReady,CatalogScopeNotReady} from "./browserNoteCatalogScopes";
 import {ensureBrowserNoteCatalog} from "./browserNoteCatalogOwner";
+import {isBrowserNoteCatalogProjectionVersionMismatch,resetBrowserNoteCatalogProjection} from "./browserNoteCatalogWrites";
 import {loadBrowserNoteCatalogRuntime} from "./browserNoteCatalogRuntime";
 import {browserCatalogStores, catalogRequest, catalogTransactionDone, searchCandidates, type BrowserCatalogBody, type BrowserCatalogState} from "./browserNoteCatalogStore";
 
@@ -28,9 +29,17 @@ export function validateNoteObjectSearch(query: NoteSearchQuery): {readonly afte
  * Canonical metadata, readiness, search text and source receipts share one read
  * snapshot. No document/history/operation store participates after preparation. */
 export async function queryBrowserNoteObjects(database: IDBDatabase, query: NoteSearchQuery): Promise<NoteSearchPage> {
+  let rebuilt = false;
   for (let attempt = 0;; attempt++) {
     try {return await queryBrowserNoteObjectSnapshot(database,query);}
-    catch (reason) {if (!(reason instanceof CatalogScopeNotReady) || attempt === 2) throw reason;}
+    catch (reason) {
+      if (!rebuilt && isBrowserNoteCatalogProjectionVersionMismatch(reason)) {
+        rebuilt = true;
+        await resetBrowserNoteCatalogProjection(database);
+        continue;
+      }
+      if (!(reason instanceof CatalogScopeNotReady) || attempt === 2) throw reason;
+    }
   }
 }
 

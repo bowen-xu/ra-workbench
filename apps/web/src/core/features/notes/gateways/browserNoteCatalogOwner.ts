@@ -1,7 +1,7 @@
 import type {NoteIndexItem, NoteIndexQuery, NotePage} from "@research-assistant/core/notes";
 import {NotesGatewayError} from "@research-assistant/data/notes";
 import {loadBrowserNoteCatalogRuntime} from "./browserNoteCatalogRuntime";
-import {applyBrowserNoteCatalogChanges, prepareBrowserNoteCatalogSortKeys} from "./browserNoteCatalogWrites";
+import {applyBrowserNoteCatalogChanges, assertBrowserNoteCatalogProjectionVersion, isBrowserNoteCatalogProjectionVersionMismatch, prepareBrowserNoteCatalogSortKeys, resetBrowserNoteCatalogProjection} from "./browserNoteCatalogWrites";
 import {catalogRequest, browserCatalogStores, catalogTransactionDone, queryBrowserNoteCatalog, validateNoteCatalogQuery, type BrowserCatalogState} from "./browserNoteCatalogStore";
 import {ensureBrowserCatalogBodies} from "./browserNoteCatalogBodyPreparation";
 import {catalogQueryStatuses,catalogStatuses,CatalogScopeNotReady,type CatalogStatus} from "./browserNoteCatalogScopes";
@@ -31,8 +31,9 @@ export function ensureBrowserNoteCatalog(database: IDBDatabase, mode: "metadata"
     batchSignal.throwIfAborted();
     const ready = await readState(database);
     batchSignal.throwIfAborted();
-    if (readyFor(ready)) return;
     const runtime = await loadBrowserNoteCatalogRuntime();
+    assertBrowserNoteCatalogProjectionVersion(ready,runtime);
+    if (readyFor(ready)) return;
     let favorites: {version: number;positions: ReadonlyMap<string,number>} | undefined;
     for (;;) {
       batchSignal.throwIfAborted();
@@ -129,7 +130,7 @@ async function ensureReadingTitles(database: IDBDatabase, items: readonly NoteIn
   }
 }
 
-export async function queryOwnedBrowserNoteCatalog(database: IDBDatabase, query: NoteIndexQuery, options: {readonly signal?: AbortSignal} = {}) {
+async function queryOwnedBrowserNoteCatalogOnce(database: IDBDatabase, query: NoteIndexQuery, options: {readonly signal?: AbortSignal} = {}) {
   const {signal} = options;
   signal?.throwIfAborted();
   validateNoteCatalogQuery(query);
@@ -161,4 +162,22 @@ export async function queryOwnedBrowserNoteCatalog(database: IDBDatabase, query:
   }
   signal?.throwIfAborted();
   return result;
+}
+
+/** A deployed browser catalog may contain keys from the previous candidate
+ * engine. Refuse mixed generations, clear only derived stores, and retry the
+ * canonical-data rebuild once; arbitrary index failures remain untouched. */
+export async function queryOwnedBrowserNoteCatalog(database: IDBDatabase, query: NoteIndexQuery, options: {readonly signal?: AbortSignal} = {}) {
+  let rebuilt = false;
+  for (;;) {
+    try { return await queryOwnedBrowserNoteCatalogOnce(database,query,options); }
+    catch (reason) {
+      if (!rebuilt && isBrowserNoteCatalogProjectionVersionMismatch(reason)) {
+        rebuilt = true;
+        await resetBrowserNoteCatalogProjection(database);
+        continue;
+      }
+      throw reason;
+    }
+  }
 }

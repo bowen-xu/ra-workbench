@@ -4,7 +4,7 @@ import {browserCatalogStores,catalogRequest,catalogTransactionDone,type BrowserC
 import {catalogScopesReady,catalogStatuses,type BodyPreparation,type CatalogStatus} from "./browserNoteCatalogScopes";
 import {joinBrowserNoteCatalogPreparation} from "./browserNoteCatalogPreparation";
 import {loadBrowserNoteCatalogRuntime} from "./browserNoteCatalogRuntime";
-import {applyBrowserNoteCatalogChanges, prepareBrowserNoteCatalogSortKeys} from "./browserNoteCatalogWrites";
+import {applyBrowserNoteCatalogChanges, assertBrowserNoteCatalogProjectionVersion, prepareBrowserNoteCatalogSortKeys} from "./browserNoteCatalogWrites";
 import type {NoteWrite} from "./browserNotesDatabase";
 
 /** Scan only the requested lifecycle range, in stable identity order. Reading
@@ -17,9 +17,10 @@ export async function ensureBrowserCatalogBodies(database: IDBDatabase, mode: Bo
   try {ready = await catalogRequest(check.objectStore("catalogState").get("current")) as BrowserCatalogState | undefined;await checked;}
   catch (reason) {await checked.catch(() => undefined);throw reason;}
   signal?.throwIfAborted();
+  const runtime = await loadBrowserNoteCatalogRuntime();
+  assertBrowserNoteCatalogProjectionVersion(ready,runtime);
   if (catalogScopesReady(ready,mode,statuses)) return;
   for (const status of statuses) await joinBrowserNoteCatalogPreparation(database,`${mode}:${status}`,async batchSignal => {
-    const runtime = await loadBrowserNoteCatalogRuntime();
     for (;;) {
       batchSignal.throwIfAborted();
       const snapshot = database.transaction([...browserCatalogStores,"pages","documents","sources","links","navigation","version"],"readonly");
