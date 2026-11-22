@@ -33,6 +33,6 @@ test('rejects non-hex input hashes before they reach the Lance query', async t =
   const directory = await mkdtemp(join(tmpdir(), 'semantic-engine-original-')); t.after(() => rm(directory, { recursive: true, force: true }));
   const store = await LanceDbStore.open(directory, 'accepted_concepts', 1n); t.after(() => store.close());
   const invalid = {...row('invalid-hash', [1]), input_sha256: 'g'.repeat(64)};
-  await assert.rejects(store.upsert(invalid), cause => cause instanceof Error && cause.kind === 'InvalidInput');
-  await assert.rejects(store.contains('invalid-hash', 'g'.repeat(64)), cause => cause instanceof Error && cause.kind === 'InvalidInput');
+  await assert.rejects(store.upsert(invalid), cause => cause instanceof Error && 'kind' in cause && cause.kind === 'InvalidInput');
+  await assert.rejects(store.contains('invalid-hash', 'g'.repeat(64)), cause => cause instanceof Error && 'kind' in cause && cause.kind === 'InvalidInput');
 });
