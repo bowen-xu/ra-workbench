@@ -15,5 +15,5 @@ const entries = ['capacity', 'coordinator', 'extent', 'inspection', 'inspection-
 execFileSync(process.execPath, ['--no-experimental-strip-types', '--test', '--test-concurrency=1', '--test-timeout=30000',
   ...entries.map(entry => path.join(output, 'tests/contracts/data-runtime-original-' + entry + '.mjs'))],
 {cwd: root, stdio: 'inherit', timeout: 180_000});
-console.info(JSON.stringify({status: 'passed', originalEntries: entries.length, originalCases: 37,
+console.info(JSON.stringify({status: 'passed', originalEntries: entries.length, originalCases: 38,
   emittedJavaScript: true, typeLoadingDisabled: true, fullStageThreeAcceptance: false}));

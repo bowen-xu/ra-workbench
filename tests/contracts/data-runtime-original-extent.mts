@@ -44,6 +44,13 @@ test('filesystem_rename_validates_the_target_before_moving_physical_bytes',async
   assert.equal((await stat(source)).size,17);assert.equal((await stat(target)).size,23);
   await sourceHandle.close();await targetHandle.close();await fs.delete(source);await fs.delete(target);
 });
+test('create_quota_rejection_removes_the_new_physical_file',async()=>{
+  class OversizedCreateFileSystem extends NativeFileSystem {
+    override async create(filename: string): Promise<NativeHandle> {const handle=await super.create(filename);await handle.truncate(1024n);return handle;}
+  }
+  const dir=await directory(),filename=path.join(dir,'rejected'),account=await Account.inventory(dir,65536n,0n),fs=new ExtentFileSystem(new OversizedCreateFileSystem(),account,new LogIoCounters());
+  await assert.rejects(fs.create(filename)); await assert.rejects(stat(filename),{code:'ENOENT'}); assert.equal(account.usage().managedFileExtentBytes,0n);
+});
 test('inventory_over_budget_preserves_existing_files',async () => {
   const dir=await directory();const filename=path.join(dir,'old');await writeFile(filename,Buffer.alloc(204800));
   await assert.rejects(Account.inventory(dir,262144n,65536n));assert.equal((await stat(filename)).size,204800);

@@ -51,7 +51,13 @@ export class ExtentFileSystem<Handle extends ManagedHandle, Reader extends Manag
   async create(filename: string): Promise<ExtentHandle<Handle>> {
     const inner = await this.inner.create(filename);
     try {return new ExtentHandle(inner, this.account.acquire(filename, await inner.fileSize()), this.io);}
-    catch (cause) {try {await inner.close();} catch (cleanup) {throw new AggregateError([cause, cleanup], 'LOG_EXTENT_CREATE_CLEANUP_FAILED', {cause});} throw cause;}
+    catch (cause) {
+      const cleanup: unknown[] = [];
+      try {await inner.close();} catch (error) {cleanup.push(error);}
+      try {await this.inner.delete(filename);} catch (error) {cleanup.push(error);}
+      if (cleanup.length > 0) throw new AggregateError([cause, ...cleanup], 'LOG_EXTENT_CREATE_CLEANUP_FAILED', {cause});
+      throw cause;
+    }
   }
   async open(filename: string, permission: 'read' | 'write'): Promise<ExtentHandle<Handle>> {
     const inner = await this.inner.open(filename, permission);
