@@ -1,3 +1,7 @@
 import type {RgbImage} from '../../image-preprocessing.mts';
-/** No native SIMD addon is selected yet; the caller's reviewed Catmull-Rom fallback remains authoritative. */
-export function resizeCatmullRomSimd(_image: RgbImage, _width: number, _height: number): RgbImage | null {return null;}
+import {resizeCatmullRom} from '../resample.mts';
+/** Portable platform implementation. A future native accelerator can replace
+ * this producer without changing the renderer's Catmull-Rom byte contract. */
+export function resizeCatmullRomSimd(image: RgbImage, width: number, height: number): RgbImage {
+  return resizeCatmullRom(image, width, height);
+}
