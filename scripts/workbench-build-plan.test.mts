@@ -16,7 +16,7 @@ test("builds only the dynamic Core and its actual SDK facade producers", async (
 });
 
 test("keeps JSON-only Core plan mode", async () => {
-  const result = spawnSync(process.execPath, ["scripts/build-workbench-composition.mjs", "--plan", "--plugins", "none"], {encoding: "utf8"});
+  const result = spawnSync(process.execPath, ["--experimental-transform-types", "scripts/build-workbench-composition.mts", "--plan", "--plugins", "none"], {encoding: "utf8"});
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), await readWorkbenchBuildPlan("none"));
 });
