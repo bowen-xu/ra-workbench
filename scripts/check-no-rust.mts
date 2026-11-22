@@ -1,4 +1,4 @@
-import {access, mkdir, rm, symlink, writeFile} from 'node:fs/promises';
+import {access, mkdir, readdir, rm, symlink, writeFile} from 'node:fs/promises';
 import {constants} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import path from 'node:path';
@@ -16,6 +16,28 @@ async function executable(name: string): Promise<string> {
   }
   throw new Error(`NO_RUST_VERIFY_TOOL_MISSING: ${name}`);
 }
+const ignoredDirectories = new Set(['.git', '.cache', '.tmp', 'node_modules', 'lib', 'dist', '.generated', 'target']);
+async function ownedRustArtifacts(): Promise<string[]> {
+  const roots = ['apps', 'packages', 'services', 'scripts'];
+  const found: string[] = [];
+  async function walk(relative: string): Promise<void> {
+    const directory = path.join(root, relative);
+    for (const entry of await readdir(directory, {withFileTypes: true})) {
+      const child = path.join(relative, entry.name);
+      if (entry.isDirectory()) {
+        if (!ignoredDirectories.has(entry.name)) await walk(child);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      if (entry.name.endsWith('.rs') || entry.name === 'Cargo.toml' || entry.name === 'Cargo.lock'
+        || entry.name === 'build.rs' || entry.name.startsWith('tauri.conf.')) found.push(child);
+    }
+  }
+  for (const directory of roots) await walk(directory);
+  return found.sort();
+}
+const rustArtifacts = await ownedRustArtifacts();
+if (rustArtifacts.length > 0) throw new Error(`NO_RUST_OWNED_ARTIFACTS_DETECTED: ${rustArtifacts.join(',')}`);
 await mkdir(bin, {recursive: true});
 try {
   await symlink(process.execPath, path.join(bin, 'node'));
@@ -39,7 +61,7 @@ try {
     completed.push(name);
   }
   const result = {status: 'passed', platform: process.platform, arch: process.arch,
-    node: process.version, unavailable: ['cargo', 'rustc', 'wasm-bindgen'], completed};
+    node: process.version, unavailable: ['cargo', 'rustc', 'wasm-bindgen'], ownedRustArtifacts: rustArtifacts, completed};
   await writeFile(path.join(evidence, 'workbench-no-rust-result.json'), JSON.stringify(result, null, 2) + '\n');
   console.log(JSON.stringify(result));
 } finally {
