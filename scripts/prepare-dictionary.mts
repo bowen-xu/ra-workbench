@@ -3,7 +3,6 @@ import { createReadStream } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { parse } from "csv-parse";
 import { extractDictionaryArchive } from "./extract-dictionary-archive.mts";
 import { SUGGESTION_SCHEMA, spellingRank, stripWord, writeSpellingIndex } from "./dictionary-suggestions.mts";
 
@@ -25,6 +24,58 @@ function shardKey(word) {
   return createHash("sha256").update(word, "utf8").digest("hex").slice(0, 2);
 }
 
+/** Small streaming RFC 4180 reader for the pinned dictionary inputs. Keeping
+ * this build-only parser local avoids an undeclared runtime package in the
+ * Workbench's clean installation; quoted commas, escaped quotes and embedded
+ * newlines are preserved exactly. */
+async function* csvRecords(stream) {
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let field = "", record = [], quoted = false, afterQuote = false, skipLf = false;
+  let sawInput = false;
+  const finishRecord = function* () {
+    record.push(field); field = "";
+    const next = record; record = []; skipLf = true;
+    if (!(next.length === 1 && next[0] === "")) yield next;
+  };
+  const consume = function* (text) {
+    for (const character of text) {
+      sawInput = true;
+      if (skipLf) { skipLf = false; if (character === "\n") continue; }
+      if (quoted) {
+        if (character === '"') { quoted = false; afterQuote = true; }
+        else field += character;
+        continue;
+      }
+      if (afterQuote) {
+        if (character === '"') { field += '"'; quoted = true; afterQuote = false; continue; }
+        if (character === ",") { record.push(field); field = ""; afterQuote = false; continue; }
+        if (character === "\n" || character === "\r") {
+          afterQuote = false; yield* finishRecord();
+          if (character === "\n") skipLf = false;
+          continue;
+        }
+        if (/\s/u.test(character)) continue;
+        throw new Error("ECDICT_CSV_INVALID_QUOTE");
+      }
+      if (character === '"' && field === "") { quoted = true; continue; }
+      if (character === ",") { record.push(field); field = ""; continue; }
+      if (character === "\n" || character === "\r") {
+        yield* finishRecord();
+        if (character === "\n") skipLf = false;
+        continue;
+      }
+      field += character;
+    }
+  };
+  for await (const chunk of stream) yield* consume(decoder.decode(chunk, { stream: true }));
+  yield* consume(decoder.decode());
+  if (quoted) throw new Error("ECDICT_CSV_UNTERMINATED_QUOTE");
+  if (afterQuote || field !== "" || record.length > 0 || (sawInput && !skipLf)) {
+    record.push(field);
+    if (!(record.length === 1 && record[0] === "")) yield record;
+  }
+}
+
 /** CSV is a build input; no Python, CSV parser or upstream network runs in the app. */
 export async function buildDictionary(csvPath, outputDirectory, licenseText, { fallbackCsvPath } = {}) {
   const shards = new Map();
@@ -40,8 +91,14 @@ export async function buildDictionary(csvPath, outputDirectory, licenseText, { f
   let primaryEntryCount = 0;
   let fallbackEntryCount = 0;
   for (const [index, path] of [csvPath, ...(fallbackCsvPath ? [fallbackCsvPath] : [])].entries()) {
-    const parser = createReadStream(path).pipe(parse({ columns: true, bom: true, skip_empty_lines: true }));
-    for await (const row of parser) {
+    let header;
+    for await (const fields of csvRecords(createReadStream(path))) {
+      if (header === undefined) {
+        header = fields.map((value, headerIndex) => headerIndex === 0 ? value.replace(/^\uFEFF/u, "") : value);
+        continue;
+      }
+      if (fields.length !== header.length) throw new Error("ECDICT_CSV_COLUMN_COUNT");
+      const row = Object.fromEntries(header.map((name, headerIndex) => [name, fields[headerIndex] ?? ""]));
       const word = normalize(row.word);
       if (!word) throw new Error("ECDICT contains an empty word");
       if (index > 0 && shards.get(shardKey(word))?.[word]?.e.length > 0) continue;

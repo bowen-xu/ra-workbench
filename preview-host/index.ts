@@ -40,9 +40,9 @@ export type {AttachmentByteResponse, ReadingPositionResponse} from "../apps/web/
 export {attachmentBytes, readingState, readingStateArguments} from "../apps/web/src/app/runtime/literature/literatureAttachmentTransport";
 export {createRuntimePluginWorkbench} from "../apps/web/src/app/runtime/plugins/runtimePluginWorkbench";
 export type {RuntimePluginWorkbench} from "../apps/web/src/app/runtime/plugins/runtimePluginWorkbench";
-export {tauriWritingCheckpointGateway} from "../apps/web/src/app/runtime/writing/tauriWritingCheckpointGateway";
-export {tauriWritingGateway} from "../apps/web/src/app/runtime/writing/tauriWritingGateway";
-export {tauriWritingNoteAssetGateway} from "../apps/web/src/app/runtime/writing/tauriWritingNoteAssetGateway";
+export {electronWritingCheckpointGateway} from "../apps/web/src/app/runtime/writing/electronWritingCheckpointGateway";
+export {electronWritingGateway} from "../apps/web/src/app/runtime/writing/electronWritingGateway";
+export {electronWritingNoteAssetGateway} from "../apps/web/src/app/runtime/writing/electronWritingNoteAssetGateway";
 export {WorkbenchApp} from "../apps/web/src/app/WorkbenchApp";
 export {assembleWorkbench} from "../apps/web/src/app/workbenchComposition";
 export type {WorkbenchComposition} from "../apps/web/src/app/workbenchComposition";

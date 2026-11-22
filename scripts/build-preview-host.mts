@@ -5,7 +5,7 @@ import {createRequire} from "node:module";
 import {withCachedBuild} from "../.dependencies/sdk/tooling/build-artifacts.mjs";
 import {prepareNoteQuery} from "./prepare-note-query.mts";
 import {prepareDictionary} from "./prepare-dictionary.mts";
-import {emitPreviewModules, packPreview} from "../preview-host/plugin-preview.mjs";
+import {emitPreviewModules, packPreview} from "../preview-host/plugin-preview.mts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(path.join(root, "apps/web/package.json"));
@@ -40,9 +40,10 @@ const receipt = await withCachedBuild({root, kind: "preview-host", exclude: ["ap
   await fs.cp(path.join(root, "patches"), path.join(output, "patches"), {recursive: true});
   const patches = {"@codemirror/autocomplete@6.20.3": "patches/@codemirror__autocomplete@6.20.3.patch", "pdfjs-dist@6.1.200": "patches/pdfjs-dist@6.1.200.patch"};
   await fs.cp(path.join(root, "apps/web/public"), path.join(output, "public"), {recursive: true});
-  await fs.copyFile(path.join(root, "preview-host/plugin-preview.mjs"), path.join(output, "tooling.mjs"));
+  await fs.copyFile(path.join(root, "preview-host/plugin-preview.mts"), path.join(output, "tooling.mjs"));
   for (const extension of ["mjs", "d.mts"]) {
-    await fs.copyFile(path.join(root, "preview-host", "api-test-client." + extension), path.join(output, "api-test-client." + extension));
+    const sourceExtension = extension === "mjs" ? "mts" : extension;
+    await fs.copyFile(path.join(root, "preview-host", "api-test-client." + sourceExtension), path.join(output, "api-test-client." + extension));
   }
   await fs.writeFile(path.join(output, "preview-host.json"), JSON.stringify({formatVersion: 1, version: metadata.version,
     sdkFacades: sdk.api.facades, modules: surface.modules, patches}, null, 2) + "\n");

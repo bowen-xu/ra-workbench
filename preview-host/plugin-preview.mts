@@ -30,13 +30,15 @@ export async function emitPreviewModules({root, config, sourceRoots, output, wor
   await fs.writeFile(generated, JSON.stringify({extends: config, compilerOptions: {
     composite: false, declaration: true, declarationMap: false, sourceMap: false,
     emitDeclarationOnly: false, noEmit: false, rewriteRelativeImportExtensions: true,
-    allowImportingTsExtensions: true, resolveJsonModule: true, outDir: output, rootDir: root,
+    allowImportingTsExtensions: true, noUncheckedSideEffectImports: false, resolveJsonModule: true, outDir: output, rootDir: root,
   }, files: [...(configured.files ?? []).map(file => path.resolve(path.dirname(config), file)), ...workers, ...entryFiles], include: []}, null, 2));
   console.error(`[preview] compiling modules · ${logDirectory}`);
-  const result = spawnSync(process.execPath, [require.resolve("typescript/bin/tsc"), "-p", generated], {cwd: root, encoding: "utf8"});
+  const typescriptEntry = require.resolve("typescript");
+  const typescriptRoot = path.dirname(path.dirname(typescriptEntry));
+  const result = spawnSync(process.execPath, [path.join(typescriptRoot, "bin", "tsc"), "-p", generated], {cwd: root, encoding: "utf8"});
   await fs.writeFile(path.join(logDirectory, "modules.log"), (result.stdout ?? "") + (result.stderr ?? ""));
   if (result.status !== 0) throw new Error(`preview_modules_failed: ${result.stdout ?? ""}${result.stderr ?? ""}`);
-  const listed = spawnSync(process.execPath, [require.resolve("typescript/bin/tsc"), "-p", generated, "--listFilesOnly"], {cwd: root, encoding: "utf8"});
+  const listed = spawnSync(process.execPath, [path.join(typescriptRoot, "bin", "tsc"), "-p", generated, "--listFilesOnly"], {cwd: root, encoding: "utf8"});
   if (listed.status !== 0) throw new Error("preview_source_inventory_failed");
   for (const file of listed.stdout.split(/\r?\n/u).filter(file => /\.tsx?$/u.test(file) && !file.endsWith(".d.ts"))) {
     if (!file.startsWith(root + path.sep) && !file.includes("/node_modules/") && !file.includes("/.dependencies/")) {
@@ -75,11 +77,14 @@ export async function emitPreviewModules({root, config, sourceRoots, output, wor
     }
     for (const file of metadataFiles) await fs.rename(file, path.join(path.dirname(file), "package-metadata.json"));
   }
-  const ts = require("typescript");
   for (const file of (await files(output)).filter(file => file.endsWith(".js"))) {
     const text = await fs.readFile(file, "utf8");
-    for (const imported of ts.preProcessFile(text).importedFiles) {
-      const specifier = imported.fileName.split(/[?#]/u)[0];
+    const imports = [...text.matchAll(/\bimport\s*(?:\(\s*)?["']([^"']+)["']/gu),
+      ...text.matchAll(/\b(?:from|export)\s*["']([^"']+)["']/gu),
+      ...text.matchAll(/\brequire\(\s*["']([^"']+)["']\s*\)/gu)];
+    for (const imported of imports) {
+      const specifier = imported[1]?.split(/[?#]/u)[0];
+      if (specifier === undefined) continue;
       if (!specifier.startsWith(".")) continue;
       const target = path.resolve(path.dirname(file), specifier);
       const candidates = [target, target + ".js", path.join(target, "index.js")];

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
-import { dirname, basename, resolve } from "node:path";
-import SevenZip from "7z-wasm";
+import { spawn } from "node:child_process";
+import { dirname, resolve } from "node:path";
 
 async function fileDigest(path) {
   const hash = createHash("sha256");
@@ -18,24 +18,30 @@ export async function extractDictionaryArchive(archivePath, csvPath, { archiveSh
   } catch (error) { if (error.code !== "ENOENT") throw error; }
   await mkdir(dirname(csvPath), { recursive: true });
   const temporary = await mkdtemp(resolve(dirname(csvPath), "stardict-extract-"));
-  const module = await SevenZip({
-    print() {}, printErr() {}, stdin: () => null,
-    quit(code) { if (code !== 0) throw new Error(`7-Zip extraction failed (${code})`); },
-  });
   try {
-    module.FS.mkdir("/input");
-    module.FS.mount(module.NODEFS, { root: dirname(archivePath) }, "/input");
-    module.FS.mkdir("/output");
-    module.FS.mount(module.NODEFS, { root: temporary }, "/output");
     // Extract exactly the known flat CSV member, never archive-supplied paths or executables.
-    module.callMain(["e", `/input/${basename(archivePath)}`, "stardict.csv", "-o/output", "-y"]);
+    // macOS ships libarchive's bsdtar, which handles the pinned 7z input without
+    // introducing a second WASM runtime into the Workbench build environment.
     const extracted = resolve(temporary, "stardict.csv");
+    const output = createWriteStream(extracted, {flags: "wx"});
+    const child = spawn("bsdtar", ["-xOf", archivePath, "stardict.csv"], {stdio: ["ignore", "pipe", "pipe"]});
+    let diagnostic = "";
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", value => { diagnostic = (diagnostic + value).slice(-2000); });
+    child.stdout.pipe(output);
+    const status = await new Promise((resolveStatus, rejectStatus) => {
+      child.once("error", rejectStatus);
+      child.once("close", code => resolveStatus(code));
+    });
+    await new Promise((resolveClose, rejectClose) => {
+      output.once("error", rejectClose);
+      output.once("close", resolveClose);
+    });
+    if (status !== 0) throw new Error(`7-Zip extraction failed (${status}): ${diagnostic}`);
     if (await fileDigest(extracted) !== csvSha256) throw new Error("ECDICT expanded CSV checksum mismatch");
     await rename(extracted, csvPath);
     return csvPath;
   } finally {
-    module.FS.unmount("/output");
-    module.FS.unmount("/input");
     await rm(temporary, { recursive: true, force: true });
   }
 }

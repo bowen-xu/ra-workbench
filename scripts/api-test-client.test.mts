@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {test} from "node:test";
-import {launchWorkbenchApiTestHost} from "../preview-host/api-test-client.mjs";
+import {launchWorkbenchApiTestHost} from "../preview-host/api-test-client.mts";
 
 async function fixture(run, version = "0.8.0") {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "workbench-api-client-"));

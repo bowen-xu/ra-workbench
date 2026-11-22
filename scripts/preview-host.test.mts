@@ -4,7 +4,7 @@ import path from "node:path";
 import {tmpdir} from "node:os";
 import {afterEach, test} from "node:test";
 import {fileURLToPath} from "node:url";
-import {emitPreviewModules} from "../preview-host/plugin-preview.mjs";
+import {emitPreviewModules} from "../preview-host/plugin-preview.mts";
 
 const project = fileURLToPath(new URL("../", import.meta.url));
 const temporary = [];
