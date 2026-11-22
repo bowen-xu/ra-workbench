@@ -15,7 +15,7 @@ export async function startDaemon(idleMs: number, readinessMs = 90_000) {
   assert.ok(models); assert.ok(binary); const root = await mkdtemp(join(tmpdir(), 'docling-real-model-'));
   const registry = join(root, 'registry.json'), tokenFile = join(root, 'token'), env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) if (!key.startsWith('DOCLING_') && !key.startsWith('ORT_')) env[key] = value;
-  Object.assign(env, { DOCLING_RS_FP32: '1', DOCLING_RS_EP: 'cpu', DOCLING_RS_MODELS_DIR: models, DOCLING_RS_PDF_WORKERS: '2' });
+  Object.assign(env, { DOCLING_RS_FP32: '1', DOCLING_RS_EP: 'cpu', DOCLING_RS_MODELS_DIR: models, DOCLING_RS_PDF_WORKERS: '2', RESEARCH_ASSISTANT_DOCLING_HEADLESS: '1' });
   for (const [key, file] of [['DOCLING_LAYOUT_ONNX', 'layout_heron.onnx'], ['DOCLING_OCR_REC_ONNX', 'ocr_rec_v6.onnx'], ['DOCLING_OCR_DICT', 'ocr_rec_v6_dict.txt'],
     ['DOCLING_TABLEFORMER_ENCODER', 'tableformer/encoder.onnx'], ['DOCLING_TABLEFORMER_DECODER', 'tableformer/decoder.onnx'], ['DOCLING_TABLEFORMER_BBOX', 'tableformer/bbox.onnx']] as const) env[key] = join(models, file);
   const child = spawn(process.execPath, [binary, '--model-directory', models, '--registry-path', registry, '--token-path', tokenFile,

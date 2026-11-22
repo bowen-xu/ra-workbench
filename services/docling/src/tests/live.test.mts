@@ -6,7 +6,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { SOURCE_ENGINE_VERSION } from '../model-resources.mts';
 import { array, lease, number, object, startDaemon, string } from './live-fixture.mts';
 
-test('native PDF JSON and shared leases with real FP32 models', { skip: 'requires verified FP32 resources, explicit public PDF fixtures and loopback access' }, async t => {
+const liveNativePdf = process.env.RESEARCH_ASSISTANT_DOCLING_TEST_MODEL_DIRECTORY !== undefined
+  && process.env.RESEARCH_ASSISTANT_DOCLING_TEST_BINARY !== undefined
+  && process.env.RESEARCH_ASSISTANT_DOCLING_TEST_FIXTURES !== undefined
+  && process.env.RESEARCH_ASSISTANT_DOCLING_TEST_REPORT !== undefined;
+test('native PDF JSON and shared leases with real FP32 models', { skip: liveNativePdf ? false : 'requires verified FP32 resources, explicit public PDF fixtures and loopback access' }, async t => {
   const fixtures = process.env.RESEARCH_ASSISTANT_DOCLING_TEST_FIXTURES, report = process.env.RESEARCH_ASSISTANT_DOCLING_TEST_REPORT; assert.ok(fixtures); assert.ok(report);
   const daemon = await startDaemon(1000); t.after(() => daemon.close());
   assert.equal((await fetch(`${daemon.base}/local-service/v1/status`)).status, 401);

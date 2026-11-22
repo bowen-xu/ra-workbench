@@ -147,7 +147,8 @@ export async function runRuntime(arguments_: readonly string[], control: Service
 export async function runDaemonMain(arguments_: readonly string[], ports: DaemonEnginePorts): Promise<void> {
   const control = new ServiceControl();
   const cli = arguments_.includes('--version') || arguments_.includes('--validate-models');
-  if (process.platform === 'darwin' && !cli) {
+  const headless = arguments_.includes('--headless') || process.env.RESEARCH_ASSISTANT_DOCLING_HEADLESS === '1';
+  if (process.platform === 'darwin' && !cli && !headless) {
     const { run } = await import('./tray.mts'); await run(control, () => runRuntime(arguments_, control, ports));
   } else await runRuntime(arguments_, control, ports);
 }
