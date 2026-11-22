@@ -73,7 +73,8 @@ export function ensureBrowserNoteCatalog(database: IDBDatabase, mode: "metadata"
         if (readyFor(state)) {await done;return;}
         const after = extended ? state?.searchMetadataCursor : state?.headerCursor;
         if ((state?.generation ?? 0) !== (snapshotState?.generation ?? 0) || after !== snapshotAfter) {await done;continue;}
-        await applyBrowserNoteCatalogChanges(transaction,rows.map(row => ({store: "pages",key: row.id,value: row.page})),runtime,{favoritePositions: favorites?.version === snapshotVersion ? favorites.positions : undefined});
+        const favoriteOptions = favorites?.version === snapshotVersion ? {favoritePositions: favorites.positions} : {};
+        await applyBrowserNoteCatalogChanges(transaction,rows.map(row => ({store: "pages",key: row.id,value: row.page})),runtime,favoriteOptions);
         const current = await catalogRequest(states.get("current")) as BrowserCatalogState;
         const complete = rows.length < 100;
         const progress = extended ? {searchMetadataReady: complete,...(rows.length ? {searchMetadataCursor: rows.at(-1)!.id} : {})}
