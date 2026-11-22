@@ -78,3 +78,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## HEIF platform adapter
+
+The TypeScript HEIF adapter uses the pinned `sharp@0.33.5` package under the
+Apache-2.0 license. Its platform binding (for example,
+`@img/sharp-darwin-arm64@0.33.5`) retains the same Apache-2.0 terms. The pinned
+`@img/sharp-libvips-darwin-arm64@1.0.4` runtime package is LGPL-3.0-or-later;
+other platform packages are selected by the frozen lockfile and retain their
+upstream notices. The adapter does not copy libvips or sharp source into this
+repository.
