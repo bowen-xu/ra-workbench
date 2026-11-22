@@ -54,6 +54,7 @@ try {
     ['docling-service-types', ['node_modules/typescript/bin/tsc', '-p', 'services/docling/tsconfig.json', '--pretty', 'false', '--noEmit']],
     ['desktop-contracts', ['node_modules/typescript/bin/tsc', '-p', 'apps/desktop/tsconfig.json', '--noEmit', '--pretty', 'false']],
     ['development-contracts', ['node_modules/typescript/bin/tsc', '-p', 'scripts/tsconfig.electron-development.json', '--pretty', 'false']],
+    ['workbench-boundaries', ['scripts/check-workbench-boundaries.mts']],
   ];
   const completed: string[] = [];
   for (const [name, args] of commands) {
