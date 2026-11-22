@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
 import {test} from 'node:test';
 import {encode} from 'fast-png';
+import sharp from 'sharp';
 import {openImageReader} from './engine/platform/image-reader.mts';
 import {openGzipTar} from './engine/platform/tar-reader.mts';
 
@@ -15,6 +16,14 @@ test('PNG platform reader returns owned RGB pixels', async () => {
   const reader = await openImageReader(png, {maxImageWidth: 2, maxImageHeight: 2});
   const decoder = await reader.intoDecoder(), image = await decoder.decode(), rgb = await image.intoRgb8();
   assert.deepEqual([...rgb.data], [255, 0, 0]); await image.close(); await decoder.close(); await reader.close();
+});
+
+test('generic platform reader decodes JPEG through the pinned image adapter', async () => {
+  const jpeg = await sharp({create: {width: 2, height: 1, channels: 3, background: {r: 12, g: 34, b: 56}}}).jpeg().toBuffer();
+  const reader = await openImageReader(jpeg, {guessFormat: true, maxImageWidth: 2, maxImageHeight: 2, maxAlloc: 1024});
+  const decoder = await reader.intoDecoder(), image = await decoder.decode(), rgb = await image.intoRgb8();
+  assert.equal(rgb.width, 2); assert.equal(rgb.height, 1); assert.equal(rgb.data.length, 6);
+  await image.close(); await decoder.close(); await reader.close();
 });
 
 test('gzip-tar adapter exposes regular entries and owned bytes', async () => {
