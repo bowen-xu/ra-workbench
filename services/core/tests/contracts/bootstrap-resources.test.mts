@@ -79,7 +79,7 @@ test('the original Core entry initializes real service owners and executes save-
   t.after(()=>{if(oldDirectory===undefined)delete process.env.RESEARCH_ASSISTANT_RUNTIME_PLUGIN_DIRECTORY;else process.env.RESEARCH_ASSISTANT_RUNTIME_PLUGIN_DIRECTORY=oldDirectory;});
   const reports:string[]=[],framework:string[]=[],loaded:string[]=[],events:unknown[]=[];let exit:number|undefined,started:StartupApplication|undefined,projection:ReturnType<typeof projectionRuntimeFor>|undefined;
   const platform:DesktopBootstrapPlatform={
-    runtimePluginPlatform:{protocol:{handle(scheme){assert.equal(scheme,'tauri');}},resourceDirectory:async()=>join(root,'resources'),appDataDirectory:async()=>data,resolveAsset:async()=>null,configuredHeaders:undefined,report:message=>reports.push(message)},
+    runtimePluginPlatform:{protocol:{handle(scheme){assert.equal(scheme,'ra-workbench-core');}},resourceDirectory:async()=>join(root,'resources'),appDataDirectory:async()=>data,resolveAsset:async()=>null,configuredHeaders:undefined,report:message=>reports.push(message)},
     defaultContext:()=>null,configureDevelopmentContext:async value=>value,createDevelopmentWindow:async()=>{throw new Error('production profile must not create development windows');},
     installTerminationGuard:async()=>{framework.push('termination');},installQuitMenu:async()=>{framework.push('quit-menu');},installOfficialUpdater:async()=>{framework.push('updater');},startDevelopmentApiHost:async()=>{throw new Error('production profile must not expose development API');},
     defaultBuilder(runtime){let setup:((app:StartupApplication)=>Promise<void>)|undefined;
