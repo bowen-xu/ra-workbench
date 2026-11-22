@@ -36,7 +36,7 @@ patchedDependencies:
   '@codemirror/autocomplete@6.20.3': e2cfd114bf04d6cec8c5399b64b205eadaf80753bdc02b344965bcc56ae318cd
   icu@2.4.0: b5eadd77839b96cc4b1adaaf7f027082cfa077ac8faaa86e487179389ea23b90
   pdfjs-dist@6.1.200: 3fb83b2f4d918308fca097c5bd958c525e29716177256081359276b15c38bafc
-  saxes@6.0.0: 6b817d573a5680f655587493e4d24187181237aca8c5512a0286517d28e9372e
+  saxes@6.0.0: 70475d62791419524500c8ceb49dd00060d7844990e6603e323fb53a26ee1afd
 
 importers:
 
@@ -419,7 +419,7 @@ importers:
         version: 1.13.5
       saxes:
         specifier: 6.0.0
-        version: 6.0.0(patch_hash=6b817d573a5680f655587493e4d24187181237aca8c5512a0286517d28e9372e)
+        version: 6.0.0(patch_hash=70475d62791419524500c8ceb49dd00060d7844990e6603e323fb53a26ee1afd)
       smol-toml:
         specifier: 1.9.1
         version: 1.9.1
@@ -5842,7 +5842,7 @@ snapshots:
 
   rregex@1.13.5: {}
 
-  saxes@6.0.0(patch_hash=6b817d573a5680f655587493e4d24187181237aca8c5512a0286517d28e9372e):
+  saxes@6.0.0(patch_hash=70475d62791419524500c8ceb49dd00060d7844990e6603e323fb53a26ee1afd):
     dependencies:
       xmlchars: 2.2.0
 
