@@ -26,6 +26,7 @@
     "@lezer/highlight": "1.2.3",
     "@research-assistant/core": "0.1.0",
     "@research-assistant/data": "0.1.0",
+    "@research-assistant/note-query": "0.1.0",
     "@research-assistant/writing": "0.1.0",
     "@tiptap/core": "3.29.2",
     "@tiptap/pm": "3.29.2",

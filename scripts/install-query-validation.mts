@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
+import {copyFile, mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -42,4 +42,9 @@ await build({configFile: false, publicDir: false, logLevel: 'warn', build: {
 }});
 hashes['duckdb-browser-blocking.mjs'] = createHash('sha256')
   .update(await readFile(path.join(directory, 'duckdb-browser-blocking.mjs'))).digest('hex');
+for (const name of await readdir(directory)) {
+  if (/^(?:duckdb-browser-blocking|Arrow\.dom|rolldown-runtime)[^/]*\.m?js$/u.test(name)) {
+    hashes[name] = createHash('sha256').update(await readFile(path.join(directory, name))).digest('hex');
+  }
+}
 await writeFile(path.join(directory, 'installation.json'), JSON.stringify({version: '1.32.0', hashes}, null, 2) + '\n');

@@ -4,10 +4,12 @@ build/
 out/
 coverage/
 artifacts/
+/packages/*/lib/
 /services/*/lib/
 .dependencies/
 .cache/
 .tmp/
+apps/web/src/.generated/
 *.tsbuildinfo
 *.log
 .DS_Store
