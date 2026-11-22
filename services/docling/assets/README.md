@@ -10,9 +10,12 @@ export, embedded in the daemon executable. The native status item displays it
 at 18 points; no external asset lookup is required at runtime. The main desktop
 application icon is unchanged.
 
-Regenerate from the repository root using the existing Tauri icon tool:
+Regenerate the committed PNG from the SVG with the repository's approved SVG
+renderer (or another deterministic SVG-to-PNG tool) at 72×72 pixels, preserving
+RGBA transparency, then replace the asset:
 
 ```sh
-pnpm --filter @research-assistant/desktop exec tauri icon "$PWD/apps/desktop/docling-daemon/assets/menu-bar-logo.svg" --output "$PWD/.tmp/docling-tray-icon" --png 72
-cp .tmp/docling-tray-icon/72x72.png apps/desktop/docling-daemon/assets/menu-bar-logo.png
+# Example with a locally installed renderer:
+rsvg-convert -w 72 -h 72 -o services/docling/assets/menu-bar-logo.png \
+  services/docling/assets/menu-bar-logo.svg
 ```
