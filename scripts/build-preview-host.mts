@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
-import {createRequire} from "node:module";
+import {createRequire, stripTypeScriptTypes} from "node:module";
 import {withCachedBuild} from "./build-artifacts.mts";
 import {prepareNoteQuery} from "./prepare-note-query.mts";
 import {emitPreviewModules, packPreview} from "../preview-host/plugin-preview.mts";
@@ -35,10 +35,16 @@ const receipt = await withCachedBuild({root, kind: "preview-host", exclude: ["ap
     import: "./modules/" + module.source.replace(/\.tsx?$/u, ".js"),
   };
   for (const style of surface.styles) exports["./styles/" + style.name] = "./modules/" + style.source;
+  // Plugin previews historically imported the stable global stylesheet through
+  // this subpath. Keep the alias explicit even when the surface manifest does
+  // not enumerate the stylesheet as a named preview module.
+  exports["./styles/global"] ??= "./modules/apps/web/src/core/styles.css";
   await fs.cp(path.join(root, "patches"), path.join(output, "patches"), {recursive: true});
   const patches = {"@codemirror/autocomplete@6.20.3": "patches/@codemirror__autocomplete@6.20.3.patch", "pdfjs-dist@6.1.200": "patches/pdfjs-dist@6.1.200.patch"};
   await fs.cp(path.join(root, "apps/web/public"), path.join(output, "public"), {recursive: true});
-  await fs.copyFile(path.join(root, "preview-host/plugin-preview.mts"), path.join(output, "tooling.mjs"));
+  const previewToolingSource = await fs.readFile(path.join(root, "preview-host/plugin-preview.mts"), "utf8");
+  const previewTooling = stripTypeScriptTypes(previewToolingSource, {mode: "transform", sourceMap: false});
+  await fs.writeFile(path.join(output, "tooling.mjs"), previewTooling);
   for (const extension of ["mjs", "d.mts"]) {
     const sourceExtension = extension === "mjs" ? "mts" : extension;
     await fs.copyFile(path.join(root, "preview-host", "api-test-client." + sourceExtension), path.join(output, "api-test-client." + extension));
