@@ -1,12 +1,11 @@
 import {ipcMain, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent} from 'electron';
 import {randomUUID} from 'node:crypto';
 import type {CommandReply} from '../../../../services/core/src/app/command-protocol.mjs';
-import type {DesktopCommandReply, DesktopOperationReply} from '../shared/desktop-protocol.js';
+import {desktopMacTrafficLightPosition, type DesktopCommandReply, type DesktopOperationReply, type DesktopTrafficLightGeometry} from '../shared/desktop-protocol.js';
 import type {ElectronCoreProcess} from './electron-core-process.js';
 import {ElectronDesktopOperations} from './desktop-operations.js';
-import {desktopMacTrafficLightPosition} from '../shared/desktop-protocol.js';
 
-const channels = ['desktop:invoke', 'desktop:listen', 'desktop:window-hide', 'desktop:window-visible', 'desktop:window-zoom'] as const;
+const channels = ['desktop:invoke', 'desktop:listen', 'desktop:window-hide', 'desktop:window-visible', 'desktop:window-zoom', 'desktop:window-traffic-light-geometry'] as const;
 const text = (bytes: Uint8Array): string => new TextDecoder('utf-8', {fatal: true}).decode(bytes);
 function rendererReply(reply: CommandReply): DesktopCommandReply {
   const identity = {requestId: reply.requestId, command: reply.command};
@@ -58,8 +57,12 @@ export class ElectronRendererBridge {
       const factor = args[0];
       if (args.length !== 1 || typeof factor !== 'number' || !Number.isFinite(factor) || factor < 0.5 || factor > 2) throw new Error('DESKTOP_ZOOM_INVALID');
       this.window.webContents.setZoomFactor(factor);
-      const setPosition = (this.window as BrowserWindow & {setWindowButtonPosition?: (position: {x: number; y: number}) => void}).setWindowButtonPosition;
-      setPosition?.call(this.window, desktopMacTrafficLightPosition(factor));
+      this.setTrafficLightPosition({toolbarHeight: 36, zoomFactor: factor});
+    }));
+    ipcMain.handle('desktop:window-traffic-light-geometry', (event, ...args: unknown[]) => this.windowOperation(event, () => {
+      const geometry = args[0];
+      if (args.length !== 1 || !this.isTrafficLightGeometry(geometry)) throw new Error('DESKTOP_TRAFFIC_LIGHT_GEOMETRY_INVALID');
+      this.setTrafficLightPosition(geometry);
     }));
     window.webContents.on('did-start-navigation', this.navigation);
     window.on('close', this.closeRequested);
@@ -73,6 +76,17 @@ export class ElectronRendererBridge {
         : source && /^[A-Z][A-Z0-9_]+$/u.test(source.message) ? source.message : 'DESKTOP_WINDOW_OPERATION_FAILED';
       return {ok: false, error: {code, message: source?.message ?? code, requestId: randomUUID()}};
     }
+  }
+  private isTrafficLightGeometry(value: unknown): value is DesktopTrafficLightGeometry {
+    return value !== null && typeof value === 'object'
+      && 'toolbarHeight' in value && typeof value.toolbarHeight === 'number' && Number.isFinite(value.toolbarHeight)
+      && value.toolbarHeight >= 1 && value.toolbarHeight <= 200
+      && 'zoomFactor' in value && typeof value.zoomFactor === 'number' && Number.isFinite(value.zoomFactor)
+      && value.zoomFactor >= 0.5 && value.zoomFactor <= 2;
+  }
+  private setTrafficLightPosition(geometry: DesktopTrafficLightGeometry): void {
+    const setPosition = (this.window as BrowserWindow & {setWindowButtonPosition?: (position: {x: number; y: number}) => void}).setWindowButtonPosition;
+    setPosition?.call(this.window, desktopMacTrafficLightPosition(geometry));
   }
   private authorize(event: IpcMainEvent | IpcMainInvokeEvent): void {
     if (this.disposed || this.window.isDestroyed() || event.sender !== this.window.webContents

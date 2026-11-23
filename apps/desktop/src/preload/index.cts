@@ -1,5 +1,5 @@
 import electron = require('electron');
-import type {DesktopBridge, DesktopEvent, DesktopFileDropEvent} from '../shared/desktop-protocol.js';
+import type {DesktopBridge, DesktopEvent, DesktopFileDropEvent, DesktopTrafficLightGeometry} from '../shared/desktop-protocol.js';
 
 const dropListeners = new Set<(event: DesktopFileDropEvent) => void>();
 let dragDepth = 0;
@@ -20,7 +20,7 @@ function fileDrag(event: DragEvent): void {
 }
 for (const name of ['dragenter', 'dragover', 'dragleave', 'drop']) window.addEventListener(name, event => fileDrag(event as DragEvent));
 
-type OperationChannel = 'desktop:window-hide' | 'desktop:window-visible' | 'desktop:window-zoom'
+type OperationChannel = 'desktop:window-hide' | 'desktop:window-visible' | 'desktop:window-zoom' | 'desktop:window-traffic-light-geometry'
   | 'desktop:dialog-open' | 'desktop:dialog-save' | 'desktop:dialog-confirm' | 'desktop:clipboard-text'
   | 'desktop:downloads' | 'desktop:path-join' | 'desktop:open-web' | 'desktop:open-path' | 'desktop:reveal';
 async function operation(channel: OperationChannel, ...args: readonly unknown[]): Promise<unknown> {
@@ -65,6 +65,7 @@ const bridge: DesktopBridge = {
     async hide() {await operation('desktop:window-hide');},
     async isVisible() {return booleanReply(await operation('desktop:window-visible'));},
     async setZoom(factor) {await operation('desktop:window-zoom', factor);},
+    async setTrafficLightGeometry(geometry: DesktopTrafficLightGeometry) {await operation('desktop:window-traffic-light-geometry', geometry);},
   },
   platform: {
     dialog: {

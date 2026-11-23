@@ -7,7 +7,7 @@ import {ElectronCoreMainHost} from './electron-core-host.js';
 import {ElectronCoreProcess} from './electron-core-process.js';
 import {developmentRendererDocumentResponse} from './development-renderer.js';
 import {ElectronRendererBridge} from './renderer-bridge.js';
-import {desktopMacTrafficLightPosition} from '../shared/desktop-protocol.js';
+import {desktopMacTrafficLightPosition, DESKTOP_WINDOW_TOOLBAR_HEIGHT} from '../shared/desktop-protocol.js';
 
 export async function startNativeDesktop(applicationRoot: string, initialization?: DesktopInitialization, visible = true, rendererServer?: string) {
   await app.whenReady();
@@ -35,7 +35,7 @@ export async function startNativeDesktop(applicationRoot: string, initialization
       // the same 36px rail as the Web toolbar. The shared baseline preserves
       // the old Tauri y=21 position and zoom updates recenter it below.
       titleBarStyle: 'hidden' as const,
-      trafficLightPosition: desktopMacTrafficLightPosition(1),
+      trafficLightPosition: desktopMacTrafficLightPosition({toolbarHeight: DESKTOP_WINDOW_TOOLBAR_HEIGHT, zoomFactor: 1}),
     } : {}),
     webPreferences: {
     preload: path.join(applicationRoot, 'apps/desktop/src/preload/index.cjs'), contextIsolation: true, sandbox: true,

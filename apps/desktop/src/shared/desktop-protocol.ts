@@ -71,7 +71,13 @@ export interface DesktopBridge {
     hide(): Promise<void>;
     isVisible(): Promise<boolean>;
     setZoom(factor: number): Promise<void>;
+    setTrafficLightGeometry(geometry: DesktopTrafficLightGeometry): Promise<void>;
   };
+}
+
+export interface DesktopTrafficLightGeometry {
+  readonly toolbarHeight: number;
+  readonly zoomFactor: number;
 }
 
 /** Geometry shared by the Web toolbar and the native macOS traffic lights.
@@ -82,11 +88,12 @@ export const DESKTOP_WINDOW_TOOLBAR_HEIGHT = 36;
 export const DESKTOP_MAC_TRAFFIC_LIGHT_SIZE = 16;
 export const DESKTOP_MAC_TRAFFIC_LIGHT_X = 14;
 export const DESKTOP_MAC_TRAFFIC_LIGHT_BASE_Y = 21;
-export function desktopMacTrafficLightPosition(factor: number): {readonly x: number; readonly y: number} {
+export function desktopMacTrafficLightPosition({toolbarHeight, zoomFactor}: DesktopTrafficLightGeometry): {readonly x: number; readonly y: number} {
+  const scaledToolbarHeight = toolbarHeight * zoomFactor;
   return {
     x: DESKTOP_MAC_TRAFFIC_LIGHT_X,
     y: Math.round(DESKTOP_MAC_TRAFFIC_LIGHT_BASE_Y
-      + (DESKTOP_WINDOW_TOOLBAR_HEIGHT * (factor - 1)) / 2),
+      + (scaledToolbarHeight - DESKTOP_WINDOW_TOOLBAR_HEIGHT) / 2),
   };
 }
 

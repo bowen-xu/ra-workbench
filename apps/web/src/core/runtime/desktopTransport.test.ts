@@ -17,7 +17,7 @@ const platform: DesktopBridge['platform'] = {
 };
 const bridge: DesktopBridge = {protocolVersion: 2, invoke: nativeInvoke, listen: nativeListen,
   platform,
-  fileDrop: () => () => {}, window: {hide: async () => {}, isVisible: async () => true, setZoom: async () => {}}};
+  fileDrop: () => () => {}, window: {hide: async () => {}, isVisible: async () => true, setZoom: async () => {}, setTrafficLightGeometry: async () => {}}};
 beforeEach(() => {
   nativeInvoke.mockReset(); nativeListen.mockReset();
   Object.defineProperty(window, 'researchAssistantDesktop', {value: bridge, configurable: true});

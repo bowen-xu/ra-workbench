@@ -3,9 +3,16 @@ import {isDesktopRuntime} from "./platformCore";
 import {readWorkspaceState, writeWorkspaceState} from "./workspaceState";
 
 let confirmedZoomFactor = 1;
+const zoomListeners = new Set<(factor: number) => void>();
 
 function publishZoomFactor(factor: number): void {
   if (typeof document !== "undefined") document.documentElement.style.setProperty("--app-page-zoom", String(factor));
+  for (const listener of zoomListeners) listener(factor);
+}
+
+export function subscribeDesktopZoom(listener: (factor: number) => void): () => void {
+  zoomListeners.add(listener);
+  return () => { zoomListeners.delete(listener); };
 }
 
 /** Native logical drop coordinates need the WebView's actual page zoom. */

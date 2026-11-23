@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {readerCommandForKey} from "@research-assistant/core/reader";
-import {getDesktopZoomFactor, installDesktopZoom} from "./desktopZoom";
+import {getDesktopZoomFactor, installDesktopZoom, subscribeDesktopZoom} from "./desktopZoom";
 import {selectAppStorage} from "./appStorage";
 import {readWorkspaceState,writeWorkspaceState} from "./workspaceState";
 
@@ -52,6 +52,19 @@ it("publishes the confirmed page zoom for native toolbar geometry", async () => 
   native.setZoom.mockRejectedValueOnce(new Error("denied"));
   key("=");
   await vi.waitFor(() => expect(document.documentElement.style.getPropertyValue("--app-page-zoom")).toBe("1.1"));
+});
+it("notifies native toolbar geometry only after zoom is confirmed", async () => {
+  await ready();
+  const changes: number[] = [];
+  const unsubscribe = subscribeDesktopZoom(value => changes.push(value));
+  key("=");
+  await vi.waitFor(() => expect(changes).toEqual([1.1]));
+  native.setZoom.mockRejectedValueOnce(new Error("denied"));
+  key("=");
+  await vi.waitFor(() => expect(native.setZoom).toHaveBeenCalledWith(1.2));
+  await Promise.resolve();
+  expect(changes).toEqual([1.1]);
+  unsubscribe();
 });
 it("exposes only confirmed native page zoom to file hit testing", async () => {
   const onError = await ready();
