@@ -23,7 +23,9 @@ export class ElectronRendererBridge {
   private readonly listeners = new Map<string, string>();
   private readonly waiting = new Map<string, Set<{resolve(): void; reject(cause: unknown): void}>>();
   private disposed = false;
+  private trafficLightGeometry: DesktopTrafficLightGeometry = {toolbarHeight: 36, zoomFactor: 1};
   private readonly operations: ElectronDesktopOperations;
+  private readonly refreshTrafficLight = () => {this.setTrafficLightPosition(this.trafficLightGeometry);};
   constructor(private readonly window: BrowserWindow, private readonly core: Pick<ElectronCoreProcess, 'openWebview' | 'closeWebview' | 'invoke'>) {
     this.operations = new ElectronDesktopOperations(window, event => {this.authorize(event); return this.generation;});
     ipcMain.handle('desktop:invoke', async (event, ...args: unknown[]) => {
@@ -65,6 +67,12 @@ export class ElectronRendererBridge {
       this.setTrafficLightPosition(geometry);
     }));
     window.webContents.on('did-start-navigation', this.navigation);
+    window.on('resize', this.refreshTrafficLight);
+    window.on('maximize', this.refreshTrafficLight);
+    window.on('unmaximize', this.refreshTrafficLight);
+    window.on('enter-full-screen', this.refreshTrafficLight);
+    window.on('leave-full-screen', this.refreshTrafficLight);
+    window.on('show', this.refreshTrafficLight);
     window.on('close', this.closeRequested);
     window.once('closed', this.closed);
   }
@@ -85,6 +93,7 @@ export class ElectronRendererBridge {
       && value.zoomFactor >= 0.5 && value.zoomFactor <= 2;
   }
   private setTrafficLightPosition(geometry: DesktopTrafficLightGeometry): void {
+    this.trafficLightGeometry = geometry;
     const setPosition = (this.window as BrowserWindow & {setWindowButtonPosition?: (position: {x: number; y: number}) => void}).setWindowButtonPosition;
     setPosition?.call(this.window, desktopMacTrafficLightPosition(geometry));
   }
@@ -132,6 +141,15 @@ export class ElectronRendererBridge {
     this.operations.dispose();
     for (const channel of channels) ipcMain.removeHandler(channel);
     ipcMain.removeListener('desktop:unlisten', this.unlisten);
-    if (!this.window.isDestroyed()) {this.window.webContents.removeListener('did-start-navigation', this.navigation); this.window.removeListener('close', this.closeRequested); this.window.removeListener('closed', this.closed);}
+    if (!this.window.isDestroyed()) {
+      this.window.webContents.removeListener('did-start-navigation', this.navigation);
+      this.window.removeListener('resize', this.refreshTrafficLight);
+      this.window.removeListener('maximize', this.refreshTrafficLight);
+      this.window.removeListener('unmaximize', this.refreshTrafficLight);
+      this.window.removeListener('enter-full-screen', this.refreshTrafficLight);
+      this.window.removeListener('leave-full-screen', this.refreshTrafficLight);
+      this.window.removeListener('show', this.refreshTrafficLight);
+      this.window.removeListener('close', this.closeRequested); this.window.removeListener('closed', this.closed);
+    }
   }
 }

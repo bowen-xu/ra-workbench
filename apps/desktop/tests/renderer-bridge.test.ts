@@ -65,6 +65,12 @@ it('rejects unsafe native traffic-light geometry', () => {
   const {handler, event} = fixture();
   expect(handler('desktop:window-traffic-light-geometry')(event, {toolbarHeight: 0, zoomFactor: 1})).toMatchObject({ok: false, error: {code: 'DESKTOP_TRAFFIC_LIGHT_GEOMETRY_INVALID'}});
 });
+it.each([[0.8, 17], [1, 21], [1.25, 26]] as const)('keeps the native y center at %s zoom', (zoom, expectedY) => {
+  const {handler, event} = fixture();
+  const window = (bridge as unknown as {window: {setWindowButtonPosition: ReturnType<typeof vi.fn>}}).window;
+  expect(handler('desktop:window-traffic-light-geometry')(event, {toolbarHeight: 36, zoomFactor: zoom})).toEqual({ok: true, value: undefined});
+  expect(window.setWindowButtonPosition).toHaveBeenCalledWith({x: 14, y: expectedY});
+});
 it('main readiness waits for the authorized current renderer subscription', async () => {
   const {owner, handler, event, frame} = fixture();
   let ready = false; const waiting = owner.whenSubscribed('app-quit-request').then(() => {ready = true;});
