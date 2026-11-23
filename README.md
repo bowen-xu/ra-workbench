@@ -22,6 +22,32 @@ Node Core，完整迁移及功能一致性仍在验收。
 `tsconfig.node.json` 用于 Node／Electron 代码，`tsconfig.browser.json` 用于浏览器代码。
 依赖与可执行入口随各能力迁移落地。跨工程消费采用版本化公开产物，领域插件由公开加载接口接入。
 
+## Electron 打包与本地发布
+
+发布命令属于本项目，父仓只负责 submodule 组织，不提供根目录应用脚本。当前 macOS
+Apple Silicon 可用的命令是：
+
+```bash
+cd ra-workbench
+pnpm bundle:dev                         # .tmp/Research Assistant Dev.app
+pnpm bundle:release                     # 正式 identifier 的 .app + DMG
+pnpm release:local -- install           # 将 DMG 放入父仓 dist/install
+pnpm release:local -- update            # 将 DMG 放入父仓 dist/update
+pnpm release:local -- update --profile standard
+pnpm release:serve                      # 从父仓 dist 提供本地静态文件
+```
+
+`bundle:release` 会重新构建当前 Workbench、Core 和 Docling 资源，去掉开发查询夹具、
+其他平台二进制、Koffi 的源代码与非当前平台预构建，并使用正式 Electron bundle
+identifier `com.bowenxu.research-assistant` 进行 ad-hoc 签名和 DMG 校验。它不会把
+Docling 的 ONNX 模型目录打进应用；模型仍由独立的模型资源流程管理。
+
+目前 `release:local` 已补齐项目内的类型检查、生产 DMG 构建、尺寸／SHA-256 回执和
+`dist/install`／`dist/update` 归档，但 Electron 的可信更新适配器尚未接通。因此它
+不会生成伪造的 `latest.json` 或无签名更新包，`dist/release-report.json` 会明确记录
+`updater.status = not-connected`。完成更新适配器后，再把归档签名、清单和 HTTP 字节
+校验接入同一条命令；在此之前，DMG 产物是可复核的本地安装包，不宣称应用内升级已通过。
+
 ## 当前 Core 检查
 
 - `pnpm check:note-editor`：每次重建并校验项目 `.tmp` 开发应用，以零插件、隔离合成资料

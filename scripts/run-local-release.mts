@@ -16,11 +16,16 @@ const dist = path.join(mainRoot, 'dist');
 
 if (dryRun) {
   console.log(JSON.stringify({mode: 'local', label, profile, version, steps: [
-    'typecheck', 'bundle:release', 'read-only DMG verification', 'updater archive/signature verification', 'local HTTP byte verification',
+    'project-local typecheck', 'bundle:release', 'read-only DMG verification', 'local artifact staging',
+    'updater integration check (currently reported as not-connected)',
   ]}, null, 2));
   process.exit(0);
 }
 if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('RELEASE_PLATFORM_UNVERIFIED');
+execFileSync('pnpm', ['exec', 'tsc', '-p', 'apps/desktop/tsconfig.json', '--noEmit', '--pretty', 'false'],
+  {cwd: root, stdio: 'inherit'});
+execFileSync('pnpm', ['exec', 'tsc', '-p', 'services/docling/tsconfig.build.json', '--noEmit', '--pretty', 'false'],
+  {cwd: root, stdio: 'inherit'});
 if (profile === 'standard') execFileSync('pnpm', ['check:electron-core'], {cwd: root, stdio: 'inherit'});
 else execFileSync(process.execPath, ['--no-warnings', 'scripts/build-desktop-renderer.mts'], {cwd: root, stdio: 'inherit'});
 execFileSync(process.execPath, ['scripts/bundle-release.mts'], {cwd: root, stdio: 'inherit'});
@@ -36,9 +41,9 @@ const labelDirectory = path.join(dist, label);
 await rm(labelDirectory, {recursive: true, force: true});
 await mkdir(labelDirectory, {recursive: true});
 await cp(receipt.dmg, path.join(labelDirectory, dmgName));
-const manifest = {version: receipt.version, notes: `Research Assistant ${receipt.version} local release`,
-  pub_date: new Date().toISOString(), platforms: {['darwin-aarch64']: {url: `http://127.0.0.1:4174/releases/${encodeURIComponent(receipt.version)}/${encodeURIComponent(dmgName)}`}}};
-await writeFile(path.join(dist, 'latest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-await writeFile(path.join(dist, 'release-report.json'), `${JSON.stringify({status: 'passed', mode: 'local', label,
-  profile, version: receipt.version, productionBundle: receipt, updaterSignature: 'not-configured', inAppUpdateTested: false}, null, 2)}\n`);
-console.log(`Local Electron release staged at ${releaseDirectory}`);
+await writeFile(path.join(dist, 'release-report.json'), `${JSON.stringify({status: 'packaged', mode: 'local', label,
+  profile, version: receipt.version, productionBundle: receipt,
+  updater: {status: 'not-connected', reason: 'Electron updater adapter and trusted archive signature are not part of the current migration slice'},
+  inAppUpdateTested: false, stagedArtifacts: [path.join(releaseDirectory, dmgName)]}, null, 2)}\n`);
+console.log(`Local Electron release package staged at ${releaseDirectory}`);
+console.log('Updater manifest was not generated: the migrated Electron updater adapter is not connected yet.');
