@@ -4,6 +4,10 @@ import {readWorkspaceState, writeWorkspaceState} from "./workspaceState";
 
 let confirmedZoomFactor = 1;
 
+function publishZoomFactor(factor: number): void {
+  if (typeof document !== "undefined") document.documentElement.style.setProperty("--app-page-zoom", String(factor));
+}
+
 /** Native logical drop coordinates need the WebView's actual page zoom. */
 export function getDesktopZoomFactor(): number { return confirmedZoomFactor; }
 
@@ -24,6 +28,7 @@ export function installDesktopZoom({onError}: {readonly onError: (message: strin
         await webview.setZoom(percent / 100);
         if (!active) return;
         confirmedZoomFactor = percent / 100;
+        publishZoomFactor(confirmedZoomFactor);
         confirmed = percent;
         writeWorkspaceState("zoom",percent);
       } catch (reason) {
@@ -48,6 +53,7 @@ export function installDesktopZoom({onError}: {readonly onError: (message: strin
     intended = next;
     apply(next);
   };
+  publishZoomFactor(confirmedZoomFactor);
   apply(saved);
   window.addEventListener("keydown", keydown, true);
   return () => {active = false; window.removeEventListener("keydown", keydown, true);};

@@ -45,6 +45,14 @@ it("zooms the entire WebView for Cmd +/=/- and resets to actual size for Cmd 0",
   for (const value of ["=", "+", "-", "0"]) expect(key(value).defaultPrevented).toBe(true);
   await vi.waitFor(() => expect(native.setZoom.mock.calls).toEqual([[1.1], [1.2], [1.1], [1]]));
 });
+it("publishes the confirmed page zoom for native toolbar geometry", async () => {
+  await ready();
+  key("=");
+  await vi.waitFor(() => expect(document.documentElement.style.getPropertyValue("--app-page-zoom")).toBe("1.1"));
+  native.setZoom.mockRejectedValueOnce(new Error("denied"));
+  key("=");
+  await vi.waitFor(() => expect(document.documentElement.style.getPropertyValue("--app-page-zoom")).toBe("1.1"));
+});
 it("exposes only confirmed native page zoom to file hit testing", async () => {
   const onError = await ready();
   let complete: (() => void) | undefined;

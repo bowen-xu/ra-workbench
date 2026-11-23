@@ -9,7 +9,7 @@
 .app-window-toolbar { --app-window-leading-space: 10px; --app-window-sidebar-width: var(--app-sidebar-width-expanded); display: flex; align-items: center; min-width: 0; padding: 0 10px 0 var(--app-window-leading-space); box-shadow: inset 0 -1px #d9d8d0; background: #f1f0ea; color: #64756a; user-select: none; }
 .app-window-toolbar[data-sidebar-expanded="false"] { --app-window-sidebar-width: var(--app-sidebar-width-collapsed); }
 /* Reserve the same native-control rail as the pre-migration Tauri window. */
-.app-window-toolbar[data-native-controls="true"] { --app-window-leading-space: 96px; }
+.app-window-toolbar[data-native-controls="true"] { --app-window-leading-space: calc(96px / var(--app-page-zoom, 1)); }
 /* A hidden Electron titlebar removes the system drag surface. Keep the whole
    desktop rail movable, then opt interactive descendants out so their clicks
    and text selection continue to work. */

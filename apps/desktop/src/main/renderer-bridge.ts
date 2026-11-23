@@ -4,6 +4,7 @@ import type {CommandReply} from '../../../../services/core/src/app/command-proto
 import type {DesktopCommandReply, DesktopOperationReply} from '../shared/desktop-protocol.js';
 import type {ElectronCoreProcess} from './electron-core-process.js';
 import {ElectronDesktopOperations} from './desktop-operations.js';
+import {desktopMacTrafficLightPosition} from '../shared/desktop-protocol.js';
 
 const channels = ['desktop:invoke', 'desktop:listen', 'desktop:window-hide', 'desktop:window-visible', 'desktop:window-zoom'] as const;
 const text = (bytes: Uint8Array): string => new TextDecoder('utf-8', {fatal: true}).decode(bytes);
@@ -57,6 +58,8 @@ export class ElectronRendererBridge {
       const factor = args[0];
       if (args.length !== 1 || typeof factor !== 'number' || !Number.isFinite(factor) || factor < 0.5 || factor > 2) throw new Error('DESKTOP_ZOOM_INVALID');
       this.window.webContents.setZoomFactor(factor);
+      const setPosition = (this.window as BrowserWindow & {setWindowButtonPosition?: (position: {x: number; y: number}) => void}).setWindowButtonPosition;
+      setPosition?.call(this.window, desktopMacTrafficLightPosition(factor));
     }));
     window.webContents.on('did-start-navigation', this.navigation);
     window.on('close', this.closeRequested);

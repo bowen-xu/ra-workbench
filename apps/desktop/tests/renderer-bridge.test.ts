@@ -10,7 +10,7 @@ afterEach(() => {bridge?.dispose(); bridge = undefined; vi.clearAllMocks();});
 function fixture() {
   const frame = {origin: 'ra-workbench://app'};
   const contents = {mainFrame: frame, on: vi.fn(), removeListener: vi.fn(), send: vi.fn(), setZoomFactor: vi.fn()};
-  const window = {webContents: contents, isDestroyed: () => false, on: vi.fn(), once: vi.fn(), removeListener: vi.fn(), hide: vi.fn(), isVisible: () => true};
+  const window = {webContents: contents, isDestroyed: () => false, on: vi.fn(), once: vi.fn(), removeListener: vi.fn(), hide: vi.fn(), isVisible: () => true, setWindowButtonPosition: vi.fn()};
   const core = {openWebview: vi.fn(async () => 'scope'), closeWebview: vi.fn(), invoke: vi.fn(async (_scope: string, command: string, _bytes: Uint8Array) => ({requestId: 'request', command, ok: true as const, result: {kind: 'json' as const, bytes: new TextEncoder().encode('{"revision":9007199254740993}')}}))};
   const owner = new ElectronRendererBridge(window as unknown as BrowserWindow, core); bridge = owner;
   const event = {sender: contents, senderFrame: frame} as unknown as IpcMainInvokeEvent;
@@ -47,6 +47,13 @@ it('window failures carry stable code and identity through a plain reply', () =>
   const {handler, event, contents} = fixture();
   expect(handler('desktop:window-zoom')(event, 7)).toMatchObject({ok: false, error: {code: 'DESKTOP_ZOOM_INVALID', requestId: expect.any(String)}});
   expect(contents.setZoomFactor).not.toHaveBeenCalled();
+});
+it('re-centers the native traffic lights when page zoom changes', () => {
+  const {handler, event, contents} = fixture();
+  const window = (bridge as unknown as {window: {setWindowButtonPosition: ReturnType<typeof vi.fn>}}).window;
+  expect(handler('desktop:window-zoom')(event, 1.5)).toEqual({ok: true, value: undefined});
+  expect(contents.setZoomFactor).toHaveBeenCalledWith(1.5);
+  expect(window.setWindowButtonPosition).toHaveBeenCalledWith({x: 14, y: 30});
 });
 it('main readiness waits for the authorized current renderer subscription', async () => {
   const {owner, handler, event, frame} = fixture();
