@@ -63,6 +63,7 @@ function menuTemplate(status: Status | undefined, onQuit: () => void): Electron.
 
 async function run(): Promise<void> {
   const {registryPath, tokenPath} = parseArguments();
+  if (process.platform === 'darwin') app.dock?.hide();
   let service: Registry | null = null;
   const deadline = Date.now() + 90_000;
   while (service === null && Date.now() < deadline) {
