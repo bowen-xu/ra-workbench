@@ -19,6 +19,10 @@ const application = path.join(releaseBundle, 'Contents/Resources/app');
 // Query validation and preview fixtures are development-only resources.
 await rm(path.join(application, 'renderer/migration-query'), {recursive: true, force: true});
 await pruneDevelopmentFiles(path.join(application, 'node_modules'));
+const appManifestPath = path.join(application, 'package.json');
+const appManifest = JSON.parse(await readFile(appManifestPath, 'utf8')) as Record<string, unknown>;
+appManifest.name = 'research-assistant'; appManifest.version = packageJson.version;
+await writeFile(appManifestPath, `${JSON.stringify(appManifest, null, 2)}\n`);
 
 const plist = path.join(releaseBundle, 'Contents/Info.plist');
 for (const [key, value] of Object.entries({
