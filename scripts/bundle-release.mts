@@ -13,7 +13,10 @@ const releaseBundle = path.join(root, '.tmp/Research Assistant Release.app');
 const output = path.join(root, '.tmp/release-output');
 execFileSync(process.execPath, ['scripts/bundle-development.mts'], {cwd: root, stdio: 'inherit'});
 await rm(releaseBundle, {recursive: true, force: true});
-await rename(developmentBundle, releaseBundle);
+// Keep the disposable development app intact. Release packaging operates on a
+// separate copy so a later native debug session never opens the production
+// identifier or a partially-pruned bundle.
+await cp(developmentBundle, releaseBundle, {recursive: true, verbatimSymlinks: true});
 
 const application = path.join(releaseBundle, 'Contents/Resources/app');
 // Query validation and preview fixtures are development-only resources.
