@@ -49,7 +49,7 @@ async function pruneDevelopmentFiles(directory: string): Promise<void> {
   for (const entry of entries) {
     const target = path.join(directory, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name === 'koffi' && await isKoffiPackage(target)) { await pruneKoffiPackage(target); continue; }
+      if (await isKoffiPackage(target)) { await pruneKoffiPackage(target); continue; }
       if (isForeignPlatformPath(target)) { await rm(target, {recursive: true, force: true}); continue; }
       await pruneDevelopmentFiles(target);
       continue;
