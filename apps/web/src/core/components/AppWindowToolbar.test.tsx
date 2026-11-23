@@ -7,6 +7,13 @@ import { AppWindowToolbar } from "./AppWindowToolbar";
 
 const platform = vi.hoisted(() => ({desktop: false}));
 vi.mock("../runtime/platformCore", () => ({ isDesktopRuntime: () => platform.desktop }));
+const windowGeometry = vi.hoisted(() => ({setTrafficLightGeometry: vi.fn(async () => {})}));
+vi.mock("../runtime/platformWindow", () => ({getCurrentWindow: () => windowGeometry}));
+const zoom = vi.hoisted(() => ({factor: 1, listener: undefined as ((factor: number) => void) | undefined}));
+vi.mock("../runtime/desktopZoom", () => ({
+  getDesktopZoomFactor: () => zoom.factor,
+  subscribeDesktopZoom: (listener: (factor: number) => void) => {zoom.listener = listener; return () => {if (zoom.listener === listener) zoom.listener = undefined;};},
+}));
 
 describe("AppWindowToolbar", () => {
   let container: HTMLDivElement;
@@ -14,6 +21,7 @@ describe("AppWindowToolbar", () => {
 
   beforeEach(() => {
     platform.desktop = false;
+    zoom.factor = 1; zoom.listener = undefined; windowGeometry.setTrafficLightGeometry.mockClear();
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     container = document.createElement("div");
     document.body.append(container);
@@ -24,6 +32,7 @@ describe("AppWindowToolbar", () => {
     await act(async () => root.unmount());
     container.remove();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("keeps the same tab host when navigation controls or its visibility change", async () => {
@@ -72,5 +81,15 @@ describe("AppWindowToolbar", () => {
   it("leaves browser and preview toolbars free of native drag regions", async () => {
     await act(async () => root.render(<AppWindowToolbar canGoBack={false} canGoForward={false} onBack={() => undefined} onForward={() => undefined} sidebarExpanded onToggleSidebar={() => undefined} />));
     expect(container.querySelector("[data-electron-drag-region]")).toBeNull();
+  });
+
+  it("re-centers native traffic lights from the rendered toolbar height and confirmed zoom", async () => {
+    platform.desktop = true;
+    vi.stubGlobal("navigator", {platform: "MacIntel"});
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({height: 48} as DOMRect);
+    await act(async () => root.render(<AppWindowToolbar canGoBack={false} canGoForward={false} onBack={() => undefined} onForward={() => undefined} sidebarExpanded onToggleSidebar={() => undefined} />));
+    expect(windowGeometry.setTrafficLightGeometry).toHaveBeenLastCalledWith({toolbarHeight: 48, zoomFactor: 1});
+    zoom.factor = 1.25; zoom.listener?.(1.25);
+    expect(windowGeometry.setTrafficLightGeometry).toHaveBeenLastCalledWith({toolbarHeight: 48, zoomFactor: 1.25});
   });
 });
