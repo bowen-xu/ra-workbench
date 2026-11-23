@@ -86,10 +86,10 @@ describe("AppWindowToolbar", () => {
   it("re-centers native traffic lights from the rendered toolbar height and confirmed zoom", async () => {
     platform.desktop = true;
     vi.stubGlobal("navigator", {platform: "MacIntel"});
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({height: 48} as DOMRect);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({top: 0, height: 48} as DOMRect);
     await act(async () => root.render(<AppWindowToolbar canGoBack={false} canGoForward={false} onBack={() => undefined} onForward={() => undefined} sidebarExpanded onToggleSidebar={() => undefined} />));
-    expect(windowGeometry.setTrafficLightGeometry).toHaveBeenLastCalledWith({toolbarHeight: 48, zoomFactor: 1});
+    expect(windowGeometry.setTrafficLightGeometry).toHaveBeenLastCalledWith({toolbarTop: 0, toolbarHeight: 48, zoomFactor: 1});
     zoom.factor = 1.25; zoom.listener?.(1.25);
-    expect(windowGeometry.setTrafficLightGeometry).toHaveBeenLastCalledWith({toolbarHeight: 48, zoomFactor: 1.25});
+    expect(windowGeometry.setTrafficLightGeometry).toHaveBeenLastCalledWith({toolbarTop: 0, toolbarHeight: 48, zoomFactor: 1.25});
   });
 });

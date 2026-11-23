@@ -53,32 +53,32 @@ it('re-centers the native traffic lights when page zoom changes', () => {
   const window = (bridge as unknown as {window: {setWindowButtonPosition: ReturnType<typeof vi.fn>}}).window;
   expect(handler('desktop:window-zoom')(event, 1.5)).toEqual({ok: true, value: undefined});
   expect(contents.setZoomFactor).toHaveBeenCalledWith(1.5);
-  expect(window.setWindowButtonPosition).toHaveBeenCalledWith({x: 14, y: 10});
+  expect(window.setWindowButtonPosition).toHaveBeenCalledWith({x: 14, y: 19});
 });
 it('re-centers the native traffic lights when the rendered toolbar height changes', () => {
   const {handler, event} = fixture();
   const window = (bridge as unknown as {window: {setWindowButtonPosition: ReturnType<typeof vi.fn>}}).window;
-  expect(handler('desktop:window-traffic-light-geometry')(event, {toolbarHeight: 48, zoomFactor: 1})).toEqual({ok: true, value: undefined});
-  expect(window.setWindowButtonPosition).toHaveBeenCalledWith({x: 14, y: 7});
+  expect(handler('desktop:window-traffic-light-geometry')(event, {toolbarTop: 4, toolbarHeight: 48, zoomFactor: 1})).toEqual({ok: true, value: undefined});
+  expect(window.setWindowButtonPosition).toHaveBeenCalledWith({x: 14, y: 20});
 });
 it('rejects unsafe native traffic-light geometry', () => {
   const {handler, event} = fixture();
-  expect(handler('desktop:window-traffic-light-geometry')(event, {toolbarHeight: 0, zoomFactor: 1})).toMatchObject({ok: false, error: {code: 'DESKTOP_TRAFFIC_LIGHT_GEOMETRY_INVALID'}});
+  expect(handler('desktop:window-traffic-light-geometry')(event, {toolbarTop: 0, toolbarHeight: 0, zoomFactor: 1})).toMatchObject({ok: false, error: {code: 'DESKTOP_TRAFFIC_LIGHT_GEOMETRY_INVALID'}});
 });
-it.each([[0.8, -3], [1, 1], [1.25, 6]] as const)('keeps the native y center at %s zoom', (zoom, expectedY) => {
+it.each([[0.8, 6], [1, 10], [1.25, 15]] as const)('keeps the native y center at %s zoom', (zoom, expectedY) => {
   const {handler, event} = fixture();
   const window = (bridge as unknown as {window: {setWindowButtonPosition: ReturnType<typeof vi.fn>}}).window;
-  expect(handler('desktop:window-traffic-light-geometry')(event, {toolbarHeight: 36, zoomFactor: zoom})).toEqual({ok: true, value: undefined});
+  expect(handler('desktop:window-traffic-light-geometry')(event, {toolbarTop: 0, toolbarHeight: 36, zoomFactor: zoom})).toEqual({ok: true, value: undefined});
   expect(window.setWindowButtonPosition).toHaveBeenCalledWith({x: 14, y: expectedY});
 });
 it('reapplies the latest geometry after a native window state transition', () => {
   const {handler, event, owner} = fixture();
   const window = (bridge as unknown as {window: {setWindowButtonPosition: ReturnType<typeof vi.fn>}}).window;
-  handler('desktop:window-traffic-light-geometry')(event, {toolbarHeight: 48, zoomFactor: 1});
+  handler('desktop:window-traffic-light-geometry')(event, {toolbarTop: 0, toolbarHeight: 48, zoomFactor: 1});
   const refresh = (owner as unknown as {window: {on: ReturnType<typeof vi.fn>}}).window.on.mock.calls.find(([name]) => name === 'leave-full-screen')?.[1] as (() => void) | undefined;
   refresh?.();
   expect(window.setWindowButtonPosition).toHaveBeenCalledTimes(2);
-  expect(window.setWindowButtonPosition).toHaveBeenLastCalledWith({x: 14, y: 7});
+  expect(window.setWindowButtonPosition).toHaveBeenLastCalledWith({x: 14, y: 16});
 });
 it('main readiness waits for the authorized current renderer subscription', async () => {
   const {owner, handler, event, frame} = fixture();

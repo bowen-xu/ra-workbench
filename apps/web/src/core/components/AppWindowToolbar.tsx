@@ -30,7 +30,8 @@ export function AppWindowToolbar({ canGoBack, canGoForward, onBack, onForward, s
       const toolbarHeight = toolbar.getBoundingClientRect().height;
       const zoomFactor = getDesktopZoomFactor();
       if (!(toolbarHeight > 0) || !(zoomFactor > 0)) return;
-      void window.setTrafficLightGeometry({toolbarHeight, zoomFactor}).catch(() => undefined);
+      const toolbarTop = toolbar.getBoundingClientRect().top;
+      void window.setTrafficLightGeometry({toolbarTop, toolbarHeight, zoomFactor}).catch(() => undefined);
     };
     sync();
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(sync);

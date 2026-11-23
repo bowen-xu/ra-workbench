@@ -23,7 +23,7 @@ export class ElectronRendererBridge {
   private readonly listeners = new Map<string, string>();
   private readonly waiting = new Map<string, Set<{resolve(): void; reject(cause: unknown): void}>>();
   private disposed = false;
-  private trafficLightGeometry: DesktopTrafficLightGeometry = {toolbarHeight: 36, zoomFactor: 1};
+  private trafficLightGeometry: DesktopTrafficLightGeometry = {toolbarTop: 0, toolbarHeight: 36, zoomFactor: 1};
   private readonly operations: ElectronDesktopOperations;
   private readonly refreshTrafficLight = () => {this.setTrafficLightPosition(this.trafficLightGeometry);};
   constructor(private readonly window: BrowserWindow, private readonly core: Pick<ElectronCoreProcess, 'openWebview' | 'closeWebview' | 'invoke'>) {
@@ -59,7 +59,7 @@ export class ElectronRendererBridge {
       const factor = args[0];
       if (args.length !== 1 || typeof factor !== 'number' || !Number.isFinite(factor) || factor < 0.5 || factor > 2) throw new Error('DESKTOP_ZOOM_INVALID');
       this.window.webContents.setZoomFactor(factor);
-      this.setTrafficLightPosition({toolbarHeight: 36, zoomFactor: factor});
+      this.setTrafficLightPosition({toolbarTop: 0, toolbarHeight: 36, zoomFactor: factor});
     }));
     ipcMain.handle('desktop:window-traffic-light-geometry', (event, ...args: unknown[]) => this.windowOperation(event, () => {
       const geometry = args[0];
@@ -87,6 +87,8 @@ export class ElectronRendererBridge {
   }
   private isTrafficLightGeometry(value: unknown): value is DesktopTrafficLightGeometry {
     return value !== null && typeof value === 'object'
+      && 'toolbarTop' in value && typeof value.toolbarTop === 'number' && Number.isFinite(value.toolbarTop)
+      && value.toolbarTop >= -100 && value.toolbarTop <= 200
       && 'toolbarHeight' in value && typeof value.toolbarHeight === 'number' && Number.isFinite(value.toolbarHeight)
       && value.toolbarHeight >= 1 && value.toolbarHeight <= 200
       && 'zoomFactor' in value && typeof value.zoomFactor === 'number' && Number.isFinite(value.zoomFactor)
