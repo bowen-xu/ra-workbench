@@ -1,6 +1,0 @@
-import{it,expect}from'vitest';
-import{PictureImage}from'../../src/engine/document/picture.mts';
-import{Table,type TableCell}from'../../src/engine/document/table.mts';
-import{f32Min,f32Max,f32ToU32}from'../../src/engine/document/f32.mts';
-it('preserves original f32 max and saturating DPI cast for NaN/infinities and fractional scales',()=>{expect(PictureImage.dpiForScale(NaN)).toBe(1);expect(PictureImage.dpiForScale(Infinity)).toBe(0xffff_ffff);expect(PictureImage.dpiForScale(-Infinity)).toBe(1);expect(PictureImage.dpiForScale(0)).toBe(1);expect(PictureImage.dpiForScale(2)).toBe(144);expect(PictureImage.dpiForScale(1.25)).toBe(90);expect(f32Min(NaN,3)).toBe(3);expect(f32Max(3,NaN)).toBe(3);expect(Number.isNaN(f32Min(NaN,NaN))).toBe(true);expect(f32ToU32(NaN)).toBe(0);expect(f32ToU32(-1)).toBe(0);});
-it('uses the same non-NaN-selecting f32 geometry primitives for table IoU',()=>{const t=new Table();t.rows=[['one']];const cell:TableCell={text:'one',bbox:[0,0,10,10],startRow:0,startCol:0,rowSpan:1,colSpan:1,columnHeader:false,rowHeader:false,rowSection:false};t.cells=[cell];expect(t.findCellByBbox([NaN,0,10,10])).toEqual([0,0]);expect(t.findCellByBbox([100,100,110,110])).toBe(null);expect(t.updateCellByBbox([NaN,0,10,10],'fixed')).toEqual([0,0]);expect(t.cellText(0,0)).toBe('fixed');});

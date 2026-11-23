@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { executionIdentity } from '@research-assistant/docling-service/model-resources';
-import type { ModelManifest } from '@research-assistant/docling-service/model-resources';
+import { executionIdentity } from './model-resources.mts';
+import type { ModelManifest } from './model-resources.mts';
 import { AsyncMutex } from '../storage/synchronization.mts';
 import { DoclingError } from './error.mts';
 import { STARTUP_TIMEOUT_MS, acquireStartLock, cleanupFailedStart, createPrivateDirectory,
@@ -52,7 +52,8 @@ export class DoclingServiceManager {
   static async fromApp(app: DoclingAppPaths): Promise<DoclingServiceManager> {
     const directory = join(await app.homeDirectory(), '.research-assistant', 'services', 'docling-rs-v2');
     await createPrivateDirectory(directory);
-    return new DoclingServiceManager(directory, await app.resolveResource('docling/service.mjs'));
+    const executable = process.platform === 'win32' ? 'research-docling-daemon.exe' : 'research-docling-daemon';
+    return new DoclingServiceManager(directory, await app.resolveResource(`docling/${executable}`));
   }
   status(): DoclingServiceStatus {
     const service = this.state.service;

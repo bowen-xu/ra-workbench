@@ -5,8 +5,8 @@ import { createServer } from 'node:http';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { REQUIRED_FILES, SOURCE_ENGINE_COMMIT, SOURCE_ENGINE_VERSION, modelDirectoryName, modelIdentity } from '@research-assistant/docling-service/model-resources';
-import type { ModelManifest } from '@research-assistant/docling-service/model-resources';
+import { REQUIRED_FILES, SOURCE_ENGINE_COMMIT, SOURCE_ENGINE_VERSION, modelDirectoryName, modelIdentity } from '../model-resources.mts';
+import type { ModelManifest } from '../model-resources.mts';
 import { ModelResources, validatedUrl } from '../models.mts';
 import { FileLock } from '../file-lock.mts';
 

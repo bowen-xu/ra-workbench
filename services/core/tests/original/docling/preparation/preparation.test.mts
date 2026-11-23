@@ -5,7 +5,7 @@ import {setImmediate as yieldNow, setTimeout as delay} from 'node:timers/promise
 import {DoclingError} from '../../../../src/docling/error.mts';
 import {DoclingPreparation, cached} from '../../../../src/docling/preparation.mts';
 import {ParseControl} from '../../../../src/docling/task-control.mts';
-import {PARSER_REVISION} from '@research-assistant/docling-service/model-resources';
+import {PARSER_REVISION} from '../../../../src/docling/model-resources.mts';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {sqlInteger} from '../../sqlite-values.mts';
 import {attachment, fixture, Semaphore, waitForWaiters} from './fixture.mts';

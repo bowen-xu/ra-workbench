@@ -45,7 +45,6 @@
     "measure:performance": "node scripts/measure-typescript-performance.mts",
     "measure:electron-performance": "node scripts/measure-electron-performance.mts",
     "measure:note-editor-performance": "node scripts/measure-note-editor-performance.mts",
-    "measure:docling-performance": "node scripts/measure-docling-performance.mts",
     "measure:browser-catalog-performance": "node --experimental-transform-types scripts/measure-browser-catalog-performance.mts",
     "models:fetch": "node scripts/fetch-docling-models.mts",
     "models:prepare": "node scripts/docling-models.mts",
@@ -127,10 +126,10 @@
     "check:core-authenticated-fixtures": "node scripts/check-core-authenticated-fixtures.mts",
     "check:core-docling": "node scripts/check-core-docling.mts",
     "check:semantic-engine": "node scripts/check-semantic-engine.mts",
-    "check:docling-engine": "pnpm build:node-runtime && pnpm --filter tiny-skia build && node --experimental-transform-types --test --test-concurrency=1 services/docling/src/control.test.mts services/docling/src/lifecycle.test.mts services/docling/src/model-resources.test.mts services/docling/src/service.test.mts services/docling/src/main.test.mts services/docling/src/platform-adapters.test.mts services/docling/src/engine/pdf/object-parser.test.mts services/docling/src/tests/cancellation.test.mts services/docling/src/tests/formula-provenance.test.mts services/docling/src/tests/text-provenance.test.mts services/docling/src/tests/task-progress.test.mts services/docling/src/tests/live.test.mts",
-    "check:docling-live-task": "pnpm build:node-runtime && pnpm --filter tiny-skia build && node scripts/check-docling-live-task.mts",
-    "check:docling-official": "pnpm build:node-runtime && pnpm --filter tiny-skia build && node --experimental-transform-types tests/compatibility/docling-official-conformance.mts",
-    "check:docling-service": "pnpm build:node-runtime && pnpm --filter tiny-skia build && node --experimental-transform-types --test --test-concurrency=1 services/docling/src/control.test.mts services/docling/src/lifecycle.test.mts services/docling/src/model-resources.test.mts services/docling/src/service.test.mts services/docling/src/main.test.mts",
+    "check:docling-engine": "pnpm check:docling-rust",
+    "check:docling-live-task": "pnpm check:docling-rust",
+    "check:docling-official": "pnpm check:docling-rust",
+    "check:docling-service": "pnpm check:docling-rust",
     "check:docling-model-fetch": "pnpm exec vitest run scripts/docling-models.test.mts scripts/fetch-docling-models.test.mts",
     "check:core-context": "node scripts/check-core-context.mts",
     "check:core-note-catalog": "node scripts/check-core-note-catalog.mts",
@@ -148,6 +147,7 @@
     "check:data-runtime-boundaries": "node --experimental-transform-types --test --test-concurrency=1 --test-timeout=30000 tests/contracts/data-runtime-original-boundaries.mts",
     "check:data-migration-startup": "node --experimental-transform-types --test --test-concurrency=1 --test-timeout=120000 tests/integration/data-migration-original-startup.mts",
     "check:data-migration-terminal-upgrades": "node --experimental-transform-types --test --test-concurrency=1 --test-timeout=120000 tests/integration/data-migration-original-terminal-upgrades.mts tests/integration/data-migration-original-terminal-upgrades-startup.mts",
-    "check:query-worker": "node --experimental-transform-types --test --test-timeout=30000 tests/integration/data-migration-original-query-worker.mts"
+    "check:query-worker": "node --experimental-transform-types --test --test-timeout=30000 tests/integration/data-migration-original-query-worker.mts",
+    "check:docling-rust": "node scripts/prepare-docling-runtime.mts --release"
   }
 }

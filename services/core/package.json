@@ -9,7 +9,6 @@
     "@research-assistant/core": "0.1.0",
     "@research-assistant/data": "0.1.0",
     "@research-assistant/data-runtime": "workspace:*",
-    "@research-assistant/docling-service": "workspace:*",
     "@research-assistant/node-runtime": "workspace:*",
     "@research-assistant/note-query": "0.1.0",
     "@research-assistant/semantic-engine-api": "0.1.0",

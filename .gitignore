@@ -9,6 +9,7 @@ artifacts/
 .dependencies/
 .cache/
 .tmp/
+apps/desktop/docling-daemon/target/
 apps/web/src/.generated/
 *.tsbuildinfo
 *.log

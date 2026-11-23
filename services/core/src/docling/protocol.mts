@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {toU64} from '@research-assistant/workbench-backend-sdk/integers';
-import { PROTOCOL_VERSION, SERVICE_REVISION, SOURCE_ENGINE_VERSION } from '@research-assistant/docling-service/model-resources';
+import { PROTOCOL_VERSION, SERVICE_REVISION, SOURCE_ENGINE_VERSION } from './model-resources.mts';
 import { DoclingError } from './error.mts';
 
 export { PROTOCOL_VERSION };

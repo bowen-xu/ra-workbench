@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { executionIdentity, instanceDirectoryName } from '@research-assistant/docling-service/model-resources';
+import { executionIdentity, instanceDirectoryName } from '../model-resources.mts';
 import type { DoclingServiceManager, RunningDoclingService } from '../manager.mts';
 import type { DoclingSettings } from '../model.mts';
 

@@ -11,7 +11,7 @@ Node Core，完整迁移及功能一致性仍在验收。
 | `apps/web/src/core` | 共享生产界面与前端运行资源 |
 | `apps/chrome-connector/src` | Chrome 采集适配 |
 | `services/core/src` | Node 后台应用服务与物理执行 |
-| `services/docling/src` | TypeScript 本地解析服务 |
+| `apps/desktop/docling-daemon` | Rust 独立 Docling 服务、HTTP/WS 协议和 macOS 菜单栏图标 |
 | `packages/agent-core/src` | 平台无关 Agent 生命周期与调度 |
 | `packages/data-runtime/src` | 数据接纳、物化和恢复协调 |
 | `packages/ui/src` | 可复用 UI |
@@ -37,10 +37,14 @@ pnpm release:local -- update --profile standard
 pnpm release:serve                      # 从父仓 dist 提供本地静态文件
 ```
 
-`bundle:release` 会重新构建当前 Workbench、Core 和 Docling 资源，去掉开发查询夹具、
+`bundle:release` 会重新构建当前 Workbench、Core 和 Rust Docling daemon，去掉开发查询夹具、
 其他平台二进制、Koffi 的源代码与非当前平台预构建，并使用正式 Electron bundle
-identifier `com.bowenxu.research-assistant` 进行 ad-hoc 签名和 DMG 校验。它不会把
-Docling 的 ONNX 模型目录打进应用；模型仍由独立的模型资源流程管理。
+identifier `com.bowenxu.research-assistant` 进行 ad-hoc 签名和 DMG 校验。Docling daemon
+的可执行文件、菜单栏资源和许可证会随应用打包；ONNX 模型目录仍由独立的模型资源流程管理。
+
+开发生成和 bundle 会执行 `cargo build --locked --manifest-path apps/desktop/docling-daemon/Cargo.toml`，
+并验证 `research-docling-daemon --version`。Docling daemon 由 Core 直接作为独立子进程启动，
+不通过 Electron 的 Node 模式；macOS 菜单栏图标由 daemon 自己拥有。
 
 目前 `release:local` 已补齐项目内的类型检查、生产 DMG 构建、尺寸／SHA-256 回执和
 `dist/install`／`dist/update` 归档，但 Electron 的可信更新适配器尚未接通。因此它

@@ -7,8 +7,8 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {ModelResources} from '../../../src/docling/models.mts';
-import {REQUIRED_FILES, SOURCE_ENGINE_COMMIT, SOURCE_ENGINE_VERSION, verifyModelResources, ModelManifestSerde} from '@research-assistant/docling-service/model-resources';
-import type {ModelManifest} from '@research-assistant/docling-service/model-resources';
+import {REQUIRED_FILES, SOURCE_ENGINE_COMMIT, SOURCE_ENGINE_VERSION, verifyModelResources, ModelManifestSerde} from '../../../src/docling/model-resources.mts';
+import type {ModelManifest} from '../../../src/docling/model-resources.mts';
 
 function manifest(bytes: Uint8Array, version: string): ModelManifest {
   return {schemaVersion: 1, engineVersion: SOURCE_ENGINE_VERSION, engineCommit: SOURCE_ENGINE_COMMIT,

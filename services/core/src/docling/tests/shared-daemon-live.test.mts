@@ -4,7 +4,7 @@ import { link, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { decodeModelManifest, instanceDirectoryName, modelDirectoryName, modelIdentity } from '@research-assistant/docling-service/model-resources';
+import { decodeModelManifest, instanceDirectoryName, modelDirectoryName, modelIdentity } from '../model-resources.mts';
 import { DoclingServiceManager } from '../manager.mts';
 import { ModelResources } from '../models.mts';
 import { settings } from './fixture.mts';

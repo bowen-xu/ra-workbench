@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sqlite3 from '@appthreat/sqlite3';
-import { SOURCE_ENGINE_VERSION, SERVICE_REVISION } from '@research-assistant/docling-service/model-resources';
+import { SOURCE_ENGINE_VERSION, SERVICE_REVISION } from './model-resources.mts';
 import { migrate } from '../storage/testing-migrations.mts';
 import { acquireStartLock } from './launcher.mts';
 import { DoclingServiceManager } from './manager.mts';

@@ -17,6 +17,7 @@ async function executable(name: string): Promise<string> {
   throw new Error(`NO_RUST_VERIFY_TOOL_MISSING: ${name}`);
 }
 const ignoredDirectories = new Set(['.git', '.cache', '.tmp', 'node_modules', 'lib', 'dist', '.generated', 'target']);
+const approvedRustPrefixes = ['apps/desktop/docling-daemon/', 'packages/docling-runtime/'];
 async function ownedRustArtifacts(): Promise<string[]> {
   const roots = ['apps', 'packages', 'services', 'scripts'];
   const found: string[] = [];
@@ -36,7 +37,9 @@ async function ownedRustArtifacts(): Promise<string[]> {
   for (const directory of roots) await walk(directory);
   return found.sort();
 }
-const rustArtifacts = await ownedRustArtifacts();
+const allRustArtifacts = await ownedRustArtifacts();
+const approvedRustArtifacts = allRustArtifacts.filter(value => approvedRustPrefixes.some(prefix => value.startsWith(prefix)));
+const rustArtifacts = allRustArtifacts.filter(value => !approvedRustArtifacts.includes(value));
 if (rustArtifacts.length > 0) throw new Error(`NO_RUST_OWNED_ARTIFACTS_DETECTED: ${rustArtifacts.join(',')}`);
 await mkdir(bin, {recursive: true});
 try {
@@ -51,7 +54,6 @@ try {
     ['core-types', ['scripts/build-core-runtime.mts', '--incremental']],
     ['core-tests-types', ['node_modules/typescript/bin/tsc', '-p', 'services/core/tsconfig.all-tests.json', '--pretty', 'false']],
     ['desktop-renderer', ['scripts/build-desktop-renderer.mts']],
-    ['docling-service-types', ['node_modules/typescript/bin/tsc', '-p', 'services/docling/tsconfig.json', '--pretty', 'false', '--noEmit']],
     ['desktop-contracts', ['node_modules/typescript/bin/tsc', '-p', 'apps/desktop/tsconfig.json', '--noEmit', '--pretty', 'false']],
     ['development-contracts', ['node_modules/typescript/bin/tsc', '-p', 'scripts/tsconfig.electron-development.json', '--pretty', 'false']],
     ['workbench-boundaries', ['scripts/check-workbench-boundaries.mts']],
@@ -62,7 +64,8 @@ try {
     completed.push(name);
   }
   const result = {status: 'passed', platform: process.platform, arch: process.arch,
-    node: process.version, unavailable: ['cargo', 'rustc', 'wasm-bindgen'], ownedRustArtifacts: rustArtifacts, completed};
+    node: process.version, unavailable: ['cargo', 'rustc', 'wasm-bindgen'], approvedRustException: 'Docling Rust daemon',
+    approvedRustArtifacts, ownedRustArtifacts: rustArtifacts, completed};
   await writeFile(path.join(evidence, 'workbench-no-rust-result.json'), JSON.stringify(result, null, 2) + '\n');
   console.log(JSON.stringify(result));
 } finally {

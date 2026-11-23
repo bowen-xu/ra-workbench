@@ -11,17 +11,6 @@ const startedAt = performance.now();
 const verifying = process.env.RA_MIGRATION_VERIFY === '1';
 const output = process.env.RA_MIGRATION_OUTPUT;
 const verifyingCore = process.argv.includes('--verify-core-bootstrap');
-const trayHelperIndex = process.argv.indexOf('--docling-tray-helper');
-
-if (trayHelperIndex !== -1) {
-  const trayArguments = process.argv.slice(trayHelperIndex + 1);
-  void import(pathToFileURL(path.join(applicationRoot, 'docling/entry/tray-helper.mjs')).href)
-    .then(module => module.runTrayHelper(trayArguments))
-    .catch(error => {
-      console.error(error instanceof Error ? error.message : 'DOCLING_TRAY_HELPER_FAILED');
-      app.exit(1);
-    });
-} else {
 // The development launcher supplies an isolated profile. A bundle opened
 // directly from Finder has no launcher environment, so give it a stable,
 // application-owned profile instead of failing before Electron is ready.
@@ -191,5 +180,4 @@ if (process.argv.includes('--desktop-development')) {
     console.error(error instanceof Error ? error.message : 'DESKTOP_START_FAILED');
     app.exit(1);
   });
-}
 }

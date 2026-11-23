@@ -24,8 +24,7 @@ if (dryRun) {
 if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('RELEASE_PLATFORM_UNVERIFIED');
 execFileSync('pnpm', ['exec', 'tsc', '-p', 'apps/desktop/tsconfig.json', '--noEmit', '--pretty', 'false'],
   {cwd: root, stdio: 'inherit'});
-execFileSync('pnpm', ['exec', 'tsc', '-p', 'services/docling/tsconfig.build.json', '--noEmit', '--pretty', 'false'],
-  {cwd: root, stdio: 'inherit'});
+execFileSync('pnpm', ['check:docling-rust'], {cwd: root, stdio: 'inherit'});
 if (profile === 'standard') execFileSync('pnpm', ['check:electron-core'], {cwd: root, stdio: 'inherit'});
 else execFileSync(process.execPath, ['--no-warnings', 'scripts/build-desktop-renderer.mts'], {cwd: root, stdio: 'inherit'});
 execFileSync(process.execPath, ['scripts/bundle-release.mts'], {cwd: root, stdio: 'inherit'});
