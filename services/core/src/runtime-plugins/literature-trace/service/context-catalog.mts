@@ -4,7 +4,7 @@ import {ContextCatalogReadError} from '../../../agent/context-catalog.mts';
 import {ContextCatalogResources, admissionFailure} from '../../context-catalog.mts';
 import {OwnedTask} from '../../native/owned-task.mts';
 import * as package_ from '../../native/package.mts';
-import {LiteratureTraceService} from '../service.mts';
+import type {LiteratureTraceService} from '../service.mts';
 export async function contextCatalogResources(owner: LiteratureTraceService, key: string): Promise<ContextCatalogResources> {
   try {owner.available();} catch (cause) {if (!(cause instanceof NativeHostError)) throw cause; throw admissionFailure(cause.code, key);}
   let result;

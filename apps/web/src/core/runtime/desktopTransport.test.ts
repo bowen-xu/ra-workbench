@@ -2,6 +2,7 @@
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import type {DesktopBridge, DesktopEvent} from '../../../../desktop/src/shared/desktop-protocol';
 import {getAppRuntime, selectAppRuntime} from './appRuntime';
+import {desktopBridge, hasElectronBridge} from './desktopTransport';
 import {invoke} from './platformCore';
 import {listen} from './platformEvents';
 
@@ -27,6 +28,11 @@ it('routes the original command and JSON arguments through the isolated bridge',
   nativeInvoke.mockResolvedValue({command: 'read_note', requestId: 'request-1', ok: true, result: {kind: 'json', json: '{"title":"中文","revision":7}'}});
   await expect(invoke('read_note', {pageId: 'page-1'})).resolves.toEqual({title: '中文', revision: 7});
   expect(nativeInvoke).toHaveBeenCalledExactlyOnceWith('read_note', '{"pageId":"page-1"}');
+});
+it('fails closed when a preload bridge omits one finite platform operation', () => {
+ const malformed = {...bridge, platform: {...platform, opener: {...platform.opener, reveal: undefined}}};
+ Object.defineProperty(window, 'researchAssistantDesktop', {value: malformed, configurable: true});
+ expect(desktopBridge()).toBeUndefined(); expect(hasElectronBridge()).toBe(false);
 });
 it.each(['"original string error"', '{"code":"storage_error","operationId":"operation-1","message":"safe cause"}'])('retains original declared errors: %s', async json => {
   nativeInvoke.mockResolvedValue({command: 'read_note', requestId: 'request-1', ok: false, error: {kind: 'declared', json}});

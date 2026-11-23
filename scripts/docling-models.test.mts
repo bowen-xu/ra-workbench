@@ -19,6 +19,8 @@ describe("independent Docling model publication", () => {
   it("publishes immutable resources without changing application artifacts", async () => {
     const root = await mkdtemp(resolve(tmpdir(), "docling-model-release-"));
     try {
+      const firstModel = REQUIRED_MODELS[0];
+      if (firstModel === undefined) throw new Error("model_fixture_empty");
       const source = resolve(root, "source");
       for (const path of [...REQUIRED_MODELS, "licenses/NOTICE"]) {
         await mkdir(resolve(source, path, ".."), { recursive: true });
@@ -32,7 +34,7 @@ describe("independent Docling model publication", () => {
       expect(await readFile(resolve(root, "dist/latest.json"), "utf8")).toBe(
         "app-manifest",
       );
-      await writeFile(resolve(source, REQUIRED_MODELS[0]), "updated fixture");
+      await writeFile(resolve(source, firstModel), "updated fixture");
       const second = await publishModels({ root, source, version: "test-2" });
       expect(first.name).not.toBe(second.name);
       expect(
@@ -44,7 +46,7 @@ describe("independent Docling model publication", () => {
         ).version,
       ).toBe("test-2");
       expect(
-        await readFile(resolve(first.directory, REQUIRED_MODELS[0]), "utf8"),
+        await readFile(resolve(first.directory, firstModel), "utf8"),
       ).toContain("fixture:");
     } finally {
       await rm(root, { recursive: true, force: true });
@@ -53,6 +55,8 @@ describe("independent Docling model publication", () => {
   it("rejects missing models and source symlinks escaping the selected resource directory", async () => {
     const root = await mkdtemp(resolve(tmpdir(), "docling-model-invalid-"));
     try {
+      const firstModel = REQUIRED_MODELS[0];
+      if (firstModel === undefined) throw new Error("model_fixture_empty");
       await mkdir(resolve(root, "licenses"));
       await writeFile(resolve(root, "licenses/NOTICE"), "notice");
       await expect(
@@ -61,7 +65,7 @@ describe("independent Docling model publication", () => {
       await writeFile(resolve(root, "../outside-model.onnx"), "outside");
       await symlink(
         resolve(root, "../outside-model.onnx"),
-        resolve(root, REQUIRED_MODELS[0]),
+        resolve(root, firstModel),
       );
       await expect(
         publishModels({ root, source: root, version: "test" }),

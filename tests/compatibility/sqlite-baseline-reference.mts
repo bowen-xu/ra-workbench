@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {mkdir, readFile, stat, writeFile} from 'node:fs/promises';
+import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import ts from 'typescript';
+import {compilerExecutable} from '../../scripts/typescript-compiler.mts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const archive = path.resolve(root, '../.archive/pre-typescript-2026-11-17/legacy-workspace');
@@ -17,47 +18,47 @@ export interface LegacyAgentReference {
 }
 
 export async function loadLegacyAgentReference(): Promise<{agent: LegacyAgentReference; hashes: Record<string, string>; events: unknown[]}> {
-  const files = ['src/agent/index.ts'];
+  const config = path.join(output, 'tsconfig.json');
+  await mkdir(output, {recursive: true});
+  await writeFile(config, JSON.stringify({compilerOptions: {
+    target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler',
+    rootDir: sourceRoot, outDir: output, rewriteRelativeImportExtensions: true,
+    skipLibCheck: true, noEmitOnError: true,
+  }, files: [path.join(sourceRoot, 'src/agent/index.ts')], include: []}, null, 2));
+  const compile = spawnSync(process.execPath, [compilerExecutable(), '-p', config, '--pretty', 'false'], {
+    cwd: root, encoding: 'utf8',
+  });
+  if (compile.status !== 0) throw new Error(`LEGACY_PUBLIC_REFERENCE_COMPILE_FAILED\n${compile.stdout ?? ''}${compile.stderr ?? ''}`);
+  const listed = spawnSync(process.execPath, [compilerExecutable(), '-p', config, '--listFilesOnly'], {
+    cwd: root, encoding: 'utf8',
+  });
+  if (listed.status !== 0) throw new Error(`LEGACY_PUBLIC_REFERENCE_INVENTORY_FAILED\n${listed.stdout ?? ''}${listed.stderr ?? ''}`);
+  const files = listed.stdout.split(/\r?\n/u)
+    .filter(file => file.startsWith(sourceRoot + path.sep) && file.endsWith('.ts'))
+    .map(file => path.relative(sourceRoot, file));
   const hashes: Record<string, string> = {};
-  for (let index = 0; index < files.length; index++) {
-    const relative = files[index];
-    assert.ok(relative);
-    if (hashes[relative]) continue;
+  for (const relative of files) {
     const source = await readFile(path.join(sourceRoot, relative), 'utf8');
     hashes[relative] = digest(source);
-    const destination = path.join(output, relative.replace(/\.ts$/, '.js'));
-    await mkdir(path.dirname(destination), {recursive: true});
-    if (relative.endsWith('.json')) {
-      await writeFile(destination, source);
-      continue;
-    }
-    const transformed = ts.transpileModule(source, {fileName: relative, compilerOptions: {
-      target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, verbatimModuleSyntax: false,
-    }}).outputText;
-    const parsed = ts.createSourceFile(destination, transformed, ts.ScriptTarget.ES2022, true, ts.ScriptKind.JS);
-    const edits: {start: number; end: number; value: string}[] = [];
-    for (const statement of parsed.statements) {
-      if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue;
-      const specifier = statement.moduleSpecifier;
-      if (!specifier || !ts.isStringLiteral(specifier) || !specifier.text.startsWith('.')) continue;
-      const dependency = await resolveSource(path.resolve(path.dirname(path.join(sourceRoot, relative)), specifier.text));
-      const sourceRelative = path.relative(sourceRoot, dependency);
-      assert.ok(!sourceRelative.startsWith('..'), 'legacy public closure escaped core package');
-      files.push(sourceRelative);
-      const javascript = dependency.replace(/\.ts$/, '.js');
-      let replacement = path.relative(path.dirname(path.join(sourceRoot, relative)), javascript).split(path.sep).join('/');
-      if (!replacement.startsWith('.')) replacement = './' + replacement;
-      edits.push({start: specifier.getStart(parsed), end: specifier.getEnd(), value: JSON.stringify(replacement)});
-    }
-    let javascript = transformed;
-    for (const edit of edits.toReversed()) javascript = javascript.slice(0, edit.start) + edit.value + javascript.slice(edit.end);
-    await writeFile(destination, javascript);
+  }
+  for (const relative of files) {
+    const emitted = path.join(output, relative.replace(/\.ts$/, '.js'));
+    const source = await readFile(emitted, 'utf8');
+    const rewrite = (specifier: string): string => {
+      if (!specifier.startsWith('.') || /\.(?:[cm]?[jt]sx?|json)$/u.test(specifier)) return specifier;
+      return `${specifier}.js`;
+    };
+    const rewritten = source
+      .replace(/(\bfrom\s*["'])(\.{1,2}\/[^"']+)(["'])/gu, (_match, prefix: string, specifier: string, quote: string) => `${prefix}${rewrite(specifier)}${quote}`)
+      .replace(/(\bimport\s*)(["'])(\.{1,2}\/[^"']+)(\2)/gu, (_match, prefix: string, quote: string, specifier: string, close: string) => `${prefix}${quote}${rewrite(specifier)}${close}`)
+      .replace(/(\bimport\(\s*["'])(\.{1,2}\/[^"']+)(["']\s*\))/gu, (_match, prefix: string, specifier: string, suffix: string) => `${prefix}${rewrite(specifier)}${suffix}`);
+    if (rewritten !== source) await writeFile(emitted, rewritten);
   }
   await writeFile(path.join(output, 'package.json'), JSON.stringify({name: '@research-assistant/core',
     version: '0.1.0-historical-reference', private: true, type: 'module', exports: {'./agent': './src/agent/index.js'}}, null, 2) + '\n');
   await writeFile(path.join(output, 'receipt.json'), JSON.stringify({kind: 'historical-reference-only',
     sourceRevision: '864a8e559bad8324e60bd030f61c1c7e3c06fc43', entry: '@research-assistant/core/agent',
-    compiler: ts.version, sources: hashes}, null, 2) + '\n');
+    compiler: 'typescript-7-cli', sources: hashes}, null, 2) + '\n');
   const agent: unknown = await import(pathToFileURL(path.join(output, 'src/agent/index.js')).href);
   assert.ok(typeof agent === 'object' && agent !== null);
   for (const name of ['createAgentConversationProjection', 'decodeAgentEvent', 'applyAgentEvents']) {

@@ -15,8 +15,22 @@ function totalCompare(a: number, b: number): number {
   const key = (value: number): number => {bytes.setFloat32(0, value); const bits = bytes.getInt32(0); return bits ^ (bits < 0 ? 0x7fffffff : 0);};
   const left = key(a), right = key(b); return left < right ? -1 : left > right ? 1 : 0;
 }
+function semanticRegularRank(label: string): number {
+  return label === 'title' || label === 'section_header' ? 1 : 0;
+}
+function regularCompare(a: Region, b: Region): number {
+  // Layout runtimes can move a coincident heading/text score by a few
+  // hundredths. Preserve the richer heading semantics inside that jitter
+  // band, while retaining score order for materially different detections.
+  const scoreDelta = Math.abs(f(a.score - b.score));
+  if (scoreDelta <= f(0.05)) {
+    const semantic = semanticRegularRank(b.label) - semanticRegularRank(a.label);
+    if (semantic !== 0) return semantic;
+  }
+  return totalCompare(b.score, a.score);
+}
 export function greedy(regions: readonly Region[]): Region[] {
-  const sorted = regions.map(region => ({...region})).sort((a, b) => totalCompare(b.score, a.score));
+  const sorted = regions.map(region => ({...region})).sort(regularCompare);
   const kept: Region[] = [];
   for (const region of sorted) {
     const ownArea = Math.max(area(region.l, region.t, region.r, region.b), 1);

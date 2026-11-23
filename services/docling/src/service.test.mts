@@ -62,6 +62,15 @@ test('queued conversion cancels without waiting for inference slot', async t => 
   assert.equal((await fetch(`${server.url}/local-service/v1/conversions/${id}`, { method: 'DELETE', headers: auth(lease) })).status, 200);
   assert.equal((await conversion).status, 410); release?.(); assert.equal((await busy).status, 200); assert.equal(current.lifecycle.counts().activeRequestCount, 0);
 });
+test('large PDF base64 validation does not exhaust the JavaScript stack', async t => {
+  let converted = 0;
+  const current = state({ async convert(bytes) { converted = bytes.length; return { document: {}, timedOut: false }; } });
+  const lease = current.lifecycle.grant('fixture'), server = await app(current); t.after(() => server.close());
+  const bytes = Buffer.alloc(6_750_000, 0x78); Buffer.from('%PDF-').copy(bytes);
+  const response = await fetch(`${server.url}/v1/convert/source`, { method: 'POST', headers: { ...auth(lease), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sources: [{ kind: 'file', base64_string: bytes.toString('base64') }] }) });
+  assert.equal(response.status, 200); assert.equal(converted, bytes.length); assert.equal(current.lifecycle.counts().activeRequestCount, 0);
+});
 test('conversion control requires authentication and owning live lease', async t => {
   const current = state(), a = current.lifecycle.grant('client-a'), b = current.lifecycle.grant('client-b'), id = randomUUID();
   const task = current.lifecycle.tasks.register(id, a), server = await app(current); t.after(() => server.close());

@@ -147,7 +147,7 @@
   "pending": [
     "No TypeScript compilation or execution in the whole-source-transfer phase.",
     "Real SqliteConversationStore and AgentSessionService are not transferred in this slice; fixture imports remain their actual owners.",
-    "Per-operation commit AbortSignal must reach the actual store Ticket begin gate; session.commit currently has no signal parameter. Original cancellation assertion is retained, not replaced with Promise.race or mock drop flags.",
+    "Per-operation commit AbortSignal reaches the actual store Ticket begin gate; DurableConversation initialization persist and multi-page resume history retain the same signal. Original cancellation assertion remains a real owner/SQL gate, not a Promise.race or mock drop flag.",
     "Host must retain original exclusive session Slot lock across awaited methods; actual Core callers and abandonment disposal remain consistency gates."
   ]
 }

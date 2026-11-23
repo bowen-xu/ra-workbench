@@ -11,7 +11,8 @@ import {CatalogMutationProofDto} from '../catalog-commands.mts';
 import {SqliteSteeringStore} from '../repository/steering.mts';
 import {SteerError, type SteerResponse} from '../steering-contract.mts';
 import {prepare as prepareSkillSteering} from '../skills/steering.mts';
-import {Error, checkConversation} from './index.mts';
+import {Error} from './error.mts';
+import {checkConversation} from './index.mts';
 export interface HandoffScope {conversationId: string; expectedEpoch: string | null}
 export interface HandoffItem {intent: SteeringHandoffIntent; proof: CatalogMutationProofDto; history: SteeringHandoffHistory}
 export interface HandoffPage {schemaVersion: number; conversationId: string; epoch: string; items: HandoffItem[]}
@@ -34,4 +35,4 @@ export async function cancelUnregisteredHandoff(store: AppStore, request: Finish
 export interface Request {conversationId: string; turnId: string; inputId: string; text: string; userInput: readonly UserInput[]}
 export const RequestSerde = defineSerde<Request>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, turnId: {shape: {kind: 'uuid'}}, inputId: {shape: {kind: 'uuid'}}, text: {shape: {kind: 'string'}}, userInput: {shape: {kind: 'array', item: UserInputSerde.shape}, default: []}}});
 export const agentSteerContextTurn = (store: AppStore, request: Request) => steer(store, request);
-export async function steer(store: AppStore, request: Request): Promise<SteerResponse> {const scope = {conversation_id: request.conversationId, turn_id: request.turnId}; try {await new SqliteSteeringStore(store.sharedAgentConnection()).enqueueWithResources({scope, input_id: request.inputId, text: request.text, user_input: request.userInput, skill_instructions: []}, async db => {try {await checkConversation(db, scope.conversation_id);} catch (cause) {throw new SteeringError(cause instanceof Error && cause.kind === 'ConversationUnavailable' ? 'Closed' : 'Unavailable');}}, (db, input) => prepareSkillSteering(db, store, input));} catch (cause) {throw SteerError.from(cause);} return {schemaVersion: 1, conversationId: scope.conversation_id, turnId: scope.turn_id, inputId: request.inputId};}
+export async function steer(store: AppStore, request: Request): Promise<SteerResponse> {const scope = {conversation_id: request.conversationId, turn_id: request.turnId}; try {await new SqliteSteeringStore(store.sharedAgentConnection()).enqueueWithResources({scope, input_id: request.inputId, text: request.text, user_input: request.userInput, skill_instructions: []}, async db => {try {await checkConversation(db, scope.conversation_id);} catch (cause) {throw new SteeringError(cause instanceof Error && cause.kind === 'ConversationUnavailable' ? 'Closed' : 'Unavailable');}}, (db, input) => prepareSkillSteering(db, store, input));} catch (cause) {if (!(cause instanceof SteeringError)) throw cause; throw SteerError.from(cause);} return {schemaVersion: 1, conversationId: scope.conversation_id, turnId: scope.turn_id, inputId: request.inputId};}

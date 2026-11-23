@@ -48,12 +48,20 @@ export class NoticeChannel<T> {
     if (this.closed) throw new NoticeError('Closed');
     throw new NoticeError('Empty');
   }
-  async receive(cursor: {value: number; closed?: boolean}, deadline: number): Promise<T | null> {
+  async receive(cursor: {value: number; closed?: boolean}, deadline: number, signal?: AbortSignal): Promise<T | null> {
     for (;;) {
+      signal?.throwIfAborted();
       try {return this.tryReceive(cursor);} catch (cause) {if(!(cause instanceof NoticeError)||cause.kind!=='Empty')throw cause;}
       const remaining = deadline - performance.now(); if (remaining <= 0) return null;
-      await new Promise<void>(resolve => {let timer: ReturnType<typeof setTimeout> | undefined; const done = (): void => {clearTimeout(timer); this.wake.delete(done); resolve();}; this.wake.add(done); if (Number.isFinite(remaining)) timer = setTimeout(done, remaining);});
+      await new Promise<void>((resolve, reject) => {
+        let timer: ReturnType<typeof setTimeout> | undefined, settled = false;
+        const cleanup = (): void => {clearTimeout(timer); this.wake.delete(done); signal?.removeEventListener('abort', abort);};
+        const done = (): void => {if (settled) return; settled = true; cleanup(); resolve();};
+        const abort = (): void => {if (settled) return; settled = true; cleanup(); reject(signal?.reason);};
+        this.wake.add(done); signal?.addEventListener('abort', abort, {once: true});
+        if (signal?.aborted) abort(); else if (Number.isFinite(remaining)) timer = setTimeout(done, remaining);
+      });
     }
   }
 }
-export class NoticeReceiver<T> implements Disposable {private readonly cursor: {value: number; closed?: boolean}; constructor(private readonly channel: NoticeChannel<T>, cursor: number, private readonly release:()=>void) {this.cursor = {value: cursor};} [Symbol.dispose]():void{if(this.cursor.closed)return;this.cursor.closed=true;this.release();} tryRecv(): T {return this.channel.tryReceive(this.cursor);} recv(deadline = Infinity): Promise<T | null> {return this.channel.receive(this.cursor, deadline);}}
+export class NoticeReceiver<T> implements Disposable {private readonly cursor: {value: number; closed?: boolean}; constructor(private readonly channel: NoticeChannel<T>, cursor: number, private readonly release:()=>void) {this.cursor = {value: cursor};} [Symbol.dispose]():void{if(this.cursor.closed)return;this.cursor.closed=true;this.release();} tryRecv(): T {return this.channel.tryReceive(this.cursor);} recv(deadline = Infinity, signal?: AbortSignal): Promise<T | null> {return this.channel.receive(this.cursor, deadline, signal);}}

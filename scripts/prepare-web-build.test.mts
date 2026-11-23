@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { prepareWebBuild, webBuildFingerprint } from "./prepare-web-build.mts";
 
-const roots = [];
+const roots: string[] = [];
 const files = [
   "package.json",
   "pnpm-workspace.yaml",
@@ -49,7 +49,7 @@ function fixtureRoot() {
   return root;
 }
 
-function writeOutput(root, content = "built") {
+function writeOutput(root: string, content = "built"): void {
   const output = resolve(root, "apps/web/dist/index.html");
   mkdirSync(resolve(output, ".."), { recursive: true });
   writeFileSync(output, content);
@@ -62,8 +62,8 @@ afterEach(() => {
 describe("web build preparation", () => {
   it("invalidates the cached output when the build environment changes", () => {
     const root = fixtureRoot();
-    const build = vi.fn(buildRoot => writeOutput(buildRoot));
-    const prepare = nodeEnvironment => prepareWebBuild({root, build, environment: {NODE_ENV: nodeEnvironment}});
+    const build = vi.fn((buildRoot: string) => writeOutput(buildRoot));
+    const prepare = (nodeEnvironment: string) => prepareWebBuild({root, build, environment: {NODE_ENV: nodeEnvironment}});
     expect(prepare("production").rebuilt).toBe(true);
     expect(prepare("production").rebuilt).toBe(false);
     expect(prepare("development").rebuilt).toBe(true);
@@ -105,7 +105,7 @@ describe("web build preparation", () => {
 
   it("reuses an unchanged verified output and rebuilds changed inputs", () => {
     const root = fixtureRoot();
-    const build = vi.fn((buildRoot) => writeOutput(buildRoot));
+    const build = vi.fn((buildRoot: string) => writeOutput(buildRoot));
 
     expect(prepareWebBuild({ root, environment: {}, build }).rebuilt).toBe(true);
     expect(prepareWebBuild({ root, environment: {}, build }).rebuilt).toBe(false);
@@ -116,7 +116,7 @@ describe("web build preparation", () => {
 
   it("rebuilds when a generated output was modified", () => {
     const root = fixtureRoot();
-    const build = vi.fn((buildRoot) => writeOutput(buildRoot));
+    const build = vi.fn((buildRoot: string) => writeOutput(buildRoot));
     prepareWebBuild({ root, environment: {}, build });
     writeOutput(root, "modified");
 

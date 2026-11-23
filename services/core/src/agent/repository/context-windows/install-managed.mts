@@ -6,7 +6,7 @@ import {ContextWindowError, installIn, type Installation} from '../context-windo
 function diagnostic(conversation: string, phase: string, cause: string, error?: unknown): checkpoint_store.CheckpointStoreError {return new checkpoint_store.CheckpointStoreError('PersistenceDiagnostic', {conversation_id: conversation, phase, safe_cause: cause, sqlite_extended_code: extended(error)});}
 type Outcome<T, E> = {readonly ok: true; readonly value: T} | {readonly ok: false; readonly error: E};
 export async function install(guard: DatabaseGuard, value: checkpoint.ContextCheckpoint, revision: bigint, cancellation: AgentCancellation | null): Promise<Installation> {
-  const conversation = value.conversation_id, result = await run(guard, async db => {
+  const conversation = value.conversation_id, result = await run<Outcome<Installation, unknown>>(guard, async db => {
     try {await db.exec('BEGIN IMMEDIATE');} catch (cause) {return {value: {ok: false as const, error: diagnostic(conversation, 'begin', 'sql_begin_failed', cause)}, unknown: db.inTransaction};}
     let installed: Outcome<Installation, unknown>; try {installed = {ok: true, value: await installIn(db, value, revision)};} catch (cause) {installed = {ok: false, error: cause};}
     if (!installed.ok || installed.value.kind !== 'installed') {
@@ -16,7 +16,7 @@ export async function install(guard: DatabaseGuard, value: checkpoint.ContextChe
     }
     const commit = async (): Promise<Outcome<void, unknown>> => {try {await db.exec('COMMIT'); return {ok: true, value: undefined};} catch (cause) {return {ok: false, error: cause};}};
     // This is the original Result<Result<_, SqlError>, cancellation>; SQL errors never become cancellation by observing a flag.
-    const permitted: Outcome<Outcome<void, unknown>, void> = cancellation === null ? {ok: true, value: await commit()} : await cancellation.commitIfActive(commit);
+    const permitted = cancellation === null ? {ok: true, value: await commit()} : await cancellation.commitIfActive(commit);
     if (!permitted.ok) {
       // Original captured Transaction drops when the gate refuses the commit.
       if (db.inTransaction) {try {await db.exec('ROLLBACK');} catch { /* Actual connection state decides whether cancellation is known. */ }}

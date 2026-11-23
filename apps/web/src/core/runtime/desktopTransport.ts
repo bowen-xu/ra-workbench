@@ -1,11 +1,21 @@
 import type {DesktopBridge, DesktopPlatform, DesktopRuntimeFailure} from '../../../../desktop/src/shared/desktop-protocol';
 
+function object(value: unknown): value is Record<string, unknown> {return value !== null && typeof value === 'object' && !Array.isArray(value);}
+function functionAt(value: Record<string, unknown>, key: string): boolean {return typeof value[key] === 'function';}
+function platformShape(value: unknown): value is DesktopPlatform {
+ if(!object(value)||!object(value.dialog)||!functionAt(value.dialog,'open')||!functionAt(value.dialog,'save')||!functionAt(value.dialog,'confirm')
+   ||!object(value.clipboard)||!functionAt(value.clipboard,'readText')||!object(value.paths)||!functionAt(value.paths,'downloads')||!functionAt(value.paths,'join')
+   ||!object(value.opener)||!functionAt(value.opener,'openWeb')||!functionAt(value.opener,'openPath')||!functionAt(value.opener,'reveal'))return false;
+ return true;
+}
+
 export function desktopBridge(): DesktopBridge | undefined {
   if (typeof window === 'undefined' || !('researchAssistantDesktop' in window)) return undefined;
   const value: unknown = window.researchAssistantDesktop;
   if (value === null || typeof value !== 'object' || !('protocolVersion' in value) || value.protocolVersion !== 2
     || !('invoke' in value) || typeof value.invoke !== 'function' || !('listen' in value) || typeof value.listen !== 'function'
-    || !('window' in value) || value.window === null || typeof value.window !== 'object') return undefined;
+    || !('fileDrop' in value) || typeof value.fileDrop !== 'function' || !('platform' in value) || !platformShape(value.platform)
+    || !('window' in value) || !object(value.window) || !functionAt(value.window,'hide') || !functionAt(value.window,'isVisible') || !functionAt(value.window,'setZoom')) return undefined;
   return value as DesktopBridge;
 }
 export function hasElectronBridge(): boolean {return desktopBridge() !== undefined;}

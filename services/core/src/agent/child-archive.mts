@@ -16,7 +16,7 @@ import {read} from './repository/submissions.mts';
 export interface ArchiveIntent {operationId: string; id: string; archived: boolean; expectedWatermark: bigint | null}
 export class ArchiveFailure extends Error {
   constructor(readonly requestId: string, readonly archive: ArchiveIntent | null, readonly reason: ArchiveCommandError) {super(reason.message); this.name = 'ChildArchiveFailure';}
-  toJSON(): Readonly<Record<string, JsonValue>> {return {requestId: this.requestId, archive: this.archive, reason: this.reason.toJSON()};}
+  toJSON(): Readonly<Record<string, JsonValue>> {return {requestId: this.requestId, archive: this.archive === null ? null : {...this.archive}, reason: this.reason.toJSON()};}
 }
 export const ArchiveFailureSerde = defineSerde<ArchiveFailure>({kind: 'custom', read() {throw new Error('child archive failure is serialize-only');}, write(value) {return (value as ArchiveFailure).toJSON();}});
 export function unresolvedToolError(failure: ArchiveFailure, child: string): RunError {

@@ -5,13 +5,25 @@ import {createRequire} from "node:module";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 
-const sha = bytes => createHash("sha256").update(bytes).digest("hex");
+type BuildContext = {readonly workDirectory: string; readonly output: string; readonly logDirectory: string};
+type CachedBuild = (options: {readonly root: string; readonly kind: string; readonly args?: readonly string[]; readonly inputs: readonly string[]}, run: (context: BuildContext) => Promise<unknown>) => Promise<unknown>;
+interface PreviewModuleOptions {
+  root: string; config: string; sourceRoots: readonly string[]; output: string;
+  workDirectory: string; logDirectory: string; entryFiles?: readonly string[];
+}
+interface PreviewEntry {readonly name: string; readonly source: string;}
+interface PreviewMetadata {readonly name: string; readonly version: string; readonly dependencies?: Record<string, string>;}
+interface SdkFacade {readonly name: string; readonly source: string;}
+interface PreviewHostMetadata {readonly version: string; readonly sdkFacades: readonly SdkFacade[];}
+interface ResolveContext {resolve(id: string, importer?: string, options?: {skipSelf?: boolean}): string | Promise<string | undefined> | undefined;}
+
+const sha = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 const ignored = new Set(["node_modules", ".dependencies", ".cache", "artifacts", "build", "dist"]);
 const asset = /\.(?:css|json|svg|png|jpe?g|gif|webp|md|woff2?|ttf|otf|wasm)$/u;
 
-async function files(directory) {
+async function files(directory: string): Promise<string[]> {
   const entries = await fs.readdir(directory, {withFileTypes: true});
-  const nested = await Promise.all(entries.filter(entry => !ignored.has(entry.name)).map(entry => {
+  const nested: string[][] = await Promise.all(entries.filter(entry => !ignored.has(entry.name)).map(entry => {
     const file = path.join(directory, entry.name);
     if (entry.isSymbolicLink()) throw new Error("preview_source_symlink: " + file);
     return entry.isDirectory() ? files(file) : [file];
@@ -20,12 +32,12 @@ async function files(directory) {
 }
 
 /** Emit an immutable ESM snapshot, retaining real module identities and mocks. */
-export async function emitPreviewModules({root, config, sourceRoots, output, workDirectory, logDirectory, entryFiles = []}) {
+export async function emitPreviewModules({root, config, sourceRoots, output, workDirectory, logDirectory, entryFiles = []}: PreviewModuleOptions): Promise<string[]> {
   root = path.resolve(root);
   const require = createRequire(path.join(root, "package.json"));
-  const sources = (await Promise.all(sourceRoots.map(source => files(path.join(root, source))))).flat();
-  const configured = JSON.parse(await fs.readFile(config, "utf8"));
-  const workers = sources.filter(file => /(?:\.worker|Worker)\.ts$/u.test(file) && !file.includes(".test."));
+  const sources = (await Promise.all(sourceRoots.map((source: string) => files(path.join(root, source))))).flat();
+  const configured = JSON.parse(await fs.readFile(config, "utf8")) as {files?: readonly string[]};
+  const workers = sources.filter((file: string) => /(?:\.worker|Worker)\.ts$/u.test(file) && !file.includes(".test."));
   const generated = path.join(workDirectory, "tsconfig.json");
   await fs.writeFile(generated, JSON.stringify({extends: config, compilerOptions: {
     composite: false, declaration: true, declarationMap: false, sourceMap: false,
@@ -40,44 +52,48 @@ export async function emitPreviewModules({root, config, sourceRoots, output, wor
   if (result.status !== 0) throw new Error(`preview_modules_failed: ${result.stdout ?? ""}${result.stderr ?? ""}`);
   const listed = spawnSync(process.execPath, [path.join(typescriptRoot, "bin", "tsc"), "-p", generated, "--listFilesOnly"], {cwd: root, encoding: "utf8"});
   if (listed.status !== 0) throw new Error("preview_source_inventory_failed");
-  for (const file of listed.stdout.split(/\r?\n/u).filter(file => /\.tsx?$/u.test(file) && !file.endsWith(".d.ts"))) {
+  for (const file of listed.stdout.split(/\r?\n/u).filter((file: string) => /\.tsx?$/u.test(file) && !file.endsWith(".d.ts"))) {
     if (!file.startsWith(root + path.sep) && !file.includes("/node_modules/") && !file.includes("/.dependencies/")) {
       throw new Error("preview_private_source_dependency: " + file);
     }
   }
-  for (const file of sources.filter(file => (asset.test(file) || file.endsWith(".d.ts") || file.includes("/.generated/") && file.endsWith(".js"))
+  for (const file of sources.filter((file: string) => (asset.test(file) || file.endsWith(".d.ts") || file.includes("/.generated/") && file.endsWith(".js"))
     && !/^(?:package|tsconfig[^/]*|public-modules)\.json$/u.test(path.basename(file)))) {
     const target = path.join(output, path.relative(root, file));
     await fs.mkdir(path.dirname(target), {recursive: true});
     await fs.copyFile(file, target);
   }
-  for (const file of (await files(output)).filter(file => file.endsWith(".js"))) {
+  for (const file of (await files(output)).filter((file: string) => file.endsWith(".js"))) {
     const original = await fs.readFile(file, "utf8");
     const updates = [...original.matchAll(/new URL\((['"])([^'"\n]+\.tsx?)\1,\s*import\.meta\.url\)/gu)];
     let text = original;
     for (const match of updates) {
-      const relative = match[2].replace(/\.tsx?$/u, ".js");
-      await fs.access(path.resolve(path.dirname(file), relative));
-      text = text.replace(match[0], `new URL(${JSON.stringify(relative)}, import.meta.url)`);
+      const relative = match[2];
+      if (relative === undefined) continue;
+      const rewritten = relative.replace(/\.tsx?$/u, ".js");
+      await fs.access(path.resolve(path.dirname(file), rewritten));
+      text = text.replace(match[0], `new URL(${JSON.stringify(rewritten)}, import.meta.url)`);
     }
     if (text !== original) await fs.writeFile(file, text);
   }
-  const metadataFiles = (await files(output)).filter(file => path.basename(file) === "package.json");
+  const metadataFiles = (await files(output)).filter((file: string) => path.basename(file) === "package.json");
   if (metadataFiles.length) {
-    for (const file of (await files(output)).filter(file => /\.(?:js|ts)$/u.test(file))) {
+    for (const file of (await files(output)).filter((file: string) => /\.(?:js|ts)$/u.test(file))) {
       const original = await fs.readFile(file, "utf8");
       let text = original;
       for (const match of original.matchAll(/(["'])((?:\.\.?\/)[^"'\n]*package\.json)\1/gu)) {
-        const target = path.resolve(path.dirname(file), match[2]);
+        const relative = match[2];
+        if (relative === undefined) continue;
+        const target = path.resolve(path.dirname(file), relative);
         if (!metadataFiles.includes(target)) continue;
-        const replacement = match[2].replace(/package\.json$/u, "package-metadata.json");
+        const replacement = relative.replace(/package\.json$/u, "package-metadata.json");
         text = text.replace(match[0], JSON.stringify(replacement));
       }
       if (text !== original) await fs.writeFile(file, text);
     }
     for (const file of metadataFiles) await fs.rename(file, path.join(path.dirname(file), "package-metadata.json"));
   }
-  for (const file of (await files(output)).filter(file => file.endsWith(".js"))) {
+  for (const file of (await files(output)).filter((file: string) => file.endsWith(".js"))) {
     const text = await fs.readFile(file, "utf8");
     const imports = [...text.matchAll(/\bimport\s*(?:\(\s*)?["']([^"']+)["']/gu),
       ...text.matchAll(/\b(?:from|export)\s*["']([^"']+)["']/gu),
@@ -96,7 +112,7 @@ export async function emitPreviewModules({root, config, sourceRoots, output, wor
   return sources;
 }
 
-export async function packPreview({root, output, workDirectory, logDirectory}) {
+export async function packPreview({root, output, workDirectory, logDirectory}: BuildContext & {readonly root: string}): Promise<string> {
   console.error("[preview] packing developer artifact");
   const result = spawnSync("pnpm", ["--dir", output, "pack", "--pack-destination", workDirectory], {cwd: root, encoding: "utf8"});
   await fs.writeFile(path.join(logDirectory, "pack.log"), (result.stdout ?? "") + (result.stderr ?? ""));
@@ -108,22 +124,22 @@ export async function packPreview({root, output, workDirectory, logDirectory}) {
 }
 
 /** Each producer publishes its explicit preview module entries. */
-export async function buildPluginPreview({root, withCachedBuild}) {
+export async function buildPluginPreview({root, withCachedBuild}: {readonly root: string; readonly withCachedBuild: CachedBuild}): Promise<unknown> {
   const preview = path.join(root, "preview");
-  const metadata = JSON.parse(await fs.readFile(path.join(preview, "package.json"), "utf8"));
-  const entries = JSON.parse(await fs.readFile(path.join(preview, "public-modules.json"), "utf8"));
-  const archives = (await fs.readdir(path.join(preview, ".dependencies"))).filter(file => file.endsWith(".tgz")).sort();
-  const dependencies = await Promise.all(archives.map(async file => file + ":" + sha(await fs.readFile(path.join(preview, ".dependencies", file)))));
+  const metadata = JSON.parse(await fs.readFile(path.join(preview, "package.json"), "utf8")) as PreviewMetadata;
+  const entries = JSON.parse(await fs.readFile(path.join(preview, "public-modules.json"), "utf8")) as PreviewEntry[];
+  const archives = (await fs.readdir(path.join(preview, ".dependencies"))).filter((file: string) => file.endsWith(".tgz")).sort();
+  const dependencies = await Promise.all(archives.map(async (file: string) => file + ":" + sha(await fs.readFile(path.join(preview, ".dependencies", file)))));
   return withCachedBuild({root, kind: "preview", args: dependencies,
-    inputs: ["src", "preview", "package.json", "pnpm-lock.yaml"]}, async ({workDirectory, output, logDirectory}) => {
+    inputs: ["src", "preview", "package.json", "pnpm-lock.yaml"]}, async ({workDirectory, output, logDirectory}: BuildContext) => {
     await emitPreviewModules({root, config: path.join(preview, "tsconfig.json"), sourceRoots: ["src", "preview"],
       output: path.join(output, "modules"), workDirectory, logDirectory});
-    const exports = {".": {types: "./modules/preview/public.d.ts", import: "./modules/preview/public.js"}, "./package.json": "./package.json"};
+    const exports: Record<string, unknown> = {".": {types: "./modules/preview/public.d.ts", import: "./modules/preview/public.js"}, "./package.json": "./package.json"};
     for (const entry of entries) exports["./" + entry.name] = /\.tsx?$/u.test(entry.source) ? {
       types: "./modules/" + entry.source.replace(/\.tsx?$/u, ".d.ts"),
       import: "./modules/" + entry.source.replace(/\.tsx?$/u, ".js"),
     } : "./modules/" + entry.source;
-    const dependencies = {...metadata.dependencies};
+    const dependencies: Record<string, string> = {...metadata.dependencies};
     for (const [name, specifier] of Object.entries(dependencies)) if (specifier.startsWith("link:")) {
       const linked = JSON.parse(await fs.readFile(path.join(preview, specifier.slice(5), "package.json"), "utf8"));
       dependencies[name] = linked.version;
@@ -136,29 +152,29 @@ export async function buildPluginPreview({root, withCachedBuild}) {
 }
 
 /** Bind SDK and developer APIs to one compiled Workbench snapshot. */
-export async function createPluginPreviewConfig({root, previewDirectory = path.join(root, "preview")}) {
+export async function createPluginPreviewConfig({root, previewDirectory = path.join(root, "preview")}: {readonly root: string; readonly previewDirectory?: string}) {
   const preview = previewDirectory;
   const require = createRequire(path.join(preview, "package.json"));
   const host = path.dirname(require.resolve("@research-assistant/workbench-preview/package.json"));
-  const metadata = JSON.parse(await fs.readFile(path.join(host, "preview-host.json"), "utf8"));
-  const own = JSON.parse(await fs.readFile(path.join(preview, "package.json"), "utf8"));
-  const entries = JSON.parse(await fs.readFile(path.join(preview, "public-modules.json"), "utf8"));
+  const metadata = JSON.parse(await fs.readFile(path.join(host, "preview-host.json"), "utf8")) as PreviewHostMetadata;
+  const own = JSON.parse(await fs.readFile(path.join(preview, "package.json"), "utf8")) as PreviewMetadata;
+  const entries = JSON.parse(await fs.readFile(path.join(preview, "public-modules.json"), "utf8")) as PreviewEntry[];
   const {default: react} = await import("@vitejs/plugin-react");
   const hostRequire = createRequire(path.join(host, "package.json"));
-  const exported = (packageDirectory, subpath) => {
-    const value = JSON.parse(readFileSync(path.join(packageDirectory, "package.json"), "utf8")).exports[subpath];
+  const exported = (packageDirectory: string, subpath: string): string => {
+    const value = (JSON.parse(readFileSync(path.join(packageDirectory, "package.json"), "utf8")) as {exports?: Record<string, string | {import?: string}>}).exports?.[subpath];
     const target = typeof value === "string" ? value : value?.import;
     if (!target) throw new Error("preview_public_entry_missing: " + subpath);
     return path.resolve(packageDirectory, target);
   };
-  async function resolvePublic(id, importer) {
+  async function resolvePublic(this: ResolveContext, id: string, importer: string | undefined): Promise<string | undefined> {
     if (id === own.name) return path.join(preview, "public.ts");
     if (id.startsWith(own.name + "/")) {
-      const entry = entries.find(entry => entry.name === id.slice(own.name.length + 1));
+      const entry = entries.find((entry: PreviewEntry) => entry.name === id.slice(own.name.length + 1));
       if (entry) return path.join(root, entry.source);
     }
     if (id.startsWith("@research-assistant/workbench-sdk/")) {
-      const facade = metadata.sdkFacades.find(facade => facade.name === id.slice("@research-assistant/workbench-sdk/".length));
+      const facade = metadata.sdkFacades.find((facade: SdkFacade) => facade.name === id.slice("@research-assistant/workbench-sdk/".length));
       if (facade?.source.startsWith("apps/")) return path.join(host, "modules", facade.source.replace(/\.tsx?$/u, ".js"));
       if (facade) return this.resolve(facade.source, importer, {skipSelf: true});
     }
@@ -169,7 +185,7 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
       const subpath = rest.length ? "./" + rest.join("/") : ".";
       if (packageName === own.name) {
         if (subpath === ".") return path.join(preview, "public.ts");
-        const entry = entries.find(entry => "./" + entry.name === subpath);
+        const entry = entries.find((entry: PreviewEntry) => "./" + entry.name === subpath);
         if (!entry) throw new Error("preview_public_entry_missing: " + subpath);
         return path.join(root, entry.source);
       }
@@ -181,7 +197,7 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
     define: {__APP_VERSION__: JSON.stringify(metadata.version), __RUNTIME_PLUGINS__: false},
     plugins: [react(), {name: "public-workbench-preview-bindings", enforce: "pre", resolveId: resolvePublic}],
     optimizeDeps: {include: ["daff"], exclude: ["@research-assistant/workbench-preview", "@research-assistant/workbench-sdk",
-      ...Object.keys(own.dependencies).filter(name => name.endsWith("-preview"))]},
+      ...Object.keys(own.dependencies ?? {}).filter((name: string) => name.endsWith("-preview"))]},
     ssr: {noExternal: [/^@research-assistant\//u]},
     resolve: {dedupe: ["react", "react-dom", "@research-assistant/core", "@research-assistant/data", "@research-assistant/writing", "@research-assistant/workbench-sdk",
       "@tiptap/pm", "@blocknote/core", "@blocknote/react", "@ariakit/react", "sonner", "@codemirror/state", "@codemirror/view", "@codemirror/autocomplete", "@codemirror/language",

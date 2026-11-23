@@ -2,7 +2,7 @@
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {rustTrim} from '@research-assistant/agent-core/primitives';
-import type {CatalogError, CatalogQuery, ConversationBinding, ConversationSummary} from '@research-assistant/agent-core/conversation';
+import {CatalogError, type CatalogQuery, type ConversationBinding, type ConversationSummary} from '@research-assistant/agent-core/conversation';
 import type {SqliteConversationCatalog, ConversationActivity} from './repository/catalog.mts';
 import {executeArchive, executeArchiveStatus, type ArchiveRequest, type ArchiveProofDto, type ArchiveStatusResponse} from './catalog-commands/archive.mts';
 import {executeCreateBound, executeCreateBoundStatus, type CreateBoundRequest, type CreateBoundProofDto, type CreateBoundStatusResponse} from './catalog-commands/creation.mts';
@@ -30,7 +30,7 @@ export interface ReadRequest {id: string; binding: BindingDto | null}
 export const ReadRequestSerde = defineSerde<ReadRequest>({kind: 'struct', denyUnknown: true, fields: {id: {shape: {kind: 'uuid'}}, binding: {shape: {kind: 'option', item: BindingDtoSerde.shape}}}});
 export class CatalogCommandError extends Error {
   constructor(readonly kind: 'InvalidInput' | 'NotFound' | 'Conflict' | 'Busy' | 'TooLarge' | 'Unavailable' | 'Corrupt') {super(kind); this.name = 'CatalogCommandError';}
-  static from(error: CatalogError): CatalogCommandError {return new CatalogCommandError(error.code);}
+  static from(error: unknown): CatalogCommandError {if (!(error instanceof CatalogError)) throw error; return new CatalogCommandError(error.code);}
   toJSON(): string {return this.kind.slice(0, 1).toLowerCase() + this.kind.slice(1);}
 }
 export const CatalogCommandErrorSerde = defineSerde<CatalogCommandError>({kind: 'custom', read() {throw new Error('catalog command error is serialize-only');}, write(value) {return (value as CatalogCommandError).toJSON();}});

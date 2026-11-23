@@ -1,6 +1,6 @@
 /** Test-only source adapter contracts for the retired raw engine/VFS boundary.
- * The real Node binding is intentionally a separate pending dependency. These
- * declarations do not implement an engine, protobuf codec, recovery or sync. */
+ * `physical-bindings-node.mts` supplies the TypeScript owners; this file keeps
+ * the original finite contract independent from either owner implementation. */
 import type {LogConfig} from '../../../packages/data-runtime/src/config.mts';
 import type {LogEntry,LogHead,Maintenance} from '../../../packages/data-runtime/src/contracts.mts';
 import type {LogEnvelope} from '../../../packages/data-runtime/src/envelope.mts';

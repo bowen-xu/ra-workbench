@@ -4,6 +4,7 @@ import {number} from './worker-protocol.mts';
 import {row, rows, mutation, typedRow} from './worker-values.mts';
 import {NativeSqliteError} from './types.mts';
 import {statementCounter, statementCount} from './statement-status.mts';
+import type {SharedReservation} from '@research-assistant/data-runtime';
 
 export class WorkerStatement implements Statement, AsyncDisposable {
   private finalizing: Promise<void> | undefined;
@@ -33,16 +34,35 @@ export class WorkerStatement implements Statement, AsyncDisposable {
 }
 export class WorkerBackup implements AsyncDisposable {
   private readonly ready: Promise<number>;
+  private readonly pendingReservations = new Set<SharedReservation>();
   private finishing: Promise<void> | undefined;
-  constructor(private readonly owner: WorkerConnection, filename: string, filenameIsDestination = true) {
+  constructor(private readonly owner: WorkerConnection, private readonly filename: string, private readonly filenameIsDestination = true) {
     this.ready = owner.execute({op: 'backup', filename, filenameIsDestination}).then(number);
     this.ready.catch(() => undefined);
   }
   async step(pages: number): Promise<boolean> {
     if (this.finishing !== undefined) throw new NativeSqliteError(21, 'backup_finished');
-    const value = await this.owner.execute({op: 'backupStep', token: await this.ready, pages});
-    if (typeof value !== 'boolean') throw new Error('SQLITE_WORKER_BACKUP_RESULT_INVALID'); return value;
+    const reservation = await this.owner.reserveBackupMaintenance();
+    try {
+      const value = await this.owner.execute({op: 'backupStep', token: await this.ready, pages});
+      if (typeof value !== 'boolean') throw new Error('SQLITE_WORKER_BACKUP_RESULT_INVALID');
+      if (this.filenameIsDestination) await this.owner.observeBackupDestination(this.filename);
+      return value;
+    } finally { await this.releaseReservation(reservation); }
   }
-  finish(): Promise<void> {return this.finishing ??= this.ready.then(token => this.owner.release({op: 'backupFinish', token}));}
+  finish(): Promise<void> {return this.finishing ??= this.ready.then(async token => {
+    const reservation = await this.owner.reserveBackupMaintenance();
+    try {await this.owner.release({op: 'backupFinish', token}); if (this.filenameIsDestination) await this.owner.observeBackupDestination(this.filename);}
+    finally {await this.releaseReservation(reservation); await this.drainReservations();}
+  });}
+  private async releaseReservation(reservation: SharedReservation | undefined): Promise<void> {
+    if (reservation === undefined) return;
+    try {await reservation.close();} catch {this.pendingReservations.add(reservation);}
+  }
+  private async drainReservations(): Promise<void> {
+    for (const reservation of [...this.pendingReservations]) {
+      try {await reservation.close(); this.pendingReservations.delete(reservation);} catch { /* retry on a later finish */ }
+    }
+  }
   [Symbol.asyncDispose](): Promise<void> {return this.finish();}
 }

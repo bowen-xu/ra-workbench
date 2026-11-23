@@ -2,12 +2,12 @@
 import {randomUUID} from 'node:crypto';
 import {realpath} from 'node:fs/promises';
 import {PeriodicTask} from '../../../runtime/periodic-task.mts';
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import {WritingSubmissionService} from '../../writing-submission.mts';
 import type {Binding} from '../../repository/execution-workspaces.mts';
 import * as executionWorkspaces from '../../repository/execution-workspaces.mts';
 import * as changeSets from '../../repository/change-sets.mts';
-import {ProposalObjects,LeaseError} from '../../workspace/index.mts';
+import {ProposalObjects,LeaseError} from '../../workspace.mts';
 import {FileChangeSerde,type FileChange} from '@research-assistant/agent-core/workspace';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {Error as E,worker,bindingEqual,type PreparedWorkspace} from '../workspace.mts';

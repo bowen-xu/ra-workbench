@@ -3,6 +3,47 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {createInterface} from "node:readline";
 
+export interface WorkbenchApiTestHostOptions {
+  executable: string;
+  dataDirectory: string;
+  pluginDirectory?: string;
+  expectedVersion: string;
+  environment?: NodeJS.ProcessEnv;
+  timeoutMs?: number;
+}
+
+interface JsonRpcError {
+  readonly code: number;
+  readonly message: string;
+  readonly data?: unknown;
+}
+
+interface JsonRpcFrame {
+  readonly jsonrpc?: unknown;
+  readonly id?: unknown;
+  readonly method?: unknown;
+  readonly params?: unknown;
+  readonly result?: unknown;
+  readonly error?: JsonRpcError | null;
+}
+
+interface PendingRequest {
+  readonly timer: NodeJS.Timeout;
+  readonly promise: Promise<unknown>;
+  readonly resolve: (value: unknown) => void;
+  readonly reject: (cause: unknown) => void;
+}
+
+interface HostExit {
+  readonly code: number | null;
+  readonly signal: NodeJS.Signals | null;
+}
+
+interface ReadyParams {
+  readonly protocolVersion?: unknown;
+  readonly version?: unknown;
+}
+
 /** Launch a version-matched Core application and use its public IPC commands. */
 export async function launchWorkbenchApiTestHost({
   executable,
@@ -11,7 +52,7 @@ export async function launchWorkbenchApiTestHost({
   expectedVersion,
   environment = process.env,
   timeoutMs = 60_000,
-}) {
+}: WorkbenchApiTestHostOptions) {
   if (typeof executable !== "string" || typeof dataDirectory !== "string"
     || !path.isAbsolute(executable) || !path.isAbsolute(dataDirectory) || !expectedVersion
     || path.dirname(path.resolve(dataDirectory)) === path.resolve(dataDirectory)
@@ -33,13 +74,13 @@ export async function launchWorkbenchApiTestHost({
   let sequence = 0;
   let closing = false;
   let stopped = false;
-  let closingPromise;
-  let failure;
-  let resolveReady;
-  let rejectReady;
-  const pending = new Map();
-  const ready = new Promise((resolve, reject) => {resolveReady = resolve; rejectReady = reject;});
-  const exited = new Promise(resolve => child.once("close", (code, signal) => {
+  let closingPromise: Promise<void> | undefined;
+  let failure: unknown;
+  let resolveReady: (value: unknown) => void = () => undefined;
+  let rejectReady: (cause: unknown) => void = () => undefined;
+  const pending = new Map<number, PendingRequest>();
+  const ready = new Promise<unknown>((resolve, reject) => {resolveReady = resolve; rejectReady = reject;});
+  const exited = new Promise<HostExit>(resolve => child.once("close", (code, signal) => {
     stopped = true;
     resolve({code, signal});
     if (!closing || pending.size) {
@@ -48,7 +89,7 @@ export async function launchWorkbenchApiTestHost({
   }));
   const startupTimer = setTimeout(() => fail(new Error("workbench_api_test_host_startup_timeout\n" + stderr)), timeoutMs);
 
-  function fail(error) {
+  function fail(error: unknown): void {
     failure ??= error;
     clearTimeout(startupTimer);
     rejectReady(error);
@@ -67,19 +108,21 @@ export async function launchWorkbenchApiTestHost({
   child.stderr.setEncoding("utf8");
   child.stderr.on("data", chunk => {stderr = (stderr + chunk).slice(-16_384);});
   const output = createInterface({input: child.stdout});
-  output.on("line", line => {
-    let frame;
+  output.on("line", (line: string) => {
+    let frame: JsonRpcFrame;
     try {frame = JSON.parse(line);} catch {return;}
     if (frame?.jsonrpc !== "2.0") return;
     if (frame.method === "workbench.ready") {
-      if (frame.params?.protocolVersion !== 1 || frame.params.version !== expectedVersion) {
+      const params = frame.params !== null && typeof frame.params === "object" ? frame.params as ReadyParams : undefined;
+      if (params?.protocolVersion !== 1 || params.version !== expectedVersion) {
         fail(new Error("workbench_api_test_host_version_mismatch"));
         return;
       }
       clearTimeout(startupTimer);
-      resolveReady(frame.params);
+      resolveReady(params);
       return;
     }
+    if (typeof frame.id !== "number") {fail(new Error("workbench_api_test_host_response_invalid")); return;}
     const request = pending.get(frame.id);
     if (!request || (("result" in frame) === ("error" in frame))
       || ("error" in frame && (!frame.error || typeof frame.error !== "object"
@@ -98,14 +141,14 @@ export async function launchWorkbenchApiTestHost({
     throw error;
   }
 
-  async function invoke(command, arguments_ = {}) {
+  async function invoke(command: string, arguments_: unknown = {}): Promise<unknown> {
     if (failure) throw failure;
     if (closing || stopped) throw new Error("workbench_api_test_host_closed");
     const id = ++sequence;
     const frame = JSON.stringify({jsonrpc: "2.0", id, method: command, params: arguments_}) + "\n";
-    let resolve;
-    let reject;
-    const promise = new Promise((accept, refuse) => {resolve = accept; reject = refuse;});
+    let resolve: (value: unknown) => void = () => undefined;
+    let reject: (cause: unknown) => void = () => undefined;
+    const promise = new Promise<unknown>((accept, refuse) => {resolve = accept; reject = refuse;});
     const timer = setTimeout(() => {
       reject(new Error(`workbench_api_test_host_request_timeout: requestId=${id} command=${command}`));
     }, timeoutMs);
@@ -132,7 +175,7 @@ export async function launchWorkbenchApiTestHost({
     }
   }
 
-  function close() {
+  function close(): Promise<void> {
     closingPromise ??= finishClose();
     return closingPromise;
   }

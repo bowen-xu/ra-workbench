@@ -1,10 +1,10 @@
 // Only AgentSessionService's idle gate invokes this retained two-phase discard owner.
 import {createHash} from 'node:crypto';
 import type {DatabaseGuard} from '../../../data-interface/database.mts';
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import type {WritingSubmissionService} from '../../writing-submission.mts';
 import * as journal from '../../repository/execution-workspaces/discard.mts';
-import {LeaseError,type WorkspaceLease} from '../../workspace/index.mts';
+import {LeaseError,type WorkspaceLease} from '../../workspace.mts';
 import {FileChangeSerde,type FileChange} from '@research-assistant/agent-core/workspace';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {OwnedTask} from '../../../runtime-plugins/native/owned-task.mts';

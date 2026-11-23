@@ -1,3 +1,5 @@
+import {WindowUsageSample} from '../context-usage.mts';
+import {CheckpointStoreError} from '@research-assistant/agent-core/context/checkpoint-store';
 // Original execution/sampling.rs: post-tool-batch safe point; shared runner is sole sample/queue owner.
 import {ModelError, type ModelMessage, type ModelRequest, type ModelResponse} from '@research-assistant/agent-core/model';
 import {RunError, SamplingContext, type PreparedSamplingContext, type StopHooks} from '@research-assistant/agent-core/runner';
@@ -21,7 +23,7 @@ export class NativeSamplingContext extends SamplingContext {
     this.check(turn, request); const window = await this.checkpoint(), accounting = this.execution.transport.contextAccounting();
     if (accounting !== null) {accounting.observeResponse(request, response, window); await accounting.estimator.persistAutoCompaction(window);}
     const estimated = !response.actualModelObserved || !sameModel(response.actualModel, request.model) || response.usage.inputTokens === null || response.usage.outputTokens === null ? accounting?.estimateWindow(request.model, request.messages, request.tools, window) ?? null : null;
-    try {await this.service.recordContextUsage(this.record.conversation_id, {turn_id: turn, request_id: request.requestId, window_id: window?.window_id ?? null, model: request.model, actual_model: response.actualModel, actual_model_observed: response.actualModelObserved, input_tokens: response.usage.inputTokens, output_tokens: response.usage.outputTokens, estimated_tokens: estimated, budget: accounting?.budget ?? null, scope: accounting?.estimator.autoCompactionScope() ?? 'total'});} catch {throw new RunError('EventSink');}
+    try {await this.service.recordContextUsage(this.record.conversation_id, new WindowUsageSample({turnId: turn, requestId: request.requestId, windowId: window?.window_id ?? null, model: request.model, actualModel: response.actualModel, actualModelObserved: response.actualModelObserved, inputTokens: response.usage.inputTokens, outputTokens: response.usage.outputTokens, estimatedTokens: estimated, budget: accounting?.budget ?? null, scope: accounting?.estimator.autoCompactionScope() ?? 'total'}));} catch {throw new RunError('EventSink');}
     this.tokenBudget?.observe(turn, request);
   }
   override async observeToolResult(turn: string, request: ModelRequest): Promise<void> {this.tokenBudget?.observe(turn, request);}
@@ -30,7 +32,7 @@ export class NativeSamplingContext extends SamplingContext {
     await this.execution.transport.contextAccounting()?.prepareAutoCompaction(request.model, request.messages, request.tools, previous);
     const decision = await this.budgetDecision(turn, request, previous, true), requested = decision?.rollover ?? false;
     if (!requested && !this.execution.shouldCompactContext(request.messages, request.tools, previous)) {
-      if (decision !== null) {const position = request.messages.findLastIndex(message => ['assistant', 'canonicalOutput', 'toolResult'].includes(message.kind)); if (position === -1) throw RunError.fromModel(new ModelError('InvalidRequest')); request.messages.splice(position + 1, 0, ...[decision.reminder, decision.fallback].filter(text => text !== null).map(text => ({kind: 'developer', text})));}
+      if (decision !== null) {const position = request.messages.findLastIndex(message => ['assistant', 'canonicalOutput', 'toolResult'].includes(message.kind)); if (position === -1) throw RunError.fromModel(new ModelError('InvalidRequest')); request.messages.splice(position + 1, 0, ...[decision.reminder, decision.fallback].filter(text => text !== null).map(text => ({kind: 'developer' as const, text})));}
       this.execution.checkContextWindow(request.messages, request.tools, previous); return {request, compacted: false};
     }
     let history; try {history = await this.service.open(this.record.conversation_id);} catch {throw new RunError('EventSink');} if (history.activeTurn() !== turn) throw new RunError('EventSink');
@@ -39,6 +41,6 @@ export class NativeSamplingContext extends SamplingContext {
   }
   async budgetDecision(turn: string, request: ModelRequest, previous: ContextCheckpoint | null, followUp: boolean): Promise<TokenBudgetDecision | null> {
     if (this.tokenBudget === null) return null; const policy = this.execution.transport.tokenBudgetPolicy(), accounting = this.execution.transport.contextAccounting(); if (policy === null || accounting === null) throw RunError.fromModel(new ModelError('UnsupportedCapability')); const status = policy.status(accounting, request.model, request.messages, request.tools, previous);
-    try {return await this.service.tokenBudgetDecision(this.record.conversation_id, turn, policy, status, followUp);} catch (cause) {if (cause.code === 'PersistenceDiagnostic') throw RunError.fromModel(new ModelError('PersistenceDiagnostic', cause.diagnostic)); throw new RunError('EventSink');}
+    try {return await this.service.tokenBudgetDecision(this.record.conversation_id, turn, policy, status, followUp);} catch (cause) {if (cause instanceof CheckpointStoreError&&cause.code === 'PersistenceDiagnostic') throw RunError.fromModel(new ModelError('PersistenceDiagnostic', cause.diagnostic)); throw new RunError('EventSink');}
   }
 }

@@ -11,7 +11,7 @@ import {row, rows, mutation} from './worker-values.mts';
 import {workerCopy, restoreWorkerWire} from './worker-copy.mts';
 import {sqlErrorMessages} from '../sql-error-messages.mts';
 import {stat} from 'node:fs/promises';
-import type {Account} from '@research-assistant/data-runtime';
+import type {Account, SharedQuota, SharedReservation} from '@research-assistant/data-runtime';
 
 type Scalar = (...args: never[]) => unknown;
 interface Callback {readonly action:Scalar;readonly asynchronous:boolean}
@@ -24,6 +24,19 @@ function scalarValue(value: unknown): value is SqlValue | undefined | boolean {
 function authorizerContext(value:unknown):value is AuthorizerContext {
   return record(value)&&typeof value.code==='number'&&Number.isInteger(value.code)
     &&[value.argument1,value.argument2,value.database,value.accessor].every(item=>item===null||typeof item==='string');
+}
+function byteEstimate(value: unknown): bigint {
+  if (typeof value === 'string') return BigInt(Buffer.byteLength(value));
+  if (value instanceof Uint8Array) return BigInt(value.byteLength);
+  if (value instanceof ArrayBuffer) return BigInt(value.byteLength);
+  if (value instanceof DataView) return BigInt(value.byteLength);
+  return 16n;
+}
+function mutationEstimate(command: Command): bigint | null {
+  if (command.op === 'exec') return 65536n + BigInt(Buffer.byteLength(command.sql)) * 4n;
+  if (command.op === 'run') return 65536n + (BigInt(Buffer.byteLength(command.sql)) + command.values.reduce<bigint>((total, value) => total + byteEstimate(value), 0n)) * 4n;
+  if (command.op === 'statement' && command.action === 'run') return 65536n + command.values.reduce<bigint>((total, value) => total + byteEstimate(value), 0n) * 4n;
+  return null;
 }
 
 /** Core retains its admission mutex; this owner serializes one worker connection. */
@@ -51,13 +64,14 @@ export class WorkerConnection implements Connection, AsyncDisposable {
   private readonly errorMessages: Set<string>;
   private readonly filename: string;
   private readonly extentAccount: Account | undefined;
+  private readonly sharedQuota: SharedQuota | undefined;
   private constructor(filename: string, options: OpenOptions) {
-    this.filename = filename; this.extentAccount = options.extentAccount;
+    this.filename = filename; this.extentAccount = options.extentAccount; this.sharedQuota = options.sharedQuota;
     this.errorMessages = new Set(sqlErrorMessages(options.errorMessages ?? []));
     this.mode = options.integerMode ?? 'mixed';
     const channel = new MessageChannel(); this.replies = channel.port1;
     const extension = import.meta.url.endsWith('.mts') ? '.mts' : '.mjs';
-    const {extentAccount: _extentAccount, ...workerOptions} = options;
+    const {extentAccount: _extentAccount, sharedQuota: _sharedQuota, ...workerOptions} = options;
     this.worker = new Worker(new URL(`./connection.worker${extension}`, import.meta.url), {workerData: {filename, options: {...workerOptions, integerMode: this.mode}, replies: channel.port2}, transferList: [channel.port2]});
     this.ready = new Promise((resolve, reject) => {
       this.worker.once('message', (value: unknown) => {if (record(value) && value.kind === 'ready') resolve(); else reject(new Error('SQLITE_WORKER_READY_INVALID'));});
@@ -156,7 +170,15 @@ export class WorkerConnection implements Connection, AsyncDisposable {
     const result = this.schedule(this.tail, action); this.tail = result.then(() => undefined, () => undefined); return result;
   }
   /** Internal cursor commands keep the same admission and worker queue. */
-  execute(command: Command): Promise<unknown> {return this.exclusive(async () => {const value = await this.send(command); await this.observeExtent(); return value;});}
+  execute(command: Command): Promise<unknown> {return this.exclusive(async () => {
+    const account = this.extentAccount, estimate = mutationEstimate(command), reservation = account === undefined || estimate === null || this.filename === ':memory:' ? undefined : account.reserve(estimate, 'admission');
+    let sharedReservation: SharedReservation | undefined;
+    try {
+      if (this.sharedQuota !== undefined && estimate !== null && this.filename !== ':memory:') sharedReservation = await this.sharedQuota.reserve(estimate, 'admission');
+      const value = await this.send(command); await this.observeExtent(); return value;
+    }
+    finally {await sharedReservation?.close(); reservation?.close();}
+  });}
   release(command: Command): Promise<void> {return this.closing ?? this.execute(command).then(() => undefined);}
   private configureCommand(command: Command): void {
     if (this.callbackContext.getStore()?.active) throw new NativeSqliteError(21, 'callback_reentry');
@@ -166,11 +188,40 @@ export class WorkerConnection implements Connection, AsyncDisposable {
     this.configuration.catch(() => undefined);
   }
   private async observeExtent(): Promise<void> {
-    const account = this.extentAccount; if (account === undefined || this.filename === ':memory:') return;
+    const account = this.extentAccount, shared = this.sharedQuota; if ((account === undefined && shared === undefined) || this.filename === ':memory:') return;
     for (const suffix of ['', '-wal', '-shm']) {
-      try {account.observe(this.filename + suffix, BigInt((await stat(this.filename + suffix)).size));}
-      catch (cause) {if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') account.observe(this.filename + suffix, 0n); else throw cause;}
+      const filename = this.filename + suffix; let bytes: bigint;
+      try {bytes = BigInt((await stat(filename)).size);}
+      catch (cause) {if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') bytes = 0n; else throw cause;}
+      account?.observe(filename, bytes); if (shared !== undefined) await shared.observe(filename, bytes);
     }
+  }
+  /** Reconcile a backup destination created by the physical worker. The
+   * destination is outside this connection's normal DB/WAL/SHM filename set,
+   * so it needs an explicit observation on the owning Node side. */
+  async observeBackupDestination(filename: string): Promise<void> {
+    const account = this.extentAccount;
+    if (account !== undefined) for (const suffix of ['', '-wal', '-shm']) {
+      const target = filename + suffix;
+      try {account.observe(target, BigInt((await stat(target)).size));}
+      catch (cause) {if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') account.observe(target, 0n); else throw cause;}
+    }
+    if (this.sharedQuota !== undefined) {
+      for (const suffix of ['', '-wal', '-shm']) {
+        const target = filename + suffix;
+        try {await this.sharedQuota.observe(target, BigInt((await stat(target)).size));}
+        catch (cause) {if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') await this.sharedQuota.observe(target, 0n); else throw cause;}
+      }
+    }
+  }
+  /** Reserve the complete currently available maintenance budget before a
+   * physical backup step.  This also covers step(-1), whose native call may
+   * copy the whole source in one bounded owner operation. */
+  async reserveBackupMaintenance(): Promise<SharedReservation | undefined> {
+    if (this.sharedQuota === undefined) return undefined;
+    const usage = await this.sharedQuota.usage();
+    const remaining = usage.hardLimitBytes - usage.managedFileExtentBytes - usage.reservedBytes;
+    return this.sharedQuota.reserve(remaining > 0n ? remaining : 0n, 'maintenance');
   }
   configure(option: 'integerMode', value: IntegerMode): this;
   configure(option: 'busyTimeout', value: number): this;

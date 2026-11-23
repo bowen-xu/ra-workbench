@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {mkdtemp, realpath, rm, stat} from 'node:fs/promises';
+import {mkdir, mkdtemp, realpath, rm, stat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {mkfifo} from '../original/runtime-plugins/native/staging-platform-node.mts';
 import {openDatabase} from '../original/notes/document-save-fixture.mts';
@@ -120,6 +120,7 @@ test('the shared original notes fixture supplies real projection callbacks befor
 });
 
 test('the shared Unix FIFO fixture preserves the original requested mode and existing default', {skip: process.platform === 'win32'}, async t => {
+  await mkdir(join(process.cwd(), '.tmp'), {recursive: true});
   const root = await realpath(await mkdtemp(join(process.cwd(), '.tmp/domain-fifo-'))); t.after(() => rm(root, {recursive: true, force: true}));
   for (const mode of [undefined, 0o600, 0o700]) {const file = join(root, String(mode)); if(mode === undefined)mkfifo(file); else mkfifo(file,mode); const value = await stat(file); assert.equal(value.isFIFO(), true); assert.equal(value.mode & 0o777, (mode ?? 0o400) & ~process.umask());}
 });

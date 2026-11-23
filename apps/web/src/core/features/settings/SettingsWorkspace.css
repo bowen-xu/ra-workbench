@@ -1,4 +1,6 @@
-.settings-main-area { overflow: hidden; padding-bottom: 0; }
+/* styles.css is loaded after this feature stylesheet; match the global
+   .main-area specificity so settings cannot inherit its 32px scroll gutter. */
+.main-area.settings-main-area { overflow: hidden; padding-bottom: 0; }
 .settings-workspace {
   --settings-surface: #faf9f5;
   --settings-line: #dce0d7;
@@ -20,7 +22,7 @@
 .settings-navigation nav button:hover, .settings-navigation nav button:focus-visible { background: #e4e9df; }
 .settings-navigation nav button[aria-current="page"] { background: #dce5d8; color: #304c37; }
 .settings-search-empty { font-size: var(--ui-font-meta); color: var(--settings-muted); padding: 0 10px; }
-.settings-content { min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 36px 40px 64px; }
+.settings-content { min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 36px 40px 24px; }
 .settings-page { max-width: 980px; margin: 0 auto; }
 .settings-page[hidden] { display: none; }
 .settings-page-heading { margin-bottom: 40px; }
@@ -74,7 +76,7 @@
 @media (max-width: 1000px) {
   .settings-workspace { grid-template-columns: 160px minmax(0, 1fr); }
   .settings-navigation { padding-inline: 10px; }
-  .settings-content { padding: 30px 26px 48px; }
+  .settings-content { padding: 30px 26px 24px; }
   .setting-row { gap: 16px; }
 }
 @media (max-width: 760px) {
@@ -84,7 +86,7 @@
   .settings-search { max-width: 280px; padding-block: 7px; }
   .settings-navigation nav { display: flex; overflow-x: auto; margin-top: 9px; }
   .settings-navigation nav button { white-space: nowrap; padding: 9px 10px; font-size: var(--ui-font-label); }
-  .settings-content { padding: 26px 20px 40px; }
+  .settings-content { padding: 26px 20px 24px; }
   .settings-page-heading { margin-bottom: 30px; }
   .setting-row { flex-wrap: wrap; }
   .setting-control { max-width: 100%; }

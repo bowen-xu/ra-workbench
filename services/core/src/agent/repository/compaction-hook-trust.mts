@@ -6,8 +6,8 @@ export class GrantKey {
   private constructor(readonly root: string, readonly handler: string, readonly host: string, readonly model: ModelIdentity) {}
   static new(root: string, handler: string, host: AgentHost, model: ModelIdentity): GrantKey {
     const valid = (value: string) => value !== '' && utf8Length(value) <= 256n && rustTrim(value) === value && !hasControl(value);
-    if (!path.isAbsolute(root) || utf8Length(root) > 4096n || root.includes('\0') || isNilUuid(handler) || !valid(model.providerId) || !valid(model.modelId) || model.revision !== null && !valid(model.revision) || host === 'general') throw new TrustError('Invalid');
-    const keyHost = host === 'writing' ? 'writing' : host === 'reading' ? 'reading' : host === 'review' ? 'review' : host === 'notes' ? 'notes' : (() => {throw new TrustError('Invalid');})(); return new GrantKey(root, handler, keyHost, structuredClone(model));
+    if (!path.isAbsolute(root) || utf8Length(root) > 4096n || root.includes('\0') || isNilUuid(handler) || !valid(model.providerId) || !valid(model.modelId) || model.revision !== null && !valid(model.revision) || host === 'General') throw new TrustError('Invalid');
+    const keyHost = host === 'Writing' ? 'writing' : host === 'Reading' ? 'reading' : host === 'Review' ? 'review' : host === 'Notes' ? 'notes' : (() => {throw new TrustError('Invalid');})(); return new GrantKey(root, handler, keyHost, structuredClone(model));
   }
 }
 export class GrantState {

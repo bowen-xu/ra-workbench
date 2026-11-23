@@ -21,7 +21,7 @@ export class NativeTerminationDiagnostic {
   private constructor(readonly operation: string, readonly kind: string, readonly rawOsError: number) {}
   static fromInitialGroupTermination(cause: ProcessError, hadCachedExit: boolean): NativeTerminationDiagnostic | null {
     if (process.platform === 'darwin' && !hadCachedExit && cause.kind === 'OperationIo' && cause.operation === ProcessIoOperation.GroupTerminate
-      && cause.errorKind === 'PermissionDenied' && cause.rawOsError === 1) return new NativeTerminationDiagnostic('group_terminate', 'PermissionDenied', 1);
+      && cause.ioKind === 'PermissionDenied' && cause.rawOsError === 1) return new NativeTerminationDiagnostic('group_terminate', 'PermissionDenied', 1);
     return null;
   }
   toJSON(): JsonValue {return {operation: this.operation, kind: this.kind, rawOsError: BigInt(this.rawOsError)};}

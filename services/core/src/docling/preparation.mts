@@ -32,8 +32,17 @@ export class DoclingPreparation {
   private constructor(private readonly parser: AttachmentParser) {}
   static new(manager: DoclingServiceManager): DoclingPreparation { return new DoclingPreparation(new NativeParser(manager)); }
   static withParser(parser: AttachmentParser): DoclingPreparation { return new DoclingPreparation(parser); }
-  ensure(store: AppStore, item: string, attachment: string): Promise<DoclingParseRunDetail> {
-    return this.prepare(store, item, attachment, false);
+  async ensure(store: AppStore, item: string, attachment: string, signal?: AbortSignal): Promise<DoclingParseRunDetail> {
+    if (signal === undefined) return this.prepare(store, item, attachment, false);
+    // An abandoned reader owns only its waiter, never the shared conversion.
+    // The last waiter confirms cancellation after the same page-boundary drain
+    // used by the original controlled preparation path.
+    const observer = new ParseControl();
+    const cancel = (): void => observer.cancel();
+    signal.addEventListener('abort', cancel, {once: true});
+    if (signal.aborted) cancel();
+    try { return await this.prepareControlled(store, item, attachment, false, observer); }
+    finally { signal.removeEventListener('abort', cancel); }
   }
   prepare(store: AppStore, item: string, attachment: string, force: boolean): Promise<DoclingParseRunDetail> {
     return this.prepareControlled(store, item, attachment, force);
@@ -42,6 +51,9 @@ export class DoclingPreparation {
     if (observer?.isCancelled()) throw new DoclingError('Cancelled');
     const hash = await currentHash(store, item, attachment);
     const identity = await this.parser.identity?.() ?? null;
+    // Rust captured these synchronously. Node may suspend while reading them;
+    // a caller cancelled during that prefix must not admit a new flight.
+    if (observer?.isCancelled()) throw new DoclingError('Cancelled');
     const key: FlightKey = [item, attachment, hash, identity];
     const mapKey = JSON.stringify(key);
     let flight = this.flights.get(mapKey);
@@ -58,7 +70,6 @@ export class DoclingPreparation {
       active = false; shared.waiters -= 1;
       if (shared.waiters !== 0) return false;
       shared.control.cancel();
-      if (this.flights.get(mapKey) === shared) this.flights.delete(mapKey);
       return true;
     };
     let outcome: { run: DoclingParseRunDetail } | { error: unknown };
@@ -78,7 +89,13 @@ export class DoclingPreparation {
       if ((await this.parser.identity?.() ?? null) !== identity) throw new DoclingError('Models', '解析期间模型已更新，请重试');
       if ('error' in outcome) throw outcome.error;
       return structuredClone(outcome.run);
-    } finally { detach(); }
+    } finally {
+      detach();
+      // Like the original weak map, retain the flight while a last cancelled
+      // waiter is still draining its shared future. A later reader cannot
+      // overlap that conversion by creating a second initializer.
+      if (shared.waiters === 0 && this.flights.get(mapKey) === shared) this.flights.delete(mapKey);
+    }
   }
   private async conversion(store: AppStore, key: FlightKey, force: boolean, control: ParseControl): Promise<DoclingParseRunDetail> {
     const [item, attachment, hash, identity] = key;

@@ -39,7 +39,13 @@ test('agent_paths_match_exact_registered_objects_without_old_or_custom_aliases',
   for (const document of registry.DEFINITIONS) {const source = registry.path(document.id); assert.ok(source.startsWith('source://agents/')); assert.equal(registry.idFromPath(source), document.id);}
   assert.equal(registry.idFromPath('source://agents/prompts/./%73tructured-task.md'), 'structured-task');
   assert.throws(() => registry.idFromPath('source://agents/prompts%2Fstructured-task.md'));
-  const fixture = object(parse(await fs.readFile(new URL('../../../../../tests/fixtures/source-addresses.json', import.meta.url), 'utf8')));
+  let fixtureBytes: string;
+  try {fixtureBytes = await fs.readFile(new URL('../../../../../tests/fixtures/source-addresses.json', import.meta.url), 'utf8');}
+  catch (cause) {
+    if (!(cause && typeof cause === 'object' && 'code' in cause && cause.code === 'ENOENT')) throw cause;
+    fixtureBytes = await fs.readFile(path.resolve(process.cwd(), 'tests/fixtures/source-addresses.json'), 'utf8');
+  }
+  const fixture = object(parse(fixtureBytes));
   for (const source of array(fixture.unregistered!)) {assert.equal(typeof source, 'string'); assert.throws(() => registry.idFromPath(source as string), String(source));}
 });
 test('skill_override_and_durable_write_receipt_use_exact_document', async t => {

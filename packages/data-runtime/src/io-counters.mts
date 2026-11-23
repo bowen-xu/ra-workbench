@@ -13,6 +13,13 @@ export class LogIoCounters {
     const [writeCalls, writeBytes, writeErrors, syncCalls, syncErrors] = Array.from({length: 5}, (_, index) => Atomics.load(this.counters, index));
     return {writeCalls: writeCalls!, writeBytes: writeBytes!, writeErrors: writeErrors!, syncCalls: syncCalls!, syncErrors: syncErrors!};
   }
+  /** Low-level adapter hooks for physical owners that classify panic paths
+   * separately from recoverable I/O errors. */
+  recordWriteAttempt(): void {Atomics.add(this.counters, 0, 1n);}
+  recordWriteBytes(count: number): void {Atomics.add(this.counters, 1, BigInt(count));}
+  recordWriteError(): void {Atomics.add(this.counters, 2, 1n);}
+  recordSyncAttempt(): void {Atomics.add(this.counters, 3, 1n);}
+  recordSyncError(): void {Atomics.add(this.counters, 4, 1n);}
   async write(action: () => Promise<number>): Promise<number> {
     Atomics.add(this.counters, 0, 1n);
     try {const count = await action(); Atomics.add(this.counters, 1, BigInt(count)); return count;}

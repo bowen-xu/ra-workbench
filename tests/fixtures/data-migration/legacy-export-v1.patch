@@ -1,0 +1,260 @@
+diff --git a/apps/desktop/src-tauri/src/core/storage_rollback_search_tests/migration_export.rs b/apps/desktop/src-tauri/src/core/storage_rollback_search_tests/migration_export.rs
+new file mode 100644
+--- /dev/null
++++ b/apps/desktop/src-tauri/src/core/storage_rollback_search_tests/migration_export.rs
+@@ -0,0 +1,255 @@
++//! Offline adapter over the archived production startup, backup and journal owners.
++//! This module is applied only to a disposable checkout by the migration fixture tool.
++use super::*;
++use base64::{Engine as _, engine::general_purpose::STANDARD};
++use rusqlite::backup::Backup;
++use serde_json::{Value, json};
++use sha2::{Digest, Sha256};
++use std::io::{BufRead, Read, Write};
++use std::time::Duration;
++
++fn hash(path: &Path) -> String {
++    let mut file = std::fs::File::open(path).unwrap();
++    let mut hash = Sha256::new();
++    let mut buffer = [0_u8; 65536];
++    loop {
++        let count = file.read(&mut buffer).unwrap();
++        if count == 0 { break; }
++        hash.update(&buffer[..count]);
++    }
++    format!("{:x}", hash.finalize())
++}
++fn sync(path: &Path) {
++    std::fs::File::open(path).unwrap().sync_all().unwrap();
++}
++fn artifact(root: &Path, path: &Path) -> Value {
++    json!({"path":path.strip_prefix(root).unwrap().to_str().unwrap().replace('\\',"/"),
++        "bytes":std::fs::metadata(path).unwrap().len().to_string(),"sha256":hash(path)})
++}
++fn write_json(path: &Path, value: &Value) {
++    let pending = path.with_extension("pending");
++    std::fs::write(&pending, serde_json::to_vec_pretty(value).unwrap()).unwrap();
++    sync(&pending);
++    std::fs::rename(pending, path).unwrap();
++    sync(path.parent().unwrap());
++}
++fn copy_tree(source: &Path, target: &Path) {
++    std::fs::create_dir_all(target).unwrap();
++    for entry in std::fs::read_dir(source).unwrap() {
++        let entry = entry.unwrap();
++        let destination = target.join(entry.file_name());
++        if entry.file_type().unwrap().is_dir() {
++            copy_tree(&entry.path(), &destination);
++        } else {
++            assert!(entry.file_type().unwrap().is_file());
++            std::fs::copy(entry.path(), &destination).unwrap();
++            sync(&destination);
++        }
++    }
++    sync(target);
++}
++fn files(root: &Path, directory: &Path) -> Vec<Value> {
++    let mut paths = std::fs::read_dir(directory).unwrap().map(|entry| entry.unwrap().path()).collect::<Vec<_>>();
++    paths.sort();
++    let mut result = vec![];
++    for path in paths {
++        let metadata = std::fs::symlink_metadata(&path).unwrap();
++        if metadata.is_dir() { result.extend(files(root, &path)); }
++        else { assert!(metadata.is_file()); result.push(artifact(root,&path)); }
++    }
++    result
++}
++fn configure(sql: &Connection) {
++    crate::notes::register_projection_functions(sql).unwrap();
++    crate::storage::schema_compat::register_functions(sql).unwrap();
++    crate::data_interface::operation_identity::register(sql).unwrap();
++    crate::data_interface::value_functions::register(sql).unwrap();
++}
++fn snapshot(sql: &Connection, target: &Path) {
++    let mut destination = Connection::open(target).unwrap();
++    let backup = Backup::new(sql,&mut destination).unwrap();
++    backup.run_to_completion(256,Duration::from_millis(1),None).unwrap();
++    drop(backup);
++    configure(&destination);
++    assert_eq!(destination.query_row("pragma integrity_check",[],|row|row.get::<_,String>(0)).unwrap(),"ok");
++    destination.execute_batch("pragma wal_checkpoint(truncate)").unwrap();
++    drop(destination);
++    sync(target);
++}
++
++fn seed(source: &Path) {
++    assert!(!source.join("research-assistant.sqlite3").exists());
++    let fixture = deployed(211);
++    let sql = fixture.sql();
++    let log = Database::lock_existing_pair(&sql,&fixture.log_path()).unwrap().unwrap();
++    let temporary = source.join("seed-backup");
++    let backup = crate::storage_backup::backup_pair_for_next_schema_test(&sql,&temporary,&log).unwrap().unwrap();
++    std::fs::copy(&backup,source.join("research-assistant.sqlite3")).unwrap();
++    copy_tree(&backup.with_extension("raft"),&source.join("data-log"));
++    drop(log);
++    drop(sql);
++    std::fs::remove_dir_all(&temporary).unwrap();
++    for (directory,name,bytes) in [
++        ("objects","synthetic.bin",b"synthetic object\0\xff".as_slice()),
++        ("manuscripts","retained/source.tex",b"\\documentclass{article}\n\\begin{document}synthetic\\end{document}".as_slice()),
++        ("semantic-indexes","retained-identity.json",b"{\"generation\":\"synthetic-preserved\"}".as_slice()),
++        ("agent-workspaces","retained/material.txt",b"frozen native material".as_slice()),
++    ] {
++        let path=source.join(directory).join(name);
++        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
++        std::fs::write(&path,bytes).unwrap();
++        sync(&path);
++    }
++    write_json(&source.join("seed-receipt.json"),&json!({
++        "kind":"production-deployed-v211-fixture","epoch":fixture.epoch.to_string(),
++        "materialized":fixture.prefix_position.to_string(),"accepted":fixture.accepted_position.to_string(),
++        "sourceRevision":"c54f79601cc6bd5fb778b939535a4ef95dd32d70",
++        "checksums":fixture.checksums,"sqlReceipt":fixture.sql_receipt}));
++    println!("LEGACY_SEEDED");
++}
++
++fn verify_guard(sql: &Connection, manifest: &Value, generation: &str) {
++    let row:(String,String,i64,String,String,String)=sql.query_row(
++        "select migration_id,epoch,accepted_position,snapshot_sha256,generation_directory,state from data_runtime_environments where singleton=1",
++        [],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?,row.get(5)?))).unwrap();
++    assert_eq!(row.0,manifest["migrationId"].as_str().unwrap());
++    assert_eq!(row.1,manifest["epoch"].as_str().unwrap());
++    assert_eq!(row.2.to_string(),manifest["accepted"].as_str().unwrap());
++    assert_eq!(row.3,manifest["snapshot"]["sha256"].as_str().unwrap());
++    assert_eq!(row.4,generation);
++    assert_eq!(row.5,"retired");
++}
++
++fn export(source: &Path, output: &Path, migration: &str) {
++    std::fs::create_dir_all(output).unwrap();
++    let mut sql=Connection::open(source.join("research-assistant.sqlite3")).unwrap();
++    configure(&sql);
++    let mut locked=Database::lock_existing_pair(&sql,&source.join("data-log")).unwrap().unwrap();
++    let manifest_path=output.join("manifest.json");
++    let has_guard:bool=sql.query_row("select exists(select 1 from sqlite_schema where name='data_runtime_environments')",[],|row|row.get(0)).unwrap();
++    let generation=format!("generations/{migration}");
++    let manifest=if has_guard {
++        let manifest:Value=serde_json::from_slice(&std::fs::read(&manifest_path).unwrap()).unwrap();
++        verify_guard(&sql,&manifest,&generation);
++        assert_eq!(hash(&output.join(manifest["snapshot"]["path"].as_str().unwrap())),manifest["snapshot"]["sha256"].as_str().unwrap());
++        let head=locked.head().unwrap();
++        assert_eq!(head.epoch.to_string(),manifest["epoch"].as_str().unwrap());
++        assert_eq!(head.accepted_position.to_string(),manifest["accepted"].as_str().unwrap());
++        manifest
++    } else {
++        let source_version:i64=sql.query_row("select max(version) from schema_migrations",[],|row|row.get(0)).unwrap();
++        for &(version,statements) in crate::storage_migrations::MIGRATIONS {
++            let applied:bool=sql.query_row("select exists(select 1 from schema_migrations where version=?1)",[version],|row|row.get(0)).unwrap();
++            if applied {crate::storage_integrity::verify_recorded_migration_checksum(&sql,version,statements).unwrap();}
++        }
++        let before:u64=sql.query_row("select materialized_position from data_runtime_state",[],|row|row.get(0)).unwrap();
++        let head=locked.head().unwrap();
++        assert!(before<=head.accepted_position);
++        let backup=crate::storage_backup::backup_pair_for_next_schema_test(&sql,&output.join("backup"),&locked).unwrap().unwrap();
++        let retained=output.join("retained.ndjson");
++        let mut target=std::fs::File::create(&retained).unwrap();
++        let mut position=head.compacted_position+1;
++        let mut count=0_u64;
++        while position<=head.accepted_position {
++            let page=locked.read_range(position,4096,64*1024*1024).unwrap();
++            assert!(!page.is_empty());
++            for entry in page {
++                assert_eq!(entry.position,position);
++                let record=json!({"schemaVersion":1,"position":position.to_string(),
++                    "payloadBase64":STANDARD.encode(&entry.payload),
++                    "sha256":format!("{:x}",Sha256::digest(&entry.payload))});
++                serde_json::to_writer(&mut target,&record).unwrap();
++                target.write_all(b"\n").unwrap();
++                position+=1;count+=1;
++            }
++        }
++        target.sync_all().unwrap();drop(target);
++        let (mut drained,log)=crate::storage::migration_export_prepare(sql,&source.join("data-log"),locked).unwrap();
++        crate::storage::migrate_with_catalog_functions(&mut drained,None,None).unwrap();
++        drained.execute_batch("pragma synchronous=full;pragma wal_checkpoint(full)").unwrap();
++        let after=log.head().unwrap();
++        let materialized:u64=drained.query_row("select materialized_position from data_runtime_state",[],|row|row.get(0)).unwrap();
++        assert_eq!(materialized,head.accepted_position);
++        assert_eq!(after.synced_position,head.accepted_position);
++        let snapshot_path=output.join("research-assistant.sqlite3");
++        snapshot(&drained,&snapshot_path);
++        let mut assets=vec![];
++        for directory in ["objects","manuscripts","semantic-indexes","agent-workspaces"] {
++            let from=source.join(directory);
++            if from.exists(){copy_tree(&from,&output.join(directory));assets.extend(files(output,&output.join(directory)));}
++        }
++        let manifest=json!({"formatVersion":1,"migrationId":migration,
++            "runtimeRevision":"c54f79601cc6bd5fb778b939535a4ef95dd32d70",
++            "epoch":head.epoch.to_string(),"sourceSchemaVersion":source_version,"schemaVersion":232,
++            "beforeMaterialized":before.to_string(),"accepted":head.accepted_position.to_string(),
++            "materialized":materialized.to_string(),"synced":after.synced_position.to_string(),
++            "compacted":after.compacted_position.to_string(),"integrity":"ok",
++            "snapshot":artifact(output,&snapshot_path),
++            "retainedFacts":{ "path":"retained.ndjson","bytes":std::fs::metadata(&retained).unwrap().len().to_string(),"sha256":hash(&retained),
++                "first":if count==0{"0".to_owned()}else{(head.compacted_position+1).to_string()},
++                "last":if count==0{"0".to_owned()}else{head.accepted_position.to_string()},"count":count.to_string()},
++            "backup":{"sqlite":artifact(output,&backup),"raft":files(output,&backup.with_extension("raft")),
++                "manifest":artifact(output,&backup.with_extension("pair.json"))},"files":assets});
++        write_json(&manifest_path,&manifest);
++        let migration_path=std::path::PathBuf::from(std::env::var("RA_LEGACY_MIGRATION_SQL").unwrap());
++        let statements=std::fs::read_to_string(migration_path).unwrap();
++        let checksum=format!("{:x}",Sha256::digest(statements.as_bytes()));
++        let tx=drained.transaction().unwrap();
++        tx.execute_batch(&statements).unwrap();
++        tx.execute("insert into data_runtime_environments values(1,1,1,?1,?2,?3,?4,?5,?6,'retired')",
++            params![migration,head.epoch.to_string(),source_version,i64::try_from(materialized).unwrap(),manifest["snapshot"]["sha256"].as_str().unwrap(),generation]).unwrap();
++        tx.execute("insert into schema_migrations values(233,strftime('%Y-%m-%dT%H:%M:%fZ','now'))",[]).unwrap();
++        tx.execute("insert into migration_checksums values(233,?1,strftime('%Y-%m-%dT%H:%M:%fZ','now'))",[checksum]).unwrap();
++        tx.commit().unwrap();
++        drained.execute_batch("pragma wal_checkpoint(full)").unwrap();
++        verify_guard(&drained,&manifest,&generation);
++        sql=drained;
++        // Keep the very same Engine LOCK through protocol acknowledgement.
++        return serve(source,output,migration,sql,log,manifest);
++    };
++    serve(source,output,migration,sql,locked,manifest);
++}
++
++fn serve(_source:&Path,output:&Path,migration:&str,sql:Connection,log:RaftLog,manifest:Value) {
++    let generation=format!("generations/{migration}");
++    verify_guard(&sql,&manifest,&generation);
++    println!("LEGACY_EXPORT_READY");
++    std::io::stdout().flush().unwrap();
++    let stdin=std::io::stdin();
++    for line in stdin.lock().lines() {
++        let command:Value=serde_json::from_str(&line.unwrap()).unwrap();
++        assert_eq!(command["migrationId"].as_str(),Some(migration));
++        if command["type"]=="verify-retirement" {
++            verify_guard(&sql,&manifest,&generation);
++            write_json(&output.join("retirement.json"),&json!({"migrationId":migration,
++                "epoch":manifest["epoch"],"accepted":manifest["accepted"],
++                "snapshotSha256":manifest["snapshot"]["sha256"],"schemaVersion":233}));
++            println!("LEGACY_SOURCE_RETIRED");std::io::stdout().flush().unwrap();
++        } else {assert_eq!(command["type"],"close");break;}
++    }
++    drop(log);drop(sql);
++}
++
++#[test]
++#[ignore]
++fn legacy_tool() {
++    let source=PathBuf::from(std::env::var("RA_LEGACY_SOURCE").unwrap());
++    let output=PathBuf::from(std::env::var("RA_LEGACY_OUTPUT").unwrap());
++    std::fs::create_dir_all(&source).unwrap();
++    std::fs::create_dir_all(&output).unwrap();
++    match std::env::var("RA_LEGACY_MODE").unwrap().as_str() {
++        "seed"=>seed(&source),
++        "export"=>export(&source,&output,&std::env::var("RA_LEGACY_MIGRATION_ID").unwrap()),
++        "probe-old-writer"=>{
++            let result=super::factory(&source);
++            assert!(result.is_err(),"old runtime unexpectedly opened a new writer generation");
++            let error=result.err().unwrap().to_string();
++            let kind=if error.contains("DATA_RUNTIME_MIGRATION_UNKNOWN_VERSION"){"unknown-version"}
++                else if error.contains("log")||error.contains("Log")||error.contains("lock")||error.contains("Lock"){"log-refused"}
++                else{panic!("unexpected old writer rejection: {error}")};
++            write_json(&output.join("old-writer.json"),&json!({"refused":true,"kind":kind}));
++            println!("LEGACY_WRITER_REFUSED");
++        },
++        _=>panic!("unknown offline migration tool mode"),
++    }
++}

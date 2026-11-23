@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/agent-core/primitives';
 // Original child_creation/status.rs, c54f796: status consumes only the parent's recorded versioned intent.
 import {defineSerde, normalizeUuid} from '@research-assistant/workbench-backend-sdk/serde';
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -14,7 +15,7 @@ export interface Request {schemaVersion: number; conversationId: string; turnId:
 export const RequestSerde = defineSerde<Request>({kind: 'struct', denyUnknown: true, fields: {schemaVersion: {shape: {kind: 'u8'}}, conversationId: {shape: {kind: 'uuid'}}, turnId: {shape: {kind: 'uuid'}}, callId: {shape: {kind: 'uuid'}}}});
 export class ErrorKind extends globalThis.Error {
   constructor(readonly kind: 'InvalidInput' | 'Active' | 'IntentUnavailable' | 'IdentityMismatch' | 'Session' | 'Catalog' | 'Creation' | 'Submission' | 'Archive', readonly reason: SessionCommandError | CatalogCommandError | CreateBoundCommandError | ArchiveCommandError | null = null) {super(kind);}
-  toJSON(): JsonValue {return {code: this.kind.slice(0, 1).toLowerCase() + this.kind.slice(1), ...(this.reason === null ? {} : {reason: this.reason.toJSON()})};}
+  toJSON(): Record<string, JsonValue> {return {code: this.kind.slice(0, 1).toLowerCase() + this.kind.slice(1), ...(this.reason === null ? {} : {reason: this.reason.toJSON()})};}
 }
 export class Error extends globalThis.Error {
   constructor(readonly conversationId: string, readonly turnId: string, readonly callId: string, readonly kind: ErrorKind) {super(kind.message); this.name = 'ChildCreationStatusError';}
@@ -27,10 +28,10 @@ export const ResponseSerde = defineSerde<Response>({kind: 'struct', denyUnknown:
 export function cleanupIntent(failure: readonly [string, FailureCategory] | null, child: string): ArchiveConversation | null {
   if (failure === null || failure[1] !== 'recovery' || !failure[0].startsWith('tool_outcome_unknown: ')) return null;
   let parsed; try {parsed = decodeJsonValue(Buffer.from(failure[0].slice('tool_outcome_unknown: '.length)));} catch {return null;}
-  const value = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  const value = isJsonObject(parsed) ? parsed : {};
   let result; try {if (typeof value.resultId !== 'string') return null; result = normalizeUuid(value.resultId);} catch {return null;}
   if (!Object.hasOwn(value, 'childArchiveIntentVersion') || result !== child) return null;
-  const invalid = (): never => {throw new ErrorKind('IdentityMismatch');};
+  function invalid():never{throw new ErrorKind('IdentityMismatch');}
   if (typeof value.childArchiveIntentVersion !== 'bigint' || value.childArchiveIntentVersion !== 1n) invalid();
   const uuid = (value: JsonValue | undefined): string => {try {if (typeof value !== 'string') return invalid(); const id = normalizeUuid(value); if (isNilUuid(id)) return invalid(); return id;} catch {return invalid();}};
   const request = uuid(value.requestId), operation = uuid(value.childArchiveOperationId), watermark = value.childArchiveExpectedWatermark;
@@ -38,13 +39,13 @@ export function cleanupIntent(failure: readonly [string, FailureCategory] | null
   if (operation !== uuidV5(child, Buffer.concat([Buffer.from('agent.child.cleanup.archive:v1:'), rawUuidBytes(request)]))) invalid();
   return {operation_id: operation, id: child, archived: true, expected_watermark: watermark};
 }
-export async function execute(sessions: AgentSessionService, catalog: SqliteConversationCatalog, request: Request): Promise<Response> {try {return await executeInner(sessions, catalog, request);} catch (kind) {throw new Error(request.conversationId, request.turnId, request.callId, kind);}}
+export async function execute(sessions: AgentSessionService, catalog: SqliteConversationCatalog, request: Request): Promise<Response> {try {return await executeInner(sessions, catalog, request);} catch (kind) {if (!(kind instanceof ErrorKind)) throw kind; throw new Error(request.conversationId, request.turnId, request.callId, kind);}}
 async function executeInner(sessions: AgentSessionService, catalog: SqliteConversationCatalog, request: Request): Promise<Response> {
   if (request.schemaVersion !== 1 || [request.conversationId, request.turnId, request.callId].some(isNilUuid)) throw new ErrorKind('InvalidInput');
   const parent = request.conversationId;
   // Never open(): inspection cannot recover or interrupt the parent turn.
   let history; try {history = await sessions.readProjection(parent);} catch (cause) {throw new ErrorKind('Session', SessionCommandError.from(cause));}
-  if (history.activeTurn() !== null) throw new ErrorKind('Active'); const turn = history.turn(request.turnId); if (turn === null || turn.outcome === null) throw new ErrorKind('IntentUnavailable');
+  if (history.activeTurn() !== null) throw new ErrorKind('Active'); const turn = history.turn(request.turnId); if (turn === undefined || turn.outcome === null) throw new ErrorKind('IntentUnavailable');
   let providerCall: string | null = null;
   for (const item of turn.items.values()) if (item.kind.type === 'toolCall' && item.kind.callId === request.callId && item.kind.namespace === null && item.kind.providerCallId !== null && item.accepted && item.completed && item.kind.name === 'research_spawn_subtask') {providerCall = item.kind.providerCallId; break;}
   if (providerCall === null || [...turn.items.values()].some(item => item.completed && item.kind.type === 'toolResult' && item.kind.callId === request.callId)) throw new ErrorKind('IntentUnavailable');

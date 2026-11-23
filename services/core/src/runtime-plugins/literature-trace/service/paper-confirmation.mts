@@ -1,4 +1,5 @@
 // Original service/paper_confirmation.rs. Finite policy exchange on the existing selected literature host.
+import {traceError} from '../service-error.mts';
 import {isDeepStrictEqual} from 'node:util';
 import {PaperConfirmationInputV1Serde, PaperConfirmationResultV1Serde, paperConfirmationMatchesResult, type PaperConfirmationInputV1, type PaperConfirmationResultV1} from '@research-assistant/workbench-backend-sdk/paper-confirmation/wire';
 import {encodePayload, decodePayload, PaperContextCodecError} from '@research-assistant/workbench-backend-sdk/paper-context-wire';
@@ -6,7 +7,7 @@ import type {DecisionOrigin} from '../../../ai/structured-resource-validation/fl
 import {OwnedTask} from '../../native/owned-task.mts';
 import type {NativeHost} from '../../native/transport.mts';
 import type {NativeHostError} from '../../native/index.mts';
-import {LiteratureTraceService} from '../service.mts';
+import type {LiteratureTraceService} from '../service.mts';
 export {paperConfirmation} from './paper-confirmation/runner.mts';
 export async function paperConfirmationStage(owner: LiteratureTraceService, host: NativeHost, key: string, input: PaperConfirmationInputV1): Promise<readonly [PaperConfirmationResultV1, DecisionOrigin]> {
   const phase = stageName(input); let encoded;
@@ -14,7 +15,7 @@ export async function paperConfirmationStage(owner: LiteratureTraceService, host
   if ('Err' in encoded) throw host.error('plugin_host_source_input_invalid', '字段确认输入无法编码。');
   const expected = encoded.Ok!; owner.available(); const before = host.requestIdentity(); let output;
   try {output = await host.catalogCall({kind: 'preparePaperConfirmation', input: {cborBase64: expected}}, 60_000, owner.stopped.signal);} catch (cause) {
-    const error = owner.stopped.signal.aborted ? LiteratureTraceService.error('plugin_host_stopping', '应用正在关闭字段确认。') : cause as NativeHostError;
+    const error = owner.stopped.signal.aborted ? traceError('plugin_host_stopping', '应用正在关闭字段确认。') : cause as NativeHostError;
     const identity = host.requestIdentity(); if (identity !== null && !isDeepStrictEqual(identity, before)) {error.instanceId = identity[0]; error.requestId = identity[1];} else error.requestId = null;
     throw error;
   }

@@ -2,7 +2,7 @@
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {isNilUuid} from '@research-assistant/agent-core/primitives';
-import {validateConversationDeletionRequest, type CatalogError, type CatalogDataFailure, type ConversationDeletionError, type ConversationDeletionRequest, type ConversationDeletionReceipt, type ConversationDeletionStore, type ConversationId} from '@research-assistant/agent-core/conversation';
+import {validateConversationDeletionRequest, type CatalogError, type CatalogDataFailure, ConversationDeletionError, type ConversationDeletionRequest, type ConversationDeletionReceipt, type ConversationDeletionStore, type ConversationId} from '@research-assistant/agent-core/conversation';
 import type {AgentSessionService} from './service.mts';
 import type {SqliteConversationCatalog} from './repository/catalog.mts';
 import {BindingDtoSerde, CatalogCommandError, CatalogMutationCommandError, CatalogMutationStatusResponse, type BindingDto} from './catalog-commands.mts';
@@ -21,7 +21,7 @@ export const DeleteResponseSerde = defineSerde<DeleteResponse>({kind: 'struct', 
 export type DeleteErrorKind = 'InvalidInput' | 'NotFound' | 'Conflict' | 'Busy' | 'TooLarge' | 'Corrupt' | 'Unavailable' | 'NotArchived' | 'BranchHistory' | 'ProposalApplications' | 'ExecutionWorkspace' | 'Data';
 export class DeleteError extends Error {
   constructor(readonly kind: DeleteErrorKind, readonly original?: CatalogDataFailure) {super(original?.message ?? kind); this.name = 'DeleteError';}
-  static from(error: ConversationDeletionError): DeleteError {switch (error.kind) {case 'Data': return new DeleteError('Data', error.cause as CatalogDataFailure); case 'Catalog': return new DeleteError((error.cause as CatalogError).code); case 'NotArchived': return new DeleteError('NotArchived'); case 'Retained': return new DeleteError(({branchHistory: 'BranchHistory', proposalApplications: 'ProposalApplications', executionWorkspace: 'ExecutionWorkspace'} as const)[error.retention!]);}}
+  static from(error: unknown): DeleteError {if (!(error instanceof ConversationDeletionError)) throw error;switch (error.kind) {case 'Data': return new DeleteError('Data', error.cause as CatalogDataFailure); case 'Catalog': return new DeleteError((error.cause as CatalogError).code); case 'NotArchived': return new DeleteError('NotArchived'); case 'Retained': return new DeleteError(({branchHistory: 'BranchHistory', proposalApplications: 'ProposalApplications', executionWorkspace: 'ExecutionWorkspace'} as const)[error.retention!]);}}
   toJSON(): JsonValue {return this.kind === 'Data' ? new CatalogMutationCommandError('Data', this.original!).toJSON() : this.kind[0]!.toLowerCase() + this.kind.slice(1);}
 }
 export const DeleteErrorSerde = defineSerde<DeleteError>({kind: 'custom', read() {throw new Error('delete error is serialize-only');}, write(value) {return (value as DeleteError).toJSON();}});

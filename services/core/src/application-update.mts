@@ -1,6 +1,6 @@
 // Original core/application_update.rs, c54f796: application-owned state around one retained official signed-update operation.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
-import {WatchValue} from './ai/codex-app-server.mts';
+import {WatchValue} from './runtime/watch-value.mts';
 import type {ApplicationUpdatePlatform, OfficialUpdate, OfficialUpdateError, OfficialUpdateFuture} from './application-update/platform.mts';
 export interface UpdateStatus {revision: bigint; phase: string; version: string | null; downloaded: bigint; total: bigint | null; readyToInstall: boolean; message: string}
 export const UpdateStatusSerde = defineSerde<UpdateStatus>({kind: 'struct', denyUnknown: false, fields: {revision: {shape: {kind: 'u64'}}, phase: {shape: {kind: 'string'}}, version: {shape: {kind: 'option', item: {kind: 'string'}}}, downloaded: {shape: {kind: 'u64'}}, total: {shape: {kind: 'option', item: {kind: 'u64'}}}, readyToInstall: {shape: {kind: 'bool'}}, message: {shape: {kind: 'string'}}}});

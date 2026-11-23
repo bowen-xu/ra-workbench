@@ -10,7 +10,7 @@ export class ExportRequest {
 export const ExportRequestSerde = defineSerde<ExportRequest>({kind: 'transform', shape: {kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}}}, decode(value) {return new ExportRequest((value as ExportRequest).conversationId);}, encode(value) {return value;}});
 export class ExportCommandError extends Error {
   constructor(readonly kind: 'InvalidInput' | 'NotFound' | 'TooLarge' | 'Corrupt' | 'Unavailable') {super(kind); this.name = 'ExportCommandError';}
-  static from(error: SnapshotExportError): ExportCommandError {return new ExportCommandError(error.code);}
+  static from(error: unknown): ExportCommandError {if (!(error instanceof SnapshotExportError)) throw error;return new ExportCommandError(error.code);}
   toJSON(): string {return this.kind[0]!.toLowerCase() + this.kind.slice(1);}
 }
 export const ExportCommandErrorSerde = defineSerde<ExportCommandError>({kind: 'custom', read() {throw new Error('export error is serialize-only');}, write(value) {return (value as ExportCommandError).toJSON();}});

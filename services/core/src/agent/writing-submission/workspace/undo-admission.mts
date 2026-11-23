@@ -1,8 +1,8 @@
 // Original durable Undo prepare/start/resume transactions with request-local source pause.
 import type {WorkspaceIdentity} from '@research-assistant/agent-core/workspace';
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import type {Connection} from '../../../storage/connection.mts';
-import {LeaseError} from '../../workspace/index.mts';
+import {LeaseError} from '../../workspace.mts';
 import type {ApplicationScope} from '../../repository/proposal-applications.mts';
 import * as undos from '../../repository/proposal-undos.mts';
 import {Flow} from '../../../ai/structured-resource-validation/flow.mts';

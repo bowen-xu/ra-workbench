@@ -71,9 +71,16 @@ export class LanceDbStore {
     const hits: SemanticVectorSearchHit[] = [];
     for (let index = 0; index < rows.numRows; index++) {
       const rowId = ids.get(index), representationId = representations.get(index), subjectId = subjects.get(index), revision = revisions.get(index), distance = distances.get(index);
-      if (typeof rowId !== 'string' || typeof representationId !== 'string' || typeof subjectId !== 'string' || typeof revision !== 'bigint' || typeof distance !== 'number') throw new EngineError('IncompatibleSchema');
+      if (typeof rowId !== 'string' || typeof representationId !== 'string' || typeof subjectId !== 'string' || typeof revision !== 'bigint' || typeof distance !== 'number' || !Number.isFinite(distance)) throw new EngineError('IncompatibleSchema');
       hits.push({ row_id: rowId, representation_id: representationId, subject_id: subjectId, subject_revision: revision, distance });
     }
+    // LanceDB's nearest-neighbour implementation does not promise a stable
+    // order for equal distances across versions or storage backends.  The
+    // original Core query contract exposes a deterministic sequence, so keep
+    // the engine's distance ordering and use the immutable row identity as a
+    // tie-breaker before the result crosses the Node boundary.
+    hits.sort((left, right) => left.distance < right.distance ? -1 : left.distance > right.distance ? 1
+      : left.row_id < right.row_id ? -1 : left.row_id > right.row_id ? 1 : 0);
     return hits;
   }
   async delete(rowId: string): Promise<bigint> {

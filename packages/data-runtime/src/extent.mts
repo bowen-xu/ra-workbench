@@ -18,7 +18,8 @@ export class Account {
   private readonly files = new Map<bigint, FileInfo>();
   private next = 1n;
   private used = 0n;
-  private reservation: Reserved | undefined;
+  private reservations = new Map<bigint, Reserved>();
+  private nextReservation = 1n;
   private poisoned = false;
   private constructor(readonly hard: bigint, readonly maintenanceReserve: bigint) {}
   static async inventory(root: string, hard: bigint, maintenance: bigint): Promise<Account> {
@@ -54,18 +55,18 @@ export class Account {
     return account;
   }
   usage(): ExtentUsage {
-    this.ready(); return {managedFileExtentBytes: this.used, reservedBytes: CONTROL_BYTES + (this.reservation?.bytes ?? 0n),
+    this.ready(); return {managedFileExtentBytes: this.used, reservedBytes: CONTROL_BYTES + [...this.reservations.values()].reduce((total, reservation) => total + reservation.bytes, 0n),
       hardLimitBytes: this.hard, maintenanceReserveBytes: this.maintenanceReserve, managedFiles: this.files.size};
   }
   reserve(bytes: bigint, kind: ReservationKind): Reservation {
     this.ready();
-    if (this.reservation) throw new Error('nested log extent reservation');
+    if (bytes < 0n) throw new RangeError('log extent reservation is negative');
     const limit = kind === 'admission' ? this.hard - this.maintenanceReserve : this.hard;
-    if (this.used + CONTROL_BYTES + bytes > limit) throw this.quota(bytes, limit);
-    this.reservation = {bytes, kind}; return new Reservation(this);
+    if (this.used + CONTROL_BYTES + this.reservedBytes() + bytes > limit) throw this.quota(bytes, limit);
+    const id = this.nextReservation++; this.reservations.set(id, {bytes, kind}); return new Reservation(this, id);
   }
   maintenance(): Reservation {
-    const bytes = this.hard - this.usage().managedFileExtentBytes - CONTROL_BYTES;
+    const bytes = this.hard - this.usage().managedFileExtentBytes - CONTROL_BYTES - this.reservedBytes();
     return this.reserve(bytes < 0n ? 0n : bytes, 'maintenance');
   }
   acquire(filename: string, actual: bigint): FileLease {
@@ -101,12 +102,18 @@ export class Account {
   }
   grow(key: bigint, end: bigint): void {
     this.ready(); const old = this.info(key).extent; if (end <= old) return;
-    const delta = end - old; const reserved = this.reservation?.bytes ?? 0n;
-    const kind = this.reservation?.kind ?? 'maintenance'; const consumed = delta < reserved ? delta : reserved;
-    const limit = kind === 'admission' ? this.hard - this.maintenanceReserve : this.hard;
+    const delta = end - old; const reserved = this.reservedBytes();
+    const kind = [...this.reservations.values()].some(item => item.kind === 'admission') ? 'admission' : 'maintenance';
+    let remaining = delta; const consumedBy: [bigint, bigint][] = [];
+    for (const [id, reservation] of this.reservations) {
+      if (remaining === 0n) break;
+      const consumed = remaining < reservation.bytes ? remaining : reservation.bytes;
+      remaining -= consumed; consumedBy.push([id, consumed]);
+    }
+    const consumed = delta - remaining, limit = kind === 'admission' ? this.hard - this.maintenanceReserve : this.hard;
     if (this.used + CONTROL_BYTES + delta + reserved - consumed > limit) throw this.quota(delta, limit);
+    for (const [id, amount] of consumedBy) {const reservation = this.reservations.get(id); if (reservation === undefined) continue; if (reservation.bytes === amount) this.reservations.delete(id); else this.reservations.set(id, {...reservation, bytes: reservation.bytes - amount});}
     this.used += delta; this.info(key).extent = end;
-    if (this.reservation) this.reservation = {bytes: reserved - consumed, kind};
   }
   truncate(key: bigint, end: bigint): void {
     this.ready(); const old = this.info(key).extent;
@@ -118,11 +125,12 @@ export class Account {
     const info = this.files.get(key); if (!info) return;
     info.leases = Math.max(0, info.leases - 1); if (!info.linked && !info.leases) this.remove(key);
   }
-  releaseReservation(): void {if (!this.poisoned) this.reservation = undefined;}
+  releaseReservation(id?: bigint): void {if (!this.poisoned) {if (id === undefined) this.reservations.clear(); else this.reservations.delete(id);}}
+  private reservedBytes(): bigint {return [...this.reservations.values()].reduce((total, reservation) => total + reservation.bytes, 0n);}
   private remove(key: bigint): void {const info = this.files.get(key); if (info) {this.used -= info.extent; this.files.delete(key);}}
   private info(key: bigint): FileInfo {const info = this.files.get(key); if (!info) throw new Error('log extent account unavailable'); return info;}
   private ready(): void {if (this.poisoned) throw new Error('log extent account unavailable');}
-  private quota(requested: bigint, limit: bigint): QuotaFailure {return new QuotaFailure(this.used, CONTROL_BYTES + (this.reservation?.bytes ?? 0n), requested, limit);}
+  private quota(requested: bigint, limit: bigint): QuotaFailure {return new QuotaFailure(this.used, CONTROL_BYTES + this.reservedBytes(), requested, limit);}
 }
 export class FileLease {
   private references = 1;
@@ -134,6 +142,6 @@ export class FileLease {
 }
 export class Reservation {
   private closed = false;
-  constructor(private readonly account: Account) {}
-  close(): void {if (!this.closed) {this.closed = true; this.account.releaseReservation();}}
+  constructor(private readonly account: Account, private readonly id: bigint) {}
+  close(): void {if (!this.closed) {this.closed = true; this.account.releaseReservation(this.id);}}
 }

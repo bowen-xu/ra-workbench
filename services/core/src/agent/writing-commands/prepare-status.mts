@@ -1,4 +1,3 @@
-import {WritingSourceDiagnosticSerde} from '../writing-submission/diagnostics.mts';
 import {isJsonObject} from '@research-assistant/agent-core/primitives';
 import {NativeHostErrorSerde} from '../../runtime-plugins/native/diagnostics.mts';
 // Original writing_commands/prepare_status.rs: bounded facts without credentials.
@@ -9,6 +8,7 @@ import {CatalogMutationProofDto, CatalogMutationProofDtoSerde} from '../catalog-
 import {WritingPrepareIntent, WRITING_PREPARE_FAMILY, type WritingPrepareStatus} from '../../data-interface/sql-immediate/writing-prepare/types.mts';
 import {SqlImmediateFailure,SqlImmediateFailureSerde,SqlImmediateDiagnosticSerde, type SqlImmediateDiagnostic} from '../../data-interface/sql-immediate/types.mts';
 import {WritingStorageError, WritingNativeError, type WritingSubmissionError, type WritingSubmissionService, type WritingSourceDiagnostic} from '../writing-submission.mts';
+import {sourceValue,WritingSourceDiagnosticSerde} from '../writing-submission/diagnostics.mts';
 import {PreviewError, SubmissionPreview, SubmissionPreviewSerde, type PrepareRequest, PrepareRequestSerde} from '../writing-commands.mts';
 export interface PrepareStorageFailure {conversationId: string; manuscriptId: string; requestId: string; operationId: string; cause: SqlImmediateFailure; source: WritingSourceDiagnostic | null}
 export class PrepareCommandError extends Error {
@@ -16,7 +16,6 @@ export class PrepareCommandError extends Error {
   toJSON(): JsonValue {if (this.kind === 'Native') return {...(this.original as WritingNativeError).toJSON(), ...this.identities}; if (this.kind === 'Preparation') return (this.original as PreviewError).toJSON(); const value = this.original as PrepareStorageFailure; return {code: 'storage', reason: {conversationId: value.conversationId, manuscriptId: value.manuscriptId, requestId: value.requestId, operationId: value.operationId, ...value.cause.toJSON(), ...(value.source === null ? {} : {source: sourceValue(value.source)})}};}
 }
 // Serialize the original existing diagnostic owner, retaining Option omission and safe nested causes.
-function sourceValue(value: WritingSourceDiagnostic): JsonValue {if (value.kind === 'native') return {kind: value.kind, packageKey: value.packageKey, instanceId: value.instanceId, requestId: value.requestId, ...(value.rejection === null ? {} : {rejection: value.rejection})}; if (value.kind === 'unavailable') return {kind: value.kind}; return {kind: value.kind, error: value.error.toJSON()};}
 export const PrepareCommandErrorSerde = defineSerde<PrepareCommandError>({kind: 'custom', read() {throw new Error('prepare command error is serialize-only');}, write(value) {const error=value as PrepareCommandError;if(error.kind==='Storage'){const{cause,source,...identities}=error.original as PrepareStorageFailure;const failure=writeShape(SqlImmediateFailureSerde.shape,cause);if(!isJsonObject(failure))throw new TypeError('SQL failure object required');return{code:'storage',reason:{...identities,...failure,...(source===null?{}:{source:writeShape(WritingSourceDiagnosticSerde.shape,source)})}};}if(error.kind==='Native'){const original=error.original as WritingNativeError,native=writeShape(NativeHostErrorSerde.shape,original.original);if(!isJsonObject(native))throw new TypeError('Native error object required');return{...native,...error.identities};}return error.toJSON();}});
 export const preparationIntent = (request: PrepareRequest, compactRevision: bigint | null): WritingPrepareIntent => new WritingPrepareIntent(request, compactRevision);
 export function preparationFailure(request: PrepareRequest, cause: WritingSubmissionError): PrepareCommandError {if (cause.kind === 'Native') return new PrepareCommandError('Native', cause.original as WritingNativeError, {conversationId: request.conversationId, manuscriptId: request.context.manuscriptId, operationId: request.requestId}); if (cause.kind === 'Storage') {const [failure, source] = (cause.original as WritingStorageError).intoParts(); return storageFailureWithSource(request, failure, source);} return new PrepareCommandError('Preparation', PreviewError.from(cause));}

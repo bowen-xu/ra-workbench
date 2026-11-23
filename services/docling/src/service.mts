@@ -63,6 +63,19 @@ async function body(request: IncomingMessage): Promise<unknown> {
 function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
+function validBase64(value: string): boolean {
+  if (value.length % 4 !== 0) return false;
+  let padding = 0;
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index);
+    if (code === 61) {
+      if (++padding > 2 || index < value.length - 2) return false;
+      continue;
+    }
+    if (padding !== 0 || !(code >= 0x30 && code <= 0x39 || code >= 0x41 && code <= 0x5a || code >= 0x61 && code <= 0x7a || code === 0x2b || code === 0x2f)) return false;
+  }
+  return true;
+}
 
 /** The original one-slot semaphore, with cancellable queue admission. */
 class InferenceSlot {
@@ -134,7 +147,7 @@ export function createDoclingServer(state: ServiceState): { server: Server; clos
       if (!Array.isArray(payload.sources) || payload.sources.length !== 1) throw new Error("one PDF source required");
       const source = record(payload.sources[0]);
       if (source.kind !== "file" || typeof source.base64_string !== "string") throw new Error("only PDF byte input supported");
-      if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(source.base64_string)) throw new Error("invalid bytes");
+      if (!validBase64(source.base64_string)) throw new Error("invalid bytes");
       const bytes = Buffer.from(source.base64_string, "base64");
       if (!bytes.subarray(0, 5).equals(Buffer.from("%PDF-"))) throw new Error("PDF input required");
       const start = performance.now();

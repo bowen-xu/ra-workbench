@@ -118,4 +118,4 @@ export * as forkCommands from './fork-commands.mts';
 export * as forkOriginCommands from './fork-origin-commands.mts';
 export * as searchCommands from './search-commands.mts';
 export type {WritingContextBuffer, WritingContextFile, WritingContextRequest, WritingContextSelection} from './writing-context.mts';
-export {WritingContextError} from './writing-context.mts';
+export type {WritingContextError} from './writing-context.mts';

@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 import { checkNativeBoundaries } from "./native-workbench-boundaries.mts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const read = file => JSON.parse(readFileSync(resolve(root, file), "utf8"));
-const report = checkNativeBoundaries(root,
+const read = (file: string): any => JSON.parse(readFileSync(resolve(root, file), "utf8"));
+const report: any = checkNativeBoundaries(root,
   read("docs/architecture/native-workbench-boundaries.policy.json"),
   read("docs/architecture/native-workbench-boundaries.exceptions.json"));
 if (process.argv.includes("--json")) process.stdout.write(JSON.stringify(report, null, 2) + "\n");

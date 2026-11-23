@@ -2,7 +2,7 @@
 import {randomUUID} from 'node:crypto';
 import {realpath} from 'node:fs/promises';
 import type {Connection} from '../../../storage/connection.mts';
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import {WritingSubmissionError,checkBinding,validateScope,type WritingSubmissionReceipt} from '../../writing-submission.mts';
 import {read} from '../../repository/submissions.mts';
 import * as executionWorkspaces from '../../repository/execution-workspaces.mts';

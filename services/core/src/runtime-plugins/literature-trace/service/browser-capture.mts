@@ -1,5 +1,6 @@
 import {traceRuntimeError} from '../service-error.mts';
 // Original literature_trace/service/browser_capture.rs. Accepted capture owns its lifetime through final settlement.
+import {traceError} from '../service-error.mts';
 import {isDeepStrictEqual} from 'node:util';
 import type {BrowserCaptureInputV1, BrowserCapturePreparationV1} from '@research-assistant/workbench-backend-sdk/browser-capture';
 import type {DecisionOrigin} from '../../../ai/structured-resource-validation.mts';
@@ -11,7 +12,7 @@ import {SaveResources} from '../../literature-catalog/save.mts';
 import {NativeHostError} from '../../native/diagnostics.mts';
 import {OwnedTask} from '../../native/owned-task.mts';
 import * as package_ from '../../native/package.mts';
-import {LiteratureTraceService} from '../service.mts';
+import type {LiteratureTraceService} from '../service.mts';
 export async function browserCaptureDeclared(owner: LiteratureTraceService, key: string): Promise<void> {await package_.acceptBrowserCapture(owner.catalog, key);}
 export function browserCapture(owner: LiteratureTraceService, store: AppStore, key: string, scope: string, input: BrowserCaptureInputV1, bytes: Uint8Array): Promise<JsonValue> {
   const task = new OwnedTask(async () => {
@@ -32,17 +33,17 @@ async function browserCaptureStorage(owner: LiteratureTraceService, key: string)
     try {return new CaptureStorage(await CaptureResources.load(owner.catalog, selected), await SaveResources.load(owner.catalog, selected), await AttachmentResources.loadAttach(owner.catalog, selected));}
     catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw traceRuntimeError(cause).package(key);}
   });
-  try {return await task.take();} catch (cause) {if (cause instanceof NativeHostError) throw cause; throw LiteratureTraceService.error('worker_unavailable', '浏览器采集资源读取线程不可用。');}
+  try {return await task.take();} catch (cause) {if (cause instanceof NativeHostError) throw cause; throw traceError('worker_unavailable', '浏览器采集资源读取线程不可用。');}
 }
 async function prepareBrowserCapture(owner: LiteratureTraceService, key: string, input: BrowserCaptureInputV1): Promise<readonly [BrowserCapturePreparationV1, DecisionOrigin]> {
-  if (process.platform === 'win32') throw LiteratureTraceService.error('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。');
+  if (process.platform === 'win32') throw traceError('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。');
   owner.available(); const slot = await owner.hostMutex.acquire();
   try {
     owner.available(); let result;
     try {
       const host = await owner.ensureHost(key), before = host.requestIdentity(); owner.available(); let output;
       try {output = await host.catalogCall({kind: 'prepareBrowserCapture', input}, 60_000, owner.stopped.signal);} catch (cause) {
-        const error = owner.stopped.signal.aborted ? LiteratureTraceService.error('plugin_host_stopping', '应用正在关闭浏览器采集。') : cause; if (!(error instanceof NativeHostError)) throw error;
+        const error = owner.stopped.signal.aborted ? traceError('plugin_host_stopping', '应用正在关闭浏览器采集。') : cause; if (!(error instanceof NativeHostError)) throw error;
         const current = host.requestIdentity(); if (current !== null && !isDeepStrictEqual(current, before)) {error.instanceId = current[0]; error.requestId = current[1];} else error.requestId = null; throw error;
       }
       if (output.kind !== 'browserCapture') throw host.error('plugin_host_response_mismatch', '浏览器采集结果种类不匹配。');

@@ -1,5 +1,6 @@
 import {traceRuntimeError} from '../service-error.mts';
 // Original literature lifetime drains real index work and retains manager registration through terminal writes.
+import {traceError} from '../service-error.mts';
 import type {EmbeddingAccess} from '../../../ai/embedding.mts';
 import type {CancellationSignal} from '../../../ai/provider/cancellation.mts';
 import type {AppStore} from '../../../storage/index.mts';
@@ -11,7 +12,7 @@ import {reconcile} from '../../literature-index/reconciler.mts';
 import {NativeHostError} from '../../native/diagnostics.mts';
 import {OwnedTask} from '../../native/owned-task.mts';
 import * as package_ from '../../native/package.mts';
-import {LiteratureTraceService} from '../service.mts';
+import type {LiteratureTraceService} from '../service.mts';
 async function worker<T>(run:()=>Promise<T>){const task=new OwnedTask(async()=>{try{return{Ok:await run()} as const;}catch(cause){if(cause instanceof IndexError||cause instanceof NativeHostError)return{Err:IndexError.from(cause)} as const;throw cause;}});let result;try{result=await task.take();}catch{throw new IndexError('Unsettled');}if('Err'in result)throw result.Err;return result.Ok;}
 async function drained<T>(self:LiteratureTraceService,signal:CancellationSignal,run:()=>Promise<T>){let cancellation:Promise<void>|null=null;const stop=()=>{cancellation??=signal.cancel();};self.stopped.signal.addEventListener('abort',stop,{once:true});try{if(self.stopping)stop();return await run();}finally{self.stopped.signal.removeEventListener('abort',stop);if(cancellation!==null)await cancellation;}}
 export async function semanticIndexBackfillIn(self:LiteratureTraceService,db:Connection,key:string){try{self.available();const accepted=await package_.acceptSemanticIndex(self.catalog,key);let resources;try{resources=await IndexResources.load(self.catalog,accepted);}catch(cause){throw traceRuntimeError(cause).package(key);}return await backfillIn(db,resources);}catch(cause){throw IndexError.from(cause);}}

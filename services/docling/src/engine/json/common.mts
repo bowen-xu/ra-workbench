@@ -6,14 +6,10 @@ import type{Formatting,TreeTrack,TreeProv}from'../tree.mts';
 import{doclingDataUri}from'../pixel-digest.mts';
 export type ObjectValue=Record<string,JsonValue>;
 export const SCHEMA_VERSION='1.10.0';
-/**
- * Docling's exported document is ordinary JSON. Rust's usize/u32/u8 fields
- * therefore remain JSON numbers; only fields that are genuinely u64 (such as
- * the FNV hash) use the SDK's bigint representation. Keeping these bounded
- * values as numbers preserves the original wire shape and downstream parser
- * expectations for page numbers and character spans.
- */
-export function integer(value:number):number{if(!Number.isSafeInteger(value)||value<0)throw new RangeError('invalid Docling integer');return value;}
+/** Rust integer fields are emitted through the shared wire codec as exact
+ * integer tokens. Keep them as bigint in the in-memory JsonValue so the SDK
+ * decoder cannot mistake them for IEEE-754 numbers. */
+export function integer(value:number):bigint{if(!Number.isSafeInteger(value)||value<0)throw new RangeError('invalid Docling integer');return BigInt(value);}
 const CODE_LANGUAGES=['Ada','Awk','Bash','bc','C','C#','C++','CMake','COBOL','CSS','Ceylon','Clojure','Crystal','Cuda','Cython','D','Dart','dc','Dockerfile','DocLang','Elixir','Erlang','FORTRAN','Forth','Go','HTML','Haskell','Haxe','Java','JavaScript','JSON','Julia','Kotlin','Latex','Lisp','Lua','Matlab','MoonScript','Nim','OCaml','ObjectiveC','Octave','PHP','Pascal','Perl','Prolog','Python','Racket','Ruby','Rust','SML','SQL','Scala','Scheme','Swift','Tikz','TypeScript','VisualBasic','XML','YAML'];
 const asciiLower=(value:string):string=>value.replace(/[A-Z]/gu,c=>c.toLowerCase());
 export function codeLanguage(language:string|null):string{return language===null?'unknown':CODE_LANGUAGES.find(value=>asciiLower(value)===asciiLower(language))??'unknown';}
@@ -24,10 +20,8 @@ export const refValue=(value:string):ObjectValue=>({'$ref':value});
 export function refIndex(value:string):number|null{const last=value.split('/').at(-1);if(last===undefined||!/^\d+$/u.test(last))return null;const number=Number(last);return Number.isSafeInteger(number)?number:null;}
 export function groupIndex(value:string):number{const index=refIndex(value);if(index===null)throw new Error('group ref');return index;}
 export function unescapeText(text:string):string{return text.replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&').replaceAll('\\_','_');}
-/** Rust serializes this u64 as a JSON number; expose the same rounded JS
- * number at the document boundary rather than leaking an SDK bigint into a
- * value that callers pass through JSON.stringify. */
-export function fnv1a(value:string):number{let hash=0xcbf29ce484222325n;for(const byte of Buffer.from(value)){hash^=BigInt(byte);hash=BigInt.asUintN(64,hash*0x100000001b3n);}return Number(hash);}
+/** Preserve the full Rust u64 FNV-1a value through the shared JSON wire. */
+export function fnv1a(value:string):bigint{let hash=0xcbf29ce484222325n;for(const byte of Buffer.from(value)){hash^=BigInt(byte);hash=BigInt.asUintN(64,hash*0x100000001b3n);}return hash;}
 export function round2(value:number):number{return(Math.sign(value)*Math.round(Math.abs(value)*100))/100;}
 export const numberValue=(value:number):number|null=>Number.isFinite(value)?value:null;
 export function formattingJson(value:Formatting):JsonValue{return{bold:value.bold,italic:value.italic,underline:value.underline,strikethrough:value.strikethrough,script:value.script};}

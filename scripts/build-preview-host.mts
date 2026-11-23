@@ -2,23 +2,21 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
 import {createRequire} from "node:module";
-import {withCachedBuild} from "../.dependencies/sdk/tooling/build-artifacts.mjs";
+import {withCachedBuild} from "./build-artifacts.mts";
 import {prepareNoteQuery} from "./prepare-note-query.mts";
-import {prepareDictionary} from "./prepare-dictionary.mts";
 import {emitPreviewModules, packPreview} from "../preview-host/plugin-preview.mts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(path.join(root, "apps/web/package.json"));
 const receipt = await withCachedBuild({root, kind: "preview-host", exclude: ["apps/web/public/dictionary"], inputs: [
-  "apps/web", "packages/ui", "preview-host", "tests/setup", "apps/desktop/agent-resources", "scripts/build-preview-host.mts", "scripts/prepare-note-query.mts", "scripts/prepare-dictionary.mts",
+  "apps/web", "packages/ui", "preview-host", "tests/setup", "apps/desktop/agent-resources", "scripts/build-preview-host.mts", "scripts/prepare-note-query.mts",
   "patches", "tsconfig.preview-host.json", "tsconfig.base.json", "package.json", "pnpm-lock.yaml",
 ]}, async ({workDirectory, logDirectory, output}) => {
   prepareNoteQuery();
-  await prepareDictionary();
-  const {loadConfigFromFile} = await import(pathToFileURL(require.resolve("vite")));
+  const {loadConfigFromFile} = await import(pathToFileURL(require.resolve("vite")).href);
   const config = await loadConfigFromFile({command: "build", mode: "production"},
     path.join(root, "apps/web/vite.config.ts"), path.join(root, "apps/web"));
-  const sdk = config?.config.plugins.flat(Infinity).find(plugin => plugin?.name === "workbench-runtime-sdk");
+  const sdk = config?.config.plugins.flat(Infinity).find((plugin: unknown) => plugin !== null && typeof plugin === "object" && "name" in plugin && plugin.name === "workbench-runtime-sdk") as {api?: {facades: readonly {source: string; name: string}[]}} | undefined;
   if (!sdk?.api?.facades) throw new Error("preview_host_sdk_surface_missing");
   await emitPreviewModules({root, config: path.join(root, "tsconfig.preview-host.json"),
     sourceRoots: ["apps/web/src", "apps/desktop/agent-resources"],
@@ -29,7 +27,7 @@ const receipt = await withCachedBuild({root, kind: "preview-host", exclude: ["ap
   const surface = JSON.parse(await fs.readFile(path.join(root, "apps/web/previewHostSurface.json"), "utf8"));
   const metadata = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8"));
   const frontend = JSON.parse(await fs.readFile(path.join(root, "apps/web/package.json"), "utf8"));
-  const exports = {".": {types: "./modules/preview-host/index.d.ts", import: "./modules/preview-host/index.js"},
+  const exports: Record<string, unknown> = {".": {types: "./modules/preview-host/index.d.ts", import: "./modules/preview-host/index.js"},
     "./package.json": "./package.json", "./tooling": "./tooling.mjs", "./styles": "./modules/apps/web/src/core/styles.css",
     "./api-test-host": {types: "./api-test-client.d.mts", import: "./api-test-client.mjs"}};
   for (const module of surface.modules) exports["./" + module.name] = {

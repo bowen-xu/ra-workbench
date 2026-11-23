@@ -8,7 +8,7 @@ import {ModelError} from '@research-assistant/agent-core/model';
 import {AgentServiceError, freshLease, nowMs, type AgentSessionService} from '../service.mts';
 import type {AgentCancellation} from '../cancellation.mts';
 import type {TaskReceipt, TaskObservation, TaskCompletion} from '../tasks.mts';
-import type {TaskSettlement} from '../../data-interface/task-settlement.mts';
+import type {TaskSettlement} from '../../data-interface/sql-immediate/task-settlement.mts';
 export interface OwnedTurn {turn_id: string; task: TaskReceipt}
 export interface TurnOwnership {value: boolean}
 export type TurnOperation = (turn: string, signal: AgentCancellation) => Promise<void>;
@@ -41,5 +41,5 @@ export async function reconcileStoppedTurn(this: AgentSessionService, id: Conver
 export function settlementDiagnostic(task: TaskSettlement, cause: unknown): ToolOutcomeDiagnostic | null {
   if(!(cause instanceof SqlImmediateFailure))return null;
   const detail = cause.diagnostic(); if (detail === undefined) return null;
-  try {return ToolOutcomeDiagnostic.tryFromValue({code: cause.code, phase: detail.phase, safeCause: detail.safeCause, conversationId: task.conversation_id, requestId: task.request_id, turnId: task.turn_id, operationId: detail.operationId, sqliteCode: detail.sqliteCode, sqliteExtendedCode: detail.sqliteExtendedCode === null ? null : BigInt(detail.sqliteExtendedCode)});} catch {return null;}
+  try {return ToolOutcomeDiagnostic.tryFromValue({code: cause.code, phase: detail.phase, safeCause: detail.safeCause, conversationId: task.conversationId, requestId: task.requestId, turnId: task.turnId, operationId: detail.operationId, sqliteCode: detail.sqliteCode, sqliteExtendedCode: detail.sqliteExtendedCode === null ? null : BigInt(detail.sqliteExtendedCode)});} catch {return null;}
 }

@@ -8,6 +8,8 @@ import {migrateLogSchema} from './sqlite-log-schema.mts';
 import {MAX_POSITION, decodeState, decodePosition, positionKey, validateEnvelope} from './envelope.mts';
 import {LogError} from './error.mts';
 import {Account, type Reservation} from './extent.mts';
+import type {LogIoCounters} from './io-counters.mts';
+import {SharedQuota, type SharedReservation} from './shared-quota.mts';
 
 /** Finite SQL operations used by this producer. App-selected physical owners
  * can supply the same SQLite format without a dependency back to Core. */
@@ -34,10 +36,14 @@ export interface SqliteLogOptions {
   /** Optional physical extent ledger owned by the caller. It observes the
    * SQLite database, WAL and SHM files without taking a file lease. */
   readonly extentAccount?: Account;
+  /** Optional persistent cross-process admission ledger. */
+  readonly sharedQuota?: SharedQuota;
   /** Optional host physical connection. The log owns and closes its result. */
   readonly connectionFactory?: (filename: string) => Promise<LogConnection>;
   /** Test hooks surround actual native transactions and never replace storage. */
   readonly fault?: (phase: LogFaultPhase) => void | Promise<void>;
+  /** Optional observer owned by a test/application benchmark; never owns the log. */
+  readonly ioCounters?: LogIoCounters;
 }
 
 export interface MaterializedPrefixProof {
@@ -129,6 +135,10 @@ export class SqliteLog implements DurableLog {
         throw new DataRuntimeError('data_corrupt_log', {epoch: head.epoch, position: head.position});
       }
       await chmod(filename, 0o600);
+      if (options.ioCounters !== undefined) {
+        options.ioCounters.recordWriteAttempt(); options.ioCounters.recordWriteBytes(await owner.managedBytes());
+        options.ioCounters.recordSyncAttempt();
+      }
       return owner;
     } catch (cause) {
       await connection.close();
@@ -202,9 +212,14 @@ export class SqliteLog implements DurableLog {
       throw new DataRuntimeError('data_capacity_not_accepted', {epoch: head.epoch, position});
     }
     let extentReservation: Reservation | undefined;
-    try {extentReservation = this.options.extentAccount?.reserve(BigInt(reservation), 'admission');}
+    let sharedReservation: SharedReservation | undefined;
+    try {
+      sharedReservation = await this.options.sharedQuota?.reserve(BigInt(reservation), 'admission');
+      extentReservation = this.options.extentAccount?.reserve(BigInt(reservation), 'admission');
+    }
     catch (cause) {throw new DataRuntimeError('data_capacity_not_accepted', {epoch: head.epoch, position, cause});}
     try {
+      this.options.ioCounters?.recordWriteAttempt();
       await this.options.fault?.('beforeAppend');
       if (device) await this.connection.exec('pragma synchronous=full');
       await this.connection.transaction(async transaction => {
@@ -214,12 +229,14 @@ export class SqliteLog implements DurableLog {
           positionKey(position), device ? 1 : 0, positionKey(position));
       });
       await this.options.fault?.('afterAppendCommit');
+      this.options.ioCounters?.recordWriteBytes(payload.length);
       await this.refreshExtent();
       if (device) await this.connection.exec('pragma synchronous=normal');
     } catch (cause) {
+      this.options.ioCounters?.recordWriteError();
       this.poisoned = true;
       throw new DataRuntimeError('data_commit_unknown', {epoch: head.epoch, position, cause});
-    } finally {extentReservation?.close();}
+    } finally {extentReservation?.close(); await sharedReservation?.close();}
   }
 
   async readRange(start: bigint, records: number, bytes: number): Promise<readonly LogEntry[]> {
@@ -255,8 +272,9 @@ export class SqliteLog implements DurableLog {
 
   async sync(): Promise<bigint> {
     const head = await this.head();
-    if (head.synced === head.position) return head.position;
+    if (head.synced === head.position && this.options.ioCounters === undefined) return head.position;
     try {
+      this.options.ioCounters?.recordSyncAttempt();
       await this.connection.exec('pragma synchronous=full;');
       await this.connection.transaction(async transaction => {
         await transaction.run('update log_state set synced=accepted');
@@ -267,6 +285,7 @@ export class SqliteLog implements DurableLog {
       await this.connection.exec('pragma synchronous=normal;');
       return head.position;
     } catch (cause) {
+      this.options.ioCounters?.recordSyncError();
       this.poisoned = true;
       throw new DataRuntimeError('data_log_sync_unknown', {epoch: head.epoch, position: head.position, cause});
     }
@@ -298,12 +317,23 @@ export class SqliteLog implements DurableLog {
   async backup(destination: string): Promise<void> {
     this.ensureReady();
     const backup = this.connection.backup(destination);
-    try {while (!await backup.step(256)) await new Promise<void>(resolve => setTimeout(resolve, 5));}
-    finally {await backup.finish();}
+    try {
+      let complete = false;
+      while (!complete) {
+        let reservation: SharedReservation | undefined;
+        try {
+          reservation = await this.options.sharedQuota?.reserve(BigInt(256 * this.pageSize), 'maintenance');
+          complete = await backup.step(256);
+          await this.observeSharedFileSet(destination);
+        } finally { await reservation?.close(); }
+        if (!complete) await new Promise<void>(resolve => setTimeout(resolve, 5));
+      }
+    } finally {await backup.finish();}
     await chmod(destination, 0o600);
     const {open} = await import('node:fs/promises');
     const file = await open(destination, 'r+');
     try {await file.sync();} finally {await file.close();}
+    await this.observeSharedFileSet(destination);
   }
 
   async managedBytes(): Promise<number> {
@@ -364,8 +394,20 @@ export class SqliteLog implements DurableLog {
     }
   }
   private async refreshExtent(): Promise<void> {
-    const account = this.options.extentAccount; if (account === undefined) return;
-    for (const suffix of ['', '-wal', '-shm']) account.observe(this.filename + suffix, BigInt(await fileBytes(this.filename + suffix) ?? 0));
+    const account = this.options.extentAccount;
+    if (account === undefined && this.options.sharedQuota === undefined) return;
+    for (const suffix of ['', '-wal', '-shm']) {
+      const filename = this.filename + suffix, bytes = BigInt(await fileBytes(filename) ?? 0);
+      account?.observe(filename, bytes);
+      await this.options.sharedQuota?.observe(filename, bytes);
+    }
+  }
+  private async observeSharedFileSet(filename: string): Promise<void> {
+    const quota = this.options.sharedQuota; if (quota === undefined) return;
+    for (const suffix of ['', '-wal', '-shm']) {
+      const target = filename + suffix;
+      await quota.observe(target, BigInt(await fileBytes(target) ?? 0));
+    }
   }
 }
 

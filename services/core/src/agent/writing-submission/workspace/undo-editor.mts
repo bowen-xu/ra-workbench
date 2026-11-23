@@ -1,7 +1,7 @@
 // Original single editor transaction for the prepared inverse plan, with durable historical port receipts.
 import {realpath} from 'node:fs/promises';
 import type {WritingSubmissionService} from '../../writing-submission.mts';
-import {LeaseError,ProposalObjects} from '../../workspace/index.mts';
+import {LeaseError,ProposalObjects} from '../../workspace.mts';
 import type {ApplicationScope} from '../../repository/proposal-applications.mts';
 import * as undos from '../../repository/proposal-undos.mts';
 import type {StoredUndo} from '../../repository/proposal-undos.mts';

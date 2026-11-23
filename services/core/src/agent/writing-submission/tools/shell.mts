@@ -1,12 +1,13 @@
 import {Scope} from '../../writing-workspace-commands.mts';
+import {ownedValueEqual} from '@research-assistant/agent-core/primitives';
 // Original lazy shared execution-copy owner. Successor uncertainty closes re-entry until the same identity is recovered.
 import {randomUUID} from 'node:crypto';
 import {RunError} from '@research-assistant/agent-core/runner';
 import {ModelError} from '@research-assistant/agent-core/model';
-import {SubmissionError,SubmissionRecordSerde,type SubmissionRecord} from '@research-assistant/agent-core/submission';
+import {SubmissionError,type SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {FileChange,WorkspaceIdentity} from '@research-assistant/agent-core/workspace';
 import {HookContextError} from '@research-assistant/agent-core/context/compaction-hooks';
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import type {Connection} from '../../../storage/connection.mts';
 import {AsyncMutex} from '../../../storage/synchronization.mts';
 import type {AgentSessionService} from '../../service.mts';
@@ -15,7 +16,7 @@ import * as executionWorkspaces from '../../repository/execution-workspaces.mts'
 import type {Binding} from '../../repository/execution-workspaces.mts';
 import {ShellTools,type ExecRequest,type ShellRequest} from '../../shell-tools.mts';
 import {WorkspaceShellHost} from '../../shell-tools/workspace-host.mts';
-import type {ChangeContent,WorkspaceLease} from '../../workspace/index.mts';
+import type {ChangeContent,WorkspaceLease} from '../../workspace.mts';
 import {WritingSubmissionService,WritingSubmissionError} from '../../writing-submission.mts';
 import type {WorkspaceReview,WorkspaceError} from '../workspace.mts';
 import {bindingEqual} from '../workspace.mts';
@@ -46,7 +47,7 @@ export class Host{
  async scope(_scope:WorkspaceIdentity){const[,binding]=await this.current();return{conversation_id:binding.conversation_id,turn_id:binding.turn_id,lease_id:binding.lease_id,environment_id:`manuscript:${binding.manuscript_id}`};}
  async authorize(scope:WorkspaceIdentity,request:ShellRequest){this.executionRequested=true;return(await this.current())[0].authorize(scope,request);}
  async launch(registry:ProcessRegistry,scope:WorkspaceIdentity,request:ExecRequest){this.executionRequested=true;return(await this.current())[0].launch(registry,scope,request);}
- private sameRecord(record:SubmissionRecord){return Buffer.from(SubmissionRecordSerde.encode(record)).equals(Buffer.from(SubmissionRecordSerde.encode(this.record)));}
+ private sameRecord(record:SubmissionRecord){return ownedValueEqual(record,this.record);}
  currentLease(record:SubmissionRecord){if(!this.sameRecord(record))throw new RunError('ToolRejected');return this.currentExisting()?.[1].lease_id??null;}
  async workspace(record:SubmissionRecord){if(!this.sameRecord(record))throw new RunError('ToolRejected');const[host,binding,generation]=await this.current();return{host,binding,grant:generation===null?originalGrant():generationGrant(generation[0],generation[1])};}
  async authorizeArtifactRead(record:SubmissionRecord){if(!this.sameRecord(record))throw new HookContextError();const db=await this.store.connection().catch(()=>{throw new HookContextError();});try{let saved;try{saved=await executionWorkspaces.read(db.raw,this.binding.conversation_id,this.binding.request_id);}catch{throw new HookContextError();}if(saved===null||!bindingEqual(saved[0],this.binding))throw new HookContextError();try{await executionWorkspaces.authorize(db.raw,saved[0],saved[1]);}catch{throw new HookContextError();}}finally{await db.close();}}

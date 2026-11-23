@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@appthreat/sqlite3": "9.1.0",
+    "@research-assistant/node-runtime": "workspace:*",
     "@research-assistant/workbench-backend-sdk": "0.1.0"
   }
 }

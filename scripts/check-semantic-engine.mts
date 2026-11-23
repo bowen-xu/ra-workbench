@@ -9,4 +9,4 @@ execFileSync(compilerExecutable(), ['-p', 'services/core/tsconfig.semantic-engin
 const directory = path.join(root, 'services/core/lib/src/semantic-engine');
 execFileSync(process.execPath, ['--no-experimental-strip-types', '--test', '--test-concurrency=1',
   path.join(directory, 'runtime/tests.test.mjs'), path.join(directory, 'semantic-engine-store.test.mjs')], {cwd: root, stdio: 'inherit'});
-console.info(JSON.stringify({status: 'passed', testFiles: 2, cases: 6, emittedJavaScript: true, nativeProvider: '@lancedb/lancedb'}));
+console.info(JSON.stringify({status: 'passed', testFiles: 2, cases: 7, emittedJavaScript: true, nativeProvider: '@lancedb/lancedb'}));

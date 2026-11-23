@@ -90,11 +90,11 @@ test('journal_start_and_terminal_must_match_the_original_request_and_task_kind',
 test('rollback_removes_visible_turn_but_does_not_reinterpret_executed_request_as_unstarted',async()=>{
  const{f,intent,record}=await prepared();await admitted(f,intent,record);const item=randomUUID();
  const payloads:EventPayload[]=[{type:'turnStarted',turnId:record.turn_id,contextSnapshotId:record.context_snapshot_id,model:structuredClone(record.input.model),taskKind:'regular'},
-  {type:'itemStarted',turnId:record.turn_id,itemId:item,kind:'userMessage'},{type:'textDelta',turnId:record.turn_id,itemId:item,text:record.input.text},
+  {type:'itemStarted',turnId:record.turn_id,itemId:item,kind:{type:'userMessage'}},{type:'textDelta',turnId:record.turn_id,itemId:item,text:record.input.text},
   {type:'itemCompleted',turnId:record.turn_id,itemId:item},{type:'turnFinished',turnId:record.turn_id,outcome:'completed'}];
  const events=payloads.map((payload,index)=>AgentEvent.new(record.conversation_id,BigInt(index)+1n,0n,record.request_id,payload));
  await f.db.write(JournalCommand.new(record.conversation_id,randomUUID(),0n,events,null,1790000000000n),{});await f.db.materialize();
- const event=AgentEvent.new(record.conversation_id,6n,0n,randomUUID(),{type:'conversationRolledBack',turnId:record.turn_id,userTurns:1n});
+ const event=AgentEvent.new(record.conversation_id,6n,0n,randomUUID(),{type:'conversationRolledBack',turnId:record.turn_id,userTurns:1});
  await f.db.raw.run(async sql=>{await sql.run('insert into agent_items(conversation_id,ordinal,schema_version,payload_json) values(?1,5,1,?2)',[record.conversation_id,Buffer.from(encodeAgentEvent(event)).toString('utf8')]);await sql.run('update agent_conversations set durable_count=6 where id=?1',[record.conversation_id]);});
  assertStarted(await f.db.inspectQueueStart(intent),record.turn_id);await f.close();
 });

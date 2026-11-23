@@ -10,13 +10,13 @@ export async function installContextCheckpoint(this: AgentSessionService, checkp
   try {
     const session = guard.owner.value; if (!session || session.needsRecovery() || session.projection().activeTurn() !== checkpoint.turn_id) throw new checkpoint_store.CheckpointStoreError('Inactive');
     if (session.projection().seq() !== expected) throw new checkpoint_store.CheckpointStoreError('Conflict'); if (this.compactionDb === null) throw new checkpoint_store.CheckpointStoreError('Unavailable');
-    const identity = session.hasTokenBudgetWindow() || checkpoint.binding.kind === 'resetWindow' ? await this.restoreTokenBudgetWindowOwned(session, checkpoint.conversation_id, checkpoint.turn_id) : null;
+    const identity = session.hasTokenBudgetWindow() || checkpoint.binding.kind === 'reset_window' ? await this.restoreTokenBudgetWindowOwned(session, checkpoint.conversation_id, checkpoint.turn_id) : null;
     if (identity?.first === checkpoint.window_id) throw new checkpoint_store.CheckpointStoreError('Invalid');
     if (identity !== null && identity.current !== checkpoint.window_id && identity.previous !== checkpoint.window_id) {
       try {const candidate = token_budget.TokenBudgetWindow.restore(identity.number, identity.first, identity.previous, identity.current); candidate.advance(checkpoint.window_id);} catch {throw new checkpoint_store.CheckpointStoreError('Invalid');}
     }
     const installed = await new SqliteContextCheckpointStore(this.compactionDb).installOwned(checkpoint, expected, cancellation);
-    if (installed === 'Installed') {if (identity !== null) {try {session.advanceTokenBudgetWindow(checkpoint.turn_id, identity.current, checkpoint.window_id);} catch {throw new checkpoint_store.CheckpointStoreError('Invalid');}} session.clearNewContextWindowRequest();}
+    if (installed.kind === 'installed') {if (identity !== null) {try {session.advanceTokenBudgetWindow(checkpoint.turn_id, identity.current, checkpoint.window_id);} catch {throw new checkpoint_store.CheckpointStoreError('Invalid');}} session.clearNewContextWindowRequest();}
     return installed;
   } finally {guard.release();}
 }

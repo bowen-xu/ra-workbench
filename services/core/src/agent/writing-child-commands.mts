@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/agent-core/primitives';
 // Original core/agent/writing_child_commands.rs, c54f796. Children use the ordinary frozen writing submission/runner.
 import {randomUUID} from 'node:crypto';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
@@ -24,18 +25,20 @@ export interface Response {schemaVersion: number; childConversationId: string; r
 export const ResponseSerde = defineSerde<Response>({kind: 'struct', denyUnknown: false, fields: {schemaVersion: {shape: {kind: 'u8'}}, childConversationId: {shape: {kind: 'uuid'}}, requestId: {shape: {kind: 'uuid'}}, turnId: {shape: {kind: 'uuid'}}, contextSnapshotId: {shape: {kind: 'uuid'}}}});
 export type ErrorKind = 'InvalidRequest' | 'ParentNotRunning' | 'ParentNotFound' | 'StorageUnavailable' | 'CatalogMutation' | 'ChildSubmissionUnconfirmed' | 'ArchiveMutation' | 'ChildTrackingUnconfirmed' | 'ExecutionUnavailable' | 'RecoveryUnavailable' | 'RecoveryRestoreUnavailable' | 'RecoveryAdmissionUnavailable' | 'RecoveryTrackingUnavailable' | 'RecoveryParentBindingUnavailable' | 'RecoveryChildBindingUnavailable' | 'RecoveryTaskUnavailable' | 'RecoverySubmissionUnavailable' | 'RecoveryContextUnavailable' | 'RecoveryTurnUnavailable' | 'RecoveryValidationUnavailable' | 'RecoveryModelUnavailable' | 'ChildPreparationUnavailable' | 'ChildAdmissionUnavailable' | 'ChildTrackingUnavailable';
 export class WritingChildError extends Error {
-  constructor(readonly kind: ErrorKind, readonly original: childCreation.CreationFailure | childSubmission.SubmissionFailure | childArchive.ArchiveFailure | runtime.TrackingFailure | null = null) {super(original instanceof Error ? original.message : kind); this.name = 'WritingChildError';}
-  toJSON(): JsonValue {
+  readonly original: childCreation.CreationFailure | childSubmission.SubmissionFailure | childArchive.ArchiveFailure | runtime.TrackingFailure | null;
+  constructor(readonly kind: ErrorKind, original: unknown = null) {if (original !== null && !(original instanceof childCreation.CreationFailure || original instanceof childSubmission.SubmissionFailure || original instanceof childArchive.ArchiveFailure || original instanceof runtime.TrackingFailure)) throw original; super(original instanceof Error ? original.message : kind); this.name = 'WritingChildError'; this.original = original;}
+  toJSON(): Record<string, JsonValue> {
     const code = this.kind[0]!.toLowerCase() + this.kind.slice(1);
     switch (this.kind) {
-      case 'CatalogMutation': return {code, ...decodeJsonValue(childCreation.CreationFailureSerde.encode(this.original as childCreation.CreationFailure))};
-      case 'ChildSubmissionUnconfirmed': return {code, ...decodeJsonValue(childSubmission.SubmissionFailureSerde.encode(this.original as childSubmission.SubmissionFailure))};
-      case 'ArchiveMutation': return {code, ...decodeJsonValue(childArchive.ArchiveFailureSerde.encode(this.original as childArchive.ArchiveFailure))};
-      case 'ChildTrackingUnconfirmed': return {code, ...decodeJsonValue(runtime.TrackingFailureSerde.encode(this.original as runtime.TrackingFailure))};
+      case 'CatalogMutation': return {code, ...objectFields(decodeJsonValue(childCreation.CreationFailureSerde.encode(this.original as childCreation.CreationFailure)))};
+      case 'ChildSubmissionUnconfirmed': return {code, ...objectFields(decodeJsonValue(childSubmission.SubmissionFailureSerde.encode(this.original as childSubmission.SubmissionFailure)))};
+      case 'ArchiveMutation': return {code, ...objectFields(decodeJsonValue(childArchive.ArchiveFailureSerde.encode(this.original as childArchive.ArchiveFailure)))};
+      case 'ChildTrackingUnconfirmed': return {code, ...objectFields(decodeJsonValue(runtime.TrackingFailureSerde.encode(this.original as runtime.TrackingFailure)))};
       default: return {code};
     }
   }
 }
+function objectFields(value:JsonValue):Record<string,JsonValue>{if(!isJsonObject(value))throw new globalThis.Error('serialized child failure must be an object');return value;}
 export {WritingChildError as Error};
 export const ErrorSerde = defineSerde<WritingChildError>({kind: 'custom', read() {throw new Error('writing child error is serialize-only');}, write(value) {return (value as WritingChildError).toJSON();}});
 export const agentSpawnWritingChild = (store: AppStore, catalog: SqliteConversationCatalog, service: WritingSubmissionService, models: AgentModelResolver, sessions: AgentSessionService, request: Request): Promise<Response> => spawnWritingChild(store, catalog, service, models, sessions, request);

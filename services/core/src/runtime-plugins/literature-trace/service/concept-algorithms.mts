@@ -1,5 +1,6 @@
 import {traceRuntimeError} from '../service-error.mts';
 // Original algorithm stages retain separate autocommit start/finish and one explicit result transaction.
+import {traceError} from '../service-error.mts';
 import type {ConceptAlgorithmRun,SharedFoundationsDraft} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/algorithms';
 import type {KnowledgeValidationInputV1} from '@research-assistant/workbench-backend-sdk/knowledge-promotion';
 import {rustTrim} from '@research-assistant/workbench-backend-sdk/rust-values';
@@ -16,7 +17,7 @@ import {NativeHostError} from '../../native/diagnostics.mts';
 import {OwnedTask} from '../../native/owned-task.mts';
 import type {SafeDatabaseError} from '../../native/safe-database-error.mts';
 import * as package_ from '../../native/package.mts';
-import {LiteratureTraceService} from '../service.mts';
+import type {LiteratureTraceService} from '../service.mts';
 import {NativeKnowledgePolicy} from './knowledge-policy.mts';
 import * as knowledgeFailure from './knowledge-failure.mts';
 import {identified} from './concept-capture.mts';
@@ -104,16 +105,16 @@ export async function conceptAlgorithmRun(self:LiteratureTraceService,store:AppS
   self.available();const lifetime=await self.doiOperations.read();try{
     const sql=await algorithmSql(self,key,false);
     // The original command opens/drops its store before validating the requested ID.
-    try{await worker(async()=>{let guard;try{guard=await store.connection();}catch(cause){throw AiError.fromStorage(cause);}await guard.close();},()=>LiteratureTraceService.error('worker_unavailable','算法读取工作线程不可用。'));}catch(cause){if(cause instanceof AiError)throw commandError(cause,key);throw cause;}
+    try{await worker(async()=>{let guard;try{guard=await store.connection();}catch(cause){throw AiError.fromStorage(cause);}await guard.close();},()=>traceError('worker_unavailable','算法读取工作线程不可用。'));}catch(cause){if(cause instanceof AiError)throw commandError(cause,key);throw cause;}
     const policy=new NativeKnowledgePolicy(null,'算法运行读取来源已变化。');
     await algorithmRule(self,key,policy,0n,{kind:'algorithmId',purpose:'run',isEmpty:rustTrim(runId)==='',bytes:BigInt(Buffer.byteLength(runId))});
     try{return await worker(async()=>{
       let guard;try{guard=await store.connection();}catch(cause){throw AiError.fromStorage(cause);}
       try{try{evolution.validateRunId(policy,runId);}catch(cause){if(!(cause instanceof PromotionError))throw cause;throw cause.kind==='Failed'?cause.detail:new AiError('TemporaryUnavailable');}try{return await algorithmRuns.get(guard.raw,sql,rustTrim(runId));}catch(cause){throw AiError.fromKnowledge(cause);}}finally{await guard.close();}
-    },()=>LiteratureTraceService.error('worker_unavailable','算法读取工作线程不可用。'));}catch(cause){if(cause instanceof AiError)throw commandError(cause,key);throw cause;}
+    },()=>traceError('worker_unavailable','算法读取工作线程不可用。'));}catch(cause){if(cause instanceof AiError)throw commandError(cause,key);throw cause;}
   }finally{lifetime.release();}
 }
-export async function algorithmSql(self:LiteratureTraceService,key:string,withFoundations:boolean):Promise<KnowledgeSql>{return worker(async()=>{const accepted=await package_.acceptAnalysisWorkflow(self.catalog,key);await package_.acceptConcepts(self.catalog,key);try{return await(withFoundations?KnowledgeSql.loadFoundations(self.catalog,accepted):KnowledgeSql.loadAlgorithm(self.catalog,accepted));}catch(cause){throw traceRuntimeError(cause).package(key);}},()=>LiteratureTraceService.error('worker_unavailable','算法资源工作线程不可用。'));}
+export async function algorithmSql(self:LiteratureTraceService,key:string,withFoundations:boolean):Promise<KnowledgeSql>{return worker(async()=>{const accepted=await package_.acceptAnalysisWorkflow(self.catalog,key);await package_.acceptConcepts(self.catalog,key);try{return await(withFoundations?KnowledgeSql.loadFoundations(self.catalog,accepted):KnowledgeSql.loadAlgorithm(self.catalog,accepted));}catch(cause){throw traceRuntimeError(cause).package(key);}},()=>traceError('worker_unavailable','算法资源工作线程不可用。'));}
 async function algorithmRule(self:LiteratureTraceService,key:string,policy:NativeKnowledgePolicy,ordinal:bigint,input:KnowledgeValidationInputV1){const[decision,origin]=await self.analysisWorkflowDecision(key,{kind:'knowledgeValidation',ordinal,input:structuredClone(input)});if(decision.kind!=='knowledgeValidation')throw commandError(identified('plugin_host_response_mismatch','概念算法校验种类不匹配。',origin),key);policy.remember(input,decision.decision,origin);}
 function commandError(error:AiError,key:string){return knowledgeFailure.commandError('ConceptAlgorithm',error,key);}
 function mutationError(error:AiError|null,phase:string,outcome:HbsOutcome,key:string,rollback:SafeDatabaseError|null){return knowledgeFailure.mutationError('ConceptAlgorithm',error,phase,outcome,key,rollback);}

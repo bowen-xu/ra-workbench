@@ -6,7 +6,7 @@ import type {ToolOutput} from '../../runner/index.mts';
 import {ToolRegistration} from '../../tool-registry.mts';
 export const NEW_CONTEXT = 'new_context';
 export const GET_CONTEXT_REMAINING = 'get_context_remaining';
-export interface TokenBudgetToolRuntime {requestNewWindow(): Promise<void>; tokensRemaining(): Promise<bigint | null>}
+export interface TokenBudgetToolRuntime {requestNewWindow(signal?: AbortSignal): Promise<void>; tokensRemaining(signal?: AbortSignal): Promise<bigint | null>}
 export class TokenBudgetTools extends ToolExecutor {
   constructor(readonly runtime: TokenBudgetToolRuntime | null) {super();}
   static new(runtime: TokenBudgetToolRuntime | null): TokenBudgetTools {return new TokenBudgetTools(runtime);}
@@ -24,11 +24,11 @@ export class TokenBudgetTools extends ToolExecutor {
       throw new RunError('ToolArguments', 'This context tool takes an empty object and no other arguments.');
     }
   }
-  async authorizeAndExecute(call: ToolCall): Promise<ToolOutput> {
+  async authorizeAndExecute(call: ToolCall, signal?: AbortSignal): Promise<ToolOutput> {
     this.validate(call); const runtime = this.runtime; if (runtime === null) throw new RunError('ToolRejected');
     let content: string;
-    if (call.name === NEW_CONTEXT) {await runtime.requestNewWindow(); content = 'A new context window will start without summarizing conversation history.';}
-    else if (call.name === GET_CONTEXT_REMAINING) {const tokens = await runtime.tokensRemaining(); content = tokens === null
+    if (call.name === NEW_CONTEXT) {await runtime.requestNewWindow(signal); content = 'A new context window will start without summarizing conversation history.';}
+    else if (call.name === GET_CONTEXT_REMAINING) {const tokens = await runtime.tokensRemaining(signal); content = tokens === null
       ? 'You have unknown tokens left in this context window.' : `You have ${tokens} tokens left in this context window.`;}
     else throw new RunError('ToolRejected');
     return {content, is_error: false};

@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const packageNames = {
+const packageNames: Record<string, readonly [string, string]> = {
   "darwin-arm64": ["@openai/codex-darwin-arm64", "aarch64-apple-darwin"],
   "darwin-x64": ["@openai/codex-darwin-x64", "x86_64-apple-darwin"],
   "linux-arm64": ["@openai/codex-linux-arm64", "aarch64-unknown-linux-musl"],

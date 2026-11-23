@@ -10,8 +10,8 @@ import {WritingStartError, type WritingSubmissionError, type WritingSubmissionSe
 import {StartResponse} from './submission-response.mts';
 import {readStartStatus} from './writing-start/status.mts';
 import {readStatus} from './writing-start/queued-status.mts';
-export * from './writing-start/status.mts';
-export * from './writing-start/queued-status.mts';
+export {readStartStatus, readCompactionStartStatus, startStatusResponseSerde, type StartStatusResponse} from './writing-start/status.mts';
+export {readStatus, QueuedStartStatusResponseSerde, type QueuedStartStatusResponse} from './writing-start/queued-status.mts';
 export {StartResponse};
 export type WritingExecutionMode = AgentExecutionMode;
 export const WritingExecutionModeSerde = AgentExecutionModeSerde;

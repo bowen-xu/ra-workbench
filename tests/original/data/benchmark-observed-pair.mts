@@ -4,14 +4,14 @@ import{Database}from'../../../services/core/src/data-interface/database.mts';
 import{DataError}from'../../../services/core/src/data-interface/error.mts';
 import{SqlProjector}from'../../../services/core/src/data-interface/journal.mts';
 import{register}from'../../../services/core/src/data-interface/operation-identity.mts';
-import*as bootstrap from'../../../services/core/src/data-interface/bootstrap.mts';
 import{AsyncMutex}from'../../../services/core/src/storage/synchronization.mts';
 import type{Connection}from'../../../services/core/src/storage/connection.mts';
+import{openPairObserved}from'../../../services/core/tests/original/cfg-test-helpers/bootstrap.mts';
 export async function benchmarkOpenObserved(connection:Connection,logPath:string,counters:LogIoCounters,codec:CodecCounters):Promise<Database>{
  register(connection);await connection.exec('pragma synchronous=full;');const raw=new AsyncMutex(connection);
- // The original open_pair_observed wrapper delegates the SAME bootstrap algorithm.
- // Its real observed engine-open binding is pending; never replace counters with estimates.
- const log=await bootstrap.openPairObserved(raw,logPath,counters);
+ // The original open_pair_observed wrapper delegates the SAME bootstrap algorithm
+ // through the actual WorkerConnection owner and its shared VFS counter buffer.
+ const log=await openPairObserved(raw,logPath,counters);
  let owner;try{owner=await Coordinator.openObserved(log,new SqlProjector(raw),{},codec);}catch(cause){throw new DataError('Admission',String(cause),cause);}
  return new Database(raw,owner);
 }

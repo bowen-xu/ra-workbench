@@ -5,6 +5,8 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { buildDictionary } from "./prepare-dictionary.mts";
 
+type Loose = Record<string, any>;
+
 describe("ECDICT asset generation", () => {
   it("uses expanded entries first, adds missing base terms and keeps explicit inflection links", async () => {
     const root = await mkdtemp(join(tmpdir(), "ecdict-expanded-"));
@@ -15,7 +17,7 @@ describe("ECDICT asset generation", () => {
       await writeFile(fallback, header + "go,,基础旧释义,,p:went\nbase-only,,基础独有释义,,\nwent,,过去式,,0:go\n");
       const manifest = await buildDictionary(primary, output, "notice", { fallbackCsvPath: fallback });
       expect(manifest.entryCount).toBe(4); expect(manifest.primaryEntryCount).toBe(2); expect(manifest.fallbackEntryCount).toBe(2);
-      const record = async word => JSON.parse(await readFile(join(output,
+      const record = async (word: string): Promise<Loose> => JSON.parse(await readFile(join(output,
         `${createHash("sha256").update(word).digest("hex").slice(0, 2)}.json`), "utf8"))[word];
       expect((await record("go")).e).toEqual([["go", "ɡəʊ", "扩展释义", "", "p:went"]]);
       expect((await record("cognitive architecture")).e[0][2]).toBe("认知架构");
@@ -32,12 +34,12 @@ describe("ECDICT asset generation", () => {
         + 'went,,过去式,,0:go\n');
       const manifest = await buildDictionary(csv, output, "MIT notice");
       expect(manifest.entryCount).toBe(2);
-      for (const [key, file] of Object.entries(manifest.files)) {
+      for (const [key, file] of Object.entries(manifest.files as Record<string, Loose>)) {
         const bytes = await readFile(join(output, `${key}.json`));
         expect(bytes.length).toBe(file.bytes);
         expect(createHash("sha256").update(bytes).digest("hex")).toBe(file.sha256);
       }
-      const shard = async word => JSON.parse(await readFile(join(output,
+      const shard = async (word: string): Promise<Loose> => JSON.parse(await readFile(join(output,
         `${createHash("sha256").update(word).digest("hex").slice(0, 2)}.json`), "utf8"));
       expect((await shard("go")).go.e[0]).toEqual(["Go", "ɡəʊ", "v. 去,走", "move\ntravel", "p:went/d:gone/3:goes"]);
       expect((await shard("went")).went.l).toEqual(["go"]);
@@ -65,7 +67,7 @@ describe("ECDICT asset generation", () => {
       expect(manifest.suggestions.spellingWordCount).toBe(2);
       expect(JSON.parse(await readFile(join(output,"spelling-04.json"),"utf8"))).toEqual([["work",100]]);
       expect(JSON.parse(await readFile(join(output,"spelling-05.json"),"utf8"))).toEqual([["model",200]]);
-      for(const [name,file] of Object.entries(manifest.suggestions.files)) {
+      for(const [name,file] of Object.entries(manifest.suggestions.files as Record<string, Loose>)) {
         const bytes=await readFile(join(output,name));expect(bytes.length).toBe(file.bytes);
         expect(createHash("sha256").update(bytes).digest("hex")).toBe(file.sha256);
       }

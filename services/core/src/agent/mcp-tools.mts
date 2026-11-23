@@ -28,7 +28,7 @@ export class McpTools extends ToolExecutor{
  serverId(){return this.id;}isApproved(){return Atomics.load(this.approved,0)!==0;}revision(){return this.version;}
  private qualified(name:string){return `${this.id}__${name}`;}
  private selected(call:ToolCall){if(!this.isApproved()||!call.name.startsWith(this.id+'__'))throw new RunError('ToolRejected');const name=call.name.slice(this.id.length+2);if(!this.specs.some(tool=>tool.name===name))throw new RunError('ToolRejected');return name;}
- resolveName(name:string){return this.handles(name)?'registered' as const:'notFound' as const;}
+ override resolveName(name:string){return this.handles(name)?'registered' as const:'notFound' as const;}
  validate(call:ToolCall){this.selected(call);}
  async authorizeAndExecute(call:ToolCall){const name=this.selected(call),response=await this.callRequest({name,arguments:call.arguments});let result;try{result=decodeToolResult(response);}catch{throw new RunError('ToolOutcomeUnknown');}return {content:result.content,is_error:result.isError};}
 }

@@ -105,6 +105,10 @@ export class Database implements AsyncDisposable {
         new AggregateError(errors, 'database startup and cleanup failed'));
     }
   }
+  /** Compatibility spelling retained by the original paired-backup tests. */
+  static openWithLog(connection: Connection, filename: string, locked: SqliteLog): Promise<Database> {
+    return Database.open(connection, filename, locked);
+  }
   static forCompatibilityFixture(connection: Connection): Database {return new Database(new AsyncMutex(connection), undefined);}
   static lockExistingPair(connection: Connection, filename: string, extentAccount?: Account): Promise<SqliteLog | undefined> {return bootstrap.lockExistingPair(connection, filename, extentAccount);}
   share(): SharedDatabase {this.shared = true; return this;}

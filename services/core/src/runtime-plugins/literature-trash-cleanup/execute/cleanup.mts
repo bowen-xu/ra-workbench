@@ -16,7 +16,8 @@ export async function remove(tx: Connection, resources: TrashCleanupResources, c
       try {statements.push(await PreparedDataWrite.prepareIn(tx, resource, call(resource, [{kind: 'text', value: item}, {kind: 'text', value: relation.child}, {kind: 'text', value: relation.parent}])));} catch (cause) {if (!(cause instanceof PluginDataError)) throw cause; throw new StageProblem('collect-prepare', {kind: 'data', diagnostic: cause});}
     }
     for (;;) {let added = 0n; for (const statement of statements) {try {added += await statement.execute();} catch (cause) {if (!(cause instanceof PluginDataError)) throw cause; throw new StageProblem('collect', {kind: 'data', diagnostic: cause});}} if (added === 0n) break;}
-  } finally {for (const statement of statements) await statement.close().catch(() => {}); // Original Statement Drop does not replace a preceding SQL failure.}
+  } finally {for (const statement of statements) await statement.close().catch(() => {}); // Original Statement Drop does not replace a preceding SQL failure.
+  }
   for (const [name, parentIndex] of resources.postSpecs()) {
     const args = text(item); if (parentIndex !== null) {const parent = plan.deleteTables[parentIndex]; if (parent === undefined) throw new StageProblem('post-scope', {kind: 'binding'}); args.push({kind: 'text', value: parent});} await at('post-scope', () => resources.write(tx, name, args));
   }

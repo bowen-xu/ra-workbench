@@ -1,4 +1,5 @@
 // Original literature_trace/service/lifecycle.rs. Accepted SQL is retained through original settlement.
+import {traceError} from '../service-error.mts';
 import type {LifecycleRequestV1} from '@research-assistant/workbench-backend-sdk/literature-lifecycle';
 import type {SharedDatabase} from '../../../data-interface/database.mts';
 import {DataError} from '../../../data-interface/error.mts';
@@ -8,7 +9,7 @@ import {SafeDatabaseError} from '../../native/safe-database-error.mts';
 import {OwnedTask} from '../../native/owned-task.mts';
 import type {NativeHost} from '../../native/transport.mts';
 import * as package_ from '../../native/package.mts';
-import {LiteratureTraceService} from '../service.mts';
+import type {LiteratureTraceService} from '../service.mts';
 export async function applyLiteratureLifecycle(owner: LiteratureTraceService, database: SharedDatabase, key: string, request: LifecycleRequestV1): Promise<void> {
   const batch = request.kind === 'trashMany', task = new OwnedTask(async () => {try {await lifecycleOwned(owner, database, key, request); return {Ok: undefined} as const;} catch (cause) {if (!(cause instanceof NativeHostError)) throw cause; return {Err: cause} as const;}});
   let error: NativeHostError;
@@ -16,17 +17,17 @@ export async function applyLiteratureLifecycle(owner: LiteratureTraceService, da
   error.packageKey = key; error.literatureLifecycle ??= new LifecycleFailure('preparation', {kind: 'owner', diagnostic: 'LIFECYCLE_NOT_DISPATCHED'}, {state: 'notDispatched'}); throw error;
 }
 async function lifecycleResources(owner: LiteratureTraceService, key: string): Promise<LifecycleResources> {
-  owner.available(); const task = new OwnedTask(async () => {try {const selected = await package_.acceptLiteratureLifecycle(owner.catalog, key); return {Ok: await LifecycleResources.load(owner.catalog, selected)} as const;} catch (cause) {if (!(cause instanceof Error) || !('code' in cause)) throw cause; return {Err: cause instanceof NativeHostError ? cause : LiteratureTraceService.error(String(cause.code), cause.message)} as const;}});
-  let result; try {result = await task.take();} catch {throw LiteratureTraceService.error('plugin_host_accept_failed', '文献生命周期资源核对任务未完成。');} if ('Err' in result) throw result.Err; return result.Ok;
+  owner.available(); const task = new OwnedTask(async () => {try {const selected = await package_.acceptLiteratureLifecycle(owner.catalog, key); return {Ok: await LifecycleResources.load(owner.catalog, selected)} as const;} catch (cause) {if (!(cause instanceof Error) || !('code' in cause)) throw cause; return {Err: cause instanceof NativeHostError ? cause : traceError(String(cause.code), cause.message)} as const;}});
+  let result; try {result = await task.take();} catch {throw traceError('plugin_host_accept_failed', '文献生命周期资源核对任务未完成。');} if ('Err' in result) throw result.Err; return result.Ok;
 }
 async function lifecycleOwned(owner: LiteratureTraceService, database: SharedDatabase, key: string, request: LifecycleRequestV1): Promise<void> {
-  const resources = await lifecycleResources(owner, key); if (process.platform === 'win32') throw LiteratureTraceService.error('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。');
-  const slot = owner.hostMutex.tryAcquire(); if (slot === null) throw LiteratureTraceService.error('plugin_host_busy', '文献原生实例已有在途请求。');
+  const resources = await lifecycleResources(owner, key); if (process.platform === 'win32') throw traceError('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。');
+  const slot = owner.hostMutex.tryAcquire(); if (slot === null) throw traceError('plugin_host_busy', '文献原生实例已有在途请求。');
   let before: readonly [string, string] | null = null;
   try {
     owner.available(); let result;
     try {
-      if (resources.packageKey() !== key) throw LiteratureTraceService.error('plugin_host_response_mismatch', '文献生命周期资源不属于本次插件包。'); const host = await owner.ensureHost(key); before = host.requestIdentity();
+      if (resources.packageKey() !== key) throw traceError('plugin_host_response_mismatch', '文献生命周期资源不属于本次插件包。'); const host = await owner.ensureHost(key); before = host.requestIdentity();
       await runLifecycle(owner, host, database, resources, request); result = {Ok: undefined} as const;
     } catch (cause) {if (!(cause instanceof NativeHostError)) throw cause; result = {Err: cause} as const;}
     try {await owner.finishDomain(result);} catch (cause) {if (cause instanceof NativeHostError && before !== null && cause.instanceId === before[0] && cause.requestId === before[1]) cause.requestId = null; throw cause;}

@@ -5,13 +5,14 @@ import {createHash} from "node:crypto";
 import {afterEach, beforeEach, expect, it} from "vitest";
 import {materializeWorkbenchWeb} from "./materialize-workbench-web.mts";
 
-let root, receipt, distribution;
+type Receipt = Parameters<typeof materializeWorkbenchWeb>[0]["receipt"];
+let root: string, receipt: Receipt, distribution: string;
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), "workbench-web-materialize-"));
   const output = path.join(root, "package");
   await fs.mkdir(path.join(output, "web/assets"), {recursive: true});
   const artifacts = [];
-  for (const [file, bytes] of [["index.html", "original"], ["assets/main.js", "synthetic-js"]]) {
+  for (const [file, bytes] of [["index.html", "original"], ["assets/main.js", "synthetic-js"]] as const) {
     const target = path.join(output, "web", file);
     await fs.writeFile(target, bytes);
     const stat = await fs.stat(target);

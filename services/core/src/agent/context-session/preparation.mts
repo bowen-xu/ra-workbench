@@ -1,5 +1,5 @@
 // Original context_session/preparation.rs: caller transaction owns complete frozen submission/receipt.
-import {SubmissionInput} from '@research-assistant/agent-core/submission';
+import type {SubmissionInput} from '@research-assistant/agent-core/submission';
 import type {ModelIdentity} from '@research-assistant/agent-core/protocol';
 import type {Connection} from '../../storage/connection.mts';
 import type {AppStore} from '../../storage/index.mts';
@@ -22,7 +22,7 @@ export async function materializeWithContext(tx: Connection, store: AppStore, re
     const queuedInput = structuredClone(request.userInput), userInput = [...request.userInput]; await resolveWithContext(tx, store, userInput, context, writing); let skills, instructions;
     try {[skills, instructions] = await freezeApplication(store.agentConfigurationDirectory(), request.text, userInput); await validateMentions(store, tx, userInput, context);} catch {throw new Error('InvalidInput');}
     let remote; try {remote = await freezeRemoteCompaction(store.agentConfigurationDirectory(), model[0]);} catch {throw new Error('Unavailable');}
-    const input = new SubmissionInput({remote_compaction_v2: remote, text: request.text, user_input: userInput, skill_instructions: instructions, model: model[0], reasoning_effort: model[1], service_tier: model[2], context, instructions: [], instruction_configs: [], skills});
+    const input:SubmissionInput = {remoteCompactionV2: remote, text: request.text, userInput, skillInstructions: instructions, model: model[0], reasoningEffort: model[1], serviceTier: model[2], context, instructions: [], instructionConfigs: [], skills};
     let record, confirmation = null;
     if (request.queue !== null) {let state; try {[record, state] = await prepareResolvedPreviewIn(tx, request.conversationId, request.requestId, request.queue.expectedRevision, request.queue.inputId, input, queuedInput);} catch {throw new Error('ConfirmationMismatch');} confirmation = {inputId: request.queue.inputId, expectedRevision: state.revision()};}
     else try {record = await insertIn(tx, request.conversationId, request.requestId, input);} catch {throw new Error('InvalidInput');}

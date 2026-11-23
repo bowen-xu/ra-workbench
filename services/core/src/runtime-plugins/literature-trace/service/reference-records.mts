@@ -1,5 +1,6 @@
 import {traceRuntimeError} from '../service-error.mts';
 // Original service/reference_records.rs. The same host mutex spans preparation, accepted SQL and postcommit codecs.
+import {traceError} from '../service-error.mts';
 import {isDeepStrictEqual} from 'node:util';
 import type {ReferenceRecordPlanV1} from '@research-assistant/workbench-backend-sdk/reference-records';
 import type {SharedDatabase} from '../../../data-interface/database.mts';
@@ -9,7 +10,7 @@ import {NativeHostError} from '../../native/diagnostics.mts';
 import type {NativeHost} from '../../native/transport.mts';
 import {OwnedTask, type OwnedTaskFailureKind} from '../../native/owned-task.mts';
 import * as package_ from '../../native/package.mts';
-import {LiteratureTraceService} from '../service.mts';
+import type {LiteratureTraceService} from '../service.mts';
 interface Storage {readonly database: SharedDatabase; readonly resources: ReferenceResources}
 export async function referenceWorker<T>(work: () => Promise<T>, unknown: (cause: unknown, failure: OwnedTaskFailureKind) => NativeHostError): Promise<T> {const task = new OwnedTask(async () => {try {return {Ok: await work()} as const;} catch (cause) {if (!(cause instanceof NativeHostError)) throw cause; return {Err: cause} as const;}}); let result; try {result = await task.take();} catch (cause) {const failure = task.failureKind(); if (failure === null) throw cause; throw unknown(cause, failure);} if ('Err' in result) throw result.Err; return result.Ok;}
 /** Expected Native failures have already become Err; only an escaping action
@@ -26,8 +27,8 @@ async function referenceRecordsOwned(owner: LiteratureTraceService, database: Sh
   owner.available(); const storage: Storage = await referenceWorker(async () => {
     const selected = await package_.acceptReferenceRecords(owner.catalog, key); let resources; try {resources = await ReferenceResources.load(owner.catalog, selected);} catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw traceRuntimeError(cause);}
     if (resources.packageKey() !== key) throw new ReferenceProgress('resources').failure({kind: 'binding'}).native(); let guard; try {guard = await database.lock();} catch (cause) {throw ReferenceFailure.owner(cause).native();} await guard.close(); return {database, resources};
-  }, () => LiteratureTraceService.error('plugin_host_accept_failed', '参考记录资源核对任务未完成。'));
-  if (process.platform === 'win32') throw LiteratureTraceService.error('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。'); const slot = await owner.hostMutex.acquire(); let before: readonly [string, string] | null = null;
+  }, () => traceError('plugin_host_accept_failed', '参考记录资源核对任务未完成。'));
+  if (process.platform === 'win32') throw traceError('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。'); const slot = await owner.hostMutex.acquire(); let before: readonly [string, string] | null = null;
   try {
     owner.available(); let result;
     try {const host = await owner.ensureHost(key); before = host.requestIdentity(); try {result = {Ok: await runReferenceRecords(owner, host, storage, request)} as const;} catch (cause) {throw bind(host, cause);}}

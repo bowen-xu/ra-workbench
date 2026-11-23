@@ -1,5 +1,5 @@
 // App-owned consent. Confirmed settlement applies equally to source pauses and normal errors.
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import type {Connection} from '../../../storage/connection.mts';
 import type {WritingSubmissionService} from '../../writing-submission.mts';
 import type {AgentSessionService} from '../../service.mts';

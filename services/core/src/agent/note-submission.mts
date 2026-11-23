@@ -38,14 +38,14 @@ export const prepare = (store: AppStore, models: AgentModelResolver, request: Pr
 export async function prepareSelected(store: AppStore, models: AgentModelResolver, request: SelectedRequest): Promise<SubmissionRecord> {return prepareSelectedWithRoute(store, models, request, 'nativePage', async (tx, receipt, input) => {try {return await insertIn(tx, receipt.conversationId, receipt.requestId, input);} catch (cause) {throw submissionError(cause);}});}
 type Persist<T> = (tx: Connection, receipt: SourceReceipt, input: SubmissionInput) => Promise<T>;
 /** The UI cannot supply persistence; normal and queue owners use their original caller-owned contract. */
-export const prepareSelectedWith = <T>(store: AppStore, models: AgentModelResolver, request: SelectedRequest, persist: Persist<T>): Promise<T> => prepareSelectedWithRoute(store, models, request, 'existing', persist);
+export const prepareSelectedWith = <T,>(store: AppStore, models: AgentModelResolver, request: SelectedRequest, persist: Persist<T>): Promise<T> => prepareSelectedWithRoute(store, models, request, 'existing', persist);
 async function owned<T>(operation: () => Promise<T>): Promise<T> {const retention = new WorkerRetention(); let result: {ok: true; value: T} | {ok: false; error: unknown}; try {result = await retention.spawn(async () => {try {return {ok: true as const, value: await operation()};} catch (error) {return {ok: false as const, error};}});} catch {throw new Error('Unavailable');} finally {await retention[Symbol.asyncDispose]();} if (!result.ok) throw result.error; return result.value;}
 async function transaction<T>(store: AppStore, behavior: 'IMMEDIATE' | 'DEFERRED', commit: boolean, operation: (tx: Connection) => Promise<T>): Promise<T> {
   let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');} const db = guard.raw; let active = false;
   try {try {await db.exec('BEGIN ' + behavior); active = true;} catch {throw new Error('Unavailable');} const result = await operation(db); if (commit) try {await db.exec('COMMIT'); active = false;} catch {throw new Error('Unavailable');} return result;} finally {if (active) try {await db.exec('ROLLBACK');} catch {/* Original transaction drop cleanup. */} await guard.close();}
 }
 /** Used by the original preflight/capture phases; all guards end before a Native wait. */
-export const readTransaction = <T>(store: AppStore, operation: (tx: Connection) => Promise<T>): Promise<T> => owned(() => transaction(store, 'DEFERRED', true, operation));
+export const readTransaction = <T,>(store: AppStore, operation: (tx: Connection) => Promise<T>): Promise<T> => owned(() => transaction(store, 'DEFERRED', true, operation));
 async function prepareSelectedWithRoute<T>(store: AppStore, models: AgentModelResolver, request: SelectedRequest, route: 'existing' | 'nativePage', persist: Persist<T>): Promise<T> {
   const receipt: SourceReceipt = {conversationId: request.conversationId, requestId: request.requestId, resource: request.context.resource()}; SourceReceipt.validate(receipt);
   try {request.context.validate();} catch (cause) {throw contextError(cause);} if (rustTrim(request.text) === '' || Buffer.byteLength(request.text) > 1_048_576) throw new Error('InvalidInput');

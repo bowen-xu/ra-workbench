@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "typeRoots": ["./node_modules/@types", "../../node_modules/@types"]
+  },
+  "include": [
+    "src/**/*.mts",
+    "src/**/*.ts",
+    "tests/original/platform/service-original-fixture.mts",
+    "tests/original/platform/note-export-original.test.mts",
+    "tests/original/platform/export-file-race-worker.mts",
+    "tests/original/platform/export-original.test.mts",
+    "tests/original/agent/sqlite-fixture-owner.mts",
+    "tests/original/notes/document-save-fixture.mts",
+    "tests/original/notes/export-assets.test.mts"
+  ],
+  "exclude": []
+}

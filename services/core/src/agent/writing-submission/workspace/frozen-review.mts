@@ -5,7 +5,7 @@ import type {FileVersion} from '@research-assistant/agent-core/workspace';
 import type {WritingSubmissionService} from '../../writing-submission.mts';
 import * as changeSets from '../../repository/change-sets.mts';
 import * as executionWorkspaces from '../../repository/execution-workspaces.mts';
-import {LeaseError,ProposalObjects} from '../../workspace/index.mts';
+import {LeaseError,ProposalObjects} from '../../workspace.mts';
 import {Error as E,worker} from '../workspace.mts';
 import {WRITING_SUBMISSION_SQL as SQL} from '../original-sql.mts';
 export async function readFrozen(db:Connection,conversation:string,manuscript:string,proposal:string){try{return await changeSets.readIn(db,conversation,manuscript,proposal);}catch(cause){if(cause instanceof executionWorkspaces.WorkspaceError&&cause.code==='Denied')return changeSets.readFileOperationIn(db,conversation,manuscript,proposal);throw cause;}}

@@ -1,4 +1,5 @@
 // Original service/context_metadata.rs. One owned ordinary-tool invocation; only pure metadata projection waits on Native.
+import {traceError} from '../service-error.mts';
 import type {ToolCall} from '@research-assistant/agent-core/model';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -10,7 +11,7 @@ import type {RuntimePluginError} from '../../index.mts';
 import {OwnedTask} from '../../native/owned-task.mts';
 import {NativeHostError} from '../../native/index.mts';
 import * as package_ from '../../native/package.mts';
-import {LiteratureTraceService} from '../service.mts';
+import type {LiteratureTraceService} from '../service.mts';
 import {SourceReadError} from './structured-source.mts';
 import {projectContextMetadata} from './context-metadata/calls.mts';
 export async function readContextMetadata(owner: LiteratureTraceService, store: AppStore, key: string, record: SubmissionRecord, call: ToolCall): Promise<JsonValue> {
@@ -34,10 +35,10 @@ async function readContextMetadataOwned(owner: LiteratureTraceService, store: Ap
           catch (cause) {if (cause instanceof NativeHostError) return {Err: cause}; throw cause;}
         }).take();} catch {throw metadataRuntime.workerUnsettled();}
         if ('Err' in loaded) throw metadataNativeError(loaded.Err!, 'admission');
-        if (loaded.Ok!.packageKey() !== key) throw metadataNativeError(LiteratureTraceService.error('plugin_host_response_mismatch', '文献元数据资源不属于本次选定包。'), 'admission');
+        if (loaded.Ok!.packageKey() !== key) throw metadataNativeError(traceError('plugin_host_response_mismatch', '文献元数据资源不属于本次选定包。'), 'admission');
         resources = loaded.Ok!; continue;
       }
-      if (process.platform === 'win32') throw metadataNativeError(LiteratureTraceService.error('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。'), 'admission');
+      if (process.platform === 'win32') throw metadataNativeError(traceError('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。'), 'admission');
       const slot = await owner.hostMutex.acquire();
       try {
         available(owner); let before: readonly [string, string] | null = null, projected;
@@ -57,7 +58,7 @@ export function metadataNativeError(error: NativeHostError, phase: string): Sour
 /** Only the three fixed resources have known logical identities; other package errors retain their original diagnostics. */
 export function metadataResourceError(error: RuntimePluginError, packageKey: string): NativeHostError {
   const resource = error.resourcePath === 'data/context-metadata-header.v1.sql' ? 'header' : error.resourcePath === 'data/context-metadata-creators.v1.sql' ? 'creators' : error.resourcePath === 'data/context-metadata-identifiers.v1.sql' ? 'identifiers' : null;
-  const native = LiteratureTraceService.error(error.code, error.message).package(packageKey);
+  const native = traceError(error.code, error.message).package(packageKey);
   if (resource !== null) {const failure = new PluginDataError('plugin_data_resource_unavailable', '文献元数据固定读取资源不可用。', packageKey, `literature.context-metadata.${resource}`, 1, 'resource'); failure.safeCause = error.code; native.dataError = failure;}
   return native;
 }

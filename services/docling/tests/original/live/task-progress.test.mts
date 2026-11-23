@@ -7,10 +7,12 @@ import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wi
 import {timeout} from '../deadline.mts';
 import {lease, pdf, responseJson, startDaemon, unsigned} from './fixture.mts';
 
+const liveTaskProgress = process.env.RESEARCH_ASSISTANT_DOCLING_TEST_MODEL_DIRECTORY !== undefined
+  && process.env.RESEARCH_ASSISTANT_DOCLING_TEST_BINARY !== undefined;
 test('actual_page_progress_and_owned_cancellation_keep_the_daemon_reusable', {
-  skip: 'requires installed FP32 models and loopback access; generates its own PDF',
+  skip: liveTaskProgress ? false : 'requires installed FP32 models and loopback access; generates its own PDF',
 }, async t => {
-  const daemon = await startDaemon({idleMs: 120_000, readinessMs: 60_000, fallbackPort: 0, checkChildExit: false});
+  const daemon = await startDaemon({idleMs: 120_000, readinessMs: 180_000, fallbackPort: 0, checkChildExit: true});
   t.after(() => daemon.close());
   const connection = await lease(daemon.record, daemon.token, 'synthetic-task-test'); t.after(() => connection.close());
   const id = randomUUID(), url = `${daemon.base}/local-service/v1/conversions/${id}`;

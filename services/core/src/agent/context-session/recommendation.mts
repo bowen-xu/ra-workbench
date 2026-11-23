@@ -2,7 +2,7 @@
 import type {Connection} from '../../storage/connection.mts';
 import type {AppStore} from '../../storage/index.mts';
 import type {WritingResourceSource} from '../writing-resources.mts';
-import {Error} from './index.mts';
+import {Error} from './error.mts';
 import type {Selection, Resource} from './sources.mts';
 import {label} from './resource-grants.mts';
 import {recommendNote} from './catalog.mts';

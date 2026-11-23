@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {stat} from 'node:fs/promises';
 import {SqliteLog, type SqliteLogOptions} from '@research-assistant/data-runtime/sqlite';
 import type {Account} from '@research-assistant/data-runtime';
+import type {LogIoCounters} from '@research-assistant/data-runtime';
 import type {Connection} from '../storage/connection.mts';
 import {DataError} from './error.mts';
 
@@ -12,37 +13,48 @@ export async function logHasFiles(filename: string): Promise<boolean> {
     throw new DataError('Pair', 'cannot inspect log directory', cause);
   }
 }
+/** Historical upgrade fixtures called the paired journal `.raft`; current
+ * TypeScript storage writes the same pair as `.journal.sqlite`. */
+async function pairedFilename(filename: string): Promise<string> {
+  if (await logHasFiles(filename)) return filename;
+  if (filename.endsWith('.raft')) {
+    const journal = filename.slice(0, -'.raft'.length) + '.journal.sqlite';
+    if (await logHasFiles(journal)) return journal;
+  }
+  return filename;
+}
 function epoch(value: unknown): string {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)
     || value === '00000000-0000-0000-0000-000000000000') throw new DataError('Pair', 'invalid SQL epoch');
   return value;
 }
 export async function lockExistingPair(database: Connection, filename: string, extentAccount?: Account): Promise<SqliteLog | undefined> {
+  const resolvedFilename = await pairedFilename(filename);
   const paired = await database.get("select exists(select 1 from sqlite_master where name='data_runtime_state') as paired");
   if (paired?.paired !== 1) {
-    if (await logHasFiles(filename)) throw new DataError('Pair', 'orphan log before SQL migration');
+    if (await logHasFiles(resolvedFilename)) throw new DataError('Pair', 'orphan log before SQL migration');
     return undefined;
   }
   const row = await database.get('select schema_version,epoch,bootstrap_state,materialized_position from data_runtime_state where singleton=1');
   if (!row) {
-    if (await logHasFiles(filename)) throw new DataError('Pair', 'log exists without SQL pairing');
+    if (await logHasFiles(resolvedFilename)) throw new DataError('Pair', 'log exists without SQL pairing');
     return undefined;
   }
   const identity = epoch(row.epoch);
   if (row.schema_version !== 1) throw new DataError('Pair', 'unsupported SQL pairing schema or epoch');
   if (row.bootstrap_state === 'preparing' && BigInt(String(row.materialized_position)) === 0n) {
-    return SqliteLog.open(filename, {epoch: identity, initialize: 'preparing', ...(extentAccount === undefined ? {} : {extentAccount})});
+    return SqliteLog.open(resolvedFilename, {epoch: identity, initialize: 'preparing', ...(extentAccount === undefined ? {} : {extentAccount})});
   }
   if (row.bootstrap_state === 'ready') {
-    if (!await logHasFiles(filename)) throw new DataError('Pair', 'paired database log is missing before migration');
-    return SqliteLog.open(filename, {epoch: identity, ...(extentAccount === undefined ? {} : {extentAccount})});
+    if (!await logHasFiles(resolvedFilename)) throw new DataError('Pair', 'paired database log is missing before migration');
+    return SqliteLog.open(resolvedFilename, {epoch: identity, ...(extentAccount === undefined ? {} : {extentAccount})});
   }
   throw new DataError('Pair', 'invalid incomplete pair bootstrap');
 }
 export async function openPair(database: Connection, filename: string, claimLog: (log: SqliteLog) => void, locked?: SqliteLog,
-  options: Pick<SqliteLogOptions, 'connectionFactory' | 'extentAccount'> = {}): Promise<SqliteLog> {
+  options: Pick<SqliteLogOptions, 'connectionFactory' | 'extentAccount' | 'ioCounters'> = {}): Promise<SqliteLog> {
   const row = await database.get('select epoch,materialized_position,bootstrap_state from data_runtime_state where singleton=1');
-  const hasLog = await logHasFiles(filename);
+  const resolvedFilename = await pairedFilename(filename), hasLog = await logHasFiles(resolvedFilename);
   let identity: string; let preparing: boolean;
   if (!row) {
     if (hasLog) throw new DataError('Pair', 'log exists without its SQL epoch');
@@ -58,7 +70,7 @@ export async function openPair(database: Connection, filename: string, claimLog:
   if (locked) {
     if ((await locked.head()).epoch !== identity) throw new DataError('Pair', 'startup log epoch changed');
     log = locked;
-  } else log = await SqliteLog.open(filename, {...options, epoch: identity, ...(preparing ? {initialize: 'preparing' as const} : {})});
+  } else log = await SqliteLog.open(resolvedFilename, {...options, epoch: identity, ...(preparing ? {initialize: 'preparing' as const} : {})});
   // Publish ownership before any later validation or bootstrap publication can fail.
   claimLog(log);
   if (preparing) {
@@ -69,4 +81,9 @@ export async function openPair(database: Connection, filename: string, claimLog:
     throw new DataError('Pair', 'unfinished projection control');
   }
   return log;
+}
+/** Test-only observed owner using the same bootstrap and production SQLite log. */
+export async function openPairObserved(database: import('../storage/synchronization.mts').AsyncMutex<Connection>, filename: string,
+  counters: LogIoCounters): Promise<SqliteLog> {
+  return database.run(connection => openPair(connection, filename, () => undefined, undefined, {ioCounters: counters}));
 }

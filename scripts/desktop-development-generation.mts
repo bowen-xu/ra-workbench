@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process';
-import {cp, mkdir, mkdtemp, readFile, realpath, symlink, writeFile} from 'node:fs/promises';
+import {cp, mkdir, mkdtemp, readFile, realpath, stat, symlink, writeFile} from 'node:fs/promises';
 import {findPackageJSON} from 'node:module';
 import path from 'node:path';
 import {compilerExecutable} from './typescript-compiler.mts';
@@ -26,6 +26,11 @@ function execute(program: string, arguments_: readonly string[], root: string): 
 export async function buildDesktopDevelopmentGeneration(root: string): Promise<string> {
   await execute(process.execPath, ['scripts/build-core-runtime.mts', '--incremental'], root);
   return withCoreBuildLock(root, async () => {
+    await emitIncrementalProject({root, key: 'desktop-docling', configuration: 'services/docling/tsconfig.build.json',
+      sourceDirectories: ['services/docling/src'], outputDirectory: '.tmp/desktop-development/docling-build',
+      compile: buildInfo => execute(compilerExecutable(), ['-p', 'services/docling/tsconfig.build.json', '--incremental', '--tsBuildInfoFile', buildInfo,
+        '--outDir', path.join(root, '.tmp/desktop-development/docling-build'), '--pretty', 'false'], root),
+    });
     await emitIncrementalProject({root, key: 'desktop-development', configuration: 'apps/desktop/tsconfig.json',
       sourceDirectories: ['apps/desktop/src'], outputDirectory: '.tmp/desktop-build',
       compile: buildInfo => execute(compilerExecutable(), ['-p', 'apps/desktop/tsconfig.json', '--incremental', '--tsBuildInfoFile', buildInfo, '--pretty', 'false'], root),
@@ -34,6 +39,10 @@ export async function buildDesktopDevelopmentGeneration(root: string): Promise<s
     const generation = await mkdtemp(path.join(parent, 'generation-'));
     await cp(path.join(root, '.tmp/desktop-build'), generation, {recursive: true});
     await cp(path.join(root, 'services/core/lib'), path.join(generation, 'services/core/lib'), {recursive: true});
+    const doclingResource = path.join(generation, 'docling');
+    await cp(path.join(root, '.tmp/desktop-development/docling-build'), path.join(doclingResource, 'entry'), {recursive: true});
+    await cp(path.join(root, 'services/docling/assets'), path.join(doclingResource, 'assets'), {recursive: true});
+    await writeFile(path.join(doclingResource, 'service.mjs'), Buffer.from('// Stable Docling resource entry; Core publishes an atomic runtime wrapper.\n'));
     const coreManifest = path.join(root, 'services/core/package.json'), core = await metadata(coreManifest);
     const workbenchManifest = path.join(root, 'package.json'), workbench = await metadata(workbenchManifest);
     const modules = path.join(generation, 'node_modules'); await mkdir(modules, {recursive: true});
@@ -68,8 +77,27 @@ export async function buildDesktopDevelopmentGeneration(root: string): Promise<s
         }
       }
     }
+    // The daemon entry lives beside the generation, while its external
+    // dependencies are staged under the owned package's exact dependency
+    // graph. Expose that graph at the resource root so Node resolution from
+    // docling/entry remains independent of the Electron bundle.
+    await symlink(path.relative(path.dirname(path.join(doclingResource, 'node_modules')),
+      path.join(modules, '@research-assistant/docling-service', 'node_modules')),
+      path.join(doclingResource, 'node_modules'), 'dir');
+    // A copied node-runtime package must retain the worker entrypoints that
+    // its public adapters resolve relative to their emitted module URL. Fail
+    // the generation before launch instead of surfacing a renderer plugin
+    // filesystem error from a partially copied package.
+    for (const relative of ['lib/file-lock.worker.mjs', 'lib/cpu-worker.worker.mjs']) {
+      try {await stat(path.join(modules, '@research-assistant/node-runtime', relative));}
+      catch {throw new Error(`DESKTOP_DEV_PACKAGE_INCOMPLETE: @research-assistant/node-runtime/${relative}`);}
+    }
+    for (const relative of ['service.mjs', 'entry/main.mjs', 'entry/tray-helper.mjs', 'assets/menu-bar-logo.png']) {
+      try {await stat(path.join(doclingResource, relative));}
+      catch {throw new Error(`DESKTOP_DEV_PACKAGE_INCOMPLETE: docling/${relative}`);}
+    }
     await writeFile(path.join(generation, 'package.json'), JSON.stringify({name: 'research-assistant-development',
-      version: workbench.version, type: 'module', main: 'apps/desktop/src/main/development-entry.js', developmentGeneration: 1}) + '\n');
+      version: workbench.version, type: 'module', main: 'apps/desktop/src/main/development-direct-entry.js', developmentGeneration: 1}) + '\n');
     return generation;
   });
 }

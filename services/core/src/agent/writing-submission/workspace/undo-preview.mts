@@ -1,11 +1,11 @@
 // Original fresh inverse inventory: preview conveys no write/admission authority.
 import {realpath} from 'node:fs/promises';
 import type {FileChange,WorkspaceIdentity} from '@research-assistant/agent-core/workspace';
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import type {Connection} from '../../../storage/connection.mts';
 import {WritingSubmissionError,type WritingSubmissionService} from '../../writing-submission.mts';
 import type {WritingWorkspaceRequest,WritingWorkspaceSnapshot} from '../../writing-workspace.mts';
-import {LeaseError,ProposalObjects} from '../../workspace/index.mts';
+import {LeaseError,ProposalObjects} from '../../workspace.mts';
 import * as applications from '../../repository/proposal-applications.mts';
 import type {ApplicationScope} from '../../repository/proposal-applications.mts';
 import * as changeSets from '../../repository/change-sets.mts';

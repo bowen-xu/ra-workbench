@@ -33,10 +33,10 @@ export class McpRuntime extends ToolExecutor implements McpToolProvider{
  approvedServers(){return new Set(this.adapters.filter(tool=>tool.isApproved()).map(tool=>tool.serverId()));}
  namespacedView(){return this.namespaced(this.approvedServers());}
  async threadHint(conversation:string){await using retained=this.retain();const adapter=this.adapters.find(tool=>tool.serverId()==='notes'&&tool.isApproved());if(!adapter)return null;try{return await adapter.threadHint(conversation);}catch{return null;}}
- resolveName(name:string){return this.adapters.some(tool=>tool.handles(name))?'registered' as const:'notFound' as const;}
+ override resolveName(name:string){return this.adapters.some(tool=>tool.handles(name))?'registered' as const:'notFound' as const;}
  validate(call:ToolCall){return this.executor(call).validate(call);}
  async authorizeAndExecute(call:ToolCall){await using retained=this.retain();return await this.executor(call).authorizeAndExecute(call);}
- async resultCommitted(call:ToolCall){await using retained=this.retain();return await this.executor(call).resultCommitted(call);}
+ override async resultCommitted(call:ToolCall){await using retained=this.retain();return await this.executor(call).resultCommitted(call);}
 }
 export function validateServerIdentities(servers:readonly ConfiguredServer[]){const ids=new Set<string>();for(const server of servers.filter(server=>server.enabled)){if(ids.has(server.serverId))throw new McpRuntimeError('Registration');ids.add(server.serverId);}}
 export class ScopedMcpRuntime extends ToolExecutor implements McpToolProvider{
@@ -48,10 +48,10 @@ export class ScopedMcpRuntime extends ToolExecutor implements McpToolProvider{
  definitions(){return this.runtime.adapters.filter(tool=>this.allowedServers.has(tool.serverId())).flatMap(tool=>tool.definitions());}
  approvedServers(){return new Set(this.allowedServers);}
  namespacedView(){return this.runtime.namespaced(this.allowedServers);}
- resolveName(name:string){return this.runtime.resolveName(name);}
+ override resolveName(name:string){return this.runtime.resolveName(name);}
  validate(call:ToolCall){return this.executor(call).validate(call);}
  async authorizeAndExecute(call:ToolCall){await using retained=this.retain();return await this.executor(call).authorizeAndExecute(call);}
- async resultCommitted(call:ToolCall){await using retained=this.retain();return await this.executor(call).resultCommitted(call);}
+ override async resultCommitted(call:ToolCall){await using retained=this.retain();return await this.executor(call).resultCommitted(call);}
 }
 
 async function closeClients(clients:readonly StdioClient[]):Promise<void>{const errors:unknown[]=[];for(const client of clients)try{await client[Symbol.asyncDispose]();}catch(cause){errors.push(cause);}if(errors.length)throw new AggregateError(errors,'MCP client cleanup failed');}

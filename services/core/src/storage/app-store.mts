@@ -35,6 +35,7 @@ import {registerProjectionFunctions} from '../notes/projection-functions.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {PdfObjectStore} from '../content/pdf-objects.mts';
 import {Account} from '@research-assistant/data-runtime';
+import {runCpuTask, type CpuTask} from '@research-assistant/node-runtime/cpu-worker';
 
 type StorePorts = {-readonly [K in keyof Omit<AppStorePorts, 'events'>]: AppStorePorts[K]} & {events?: AppStorePorts['events']};
 interface SharedStoreState {
@@ -138,7 +139,10 @@ export class AppStore {
   private testContentDirectory: string | undefined;
   setTestWritingDeliveryTools(tools: DeliveryTools): void {this.ports.writingDeliveryTools = tools;}
   withTestPaperMetadataSource(source: NonNullable<AppStoreSources['paperMetadataSource']>): AppStore {const copy = this.clone(); copy.ports.paperMetadataSource = source; return copy;}
+  withTestPaperPortraitSource(source: NonNullable<AppStoreSources['paperPortraitSource']>): AppStore {const copy = this.clone(); copy.ports.paperPortraitSource = source; return copy;}
   withTestPaperReadingSource(source: NonNullable<AppStoreSources['paperReadingSource']>): AppStore {const copy = this.clone(); copy.ports.paperReadingSource = source; return copy;}
+  withTestGenerationPolicySource(source: NonNullable<AppStoreSources['generationPolicySource']>): AppStore {const copy = this.clone(); copy.ports.generationPolicySource = source; return copy;}
+  withTestContextCatalogSource(source: NonNullable<AppStoreSources['contextCatalogSource']>): AppStore {const copy = this.clone(); copy.ports.contextCatalogSource = source; return copy;}
   withoutStaticWritingContextSources(): AppStore {
     const copy = this.clone(); copy.nativeWritingContextBinding = undefined;
     delete copy.ports.writingContextSource; delete copy.ports.writingResourceSource;
@@ -163,6 +167,15 @@ export class AppStore {
     // operation so a caller never observes a synchronous lock/IO turn.
     await yieldImmediate();
     return operation(this.clone());
+  }
+  /**
+   * Run an explicitly serializable CPU producer on the shared Node worker
+   * boundary. Arbitrary closures stay on their owning service; they are never
+   * mislabeled as physical worker tasks.
+   */
+  async blockingCpu<Input, Value>(task: CpuTask<Input, Value>, signal?: AbortSignal): Promise<Value> {
+    await yieldImmediate();
+    return runCpuTask(task, signal);
   }
   notifyStructuredResourceChanged(resourceId: string, paperId: string | null = null): void {
     this.emitNotification('research-assistant:structured-resource-changed', {resourceId, paperId: paperId ?? null});
@@ -210,6 +223,7 @@ export class AppStore {
   withNativeWritingContext(binding: NativeWritingContext): AppStore {const store = this.clone(); store.nativeWritingContextBinding = binding; return store;}
   nativeWritingContext(): NativeWritingContext | null {return this.nativeWritingContextBinding ?? null;}
   withNativeNoteTrace(binding: AppStorePorts['nativeNoteTrace']): AppStore {const store = this.clone(); if (binding === undefined) delete store.ports.nativeNoteTrace; else store.ports.nativeNoteTrace = binding; return store;}
+  withRetrievalTraceSource(source: AppStorePorts['retrievalTraceSource']): AppStore {const store = this.clone(); if (source === undefined) delete store.ports.retrievalTraceSource; else store.ports.retrievalTraceSource = source; return store;}
   nativeNoteTrace() {return this.ports.nativeNoteTrace ?? null;}
   semanticIndexSource() {return this.ports.semanticIndexSource ?? null;}
   retrievalPreviewSource() {return this.ports.retrievalPreviewSource ?? null;}

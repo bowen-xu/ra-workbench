@@ -1,4 +1,5 @@
 // Original paper_confirmation/runner.rs. Accepted operation, exact observed-rule replay, and four original commands.
+import {traceError} from '../../service-error.mts';
 import type {PaperConfirmationRequestV1} from '@research-assistant/workbench-backend-sdk/paper-confirmation';
 import {PaperConfirmationInputV1Serde, type PaperConfirmationInputV1, type PaperConfirmationDecisionV1, type PaperConfirmationResultV1} from '@research-assistant/workbench-backend-sdk/paper-confirmation/wire';
 import {encodePayload} from '@research-assistant/workbench-backend-sdk/paper-context-wire';
@@ -12,7 +13,7 @@ import {OwnedTask} from '../../../native/owned-task.mts';
 import {NativeHostError} from '../../../native/index.mts';
 import type {RuntimePluginError} from '../../../index.mts';
 import * as package_ from '../../../native/package.mts';
-import {LiteratureTraceService} from '../../service.mts';
+import type {LiteratureTraceService} from '../../service.mts';
 import * as template from '../analysis-workflow/template.mts';
 import {paperConfirmationStage, stageName} from '../paper-confirmation.mts';
 interface Observation {input: PaperConfirmationInputV1; encoded: string; result: PaperConfirmationResultV1; origin: DecisionOrigin;}
@@ -55,7 +56,7 @@ async function confirmationOwned(owner: LiteratureTraceService, store: AppStore,
       } catch (cause) {if (cause instanceof AiError) return {Err: cause}; throw cause;}
     }).take();} catch {throw unsettled(key);}
     if ('Err' in loaded) throw loaded.Err;
-    if (process.platform === 'win32') throw template.technical(LiteratureTraceService.error('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。').package(key));
+    if (process.platform === 'win32') throw template.technical(traceError('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。').package(key));
     const slot = await owner.hostMutex.acquire();
     try {
       available(owner); let result;
@@ -92,7 +93,7 @@ async function confirmationOwned(owner: LiteratureTraceService, store: AppStore,
 }
 function available(owner: LiteratureTraceService): void {try {owner.available();} catch (cause) {throw template.technical(cause as NativeHostError);}}
 function resourceError(error: RuntimePluginError, key: string): NativeHostError {
-  const native = LiteratureTraceService.error(error.code, error.message).package(key), path = error.resourcePath;
+  const native = traceError(error.code, error.message).package(key), path = error.resourcePath;
   const resource = path?.startsWith('data/') && path.endsWith('.v1.sql') ? path.slice(5, -7) : null;
   if (resource !== null && (resource.startsWith('paper-confirmation-') || ['reading-unit-accepted-insert', 'reading-unit-accepted-evidence', 'nal-bootstrap-research-revision-insert'].includes(resource))) {
     const cause = new PluginDataError('plugin_data_resource_unavailable', '确认操作的固定存储资源不可用。', key, `literature.${resource}`, 1, 'resource'); cause.safeCause = error.code; native.dataError = cause;
@@ -103,7 +104,7 @@ function failed(failure: Failure<AiError>, key: string, last: DecisionOrigin | n
   const cause = failure.cause;
   if (cause.kind === 'nativeRejection') return template.rejected(failure.error, cause.origin);
   if (cause.kind === 'sourceDatabase') {
-    const code = failure.error.code(), native = LiteratureTraceService.error(code, failure.error.userMessage()).package(key);
+    const code = failure.error.code(), native = traceError(code, failure.error.userMessage()).package(key);
     if (last !== null) {native.instanceId = last.instanceId; native.requestId = last.nativeRequestId;}
     native.paperConfirmation = {phase: cause.error.phase, outcome: 'notStarted', objectId: null, revision: null, databaseError: cause.error, rollbackError: null};
     return new AiError('NativeWorkflow', {code, failure: native});
@@ -114,7 +115,7 @@ function failed(failure: Failure<AiError>, key: string, last: DecisionOrigin | n
   return error;
 }
 export function unsettled(key: string): AiError {
-  const failure = LiteratureTraceService.error('plugin_host_source_worker_unsettled', '确认操作未确认完成，请核对原批次和幂等键。').package(key);
+  const failure = traceError('plugin_host_source_worker_unsettled', '确认操作未确认完成，请核对原批次和幂等键。').package(key);
   failure.paperConfirmation = {phase: 'execution', outcome: 'unknown', objectId: null, revision: null, databaseError: null, rollbackError: null};
   return new AiError('NativeWorkflow', {code: 'data_operation_outcome_unknown', failure});
 }

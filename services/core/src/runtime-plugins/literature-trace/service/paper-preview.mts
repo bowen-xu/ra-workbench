@@ -1,6 +1,7 @@
 import {Failure} from '../../../ai/structured-resource-validation/flow.mts';
 import {traceRuntimeError} from '../service-error.mts';
 // Original service/paper_preview.rs. Ordered snapshot consumers on the existing Core and host owners.
+import {traceError} from '../service-error.mts';
 import type {ModelIdentity} from '@research-assistant/agent-core/protocol';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -17,7 +18,7 @@ import {PreviewResources} from '../../literature-context/preview.mts';
 import {NativeHostError} from '../../native/diagnostics.mts';
 import {OwnedTask} from '../../native/owned-task.mts';
 import * as package_ from '../../native/package.mts';
-import {LiteratureTraceService} from '../service.mts';
+import type {LiteratureTraceService} from '../service.mts';
 import {Error} from './paper-preview/failure.mts';
 import {Reader, attempt} from './paper-preview/reader.mts';
 import {paperTraceResources, paperTraceDecision} from './paper-preview/retrieval.mts';
@@ -47,17 +48,17 @@ async function paperSnapshotInOperation(owner: LiteratureTraceService, store: Ap
   if (operation.kind === 'turnSources') {
     const task = new OwnedTask(async () => {let guard; try {guard = await store.connection();} catch {return {Err: Error.sources(new readingSources.Error('Unavailable'))} as const;} try {try {return {Ok: await readingSources.captureSources(guard.raw, operation.request)} as const;} catch (cause) {if (!(cause instanceof Failure)) throw cause; return {Err: Error.sourceFailure(cause)} as const;}} finally {await guard.close();}}); let result; try {result = await task.take();} catch {throw Error.sources(new readingSources.Error('Unavailable'));} if ('Err' in result) throw result.Err; sourceCapture = result.Ok;
   }
-  let resources: PreviewResources | null = null; if (!paper) try {resources = await paperPreviewResources(owner, key);} catch (cause) {if (!(cause instanceof NativeHostError)) throw cause; throw new Error('Native', cause);} if (process.platform === 'win32') throw new Error('Native', LiteratureTraceService.error('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。'));
+  let resources: PreviewResources | null = null; if (!paper) try {resources = await paperPreviewResources(owner, key);} catch (cause) {if (!(cause instanceof NativeHostError)) throw cause; throw new Error('Native', cause);} if (process.platform === 'win32') throw new Error('Native', traceError('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。'));
   const slot = await owner.hostMutex.acquire(); try {if (!paper) try {owner.available();} catch (cause) {if (!(cause instanceof NativeHostError)) throw cause; throw new Error('Native', cause);} let outcome: HbsOutcome = 'notStarted', result: SerdeResult<SerdeResult<Output, Error>, NativeHostError>;
     try {if (!paper) await owner.ensureHost(key); let reader = resources === null ? Reader.pending() : Reader.new(resources); reader.sourceCapture = sourceCapture;
       const run = async (): Promise<SerdeResult<Output, Error>> => {for (;;) {let attempted; try {attempted = await attempt(store, operation, reader);} catch (cause) {if (!(cause instanceof Error)) throw cause; return {Err: cause};} reader = attempted[0]; const stepResult = attempted[1]; if ('Err' in stepResult) return stepResult; const step = stepResult.Ok; if (step.kind === 'complete') return {Ok: step.output}; const need = step.need;
         if (need.kind === 'resources') {if (isPrepare(operation)) outcome = 'rolledBack'; owner.available(); reader.resources = await paperPreviewResources(owner, key);}
         else if (need.kind === 'traceResources') {outcome = 'rolledBack'; owner.available(); reader.traceResources = await paperTraceResources(owner, key);}
         else if (need.kind === 'trace') {outcome = 'rolledBack'; const host = await owner.ensureHost(key), [prepared, decision, origin] = await paperTraceDecision(owner, host, need.prepared); reader.trace = {prepared, decision, origin};}
-        else {if (isPrepare(operation)) outcome = 'rolledBack'; const host = await owner.ensureHost(key), decision = await previewContextStage(owner, host, structuredClone(need.capture.input)), identity = host.requestIdentity(); if (identity === null) throw LiteratureTraceService.error('plugin_host_response_mismatch', '论文预览缺少本次纯决定身份。'); reader.push(need.capture, decision, {packageKey: key, instanceId: identity[0], nativeRequestId: identity[1]});}
+        else {if (isPrepare(operation)) outcome = 'rolledBack'; const host = await owner.ensureHost(key), decision = await previewContextStage(owner, host, structuredClone(need.capture.input)), identity = host.requestIdentity(); if (identity === null) throw traceError('plugin_host_response_mismatch', '论文预览缺少本次纯决定身份。'); reader.push(need.capture, decision, {packageKey: key, instanceId: identity[0], nativeRequestId: identity[1]});}
       }}; result = {Ok: await run()};
     } catch (cause) {if (!(cause instanceof NativeHostError)) throw cause; result = {Err: cause};}
     const beforeExchange = 'Err' in result && result.Err.requestId === null; let finished; try {finished = await owner.finishDomain(result);} catch (cause) {if (!(cause instanceof NativeHostError)) throw cause; if (beforeExchange) cause.requestId = null; throw new Error(paper ? 'PaperHost' : 'Native', cause, paper ? outcome : undefined);} if ('Err' in finished) throw finished.Err; return finished.Ok;
   } finally {slot.release();}
 }
-async function paperPreviewResources(owner: LiteratureTraceService, key: string): Promise<PreviewResources> {const task = new OwnedTask(async () => {try {const selected = await package_.acceptPaperContextPreview(owner.catalog, key); try {return {Ok: await PreviewResources.load(owner.catalog, selected)} as const;} catch (cause) {throw traceRuntimeError(cause).package(key);}} catch (cause) {if (!(cause instanceof NativeHostError)) throw cause; return {Err: cause} as const;}}); let result; try {result = await task.take();} catch {throw LiteratureTraceService.error('plugin_host_resource_worker_unsettled', '论文快照资源检查未确认完成。');} if ('Err' in result) throw result.Err; return result.Ok;}
+async function paperPreviewResources(owner: LiteratureTraceService, key: string): Promise<PreviewResources> {const task = new OwnedTask(async () => {try {const selected = await package_.acceptPaperContextPreview(owner.catalog, key); try {return {Ok: await PreviewResources.load(owner.catalog, selected)} as const;} catch (cause) {throw traceRuntimeError(cause).package(key);}} catch (cause) {if (!(cause instanceof NativeHostError)) throw cause; return {Err: cause} as const;}}); let result; try {result = await task.take();} catch {throw traceError('plugin_host_resource_worker_unsettled', '论文快照资源检查未确认完成。');} if ('Err' in result) throw result.Err; return result.Ok;}

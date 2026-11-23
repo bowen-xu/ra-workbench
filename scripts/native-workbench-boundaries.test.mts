@@ -5,7 +5,9 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { checkNativeBoundaries } from "./native-workbench-boundaries.mts";
 
-const base = () => ({
+type Loose = Record<string, any>;
+
+const base = (): Loose => ({
   roots: { ai: { owner: "core" }, storage: { owner: "core" }, writing: { owner: "plugin/writing" }, literature: { owner: "plugin/literature" } },
   physicalOwners: [{ prefix: "core/", owner: "core" }, { prefix: "plugins/writing/", owner: "plugin/writing" }],
   entries: [
@@ -16,8 +18,8 @@ const base = () => ({
     { path: "crate::writing::CitationReader", roles: ["repository", "app"] },
   ], consumers: [], facades: [], pending: [], coverage: "Finite fixtures; not general Rust semantics",
 });
-const config = (file, owner = "core", role = "policy", module = "crate::ai") => ({ file, owner, role, module });
-function check(files, policy, exceptions = []) {
+const config = (file: string, owner = "core", role = "policy", module = "crate::ai"): Loose => ({ file, owner, role, module });
+function check(files: Record<string, string>, policy: Loose, exceptions: Loose[] = []): Loose {
   const root = mkdtempSync(join(tmpdir(), "native-boundaries-"));
   try {
     for (const [file, text] of Object.entries(files)) {
@@ -27,7 +29,7 @@ function check(files, policy, exceptions = []) {
     return checkNativeBoundaries(root, policy, exceptions);
   } finally { rmSync(root, { recursive: true, force: true }); }
 }
-function one(text, owner = "core", role = "policy") {
+function one(text: string, owner = "core", role = "policy"): Loose {
   const policy = base(); policy.consumers = [config("core/consumer.rs", owner, role)];
   return check({ "core/consumer.rs": text }, policy);
 }
@@ -86,7 +88,7 @@ test("10 raw store and credential owner remain denied through facade names", () 
   const result = one("use crate::{storage::AppStore as Store, ai::JsonCredentialStore as Credentials};", "plugin/literature");
   assert.equal(result.ok, false);
   assert.equal(result.violations.length, 2);
-  assert.ok(result.violations.every(item => item.reason === "consumer-role-denied"));
+  assert.ok(result.violations.every((item: Loose) => item.reason === "consumer-role-denied"));
 });
 test("11 literal path cannot reload another owner's implementation", () => {
   const policy = base(); policy.consumers = [config("core/consumer.rs")];

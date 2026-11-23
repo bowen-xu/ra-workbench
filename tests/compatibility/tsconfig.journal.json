@@ -17,7 +17,9 @@
     "../../tests/contracts/data-runtime-original-coordinator.mts",
     "../../tests/contracts/data-runtime-original-extent.mts",
     "../../tests/contracts/data-runtime-original-recovery.mts",
-    "../../tests/contracts/data-runtime-original-log.mts"
+    "../../tests/contracts/data-runtime-original-log.mts",
+    "../../tests/contracts/data-runtime-original-boundaries.mts",
+    "../../tests/contracts/data-runtime-boundaries-child.mts"
   ],
   "exclude": []
 }

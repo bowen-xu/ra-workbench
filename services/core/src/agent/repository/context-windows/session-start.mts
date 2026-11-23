@@ -22,7 +22,7 @@ export async function takeOwned(db: Connection, conversation: string): Promise<c
 }
 export async function takeManaged(guard: DatabaseGuard, conversation: string): Promise<checkpoint.ContextCheckpoint | null> {
   const diagnostic = (phase: string, safeCause: string, cause?: unknown) => new checkpoint_store.CheckpointStoreError('PersistenceDiagnostic', {conversation_id: conversation, phase, safe_cause: safeCause, sqlite_extended_code: extended(cause)});
-  const result = await run(guard, async db => {
+  const result = await run<{readonly ok: true; readonly value: checkpoint.ContextCheckpoint | null} | {readonly ok: false; readonly error: checkpoint_store.CheckpointStoreError}>(guard, async db => {
     try {await db.exec('BEGIN IMMEDIATE');} catch (cause) {return {value: {ok: false as const, error: diagnostic('begin', 'sql_begin_failed', cause)}, unknown: db.inTransaction};}
     let value: checkpoint.ContextCheckpoint | null;
     try {value = await takeOwned(db, conversation);} catch (original) {

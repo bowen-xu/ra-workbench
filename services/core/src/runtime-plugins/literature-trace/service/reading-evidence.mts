@@ -1,6 +1,7 @@
 import {traceRuntimeError} from '../service-error.mts';
 import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original literature_trace/service/reading_evidence.rs, Workbench c54f796.
+import {traceError} from '../service-error.mts';
 // Core source/legacy operations retain the two selected read-only snapshot statements.
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {SerdeResult} from '@research-assistant/workbench-backend-sdk/serde';
@@ -15,7 +16,7 @@ import {NativeHostError} from '../../native/diagnostics.mts';
 import {OwnedTask} from '../../native/owned-task.mts';
 import * as package_ from '../../native/package.mts';
 import {ReadingEvidenceResources} from '../../reading-evidence.mts';
-import {LiteratureTraceService} from '../service.mts';
+import type {LiteratureTraceService} from '../service.mts';
 
 type Operation = {kind: 'Startup'; draft: StartupImportDraft; writing: WritingResourceSource | null}
   | {kind: 'Legacy'; draft: LegacyImportDraft}
@@ -28,21 +29,21 @@ export async function structuredStartup(owner: LiteratureTraceService, database:
   draft: StartupImportDraft, writing: WritingResourceSource | null): Promise<StartupImportResult> {
   const output = await readingOperation(owner, database, key, {kind: 'Startup', draft, writing});
   if (output.kind === 'Startup') return output.value;
-  throw LiteratureTraceService.error('plugin_host_response_mismatch', '启动导入结果种类不匹配。');
+  throw traceError('plugin_host_response_mismatch', '启动导入结果种类不匹配。');
 }
 
 export async function structuredLegacy(owner: LiteratureTraceService, database: SharedDatabase, key: string | null,
   draft: LegacyImportDraft): Promise<Resource[]> {
   const output = await readingOperation(owner, database, key, {kind: 'Legacy', draft});
   if (output.kind === 'Resources') return output.value;
-  throw LiteratureTraceService.error('plugin_host_response_mismatch', '旧资料导入结果种类不匹配。');
+  throw traceError('plugin_host_response_mismatch', '旧资料导入结果种类不匹配。');
 }
 
 export async function structuredSources(owner: LiteratureTraceService, database: SharedDatabase, key: string | null,
   id: string): Promise<JsonValue> {
   const output = await readingOperation(owner, database, key, {kind: 'Sources', id});
   if (output.kind === 'Sources') return output.value;
-  throw LiteratureTraceService.error('plugin_host_response_mismatch', '资源来源结果种类不匹配。');
+  throw traceError('plugin_host_response_mismatch', '资源来源结果种类不匹配。');
 }
 
 async function readingOperation(owner: LiteratureTraceService, database: SharedDatabase, key: string | null,
@@ -71,7 +72,7 @@ async function readingOwned(owner: LiteratureTraceService, database: SharedDatab
     });
     let selection;
     try {selection = await task.take();}
-    catch {throw LiteratureTraceService.error('plugin_host_accept_failed', '冻结来源资源核对任务未完成。');}
+    catch {throw traceError('plugin_host_accept_failed', '冻结来源资源核对任务未完成。');}
     if ('Err' in selection) throw selection.Err;
     const resources = selection.Ok;
     owner.available();
@@ -80,7 +81,7 @@ async function readingOwned(owner: LiteratureTraceService, database: SharedDatab
       return await worker(database, null, operation);
     }
     if (process.platform === 'win32') {
-      throw LiteratureTraceService.error('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。');
+      throw traceError('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。');
     }
     const selected = resources.packageKey(), slot = await owner.hostMutex.acquire();
     try {
@@ -123,7 +124,7 @@ export async function select(catalog: RuntimePluginCatalog, explicit: string | n
     });
     if (providers.length === 0) return null;
     if (providers.length !== 1) {
-      throw LiteratureTraceService.error('plugin_host_package_ambiguous', '受控目录存在多个文献插件包，冻结来源未选择提供者。');
+      throw traceError('plugin_host_package_ambiguous', '受控目录存在多个文献插件包，冻结来源未选择提供者。');
     }
     key = providers[0]!.packageKey;
   }
@@ -134,24 +135,24 @@ export async function select(catalog: RuntimePluginCatalog, explicit: string | n
 
 export function unavailable(): NativeHostError {
   const error = AiCommandError.from(new AiError('CapabilityUnavailable', 'literature_library.paper_reading_source'));
-  return LiteratureTraceService.error(error.code(), error.message);
+  return traceError(error.code(), error.message);
 }
 
 function coreError(error: structuredResources.Error): NativeHostError {
-  const result = LiteratureTraceService.error(error.commandCode(), error.message);
+  const result = traceError(error.commandCode(), error.message);
   if (error.kind === 'Evidence') result.dataError = error.evidence!.data;
   return result;
 }
 
 function unsettled(): NativeHostError {
-  return LiteratureTraceService.error('structured_resource_worker_unsettled', '结构化资源操作未能确认结算，禁止自动重放。');
+  return traceError('structured_resource_worker_unsettled', '结构化资源操作未能确认结算，禁止自动重放。');
 }
 
 async function worker(database: SharedDatabase, resources: ReadingEvidenceResources | null, operation: Operation): Promise<Output> {
   const task = new OwnedTask(async (): Promise<SerdeResult<Output, NativeHostError>> => {
     let guard;
     try {guard = await database.lock();}
-    catch {return {Err: LiteratureTraceService.error('storage_error', '结构化资源存储不可用')};}
+    catch {return {Err: traceError('storage_error', '结构化资源存储不可用')};}
     try {
       return await runMut(guard, async db => {
         const wasAutocommit = (!db.inTransaction);

@@ -1,5 +1,4 @@
-/** Remaining original log tests; physical-bindings-node must supply real WAL/VFS
- * and the archived envelope reference adapter before these can execute. */
+/** Original raw log tests against the TypeScript ManagedFileSystem owner. */
 import assert from 'node:assert/strict';import {test,type TestContext}from'node:test';
 import{mkdir,mkdtemp,rm}from'node:fs/promises';import{fileURLToPath}from'node:url';import path from'node:path';
 import{LogConfig}from'../../../packages/data-runtime/src/config.mts';import{LogError}from'../../../packages/data-runtime/src/error.mts';

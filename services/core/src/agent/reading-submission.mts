@@ -1,6 +1,9 @@
+import {isJsonObject} from '@research-assistant/agent-core/primitives';
 // Original core/agent/reading_submission.rs, c54f796: immutable-paper admission, without starting inference.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {CatalogError} from '@research-assistant/agent-core/conversation';
+import type {ModelIdentity} from '@research-assistant/agent-core/protocol';
 import type {UserInput} from '@research-assistant/agent-api';
 import {UserInputSerde} from '@research-assistant/workbench-backend-sdk/agent-shapes';
 import {SubmissionInputSerde, type SubmissionRecord, type SubmissionInput} from '@research-assistant/agent-core/submission';
@@ -46,8 +49,9 @@ export class Error extends globalThis.Error {
 }
 // Original boundary only implements Serialize, never Deserialize.
 export const ErrorSerde = defineSerde<Error>({kind: 'custom', read() {throw new globalThis.Error('paper error is serialize-only');}, write(value) {return (value as Error).toJSON();}});
-export function storageError(error: SqlImmediateFailure): Error {
-  if (error.kind === 'Domain') {const kind = error.reason.kind; return new Error(kind === 'InvalidInput' ? 'InvalidInput' : kind === 'NotFound' ? 'Unbound' : kind === 'Conflict' ? 'Conflict' : 'Unavailable');}
+export function storageError(error: unknown): Error {
+  if (!(error instanceof SqlImmediateFailure)) throw error;
+  if (error.kind === 'Domain') {if (!(error.reason instanceof CatalogError)) throw error; const kind = error.reason.code; return new Error(kind === 'InvalidInput' ? 'InvalidInput' : kind === 'NotFound' ? 'Unbound' : kind === 'Conflict' ? 'Conflict' : 'Unavailable');}
   const detail = error.diagnostic()!;
   return new Error('Storage', new StorageFailure(error.code, detail.operationId, detail.epoch, detail.sqlFence, detail.phase, detail.safeCause, detail.sqliteCode, detail.sqliteExtendedCode));
 }
@@ -77,19 +81,27 @@ async function prepareWithEpoch(store: AppStore, models: AgentModelResolver, req
   try {request.retrieval?.validate();} catch {throw new Error('InvalidInput');}
   await owned(async () => {let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');} try {await checkBinding(guard.raw, request.conversationId, request.paperId);} finally {await guard.close();}}, () => new Error('Unavailable'));
   const intent = new PaperPrepareIntent(request, expectedEpoch), database = store.sharedAgentConnection();
-  // Original non-test build always uses managed SQL; the unmanaged branch is cfg(test) only.
+  // The Rust implementation skips the managed replay/source owner in cfg(test)
+  // fixtures. Worker-backed Core tests use the same explicit unmanaged branch;
+  // production databases are always logged and retain the replay path.
+  const managed = database.logged();
+  if (expectedEpoch !== null && !managed) throw new Error('Unavailable');
   const binding = store.nativeNoteTrace();
-  let replayed: readonly [SubmissionRecord, SqlImmediateReceipt] | null;
-  if (binding !== null) replayed = await binding.service.replayPaperSubmission(store, binding.packageKey, intent);
-  else {
-    let source; try {source = store.requirePaperReadingSource();} catch {throw new Error('Unavailable');}
-    replayed = await owned(async () => {try {return await database.replayPaperPrepareWithReceipt(intent, source);} catch (cause) {throw storageError(cause);}}, () => new Error('Unavailable'));
+  if (managed) {
+    let replayed: readonly [SubmissionRecord, SqlImmediateReceipt] | null;
+    if (binding !== null) replayed = await binding.service.replayPaperSubmission(store, binding.packageKey, intent);
+    else {
+      let source; try {source = store.requirePaperReadingSource();} catch {throw new Error('Unavailable');}
+      replayed = await owned(async () => {try {return await database.replayPaperPrepareWithReceipt(intent, source);} catch (cause) {throw storageError(cause);}}, () => new Error('Unavailable'));
+    }
+    if (replayed !== null) return replayed;
   }
-  if (replayed !== null) return replayed;
-  let model; try {model = await models.prepare(AgentHost.Reading, request.model === null ? null : toAgentModelSelection(request.model));} catch {throw new Error('ModelUnavailable');}
-  const identity = model.identity(), reasoningEffort = model.reasoningEffort(), serviceTier = model.serviceTier();
-  // Original drop(model) releases its preparation-only transport before committing.
-  await model[Symbol.asyncDispose]();
+  let identity: ModelIdentity, reasoningEffort: string | null, serviceTier: string | null;
+  {
+    // Original drop(model): only immutable preparation facts leave this scope. No transport is started here.
+    let model; try {model = await models.prepare(AgentHost.Reading, request.model === null ? null : toAgentModelSelection(request.model));} catch {throw new Error('ModelUnavailable');}
+    identity = model.identity(); reasoningEffort = model.reasoningEffort(); serviceTier = model.serviceTier();
+  }
   const selected = store.nativeNoteTrace();
   if (selected !== null) return selected.service.preparePaperSubmission(store, selected.packageKey, intent, [identity, reasoningEffort, serviceTier]);
   return owned(async () => {try {return await database.preparePaperWithReceipt(intent, {store, model: [identity, reasoningEffort, serviceTier]});} catch (cause) {throw storageError(cause);}}, () => new Error('Storage', new StorageFailure('DATA_SQL_COMMIT_UNKNOWN', request.requestId, null, null, 'paper-prepare-worker', 'worker_join_failed', null, null)));
@@ -119,9 +131,9 @@ export function validateRecordWithImages(record: SubmissionRecord, paper: string
   if (record.input.context.length === 0 && !hasImages) throw new Error('Unbound');
   for (const source of record.input.context) {
     let anchor; try {if (source.anchor === null) throw new Error('Unavailable'); anchor = decodeJsonValue(Buffer.from(source.anchor));} catch {throw new Error('Unavailable');}
-    const same = source.resourceId === paper && anchor?.paperId === paper && anchor?.snapshotId === snapshot;
+    const same = source.resourceId === paper && anchor !== null && isJsonObject(anchor) && anchor.paperId === paper && anchor?.snapshotId === snapshot;
     if (source.kind === 'paper' && same) continue;
-    if (source.kind === 'retrieval' && same && typeof anchor?.traceId === 'string' && source.sourceId === 'retrieval:' + anchor.traceId) continue;
+    if (source.kind === 'retrieval' && same && anchor !== null && isJsonObject(anchor) && typeof anchor.traceId === 'string' && source.sourceId === 'retrieval:' + anchor.traceId) continue;
     throw new Error('Unbound');
   }
 }

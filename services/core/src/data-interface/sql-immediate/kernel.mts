@@ -1,4 +1,4 @@
-import {currentSqlFault} from './testing-faults.mts';
+import {currentSqlFault, withCurrentSqlFault, withoutSqlFault} from './testing-faults.mts';
 import {DataRuntimeError} from '@research-assistant/data-runtime';
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {Connection} from '../../storage/connection.mts';
@@ -15,7 +15,8 @@ export async function executeSql(database: Database, operationId: string,
   if (!owner) throw unmanaged(operationId);
   let entered = false;
   try {
-    return await owner.materializeGuard(async admission => {
+    const fault = currentSqlFault();
+    return await withoutSqlFault(() => owner.materializeGuard(async admission => {
       entered = true; const fence = admission.fence();
       const sql = await database.raw.acquire().catch(cause => {
         admission.block();
@@ -33,7 +34,7 @@ export async function executeSql(database: Database, operationId: string,
           throw new SqlImmediateFailure('Unavailable', detail);
         }
         let receipt: SqlImmediateReceipt;
-        try {receipt = await register(connection, fence);}
+        try {receipt = await withCurrentSqlFault(fault, () => register(connection, fence));}
         catch (failure) {
           // An unexpected exception is the original unwind boundary: preserve the
           // open transaction and block the owner, without guessing its outcome.
@@ -44,7 +45,6 @@ export async function executeSql(database: Database, operationId: string,
           if (failure.kind === 'Corrupt') admission.block();
           throw failure;
         }
-        const fault = currentSqlFault();
         if (fault.kind === 'pause') {fault.entered(); await fault.proceed;}
         if (fault.kind === 'beforeCommit' || fault.kind === 'rollback') {
           if (fault.kind === 'beforeCommit') await connection.exec('rollback;');
@@ -69,7 +69,7 @@ export async function executeSql(database: Database, operationId: string,
         if (connection.inTransaction) {admission.block(); throw new SqlImmediateFailure('Unknown', diagnostic(operationId, fence, 'commit', 'sql_commit_left_transaction_open'));}
         return receipt;
       } finally {sql.release();}
-    });
+    }));
   } catch (cause) {
     if (entered) throw cause;
     const snapshot = await owner.inspect().catch(() => undefined);

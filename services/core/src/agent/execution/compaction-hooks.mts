@@ -1,3 +1,4 @@
+import {CheckpointStoreError} from '@research-assistant/agent-core/context/checkpoint-store';
 // Original execution/compaction_hooks.rs: audit commits finish in the existing task through cancellation.
 import {ModelError, type ModelMessage} from '@research-assistant/agent-core/model';
 import {RunError} from '@research-assistant/agent-core/runner';
@@ -9,7 +10,7 @@ import type {AgentCancellation} from '../cancellation.mts';
 import {HandlerCollector} from './compaction-hooks/handlers.mts';
 export async function runCompactSessionStart(this: AgentExecution, service: AgentSessionService, record: SubmissionRecord, signal: AgentCancellation): Promise<ModelMessage[]> {
   if (signal.isCancelled()) throw RunError.fromModel(new ModelError('Canceled'));
-  for (;;) {let window; try {window = await service.takeCompactSessionStart(record.conversation_id);} catch (cause) {if ((cause as {code: string}).code === 'PersistenceDiagnostic') throw RunError.fromModel(new ModelError('PersistenceDiagnostic', cause.diagnostic)); throw new RunError('EventSink');} if (window === null) break; await this.runCompactionHook(service, {operation_id: window.window_id, conversation_id: record.conversation_id, turn_id: record.turn_id, phase: window.phase, model: this.model, stage: 'session_start_compact'}, signal);}
+  for (;;) {let window; try {window = await service.takeCompactSessionStart(record.conversation_id);} catch (cause) {if (cause instanceof CheckpointStoreError&&cause.code === 'PersistenceDiagnostic') throw RunError.fromModel(new ModelError('PersistenceDiagnostic', cause.diagnostic)); throw new RunError('EventSink');} if (window === null) break; await this.runCompactionHook(service, {operation_id: window.window_id, conversation_id: record.conversation_id, turn_id: record.turn_id, phase: window.phase, model: this.model, stage: 'sessionStartCompact'}, signal);}
   let contexts; try {contexts = await service.compactHookContexts(record.conversation_id);} catch {throw new RunError('EventSink');} return contexts.filter(batch => batch.turn_id === record.turn_id).flatMap(batch => batch.contexts.map(text => ({kind: 'developer', text})));
 }
 export async function runCompactionHook(this: AgentExecution, service: AgentSessionService, request: CompactionHookRequest, signal: AgentCancellation): Promise<void> {

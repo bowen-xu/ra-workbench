@@ -1,6 +1,6 @@
 // Original whole-plan disk compensation: validate editor receipts first, then deterministic reverse path order.
 import type {WritingSubmissionService} from '../../writing-submission.mts';
-import {LeaseError} from '../../workspace/index.mts';
+import {LeaseError} from '../../workspace.mts';
 import * as applications from '../../repository/proposal-applications.mts';
 import type {ApplicationScope} from '../../repository/proposal-applications.mts';
 import * as changeSets from '../../repository/change-sets.mts';

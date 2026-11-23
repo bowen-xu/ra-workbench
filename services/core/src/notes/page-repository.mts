@@ -7,7 +7,7 @@ import {NotesError} from './error.mts';
 import {readText, readOptionalText, readInteger, readBoolean, requiredRow, jsonString, type SqlRow} from './sql-values.mts';
 import {deferredTransaction} from './transaction.mts';
 import {read as readPageState} from './text-change-set.mts';
-import {synchronizeMetadata} from '../agent/text-tools/note-review.mts';
+import {synchronizeMetadata} from '../agent/text-tools/note-review/index.mts';
 import {synchronizeTitle} from './hbs.mts';
 export {createPageFrom, createPageWithPaperFrom} from './page-creation.mts';
 export {movePageFrom, setPageStatusFrom} from './page-mutation.mts';

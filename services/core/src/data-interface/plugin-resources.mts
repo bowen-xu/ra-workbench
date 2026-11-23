@@ -21,7 +21,9 @@ export class PluginDataError extends Error {
     return copy;
   }
   toJSON() {return {code: this.code, message: this.message, packageKey: this.packageKey, resourceId: this.resourceId,
-    resourceVersion: this.resourceVersion, phase: this.phase, safeCause: this.safeCause, sqliteCode: this.sqliteCode, sqliteExtendedCode: this.sqliteExtendedCode};}
+    resourceVersion: this.resourceVersion, phase: this.phase, safeCause: this.safeCause,
+    ...(this.sqliteCode === undefined ? {} : {sqliteCode: this.sqliteCode}),
+    ...(this.sqliteExtendedCode === undefined ? {} : {sqliteExtendedCode: this.sqliteExtendedCode})};}
 }
 export class PreparedDataRead {
   private constructor(private readonly resource: AcceptedDataResource, private readonly call: DataCall, private readonly captured: DataRows) {}

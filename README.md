@@ -130,12 +130,15 @@ Node Core，完整迁移及功能一致性仍在验收。
   尚未绑定，相关目录与推荐断言保留；不视为全组验收通过。Native 目录安全诊断、
   Core-only 资源准备／队列／冷重开已运行；不调用模型或供应商。
 
-- `pnpm dev:desktop`：启动原生产组件树、Vite 热更新及 Electron/Node Core。默认开发资料
-  位于 `.tmp/desktop-development/profile`，当前启动器限 macOS arm64。前端更新交给 Vite；
-  Core／main／preload 修改先严格增量构建并冻结本次自有产物，成功后经过原界面保存／退出
-  门控，等待实际退出才替换整套应用。编译失败保留原窗口；保存未放行时继续等待，终端
-  中断也请求同一退出流程。首次或 bootstrap 改动通过既有 `bundle:dev` 重建，其他启动
-  复用经路径、开发标识、签名和 bootstrap 字节检查的 `.tmp` 应用。
+- `pnpm bundle:dev`：构建并签名 `.tmp/Research Assistant Dev.app` 临时桌面应用，供
+  Computer 原生 UI 验收、原生依赖和打包资源检查使用；不会由普通桌面开发循环隐式调用。
+- `pnpm dev:desktop`：直接启动本地 Electron 可执行文件、Vite 热更新及 Electron/Node Core，
+  不自动重建临时 App。默认开发资料位于 `.tmp/desktop-development/profile`，当前启动器
+  限 macOS arm64。前端更新交给 Vite；Core／main／preload 修改先严格增量构建并冻结本次
+  自有产物，成功后经过原界面保存／退出门控，等待实际退出才替换整套应用。编译失败保留
+  原窗口；保存未放行时继续等待，终端中断也请求同一退出流程。
+- `pnpm dev:web`：只启动 `apps/web` 的 Vite renderer 开发服务，不启动 Electron、preload
+  或 Node Core。
 - `pnpm check:desktop-development-contracts`：严格检查桌面／开发脚本，执行调度、代理
   与桥接合同。`pnpm check:desktop-development` 每次先重建临时应用，以隔离合成笔记
   验证真实 CSS HMR、失败保留、保存门控、重启冷重开及最终正常退出；显式禁用 Docling，

@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
 import {RuntimePluginCatalog} from '../../../../src/runtime-plugins/index.mts';
 import {NativePreviewService} from '../../../../src/runtime-plugins/native/index.mts';
 import {Binding} from '../../../../src/runtime-plugins/writing-projects/context.mts';
+import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 import {decodeJsonValue,type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {ContextCatalogReadError} from '../../../../src/agent/context-catalog.mts';
 import {Error as ContextError} from '../../../../src/agent/context-session/error.mts';
@@ -35,4 +35,4 @@ export function catalogReadError(value:unknown):ContextCatalogReadError {assert.
 export async function failure(pending:Promise<unknown>):Promise<ContextError> {try{await pending;}catch(cause){assert.ok(cause instanceof ContextError);return cause;}return assert.fail('expected original catalog error');}
 export function wire(error:ContextError):JsonValue {return decodeJsonValue(encodeJsonValue(error.toWire() as JsonValue));}
 
-export async function binding(): Promise<Binding> {const selected = process.env.RESEARCH_ASSISTANT_TEST_WRITING_V2_PACKAGES; assert.ok(selected, 'actual independent writing package collection'); const root = await fs.realpath(selected), temporary = fileURLToPath(new URL('../../../../../../.tmp/', import.meta.url)); assert.ok(root === temporary || root.startsWith(temporary + path.sep)); const catalog = new RuntimePluginCatalog(root), packages = await catalog.discover(); assert.equal(packages.packages.length, 1); return new Binding(new NativePreviewService(catalog), catalog, packages.packages[0]!.packageKey);}
+export async function binding(): Promise<Binding> {const selected = process.env.RESEARCH_ASSISTANT_TEST_WRITING_V2_PACKAGES; assert.ok(selected, 'actual independent writing package collection'); const root = await fs.realpath(selected), temporary = path.join(testRepositoryRoot(), '.tmp'); assert.ok(root === temporary || root.startsWith(temporary + path.sep)); const catalog = new RuntimePluginCatalog(root), packages = await catalog.discover(); assert.equal(packages.packages.length, 1); return new Binding(new NativePreviewService(catalog), catalog, packages.packages[0]!.packageKey);}

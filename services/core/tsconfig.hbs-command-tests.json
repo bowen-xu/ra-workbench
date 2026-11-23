@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "typeRoots": ["./node_modules/@types", "../../node_modules/@types"]
+  },
+  "include": [
+    "src/**/*.mts",
+    "src/**/*.ts",
+    "tests/original/platform/service-original-fixture.mts",
+    "tests/original/platform/hbs-command-original.test.mts",
+    "tests/original/notes/document-save-fixture.mts",
+    "tests/original/agent/sqlite-fixture-owner.mts"
+  ],
+  "exclude": []
+}

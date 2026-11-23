@@ -1,7 +1,8 @@
 // Original agent-core/src/git.rs inline tests at c54f796; source transfer only.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {GitError, canonicalizeRemoteUrl, parseLogRecords, parseStatusPorcelainV2, parseWorktreePorcelain} from '../../src/git.mts';
+import {decodeJsonValue, encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {GitError, GitSha, GitWorktreeSerde, canonicalizeRemoteUrl, parseLogRecords, parseStatusPorcelainV2, parseWorktreePorcelain} from '../../src/git.mts';
 test('parses_branch_and_staged_unstaged_entries', () => {
   const raw = Buffer.from('# branch.head main\x001 .M N... 100644 100644 100644 1111111111111111111111111111111111111111 2222222222222222222222222222222222222222 main.tex\x00? sections/new.tex\x00');
   const [branch, entries] = parseStatusPorcelainV2(raw);
@@ -27,4 +28,11 @@ test('parses_worktree_records_and_ignores_diagnostic_reasons', () => {
 test('parses_bounded_commit_log_records', () => {
   const raw = Buffer.from('1111111111111111111111111111111111111111\x001700000000\x00initial commit\x00');
   const commits = parseLogRecords(raw); assert.equal(commits[0]?.subject, 'initial commit'); assert.equal(commits[0]?.timestamp_unix_seconds, 1_700_000_000n);
+});
+test('public_worktree_serde_preserves_git_sha_identity_through_json_wire', () => {
+  const value = {path: '/tmp/worktree', head: new GitSha('A'.repeat(40)), branch: 'main', bare: false, locked: true, prunable: false};
+  const json = decodeJsonValue(GitWorktreeSerde.encode(value));
+  assert.equal(typeof json, 'object'); assert.equal((json as Record<string, unknown>).head, 'a'.repeat(40));
+  const decoded = GitWorktreeSerde.decode(encodeJsonValue(json));
+  assert.ok(decoded.head instanceof GitSha); assert.equal(decoded.head.asStr(), 'a'.repeat(40)); assert.equal(decoded.locked, true);
 });

@@ -3,11 +3,11 @@ import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {UserInput} from '@research-assistant/agent-api';
 import {UserInputSerde} from '@research-assistant/workbench-backend-sdk/agent-shapes';
-import type {SteeringError} from '@research-assistant/agent-core/steering';
+import {SteeringError} from '@research-assistant/agent-core/steering';
 import {TaskKindSerde, type TaskKind} from '@research-assistant/agent-core/protocol';
 export class SteerError extends Error {
   constructor(readonly kind: 'Invalid' | 'Conflict' | 'ExpectedTurnMismatch' | 'NotSteerable' | 'Closed' | 'Capacity' | 'Unavailable', readonly detail: {actualTurnId: string} | {taskKind: TaskKind} | null = null) {super(kind);}
-  static from(error: SteeringError): SteerError {return new SteerError(error.code, error.code === 'ExpectedTurnMismatch' ? {actualTurnId: error.actualTurnId!} : error.code === 'NotSteerable' ? {taskKind: error.taskKind!} : null);}
+  static from(error: unknown): SteerError {if (!(error instanceof SteeringError)) throw error;return new SteerError(error.code, error.code === 'ExpectedTurnMismatch' ? {actualTurnId: error.actualTurnId!} : error.code === 'NotSteerable' ? {taskKind: error.taskKind!} : null);}
   toJSON(): JsonValue {const code = this.kind.slice(0, 1).toLowerCase() + this.kind.slice(1); return {code, ...(this.kind === 'ExpectedTurnMismatch' ? {actualTurnId: (this.detail as {actualTurnId: string}).actualTurnId} : this.kind === 'NotSteerable' ? {taskKind: decodeJsonValue(TaskKindSerde.encode((this.detail as {taskKind: TaskKind}).taskKind))} : {})};}
 }
 export interface SteerResponse {schemaVersion: number; conversationId: string; turnId: string; inputId: string}

@@ -7,7 +7,7 @@ import type {WritingContextReader} from '../../agent/writing-context.mts';
 import {Flow} from '../../ai/structured-resource-validation.mts';
 import {SqlImmediateFailure, SqlMutationError, diagnostic} from './types.mts';
 import type {ReceiptIdentity} from './types.mts';
-import {executeSql, unmanaged} from './kernel.mts';
+import {admissionError, executeSql, unmanaged} from './kernel.mts';
 import * as receipts from './receipts.mts';
 import {SourcePause} from './writing-source.mts';
 import {readRetirementIn} from './preview-cancel/retirement.mts';
@@ -34,7 +34,7 @@ function initial(error: unknown): never {
 export async function replayQueuedCompactionPrepare(database: Database, command: queue.PrepareIntent): Promise<queue.QueuedCompactionState | null> {
   let frozen; try {frozen = queue.prepareCommand(command);} catch (cause) {initial(cause);}
   const id = prepareReceiptIdentity(command.requestId, frozen); const owner = database.owner; if (!owner) throw unmanaged(command.requestId);
-  return owner.materializeGuard(async admission => database.raw.run(async db => {
+  try {return await owner.materializeGuard(async admission => database.raw.run(async db => {
     const fence = admission.fence();
     if (db.inTransaction) {admission.block(); throw new SqlImmediateFailure('RecoveryRequired', diagnostic(command.requestId, fence, 'queue-prepare-replay', 'sql_transaction_already_open'));}
     try {
@@ -44,7 +44,13 @@ export async function replayQueuedCompactionPrepare(database: Database, command:
       if (receipt && saved) return saved; if (!receipt && !saved) return null;
       throw new SqlImmediateFailure('Corrupt', diagnostic(command.requestId, fence, 'queue-prepare-replay', 'queue_and_sql_receipts_disagree'));
     } catch (cause) {if (cause instanceof SqlImmediateFailure && cause.kind === 'Corrupt') admission.block(); throw cause;}
-  }));
+  }));} catch (cause) {
+    // A prior unknown SQL outcome blocks the physical coordinator before this
+    // replay can acquire a guard. Preserve the public immediate-operation
+    // RecoveryRequired classification instead of leaking DataRuntimeError.
+    if (cause instanceof SqlImmediateFailure) throw cause;
+    throw admissionError(command.requestId, cause);
+  }
 }
 export async function prepareQueuedCompaction(database: Database, command: queue.PrepareIntent, source: queue.PrepareSource): Promise<queue.QueuedCompactionState> {
   try {return await prepareQueuedCompactionContext(database, command, source);} catch (flow) {if (flow instanceof Flow && flow.kind === 'fail') throw flow.failure.error; throw flow;}
@@ -92,12 +98,19 @@ export async function settleQueuedCompaction(database: Database, command: queue.
 }
 export async function readQueuedCompaction(database: Database, command: queue.ReadIntent): Promise<queue.QueuedCompactionRead | null> {
   const operation = command.requestId ?? command.inputId; const owner = database.owner; if (!owner) throw unmanaged(operation);
-  return owner.inspectionGuard(async snapshot => database.raw.run(async db => {
+  let deferredDomain: SqlImmediateFailure | undefined;
+  const result = await owner.inspectionGuard(async snapshot => database.raw.run(async db => {
     let fence = {epoch: snapshot.accepted.epoch, position: snapshot.materialized};
     if (db.inTransaction || snapshot.blocked) throw new SqlImmediateFailure('RecoveryRequired', diagnostic(operation, fence, 'queue-read', 'queue_outcome_unconfirmed'));
     fence = await receipts.statusFence(db, operation, fence, snapshot.accepted.position); let result;
-    try {result = await queue.readIn(db, command);} catch (cause) {throw failure(operation, fence, 'queue-read', cause);}
+    try {result = await queue.readIn(db, command);} catch (cause) {
+      const mapped = failure(operation, fence, 'queue-read', cause);
+      if (mapped instanceof SqlImmediateFailure && mapped.kind === 'Domain') {deferredDomain = mapped; return null;}
+      throw mapped;
+    }
     if (result?.kind === 'Compact') return {...result, value: {...result.value, retirement: await readRetirementIn(db, command, result.value, fence)}};
     return result;
   }));
+  if (deferredDomain !== undefined) throw deferredDomain;
+  return result;
 }

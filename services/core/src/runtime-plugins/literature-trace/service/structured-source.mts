@@ -1,5 +1,6 @@
 import {traceRuntimeError} from '../service-error.mts';
 // Original structured_source.rs. Core owns live authorization, snapshot/proof publication, and the accepted lifetime.
+import {traceError} from '../service-error.mts';
 import type {ToolCall} from '@research-assistant/agent-core/model';
 import type {ToolOutput} from '@research-assistant/agent-core/runner';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
@@ -16,7 +17,7 @@ import * as package_ from '../../native/package.mts';
 import {OwnedTask} from '../../native/owned-task.mts';
 import {NativeHostError} from '../../native/index.mts';
 import type {NativeHost} from '../../native/transport.mts';
-import {LiteratureTraceService} from '../service.mts';
+import type {LiteratureTraceService} from '../service.mts';
 import {Cache, authorize, attempt} from './structured-source/worker.mts';
 import {buildContext, projectContext, digestContext} from './structured-source/calls.mts';
 type ReadFailure = {kind: 'Context'; failure: Failure<ContextError>} | {kind: 'Data'; error: BoundaryFailure<AiError>}
@@ -25,10 +26,10 @@ type ReadFailure = {kind: 'Context'; failure: Failure<ContextError>} | {kind: 'D
 export class SourceReadError extends Error {
   constructor(readonly value: ReadFailure) {super(`SourceReadError::${value.kind}`); this.name = 'SourceReadError';}
   [Symbol.for('nodejs.util.inspect.custom')](): string {const value = this.value; return value.kind === 'Data' ? `SourceReadError::Data { phase: ${value.error.phase}, outcome: ${value.error.outcome} }` : value.kind === 'Published' ? `SourceReadError::Published { proof_confirmed: ${value.proofConfirmed}, outcome: ${value.outcome} }` : `SourceReadError::${value.kind}`;}
-  static missingBinding(): SourceReadError {return this.native(LiteratureTraceService.error('plugin_host_package_unavailable', '当前会话未绑定可用的文献来源插件。'), 'admission', 'notStarted');}
+  static missingBinding(): SourceReadError {return this.native(traceError('plugin_host_package_unavailable', '当前会话未绑定可用的文献来源插件。'), 'admission', 'notStarted');}
   static context(error: ContextError): SourceReadError {return new SourceReadError({kind: 'Context', failure: Failure.original(error)});}
   static native(error: NativeHostError, phase: string, outcome: HbsOutcome): SourceReadError {return new SourceReadError({kind: 'Native', error: HbsOperationError.native(error, phase, outcome)});}
-  static unsettled(): SourceReadError {return this.native(LiteratureTraceService.error('structured_source_worker_unsettled', '论文来源读取未确认结算；请核对原调用与快照，不要自动重复写入。'), 'execution', 'unknown');}
+  static unsettled(): SourceReadError {return this.native(traceError('structured_source_worker_unsettled', '论文来源读取未确认结算；请核对原调用与快照，不要自动重复写入。'), 'execution', 'unknown');}
   intoOutput(record: SubmissionRecord, call: ToolCall): ToolOutput {
     const failure = this.value; if (failure.kind === 'Writing') return failure.error.intoSourceToolOutput(record, call);
     let durableSnapshot: string | null = null, proofConfirmed: boolean | null = null, error: HbsOperationError;
@@ -46,7 +47,7 @@ export class SourceReadError extends Error {
 }
 export async function paperContextReadResources(owner: LiteratureTraceService, key: string): Promise<PaperContextResources> {
   owner.available();
-  let result; try {result = await new OwnedTask(async () => {try {return {Ok: await loadResources(owner, key)};} catch (cause) {if (cause instanceof NativeHostError) return {Err: cause}; throw cause;}}).take();} catch {throw LiteratureTraceService.error('plugin_host_source_worker_unsettled', '论文上下文读取准备未确认完成。').package(key);}
+  let result; try {result = await new OwnedTask(async () => {try {return {Ok: await loadResources(owner, key)};} catch (cause) {if (cause instanceof NativeHostError) return {Err: cause}; throw cause;}}).take();} catch {throw traceError('plugin_host_source_worker_unsettled', '论文上下文读取准备未确认完成。').package(key);}
   if ('Err' in result) throw result.Err; return result.Ok!;
 }
 async function loadResources(owner: LiteratureTraceService, key: string): Promise<PaperContextResources> {
@@ -65,7 +66,7 @@ async function readStructuredSourceOwned(owner: LiteratureTraceService, store: A
     available(owner); let resources;
     try {resources = await new OwnedTask(async () => {try {return {Ok: await loadResources(owner, key)};} catch (cause) {if (cause instanceof NativeHostError) return {Err: cause}; throw cause;}}).take();} catch {throw SourceReadError.unsettled();}
     if ('Err' in resources) throw SourceReadError.native(resources.Err!, 'admission', 'notStarted');
-    if (process.platform === 'win32') throw SourceReadError.native(LiteratureTraceService.error('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。'), 'admission', 'notStarted');
+    if (process.platform === 'win32') throw SourceReadError.native(traceError('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。'), 'admission', 'notStarted');
     const slot = await owner.hostMutex.acquire();
     try {
       available(owner); let before: readonly [string, string] | null = null, result;
@@ -80,7 +81,7 @@ async function readStructuredSourceOwned(owner: LiteratureTraceService, store: A
   } finally {lifetime.release();}
 }
 async function runStructuredSource(owner: LiteratureTraceService, host: NativeHost, store: AppStore, key: string, record: SubmissionRecord, call: ToolCall, resources: PaperContextResources): Promise<{ok: true; value: JsonValue} | {ok: false; error: SourceReadError}> {
-  if (resources.packageKey() !== key) throw LiteratureTraceService.error('plugin_host_response_mismatch', '论文上下文纯结果与本次阶段或输入不匹配。');
+  if (resources.packageKey() !== key) throw traceError('plugin_host_response_mismatch', '论文上下文纯结果与本次阶段或输入不匹配。');
   let cache = new Cache();
   for (;;) {
     owner.available(); let result; try {result = await attempt(store.clone(), structuredClone(record), structuredClone(call), resources.clone(), cache);} catch (cause) {return {ok: false, error: cause as SourceReadError};}

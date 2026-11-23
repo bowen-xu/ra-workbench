@@ -80,14 +80,14 @@ export class DoclingDocument {
  push(node:Node):void{this.nodes.push(node);}
  forEachPictureMut(callback:(node:Extract<Node,{kind:'picture'}>)=>void):void{function walk(nodes:Node[]):void{for(const node of nodes)switch(node.kind){case'picture':callback(node);break;case'group':case'pictureChildren':walk(node.children);break;case'located':case'prov':case'textProvenance':case'track':case'furniture':case'commented':case'doclangOnly':walk([node.inner]);break;case'table':for(const row of node.table.cellBlocks??[])for(const cell of row)walk(cell);break;}}walk(this.nodes);}
  addHeading(level:number,text:string):void{this.push({kind:'heading',level,text});}addParagraph(text:string):void{this.push({kind:'paragraph',text});}
- exportToMarkdown():string{return markdownExport(this.nodes,this.strictMarkdown);}
+ exportToMarkdown():string{return markdownExport(this.nodes,this.strictMarkdown,this.compactTables);}
  exportToDoclang():string{return doclangExport(this.nodes);}
  exportToJson():string{const chunks:Uint8Array[]=[];this.writeJsonPretty(chunk=>{chunks.push(chunk);});return Buffer.concat(chunks).toString('utf8');}exportToJsonValue():JsonValue{return toJson(this);}
  writeJson(writer:JsonWriter):void{writeJson(this,writer,false);}writeJsonPretty(writer:JsonWriter):void{writeJson(this,writer,true);}
 }
 
 function markdownEscape(value:string, strict:boolean):string{return strict?value.replaceAll('\\','\\\\').replaceAll('*','\\*').replaceAll('_','\\_'):value;}
-function markdownNode(node:Node, strict:boolean):string[] {
+function markdownNode(node:Node, strict:boolean, compact:boolean):string[] {
  switch(node.kind){
   case'pageInfo': return [];
   case'pageBreak': return ['---'];
@@ -97,18 +97,39 @@ function markdownNode(node:Node, strict:boolean):string[] {
   case'code': return [`${node.language===null?'```':`\`\`\`${node.language}`}\n${node.text}\n\`\`\``];
   case'checkboxItem': return [`- [${node.checked?'x':' '}] ${markdownEscape(node.text,strict)}`];
   case'listItem': return [`${'  '.repeat(Math.max(0,node.level))}- ${markdownEscape(node.text,strict)}`];
-  case'group':case'pictureChildren': return node.children.flatMap(child=>markdownNode(child,strict));
-  case'located':case'prov':case'textProvenance':case'track':case'commented':case'doclangOnly': return markdownNode(node.inner,strict);
+  case'group':case'pictureChildren': return node.children.flatMap(child=>markdownNode(child,strict,compact));
+  case'located':case'prov':case'textProvenance':case'track':case'commented':case'doclangOnly': return markdownNode(node.inner,strict,compact);
   case'picture': return ['<!-- image -->',...(node.caption===null?[]:[markdownEscape(node.caption,strict)])];
   case'chart': return ['<!-- chart -->',...(node.caption===null?[]:[markdownEscape(node.caption,strict)])];
-  case'table': return ['<!-- table -->'];
+  case'table': return markdownTable(node.table, strict, compact);
   case'fieldRegion': return node.items.flatMap(item=>[item.key??'',item.value??''].filter(Boolean));
   case'keyValueGraph': return node.cells.map(cell=>markdownEscape(cell.text,strict));
   case'inlineGroup': return [markdownEscape(node.mdText,strict)];
  }
  return [];
 }
-function markdownExport(nodes:readonly Node[],strict:boolean):string{const blocks=nodes.flatMap(node=>markdownNode(node,strict)).map(value=>value.trim()).filter(Boolean);return blocks.length===0?'':`${blocks.join('\n\n')}\n`;}
+function markdownCell(value:string,strict:boolean):string {
+ return markdownEscape(value.replace(/\r?\n|\r/gu,' '),strict).replaceAll('|','&#124;');
+}
+function markdownTable(table:Table,strict:boolean,compact:boolean):string[] {
+ const rows=table.rows, columns=Math.max(0,...rows.map(row=>row.length));
+ if(rows.length===0||columns===0)return [];
+ const escaped=(row:number):string[]=>Array.from({length:columns},(_,column)=>markdownCell(table.rows[row]?.[column]??'',strict));
+ const headerCount=Math.min(rows.length,table.headerRowCount());
+ const headerRows=Array.from({length:headerCount},(_,row)=>escaped(row));
+ const header=Array.from({length:columns},(_,column)=>{const parts:string[]=[];for(const row of headerRows){const value=row[column]??'';if(value!==''&&parts.at(-1)!==value)parts.push(value);}return parts.join(' - ');});
+ const body=Array.from({length:Math.max(0,rows.length-headerCount)},(_,index)=>escaped(index+headerCount).map(value=>value.trim()));
+ if(compact){
+  const row=(values:readonly string[])=>`| ${values.join(' | ')} |`;
+  return [[row(header),row(Array.from({length:columns},()=>'-')),...body.map(row)].join('\n')];
+ }
+ const numeric=(value:string):boolean=>Number.isFinite(Number(value))||/^[+-]?(?:\d{1,3}(?:,\d{3})+)(?:\.\d*)?$/.test(value)||/^[+-]?\.\d+$/.test(value);
+ const right=Array.from({length:columns},(_,column)=>{let any=false;for(const row of body){const value=row[column]?.trim()??'';if(value==='')continue;if(!numeric(value))return false;any=true;}return any;});
+ const widths=Array.from({length:columns},(_,column)=>Math.max(...[...header.map(value=>[...value].length+2),...body.map(row=>[...(row[column]??'')].length),2]));
+ const render=(values:readonly string[])=>`|${values.map((value,column)=>{const padding=' '.repeat(Math.max(0,widths[column]!-([...value].length)));const content=right[column]?padding+value:value+padding;return ` ${content} `;}).join('|')}|`;
+ return [[render(header),`|${widths.map(width=>'-'.repeat(width+2)).join('|')}|`,...body.map(render)].join('\n')];
+}
+function markdownExport(nodes:readonly Node[],strict:boolean,compact:boolean):string{const blocks=nodes.flatMap(node=>markdownNode(node,strict,compact)).map(value=>value.trim()).filter(Boolean);return blocks.length===0?'':`${blocks.join('\n\n')}\n`;}
 function xmlEscape(value:string):string{return value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');}
 function locationLines(location:readonly number[],depth:number):string[]{return location.map(value=>`${'  '.repeat(depth)}<location value="${value}"/>`);}
 function doclangNode(node:Node,depth:number,location:readonly number[]|null=null):string[] {

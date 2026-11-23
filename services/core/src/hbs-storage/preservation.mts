@@ -18,7 +18,7 @@ interface Observed {readonly version: bigint; readonly saved: JsonValue; readonl
 interface Checkpoint {readonly format: number; readonly kind: string; readonly observed: Observed; readonly content: JsonValue; readonly ancestor: JsonValue; readonly reviewAncestor: JsonOption; readonly baselineAncestor: JsonValue; readonly ordinary: readonly JsonValue[]}
 const optionalDocument = {kind: 'custom', read(value: unknown): JsonOption {return {some: readShape({kind: 'json'}, value) as JsonValue};}, write(value: unknown): JsonValue {if (value === null || typeof value !== 'object' || !('some' in value)) throw new Error('present document expected'); return writeShape({kind: 'json'}, value.some);}} as const;
 export const CheckpointSerde = defineSerde<Checkpoint>({kind: 'struct', denyUnknown: true, fields: {
-  format: {shape: {kind: 'u8'}}, kind: {shape: {kind: 'string'}}, observed: {shape: {kind: 'struct', denyUnknown: true, fields: {version: {shape: {kind: 'i64'}}, saved: {shape: {kind: 'json'}}, baseline: {shape: {kind: 'json'}}}},
+  format: {shape: {kind: 'u8'}}, kind: {shape: {kind: 'string'}}, observed: {shape: {kind: 'struct', denyUnknown: true, fields: {version: {shape: {kind: 'i64'}}, saved: {shape: {kind: 'json'}}, baseline: {shape: {kind: 'json'}}}}},
   content: {shape: {kind: 'json'}}, ancestor: {shape: {kind: 'json'}}, reviewAncestor: {shape: optionalDocument, default: null, skipNone: true}, baselineAncestor: {shape: {kind: 'json'}}, ordinary: {shape: {kind: 'array', item: {kind: 'json'}}},
 }});
 export async function validateWith<P, Policy extends StructuredPolicy<P>>(sources: HbsSources<P, Policy>, db: Connection, kind: string, id: string, value: JsonValue): Promise<JsonValue> {

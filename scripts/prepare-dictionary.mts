@@ -14,13 +14,15 @@ const EXPANDED_CSV_SHA256 = "88fce01e0a30524192a62e363d47eeb036fa17820d5826121b3
 const CORPUS = "stardict-with-base-fallback-v1";
 const LICENSE_SHA256 = "f8552dd246f61a4e064569eae6194a01c6b3d63b03bf27c6ca863593c549ed0f";
 const FORMAT = 1;
+type Loose = Record<string, any>;
+interface DictionaryBuildOptions {readonly fallbackCsvPath?: string;}
 
-function normalize(text) {
+function normalize(text: string): string {
   return text.normalize("NFKC").replace(/[‘’]/g, "'").replace(/[‐‑–]/g, "-")
     .trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-function shardKey(word) {
+function shardKey(word: string): string {
   return createHash("sha256").update(word, "utf8").digest("hex").slice(0, 2);
 }
 
@@ -28,16 +30,16 @@ function shardKey(word) {
  * this build-only parser local avoids an undeclared runtime package in the
  * Workbench's clean installation; quoted commas, escaped quotes and embedded
  * newlines are preserved exactly. */
-async function* csvRecords(stream) {
+async function* csvRecords(stream: AsyncIterable<Uint8Array>): AsyncGenerator<string[]> {
   const decoder = new TextDecoder("utf-8", { fatal: true });
-  let field = "", record = [], quoted = false, afterQuote = false, skipLf = false;
+  let field = "", record: string[] = [], quoted = false, afterQuote = false, skipLf = false;
   let sawInput = false;
   const finishRecord = function* () {
     record.push(field); field = "";
     const next = record; record = []; skipLf = true;
     if (!(next.length === 1 && next[0] === "")) yield next;
   };
-  const consume = function* (text) {
+  const consume = function* (text: string): Generator<string[]> {
     for (const character of text) {
       sawInput = true;
       if (skipLf) { skipLf = false; if (character === "\n") continue; }
@@ -77,13 +79,13 @@ async function* csvRecords(stream) {
 }
 
 /** CSV is a build input; no Python, CSV parser or upstream network runs in the app. */
-export async function buildDictionary(csvPath, outputDirectory, licenseText, { fallbackCsvPath } = {}) {
-  const shards = new Map();
-  const spellingWords = new Map();
-  function slot(word) {
+export async function buildDictionary(csvPath: string, outputDirectory: string, licenseText: string, { fallbackCsvPath }: DictionaryBuildOptions = {}): Promise<Loose> {
+  const shards = new Map<string, Loose>();
+  const spellingWords = new Map<string, number>();
+  function slot(word: string): Loose {
     const key = shardKey(word);
     if (!shards.has(key)) shards.set(key, Object.create(null));
-    const shard = shards.get(key);
+    const shard = shards.get(key)!;
     if (!Object.hasOwn(shard, word)) shard[word] = { e: [], l: [] };
     return shard[word];
   }
@@ -91,19 +93,20 @@ export async function buildDictionary(csvPath, outputDirectory, licenseText, { f
   let primaryEntryCount = 0;
   let fallbackEntryCount = 0;
   for (const [index, path] of [csvPath, ...(fallbackCsvPath ? [fallbackCsvPath] : [])].entries()) {
-    let header;
+    let header: string[] | undefined;
     for await (const fields of csvRecords(createReadStream(path))) {
       if (header === undefined) {
         header = fields.map((value, headerIndex) => headerIndex === 0 ? value.replace(/^\uFEFF/u, "") : value);
         continue;
       }
-      if (fields.length !== header.length) throw new Error("ECDICT_CSV_COLUMN_COUNT");
-      const row = Object.fromEntries(header.map((name, headerIndex) => [name, fields[headerIndex] ?? ""]));
-      const word = normalize(row.word);
+      const columns = header;
+      if (fields.length !== columns.length) throw new Error("ECDICT_CSV_COLUMN_COUNT");
+      const row = Object.fromEntries(columns.map((name, headerIndex) => [name, fields[headerIndex] ?? ""])) as Record<string, string>;
+      const word = normalize(row.word ?? "");
       if (!word) throw new Error("ECDICT contains an empty word");
       if (index > 0 && shards.get(shardKey(word))?.[word]?.e.length > 0) continue;
       const entry = Object.fromEntries(["word", "phonetic", "translation", "definition", "exchange"]
-        .map(field => [field, row[field] ?? ""]));
+        .map(field => [field, row[field] ?? ""])) as Record<string, string>;
       slot(word).e.push([entry.word, entry.phonetic, entry.translation, entry.definition, entry.exchange]);
       const stripped = stripWord(word);
       if (stripped && stripped !== word && /^[a-z0-9][a-z0-9 '\-./()]*$/i.test(word) && word.length <= 100) {
@@ -112,7 +115,7 @@ export async function buildDictionary(csvPath, outputDirectory, licenseText, { f
       }
       const rank = spellingRank(row, word);
       if (rank !== undefined) spellingWords.set(word, Math.min(rank, spellingWords.get(word) ?? Infinity));
-      for (const part of entry.exchange.split("/")) {
+      for (const part of (entry.exchange ?? "").split("/")) {
         const colon = part.indexOf(":");
         const type = part.slice(0, colon);
         if (!["p", "d", "i", "3", "r", "t", "s", "0"].includes(type) || colon < 1) continue;
@@ -131,7 +134,7 @@ export async function buildDictionary(csvPath, outputDirectory, licenseText, { f
     }
   }
   await mkdir(outputDirectory, { recursive: true });
-  const files = {};
+  const files: Record<string, {bytes: number; sha256: string}> = {};
   for (const [key, data] of shards) {
     const json = JSON.stringify(data);
     files[key] = { bytes: Buffer.byteLength(json), sha256: createHash("sha256").update(json).digest("hex") };
@@ -146,13 +149,13 @@ export async function buildDictionary(csvPath, outputDirectory, licenseText, { f
   return manifest;
 }
 
-async function verifiedInput(name, sha256) {
+async function verifiedInput(name: string, sha256: string): Promise<string> {
   const cache = resolve(ROOT, ".cache/dictionary", ECDICT_REF, name);
   const sourceCache = resolve(ROOT, "docs/references/projects/skywind3000-ecdict", name);
-  let bytes;
-  try { bytes = await readFile(cache); } catch (error) {
+  let bytes: Buffer;
+  try { bytes = await readFile(cache); } catch (error: any) {
     if (error.code !== "ENOENT") throw error;
-    try { bytes = await readFile(sourceCache); } catch (sourceError) {
+    try { bytes = await readFile(sourceCache); } catch (sourceError: any) {
       if (sourceError.code !== "ENOENT") throw sourceError;
       console.log(`Downloading pinned ECDICT ${name}`);
       const response = await fetch(`https://raw.githubusercontent.com/skywind3000/ECDICT/${ECDICT_REF}/${name}`, {
@@ -168,10 +171,10 @@ async function verifiedInput(name, sha256) {
   return cache;
 }
 
-export async function prepareDictionary() {
+export async function prepareDictionary(): Promise<void> {
   const destination = resolve(ROOT, "apps/web/public/dictionary/ecdict-v2");
   try {
-    const manifest = JSON.parse(await readFile(resolve(destination, "manifest.json"), "utf8"));
+    const manifest = JSON.parse(await readFile(resolve(destination, "manifest.json"), "utf8")) as Loose;
     if (manifest && typeof manifest === "object" && manifest.files && typeof manifest.files === "object"
       && manifest.format === FORMAT && manifest.corpus === CORPUS && manifest.schema === "entry-tuples-v1" && manifest.ref === ECDICT_REF
       && manifest.sourceSha256 === EXPANDED_CSV_SHA256 && manifest.sourceArchiveSha256 === ARCHIVE_SHA256 && manifest.fallbackSha256 === CSV_SHA256
@@ -179,7 +182,11 @@ export async function prepareDictionary() {
       && manifest.suggestions?.schema === SUGGESTION_SCHEMA && typeof manifest.suggestions.files === "object"
       && Object.keys(manifest.files).length === 256) {
       let valid = true;
-      for (const [name, file] of [...Object.entries(manifest.files).map(([key, file]) => [`${key}.json`, file]), ...Object.entries(manifest.suggestions.files)]) {
+      const files: Array<[string, Loose]> = [
+        ...Object.entries(manifest.files as Loose).map(([key, file]) => [`${key}.json`, file] as [string, Loose]),
+        ...Object.entries(manifest.suggestions.files as Loose) as Array<[string, Loose]>,
+      ];
+      for (const [name, file] of files) {
         if (!/^([0-9a-f]{2}|spelling-(0[3-9]|[12][0-9]|3[0-2]))\.json$/.test(name) || !file || typeof file.bytes !== "number" || typeof file.sha256 !== "string") { valid = false; break; }
         const bytes = await readFile(resolve(destination, name));
         if (bytes.length !== file.bytes || createHash("sha256").update(bytes).digest("hex") !== file.sha256) { valid = false; break; }
@@ -187,7 +194,7 @@ export async function prepareDictionary() {
       const licenseBytes = await readFile(resolve(destination, "LICENSE.txt"));
       if (valid && createHash("sha256").update(licenseBytes).digest("hex") === LICENSE_SHA256) return;
     }
-  } catch (error) {
+  } catch (error: any) {
     if (error.code !== "ENOENT" && !(error instanceof SyntaxError)) throw error;
   }
   const archive = await verifiedInput("stardict.7z", ARCHIVE_SHA256);
@@ -208,5 +215,5 @@ export async function prepareDictionary() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try { await prepareDictionary(); } catch (error) { console.error(error.message); process.exitCode = 1; }
+  try { await prepareDictionary(); } catch (error: any) { console.error(error.message); process.exitCode = 1; }
 }

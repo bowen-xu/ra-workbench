@@ -12,8 +12,8 @@ import type {ApplicationScope} from '../repository/proposal-applications.mts';
 import * as changeSets from '../repository/change-sets.mts';
 import {ResponseSerde, type Response} from '../writing-application-commands.mts';
 import type {Scope} from '../writing-application-commands.mts';
-import * as native from 'native.mts';
-import * as pendingSave from 'pending-save.mts';
+import * as native from './native.mts';
+import * as pendingSave from './pending-save.mts';
 export interface ListRequest {manuscriptId: string; after: bigint | null; limit: number}
 export const ListRequestSerde = defineSerde<ListRequest>({kind: 'struct', denyUnknown: true, fields: {manuscriptId: {shape: {kind: 'uuid'}}, after: {shape: {kind: 'option', item: {kind: 'u64'}}}, limit: {shape: {kind: 'u8'}}}});
 export interface Entry {id: bigint; application: Response}

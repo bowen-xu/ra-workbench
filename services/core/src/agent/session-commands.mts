@@ -20,7 +20,8 @@ export const HistoryResponseSerde = defineSerde<HistoryResponse>({kind: 'struct'
 export type SessionErrorKind = 'InvalidInput' | 'Cancelled' | 'NotFound' | 'Busy' | 'RecoveryRequired' | 'Corrupt' | 'Unavailable' | 'HistorySnapshotExpired' | 'HistorySnapshotTooLarge' | 'Persistence';
 export class SessionCommandError extends Error {
   constructor(readonly kind: SessionErrorKind, readonly code?: string, readonly diagnostic?: string) {super(diagnostic ?? kind); this.name = 'SessionCommandError';}
-  static from(error: AgentServiceError | SessionError | StoreError): SessionCommandError {
+  static from(error: unknown): SessionCommandError {
+    if (!(error instanceof AgentServiceError || error instanceof SessionError || error instanceof StoreError)) throw error;
     if (error instanceof StoreError) {
       switch (error.code) {case 'NotFound': return new SessionCommandError('NotFound'); case 'InvalidPage': case 'InvalidBatch': return new SessionCommandError('InvalidInput'); case 'CorruptHistory': return new SessionCommandError('Corrupt'); case 'WriterConflict': case 'AlreadyExists': return new SessionCommandError('Busy'); case 'Unavailable': return new SessionCommandError('Unavailable'); case 'Persistence': return new SessionCommandError('Persistence', 'data_persistence_failed', error.diagnostic);}
     }

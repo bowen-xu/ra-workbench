@@ -27,7 +27,7 @@ export async function prepare(store: AppStore, sessions: AgentSessionService, re
   let tools: OwnedToolRegistration;
   if (process.platform === 'darwin') {try {tools = spillTool.registration(store, structuredClone(record), profile, registered.workspace, registered.tools);} catch {throw new CompactionCommandError('ModelUnavailable');}}
   else tools = registered.tools;
-  tools = resourceTools.registration(store, structuredClone(record), tools);
+  tools = await resourceTools.registration(store, structuredClone(record), tools);
   const [definitions] = tools.intoParts();
   return {tools: new OwnedToolRegistration(definitions, new RejectingToolExecutor()), workspace: registered.workspace};
 }

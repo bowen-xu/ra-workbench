@@ -14,9 +14,9 @@ export interface SqlCounts{commits:bigint;body_updates:bigint;rewritten_body_byt
 export class SqlCounters{
  private readonly values=new BigUint64Array(new SharedArrayBuffer(5*8));
  static async install(db:Connection,counts:SqlCounters):Promise<void>{
-  db.createScalarFunction('synthetic_body_write',1,1,(body:unknown)=>{const bytes=typeof body==='string'?Buffer.from(body):body;if(!(bytes instanceof Uint8Array))throw new TypeError('synthetic_body_write requires text/blob bytes');Atomics.add(counts.values,1,1n);Atomics.add(counts.values,2,BigInt(bytes.length));return 0n;});
+ db.function('synthetic_body_write',{deterministic:true,innocuous:true,directOnly:false},(body:unknown)=>{const bytes=typeof body==='string'?Buffer.from(body):body;if(!(bytes instanceof Uint8Array))throw new TypeError('synthetic_body_write requires text/blob bytes');Atomics.add(counts.values,1,1n);Atomics.add(counts.values,2,BigInt(bytes.length));return 0n;});
   await db.exec('create temp trigger synthetic_body_counter after update of body on main.agent_messages begin select synthetic_body_write(new.body); end;');
-  db.createScalarFunction('synthetic_materialized',1,1,(records:unknown)=>{if(typeof records!=='number'&&typeof records!=='bigint')throw new TypeError('materialized count is not an integer');const value=BigInt(records);assert.ok(value>=0n);Atomics.add(counts.values,3,1n);Atomics.add(counts.values,4,value);return 0n;});
+ db.function('synthetic_materialized',{deterministic:true,innocuous:true,directOnly:false},(records:unknown)=>{if(typeof records!=='number'&&typeof records!=='bigint')throw new TypeError('materialized count is not an integer');const value=BigInt(records);assert.ok(value>=0n);Atomics.add(counts.values,3,1n);Atomics.add(counts.values,4,value);return 0n;});
   await db.exec('create temp trigger synthetic_materialized_counter after update of materialized_position on main.data_runtime_state when new.materialized_position>old.materialized_position begin select synthetic_materialized(new.materialized_position-old.materialized_position); end;');
   assert.equal(platform.installStatementTrace(db,statement=>traceCommit(counts,statement)),0);
  }

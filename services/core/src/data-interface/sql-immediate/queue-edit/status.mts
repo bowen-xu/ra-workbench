@@ -14,10 +14,15 @@ export async function inputQueueEditStatus(database: Database, intent: QueueEdit
   let identity: ReturnType<QueueEditIntent['identity']>;
   try {identity = intent.identity();} catch (cause) {if (!(cause instanceof SqlImmediateFailure)) throw cause; throw new QueueEditFailure('Storage', cause);}
   const owner = database.owner; if (!owner) throw new QueueEditFailure('Storage', unmanaged(intent.requestId));
-  try {return await owner.inspectionGuard(async snapshot => {
+  try {
+    let deferredConflict: SqlImmediateFailure | null = null, deferredDomain: QueueEditFailure | null = null;
+    const result = await owner.inspectionGuard(async snapshot => {
     let fence = {epoch: snapshot.accepted.epoch, position: snapshot.materialized};
-    if (intent.expectedEpoch !== null && intent.expectedEpoch !== fence.epoch) throw new SqlImmediateFailure('Conflict', diagnostic(intent.requestId, fence, 'queue-edit-status-epoch', 'data_epoch_changed'));
-    return database.raw.run<QueueEditStatus>(async connection => {
+    if (intent.expectedEpoch !== null && intent.expectedEpoch !== fence.epoch) {
+      deferredConflict = new SqlImmediateFailure('Conflict', diagnostic(intent.requestId, fence, 'queue-edit-status-epoch', 'data_epoch_changed'));
+      return null;
+    }
+    try {return await database.raw.run<QueueEditStatus>(async connection => {
       const unconfirmed = (reason: string): QueueEditStatus => ({kind: 'unconfirmed', detail: diagnostic(intent.requestId, fence, 'queue-edit-status', reason)});
       if (connection.inTransaction) return unconfirmed('sql_transaction_open');
       fence = await receipts.statusFence(connection, intent.requestId, fence, snapshot.accepted.position);
@@ -39,6 +44,15 @@ export async function inputQueueEditStatus(database: Database, intent: QueueEdit
       if (legacy) return unconfirmed('legacy_queue_edit_receipt_without_sql_proof');
       if (snapshot.accepted.position > fence.position) return unconfirmed('pending_suffix_receipt_unconfirmed');
       return {kind: 'notFound'};
-    }).catch(cause => {if (!(cause instanceof MutexPoisonedError)) throw cause; throw new SqlImmediateFailure('RecoveryRequired', diagnostic(intent.requestId, fence, 'queue-edit-status', 'sql_mutex_poisoned'));});
-  });} catch (cause) {if (cause instanceof QueueEditFailure) throw cause; if (cause instanceof DataRuntimeError) throw new QueueEditFailure('Storage', admissionError(intent.requestId, cause)); if (!(cause instanceof SqlImmediateFailure)) throw cause; throw new QueueEditFailure('Storage', cause);}
+    }).catch(cause => {if (!(cause instanceof MutexPoisonedError)) throw cause; throw new SqlImmediateFailure('RecoveryRequired', diagnostic(intent.requestId, fence, 'queue-edit-status', 'sql_mutex_poisoned'));});}
+    catch (cause) {
+      if (cause instanceof SqlImmediateFailure && cause.kind === 'Conflict') {deferredConflict = cause; return null;}
+      if (cause instanceof QueueEditFailure && cause.kind === 'Domain') {deferredDomain = cause; return null;}
+      throw cause;
+    }
+    });
+    if (deferredDomain !== null) throw deferredDomain;
+    if (deferredConflict !== null) throw new QueueEditFailure('Storage', deferredConflict);
+    return result!;
+  } catch (cause) {if (cause instanceof QueueEditFailure) throw cause; if (cause instanceof DataRuntimeError) throw new QueueEditFailure('Storage', admissionError(intent.requestId, cause)); if (!(cause instanceof SqlImmediateFailure)) throw cause; throw new QueueEditFailure('Storage', cause);}
 }

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node --experimental-transform-types ../../scripts/build-web.mts",
-    "dev": "node --experimental-transform-types ../../scripts/prepare-note-query.mts && node --experimental-transform-types ../../scripts/prepare-dictionary.mts && vite --host 127.0.0.1",
+    "dev": "node --experimental-transform-types ../../scripts/prepare-note-query.mts && vite --host 127.0.0.1",
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc -b --pretty false"
   },

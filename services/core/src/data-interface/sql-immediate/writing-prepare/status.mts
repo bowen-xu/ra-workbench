@@ -9,7 +9,10 @@ import {identity} from './types.mts';
 import type {WritingPrepareIntent, WritingPrepareStatus} from './types.mts';
 export async function writingPrepareStatus(database: Database, command: WritingPrepareIntent): Promise<WritingPrepareStatus> {
   const intent = identity(command); const owner = database.owner; if (!owner) throw unmanaged(command.operation());
-  try {return await owner.inspectionGuard(async snapshot => database.raw.run<WritingPrepareStatus>(async connection => {
+ let deferredConflict: SqlImmediateFailure | undefined;
+ try {
+  const inspected = await owner.inspectionGuard(async snapshot => {
+   try {return {kind: 'value' as const, value: await database.raw.run<WritingPrepareStatus>(async connection => {
     let fence = {epoch: snapshot.accepted.epoch, position: snapshot.materialized};
     const uncertain = (cause: string): WritingPrepareStatus => ({kind: 'unconfirmed', detail: diagnostic(command.operation(), fence, 'writing-prepare-status', cause)});
     if (connection.inTransaction) return uncertain('sql_transaction_open');
@@ -26,6 +29,15 @@ export async function writingPrepareStatus(database: Database, command: WritingP
     if (snapshot.closed) return uncertain('owner_closed_receipt_unconfirmed');
     if (await recordIn(connection, command, fence)) return uncertain('legacy_prepare_without_intent_proof');
     return {kind: 'notFound'};
-  }).catch(cause => {if (!(cause instanceof MutexPoisonedError)) throw cause; throw failure(command, {epoch: snapshot.accepted.epoch, position: snapshot.materialized}, 'writing-prepare-status', 'sql_mutex_poisoned');}));}
-  catch (cause) {if (!(cause instanceof DataRuntimeError)) throw cause; throw admissionError(command.operation(), cause);}
+   }).catch(cause => {if (!(cause instanceof MutexPoisonedError)) throw cause; throw failure(command, {epoch: snapshot.accepted.epoch, position: snapshot.materialized}, 'writing-prepare-status', 'sql_mutex_poisoned');})};}
+   catch (cause) {if (cause instanceof SqlImmediateFailure && cause.kind === 'Conflict') {deferredConflict = cause; return {kind: 'conflict' as const};} throw cause;}
+  });
+  if (deferredConflict) throw deferredConflict;
+  if (inspected.kind === 'conflict') throw new Error('deferred conflict was not captured');
+  return inspected.value;
+ } catch(cause) {
+  if (deferredConflict) throw deferredConflict;
+  if (!(cause instanceof DataRuntimeError)) throw cause;
+  throw admissionError(command.operation(), cause);
+ }
 }

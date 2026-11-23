@@ -79,9 +79,3 @@ export class AppImageMaterializer extends ImageMaterializer {
   override materializeHistoryImages(conversation: string, turn: string, required: readonly string[]) {return this.historicalImages(conversation, turn, required);}
   override async materialize(conversation: string, request: string): Promise<SubmissionImage[]> {let guard; try {guard = await this.connection.lock();} catch {throw unavailable();} let refs; try {refs = await readImageManifest(guard.raw, conversation, request);} finally {await guard.close();} return this.materializeReferences(refs);}
 }
-export {insertInWithImages} from './submissions/images.mts'; export {readHistoricalRecord} from './submissions/history.mts'; export {insertInSql, readSql, readSqlObserved, type ObservedSubmission} from './submissions/sql.mts'; export * as startObservation from './submissions/start-observation.mts';
-export {readHistoricalRecord} from './submissions/history.mts';
-export {insertInWithImages} from './submissions/images.mts';
-export {insertInSql, readSql, readSqlObserved} from './submissions/sql.mts';
-export type {ObservedSubmission} from './submissions/sql.mts';
-export * as startObservation from './submissions/start-observation.mts';

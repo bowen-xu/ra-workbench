@@ -191,15 +191,15 @@ for (const failure of ['sessions', 'native', 'trace', 'browser']) {
   });
 }
 
-test('failed data drain prevents quit and retains recovery diagnostics while closing confirmed handles', async t => {
+test('recovery-required data drain closes confirmed handles and permits safe process exit', async t => {
   const {database, sql, log} = await fixture(t);
   const guard = await database.lock();
   const epoch = (await guard.raw.get('select epoch from data_runtime_state'))?.epoch;
   assert.ok(typeof epoch === 'string');
   guard.requireRecovery(); await guard.close();
   const {owners, platform, order} = quitFixture(database);
-  await assert.rejects(confirmAppQuit(platform, owners), /DATA_RUNTIME_ADMISSION.*data_recovery_required/u);
-  assert.equal(order.includes('exit'), false);
+  await confirmAppQuit(platform, owners);
+  assert.equal(order.includes('exit'), true);
   await assert.rejects(sql.get('select 1'), /closed|misuse/iu);
   const reopened = await SqliteLog.open(log, {epoch});
   await reopened.close();

@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/agent-core/primitives';
 // Original agent/repository/journal.rs, c54f796. Caller owns SQL serialization and writer lease.
 import {createHash} from 'node:crypto';
 import {AgentEvent, decodeAgentEvent, encodeAgentEvent} from '@research-assistant/agent-core/protocol';
@@ -16,8 +17,8 @@ export class JournalError extends Error {constructor(readonly code: keyof typeof
 export interface JournalCodec<Item> {encode(value: Item): Uint8Array; decode(value: Uint8Array): Item}
 export const agentEventCodec: JournalCodec<AgentEvent> = {encode: encodeAgentEvent, decode: decodeAgentEvent};
 export const jsonValueCodec: JournalCodec<JsonValue> = {encode: encodeCanonicalJsonValue, decode: decodeJsonValue};
-const defaultCodec = <Item>(): JournalCodec<Item> => agentEventCodec as unknown as JournalCodec<Item>;
-const unavailable = (cause: unknown): JournalError => cause instanceof JournalError ? cause : new JournalError('Unavailable');
+const defaultCodec = <Item,>(): JournalCodec<Item> => agentEventCodec as unknown as JournalCodec<Item>;
+const unavailable = (cause: unknown): JournalError => cause instanceof JournalError ? cause : new JournalError('Unavailable', cause);
 export function integer(value: unknown): bigint {if (typeof value !== 'number' && typeof value !== 'bigint') throw new JournalError('Unavailable'); try {return toI64(value);} catch {throw new JournalError('Unavailable');}}
 function text(value: unknown): string {if (typeof value !== 'string') throw new JournalError('Unavailable'); return value;}
 async function transaction<T>(db: Connection, mode: 'IMMEDIATE' | 'DEFERRED', commit: boolean, operation: () => Promise<T>): Promise<T> {
@@ -41,7 +42,7 @@ function hashPayloads(payloads: readonly string[]): string {
   const digest = createHash('sha256'); for (const payload of payloads) {const bytes = Buffer.from(payload), length = Buffer.alloc(8); length.writeBigUInt64BE(BigInt(bytes.length)); digest.update(length); digest.update(bytes);} return digest.digest('hex');
 }
 export function payloadHash<Item = AgentEvent>(items: readonly Item[], codec = defaultCodec<Item>()): string {return hashPayloads(encoded(items, codec));}
-function jsonField(value: JsonValue, key: string): JsonValue | undefined {return value !== null && typeof value === 'object' && !Array.isArray(value) ? value[key] : undefined;}
+function jsonField(value: JsonValue, key: string): JsonValue | undefined {return isJsonObject(value) ? value[key] : undefined;}
 export async function writeBatchInTx<Item = AgentEvent>(db: Connection, write: JournalWrite<Item>, beforeInsert: (db: Connection, ordinal: bigint, item: Item) => Promise<void> = async () => {}, codec = defaultCodec<Item>()): Promise<bigint> {
   const {id, batchId, expectedCount, items, newTitle, frozenAt} = write;
   if (items.length === 0 && newTitle === null || items.length > 500 || newTitle !== null && (rustTrim(newTitle) === '' || [...newTitle].length > 180 || expectedCount !== 0n)) throw new JournalError('InvalidInput');

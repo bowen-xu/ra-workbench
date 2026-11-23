@@ -46,7 +46,7 @@ export async function controlledPackage(t: TestContext) {
   const package_ = (await catalog.discover()).packages[0]; assert.ok(package_); await PaperContextResources.load(catalog, package_); await PreviewResources.load(catalog, package_); return {root, catalog, package: package_};
 }
 export async function policyCatalog(input: CatalogInput): Promise<CatalogOutput> {
-  const path = new URL('../../../../../../tests/fixtures/paper-context-policy-v1/cases.json', import.meta.url), cases = decodeJsonValue(await readFile(path)); assert.ok(Array.isArray(cases));
+  const path = joinFixturePath(testRepositoryRoot(), 'tests/fixtures/paper-context-policy-v1/cases.json'), cases = decodeJsonValue(await readFile(path)); assert.ok(Array.isArray(cases));
   for (const row of cases) {assert.ok(Array.isArray(row) && row.length === 2); const expected = readShape(CatalogInputSerde.shape, row[0]);
     if (isDeepStrictEqual(expected, input)) {assert.ok(row[1]!==undefined);return CatalogOutputSerde.decode(encodeJsonValue(row[1]));}}
   return assert.fail('missing fixed Core context policy response');

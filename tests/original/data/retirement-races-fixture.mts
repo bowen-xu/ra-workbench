@@ -2,7 +2,7 @@
 import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import sqlite3 from'@appthreat/sqlite3';
 import{AgentEvent}from'@research-assistant/agent-core/protocol';
 import{JournalCommand}from'../../../services/core/src/data-interface/journal.mts';
-import{CancelPreviewIntent}from'../../../services/core/src/data-interface/sql-immediate/preview-cancel.mts';
+import type{CancelPreviewIntent}from'../../../services/core/src/data-interface/sql-immediate/preview-cancel.mts';
 import type{PrepareIntent,QueuedCompactionState}from'../../../services/core/src/agent/repository/input-queue/queued-compaction.mts';
 import{CompactionFixture}from'../../integration/data-migration-original-compaction-fixture.mts';
 import type{RetirementRaceBindings,OriginalResult,Received}from'./retirement-races-types.mts';
@@ -20,7 +20,7 @@ export class SqlPause implements Disposable{
  private constructor(readonly observed:SignalChannel,released:SignalChannel){this.release=released;}
  static async install(f:CompactionFixture,boundary:Boundary):Promise<SqlPause>{
   const entered=new SignalChannel(),released=new SignalChannel();
-  await threads.installScalarFunction(f.db,'pause_retirement_commit',0,'SQLITE_UTF8',()=>{entered.send();released.receiveSync(20_000);return 0;});
+  await threads.installScalarFunction(f.db,'pause_retirement_commit',0,'SQLITE_UTF8',async()=>{entered.send();await released.receive(20_000);return 0;});
   const trigger=boundary==='Start'
    ?"create temp trigger pause_start_commit before insert on agent_journal_records when json_extract(new.payload_json,'$.payload.type')='turnStarted' begin select pause_retirement_commit(); end;"
    :"create temp trigger pause_cancel_commit before insert on data_sql_operation_receipts when new.kind='agent.queue.preview.cancel' begin select pause_retirement_commit(); end;";
@@ -35,6 +35,6 @@ export function startCommand(f:CompactionFixture,state:QueuedCompactionState):Jo
  return JournalCommand.new(f.conversation,randomUUID(),0n,[event],null,1790000000000n);
 }
 export async function itemCount(f:CompactionFixture):Promise<bigint>{const observer=await sqlite3.open(f.file);try{return BigInt((await observer.get('select count(*) as count from agent_items where conversation_id=?1',[f.conversation])).count);}finally{await observer.close();}}
-export async function cancellation(f:CompactionFixture,prepare:PrepareIntent):Promise<CancelPreviewIntent>{return new CancelPreviewIntent(f.conversation,f.manuscript,randomUUID(),(await f.q()).revision(),f.input,prepare.requestId);}
+export async function cancellation(f:CompactionFixture,prepare:PrepareIntent):Promise<CancelPreviewIntent>{return {conversationId:f.conversation,manuscriptId:f.manuscript,requestId:randomUUID(),expectedQueueRevision:(await f.q()).revision(),inputId:f.input,previewRequestId:prepare.requestId};}
 export function unwrap<T>(value:OriginalResult<T>):T{if(!value.ok)throw value.error;return value.value;}
 export function received<T>(value:Received<T>):OriginalResult<T>{assert.equal(value.kind,'received');if(value.kind!=='received')throw new Error('expected channel result');return value.value;}

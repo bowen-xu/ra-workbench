@@ -5,7 +5,7 @@ import {encodeCanonicalJsonValue, decodeJsonValue} from '@research-assistant/wor
 import {resolve} from '../../../../src/agent/context-session/recommendation.mts';
 import {search} from '../../../../src/agent/context-session/catalog.mts';
 import {compact} from '../../../../src/agent/context-session/group-scope.mts';
-import {source as applicationCatalog} from '../../../../src/app/context-catalog.mts';
+import {catalog as applicationCatalog} from './catalog-test-sources.mts';
 import {raw, database, id, writingSource, ResourceSerde, type Resource, type Selection} from './fixture.mts';
 import {SQL} from './catalog-configuration-original-resources.mts';
 test('exact_recommendations_need_only_identity_metadata_and_preserve_membership', async t => {

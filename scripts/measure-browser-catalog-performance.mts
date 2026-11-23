@@ -23,7 +23,7 @@ await writeFile(path.join(harnessDirectory, "index.html"), '<!doctype html><titl
 await writeFile(path.join(harnessDirectory, "entry.ts"), `import "/@fs/${path.join(root, "tests/compatibility/browser-catalog-performance-entry.ts").replaceAll("\\", "/")}";`);
 
 const server = await createServer({root: path.join(root, "apps/web"), configFile: path.join(root, "apps/web/vite.config.ts"), mode: "browser-catalog-performance", envDir: false,
-  clearScreen: false, server: {host: "127.0.0.1", port, strictPort: true}, fs: {allow: [root]}});
+  clearScreen: false, server: {host: "127.0.0.1", port, strictPort: true}, fs: {allow: [root]}} as any);
 const require = createRequire(path.join(root, "package.json"));
 const electronPackage = path.dirname(require.resolve("electron/package.json"));
 const electron = process.platform === "darwin" ? path.join(electronPackage, "dist/Electron.app/Contents/MacOS/Electron")

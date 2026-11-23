@@ -1,5 +1,6 @@
 import {traceRuntimeError} from '../service-error.mts';
 // Original definition/revision reads; database ownership never crosses a Native decision wait.
+import {traceError} from '../service-error.mts';
 import type {DefinitionClaim} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/models';
 import type {ResearchObjectRevision} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/manual';
 import {AiError} from '../../../ai/error.mts';
@@ -8,7 +9,7 @@ import {KnowledgeSql,PromotionError,validationRejection} from '../../literature-
 import * as manual from '../../literature-knowledge-promotion/manual.mts';
 import {OwnedTask} from '../../native/owned-task.mts';
 import * as package_ from '../../native/package.mts';
-import {LiteratureTraceService} from '../service.mts';
+import type {LiteratureTraceService} from '../service.mts';
 import {technical,identified} from './concept-capture.mts';
 async function worker<T>(run:()=>Promise<T>):Promise<T>{const task=new OwnedTask(async()=>{try{return{Ok:await run()} as const;}catch(cause){if(cause instanceof AiError)return{Err:cause} as const;throw cause;}});let result;try{result=await task.take();}catch{throw new AiError('TemporaryUnavailable');}if('Err'in result)throw result.Err;return result.Ok;}
 export async function listDefinitions(self:LiteratureTraceService,store:AppStore,key:string,conceptId:string):Promise<DefinitionClaim[]>{try{self.available();}catch(cause){throw technical(cause);}const lifetime=await self.doiOperations.read();try{try{self.available();}catch(cause){throw technical(cause);}const sql=await manualKnowledgeSql(self,key);return await worker(async()=>{let guard;try{guard=await store.connection();}catch(cause){throw AiError.fromStorage(cause);}try{try{return await manual.readDefinitions(guard.raw,sql,conceptId);}catch(cause){if(!(cause instanceof PromotionError))throw cause;if(cause.kind==='Need')throw new Error('infallible definition read cannot pause');throw cause.detail;}}finally{await guard.close();}});}finally{lifetime.release();}}

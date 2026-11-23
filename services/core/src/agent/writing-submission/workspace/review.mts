@@ -1,10 +1,10 @@
 // Read authority never reactivates command consent or acquires a second owner for an owned lease.
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import type {Connection} from '../../../storage/connection.mts';
 import {checkBinding,type WritingSubmissionService,type WritingSubmissionReceipt} from '../../writing-submission.mts';
 import * as executionWorkspaces from '../../repository/execution-workspaces.mts';
 import type {Binding} from '../../repository/execution-workspaces.mts';
-import type {WorkspaceLease,ChangeContent} from '../../workspace/index.mts';
+import type {WorkspaceLease,ChangeContent} from '../../workspace.mts';
 import {FileVersionSerde,type FileChange,type FileVersion,type WorkspaceManifest} from '@research-assistant/agent-core/workspace';
 import {Error as E,worker,open,manifestEqual,type PreparedWorkspace} from '../workspace.mts';
 export interface WorkspaceReview{binding:Binding;baseline:WorkspaceManifest;changes:FileChange[]}

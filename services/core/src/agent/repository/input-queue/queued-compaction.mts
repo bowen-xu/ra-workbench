@@ -24,7 +24,7 @@ export async function queue(db: Connection, conversation: string): Promise<Input
 export async function saved(db: Connection, conversation: string, request: string): Promise<SubmissionRecord> {let result; try {result = await submissions.read(db, conversation, request);} catch (cause) {throw domain(submissionError(cause));} if (result === null) throw refusal('Corrupt'); return result;}
 export async function saveQueue(db: Connection, value: InputQueue): Promise<string> {
   let json: string; try {json = Snapshot.encode(value);} catch (cause) {throw domain(cause);}
-  try {const result = await db.run('update agent_input_queues set revision=?2,snapshot_json=?3 where conversation_id=?1', [value.conversationId(), value.revision(), json]); if (result.changes !== 1 && result.changes !== 1n) throw refusal('Corrupt'); return json;} catch (cause) {throw asSql(cause);}
+  try {const result = await db.run('update agent_input_queues set revision=?2,snapshot_json=?3 where conversation_id=?1', [value.conversationId(), value.revision(), json]); if (BigInt(result.changes) !== 1n) throw refusal('Corrupt'); return json;} catch (cause) {throw asSql(cause);}
 }
 export async function currentRequest(db: Connection, conversation: string, input: string): Promise<string | null> {
   try {const row = await db.get('select conversation_id,request_id from agent_input_queue_previews where input_id=?1', [input]); if (row === undefined) return null; if (row.conversation_id !== conversation) throw refusal('Conflict'); if (typeof row.request_id !== 'string') throw refusal('Corrupt'); return row.request_id;} catch (cause) {throw asSql(cause);}

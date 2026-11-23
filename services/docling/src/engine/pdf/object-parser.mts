@@ -4,9 +4,9 @@
  * The Rust implementation used lopdf's object table.  Keeping the same decoded
  * object boundary here lets the rest of the port stay independent of a second
  * PDF representation.  This parser intentionally handles the PDF objects and
- * stream filters consumed by the migrated engine; unsupported encryption and
- * compressed xref tables fail explicitly instead of silently producing a partial
- * document.
+ * stream filters consumed by the migrated engine.  The original implementation
+ * also accepts PDF 1.5+ cross-reference and object streams; those are decoded
+ * here instead of being silently treated as an empty page tree.
  */
 import {inflateSync} from 'node:zlib';
 import type {
@@ -170,6 +170,101 @@ function indexOf(haystack: Uint8Array, needle: Uint8Array, start: number): numbe
   return -1;
 }
 
+function integer(value: PdfObject | undefined): number | null {
+  if (value?.kind !== 'integer' || value.value < BigInt(Number.MIN_SAFE_INTEGER) || value.value > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  return Number(value.value);
+}
+function integers(value: PdfObject | undefined): number[] | null {
+  if (value?.kind !== 'array') return null;
+  const output: number[] = [];
+  for (const item of value.value) { const number = integer(item); if (number === null) return null; output.push(number); }
+  return output;
+}
+
+function decodeFilters(dictionary: PdfDictionary, source: Uint8Array): Uint8Array | null {
+  try {
+    let data = new Uint8Array(source);
+    const raw = dictionary.get('Filter');
+    const filters = raw?.kind === 'name' ? [asName(raw.value)] : raw?.kind === 'array' ? raw.value.flatMap(item => item.kind === 'name' ? [asName(item.value)] : []) : [];
+    for (const filter of filters) {
+      if (filter === 'FlateDecode' || filter === 'Fl') data = Uint8Array.from(inflateSync(data));
+      else if (filter === 'ASCIIHexDecode' || filter === 'AHx') data = new Uint8Array(asciiHex(data));
+      else if (filter === 'ASCII85Decode' || filter === 'A85') data = new Uint8Array(ascii85(data));
+      else if (filter === 'RunLengthDecode' || filter === 'RL') data = new Uint8Array(runLength(data));
+      else return null;
+    }
+    return data;
+  } catch { return null; }
+}
+
+function lastIndexOf(haystack: Uint8Array, needle: Uint8Array): number {
+  let result = -1;
+  for (let cursor = 0; cursor <= haystack.length - needle.length;) {
+    const found = indexOf(haystack, needle, cursor); if (found < 0) break;
+    result = found; cursor = found + 1;
+  }
+  return result;
+}
+
+function startXref(data: Uint8Array): number | null {
+  const marker = bytes('startxref'), position = lastIndexOf(data, marker); if (position < 0) return null;
+  const cursor = new Cursor(data, position + marker.length), token = cursor.word(), value = Number(token);
+  return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function parseIndirectObjectAt(data: Uint8Array, offset: number): {id: ObjectId; value: PdfObject} | null {
+  if (offset < 0 || offset >= data.length) return null;
+  const cursor = new Cursor(data, offset), object = Number(cursor.word()), generation = Number(cursor.word());
+  if (!Number.isSafeInteger(object) || !Number.isSafeInteger(generation) || cursor.word() !== 'obj') return null;
+  const [value] = parseObjectBody(data, cursor.position); return value === null ? null : {id: [object, generation], value};
+}
+
+function readBigEndian(data: Uint8Array, position: number, width: number): number | null {
+  if (width === 0) return 0; if (width > 6 || position < 0 || position + width > data.length) return null;
+  let value = 0; for (let index = 0; index < width; index++) value = value * 256 + data[position + index]!;
+  return Number.isSafeInteger(value) ? value : null;
+}
+
+function objectStreamObjects(stream: PdfStream): Map<number, PdfObject> | null {
+  const decoded = decodeFilters(stream.dict, stream.content), count = integer(stream.dict.get('N')), first = integer(stream.dict.get('First'));
+  if (decoded === null || count === null || first === null || count < 0 || first < 0) return null;
+  const cursor = new Cursor(decoded), headers: Array<[number, number]> = [];
+  for (let index = 0; index < count; index++) {
+    const object = Number(cursor.word()), offset = Number(cursor.word());
+    if (!Number.isSafeInteger(object) || !Number.isSafeInteger(offset) || offset < 0) return null;
+    headers.push([object, offset]);
+  }
+  const output = new Map<number, PdfObject>();
+  for (const [index, [, offset]] of headers.entries()) { const [value] = parseObjectBody(decoded, first + offset); if (value !== null) output.set(index, value); }
+  return output;
+}
+
+/** Decode a PDF 1.5 cross-reference stream and its compressed object streams. */
+function parseXrefStream(data: Uint8Array, objects: Map<string, {id: ObjectId; value: PdfObject}>): PdfDictionary | null {
+  const offset = startXref(data), indirect = offset === null ? null : parseIndirectObjectAt(data, offset);
+  if (indirect?.value.kind !== 'stream') return null;
+  const dictionary = indirect.value.value.dict, decoded = decodeFilters(dictionary, indirect.value.value.content), widths = integers(dictionary.get('W'));
+  const size = integer(dictionary.get('Size')); if (decoded === null || widths === null || widths.length !== 3 || size === null || size < 0) return null;
+  const index = integers(dictionary.get('Index')) ?? [0, size]; if (index.length % 2 !== 0) return null;
+  let position = 0; const compressed = new Map<number, Map<number, PdfObject>>();
+  for (let range = 0; range < index.length; range += 2) {
+    const first = index[range]!, count = index[range + 1]!; if (first < 0 || count < 0 || first + count > size) return null;
+    for (let entry = 0; entry < count; entry++) {
+      const type = widths[0] === 0 ? 1 : readBigEndian(decoded, position, widths[0]!); const field1 = readBigEndian(decoded, position + widths[0]!, widths[1]!); const field2 = readBigEndian(decoded, position + widths[0]! + widths[1]!, widths[2]!);
+      if (type === null || field1 === null || field2 === null) return null; position += widths[0]! + widths[1]! + widths[2]!;
+      const object = first + entry;
+      if (type === 1 && !objects.has(idKey([object, field2]))) {
+        const direct = parseIndirectObjectAt(data, field1); if (direct?.id[0] === object) objects.set(idKey(direct.id), direct);
+      } else if (type === 2) {
+        const streamKey = idKey([field1, 0]); let values = compressed.get(field1);
+        if (!values) { const stream = objects.get(streamKey)?.value; values = stream?.kind === 'stream' ? objectStreamObjects(stream.value) ?? new Map() : new Map(); compressed.set(field1, values); }
+        const value = values.get(field2); if (value !== undefined) objects.set(idKey([object, 0]), {id: [object, 0], value});
+      }
+    }
+  }
+  return dictionary;
+}
+
 function parseObjectBody(data: Uint8Array, start: number): [PdfObject | null, number] {
   const cursor = new Cursor(data, start); const value = parseObject(cursor);
   if (value?.kind === 'dictionary') { const stream = streamAfterDictionary(cursor, value.value); if (stream !== null) return [stream, cursor.position]; }
@@ -231,7 +326,7 @@ export class Document implements PdfDocument {
   readonly version: string;
   private constructor(version: string) { this.version = version; }
   static withVersion(version: string): Document { return new Document(version); }
-  static fromBytes(data: Uint8Array): Document { const document = new Document(latin(data.subarray(5, 8)) || '1.7'); for (const [key, value] of parseObjects(data)) document.objects.set(key, value); for (const [key, value] of parseTrailer(data)) document.trailer.set(key, value); document.nextId = Math.max(1, ...[...document.objects.values()].map(item => item.id[0] + 1)); return document; }
+  static fromBytes(data: Uint8Array): Document { const document = new Document(latin(data.subarray(5, 8)) || '1.7'); for (const [key, value] of parseObjects(data)) document.objects.set(key, value); const streamTrailer = parseXrefStream(data, document.objects); const trailer = parseTrailer(data); for (const [key, value] of (trailer.size > 0 ? trailer : streamTrailer ?? new Map())) document.trailer.set(key, value); document.nextId = Math.max(1, ...[...document.objects.values()].map(item => item.id[0] + 1)); return document; }
   newObjectId(): ObjectId { return [this.nextId++, 0]; }
   addObject(value: PdfObject): ObjectId { const id = this.newObjectId(); this.objects.set(idKey(id), {id, value}); return id; }
   getObject(id: ObjectId): PdfObject | null { return this.objects.get(idKey(id))?.value ?? null; }
@@ -239,7 +334,7 @@ export class Document implements PdfDocument {
   getPageContent(id: ObjectId): Uint8Array { const page = this.getObject(id); if (page?.kind !== 'dictionary') return new Uint8Array(); const value = page.value.get('Contents'); const contents = value?.kind === 'reference' ? this.getObject(value.id) : value; const streams = contents?.kind === 'array' ? contents.value : contents ? [contents] : []; const parts = streams.flatMap(item => { const stream = item.kind === 'reference' ? this.getObject(item.id) : item; return stream?.kind === 'stream' ? [this.decompressStream(stream.value) ?? new Uint8Array()] : []; }); const size = parts.reduce((total, part) => total + part.length, 0); const result = new Uint8Array(size); let offset = 0; for (const part of parts) { result.set(part, offset); offset += part.length; } return result; }
   getPageResources(id: ObjectId): readonly [PdfDictionary | null, ObjectId[]] { const page = this.getObject(id); if (page?.kind !== 'dictionary') return [null, []]; const direct = page.value.get('Resources'); if (direct?.kind === 'dictionary') return [direct.value, []]; const ids: ObjectId[] = []; let current: PdfObject | null = page; let depth = 0; while (current?.kind === 'dictionary' && depth++ < 64) { const value = current.value.get('Resources'); if (value?.kind === 'reference') ids.push(value.id); else if (value?.kind === 'dictionary') return [value.value, ids]; const parent = current.value.get('Parent'); current = parent?.kind === 'reference' ? this.getObject(parent.id) : null; } return [null, ids]; }
   decodeContent(data: Uint8Array): Content | null { try { const cursor = new Cursor(data), operations: Operation[] = [], operands: PdfObject[] = []; while (true) { cursor.skip(); if (cursor.position >= data.length) break; const start = cursor.position; const item = parseObject(cursor); if (item !== null) { operands.push(item); continue; } cursor.position = start; const operator = cursor.word(); if (!operator) break; operations.push({operator, operands: operands.splice(0)}); } return {operations}; } catch { return null; } }
-  decompressStream(stream: PdfStream): Uint8Array | null { try { let data: Uint8Array = new Uint8Array(stream.content); const raw = stream.dict.get('Filter'); const filters = raw?.kind === 'name' ? [asName(raw.value)] : raw?.kind === 'array' ? raw.value.flatMap(item => item.kind === 'name' ? [asName(item.value)] : []) : []; for (const filter of filters) { if (filter === 'FlateDecode' || filter === 'Fl') data = Uint8Array.from(inflateSync(data)); else if (filter === 'ASCIIHexDecode' || filter === 'AHx') data = asciiHex(data); else if (filter === 'ASCII85Decode' || filter === 'A85') data = ascii85(data); else if (filter === 'RunLengthDecode' || filter === 'RL') data = runLength(data); else return null; } return data; } catch { return null; } }
+  decompressStream(stream: PdfStream): Uint8Array | null { return decodeFilters(stream.dict, stream.content); }
   isEncrypted(): boolean { return this.trailer.has('Encrypt'); }
   saveTo(output: number[]): void { const head = bytes(`%PDF-${this.version}\n%\xFF\xFF\xFF\xFF\n`), offsets = new Map<string, number>(); output.push(...head); for (const {id, value} of [...this.objects.values()].sort((a, b) => a.id[0] - b.id[0])) { offsets.set(idKey(id), output.length); output.push(...bytes(`${id[0]} ${id[1]} obj\n`), ...objectBytes(value), ...bytes('\nendobj\n')); } const xref = output.length; const max = Math.max(0, ...[...this.objects.values()].map(item => item.id[0])); output.push(...bytes(`xref\n0 ${max + 1}\n0000000000 65535 f \n`)); for (let id = 1; id <= max; id++) { const offset = offsets.get(idKey([id, 0])) ?? 0; output.push(...bytes(`${String(offset).padStart(10, '0')} 00000 n \n`)); } const trailer = new Map(this.trailer); trailer.set('Size', {kind: 'integer', value: BigInt(max + 1)}); output.push(...bytes(`trailer\n${latin(objectBytes({kind: 'dictionary', value: trailer}))}\nstartxref\n${xref}\n%%EOF\n`)); }
 }

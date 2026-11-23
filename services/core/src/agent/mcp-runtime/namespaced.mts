@@ -13,8 +13,8 @@ export class NamespacedMcpRuntime extends ToolExecutor implements McpToolProvide
  private entry(namespace:string|null,name:string){return this.catalog.find(entry=>entry.namespace===namespace&&entry.name===name);}
  private original(call:ToolCall){const entry=this.entry(call.namespace,call.name);if(!entry)throw new RunError('ToolNotFound');if(!this.allowedServers.has(entry.raw.server))throw new RunError('ToolRejected');const server=this.runtime.adapters.find(server=>server.serverId()===entry.raw.server);if(!server)throw new RunError('ToolNotFound');return [server,{...structuredClone(call),namespace:null,name:`${entry.raw.server}__${entry.raw.toolName}`}] as const;}
  approvedServers(){return new Set(this.allowedServers);}namespacedView(){return this.retain();}
- resolveQualifiedName(namespace:string|null,name:string){return this.entry(namespace,name)?'registered' as const:'notFound' as const;}
+ override resolveQualifiedName(namespace:string|null,name:string){return this.entry(namespace,name)?'registered' as const:'notFound' as const;}
  validate(call:ToolCall){const [server,original]=this.original(call);return server.validate(original);}
  async authorizeAndExecute(call:ToolCall){await using retained=this.retain();const [server,original]=this.original(call);return await server.authorizeAndExecute(original);}
- async resultCommitted(call:ToolCall){await using retained=this.retain();const [server,original]=this.original(call);return await server.resultCommitted(original);}
+ override async resultCommitted(call:ToolCall){await using retained=this.retain();const [server,original]=this.original(call);return await server.resultCommitted(original);}
 }

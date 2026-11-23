@@ -2,11 +2,14 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {createHash} from "node:crypto";
 
-async function matches(directory, expected) {
+interface Artifact {readonly file: string; readonly bytes: number; readonly mode: number; readonly sha256: string;}
+interface BuildReceipt {readonly output: string; readonly artifacts: readonly Artifact[];}
+
+async function matches(directory: string, expected: readonly Artifact[]): Promise<boolean> {
   try {
     if (!(await fs.lstat(directory)).isDirectory()) return false;
-    const remaining = new Map(expected.map(entry => [entry.file, entry]));
-    async function visit(relative) {
+    const remaining = new Map(expected.map((entry: Artifact) => [entry.file, entry] as const));
+    async function visit(relative: string): Promise<boolean> {
       for (const entry of await fs.readdir(path.join(directory, relative), {withFileTypes: true})) {
         const file = path.posix.join(relative, entry.name);
         if (entry.isDirectory()) {
@@ -25,16 +28,16 @@ async function matches(directory, expected) {
       return true;
     }
     return await visit("") && remaining.size === 0;
-  } catch (error) {
+  } catch (error: any) {
     if (["ENOENT", "ENOTDIR"].includes(error.code)) return false;
     throw error;
   }
 }
 
 /** Preserve matching asset timestamps. Verify a full stage before replacing dist. */
-export async function materializeWorkbenchWeb({root, receipt}) {
-  const expected = receipt.artifacts.filter(entry => entry.file.startsWith("web/"))
-    .map(entry => ({...entry, file: entry.file.slice(4)}));
+export async function materializeWorkbenchWeb({root, receipt}: {readonly root: string; readonly receipt: BuildReceipt}): Promise<{reused: boolean}> {
+  const expected = receipt.artifacts.filter((entry: Artifact) => entry.file.startsWith("web/"))
+    .map((entry: Artifact) => ({...entry, file: entry.file.slice(4)}));
   if (!expected.length) throw new Error("workbench_web_artifacts_missing");
   const distribution = path.join(root, "apps/web/dist");
   if (await matches(distribution, expected)) {
@@ -54,12 +57,12 @@ export async function materializeWorkbenchWeb({root, receipt}) {
     try {
       await fs.rename(distribution, previous);
       backedUp = true;
-    } catch (error) {
+    } catch (error: any) {
       if (error.code !== "ENOENT") throw error;
     }
     try {
       await fs.rename(prepared, distribution);
-    } catch (error) {
+    } catch (error: any) {
       // A concurrent publication may already own dist. Preserve that complete tree.
       if (!await matches(distribution, expected)) {
         if (backedUp) {

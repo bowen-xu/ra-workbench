@@ -51,8 +51,9 @@ test('observed open rejects invalid counter memory and an unwritable parent, the
 // RLIMIT_FSIZE and SIGXFSZ are verified against the current macOS SDK.
 test('actual child file-size exhaustion increments VFS writeErrors and rolls back the statement', {skip:process.platform!=='darwin'}, async()=>{
  const root=await directory();try{
-  const extension=import.meta.url.endsWith('.mts')?'.mts':'.mjs';
-  const result=await promisify(execFile)(process.execPath,['--no-experimental-strip-types',fileURLToPath(new URL('./sqlite-io-write-limit-child'+extension,import.meta.url)),root],{timeout:15000,maxBuffer:65536});
+  const extension=import.meta.url.endsWith('.mts')?'.mts':'.mjs', child=fileURLToPath(new URL('./sqlite-io-write-limit-child'+extension,import.meta.url));
+  const nodeArguments=extension==='.mts'?['--experimental-transform-types',child,root]:['--no-experimental-strip-types',child,root];
+  const result=await promisify(execFile)(process.execPath,nodeArguments,{timeout:15000,maxBuffer:65536});
   const observed:unknown=JSON.parse(result.stdout.trim());assert.ok(typeof observed==='object'&&observed!==null&&'closed'in observed&&observed.closed===true&&'writeErrors'in observed&&typeof observed.writeErrors==='string'&&BigInt(observed.writeErrors)>0n);
  }finally{await rm(root,{recursive:true,force:true});}
 });

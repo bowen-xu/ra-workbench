@@ -7,11 +7,11 @@ import {fileURLToPath} from "node:url";
 import {emitPreviewModules} from "../preview-host/plugin-preview.mts";
 
 const project = fileURLToPath(new URL("../", import.meta.url));
-const temporary = [];
+const temporary: string[] = [];
 afterEach(async () => {
   for (const directory of temporary.splice(0)) await fs.rm(directory, {recursive: true, force: true});
 });
-async function fixture(text) {
+async function fixture(text: string): Promise<Parameters<typeof emitPreviewModules>[0]> {
   const root = await fs.mkdtemp(path.join(tmpdir(), "workbench-preview-"));
   temporary.push(root);
   for (const directory of ["src", "node_modules", "work", "logs"]) await fs.mkdir(path.join(root, directory));

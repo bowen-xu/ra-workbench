@@ -48,7 +48,7 @@ export async function startElectronDevelopment(options: ElectronDevelopmentOptio
         RESEARCH_ASSISTANT_DEVELOPMENT_DATA_DIRECTORY: path.join(profile, 'data'),
         RESEARCH_ASSISTANT_RUNTIME_PLUGIN_DIRECTORY: path.join(profile, 'plugins'), ORT_DISABLE_TELEMETRY: '1'};
       delete environment.ELECTRON_RUN_AS_NODE; delete environment.RA_MIGRATION_VERIFY;
-      const child = spawn(executable, ['--desktop-development', ...(options.verify ? ['--verify-desktop-development'] : [])],
+      const child = spawn(executable, [generation, '--desktop-development', ...(options.verify ? ['--verify-desktop-development'] : [])],
         {cwd: root, env: environment, detached: true, stdio: ['ignore', 'inherit', 'inherit', 'ipc']});
       const ready = Promise.withResolvers<void>(), exit = Promise.withResolvers<number>();
       const checks = new Map<string, {resolve(value: unknown): void; reject(cause: unknown): void}>();

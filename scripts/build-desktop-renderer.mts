@@ -19,6 +19,10 @@ await mkdir(output, {recursive: true});
 await writeFile(path.join(output, 'source-receipt.json'), JSON.stringify({
   sourceHashes, productionTree: 'ProductionWorkbenchRoot > WorkbenchApp',
   source: 'current-worktree', runtimeMode: 'startup-selected-platform',
-  pending: ['browser-note-query-runtime'],
+  pending: [
+    'browser-note-query-packaged-cold-install',
+    'browser-note-query-other-platforms',
+    'browser-note-query-large-index-performance',
+  ],
 }, null, 2) + '\n');
 console.log(`Migrated production Workbench prepared at ${output}`);

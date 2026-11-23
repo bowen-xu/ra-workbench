@@ -71,7 +71,7 @@ async function restoreDomain(result: Promise<SqlImmediateReceipt>, signal: Domai
   }
 }
 export function seedContextConfiguration(database: Database, intent: ContextConfigurationSeedIntent,
-  writing?: WritingResourceSource, reading?: PaperReadingSource, analysis?: PaperAnalysisSource): Promise<SqlImmediateReceipt> {
+  writing: WritingResourceSource | null = null, reading: PaperReadingSource | null = null, analysis: PaperAnalysisSource | null = null): Promise<SqlImmediateReceipt> {
   intent = intent.clone();
   return seedContextConfigurationWith(database, intent, transaction => seedExistingStructuredContext(analysis, reading, transaction, intent.conversationId, writing));
 }
@@ -107,7 +107,7 @@ export async function contextConfigurationStatus(database: Database, intent: Con
   return assertStatusEpoch(await sqlOperationStatus(database, intent.identity()), intent.expectedEpoch, intent.operationId, 'context-configuration-status');
 }
 
-export async function contextConfigurationEnvironment(database: Database, request: ContextConfigurationEnvironmentRequest): Promise<readonly [ReadFence, Configuration | undefined]> {
+export async function contextConfigurationEnvironment(database: Database, request: ContextConfigurationEnvironmentRequest): Promise<readonly [ReadFence, Configuration | null]> {
   request = {operationId: request.operationId, conversationId: request.conversationId};
   const operation = request.operationId;
   if (operation === NIL || request.conversationId === NIL) throw new ContextConfigurationFailure('Storage', new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(operation, undefined, 'context-configuration-environment', 'invalid_configuration_scope')));
@@ -125,7 +125,7 @@ export async function contextConfigurationEnvironment(database: Database, reques
         if (connection.inTransaction) {admission.block(); throw new ContextConfigurationFailure('Storage', new SqlImmediateFailure('RecoveryRequired', diagnostic(operation, fence, 'context-configuration-environment', 'read_transaction_begin_unconfirmed').sqlite(cause)));}
         throw new ContextConfigurationFailure('Storage', receipts.storage(operation, fence, 'context-configuration-environment', cause));
       }
-      let saved: Configuration | undefined; let failure: {error: unknown} | null = null;
+      let saved: Configuration | null = null; let failure: {error: unknown} | null = null;
       try {
         await receipts.checkState(connection, operation, fence, 'context-configuration-environment');
         saved = await configuration.readIn(connection, request.conversationId);
@@ -149,10 +149,10 @@ export async function contextConfigurationEnvironment(database: Database, reques
     if (entered) throw cause; throw new ContextConfigurationFailure('Storage', admissionError(operation, cause));
   }
 }
-export function saveContextConfiguration(database: Database, intent: ContextConfigurationIntent, writing?: WritingResourceSource): Promise<SqlImmediateReceipt> {
-  return saveContextConfigurationWithScope(database, intent, writing ? WritingScope.Static(writing) : undefined);
+export function saveContextConfiguration(database: Database, intent: ContextConfigurationIntent, writing: WritingResourceSource | null = null): Promise<SqlImmediateReceipt> {
+  return saveContextConfigurationWithScope(database, intent, writing ? WritingScope.Static(writing) : null);
 }
-export async function saveContextConfigurationWithScope(database: Database, intent: ContextConfigurationIntent, writing?: WritingScope): Promise<SqlImmediateReceipt> {
+export async function saveContextConfigurationWithScope(database: Database, intent: ContextConfigurationIntent, writing: WritingScope | null = null): Promise<SqlImmediateReceipt> {
   intent = intent.clone();
   let identity: ReceiptIdentity;
   try {identity = intent.identity();} catch (cause) {if (!(cause instanceof SqlImmediateFailure)) throw cause; throw new ContextConfigurationFailure('Storage', cause);}
@@ -164,7 +164,7 @@ export async function saveContextConfigurationWithScope(database: Database, inte
     try {await configuration.check(transaction, intent.conversationId, true); await configuration.validateWithScope(transaction, intent.state, writing ?? null);}
     catch (cause) {throw business(cause, operation, fence, signal, 'context-configuration-validate');}
     const saved = await receipts.lookup(transaction, identity, fence, 'context-configuration-save'); if (saved) return saved;
-    let current: Configuration | undefined;
+    let current: Configuration | null;
     try {current = await configuration.readIn(transaction, intent.conversationId);} catch (cause) {throw business(cause, operation, fence, signal, 'context-configuration-validate');}
     if ((current?.revision ?? 0n) !== intent.expectedRevision) throw business(new ContextSessionError('ConfirmationMismatch'), operation, fence, signal, 'context-configuration-validate');
     try {await transaction.run("insert into agent_context_configurations(conversation_id,revision,state_json,updated_at) values(?1,?2,?3,strftime('%Y-%m-%dT%H:%M:%fZ','now')) on conflict(conversation_id) do update set revision=excluded.revision,state_json=excluded.state_json,updated_at=excluded.updated_at", intent.conversationId, intent.expectedRevision + 1n, Buffer.from(encodeCanonicalJsonValue(intent.state)).toString('utf8'));}

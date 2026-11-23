@@ -1,0 +1,19 @@
+{
+  "extends": "./services/core/tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "noEmitOnError": true,
+    "rewriteRelativeImportExtensions": true,
+    "rootDir": ".",
+    "outDir": ".tmp/data-backup-tests",
+    "skipLibCheck": true
+  },
+  "include": [
+    "services/core/src/**/*.mts",
+    "tests/integration/data-migration-original-backup.mts",
+    "tests/integration/data-migration-original-bootstrap-backup.mts",
+    "tests/integration/data-migration-original-paired-rename-backup.mts",
+    "tests/integration/data-migration-original-zero-fence-backup.mts"
+  ],
+  "exclude": []
+}

@@ -8,6 +8,9 @@ import {ElectronCoreProcess} from './electron-core-process.js';
 import {developmentRendererDocumentResponse} from './development-renderer.js';
 import {ElectronRendererBridge} from './renderer-bridge.js';
 
+const WINDOW_TOOLBAR_HEIGHT = 36;
+const MAC_TRAFFIC_LIGHT_SIZE = 16;
+
 export async function startNativeDesktop(applicationRoot: string, initialization?: DesktopInitialization, visible = true, rendererServer?: string) {
   await app.whenReady();
   const rendererRoot = path.join(applicationRoot, 'renderer');
@@ -25,7 +28,18 @@ export async function startNativeDesktop(applicationRoot: string, initialization
   process.env.RESEARCH_ASSISTANT_DEVELOPMENT_DATA_DIRECTORY ??= options.paths.data;
   process.env.RESEARCH_ASSISTANT_RUNTIME_PLUGIN_DIRECTORY ??= path.join(profile, 'plugins');
   await mkdir(process.env.RESEARCH_ASSISTANT_RUNTIME_PLUGIN_DIRECTORY, {recursive: true});
-  const window = new BrowserWindow({width: 1280, height: 850, show: false, webPreferences: {
+  const window = new BrowserWindow({width: 1280, height: 850, show: false,
+    ...(process.platform === 'darwin' ? {
+      // Match the pre-migration Tauri chrome: the Web toolbar owns the full
+      // top rail while macOS traffic lights remain visible over it.
+      // Electron's hidden titlebar is the closest equivalent to Tauri's
+      // Overlay + hiddenTitle configuration. Center the native controls in
+      // the same 36px rail as the Web toolbar; Tauri's y coordinate uses a
+      // different native titlebar origin and cannot be copied directly.
+      titleBarStyle: 'hidden' as const,
+      trafficLightPosition: {x: 14, y: (WINDOW_TOOLBAR_HEIGHT - MAC_TRAFFIC_LIGHT_SIZE) / 2},
+    } : {}),
+    webPreferences: {
     preload: path.join(applicationRoot, 'apps/desktop/src/preload/index.cjs'), contextIsolation: true, sandbox: true,
     nodeIntegration: false, webSecurity: true, backgroundThrottling: false,
   }});

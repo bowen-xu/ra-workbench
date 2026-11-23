@@ -1,4 +1,5 @@
 // Original DOI completion: short capture, pure Native decision and final readset recheck without a guard across the wait.
+import {traceError} from '../../service-error.mts';
 import {randomUUID} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import type {CatalogItemRows} from '@research-assistant/workbench-backend-sdk/catalog';
@@ -11,7 +12,7 @@ import type {ImportJobsProgress} from '../../../literature-import-jobs/failure.m
 import {NativeHostError} from '../../../native/diagnostics.mts';
 import type {NativeHost} from '../../../native/transport.mts';
 import {OwnedTask} from '../../../native/owned-task.mts';
-import {LiteratureTraceService} from '../../service.mts';
+import type {LiteratureTraceService} from '../../service.mts';
 import {pinnedHost, progress, doiBlock, type DoiStorage} from '../doi.mts';
 import {ownerError} from '../import-jobs.mts';
 export interface CompleteDoi {readonly storage: DoiStorage; readonly key: string; readonly instance: string; readonly normalized: string; readonly itemId: string | null; readonly translation: DoiTranslationV1; readonly jobId: string; readonly resultId: string}
@@ -56,11 +57,11 @@ async function completeCurrent(owner: LiteratureTraceService, host: NativeHost, 
 }
 async function capture(input: CompleteDoi): Promise<CatalogItemRows | null> {
   const phase = progress('candidate-read', input.jobId, input.resultId);
-  return doiBlock(async () => {let db; try {db = await input.storage.database.lock();} catch (cause) {throw phase.bind(ownerError(cause));} try {return await readCurrent(db, input.storage, input.itemId, phase);} finally {await db.close();}}, () => phase.bind(LiteratureTraceService.error('storage_error', 'DOI当前文献读取任务未完成。')));
+  return doiBlock(async () => {let db; try {db = await input.storage.database.lock();} catch (cause) {throw phase.bind(ownerError(cause));} try {return await readCurrent(db, input.storage, input.itemId, phase);} finally {await db.close();}}, () => phase.bind(traceError('storage_error', 'DOI当前文献读取任务未完成。')));
 }
 async function readCurrent(db: DatabaseGuard, data: DoiStorage, itemId: string | null, phase: ImportJobsProgress): Promise<CatalogItemRows | null> {
   if (itemId === null) return null; let rows; try {rows = await captureItems(db.raw, data.catalog, [itemId]);} catch (cause) {throw phase.data(cause);} const current = rows[0]; if (rows.length !== 1 || current === undefined) throw phase.mismatch(); return current;
 }
-function unknown(jobId: string, resultId: string): NativeHostError {const phase = progress('candidate-write', jobId, resultId); phase.outcome = 'unknown'; phase.candidateInsertReturned = null; return phase.bind(LiteratureTraceService.error('storage_error', 'DOI候选写入任务未结算；结果未知，禁止自动重试。'));}
+function unknown(jobId: string, resultId: string): NativeHostError {const phase = progress('candidate-write', jobId, resultId); phase.outcome = 'unknown'; phase.candidateInsertReturned = null; return phase.bind(traceError('storage_error', 'DOI候选写入任务未结算；结果未知，禁止自动重试。'));}
 function bind(host: NativeHost, error: unknown): NativeHostError {if (!(error instanceof NativeHostError)) throw error; error.packageKey = host.packageKey(); const identity = host.requestIdentity(); if (identity !== null) {error.instanceId = identity[0]; error.requestId = identity[1];} return error;}
 function clearPrevious(error: unknown, before: readonly [string, string] | null): NativeHostError {if (!(error instanceof NativeHostError)) throw error; if (before !== null && error.instanceId === before[0] && error.requestId === before[1]) error.requestId = null; return error;}

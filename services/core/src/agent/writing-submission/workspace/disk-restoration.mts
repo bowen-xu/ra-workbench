@@ -2,9 +2,9 @@
 import {realpath} from 'node:fs/promises';
 import {join} from 'node:path';
 import type {FileChange,FileVersion} from '@research-assistant/agent-core/workspace';
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import type {Connection} from '../../../storage/connection.mts';
-import {DiskTarget,LeaseError} from '../../workspace/index.mts';
+import {DiskTarget,LeaseError} from '../../workspace.mts';
 import {FileIndex} from '../../writing-workspace/index.mts';
 import type {ApplicationPhase} from '../../repository/proposal-applications.mts';
 import {IndexFailure} from '../../writing-workspace/index.mts';

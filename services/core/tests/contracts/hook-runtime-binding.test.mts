@@ -33,6 +33,12 @@ test('known feedback rejection retains the service failure, invocation, item and
   t.mock.method(f.sessions,'commitPayload',async(_conversation:ConversationId,_request:string,payload:EventPayload)=>{captured=payload;throw original;});
   await assert.rejects(persistFollowUp(f.sessions,f.record,result),cause=>{assert.ok(cause instanceof StopPromptCommitError);assert.equal(cause.kind,'Commit');assert.equal(cause.original,original);assert.equal(cause.invocation_id,result.invocation_id);assert.ok(captured?.type==='itemAccepted');assert.equal(cause.item_id,captured.itemId);assert.ok(captured.kind.type==='hookPrompt');assert.equal(captured.kind.invocationId,result.invocation_id);const resolution=result.resolution();assert.ok(resolution.kind==='FollowUp');assert.deepEqual(captured.kind.fragments,resolution.parts.map(part=>({runId:part.run_id,inputText:part.input_text})));return true;});
 });
+test('feedback commit forwards the owning cancellation signal to the durable service',async t=>{
+  const f=await Fixture.create(t,true),controller=new AbortController();let received:AbortSignal|undefined;
+  t.mock.method(f.sessions,'commitPayload',async (_conversation:ConversationId,_request:string,_payload:EventPayload,signal?:AbortSignal)=>{received=signal;throw new AgentServiceError('Unavailable');});
+  await assert.rejects(persistFollowUp(f.sessions,f.record,feedback(),controller.signal),cause=>cause instanceof StopPromptCommitError&&cause.kind==='Commit');
+  assert.equal(received,controller.signal);
+});
 test('Stop dispatch keeps unknown exceptions outside the closed native/runner diagnostic variants',async t=>{
   const f=await Fixture.create(t,true),value=stopped(f),original=Object.freeze({synthetic:'unexpected dispatch'});
   t.mock.method(value.handlers,'runRecorded',async()=>{throw original;});

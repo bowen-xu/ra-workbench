@@ -1,4 +1,5 @@
 // Original structured_source/calls.rs. The sole public paper-context CBOR codec owns every lossless payload.
+import {traceError} from '../../service-error.mts';
 import {isDeepStrictEqual} from 'node:util';
 import type {Serde} from '@research-assistant/workbench-backend-sdk/serde';
 import {encodePayload, decodePayload, PaperContextCodecError, type PaperContextInputV1, type PaperContextDecisionV1} from '@research-assistant/workbench-backend-sdk/paper-context-wire';
@@ -11,7 +12,7 @@ import type {BuildCapture} from '../../../literature-context.mts';
 import {OwnedTask} from '../../../native/owned-task.mts';
 import type {NativeHost} from '../../../native/transport.mts';
 import {NativeHostError} from '../../../native/index.mts';
-import {LiteratureTraceService} from '../../service.mts';
+import type {LiteratureTraceService} from '../../service.mts';
 export async function prepareContextStage(owner: LiteratureTraceService, host: NativeHost, input: PaperPreparationInputV1): Promise<PaperPreparationDecisionV1> {
   const kind = 'analysisSources' in input ? 4 : 'session' in input ? 0 : 'snapshotReady' in input ? 1 : 'imageIdentity' in input ? 2 : 3;
   const cborBase64 = await encodeContext(host, input, PaperPreparationInputV1Serde), output = await contextCall(owner, host, {operation: 'prepare', cborBase64});
@@ -32,7 +33,7 @@ async function contextCall(owner: LiteratureTraceService, host: NativeHost, inpu
   try {[request, expected] = await new OwnedTask(async () => [structuredClone(input), input] as const).take();} catch {throw beforeExchange(contextWorkerError(host));}
   owner.available(); const before = host.requestIdentity(); let output;
   try {output = await host.catalogCall({kind: 'preparePaperContext', input: request}, 60_000, owner.stopped.signal);} catch (cause) {
-    const error = owner.stopped.signal.aborted ? LiteratureTraceService.error('plugin_host_stopping', '应用正在关闭论文来源准备。') : cause as NativeHostError;
+    const error = owner.stopped.signal.aborted ? traceError('plugin_host_stopping', '应用正在关闭论文来源准备。') : cause as NativeHostError;
     const identity = host.requestIdentity(); if (identity !== null && !isDeepStrictEqual(identity, before)) {error.instanceId = identity[0]; error.requestId = identity[1];} else error.requestId = null;
     throw error;
   }

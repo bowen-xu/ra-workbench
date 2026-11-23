@@ -21,7 +21,7 @@ export async function readOrCreate(db: Connection, conversation: string, initial
   validInitial(conversation, initial); try {await db.exec('BEGIN IMMEDIATE'); try {const identity = await readOrCreateOwned(db, conversation, initial); await db.exec('COMMIT'); return identity;} finally {if (db.inTransaction) {try {await db.exec('ROLLBACK');} catch { /* Original Drop. */ }}}} catch (cause) {throw sqlError(cause);}
 }
 export async function readOrCreateManaged(guard: DatabaseGuard, conversation: string, initial: string): Promise<WindowIdentity> {
-  const result = await run(guard, async db => {
+  const result = await run<{readonly ok: true; readonly value: WindowIdentity} | {readonly ok: false; readonly error: ManagedIdentityError}>(guard, async db => {
     try {await db.exec('BEGIN IMMEDIATE');} catch (cause) {return {value: {ok: false as const, error: diagnostic(conversation, 'begin', 'sql_begin_failed', cause)}, unknown: db.inTransaction};}
     let identity: WindowIdentity;
     try {identity = await readOrCreateOwned(db, conversation, initial);} catch (cause) {

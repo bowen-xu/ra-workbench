@@ -5,7 +5,8 @@ import {ConfigReadError, readUserDocument} from '../config.mts';
 export interface UserProfile {text: string; max_bytes: bigint}
 const userShape: Shape = {kind: 'struct', denyUnknown: true, fields: {text: {shape: {kind: 'string'}}, max_bytes: {shape: {kind: 'usize'}, default: BigInt(DEFAULT_INSTRUCTION_BYTES)}}};
 export const ProfilesSerde = defineSerde<{reading: UserProfile | null; note: UserProfile | null; reading_note: UserProfile | null}>({kind: 'struct', denyUnknown: true, fields: Object.fromEntries(['reading', 'note', 'reading_note'].map(key => [key, {shape: {kind: 'option', item: userShape}, default: null}]))});
-export type ProfileKind = 'Reading' | 'Note' | 'ReadingNote';
+export const ProfileKind={Reading:'Reading',Note:'Note',ReadingNote:'ReadingNote'} as const;
+export type ProfileKind=typeof ProfileKind[keyof typeof ProfileKind];
 export function sourceId(kind: ProfileKind): string {return 'agent/config.toml#profiles.' + ({Reading: 'reading', Note: 'note', ReadingNote: 'reading_note'}[kind]);}
 export class Profiles {
   constructor(readonly reading: UserProfile | null = null, readonly note: UserProfile | null = null, readonly reading_note: UserProfile | null = null) {}

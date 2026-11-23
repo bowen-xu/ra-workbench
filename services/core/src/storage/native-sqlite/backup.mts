@@ -32,10 +32,14 @@ export class NativeBackup implements AsyncDisposable {
       if (this.finishing !== undefined) throw new NativeSqliteError(21, 'backup_finished');
       if (!Number.isInteger(pages) || pages === 0 || pages < -1 || pages > 2147483647) throw new RangeError('SQLITE_BACKUP_PAGES_INVALID');
       if (this.done) return true;
-      const {handle} = await this.ready;
+      const {other, handle} = await this.ready;
       const status = await asynchronous(this.owner.api.backupStep, [handle, pages]);
       if (status === 101) return this.done = true;
       if (status !== 0) throw new NativeSqliteError(status, 'backup_step');
+      // The peer owns the physical destination file. Reconcile it after each
+      // bounded step so an extent account observes backup growth through the
+      // same owner that opened the destination.
+      await (this.filenameIsDestination ? other : this.owner).observeExtent();
       return false;
     },true);
   }
@@ -49,6 +53,7 @@ export class NativeBackup implements AsyncDisposable {
       const status = await asynchronous(this.owner.api.backupFinish, [handle]);
       released=true;
       if (status !== 0) errors.push(new NativeSqliteError(status, 'backup_finish'));
+      try {await (this.filenameIsDestination ? other : this.owner).observeExtent();} catch (cause) {errors.push(cause);}
     } catch (cause) {errors.push(cause);}
     // No destination API is used between backup_init and backup_finish.
     if(released&&!this.filenameIsDestination)this.owner.endBackupDestination();

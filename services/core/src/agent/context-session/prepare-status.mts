@@ -1,3 +1,4 @@
+import {toAgentModelSelection} from '../model/selection.mts';
 // Original context_session/prepare_status.rs: immutable typed SQL proof and read-only preparation status.
 import type {AppStore} from '../../storage/index.mts';
 import type {AgentModelResolver} from '../../ai/agent-configuration.mts';
@@ -27,7 +28,7 @@ export async function prepare(store: AppStore, models: AgentModelResolver, reque
   const operation = request.requestId, database = store.sharedAgentConnection(), command: ContextPrepareIntent = {request, expectedEpoch}; let replay;
   try {replay = await database.replayContextPrepare(command);} catch (cause) {if (cause instanceof SqlImmediateFailure) throw new Error('Storage', cause); throw workerFailure(operation, false);}
   if (replay !== null) return committed(request, expectedEpoch, replay[0], replay[1]); let model;
-  try {model = await models.prepare('General', request.model);} catch {throw new Error('ModelUnavailable');} const selection = [model.identity(), model.reasoningEffort(), model.serviceTier()] as const; await model[Symbol.asyncDispose]();
+  try {model = await models.prepare('General', request.model === null ? null : toAgentModelSelection(request.model));} catch {throw new Error('ModelUnavailable');} const selection = [model.identity(), model.reasoningEffort(), model.serviceTier()] as const;
   const source: ContextPrepareSource = {store, model: selection}, binding = store.nativeWritingContext(); let preview, receipt;
   if (binding !== null && command.request.resources.some(resource => resource.kind === 'manuscript' || resource.kind === 'manuscriptFile')) [preview, receipt] = await binding.prepareIndependent(database, command, source);
   else try {[preview, receipt] = await database.prepareContextOwned(command, source);} catch (cause) {if (cause instanceof SqlImmediateFailure) throw new Error('Storage', cause); throw workerFailure(operation, true);}

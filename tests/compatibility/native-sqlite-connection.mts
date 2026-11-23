@@ -1,6 +1,6 @@
 import {test, type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdir, mkdtemp, rm} from 'node:fs/promises';
+import {mkdir, mkdtemp, rm, stat} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {setImmediate, setTimeout} from 'node:timers/promises';
 import {Worker} from 'node:worker_threads';
@@ -11,6 +11,7 @@ import {registerProjectionFunctions} from '../../services/core/src/notes/project
 import {registerFunctions} from '../../services/core/src/storage/schema-compat.mts';
 import {register as registerIdentity, journalOperationId} from '../../services/core/src/data-interface/operation-identity.mts';
 import {register as registerValues} from '../../services/core/src/data-interface/value-functions.mts';
+import {Account} from '@research-assistant/data-runtime';
 
 // An explicit capability-test resource, not the production library selection.
 const libraryPath = process.platform === 'darwin' ? '/usr/lib/libsqlite3.dylib' : 'libsqlite3.so.0';
@@ -138,6 +139,21 @@ test('physical backup survives WAL reopen and close releases unfinished backup o
   assert.equal(await interrupted.step(1), false);
   await db.close(); await interrupted.finish();
   assert.equal(db.backups.size, 0); assert.equal(db.open, false);
+});
+
+test('native backup peer shares the extent account and reconciles destination growth', {timeout: 30000}, async t => {
+  const parent = resolve('.tmp/stages-3/native-sqlite-adapter'), directory = await mkdtemp(join(parent, 'backup-account-'));
+  const filename = join(directory, 'source.sqlite'), destination = join(directory, 'destination.sqlite');
+  const account = await Account.inventoryFiles([filename, filename + '-wal', filename + '-shm'], 16n * 1024n * 1024n, 1024n * 1024n);
+  const db = await NativeConnection.open(filename, {libraryPath, extentAccount: account});
+  t.after(async () => {try {await db.close();} finally {await rm(directory, {recursive: true, force: true});}});
+  await db.exec('pragma journal_mode=wal; create table input(value text)'); await db.run('insert into input values(?)', 'backup account');
+  const backup = db.backup(destination);
+  try {while (!await backup.step(1)) { /* bounded physical copy */ }} finally {await backup.finish();}
+  const bytes = BigInt((await stat(destination)).size);
+  assert.ok(bytes > 0n);
+  assert.ok(account.usage().managedFileExtentBytes >= bytes);
+  assert.ok(account.usage().managedFiles >= 2);
 });
 
 test('close inside a transaction rejects without deadlocking or consuming the connection', {timeout: 30000}, async t => {

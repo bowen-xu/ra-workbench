@@ -20,7 +20,7 @@ async function rollbackOwned(this: AgentSessionService, request: ConversationRol
     if (session.needsRecovery() || session.projection().hasUnknownToolOutcome()) throw new SessionError('RecoveryRequired'); if (session.projection().activeTurn() !== null) throw new AgentServiceError('Active');
     const payload: EventPayload = {type: 'conversationRolledBack', turnId: request.expected_last_turn, userTurns: request.user_turns};
     if (session.projection().seq() !== request.expected_watermark) {
-      if (session.projection().seq() > request.expected_watermark) {const page = await this.store.history(HistoryQuery.new(id, request.expected_watermark, 1)), event = page.items[0]; if (event?.requestId() === request.request_id && event.payload().type === 'conversationRolledBack' && event.payload().turnId === request.expected_last_turn && event.payload().userTurns === request.user_turns) return {watermark: event.seq(), events: [event.clone()]};}
+      if (session.projection().seq() > request.expected_watermark) {const page = await this.store.history(HistoryQuery.new(id, request.expected_watermark, 1)), event = page.items[0], savedPayload=event?.payload(); if (event?.requestId() === request.request_id && savedPayload?.type === 'conversationRolledBack' && savedPayload.turnId === request.expected_last_turn && savedPayload.userTurns === request.user_turns) return {watermark: event.seq(), events: [event.clone()]};}
       throw new AgentServiceError('RollbackConflict');
     }
     let event; try {event = AgentEvent.new(id, request.expected_watermark + 1n, nowMs(), request.request_id, payload);} catch {throw new SessionError('InvalidBatch');} const receipt = await session.commit([event]); this.notify(id, receipt); return receipt;

@@ -89,13 +89,13 @@ export async function registrationWithHooks(store: AppStore, record: SubmissionR
   try {
     revision = await grant(guard.raw, frozen);
     if (revision === null) return {tools: existing, workspace: null};
-    const files = frozen.input.context.map((context, index) => ({file: {path: `context/${index}.txt`, version: fileVersion(Buffer.from(context.text), false)}, source: {resource_id: context.source_id, revision: context.revision, editor: null}}));
+    const files = frozen.input.context.map((context, index) => ({file: {path: `context/${index}.txt`, version: fileVersion(Buffer.from(context.text), false)}, source: {resource_id: context.sourceId, revision: context.revision, editor: null}}));
     manifest = {schema_version: 1, identity: {lease_id: frozen.turn_id, conversation_id: frozen.conversation_id, turn_id: frozen.turn_id, environment_id: `host:${frozen.conversation_id}`}, files};
   } finally {await guard.close();}
   const registry = sessions.processes(), scope = structuredClone(manifest.identity);
-  let mapping = record.input.context.map((context, index) => `\n- ${context.source_id}: context/${index}.txt`).join('');
+  let mapping = record.input.context.map((context, index) => `\n- ${context.sourceId}: context/${index}.txt`).join('');
   const host = new Host(store, record, manifest, revision, registry), shell = new ShellTools(registry, scope, host);
-  const [definitions, executor] = existing.intoParts(), shellDefinitions = shell.definitions();
+  const [frozenDefinitions, executor] = existing.intoParts(), definitions=[...frozenDefinitions],shellDefinitions = shell.definitions().map(definition=>({...definition}));
   mapping = `\nFrozen host resources in this isolated working directory:${mapping}\nSkill packages are read-only at the executionDirectory reported by read_skill. Missing dependencies must be reported; do not modify the host resources.`;
   for (const definition of shellDefinitions) if (definition.name === EXEC) definition.description += mapping;
   const combined = new ComposedToolExecutor(executor, [...definitions], shell, [...shellDefinitions]);

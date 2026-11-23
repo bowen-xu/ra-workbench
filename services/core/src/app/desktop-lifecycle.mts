@@ -7,6 +7,8 @@ import type {AppStore} from '../storage/index.mts';
 import {DataError} from '../data-interface/error.mts';
 import {StorageError} from '../storage/error.mts';
 import {OwnedTask} from '../runtime-plugins/native/owned-task.mts';
+import {closeCpuWorkers} from '@research-assistant/node-runtime/cpu-worker';
+import {DataRuntimeError} from '@research-assistant/data-runtime';
 export {installTerminationGuard} from './desktop-lifecycle/macos-termination.mts';
 import {APP_QUIT_REQUEST_EVENT} from './desktop-lifecycle/events.mts';
 export {APP_QUIT_REQUEST_EVENT} from './desktop-lifecycle/events.mts';
@@ -17,6 +19,23 @@ export interface QuitOwners{sessions:{shutdown:OmitThisParameter<AgentSessionSer
 export {installQuitMenu} from './desktop-lifecycle/menu.mts';
 export function shouldDeferExit(code:number|null){return code===null;}
 export function shouldRestoreMainWindow(hasVisibleWindows:boolean){return!hasVisibleWindows;}
-export async function confirmAppQuit(platform:QuitPlatform,owners:QuitOwners){try{await owners.sessions.shutdown();}catch{throw'Agent 会话尚未完成保存，请稍后重试退出。';}try{await owners.nativePreview.shutdown();}catch(cause){throw String(cause);}try{await owners.literatureTrace.shutdown();}catch(cause){throw String(cause);}await owners.browserConnector.shutdown();await platform.prepareDatabaseShutdown?.();const database=owners.store.sharedAgentConnection(),task=new OwnedTask(async()=>{try{await database.close();return{Ok:undefined} as const;}catch(cause){if(cause instanceof DataError||cause instanceof StorageError)return{Err:cause} as const;throw cause;}});let result;try{result=await task.take();}catch(cause){throw`DATA_SHUTDOWN_WORKER: ${cause}`;}if('Err'in result)throw result.Err.toString();platform.exit(0);}
+function recoveryClosed(cause: DataError): boolean {
+  return cause.kind === 'Admission' && cause.cause instanceof DataRuntimeError && cause.cause.code === 'data_recovery_required';
+}
+export async function confirmAppQuit(platform:QuitPlatform,owners:QuitOwners){try{await owners.sessions.shutdown();}catch{throw'Agent 会话尚未完成保存，请稍后重试退出。';}try{await owners.nativePreview.shutdown();}catch(cause){throw String(cause);}try{await owners.literatureTrace.shutdown();}catch(cause){throw String(cause);}await owners.browserConnector.shutdown();await platform.prepareDatabaseShutdown?.();
+  // Core owns the shared serializable CPU producer. Join it before releasing
+  // the database owner so a started hash/parse task cannot outlive the app.
+  await closeCpuWorkers();
+  const database=owners.store.sharedAgentConnection(),task=new OwnedTask(async()=>{try{await database.close();return{Ok:undefined} as const;}catch(cause){if(cause instanceof DataError||cause instanceof StorageError)return{Err:cause} as const;throw cause;}});let result;try{result=await task.take();}catch(cause){throw`DATA_SHUTDOWN_WORKER: ${cause}`;}if('Err'in result){
+    // Database.close() closes the known SQL/log pair even when the coordinator
+    // was already fenced for recovery. No database work remains admissible, so
+    // leave the process and let the next startup replay the durable suffix.
+    // Other close failures retain the original stop gate.
+    if (result.Err instanceof DataError && recoveryClosed(result.Err)) {
+      try {platform.report('数据库已安全关闭，但上次操作需要恢复；应用将退出并在下次启动时恢复。');} catch {}
+      platform.exit(0); return;
+    }
+    throw result.Err.toString();
+  }platform.exit(0);}
 export type RunEvent={kind:'ExitRequested';code:number|null;preventExit():void}|{kind:'Reopen';hasVisibleWindows:boolean}|{kind:'Other'};
 export async function handleRunEvent(platform:QuitPlatform,event:RunEvent){if(event.kind==='ExitRequested'&&shouldDeferExit(event.code)){event.preventExit();try{await platform.emit(APP_QUIT_REQUEST_EVENT,null);}catch{}return;}if(process.platform==='darwin'&&event.kind==='Reopen'&&shouldRestoreMainWindow(event.hasVisibleWindows)){const window=platform.mainWindow();if(window!==null){try{await window.show();}catch{}try{await window.focus();}catch{}}}}

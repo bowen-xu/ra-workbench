@@ -20,6 +20,7 @@
     ["tests/compatibility/query-browser-worker.ts", "<computed>", "resource-url", "'./' + name", 1, "computed-import"],
     ["tests/compatibility/query-browser-worker.ts", "<computed>", "dynamic-import", "file('duckdb-browser-blocking.mjs')", 1, "computed-import"],
     ["tests/compatibility/query-browser-worker.ts", "<computed>", "dynamic-import", "file('query-indexeddb-contract.mjs')", 1, "computed-import"],
+    ["tests/contracts/data-runtime-original-boundaries.mts", "<computed>", "resource-url", "'./data-runtime-boundaries-child' + childExtension", 1, "computed-import"],
     ["tests/compatibility/sqlite-baseline-reference.mts", "<computed>", "dynamic-import", "pathToFileURL(path.join(output, 'src/agent/index.js')).href", 1, "computed-import"],
     ["tests/compatibility/sqlite-baseline-reference.mts", "<computed>", "dynamic-import", "pathToFileURL(path.join(directory, 'research_note_query_wasm.js')).href", 1, "computed-import"]
   ],

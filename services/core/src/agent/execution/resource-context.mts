@@ -1,3 +1,4 @@
+import {ownedValueEqual} from '@research-assistant/agent-core/primitives';
 // Original execution/resource_context.rs; adapted Apache-2.0 Codex e363b08c permissions renderer.
 // Copyright 2025 OpenAI. Compare authority identities, never document contents or versions.
 import type {ContextText, SubmissionRecord} from '@research-assistant/agent-core/submission';
@@ -15,13 +16,13 @@ interface ResourceDescriptor {sourceId: string; resource: JsonValue; access: Jso
 const json: Shape = {kind: 'json'}, structure = (fields: Record<string, {shape: Shape; default?: JsonValue}>): Shape => ({kind: 'struct', denyUnknown: true, fields});
 const descriptorShape = structure({sourceId: {shape: {kind: 'string'}}, resource: {shape: json}, access: {shape: json}, overrides: {shape: {kind: 'array', item: structure({resource: {shape: json}, access: {shape: json}, selected: {shape: {kind: 'bool'}}})}, default: []}});
 const DescriptorsSerde = defineSerde<ResourceDescriptor[]>({kind: 'array', item: descriptorShape}), SourcesSerde = defineSerde<ContextText[]>({kind: 'array', item: ContextTextSerde.shape});
-const sorted = <V>(map: Map<string, V>): Map<string, V> => new Map([...map].sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b))));
-const canonical = (value: unknown): string => Buffer.from(encodeCanonicalJsonValue(value)).toString();
-const equal = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b);
+const sorted = <V,>(map: Map<string, V>): Map<string, V> => new Map([...map].sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b))));
+const canonical = (value: JsonValue): string => Buffer.from(encodeCanonicalJsonValue(value)).toString();
+const equal = ownedValueEqual;
 const object = (value: unknown): Record<string, JsonValue> => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, JsonValue> : {};
 export class ResourceContext {
   constructor(public baseline: Map<string, ResourceDescriptor> | null = null) {}
-  static fromCheckpoint(checkpoint: ContextCheckpoint | null): ResourceContext {let baseline: Map<string, ResourceDescriptor> | null = null; for (const message of checkpoint?.canonical_context?.messages ?? []) if (message.role === 'user') for (const part of message.content) if (part.kind === 'text') {const found = decode(part.text); if (found !== null) baseline = found;} return new ResourceContext(baseline);}
+  static fromCheckpoint(checkpoint: ContextCheckpoint | null): ResourceContext {let baseline: Map<string, ResourceDescriptor> | null = null; for (const message of checkpoint?.canonical_context?.messages ?? []) if (message.role === 'user') for (const part of message.content) if (part.type === 'text') {const found = decode(part.text); if (found !== null) baseline = found;} return new ResourceContext(baseline);}
   update(sources: readonly ContextText[]): string | null {const current = grants(sources); if (this.baseline !== null && equal([...this.baseline], [...current]) || this.baseline === null && current.size === 0) return null; const text = render(current); this.baseline = current; return text;}
   full(sources: readonly ContextText[]): string | null {const current = grants(sources); return this.baseline === null && current.size === 0 ? null : render(current);}
 }
@@ -35,15 +36,15 @@ function grants(sources: readonly ContextText[]): Map<string, ResourceDescriptor
     if (raw.kind === 'paperGroup' && access !== 'readOnly') overrides.push({resource: {kind: 'paper', resourceId: raw.resourceId ?? null}, access: 'readOnly', selected: true});
     if (Array.isArray(raw.parts)) {for (const entry of raw.parts) appendExclusions(object(entry).resource ?? null, overrides); for (const entry of raw.parts) {const part = object(entry), effective = readOnly ? 'readOnly' : part.access ?? null, identity = part.resource ?? null; if (part.selected === false || !equal(effective, access) || raw.kind === 'paperGroup' && object(identity).kind === 'note') overrides.push({resource: resourceIdentity(identity), access: effective, selected: part.selected === true});}}
     appendExclusions(raw, overrides); const unique = sorted(new Map(overrides.map(part => [canonical(part.resource), part])));
-    result.set(source.source_id, {sourceId: source.source_id, resource: resourceIdentity(raw), access, overrides: [...unique.values()]});
+    result.set(source.sourceId, {sourceId: source.sourceId, resource: resourceIdentity(raw), access, overrides: [...unique.values()]});
   } return sorted(result);
 }
-function render(scope: Map<string, ResourceDescriptor>): string {try {const sources = [...scope.values()].map(source => source.overrides.length === 0 ? {sourceId: source.sourceId, resource: source.resource, access: source.access} : source); return OPEN + Buffer.from(encodeJsonValue(sources)).toString() + CLOSE + '\n' + INSTRUCTIONS;} catch {throw RunError.fromModel(new ModelError('InvalidRequest'));}}
+function render(scope: Map<string, ResourceDescriptor>): string {try {const sources = [...scope.values()].map(source => source.overrides.length === 0 ? {sourceId: source.sourceId, resource: source.resource, access: source.access} : {sourceId:source.sourceId,resource:source.resource,access:source.access,overrides:source.overrides.map(part=>({...part}))}); return OPEN + Buffer.from(encodeJsonValue(sources)).toString() + CLOSE + '\n' + INSTRUCTIONS;} catch {throw RunError.fromModel(new ModelError('InvalidRequest'));}}
 function decode(text: string): Map<string, ResourceDescriptor> | null {if (!text.startsWith(OPEN)) return null; const end = text.indexOf(CLOSE, OPEN.length); if (end === -1) return null; const body = Buffer.from(text.slice(OPEN.length, end)); try {const sources = DescriptorsSerde.decode(body), scope = sorted(new Map(sources.map(source => [source.sourceId, source]))); return scope.size === sources.length ? scope : null;} catch {try {const sources = SourcesSerde.decode(body), scope = grants(sources); return scope.size === sources.length ? scope : null;} catch {return null;}}}
 export function forCompaction(record: SubmissionRecord, previous: ContextCheckpoint | null, source: readonly ModelMessage[], fresh: readonly ModelMessage[], preTurn: boolean): ModelMessage[] {
   const scope = ResourceContext.fromCheckpoint(previous); if ([...source, ...fresh].some(message => message.kind === 'user' && message.content.some(part => part.kind === 'text' && decode(part.text) !== null))) scope.baseline ??= new Map();
   const full = scope.full(record.input.context); if (full === null) return [...fresh]; const output = [...fresh], current = preTurn ? output.pop() : undefined;
-  const filtered = output.map(message => message.kind === 'user' ? {...message, content: message.content.filter(part => !(part.kind === 'text' && decode(part.text) !== null))} : message).filter(message => message.kind !== 'user' || message.content.length !== 0);
+  const filtered:ModelMessage[] = output.map(message => message.kind === 'user' ? {...message, content: message.content.filter(part => !(part.kind === 'text' && decode(part.text) !== null))} : message).filter(message => message.kind !== 'user' || message.content.length !== 0);
   filtered.push({kind: 'user', content: [{kind: 'text', text: full}], sourceItemId: null}); if (current) filtered.push(current); return filtered;
 }
 

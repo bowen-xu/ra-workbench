@@ -4,7 +4,7 @@ import {realpath} from 'node:fs/promises';
 import type {EditorVersion,FileChange,FileVersion} from '@research-assistant/agent-core/workspace';
 import type {Connection} from '../../../storage/connection.mts';
 import type {WritingSubmissionService} from '../../writing-submission.mts';
-import {LeaseError,ProposalObjects} from '../../workspace/index.mts';
+import {LeaseError,ProposalObjects} from '../../workspace.mts';
 import * as applications from '../../repository/proposal-applications.mts';
 import type {ApplicationScope,StoredApplication} from '../../repository/proposal-applications.mts';
 import * as changeSets from '../../repository/change-sets.mts';

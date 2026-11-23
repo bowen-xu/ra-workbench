@@ -10,6 +10,8 @@ import * as cache from './cache.mts';
 import {HttpCatalogTransport,type CatalogTransport} from './transport.mts';
 import {readVersions,writeVersions,latest,merge,type CodexCatalogVersions} from './versions.mts';
 export type {TruncationPolicy} from './model.mts';
+export {sharedTruncationPolicy} from './model.mts';
+export {TruncationPolicySerde} from './model.wire.mts';
 export type {CodexCatalogVersions};
 export {isVersion as validCatalogVersion} from './versions.mts';
 export * as commands from './commands.mts';

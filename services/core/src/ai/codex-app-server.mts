@@ -2,6 +2,7 @@
 import {spawn,type ChildProcessWithoutNullStreams} from 'node:child_process';
 import {AsyncMutex as CoreMutex} from '../storage/synchronization.mts';
 import {waitOwned} from '../runtime-plugins/native/owned-task.mts';
+import {WatchValue} from '../runtime/watch-value.mts';
 import {mkdir,chmod,stat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
@@ -20,10 +21,10 @@ export class AsyncMutex {
     return {[Symbol.asyncDispose]: async () => {lease.release();}};
   }
 }
-export class WatchValue<T>{private listeners=new Set<(value:T)=>void>();constructor(private value:T){}borrow(){return this.value;}sendReplace(value:T){const previous=this.value;this.value=value;for(const listener of this.listeners)listener(value);return previous;}subscribe(listener:(value:T)=>void):Disposable{this.listeners.add(listener);return {[Symbol.dispose]:()=>this.listeners.delete(listener)};}}
+export {WatchValue} from '../runtime/watch-value.mts';
 export class Broadcast<T>{private listeners=new Set<{queue:T[];wake:(()=>void)|null;lagged:boolean}>();constructor(private readonly capacity:number){}send(value:T){for(const receiver of this.listeners){if(receiver.queue.length===this.capacity){receiver.queue.shift();receiver.lagged=true;}receiver.queue.push(value);receiver.wake?.();receiver.wake=null;}}subscribe():AsyncIterableIterator<T>&AsyncDisposable{const receiver={queue:[] as T[],wake:null as (()=>void)|null,lagged:false};this.listeners.add(receiver);let closed=false;const stream:AsyncIterableIterator<T>&AsyncDisposable={[Symbol.asyncIterator](){return this;},next:async()=>{while(!closed&&receiver.queue.length===0)await new Promise<void>(resolve=>{receiver.wake=resolve;});if(receiver.lagged){receiver.lagged=false;throw new Error('broadcast receiver lagged');}return closed?{done:true,value:undefined}:{done:false,value:receiver.queue.shift()!};},[Symbol.asyncDispose]:async()=>{closed=true;this.listeners.delete(receiver);receiver.wake?.();}};return stream;}}
 export class CodexAppServerManager implements AsyncDisposable {
-  private nextId=1n;readonly pending:Pending=new Map();readonly notifications=new Broadcast<unknown>(1024);readonly processLock=new AsyncMutex();private startLock=new AsyncMutex();readonly authLock=new AsyncMutex();readonly authEpoch=new WatchValue(randomUUID());readonly process:{generation:string;child:ChildProcessWithoutNullStreams|null;stdin:Writable|null;initialized:boolean}={generation:'00000000-0000-0000-0000-000000000000',child:null,stdin:null,initialized:false};
+  private nextId=1n;readonly pending:Pending=new Map();readonly notifications=new Broadcast<unknown>(1024);readonly processLock=new AsyncMutex();private startLock=new AsyncMutex();readonly authLock=new AsyncMutex();readonly authEpoch=new WatchValue<string>(randomUUID());readonly process:{generation:string;child:ChildProcessWithoutNullStreams|null;stdin:Writable|null;initialized:boolean}={generation:'00000000-0000-0000-0000-000000000000',child:null,stdin:null,initialized:false};
   constructor(readonly codexPath:string,readonly codexHome:string,readonly workRoot:string,private readonly applicationVersion:string){}
   clone(){return this;}
   static async fromApp(app:AppHandle):Promise<CodexAppServerManager>{const resource=app.resolveResource('codex/codex'),development=join(app.developmentDirectory(),'.generated/codex/codex');let available=false;try{available=(await stat(resource)).isFile();}catch{}const data=app.appDataDirectory();return new CodexAppServerManager(available?resource:development,join(data,'codex'),join(data,'cache/codex-research-work'),app.version());}
@@ -73,7 +74,7 @@ export class CodexAppServerManager implements AsyncDisposable {
   async cancelLogin(loginId:string):Promise<void>{if(loginId.trim()==='')return;await this.request('account/login/cancel',{loginId},REQUEST_TIMEOUT);}
   async logout():Promise<void>{this.authEpoch.sendReplace(randomUUID());await using auth=await this.authLock.lock();this.authEpoch.sendReplace(randomUUID());await this.request('account/logout',{},REQUEST_TIMEOUT);}
   async stop():Promise<void>{await using lock=await this.processLock.lock();this.process.generation=randomUUID();this.authEpoch.sendReplace(randomUUID());failPending(this);this.process.initialized=false;this.process.stdin=null;const child=this.process.child;this.process.child=null;if(child){child.kill('SIGKILL');await new Promise<void>(resolve=>{if(child.exitCode!==null||child.signalCode!==null)resolve();else child.once('exit',()=>resolve());});}}
-  [Symbol.asyncDispose](){return this.stop();}
+  async [Symbol.asyncDispose](){if(this.authEpoch.isClosed())return;try{await this.stop();}finally{this.authEpoch.close();}}
 }
 export function hasManagedCredential(value:any):boolean{return value?.authMethod==='chatgpt'&&value?.requiresOpenaiAuth===true&&typeof value?.authToken==='string'&&value.authToken.length>0;}
 export function authUrlAllowed(value:string):boolean{try{const url=new URL(value),host=url.hostname;return url.protocol==='https:'&&(host==='openai.com'||host.endsWith('.openai.com')||host==='chatgpt.com'||host.endsWith('.chatgpt.com'))&&url.username===''&&url.password==='';}catch{return false;}}

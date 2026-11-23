@@ -16,6 +16,7 @@ import {AppImageMaterializer, SqliteSubmissionStore} from './repository/submissi
 import {WorkerRetention} from './repository/catalog/worker-retention.mts';
 import {AgentSessionService, SubmissionRunError, type SubmissionAdmission} from './service.mts';
 import {SessionCommandError, MAX_SAFE_SEQ} from './session-commands.mts';
+import {TaskRegistryError} from './tasks.mts';
 import {StartResponse} from './submission-response.mts';
 import {WritingSubmissionService} from './writing-submission.mts';
 import * as readingSubmission from './reading-submission.mts';
@@ -35,7 +36,7 @@ export interface StartRequest {conversationId: string; requestId: string; contex
 export const StartRequestSerde = defineSerde<StartRequest>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, requestId: {shape: {kind: 'uuid'}}, contextSnapshotId: {shape: {kind: 'uuid'}}, expectedRevision: {shape: {kind: 'u64'}}, model: {shape: ModelIdentitySerde.shape}, host: {shape: HostSerde.shape}}});
 export class CompactionCommandError extends Error {
   constructor(readonly kind: 'InvalidInput' | 'HostUnavailable' | 'ConfirmationMismatch' | 'UnsupportedModel' | 'ModelUnavailable' | 'HistoryChanged' | 'Session' | 'Busy' | 'RecoveryRequired', readonly original?: SessionCommandError, readonly expected?: bigint, readonly actual?: bigint) {super(original?.message ?? kind); this.name = 'CompactionCommandError';}
-  static from(error: SubmissionRunError): CompactionCommandError {switch (error.kind) {case 'HistoryChanged': return new CompactionCommandError('HistoryChanged', undefined, error.expected, error.actual); case 'Session': return new CompactionCommandError('Session', SessionCommandError.from(error.original)); case 'Input': if (error.original instanceof SubmissionError && error.original.code === 'Conflict') return new CompactionCommandError('ConfirmationMismatch'); break; case 'Task': if (['Active', 'Capacity'].includes(error.original.kind)) return new CompactionCommandError('Busy');} return new CompactionCommandError('RecoveryRequired');}
+  static from(error: unknown): CompactionCommandError {if (!(error instanceof SubmissionRunError)) throw error; switch (error.kind) {case 'HistoryChanged': return new CompactionCommandError('HistoryChanged', undefined, error.expected, error.actual); case 'Session': return new CompactionCommandError('Session', SessionCommandError.from(error.original)); case 'Input': if (error.original instanceof SubmissionError && error.original.code === 'Conflict') return new CompactionCommandError('ConfirmationMismatch'); break; case 'Task': if (error.original instanceof TaskRegistryError && ['Active', 'Capacity'].includes(error.original.kind)) return new CompactionCommandError('Busy');} return new CompactionCommandError('RecoveryRequired');}
   toJSON(): JsonValue {const code = this.kind[0]!.toLowerCase() + this.kind.slice(1); return this.kind === 'HistoryChanged' ? {code, reason: {expected: this.expected!, actual: this.actual!}} : this.kind === 'Session' ? {code, reason: this.original!.toJSON()} : {code};}
 }
 export {CompactionCommandError as Error};
@@ -77,7 +78,7 @@ export async function startPreparedRetaining(store: AppStore, sessions: AgentSes
   if (!ownedValueEqual(await restore(store, request), record)) throw new CompactionCommandError('ConfirmationMismatch');
   const transport = new BoundTransport(store, structuredClone(request), record, inner); let compactionStrategy;
   try {compactionStrategy = profile.compactionStrategy(transport);} catch {throw new CompactionCommandError('UnsupportedModel');}
-  const execution = new AgentExecution({...(process.platform === 'darwin' ? {stopHooks: null} : {}), compactionHooks, model: request.model, compactionStrategy, transport, hostTools, systemInstructions: Host.instructions(request.host), limits: profile.limits, maxOutputTokens: profile.max_output_tokens, maxInputBytes: profile.max_input_bytes});
+  const execution = new AgentExecution({stopHooks: null, compactionHooks, model: request.model, compactionStrategy, transport, hostTools, systemInstructions: Host.instructions(request.host), limits: profile.limits, maxOutputTokens: profile.max_output_tokens, maxInputBytes: profile.max_input_bytes});
   try {return await execution.startConfirmedCompaction(sessions, submissions, {conversation_id: id, request_id: request.requestId, expected_revision: request.expectedRevision}, new AppImageMaterializer(store));} catch (cause) {throw CompactionCommandError.from(cause);}
   } finally {await retention[Symbol.asyncDispose]();}
 }

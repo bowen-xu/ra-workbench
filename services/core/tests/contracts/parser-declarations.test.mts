@@ -4,7 +4,7 @@ import {SaxesParser,type EventNameToHandler,type NSOptionsWithoutNamespaces} fro
 import {parseForESLint,VisitorKeys} from 'toml-eslint-parser';
 
 // Keep the supported plain/namespace event payloads distinct under strict checking.
-const plain: NSOptionsWithoutNamespaces = {xmlns:false,additionalNamespaces:undefined,resolvePrefix:undefined};
+const plain: NSOptionsWithoutNamespaces = {xmlns:false};
 // @ts-expect-error Namespace bindings are unavailable when xmlns is false.
 const invalid: NSOptionsWithoutNamespaces = {xmlns:false,additionalNamespaces:{p:'urn:synthetic'}};
 void invalid;

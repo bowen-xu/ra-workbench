@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import {getEventListeners} from 'node:events';
 import { DoclingError } from '../error.mts';
 import { DoclingPreparation } from '../preparation.mts';
 import { ParseControl } from '../task-control.mts';
@@ -13,12 +14,18 @@ test('concurrent reading and chat share one parse then reuse saved version', asy
   assert.equal((await f.preparation.ensure(f.store, 'paper', 'pdf')).id, first.id); assert.equal(f.parser.calls, 1);
 });
 test('cancelling one waiter does not restart other waiters conversion', async t => {
-  const f = await fixture(); t.after(() => f.close()); const control = new ParseControl();
-  const first = f.preparation.prepareControlled(f.store, 'paper', 'pdf', false, control);
+  const f = await fixture(); t.after(() => f.close()); const reader = new AbortController();
+  const controls: ParseControl[] = [];
+  const preparation = DoclingPreparation.withParser({parse: (...args) => f.parser.parse(...args),
+    parseControlled(store, item, attachment, control) { controls.push(control); return f.parser.parse(store, item, attachment); }});
+  const first = preparation.ensure(f.store, 'paper', 'pdf', reader.signal);
   const rejected = assert.rejects(first, { kind: 'Cancelled' }); await f.parser.waitStarted();
-  const second = f.preparation.ensure(f.store, 'paper', 'pdf');
-  await new Promise<void>(resolve => setImmediate(resolve)); control.cancel();
-  f.parser.release.add(); await rejected; await second; assert.equal(f.parser.calls, 1);
+  const second = preparation.ensure(f.store, 'paper', 'pdf');
+  await new Promise<void>(resolve => setImmediate(resolve)); reader.abort();
+  await rejected;
+  assert.equal(getEventListeners(reader.signal, 'abort').length, 0);
+  assert.equal(controls.length, 1); assert.equal(controls[0]?.isCancelled(), false);
+  f.parser.release.add(); await second; assert.equal(f.parser.calls, 1);
 });
 test('stale parse is replaced and explicit reparse remains available', async t => {
   const f = await fixture(); t.after(() => f.close()); f.parser.release.add(3);
@@ -81,4 +88,51 @@ test('last manual waiter confirms cancellation only after processing boundary', 
   const result = assert.rejects(work, { kind: 'Cancelled' }); await started.acquire(); assert.equal(observer.snapshot().completedPages, 1n);
   observer.cancel(); await sawCancel.acquire(); await new Promise<void>(resolve => setImmediate(resolve)); assert.equal(finished, false);
   boundary.add(); await result; assert.equal((await f.db.get<{ count: number }>('select count(*) as count from docling_parse_runs'))?.count, 0);
+});
+
+test('last abandoned reader drains the shared processing boundary and removes its subscription', {timeout: 5000}, async t => {
+  const f = await fixture(); t.after(() => f.close());
+  const started = new Semaphore(), sawCancel = new Semaphore(), boundary = new Semaphore(), lateIdentity = new Semaphore();
+  let calls = 0, identities = 0;
+  const preparation = DoclingPreparation.withParser({async parse() { throw new Error('controlled dispatch required'); },
+    identity() { if (++identities === 2) lateIdentity.add(); return null; },
+    async parseControlled(_store, _item, _attachment, control) {
+      calls++; started.add(); await control.cancelled(); sawCancel.add();
+      await boundary.acquire(); throw new DoclingError('Cancelled');
+    }});
+  const reader = new AbortController(); let finished = false;
+  const work = preparation.ensure(f.store, 'paper', 'pdf', reader.signal).finally(() => { finished = true; });
+  const result = assert.rejects(work, {kind: 'Cancelled'});
+  await started.acquire(); assert.equal(getEventListeners(reader.signal, 'abort').length, 1);
+  reader.abort(); await sawCancel.acquire();
+  await new Promise<void>(resolve => setImmediate(resolve)); assert.equal(finished, false);
+  const late = assert.rejects(preparation.ensure(f.store, 'paper', 'pdf'), {kind: 'Cancelled'});
+  await lateIdentity.acquire();
+  await new Promise<void>(resolve => setImmediate(resolve)); assert.equal(calls, 1);
+  boundary.add(); await Promise.all([result, late]);
+  assert.equal(calls, 1);
+  assert.equal(getEventListeners(reader.signal, 'abort').length, 0);
+  assert.equal((await f.db.get<{count: number}>('select count(*) as count from docling_parse_runs'))?.count, 0);
+});
+
+test('reader cancellation during identity capture never admits a conversion', async t => {
+  const f = await fixture(); t.after(() => f.close());
+  const captured = new Semaphore(), release = new Semaphore(); let calls = 0;
+  const preparation = DoclingPreparation.withParser({
+    async identity() { captured.add(); await release.acquire(); return null; },
+    async parse() { calls++; throw new Error('cancelled prefix must not parse'); },
+  });
+  const reader = new AbortController();
+  const result = assert.rejects(preparation.ensure(f.store, 'paper', 'pdf', reader.signal), {kind: 'Cancelled'});
+  await captured.acquire(); reader.abort(); release.add(); await result;
+  assert.equal(calls, 0); assert.equal(getEventListeners(reader.signal, 'abort').length, 0);
+});
+
+test('completed reader removes its external cancellation subscription', async t => {
+  const f = await fixture(); t.after(() => f.close()); const reader = new AbortController();
+  f.parser.release.add(); await f.preparation.ensure(f.store, 'paper', 'pdf', reader.signal);
+  assert.equal(getEventListeners(reader.signal, 'abort').length, 0);
+  reader.abort();
+  assert.equal((await f.preparation.ensure(f.store, 'paper', 'pdf')).parseStatus, 'success');
+  assert.equal(f.parser.calls, 1);
 });

@@ -46,16 +46,24 @@ export async function startDaemon(options: {idleMs: number; readinessMs: number;
   const binary = process.env.RESEARCH_ASSISTANT_DOCLING_TEST_BINARY ?? fileURLToPath(new URL('../../../src/main.mts', import.meta.url));
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) if (!key.startsWith('DOCLING_') && !key.startsWith('ORT_')) env[key] = value;
-  Object.assign(env, {DOCLING_RS_FP32: '1', DOCLING_RS_EP: 'cpu', DOCLING_RS_MODELS_DIR: models, DOCLING_RS_PDF_WORKERS: '2'});
+  Object.assign(env, {DOCLING_RS_FP32: '1', DOCLING_RS_EP: 'cpu', DOCLING_RS_MODELS_DIR: models,
+    DOCLING_RS_PDF_WORKERS: '2', RESEARCH_ASSISTANT_DOCLING_HEADLESS: '1'});
+  const ocrMode = process.env.RESEARCH_ASSISTANT_DOCLING_TEST_OCR_MODE;
+  if (ocrMode !== undefined) env.DOCLING_RS_OCR_MODE = ocrMode;
+  const renderer = process.env.RESEARCH_ASSISTANT_DOCLING_TEST_RENDERER;
+  if (renderer !== undefined) env.DOCLING_RS_RENDERER = renderer;
   for (const [key, filename] of [
-    ['DOCLING_LAYOUT_ONNX', 'layout_heron.onnx'], ['DOCLING_OCR_REC_ONNX', 'ocr_rec_v6.onnx'], ['DOCLING_OCR_DICT', 'ocr_rec_v6_dict.txt'],
+    ['DOCLING_LAYOUT_ONNX', 'layout_heron.onnx'], ['DOCLING_OCR_DET_ONNX', 'ocr_det.onnx'], ['DOCLING_OCR_REC_ONNX', 'ocr_rec_v6.onnx'], ['DOCLING_OCR_DICT', 'ocr_rec_v6_dict.txt'],
     ['DOCLING_TABLEFORMER_ENCODER', 'tableformer/encoder.onnx'], ['DOCLING_TABLEFORMER_DECODER', 'tableformer/decoder.onnx'], ['DOCLING_TABLEFORMER_BBOX', 'tableformer/bbox.onnx'],
   ] as const) env[key] = join(models, filename);
   // Runtime cutover invokes the same migrated daemon entry with Node. The
   // original OwnedChild still owns kill AND wait, including startup failure.
-  const child = spawn(process.execPath, [binary, '--model-directory', models, '--registry-path', registry, '--token-path', tokenFile,
+  const child = spawn(process.execPath, [...(binary.endsWith('.mts') ? ['--experimental-transform-types'] : []), binary,
+    '--model-directory', models, '--registry-path', registry, '--token-path', tokenFile,
     '--default-port', '0', '--fallback-start-port', String(options.fallbackPort), '--fallback-end-port', String(options.fallbackPort),
-    '--idle-shutdown-ms', String(options.idleMs)], {cwd: root, env, stdio: 'ignore'});
+    '--idle-shutdown-ms', String(options.idleMs)], {cwd: root, env, stdio: ['ignore', 'ignore', 'pipe']});
+  let diagnostic = '';
+  child.stderr?.on('data', (bytes: Buffer) => {diagnostic = (diagnostic + bytes.toString('utf8')).slice(-4000);});
   await once(child, 'spawn');
   async function close(): Promise<void> {
     if (child.exitCode === null && child.signalCode === null) {
@@ -67,7 +75,8 @@ export async function startDaemon(options: {idleMs: number; readinessMs: number;
     const deadline = performance.now() + options.readinessMs;
     while (!await stat(registry).then(() => true, error => {if (error.code === 'ENOENT') return false; throw error;})) {
       assert.ok(performance.now() < deadline, options.checkChildExit ? 'native startup timed out' : 'readiness timeout');
-      if (options.checkChildExit) assert.ok(child.exitCode === null && child.signalCode === null, 'native startup failed');
+      if (options.checkChildExit) assert.ok(child.exitCode === null && child.signalCode === null,
+        `native startup failed${diagnostic.length === 0 ? '' : `: ${diagnostic}`}`);
       await delay(100);
     }
     const record = object(decodeJsonValue(await readFile(registry)));
@@ -95,7 +104,7 @@ export async function lease(record: Readonly<Record<string, JsonValue>>, token: 
     return new Promise((resolve, reject) => waiters.push({resolve, reject}));
   }
   function send(value: JsonValue): Promise<void> {
-    return new Promise((resolve, reject) => socket.send(encodeJsonValue(value), error => error ? reject(error) : resolve()));
+    return new Promise((resolve, reject) => socket.send(Buffer.from(encodeJsonValue(value)), {binary: false}, error => error ? reject(error) : resolve()));
   }
   await send({type: 'hello', protocolVersion: 2n, clientId});
   const grantBytes = await next(); assert.notEqual(grantBytes, null);

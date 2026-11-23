@@ -20,14 +20,6 @@ export const PageStateSerde = defineSerde<PageState>({kind: 'transform', shape: 
   decode: value => {const state = value as PageState; return {...state, document: state.document.title === null ? {...state.document, title: state.title} : state.document};},
   encode: value => value});
 export interface PageChange {readonly before: PageState | null; readonly after: PageState | null}
-export interface PageChange {readonly before: PageState | null; readonly after: PageState | null}
-const PageStateWireSerde = defineSerde<PageState>({kind: 'struct', denyUnknown: true, fields: {
-  pageId: {shape: {kind: 'string'}}, title: {shape: {kind: 'string'}}, parentId: {shape: {kind: 'option', item: {kind: 'string'}}},
-  position: {shape: {kind: 'i64'}}, revision: {shape: {kind: 'i64'}}, status: {shape: {kind: 'string'}}, document: {shape: NoteDocumentSerde.shape}}});
-/** Original from=PageStateWire upgrades old body-only proposals once, without a second model. */
-export const PageStateSerde = defineSerde<PageState>({kind: 'validated', shape: PageStateWireSerde.shape, validate: value => {
-  const state = value as PageState; if (state.document.title === null) (state as {document: NoteDocument}).document = {...state.document, title: state.title};
-}});
 export async function read(db: Connection, page: string): Promise<PageState> {
   const budget = await requiredRow(db, "select count(*) as count,coalesce(sum(length(cast(props_json as blob))+length(cast(content_json as blob))),0) as bytes,coalesce(sum(case when json_valid(props_json)=0 or json_valid(content_json)=0 or schema_version<>1 then 1 else 0 end),0) as invalid from note_blocks where page_id=?1 and scope_kind='page' and status='active'", [page]);
   const count = readInteger(budget, 'count');

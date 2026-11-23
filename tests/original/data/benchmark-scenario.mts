@@ -31,7 +31,7 @@ class Builder{
    let body:string;
    if(round<tools)body=`{"index":${round}}`;
    else{this.push({type:'itemStarted',turnId:turn,itemId:item,kind:itemKind});for(const part of parts)this.push({type:'textDelta',turnId:turn,itemId:item,text:part});body=parts.join('');}
-   this.push({type:'itemAccepted',turnId:turn,itemId:item,kind:itemKind,text:body,phase:round===tools?'finalAnswer':null,source:{attemptId:attempt,ordinal:0n,providerItemId:`item-${number}-${round}`,providerDataJson:'{"synthetic":true}'}});
+   this.push({type:'itemAccepted',turnId:turn,itemId:item,kind:itemKind,text:body,phase:round===tools?'finalAnswer':null,source:{attemptId:attempt,ordinal:0,providerItemId:`item-${number}-${round}`,providerDataJson:'{"synthetic":true}'}});
    this.push({type:'modelRequestFinished',turnId:turn,attemptId:attempt,inputTokens:128n,outputTokens:64n});
    if(round<tools){this.push({type:'phaseChanged',turnId:turn,phase:'runningTools'});this.push({type:'itemAccepted',turnId:turn,itemId:uuid(number*100n+50n+BigInt(round)),kind:{type:'toolResult',callId:item,isError:false},text:noise(number+BigInt(round),resultBytes),phase:null,source:null});this.push({type:'phaseChanged',turnId:turn,phase:'runningModel'});}
   }

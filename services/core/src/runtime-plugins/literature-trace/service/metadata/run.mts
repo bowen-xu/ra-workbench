@@ -5,7 +5,7 @@ import {apply, MetadataFailure, capture} from '../../../literature-metadata/inde
 import * as binding from '../../../literature-metadata/binding.mts';
 import type {NativeHost} from '../../../native/transport.mts';
 import {NativeHostError} from '../../../native/diagnostics.mts';
-import {LiteratureTraceService} from '../../service.mts';
+import type {LiteratureTraceService} from '../../service.mts';
 import {metadataBlock, type MetadataStorage} from '../metadata.mts';
 import * as errors from './errors.mts';
 export async function runMetadata(owner: LiteratureTraceService, host: NativeHost, storage: MetadataStorage, request: MetadataRequestV1): Promise<MetadataResultV1> {

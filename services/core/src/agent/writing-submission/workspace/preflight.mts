@@ -1,6 +1,6 @@
 // Read-only acceptance checks grant no dispatch authority; an actual application revalidates its complete intent.
 import {realpath} from 'node:fs/promises';
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import type {Connection} from '../../../storage/connection.mts';
 import type {WorkspaceIdentity,EditorVersion,FileVersion,FileChange} from '@research-assistant/agent-core/workspace';
 import {FileVersionSerde,checkSource} from '@research-assistant/agent-core/workspace';
@@ -9,7 +9,7 @@ import {WritingSubmissionError,type WritingSubmissionService} from '../../writin
 import * as changeSets from '../../repository/change-sets.mts';
 import type {StoredChangeSet,ChangeSetStatus} from '../../repository/change-sets.mts';
 import * as executionWorkspaces from '../../repository/execution-workspaces.mts';
-import {ProposalObjects} from '../../workspace/index.mts';
+import {ProposalObjects} from '../../workspace.mts';
 import {Flow} from '../../../ai/structured-resource-validation/flow.mts';
 import {Error as E,worker} from '../workspace.mts';
 import {replacementText} from './apply-editor.mts';

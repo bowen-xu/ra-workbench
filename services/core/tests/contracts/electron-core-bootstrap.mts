@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn, execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
-import {mkdir, mkdtemp, readFile, realpath, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, readdir, realpath, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {BootstrapResources} from '../../src/app/bootstrap-resources.mts';
 import {sources} from '../../src/app/core-sources.mts';
@@ -16,6 +16,12 @@ delete process.env.RESEARCH_ASSISTANT_SQLITE_LIBRARY;
 const root = await realpath('.'), bundle = await realpath('.tmp/Research Assistant Dev.app');
 assert.ok(bundle.startsWith(path.join(root, '.tmp') + path.sep));
 assert.equal(execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', path.join(bundle, 'Contents/Info.plist')], {encoding: 'utf8'}).trim(), 'com.bowenxu.research-assistant.dev');
+const rendererRoot = path.join(bundle, 'Contents/Resources/app/renderer');
+const rendererReceipt: unknown = JSON.parse(await readFile(path.join(rendererRoot, 'source-receipt.json'), 'utf8'));
+assert.ok(rendererReceipt !== null && typeof rendererReceipt === 'object' && 'pending' in rendererReceipt && Array.isArray(rendererReceipt.pending));
+assert.ok(!rendererReceipt.pending.includes('browser-note-query-runtime'));
+assert.ok(rendererReceipt.pending.includes('browser-note-query-packaged-cold-install'));
+assert.ok((await readdir(path.join(rendererRoot, 'assets'))).some(name => name.startsWith('browserNoteCatalogWorker-')));
 const parent = path.join(root, '.tmp/stages-3/electron-core'); await mkdir(parent, {recursive: true});
 const directory = await mkdtemp(path.join(parent, 'profile-')), output = path.join(directory, 'result.json');
 const options: DesktopInitialization = {identifier: 'com.bowenxu.research-assistant.dev', version: '0.8.0', isDebugBuild: false, usesDevelopmentData: true,

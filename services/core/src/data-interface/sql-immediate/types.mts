@@ -49,8 +49,15 @@ export class SqlImmediateDiagnostic {
   }
   sqlite(error: unknown): this {
     if (typeof error === 'object' && error !== null) {
-      if ('code' in error && typeof error.code === 'string' && /^SQLITE_[A-Z_]+$/.test(error.code)) this.sqliteCode = error.code;
-      if ('errno' in error && typeof error.errno === 'number' && Number.isSafeInteger(error.errno)) this.sqliteExtendedCode = error.errno;
+      const errno = 'errno' in error && typeof error.errno === 'number' && Number.isSafeInteger(error.errno) ? error.errno : undefined;
+      if (errno !== undefined) this.sqliteExtendedCode = errno;
+      if (errno !== undefined) {
+        // rusqlite serializes the primary SQLite result code as its enum
+        // variant. Keep that public identity when the Node driver exposes the
+        // C numeric code plus an extended code (for example 1/787/1811/23).
+        this.sqliteCode = ({1: 'Unknown', 10: 'SystemIoFailure', 19: 'ConstraintViolation', 23: 'AuthorizationForStatementDenied'} as Record<number, string>)[errno & 0xff]
+          ?? (typeof (error as Record<string, unknown>).code === 'string' && /^SQLITE_[A-Z_]+$/.test((error as Record<string, unknown>).code as string) ? (error as Record<string, unknown>).code as string : null);
+      } else if ('code' in error && typeof error.code === 'string' && /^SQLITE_[A-Z_]+$/.test(error.code)) this.sqliteCode = error.code;
     }
     return this;
   }

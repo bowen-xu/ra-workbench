@@ -2,6 +2,7 @@ import type {TypedSqlRow} from '../connection.mts';
 import type {SqlStorageType} from '../sql-values.mts';
 import {statementCounter, statementCount} from './statement-status.mts';
 import {AsyncLocalStorage} from 'node:async_hooks';
+import {stat} from 'node:fs/promises';
 import koffi from 'koffi';
 import {IoVfs} from './io-vfs.mts';
 import {apiFor, asynchronous, Scalar, Authorizer, CommitHook, RollbackHook, UpdateHook, copyBytes, readText, type Api} from './api.mts';
@@ -11,10 +12,10 @@ import {authorizer as observationAuthorizer} from './authorizer.mts';
 import {sqlInputDiagnostic} from '../sql-input-error.mts';
 import {sqlErrorMessages, sqlTriggerMessage} from '../sql-error-messages.mts';
 import type {SqlObservation} from '../sql-authorizer.mts';
-import type {Account} from '@research-assistant/data-runtime';
+import type {Account, SharedQuota} from '@research-assistant/data-runtime';
 export type Row = Record<string, SqlValue>;
 export interface RunResult {readonly lastID: number | bigint; readonly changes: number}
-export interface OpenOptions {readonly libraryPath: string; readonly readonly?: boolean; readonly integerMode?: IntegerMode; readonly errorMessages?: readonly string[]; readonly ioCounters?: SharedArrayBuffer; readonly extentAccount?: Account}
+export interface OpenOptions {readonly libraryPath: string; readonly readonly?: boolean; readonly integerMode?: IntegerMode; readonly errorMessages?: readonly string[]; readonly ioCounters?: SharedArrayBuffer; readonly extentAccount?: Account; readonly sharedQuota?: SharedQuota}
 type Callback = ReturnType<typeof koffi.register>;
 interface OperationScope {active: boolean; tail: Promise<void>}
 const MIN = -(1n << 63n), MAX = (1n << 63n) - 1n;
@@ -24,6 +25,11 @@ function parameters(args: readonly unknown[]): readonly unknown[] | Record<strin
   if(args.length===1&&Array.isArray(args[0]))return args[0];
   if(args.length===1&&typeof args[0]==='object'&&args[0]!==null&&Object.getPrototypeOf(args[0])===Object.prototype)return args[0] as Record<string,unknown>;
   return args;
+}
+function bindBytes(value: unknown): bigint {
+  if (typeof value === 'string') return BigInt(Buffer.byteLength(value));
+  if (value instanceof Uint8Array || value instanceof ArrayBuffer || value instanceof DataView) return BigInt(value.byteLength);
+  return 16n;
 }
 
 /** Owns one actual SQLite connection. All prepare/step/exec/close work is off
@@ -46,7 +52,7 @@ export class NativeConnection implements AsyncDisposable {
   private nativeClosing = false;
   private backupDestination: {totalChanges:number|bigint;inTransaction:boolean}|undefined;
   private readonly errorMessages = new Set<string>();
-  private constructor(readonly filename: string, readonly handle: unknown, readonly libraryPath: string, mode: IntegerMode, private readonly ioVfs?: IoVfs) {this.api=apiFor(libraryPath);this.mode=mode;}
+  private constructor(readonly filename: string, readonly handle: unknown, readonly libraryPath: string, mode: IntegerMode, private readonly ioVfs?: IoVfs, private readonly extentAccount?: Account) {this.api=apiFor(libraryPath);this.mode=mode;}
   static async open(filename: string, options: OpenOptions): Promise<NativeConnection> {
     const messages = sqlErrorMessages(options.errorMessages ?? []);
     const api=apiFor(options.libraryPath),output: unknown[]=[null];
@@ -54,7 +60,7 @@ export class NativeConnection implements AsyncDisposable {
     let status: number;
     try {status=await asynchronous(api.open,[sqlText(filename),output,(options.readonly?1:2|4)|0x10000,ioVfs?.name??null]);}
     catch(cause){ioVfs?.[Symbol.dispose]();throw cause;}
-    const connection=new NativeConnection(filename,output[0],options.libraryPath,options.integerMode??'mixed',ioVfs);
+    const connection=new NativeConnection(filename,output[0],options.libraryPath,options.integerMode??'mixed',ioVfs,options.extentAccount);
     for (const message of messages) connection.errorMessages.add(message);
     try{connection.check(status,'open');connection.check(api.extendedResults(connection.handle,1),'extended_results');
       // The archived bundled engine uses modern ALTER propagation. Some system
@@ -133,11 +139,11 @@ export class NativeConnection implements AsyncDisposable {
     if(exact>=BigInt(Number.MIN_SAFE_INTEGER)&&exact<=BigInt(Number.MAX_SAFE_INTEGER))return Number(exact);
     if(mode==='number')throw new RangeError('SQLITE_INTEGER_PRECISION_LOSS');return exact;
   }
-  exec(sql: string): Promise<void> {return this.exclusive(async()=>{this.callbackFailure=undefined;this.check(await asynchronous(this.api.exec,[this.handle,sqlText(sql),null,null,null]),'exec');});}
+  exec(sql: string): Promise<void> {return this.exclusive(async()=>{const query=sqlText(sql),reservation=this.extentAccount===undefined?undefined:this.extentAccount.reserve(65536n+BigInt(Buffer.byteLength(query))*4n,'admission');try{this.callbackFailure=undefined;this.check(await asynchronous(this.api.exec,[this.handle,query,null,null,null]),'exec');await this.observeExtent();}finally{reservation?.close();}});}
   async prepare(sql: string, options?: {integerMode: IntegerMode}): Promise<NativeStatement> {return this.exclusive(async()=>{const output:unknown[]=[null];this.callbackFailure=undefined;this.check(await asynchronous(this.api.prepare,[this.handle,sqlText(sql),-1,output,null]),'prepare');if(output[0]==null)throw new NativeSqliteError(21,'empty_statement');const statement=new NativeStatement(this,output[0],options?.integerMode);this.statements.add(statement);return statement;});}
   get<T=Row>(sql: string,...args: unknown[]): Promise<T|undefined> {return this.exclusive(async()=>{const statement=await this.prepare(sql);try{await statement.bind(...args);return await statement.get<T>();}finally{await statement.finish();}});}
   all<T=Row>(sql: string,...args: unknown[]): Promise<T[]> {return this.exclusive(async()=>{const statement=await this.prepare(sql);try{await statement.bind(...args);return await statement.all<T>();}finally{await statement.finish();}});}
-  run(sql: string,...args: unknown[]): Promise<RunResult> {return this.exclusive(async()=>{const statement=await this.prepare(sql);try{await statement.bind(...args);return await statement.run();}finally{await statement.finish();}});}
+  run(sql: string,...args: unknown[]): Promise<RunResult> {return this.exclusive(async()=>{const query=sqlText(sql),reservation=this.extentAccount===undefined?undefined:this.extentAccount.reserve(65536n+(BigInt(Buffer.byteLength(query))+args.reduce<bigint>((total,value)=>total+bindBytes(value),0n))*4n,'admission');try{const statement=await this.prepare(query);try{await statement.bind(...args);return await statement.runWithAdmission(args,false);}finally{await statement.finish();}}finally{reservation?.close();}});}
   async *iterate(sql: string, ...values: unknown[]): AsyncIterableIterator<Row> {
     const statement = await this.prepare(sql);
     try {await statement.bind(...values); for (;;) {const row = await statement.get(); if (row === undefined) return; yield row;}}
@@ -242,8 +248,17 @@ export class NativeConnection implements AsyncDisposable {
   async observe(rules: readonly SqlObservation[] | null): Promise<void> {this.authorizer(rules === null ? null : observationAuthorizer(rules));}
   backup(filename: string, destinationName = 'main', sourceName = 'main', filenameIsDestination = true): NativeBackup {
     if(destinationName!=='main'||sourceName!=='main'||typeof filenameIsDestination!=='boolean')throw new NativeSqliteError(21,'backup_options');
-    return new NativeBackup(this, () => NativeConnection.open(filename, {libraryPath: this.libraryPath,readonly:!filenameIsDestination}),filenameIsDestination);
+    // The backup peer is a physical owner of the same SQLite/WAL/SHM set.
+    // Preserve the selected extent account across that boundary so destination
+    // growth is reconciled by the same quota ledger after backup_step/finish.
+    return new NativeBackup(this, () => NativeConnection.open(filename, {libraryPath: this.libraryPath,readonly:!filenameIsDestination,
+      ...(this.extentAccount === undefined ? {} : {extentAccount: this.extentAccount})}),filenameIsDestination);
   }
+  async observeExtent(): Promise<void> {
+    const account=this.extentAccount;if(account===undefined||this.filename===':memory:')return;
+    for(const suffix of ['', '-wal', '-shm']) {try{account.observe(this.filename+suffix,BigInt((await stat(this.filename+suffix)).size));}catch(cause){if(typeof cause==='object'&&cause!==null&&'code'in cause&&cause.code==='ENOENT')account.observe(this.filename+suffix,0n);else throw cause;}}
+  }
+  reserveMutation(bytes = 65536n): import('@research-assistant/data-runtime').Reservation | undefined {return this.extentAccount?.reserve(bytes,'admission');}
   close(): Promise<void> {
     if(this.callbackDepth!==0)throw new NativeSqliteError(21,'callback_reentry');
     if(this.closing!==undefined)return this.closing;
@@ -332,7 +347,9 @@ export class NativeStatement {
   }
   get<T=Row>(options?:{rowMode:'array'}):Promise<T|undefined>{return this.owner.exclusive(async()=>{const row=await this.next();if(row===undefined)return;const value=options?.rowMode==='array'?row:Object.fromEntries(this.columns.map((column,index)=>[column.name,row[index]]));return value as T;});}
   all<T=Row>(values?: readonly unknown[], options?: {rowMode: 'array'}):Promise<T[]>{return this.owner.exclusive(async()=>{if(values!==undefined)await this.bind(values);const rows:T[]=[];for(;;){const row=await this.get<T>(options);if(row===undefined)return rows;rows.push(row);}});}
-  run(...values: unknown[]):Promise<RunResult>{return this.owner.exclusive(async()=>{if(values.length)await this.bind(...values);while(await this.next()!==undefined){}const changes=Number(this.owner.api.changes(this.owner.handle));if(!Number.isSafeInteger(changes)||changes<0)throw new RangeError('SQLITE_CHANGES_PRECISION_LOSS');return{lastID:this.owner.readInteger(this.owner.api.lastId(this.owner.handle)),changes};});}
+  run(...values: unknown[]):Promise<RunResult>{return this.runWithAdmission(values,true);}
+  /** Internal owner path avoids reserving the same direct run twice. */
+  runWithAdmission(values: readonly unknown[], admit: boolean): Promise<RunResult>{return this.owner.exclusive(async()=>{const reservation=admit?this.owner.reserveMutation():undefined;try{if(values.length)await this.bind(...values);while(await this.next()!==undefined){}await this.owner.observeExtent();const changes=Number(this.owner.api.changes(this.owner.handle));if(!Number.isSafeInteger(changes)||changes<0)throw new RangeError('SQLITE_CHANGES_PRECISION_LOSS');return{lastID:this.owner.readInteger(this.owner.api.lastId(this.owner.handle)),changes};}finally{reservation?.close();}});}
   async *iterate(...values: unknown[]): AsyncIterableIterator<Row> {
     try {await this.bind(...values); for (;;) {const row = await this.get(); if (row === undefined) return; yield row;}}
     finally {await this.reset();}

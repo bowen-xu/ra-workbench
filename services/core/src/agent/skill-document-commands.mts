@@ -5,7 +5,7 @@ import {defineSerde, readShape} from '@research-assistant/workbench-backend-sdk/
 import {ownedValueEqual} from '@research-assistant/agent-core/primitives';
 import type {SkillIdentity} from '@research-assistant/agent-core/skills';
 import type {AppStore} from '../storage/index.mts';
-import type {NativeHostError} from '../runtime-plugins/native/error.mts';
+import type {NativeHostError} from '../runtime-plugins/native/diagnostics.mts';
 import * as catalog from './resource-catalog.mts';
 import {InstructionReadError, type InstructionRootIdentity} from './instructions.mts';
 import {discover} from './skills/application.mts';

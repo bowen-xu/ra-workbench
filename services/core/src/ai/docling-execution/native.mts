@@ -2,7 +2,7 @@
 import type {AppStore} from '../../storage/app-store.mts';
 import type {DatabaseGuard} from '../../data-interface/database.mts';
 import type {JsonCredentialStore} from '../credential.mts';
-import type {NoteTraceService} from '../../runtime-plugins/literature-trace/service.mts';
+import type {LiteratureTraceService} from '../../runtime-plugins/literature-trace/service.mts';
 import {NativeHostError,NativeProfile} from '../../runtime-plugins/native/index.mts';
 import type {DoclingPaperOverviewDraft} from '../paper-analysis-contracts.mts';
 import type {LlmModelSelection} from '../reading-contracts.mts';
@@ -18,7 +18,7 @@ import * as runs from '../run-state-repository.mts';
 import {hashText} from '../generation-support.mts';
 import type {WorkflowInputV1} from '@research-assistant/workbench-backend-sdk/analysis-workflow/wire';
 export class NativeDoclingHost implements DoclingHost {
-  constructor(readonly store:AppStore,readonly credentials:JsonCredentialStore,readonly execution:DoclingExecution,readonly service:NoteTraceService,readonly key:string){}
+  constructor(readonly store:AppStore,readonly credentials:JsonCredentialStore,readonly execution:DoclingExecution,readonly service:LiteratureTraceService,readonly key:string){}
   private async validate(input:WorkflowInputV1):Promise<void>{
     let decision,origin;
     try{[decision,origin]=await this.service.analysisWorkflowDecision(this.key,input);}catch(cause){if(!(cause instanceof NativeHostError))throw cause;throw new AiError('NativeWorkflow',{code:'native_workflow_failed',failure:cause});}

@@ -8,14 +8,11 @@ import {backfillMigrationChecksums, recordMigrationChecksum, validateAiCandidate
 import {MIGRATIONS, MIGRATIONS_WITH_FOREIGN_KEYS_DISABLED} from './migrations.mts';
 import {RECOVERY_SQL} from './migration-recovery-sql.mts';
 import {registerFunctions} from './schema-compat.mts';
+import type {NoteTraceBinding} from '../runtime-plugins/literature-trace/binding.mts';
 
 export type CandidateRecoverySource = (connection: Connection) => Promise<void>;
 export interface PaperAnalysisSource {interrupt(connection: Connection): Promise<void>;}
-export interface NativeRecoveryResources {interrupt(connection: Connection): Promise<void>;}
-export interface NativeNoteTraceBinding {
-  readonly packageKey: string;
-  readonly service: {recoverStartupCandidates(connection: Connection, packageKey: string): Promise<NativeRecoveryResources>};
-}
+export type NativeNoteTraceBinding = NoteTraceBinding;
 export interface RecoverySources {
   readonly paperAnalysisSource?: PaperAnalysisSource;
   readonly candidateRecoverySource?: CandidateRecoverySource;

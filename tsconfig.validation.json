@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.node.json",
-  "compilerOptions": {"allowImportingTsExtensions": true, "lib": ["ES2023", "DOM"]},
-  "include": ["tests/compatibility/**/*.mts", "scripts/**/*.mts"]
+  "compilerOptions": {"allowImportingTsExtensions": true, "lib": ["ES2024", "DOM"], "skipLibCheck": true},
+  "include": ["types/**/*.d.ts", "tests/compatibility/**/*.mts", "scripts/**/*.mts"]
 }

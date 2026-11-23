@@ -1,5 +1,6 @@
 import {traceRuntimeError} from '../service-error.mts';
 // Original literature_trace/service/metadata.rs. The existing host/task owner spans both original SQL commits.
+import {traceError} from '../service-error.mts';
 import type {MetadataRequestV1, MetadataResultV1} from '@research-assistant/workbench-backend-sdk/metadata';
 import type {SharedDatabase} from '../../../data-interface/database.mts';
 import {RuntimePluginError} from '../../index.mts';
@@ -9,7 +10,7 @@ import {MetadataFailure, MetadataResources} from '../../literature-metadata/inde
 import {NativeHostError} from '../../native/diagnostics.mts';
 import {OwnedTask} from '../../native/owned-task.mts';
 import * as package_ from '../../native/package.mts';
-import {LiteratureTraceService} from '../service.mts';
+import type {LiteratureTraceService} from '../service.mts';
 import * as errors from './metadata/errors.mts';
 import {runMetadata} from './metadata/run.mts';
 export interface MetadataStorage {readonly database: SharedDatabase; readonly metadata: MetadataResources; readonly catalog: CatalogResources; readonly save: SaveResources}
@@ -22,11 +23,11 @@ async function metadataStorage(owner: LiteratureTraceService, database: SharedDa
   owner.available(); return metadataBlock(async () => {
     const selected = await package_.acceptMetadata(owner.catalog, key);
     try {return {database, metadata: await MetadataResources.load(owner.catalog, selected), catalog: await CatalogResources.load(owner.catalog, selected), save: await SaveResources.load(owner.catalog, selected)};} catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw traceRuntimeError(cause);}
-  }, () => LiteratureTraceService.error('plugin_host_accept_failed', '元数据固定资源核对任务未完成。'));
+  }, () => traceError('plugin_host_accept_failed', '元数据固定资源核对任务未完成。'));
 }
 async function metadataOwned(owner: LiteratureTraceService, database: SharedDatabase, key: string, request: MetadataRequestV1): Promise<MetadataResultV1> {
-  const storage = await metadataStorage(owner, database, key); if (process.platform === 'win32') throw LiteratureTraceService.error('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。');
-  const slot = owner.hostMutex.tryAcquire(); if (slot === null) throw LiteratureTraceService.error('plugin_host_busy', '文献原生实例已有在途请求。'); let before: readonly [string, string] | null = null;
+  const storage = await metadataStorage(owner, database, key); if (process.platform === 'win32') throw traceError('plugin_host_platform_unsupported', '此平台尚未提供文献宿主。');
+  const slot = owner.hostMutex.tryAcquire(); if (slot === null) throw traceError('plugin_host_busy', '文献原生实例已有在途请求。'); let before: readonly [string, string] | null = null;
   try {
     owner.available(); let result;
     try {const host = await owner.ensureHost(key); before = host.requestIdentity(); result = {Ok: await runMetadata(owner, host, storage, request)} as const;}

@@ -2,7 +2,7 @@
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {ownedValueEqual} from '@research-assistant/agent-core/primitives';
-import {ModelTransport, ModelError, type ModelRequest, type ModelStream, type ToolCall} from '@research-assistant/agent-core/model';
+import {ModelTransport, ModelError,checkModelSignal, type ModelRequest, type ModelStream, type ToolCall} from '@research-assistant/agent-core/model';
 import {ModelIdentitySerde, type ModelIdentity} from '@research-assistant/agent-core/protocol';
 import {RunError, ToolExecutor, withCallBudget, type ToolOutput} from '@research-assistant/agent-core/runner';
 import {OwnedToolRegistration} from '@research-assistant/agent-core/tool-registry';
@@ -15,6 +15,7 @@ import {ComposedToolExecutor} from './composed-tools.mts';
 import {Resource, type SourceReceipt} from './note-submission/source.mts';
 import * as submission from './note-submission.mts';
 import {SqliteSubmissionStore} from './repository/submissions.mts';
+import {SqliteConversationCatalog} from './repository/catalog.mts';
 import {SqliteSteeringStore} from './repository/steering.mts';
 import type {AgentSessionService, SubmissionAdmission} from './service.mts';
 import {StartResponse} from './submission-response.mts';
@@ -27,6 +28,7 @@ import {registrationWithHooks} from './host-execution.mts';
 import {registration as hookSpillRegistration} from './compaction-hook-spill/tool.mts';
 import {registration as resourceRegistration} from './context-session/resource-tools.mts';
 import {NOTES} from './host-instructions.mts';
+import {NoteChildTool, definition as childDefinition} from './note-child-tool.mts';
 export interface StartRequest {conversationId: string; requestId: string; pageId: string; contextSnapshotId: string; model: ModelIdentity; mode: AgentExecutionMode}
 export const StartRequestSerde = defineSerde<StartRequest>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, requestId: {shape: {kind: 'uuid'}}, pageId: {shape: {kind: 'uuid'}}, contextSnapshotId: {shape: {kind: 'uuid'}}, model: {shape: ModelIdentitySerde.shape}, mode: {shape: AgentExecutionModeSerde.shape}}});
 export interface SelectedStartRequest {receipt: SourceReceipt; contextSnapshotId: string; model: ModelIdentity; mode: AgentExecutionMode; callLimits: readonly [bigint, bigint] | null}
@@ -59,9 +61,9 @@ export async function startSelectedChecked(store: AppStore, sessions: AgentSessi
   let repeated; try {repeated = await submission.restoreSelected(store, receipt);} catch (cause) {if (!(cause instanceof submission.Error)) throw cause; throw new Error('Preparation', cause);} if (!ownedValueEqual(repeated, record)) throw new Error('ConfirmationMismatch');
   if (queue !== null) try {await queueAdmission.admit(store, receipt, record, queue);} catch (cause) {throw Error.fromQueue(cause);}
   await using mcp = process.platform === 'win32' ? null : await mcpRuntimeForConversation(store, sessions, receipt.conversationId, transport.supportsNamespaceTools());
-  // Original subtask spawn remains disabled until its recovery path is complete.
-  const selected: ToolExecutor = receipt.resource.kind === 'page' ? new noteTools.NoteTools(store, {conversationId: receipt.conversationId, requestId: receipt.requestId, pageId: receipt.resource.id()}, record) : new ReadOnlyNoteTools();
-  const definitions = receipt.resource.kind === 'page' ? noteTools.definitions() : []; let skills;
+  const selectedBase: ToolExecutor = receipt.resource.kind === 'page' ? new noteTools.NoteTools(store, {conversationId: receipt.conversationId, requestId: receipt.requestId, pageId: receipt.resource.id()}, record) : new ReadOnlyNoteTools();
+  const selected: ToolExecutor = models === null ? selectedBase : new NoteChildTool({store, catalog: SqliteConversationCatalog.fromAppStore(store), models, sessions, parentConversationId: receipt.conversationId, parentTurnId: record.turn_id, contextSnapshotId: record.context_snapshot_id, resource: receipt.resource, fallback: selectedBase, mcp: mcp ?? null, record});
+  const definitions = models === null ? (receipt.resource.kind === 'page' ? noteTools.definitions() : []) : [childDefinition(), ...(receipt.resource.kind === 'page' ? noteTools.definitions() : [])]; let skills;
   try {skills = await applicationTools(store, record);} catch {throw new Error('RecoveryRequired');} const skillDefinitions = skills.definitions();
   const primary = new ComposedToolExecutor(selected, [...definitions], skills, skillDefinitions); definitions.push(...skillDefinitions);
   const mcpDefinitions = mcp?.definitions() ?? []; definitions.push(...mcpDefinitions);
@@ -84,9 +86,9 @@ export class BoundTransport extends ModelTransport {
   override contextAccounting() {return this.inner.contextAccounting();}
   override capabilities() {return this.inner.capabilities();}
   override supportsNamespaceTools() {return this.inner.supportsNamespaceTools();}
-  override async authorizeRequest(request: ModelRequest): Promise<void> {let saved; try {saved = await submission.restoreSelected(this.store, this.receipt);} catch {throw new ModelError('Unavailable');} if (!ownedValueEqual(saved, this.record) || !ownedValueEqual(request.model, this.record.input.model)) throw new ModelError('InvalidRequest');}
-  override async startTextCompaction(request: ModelRequest): Promise<ModelStream> {await this.authorizeRequest(request); return this.inner.startTextCompaction(request);}
-  override async start(request: ModelRequest): Promise<ModelStream> {await this.authorizeRequest(request); return this.inner.start(request);}
+  override async authorizeRequest(request: ModelRequest,signal?:AbortSignal): Promise<void> {checkModelSignal(signal);let saved; try {saved = await submission.restoreSelected(this.store, this.receipt);} catch {throw new ModelError('Unavailable');} if (!ownedValueEqual(saved, this.record) || !ownedValueEqual(request.model, this.record.input.model)) throw new ModelError('InvalidRequest');}
+  override async startTextCompaction(request: ModelRequest,signal?:AbortSignal): Promise<ModelStream> {await this.authorizeRequest(request,signal); return this.inner.startTextCompaction(request,signal);}
+  override async start(request: ModelRequest,signal?:AbortSignal): Promise<ModelStream> {await this.authorizeRequest(request,signal); return this.inner.start(request,signal);}
 }
 export class ReadOnlyNoteTools extends ToolExecutor {
   override validate(_call: ToolCall): never {throw new RunError('ToolRejected');}

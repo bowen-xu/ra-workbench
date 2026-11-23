@@ -1,6 +1,6 @@
 // Durable successor intent precedes copy creation; uncertainty never discards a possibly referenced copy.
 import {realpath} from 'node:fs/promises';
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import type {Connection} from '../../../storage/connection.mts';
 import type {WorkspaceIdentity} from '@research-assistant/agent-core/workspace';
 import type {WritingWorkspaceSnapshot} from '../../writing-workspace.mts';

@@ -1,6 +1,6 @@
 // Original one approved lazy owner supplies shell, review and compilation.
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import type {AgentSessionService} from '../../service.mts';
 import {writingPaths} from '../../context-session/permissions.mts';
 import type {WorkspaceTools} from './workspace.mts';

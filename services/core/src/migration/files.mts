@@ -1,14 +1,18 @@
-import {createReadStream} from 'node:fs';
-import {createHash, randomUUID} from 'node:crypto';
+import {randomUUID} from 'node:crypto';
+import {runCpuTask} from '@research-assistant/node-runtime/cpu-worker';
 import {copyFile, lstat, mkdir, open, readFile, realpath, rename, rm} from 'node:fs/promises';
 import path from 'node:path';
 import {MigrationError} from './contracts.mts';
 import type {MigrationFile} from './contracts.mts';
+import type {HashFileTaskInput, HashFileTaskOutput} from '../storage/hash-file-worker.mts';
 
 export async function hashFile(filename: string): Promise<string> {
-  const hash = createHash('sha256');
-  for await (const bytes of createReadStream(filename)) hash.update(bytes);
-  return hash.digest('hex');
+  const extension = import.meta.url.endsWith('.mts') ? '.mts' : '.mjs';
+  const result = await runCpuTask<HashFileTaskInput, HashFileTaskOutput>({
+    module: new URL(`../storage/hash-file-worker${extension}`, import.meta.url),
+    exportName: 'hashFile', input: {filename},
+  });
+  return result.sha256;
 }
 
 export async function atomicJson(filename: string, value: unknown): Promise<void> {

@@ -1,6 +1,6 @@
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {chmod, cp, mkdir, readFile, readdir, realpath, rm, stat, symlink, writeFile} from 'node:fs/promises';
+import {chmod, cp, lstat, mkdir, readFile, readdir, realpath, rm, stat, symlink, writeFile} from 'node:fs/promises';
 import {createRequire, findPackageJSON} from 'node:module';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -14,6 +14,7 @@ if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('
 execFileSync(process.execPath, ['scripts/build-desktop-renderer.mts'], {cwd: root, stdio: 'inherit'});
 await stat(path.join(renderer, 'source-receipt.json'));
 execFileSync(process.execPath, ['scripts/build-core-runtime.mts'], {cwd: root, stdio: 'inherit'});
+execFileSync(compilerExecutable(), ['-p', 'services/docling/tsconfig.build.json', '--pretty', 'false'], {cwd: root, stdio: 'inherit'});
 await rm(path.join(root, '.tmp/desktop-build'), {recursive: true, force: true});
 execFileSync(compilerExecutable(), ['-p', 'apps/desktop/tsconfig.json'],
   {cwd: root, stdio: 'inherit'});
@@ -26,6 +27,16 @@ const application = path.join(resources, 'app');
 await cp(path.join(root, '.tmp/desktop-build'), application, {recursive: true});
 await cp(path.join(root, 'apps/desktop/THIRD_PARTY_NOTICES.md'), path.join(application, 'apps/desktop/THIRD_PARTY_NOTICES.md'));
 await cp(path.join(root, 'services/core/lib'), path.join(application, 'services/core/lib'), {recursive: true});
+// Core receives Contents/Resources/app as its immutable resource root, just
+// like the live development generation. Keep Docling under that same root so
+// `resolveResource('docling/service.mjs')` is identical in both launch modes.
+const doclingResource = path.join(application, 'docling');
+await cp(path.join(root, 'services/docling/lib'), path.join(doclingResource, 'entry'), {recursive: true});
+await cp(path.join(root, 'services/docling/assets'), path.join(doclingResource, 'assets'), {recursive: true});
+await writeFile(path.join(doclingResource, 'service.mjs'), Buffer.from('// Stable Docling resource entry; Core publishes an atomic runtime wrapper.\n'));
+await symlink('../node_modules', path.join(doclingResource, 'node_modules'), 'dir');
+await stat(path.join(doclingResource, 'service.mjs')); await stat(path.join(doclingResource, 'entry', 'main.mjs'));
+await stat(path.join(doclingResource, 'entry', 'tray-helper.mjs')); await stat(path.join(doclingResource, 'assets', 'menu-bar-logo.png'));
 await cp(renderer, path.join(application, 'renderer'), {recursive: true});
 await cp(path.join(root, '.dependencies/query-validation'), path.join(application, 'renderer/migration-query'), {recursive: true});
 await cp(path.join(application, 'tests/compatibility/query-browser-worker.js'),
@@ -61,6 +72,8 @@ async function locatePackage(name: string, base: string): Promise<string> {
 async function linkDependency(name: string, modules: string, target: string): Promise<void> {
   const link = path.join(modules, name);
   await mkdir(path.dirname(link), {recursive: true});
+  try { await lstat(link); return; }
+  catch (cause) { if (!(cause && typeof cause === 'object' && 'code' in cause && cause.code === 'ENOENT')) throw cause; }
   await symlink(path.relative(path.dirname(link), target), link, 'dir');
 }
 
@@ -102,6 +115,12 @@ for (const dependency of Object.keys(coreManifest.dependencies ?? {})) {
   await linkDependency(dependency, path.join(application, 'services/core/lib/node_modules'),
     await copyDependency(dependency, coreManifestPath));
 }
+const doclingManifestPath = path.join(root, 'services/docling/package.json');
+const doclingManifest = JSON.parse(await readFile(doclingManifestPath, 'utf8')) as PackageMetadata;
+for (const dependency of Object.keys(doclingManifest.dependencies ?? {})) {
+  await linkDependency(dependency, path.join(application, 'node_modules'),
+    await copyDependency(dependency, doclingManifestPath));
+}
 const lanceBase = path.join(await locatePackage('@lancedb/lancedb', path.join(root, 'package.json')), 'package.json');
 await linkDependency('@lancedb/lancedb-darwin-arm64', path.join(application, 'node_modules'),
   await copyDependency('@lancedb/lancedb-darwin-arm64', lanceBase));
@@ -135,7 +154,7 @@ async function hashFiles(directory: string, prefix = ''): Promise<{path: string;
 await mkdir(path.join(root, '.tmp/stages-1-2'), {recursive: true});
 await writeFile(path.join(root, '.tmp/stages-1-2/development-bundle.json'), JSON.stringify({
   status: 'passed', bundle: resolved, identifier, platform: process.platform, architecture: process.arch,
-  distribution: 'unpacked-development-app', dependencies: Object.fromEntries(dependencies),
+  distribution: 'unpacked-development-app', doclingResource: 'docling/service.mjs -> docling/entry/main.mjs', dependencies: Object.fromEntries(dependencies),
   nativeFiles: await hashFiles(path.join(application, 'node_modules')),
 }, null, 2) + '\n');
 console.log(`Development bundle verified at ${resolved}`);

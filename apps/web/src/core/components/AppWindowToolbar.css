@@ -1,8 +1,20 @@
-.app-window { height: 100dvh; min-height: 0; display: grid; grid-template-rows: 36px minmax(0, 1fr); overflow: hidden; }
+.app-window {
+  height: 100dvh;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: 36px minmax(0, 1fr);
+  overflow: hidden;
+}
 .app-window > .app-shell { height: 100%; }
 .app-window-toolbar { --app-window-leading-space: 10px; --app-window-sidebar-width: var(--app-sidebar-width-expanded); display: flex; align-items: center; min-width: 0; padding: 0 10px 0 var(--app-window-leading-space); box-shadow: inset 0 -1px #d9d8d0; background: #f1f0ea; color: #64756a; user-select: none; }
 .app-window-toolbar[data-sidebar-expanded="false"] { --app-window-sidebar-width: var(--app-sidebar-width-collapsed); }
+/* Reserve the same native-control rail as the pre-migration Tauri window. */
 .app-window-toolbar[data-native-controls="true"] { --app-window-leading-space: 96px; }
+/* A hidden Electron titlebar removes the system drag surface. Keep the whole
+   desktop rail movable, then opt interactive descendants out so their clicks
+   and text selection continue to work. */
+.app-window-toolbar[data-electron-drag-region="deep"] { -webkit-app-region: drag; }
+.app-window-toolbar[data-electron-drag-region="deep"] :is(button, a, input, textarea, select, [role="button"], [contenteditable="true"]) { -webkit-app-region: no-drag; }
 /* Intrinsic controls win when the sidebar is narrower, including native macOS space. */
 .app-window-navigation { position: relative; display: flex; flex: 0 0 auto; min-width: max(0px, calc(var(--app-window-sidebar-width) - var(--app-window-leading-space))); height: 100%; align-items: center; gap: 4px; padding-right: 12px; }
 .app-window-navigation::after { content: ""; position: absolute; right: 0; top: 5px; bottom: 5px; width: 1px; background: #cfd4cc; }

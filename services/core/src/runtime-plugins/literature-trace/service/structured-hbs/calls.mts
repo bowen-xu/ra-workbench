@@ -1,4 +1,5 @@
 // Original structured_hbs/calls.rs. Pure decisions remain bound to the original input and completed request identity.
+import {traceError} from '../../service-error.mts';
 import {isDeepStrictEqual} from 'node:util';
 import type {CatalogInput, CatalogOutput} from '@research-assistant/workbench-backend-sdk/catalog';
 import type {SerdeResult} from '@research-assistant/workbench-backend-sdk/serde';
@@ -12,7 +13,7 @@ import type {HbsOutcome} from '../../../../hbs-storage/boundary.mts';
 import {HbsOperationError} from '../../../literature-hbs/failure.mts';
 import {OperationError} from '../../../literature-hbs/operation.mts';
 import type {NativeHostError} from '../../../native/index.mts';
-import {LiteratureTraceService} from '../../service.mts';
+import type {LiteratureTraceService} from '../../service.mts';
 export interface Before {value: readonly [string, string] | null}
 export async function editableTemplateDecision(owner: LiteratureTraceService, key: string, input: EditableTemplateInputV1, before: Before): Promise<readonly [SerdeResult<JsonValue, string>, DecisionOrigin]> {
   const [output, origin] = await structuredCall(owner, key, {kind: 'validateEditableTemplate', input: structuredClone(input)}, before);
@@ -58,4 +59,4 @@ export async function finishStructuredFailure(owner: LiteratureTraceService, key
     return OperationError.existing(HbsOperationError.native(finished.package(key), 'validation', outcome));
   }
 }
-function outputError(owner: LiteratureTraceService, message: string): NativeHostError {return owner.host?.error('plugin_host_response_mismatch', message) ?? LiteratureTraceService.error('plugin_host_response_mismatch', message);}
+function outputError(owner: LiteratureTraceService, message: string): NativeHostError {return owner.host?.error('plugin_host_response_mismatch', message) ?? traceError('plugin_host_response_mismatch', message);}

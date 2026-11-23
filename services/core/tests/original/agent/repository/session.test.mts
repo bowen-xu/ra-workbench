@@ -2,7 +2,7 @@ import {defined} from '../model-contracts-original/fixture.mts';
 import {must} from '../model-contracts-original/fixture.mts';
 // Original App agent/repository/session_tests.rs assertions, Workbench c54f796.
 import assert from 'node:assert/strict'; import {test} from 'node:test'; import {randomUUID} from 'node:crypto';
-import {DurableConversation, SessionError} from '@research-assistant/agent-core/session';
+import {DurableConversation, SessionError} from '@research-assistant/agent-core/session'; import type {HistoryQuery, HistoryPage} from '@research-assistant/agent-core/conversation'; import type {AgentEvent} from '@research-assistant/agent-core/protocol';
 import {event, start, lease, repositorySetup, uuid} from './session-fixture.mts';
 const code = (expected: SessionError['code']) => (error: unknown): boolean => error instanceof SessionError && error.code === expected;
 test('invalid_batch_is_rejected_before_storage_or_projection_changes', async t => {
@@ -46,7 +46,10 @@ test('resume_replays_all_pages_before_allowing_new_commits', async t => {
     const batch = []; for (let seq: number = from; seq < to; seq++) batch.push(event(f.id, BigInt(defined(seq)), {type: 'phaseChanged', turnId: uuid(2), phase: 'runningModel'}));
     await session.commit(batch);
   }
-  const expected = session.projection().clone(); session[Symbol.dispose](); const recovered = await DurableConversation.resume(f.store, lease(f.id));
+  const expected = session.projection().clone(); session[Symbol.dispose](); const controller = new AbortController(), signals: (AbortSignal | undefined)[] = [], history = f.store.history.bind(f.store);
+  t.mock.method(f.store, 'history', async (query: HistoryQuery, signal?: AbortSignal): Promise<HistoryPage<AgentEvent>> => {signals.push(signal); return history(query, signal);});
+  const recovered = await DurableConversation.resume(f.store, lease(f.id), controller.signal);
+  assert.ok(signals.length > 1 && signals.every(signal => signal === controller.signal));
   assert.ok(recovered.projection().equals(expected)); assert.equal((await recovered.interruptRecoveredTurn(randomUUID(), 0n))?.watermark, 602n); recovered[Symbol.dispose]();
 });
 test('recovery_preserves_a_terminal_diagnostic_if_the_process_stopped_before_turn_finished', async t => {

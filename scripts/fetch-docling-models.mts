@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdir, stat, writeFile, rm } from "node:fs/promises";
+import { mkdir, stat, writeFile, rm, rename } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -20,8 +20,11 @@ const licenses = {
   "TABLEFORMER-MODEL-CARD.md":
     "https://huggingface.co/docling-project/docling-models/resolve/main/README.md",
 };
-function download(url, path, { optional = false } = {}) {
-  return new Promise((accept, reject) => {
+type DownloadOptions = {readonly optional?: boolean};
+type Downloader = (url: string, path: string, options?: DownloadOptions) => Promise<boolean>;
+
+function download(url: string, path: string, { optional = false }: DownloadOptions = {}): Promise<boolean> {
+  return new Promise<boolean>((accept, reject) => {
     const child = spawn(
       "curl",
       [
@@ -60,9 +63,32 @@ function download(url, path, { optional = false } = {}) {
     );
   });
 }
+
+/** Download into a disposable sibling and publish only after a non-empty file
+ * exists. A failed or optional-missing transfer never leaves a .download
+ * marker that a later run could mistake for a complete model. */
+async function atomicDownload(url: string, target: string, downloader: Downloader, optional = false): Promise<boolean> {
+  const temporary = `${target}.download`;
+  await rm(temporary, {force: true});
+  try {
+    const downloaded = await downloader(url, temporary, {optional});
+    if (!downloaded) return false;
+    const bytes = await stat(temporary);
+    if (!bytes.size) throw new Error(`Empty model resource: ${target}`);
+    await rename(temporary, target);
+    return true;
+  } finally {
+    await rm(temporary, {force: true});
+  }
+}
+
+export type FetchDoclingModelOptions = {
+  readonly force?: boolean;
+  readonly downloader?: Downloader;
+};
 export async function fetchDoclingModels(
   directory = resolve(".tmp/docling-fp32-source"),
-  { force = false } = {},
+  { force = false, downloader = download }: FetchDoclingModelOptions = {},
 ) {
   const sources = [];
   for (const path of REQUIRED_MODELS) {
@@ -83,10 +109,8 @@ export async function fetchDoclingModels(
     const target = resolve(directory, path);
     console.log(`Fetching FP32 resource: ${path}`);
     const existing = await stat(target).catch(() => undefined);
-    const { rename } = await import("node:fs/promises");
     if (force || !existing?.size) {
-      await download(url, `${target}.download`);
-      await rename(`${target}.download`, target);
+      await atomicDownload(url, target, downloader);
     }
     if ((await stat(target)).size === 0)
       throw new Error(`Empty model resource: ${path}`);
@@ -101,9 +125,8 @@ export async function fetchDoclingModels(
           ...(await hashModel(data)),
         });
       } else if (
-        await download(`${url}.data`, `${data}.download`, { optional: true })
+        await atomicDownload(`${url}.data`, data, downloader, true)
       ) {
-        await rename(`${data}.download`, data);
         sources.push({
           path: `${path}.data`,
           url: `${url}.data`,
@@ -111,25 +134,22 @@ export async function fetchDoclingModels(
         });
       } else {
         await rm(`${data}.download`, { force: true });
+        if (force) await rm(data, {force: true});
       }
     }
   }
   await mkdir(resolve(directory, "licenses"), { recursive: true });
   for (const [name, url] of Object.entries(licenses)) {
-    await download(url, resolve(directory, "licenses", name));
+    await atomicDownload(url, resolve(directory, "licenses", name), downloader);
   }
-  await writeFile(
-    resolve(directory, "licenses/SOURCES.json"),
-    JSON.stringify(
-      {
-        engineVersion: ENGINE_VERSION,
-        engineCommit: ENGINE_COMMIT,
-        models: sources,
-      },
-      null,
-      2,
-    ),
-  );
+  const sourcesPath = resolve(directory, "licenses/SOURCES.json");
+  const sourcesTemporary = `${sourcesPath}.download`;
+  try {
+    await writeFile(sourcesTemporary, JSON.stringify({engineVersion: ENGINE_VERSION, engineCommit: ENGINE_COMMIT, models: sources}, null, 2));
+    await rename(sourcesTemporary, sourcesPath);
+  } finally {
+    await rm(sourcesTemporary, {force: true});
+  }
   console.log(
     `FP32 source ready: ${directory}\nPublish with pnpm models:prepare -- --source ${directory} --version <model-version>`,
   );
@@ -143,7 +163,7 @@ if (
     await fetchDoclingModels(undefined, {
       force: process.argv.includes("--force"),
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error(error.message);
     process.exitCode = 1;
   }

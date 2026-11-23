@@ -1,7 +1,7 @@
 // Error mapping only; shared immutable object staging remains its original physical owner.
-import type {AppStore} from '../../../storage.mts';
+import type {AppStore} from '../../../storage/index.mts';
 import type {FileVersion} from '@research-assistant/agent-core/workspace';
-import type {ProposalObjects} from '../../workspace/index.mts';
+import type {ProposalObjects} from '../../workspace.mts';
 import * as staging from '../../workspace/object-staging.mts';
 import {Error as E} from '../workspace.mts';
 function writingError(error:staging.StagingError){return error.kind==='Lease'?new E('Lease',error.original):new E(error.kind);}

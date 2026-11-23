@@ -38,7 +38,7 @@ export class CancellationSignal {
     return new Promise(resolve => this.controller.signal.addEventListener('abort', () => resolve(), {once: true}));
   }
   async race<T>(operation: RaceOperation<T>): Promise<Outcome<T>> {
-    let notify: (() => void) | undefined;
+    let notify!: () => void;
     const cancellation = new Promise<Outcome<T>>(resolve => {notify = () => resolve({ok: false, error: new Cancelled()});});
     const signal = this.controller.signal; signal.addEventListener('abort', notify, {once: true});
     try {

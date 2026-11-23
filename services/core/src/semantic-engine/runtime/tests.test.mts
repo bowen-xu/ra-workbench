@@ -22,6 +22,15 @@ test('creates upserts searches reopens and deletes local table', async t => {
   assert.ok(await reopened.ensureReady() >= second.dataset_version); const deleted = await reopened.delete('row-a'); assert.ok(deleted > second.dataset_version);
   const remaining = await reopened.search([1, 0, 0], 2n); assert.equal(remaining.length, 1); assert.equal(remaining[0]?.row_id, 'row-b');
 });
+test('orders equal-distance hits by stable row identity', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'semantic-engine-original-')); t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = await LanceDbStore.open(directory, 'accepted_concepts', 3n); t.after(() => store.close());
+  // Insert in reverse identity order.  The query engine is free to return
+  // equal-distance rows in either physical order; the Core adapter must make
+  // the public result deterministic.
+  await store.upsert(row('row-b', [1, 0, 0])); await store.upsert(row('row-a', [1, 0, 0]));
+  assert.deepEqual((await store.search([1, 0, 0], 2n)).map(hit => hit.row_id), ['row-a', 'row-b']);
+});
 test('rejects wrong dimensions non finite values and namespace leaks', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'semantic-engine-original-')); t.after(() => rm(directory, { recursive: true, force: true }));
   const accepted = await LanceDbStore.open(directory, 'accepted_concepts', 3n); t.after(() => accepted.close());

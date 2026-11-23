@@ -1,5 +1,5 @@
-/** Logical worker entry points migrated from the original four spawn closures.
- * Only dispatch/closure capture/native ownership is still a physical dependency. */
+/** Worker entry points migrated from the original four spawn closures. The
+ * shared host retains the real WorkerConnection and joins each operation. */
 import type{Database}from'../../../services/core/src/data-interface/database.mts';
 import type{RetirementRaceBindings,OwnedThreadCall,OriginalResult}from'./retirement-races-types.mts';
 import{sharedOwnerThreadHost}from'./shared-owner-thread-host.mts';

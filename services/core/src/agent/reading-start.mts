@@ -3,7 +3,7 @@ import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {ownedValueEqual} from '@research-assistant/agent-core/primitives';
 import {ModelIdentitySerde, type ModelIdentity} from '@research-assistant/agent-core/protocol';
-import {ModelError, ModelTransport, type ModelRequest, type ModelStream, type ToolDefinition} from '@research-assistant/agent-core/model';
+import {ModelError, ModelTransport,checkModelSignal, type ModelRequest, type ModelStream, type ToolDefinition} from '@research-assistant/agent-core/model';
 import {withCallBudget, type ToolExecutor} from '@research-assistant/agent-core/runner';
 import {OwnedToolRegistration} from '@research-assistant/agent-core/tool-registry';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
@@ -78,7 +78,7 @@ export class BoundTransport extends ModelTransport {
   override contextAccounting() {return this.inner.contextAccounting();}
   override capabilities() {return this.inner.capabilities();}
   override supportsNamespaceTools() {return this.inner.supportsNamespaceTools();}
-  override async authorizeRequest(request: ModelRequest): Promise<void> {let saved; try {saved = await submission.restore(this.store, this.receipt);} catch {throw new ModelError('Unavailable');} if (!ownedValueEqual(saved, this.record) || !ownedValueEqual(request.model, this.record.input.model)) throw new ModelError('InvalidRequest');}
-  override async startTextCompaction(request: ModelRequest): Promise<ModelStream> {await this.authorizeRequest(request); return this.inner.startTextCompaction(request);}
-  override async start(request: ModelRequest): Promise<ModelStream> {await this.authorizeRequest(request); return this.inner.start(request);}
+  override async authorizeRequest(request: ModelRequest,signal?:AbortSignal): Promise<void> {checkModelSignal(signal);let saved; try {saved = await submission.restore(this.store, this.receipt);} catch {throw new ModelError('Unavailable');} if (!ownedValueEqual(saved, this.record) || !ownedValueEqual(request.model, this.record.input.model)) throw new ModelError('InvalidRequest');}
+  override async startTextCompaction(request: ModelRequest,signal?:AbortSignal): Promise<ModelStream> {await this.authorizeRequest(request,signal); return this.inner.startTextCompaction(request,signal);}
+  override async start(request: ModelRequest,signal?:AbortSignal): Promise<ModelStream> {await this.authorizeRequest(request,signal); return this.inner.start(request,signal);}
 }

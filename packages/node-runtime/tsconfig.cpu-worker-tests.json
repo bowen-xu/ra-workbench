@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.node.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": false,
+    "rewriteRelativeImportExtensions": true,
+    "allowImportingTsExtensions": true,
+    "rootDir": ".",
+    "outDir": "../../.tmp/node-runtime-cpu-worker"
+  },
+  "include": [
+    "src/**/*.mts",
+    "tests/cpu-worker-task.mts",
+    "tests/cpu-worker.test.mts"
+  ],
+  "exclude": []
+}

@@ -1,3 +1,4 @@
+import {isJsonObject} from '@research-assistant/agent-core/primitives';
 // Original MCP stdio framing on the shared process owner. Aborted/late replies poison the client.
 import {FrameDecoder,encodeRequest,decodeResponse,McpError,type Request,type Response} from '@research-assistant/agent-core/mcp';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -18,4 +19,4 @@ export class StdioClient implements Disposable,AsyncDisposable{
  async [Symbol.asyncDispose]():Promise<void>{this.failed=true;try{await this.process[Symbol.asyncDispose]();}finally{this.input.close();}}
  [Symbol.dispose](){this.failed=true;this.process[Symbol.dispose]();this.input.close();}
 }
-export function isNotification(frame:Uint8Array){let value;try{value=decodeJsonValue(frame);}catch{throw new McpStdioError('Protocol',new McpError('InvalidRequest'));}if(value===null||typeof value!=='object'||Array.isArray(value))return false;if(Object.hasOwn(value,'id'))return false;const method=value.method;if(typeof method!=='string')return false;if(! /[^\p{White_Space}]/u.test(method)||Buffer.byteLength(method)>128||/\p{Cc}/u.test(method)||Object.hasOwn(value,'params')&&(value.params===null||typeof value.params!=='object'||Array.isArray(value.params)))throw new McpStdioError('Protocol',new McpError('InvalidRequest'));return true;}
+export function isNotification(frame:Uint8Array){let value;try{value=decodeJsonValue(frame);}catch{throw new McpStdioError('Protocol',new McpError('InvalidRequest'));}if(!isJsonObject(value))return false;if(Object.hasOwn(value,'id'))return false;const method=value.method;if(typeof method!=='string')return false;if(! /[^\p{White_Space}]/u.test(method)||Buffer.byteLength(method)>128||/\p{Cc}/u.test(method)||Object.hasOwn(value,'params')&&(value.params===undefined||!isJsonObject(value.params)))throw new McpStdioError('Protocol',new McpError('InvalidRequest'));return true;}

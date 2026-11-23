@@ -3,7 +3,7 @@ import type {Connection} from '../../../storage/connection.mts';
 import type {CheckpointRecord} from '../../writing-checkpoint-contracts.mts';
 import type {WritingWorkspaceSource} from '../../writing-workspace.mts';
 import {FileIndex} from '../../writing-workspace/index.mts';
-import {LeaseError} from '../../workspace/index.mts';
+import {LeaseError} from '../../workspace.mts';
 import {Flow} from '../../../ai/structured-resource-validation/flow.mts';
 import {Error as E} from '../workspace.mts';
 export interface RestorationSource<P=never>{checkpoint(db:Connection,manuscript:string,path:string):Promise<CheckpointRecord|null>;index(path:string):Promise<FileIndex>}

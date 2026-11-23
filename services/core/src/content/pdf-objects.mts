@@ -3,8 +3,10 @@ import {open,mkdir,copyFile,link,unlink,lstat,stat} from 'node:fs/promises';
 import type {FileHandle} from 'node:fs/promises';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
+import {runCpuTask} from '@research-assistant/node-runtime/cpu-worker';
 import type {Connection} from '../storage/connection.mts';
 import {PHYSICAL_SQL} from '../physical-original-sql.mts';
+import type {HashFileTaskInput, HashFileTaskOutput} from '../storage/hash-file-worker.mts';
 export class PdfObjectError extends Error {
  constructor(readonly kind:'Io'|'Database'|'InvalidPdf'|'UnsafeStoredObject',readonly original?:unknown){super(kind==='InvalidPdf'?`invalid PDF source: ${String(original)}`:kind==='UnsafeStoredObject'?'unsafe stored PDF object':original instanceof Error?original.message:String(original),original===undefined?undefined:{cause:original});this.name='PdfObjectError';}
 }
@@ -29,7 +31,7 @@ export class PdfPublicationCheckpoint {
 }
 async function temporary(directory:string){const filename=path.join(directory,`.tmp${randomUUID()}`),file=await open(filename,'wx',0o600);return {filename,file};}
 function pdfPath(directory:string,hash:string){return path.join(directory,hash.slice(0,2),hash.slice(2,4),hash+'.pdf');}
-export async function hashFile(filename:string):Promise<readonly[string,bigint]>{try{const file=await open(filename,'r');try{const size=(await file.stat({bigint:true})).size,hash=createHash('sha256'),buffer=Buffer.alloc(64*1024);for(;;){const {bytesRead}=await file.read(buffer,0,buffer.length,null);if(bytesRead===0)break;hash.update(buffer.subarray(0,bytesRead));}return [hash.digest('hex'),size];}finally{await file.close().catch(()=>{});}}catch(cause){throw cause instanceof PdfObjectError?cause:new PdfObjectError('Io',cause);}}
+export async function hashFile(filename:string):Promise<readonly[string,bigint]>{try{const extension=import.meta.url.endsWith('.mts')?'.mts':'.mjs',result=await runCpuTask<HashFileTaskInput,HashFileTaskOutput>({module:new URL(`../storage/hash-file-worker${extension}`,import.meta.url),exportName:'hashFile',input:{filename}});return [result.sha256,BigInt(result.byteSize)];}catch(cause){throw cause instanceof PdfObjectError?cause:new PdfObjectError('Io',cause);}}
 export class PdfObjectStore {
  private constructor(private readonly directory:string){}
  static forDirectory(directory:string){return new PdfObjectStore(directory);}

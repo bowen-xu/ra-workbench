@@ -18,6 +18,8 @@
   --ui-action-submit-background: #5f7b68;
   --ui-action-submit-hover-background: #4d6957;
   --ui-shadow-floating-toolbar: 0 13px 38px rgba(16, 22, 18, .32);
+  --app-page-zoom: 1;
+  --app-window-toolbar-height: 36px;
   --app-sidebar-width-expanded: 200px;
   --app-sidebar-width-collapsed: 64px;
   color: #222a25;

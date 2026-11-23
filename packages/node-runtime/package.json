@@ -10,6 +10,10 @@
     "./file-lock": {
       "types": "./lib/file-lock.d.mts",
       "import": "./lib/file-lock.mjs"
+    },
+    "./cpu-worker": {
+      "types": "./lib/cpu-worker.d.mts",
+      "import": "./lib/cpu-worker.mjs"
     }
   },
   "scripts": {

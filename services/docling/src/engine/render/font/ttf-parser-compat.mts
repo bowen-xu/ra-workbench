@@ -10,11 +10,74 @@ import type {Font} from '@pdf-lib/fontkit';
 
 const createFont = (createRequire(import.meta.url)('@pdf-lib/fontkit') as {create(data: Uint8Array): Font}).create;
 
+type FontCollection = {readonly fonts?: readonly Font[]};
+
+/** Fontkit returns a collection wrapper for TTC input; the Rust Face API owns one face. */
+function selectFont(data: Uint8Array, offset = 0): Font {
+  const collection = data[0] === 0x74 && data[1] === 0x74 && data[2] === 0x63 && data[3] === 0x66;
+  const value = createFont(offset > 0 && !collection ? data.slice(offset) : data) as Font & FontCollection & {_directoryPos?: number};
+  if (!Array.isArray(value.fonts)) return value;
+  const exact = value.fonts.find(font => (font as Font & {_directoryPos?: number})._directoryPos === offset);
+  const selected = exact ?? value.fonts[0];
+  if (selected === undefined) throw new Error('empty font collection');
+  return selected;
+}
+
 export class GlyphId { constructor(readonly value: number) {} }
-export enum PlatformId { Macintosh = 1, Windows = 3 }
+export enum PlatformId { Unicode = 0, Macintosh = 1, Windows = 3 }
 export interface Matrix { sx: number; ky: number; kx: number; sy: number; tx: number; ty: number }
 interface OutlineBuilder { moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; quadTo(x1: number, y1: number, x: number, y: number): void; curveTo(x1: number, y1: number, x2: number, y2: number, x: number, y: number): void; close(): void }
 interface CmapSubtable { platformId: PlatformId; encodingId: number; isUnicode(): boolean; glyphIndex(value: number): GlyphId | null }
+
+type RawCmap = {readonly version?: unknown; readonly [key: string]: unknown};
+const numberValue = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) ? value : null;
+const arrayValue = (value: unknown, index: number): number | null => {
+  if (typeof value !== 'object' || value === null || !('get' in value) || typeof value.get !== 'function') return null;
+  const result = value.get(index) as unknown;
+  return numberValue(result);
+};
+function rawCmapGlyphIndex(table: RawCmap | undefined, code: number): number | null {
+  if (table === undefined) return null;
+  const version = numberValue(table.version); if (version === null) return null;
+  if (version === 0) {
+    const map = table.codeMap; const glyph = arrayValue(map, code);
+    return glyph === null ? null : glyph;
+  }
+  if (version === 4) {
+    const ends = table.endCode, starts = table.startCode, deltas = table.idDelta, offsets = table.idRangeOffset;
+    const count = numberValue(table.segCount) ?? (numberValue(table.segCountX2) ?? 0) / 2;
+    if (ends === undefined || starts === undefined || deltas === undefined || offsets === undefined) return null;
+    for (let index = 0; index < count; index += 1) {
+      const end = arrayValue(ends, index), start = arrayValue(starts, index);
+      if (end === null || start === null || code < start || code > end) continue;
+      const delta = arrayValue(deltas, index) ?? 0, rangeOffset = arrayValue(offsets, index) ?? 0;
+      if (rangeOffset === 0) return (code + delta) & 0xffff;
+      const glyphIndexArray = table.glyphIndexArray;
+      const glyphIndex = arrayValue(glyphIndexArray, rangeOffset / 2 + (code - start) - (count - index));
+      return glyphIndex === null || glyphIndex === 0 ? 0 : (glyphIndex + delta) & 0xffff;
+    }
+    return 0;
+  }
+  if (version === 6 || version === 10) {
+    const first = numberValue(table.firstCode); if (first === null || code < first) return 0;
+    return arrayValue(table.glyphIndices, code - first) ?? 0;
+  }
+  if (version === 12 || version === 13) {
+    const groups = table.groups;
+    if (typeof groups !== 'object' || groups === null || !('length' in groups)) return null;
+    const length = numberValue(groups.length) ?? 0;
+    for (let index = 0; index < length; index += 1) {
+      if (!('get' in groups) || typeof groups.get !== 'function') return null;
+      const group = groups.get(index) as unknown;
+      if (typeof group !== 'object' || group === null) continue;
+      const start = numberValue(Reflect.get(group, 'startCharCode')), end = numberValue(Reflect.get(group, 'endCharCode'));
+      const glyph = numberValue(Reflect.get(group, 'glyphID'));
+      if (start !== null && end !== null && glyph !== null && code >= start && code <= end) return version === 12 ? glyph + code - start : glyph;
+    }
+    return 0;
+  }
+  return null;
+}
 
 const cp = (font: Font, value: number): GlyphId | null => {
   try { const id = font.glyphForCodePoint(value).id; return id === 0 ? null : new GlyphId(id); } catch { return null; }
@@ -37,9 +100,17 @@ const pathTo = (font: Font, gid: GlyphId, builder: OutlineBuilder): any | null =
 };
 
 class Cmap implements CmapSubtable {
-  constructor(private readonly font: Font, readonly platformId: PlatformId, readonly encodingId: number) {}
-  isUnicode(): boolean { return true; }
-  glyphIndex(value: number): GlyphId | null { return cp(this.font, value); }
+  constructor(private readonly font: Font, readonly platformId: PlatformId, readonly encodingId: number, private readonly raw?: RawCmap) {}
+  isUnicode(): boolean { return this.platformId === PlatformId.Unicode || this.platformId === PlatformId.Windows && [1, 10].includes(this.encodingId); }
+  glyphIndex(value: number): GlyphId | null {
+    const raw = rawCmapGlyphIndex(this.raw, value);
+    if (raw !== null) return raw === 0 ? null : new GlyphId(raw);
+    return cp(this.font, value);
+  }
+}
+
+function cmapPlatform(value: unknown): PlatformId | null {
+  return value === 0 ? PlatformId.Unicode : value === 1 ? PlatformId.Macintosh : value === 3 ? PlatformId.Windows : null;
 }
 
 export class CffTable {
@@ -51,7 +122,7 @@ export class CffTable {
         const info = rawCffInfo(bytes); if (info === null) return null;
         return new CffTable(createFont(wrapRawCff(bytes, info.glyphs)), info);
       }
-      const font = createFont(data); return font.cff === undefined || font.cff === null ? null : new CffTable(font, null);
+      const font = selectFont(data); return font.cff === undefined || font.cff === null ? null : new CffTable(font, null);
     } catch { return null; }
   }
   numberOfGlyphs(): number { return this.font.numGlyphs; }
@@ -67,7 +138,7 @@ export class CffTable {
 export interface FaceTables { glyf: object | null; cff: CffTable | null; cmap: {subtables: CmapSubtable[]} | null }
 export class Face {
   private constructor(readonly font: Font, readonly data: Uint8Array) {}
-  static parse(data: Uint8Array, offset = 0): Face | null { try { const bytes = data.slice(Math.max(0, offset)); return new Face(createFont(bytes), bytes); } catch { return null; } }
+  static parse(data: Uint8Array, offset = 0): Face | null { try { return new Face(selectFont(data, Math.max(0, offset)), data); } catch { return null; } }
   unitsPerEm(): number { return this.font.unitsPerEm; }
   numberOfGlyphs(): number { return this.font.numGlyphs; }
   glyphHorAdvance(gid: GlyphId): number | null { try { return this.font.widthOfGlyph(gid.value); } catch { return null; } }
@@ -76,7 +147,13 @@ export class Face {
   outlineGlyph(gid: GlyphId, builder: OutlineBuilder): any | null { return pathTo(this.font, gid, builder); }
   tables(): FaceTables {
     const cff = this.font.cff === undefined || this.font.cff === null ? null : new CffTable(this.font, null);
-    const cmap = {subtables: [new Cmap(this.font, PlatformId.Windows, 1), new Cmap(this.font, PlatformId.Macintosh, 0)]};
+    const rawTables = (this.font as Font & {cmap?: {tables?: readonly {platformID?: unknown; encodingID?: unknown; table?: unknown}[]}}).cmap?.tables ?? [];
+    const subtables = rawTables.flatMap(table => {
+      const platform = cmapPlatform(table.platformID), encoding = numberValue(table.encodingID);
+      return platform === null || encoding === null ? [] : [new Cmap(this.font, platform, encoding, table.table as RawCmap | undefined)];
+    });
+    if (subtables.length === 0) {subtables.push(new Cmap(this.font, PlatformId.Windows, 1), new Cmap(this.font, PlatformId.Macintosh, 0));}
+    const cmap = {subtables};
     return {glyf: cff === null ? {} : null, cff, cmap};
   }
 }

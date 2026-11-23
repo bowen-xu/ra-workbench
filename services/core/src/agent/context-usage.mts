@@ -27,3 +27,6 @@ const ObservationSerde = defineSerde<WindowUsageObservation>({kind: 'struct', de
 export const WindowUsageObservationSerde: Serde<WindowUsageObservation> = {shape: ObservationSerde.shape, encode: value => ObservationSerde.encode(value), decode: bytes => {const value = ObservationSerde.decode(bytes); return {...value, sample: new WindowUsageSample(value.sample)};}};
 export const WindowUsageStatusSerde = defineSerde<WindowUsageStatus>({kind: 'enum', variants: ['observed', 'estimated', 'unknown', 'stale'].map(name => ({name, shape: {kind: 'unit'}, unit: true}))});
 export const WindowUsageResponseSerde = defineSerde<WindowUsageResponse>({kind: 'struct', denyUnknown: false, fields: {schemaVersion: {shape: {kind: 'u8'}}, conversationId: {shape: {kind: 'uuid'}}, model: {shape: ref(ModelIdentitySerde)}, windowId: {shape: opt({kind: 'uuid'})}, watermark: {shape: {kind: 'u64'}}, rollbackEpoch: {shape: {kind: 'u64'}}, status: {shape: WindowUsageStatusSerde.shape}, currentTokens: {shape: opt({kind: 'u64'})}, observation: {shape: opt(ObservationSerde.shape)}}});
+
+export function validateSample(sample:WindowUsageSample):boolean{return WindowUsageSample.prototype.validate.call(sample);}
+export function observedTokens(sample:WindowUsageSample):bigint|null{return WindowUsageSample.prototype.observedTokens.call(sample);}

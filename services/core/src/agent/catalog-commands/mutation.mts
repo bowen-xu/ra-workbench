@@ -11,7 +11,7 @@ export class CatalogMutationProofDto {
 export const CatalogMutationProofDtoSerde = defineSerde<CatalogMutationProofDto>({kind: 'struct', denyUnknown: false, fields: {schemaVersion: {shape: {kind: 'u8'}}, operationId: {shape: {kind: 'uuid'}}, conversationId: {shape: {kind: 'uuid'}}, family: {shape: {kind: 'string'}}, epoch: {shape: {kind: 'uuid'}}, sqlFence: {shape: {kind: 'string'}}, replayed: {shape: {kind: 'bool'}}, result: {shape: {kind: 'unit'}}}});
 export class CatalogMutationCommandError extends Error {
   constructor(readonly kind: 'Domain' | 'Data', readonly original: CatalogCommandError | CatalogDataFailure) {super(original.message); this.name = 'CatalogMutationCommandError';}
-  static from(error: CatalogMutationError): CatalogMutationCommandError {return error.kind === 'domain' ? new CatalogMutationCommandError('Domain', CatalogCommandError.from(error.failure)) : new CatalogMutationCommandError('Data', error.failure);}
+  static from(error: unknown): CatalogMutationCommandError {if (!(error instanceof CatalogMutationError)) throw error; return error.failure instanceof CatalogDataFailure ? new CatalogMutationCommandError('Data', error.failure) : new CatalogMutationCommandError('Domain', CatalogCommandError.from(error.failure));}
   toJSON(): JsonValue {
     if(this.kind==='Domain')return (this.original as CatalogCommandError).toJSON();
     const failure=(this.original as CatalogDataFailure).toJSON();

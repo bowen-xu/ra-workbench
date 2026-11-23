@@ -11,6 +11,10 @@ await mkdir(checks, {recursive: true});
 // checks neither overwrite running JavaScript nor delete another test's files.
 const directory = await mkdtemp(path.join(checks, 'run-')), output = path.join(directory, 'lib');
 console.info(JSON.stringify({journalRuntimeEvidence: directory}));
+// The journal sources import the installed-style /file-lock subpath. Build
+// its shared producer before compiling this isolated consumer closure.
+execFileSync('pnpm', ['--filter', '@research-assistant/node-runtime', 'build'],
+  {cwd: root, stdio: 'inherit', timeout: 180000});
 execFileSync('pnpm', ['exec', 'tsc', '-p', 'tests/compatibility/tsconfig.journal.json', '--outDir', output, '--pretty', 'false'],
   {cwd: root, stdio: 'inherit', timeout: 180000});
 for (const entry of ['journal-contract', 'journal-crash']) {

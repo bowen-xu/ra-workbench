@@ -3,6 +3,8 @@ import {readFile, readdir, stat} from "node:fs/promises";
 import {join, resolve} from "node:path";
 import {Worker} from "node:worker_threads";
 
+type WorkerReply = Record<string, any>;
+
 // Run after a Vite production build into an ignored temporary directory:
 // node scripts/check-agent-markdown-worker.mjs .tmp/markdown-worker-build/assets
 // Use the actual browser worker artifact, without document/DOMParser shims.
@@ -18,12 +20,12 @@ self.postMessage=value=>parentPort.postMessage(value);
 ${source}
 parentPort.on("message", data=>self.onmessage({data}));`, {eval: true, execArgv: ["--input-type=module"]});
 let revision = 0;
-function render(value, reveal = false) {
+function render(value: string, reveal = false): Promise<WorkerReply> {
   const current = ++revision;
-  return new Promise((resolveReply, reject) => {
+  return new Promise<WorkerReply>((resolveReply, reject) => {
     const timer = setTimeout(() => {cleanup(); reject(new Error("MARKDOWN_WORKER_TEST_TIMEOUT"));}, 20_000);
-    const onError = error => {cleanup(); reject(error);};
-    const onReply = reply => {
+    const onError = (error: Error): void => {cleanup(); reject(error);};
+    const onReply = (reply: WorkerReply): void => {
       if (reply.revision !== current) return;
       cleanup(); resolveReply(reply);
     };

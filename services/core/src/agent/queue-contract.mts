@@ -6,7 +6,7 @@ import {UserInputSerde} from '@research-assistant/workbench-backend-sdk/agent-sh
 import type {ConversationBinding} from '@research-assistant/agent-core/conversation';
 import {ConversationBindingSerde} from '@research-assistant/agent-core/conversation';
 import type {InputQueue, QueueEdit} from '@research-assistant/agent-core/input-queue';
-import type {QueueStorageError as RepositoryError} from './repository/input-queue/error.mts';
+import {QueueStorageError as RepositoryError} from './repository/input-queue/error.mts';
 import {QueueStorageError} from './queue-contract/storage.mts';
 export {QueueStorageError};
 export {failure} from './queue-contract/storage.mts';
@@ -37,7 +37,7 @@ export function intoQueueEdit(edit: Edit): QueueEdit {
 }
 export class CommandError extends Error {
   constructor(readonly kind: 'Storage' | 'Invalid' | 'Conflict' | 'Busy' | 'Paused' | 'Capacity' | 'Closed' | 'Corrupt' | 'Unavailable', readonly detail: QueueStorageError | null = null) {super(kind); this.name = 'QueueCommandError';}
-  static from(error: RepositoryError): CommandError {return new CommandError(error.kind === 'Queue' ? error.queueError!.code : error.kind === 'Storage' ? 'Unavailable' : error.kind);}
+  static from(error: unknown): CommandError {if (!(error instanceof RepositoryError)) throw error;return new CommandError(error.kind === 'Queue' ? error.queueError!.code : error.kind === 'Storage' ? 'Unavailable' : error.kind);}
   toJSON(): JsonValue {return this.kind === 'Storage' ? {code: 'QUEUE_STORAGE_FAILURE', ...(this.detail!.toJSON() as Record<string, JsonValue>)} : {code: this.kind.slice(0, 1).toLowerCase() + this.kind.slice(1)};}
 }
 export interface Input {inputId: string; paused: boolean; text: string; userInput: readonly UserInput[]; origin: ConversationBinding | null}

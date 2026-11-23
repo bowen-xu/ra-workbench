@@ -16,6 +16,16 @@ function sessionError(error: unknown): never {
   if (error instanceof ProjectionError) throw new SessionError('Projection', error);
   throw error;
 }
+function canceled(): DOMException {return new DOMException('conversation operation canceled', 'AbortError');}
+function awaitOwned<Value>(operation: Promise<Value>, signal: AbortSignal | undefined): Promise<Value> {
+  if (signal === undefined) return operation;
+  return new Promise<Value>((resolve, reject) => {
+    const abort = (): void => reject(canceled());
+    signal.addEventListener('abort', abort, {once: true});
+    operation.then(value => {signal.removeEventListener('abort', abort); if (signal.aborted) abort(); else resolve(value);}, error => {signal.removeEventListener('abort', abort); reject(error);});
+    if (signal.aborted) abort();
+  });
+}
 /** Same fenced session owns journal and runtime token-window state.
  * Hosts must retain exclusive ownership across async methods and dispose on abandonment.
  */
@@ -27,7 +37,7 @@ export class DurableConversation extends SessionTokenBudgetOwner implements Disp
     let live: LiveConversation<AgentEvent> | undefined;
     try {
       live = await LiveConversation.create(store, lease, signal);
-      if (await live.persist() !== 0n) throw new StoreError('CorruptHistory');
+      if (await live.persist(signal) !== 0n) throw new StoreError('CorruptHistory');
       return new DurableConversation(live, new ConversationProjection(lease.conversation_id));
     } catch (error) {live?.discard(); return sessionError(error);}
   }
@@ -44,7 +54,7 @@ export class DurableConversation extends SessionTokenBudgetOwner implements Disp
         const next = page.next_offset;
         if (next === null) break;
         if (next !== projection.seq() || next >= durableCount || next <= previousSeq) throw new StoreError('CorruptHistory');
-        page = await store.history(HistoryQuery.new(lease.conversation_id, next, 500), signal);
+        page = await awaitOwned(store.history(HistoryQuery.new(lease.conversation_id, next, 500), signal), signal);
       }
       if (projection.seq() !== durableCount) throw new StoreError('CorruptHistory');
       return new DurableConversation(live, projection);

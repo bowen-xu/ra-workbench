@@ -18,3 +18,11 @@ syscall/errno capture. Blocking acquisition uses a bounded owned worker.
 The inherited implementation targets Darwin/Linux libc flock. Current physical
 verification is Darwin arm64; Linux execution and Windows LockFileEx remain
 separate migration gates. This move does not claim new platform support.
+
+`@research-assistant/node-runtime/cpu-worker` owns the explicit Node worker
+boundary for serializable CPU producers. Tasks identify a module export and a
+structured-clone input; started work is retained after caller cancellation,
+and `drainCpuWorkers()`/`closeCpuWorkers()`/`CpuWorker.close()` wait for the
+actual producer before release. Arbitrary closures are not silently treated as
+worker tasks. Worker result envelopes are validated before dispatch; malformed
+failure messages fail closed and still allow the started worker to drain.

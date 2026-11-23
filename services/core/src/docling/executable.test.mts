@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { prepareExecutable } from './executable.mts';
 import { FileLock } from './file-lock.mts';
 import { createPrivateDirectory } from './private-directory.mts';
@@ -31,4 +32,12 @@ test('model instances share publication lock', async t => {
   const publishing = prepareExecutable(source, root).then(path => { completed = true; return path; });
   await new Promise<void>(resolve => setImmediate(resolve)); assert.equal(completed, false); await lock.close();
   assert.equal(await publishing, join(directory, 'daemon'));
+});
+test('bundled Docling entry publishes a stable wrapper that retains sibling modules', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'docling-executable-')); t.after(() => rm(root, { recursive: true, force: true }));
+  const bundle = join(root, 'docling'); await mkdir(bundle, {recursive: true});
+  const main = join(bundle, 'main.mjs'), source = join(bundle, 'service.mjs'); await writeFile(main, 'export function createDaemonEnginePorts(){}; export async function runDaemonMain(){}'); await writeFile(source, 'bundle-entry');
+  const executable = await prepareExecutable(source, join(root, 'service')), wrapper = await readFile(executable, 'utf8');
+  assert.match(wrapper, new RegExp(`from ${JSON.stringify(pathToFileURL(main).href).replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}`));
+  assert.match(wrapper, /runDaemonMain\(process\.argv\.slice\(2\)/u);
 });

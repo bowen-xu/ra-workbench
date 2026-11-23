@@ -5,7 +5,11 @@ import path from "node:path";
 import {test} from "node:test";
 import {launchWorkbenchApiTestHost} from "../preview-host/api-test-client.mts";
 
-async function fixture(run, version = "0.8.0") {
+type Host = Awaited<ReturnType<typeof launchWorkbenchApiTestHost>>;
+type HostOptions = Parameters<typeof launchWorkbenchApiTestHost>[0];
+type HostRun = (host: HostOptions) => Promise<void>;
+
+async function fixture(run: HostRun, version = "0.8.0"): Promise<void> {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "workbench-api-client-"));
   const executable = path.join(directory, "host.mjs");
   await fs.writeFile(executable, `#!/usr/bin/env node
@@ -45,8 +49,11 @@ test("the public API client preserves independent responses, native errors and z
     const first = host.invoke("held");
     const second = host.invoke("release");
     assert.deepEqual(await Promise.all([first, second]), ["first", "second"]);
-    await assert.rejects(host.invoke("reject"), cause => cause.code === "fixture_rejected"
-      && cause.requestId === "original-request" && cause.httpStatus === 409);
+    await assert.rejects(host.invoke("reject"), (cause: unknown) => {
+      if (cause === null || typeof cause !== "object") return false;
+      const value = cause as Record<string, unknown>;
+      return value.code === "fixture_rejected" && value.requestId === "original-request" && value.httpStatus === 409;
+    });
     assert.deepEqual(await host.invoke("echo", {id: "synthetic"}), {arguments: {id: "synthetic"}, plugins: []});
     assert.deepEqual(await host.invoke("configuration"), {credentialPath: path.join(options.dataDirectory, "credentials.json")});
   } finally {
@@ -69,7 +76,7 @@ test("a public host consumer rejects an incompatible Workbench version", () => f
 test("an unencodable request leaves the host usable and closable", () => fixture(async options => {
   const host = await launchWorkbenchApiTestHost(options);
   try {
-    const arguments_ = {};
+    const arguments_: Record<string, unknown> = {};
     arguments_.self = arguments_;
     await assert.rejects(host.invoke("echo", arguments_), /circular/u);
     assert.deepEqual(await host.invoke("echo"), {arguments: {}, plugins: []});

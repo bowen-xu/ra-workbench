@@ -11,7 +11,6 @@ import {
 } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { prepareDictionary } from "./prepare-dictionary.mts";
 
 const WEB_BUILD_INPUTS = [
   "package.json",
@@ -23,9 +22,6 @@ const WEB_BUILD_INPUTS = [
   "docs/architecture/workbench-boundaries.policy.json",
   "docs/architecture/workbench-boundaries.baseline.json",
   "docs/architecture/runtime-note-sdk-surface.json",
-  "scripts/prepare-dictionary.mts",
-  "scripts/dictionary-suggestions.mts",
-  "scripts/extract-dictionary-archive.mts",
   "apps/web/index.html",
   "apps/web/package.json",
   "apps/web/public",
@@ -42,7 +38,12 @@ const WEB_BUILD_INPUTS = [
 const SCRIPT_DIRECTORY = dirname(fileURLToPath(import.meta.url));
 const REPOSITORY_ROOT = resolve(SCRIPT_DIRECTORY, "..");
 
-function collectFiles(path, label) {
+type BuildEnvironment = NodeJS.ProcessEnv;
+interface BuildPaths {readonly dist: string; readonly index: string; readonly marker: string;}
+interface BuildResult extends BuildPaths {readonly inputFingerprint: string; readonly rebuilt: boolean;}
+type WebBuild = (root: string, environment: BuildEnvironment) => void;
+
+function collectFiles(path: string, label: string): string[] {
   if (!existsSync(path)) throw new Error(`Web build ${label} is missing: ${path}`);
   const entries = readdirSync(path, { withFileTypes: true });
   return entries.flatMap((entry) => {
@@ -51,7 +52,7 @@ function collectFiles(path, label) {
   });
 }
 
-function resolveInputFiles(root) {
+function resolveInputFiles(root: string): string[] {
   return WEB_BUILD_INPUTS.flatMap((input) => {
     const path = resolve(root, input);
     if (!existsSync(path)) throw new Error(`Web build input is missing: ${path}`);
@@ -59,18 +60,18 @@ function resolveInputFiles(root) {
   }).sort((left, right) => left.localeCompare(right));
 }
 
-function filesAtPath(path, label) {
+function filesAtPath(path: string, label: string): string[] {
   try {
     return collectFiles(path, label).sort((left, right) =>
       left.localeCompare(right),
     );
-  } catch (error) {
+  } catch (error: any) {
     if (error?.code === "ENOTDIR") return [path];
     throw error;
   }
 }
 
-function fingerprintFiles(root, files, environment = {}) {
+function fingerprintFiles(root: string, files: readonly string[], environment: BuildEnvironment = {}): string {
   const hash = createHash("sha256");
   for (const [key, value] of Object.entries(environment).sort(([left], [right]) =>
     left.localeCompare(right),
@@ -85,7 +86,7 @@ function fingerprintFiles(root, files, environment = {}) {
   return hash.digest("hex");
 }
 
-function buildEnvironmentFingerprint(environment) {
+function buildEnvironmentFingerprint(environment: BuildEnvironment): BuildEnvironment {
   return Object.fromEntries(
     Object.entries(environment).filter(
       ([key]) => key === "NODE_ENV" || key.startsWith("VITE_")
@@ -94,7 +95,7 @@ function buildEnvironmentFingerprint(environment) {
   );
 }
 
-export function webBuildFingerprint({ root, environment = process.env }) {
+export function webBuildFingerprint({ root, environment = process.env }: {readonly root: string; readonly environment?: BuildEnvironment}): string {
   return fingerprintFiles(
     root,
     resolveInputFiles(root),
@@ -102,7 +103,7 @@ export function webBuildFingerprint({ root, environment = process.env }) {
   );
 }
 
-export function webBuildPaths(root) {
+export function webBuildPaths(root: string): BuildPaths {
   return {
     dist: resolve(root, "apps/web/dist"),
     index: resolve(root, "apps/web/dist/index.html"),
@@ -110,11 +111,11 @@ export function webBuildPaths(root) {
   };
 }
 
-function outputFingerprint(root, dist) {
+function outputFingerprint(root: string, dist: string): string {
   return fingerprintFiles(root, filesAtPath(dist, "output"));
 }
 
-function runWebBuild(root, environment) {
+function runWebBuild(root: string, environment: BuildEnvironment): void {
   const result = spawnSync(
     "pnpm",
     ["--filter", "@research-assistant/web", "build"],
@@ -127,7 +128,7 @@ export function prepareWebBuild({
   root = REPOSITORY_ROOT,
   environment = process.env,
   build = runWebBuild,
-} = {}) {
+}: {readonly root?: string; readonly environment?: BuildEnvironment; readonly build?: WebBuild} = {}): BuildResult {
   const paths = webBuildPaths(root);
   const inputFingerprint = webBuildFingerprint({ root, environment });
   if (existsSync(paths.index) && existsSync(paths.marker)) {
@@ -168,7 +169,6 @@ if (
   import.meta.url === pathToFileURL(invokedPath).href
 ) {
   try {
-    await prepareDictionary();
     prepareWebBuild();
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));

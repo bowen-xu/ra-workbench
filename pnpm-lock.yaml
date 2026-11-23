@@ -325,6 +325,9 @@ importers:
       '@appthreat/sqlite3':
         specifier: 9.1.0
         version: 9.1.0
+      '@research-assistant/node-runtime':
+        specifier: workspace:*
+        version: link:../node-runtime
       '@research-assistant/workbench-backend-sdk':
         specifier: file:../../.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz
         version: file:.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz
@@ -1178,7 +1181,7 @@ packages:
     version: 0.1.0
 
   '@research-assistant/note-query@file:.dependencies/sdk/web/note-query-0.1.0.tgz':
-    resolution: {integrity: sha512-jZk7sHq9YPQ/XGxIXznOp/eT5mla6HeTv3JxzycNqsEAXEAoo1neskMWbr9lg2l4dt1foohbnSovNz5Yx4mGsQ==, tarball: file:.dependencies/sdk/web/note-query-0.1.0.tgz}
+    resolution: {integrity: sha512-/TClTqL+5sD6aRqPkMHdbpcZXuguqgHSUY/WLxuBJ9iuof5wtXLGHKRvso0Dx80HrcmK0D8yoA4GxzwZTVoBoA==, tarball: file:.dependencies/sdk/web/note-query-0.1.0.tgz}
     version: 0.1.0
 
   '@research-assistant/semantic-engine-api@file:.dependencies/sdk/web/semantic-engine-api-0.1.0.tgz':
@@ -1186,7 +1189,7 @@ packages:
     version: 0.1.0
 
   '@research-assistant/workbench-backend-sdk@file:.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz':
-    resolution: {integrity: sha512-aftqzeg6a5qAG30I+EC4zYidBDi22AQx3Cqycriceg2rc1npOaMiJSjw9IhoDvbct8a7IFN2K0u9dEqDglYKKg==, tarball: file:.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz}
+    resolution: {integrity: sha512-D5HqbzQIR1qz23ZN4ephTt3XKOPgVNbniefWaF7qzaTyBzIwAdEqsqEC0IMsU2M3KmnYDk2veoFm3gyNIf9hPw==, tarball: file:.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz}
     version: 0.1.0
 
   '@research-assistant/workbench-sdk@file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz':

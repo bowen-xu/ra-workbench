@@ -8,7 +8,7 @@ export type OriginalResult<T>={ok:true;value:T}|{ok:false;error:unknown};
 export type Received<T>={kind:'received';value:OriginalResult<T>}|{kind:'timeout'};
 export interface OwnedThreadCall<T>{entered(timeoutMs:number):Promise<void>;receive(timeoutMs:number):Promise<Received<T>>;join():Promise<OriginalResult<T>>}
 export interface RetirementRaceBindings{
- installScalarFunction(db:Database,name:string,arity:number,flags:'SQLITE_UTF8',callback:()=>number):Promise<void>;
+ installScalarFunction(db:Database,name:string,arity:number,flags:'SQLITE_UTF8',callback:()=>number|Promise<number>):Promise<void>;
  spawnWrite(db:Database,command:JournalCommand,options:WriteOptions):Promise<OwnedThreadCall<Awaited<ReturnType<Database['write']>>>>;
  spawnCancel(db:Database,intent:CancelPreviewIntent):Promise<OwnedThreadCall<Awaited<ReturnType<Database['cancelQueuePreview']>>>>;
 }

@@ -4,7 +4,7 @@ import {open, rename, unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import {AsyncMutex} from '../storage/synchronization.mts';
 import type {AppStore} from '../storage/index.mts';
-import type {JsonCredentialStore} from '../ai/credentials.mts';
+import type {JsonCredentialStore} from '../ai/credential.mts';
 import type {AgentSessionService} from './service.mts';
 import * as skillImport from './skills/import.mts';
 import * as mcpConfig from './mcp-config.mts';

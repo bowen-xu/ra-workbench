@@ -18,6 +18,10 @@ export async function startReporting(writer:Database,command:JournalCommand,opti
 }
 /** Executed on the same physical SQL owner that later executes the TEMP trigger.
  * Native createScalarFunction API binding remains an ordinary compile/adapter gate. */
-export async function installScalarFunction(writer:Database,name:string,arity:number,flags:'SQLITE_UTF8',callback:()=>number):Promise<void>{
- const db=await writer.lock();try{await db.raw.createScalarFunction(name,arity,flags,()=>callback());}finally{await db.close();}
+export async function installScalarFunction(writer:Database,name:string,arity:number,flags:'SQLITE_UTF8',callback:()=>number|Promise<number>):Promise<void>{
+ const db=await writer.lock();try{
+  const physical=db.raw as unknown as {asyncFunction?: (name:string,options:Record<string, boolean>,arity:number,callback:()=>number|Promise<number>,timeoutMs?:number)=>unknown; function:(name:string,options:Record<string, boolean>,callback:()=>number|Promise<number>)=>unknown};
+  if(typeof physical.asyncFunction==='function') physical.asyncFunction(name,{deterministic:false,innocuous:false,directOnly:false},arity,callback,30_000);
+  else physical.function(name,{deterministic:false,innocuous:false,directOnly:false},callback);
+ }finally{await db.close();}
 }

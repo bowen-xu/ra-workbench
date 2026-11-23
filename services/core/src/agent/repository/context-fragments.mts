@@ -16,7 +16,7 @@ export async function recordIn(db: Connection, batch: FragmentBatch): Promise<Re
     if (active !== null) current = active.window_id; else {const initial = await db.get('select window_id from agent_initial_context_windows where conversation_id=?1', [batch.conversation_id]); if (initial === undefined) throw new Error(); try {current = stringifyUuid(parseUuid(String(initial.window_id)));} catch {throw new E('Invalid');}}
     if (current !== batch.window_id) throw new E('Conflict'); const turn = history.turn(batch.turn_id); if (turn === undefined) throw new E('Inactive'); const position = turn.itemOrder.indexOf(batch.anchor_item_id); if (position === -1) throw new E('Invalid');
     if (turn.itemOrder.slice(position + 1).some(id => {const item = turn.items.get(id); return item === undefined || !item.completed || item.kind.type !== 'userMessage';})) throw new E('Invalid');
-    if ([...turn.items.values()].some(item => item.kind.type === 'toolCall' && ![...turn.items.values()].some(result => result.kind.type === 'toolResult' && result.kind.callId === item.kind.callId && result.completed))) throw new E('Invalid');
+    if ([...turn.items.values()].some(item=>{const kind=item.kind;return kind.type==='toolCall'&&![...turn.items.values()].some(result=>result.kind.type==='toolResult'&&result.kind.callId===kind.callId&&result.completed);})) throw new E('Invalid');
     await db.run('insert into agent_context_fragments(conversation_id,window_id,boundary_seq,turn_id,anchor_item_id,fragments_json) values(?1,?2,?3,?4,?5,?6)', [batch.conversation_id, batch.window_id, batch.boundary_seq, batch.turn_id, batch.anchor_item_id, encoded]); return 'Recorded';
   } catch (cause) {throw cause instanceof E ? cause : new E('Storage');}
 }

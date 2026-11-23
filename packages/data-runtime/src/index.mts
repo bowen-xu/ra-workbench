@@ -10,6 +10,8 @@ export {LogIoCounters} from './io-counters.mts';
 export type {LogIoSnapshot} from './io-counters.mts';
 export {Account, FileLease, Reservation, QuotaFailure} from './extent.mts';
 export type {ExtentUsage} from './extent.mts';
+export {SharedQuota, SharedQuotaError, SharedReservation} from './shared-quota.mts';
+export type {SharedQuotaKind, SharedQuotaOptions, SharedQuotaUsage} from './shared-quota.mts';
 
 export {LogConfig} from './config.mts';
 export {LogError} from './error.mts';

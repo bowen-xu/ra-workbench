@@ -33,7 +33,9 @@ const sidecars = [
   "tableformer/decoder.onnx.data",
   "tableformer/bbox.onnx.data",
 ];
-export async function hashModel(path) {
+interface ModelFile {readonly path: string; readonly sha256: string; readonly sizeBytes: number;}
+interface ModelManifest {readonly schemaVersion: number; readonly engineVersion: string; readonly engineCommit: string; readonly precision: string; readonly version: string; readonly files: readonly ModelFile[];}
+export async function hashModel(path: string): Promise<{sha256: string; sizeBytes: number}> {
   const digest = createHash("sha256");
   let sizeBytes = 0;
   for await (const bytes of createReadStream(path)) {
@@ -42,7 +44,7 @@ export async function hashModel(path) {
   }
   return { sha256: digest.digest("hex"), sizeBytes };
 }
-export function modelBundleName(files) {
+export function modelBundleName(files: readonly ModelFile[]): string {
   return createHash("sha256")
     .update(
       JSON.stringify([
@@ -57,8 +59,8 @@ export function modelBundleName(files) {
     .digest("hex");
 }
 /** Publish only explicit model data and license files; never copy executable or arbitrary source files. */
-export async function publishModels({ root = process.cwd(), source, version }) {
-  if (!source || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(version ?? ""))
+export async function publishModels({ root = process.cwd(), source, version }: {root?: string; source?: string | undefined; version?: string | undefined}): Promise<{manifest: ModelManifest; name: string; directory: string}> {
+  if (!source || typeof version !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(version))
     throw new Error("Use --source <FP32 directory> --version <model version>");
   const input = await realpath(resolve(source));
   const entries = [...REQUIRED_MODELS];
@@ -67,7 +69,7 @@ export async function publishModels({ root = process.cwd(), source, version }) {
       await stat(resolve(input, file));
       entries.push(file);
     } catch (error) {
-      if (error.code !== "ENOENT") throw error;
+      if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "ENOENT") throw error;
     }
   }
   const licenses = (await readdir(resolve(input, "licenses"))).filter((name) =>
@@ -77,7 +79,7 @@ export async function publishModels({ root = process.cwd(), source, version }) {
     throw new Error("Model license files are required under source/licenses/");
   entries.push(...licenses.map((name) => `licenses/${name}`));
   if (entries.length > 32) throw new Error("Too many model resource files");
-  const files = [];
+  const files: ModelFile[] = [];
   for (const path of entries) {
     const canonical = await realpath(resolve(input, path));
     if (!canonical.startsWith(`${input}${sep}`))
@@ -120,7 +122,7 @@ export async function publishModels({ root = process.cwd(), source, version }) {
     try {
       await rename(staging, resolve(destination, name));
     } catch (error) {
-      if (!["EEXIST", "ENOTEMPTY"].includes(error.code)) throw error;
+      if (typeof error !== "object" || error === null || !("code" in error) || !["EEXIST", "ENOTEMPTY"].includes(String(error.code))) throw error;
       for (const file of files) {
         const existing = await hashModel(resolve(destination, name, file.path));
         if (
@@ -144,7 +146,7 @@ if (
 ) {
   try {
     const args = process.argv.slice(2).filter((a) => a !== "--");
-    const option = (name) => args[args.indexOf(name) + 1];
+    const option = (name: string): string | undefined => args[args.indexOf(name) + 1];
     const result = await publishModels({
       source: args.includes("--source") ? option("--source") : undefined,
       version: args.includes("--version") ? option("--version") : undefined,
@@ -153,7 +155,7 @@ if (
       `FP32 models ${result.manifest.version}: ${result.directory}\nServe with pnpm release:serve`,
     );
   } catch (error) {
-    console.error(error.message);
+    console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
   }
 }

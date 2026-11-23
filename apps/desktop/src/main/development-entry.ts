@@ -5,6 +5,11 @@ import {startNativeDesktop} from './native-start.js';
 import {developmentRendererOrigin} from './development-renderer.js';
 import {decodeInitialization, type DesktopInitialization} from '../../../../services/core/src/app/electron-protocol.mjs';
 
+const developmentData = process.env.RA_DEVELOPMENT_DATA_DIRECTORY;
+if (developmentData === undefined) throw new Error('DEVELOPMENT_DATA_DIRECTORY_REQUIRED');
+app.setPath('userData', developmentData);
+app.setName('Research Assistant Dev');
+
 /** Private parent channel requests the original UI save/quit gate. No force kill,
  * timeout-based restart, raw evaluation or extra renderer capability is exposed. */
 export async function startDevelopmentDesktop(applicationRoot: string): Promise<void> {
