@@ -49,7 +49,7 @@ async function pruneDevelopmentFiles(directory: string): Promise<void> {
   for (const entry of entries) {
     const target = path.join(directory, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name === 'koffi') { await pruneKoffiPackage(target); continue; }
+      if (entry.name === 'koffi' && await isKoffiPackage(target)) { await pruneKoffiPackage(target); continue; }
       if (isForeignPlatformPath(target)) { await rm(target, {recursive: true, force: true}); continue; }
       await pruneDevelopmentFiles(target);
       continue;
@@ -78,6 +78,13 @@ async function pruneKoffiPackage(directory: string): Promise<void> {
   await rm(path.join(directory, 'doc'), {recursive: true, force: true});
   await mkdir(path.join(directory, 'build/koffi/darwin_arm64'), {recursive: true});
   await rename(retained, path.join(directory, 'build/koffi/darwin_arm64/koffi.node'));
+}
+
+async function isKoffiPackage(directory: string): Promise<boolean> {
+  try {
+    const metadata = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8')) as {name?: unknown};
+    return metadata.name === 'koffi';
+  } catch { return false; }
 }
 
 function isForeignPlatformPath(target: string): boolean {
