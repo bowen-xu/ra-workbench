@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import sqlite3 from '@appthreat/sqlite3';
 import { SOURCE_ENGINE_VERSION, SERVICE_REVISION } from './model-resources.mts';
 import { migrate } from '../storage/testing-migrations.mts';
-import { acquireStartLock } from './launcher.mts';
+import { acquireStartLock, configureModelEnvironment, spawnTrayHelper } from './launcher.mts';
 import { DoclingServiceManager } from './manager.mts';
 import { buildConvertPdfPayload } from './manager/conversion.mts';
 import { shouldStartOnAppStart } from './index.mts';
@@ -39,6 +39,12 @@ test('lease messages allow missing observability counts', () => {
 test('rejects non loopback or incompatible daemon registry', () => {
   assert.throws(() => validateRegistry({ ...registryRecord(), httpBaseUrl: 'http://0.0.0.0:5001' }));
   assert.throws(() => validateRegistry({ ...registryRecord(), protocolVersion: 999 }), { kind: 'Incompatible' });
+});
+test('launched daemon is headless and Node hosts do not create a tray helper', async () => {
+  const environment = configureModelEnvironment({ELECTRON_RUN_AS_NODE: '1', DOCLING_RS_EP: 'cuda', ORT_DISABLE_TELEMETRY: '1'}, '/tmp/docling-models');
+  assert.equal(environment.RESEARCH_ASSISTANT_DOCLING_HEADLESS, '1');
+  assert.equal(environment.DOCLING_RS_EP, 'cpu');
+  assert.equal(await spawnTrayHelper('/tmp/docling-tray-helper.js', '/tmp/registry', '/tmp/token', '/tmp'), undefined);
 });
 test('parsing never starts disconnected service and startup is attempted once', async t => {
   const root = await mkdtemp(join(tmpdir(), 'docling-manager-')); t.after(() => rm(root, { recursive: true, force: true }));
