@@ -76,24 +76,23 @@ export interface DesktopBridge {
 }
 
 export interface DesktopTrafficLightGeometry {
+  readonly toolbarTop: number;
   readonly toolbarHeight: number;
   readonly zoomFactor: number;
 }
 
 /** Geometry shared by the Web toolbar and the native macOS traffic lights.
- * The Tauri window used a 36px toolbar and positioned the native controls at
- * y=21. Electron keeps the same baseline and moves only the vertical center
- * when WebView page zoom changes. */
+ * The position is derived from the renderer's actual toolbar rectangle; no
+ * Tauri titlebar coordinate is reused. */
 export const DESKTOP_WINDOW_TOOLBAR_HEIGHT = 36;
 export const DESKTOP_MAC_TRAFFIC_LIGHT_SIZE = 16;
 export const DESKTOP_MAC_TRAFFIC_LIGHT_X = 14;
-export const DESKTOP_MAC_TRAFFIC_LIGHT_BASE_Y = 21;
-export function desktopMacTrafficLightPosition({toolbarHeight, zoomFactor}: DesktopTrafficLightGeometry): {readonly x: number; readonly y: number} {
+export function desktopMacTrafficLightPosition({toolbarTop, toolbarHeight, zoomFactor}: DesktopTrafficLightGeometry): {readonly x: number; readonly y: number} {
+  const scaledToolbarTop = toolbarTop * zoomFactor;
   const scaledToolbarHeight = toolbarHeight * zoomFactor;
   return {
     x: DESKTOP_MAC_TRAFFIC_LIGHT_X,
-    y: Math.round(DESKTOP_MAC_TRAFFIC_LIGHT_BASE_Y
-      + (scaledToolbarHeight - DESKTOP_WINDOW_TOOLBAR_HEIGHT) / 2),
+    y: Math.round(scaledToolbarTop + (scaledToolbarHeight - DESKTOP_MAC_TRAFFIC_LIGHT_SIZE) / 2),
   };
 }
 

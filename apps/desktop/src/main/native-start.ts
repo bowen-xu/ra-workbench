@@ -32,10 +32,10 @@ export async function startNativeDesktop(applicationRoot: string, initialization
       // top rail while macOS traffic lights remain visible over it.
       // Electron's hidden titlebar is the closest equivalent to Tauri's
       // Overlay + hiddenTitle configuration. Center the native controls in
-      // the same 36px rail as the Web toolbar. The shared baseline preserves
-      // the old Tauri y=21 position and zoom updates recenter it below.
+      // the same 36px rail as the Web toolbar; the renderer later supplies
+      // the actual toolbar rectangle for every zoom and layout transition.
       titleBarStyle: 'hidden' as const,
-      trafficLightPosition: desktopMacTrafficLightPosition({toolbarHeight: DESKTOP_WINDOW_TOOLBAR_HEIGHT, zoomFactor: 1}),
+      trafficLightPosition: desktopMacTrafficLightPosition({toolbarTop: 0, toolbarHeight: DESKTOP_WINDOW_TOOLBAR_HEIGHT, zoomFactor: 1}),
     } : {}),
     webPreferences: {
     preload: path.join(applicationRoot, 'apps/desktop/src/preload/index.cjs'), contextIsolation: true, sandbox: true,
