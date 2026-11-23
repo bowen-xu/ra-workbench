@@ -1,4 +1,4 @@
-import {app} from 'electron';
+import {app, protocol} from 'electron';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {startNativeDesktop} from './native-start.js';
@@ -9,6 +9,9 @@ const developmentData = process.env.RA_DEVELOPMENT_DATA_DIRECTORY;
 if (developmentData === undefined) throw new Error('DEVELOPMENT_DATA_DIRECTORY_REQUIRED');
 app.setPath('userData', developmentData);
 app.setName('Research Assistant Dev');
+protocol.registerSchemesAsPrivileged(['ra-workbench', 'ra-workbench-core'].map(scheme => ({scheme, privileges: {
+  standard: true, secure: true, supportFetchAPI: true, stream: true,
+}})));
 
 /** Private parent channel requests the original UI save/quit gate. No force kill,
  * timeout-based restart, raw evaluation or extra renderer capability is exposed. */
