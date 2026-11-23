@@ -16,7 +16,8 @@ export async function acquireStartLock(path: string): Promise<FileLock> {
 export async function spawnDaemon(settings: DoclingSettings, daemonScriptPath: string, registryPath: string,
   tokenPath: string, serviceDirectory: string, modelDirectory: string, serviceRoot: string): Promise<ChildProcess> {
   const executable = await prepareExecutable(daemonScriptPath, serviceRoot);
-  const trayExecutable = await prepareTrayExecutable(daemonScriptPath, serviceRoot);
+  const trayExecutable = process.platform === 'darwin' && process.versions.electron !== undefined
+    ? await prepareTrayExecutable(daemonScriptPath, serviceRoot) : undefined;
   const child = spawn(process.execPath, [executable, '--model-directory', modelDirectory, '--registry-path', registryPath,
     '--token-path', tokenPath, '--default-port', String(settings.defaultPort), '--fallback-start-port', String(settings.fallbackStartPort),
     '--fallback-end-port', String(settings.fallbackEndPort), '--idle-shutdown-ms', String(settings.idleShutdownMs)],
