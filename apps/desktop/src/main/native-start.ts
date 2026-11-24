@@ -12,9 +12,16 @@ import {desktopMacTrafficLightPosition, DESKTOP_WINDOW_TOOLBAR_HEIGHT} from '../
 export async function startNativeDesktop(applicationRoot: string, initialization?: DesktopInitialization, visible = true, rendererServer?: string) {
   await app.whenReady();
   const rendererRoot = path.join(applicationRoot, 'renderer');
+  let core: ElectronCoreProcess | undefined;
   protocol.handle('ra-workbench', async request => {
+    const url = new URL(request.url);
+    if (url.hostname === 'app' && (url.pathname === '/plugins' || url.pathname.startsWith('/plugins/'))) {
+      if (core === undefined) return new Response('DESKTOP_PLUGIN_CORE_NOT_READY', {status: 503});
+      const coreUrl = new URL(`ra-workbench-core://localhost${url.pathname}${url.search}`);
+      return core.resource(new Request(coreUrl, {method: request.method, headers: request.headers}));
+    }
     if (rendererServer !== undefined) return developmentRendererDocumentResponse(request, rendererServer, (input, init) => net.fetch(String(input), init));
-    const url = new URL(request.url), relative = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
+    const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
     const resolved = path.resolve(rendererRoot, relative);
     if (url.hostname !== 'app' || !resolved.startsWith(rendererRoot + path.sep)) return new Response('DESKTOP_RESOURCE_DENIED', {status: 403});
     return net.fetch(pathToFileURL(resolved).href);
@@ -46,7 +53,7 @@ export async function startNativeDesktop(applicationRoot: string, initialization
   window.webContents.on('will-navigate', event => event.preventDefault());
   let bridge: ElectronRendererBridge | undefined;
   const host = new ElectronCoreMainHost(window, path.join(applicationRoot, 'renderer'), (name, bytes) => bridge?.publish(name, bytes), message => console.error(message), rendererServer);
-  const core = new ElectronCoreProcess(path.join(applicationRoot, 'services/core/lib/src/app/electron-entry.mjs'), options, host);
+  core = new ElectronCoreProcess(path.join(applicationRoot, 'services/core/lib/src/app/electron-entry.mjs'), options, host);
   host.attach(core); bridge = new ElectronRendererBridge(window, core);
   // macOS installs its sole termination guard through the original bootstrap.
   // Other platforms forward the shell request to that same Core lifecycle.

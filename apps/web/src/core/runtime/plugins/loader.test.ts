@@ -39,10 +39,10 @@ it("imports validated same-origin resources in dependency order without activati
   expect(result.plugins.map(plugin => plugin.manifest.id)).toEqual(["provider", "consumer"]);
   expect(result.plugins.map(plugin => plugin.packageKey)).toEqual([key(2), key(1)]);
   expect(state.importModule.mock.calls.map(([url]) => url)).toEqual([
-    `ra-workbench-core://localhost/plugins/${key(2)}/assets/entry.js`, `ra-workbench-core://localhost/plugins/${key(1)}/assets/entry.js`,
+    `ra-workbench://app/plugins/${key(2)}/assets/entry.js`, `ra-workbench://app/plugins/${key(1)}/assets/entry.js`,
   ]);
   expect(result.plugins.map(plugin => plugin.styles)).toEqual([
-    [`ra-workbench-core://localhost/plugins/${key(2)}/assets/entry.css`], [`ra-workbench-core://localhost/plugins/${key(1)}/assets/entry.css`],
+    [`ra-workbench://app/plugins/${key(2)}/assets/entry.css`], [`ra-workbench://app/plugins/${key(1)}/assets/entry.css`],
   ]);
   expect(result.plugins[0]?.module).toBe(state.module);
   expect(state.activate).not.toHaveBeenCalled();
@@ -230,7 +230,7 @@ it("drops records for absent packages and treats a changed package hash as a new
   state.gateway.discover.mockResolvedValueOnce({packages: [{packageKey: key(3), manifest: manifest()}]});
   await state.loader.load();
   expect(state.importModule.mock.calls.map(([url]) => url)).toEqual([
-    `ra-workbench-core://localhost/plugins/${key(1)}/assets/entry.js`, `ra-workbench-core://localhost/plugins/${key(1)}/assets/entry.js`, `ra-workbench-core://localhost/plugins/${key(3)}/assets/entry.js`,
+    `ra-workbench://app/plugins/${key(1)}/assets/entry.js`, `ra-workbench://app/plugins/${key(1)}/assets/entry.js`, `ra-workbench://app/plugins/${key(3)}/assets/entry.js`,
   ]);
 });
 
@@ -259,7 +259,7 @@ it("preflights native packages through the same dependency and capability resolv
   const loaded = await state.loader.load();
   expect(loaded.plugins.map(plugin => plugin.manifest.id)).toEqual(["consumer"]);
   expect(loaded.bindings).toEqual(resolved.bindings);
-  expect(state.importModule.mock.calls.map(([url]) => url)).toEqual([`ra-workbench-core://localhost/plugins/${key(1)}/assets/entry.js`]);
+  expect(state.importModule.mock.calls.map(([url]) => url)).toEqual([`ra-workbench://app/plugins/${key(1)}/assets/entry.js`]);
   expect(state.activate).not.toHaveBeenCalled();
 });
 
@@ -274,7 +274,7 @@ it("imports a combined package's genuine frontend once while preserving its nati
   const state = setup(catalog(nativeManifest({entry: "writing.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME})));
   const result = await state.loader.load();
   expect(result.plugins[0]?.manifest.native?.entry).toBe("native/writing-host");
-  expect(result.plugins[0]?.entryUrl).toBe(`ra-workbench-core://localhost/plugins/${key(1)}/writing.js`);
+  expect(result.plugins[0]?.entryUrl).toBe(`ra-workbench://app/plugins/${key(1)}/writing.js`);
   expect(state.importModule).toHaveBeenCalledTimes(1);
   expect(state.activate).not.toHaveBeenCalled();
 });

@@ -134,12 +134,10 @@ export function resolveRuntimePluginDiscovery(
 }
 
 function resourceUrl(pkg: ResolvedRuntimePluginPackage, path: string): string {
-  // Both segments have already been decoded. The Core resource handler owns
-  // the package snapshot; the renderer document itself is served from the
-  // separate ra-workbench://app origin. Keep the explicit Core origin here so
-  // ESM imports and stylesheet links reach the same authenticated resource
-  // protocol instead of falling through to the renderer's static directory.
-  return `ra-workbench-core://localhost/plugins/${pkg.packageKey}/${path}`;
+  // The renderer document and plugin modules share one origin. The main
+  // process routes this controlled path to Core's authenticated package
+  // snapshot handler; bundled /sdk/v1 imports stay same-origin as well.
+  return `ra-workbench://app/plugins/${pkg.packageKey}/${path}`;
 }
 
 function decodeModule(value: unknown, pkg: ResolvedRuntimePluginPackage): RuntimePluginModule {

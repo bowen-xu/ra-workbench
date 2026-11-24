@@ -33,8 +33,8 @@ function harness(t: TestContext) {
   };
   const app = configure(platform);
   t.after(async () => {await app.literatureTrace.shutdown(); await app.nativePreview.shutdown(); await app.catalog[Symbol.asyncDispose]();});
-  return {app, reports, resolutions, shared, async request(url: string, method = 'GET') {
-    assert.ok(handler); return handler(new Request(url, {method}));
+  return {app, reports, resolutions, shared, async request(url: string, method = 'GET', headers?: HeadersInit) {
+    assert.ok(handler); return handler(new Request(url, {method, headers}));
   }};
 }
 
@@ -45,6 +45,8 @@ test('production Core asset handler copies exact bytes, keeps headers and return
   assert.equal(response.headers.get('content-type'), 'application/octet-stream');
   assert.equal(response.headers.get('content-security-policy'), "default-src 'none'");
   assert.equal(response.headers.get('access-control-allow-origin'), 'ra-workbench-core://localhost');
+  const crossOrigin = await h.request('ra-workbench-core://localhost/asset.bin', 'GET', {origin: 'ra-workbench://app'});
+  assert.equal(crossOrigin.headers.get('access-control-allow-origin'), 'ra-workbench://app');
   assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(response.headers.get('x-synthetic-core'), 'present');
   assert.equal((await h.request('ra-workbench-core://localhost/asset.bin', 'HEAD')).status, 200);
