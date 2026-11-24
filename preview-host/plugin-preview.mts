@@ -1,5 +1,5 @@
 import fs from "node:fs/promises";
-import {readFileSync} from "node:fs";
+import {existsSync, readFileSync} from "node:fs";
 import path from "node:path";
 import {createRequire} from "node:module";
 import {pathToFileURL} from "node:url";
@@ -170,10 +170,17 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
   const dependencyAliases = Object.keys(own.dependencies ?? {}).filter(name => !name.endsWith("-preview") && !name.startsWith("@research-assistant/")
     && !["@research-assistant/workbench-preview", "@research-assistant/workbench-sdk"].includes(name)).reduce<Record<string, string>>((aliases, name) => {
       try {
-        const packageDirectory = path.dirname(require.resolve(name + "/package.json"));
+        let packageDirectory: string;
+        try { packageDirectory = path.dirname(require.resolve(name + "/package.json")); }
+        catch {
+          let cursor = path.dirname(require.resolve(name, {paths: [preview]}));
+          while (!existsSync(path.join(cursor, "package.json")) && cursor !== path.dirname(cursor)) cursor = path.dirname(cursor);
+          packageDirectory = cursor;
+        }
         aliases[name] = packageDirectory;
         for (const suffix of ["/style.css", "/fonts/inter.css"]) {
-          try { aliases[name + suffix] = require.resolve(name + suffix); } catch { /* Optional asset subpath. */ }
+          try { aliases[name + suffix] = require.resolve(name + suffix); }
+          catch { const asset = path.join(packageDirectory, suffix.slice(1)); if (existsSync(asset)) aliases[name + suffix] = asset; }
         }
       } catch { /* Optional dependency is resolved by Vite normally. */ }
       return aliases;
