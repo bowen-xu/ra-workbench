@@ -19,7 +19,9 @@ export async function spawnDaemon(settings: DoclingSettings, daemonScriptPath: s
   const child = spawn(executable, ['--model-directory', modelDirectory, '--registry-path', registryPath,
     '--token-path', tokenPath, '--default-port', String(settings.defaultPort), '--fallback-start-port', String(settings.fallbackStartPort),
     '--fallback-end-port', String(settings.fallbackEndPort), '--idle-shutdown-ms', String(settings.idleShutdownMs)],
-  { cwd: serviceDirectory, env: configureModelEnvironment(process.env, modelDirectory), stdio: 'ignore', detached: true });
+  { cwd: serviceDirectory, env: configureModelEnvironment(process.env, modelDirectory), stdio: ['ignore', 'ignore', 'pipe'], detached: true });
+  child.stderr?.setEncoding('utf8');
+  child.stderr?.on('data', chunk => console.error(`[docling-daemon] ${String(chunk).trimEnd()}`));
   await new Promise<void>((resolve, reject) => {
     child.once('spawn', resolve);
     child.once('error', cause => reject(new DoclingError('Start', `无法启动 Rust Docling daemon：${cause.message}`, { cause })));
