@@ -160,12 +160,25 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
   const metadata = JSON.parse(await fs.readFile(path.join(host, "preview-host.json"), "utf8")) as PreviewHostMetadata;
   const own = JSON.parse(await fs.readFile(path.join(preview, "package.json"), "utf8")) as PreviewMetadata;
   const entries = JSON.parse(await fs.readFile(path.join(preview, "public-modules.json"), "utf8")) as PreviewEntry[];
-  const {default: react} = await import(pathToFileURL(dependency("@vitejs/plugin-react")).href);
+  const publicNames = [own.name, ...(own.name === "@research-assistant/writing-preview" ? ["@research-assistant/writing-projects-preview"] : []),
+    ...(own.name === "@research-assistant/notes-preview" ? ["@research-assistant/note-manager-preview"] : [])];
   const hostRequire = createRequire(path.join(host, "package.json"));
   const dependency = (name: string): string => {
     try { return hostRequire.resolve(name); }
     catch { return require.resolve(name); }
   };
+  const dependencyAliases = Object.keys(own.dependencies ?? {}).filter(name => !name.endsWith("-preview") && !name.startsWith("@research-assistant/")
+    && !["@research-assistant/workbench-preview", "@research-assistant/workbench-sdk"].includes(name)).reduce<Record<string, string>>((aliases, name) => {
+      try {
+        const packageDirectory = path.dirname(require.resolve(name + "/package.json"));
+        aliases[name] = packageDirectory;
+        for (const suffix of ["/style.css", "/fonts/inter.css"]) {
+          try { aliases[name + suffix] = require.resolve(name + suffix); } catch { /* Optional asset subpath. */ }
+        }
+      } catch { /* Optional dependency is resolved by Vite normally. */ }
+      return aliases;
+    }, {});
+  const {default: react} = await import(pathToFileURL(dependency("@vitejs/plugin-react")).href);
   const exported = (packageDirectory: string, subpath: string): string => {
     const value = (JSON.parse(readFileSync(path.join(packageDirectory, "package.json"), "utf8")) as {exports?: Record<string, string | {import?: string}>}).exports?.[subpath];
     const target = typeof value === "string" ? value : value?.import;
@@ -173,9 +186,10 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
     return path.resolve(packageDirectory, target);
   };
   async function resolvePublic(this: ResolveContext, id: string, importer: string | undefined): Promise<string | undefined> {
+    const publicName = publicNames.find(name => id === name || id.startsWith(name + "/"));
     if (id === own.name) return path.join(preview, "public.ts");
-    if (id.startsWith(own.name + "/")) {
-      const entry = entries.find((entry: PreviewEntry) => entry.name === id.slice(own.name.length + 1));
+    if (publicName !== undefined) {
+      const entry = entries.find((entry: PreviewEntry) => entry.name === id.slice(publicName.length + 1));
       if (entry) return path.join(root, entry.source);
     }
     if (id.startsWith("@research-assistant/workbench-sdk/")) {
@@ -207,7 +221,7 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
     resolve: {dedupe: ["react", "react-dom", "@research-assistant/core", "@research-assistant/data", "@research-assistant/writing", "@research-assistant/workbench-sdk",
       "@tiptap/pm", "@blocknote/core", "@blocknote/react", "@ariakit/react", "sonner", "@codemirror/state", "@codemirror/view", "@codemirror/autocomplete", "@codemirror/language",
       "@codemirror/merge", "@codemirror/commands", "@codemirror/search", "@tiptap/core", "pdfjs-dist"],
-      alias: {"decode-named-character-reference": dependency("decode-named-character-reference"),
+      alias: {...dependencyAliases, "decode-named-character-reference": dependency("decode-named-character-reference"),
         "hast-util-from-html-isomorphic": dependency("hast-util-from-html-isomorphic"),
         "node-fetch": path.join(host, "modules/apps/web/src/shims/citationFetch.js"),
         "sync-fetch": path.join(host, "modules/apps/web/src/shims/citationSyncFetch.js")}},
