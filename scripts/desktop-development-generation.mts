@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process';
-import {cp, mkdir, mkdtemp, readFile, realpath, stat, symlink, writeFile} from 'node:fs/promises';
+import {cp, mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile} from 'node:fs/promises';
 import {findPackageJSON} from 'node:module';
 import path from 'node:path';
 import {compilerExecutable} from './typescript-compiler.mts';
@@ -35,6 +35,9 @@ export async function buildDesktopDevelopmentGeneration(root: string): Promise<s
     const parent = path.join(root, '.tmp/desktop-development/generations'); await mkdir(parent, {recursive: true});
     const generation = await mkdtemp(path.join(parent, 'generation-'));
     await cp(path.join(root, '.tmp/desktop-build'), generation, {recursive: true});
+    // A previous incremental build may retain the removed Electron tray helper.
+    // The Rust daemon is the sole macOS menu-bar owner.
+    await rm(path.join(generation, 'apps/desktop/src/main/docling-tray-helper.js'), {force: true});
     await cp(path.join(root, 'services/core/lib'), path.join(generation, 'services/core/lib'), {recursive: true});
     const doclingResource = path.join(generation, 'docling');
     await mkdir(doclingResource, {recursive: true});

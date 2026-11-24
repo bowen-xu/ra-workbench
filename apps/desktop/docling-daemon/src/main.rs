@@ -107,9 +107,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "macos")]
     {
         let arguments: Vec<String> = std::env::args().skip(1).collect();
-        let headless = arguments.iter().any(|arg| arg == "--headless")
-            || std::env::var("RESEARCH_ASSISTANT_DOCLING_HEADLESS").as_deref() == Ok("1");
-        if !headless && !arguments
+        if !arguments
             .iter()
             .any(|arg| arg == "--version" || arg == "--validate-models")
         {

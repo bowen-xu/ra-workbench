@@ -14,8 +14,7 @@ export async function acquireStartLock(path: string): Promise<FileLock> {
   catch (cause) { throw new DoclingError('Start', `Docling 启动锁任务失败：${String(cause)}`, { cause }); }
 }
 export async function spawnDaemon(settings: DoclingSettings, daemonScriptPath: string, registryPath: string,
-  tokenPath: string, serviceDirectory: string, modelDirectory: string, serviceRoot: string,
-  trayHelperScriptPath?: string): Promise<ChildProcess> {
+  tokenPath: string, serviceDirectory: string, modelDirectory: string, serviceRoot: string): Promise<ChildProcess> {
   const executable = await prepareExecutable(daemonScriptPath, serviceRoot);
   const child = spawn(executable, ['--model-directory', modelDirectory, '--registry-path', registryPath,
     '--token-path', tokenPath, '--default-port', String(settings.defaultPort), '--fallback-start-port', String(settings.fallbackStartPort),
@@ -25,9 +24,6 @@ export async function spawnDaemon(settings: DoclingSettings, daemonScriptPath: s
     child.once('spawn', resolve);
     child.once('error', cause => reject(new DoclingError('Start', `无法启动 Rust Docling daemon：${cause.message}`, { cause })));
   });
-  if (trayHelperScriptPath !== undefined) {
-    await spawnTrayHelper(trayHelperScriptPath, registryPath, tokenPath, serviceDirectory);
-  }
   child.unref(); // Closing this App must not stop other clients' shared service.
   return child;
 }
@@ -38,30 +34,7 @@ export function configureModelEnvironment(inherited: NodeJS.ProcessEnv, modelDir
     DOCLING_LAYOUT_ONNX: join(modelDirectory, 'layout_heron.onnx'), DOCLING_OCR_REC_ONNX: join(modelDirectory, 'ocr_rec_v6.onnx'),
     DOCLING_OCR_DICT: join(modelDirectory, 'ocr_rec_v6_dict.txt'), DOCLING_TABLEFORMER_ENCODER: join(modelDirectory, 'tableformer/encoder.onnx'),
     DOCLING_TABLEFORMER_DECODER: join(modelDirectory, 'tableformer/decoder.onnx'), DOCLING_TABLEFORMER_BBOX: join(modelDirectory, 'tableformer/bbox.onnx'),
-    // The Rust daemon stays an independent headless service. Its menu bar
-    // owner is a separate Electron process because the daemon is launched
-    // from Electron's Node runtime and cannot use Electron GUI APIs.
-    RESEARCH_ASSISTANT_DOCLING_HEADLESS: '1',
   };
-}
-
-export async function spawnTrayHelper(scriptPath: string, registryPath: string, tokenPath: string,
-  serviceDirectory: string): Promise<ChildProcess | undefined> {
-  // Unit tests and non-Electron Core hosts must remain able to start the
-  // service without a GUI process. Production desktop Core has Electron's
-  // version marker and launches the helper with ELECTRON_RUN_AS_NODE removed.
-  if (process.platform !== 'darwin' || process.versions.electron === undefined) return undefined;
-  const environment = {...process.env};
-  delete environment.ELECTRON_RUN_AS_NODE;
-  const child = spawn(process.execPath, [scriptPath, '--registry-path', registryPath, '--token-path', tokenPath], {
-    cwd: serviceDirectory, env: environment, stdio: 'ignore', detached: true,
-  });
-  await new Promise<void>((resolve, reject) => {
-    child.once('spawn', resolve);
-    child.once('error', cause => reject(new DoclingError('Start', `无法启动 Docling 菜单栏 helper：${cause.message}`, {cause})));
-  });
-  child.unref();
-  return child;
 }
 export async function cleanupFailedStart(child: ChildProcess): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return;

@@ -43,7 +43,7 @@ export class DoclingServiceManager {
   readonly clientId = randomUUID(); readonly models: ModelResources;
   selectedModels: readonly [ModelManifest, string] | null = null;
   startupAttempted = false;
-  constructor(readonly serviceDirectory: string, readonly daemonScriptPath: string, readonly trayHelperScriptPath?: string) {
+  constructor(readonly serviceDirectory: string, readonly daemonScriptPath: string) {
     this.registryPath = join(serviceDirectory, REGISTRY_FILE_NAME); this.tokenPath = join(serviceDirectory, TOKEN_FILE_NAME);
     this.startLockPath = join(serviceDirectory, START_LOCK_FILE_NAME);
     this.models = ModelResources.native(join(serviceDirectory, 'models'), daemonScriptPath);
@@ -53,8 +53,7 @@ export class DoclingServiceManager {
     const directory = join(await app.homeDirectory(), '.research-assistant', 'services', 'docling-rs-v2');
     await createPrivateDirectory(directory);
     const executable = process.platform === 'win32' ? 'research-docling-daemon.exe' : 'research-docling-daemon';
-    return new DoclingServiceManager(directory, await app.resolveResource(`docling/${executable}`),
-      await app.resolveResource('apps/desktop/src/main/docling-tray-helper.js'));
+    return new DoclingServiceManager(directory, await app.resolveResource(`docling/${executable}`));
   }
   status(): DoclingServiceStatus {
     const service = this.state.service;
@@ -191,7 +190,7 @@ export class DoclingServiceManager {
     if (!this.selectedModels) throw new DoclingError('Disconnected');
     const registry = this.discoveryPath(this.registryPath), token = this.discoveryPath(this.tokenPath), directory = dirname(registry);
     await createPrivateDirectory(directory);
-    const child = await spawnDaemon(settings, this.daemonScriptPath, registry, token, directory, this.selectedModels[1], this.serviceDirectory, this.trayHelperScriptPath);
+    const child = await spawnDaemon(settings, this.daemonScriptPath, registry, token, directory, this.selectedModels[1], this.serviceDirectory);
     const started = performance.now();
     for (;;) {
       if (child.exitCode !== null || child.signalCode !== null) {
