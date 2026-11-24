@@ -161,6 +161,10 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
   const entries = JSON.parse(await fs.readFile(path.join(preview, "public-modules.json"), "utf8")) as PreviewEntry[];
   const {default: react} = await import("@vitejs/plugin-react");
   const hostRequire = createRequire(path.join(host, "package.json"));
+  const dependency = (name: string): string => {
+    try { return hostRequire.resolve(name); }
+    catch { return require.resolve(name); }
+  };
   const exported = (packageDirectory: string, subpath: string): string => {
     const value = (JSON.parse(readFileSync(path.join(packageDirectory, "package.json"), "utf8")) as {exports?: Record<string, string | {import?: string}>}).exports?.[subpath];
     const target = typeof value === "string" ? value : value?.import;
@@ -202,8 +206,8 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
     resolve: {dedupe: ["react", "react-dom", "@research-assistant/core", "@research-assistant/data", "@research-assistant/writing", "@research-assistant/workbench-sdk",
       "@tiptap/pm", "@blocknote/core", "@blocknote/react", "@ariakit/react", "sonner", "@codemirror/state", "@codemirror/view", "@codemirror/autocomplete", "@codemirror/language",
       "@codemirror/merge", "@codemirror/commands", "@codemirror/search", "@tiptap/core", "pdfjs-dist"],
-      alias: {"decode-named-character-reference": hostRequire.resolve("decode-named-character-reference"),
-        "hast-util-from-html-isomorphic": hostRequire.resolve("hast-util-from-html-isomorphic"),
+      alias: {"decode-named-character-reference": dependency("decode-named-character-reference"),
+        "hast-util-from-html-isomorphic": dependency("hast-util-from-html-isomorphic"),
         "node-fetch": path.join(host, "modules/apps/web/src/shims/citationFetch.js"),
         "sync-fetch": path.join(host, "modules/apps/web/src/shims/citationSyncFetch.js")}},
     server: {port: 5173, strictPort: true, fs: {allow: [root, host, await fs.realpath(path.join(host, "public"))]}},
