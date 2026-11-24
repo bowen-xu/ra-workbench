@@ -178,7 +178,7 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
           packageDirectory = cursor;
         }
         aliases[name] = packageDirectory;
-        for (const suffix of ["/style.css", "/fonts/inter.css"]) {
+        for (const suffix of ["/style.css", "/fonts/inter.css", "/extensions"]) {
           try { aliases[name + suffix] = require.resolve(name + suffix); }
           catch { const asset = path.join(packageDirectory, suffix.slice(1)); if (existsSync(asset)) aliases[name + suffix] = asset; }
         }
