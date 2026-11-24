@@ -167,6 +167,14 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
     try { return hostRequire.resolve(name); }
     catch { return require.resolve(name); }
   };
+  const importTarget = (value: unknown): string | undefined => {
+    if (typeof value === "string") return value;
+    if (!value || typeof value !== "object") return undefined;
+    const conditional = value as {import?: unknown; default?: unknown; require?: unknown};
+    return importTarget(conditional.import ?? conditional.default ?? conditional.require);
+  };
+  const dependencyDirectories: Record<string, string> = {};
+  const dependencyExports: Record<string, Record<string, unknown> | undefined> = {};
   const dependencyAliases = Object.keys(own.dependencies ?? {}).filter(name => !name.endsWith("-preview") && !name.startsWith("@research-assistant/")
     && !["@research-assistant/workbench-preview", "@research-assistant/workbench-sdk"].includes(name)).reduce<Record<string, string>>((aliases, name) => {
       try {
@@ -177,11 +185,25 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
           while (!existsSync(path.join(cursor, "package.json")) && cursor !== path.dirname(cursor)) cursor = path.dirname(cursor);
           packageDirectory = cursor;
         }
-        aliases[name] = packageDirectory;
+        const packageJson = JSON.parse(readFileSync(path.join(packageDirectory, "package.json"), "utf8")) as {
+          module?: string;
+          exports?: Record<string, unknown>;
+        };
+        dependencyDirectories[name] = packageDirectory;
+        dependencyExports[name] = packageJson.exports;
         for (const suffix of ["/style.css", "/fonts/inter.css", "/extensions"]) {
-          try { aliases[name + suffix] = require.resolve(name + suffix); }
-          catch { const asset = path.join(packageDirectory, suffix.slice(1)); if (existsSync(asset)) aliases[name + suffix] = asset; }
+          const exported = packageJson.exports?.["." + suffix];
+          const target = importTarget(exported);
+          if (target) aliases[name + suffix] = path.resolve(packageDirectory, target);
+          else {
+            try { aliases[name + suffix] = require.resolve(name + suffix); }
+            catch { const asset = path.join(packageDirectory, suffix.slice(1)); if (existsSync(asset)) aliases[name + suffix] = asset; }
+          }
         }
+        const rootExport = packageJson.exports?.["."];
+        const rootTarget = importTarget(rootExport);
+        aliases[name + "$"] = rootTarget ? path.resolve(packageDirectory, rootTarget)
+          : typeof packageJson.module === "string" ? path.resolve(packageDirectory, packageJson.module) : packageDirectory;
       } catch { /* Optional dependency is resolved by Vite normally. */ }
       return aliases;
     }, {});
@@ -204,6 +226,9 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
       if (facade?.source.startsWith("apps/")) return path.join(host, "modules", facade.source.replace(/\.tsx?$/u, ".js"));
       if (facade) return this.resolve(facade.source, importer, {skipSelf: true});
     }
+    if (id.startsWith("@research-assistant/workbench-preview/")) {
+      return exported(host, "./" + id.slice("@research-assistant/workbench-preview/".length));
+    }
     if (id.startsWith("/preview-core/")) return exported(host, "./" + id.slice("/preview-core/".length).replace(/\.js$/u, ""));
     if (id.startsWith("/preview-api/")) {
       const [name, ...rest] = id.slice("/preview-api/".length).replace(/\.js$/u, "").split("/");
@@ -221,14 +246,28 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
   return {
     root: preview, publicDir: path.join(host, "public"), clearScreen: false,
     define: {__APP_VERSION__: JSON.stringify(metadata.version), __RUNTIME_PLUGINS__: false},
-    plugins: [react(), {name: "public-workbench-preview-bindings", enforce: "pre", resolveId: resolvePublic}],
+    plugins: [react(), {name: "dependency-preview-bindings", enforce: "pre", resolveId(id: string) {
+      for (const [name, packageDirectory] of Object.entries(dependencyDirectories)) {
+        if (!id.startsWith(name + "/")) continue;
+        const subpath = id.slice(name.length + 1);
+        const exported = importTarget(dependencyExports[name]?.["./" + subpath]);
+        if (exported) return path.resolve(packageDirectory, exported);
+        const candidate = path.resolve(packageDirectory, subpath);
+        if (existsSync(candidate)) return candidate;
+        if (existsSync(candidate + ".js")) return candidate + ".js";
+        if (existsSync(candidate + ".mjs")) return candidate + ".mjs";
+        if (existsSync(candidate + ".css")) return candidate + ".css";
+      }
+      return undefined;
+    }}, {name: "public-workbench-preview-bindings", enforce: "pre", resolveId: resolvePublic}],
     optimizeDeps: {include: ["daff"], exclude: ["@research-assistant/workbench-preview", "@research-assistant/workbench-sdk",
       ...Object.keys(own.dependencies ?? {}).filter((name: string) => name.endsWith("-preview"))]},
     ssr: {noExternal: [/^@research-assistant\//u]},
     resolve: {dedupe: ["react", "react-dom", "@research-assistant/core", "@research-assistant/data", "@research-assistant/writing", "@research-assistant/workbench-sdk",
       "@tiptap/pm", "@blocknote/core", "@blocknote/react", "@ariakit/react", "sonner", "@codemirror/state", "@codemirror/view", "@codemirror/autocomplete", "@codemirror/language",
       "@codemirror/merge", "@codemirror/commands", "@codemirror/search", "@tiptap/core", "pdfjs-dist"],
-      alias: {...dependencyAliases, "decode-named-character-reference": dependency("decode-named-character-reference"),
+      alias: {...dependencyAliases,
+        "decode-named-character-reference": dependency("decode-named-character-reference"),
         "hast-util-from-html-isomorphic": dependency("hast-util-from-html-isomorphic"),
         "node-fetch": path.join(host, "modules/apps/web/src/shims/citationFetch.js"),
         "sync-fetch": path.join(host, "modules/apps/web/src/shims/citationSyncFetch.js")}},
