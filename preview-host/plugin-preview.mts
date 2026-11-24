@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import {readFileSync} from "node:fs";
 import path from "node:path";
 import {createRequire} from "node:module";
+import {pathToFileURL} from "node:url";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 
@@ -159,7 +160,7 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
   const metadata = JSON.parse(await fs.readFile(path.join(host, "preview-host.json"), "utf8")) as PreviewHostMetadata;
   const own = JSON.parse(await fs.readFile(path.join(preview, "package.json"), "utf8")) as PreviewMetadata;
   const entries = JSON.parse(await fs.readFile(path.join(preview, "public-modules.json"), "utf8")) as PreviewEntry[];
-  const {default: react} = await import("@vitejs/plugin-react");
+  const {default: react} = await import(pathToFileURL(dependency("@vitejs/plugin-react")).href);
   const hostRequire = createRequire(path.join(host, "package.json"));
   const dependency = (name: string): string => {
     try { return hostRequire.resolve(name); }
