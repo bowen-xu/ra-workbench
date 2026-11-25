@@ -149,6 +149,7 @@
     "check:data-migration-terminal-upgrades": "node --experimental-transform-types --test --test-concurrency=1 --test-timeout=120000 tests/integration/data-migration-original-terminal-upgrades.mts tests/integration/data-migration-original-terminal-upgrades-startup.mts",
     "check:query-worker": "node --experimental-transform-types --test --test-timeout=30000 tests/integration/data-migration-original-query-worker.mts",
     "check:docling-rust": "node scripts/prepare-docling-runtime.mts --release",
-    "test:updater-signature": "node --experimental-transform-types --test scripts/minisign-verify.test.mts"
+  "test:updater-signature": "node --experimental-transform-types --test scripts/minisign-verify.test.mts",
+  "test:updater-manifest": "node --experimental-transform-types --test scripts/updater-manifest.test.mts"
   }
 }
