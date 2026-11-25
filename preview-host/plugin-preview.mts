@@ -64,6 +64,17 @@ export async function emitPreviewModules({root, config, sourceRoots, output, wor
     await fs.mkdir(path.dirname(target), {recursive: true});
     await fs.copyFile(file, target);
   }
+  // TypeScript keeps source extensions in declaration imports when emitting a
+  // snapshot with `rewriteRelativeImportExtensions`. The preview package only
+  // contains the emitted JavaScript and declarations, so a `.ts`/`.tsx`
+  // specifier would resolve to a missing source file for downstream consumers
+  // and degrade the imported API to `any`. Keep declaration imports aligned
+  // with the emitted `.js` modules just like the runtime output above.
+  for (const file of (await files(output)).filter((file: string) => file.endsWith(".d.ts"))) {
+    const original = await fs.readFile(file, "utf8");
+    const text = original.replace(/(["'])(\.\.?\/[^"'\n]+)\.(?:mts|cts|tsx?|d\.ts)\1/gu, "$1$2.js$1");
+    if (text !== original) await fs.writeFile(file, text);
+  }
   for (const file of (await files(output)).filter((file: string) => file.endsWith(".js"))) {
     const original = await fs.readFile(file, "utf8");
     const updates = [...original.matchAll(/new URL\((['"])([^'"\n]+\.tsx?)\1,\s*import\.meta\.url\)/gu)];

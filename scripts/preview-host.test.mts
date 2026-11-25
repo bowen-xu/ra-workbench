@@ -43,3 +43,12 @@ test("retains styles and generated Wasm loaders in the compiled public closure",
   await assert.rejects(fs.access(path.join(options.output, "src/index.ts")));
   await fs.access(path.join(options.output, "src/index.d.ts"));
 });
+
+test("rewrites TypeScript source extensions in published declaration imports", async () => {
+  const options = await fixture('export type {Value} from "./types.ts";');
+  await fs.writeFile(path.join(options.root, "src/types.ts"), "export interface Value {readonly id: string;}\n");
+  await emitPreviewModules(options);
+  const declaration = await fs.readFile(path.join(options.output, "src/index.d.ts"), "utf8");
+  assert.match(declaration, /\.\/types\.js/u);
+  assert.doesNotMatch(declaration, /\.\/types\.ts/u);
+});
