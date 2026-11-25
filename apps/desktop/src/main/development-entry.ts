@@ -45,5 +45,5 @@ export async function startDevelopmentDesktop(applicationRoot: string): Promise<
   await bridge.whenSubscribed('app-quit-request');
   if (process.argv.includes('--verify-desktop-development')) (await import('./development-verification.js')).installDevelopmentVerification(window, core);
   send({kind: 'development-ready', processId: process.pid, coreProcessId: ready.processId, url: window.webContents.getURL()});
-  app.on('will-quit', () => {if (process.connected) process.disconnect?.();});
+  app.on('will-quit', () => {app.releaseSingleInstanceLock(); if (process.connected) process.disconnect?.();});
 }

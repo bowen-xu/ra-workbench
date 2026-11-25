@@ -193,6 +193,7 @@ if (process.argv.includes('--desktop-development')) {
     });
   });
   app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', () => app.releaseSingleInstanceLock());
   void start().catch(error => {
     console.error(error instanceof Error ? error.message : 'DESKTOP_START_FAILED');
     app.exit(1);
