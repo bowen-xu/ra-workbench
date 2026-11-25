@@ -9,6 +9,13 @@ const developmentData = process.env.RA_DEVELOPMENT_DATA_DIRECTORY;
 if (developmentData === undefined) throw new Error('DEVELOPMENT_DATA_DIRECTORY_REQUIRED');
 app.setPath('userData', developmentData);
 app.setName('Research Assistant Dev');
+// The development launcher reuses one profile for the active generation. A
+// second Electron process must not open the same SQLite/WAL pair while the
+// primary generation is draining or being replaced.
+if (!app.requestSingleInstanceLock()) {
+  app.exit(0);
+  process.exit(0);
+}
 protocol.registerSchemesAsPrivileged(['ra-workbench', 'ra-workbench-core'].map(scheme => ({scheme, privileges: {
   standard: true, secure: true, supportFetchAPI: true, stream: true,
 }})));
@@ -38,5 +45,5 @@ export async function startDevelopmentDesktop(applicationRoot: string): Promise<
   await bridge.whenSubscribed('app-quit-request');
   if (process.argv.includes('--verify-desktop-development')) (await import('./development-verification.js')).installDevelopmentVerification(window, core);
   send({kind: 'development-ready', processId: process.pid, coreProcessId: ready.processId, url: window.webContents.getURL()});
-  app.on('will-quit', () => {if (process.connected) process.disconnect();});
+  app.on('will-quit', () => {if (process.connected) process.disconnect?.();});
 }
