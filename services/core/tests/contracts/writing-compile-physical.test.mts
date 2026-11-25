@@ -70,6 +70,17 @@ test('invalid serialized toolchain retains original JSON classification before l
 
 test('real SyncTeX port combines output and keeps original nonzero exit classification',async t=>{const f=await fixture(t);assert.equal(await io.runSynctex(f.directory,JSON.stringify(f.toolchain),f.directory,['view']),'original stdout\noriginal stderr');const executable=await f.script('process.exitCode=7;','failed.mts'),toolchain={...f.toolchain,tools:[{name:'synctex',available:true,path:executable,version:'synthetic'}]};await assert.rejects(io.runSynctex(f.directory,JSON.stringify(toolchain),f.directory,[]),error=>writing(error,'SynctexNoResult'));});
 
+test('forward SyncTeX preserves the explicit snapshot dot segment used by TeX inputs',async t=>{
+ const f=await fixture(t),prepared=await f.prepared(),relative='sections/introduction.tex';
+ await mkdir(path.join(prepared.snapshot,'sections')); await writeFile(path.join(prepared.snapshot,relative),'\\section{Forward}');
+ const executable=await f.script('process.stdout.write(JSON.stringify(process.argv.slice(2)));','synctex-args.mts');
+ const toolchain={...f.toolchain,tools:[{name:'synctex',available:true,path:executable,version:'synthetic'}]};
+ const output=await io.forwardOutput(f.directory,JSON.stringify(toolchain),prepared.snapshot,prepared.output,path.join(prepared.output,'main.pdf'),relative,1,1);
+ const args:unknown=JSON.parse(output); assert.ok(Array.isArray(args));
+ assert.equal(args[0],'view'); assert.equal(args[1],'-i'); assert.equal(args[2],`1:1:${prepared.snapshot}${path.sep}.${path.sep}${relative}`);
+ assert.equal(args[3],'-o'); assert.equal(args[4],path.join(prepared.output,'main.pdf'));
+});
+
 test('inverse resolution retains original missing-file I/O and canonical snapshot escape classification',async t=>{const f=await fixture(t);await assert.rejects(io.resolveInputs(f.source,[{input:'missing.tex',line:1,column:null}]),error=>writing(error,'Io'));await symlink(f.executable,path.join(f.source,'outside.tex'));assert.deepEqual(await io.resolveInputs(f.source,[{input:'outside.tex',line:1,column:null},{input:'main.tex',line:2,column:0}]),{locations:[{relativePath:'main.tex',line:2,column:null}],invalidInput:true});});
 
 test('bounded process reader converts an actual stream I/O error while retaining activity prefix',async()=>{const cause=errno(),reader=Readable.from((async function*(){yield Buffer.from('prefix');throw cause;})()),activity={value:0n};await assert.rejects(processOwner.readLimited(reader,activity),error=>{assert.ok(writing(error,'Io'));assert.equal(error.original,cause);return true;});assert.equal(activity.value,1n);});

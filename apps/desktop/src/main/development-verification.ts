@@ -130,7 +130,40 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
         if (!('pageId' in value) || typeof value.pageId !== 'string' || !/^[a-f0-9-]{36}$/u.test(value.pageId)) throw new Error('DESKTOP_DEV_PAGE_ID_INVALID');
         result = await window.webContents.executeJavaScript(`(async()=>{const reply=await window.researchAssistantDesktop.invoke('load_note_document',JSON.stringify({pageId:${JSON.stringify(value.pageId)}}));
           if(!reply.ok)throw new Error('DESKTOP_DEV_NOTE_READ_FAILED');const note=JSON.parse(reply.result.json);return {pageId:note.page.id,title:note.page.title};})()`);
-      } else if (action === 'block-quit') result = await window.webContents.executeJavaScript(`(async()=>{
+      } else if (action === 'writing-compile') {
+        const mainSource = String.raw`\documentclass{article}
+\begin{document}
+\input{sections/introduction}
+\end{document}
+`, introSource = '\\section{Forward and inverse SyncTeX target.}\nSynthetic migration fixture.\n';
+        result = await window.webContents.executeJavaScript(`(async()=>{
+        const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
+          if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
+        const catalog=await invoke('list_runtime_plugin_packages',{}), package_=catalog.packages?.find(item=>item.manifest?.id==='writing_projects');
+        if(!package_||typeof package_.packageKey!=='string')throw new Error('DESKTOP_DEV_WRITING_PACKAGE_MISSING');
+        const packageKey=package_.packageKey, manuscript=await invoke('create_runtime_manuscript',{packageKey,draft:{projectId:null,title:'Synthetic Electron TeX',rootPath:'main.tex'}}), manuscriptId=manuscript.id;
+        try {
+          await invoke('save_runtime_manuscript_file',{packageKey,request:{manuscriptId,relativePath:'main.tex',content:${JSON.stringify(mainSource)},expectedSha256:null}});
+          await invoke('create_runtime_manuscript_file',{packageKey,manuscriptId,relativePath:'sections/introduction.tex',content:${JSON.stringify(introSource)}});
+          const toolchain=await invoke('detect_runtime_latex_toolchain',{packageKey});
+          if(!toolchain.available||!toolchain.supportedEngines?.includes('xelatex'))throw new Error('DESKTOP_DEV_WRITING_TEX_UNAVAILABLE');
+          const run=await invoke('start_runtime_manuscript_compile',{packageKey,manuscriptId,engine:'xelatex',options:{draft:false,stopOnFirstError:false,fromScratch:true}});
+          const deadline=performance.now()+120000;let current;
+          do {await new Promise(resolve=>setTimeout(resolve,100));current=await invoke('get_runtime_manuscript_compile_run',{packageKey,runId:run.id});}
+          while((current.status==='queued'||current.status==='running')&&performance.now()<deadline);
+          if(current.status!=='succeeded')throw new Error('DESKTOP_DEV_WRITING_COMPILE_FAILED:'+current.status);
+          const pdf=await invoke('read_runtime_manuscript_compile_pdf',{packageKey,runId:run.id});
+          if(!Array.isArray(pdf)||pdf.length<5||String.fromCharCode(...pdf.slice(0,5))!=='%PDF-')throw new Error('DESKTOP_DEV_WRITING_PDF_INVALID');
+          const forward=await invoke('forward_runtime_manuscript_synctex',{packageKey,runId:run.id,relativePath:'sections/introduction.tex',line:1,column:1});
+          if(!Array.isArray(forward)||forward.length===0)throw new Error('DESKTOP_DEV_WRITING_SYNCTEX_FORWARD_EMPTY');
+          const location=forward[0];
+          const inverse=await invoke('inverse_runtime_manuscript_synctex',{packageKey,runId:run.id,page:location.page,x:location.x,y:location.y});
+          if(!Array.isArray(inverse)||!inverse.some(item=>item.relativePath==='sections/introduction.tex'&&item.line===1))throw new Error('DESKTOP_DEV_WRITING_SYNCTEX_INVERSE_MISMATCH');
+          return {packageKey,manuscriptId,runId:run.id,status:current.status,pdfBytes:pdf.length,forwardPage:location.page,inversePath:'sections/introduction.tex',inverseLine:1};
+        } finally {await invoke('delete_runtime_manuscript',{packageKey,manuscriptId}).catch(()=>undefined);}
+      })()`);
+      }
+      else if (action === 'block-quit') result = await window.webContents.executeJavaScript(`(async()=>{
         if(globalThis.__desktopDevelopmentQuit?.release)throw new Error('DESKTOP_DEV_QUIT_ALREADY_BLOCKED');
         const {getReaderCloseCoordinator}=await import('/sdk/v1/workbench.js');const state={count:0,release:undefined};globalThis.__desktopDevelopmentQuit=state;
         state.release=getReaderCloseCoordinator().register('synthetic-development-save-boundary',{isActive:()=>false,prepare:async()=>{state.count++;return false;},commit:()=>{}});return true;
