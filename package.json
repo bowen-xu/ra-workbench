@@ -151,6 +151,7 @@
     "check:docling-rust": "node scripts/prepare-docling-runtime.mts --release",
   "test:updater-signature": "node --experimental-transform-types --test scripts/minisign-verify.test.mts",
   "test:updater-manifest": "node --experimental-transform-types --test scripts/updater-manifest.test.mts",
-  "test:release-artifacts": "node --experimental-transform-types --test scripts/release-artifacts.test.mts"
+  "test:release-artifacts": "node --experimental-transform-types --test scripts/release-artifacts.test.mts",
+  "test:release-staging": "node --experimental-transform-types --test scripts/release-staging.test.mts"
   }
 }
