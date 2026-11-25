@@ -17,6 +17,7 @@ protocol.registerSchemesAsPrivileged(['ra-workbench', 'ra-workbench-core'].map(s
  * timeout-based restart, raw evaluation or extra renderer capability is exposed. */
 export async function startDevelopmentDesktop(applicationRoot: string): Promise<void> {
   if (process.send === undefined || !process.connected) throw new Error('DESKTOP_DEV_PARENT_CHANNEL_REQUIRED');
+  const send = process.send;
   const renderer = developmentRendererOrigin(process.env.RA_DESKTOP_RENDERER_URL ?? '');
   let initialization: DesktopInitialization | undefined;
   if (process.argv.includes('--verify-desktop-development')) {
@@ -36,6 +37,6 @@ export async function startDevelopmentDesktop(applicationRoot: string): Promise<
   const ready = await core.ready;
   await bridge.whenSubscribed('app-quit-request');
   if (process.argv.includes('--verify-desktop-development')) (await import('./development-verification.js')).installDevelopmentVerification(window, core);
-  process.send({kind: 'development-ready', processId: process.pid, coreProcessId: ready.processId, url: window.webContents.getURL()});
+  send({kind: 'development-ready', processId: process.pid, coreProcessId: ready.processId, url: window.webContents.getURL()});
   app.on('will-quit', () => {if (process.connected) process.disconnect();});
 }
