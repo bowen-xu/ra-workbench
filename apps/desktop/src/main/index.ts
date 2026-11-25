@@ -24,6 +24,7 @@ if (!app.requestSingleInstanceLock()) {
   app.exit(0);
   process.exit(0);
 }
+app.on('will-quit', () => app.releaseSingleInstanceLock());
 protocol.registerSchemesAsPrivileged(['ra-workbench', 'ra-workbench-core'].map(scheme => ({scheme, privileges: {
   standard: true, secure: true, supportFetchAPI: true, stream: true,
 }})));
@@ -193,7 +194,6 @@ if (process.argv.includes('--desktop-development')) {
     });
   });
   app.on('window-all-closed', () => app.quit());
-  app.on('will-quit', () => app.releaseSingleInstanceLock());
   void start().catch(error => {
     console.error(error instanceof Error ? error.message : 'DESKTOP_START_FAILED');
     app.exit(1);
