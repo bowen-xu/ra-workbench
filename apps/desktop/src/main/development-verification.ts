@@ -80,6 +80,24 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           if(report.folderName!==folderName||report.fileCount!==2||report.assetCount!==0)throw new Error('DESKTOP_DEV_NOTE_EXPORT_INVALID');
           return {pageId,title:updated.title,listCount:pages.length,favorite:true,exported:report};
         })()`);
+      } else if (action === 'literature-catalog') {
+        result = await window.webContents.executeJavaScript(`(async()=>{
+          const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
+            if(!reply.ok)throw new Error('DESKTOP_DEV_LITERATURE_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
+          const catalog=await invoke('list_runtime_plugin_packages',{}), package_=catalog.packages?.find(item=>item.manifest?.id==='literature_library');
+          if(!package_||typeof package_.packageKey!=='string')throw new Error('DESKTOP_DEV_LITERATURE_PACKAGE_MISSING');
+          const packageKey=package_.packageKey, draft={id:null,itemType:'journalArticle',title:'Synthetic Electron Literature',abstractText:'Synthetic catalog fixture',issuedYear:2026,containerTitle:'Synthetic Journal',conferenceName:'',proceedingsTitle:'',place:'',volume:'',issue:'',pages:'1-2',doi:'10.1000/synthetic-electron',url:'https://example.invalid/synthetic',language:'en',bibtexKey:'syntheticElectron',rawBibtex:null,creators:[{familyName:'Doe',givenName:'Ada',literalName:'',role:'author'}],tags:['electron'],sourceKind:'electron-test'};
+          const saved=await invoke('save_runtime_literature_item',{packageKey,draft});
+          const listed=await invoke('list_runtime_literature',{packageKey,query:'Synthetic Electron Literature'});
+          if(typeof saved.id!=='string'||!listed.some(item=>item.id===saved.id))throw new Error('DESKTOP_DEV_LITERATURE_SAVE_LIST_MISSING');
+          const fetched=await invoke('get_runtime_literature_item',{packageKey,id:saved.id});
+          if(fetched.id!==saved.id||fetched.title!==draft.title)throw new Error('DESKTOP_DEV_LITERATURE_GET_MISMATCH');
+          await invoke('apply_runtime_literature_lifecycle',{packageKey,request:{kind:'trash',itemId:saved.id}});
+          const trashed=await invoke('list_runtime_trashed_literature',{packageKey,query:'Synthetic Electron Literature'});
+          if(!trashed.some(item=>item.id===saved.id))throw new Error('DESKTOP_DEV_LITERATURE_TRASH_MISSING');
+          await invoke('apply_runtime_literature_lifecycle',{packageKey,request:{kind:'restoreTrash',itemId:saved.id}});
+          return {packageKey,itemId:saved.id,listed:true,fetched:true,trashed:true,restored:true};
+        })()`);
       }
       else if (action === 'manage-runtime-plugins') {
         if (!('sources' in value) || value.sources === null || typeof value.sources !== 'object' || Array.isArray(value.sources))
