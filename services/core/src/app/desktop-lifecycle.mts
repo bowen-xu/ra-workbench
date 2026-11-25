@@ -20,7 +20,17 @@ export {installQuitMenu} from './desktop-lifecycle/menu.mts';
 export function shouldDeferExit(code:number|null){return code===null;}
 export function shouldRestoreMainWindow(hasVisibleWindows:boolean){return!hasVisibleWindows;}
 function recoveryClosed(cause: DataError): boolean {
-  return cause.kind === 'Admission' && cause.cause instanceof DataRuntimeError && cause.cause.code === 'data_recovery_required';
+  if (cause.kind !== 'Admission' || !(cause.cause instanceof DataRuntimeError)) return false;
+  if (cause.cause.code === 'data_recovery_required') return true;
+  // A projection can fail while reading or materializing the current SQL
+  // state with a SQLite I/O error. Database.close() has already confirmed the
+  // physical SQL/log close before returning this direct Admission error, so
+  // the durable log remains available for the next startup to replay. Keep
+  // the diagnostic visible, but do not strand the user behind a retry-only
+  // quit gate once both paired handles are closed.
+  return cause.cause.code === 'data_projection_failed'
+    && /^data_projection_failed state(?: |$)/u.test(cause.cause.message)
+    && cause.cause.underlyingCode?.startsWith('SQLITE_IOERR') === true;
 }
 export async function confirmAppQuit(platform:QuitPlatform,owners:QuitOwners){try{await owners.sessions.shutdown();}catch{throw'Agent 会话尚未完成保存，请稍后重试退出。';}try{await owners.nativePreview.shutdown();}catch(cause){throw String(cause);}try{await owners.literatureTrace.shutdown();}catch(cause){throw String(cause);}await owners.browserConnector.shutdown();await platform.prepareDatabaseShutdown?.();
   // Core owns the shared serializable CPU producer. Join it before releasing
@@ -32,7 +42,10 @@ export async function confirmAppQuit(platform:QuitPlatform,owners:QuitOwners){tr
     // leave the process and let the next startup replay the durable suffix.
     // Other close failures retain the original stop gate.
     if (result.Err instanceof DataError && recoveryClosed(result.Err)) {
-      try {platform.report('数据库已安全关闭，但上次操作需要恢复；应用将退出并在下次启动时恢复。');} catch {}
+      const message = result.Err.cause instanceof DataRuntimeError && result.Err.cause.code === 'data_projection_failed'
+        ? '数据库关闭时遇到可恢复的 SQLite I/O 错误；应用将退出并在下次启动时检查和恢复。'
+        : '数据库已安全关闭，但上次操作需要恢复；应用将退出并在下次启动时恢复。';
+      try {platform.report(message);} catch {}
       platform.exit(0); return;
     }
     throw result.Err.toString();

@@ -4,6 +4,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {test, type TestContext} from 'node:test';
 import sqlite3 from '@appthreat/sqlite3';
+import {DataRuntimeError} from '@research-assistant/data-runtime';
 import {SqliteLog} from '@research-assistant/data-runtime/sqlite';
 import {Database, type DatabaseGuard} from '../../src/data-interface/database.mts';
 import {DataError} from '../../src/data-interface/error.mts';
@@ -203,4 +204,51 @@ test('recovery-required data drain closes confirmed handles and permits safe pro
   await assert.rejects(sql.get('select 1'), /closed|misuse/iu);
   const reopened = await SqliteLog.open(log, {epoch});
   await reopened.close();
+});
+
+test('projection IO failure after confirmed pair close still permits safe process exit', async t => {
+  const {database, sql, log} = await fixture(t);
+  const owner = database.owner;
+  assert.ok(owner !== undefined);
+  const epoch = (await owner.inspect()).accepted.epoch;
+  const shutdown = t.mock.method(owner, 'shutdown', async () => {
+    throw new DataRuntimeError('data_projection_failed', {
+      phase: 'state', epoch, position: 0n,
+      cause: Object.assign(new Error('synthetic sqlite IO error'), {code: 'SQLITE_IOERR'}),
+    });
+  });
+  const reports: string[] = [];
+  const {owners, order} = quitFixture(database);
+  const platform: QuitPlatform = {
+    emit() {}, mainWindow: () => null,
+    exit(code) {assert.equal(code, 0); order.push('exit');},
+    report(message) {reports.push(message);},
+  };
+  try {
+    await confirmAppQuit(platform, owners);
+    assert.deepEqual(order, ['sessions', 'native', 'trace', 'browser', 'exit']);
+    assert.deepEqual(reports, ['数据库关闭时遇到可恢复的 SQLite I/O 错误；应用将退出并在下次启动时检查和恢复。']);
+    assert.equal(shutdown.mock.callCount(), 1);
+    await assert.rejects(sql.get('select 1'), /closed|misuse/iu);
+    const reopened = await SqliteLog.open(log, {epoch});
+    await reopened.close();
+  } finally {shutdown.mock.restore();}
+});
+
+test('projection IO failure during materialization remains a visible quit failure', async t => {
+  const {database} = await fixture(t);
+  const owner = database.owner;
+  assert.ok(owner !== undefined);
+  const epoch = (await owner.inspect()).accepted.epoch;
+  const shutdown = t.mock.method(owner, 'shutdown', async () => {
+    throw new DataRuntimeError('data_projection_failed', {
+      phase: 'apply_batch', epoch, position: 0n,
+      cause: Object.assign(new Error('synthetic sqlite IO error'), {code: 'SQLITE_IOERR'}),
+    });
+  });
+  const {owners, platform, order} = quitFixture(database);
+  try {
+    await assert.rejects(confirmAppQuit(platform, owners), /DATA_RUNTIME_ADMISSION/u);
+    assert.deepEqual(order, ['sessions', 'native', 'trace', 'browser']);
+  } finally {shutdown.mock.restore();}
 });
