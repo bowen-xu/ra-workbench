@@ -49,7 +49,9 @@ export class ApplicationUpdate {
     if (!['downloaded', 'failed'].includes(inner.status.phase) || inner.update === null || inner.verified === null) return this.status();
     const update = inner.update, bytes = inner.verified; inner.status.phase = 'installing';
     this.change(app, inner => {inner.status.phase = 'installing'; inner.status.message = '正在安装更新…';});
-    const outcome = await update.install(bytes);
+    let outcome: Awaited<ReturnType<OfficialUpdate['install']>>;
+    try { outcome = await update.install(bytes); }
+    catch { return this.fail(app, 'update_install_failed', '安装工作线程未能返回结果'); }
     if (!outcome.joined) return this.fail(app, 'update_worker_failed', '安装工作线程未完成');
     if (!outcome.result.ok) return this.fail(app, 'update_install_failed', safeReason(outcome.result.error));
     return app.restart();

@@ -66,3 +66,15 @@ test('application_update_contract_preserves_worker_join_failure', async () => {
   const status = await application.install(platform);
   assert.equal(status.phase, 'failed'); assert.match(status.message, /工作线程未完成/u);
 });
+
+test('application_update_contract_converts_install_transport_throw_into_retryable_failure', async () => {
+  const update: OfficialUpdate = {
+    version: '1.2.3',
+    download: () => ({poll: () => ({kind: 'ready', value: {ok: true, value: new Uint8Array([8])}})}),
+    install: async () => {throw new Error('host transport closed');},
+  };
+  const {platform} = updatePlatform(update), application = new ApplicationUpdate();
+  await application.check(platform); await application.download(platform);
+  const status = await application.install(platform);
+  assert.equal(status.phase, 'failed'); assert.match(status.message, /安装工作线程未能返回结果/u);
+});
