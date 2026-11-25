@@ -34,7 +34,7 @@ export async function startElectronDevelopment(options: ElectronDevelopmentOptio
       watch: {ignored: ['**/.tmp/**', '**/.cache/**']},
     }});
   const finished = Promise.withResolvers<number>();
-  let check: ((action: string, pageId?: string) => Promise<unknown>) | undefined;
+  let check: ((action: string, pageId?: string, payload?: Record<string, unknown>) => Promise<unknown>) | undefined;
   let closing: Promise<void> | undefined, timer: ReturnType<typeof setTimeout> | undefined, stopRequested = false;
   const emit = (event: DevelopmentEvent) => {console.log('[desktop-development] ' + JSON.stringify(event)); options.onEvent?.(event);};
   const supervisor = new DesktopDevelopmentSupervisor<string>({
@@ -53,11 +53,11 @@ export async function startElectronDevelopment(options: ElectronDevelopmentOptio
       const ready = Promise.withResolvers<void>(), exit = Promise.withResolvers<number>();
       const checks = new Map<string, {resolve(value: unknown): void; reject(cause: unknown): void}>();
       const quits = new Map<string, {resolve(): void; reject(cause: unknown): void}>();
-      check = (action, pageId) => {
+      check = (action, pageId, payload) => {
         if (!options.verify) return Promise.reject(new Error('DESKTOP_DEV_CHECK_DISABLED'));
         return new Promise((resolve, reject) => {
           const id = randomUUID(); checks.set(id, {resolve, reject});
-          child.send({kind: 'development-check', id, action, ...(pageId === undefined ? {} : {pageId})}, cause => {if (cause) {checks.delete(id); reject(cause);}});
+          child.send({kind: 'development-check', id, action, ...(pageId === undefined ? {} : {pageId}), ...payload}, cause => {if (cause) {checks.delete(id); reject(cause);}});
         });
       };
       let requested = false;
@@ -120,7 +120,8 @@ export async function startElectronDevelopment(options: ElectronDevelopmentOptio
   }
   try {await server.listen(); supervisor.rebuild();}
   catch (cause) {await server.close(); throw cause;}
-  return {finished: finished.promise, close, server, profile, verify: (action: string, pageId?: string) => check?.(action, pageId) ?? Promise.reject(new Error('DESKTOP_DEV_CHECK_NOT_READY'))};
+  return {finished: finished.promise, close, server, profile,
+    verify: (action: string, pageId?: string, payload?: Record<string, unknown>) => check?.(action, pageId, payload) ?? Promise.reject(new Error('DESKTOP_DEV_CHECK_NOT_READY'))};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
