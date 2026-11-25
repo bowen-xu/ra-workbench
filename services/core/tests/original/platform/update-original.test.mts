@@ -68,13 +68,16 @@ test('application_update_contract_preserves_worker_join_failure', async () => {
 });
 
 test('application_update_contract_converts_install_transport_throw_into_retryable_failure', async () => {
+  let attempts = 0; let installed: Uint8Array | undefined;
   const update: OfficialUpdate = {
     version: '1.2.3',
     download: () => ({poll: () => ({kind: 'ready', value: {ok: true, value: new Uint8Array([8])}})}),
-    install: async () => {throw new Error('host transport closed');},
+    install: async bytes => {attempts++; if (attempts === 1) throw new Error('host transport closed'); installed = bytes; return {joined: true, result: {ok: true, value: undefined}};},
   };
-  const {platform} = updatePlatform(update), application = new ApplicationUpdate();
+  const {platform, state} = updatePlatform(update), application = new ApplicationUpdate();
   await application.check(platform); await application.download(platform);
   const status = await application.install(platform);
   assert.equal(status.phase, 'failed'); assert.match(status.message, /安装工作线程未能返回结果/u);
+  await assert.rejects(application.install(platform), /UPDATE_RESTART_REQUESTED/u);
+  assert.equal(attempts, 2); assert.deepEqual(installed, new Uint8Array([8])); assert.equal(state.restarted, true);
 });
