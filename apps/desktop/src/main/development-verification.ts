@@ -65,6 +65,22 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
         const reply=await window.researchAssistantDesktop.invoke('create_note_page',JSON.stringify({draft:{title:'Synthetic development restart note'}}));
         if(!reply.ok)throw new Error('DESKTOP_DEV_NOTE_CREATE_FAILED');const note=JSON.parse(reply.result.json);return {pageId:note.page.id,title:note.page.title};
       })()`);
+      else if (action === 'note-transfer') {
+        if (!('targetDirectory' in value) || typeof value.targetDirectory !== 'string' || !value.targetDirectory.startsWith('/')) throw new Error('DESKTOP_DEV_NOTE_TRANSFER_TARGET_INVALID');
+        const targetDirectory = value.targetDirectory;
+        result = await window.webContents.executeJavaScript(`(async()=>{
+          const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
+            if(!reply.ok)throw new Error('DESKTOP_DEV_NOTE_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
+          const created=await invoke('create_note_page',{draft:{title:'Synthetic development restart note'}}), page=created.page, pageId=page.id;
+          const pages=await invoke('list_note_pages',{query:{kind:'ordinary',status:'active',limit:20}});
+          if(!pages.some(item=>item.id===pageId))throw new Error('DESKTOP_DEV_NOTE_LIST_MISSING');
+          const updated=await invoke('update_note_page',{request:{pageId,isFavorite:true,expectedRevision:page.revision}}), favorites=await invoke('list_note_favorites',{});
+          if(!favorites.includes(pageId))throw new Error('DESKTOP_DEV_NOTE_FAVORITE_MISSING');
+          const folderName='synthetic-note-export', report=await invoke('export_notes',{request:{targetDirectory:${JSON.stringify(targetDirectory)},folderName,manifestJson:JSON.stringify({schemaVersion:1,pageId}),files:[{relativePath:'notes/README.md',contents:'Synthetic note export'}],assets:[]}});
+          if(report.folderName!==folderName||report.fileCount!==2||report.assetCount!==0)throw new Error('DESKTOP_DEV_NOTE_EXPORT_INVALID');
+          return {pageId,title:updated.title,listCount:pages.length,favorite:true,exported:report};
+        })()`);
+      }
       else if (action === 'manage-runtime-plugins') {
         if (!('sources' in value) || value.sources === null || typeof value.sources !== 'object' || Array.isArray(value.sources))
           throw new Error('DESKTOP_DEV_MANAGED_PLUGIN_SOURCES_INVALID');
