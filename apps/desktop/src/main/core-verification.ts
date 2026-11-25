@@ -138,7 +138,7 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
   if (missingDictionary.ok || missingDictionary.error.kind !== 'declared') throw new Error('CORE_EXPECTED_DICTIONARY_REJECTION');
   assert.equal(new TextDecoder().decode(missingDictionary.error.bytes), '"无效的词库资源名称"');
   const font = await host.execute({name: 'resolve-asset', path: '/resources/note-pdf-fonts/KaTeX_Main-Regular.ttf', https: false});
-  assert.ok(font !== null && typeof font === 'object' && font.bytes.byteLength > 0);
+  assert.ok(font !== null && typeof font === 'object' && 'bytes' in font && font.bytes instanceof Uint8Array && font.bytes.byteLength > 0);
   assert.equal(await host.execute({name: 'downloads-directory'}), app.getPath('downloads'));
   const resource = await invoke('agent_create_history_wait');
   if (!resource.ok) throw new Error('CORE_EXPECTED_WAIT_RESOURCE');
@@ -162,8 +162,9 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
   await assert.rejects(invoke('list_projects'), (cause: unknown) => cause instanceof Error && 'code' in cause && cause.code === 'CORE_WEBVIEW_UNAVAILABLE' && 'requestId' in cause);
   const listed = await invoke('list_projects', '{}', sibling); assert.ok(listed.ok);
   const updater = await invoke('application_update_check', '{}', sibling);
-  if (updater.ok || updater.error.kind !== 'runtime') throw new Error('CORE_EXPECTED_UNBOUND_UPDATER');
-  assert.equal(updater.error.failure.causeCode, 'CORE_UPDATER_PLATFORM_NOT_CONNECTED');
+  if (!updater.ok) throw new Error('CORE_EXPECTED_BOUND_UPDATER');
+  const updaterStatus: unknown = JSON.parse(new TextDecoder().decode(updater.result.bytes));
+  assert.ok(updaterStatus !== null && typeof updaterStatus === 'object' && 'phase' in updaterStatus && updaterStatus.phase === 'failed');
   console.info('CORE_MIGRATION_CHECKPOINT: commands-verified');
   const quit = await invoke('confirm_app_quit', '{}', sibling);
   assert.ok(quit.ok); assert.equal(new TextDecoder().decode(quit.result.bytes), 'null');
@@ -190,6 +191,6 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
     nativeQuitDeferred: true, restoredWindow: true, failedQuitRetainedAndRetried: true, unexpectedExitRetainsRequest: true,
     originalCommandInvocation: true, frameCloseCancelsHistory: true, preloadInvocation: true, preloadEvents: true,
     unauthorizedWindowDenied: true, navigationReplacesResourceScope: true, migratedProductionTreeMounted: true,
-    updaterPhysicalAdapterConnected: false, exitCode}, null, 2) + '\n');
+    updaterPhysicalAdapterConnected: true, updaterFeedUnavailableIsBoundFailure: true, exitCode}, null, 2) + '\n');
   app.exit(0);
 }

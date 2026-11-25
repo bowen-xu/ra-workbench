@@ -7,7 +7,7 @@ import {decodeHostOperation, decodeFailure, failure, headerPairs, headers, ident
 interface Pending {readonly resolveOnExit: boolean; resolve(value: unknown): void; reject(cause: unknown): void}
 export interface CoreReady {readonly processId: number; readonly commandNames: readonly string[]}
 export interface ElectronCoreHost {
-  execute(operation: HostOperation): void | AssetValue | string | null | Promise<void | AssetValue | string | null>;
+  execute(operation: HostOperation): unknown | Promise<unknown>;
   event(name: string, bytes: Uint8Array): void;
   report(message: string): void;
 }

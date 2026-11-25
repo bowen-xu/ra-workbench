@@ -3,6 +3,7 @@ import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wi
 import {RuntimeEvents} from '../runtime-events.mts';
 import {HistoryWaitResource, type HistoryWaitWebview, type WaitResourceTable} from '../agent/history-wait-commands.mts';
 import type {ApplicationUpdatePlatform} from '../application-update/platform.mts';
+import {ElectronUpdatePlatform} from './electron-update-platform.mts';
 import type {CommandContext} from './command-context.mts';
 import {dispatchCoreCommand} from './command-dispatch.mts';
 import {electronCommandPorts} from './electron-command-ports.mts';
@@ -94,7 +95,7 @@ export class ElectronCorePlatform implements DesktopBootstrapPlatform {
   async startDevelopmentApiHost(): Promise<never> {throw new Error('CORE_ELECTRON_DEVELOPMENT_HOST_NOT_CONNECTED');}
   async installTerminationGuard() {await this.host({name: 'install-termination-guard'});}
   async installQuitMenu() {await this.host({name: 'install-quit-menu'});}
-  async installOfficialUpdater() {await this.host({name: 'install-updater'});}
+  async installOfficialUpdater() {await this.host({name: 'install-updater'}); this.connectUpdater(new ElectronUpdatePlatform(operation => this.host(operation), this.options.version, status => this.events.emit('application-update-status', status as unknown as import('@research-assistant/workbench-backend-sdk/json-wire').JsonValue)));}
   defaultBuilder(runtime: Parameters<DesktopBootstrapPlatform['defaultBuilder']>[0]): DesktopBuilder {
     if (this.runtime !== undefined) throw new Error('CORE_BUILDER_ALREADY_CREATED'); this.runtime = runtime;
     let setup: ((app: StartupApplication) => Promise<void>) | undefined;

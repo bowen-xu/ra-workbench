@@ -7,6 +7,7 @@ import {installQuitMenu} from '../../../../services/core/src/app/desktop-lifecyc
 import type {AssetValue, DesktopPlugin, HostOperation} from '../../../../services/core/src/app/electron-protocol.mjs';
 import type {ElectronCoreHost, ElectronCoreProcess} from './electron-core-process.js';
 import {developmentRendererOrigin, developmentRendererResponse} from './development-renderer.js';
+import {ElectronUpdaterAdapter} from './electron-updater.js';
 
 /** Physical Electron APIs stay in main. This object registers the exact finite
  * bootstrap capabilities; renderer access needs its separate command adapters. */
@@ -20,6 +21,7 @@ export class ElectronCoreMainHost implements ElectronCoreHost {
   private menuInstalled = false;
   private readonly previousMenu = Menu.getApplicationMenu();
   private readonly updaterError = (cause: Error) => this.report(cause.message);
+  private readonly updater = new ElectronUpdaterAdapter();
   constructor(private readonly window: BrowserWindow, private readonly assetRoot: string,
     private readonly receiveEvent: (name: string, bytes: Uint8Array) => void,
     readonly report: (message: string) => void, private readonly rendererServer?: string) {
@@ -36,7 +38,7 @@ export class ElectronCoreMainHost implements ElectronCoreHost {
     mainWindow: () => this.window.isDestroyed() ? null : {emit: async () => {await this.backend().requestQuit();}},
     report: (message: string) => this.report(message),
   };
-  async execute(operation: HostOperation): Promise<AssetValue | string | null | void> {
+  async execute(operation: HostOperation): Promise<unknown> {
     switch (operation.name) {
       case 'register-plugin': {
         if (this.plugins.has(operation.plugin)) throw new Error('CORE_PLUGIN_ALREADY_REGISTERED');
@@ -70,6 +72,10 @@ export class ElectronCoreMainHost implements ElectronCoreHost {
         // Register the official Electron producer. Feed/verified-operation
         // adaptation remains separate; registration performs no update request.
         autoUpdater.on('error', this.updaterError); this.updaterInstalled = true; return;
+      case 'application-update-check': return this.updater.check(operation.currentVersion);
+      case 'application-update-download': return this.updater.download(operation.token);
+      case 'application-update-install': return this.updater.install(operation.token, operation.bytes);
+      case 'application-update-restart': return this.updater.restart();
       case 'window-show': if (this.window.isDestroyed()) throw new Error('CORE_WINDOW_DESTROYED'); this.window.show(); return;
       case 'window-focus': if (this.window.isDestroyed()) throw new Error('CORE_WINDOW_DESTROYED'); this.window.focus(); return;
       case 'resolve-asset': return this.asset(operation.path);
