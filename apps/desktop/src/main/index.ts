@@ -17,13 +17,29 @@ const verifyingCore = process.argv.includes('--verify-core-bootstrap');
 app.setPath('userData', process.env.RA_DEVELOPMENT_DATA_DIRECTORY
   ?? path.join(app.getPath('appData'), 'Research Assistant Dev'));
 app.setName('Research Assistant Dev');
+// Keep every desktop entry on one SQLite/WAL owner.  A second Electron
+// process must never open the same userData/data directory while the primary
+// Core is draining or replacing its generation.
+if (!app.requestSingleInstanceLock()) {
+  app.exit(0);
+  process.exit(0);
+}
 protocol.registerSchemesAsPrivileged(['ra-workbench', 'ra-workbench-core'].map(scheme => ({scheme, privileges: {
   standard: true, secure: true, supportFetchAPI: true, stream: true,
 }})));
 
 let core: CoreProcess | undefined;
+let primaryWindow: BrowserWindow | undefined;
 let closing = false;
 let unsubscribe: (() => void) | undefined;
+
+app.on('second-instance', () => {
+  const window = primaryWindow;
+  if (window === undefined || window.isDestroyed()) return;
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+});
 
 function authorize(event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent,
   window: BrowserWindow, arguments_: readonly unknown[]): void {
@@ -62,6 +78,7 @@ async function start(): Promise<void> {
       contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true,
       backgroundThrottling: false},
   });
+  primaryWindow = window;
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   window.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
   window.webContents.on('will-navigate', event => event.preventDefault());
