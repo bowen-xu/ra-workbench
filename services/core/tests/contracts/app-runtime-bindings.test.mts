@@ -34,7 +34,7 @@ function harness(t: TestContext) {
   const app = configure(platform);
   t.after(async () => {await app.literatureTrace.shutdown(); await app.nativePreview.shutdown(); await app.catalog[Symbol.asyncDispose]();});
   return {app, reports, resolutions, shared, async request(url: string, method = 'GET', headers?: HeadersInit) {
-    assert.ok(handler); return handler(new Request(url, {method, headers}));
+    assert.ok(handler); const init: RequestInit = {method}; if (headers !== undefined) init.headers = headers; return handler(new Request(url, init));
   }};
 }
 

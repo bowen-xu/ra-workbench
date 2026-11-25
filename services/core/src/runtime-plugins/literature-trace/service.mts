@@ -560,7 +560,16 @@ export class LiteratureTraceService {
   }
   async finishDomain<T>(result: SerdeResult<T, NativeHostError>): Promise<T> {
     if ('Ok' in result) return result.Ok;
-    if (this.host !== null && (this.host.isFailed() || result.Err.code === 'plugin_host_response_mismatch' || this.stopping)) await this.retire(result.Err);
+    // A staged payload is part of the native host protocol.  Once its JSON,
+    // length, digest or shape is invalid, the host cannot be safely reused:
+    // the request may have consumed a malformed response while the process is
+    // still alive.  Retire it just like a response/protocol mismatch so a
+    // later operation can start from a clean instance instead of inheriting a
+    // poisoned host during application startup.
+    const invalidHostResponse = result.Err.code === 'plugin_host_response_mismatch'
+      || result.Err.code === 'plugin_host_payload_invalid'
+      || result.Err.code === 'plugin_host_protocol_invalid';
+    if (this.host !== null && (this.host.isFailed() || invalidHostResponse || this.stopping)) await this.retire(result.Err);
     throw result.Err;
   }
   writeResource(...args: WithoutOwner<Parameters<typeof writeResourceImpl>>): ReturnType<typeof writeResourceImpl> {
