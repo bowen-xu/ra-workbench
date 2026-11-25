@@ -162,6 +162,31 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           return {packageKey,manuscriptId,runId:run.id,status:current.status,pdfBytes:pdf.length,forwardPage:location.page,inversePath:'sections/introduction.tex',inverseLine:1};
         } finally {await invoke('delete_runtime_manuscript',{packageKey,manuscriptId}).catch(()=>undefined);}
       })()`);
+      } else if (action === 'writing-compile-failure') {
+        const invalidSource = String.raw`\documentclass{article}
+\begin{document}
+\undefinedMigrationCommand
+\end{document}
+`;
+        result = await window.webContents.executeJavaScript(`(async()=>{
+        const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
+          if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
+        const catalog=await invoke('list_runtime_plugin_packages',{}), package_=catalog.packages?.find(item=>item.manifest?.id==='writing_projects');
+        if(!package_||typeof package_.packageKey!=='string')throw new Error('DESKTOP_DEV_WRITING_PACKAGE_MISSING');
+        const packageKey=package_.packageKey, manuscript=await invoke('create_runtime_manuscript',{packageKey,draft:{projectId:null,title:'Synthetic Failed TeX',rootPath:'main.tex'}}), manuscriptId=manuscript.id;
+        try {
+          await invoke('save_runtime_manuscript_file',{packageKey,request:{manuscriptId,relativePath:'main.tex',content:${JSON.stringify(invalidSource)},expectedSha256:null}});
+          const toolchain=await invoke('detect_runtime_latex_toolchain',{packageKey});
+          if(!toolchain.available||!toolchain.supportedEngines?.includes('xelatex'))throw new Error('DESKTOP_DEV_WRITING_TEX_UNAVAILABLE');
+          const run=await invoke('start_runtime_manuscript_compile',{packageKey,manuscriptId,engine:'xelatex',options:{draft:false,stopOnFirstError:true,fromScratch:true}});
+          const deadline=performance.now()+120000;let current;
+          do {await new Promise(resolve=>setTimeout(resolve,100));current=await invoke('get_runtime_manuscript_compile_run',{packageKey,runId:run.id});}
+          while((current.status==='queued'||current.status==='running')&&performance.now()<deadline);
+          if(current.status!=='failed')throw new Error('DESKTOP_DEV_WRITING_FAILURE_STATUS_INVALID:'+current.status);
+          if(!current.diagnostics.some(item=>item.severity==='error'))throw new Error('DESKTOP_DEV_WRITING_FAILURE_DIAGNOSTIC_MISSING');
+          return {status:current.status,diagnosticCount:current.diagnostics.length,artifactKinds:current.artifacts.map(item=>item.kind)};
+        } finally {await invoke('delete_runtime_manuscript',{packageKey,manuscriptId}).catch(()=>undefined);}
+      })()`);
       }
       else if (action === 'block-quit') result = await window.webContents.executeJavaScript(`(async()=>{
         if(globalThis.__desktopDevelopmentQuit?.release)throw new Error('DESKTOP_DEV_QUIT_ALREADY_BLOCKED');
