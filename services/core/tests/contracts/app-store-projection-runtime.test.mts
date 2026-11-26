@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtemp, readdir, rm} from 'node:fs/promises';
+import {mkdtemp, readdir, rm, writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {test} from 'node:test';
@@ -15,6 +15,7 @@ import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wir
 import {randomUUID} from 'node:crypto';
 import sqlite3 from '@appthreat/sqlite3';
 import {JournalCommand} from '../../src/data-interface/journal/command.mts';
+import {SqliteLog} from '@research-assistant/data-runtime/sqlite';
 
 async function closeStore(store: AppStore): Promise<void> {
   await store.sharedAgentConnection().close();
@@ -70,6 +71,38 @@ test('AppStore rejects an absent runtime before creating a database or directori
     await assert.rejects(AppStore.openWithPaths(paths, ports), /note_catalog_projection_runtime_missing/u);
     assert.deepEqual(await readdir(directory), []);
   } finally {await rm(directory, {recursive: true, force: true});}
+});
+
+test('production AppStore consumes the published data environment generation', async () => {
+  const directory = await mkdtemp(fileURLToPath(new URL('../../../../.tmp/app-store-published-environment-', import.meta.url)));
+  using runtime = await openNoteProjectionRuntime();
+  const dataRoot = path.join(directory, 'data'), migrationId = randomUUID(), generation = path.join(dataRoot, 'generations', migrationId);
+  const app = {identifier: PRODUCTION_IDENTIFIER, isDebugBuild: false, usesDevelopmentData: false,
+    appDataDirectory: () => dataRoot, appConfigurationDirectory: () => path.join(directory, 'configuration'),
+    runtimeEvents: new RuntimeEvents(() => {})};
+  const selected: AppStoreSources = {...sources(), noteProjectionRuntime: runtime};
+  let target: AppStore | undefined, reopened: AppStore | undefined;
+  try {
+    target = await AppStore.openWithPaths({dataDirectory: generation, agentConfigurationDirectory: path.join(directory, 'configuration')}, AppStorePorts.withEvents(app.runtimeEvents, selected));
+    await target.query(async sql => {
+      await sql.exec("create table published_environment_sentinel(value text not null); insert into published_environment_sentinel values('generation-data');");
+    });
+    const state = await target.query(sql => sql.get('select epoch from data_runtime_state where singleton=1'));
+    const epoch = String(state?.epoch), snapshotSha256 = 'a'.repeat(64);
+    await target.sharedAgentConnection().close(); target = undefined;
+    const log = await SqliteLog.restoreMaterializedPrefix(path.join(generation, 'data-log.sqlite'), {epoch, position: 0n, sqlDurablePosition: 0n, retentionSafePosition: 0n, migrationId, snapshotSha256});
+    await log.close();
+    const environmentDatabase = await sqlite3.open(path.join(generation, 'research-assistant.sqlite3'));
+    try {await environmentDatabase.run('insert into data_runtime_environments values(1,1,1,?1,?2,234,0,?3,?4,\'active\')', migrationId, epoch, snapshotSha256, `generations/${migrationId}`);}
+    finally {await environmentDatabase.close();}
+    await writeFile(path.join(dataRoot, '.data-environment.json'), JSON.stringify({formatVersion: 1, writerGeneration: 1, migrationId, epoch, generation: `generations/${migrationId}`, accepted: '0', manifestSha256: 'b'.repeat(64), snapshotSha256}) + '\n');
+    reopened = await AppStore.open(app, selected);
+    assert.equal(await reopened.query(async sql => (await sql.get('select value from published_environment_sentinel'))?.value), 'generation-data');
+    assert.equal(reopened.contentDirectory(), path.join(generation, 'objects'));
+  } finally {
+    try {if (reopened !== undefined) {await reopened.sharedAgentConnection().close(); await reopened.releaseDataEnvironment();}}
+    finally {if (target !== undefined) await target.sharedAgentConnection().close(); await rm(directory, {recursive: true, force: true});}
+  }
 });
 
 test('final AppStore close materializes an accepted Agent command before physical reopen', async () => {

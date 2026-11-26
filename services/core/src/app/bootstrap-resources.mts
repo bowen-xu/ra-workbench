@@ -46,6 +46,7 @@ export class BootstrapResources implements AsyncDisposable {
     try {
       if (this.store !== undefined) {
         await this.store.sharedAgentConnection().close();
+        await this.store.releaseDataEnvironment();
         this.store = undefined;
       }
       // A failed SQL close must leave its borrowed callbacks' runtime alive.

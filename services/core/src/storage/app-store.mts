@@ -36,6 +36,7 @@ import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wir
 import {PdfObjectStore} from '../content/pdf-objects.mts';
 import {Account} from '@research-assistant/data-runtime';
 import {runCpuTask, type CpuTask} from '@research-assistant/node-runtime/cpu-worker';
+import {openDataEnvironment, type DataEnvironmentLease} from '../migration/data-environment.mts';
 
 type StorePorts = {-readonly [K in keyof Omit<AppStorePorts, 'events'>]: AppStorePorts[K]} & {events?: AppStorePorts['events']};
 interface SharedStoreState {
@@ -46,6 +47,7 @@ interface SharedStoreState {
   readonly proofs: PublicationProofCache;
   readonly textPatchBoot: string;
   readonly systemDocumentApprovals: Approvals;
+  dataEnvironment: DataEnvironmentLease | undefined;
   docling?: DoclingPreparation;
 }
 
@@ -60,14 +62,24 @@ export class AppStore {
   }
   static async open(app: AppStoreApplication, sources: AppStoreSources): Promise<AppStore> {
     validateDataEnvironment(app.identifier, app.isDebugBuild, app.usesDevelopmentData);
-    let dataDirectory: string; let agentConfigurationDirectory: string;
+    let dataDirectory: string; let agentConfigurationDirectory: string; let environment: DataEnvironmentLease | undefined;
     try {
       dataDirectory = (app.usesDevelopmentData ? developmentDataDirectoryOverride() : undefined) ?? await app.appDataDirectory();
       agentConfigurationDirectory = await app.appConfigurationDirectory();
+      // A published migration generation is the only production data owner after
+      // the old Tauri writer retires. Development profiles intentionally keep
+      // their isolated direct directory and never consume this marker.
+      if (!app.usesDevelopmentData) {
+        let published = true;
+        try {await stat(path.join(dataDirectory, '.data-environment.json'));}
+        catch (cause) {if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') published = false; else throw cause;}
+        if (published) {environment = await openDataEnvironment(dataDirectory); dataDirectory = environment.directory;}
+      }
     } catch (cause) {if (cause instanceof StorageError) throw cause; throw new StorageError('AppData', '', cause);}
-    return AppStore.openWithPaths({dataDirectory, agentConfigurationDirectory}, AppStorePorts.forApp(app, sources));
+    try {return await AppStore.openWithPaths({dataDirectory, agentConfigurationDirectory}, AppStorePorts.forApp(app, sources), environment);}
+    catch (cause) {try {await environment?.close();} catch {} throw cause;}
   }
-  static async openWithPaths(paths: AppStorePaths, ports: AppStorePorts): Promise<AppStore> {
+  static async openWithPaths(paths: AppStorePaths, ports: AppStorePorts, dataEnvironment?: DataEnvironmentLease): Promise<AppStore> {
     const projectionRuntime = ports.noteProjectionRuntime;
     if (projectionRuntime === undefined) throw new Error('note_catalog_projection_runtime_missing');
     const directories = [path.join(paths.dataDirectory, 'objects'), path.join(paths.dataDirectory, 'manuscripts'),
@@ -102,7 +114,7 @@ export class AppStore {
       });
       database = await Database.open(prepared.connection, logPath, prepared.log, undefined, extentAccount);
       return new AppStore(paths, ports, {connection: database, contentIo: new AsyncRwLock(), retained: new Set(),
-        bibliographyIo: new AsyncMutex(undefined), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals()});
+        bibliographyIo: new AsyncMutex(undefined), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), dataEnvironment});
     } catch (cause) {
       const errors: unknown[] = [cause];
       if (database !== undefined) {
@@ -131,7 +143,7 @@ export class AppStore {
       {...selected, writingContextSource: testWritingContextSource(), writingResourceSource: testWritingResourceSource(), writingWorkspaceSource: testWritingWorkspaceSource(),
         textEditors: new EditorBarrier(), writingDeliveryTools: new DeliveryTools()},
       {connection, contentIo: new AsyncRwLock(), retained: new Set(), bibliographyIo: new AsyncMutex(undefined),
-        proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals()});
+        proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), dataEnvironment: undefined});
     // The test may supply objects outside the conventional path, as before.
     store.testContentDirectory = contentDirectory;
     return attach(store);
@@ -158,6 +170,13 @@ export class AppStore {
     catch (cause) {if (!(cause instanceof DataError)) throw cause; throw new StorageError('DataInterface', '', cause);}
   }
   sharedAgentConnection(): SharedDatabase {return this.shared.connection;}
+  /** Release the published-environment lease after the paired SQL/log owner closes. */
+  async releaseDataEnvironment(): Promise<void> {
+    const environment = this.shared.dataEnvironment;
+    if (environment === undefined) return;
+    this.shared.dataEnvironment = undefined;
+    await environment.close();
+  }
   async query<Value>(query: (database: Connection) => Promise<Value>): Promise<Value> {
     return this.blocking(async store => store.shared.connection.withGuard(async guard => query(guard.raw)));
   }
