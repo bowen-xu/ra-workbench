@@ -98,6 +98,20 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           await invoke('apply_runtime_literature_lifecycle',{packageKey,request:{kind:'restoreTrash',itemId:saved.id}});
           return {packageKey,itemId:saved.id,listed:true,fetched:true,trashed:true,restored:true};
         })()`);
+      } else if (action === 'literature-read') {
+        if (!('packageKey' in value) || typeof value.packageKey !== 'string'
+          || !('itemId' in value) || typeof value.itemId !== 'string') throw new Error('DESKTOP_DEV_LITERATURE_READ_INPUT_INVALID');
+        const packageKey = value.packageKey, itemId = value.itemId;
+        result = await window.webContents.executeJavaScript(`(async()=>{
+          const reply=await Promise.race([
+            window.researchAssistantDesktop.invoke('get_runtime_literature_item',JSON.stringify({packageKey:${JSON.stringify(packageKey)},id:${JSON.stringify(itemId)}})),
+            new Promise((_,reject)=>setTimeout(()=>reject(new Error('DESKTOP_DEV_LITERATURE_READ_TIMEOUT')),30000)),
+          ]);
+          if(!reply.ok)throw new Error('DESKTOP_DEV_LITERATURE_READ_FAILED:'+JSON.stringify(reply.error));
+          const item=JSON.parse(reply.result.json);
+          if(item.id!==${JSON.stringify(itemId)}||item.title!=='Synthetic Electron Literature')throw new Error('DESKTOP_DEV_LITERATURE_READ_MISMATCH');
+          return {packageKey:${JSON.stringify(packageKey)},itemId:item.id,title:item.title};
+        })()`);
       }
       else if (action === 'manage-runtime-plugins') {
         if (!('sources' in value) || value.sources === null || typeof value.sources !== 'object' || Array.isArray(value.sources))
