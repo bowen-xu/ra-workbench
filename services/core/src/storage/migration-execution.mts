@@ -1,4 +1,4 @@
-import {registerProjectionFunctions} from '../notes/projection-functions.mts';
+import {registerProjectionFunctions, type ProjectionRuntime} from '../notes/projection-functions.mts';
 import {backfillIn} from '../agent/repository/search-visibility.mts';
 import {register as registerIdentity} from '../data-interface/operation-identity.mts';
 import {register as registerValues} from '../data-interface/value-functions.mts';
@@ -14,6 +14,7 @@ export type CandidateRecoverySource = (connection: Connection) => Promise<void>;
 export interface PaperAnalysisSource {interrupt(connection: Connection): Promise<void>;}
 export type NativeNoteTraceBinding = NoteTraceBinding;
 export interface RecoverySources {
+  readonly projectionRuntime?: ProjectionRuntime;
   readonly paperAnalysisSource?: PaperAnalysisSource;
   readonly candidateRecoverySource?: CandidateRecoverySource;
   readonly native?: NativeNoteTraceBinding;
@@ -26,7 +27,7 @@ function sql(index: number): string {
 
 /** Original migration and recovery sequence, including capability-absent preservation. */
 export async function migrateWithRecoverySources(connection: Connection, sources: RecoverySources): Promise<void> {
-  await registerProjectionFunctions(connection); registerFunctions(connection); registerIdentity(connection); await registerValues(connection);
+  await registerProjectionFunctions(connection, sources.projectionRuntime); registerFunctions(connection); registerIdentity(connection); await registerValues(connection);
   await connection.exec(sql(0));
   for (const migration of MIGRATIONS) await applyMigration(connection, migration.version, migration.sql);
   await backfillMigrationChecksums(connection); await validateAiCandidateSchema(connection);
@@ -39,8 +40,9 @@ export async function migrateWithRecoverySources(connection: Connection, sources
   await connection.run(sql(6)); await connection.exec(sql(7));
 }
 export async function migrateWithCatalogFunctions(connection: Connection, paperAnalysisSource?: PaperAnalysisSource,
-  candidateRecoverySource?: CandidateRecoverySource): Promise<void> {
+  candidateRecoverySource?: CandidateRecoverySource, projectionRuntime?: ProjectionRuntime): Promise<void> {
   await migrateWithRecoverySources(connection, {
+    ...(projectionRuntime === undefined ? {} : {projectionRuntime}),
     ...(paperAnalysisSource === undefined ? {} : {paperAnalysisSource}),
     ...(candidateRecoverySource === undefined ? {} : {candidateRecoverySource}),
   });
