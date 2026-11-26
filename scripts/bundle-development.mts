@@ -9,6 +9,7 @@ import {compilerExecutable} from './typescript-compiler.mts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const require = createRequire(path.join(root, 'package.json'));
+const packageJson = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')) as {readonly version: string};
 const bundle = path.join(root, '.tmp/Research Assistant Dev.app');
 const renderer = path.join(root, '.tmp/desktop-renderer');
 if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('DEVELOPMENT_BUNDLE_PLATFORM_UNVERIFIED');
@@ -46,7 +47,7 @@ await cp(path.join(root, '.dependencies/query-validation'), path.join(applicatio
 await cp(path.join(application, 'tests/compatibility/query-browser-worker.js'),
   path.join(application, 'renderer/migration-query/query-browser-worker.js'));
 await writeFile(path.join(application, 'package.json'), JSON.stringify({
-  name: 'research-assistant-development', version: '0.8.0', type: 'module',
+  name: 'research-assistant-development', version: packageJson.version, type: 'module',
   main: 'apps/desktop/src/main/index.js',
 }, null, 2) + '\n');
 await rm(path.join(resources, 'default_app.asar'), {force: true});
@@ -127,8 +128,14 @@ await linkDependency('@lancedb/lancedb-darwin-arm64', path.join(application, 'no
 await chmod(path.join(application, 'node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper'), 0o755);
 const plist = path.join(bundle, 'Contents/Info.plist');
 for (const [key, value] of Object.entries({CFBundleIdentifier: 'com.bowenxu.research-assistant.dev',
-  CFBundleName: 'Research Assistant Dev', CFBundleDisplayName: 'Research Assistant Dev'})) {
+  CFBundleName: 'Research Assistant Dev', CFBundleDisplayName: 'Research Assistant Dev',
+  CFBundleShortVersionString: packageJson.version, CFBundleVersion: packageJson.version})) {
   execFileSync('/usr/libexec/PlistBuddy', ['-c', `Set :${key} ${value}`, plist]);
+}
+for (const [key, expected] of [['CFBundleIdentifier', 'com.bowenxu.research-assistant.dev'],
+  ['CFBundleShortVersionString', packageJson.version], ['CFBundleVersion', packageJson.version]] as const) {
+  const actual = execFileSync('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, plist], {encoding: 'utf8'}).trim();
+  if (actual !== expected) throw new Error(`DEVELOPMENT_PLIST_${key}_MISMATCH`);
 }
 execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', bundle], {stdio: 'inherit'});
 execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', bundle], {stdio: 'inherit'});
