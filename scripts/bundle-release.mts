@@ -44,7 +44,7 @@ execFileSync('/usr/bin/hdiutil', ['create', '-volname', 'Research Assistant', '-
 const receipt = {status: 'passed', kind: 'electron-production-bundle', version: packageJson.version,
   platform: 'darwin-arm64', bundle: releaseBundle, dmg, identifier: 'com.bowenxu.research-assistant',
   sizes: {bundleBytes: await directorySize(releaseBundle), dmgBytes: (await stat(dmg)).size},
-  sha256: {dmg: await sha256(dmg)}, updater: 'not-connected', developmentBundle: false};
+  sha256: {dmg: await sha256(dmg)}, updater: {status: 'connected', install: 'darwin-dmg-atomic-directory-transaction', physicalVerification: 'not-run'}, developmentBundle: false};
 await writeFile(path.join(output, 'release-bundle.json'), `${JSON.stringify(receipt, null, 2)}\n`);
 console.log(`Production Electron bundle verified at ${releaseBundle}`);
 console.log(`DMG verified at ${dmg}`);

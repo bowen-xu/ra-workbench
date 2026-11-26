@@ -7,10 +7,16 @@ import {ElectronCoreMainHost} from './electron-core-host.js';
 import {ElectronCoreProcess} from './electron-core-process.js';
 import {developmentRendererDocumentResponse} from './development-renderer.js';
 import {ElectronRendererBridge} from './renderer-bridge.js';
+import {beginPendingDirectory, confirmPendingDirectory, installRootFromExecutable} from './updater-install-transaction.js';
 import {desktopMacTrafficLightPosition, DESKTOP_WINDOW_TOOLBAR_HEIGHT} from '../shared/desktop-protocol.js';
 
 export async function startNativeDesktop(applicationRoot: string, initialization?: DesktopInitialization, visible = true, rendererServer?: string) {
   await app.whenReady();
+  // A directory swap keeps the previous application until the replacement
+  // reaches this startup boundary. A second failed launch sees `launching` and
+  // restores the retained directory before opening Core again.
+  const installRoot = process.platform === 'darwin' ? installRootFromExecutable(app.getPath('exe')) : undefined;
+  if (installRoot !== undefined) await beginPendingDirectory(installRoot);
   const rendererRoot = path.join(applicationRoot, 'renderer');
   let core: ElectronCoreProcess | undefined;
   protocol.handle('ra-workbench', async request => {
@@ -62,6 +68,7 @@ export async function startNativeDesktop(applicationRoot: string, initialization
   void core.exited.then(code => {bridge?.dispose(); host.dispose(); app.exit(code);});
   await core.ready;
   await window.loadURL('ra-workbench://app/index.html');
+  if (installRoot !== undefined) await confirmPendingDirectory(installRoot);
   if (visible) window.show();
   return {window, core, bridge, host};
 }

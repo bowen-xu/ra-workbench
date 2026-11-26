@@ -17,7 +17,7 @@ const dist = path.join(mainRoot, 'dist');
 if (dryRun) {
   console.log(JSON.stringify({mode: 'local', label, profile, version, steps: [
     'project-local typecheck', 'bundle:release', 'read-only DMG verification', 'local artifact staging',
-    'updater integration check (currently reported as not-connected)',
+    'updater integration check (signed feed and atomic DMG transaction)',
   ]}, null, 2));
   process.exit(0);
 }
@@ -42,7 +42,7 @@ await mkdir(labelDirectory, {recursive: true});
 await cp(receipt.dmg, path.join(labelDirectory, dmgName));
 await writeFile(path.join(dist, 'release-report.json'), `${JSON.stringify({status: 'packaged', mode: 'local', label,
   profile, version: receipt.version, productionBundle: receipt,
-  updater: {status: 'not-connected', reason: 'Electron updater adapter and trusted archive signature are not part of the current migration slice'},
+  updater: {status: 'connected', install: 'darwin-dmg-atomic-directory-transaction', physicalVerification: 'not-run'},
   inAppUpdateTested: false, stagedArtifacts: [path.join(releaseDirectory, dmgName)]}, null, 2)}\n`);
 console.log(`Local Electron release package staged at ${releaseDirectory}`);
-console.log('Updater manifest was not generated: the migrated Electron updater adapter is not connected yet.');
+console.log('Updater adapter is connected; physical in-app DMG verification remains a separate release gate.');
