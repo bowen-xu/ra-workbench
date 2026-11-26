@@ -9,6 +9,7 @@ import {developmentRendererDocumentResponse} from './development-renderer.js';
 import {ElectronRendererBridge} from './renderer-bridge.js';
 import {beginPendingDirectory, confirmPendingDirectory, installRootFromExecutable} from './updater-install-transaction.js';
 import {desktopMacTrafficLightPosition, DESKTOP_WINDOW_TOOLBAR_HEIGHT} from '../shared/desktop-protocol.js';
+import {desktopEnvironment} from './desktop-environment.js';
 
 export async function startNativeDesktop(applicationRoot: string, initialization?: DesktopInitialization, visible = true, rendererServer?: string) {
   await app.whenReady();
@@ -33,8 +34,10 @@ export async function startNativeDesktop(applicationRoot: string, initialization
     return net.fetch(pathToFileURL(resolved).href);
   });
   const profile = app.getPath('userData');
-  const options: DesktopInitialization = initialization ?? {identifier: 'com.bowenxu.research-assistant.dev', version: app.getVersion(),
-    isDebugBuild: false, usesDevelopmentData: true, paths: {data: path.join(profile, 'data'), configuration: path.join(profile, 'configuration'),
+  const environment = desktopEnvironment({isPackaged: app.isPackaged, appDataDirectory: app.getPath('appData'),
+    developmentDataDirectory: process.env.RA_DEVELOPMENT_DATA_DIRECTORY});
+  const options: DesktopInitialization = initialization ?? {identifier: environment.identifier, version: app.getVersion(),
+    isDebugBuild: false, usesDevelopmentData: environment.usesDevelopmentData, paths: {data: path.join(profile, 'data'), configuration: path.join(profile, 'configuration'),
       cache: path.join(profile, 'cache'), home: app.getPath('home'), resources: applicationRoot, development: profile}};
   process.env.RESEARCH_ASSISTANT_DEVELOPMENT_DATA_DIRECTORY ??= options.paths.data;
   process.env.RESEARCH_ASSISTANT_RUNTIME_PLUGIN_DIRECTORY ??= path.join(profile, 'plugins');

@@ -4,6 +4,7 @@ import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {CoreProcess} from './core-process.js';
 import type {DesktopProbe} from '../shared/desktop-protocol.js';
+import {desktopEnvironment} from './desktop-environment.js';
 
 const applicationRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 const rendererRoot = path.join(applicationRoot, 'renderer');
@@ -13,10 +14,13 @@ const output = process.env.RA_MIGRATION_OUTPUT;
 const verifyingCore = process.argv.includes('--verify-core-bootstrap');
 // The development launcher supplies an isolated profile. A bundle opened
 // directly from Finder has no launcher environment, so give it a stable,
-// application-owned profile instead of failing before Electron is ready.
-app.setPath('userData', process.env.RA_DEVELOPMENT_DATA_DIRECTORY
-  ?? path.join(app.getPath('appData'), 'Research Assistant Dev'));
-app.setName('Research Assistant Dev');
+// application-owned profile instead of failing before Electron is ready. A
+// packaged Electron build must retain the old Tauri identifier directory so
+// its existing database, log and content objects are opened in place.
+const environment = desktopEnvironment({isPackaged: app.isPackaged, appDataDirectory: app.getPath('appData'),
+  developmentDataDirectory: process.env.RA_DEVELOPMENT_DATA_DIRECTORY});
+app.setPath('userData', environment.userDataDirectory);
+app.setName(environment.name);
 // Keep every desktop entry on one SQLite/WAL owner.  A second Electron
 // process must never open the same userData/data directory while the primary
 // Core is draining or replacing its generation.
