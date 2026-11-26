@@ -9,6 +9,15 @@ function record(value: unknown): value is Record<string, unknown> {return value 
 function error(kind: OfficialUpdateError['kind'], message?: string): OfficialUpdateError {return {kind, ...(message === undefined ? {} : {message})};}
 function hostUpdate(value: unknown): HostUpdate | null {if (value === null) return null; if (!record(value) || typeof value.token !== 'string' || typeof value.version !== 'string') throw new Error('CORE_UPDATER_CHECK_INVALID'); return {token: value.token, version: value.version};}
 function hostDownload(value: unknown): HostDownload {if (!record(value) || typeof value.token !== 'string' || typeof value.version !== 'string' || !(value.bytes instanceof Uint8Array)) throw new Error('CORE_UPDATER_DOWNLOAD_INVALID'); return {token: value.token, version: value.version, bytes: value.bytes};}
+function hostInstall(value: unknown): {readonly joined: true; readonly result: OfficialResult<void>} | {readonly joined: false} {
+  if (!record(value) || typeof value.joined !== 'boolean') throw new Error('CORE_UPDATER_INSTALL_INVALID');
+  if (!value.joined) return {joined: false};
+  const result = value.result;
+  if (!record(result) || typeof result.ok !== 'boolean') throw new Error('CORE_UPDATER_INSTALL_RESULT_INVALID');
+  if (result.ok) return {joined: true, result: {ok: true, value: undefined}};
+  if (!record(result.error) || typeof result.error.kind !== 'string') throw new Error('CORE_UPDATER_INSTALL_ERROR_INVALID');
+  return {joined: true, result: {ok: false, error: result.error as unknown as OfficialUpdateError}};
+}
 
 class RetainedFuture<T> implements OfficialUpdateFuture<T> {
   private started = false; private result: T | undefined; private readonly waiters = new Set<() => void>();
@@ -26,7 +35,8 @@ class HostOfficialUpdate implements OfficialUpdate {
     return new RetainedFuture(async () => {try {const value = hostDownload(await this.host({name: 'application-update-download', token: this.token})); progress(value.bytes.byteLength, BigInt(value.bytes.byteLength)); finished(); return {ok: true, value: value.bytes};} catch (cause) {return {ok: false, error: error('Other', cause instanceof Error ? cause.message : String(cause))};}});
   }
   async install(bytes: Uint8Array): Promise<{joined: true; result: OfficialResult<void>} | {joined: false}> {
-    try {const value = await this.host({name: 'application-update-install', token: this.token, bytes}); if (!record(value) || value.joined !== true) return {joined: false}; return {joined: true, result: {ok: false, error: error('Other', 'Electron 安装器尚未接入')}};} catch (cause) {return {joined: true, result: {ok: false, error: error('Other', cause instanceof Error ? cause.message : String(cause))}};}
+    try {return hostInstall(await this.host({name: 'application-update-install', token: this.token, bytes}));}
+    catch (cause) {return {joined: true, result: {ok: false, error: error('Other', cause instanceof Error ? cause.message : String(cause))}};}
   }
 }
 
