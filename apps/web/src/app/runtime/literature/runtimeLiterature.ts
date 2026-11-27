@@ -315,6 +315,10 @@ export function createRuntimeLiteraturePort(packageKey: string, capabilities: re
   // Only candidates actually returned by this instance's admitted preview can
   // finish rejection after the activation context closes. This is not a retry.
   const unsettledPreviews = new Set<string>();
+  // React StrictMode and independent literature panels can request the same
+  // initial catalog snapshot at once. Share only identical in-flight reads;
+  // completed reads are never cached, and writes retain their original order.
+  const catalogReads = new Map<string, Promise<unknown>>();
   const mismatch = (): never => {throw new RuntimeLiteratureError({code: "plugin_host_response_mismatch", message: "原生文献回复种类不匹配。"}, packageKey);};
   function queryStore(value: unknown): NalQueryStore {
     const row = record(value);
@@ -336,7 +340,16 @@ export function createRuntimeLiteraturePort(packageKey: string, capabilities: re
           throw {code: "literature_gateway_unavailable", message: `当前文献包未提供 ${id} v1。`};
         }
       }
-      return await transport(command, {packageKey, ...args}) as T;
+      const shareRead = command === "list_runtime_literature" || command === "list_runtime_trashed_literature"
+        || command === "list_runtime_duplicate_candidates" || command === "list_runtime_merge_operations";
+      const readKey = shareRead ? `${command}:${JSON.stringify(args)}` : undefined;
+      const existing = readKey === undefined ? undefined : catalogReads.get(readKey);
+      if (existing !== undefined) return await existing as T;
+      const request = transport(command, {packageKey, ...args});
+      if (readKey === undefined) return await request as T;
+      catalogReads.set(readKey, request);
+      try {return await request as T;}
+      finally {if (catalogReads.get(readKey) === request) catalogReads.delete(readKey);}
     } catch (reason) {throw reason instanceof RuntimeLiteratureError ? reason : new RuntimeLiteratureError(reason, packageKey);}
   }
   async function metadata<T>(request: Record<string, unknown>, kind: "item" | "done", settlingPreview?: string): Promise<T> {

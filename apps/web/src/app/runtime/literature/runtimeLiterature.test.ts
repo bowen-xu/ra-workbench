@@ -165,6 +165,19 @@ it("routes the actual startup and DOI consumers through fixed commands and one s
   ]);
 });
 
+it("shares identical in-flight catalog reads without caching completed snapshots", async () => {
+  let resolve: (value: readonly LiteratureItem[]) => void = () => { throw new Error("fixture not initialized"); };
+  const pending = new Promise<readonly LiteratureItem[]>(accept => { resolve = accept; });
+  const invoke = vi.fn(async () => pending);
+  const port = createRuntimeLiteraturePort(key, caps, () => undefined, invoke);
+  const first = port.literature.list("needle"), second = port.literature.list("needle");
+  expect(invoke).toHaveBeenCalledExactlyOnceWith("list_runtime_literature", {packageKey: key, query: "needle"});
+  resolve([item]);
+  await expect(Promise.all([first, second])).resolves.toEqual([[item], [item]]);
+  await expect(port.literature.list("needle")).resolves.toEqual([item]);
+  expect(invoke).toHaveBeenCalledTimes(2);
+});
+
 it("keeps the exact failure and available native identities without retry or a static command", async () => {
   const reason = {code: "connector_error", message: "DOI resolver returned HTTP 503", instanceId: "instance-1", requestId: "request-2",
     httpStatus: 503, literatureMetadata: {phase: "postRead", outcome: {status: "committed"}}};
