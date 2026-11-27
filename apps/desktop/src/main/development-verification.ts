@@ -245,6 +245,23 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
         } finally {await invoke('delete_runtime_manuscript',{packageKey,manuscriptId}).catch(()=>undefined);}
       })()`);
       }
+      else if (action === 'writing-agent-bound') result = await window.webContents.executeJavaScript(`(async()=>{
+        const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
+          if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_AGENT_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
+        const catalog=await invoke('list_runtime_plugin_packages',{}), package_=catalog.packages?.find(item=>item.manifest?.id==='writing_projects');
+        if(!package_||typeof package_.packageKey!=='string')throw new Error('DESKTOP_DEV_WRITING_AGENT_PACKAGE_MISSING');
+        const packageKey=package_.packageKey, manuscript=await invoke('create_runtime_manuscript',{packageKey,draft:{projectId:null,title:'Synthetic Electron Agent Manuscript',rootPath:'main.tex'}}), manuscriptId=manuscript.id;
+        const conversationId=crypto.randomUUID(), operationId=crypto.randomUUID(), request={operationId,id:conversationId,binding:{kind:'manuscript',resourceId:manuscriptId}};
+        try {
+          const proof=await invoke('agent_create_bound_conversation',{request});
+          if(proof.conversationId!==conversationId||proof.operationId!==operationId||proof.family!=='agent.conversation.create_bound')throw new Error('DESKTOP_DEV_WRITING_AGENT_BOUND_PROOF_INVALID');
+          const status=await invoke('agent_read_bound_conversation_creation_status',{request});
+          if(status.conversationId!==conversationId||status.operationId!==operationId||status.status?.type!=='committed')throw new Error('DESKTOP_DEV_WRITING_AGENT_BOUND_STATUS_INVALID');
+          const metadata=await invoke('agent_read_conversation_metadata',{request:{id:conversationId,binding:{kind:'manuscript',resourceId:manuscriptId}}});
+          if(metadata.conversation?.id!==conversationId)throw new Error('DESKTOP_DEV_WRITING_AGENT_BOUND_METADATA_INVALID');
+          return {packageKey,manuscriptId,conversationId,proof:proof.family,status:status.status.type,metadata:metadata.conversation.id};
+        } finally {await invoke('delete_runtime_manuscript',{packageKey,manuscriptId}).catch(()=>undefined);}
+      })()`);
       else if (action === 'block-quit') result = await window.webContents.executeJavaScript(`(async()=>{
         if(globalThis.__desktopDevelopmentQuit?.release)throw new Error('DESKTOP_DEV_QUIT_ALREADY_BLOCKED');
         const {getReaderCloseCoordinator}=await import('/sdk/v1/workbench.js');const state={count:0,release:undefined};globalThis.__desktopDevelopmentQuit=state;
