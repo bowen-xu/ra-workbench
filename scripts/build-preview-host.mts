@@ -18,13 +18,16 @@ const receipt = await withCachedBuild({root, kind: "preview-host", exclude: ["ap
     path.join(root, "apps/web/vite.config.ts"), path.join(root, "apps/web"));
   const sdk = config?.config.plugins.flat(Infinity).find((plugin: unknown) => plugin !== null && typeof plugin === "object" && "name" in plugin && plugin.name === "workbench-runtime-sdk") as {api?: {facades: readonly {source: string; name: string}[]}} | undefined;
   if (!sdk?.api?.facades) throw new Error("preview_host_sdk_surface_missing");
+  const surface = JSON.parse(await fs.readFile(path.join(root, "apps/web/previewHostSurface.json"), "utf8")) as {
+    modules: readonly {readonly source: string}[];
+  };
   await emitPreviewModules({root, config: path.join(root, "tsconfig.preview-host.json"),
     sourceRoots: ["apps/web/src", "apps/desktop/agent-resources"],
     entryFiles: [...sdk.api.facades.filter(facade => facade.source.startsWith("apps/")).map(facade => path.join(root, facade.source)),
+      ...surface.modules.map(module => path.join(root, module.source)),
       ...["tests/setup/browserNotesDatabase.ts", "apps/web/src/core/features/agent/markdown/markdownWorker.testSetup.ts"].map(file => path.join(root, file)),
       ...["citationFetch.ts", "citationSyncFetch.ts"].map(file => path.join(root, "apps/web/src/shims", file))],
     output: path.join(output, "modules"), workDirectory, logDirectory});
-  const surface = JSON.parse(await fs.readFile(path.join(root, "apps/web/previewHostSurface.json"), "utf8"));
   const metadata = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8"));
   const frontend = JSON.parse(await fs.readFile(path.join(root, "apps/web/package.json"), "utf8"));
   const exports: Record<string, unknown> = {".": {types: "./modules/preview-host/index.d.ts", import: "./modules/preview-host/index.js"},
