@@ -260,7 +260,10 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           const metadata=await invoke('agent_read_conversation_metadata',{request:{id:conversationId,binding:{kind:'manuscript',resourceId:manuscriptId}}});
           if(metadata.conversation?.id!==conversationId)throw new Error('DESKTOP_DEV_WRITING_AGENT_BOUND_METADATA_INVALID');
           return {packageKey,manuscriptId,conversationId,proof:proof.family,status:status.status.type,metadata:metadata.conversation.id};
-        } finally {await invoke('delete_runtime_manuscript',{packageKey,manuscriptId}).catch(()=>undefined);}
+        } finally {
+          await invoke('agent_delete_conversation',{request:{schemaVersion:1,requestId:crypto.randomUUID(),conversationId,binding:{kind:'manuscript',resourceId:manuscriptId},expectedTitle:'新对话',expectedDurableCount:0,force:true,expectedEpoch:null}}).catch(()=>undefined);
+          await invoke('delete_runtime_manuscript',{packageKey,manuscriptId}).catch(()=>undefined);
+        }
       })()`);
       else if (action === 'block-quit') result = await window.webContents.executeJavaScript(`(async()=>{
         if(globalThis.__desktopDevelopmentQuit?.release)throw new Error('DESKTOP_DEV_QUIT_ALREADY_BLOCKED');
