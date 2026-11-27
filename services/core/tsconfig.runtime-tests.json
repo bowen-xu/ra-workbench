@@ -16,6 +16,7 @@
     "tests/contracts/command-errors.test.mts",
     "tests/contracts/command-protocol.test.mts",
     "tests/contracts/electron-core-bootstrap.mts",
+    "tests/contracts/electron-update-platform.test.mts",
     "tests/contracts/electron-note-editor.mts",
     "tests/contracts/note-legacy-header.test.mts",
     "tests/contracts/sqlite-online-backup.test.mts",

@@ -33,3 +33,10 @@ test('Electron updater proxy preserves the main-process install outcome', async 
   if (!checked.ok || checked.value === null) throw new Error('update missing');
   assert.deepEqual(await checked.value.install(new Uint8Array([1, 2, 3])), {joined: true, result: {ok: true, value: undefined}});
 });
+
+test('Electron updater restart delegates relaunch to the main process', () => {
+  const calls: string[] = [];
+  const platform = new ElectronUpdatePlatform(async operation => {calls.push(operation.name);}, '0.8.0', () => undefined);
+  assert.throws(() => platform.restart(), cause => cause instanceof Error && 'code' in cause && cause.code === 'UPDATE_RESTART_REQUESTED');
+  assert.deepEqual(calls, ['application-update-restart']);
+});

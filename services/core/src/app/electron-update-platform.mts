@@ -49,5 +49,12 @@ export class ElectronUpdatePlatform implements ApplicationUpdatePlatform {
     try {const value = await this.host({name: 'application-update-check', currentVersion: this.currentVersion}); const update = hostUpdate(value); return {ok: true, value: update === null ? null : new HostOfficialUpdate(this.host, update.version, update.token)};} catch (cause) {return {ok: false, error: error('Other', cause instanceof Error ? cause.message : String(cause))};}
   }
   emit(_event: 'application-update-status', status: import('../application-update.mts').UpdateStatus): void {this.publish(status);}
-  restart(): never {throw Object.assign(new Error('UPDATE_RESTART_NOT_CONNECTED'), {code: 'UPDATE_RESTART_NOT_CONNECTED'});}
+  restart(): never {
+    // The main process owns relaunch/exit. Fire the finite host operation and
+    // preserve the original non-returning restart boundary for Core; the
+    // utility process must not wait for a response from a process that is
+    // already handing control to Electron's relaunch path.
+    void this.host({name: 'application-update-restart'}).catch(() => undefined);
+    throw Object.assign(new Error('UPDATE_RESTART_REQUESTED'), {code: 'UPDATE_RESTART_REQUESTED'});
+  }
 }
