@@ -2,9 +2,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import vm from "node:vm";
+import path from "node:path";
 import test from "node:test";
-import ts from "typescript";
 import { createPreviewHandler } from "../scripts/preview-server.mts";
+import {transpiledSources} from "./connector-source-fixture.mts";
+import {transpileConnectorFiles} from "../scripts/transpile-source.mts";
 
 const output = new URL("../../../.tmp/chrome-connector/", import.meta.url);
 async function request(url, overrides = {}) {
@@ -58,10 +60,8 @@ test("actual transport discovers an in-memory receiver without delegating to a r
   };
   context.window = context; context.parent = context;
   vm.createContext(context);
-  for (const file of ["../preview/fixtures.ts", "../preview/platform.ts", "../src/connection.ts", "../src/transport.ts"]) {
-    const source = await fs.readFile(new URL(file, import.meta.url), "utf8");
-    vm.runInContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText, context);
-  }
+  for (const source of (await transpileConnectorFiles(path.resolve(import.meta.dirname, "../../.."),
+    ["preview/fixtures.ts", "preview/platform.ts", "src/connection.ts", "src/transport.ts"])).values()) vm.runInContext(source, context);
   const transport = vm.runInContext("ResearchAssistant.createTransport(chrome.storage.local, fetch, '0.1.0')", context);
   assert.equal((await transport("ping", {})).application, "research-assistant");
   await transport("saveItems", { sessionID: "preview-capture-1", items: [] });

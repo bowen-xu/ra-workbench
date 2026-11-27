@@ -7,10 +7,10 @@ import vm from "node:vm";
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { transformSync } from "@babel/core";
-import ts from "typescript";
 import { patchUpstream } from "./patch-upstream.mts";
 import { makeIcons } from "./icons.mts";
 import { translatorLicense } from "./translator-licenses.mts";
+import { transpileConnectorSources } from "./transpile-source.mts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = path.resolve(here, "..");
@@ -100,10 +100,12 @@ for await (const file of files(output)) {
 }
 
 await fs.mkdir(path.join(output, "research-assistant"), { recursive: true });
+const transpiled = await transpileConnectorSources(root, ["connection", "transport", "background", "inject", "api", "options"]);
 for (const name of ["connection", "transport", "background", "inject", "api", "options"]) {
-  const source = await fs.readFile(path.join(app, "src", `${name}.ts`), "utf8");
+  const source = transpiled.get(name);
+  if (source === undefined) throw new Error(`CONNECTOR_SOURCE_NOT_EMITTED: ${name}`);
   const destination = name === "api" ? path.join(output, "api.js") : path.join(output, "research-assistant", `${name}.js`);
-  await fs.writeFile(destination, ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText);
+  await fs.writeFile(destination, source);
 }
 await fs.cp(path.join(app, "options"), path.join(output, "research-assistant"), { recursive: true });
 const typography = (await fs.readFile(path.join(root, "apps/web/src/core/styles.css"), "utf8"))
