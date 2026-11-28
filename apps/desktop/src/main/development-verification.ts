@@ -319,6 +319,42 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           return {conversationId,requestId,turnId:start.turnId,toolCall,toolResult,terminal,durable:true,eventCount:history.events?.length??0};
         })()`);
       }
+      else if (action === 'writing-agent-cancel-recovery') {
+        const manuscriptId='manuscriptId' in value&&typeof value.manuscriptId==='string'?value.manuscriptId:'';
+        const expectedSha256='expectedSha256' in value&&typeof value.expectedSha256==='string'?value.expectedSha256:'';
+        if(!/^[a-f0-9-]{36}$/u.test(manuscriptId)||!/^[a-f0-9]{64}$/u.test(expectedSha256))throw new Error('DESKTOP_DEV_WRITING_CANCEL_FIXTURE_INVALID');
+        result=await window.webContents.executeJavaScript(`(async()=>{
+          const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_CANCEL_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
+          const conversationId=crypto.randomUUID(),requestId=crypto.randomUUID(),operationId=crypto.randomUUID(),binding={kind:'manuscript',resourceId:${JSON.stringify(manuscriptId)}};
+          try {
+            await invoke('agent_create_bound_conversation',{request:{operationId,id:conversationId,binding}});
+            const request={conversationId,requestId,text:'Apply the approved synthetic writing patch.',userInput:[],context:{manuscriptId:${JSON.stringify(manuscriptId)},files:[{relativePath:'main.tex',expectedDiskSha256:${JSON.stringify(expectedSha256)},buffer:null,selection:null}]},resources:[],retrieval:null,model:{providerId:'deepseek',modelId:'deepseek-v4-pro',reasoningEffort:null,serviceTier:null},sessionConfig:null,turnConfig:null};
+            const preview=await invoke('agent_prepare_writing_submission',{request}),model=preview.input.model;
+            const scope={conversationId,requestId,manuscriptId:${JSON.stringify(manuscriptId)},contextSnapshotId:preview.contextSnapshotId};
+            const workspace=await invoke('agent_prepare_writing_workspace',{request:{scope,buffers:[]}});
+            if(workspace.approved!==true)throw new Error('DESKTOP_DEV_WRITING_CANCEL_WORKSPACE_NOT_APPROVED');
+            const approval=await invoke('agent_approve_writing_workspace',{request:{scope,turnId:workspace.turnId,leaseId:workspace.leaseId,manifestHash:workspace.manifestHash}});
+            if(approval.approved!==true)throw new Error('DESKTOP_DEV_WRITING_CANCEL_WORKSPACE_APPROVAL_INVALID');
+            const start=await invoke('agent_start_writing_submission',{request:{conversationId,requestId,manuscriptId:${JSON.stringify(manuscriptId)},contextSnapshotId:preview.contextSnapshotId,model:{providerId:model.providerId,modelId:model.modelId,revision:null},mode:'deepSeekNonThinking'}});
+            if(typeof start.turnId!=='string'||typeof start.runId!=='string')throw new Error('DESKTOP_DEV_WRITING_CANCEL_START_INVALID');
+            const startedDeadline=performance.now()+15000;let history;
+            do {await new Promise(resolve=>setTimeout(resolve,100));history=await invoke('agent_read_history',{request:{conversationId,afterSeq:0,limit:100,snapshotId:null}});} while(performance.now()<startedDeadline&&!JSON.stringify(history).includes('modelRequestStarted'));
+            const interrupt=await invoke('agent_interrupt_turn',{request:{conversationId,turnId:start.turnId}});
+            if(interrupt.conversationId!==conversationId||interrupt.turnId!==start.turnId||interrupt.cancellationRequested!==true)throw new Error('DESKTOP_DEV_WRITING_CANCEL_NOT_ACCEPTED');
+            const terminalDeadline=performance.now()+30000;
+            do {await new Promise(resolve=>setTimeout(resolve,100));history=await invoke('agent_read_history',{request:{conversationId,afterSeq:0,limit:100,snapshotId:null}});} while(performance.now()<terminalDeadline&&!JSON.stringify(history).includes('turnFinished'));
+            const encoded=JSON.stringify(history),modelStarted=encoded.includes('modelRequestStarted'),toolResult=history.events?.some(event=>event.payload?.type==='toolResult'&&event.payload.isError===false)===true,cancelled=encoded.includes('"outcome":"canceled"'),interrupted=encoded.includes('"outcome":"interrupted"'),terminal=encoded.includes('"type":"turnFinished"')&&(cancelled||interrupted);
+            if(!modelStarted||toolResult||!terminal)throw new Error('DESKTOP_DEV_WRITING_CANCEL_TERMINAL_INVALID');
+            const restored=await invoke('agent_restore_writing_submission',{request:{conversationId,requestId,manuscriptId:${JSON.stringify(manuscriptId)}}});
+            if(restored.conversationId!==conversationId||restored.requestId!==requestId||restored.manuscriptId!==${JSON.stringify(manuscriptId)}||restored.turnId!==start.turnId)throw new Error('DESKTOP_DEV_WRITING_CANCEL_RESTORE_INVALID');
+            const durable=await invoke('agent_read_history',{request:{conversationId,afterSeq:0,limit:100,snapshotId:null}}),durableEncoded=JSON.stringify(durable);
+            if(!durableEncoded.includes('"outcome":"canceled"')&&!durableEncoded.includes('"outcome":"interrupted"'))throw new Error('DESKTOP_DEV_WRITING_CANCEL_DURABLE_HISTORY_MISSING');
+            return {conversationId,requestId,turnId:start.turnId,runId:start.runId,cancelled:true,terminal:true,outcome:cancelled?'canceled':'interrupted',durable:true,restored:true,eventCount:durable.events?.length??0};
+          } finally {
+            await invoke('agent_delete_conversation',{request:{schemaVersion:1,requestId:crypto.randomUUID(),conversationId,binding,expectedTitle:'新对话',expectedDurableCount:0,force:true,expectedEpoch:null}}).catch(()=>undefined);
+          }
+        })()`);
+      }
       else if (action === 'writing-agent-fixture-cleanup') {
         const packageKey='packageKey' in value&&typeof value.packageKey==='string'?value.packageKey:'';
         const manuscriptId='manuscriptId' in value&&typeof value.manuscriptId==='string'?value.manuscriptId:'';

@@ -49,11 +49,14 @@ try {
   packageKey = fixture.packageKey; manuscriptId = fixture.manuscriptId;
   const requiredInput = 'Apply the approved synthetic writing patch.';
   await writeFile(path.join(fixtureRoot, 'native-acceptance.json'), JSON.stringify({dataDirectory: fixtureRoot, manuscriptId}));
-  await writeFile(path.join(fixtureRoot, 'native-acceptance-model.json'), JSON.stringify({schemaVersion: 1, manuscriptId, requiredInput, pauseBeforeCall: null,
-    steps: [{kind: 'tool', name: 'research_review_workspace_changes', arguments: {}}, {kind: 'text', text: 'Synthetic workspace review completed.'}]}));
+  await writeFile(path.join(fixtureRoot, 'native-acceptance-model.json'), JSON.stringify({schemaVersion: 1, manuscriptId, requiredInput, pauseBeforeCall: 2,
+    steps: [{kind: 'tool', name: 'research_review_workspace_changes', arguments: {}}, {kind: 'text', text: 'Synthetic workspace review completed.'},
+      {kind: 'tool', name: 'research_review_workspace_changes', arguments: {}}, {kind: 'text', text: 'Synthetic canceled workspace review.'}]}));
   const result = await owner.verify('writing-agent-tool', undefined, {manuscriptId, expectedSha256: fixture.sha256}) as Record<string, unknown>;
   if (result.toolCall !== true || result.toolResult !== true || result.terminal !== true || result.durable !== true) throw new Error('NATIVE_WRITING_AGENT_ACCEPTANCE_INCOMPLETE');
-  console.log(JSON.stringify({status: 'passed', packageKey, manuscriptId, fixtureRoot, events: events.filter(event => event.kind === 'ready').length, ...result}));
+  const cancelled = await owner.verify('writing-agent-cancel-recovery', undefined, {manuscriptId, expectedSha256: fixture.sha256}) as Record<string, unknown>;
+  if (cancelled.cancelled !== true || cancelled.terminal !== true || cancelled.durable !== true || cancelled.restored !== true) throw new Error('NATIVE_WRITING_AGENT_CANCEL_RECOVERY_INCOMPLETE');
+  console.log(JSON.stringify({status: 'passed', packageKey, manuscriptId, fixtureRoot, events: events.filter(event => event.kind === 'ready').length, ...result, ...cancelled}));
 } finally {
   if (owner !== undefined) {
     if (packageKey !== '' && manuscriptId !== '') await owner.verify('writing-agent-fixture-cleanup', undefined, {packageKey, manuscriptId}).catch(() => undefined);
