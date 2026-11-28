@@ -275,6 +275,27 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           await invoke('delete_runtime_manuscript',{packageKey,manuscriptId}).catch(()=>undefined);
         }
       })()`);
+      else if (action === 'writing-agent-history-cancel') result = await window.webContents.executeJavaScript(`(async()=>{
+        const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
+          if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_AGENT_HISTORY_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
+        const conversationId=crypto.randomUUID();
+        try {
+          const created=await invoke('agent_create_conversation',{request:{conversationId}});
+          if(created.conversationId!==conversationId||created.watermark!==0)throw new Error('DESKTOP_DEV_WRITING_AGENT_HISTORY_CREATE_INVALID');
+          const history=await invoke('agent_read_history',{request:{conversationId,afterSeq:0,limit:1,snapshotId:null}});
+          if(history.conversationId!==conversationId||history.watermark!==0||!Array.isArray(history.events))throw new Error('DESKTOP_DEV_WRITING_AGENT_HISTORY_READ_INVALID');
+          const resourceId=await invoke('agent_create_history_wait',{});
+          if(!Number.isInteger(resourceId)||resourceId<0)throw new Error('DESKTOP_DEV_WRITING_AGENT_HISTORY_RESOURCE_INVALID');
+          const wait=invoke('agent_wait_for_history_cancellable',{resourceId,request:{conversationId,afterSeq:history.watermark,waitMs:30000}});
+          await new Promise(resolve=>setTimeout(resolve,50));
+          await invoke('agent_cancel_history_wait',{resourceId});
+          try {await wait; throw new Error('DESKTOP_DEV_WRITING_AGENT_HISTORY_CANCEL_NOT_OBSERVED');}
+          catch(cause) {if(!String(cause).includes('cancelled'))throw cause;}
+          return {conversationId,resourceId,cancelled:true,watermark:history.watermark};
+        } finally {
+          await invoke('agent_delete_conversation',{request:{schemaVersion:1,requestId:crypto.randomUUID(),conversationId,binding:null,expectedTitle:'新对话',expectedDurableCount:0,force:true,expectedEpoch:null}}).catch(()=>undefined);
+        }
+      })()`);
       else if (action === 'writing-hbs-commit') result = await window.webContents.executeJavaScript(`(async()=>{
         const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
           if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_HBS_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
