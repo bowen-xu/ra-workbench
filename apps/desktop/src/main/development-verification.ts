@@ -275,6 +275,51 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           await invoke('delete_runtime_manuscript',{packageKey,manuscriptId}).catch(()=>undefined);
         }
       })()`);
+      else if (action === 'writing-agent-fixture-create') result = await window.webContents.executeJavaScript(`(async()=>{
+        const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_FIXTURE_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
+        await invoke('set_ai_credential',{providerId:'deepseek',apiKey:'native-acceptance-fixture'});
+        await invoke('save_llm_provider_config',{draft:{providerId:'deepseek',enabled:true,baseUrl:'https://api.deepseek.com',timeoutMs:60000}});
+        const config=await invoke('get_llm_configuration',{}), provider=config.providers?.find(item=>item.providerId==='deepseek');
+        if(!provider?.enabled||!provider.credentialConfigured||provider.baseUrl!=='https://api.deepseek.com')throw new Error('DESKTOP_DEV_WRITING_FIXTURE_PROVIDER_INVALID');
+        const catalog=await invoke('list_runtime_plugin_packages',{}), package_=catalog.packages?.find(item=>item.manifest?.id==='writing_projects');
+        if(!package_||typeof package_.packageKey!=='string')throw new Error('DESKTOP_DEV_WRITING_FIXTURE_PACKAGE_MISSING');
+        const packageKey=package_.packageKey, manuscript=await invoke('create_runtime_manuscript',{packageKey,draft:{projectId:null,title:'Synthetic Electron Agent Manuscript',rootPath:'main.tex'}}), manuscriptId=manuscript.id;
+        if(typeof manuscriptId!=='string')throw new Error('DESKTOP_DEV_WRITING_FIXTURE_MANUSCRIPT_INVALID');
+        const content='\\documentclass{article}\\n\\begin{document}\\nSynthetic Electron Agent fixture.\\n\\end{document}\\n';
+        try {
+          const file=await invoke('save_runtime_manuscript_file',{packageKey,request:{manuscriptId,relativePath:'main.tex',content,expectedSha256:null}});
+          if(file.relativePath!=='main.tex'||typeof file.sha256!=='string'||!/^[a-f0-9]{64}$/u.test(file.sha256))throw new Error('DESKTOP_DEV_WRITING_FIXTURE_FILE_INVALID');
+          return {packageKey,manuscriptId,relativePath:file.relativePath,sha256:file.sha256,content,providerId:provider.providerId,providerConfigured:provider.credentialConfigured};
+        } catch (cause) {await invoke('delete_runtime_manuscript',{packageKey,manuscriptId}).catch(()=>undefined);throw cause;}
+      })()`);
+      else if (action === 'writing-agent-tool') {
+        const manuscriptId='manuscriptId' in value&&typeof value.manuscriptId==='string'?value.manuscriptId:'';
+        const expectedSha256='expectedSha256' in value&&typeof value.expectedSha256==='string'?value.expectedSha256:'';
+        if(!/^[a-f0-9-]{36}$/u.test(manuscriptId)||!/^[a-f0-9]{64}$/u.test(expectedSha256))throw new Error('DESKTOP_DEV_WRITING_TOOL_FIXTURE_INVALID');
+        result=await window.webContents.executeJavaScript(`(async()=>{
+          const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_TOOL_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
+          const conversationId=crypto.randomUUID(),requestId=crypto.randomUUID(),operationId=crypto.randomUUID(),binding={kind:'manuscript',resourceId:${JSON.stringify(manuscriptId)}};
+          await invoke('agent_create_bound_conversation',{request:{operationId,id:conversationId,binding}});
+          const request={conversationId,requestId,text:'Apply the approved synthetic writing patch.',userInput:[],context:{manuscriptId:${JSON.stringify(manuscriptId)},files:[{relativePath:'main.tex',expectedDiskSha256:${JSON.stringify(expectedSha256)},buffer:null,selection:null}]},resources:[],retrieval:null,model:{providerId:'deepseek',modelId:'deepseek-v4-pro',reasoningEffort:null,serviceTier:null},sessionConfig:null,turnConfig:null};
+          const preview=await invoke('agent_prepare_writing_submission',{request}),input=preview.input,model=input.model;
+          const start=await invoke('agent_start_writing_submission',{request:{conversationId,requestId,manuscriptId:${JSON.stringify(manuscriptId)},contextSnapshotId:preview.contextSnapshotId,model:{providerId:model.providerId,modelId:model.modelId,revision:null},mode:'deepSeekNonThinking'}});
+          const deadline=performance.now()+60000;let history;
+          do {await new Promise(resolve=>setTimeout(resolve,100));history=await invoke('agent_read_history',{request:{conversationId,afterSeq:0,limit:100,snapshotId:null}});} while(performance.now()<deadline&&!JSON.stringify(history).includes('toolResult'));
+          const encoded=JSON.stringify(history),toolCall=encoded.includes('research_apply_patch'),toolResult=encoded.includes('toolResult');
+          if(!toolCall||!toolResult)throw new Error('DESKTOP_DEV_WRITING_TOOL_RECEIPT_MISSING');
+          const terminal=encoded.includes('\"type\":\"turnFinished\"')&&encoded.includes('\"outcome\":\"completed\"');
+          if(!terminal)throw new Error('DESKTOP_DEV_WRITING_TOOL_TERMINAL_MISSING');
+          const durable=await invoke('agent_read_history',{request:{conversationId,afterSeq:0,limit:100,snapshotId:null}});
+          if(!JSON.stringify(durable).includes('research_apply_patch'))throw new Error('DESKTOP_DEV_WRITING_TOOL_DURABLE_HISTORY_MISSING');
+          return {conversationId,requestId,turnId:start.turnId,toolCall,toolResult,terminal,durable:true,eventCount:history.events?.length??0};
+        })()`);
+      }
+      else if (action === 'writing-agent-fixture-cleanup') {
+        const packageKey='packageKey' in value&&typeof value.packageKey==='string'?value.packageKey:'';
+        const manuscriptId='manuscriptId' in value&&typeof value.manuscriptId==='string'?value.manuscriptId:'';
+        if(packageKey===''||!/^[a-f0-9-]{36}$/u.test(manuscriptId))throw new Error('DESKTOP_DEV_WRITING_FIXTURE_CLEANUP_INVALID');
+        result=await window.webContents.executeJavaScript(`(async()=>{const reply=await window.researchAssistantDesktop.invoke('delete_runtime_manuscript',JSON.stringify({packageKey:${JSON.stringify(packageKey)},manuscriptId:${JSON.stringify(manuscriptId)}}));if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_FIXTURE_CLEANUP_FAILED:'+JSON.stringify(reply.error));return true;})()`);
+      }
       else if (action === 'writing-agent-history-cancel') result = await window.webContents.executeJavaScript(`(async()=>{
         const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
           if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_AGENT_HISTORY_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};

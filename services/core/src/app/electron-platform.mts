@@ -90,9 +90,18 @@ export class ElectronCorePlatform implements DesktopBootstrapPlatform {
   }
   report(message: string) {this.port.postMessage({kind: 'report', message});}
   defaultContext(): unknown {return null;}
-  async configureDevelopmentContext(): Promise<never> {throw new Error('CORE_ELECTRON_DEVELOPMENT_HOST_NOT_CONNECTED');}
-  async createDevelopmentWindow(): Promise<never> {throw new Error('CORE_ELECTRON_DEVELOPMENT_HOST_NOT_CONNECTED');}
-  async startDevelopmentApiHost(): Promise<never> {throw new Error('CORE_ELECTRON_DEVELOPMENT_HOST_NOT_CONNECTED');}
+  async configureDevelopmentContext(context: unknown): Promise<unknown> {
+    if (process.env.RESEARCH_ASSISTANT_NATIVE_WRITING_ACCEPTANCE === '1') return context;
+    throw new Error('CORE_ELECTRON_DEVELOPMENT_HOST_NOT_CONNECTED');
+  }
+  async createDevelopmentWindow(): Promise<void> {
+    if (process.env.RESEARCH_ASSISTANT_NATIVE_WRITING_ACCEPTANCE === '1') return;
+    throw new Error('CORE_ELECTRON_DEVELOPMENT_HOST_NOT_CONNECTED');
+  }
+  async startDevelopmentApiHost(): Promise<void> {
+    if (process.env.RESEARCH_ASSISTANT_NATIVE_WRITING_ACCEPTANCE === '1') return;
+    throw new Error('CORE_ELECTRON_DEVELOPMENT_HOST_NOT_CONNECTED');
+  }
   async installTerminationGuard() {await this.host({name: 'install-termination-guard'});}
   async installQuitMenu() {await this.host({name: 'install-quit-menu'});}
   async installOfficialUpdater() {await this.host({name: 'install-updater'}); this.connectUpdater(new ElectronUpdatePlatform(operation => this.host(operation), this.options.version, status => this.events.emit('application-update-status', status as unknown as import('@research-assistant/workbench-backend-sdk/json-wire').JsonValue)));}

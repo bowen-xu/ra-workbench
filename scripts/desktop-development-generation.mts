@@ -39,6 +39,16 @@ export async function buildDesktopDevelopmentGeneration(root: string): Promise<s
     // The Rust daemon is the sole macOS menu-bar owner.
     await rm(path.join(generation, 'apps/desktop/src/main/docling-tray-helper.js'), {force: true});
     await cp(path.join(root, 'services/core/lib'), path.join(generation, 'services/core/lib'), {recursive: true});
+    const coreProfile = process.env.RESEARCH_ASSISTANT_DESKTOP_CORE_PROFILE ?? 'production';
+    if (coreProfile !== 'production' && coreProfile !== 'development') throw new Error('DESKTOP_DEV_CORE_PROFILE_INVALID');
+    if (coreProfile === 'development') {
+      const manifestPath = path.join(generation, 'services/core/lib/package.json');
+      const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as {imports?: Record<string, string>};
+      if (manifest.imports === undefined) throw new Error('DESKTOP_DEV_CORE_PROFILE_IMPORTS_MISSING');
+      manifest.imports['#app-build-profile'] = './src/app/build-profiles/development.mjs';
+      manifest.imports['#app-development-entries'] = './src/app/build-profiles/development-entries.mjs';
+      await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+    }
     const doclingResource = path.join(generation, 'docling');
     await mkdir(doclingResource, {recursive: true});
     await cp(rustDaemon, path.join(doclingResource, path.basename(rustDaemon)));
