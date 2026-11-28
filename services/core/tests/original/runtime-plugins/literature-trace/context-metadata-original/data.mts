@@ -9,7 +9,7 @@ import type {SubmissionInput, SubmissionRecord} from '@research-assistant/agent-
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {AppStore} from '../../../../../src/storage/app-store.mts';
 import {AppStorePorts} from '../../../../../src/storage/ports.mts';
-import {appStoreSourcesDefault} from '../../../../../src/storage/source-defaults.mts';
+import {sources as coreSources} from '../../../../../src/app/core-sources.mts';
 import {RuntimeEvents} from '../../../../../src/runtime-events.mts';
 import type {Connection} from '../../../../../src/storage/connection.mts';
 import * as notes from '../../../../../src/notes/index.mts';
@@ -18,8 +18,17 @@ import * as resourceGrants from '../../../../../src/agent/context-session/resour
 import type {Resource} from '../../../../../src/agent/context-session/sources.mts';
 import {insertIn} from '../../../../../src/agent/repository/submissions.mts';
 import {SQL} from './resources.mts';
+import {openNoteProjectionRuntime, type NodeNoteProjectionRuntime} from '../../../../../src/notes/catalog/node-runtime.mts';
 export {AppStore};
-export function open(directory: string): Promise<AppStore> {return AppStore.openWithPaths({dataDirectory: directory, agentConfigurationDirectory: path.join(directory, 'configuration')}, AppStorePorts.withEvents(new RuntimeEvents(() => undefined), appStoreSourcesDefault()));}
+export interface OpenedStore {readonly store: AppStore; readonly projection: NodeNoteProjectionRuntime}
+export async function open(directory: string): Promise<OpenedStore> {
+  const projection = await openNoteProjectionRuntime();
+  try {
+    const store = await AppStore.openWithPaths({dataDirectory: directory, agentConfigurationDirectory: path.join(directory, 'configuration')},
+      AppStorePorts.withEvents(new RuntimeEvents(() => undefined), {...coreSources(), noteProjectionRuntime: projection}));
+    return {store, projection};
+  } catch (cause) {projection.close(); throw cause;}
+}
 export function withDb<T>(store: AppStore, action: (db: Connection) => T | Promise<T>): Promise<T> {return withSqlGuard(() => store.connection(), action);}
 export function seed(store: AppStore, paper: string): Promise<readonly [string, string]> {
   return withDb(store, async db => {

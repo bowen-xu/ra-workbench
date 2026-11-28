@@ -26,6 +26,7 @@ import * as resourceGrants from '../../../../../src/agent/context-session/resour
 import type {Resource} from '../../../../../src/agent/context-session/sources.mts';
 import {registration} from '../../../../../src/agent/context-session/resource-tools.mts';
 import {literatureFixture, TempDir, readManifest, array} from '../../native/package-original-fixture.mts';
+import {closeFixtureDatabase} from '../../../database-fixture-owner.mts';
 import {resourceDirectory} from '../data-original-fixture.mts';
 import {timeout} from '../service-original-fixture.mts';
 import {tasks} from '../service-nal-lifecycle-original-fixture.mts';
@@ -34,14 +35,21 @@ import {HOST, SQL} from './resources.mts';
 export {data, tasks, timeout, TempDir};
 export const WAIT = 10000;
 export class Fixture {
-  private constructor(readonly package_: TempDir, readonly _data: TempDir, readonly _control: TempDir, public store: data.AppStore, public service: LiteratureTraceService, public key: string, public record: SubmissionRecord, readonly note: string, readonly portrait: string, readonly log: string, readonly releaseFile: string) {}
+  private constructor(readonly package_: TempDir, readonly _data: TempDir, readonly _control: TempDir, public store: data.AppStore, private projection: data.OpenedStore['projection'], public service: LiteratureTraceService, public key: string, public record: SubmissionRecord, readonly note: string, readonly portrait: string, readonly log: string, readonly releaseFile: string) {}
   static create(t: TestContext) {return this.forPaper(t, 'paper');}
   static async forPaper(t: TestContext, paper: string): Promise<Fixture> {
     const control = await TempDir.create(t), log = path.join(control.path, 'calls.log'), releaseFile = path.join(control.path, 'release'), {root: package_, catalog} = await literatureFixture(t, Buffer.from('#!/bin/sh\nexit 42\n'));
     const directory = path.join(package_.path, 'writing'), file = path.join(directory, 'manifest.json'), manifest = await readManifest(file); array(must(manifest.provides)).push({id: 'literature.context-metadata', version: 1n}); await fs.writeFile(file, encodeJsonValue(manifest));
     for (const name of ['header', 'creators', 'identifiers']) {const file = `context-metadata-${name}.v1.sql`; await fs.copyFile(path.join(resourceDirectory(), file), path.join(directory, 'data', file));}
-    const key = must((await catalog.discover()).packages[0]).packageKey, service = new LiteratureTraceService(catalog), directory_ = await TempDir.create(t), store = await data.open(directory_.path), [note, portrait] = await data.seed(store, paper), record = await data.submission(store, [{kind: 'paperMetadata', resourceId: paper}]);
-    return new Fixture(package_, directory_, control, store, service, key, record, note, portrait, log, releaseFile);
+    const key = must((await catalog.discover()).packages[0]).packageKey, service = new LiteratureTraceService(catalog), directory_ = await TempDir.create(t), opened = await data.open(directory_.path), store = opened.store, [note, portrait] = await data.seed(store, paper), record = await data.submission(store, [{kind: 'paperMetadata', resourceId: paper}]);
+    const fixture = new Fixture(package_, directory_, control, store, opened.projection, service, key, record, note, portrait, log, releaseFile);
+    t.after(async () => {
+      try {await fixture.service.shutdown();} catch {}
+      try {await closeFixtureDatabase(fixture.store.sharedAgentConnection());} catch {}
+      fixture.projection.close();
+      try {await fixture.service.catalog[Symbol.asyncDispose]();} catch {}
+    });
+    return fixture;
   }
   async mixed(noteFirst: boolean): Promise<void> {
     parseUuid(this.note); const note: Resource = {kind: 'note', resourceId: this.note}, metadata: Resource = {kind: 'paperMetadata', resourceId: 'paper'}, portrait: Resource = {kind: 'paperPortrait', resourceId: 'paper'};
@@ -60,6 +68,12 @@ export class Fixture {
     await fs.writeFile(path.join(this.package_.path, 'writing/host'), host); await this.bind();
   }
   async bind(): Promise<void> {this.key = must((await this.service.catalog.discover()).packages[0]).packageKey; this.store = this.store.clone().withNativeNoteTrace({service: this.service, packageKey: this.key});}
+  replaceStore(opened: data.OpenedStore): void {
+    const previous = this.projection;
+    this.store = opened.store;
+    this.projection = opened.projection;
+    previous.close();
+  }
   async bindActualPackage(catalog: RuntimePluginCatalog, key: string): Promise<void> {
     const slot = this.service.hostMutex.tryAcquire(); assert.ok(slot); try {assert.equal(this.service.host, null);} finally {slot.release();} assert.equal(this.store.paperMetadataSource(), null); this.service = new LiteratureTraceService(catalog); this.key = key; this.store = this.store.clone().withNativeNoteTrace({service: this.service, packageKey: this.key});
   }

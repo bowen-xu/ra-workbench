@@ -29,11 +29,8 @@ import type {JsonCredentialStore} from '../../../../../src/ai/index.mts';
 import type {AiTaskSpecDraft, AiTaskPreview} from '../../../../../src/ai/generation-support.mts';
 import {previewForTest} from './overview-preview-original.mts';
 import * as resourceGrants from '../../../../../src/agent/context-session/resource-grants.mts';
-import {AppStore} from '../../../../../src/storage/app-store.mts';
-import {AppStorePorts} from '../../../../../src/storage/ports.mts';
-import {appStoreSourcesDefault} from '../../../../../src/storage/source-defaults.mts';
-import {RuntimeEvents} from '../../../../../src/runtime-events.mts';
 import {Fixture} from './fixture.mts';
+import * as data from './data.mts';
 import {withDb} from './data.mts';
 import {tasks} from '../service-nal-lifecycle-original-fixture.mts';
 import * as protocol from './protocol.mts';
@@ -67,7 +64,7 @@ export function compareRead(actual: Readonly<Record<string, JsonValue>>, expecte
 export async function reopenActualFixture(f: Fixture, fenced: boolean): Promise<Fixture> {
   await f.service.shutdown(); let shutdownError: unknown; try {await f.store.sharedAgentConnection().shutdown();} catch (cause) {shutdownError = cause;}
   if (fenced) {assert.notEqual(shutdownError, undefined); assert.ok(String(shutdownError).includes('data_recovery_required'));} else if (shutdownError !== undefined) throw shutdownError;
-  await closeFixtureDatabase(f.store.sharedAgentConnection()); f.store = await AppStore.openWithPaths({dataDirectory: f._data.path, agentConfigurationDirectory: path.join(f._data.path, 'configuration')}, AppStorePorts.withEvents(new RuntimeEvents(() => undefined), appStoreSourcesDefault())); const [catalog, key] = await actualPackage(); await f.bindActualPackage(catalog, key); return f;
+  await closeFixtureDatabase(f.store.sharedAgentConnection()); const opened = await data.open(f._data.path); f.replaceStore(opened); const [catalog, key] = await actualPackage(); await f.bindActualPackage(catalog, key); return f;
 }
 function candidateQuotes(bundle: AiEvidenceBundle) {return bundle.items.map(item => ({citationKey: item.citationKey, quoteExact: item.quoteExact}));}
 function encodeCandidate(payload: Parameters<typeof CandidatePayloadSerde.encode>[0]): string {try {return encodePayload(payload, CandidatePayloadSerde);} catch {throw new AiError('TemporaryUnavailable');}}
