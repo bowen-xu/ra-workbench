@@ -75,7 +75,10 @@ export class Fixture {
     previous.close();
   }
   async bindActualPackage(catalog: RuntimePluginCatalog, key: string): Promise<void> {
-    const slot = this.service.hostMutex.tryAcquire(); assert.ok(slot); try {assert.equal(this.service.host, null);} finally {slot.release();} assert.equal(this.store.paperMetadataSource(), null); this.service = new LiteratureTraceService(catalog); this.key = key; this.store = this.store.clone().withNativeNoteTrace({service: this.service, packageKey: this.key});
+    const previous = this.service.catalog;
+    const slot = this.service.hostMutex.tryAcquire(); assert.ok(slot); try {assert.equal(this.service.host, null);} finally {slot.release();} assert.equal(this.store.paperMetadataSource(), null);
+    if (previous !== catalog) await previous[Symbol.asyncDispose]();
+    this.service = new LiteratureTraceService(catalog); this.key = key; this.store = this.store.clone().withNativeNoteTrace({service: this.service, packageKey: this.key});
   }
   async executor(): Promise<ToolExecutor> {const frozen = new OwnedSubmissionTools(structuredClone(this.record)), entry = new OwnedToolRegistration(frozen.definitions(), frozen); return (await registration(this.store.clone(), structuredClone(this.record), entry)).intoParts()[1];}
   async execute(call: ToolCall): Promise<ToolOutput> {return (await this.executor()).authorizeAndExecute(call);}

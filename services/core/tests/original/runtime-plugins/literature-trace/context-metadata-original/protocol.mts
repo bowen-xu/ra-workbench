@@ -33,7 +33,7 @@ import {actualPackage} from './actual-package-fixture.mts';
 
 export function unwrap<T, E>(result: SerdeResult<T, E>): T {if ('Err' in result) throw result.Err; return result.Ok;}
 function resultPayload<T, E>(value: string, ok: Serde<T>, error: Serde<E>): T {return unwrap(decodePayload(value, defineSerde<SerdeResult<T, E>>({kind: 'enum', variants: [{name: 'Ok', shape: ok.shape}, {name: 'Err', shape: error.shape}]})));}
-export async function catalog(input: CatalogInput): Promise<CatalogOutput> {const [owner, key] = await actualPackage(); return catalogOracle(owner, key, input);}
+export async function catalog(input: CatalogInput): Promise<CatalogOutput> {const [owner, key] = await actualPackage(); try {return await catalogOracle(owner, key, input);} finally {await owner[Symbol.asyncDispose]();}}
 export async function workflow(input: W.WorkflowInputV1): Promise<W.WorkflowDecisionV1> {
   const request = {cborBase64: encodePayload(input, W.WorkflowInputV1Serde)}, output = await catalog({kind: 'decideAnalysisWorkflow', input: structuredClone(request)}); assert.equal(output.kind, 'analysisWorkflow'); if (output.kind !== 'analysisWorkflow') assert.fail('workflow operation'); assert.deepEqual(output.outcome.input, request); const decision = decodePayload(output.outcome.decisionCborBase64, W.WorkflowDecisionV1Serde); assert.ok(W.workflowMatchesDecision(input, decision)); return decision;
 }
