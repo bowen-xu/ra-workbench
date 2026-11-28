@@ -87,6 +87,16 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           const catalog=await invoke('list_runtime_plugin_packages',{}), package_=catalog.packages?.find(item=>item.manifest?.id==='literature_library');
           if(!package_||typeof package_.packageKey!=='string')throw new Error('DESKTOP_DEV_LITERATURE_PACKAGE_MISSING');
           const packageKey=package_.packageKey, draft={id:null,itemType:'journalArticle',title:'Synthetic Electron Literature',abstractText:'Synthetic catalog fixture',issuedYear:2026,containerTitle:'Synthetic Journal',conferenceName:'',proceedingsTitle:'',place:'',volume:'',issue:'',pages:'1-2',doi:'10.1000/synthetic-electron',url:'https://example.invalid/synthetic',language:'en',bibtexKey:'syntheticElectron',rawBibtex:null,creators:[{familyName:'Doe',givenName:'Ada',literalName:'',role:'author'}],tags:['electron'],sourceKind:'electron-test'};
+          // The production save path deliberately uses tryAcquire and reports
+          // plugin_host_busy while the first read-only workspace snapshot is
+          // still in flight. Complete that same read boundary before testing
+          // the save/list/get/lifecycle flow; do not turn writes into waits.
+          let ready=false;
+          for(let attempt=0;attempt<120&&!ready;attempt++){
+            try {await invoke('list_runtime_literature',{packageKey,query:''}); ready=true;}
+            catch(cause){if(!String(cause).includes('plugin_host_busy'))throw cause; await new Promise(resolve=>setTimeout(resolve,100));}
+          }
+          if(!ready)throw new Error('DESKTOP_DEV_LITERATURE_STARTUP_READ_TIMEOUT');
           const saved=await invoke('save_runtime_literature_item',{packageKey,draft});
           const listed=await invoke('list_runtime_literature',{packageKey,query:'Synthetic Electron Literature'});
           if(typeof saved.id!=='string'||!listed.some(item=>item.id===saved.id))throw new Error('DESKTOP_DEV_LITERATURE_SAVE_LIST_MISSING');
@@ -263,6 +273,27 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
         } finally {
           await invoke('agent_delete_conversation',{request:{schemaVersion:1,requestId:crypto.randomUUID(),conversationId,binding:{kind:'manuscript',resourceId:manuscriptId},expectedTitle:'新对话',expectedDurableCount:0,force:true,expectedEpoch:null}}).catch(()=>undefined);
           await invoke('delete_runtime_manuscript',{packageKey,manuscriptId}).catch(()=>undefined);
+        }
+      })()`);
+      else if (action === 'writing-bibliography-link') result = await window.webContents.executeJavaScript(`(async()=>{
+        const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
+          if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_BIBLIOGRAPHY_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
+        const catalog=await invoke('list_runtime_plugin_packages',{}), writing=catalog.packages?.find(item=>item.manifest?.id==='writing_projects'), literature=catalog.packages?.find(item=>item.manifest?.id==='literature_library');
+        if(!writing||typeof writing.packageKey!=='string'||!literature||typeof literature.packageKey!=='string')throw new Error('DESKTOP_DEV_WRITING_BIBLIOGRAPHY_PACKAGE_MISSING');
+        const literatureKey=literature.packageKey, packageKey=writing.packageKey;
+        const draft={id:null,itemType:'journalArticle',title:'Synthetic Linked Literature',abstractText:'Synthetic bibliography fixture',issuedYear:2026,containerTitle:'Synthetic Journal',conferenceName:'',proceedingsTitle:'',place:'',volume:'',issue:'',pages:'1-2',doi:'10.1000/synthetic-linked',url:'https://example.invalid/synthetic-linked',language:'en',bibtexKey:'syntheticLinked',rawBibtex:null,creators:[{familyName:'Doe',givenName:'Ada',literalName:'',role:'author'}],tags:['electron'],sourceKind:'electron-test'};
+        const saved=await invoke('save_runtime_literature_item',{packageKey:literatureKey,draft});
+        const manuscript=await invoke('create_runtime_manuscript',{packageKey,draft:{projectId:null,title:'Synthetic Bibliography Manuscript',rootPath:'main.tex'}}), manuscriptId=manuscript.id;
+        try {
+          const entry={literatureItemId:saved.id,requestedKey:'syntheticLinked',bibtexEntry:'@article{syntheticLinked, title={Synthetic Linked Literature}, author={Doe, Ada}, year={2026}}'};
+          const binding=await invoke('bind_runtime_manuscript_citation',{packageKey,manuscriptId,entry});
+          const entries=await invoke('list_runtime_manuscript_bibliography_entries',{packageKey,manuscriptId,includeUnusedAutomatic:true});
+          const linked=entries.find(item=>item.libraryItemId===saved.id);
+          if(!linked||binding.literatureItemId!==saved.id||binding.manuscriptId!==manuscriptId)throw new Error('DESKTOP_DEV_WRITING_BIBLIOGRAPHY_LINK_INVALID');
+          return {manuscriptId,literatureItemId:saved.id,citationKey:linked.citationKey,linked:true,entryCount:entries.length};
+        } finally {
+          await invoke('delete_runtime_manuscript',{packageKey,manuscriptId}).catch(()=>undefined);
+          await invoke('apply_runtime_literature_lifecycle',{packageKey:literatureKey,request:{kind:'trash',itemId:saved.id}}).catch(()=>undefined);
         }
       })()`);
       else if (action === 'block-quit') result = await window.webContents.executeJavaScript(`(async()=>{
