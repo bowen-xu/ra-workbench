@@ -286,7 +286,10 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           const after=await invoke('hbs_read_document',{kind:'note',resourceId:pageId});
           if(after.version!==before.version+1||receipt.type!=='receipt'||receipt.snapshot?.version!==after.version)throw new Error('DESKTOP_DEV_WRITING_HBS_COMMIT_INVALID');
           return {pageId,versionBefore:before.version,versionAfter:after.version,receipt:true};
-        } finally {await invoke('delete_note_page',{pageId,force:true}).catch(()=>undefined);}
+        } finally {
+          const latest=await invoke('hbs_read_document',{kind:'note',resourceId:pageId}).catch(()=>null);
+          if(latest!==null) await invoke('set_note_page_status',{request:{id:pageId,status:'trashed',expectedRevision:latest.version}}).catch(()=>undefined);
+        }
       })()`);
       else if (action === 'writing-bibliography-link') {
         const bibliographyPackageKey = 'packageKey' in value && typeof value.packageKey === 'string' ? value.packageKey : '';
