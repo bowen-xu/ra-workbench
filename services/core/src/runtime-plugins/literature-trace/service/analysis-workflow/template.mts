@@ -10,6 +10,7 @@ import type {AppStore} from '../../../../storage/app-store.mts';
 import type {DecisionOrigin} from '../../../../ai/structured-resource-validation/flow.mts';
 import {NativeHostError} from '../../../native/diagnostics.mts';
 import {OwnedTask} from '../../../native/owned-task.mts';
+import type {CandidateValidationError} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import {TemplateResolution, type CapturedTemplate} from './template/capture.mts';
 export {TemplateResolution, type CapturedTemplate} from './template/capture.mts';
 
@@ -60,8 +61,9 @@ export function identified(code: string, message: string, origin: DecisionOrigin
   return technical(failure);
 }
 export function rejected(error: unknown, origin: DecisionOrigin): AiError {
-  const converted = error instanceof AiError ? error : AiError.fromAnalysisWorkflow(error);
+  const converted = error instanceof AiError ? error : isCandidateValidationError(error) ? AiError.fromCandidateValidation(error) : AiError.fromAnalysisWorkflow(error);
   const failure = traceError(converted.code(), String(converted)).package(origin.packageKey);
   failure.instanceId = origin.instanceId; failure.requestId = origin.nativeRequestId;
   return new AiError('NativeWorkflow', {code: converted.code(), failure});
 }
+function isCandidateValidationError(value: unknown): value is CandidateValidationError {return value !== null && typeof value === 'object' && (value as Record<string, unknown>).kind === 'invalidInput' && typeof (value as Record<string, unknown>).detail === 'string';}
