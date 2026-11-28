@@ -275,6 +275,19 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           await invoke('delete_runtime_manuscript',{packageKey,manuscriptId}).catch(()=>undefined);
         }
       })()`);
+      else if (action === 'writing-hbs-commit') result = await window.webContents.executeJavaScript(`(async()=>{
+        const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
+          if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_HBS_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
+        const created=await invoke('create_note_page',{draft:{title:'Synthetic HBS delivery note'}}), pageId=created.page.id;
+        try {
+          const before=await invoke('hbs_read_document',{kind:'note',resourceId:pageId});
+          const request={id:crypto.randomUUID(),expectedVersion:before.version,saved:before.saved,baseline:before.baseline};
+          const receipt=await invoke('hbs_commit_document',{kind:'note',resourceId:pageId,request});
+          const after=await invoke('hbs_read_document',{kind:'note',resourceId:pageId});
+          if(after.version!==before.version+1||receipt.type!=='receipt'||receipt.snapshot?.version!==after.version)throw new Error('DESKTOP_DEV_WRITING_HBS_COMMIT_INVALID');
+          return {pageId,versionBefore:before.version,versionAfter:after.version,receipt:true};
+        } finally {await invoke('delete_note_page',{pageId,force:true}).catch(()=>undefined);}
+      })()`);
       else if (action === 'writing-bibliography-link') {
         const bibliographyPackageKey = 'packageKey' in value && typeof value.packageKey === 'string' ? value.packageKey : '';
         const bibliographyItemId = 'itemId' in value && typeof value.itemId === 'string' ? value.itemId : '';
