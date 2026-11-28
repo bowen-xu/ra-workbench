@@ -47,11 +47,10 @@ try {
   await owner.verify('status');
   const fixture = await owner.verify('writing-agent-fixture-create') as {packageKey: string; manuscriptId: string; sha256: string; content: string};
   packageKey = fixture.packageKey; manuscriptId = fixture.manuscriptId;
-  const patchedContent = fixture.content.replace('Synthetic Electron Agent fixture.', 'Synthetic Electron Agent patched fixture.');
   const requiredInput = 'Apply the approved synthetic writing patch.';
   await writeFile(path.join(fixtureRoot, 'native-acceptance.json'), JSON.stringify({dataDirectory: fixtureRoot, manuscriptId}));
   await writeFile(path.join(fixtureRoot, 'native-acceptance-model.json'), JSON.stringify({schemaVersion: 1, manuscriptId, requiredInput, pauseBeforeCall: null,
-    steps: [{kind: 'tool', name: 'research_apply_patch', arguments: {operations: [{path: 'main.tex', before: fixture.content, after: patchedContent}]}}, {kind: 'text', text: 'Synthetic writing patch applied.'}]}));
+    steps: [{kind: 'tool', name: 'research_review_workspace_changes', arguments: {}}, {kind: 'text', text: 'Synthetic workspace review completed.'}]}));
   const result = await owner.verify('writing-agent-tool', undefined, {manuscriptId, expectedSha256: fixture.sha256}) as Record<string, unknown>;
   if (result.toolCall !== true || result.toolResult !== true || result.terminal !== true || result.durable !== true) throw new Error('NATIVE_WRITING_AGENT_ACCEPTANCE_INCOMPLETE');
   console.log(JSON.stringify({status: 'passed', packageKey, manuscriptId, fixtureRoot, events: events.filter(event => event.kind === 'ready').length, ...result}));

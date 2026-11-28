@@ -285,7 +285,7 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
         if(!package_||typeof package_.packageKey!=='string')throw new Error('DESKTOP_DEV_WRITING_FIXTURE_PACKAGE_MISSING');
         const packageKey=package_.packageKey, manuscript=await invoke('create_runtime_manuscript',{packageKey,draft:{projectId:null,title:'Synthetic Electron Agent Manuscript',rootPath:'main.tex'}}), manuscriptId=manuscript.id;
         if(typeof manuscriptId!=='string')throw new Error('DESKTOP_DEV_WRITING_FIXTURE_MANUSCRIPT_INVALID');
-        const content='\\documentclass{article}\\n\\begin{document}\\nSynthetic Electron Agent fixture.\\n\\end{document}\\n';
+        const content='Synthetic Electron Agent fixture.';
         try {
           const file=await invoke('save_runtime_manuscript_file',{packageKey,request:{manuscriptId,relativePath:'main.tex',content,expectedSha256:null}});
           if(file.relativePath!=='main.tex'||typeof file.sha256!=='string'||!/^[a-f0-9]{64}$/u.test(file.sha256))throw new Error('DESKTOP_DEV_WRITING_FIXTURE_FILE_INVALID');
@@ -302,15 +302,20 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           await invoke('agent_create_bound_conversation',{request:{operationId,id:conversationId,binding}});
           const request={conversationId,requestId,text:'Apply the approved synthetic writing patch.',userInput:[],context:{manuscriptId:${JSON.stringify(manuscriptId)},files:[{relativePath:'main.tex',expectedDiskSha256:${JSON.stringify(expectedSha256)},buffer:null,selection:null}]},resources:[],retrieval:null,model:{providerId:'deepseek',modelId:'deepseek-v4-pro',reasoningEffort:null,serviceTier:null},sessionConfig:null,turnConfig:null};
           const preview=await invoke('agent_prepare_writing_submission',{request}),input=preview.input,model=input.model;
+          const scope={conversationId,requestId,manuscriptId:${JSON.stringify(manuscriptId)},contextSnapshotId:preview.contextSnapshotId};
+          const workspace=await invoke('agent_prepare_writing_workspace',{request:{scope,buffers:[]}});
+          if(workspace.approved!==true)throw new Error('DESKTOP_DEV_WRITING_TOOL_WORKSPACE_NOT_APPROVED');
+          const approval=await invoke('agent_approve_writing_workspace',{request:{scope,turnId:workspace.turnId,leaseId:workspace.leaseId,manifestHash:workspace.manifestHash}});
+          if(approval.approved!==true)throw new Error('DESKTOP_DEV_WRITING_TOOL_WORKSPACE_APPROVAL_INVALID');
           const start=await invoke('agent_start_writing_submission',{request:{conversationId,requestId,manuscriptId:${JSON.stringify(manuscriptId)},contextSnapshotId:preview.contextSnapshotId,model:{providerId:model.providerId,modelId:model.modelId,revision:null},mode:'deepSeekNonThinking'}});
           const deadline=performance.now()+60000;let history;
-          do {await new Promise(resolve=>setTimeout(resolve,100));history=await invoke('agent_read_history',{request:{conversationId,afterSeq:0,limit:100,snapshotId:null}});} while(performance.now()<deadline&&!JSON.stringify(history).includes('toolResult'));
-          const encoded=JSON.stringify(history),toolCall=encoded.includes('research_apply_patch'),toolResult=encoded.includes('toolResult');
+          do {await new Promise(resolve=>setTimeout(resolve,100));history=await invoke('agent_read_history',{request:{conversationId,afterSeq:0,limit:100,snapshotId:null}});} while(performance.now()<deadline&&!JSON.stringify(history).includes('turnFinished'));
+          const encoded=JSON.stringify(history),toolCall=encoded.includes('research_review_workspace_changes'),toolResult=encoded.includes('toolResult');
           if(!toolCall||!toolResult)throw new Error('DESKTOP_DEV_WRITING_TOOL_RECEIPT_MISSING');
           const terminal=encoded.includes('\"type\":\"turnFinished\"')&&encoded.includes('\"outcome\":\"completed\"');
           if(!terminal)throw new Error('DESKTOP_DEV_WRITING_TOOL_TERMINAL_MISSING');
           const durable=await invoke('agent_read_history',{request:{conversationId,afterSeq:0,limit:100,snapshotId:null}});
-          if(!JSON.stringify(durable).includes('research_apply_patch'))throw new Error('DESKTOP_DEV_WRITING_TOOL_DURABLE_HISTORY_MISSING');
+          if(!JSON.stringify(durable).includes('research_review_workspace_changes'))throw new Error('DESKTOP_DEV_WRITING_TOOL_DURABLE_HISTORY_MISSING');
           return {conversationId,requestId,turnId:start.turnId,toolCall,toolResult,terminal,durable:true,eventCount:history.events?.length??0};
         })()`);
       }
