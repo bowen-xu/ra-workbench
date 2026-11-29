@@ -28,6 +28,12 @@ await cp(path.join(path.dirname(require.resolve('electron')), 'dist/Electron.app
 const resources = path.join(bundle, 'Contents/Resources');
 const application = path.join(resources, 'app');
 await cp(path.join(root, '.tmp/desktop-build'), application, {recursive: true});
+// Electron.app ships with Electron's own bundle icon. Replace it with the
+// product icon before signing so Finder, Dock and generated installers all
+// identify the Research Assistant application correctly.
+const applicationIcon = path.join(root, 'apps/desktop/assets/icons/icon.icns');
+await cp(applicationIcon, path.join(resources, 'research-assistant.icns'));
+await stat(path.join(resources, 'research-assistant.icns'));
 // Do not carry a stale incremental Electron tray helper into the bundle.
 await rm(path.join(application, 'apps/desktop/src/main/docling-tray-helper.js'), {force: true});
 await cp(path.join(root, 'apps/desktop/THIRD_PARTY_NOTICES.md'), path.join(application, 'apps/desktop/THIRD_PARTY_NOTICES.md'));
@@ -129,10 +135,12 @@ await chmod(path.join(application, 'node_modules/node-pty/prebuilds/darwin-arm64
 const plist = path.join(bundle, 'Contents/Info.plist');
 for (const [key, value] of Object.entries({CFBundleIdentifier: 'com.bowenxu.research-assistant.dev',
   CFBundleName: 'Research Assistant Dev', CFBundleDisplayName: 'Research Assistant Dev',
+  CFBundleIconFile: 'research-assistant.icns',
   CFBundleShortVersionString: packageJson.version, CFBundleVersion: packageJson.version})) {
   execFileSync('/usr/libexec/PlistBuddy', ['-c', `Set :${key} ${value}`, plist]);
 }
 for (const [key, expected] of [['CFBundleIdentifier', 'com.bowenxu.research-assistant.dev'],
+  ['CFBundleIconFile', 'research-assistant.icns'],
   ['CFBundleShortVersionString', packageJson.version], ['CFBundleVersion', packageJson.version]] as const) {
   const actual = execFileSync('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, plist], {encoding: 'utf8'}).trim();
   if (actual !== expected) throw new Error(`DEVELOPMENT_PLIST_${key}_MISMATCH`);

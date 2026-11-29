@@ -32,10 +32,12 @@ for (const [key, value] of Object.entries({
   CFBundleIdentifier: 'com.bowenxu.research-assistant',
   CFBundleName: 'Research Assistant',
   CFBundleDisplayName: 'Research Assistant',
+  CFBundleIconFile: 'research-assistant.icns',
   CFBundleShortVersionString: packageJson.version,
   CFBundleVersion: packageJson.version,
 })) execFileSync('/usr/libexec/PlistBuddy', ['-c', `Set :${key} ${value}`, plist]);
 for (const [key, expected] of [['CFBundleIdentifier', 'com.bowenxu.research-assistant'],
+  ['CFBundleIconFile', 'research-assistant.icns'],
   ['CFBundleShortVersionString', packageJson.version], ['CFBundleVersion', packageJson.version]] as const) {
   const actual = execFileSync('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, plist], {encoding: 'utf8'}).trim();
   if (actual !== expected) throw new Error(`RELEASE_PLIST_${key}_MISMATCH`);
