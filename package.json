@@ -135,6 +135,7 @@
     "check:docling-official": "pnpm check:docling-rust",
     "check:docling-service": "pnpm check:docling-rust",
     "check:docling-model-fetch": "pnpm exec vitest run scripts/docling-models.test.mts scripts/fetch-docling-models.test.mts",
+    "check:docling-runtime-cache": "node --experimental-transform-types --test scripts/prepare-docling-runtime.test.mts",
     "check:core-context": "node scripts/check-core-context.mts",
     "check:literature-analysis": "node scripts/check-literature-analysis.mts",
     "check:core-note-catalog": "node scripts/check-core-note-catalog.mts",

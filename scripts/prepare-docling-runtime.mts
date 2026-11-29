@@ -1,6 +1,6 @@
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {chmod, cp, mkdir, readFile, rename, rm, stat, writeFile} from 'node:fs/promises';
+import {chmod, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 
 export interface PrepareDoclingRuntimeOptions {
@@ -11,17 +11,62 @@ export interface PrepareDoclingRuntimeOptions {
 
 const executableName = process.platform === 'win32' ? 'research-docling-daemon.exe' : 'research-docling-daemon';
 
+async function sourceFiles(directory: string, prefix = ''): Promise<string[]> {
+  const result: string[] = [];
+  for (const entry of await readdir(directory, {withFileTypes: true})) {
+    if (entry.name === 'target' || entry.name === 'node_modules' || entry.name === '.git') continue;
+    const relative = prefix + entry.name, location = path.join(directory, entry.name);
+    if (entry.isDirectory()) result.push(...await sourceFiles(location, relative + '/'));
+    else if (entry.isFile()) result.push(relative);
+  }
+  return result.sort();
+}
+
+/** Fingerprint only the daemon's inputs, so repeated dev generations do not
+ * invoke Cargo when the already-built approved daemon is unchanged. */
+async function daemonSourceFingerprint(root: string): Promise<string> {
+  const directories = ['apps/desktop/docling-daemon', 'packages/docling-runtime'];
+  const files: string[] = [];
+  for (const directory of directories) {
+    const relative = await sourceFiles(path.join(root, directory));
+    files.push(...relative.map(file => directory + '/' + file));
+  }
+  const hash = createHash('sha256');
+  for (const file of files.sort()) {
+    hash.update(file); hash.update('\0'); hash.update(await readFile(path.join(root, file))); hash.update('\0');
+  }
+  return hash.digest('hex');
+}
+
+async function cachedSourceFingerprint(file: string): Promise<string | undefined> {
+  try {
+    const value = JSON.parse(await readFile(file, 'utf8')) as {fingerprint?: unknown};
+    return typeof value.fingerprint === 'string' ? value.fingerprint : undefined;
+  } catch { return undefined; }
+}
+
+async function writeSourceFingerprint(file: string, fingerprint: string): Promise<void> {
+  const temporary = `${file}.tmp-${process.pid}`;
+  try { await writeFile(temporary, JSON.stringify({version: 1, fingerprint}) + '\n', {flag: 'w'}); await rename(temporary, file); }
+  finally { await rm(temporary, {force: true}); }
+}
+
 /** Build and publish the independent Rust Docling daemon used by Electron/Core. */
 export async function prepareDoclingRuntime(options: PrepareDoclingRuntimeOptions): Promise<string> {
   const profile = options.profile ?? 'debug';
+  const destination = options.destination ?? path.join(options.root, '.tmp/docling-rust', executableName);
+  const artifact = path.join(options.root, 'apps/desktop/docling-daemon/target', profile, executableName);
+  const sourceCache = `${destination}.source.json`, fingerprint = await daemonSourceFingerprint(options.root);
   const args = ['build', '--locked', '--manifest-path', path.join('apps/desktop/docling-daemon/Cargo.toml')];
   if (profile === 'release') args.push('--release');
-  execFileSync('cargo', args, {cwd: options.root, stdio: 'inherit'});
-  const artifact = path.join(options.root, 'apps/desktop/docling-daemon/target', profile, executableName);
+  let reusable = (await cachedSourceFingerprint(sourceCache)) === fingerprint;
+  try { await stat(artifact); } catch { reusable = false; }
+  if (!reusable) execFileSync('cargo', args, {cwd: options.root, stdio: 'inherit'});
   await stat(artifact);
-  const destination = options.destination ?? path.join(options.root, '.tmp/docling-rust', executableName);
+  await mkdir(path.dirname(destination), {recursive: true});
   await verifyDoclingIdentity(artifact, destination, options.root);
   await publishDoclingRuntime(artifact, destination);
+  await writeSourceFingerprint(sourceCache, fingerprint);
   return destination;
 }
 
