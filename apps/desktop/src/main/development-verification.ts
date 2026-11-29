@@ -116,6 +116,30 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           if(report.folderName!==folderName||report.fileCount!==2||report.assetCount!==0)throw new Error('DESKTOP_DEV_NOTE_EXPORT_INVALID');
           return {pageId,title:updated.title,listCount:pages.length,favorite:true,exported:report};
         })()`);
+      } else if (action === 'note-preferences') {
+        const mode = 'mode' in value && typeof value.mode === 'string' ? value.mode : 'read';
+        if (mode !== 'set' && mode !== 'read') throw new Error('DESKTOP_DEV_NOTE_PREFERENCES_MODE_INVALID');
+        result = await window.webContents.executeJavaScript(`(async()=>{
+          const expectedMode=${JSON.stringify(mode === 'set' ? 'independent' : undefined)}, expectedScope=${JSON.stringify(mode === 'set' ? 'favorites' : undefined)};
+          const navigation=document.querySelector('button.nav-item[aria-label="笔记"]');
+          if(!navigation)throw new Error('DESKTOP_DEV_NOTE_PREFERENCES_NAVIGATION_MISSING');
+          navigation.click();
+          const deadline=performance.now()+20000;
+          while(performance.now()<deadline&&!document.querySelector('.notes-workspace'))await new Promise(resolve=>setTimeout(resolve,20));
+          if(!document.querySelector('.notes-workspace'))throw new Error('DESKTOP_DEV_NOTE_PREFERENCES_WORKSPACE_TIMEOUT');
+          const read=key=>{const raw=localStorage.getItem(key);if(raw===null)return undefined;try{return JSON.parse(raw);}catch{return raw;}};
+          if(expectedMode!==undefined){
+            const modeButton=[...document.querySelectorAll('.notes-mode-tabs [role="tab"]')].find(button=>button.textContent?.trim()==='独立笔记');
+            const scopeButton=[...document.querySelectorAll('.notes-scope-tabs button')].find(button=>button.textContent?.trim()==='收藏');
+            if(!(modeButton instanceof HTMLElement)||!(scopeButton instanceof HTMLElement))throw new Error('DESKTOP_DEV_NOTE_PREFERENCES_CONTROLS_MISSING');
+            modeButton.click(); scopeButton.click();
+            const changed=performance.now()+5000;
+            while(performance.now()<changed&&(read('research-assistant:workspace.v1:notes-mode')!=='independent'||read('research-assistant:workspace.v1:notes-scope')!=='favorites'))await new Promise(resolve=>setTimeout(resolve,20));
+          }
+          const saved={mode:read('research-assistant:workspace.v1:notes-mode'),scope:read('research-assistant:workspace.v1:notes-scope'),explorerOpen:read('research-assistant:workspace.v1:notes-explorer-open'),fullIndex:read('research-assistant:workspace.v1:notes-full-index')};
+          if(saved.mode!==(expectedMode??'independent')||saved.scope!==(expectedScope??'favorites'))throw new Error('DESKTOP_DEV_NOTE_PREFERENCES_NOT_PERSISTED:'+JSON.stringify(saved));
+          return {mode:saved.mode,scope:saved.scope,explorerOpen:saved.explorerOpen,fullIndex:saved.fullIndex,persisted:true};
+        })()`);
       } else if (action === 'literature-catalog') {
         result = await window.webContents.executeJavaScript(`(async()=>{
           const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
