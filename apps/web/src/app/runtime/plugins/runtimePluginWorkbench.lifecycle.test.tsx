@@ -367,3 +367,19 @@ it("keeps an incompatible optional consumer running according to the existing SD
   expect(workbench.getSnapshot().find(status => status.pluginId === "consumer")?.state).toBe("ready");
   expect(workbench.views.getSnapshot().map(view => view.id)).toEqual(["consumer"]);
 });
+
+it("keeps a compatible optional capability consumer mounted when its provider stops", async () => {
+  const {workbench} = setup(), consumerStop = vi.fn();
+  const provider = plugin("provider", {activate: context => { context.registerView(contribution("provider")); }});
+  const baseConsumer = plugin("consumer", {activate: context => { context.registerView(contribution("consumer")); }, deactivate: consumerStop}, 2);
+  const consumer = {...baseConsumer, manifest: {
+    ...baseConsumer.manifest,
+    dependencies: {required: [], optional: [{id: "provider", apiVersion: 1}]},
+    consumes: {required: [], optional: [{id: "fixture.resource", version: 1, provider: "provider"}]},
+  }};
+  await workbench.activate({plugins: [provider, consumer], bindings: [{pluginId: "consumer", capabilityId: "fixture.resource", provider: "provider", version: 1}], unavailableOptional: []});
+  await workbench.deactivate("provider");
+  expect(consumerStop).not.toHaveBeenCalled();
+  expect(workbench.getSnapshot().find(status => status.pluginId === "consumer")?.state).toBe("ready");
+  expect(workbench.views.getSnapshot().map(view => view.id)).toEqual(["consumer"]);
+});

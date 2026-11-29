@@ -305,13 +305,21 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
     for (const plugin of result.plugins) {
       const existing = instances.get(plugin.manifest.id);
       if (existing?.state === "ready") continue;
-      const dependencies = new Set([...plugin.manifest.dependencies.required, ...plugin.manifest.dependencies.optional]
-        .filter(dependency => result.plugins.some(candidate => candidate.manifest.id === dependency.id)
-          && !result.unavailableOptional.some(diagnostic => diagnostic.pluginId === plugin.manifest.id
-            && diagnostic.dependencyId === dependency.id)).map(dependency => dependency.id));
-      for (const binding of result.bindings)
-        if (binding.pluginId === plugin.manifest.id && binding.provider !== "core" && binding.provider !== plugin.manifest.id)
-          dependencies.add(binding.provider);
+      // Optional providers are capability fallbacks. Their removal must leave
+      // the consumer mounted so it can surface an explicit unavailable
+      // diagnostic while preserving Core-owned records. Only required
+      // manifest dependencies, plus bindings declared as required, make a
+      // consumer a teardown dependent. An undeclared binding remains required
+      // for compatibility with the narrow internal test/catalog contract.
+      const dependencies = new Set(plugin.manifest.dependencies.required
+        .filter(dependency => result.plugins.some(candidate => candidate.manifest.id === dependency.id))
+        .map(dependency => dependency.id));
+      for (const binding of result.bindings) {
+        if (binding.pluginId !== plugin.manifest.id || binding.provider === "core" || binding.provider === plugin.manifest.id) continue;
+        const optional = plugin.manifest.consumes.optional.some(requirement => requirement.id === binding.capabilityId
+          && (requirement.provider === undefined || requirement.provider === binding.provider));
+        if (!optional) dependencies.add(binding.provider);
+      }
       instances.set(plugin.manifest.id, {plugin, dependencies, state: "discovered", cleanups: [],
         acceptsContext: false, retained: false, cleaning: false});
     }
