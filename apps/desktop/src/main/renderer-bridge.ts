@@ -1,7 +1,7 @@
 import {ipcMain, type BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent} from 'electron';
 import {randomUUID} from 'node:crypto';
 import type {CommandReply} from '../../../../services/core/src/app/command-protocol.mjs';
-import {desktopMacTrafficLightPosition, type DesktopCommandReply, type DesktopOperationReply, type DesktopTrafficLightGeometry} from '../shared/desktop-protocol.js';
+import {desktopMacTrafficLightPosition, type DesktopCommandReply, type DesktopEvent, type DesktopOperationReply, type DesktopTrafficLightGeometry} from '../shared/desktop-protocol.js';
 import type {ElectronCoreProcess} from './electron-core-process.js';
 import {ElectronDesktopOperations} from './desktop-operations.js';
 
@@ -21,6 +21,7 @@ export class ElectronRendererBridge {
   private frame: Promise<string> | undefined;
   private readonly subscriptions = new Map<string, number>();
   private readonly listeners = new Map<string, string>();
+  private readonly observers = new Map<string, Set<(event: DesktopEvent) => void>>();
   private readonly waiting = new Map<string, Set<{resolve(): void; reject(cause: unknown): void}>>();
   private disposed = false;
   private trafficLightGeometry: DesktopTrafficLightGeometry = {toolbarTop: 0, toolbarHeight: 36, zoomFactor: 1};
@@ -99,6 +100,14 @@ export class ElectronRendererBridge {
     const setPosition = (this.window as BrowserWindow & {setWindowButtonPosition?: (position: {x: number; y: number}) => void}).setWindowButtonPosition;
     setPosition?.call(this.window, desktopMacTrafficLightPosition(geometry));
   }
+  /** Main-only observer used by bounded Electron acceptance harnesses. It
+   * observes the same event bytes before they are forwarded to the renderer;
+   * production renderer capabilities remain unchanged. */
+  observe(name: string, listener: (event: DesktopEvent) => void): () => void {
+    const current = this.observers.get(name) ?? new Set<(event: DesktopEvent) => void>();
+    current.add(listener); this.observers.set(name, current);
+    return () => {const values = this.observers.get(name); if (!values) return; values.delete(listener); if (values.size === 0) this.observers.delete(name);};
+  }
   private authorize(event: IpcMainEvent | IpcMainInvokeEvent): void {
     if (this.disposed || this.window.isDestroyed() || event.sender !== this.window.webContents
       || event.senderFrame === null || event.senderFrame !== this.window.webContents.mainFrame
@@ -124,9 +133,12 @@ export class ElectronRendererBridge {
     });
   }
   publish(name: string, bytes: Uint8Array): void {
-    if (this.disposed || this.window.isDestroyed() || !this.subscriptions.has(name)
+    if (this.disposed || this.window.isDestroyed()
       || this.window.webContents.mainFrame.origin !== 'ra-workbench://app') return;
-    this.window.webContents.send('desktop:event', {event: name, json: text(bytes)});
+    const event = {event: name, json: text(bytes)};
+    for (const observer of this.observers.get(name) ?? []) try {observer(event);} catch {/* Acceptance observers cannot block the renderer event port. */}
+    if (!this.subscriptions.has(name)) return;
+    this.window.webContents.send('desktop:event', event);
   }
   private reset(): void {
     for (const pending of this.waiting.values()) for (const waiter of pending) waiter.reject(new Error('DESKTOP_FRAME_REPLACED'));
@@ -141,6 +153,7 @@ export class ElectronRendererBridge {
   dispose(): void {
     if (this.disposed) return; this.disposed = true; this.reset();
     this.operations.dispose();
+    this.observers.clear();
     for (const channel of channels) ipcMain.removeHandler(channel);
     ipcMain.removeListener('desktop:unlisten', this.unlisten);
     if (!this.window.isDestroyed()) {

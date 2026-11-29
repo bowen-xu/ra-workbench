@@ -1,9 +1,10 @@
 import type {BrowserWindow} from 'electron';
 import type {ElectronCoreProcess} from './electron-core-process.js';
+import type {ElectronRendererBridge} from './renderer-bridge.js';
 
 /** Selected only by the isolated acceptance flag. This finite parent protocol
  * is absent from preload and cannot evaluate caller-supplied JavaScript. */
-export function installDevelopmentVerification(window: BrowserWindow, core: ElectronCoreProcess): void {
+export function installDevelopmentVerification(window: BrowserWindow, core: ElectronCoreProcess, bridge: ElectronRendererBridge): void {
   process.on('message', (value: unknown) => {
     if (value === null || typeof value !== 'object' || !('kind' in value) || value.kind !== 'development-check'
       || !('id' in value) || typeof value.id !== 'string' || !/^[a-f0-9-]{36}$/u.test(value.id)
@@ -296,7 +297,8 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
         const manuscriptId='manuscriptId' in value&&typeof value.manuscriptId==='string'?value.manuscriptId:'';
         const expectedSha256='expectedSha256' in value&&typeof value.expectedSha256==='string'?value.expectedSha256:'';
         if(!/^[a-f0-9-]{36}$/u.test(manuscriptId)||!/^[a-f0-9]{64}$/u.test(expectedSha256))throw new Error('DESKTOP_DEV_WRITING_TOOL_FIXTURE_INVALID');
-        result=await window.webContents.executeJavaScript(`(async()=>{
+        const deliveryObserver=bridge.observe('research-writing-file-delivery',event=>{void window.webContents.executeJavaScript(`globalThis.__desktopDevelopmentDeliveryQueue??=[];globalThis.__desktopDevelopmentDeliveryQueue.push(${JSON.stringify(event.json)});`).catch(()=>undefined);});
+        try { result=await window.webContents.executeJavaScript(`(async()=>{
           const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_TOOL_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
           const conversationId=crypto.randomUUID(),requestId=crypto.randomUUID(),operationId=crypto.randomUUID(),binding={kind:'manuscript',resourceId:${JSON.stringify(manuscriptId)}};
           await invoke('agent_create_bound_conversation',{request:{operationId,id:conversationId,binding}});
@@ -307,17 +309,22 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           if(workspace.approved!==true)throw new Error('DESKTOP_DEV_WRITING_TOOL_WORKSPACE_NOT_APPROVED');
           const approval=await invoke('agent_approve_writing_workspace',{request:{scope,turnId:workspace.turnId,leaseId:workspace.leaseId,manifestHash:workspace.manifestHash}});
           if(approval.approved!==true)throw new Error('DESKTOP_DEV_WRITING_TOOL_WORKSPACE_APPROVAL_INVALID');
+          let deliveryRequest=null,deliveryFailure=null,deliveryReady=Promise.withResolvers();
+          globalThis.__desktopDevelopmentDeliveryQueue=[];
+          const deliveryTask=(async()=>{while(globalThis.__desktopDevelopmentDeliveryQueue?.length===0)await new Promise(resolve=>setTimeout(resolve,10));try{const incoming=JSON.parse(globalThis.__desktopDevelopmentDeliveryQueue.shift());if(!incoming||typeof incoming!=='object'||incoming.scope?.conversationId!==conversationId||incoming.scope?.requestId!==requestId)throw new Error('DESKTOP_DEV_WRITING_DELIVERY_IDENTITY_INVALID');deliveryRequest=incoming;const review=await invoke('agent_review_writing_workspace_binding',{request:incoming.binding}),changes=review.changes.map(change=>({path:change.path,before:change.before,after:change.after}));if(changes.length===0)throw new Error('DESKTOP_DEV_WRITING_DELIVERY_EMPTY');const proposal=await invoke('agent_publish_writing_proposal',{request:{binding:incoming.binding,changes}}),application={conversationId,manuscriptId:${JSON.stringify(manuscriptId)},proposalId:proposal.proposalId,operationId:crypto.randomUUID()};await invoke('agent_writing_proposal_application',{request:{action:'begin',scope:application,buffers:[]}});for(const change of changes)await invoke('agent_writing_proposal_application',{request:{action:'applyDisk',scope:application,path:change.path}});deliveryReady.resolve({changes:changes.length,proposalId:proposal.proposalId,application});await invoke('agent_report_writing_file_delivery',{result:{request:incoming,complete:true,message:'Synthetic Electron delivery applied.'}});}catch(error){deliveryFailure=String(error);deliveryReady.reject(error);}})();
+          void deliveryTask;
           const start=await invoke('agent_start_writing_submission',{request:{conversationId,requestId,manuscriptId:${JSON.stringify(manuscriptId)},contextSnapshotId:preview.contextSnapshotId,model:{providerId:model.providerId,modelId:model.modelId,revision:null},mode:'deepSeekNonThinking'}});
           const deadline=performance.now()+60000;let history;
           do {await new Promise(resolve=>setTimeout(resolve,100));history=await invoke('agent_read_history',{request:{conversationId,afterSeq:0,limit:100,snapshotId:null}});} while(performance.now()<deadline&&!JSON.stringify(history).includes('turnFinished'));
-          const encoded=JSON.stringify(history),toolCall=encoded.includes('research_review_workspace_changes'),toolResult=encoded.includes('toolResult');
+          const encoded=JSON.stringify(history),toolCall=encoded.includes('research_apply_patch'),toolResult=encoded.includes('toolResult');
           if(!toolCall||!toolResult)throw new Error('DESKTOP_DEV_WRITING_TOOL_RECEIPT_MISSING');
           const terminal=encoded.includes('\"type\":\"turnFinished\"')&&encoded.includes('\"outcome\":\"completed\"');
           if(!terminal)throw new Error('DESKTOP_DEV_WRITING_TOOL_TERMINAL_MISSING');
+          let deliveryReceipt=await deliveryReady.promise;await invoke('agent_acknowledge_writing_file_delivery',{request:{scope:deliveryRequest.scope,turnId:deliveryRequest.turnId}});if(deliveryFailure!==null)throw new Error(deliveryFailure);
           const durable=await invoke('agent_read_history',{request:{conversationId,afterSeq:0,limit:100,snapshotId:null}});
-          if(!JSON.stringify(durable).includes('research_review_workspace_changes'))throw new Error('DESKTOP_DEV_WRITING_TOOL_DURABLE_HISTORY_MISSING');
-          return {conversationId,requestId,turnId:start.turnId,toolCall,toolResult,terminal,durable:true,eventCount:history.events?.length??0};
-        })()`);
+          if(!JSON.stringify(durable).includes('research_apply_patch'))throw new Error('DESKTOP_DEV_WRITING_TOOL_DURABLE_HISTORY_MISSING');
+          return {conversationId,requestId,turnId:start.turnId,toolCall,toolResult,terminal,durable:true,delivery:deliveryReceipt!==null,eventCount:history.events?.length??0};
+        })()`); } finally {deliveryObserver?.();}
       }
       else if (action === 'writing-agent-cancel-recovery') {
         const manuscriptId='manuscriptId' in value&&typeof value.manuscriptId==='string'?value.manuscriptId:'';

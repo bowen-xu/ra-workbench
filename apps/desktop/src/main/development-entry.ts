@@ -43,7 +43,7 @@ export async function startDevelopmentDesktop(applicationRoot: string): Promise<
   process.once('disconnect', () => {void quit().catch(cause => console.error(cause instanceof Error ? cause.message : 'DESKTOP_DEV_QUIT_FAILED'));});
   const ready = await core.ready;
   await bridge.whenSubscribed('app-quit-request');
-  if (process.argv.includes('--verify-desktop-development')) (await import('./development-verification.js')).installDevelopmentVerification(window, core);
+  if (process.argv.includes('--verify-desktop-development')) (await import('./development-verification.js')).installDevelopmentVerification(window, core, bridge);
   send({kind: 'development-ready', processId: process.pid, coreProcessId: ready.processId, url: window.webContents.getURL()});
   app.on('will-quit', () => {app.releaseSingleInstanceLock(); if (process.connected) process.disconnect?.();});
 }
