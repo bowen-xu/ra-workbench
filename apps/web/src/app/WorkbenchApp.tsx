@@ -32,7 +32,7 @@ import {NoteRecoveryPreviewControl} from "../core/components/NoteRecoveryPreview
 import { PreviewResetControl } from "../core/components/PreviewResetControl";
 import { AgentCanvasShell } from "../core/features/agent/AgentCanvasShell";
 
-import { Suspense, createRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, createRef, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { isDesktopRuntime } from "../core/runtime/platformCore";
 import { installDesktopZoom } from "../core/runtime/desktopZoom";
 import { AppUpdateControl } from "../core/components/AppUpdateControl";
@@ -44,11 +44,18 @@ import { AppToaster } from "../core/components/AppToaster";
 import { allowsAppTextSelection } from "../core/uiSelectionPolicy";
 import { installDesktopLifecycle } from "./desktopLifecycle";
 import { getReaderCloseCoordinator } from "../core/public/workbench";
-import { AiProviderSettings } from "../core/features/settings/AiProviderSettings";
-interface AiSourceInspectionRequest {readonly source: ReadingNoteSource; readonly resolve: () => void; readonly reject: (reason: Error) => void;}
 import { useSourceNavigationHost } from "./navigation/useSourceNavigationHost";
 import {captureViewNavigationGuard} from "./navigation/viewNavigationGuard";
 import type {WorkspaceClosePort as NoteWorkspacePort} from "../core/contracts/workbench";
+
+// Keep the API-management dialog out of the initial renderer graph. The
+// dialog is only reachable from Settings, and the Suspense boundary below is
+// already the authored loading state for this user action.
+const AiProviderSettings = lazy(async () => {
+  const module = await import("../core/features/settings/AiProviderSettings");
+  return {default: module.AiProviderSettings};
+});
+interface AiSourceInspectionRequest {readonly source: ReadingNoteSource; readonly resolve: () => void; readonly reject: (reason: Error) => void;}
 
 
 const EMPTY_REGISTERED_VIEWS: readonly RegisteredPluginView[] = Object.freeze([]);
