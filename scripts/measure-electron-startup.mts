@@ -1,6 +1,6 @@
 import {execFileSync} from 'node:child_process';
 import {createServer} from 'node:net';
-import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
+import {mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -45,7 +45,11 @@ async function prepareProfile(profile: string): Promise<void> {
   execFileSync(process.execPath, ['--no-experimental-strip-types', script], {cwd: root, env: environment, stdio: 'ignore'});
 }
 
-async function oneSample(): Promise<{readonly supervisorPreparationMs: number; readonly coreReadyMs: number; readonly rendererMountedMs: number; readonly noteEditableMs: number; readonly gracefulExitMs: number}> {
+async function directoryBytes(directory: string): Promise<number> {
+  let total = 0; for (const entry of await readdir(directory, {withFileTypes: true})) {const target = path.join(directory, entry.name); if (entry.isDirectory()) total += await directoryBytes(target); else if (entry.isFile()) total += (await stat(target)).size;}
+  return total;
+}
+async function oneSample(): Promise<{readonly supervisorPreparationMs: number; readonly coreReadyMs: number; readonly rendererMountedMs: number; readonly noteEditableMs: number; readonly gracefulExitMs: number; readonly mainRssBytes: number; readonly mainHeapUsedBytes: number; readonly profileBytes: number}> {
   const profile = await mkdtemp(path.join(directory, 'profile-')); let owner: Awaited<ReturnType<typeof startElectronDevelopment>> | undefined;
   try {
     await prepareProfile(profile); const port = await freePort(), started = performance.now(), startedWall = Date.now(); let ready: DevelopmentEvent | undefined;
@@ -57,8 +61,11 @@ async function oneSample(): Promise<{readonly supervisorPreparationMs: number; r
     const supervisorPreparationMs = ready.launchStartedAtMs - startedWall, coreReadyMs = ready.coreReadyAtMs - ready.launchStartedAtMs;
     await owner.verify('status'); const rendererMountedMs = Date.now() - ready.launchStartedAtMs;
     await owner.verify('note-editable'); const noteEditableMs = Date.now() - ready.launchStartedAtMs;
+    const resources = await owner.verify('resource-usage') as {mainRssBytes: number; mainHeapUsedBytes: number};
+    const profileBytes = await directoryBytes(profile);
     const closing = performance.now(); await owner.close(); const gracefulExitMs = performance.now() - closing;
-    return {supervisorPreparationMs, coreReadyMs, rendererMountedMs, noteEditableMs, gracefulExitMs};
+    return {supervisorPreparationMs, coreReadyMs, rendererMountedMs, noteEditableMs, gracefulExitMs,
+      mainRssBytes: resources.mainRssBytes, mainHeapUsedBytes: resources.mainHeapUsedBytes, profileBytes};
   } finally {
     if (owner !== undefined) await owner.close().catch(() => undefined);
     await rm(profile, {recursive: true, force: true});
@@ -73,5 +80,6 @@ const result = {schemaVersion: 1, status: 'passed', date: new Date().toISOString
   cpu: os.cpus()[0]?.model ?? 'unknown', logicalCpus: os.cpus().length, preparationMs, samples: samplesMs,
   summary: {count: samples, supervisorPreparation: summarize(samplesMs.map(value => value.supervisorPreparationMs)), coreReady: summarize(samplesMs.map(value => value.coreReadyMs)),
     rendererMounted: summarize(samplesMs.map(value => value.rendererMountedMs)), noteEditable: summarize(samplesMs.map(value => value.noteEditableMs)),
-    gracefulExit: summarize(samplesMs.map(value => value.gracefulExitMs))}};
+    gracefulExit: summarize(samplesMs.map(value => value.gracefulExitMs)), mainRssBytes: summarize(samplesMs.map(value => value.mainRssBytes)),
+    mainHeapUsedBytes: summarize(samplesMs.map(value => value.mainHeapUsedBytes)), profileBytes: summarize(samplesMs.map(value => value.profileBytes))}};
 console.log(JSON.stringify(result));

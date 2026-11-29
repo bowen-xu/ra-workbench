@@ -28,6 +28,7 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
         while(performance.now()<deadline){const editor=document.querySelector('.bn-editor[contenteditable="true"], .bn-editor [contenteditable="true"]');if(editor)return {editable:true,pageId:page.id};await new Promise(resolve=>setTimeout(resolve,20));}
         throw new Error('DESKTOP_DEV_STARTUP_EDITOR_TIMEOUT');
       })()`);
+      else if (action === 'resource-usage') result = {mainRssBytes: process.memoryUsage().rss, mainHeapUsedBytes: process.memoryUsage().heapUsed};
       else if (action === 'runtime-plugins') result = await window.webContents.executeJavaScript(`(async () => {
         const expected=['文献','笔记','写作'], deadline=performance.now()+20000;
         while(performance.now()<deadline){
