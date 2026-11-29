@@ -71,6 +71,34 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
         });
         return true;
       })()`);
+      else if (action === 'note-missing-writing') result = await window.webContents.executeJavaScript(`(async()=>{
+        const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
+          if(!reply.ok)throw new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
+        const created=await invoke('create_note_page',{draft:{title:'Synthetic Core note while writing is absent'}}), page=created.page;
+        try{
+          await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_LOAD_TIMEOUT')),30000);
+            window.dispatchEvent(new CustomEvent('research-assistant:load-runtime-plugins',{detail:{resolve(value){clearTimeout(timer);resolve(value);},reject(error){clearTimeout(timer);reject(error);}}}));});
+          const navigation=document.querySelector('button.nav-item[aria-label="笔记"]');
+          if(!navigation)throw new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_NAVIGATION_MISSING');
+          navigation.click();
+          const mounted=performance.now()+20000;
+          while(performance.now()<mounted&&!document.querySelector('.notes-workspace'))await new Promise(resolve=>setTimeout(resolve,20));
+          if(!document.querySelector('.notes-workspace'))throw new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_WORKSPACE_TIMEOUT');
+          await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_DEACTIVATE_TIMEOUT')),30000);
+            window.dispatchEvent(new CustomEvent('research-assistant:deactivate-runtime-plugin',{detail:{pluginId:'writing_projects',resolve(value){clearTimeout(timer);resolve(value);},reject(error){clearTimeout(timer);reject(error);}}}));});
+          const warningDeadline=performance.now()+20000;let warning='';
+          while(performance.now()<warningDeadline){warning=[...document.querySelectorAll('.notes-index-feedback')].map(node=>node.textContent??'').find(text=>text.includes('writing_note_catalog_unavailable'))??'';if(warning)break;await new Promise(resolve=>setTimeout(resolve,20));}
+          if(!warning)throw new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_DIAGNOSTIC_MISSING');
+          const loaded=await invoke('load_note_document',{pageId:page.id});
+          const coreVisible=document.querySelector('.notes-simple-list')?.textContent?.includes(page.title)??false;
+          if(loaded.page?.id!==page.id||!coreVisible)throw new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_CORE_RECORD_LOST');
+          await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_RESTORE_TIMEOUT')),30000);
+            window.dispatchEvent(new CustomEvent('research-assistant:load-runtime-plugins',{detail:{resolve(value){clearTimeout(timer);resolve(value);},reject(error){clearTimeout(timer);reject(error);}}}));});
+          return {pageId:page.id,coreNoteRetained:true,coreNoteVisible:true,writingMissingDiagnostic:warning,writingRestored:true};
+        } finally {
+          await invoke('set_note_page_status',{request:{id:page.id,status:'trashed',expectedRevision:page.revision}}).catch(()=>undefined);
+        }
+      })()`);
       else if (action === 'create-note') result = await window.webContents.executeJavaScript(`(async()=>{
         const reply=await window.researchAssistantDesktop.invoke('create_note_page',JSON.stringify({draft:{title:'Synthetic development restart note'}}));
         if(!reply.ok)throw new Error('DESKTOP_DEV_NOTE_CREATE_FAILED');const note=JSON.parse(reply.result.json);return {pageId:note.page.id,title:note.page.title};
