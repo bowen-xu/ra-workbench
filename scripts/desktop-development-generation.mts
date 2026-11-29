@@ -24,21 +24,28 @@ function execute(program: string, arguments_: readonly string[], root: string): 
 /** Immutable owned JS/metadata per running application; installed public SDK and
  * third-party packages retain their exact resolved package identities. */
 export async function buildDesktopDevelopmentGeneration(root: string): Promise<string> {
+  const timings = process.env.RESEARCH_ASSISTANT_STARTUP_TIMINGS === '1', started = performance.now();
+  const mark = (name: string) => {if (timings) console.error(`[desktop-generation] ${name} ${(performance.now() - started).toFixed(1)}ms`);};
   await execute(process.execPath, ['scripts/build-core-runtime.mts', '--incremental'], root);
+  mark('core-built');
   const rustDaemon = await prepareDoclingRuntime({root, profile: 'debug',
     destination: path.join(root, '.tmp/desktop-development/docling-rust', process.platform === 'win32' ? 'research-docling-daemon.exe' : 'research-docling-daemon')});
+  mark('docling-prepared');
   return withCoreBuildLock(root, async () => {
     await emitIncrementalProject({root, key: 'desktop-development', configuration: 'apps/desktop/tsconfig.json',
       sourceDirectories: ['apps/desktop/src'], outputDirectory: '.tmp/desktop-build',
       compile: buildInfo => execute(compilerExecutable(), ['-p', 'apps/desktop/tsconfig.json', '--incremental', '--tsBuildInfoFile', buildInfo, '--pretty', 'false'], root),
     });
+    mark('desktop-built');
     const parent = path.join(root, '.tmp/desktop-development/generations'); await mkdir(parent, {recursive: true});
     const generation = await mkdtemp(path.join(parent, 'generation-'));
     await cp(path.join(root, '.tmp/desktop-build'), generation, {recursive: true});
+    mark('desktop-copied');
     // A previous incremental build may retain the removed Electron tray helper.
     // The Rust daemon is the sole macOS menu-bar owner.
     await rm(path.join(generation, 'apps/desktop/src/main/docling-tray-helper.js'), {force: true});
     await cp(path.join(root, 'services/core/lib'), path.join(generation, 'services/core/lib'), {recursive: true});
+    mark('core-copied');
     const coreProfile = process.env.RESEARCH_ASSISTANT_DESKTOP_CORE_PROFILE ?? 'production';
     if (coreProfile !== 'production' && coreProfile !== 'development') throw new Error('DESKTOP_DEV_CORE_PROFILE_INVALID');
     if (coreProfile === 'development') {
@@ -85,6 +92,7 @@ export async function buildDesktopDevelopmentGeneration(root: string): Promise<s
         }
       }
     }
+    mark('dependencies-linked');
     // A copied node-runtime package must retain the worker entrypoints that
     // its public adapters resolve relative to their emitted module URL. Fail
     // the generation before launch instead of surfacing a renderer plugin
@@ -99,6 +107,6 @@ export async function buildDesktopDevelopmentGeneration(root: string): Promise<s
     }
     await writeFile(path.join(generation, 'package.json'), JSON.stringify({name: 'research-assistant-development',
       version: workbench.version, type: 'module', main: 'apps/desktop/src/main/development-direct-entry.js', developmentGeneration: 1}) + '\n');
-    return generation;
+    mark('generation-complete'); return generation;
   });
 }
