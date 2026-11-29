@@ -29,6 +29,11 @@ if ((await log.head()).position !== proof.position) throw new Error('EXTERNAL_EX
 await log.close();
 if (typeof Coordinator.openObserved !== 'function' || new CodecCounters().snapshot().recordDecodes !== 0n
   || new DataRuntimeError('safe').code !== 'safe') throw new Error('EXTERNAL_PUBLIC_EXPORT_FAILED');
+const wrapped = new DataRuntimeError('data_projection_failed', {phase: 'state', cause: Object.assign(new Error('synthetic io'), {
+  code: 'SQLITE_IOERR', operation: 'step', errno: 778,
+})});
+if (wrapped.underlyingCode !== 'SQLITE_IOERR' || wrapped.underlyingOperation !== 'step' || wrapped.underlyingExtendedCode !== 778)
+  throw new Error('EXTERNAL_NATIVE_SQL_DIAGNOSTIC_FAILED');
 console.log('EXTERNAL_DATA_RUNTIME_OK');
 `);
 const tsc = path.join(root, 'node_modules/typescript/bin/tsc');

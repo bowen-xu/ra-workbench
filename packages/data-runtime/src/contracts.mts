@@ -125,6 +125,10 @@ export class DataRuntimeError extends Error {
   readonly position: string | undefined;
   readonly operationId: string | undefined;
   readonly underlyingCode: string | undefined;
+  /** Native SQL operation that produced the wrapped failure, when available. */
+  readonly underlyingOperation: string | undefined;
+  /** SQLite extended result code, when the wrapped native error exposes errno. */
+  readonly underlyingExtendedCode: number | undefined;
 
   constructor(code: string, details: {
     epoch?: string;
@@ -136,6 +140,12 @@ export class DataRuntimeError extends Error {
     const causeCode = details.cause instanceof DataRuntimeError
       ? details.cause.underlyingCode ?? details.cause.code
       : nativeErrorCode(details.cause);
+    const causeOperation = details.cause instanceof DataRuntimeError
+      ? details.cause.underlyingOperation
+      : nativeErrorOperation(details.cause);
+    const causeExtendedCode = details.cause instanceof DataRuntimeError
+      ? details.cause.underlyingExtendedCode
+      : nativeErrorExtendedCode(details.cause);
     const fields = [code, details.phase, details.epoch, details.position?.toString(),
       details.operationId, causeCode].filter(value => value !== undefined);
     super(fields.join(' '), {cause: details.cause});
@@ -145,12 +155,24 @@ export class DataRuntimeError extends Error {
     this.position = details.position?.toString();
     this.operationId = details.operationId;
     this.underlyingCode = causeCode;
+    this.underlyingOperation = causeOperation;
+    this.underlyingExtendedCode = causeExtendedCode;
   }
 }
 
 function nativeErrorCode(value: unknown): string | undefined {
   if (typeof value !== 'object' || value === null || !('code' in value)) return undefined;
   return typeof value.code === 'string' && /^[A-Z0-9_]+$/.test(value.code) ? value.code : undefined;
+}
+
+function nativeErrorOperation(value: unknown): string | undefined {
+  if (typeof value !== 'object' || value === null || !('operation' in value)) return undefined;
+  return typeof value.operation === 'string' && value.operation.length > 0 ? value.operation : undefined;
+}
+
+function nativeErrorExtendedCode(value: unknown): number | undefined {
+  if (typeof value !== 'object' || value === null || !('errno' in value)) return undefined;
+  return typeof value.errno === 'number' && Number.isSafeInteger(value.errno) && value.errno >= 0 ? value.errno : undefined;
 }
 
 export function validIdentity(value: string): boolean {
