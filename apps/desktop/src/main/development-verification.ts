@@ -451,6 +451,41 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           return {manuscriptId,noteId,processedCount:prepared.processedCount,pendingCount:prepared.pendingCount,errorCount:prepared.errorCount,itemId:item.id,title:item.title,snippet:item.snippet,linked:true};
         } finally {await invoke('delete_runtime_manuscript',{packageKey,manuscriptId}).catch(()=>undefined);}
       })()`);
+      else if (action === 'writing-records-create') result = await window.webContents.executeJavaScript(`(async()=>{
+        const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
+          if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_RECORDS_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
+        const catalog=await invoke('list_runtime_plugin_packages',{}), writing=catalog.packages?.find(item=>item.manifest?.id==='writing_projects');
+        if(!writing||typeof writing.packageKey!=='string')throw new Error('DESKTOP_DEV_WRITING_RECORDS_PACKAGE_MISSING');
+        const packageKey=writing.packageKey, manuscript=await invoke('create_runtime_manuscript',{packageKey,draft:{projectId:null,title:'Synthetic Writing Records Manuscript',rootPath:'main.tex'}}), manuscriptId=manuscript.id;
+        try {
+          const file=await invoke('save_runtime_manuscript_file',{packageKey,request:{manuscriptId,relativePath:'main.tex',content:'Synthetic persisted manuscript source.',expectedSha256:null}});
+          await invoke('save_runtime_writing_session',{packageKey,draft:{manuscriptId,openPaths:['main.tex'],activePath:'main.tex',cursorState:{line:1,column:0},layoutState:{split:'single'}}});
+          const asset=await invoke('import_runtime_writing_note_asset',{packageKey,manuscriptId,displayName:'synthetic.png',mimeType:'image/png',bytes:[1,2,3,4]});
+          const recovery=await invoke('save_runtime_manuscript_recovery_draft',{packageKey,draft:{manuscriptId,relativePath:'main.tex',baseSha256:file.sha256,content:'Synthetic recovered manuscript source.'}});
+          if(typeof asset.assetId!=='string'||recovery.manuscriptId!==manuscriptId||recovery.relativePath!=='main.tex')throw new Error('DESKTOP_DEV_WRITING_RECORDS_CREATE_INVALID');
+          return {packageKey,manuscriptId,assetId:asset.assetId,baseSha256:file.sha256,sessionPath:'main.tex',recoveryPath:recovery.relativePath};
+        } catch (error) {await invoke('delete_runtime_manuscript',{packageKey,manuscriptId}).catch(()=>undefined);throw error;}
+      })()`);
+      else if (action === 'writing-records-read') {
+        if (!('packageKey' in value) || typeof value.packageKey !== 'string'
+          || !('manuscriptId' in value) || typeof value.manuscriptId !== 'string'
+          || !('assetId' in value) || typeof value.assetId !== 'string') throw new Error('DESKTOP_DEV_WRITING_RECORDS_READ_INPUT_INVALID');
+        const requestedPackageKey=value.packageKey, manuscriptId=value.manuscriptId, assetId=value.assetId;
+        result=await window.webContents.executeJavaScript(`(async()=>{
+          const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
+            if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_RECORDS_READ_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
+          const requestedPackageKey=${JSON.stringify(requestedPackageKey)}, manuscriptId=${JSON.stringify(manuscriptId)}, assetId=${JSON.stringify(assetId)};
+          const catalog=await invoke('list_runtime_plugin_packages',{}), writing=catalog.packages?.find(item=>item.manifest?.id==='writing_projects');
+          if(!writing||typeof writing.packageKey!=='string')throw new Error('DESKTOP_DEV_WRITING_RECORDS_READ_PACKAGE_MISSING');
+          const packageKey=writing.packageKey;
+          try {
+            const session=await invoke('get_runtime_writing_session',{packageKey,manuscriptId}),asset=await invoke('read_runtime_writing_note_asset',{packageKey,manuscriptId,assetId}),drafts=await invoke('list_runtime_manuscript_recovery_drafts',{packageKey,manuscriptId});
+            const draft=drafts.find(item=>item.relativePath==='main.tex');
+            if(session===null||session.manuscriptId!==manuscriptId||!session.openPaths.includes('main.tex')||session.activePath!=='main.tex'||!Array.isArray(asset)||asset.length!==4||draft===undefined||draft.manuscriptId!==manuscriptId||draft.content!=='Synthetic recovered manuscript source.')throw new Error('DESKTOP_DEV_WRITING_RECORDS_READ_INVALID');
+            return {packageKey,requestedPackageKey,manuscriptId,sessionRestored:true,assetRestored:true,recoveryRestored:true,assetBytes:asset.length,recoveryPath:draft.relativePath};
+          } finally {await invoke('delete_runtime_manuscript',{packageKey,manuscriptId}).catch(()=>undefined);}
+        })()`);
+      }
       else if (action === 'writing-git-prepare') result = await window.webContents.executeJavaScript(`(async()=>{const reply=await window.researchAssistantDesktop.invoke('agent_initialize_manuscript_git_repository',JSON.stringify({request:{manuscriptId:'11111111-1111-4111-8111-111111111111'}}));if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_GIT_INIT_FAILED:'+JSON.stringify(reply.error));const value=JSON.parse(reply.result.json);if(typeof value.root!=='string')throw new Error('DESKTOP_DEV_WRITING_GIT_ROOT_INVALID');globalThis.__desktopDevelopmentGit=value;return value;})()`);
       else if (action === 'writing-git-first-version') result = await window.webContents.executeJavaScript(`(async()=>{const state=globalThis.__desktopDevelopmentGit;if(!state)throw new Error('DESKTOP_DEV_WRITING_GIT_NOT_PREPARED');const reply=await window.researchAssistantDesktop.invoke('agent_create_manuscript_git_version',JSON.stringify({request:{manuscriptId:'11111111-1111-4111-8111-111111111111',message:'Initial manuscript revision'}}));if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_GIT_FIRST_FAILED:'+JSON.stringify(reply.error));return JSON.parse(reply.result.json).commit;})()`);
       else if (action === 'writing-git-second-version-diff') result = await window.webContents.executeJavaScript(`(async()=>{const reply=await window.researchAssistantDesktop.invoke('agent_create_manuscript_git_version',JSON.stringify({request:{manuscriptId:'11111111-1111-4111-8111-111111111111',message:'Second manuscript revision'}}));if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_GIT_SECOND_FAILED:'+JSON.stringify(reply.error));const history=await window.researchAssistantDesktop.invoke('agent_list_manuscript_git_versions',JSON.stringify({request:{manuscriptId:'11111111-1111-4111-8111-111111111111',limit:10}}));if(!history.ok)throw new Error('DESKTOP_DEV_WRITING_GIT_HISTORY_FAILED:'+JSON.stringify(history.error));const commits=JSON.parse(history.result.json).commits;if(!Array.isArray(commits)||commits.length<2)throw new Error('DESKTOP_DEV_WRITING_GIT_HISTORY_INVALID');const latest=commits[0],previous=commits[1],diff=await window.researchAssistantDesktop.invoke('agent_diff_manuscript_git_versions',JSON.stringify({request:{manuscriptId:'11111111-1111-4111-8111-111111111111',fromRevision:previous.sha,toRevision:latest.sha}}));if(!diff.ok)throw new Error('DESKTOP_DEV_WRITING_GIT_DIFF_FAILED:'+JSON.stringify(diff.error));const value=JSON.parse(diff.result.json);if(value.kind!=='text'||!String(value.content).includes('Second manuscript revision.'))throw new Error('DESKTOP_DEV_WRITING_GIT_DIFF_INVALID');delete globalThis.__desktopDevelopmentGit;return {firstRevision:previous.sha,secondRevision:latest.sha,commitCount:commits.length,diffKind:value.kind,diffBytes:value.byteSize};})()`);
