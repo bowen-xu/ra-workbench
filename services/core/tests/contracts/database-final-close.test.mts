@@ -252,3 +252,25 @@ test('projection IO failure during materialization remains a visible quit failur
     assert.deepEqual(order, ['sessions', 'native', 'trace', 'browser']);
   } finally {shutdown.mock.restore();}
 });
+
+test('state projection IO failure from an owner shutdown still closes and exits', async t => {
+  const {database, sql} = await fixture(t);
+  const epoch = (await database.owner?.inspect())?.accepted.epoch;
+  assert.ok(typeof epoch === 'string');
+  const {owners, order} = quitFixture(database);
+  const failure = new DataRuntimeError('data_projection_failed', {
+    phase: 'state', epoch, position: 0n,
+    cause: Object.assign(new Error('synthetic sqlite IO error'), {code: 'SQLITE_IOERR'}),
+  });
+  owners.sessions.shutdown = async () => {order.push('sessions'); throw new Error('agent shutdown failed', {cause: failure});};
+  const reports: string[] = [];
+  const platform: QuitPlatform = {
+    emit() {}, mainWindow: () => null,
+    exit(code) {assert.equal(code, 0); order.push('exit');},
+    report(message) {reports.push(message);},
+  };
+  await confirmAppQuit(platform, owners);
+  assert.deepEqual(order, ['sessions', 'native', 'trace', 'browser', 'exit']);
+  assert.deepEqual(reports, ['退出期间遇到可恢复的 SQLite I/O 错误；应用将退出并在下次启动时检查和恢复。']);
+  await assert.rejects(sql.get('select 1'), /closed|misuse/iu);
+});

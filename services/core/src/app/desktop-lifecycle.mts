@@ -19,20 +19,48 @@ export interface QuitOwners{sessions:{shutdown:OmitThisParameter<AgentSessionSer
 export {installQuitMenu} from './desktop-lifecycle/menu.mts';
 export function shouldDeferExit(code:number|null){return code===null;}
 export function shouldRestoreMainWindow(hasVisibleWindows:boolean){return!hasVisibleWindows;}
+function recoverableProjectionIo(cause: unknown): boolean {
+  const pending: unknown[] = [cause], seen = new Set<object>();
+  while (pending.length !== 0) {
+    const value = pending.pop();
+    if (value === null || (typeof value !== 'object' && typeof value !== 'function')) continue;
+    if (seen.has(value)) continue;
+    seen.add(value);
+    const candidate = value as {readonly code?: unknown; readonly message?: unknown; readonly underlyingCode?: unknown;
+      readonly cause?: unknown; readonly original?: unknown};
+    if (candidate.code === 'data_projection_failed'
+      && typeof candidate.message === 'string'
+      && /^data_projection_failed state(?: |$)/u.test(candidate.message)
+      && typeof candidate.underlyingCode === 'string'
+      && candidate.underlyingCode.startsWith('SQLITE_IOERR')) return true;
+    if (candidate.cause !== undefined) pending.push(candidate.cause);
+    if (candidate.original !== undefined) pending.push(candidate.original);
+    if (value instanceof AggregateError) pending.push(...value.errors);
+  }
+  return false;
+}
 function recoveryClosed(cause: DataError): boolean {
-  if (cause.kind !== 'Admission' || !(cause.cause instanceof DataRuntimeError)) return false;
-  if (cause.cause.code === 'data_recovery_required') return true;
+  if (cause.kind !== 'Admission') return false;
+  if (cause.cause instanceof DataRuntimeError && cause.cause.code === 'data_recovery_required') return true;
   // A projection can fail while reading or materializing the current SQL
   // state with a SQLite I/O error. Database.close() has already confirmed the
   // physical SQL/log close before returning this direct Admission error, so
   // the durable log remains available for the next startup to replay. Keep
   // the diagnostic visible, but do not strand the user behind a retry-only
   // quit gate once both paired handles are closed.
-  return cause.cause.code === 'data_projection_failed'
-    && /^data_projection_failed state(?: |$)/u.test(cause.cause.message)
-    && cause.cause.underlyingCode?.startsWith('SQLITE_IOERR') === true;
+  return recoverableProjectionIo(cause);
 }
-export async function confirmAppQuit(platform:QuitPlatform,owners:QuitOwners){try{await owners.sessions.shutdown();}catch{throw'Agent 会话尚未完成保存，请稍后重试退出。';}try{await owners.nativePreview.shutdown();}catch(cause){throw String(cause);}try{await owners.literatureTrace.shutdown();}catch(cause){throw String(cause);}await owners.browserConnector.shutdown();await platform.prepareDatabaseShutdown?.();
+export async function confirmAppQuit(platform:QuitPlatform,owners:QuitOwners){
+  let recoverableFailure = false;
+  const tolerateProjectionIo = async (action: () => Promise<void>, failure: (cause: unknown) => unknown): Promise<void> => {
+    try {await action();}
+    catch (cause) {if (recoverableProjectionIo(cause)) {recoverableFailure = true; return;} throw failure(cause);}
+  };
+  await tolerateProjectionIo(() => owners.sessions.shutdown(), () => 'Agent 会话尚未完成保存，请稍后重试退出。');
+  await tolerateProjectionIo(() => owners.nativePreview.shutdown(), cause => String(cause));
+  await tolerateProjectionIo(() => owners.literatureTrace.shutdown(), cause => String(cause));
+  await tolerateProjectionIo(() => owners.browserConnector.shutdown(), cause => cause);
+  if (platform.prepareDatabaseShutdown !== undefined) await tolerateProjectionIo(() => platform.prepareDatabaseShutdown!(), cause => cause);
   // Core owns the shared serializable CPU producer. Join it before releasing
   // the database owner so a started hash/parse task cannot outlive the app.
   await closeCpuWorkers();
@@ -42,13 +70,18 @@ export async function confirmAppQuit(platform:QuitPlatform,owners:QuitOwners){tr
     // leave the process and let the next startup replay the durable suffix.
     // Other close failures retain the original stop gate.
     if (result.Err instanceof DataError && recoveryClosed(result.Err)) {
-      const message = result.Err.cause instanceof DataRuntimeError && result.Err.cause.code === 'data_projection_failed'
+      const message = recoverableProjectionIo(result.Err)
         ? '数据库关闭时遇到可恢复的 SQLite I/O 错误；应用将退出并在下次启动时检查和恢复。'
         : '数据库已安全关闭，但上次操作需要恢复；应用将退出并在下次启动时恢复。';
       try {platform.report(message);} catch {}
       platform.exit(0); return;
     }
     throw result.Err.toString();
-  }platform.exit(0);}
+  }
+  if (recoverableFailure) {
+    try {platform.report('退出期间遇到可恢复的 SQLite I/O 错误；应用将退出并在下次启动时检查和恢复。');} catch {}
+  }
+  platform.exit(0);
+}
 export type RunEvent={kind:'ExitRequested';code:number|null;preventExit():void}|{kind:'Reopen';hasVisibleWindows:boolean}|{kind:'Other'};
 export async function handleRunEvent(platform:QuitPlatform,event:RunEvent){if(event.kind==='ExitRequested'&&shouldDeferExit(event.code)){event.preventExit();try{await platform.emit(APP_QUIT_REQUEST_EVENT,null);}catch{}return;}if(process.platform==='darwin'&&event.kind==='Reopen'&&shouldRestoreMainWindow(event.hasVisibleWindows)){const window=platform.mainWindow();if(window!==null){try{await window.show();}catch{}try{await window.focus();}catch{}}}}
