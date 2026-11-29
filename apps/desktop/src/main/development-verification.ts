@@ -86,7 +86,7 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
             window.dispatchEvent(new CustomEvent('research-assistant:deactivate-runtime-plugin',{detail:{pluginId:'writing_projects',resolve(value){clearTimeout(timer);resolve(value);},reject(error){clearTimeout(timer);reject(error);}}}));});
           const warningDeadline=performance.now()+20000;let warning='';
           while(performance.now()<warningDeadline){warning=[...document.querySelectorAll('.notes-index-feedback')].map(node=>node.textContent??'').find(text=>text.includes('writing_note_catalog_unavailable'))??'';if(warning)break;await new Promise(resolve=>setTimeout(resolve,20));}
-          if(!warning)throw new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_DIAGNOSTIC_MISSING:feedback='+JSON.stringify([...document.querySelectorAll('.notes-index-feedback')].map(node=>node.textContent??''))+';nav='+JSON.stringify([...document.querySelectorAll('button.nav-item')].map(node=>node.getAttribute('aria-label')))+';body='+String(document.body.textContent??'').slice(0,500));
+          if(!warning)throw new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_DIAGNOSTIC_MISSING');
           const loaded=await invoke('load_note_document',{pageId:page.id});
           const coreVisible=document.querySelector('.notes-simple-list')?.textContent?.includes(page.title)??false;
           if(loaded.page?.id!==page.id||!coreVisible)throw new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_CORE_RECORD_LOST');
