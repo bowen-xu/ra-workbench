@@ -46,6 +46,7 @@
     "check:runtime-sdk-build": "node --experimental-transform-types --test scripts/check-runtime-sdk-build.test.mts",
     "measure:performance": "node scripts/measure-typescript-performance.mts",
     "measure:electron-performance": "node scripts/measure-electron-performance.mts",
+    "measure:electron-startup": "node scripts/measure-electron-startup.mts",
     "measure:note-editor-performance": "node scripts/measure-note-editor-performance.mts",
     "measure:browser-catalog-performance": "node --experimental-transform-types scripts/measure-browser-catalog-performance.mts",
     "models:fetch": "node scripts/fetch-docling-models.mts",
