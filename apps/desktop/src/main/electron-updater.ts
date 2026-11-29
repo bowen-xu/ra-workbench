@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {cp, lstat, mkdir, mkdtemp, readdir, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {promisify} from 'node:util';
-import {validateUpdaterManifest, updaterTarget, type UpdaterManifest} from '../../../../scripts/updater-manifest.mjs';
+import {compareUpdaterVersions, validateUpdaterManifest, updaterTarget, type UpdaterManifest} from '../../../../scripts/updater-manifest.mjs';
 import {verifyMinisign} from '../../../../scripts/minisign-verify.mjs';
 import {installDirectory} from './updater-install-transaction.js';
 
@@ -71,7 +71,7 @@ export class ElectronUpdaterAdapter {
     const response = await net.fetch(this.manifestUrl, {signal: AbortSignal.timeout(30_000)});
     if (!response.ok) throw failure('UPDATER_MANIFEST_HTTP', `更新清单 HTTP ${response.status}`);
     const manifest = validateUpdaterManifest(await response.json(), undefined, updaterTarget()), target = manifestTarget(manifest);
-    if (manifest.version === currentVersion) return null;
+    if (compareUpdaterVersions(manifest.version, currentVersion) <= 0) return null;
     const token = randomUUID(); this.updates.set(token, {token, version: manifest.version, url: target.url, signature: target.signature}); return {token, version: manifest.version};
   }
   async download(token: string): Promise<{readonly token: string; readonly version: string; readonly bytes: Uint8Array}> {

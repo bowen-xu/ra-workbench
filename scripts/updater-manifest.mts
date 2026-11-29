@@ -7,6 +7,30 @@ export interface UpdaterManifest {readonly version: string; readonly notes?: str
 
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 
+function parsedVersion(value: string): {readonly major: number; readonly minor: number; readonly patch: number; readonly pre: readonly string[]} {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/u.exec(value);
+  if (match === null) throw new Error('UPDATER_VERSION_INVALID');
+  return {major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]), pre: match[4] === undefined ? [] : match[4].split('.')};
+}
+
+/** Semver ordering used by the update owner; a feed must never downgrade an
+ * installed application merely because its version differs. */
+export function compareUpdaterVersions(left: string, right: string): -1 | 0 | 1 {
+  const a = parsedVersion(left), b = parsedVersion(right);
+  for (const [x, y] of [[a.major, b.major], [a.minor, b.minor], [a.patch, b.patch]] as const) if (x !== y) return x < y ? -1 : 1;
+  if (a.pre.length === 0 && b.pre.length === 0) return 0;
+  if (a.pre.length === 0) return 1;
+  if (b.pre.length === 0) return -1;
+  for (let index = 0; index < Math.max(a.pre.length, b.pre.length); index += 1) {
+    const x = a.pre[index], y = b.pre[index]; if (x === undefined) return -1; if (y === undefined) return 1;
+    const xn = /^\d+$/u.test(x), yn = /^\d+$/u.test(y);
+    if (xn && yn && x !== y) return Number(x) < Number(y) ? -1 : 1;
+    if (xn !== yn) return xn ? -1 : 1;
+    if (x !== y) return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
 export function updaterTarget(platform: NodeJS.Platform = process.platform, architecture = process.arch): UpdaterTarget {
   if (platform !== 'darwin') throw new Error(`UPDATER_PLATFORM_UNSUPPORTED: ${platform}`);
   if (architecture === 'arm64') return 'darwin-aarch64';

@@ -1,9 +1,11 @@
+import {constants} from 'node:fs';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
-import {mkdir, readFile, realpath, rm} from 'node:fs/promises';
+import {mkdir, open, readFile, realpath, rm, type FileHandle} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {createServer} from 'vite';
+import {lockDescriptor} from '../packages/node-runtime/src/file-lock.mts';
 import {buildDesktopDevelopmentGeneration} from './desktop-development-generation.mts';
 import {desktopDevelopmentLauncher} from './desktop-development-launcher.mts';
 import {DesktopDevelopmentSupervisor, type DevelopmentApplication} from './desktop-development-supervisor.mts';
@@ -17,6 +19,15 @@ export interface ElectronDevelopmentOptions {
   readonly onEvent?: (event: DevelopmentEvent) => void;
 }
 
+/** One advisory owner per shared development profile, across independent
+ * supervisors (including separate side chats). The kernel releases it if a
+ * supervisor is terminated before its normal close path runs. */
+export async function acquireDevelopmentProfileLock(profile: string): Promise<FileHandle> {
+  const file = await open(path.join(profile, '.supervisor.lock'), constants.O_RDWR | constants.O_CREAT, 0o600);
+  try {await lockDescriptor(file.fd, 'exclusive', true); return file;}
+  catch (cause) {await file.close(); throw Object.assign(new Error('DESKTOP_DEV_PROFILE_BUSY', {cause}), {code: 'DESKTOP_DEV_PROFILE_BUSY'});}
+}
+
 export async function startElectronDevelopment(options: ElectronDevelopmentOptions = {}) {
   const root = await realpath(options.root ?? fileURLToPath(new URL('../', import.meta.url)));
   const port = options.port ?? 5173;
@@ -24,15 +35,21 @@ export async function startElectronDevelopment(options: ElectronDevelopmentOptio
   const profile = path.resolve(options.profile ?? path.join(root, '.tmp/desktop-development/profile'));
   await mkdir(profile, {recursive: true});
   if (!(await realpath(profile)).startsWith(await realpath(path.join(root, '.tmp')) + path.sep)) throw new Error('DESKTOP_DEV_PROFILE_DENIED');
+  const profileLock = await acquireDevelopmentProfileLock(profile);
   const renderer = `http://127.0.0.1:${port}`;
-  const metadata = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')) as {version: string};
-  const server = await createServer({root: path.join(root, 'apps/web'), configFile: path.join(root, 'apps/web/vite.config.ts'),
-    mode: 'desktop-development', envDir: false, clearScreen: false, cacheDir: path.join(root, '.cache/vite-desktop-development'),
-    define: {__APP_VERSION__: JSON.stringify(metadata.version)}, server: {host: '127.0.0.1', port, strictPort: true,
-      cors: {origin: renderer}, ws: {host: '127.0.0.1', clientPort: port, protocol: 'ws'},
-      fs: {deny: ['**/confidential/**', '**/.git/**', '**/.env*', '**/*.{crt,pem}', '**/id_rsa*']},
-      watch: {ignored: ['**/.tmp/**', '**/.cache/**']},
-    }});
+  let metadata: {version: string};
+  try {metadata = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')) as {version: string};}
+  catch (cause) {await profileLock.close(); throw cause;}
+  let server: Awaited<ReturnType<typeof createServer>>;
+  try {
+    server = await createServer({root: path.join(root, 'apps/web'), configFile: path.join(root, 'apps/web/vite.config.ts'),
+      mode: 'desktop-development', envDir: false, clearScreen: false, cacheDir: path.join(root, '.cache/vite-desktop-development'),
+      define: {__APP_VERSION__: JSON.stringify(metadata.version)}, server: {host: '127.0.0.1', port, strictPort: true,
+        cors: {origin: renderer}, ws: {host: '127.0.0.1', clientPort: port, protocol: 'ws'},
+        fs: {deny: ['**/confidential/**', '**/.git/**', '**/.env*', '**/*.{crt,pem}', '**/id_rsa*']},
+        watch: {ignored: ['**/.tmp/**', '**/.cache/**']},
+      }});
+  } catch (cause) {await profileLock.close(); throw cause;}
   const finished = Promise.withResolvers<number>();
   let check: ((action: string, pageId?: string, payload?: Record<string, unknown>) => Promise<unknown>) | undefined;
   let closing: Promise<void> | undefined, timer: ReturnType<typeof setTimeout> | undefined, stopRequested = false;
@@ -112,14 +129,15 @@ export async function startElectronDevelopment(options: ElectronDevelopmentOptio
     if (closing !== undefined) return closing;
     const operation = (async () => {
       if (timer !== undefined) clearTimeout(timer);
-      await supervisor.close(); await server.close(); finished.resolve(0);
+      try {await supervisor.close(); await server.close(); finished.resolve(0);}
+      finally {await profileLock.close();}
     })();
     closing = operation;
     void operation.catch(() => {if (closing === operation) closing = undefined;});
     return operation;
   }
   try {await server.listen(); supervisor.rebuild();}
-  catch (cause) {await server.close(); throw cause;}
+  catch (cause) {await server.close(); await profileLock.close(); throw cause;}
   return {finished: finished.promise, close, server, profile,
     verify: (action: string, pageId?: string, payload?: Record<string, unknown>) => check?.(action, pageId, payload) ?? Promise.reject(new Error('DESKTOP_DEV_CHECK_NOT_READY'))};
 }
