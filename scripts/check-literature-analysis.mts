@@ -19,7 +19,10 @@ execFileSync(process.execPath,['scripts/build-core-runtime.mts'],{cwd:root,stdio
 const tests=[
   'services/core/tests/original/runtime-plugins/literature-trace/context-metadata-original/actual-analysis-candidate.test.mts',
   'services/core/tests/original/runtime-plugins/literature-trace/context-metadata-original/actual-analysis-completion.test.mts',
+  'services/core/tests/original/runtime-plugins/literature-trace/context-metadata-original/actual-analysis-history.test.mts',
   'services/core/tests/original/runtime-plugins/literature-trace/service-import-jobs-original.test.mts',
+  'services/core/tests/original/runtime-plugins/literature-trace/service-doi-original.test.mts',
+  'services/core/tests/original/runtime-plugins/literature-trace/service-reading-evidence-original.test.mts',
   'services/core/tests/original/recovery/optional-owner-original.test.mts',
 ] as const;
 execFileSync(process.execPath,['--experimental-transform-types','--test','--test-concurrency=1',...tests],{cwd:root,stdio:'inherit',env:{...process.env,RA_CORE_TEST_SQL_ADAPTER:'worker',RESEARCH_ASSISTANT_RUN_ACTUAL_LITERATURE:'1',RESEARCH_ASSISTANT_TEST_LITERATURE_PACKAGE:packageRoot}});
