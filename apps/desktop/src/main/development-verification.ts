@@ -326,6 +326,18 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           return {conversationId,requestId,turnId:start.turnId,toolCall,toolResult,terminal,durable:true,delivery:deliveryReceipt!==null,eventCount:history.events?.length??0};
         })()`); } finally {deliveryObserver?.();}
       }
+      else if (action === 'writing-agent-delivery-reopen') {
+        const conversationId='conversationId' in value&&typeof value.conversationId==='string'?value.conversationId:'';
+        const manuscriptId='manuscriptId' in value&&typeof value.manuscriptId==='string'?value.manuscriptId:'';
+        if(!/^[a-f0-9-]{36}$/u.test(conversationId)||!/^[a-f0-9-]{36}$/u.test(manuscriptId))throw new Error('DESKTOP_DEV_WRITING_DELIVERY_REOPEN_INPUT_INVALID');
+        result=await window.webContents.executeJavaScript(`(async()=>{
+          const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_DELIVERY_REOPEN_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
+          const history=await invoke('agent_read_history',{request:{conversationId:${JSON.stringify(conversationId)},afterSeq:0,limit:100,snapshotId:null}}),encoded=JSON.stringify(history),deliveries=await invoke('agent_list_writing_file_deliveries',{request:{manuscriptId:${JSON.stringify(manuscriptId)},after:null,limit:64}});
+          if(!encoded.includes('research_apply_patch')||!encoded.includes('research_deliver_files')||!encoded.includes('"outcome":"completed"'))throw new Error('DESKTOP_DEV_WRITING_DELIVERY_REOPEN_HISTORY_INVALID');
+          if(!Array.isArray(deliveries.items)||deliveries.items.length!==0)throw new Error('DESKTOP_DEV_WRITING_DELIVERY_REOPEN_UNSETTLED');
+          return {conversationId:${JSON.stringify(conversationId)},historyDurable:true,deliverySettled:true,pendingDeliveries:deliveries.items.length};
+        })()`);
+      }
       else if (action === 'writing-agent-cancel-recovery') {
         const manuscriptId='manuscriptId' in value&&typeof value.manuscriptId==='string'?value.manuscriptId:'';
         const expectedSha256='expectedSha256' in value&&typeof value.expectedSha256==='string'?value.expectedSha256:'';
