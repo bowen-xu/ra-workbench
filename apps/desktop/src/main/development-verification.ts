@@ -20,6 +20,14 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
         return {mounted:true,mode:environment.getRuntimeEnvironment().mode,nodeGlobalsAbsent:typeof process==='undefined'&&typeof require==='undefined',
           css:getComputedStyle(document.documentElement).getPropertyValue('--desktop-dev-acceptance').trim(),blockedQuit:globalThis.__desktopDevelopmentQuit?.count??0};
       })()`);
+      else if (action === 'note-editable') result = await window.webContents.executeJavaScript(`(async()=>{
+        const reply=await window.researchAssistantDesktop.invoke('create_note_page',JSON.stringify({draft:{title:'Synthetic startup measurement note'}}));
+        if(!reply.ok)throw new Error('DESKTOP_DEV_STARTUP_NOTE_CREATE_FAILED');
+        const page=JSON.parse(reply.result.json).page; window.dispatchEvent(new CustomEvent('research-assistant:open-note-page',{detail:page.id}));
+        const deadline=performance.now()+20000;
+        while(performance.now()<deadline){const editor=document.querySelector('.bn-editor[contenteditable="true"], .bn-editor [contenteditable="true"]');if(editor)return {editable:true,pageId:page.id};await new Promise(resolve=>setTimeout(resolve,20));}
+        throw new Error('DESKTOP_DEV_STARTUP_EDITOR_TIMEOUT');
+      })()`);
       else if (action === 'runtime-plugins') result = await window.webContents.executeJavaScript(`(async () => {
         const expected=['文献','笔记','写作'], deadline=performance.now()+20000;
         while(performance.now()<deadline){

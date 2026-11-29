@@ -10,7 +10,7 @@ import {buildDesktopDevelopmentGeneration} from './desktop-development-generatio
 import {desktopDevelopmentLauncher} from './desktop-development-launcher.mts';
 import {DesktopDevelopmentSupervisor, type DevelopmentApplication} from './desktop-development-supervisor.mts';
 
-export interface DevelopmentEvent {readonly kind: 'ready' | 'build-error'; readonly generation?: string; readonly processId?: number; readonly coreProcessId?: number; readonly message?: string}
+export interface DevelopmentEvent {readonly kind: 'ready' | 'build-error'; readonly generation?: string; readonly processId?: number; readonly coreProcessId?: number; readonly launchStartedAtMs?: number; readonly coreReadyAtMs?: number; readonly message?: string}
 export interface ElectronDevelopmentOptions {
   readonly root?: string;
   readonly profile?: string;
@@ -60,8 +60,10 @@ export async function startElectronDevelopment(options: ElectronDevelopmentOptio
     report: cause => emit({kind: 'build-error', message: cause instanceof Error ? cause.message : 'DESKTOP_DEV_BUILD_FAILED'}),
     async launch(generation): Promise<DevelopmentApplication> {
       const executable = await desktopDevelopmentLauncher(root, generation);
+      const launchStartedAtMs = Date.now();
       const environment: NodeJS.ProcessEnv = {...process.env, RA_DEVELOPMENT_DATA_DIRECTORY: profile,
         RA_DESKTOP_DEVELOPMENT_GENERATION: generation, RA_DESKTOP_RENDERER_URL: renderer,
+        RESEARCH_ASSISTANT_DEVELOPMENT_LAUNCH_STARTED_AT: String(launchStartedAtMs),
         RESEARCH_ASSISTANT_DEVELOPMENT_DATA_DIRECTORY: path.join(profile, 'data'),
         RESEARCH_ASSISTANT_RUNTIME_PLUGIN_DIRECTORY: path.join(profile, 'plugins'), ORT_DISABLE_TELEMETRY: '1'};
       delete environment.ELECTRON_RUN_AS_NODE; delete environment.RA_MIGRATION_VERIFY;
@@ -100,8 +102,11 @@ export async function startElectronDevelopment(options: ElectronDevelopmentOptio
           return;
         }
         if (value === null || typeof value !== 'object' || !('kind' in value) || value.kind !== 'development-ready'
-          || !('processId' in value) || typeof value.processId !== 'number' || !('coreProcessId' in value) || typeof value.coreProcessId !== 'number') return;
-        emit({kind: 'ready', generation, processId: value.processId, coreProcessId: value.coreProcessId}); ready.resolve();
+          || !('processId' in value) || typeof value.processId !== 'number' || !('coreProcessId' in value) || typeof value.coreProcessId !== 'number'
+          || !('launchStartedAtMs' in value) || typeof value.launchStartedAtMs !== 'number'
+          || !('coreReadyAtMs' in value) || typeof value.coreReadyAtMs !== 'number') return;
+        emit({kind: 'ready', generation, processId: value.processId, coreProcessId: value.coreProcessId,
+          launchStartedAtMs: value.launchStartedAtMs, coreReadyAtMs: value.coreReadyAtMs}); ready.resolve();
       });
       await ready.promise;
       return {exited: exit.promise, async requestQuit() {

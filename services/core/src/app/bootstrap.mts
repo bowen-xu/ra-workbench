@@ -32,6 +32,9 @@ import {PaperAnalysisWorkflowManager} from '../runtime-plugins/literature-analys
 import {SemanticIndexManager} from '../runtime-plugins/literature-index/manager.mts';
 import {ConceptRetrievalManager} from '../runtime-plugins/literature-retrieval/manager.mts';
 import {ResearchExportManager} from '../runtime-plugins/literature-export/manager.mts';
+const STARTUP_TIMINGS = process.env.RESEARCH_ASSISTANT_STARTUP_TIMINGS === '1';
+const startupStarted = performance.now();
+function startupMark(name: string): void {if (STARTUP_TIMINGS) console.error(`[core-startup] ${name} ${(performance.now() - startupStarted).toFixed(1)}ms`);}
 export async function run(platform: DesktopBootstrapPlatform): Promise<void> {
   await using resources = new BootstrapResources();
   let context = platform.defaultContext();
@@ -41,6 +44,7 @@ export async function run(platform: DesktopBootstrapPlatform): Promise<void> {
     .onWindowEvent(async event => {if (event.kind === 'Destroyed') await import('../agent/history-wait-commands.mts').then(module => module.closeWindow(event.window.resources));})
     .setup(app => setup(platform, app, runtime, resources)).invokeHandler(activeCommandBindings(process.platform));
   let app; try {app = await builder.build(context);} catch (cause) {throw new Error('failed to build Research Assistant', {cause});}
+  startupMark('builder-built');
   await app.run(handleRunEvent);
 }
 async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication, runtime: runtimePlugins.RuntimeComposition, resources: BootstrapResources): Promise<void> {
@@ -48,32 +52,47 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   if (DEBUG_ASSERTIONS && DEVELOPMENT_DATA) await platform.createDevelopmentWindow(app);
   if (process.platform === 'darwin') {await platform.installTerminationGuard(app); await platform.installQuitMenu(app);}
   await platform.installOfficialUpdater(app);
+  startupMark('platform-installed');
   app.manage('ApplicationUpdate', new ApplicationUpdate());
   await runtimePlugins.attachBundledPackages(runtime);
+  startupMark('bundled-packages-attached');
   try {await validateRequiredEngine();} catch (cause) {throw String(cause);}
+  startupMark('semantic-engine-validated');
   let store: AppStore;
   try {store = await resources.openStore(app, await runtimePlugins.attachNoteTrace(runtime, sources()));} catch (cause) {throw String(cause);}
+  startupMark('store-opened');
   store = await runtimePlugins.attachWritingContext(runtime, store);
+  startupMark('writing-context-attached');
   app.manage('BrowserConnector', await startBrowserCapture(app, store.clone()));
+  startupMark('browser-capture-started');
   try {await installDefaults(store.agentConfigurationDirectory());} catch (cause) {throw `无法初始化应用内置技能：${cause}`;}
+  startupMark('defaults-installed');
   try {await SqliteSteeringStore.reconcileStartup(store);} catch (cause) {throw `Agent steering startup reconciliation failed: ${cause}`;}
+  startupMark('steering-reconciled');
   // Connection acquisition failure is ignored as in the original two independent if-let branches.
   let guard; try {guard = await store.connection();} catch {/* Original optional connection. */}
   if (guard !== undefined) try {try {await markMissingOnStartup(guard.raw);} catch (cause) {app.report(`Git worktree startup reconciliation failed: ${cause}`);}} finally {await guard.close();}
   guard = undefined; try {guard = await store.connection();} catch {/* Original optional connection. */}
   if (guard !== undefined) try {try {await recoverOnStartup(guard.raw);} catch (cause) {app.report(`Agent child-task startup reconciliation failed: ${cause}`);}} finally {await guard.close();}
+  startupMark('startup-reconciliation-finished');
   try {await cleanupExpiredAgentCompileResults(store);} catch {/* Original best-effort cleanup. */}
+  startupMark('compile-cleanup-finished');
   let sessions; try {sessions = await AgentSessionService.fromAppStore(store);} catch (cause) {throw String(cause);}
+  startupMark('sessions-opened');
   let credentials; try {credentials = await JsonCredentialStore.fromApp(app);} catch (cause) {throw String(cause);}
+  startupMark('credentials-opened');
   let codex; try {codex = await CodexAppServerManager.fromApp(app);} catch (cause) {throw String(cause);}
+  startupMark('codex-manager-opened');
   const chatgpt = AgentChatGptAuthentication.new(codex);
   let models = AgentModelResolver.fromAppStore(store, credentials).withChatgpt(chatgpt).withContextMetadata(app);
   app.manage('WordExplanationManager', new WordExplanationManager());
   if (process.platform !== 'win32') {const hookSettings = HookConsentService.fromAppStore(store); if (process.platform === 'darwin') models = models.withNativeCompactionHooks(hookSettings); app.manage('HookConsentService', hookSettings);}
   let docling; try {docling = await DoclingServiceManager.fromApp(app);} catch (cause) {throw String(cause);}
+  startupMark('docling-manager-opened');
   if (!store.installDoclingPreparation(DoclingPreparation.new(docling))) throw 'Docling preparation already initialized';
   const startupStore = store.clone(), startupDocling = docling;
   try {await runtimePlugins.purgeExpiredTrashOnStartup(runtime, store);} catch (cause) {app.report(`回收站到期清理失败：${cause}`);}
+  startupMark('trash-purge-finished');
   const content = new ContentGcManager(); resources.startBackground(()=>scheduleStartupMaintenance(store.clone(), content.clone()));
   if (process.platform !== 'win32') resources.startBackground(()=>scheduleObjectRecovery(store.clone()));
   app.manage('NoteExportAssetReader', NoteExportAssetReader.forStore(store));
@@ -90,5 +109,6 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   app.manage('NoteAssetManager', new NoteAssetManager()); app.manage('NoteExportJobs', new NoteExportJobs());
   app.manage('ResearchExportManager', new ResearchExportManager());
   scheduleStartupService(startupStore, startupDocling);
+  startupMark('setup-complete');
   if (DEBUG_ASSERTIONS && DEVELOPMENT_DATA) await platform.startDevelopmentApiHost(app);
 }

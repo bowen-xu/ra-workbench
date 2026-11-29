@@ -2,6 +2,8 @@ import {main} from './entry.mts';
 import {ElectronCorePlatform} from './electron-platform.mts';
 import {decodeInitialization, failure, identifier, record} from './electron-protocol.mts';
 
+if (process.env.RESEARCH_ASSISTANT_STARTUP_TIMINGS === '1') console.error(`[core-startup] entry-modules-loaded ${performance.now().toFixed(1)}ms`);
+
 const parent = process.parentPort;
 if (parent === undefined) throw new Error('CORE_PARENT_PORT_MISSING');
 let platform: ElectronCorePlatform | undefined;

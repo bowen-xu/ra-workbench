@@ -70,8 +70,9 @@ export async function startNativeDesktop(applicationRoot: string, initialization
   app.on('activate', () => {void core.reopen(!window.isDestroyed() && window.isVisible()).catch(cause => console.error(cause instanceof Error ? cause.message : 'DESKTOP_REOPEN_FAILED'));});
   void core.exited.then(code => {bridge?.dispose(); host.dispose(); app.exit(code);});
   await core.ready;
+  const coreReadyAtMs = Date.now();
   await window.loadURL('ra-workbench://app/index.html');
   if (installRoot !== undefined) await confirmPendingDirectory(installRoot);
   if (visible) window.show();
-  return {window, core, bridge, host};
+  return {window, core, bridge, host, coreReadyAtMs};
 }

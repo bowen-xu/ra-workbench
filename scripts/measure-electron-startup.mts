@@ -45,18 +45,20 @@ async function prepareProfile(profile: string): Promise<void> {
   execFileSync(process.execPath, ['--no-experimental-strip-types', script], {cwd: root, env: environment, stdio: 'ignore'});
 }
 
-async function oneSample(): Promise<{readonly coreReadyMs: number; readonly rendererMountedMs: number; readonly gracefulExitMs: number}> {
+async function oneSample(): Promise<{readonly supervisorPreparationMs: number; readonly coreReadyMs: number; readonly rendererMountedMs: number; readonly noteEditableMs: number; readonly gracefulExitMs: number}> {
   const profile = await mkdtemp(path.join(directory, 'profile-')); let owner: Awaited<ReturnType<typeof startElectronDevelopment>> | undefined;
   try {
-    await prepareProfile(profile); const port = await freePort(), started = performance.now(); let ready: DevelopmentEvent | undefined;
+    await prepareProfile(profile); const port = await freePort(), started = performance.now(), startedWall = Date.now(); let ready: DevelopmentEvent | undefined;
     const event = Promise.withResolvers<DevelopmentEvent>();
     owner = await startElectronDevelopment({root, profile, port, verify: true, onEvent: value => {if (value.kind === 'ready') {ready = value; event.resolve(value);}}});
     await Promise.race([event.promise, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('ELECTRON_STARTUP_READY_TIMEOUT')), 120_000))]);
     if (ready === undefined) throw new Error('ELECTRON_STARTUP_READY_MISSING');
-    const coreReadyMs = performance.now() - started;
-    await owner.verify('status'); const rendererMountedMs = performance.now() - started;
+    if (ready.launchStartedAtMs === undefined || ready.coreReadyAtMs === undefined) throw new Error('ELECTRON_STARTUP_TIMESTAMP_MISSING');
+    const supervisorPreparationMs = ready.launchStartedAtMs - startedWall, coreReadyMs = ready.coreReadyAtMs - ready.launchStartedAtMs;
+    await owner.verify('status'); const rendererMountedMs = Date.now() - ready.launchStartedAtMs;
+    await owner.verify('note-editable'); const noteEditableMs = Date.now() - ready.launchStartedAtMs;
     const closing = performance.now(); await owner.close(); const gracefulExitMs = performance.now() - closing;
-    return {coreReadyMs, rendererMountedMs, gracefulExitMs};
+    return {supervisorPreparationMs, coreReadyMs, rendererMountedMs, noteEditableMs, gracefulExitMs};
   } finally {
     if (owner !== undefined) await owner.close().catch(() => undefined);
     await rm(profile, {recursive: true, force: true});
@@ -69,5 +71,7 @@ function percentile(values: readonly number[], p: number): number {const sorted 
 const summarize = (values: readonly number[]) => ({minMs: Math.min(...values), p50Ms: percentile(values, .5), p95Ms: percentile(values, .95), maxMs: Math.max(...values)});
 const result = {schemaVersion: 1, status: 'passed', date: new Date().toISOString(), platform: process.platform, arch: process.arch, node: process.version,
   cpu: os.cpus()[0]?.model ?? 'unknown', logicalCpus: os.cpus().length, preparationMs, samples: samplesMs,
-  summary: {count: samples, coreReady: summarize(samplesMs.map(value => value.coreReadyMs)), rendererMounted: summarize(samplesMs.map(value => value.rendererMountedMs)), gracefulExit: summarize(samplesMs.map(value => value.gracefulExitMs))}};
+  summary: {count: samples, supervisorPreparation: summarize(samplesMs.map(value => value.supervisorPreparationMs)), coreReady: summarize(samplesMs.map(value => value.coreReadyMs)),
+    rendererMounted: summarize(samplesMs.map(value => value.rendererMountedMs)), noteEditable: summarize(samplesMs.map(value => value.noteEditableMs)),
+    gracefulExit: summarize(samplesMs.map(value => value.gracefulExitMs))}};
 console.log(JSON.stringify(result));

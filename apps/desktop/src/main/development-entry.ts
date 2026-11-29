@@ -31,7 +31,7 @@ export async function startDevelopmentDesktop(applicationRoot: string): Promise<
     const source = decodeInitialization(JSON.parse(await readFile(path.join(app.getPath('userData'), 'core-initialization.json'), 'utf8')));
     initialization = {...source, paths: {...source.paths, resources: applicationRoot}};
   }
-  const {core, window, bridge} = await startNativeDesktop(applicationRoot, initialization, !process.argv.includes('--verify-desktop-development'), renderer);
+  const {core, window, bridge, coreReadyAtMs} = await startNativeDesktop(applicationRoot, initialization, !process.argv.includes('--verify-desktop-development'), renderer);
   const quit = async () => {await bridge.whenSubscribed('app-quit-request'); await core.requestQuit();};
   process.on('message', (message: unknown) => {
     if (message === null || typeof message !== 'object' || !('kind' in message) || message.kind !== 'development-quit'
@@ -44,6 +44,8 @@ export async function startDevelopmentDesktop(applicationRoot: string): Promise<
   const ready = await core.ready;
   await bridge.whenSubscribed('app-quit-request');
   if (process.argv.includes('--verify-desktop-development')) (await import('./development-verification.js')).installDevelopmentVerification(window, core, bridge);
-  send({kind: 'development-ready', processId: process.pid, coreProcessId: ready.processId, url: window.webContents.getURL()});
+  const launchStartedAtMs = Number(process.env.RESEARCH_ASSISTANT_DEVELOPMENT_LAUNCH_STARTED_AT);
+  if (!Number.isSafeInteger(launchStartedAtMs) || launchStartedAtMs < 1) throw new Error('DESKTOP_DEV_LAUNCH_TIMESTAMP_INVALID');
+  send({kind: 'development-ready', processId: process.pid, coreProcessId: ready.processId, launchStartedAtMs, coreReadyAtMs, url: window.webContents.getURL()});
   app.on('will-quit', () => {app.releaseSingleInstanceLock(); if (process.connected) process.disconnect?.();});
 }
