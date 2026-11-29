@@ -1,7 +1,7 @@
 // Original core/runtime_plugins/management/store.rs, Workbench c54f796.
 import {constants} from 'node:fs';
-import {open, mkdir, lstat, stat, opendir, rename, unlink, rm, type FileHandle} from 'node:fs/promises';
-import {join} from 'node:path';
+import {open, mkdir, lstat, stat, opendir, rename, unlink, rm, readFile, type FileHandle} from 'node:fs/promises';
+import {join, relative, resolve, sep} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {lockDescriptor} from '../../runtime/file-lock.mts';
 import {RuntimePluginError} from '../index.mts';
@@ -9,6 +9,18 @@ import * as files from '../files.mts';
 import {RegistrySerde, type Selection} from './store.wire.mts';
 export type {Selection} from './store.wire.mts';
 export interface Registry {formatVersion: number; plugins: Map<string, Selection>}
+export type UpgradePhase = 'staged' | 'renamed' | 'registry-committed';
+export interface UpgradeJournal {
+  readonly formatVersion: 1;
+  readonly operationId: string;
+  readonly pluginId: string;
+  readonly packageKey: string;
+  readonly temporary: string;
+  readonly target: string;
+  readonly phase: UpgradePhase;
+}
+const UPGRADE_JOURNAL = 'upgrade-journal.json';
+let interruptionHook: ((phase: UpgradePhase) => void) | undefined;
 export const validKey = (key: string): boolean => /^[a-f0-9]{64}$/u.test(key);
 export const validId = (id: string): boolean => id !== 'core' && /^[a-z][a-z0-9_-]{0,127}$/u.test(id);
 export const error = (code: string, message: string): RuntimePluginError => RuntimePluginError.new(code, message);
@@ -30,8 +42,79 @@ function lock(file: FileHandle, mode: 'ex' | 'sh' | 'exnb'): Promise<void> {
 async function exists(path: string): Promise<boolean> {
   try {await stat(path); return true;} catch (cause) {if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return false; throw files.io('安装记录定位', cause);}
 }
+function journalError(message: string): RuntimePluginError {return error('plugin_upgrade_journal_invalid', message);}
+function relativeLocation(root: string, value: string, area: 'staging' | 'packages'): string {
+  const rootPath = resolve(root), candidate = resolve(value), areaPath = resolve(rootPath, area), valueRelative = relative(rootPath, candidate);
+  if (valueRelative === '' || valueRelative === '..' || valueRelative.startsWith('..' + sep) || resolve(candidate) !== candidate
+    || !candidate.startsWith(areaPath + sep)) throw journalError('插件升级恢复日志中的路径不在受控目录内。');
+  return valueRelative.split(sep).join('/');
+}
+function absoluteLocation(root: string, value: string, area: 'staging' | 'packages'): string {
+  if (value.length === 0 || value.startsWith('/') || value.split('/').some(part => part === '' || part === '.' || part === '..' || part.includes('\\'))) throw journalError('插件升级恢复日志中的路径无效。');
+  const candidate = resolve(root, value), areaPath = resolve(root, area);
+  if (!candidate.startsWith(areaPath + sep)) throw journalError('插件升级恢复日志中的路径不在受控目录内。');
+  return candidate;
+}
+function validateJournal(root: string, value: unknown): UpgradeJournal {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw journalError('插件升级恢复日志不是对象。');
+  const record = value as Record<string, unknown>, phase = record.phase;
+  if (record.formatVersion !== 1 || typeof record.operationId !== 'string' || record.operationId.length < 1 || record.operationId.length > 128
+    || typeof record.pluginId !== 'string' || !validId(record.pluginId) || typeof record.packageKey !== 'string' || !validKey(record.packageKey)
+    || typeof record.temporary !== 'string' || typeof record.target !== 'string'
+    || (phase !== 'staged' && phase !== 'renamed' && phase !== 'registry-committed')) throw journalError('插件升级恢复日志字段无效。');
+  const temporary = absoluteLocation(root, record.temporary, 'staging'), target = absoluteLocation(root, record.target, 'packages');
+  if (target !== resolve(root, 'packages', record.packageKey)) throw journalError('插件升级恢复日志的目标包身份不匹配。');
+  return {formatVersion: 1, operationId: record.operationId, pluginId: record.pluginId, packageKey: record.packageKey,
+    temporary: relativeLocation(root, temporary, 'staging'), target: relativeLocation(root, target, 'packages'), phase};
+}
+async function syncDirectory(path: string): Promise<void> {
+  if (process.platform === 'win32') return;
+  let directory: FileHandle | undefined;
+  try {directory = await open(path, 'r'); await directory.sync();} finally {await directory?.close();}
+}
+export function setUpgradeInterruptionHookForTests(hook: ((phase: UpgradePhase) => void) | undefined): () => void {
+  const previous = interruptionHook; interruptionHook = hook; return () => {if (interruptionHook === hook) interruptionHook = previous;};
+}
+export function interruptUpgradeForTests(phase: UpgradePhase): void {interruptionHook?.(phase);}
+export function journalFor(root: string, operationId: string, pluginId: string, packageKey: string, temporary: string, target: string, phase: UpgradePhase): UpgradeJournal {
+  if (!validId(pluginId) || !validKey(packageKey)) throw journalError('插件升级恢复日志身份无效。');
+  return {formatVersion: 1, operationId, pluginId, packageKey,
+    temporary: relativeLocation(root, temporary, 'staging'), target: relativeLocation(root, target, 'packages'), phase};
+}
+export async function writeUpgradeJournal(root: string, journal: UpgradeJournal): Promise<void> {
+  const validated = validateJournal(root, journal), destination = join(root, UPGRADE_JOURNAL), temporary = join(root, `.upgrade-${randomUUID()}`);
+  const bytes = Buffer.from(JSON.stringify(validated) + '\n'); let file: FileHandle | undefined;
+  try {
+    try {file = await open(temporary, 'wx', 0o600); await file.writeFile(bytes); await file.sync();}
+    catch (cause) {throw files.io('插件升级恢复日志暂存', cause);}
+    try {await rename(temporary, destination); await syncDirectory(root);}
+    catch (cause) {throw files.io('插件升级恢复日志提交', cause);}
+  } finally {await file?.close(); await unlink(temporary).catch(() => {});}
+}
+export async function clearUpgradeJournal(root: string): Promise<void> {
+  try {await unlink(join(root, UPGRADE_JOURNAL)); await syncDirectory(root);} catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') throw files.io('插件升级恢复日志清理', cause);
+  }
+}
+async function readUpgradeJournal(root: string): Promise<UpgradeJournal | undefined> {
+  let bytes: Buffer;
+  try {bytes = await readFile(join(root, UPGRADE_JOURNAL));}
+  catch (cause) {if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return undefined; throw files.io('插件升级恢复日志读取', cause);}
+  let value: unknown; try {value = JSON.parse(bytes.toString('utf8'));} catch {throw journalError('插件升级恢复日志不是有效 JSON。');}
+  return validateJournal(root, value);
+}
+/** Completes or rolls back the last upgrade before a registry lock is released. */
+export async function recoverUpgrade(root: string, state: Registry): Promise<void> {
+  const journal = await readUpgradeJournal(root); if (journal === undefined) return;
+  const target = absoluteLocation(root, journal.target, 'packages'), temporary = absoluteLocation(root, journal.temporary, 'staging');
+  const selected = state.plugins.get(journal.pluginId), committed = selected?.packageKey === journal.packageKey && selected.removed === false;
+  if (!committed) await rm(target, {recursive: true, force: true});
+  await rm(temporary, {recursive: true, force: true});
+  if (committed && !(await exists(target))) throw error('plugin_upgrade_recovery_failed', '插件升级注册表已提交，但新包目录缺失。');
+  await clearUpgradeJournal(root);
+}
 export class RegistryGuard implements AsyncDisposable {
-  constructor(readonly state: Registry, readonly revision: string, private readonly root: string, private readonly lock: FileHandle) {}
+  constructor(readonly state: Registry, readonly revision: string, readonly root: string, private readonly lock: FileHandle) {}
   expect(revision: string): void {
     if (revision !== this.revision) throw error('plugin_registry_conflict', '插件配置已被其他窗口或应用实例修改，请刷新后重试。');
   }
@@ -69,6 +152,7 @@ export async function registry(root: string): Promise<RegistryGuard> {
       catch {throw error('plugin_registry_invalid', '插件安装记录无效，原文件已保留。');}
     }
     if (state.formatVersion !== 1 || state.plugins.size > 128 || [...state.plugins].some(([id, row]) => !validId(id) || row.packageKey !== null && !validKey(row.packageKey))) throw error('plugin_registry_invalid', '插件安装记录的版本、身份或数量无效。');
+    await recoverUpgrade(root, state);
     return new RegistryGuard(state, files.digest(bytes), root, held);
   } catch (cause) {await held.close(); throw cause;}
 }

@@ -8,7 +8,7 @@ import * as files from '../files.mts';
 import * as scan from '../scan.mts';
 import * as store from './store.mts';
 export class StagedPackage implements AsyncDisposable {
-  constructor(private readonly temporary: string, readonly package_: RuntimePluginPackage, readonly snapshot: PackageSnapshot) {}
+  constructor(readonly temporary: string, readonly package_: RuntimePluginPackage, readonly snapshot: PackageSnapshot) {}
   [Symbol.asyncDispose](): Promise<void> {return rm(this.temporary, {recursive: true, force: true});}
 }
 async function isFile(path: string): Promise<boolean> {try {return (await stat(path)).isFile();} catch {return false;}}

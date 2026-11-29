@@ -1,4 +1,5 @@
 // Original core/runtime_plugins/management.rs, Workbench c54f796.
+import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import {rename, stat, open, type FileHandle} from 'node:fs/promises';
 import {RuntimePluginCatalog, RuntimePluginError, type RuntimePluginPackage, type Discovered} from './index.mts';
@@ -19,7 +20,10 @@ export class ManagedPlugins implements AsyncDisposable {
       guard = await store.registry(root);
       for (const row of guard.state.plugins.values()) if (row.enabled && !row.removed && row.packageKey !== null) leases.push(await store.lease(root, row.packageKey));
       try {await store.collect(root, guard.state);} catch (cause) {const failure = cause as RuntimePluginError; console.error(`插件缓存回收 [${failure.code}]：${failure.message}`);}
-      return new ManagedPlugins(root, {Ok: store.cloneRegistry(guard.state)}, leases);
+      // Keep the manager on the same canonical path used by the filesystem
+      // guards. Temporary upgrade paths may otherwise mix /var and /private/var
+      // aliases on macOS and fail the recovery-journal boundary check.
+      return new ManagedPlugins(guard.root, {Ok: store.cloneRegistry(guard.state)}, leases);
     } catch (cause) {return new ManagedPlugins(root, {Err: cause as RuntimePluginError}, leases);}
     finally {await guard?.[Symbol.asyncDispose]();}
   }
@@ -81,15 +85,27 @@ export async function installManagedPlugin(catalog: RuntimePluginCatalog, source
       if (!guard.state.plugins.has(id) && guard.state.plugins.size >= 128) throw store.error('runtime_plugin_catalog_limit', '本地安装记录已达到128项限制。');
       const packages = await store.directory(join(manager.root, 'packages')), target = join(packages, staged.package_.packageKey);
       let exists: boolean; try {await stat(target); exists = true;} catch (cause) {if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') throw files.io('插件目标定位', cause); exists = false;}
-      if (exists) await manager.read(id, staged.package_.packageKey);
-      else {
-        try {await rename(staged.snapshot.directory, target);} catch (cause) {throw files.io('插件安装提交', cause);}
-        if (process.platform !== 'win32') {let directory: FileHandle | undefined; try {directory = await open(packages, 'r'); await directory.sync();} catch (cause) {throw files.io('插件目录落盘', cause);} finally {await directory?.close();}}
-      }
       const previous = guard.state.plugins.get(id);
       const enabled = previous !== undefined ? !previous.removed && previous.enabled && previous.packageKey === staged.package_.packageKey : (await catalog.bundledPackages()).some(([package_]) => package_.packageKey === staged.package_.packageKey);
+      let journal: store.UpgradeJournal | undefined;
+      if (exists) await manager.read(id, staged.package_.packageKey);
+      else {
+        journal = store.journalFor(manager.root, randomUUID(), id, staged.package_.packageKey, staged.temporary, target, 'staged');
+        await store.writeUpgradeJournal(manager.root, journal);
+        store.interruptUpgradeForTests('staged');
+        try {await rename(staged.snapshot.directory, target);} catch (cause) {throw files.io('插件安装提交', cause);}
+        if (process.platform !== 'win32') {let directory: FileHandle | undefined; try {directory = await open(packages, 'r'); await directory.sync();} catch (cause) {throw files.io('插件目录落盘', cause);} finally {await directory?.close();}}
+        await store.writeUpgradeJournal(manager.root, {...journal, phase: 'renamed'});
+        store.interruptUpgradeForTests('renamed');
+      }
       guard.state.plugins.set(id, {packageKey: staged.package_.packageKey, enabled, removed: false, manifest: structuredClone(staged.package_.manifest)});
-      await guard.save(); return staged.package_;
+      await guard.save();
+      if (journal !== undefined) {
+        await store.writeUpgradeJournal(manager.root, {...journal, phase: 'registry-committed'});
+        store.interruptUpgradeForTests('registry-committed');
+        await store.clearUpgradeJournal(manager.root);
+      }
+      return staged.package_;
     } finally {await guard[Symbol.asyncDispose]();}
   } finally {await staged[Symbol.asyncDispose]();}
 }

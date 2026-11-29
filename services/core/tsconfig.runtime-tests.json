@@ -28,6 +28,8 @@
     "tests/contracts/sqlite-shared-backup-failure-child.mts",
     "tests/contracts/core-cpu-worker-task.mts",
     "tests/contracts/core-cpu-worker.test.mts",
+    "tests/contracts/managed-plugin-upgrade-child.mts",
+    "tests/contracts/managed-plugin-upgrade-recovery.test.mts",
     "tests/contracts/sensitive-headers.test.mts",
     "tests/contracts/agent-native-fixture.test.mts",
     "tests/original/agent/authentication-contracts-original/authentication.test.mts",
