@@ -1,0 +1,19 @@
+import {execFileSync} from 'node:child_process';
+import {cp, mkdir, readFile, realpath, rm} from 'node:fs/promises';
+import path from 'node:path';
+
+const root=path.resolve(import.meta.dirname,'..');
+const literatureRoot=path.resolve(root,'../plugins/ra-literature-library');
+execFileSync('pnpm',['build'],{cwd:literatureRoot,stdio:'inherit'});
+const latest=JSON.parse(await readFile(path.join(literatureRoot,'artifacts/plugin/latest.json'),'utf8')) as {package:string};
+const source=await realpath(path.join(literatureRoot,'artifacts/plugin',latest.package));
+const packageRoot=path.join(root,'.tmp/literature-analysis-package/package');
+await rm(path.dirname(packageRoot),{recursive:true,force:true}); await mkdir(path.dirname(packageRoot),{recursive:true});
+await cp(source,packageRoot,{recursive:true});
+execFileSync(process.execPath,['scripts/build-core-runtime.mts'],{cwd:root,stdio:'inherit'});
+const tests=[
+  'services/core/tests/original/runtime-plugins/literature-trace/context-metadata-original/actual-analysis-candidate.test.mts',
+  'services/core/tests/original/runtime-plugins/literature-trace/context-metadata-original/actual-analysis-completion.test.mts',
+] as const;
+execFileSync(process.execPath,['--experimental-transform-types','--test','--test-concurrency=1',...tests],{cwd:root,stdio:'inherit',env:{...process.env,RESEARCH_ASSISTANT_RUN_ACTUAL_LITERATURE:'1',RESEARCH_ASSISTANT_TEST_LITERATURE_PACKAGE:packageRoot}});
+console.log(JSON.stringify({status:'passed',scope:'literature-analysis-candidate-completion',tests:tests.length,packageRoot}));
