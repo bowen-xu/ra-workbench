@@ -199,7 +199,11 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
     instance.acceptsContext = true; instance.retained = true;
     transition(instance, "activating");
     const releaseWriting = bindRuntimeWritingWorkbench(plugin, () => {
-      if (!instance.retained || instances.get(pluginId) !== instance)
+      // The writing view may flush its owned runtime while the workbench is
+      // disposing the registered view. The activation context itself remains
+      // closed during deactivation, but the gateway must stay usable for this
+      // bounded cleanup window; it is released immediately afterwards.
+      if (!instance.retained || instances.get(pluginId) !== instance || !instance.acceptsContext && !instance.cleaning)
         throw error(instance, "plugin_activation_context_closed");
     });
     if (releaseWriting) instance.cleanups.push({run: releaseWriting});
