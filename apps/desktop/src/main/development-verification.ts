@@ -76,8 +76,6 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           if(!reply.ok)throw new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
         const created=await invoke('create_note_page',{draft:{title:'Synthetic Core note while writing is absent'}}), page=created.page;
         try{
-          await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_LOAD_TIMEOUT')),30000);
-            window.dispatchEvent(new CustomEvent('research-assistant:load-runtime-plugins',{detail:{resolve(value){clearTimeout(timer);resolve(value);},reject(error){clearTimeout(timer);reject(error);}}}));});
           const navigation=document.querySelector('button.nav-item[aria-label="笔记"]');
           if(!navigation)throw new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_NAVIGATION_MISSING');
           navigation.click();
