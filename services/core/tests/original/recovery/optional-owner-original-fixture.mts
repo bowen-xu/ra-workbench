@@ -24,6 +24,7 @@ import {migrate} from '../../../src/storage/testing-migrations.mts';
 import {RuntimeEvents} from '../../../src/runtime-events.mts';
 import {RuntimePluginCatalog} from '../../../src/runtime-plugins/index.mts';
 import {LiteratureTraceService} from '../../../src/runtime-plugins/literature-trace/service.mts';
+import {openNoteProjectionRuntime, type NodeNoteProjectionRuntime} from '../../../src/notes/catalog/node-runtime.mts';
 import * as notes from '../../../src/notes/hbs.mts';
 import {commit} from '../../../src/hbs-storage.mts';
 import {openDatabase} from '../notes/document-save-fixture.mts';
@@ -31,10 +32,23 @@ import {object} from '../platform/service-original-fixture.mts';
 import {SQL} from './optional-owner-original-sql.mts';
 export {AppStore, AppStorePorts, AgentSessionService, RuntimeEvents, RuntimePluginCatalog, LiteratureTraceService, readTurnOutcome};
 export type {AppStoreSources};
+const ownedProjectionRuntimes = new WeakMap<AppStore, NodeNoteProjectionRuntime>();
 export async function tuple(db: Connection, sql: string, parameters: readonly unknown[] = []): Promise<unknown[]> {const statement = await db.prepare(sql); try {const rows = (await readArrayRows(statement, parameters)); assert.equal(rows.length, 1); return rows[0]!.map(value => {if (typeof value !== 'number') return value; assert.ok(Number.isSafeInteger(value), 'original i64/u64 row observation'); return BigInt(value);});} finally {await statement.finalize();}}
 export async function withDb<T>(store: AppStore, operation: (db: Connection) => Promise<T>): Promise<T> {const guard = await store.connection(); try {return await operation(guard.raw);} finally {await guard.close();}}
 export function paths(directory: string) {return {dataDirectory: directory, agentConfigurationDirectory: path.join(directory, 'configuration')};}
-export function open(directory: string, sources: Partial<AppStoreSources>): Promise<AppStore> {return AppStore.openWithPaths(paths(directory), AppStorePorts.withEvents(new RuntimeEvents(() => {}), {...appStoreSourcesDefault(),...sources}));}
+export async function open(directory: string, sources: Partial<AppStoreSources>): Promise<AppStore> {
+  const provided = sources.noteProjectionRuntime;
+  if (provided !== undefined) return AppStore.openWithPaths(paths(directory), AppStorePorts.withEvents(new RuntimeEvents(() => {}), {...appStoreSourcesDefault(),...sources}));
+  const runtime = await openNoteProjectionRuntime();
+  try {
+    const store = await AppStore.openWithPaths(paths(directory), AppStorePorts.withEvents(new RuntimeEvents(() => {}), {...appStoreSourcesDefault(),...sources,noteProjectionRuntime:runtime}));
+    ownedProjectionRuntimes.set(store, runtime);
+    return store;
+  } catch (cause) {
+    runtime.close();
+    throw cause;
+  }
+}
 export function state(store: AppStore, run: string): Promise<unknown[]> {return withDb(store, db => tuple(db, SQL.owner[0], [run]));}
 export async function assertRetained(store: AppStore, conversation: ConversationId, turn: string, recovered: boolean): Promise<void> {
   await withDb(store, async db => {
@@ -51,7 +65,11 @@ export async function saveCoreNote(store: AppStore, page: string, operation: str
     assert.deepEqual(snapshot.saved, saved); assert.deepEqual(snapshot.baseline, initial.baseline); return structuredClone(snapshot);
   });
 }
-export async function close(store: AppStore, service: AgentSessionService): Promise<void> {await service.shutdown(); await store.sharedAgentConnection().shutdown();}
+export async function close(store: AppStore, service: AgentSessionService): Promise<void> {
+  await service.shutdown(); await store.sharedAgentConnection().close();
+  const runtime = ownedProjectionRuntimes.get(store); ownedProjectionRuntimes.delete(store); runtime?.close();
+}
+export async function closeNative(service: LiteratureTraceService): Promise<void> {await service.shutdown(); await service.catalog[Symbol.asyncDispose]();}
 export async function insertStrandedOverviewForRun(db: Connection, errorCode: string, run: string): Promise<void> {
   const payload = '{"kind":"paper_overview_unit_v1","schemaVersion":1}', hash = createHash('sha256').update(payload).digest('hex');
   await db.exec(SQL.fixture[0]); await db.run(SQL.fixture[1], ['b'.repeat(64), errorCode, run]); await db.run(SQL.fixture[2], [errorCode, run]);
@@ -63,7 +81,7 @@ export async function pendingCompletion(directory: string, originalCause: boolea
   const sql = await openDatabase(filename); await migrate(sql); await insertStrandedOverviewForRun(sql, 'storage_error', run);
   await sql.run(SQL.fixture[9], [run, originalCause ? 1n : 0n]); await sql.exec(SQL.fixture[10]); if (!originalCause) await sql.exec(SQL.fixture[11]);
   await sql.run(SQL.fixture[12], [conversation]); await sql.run(SQL.fixture[13], [conversation, request, turn, randomUUID()]); await sql.run(SQL.fixture[14], [run, conversation, request]);
-  const database = await Database.open(sql, path.join(directory, 'data-log')), event = (sequence: bigint, payload: EventPayload) => AgentEvent.new(conversation, sequence, sequence, request, payload);
+  const database = await Database.open(sql, path.join(directory, 'data-log.sqlite')), event = (sequence: bigint, payload: EventPayload) => AgentEvent.new(conversation, sequence, sequence, request, payload);
   for (const [expected, events, mode] of [
     [0n, [event(1n, {type: 'turnStarted', taskKind: 'regular', turnId: turn, contextSnapshotId: randomUUID(), model: {providerId: 'fixture-generation', modelId: 'fixture-v1', revision: null}}), event(2n, {type: 'phaseChanged', turnId: turn, phase: 'runningModel'})], 'immediate'],
     [2n, [event(3n, {type: 'turnFinished', turnId: turn, outcome: 'completed'})], 'automatic'],
@@ -82,6 +100,7 @@ export async function nativeSources(): Promise<[AppStoreSources & {nativeNoteTra
   assert.equal((await fs.lstat(originalRoot)).isDirectory(), true); const root = await fs.realpath(originalRoot), temporary = path.join(repository, '.tmp'); assert.ok(root.startsWith(temporary + path.sep) && root !== temporary);
   const catalog = new RuntimePluginCatalog(root).withNativeWritingPreview(true), listing = await catalog.discover(), package_ = listing.packages.find(item => selectedKey === null ? requireJsonObject(item.manifest).id === 'literature_library' : item.packageKey === selectedKey);
   assert.ok(package_, 'exact independent literature package'); assert.equal(requireJsonObject(package_.manifest).id, 'literature_library'); const key = package_.packageKey, entry = object(requireJsonObject(package_.manifest).native).entry; assert.equal(typeof entry, 'string');
-  const resource = await catalog.resource(key, entry as string); assert.equal(Buffer.from(resource.bytes).subarray(0, 2).equals(Buffer.from('#!')), false, 'compiled production host required');
+  const resource = await catalog.resource(key, entry as string), header = Buffer.from(resource.bytes).subarray(0, 19).toString();
+  assert.ok(header === '#!/usr/bin/env node' || !header.startsWith('#!'), 'compiled Node production host required');
   const service = new LiteratureTraceService(catalog); return [{...appStoreSourcesDefault(),nativeNoteTrace: {service, packageKey: key}}, service];
 }
