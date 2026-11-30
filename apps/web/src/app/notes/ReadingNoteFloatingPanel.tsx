@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { NoteFloatingWindow } from "../../core/components/note-window/NoteFloatingWindow";
 import { noteBlockId, notePageId, type ReadingNoteBlock } from "@research-assistant/core/notes";
 import type { NoteDocumentSnapshot } from "@research-assistant/data/notes";
 import { useNotesClient, useNotesVersion } from "../../core/features/notes/NotesClient";
-import {CoreNoteWorkspace as NotesWorkspace} from "../../core/public/noteDocuments";
+import {CoreNoteWorkspace as NotesWorkspace} from "../../core/public/noteWorkspace";
 import type {WorkspaceClosePort as NoteWorkspacePort} from "../../core/contracts/workbench";
 import { hasLegacyReadingRecoveryDraft, migrateReadingNoteRecoveryDraft } from "../../core/features/notes/workspace/noteRecovery";
 import "../../core/features/notes/reading-notes/ReadingNoteFloatingPanel.css";
@@ -144,6 +144,6 @@ export function ReadingNoteFloatingPanel(): React.JSX.Element | null {
       endOperation: () => { pending.current = false; },
     }}>
     {legacyCollision && <div className="reading-note-recovery-notice" role="status">当前文档与旧阅读草稿均已保留。保存当前文档后可恢复旧草稿进行版本比较。<button type="button" onClick={() => void restoreLegacyDraft()}>恢复旧阅读草稿</button></div>}
-    {pageId && <NotesWorkspace key={`${pageId}:${recoverySession}`} ref={workspace} embedded compactHeader={!!literaturePage && !!annotationKind} initialPageId={pageId} initialSnapshot={literatureDocument} {...(note ? { readingSource: note } : {})} />}
+    {pageId && <Suspense fallback={<div className="reading-note-editor-loading" role="status">正在载入笔记编辑器…</div>}><NotesWorkspace key={`${pageId}:${recoverySession}`} ref={workspace} embedded compactHeader={!!literaturePage && !!annotationKind} initialPageId={pageId} initialSnapshot={literatureDocument} {...(note ? { readingSource: note } : {})} /></Suspense>}
   </NoteFloatingWindow>;
 }

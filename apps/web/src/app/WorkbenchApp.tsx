@@ -1,7 +1,7 @@
 import { WorkbenchLayout } from "../core/public/workbench";
 import { AgentConversationAdaptersProvider } from "../core/public/agentConversationAdapters";
 import { ReadingNotePresentationProvider } from "../core/public/notePresentation";
-import {CoreNoteWorkspace, CoreNoteWorkspaceHost} from "../core/public/noteDocuments";
+import {CoreNoteWorkspace, CoreNoteWorkspaceHost} from "../core/public/noteWorkspace";
 import type {WorkbenchComposition} from "./workbenchComposition";
 import type {RuntimePluginWorkbench} from "./runtime/plugins/runtimePluginWorkbench";
 import type {RegisteredPluginView} from "../core/runtime/plugins/viewRegistry";
@@ -127,6 +127,13 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   const [writingBusy, setWritingBusy] = useState(false);
   const onWritingOperationBusyChange = useCallback((busy: boolean) => {
     writingOperation.current = busy; setWritingBusy(busy);
+  }, []);
+  useEffect(() => {
+    // Start fetching the deferred editor after the first paint. This keeps the
+    // initial graph small while overlapping the first Note open with Core/UI
+    // startup instead of making the first editor action pay the full request.
+    const timer = window.setTimeout(() => {void import("../core/features/notes/workspace/CoreNoteWorkspace");}, 0);
+    return () => window.clearTimeout(timer);
   }, []);
   const chooseView = useCallback((next: WorkspaceView, destination?: string, ready?: () => void, presentation: WorkspacePresentation = "workspace", cancelled?: () => void, signal?: AbortSignal): boolean => {
     if (signal?.aborted) { cancelled?.(); return false; }
@@ -383,12 +390,12 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
     openManuscriptId: openResearchTarget?.kind === "manuscript" ? openResearchTarget.id : undefined,
     sourceNavigation: sourceNavigation.writing,
   };
-  const withCoreNoteHost = (content: ReactNode) => runtimePlugins ? <CoreNoteWorkspaceHost embedded={false}
+  const withCoreNoteHost = (content: ReactNode) => runtimePlugins ? <Suspense fallback={content}><CoreNoteWorkspaceHost embedded={false}
     active={view === "notes" && textDocuments.activeId === undefined} ref={notesWorkspace}
     onHome={navigation.visitNotesHome} onNavigatePage={navigation.visitNotePage} onClosePage={navigation.reconcileNotes}
     {...(view === "notes" && navigation.notePageId ? {initialPageId: notePageId(navigation.notePageId)} : {})}
     {...(pinnedNotePageId ? {pinnedPageId: notePageId(pinnedNotePageId)} : {})}
-    openRequestKey={openNoteRequestKey} sourceNavigation={sourceNavigation.note}>{content}</CoreNoteWorkspaceHost> : content;
+    openRequestKey={openNoteRequestKey} sourceNavigation={sourceNavigation.note}>{content}</CoreNoteWorkspaceHost></Suspense> : content;
 
   return (
     <>

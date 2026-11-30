@@ -1,6 +1,6 @@
 import {
   useContext, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo,
-  useReducer, useRef, useState, type MutableRefObject, type ReactNode,
+  useReducer, useRef, useState, lazy, Suspense, type MutableRefObject, type ReactNode,
 } from "react";
 import {createPortal} from "react-dom";
 import type {NoteSessionOptions} from "@research-assistant/workbench-sdk/note-session";
@@ -10,7 +10,7 @@ import {notify} from "../../../services/notifications";
 import {getReaderCloseCoordinator} from "../../../workspace/DocumentCloseCoordinator";
 import {useNoteDocumentSession} from "./useNoteDocumentSession";
 import {useNoteWorkspaceTabs} from "./useNoteWorkspaceTabs";
-import {OwnedRetainedNoteEditors, type OwnedRetainedNoteEditorsProps} from "./RetainedNoteEditors";
+import type {OwnedRetainedNoteEditorsProps} from "./RetainedNoteEditors";
 import {
   NoteWorkspaceHostContext, type NoteWorkspaceHostContextValue, type OwnedNoteWorkspaceTabsOptions,
 } from "./noteWorkspaceHostContext";
@@ -19,6 +19,11 @@ import {
   type NoteWorkspaceProjection,
 } from "./noteWorkspaceProjection";
 import "./CoreNoteWorkspace.css";
+
+const OwnedRetainedNoteEditors = lazy(async () => {
+  const module = await import("./RetainedNoteEditors");
+  return {default: module.OwnedRetainedNoteEditors};
+});
 
 interface EditorProjection extends NoteWorkspaceProjection<OwnedRetainedNoteEditorsProps> {
   readonly target: HTMLElement;
@@ -136,11 +141,11 @@ export function OwnedCoreNoteWorkspaceHost({children, ...props}: CoreNoteWorkspa
   if (projection) {
     const {onInstallPort: _port, sourceNavigation: _source, diffControlsTarget: _diff, ...inactive} = projection.live;
     const editorProps = mountedEditor ? projection.live : {...inactive, diffControlsTarget: null};
-    editors = createPortal(<OwnedRetainedNoteEditors {...editorProps}
+    editors = createPortal(<Suspense fallback={null}><OwnedRetainedNoteEditors {...editorProps}
       sessions={session.retainedSessions}
       activeId={mountedEditor?.ref.current.activeId}
       onChange={(document, editorSessionId) => {tabs.pin(document.pageId); session.onRetainedDocumentChange(document, editorSessionId);}}
-    />, bridge.container);
+    /></Suspense>, bridge.container);
   }
   return <NoteWorkspaceHostContext.Provider value={context}>{children}{editors}</NoteWorkspaceHostContext.Provider>;
 }

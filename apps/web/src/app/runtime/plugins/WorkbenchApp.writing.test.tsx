@@ -24,7 +24,7 @@ vi.mock("../../../core/components/text-editor/useTextDocuments", () => ({useText
   activeId: undefined, surface: null, deactivate() {}, forgetOwner() {}, restoreOwner() {},
 })}));
 vi.mock("../../../core/features/notes/workspace/useNoteDocumentTabHost", () => ({useNoteDocumentTabHost: () => undefined}));
-vi.mock("../../../core/public/noteDocuments", () => ({CoreNoteWorkspace: () => null,
+vi.mock("../../../core/public/noteWorkspace", () => ({CoreNoteWorkspace: () => null,
   CoreNoteWorkspaceHost: ({children}: {children: ReactNode}) => children}));
 vi.mock("../../../core/features/agent/AgentCanvasShell", () => ({AgentCanvasShell: ({children}: {children: ReactNode}) => <CanvasProbe>{children}</CanvasProbe>}));
 vi.mock("../../notes/ReadingNoteFloatingPanel", () => ({ReadingNoteFloatingPanel: () => null}));
