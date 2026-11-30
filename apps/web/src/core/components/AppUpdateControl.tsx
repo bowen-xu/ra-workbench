@@ -26,17 +26,18 @@ export function AppUpdateControl({ gateway }: { readonly gateway?: UpdateGateway
   const progress = status.total && status.total > 0 ? Math.min(100, status.downloaded / status.total * 100) : undefined;
   const hint = `${label}${status.version ? ` ${status.version}` : ""}${transferring ? ` · ${progress === undefined ? "已下载 " + Math.round(status.downloaded / 1024) + " KB" : Math.floor(progress) + "%"}` : ""}${status.phase === "failed" ? `：${status.message}` : ""}`;
   return <ControlHint content={hint} wrap={busy}>
-    <button aria-label={label} className="sidebar-utility-button app-update-control" disabled={busy}
+    <button aria-label={label} className="app-update-control" disabled={busy}
       onClick={() => void controller.activate()} type="button">
-      {transferring ? <>
+      <span className="update-symbol">{transferring ? <>
         <svg aria-hidden="true" className={`update-progress${progress === undefined && status.phase !== "paused" ? " indeterminate" : ""}`} viewBox="0 0 30 30">
           <circle className="update-progress-track" cx="15" cy="15" r="13" />
           <circle className="update-progress-value" cx="15" cy="15" r="13" pathLength="100" strokeDasharray={`${progress ?? 20} 100`} />
         </svg>
-        {status.phase === "paused" ? <Play aria-hidden size={12} /> : <Pause aria-hidden size={12} />}
+        {status.phase === "paused" ? <Play aria-hidden size={9} /> : <Pause aria-hidden size={9} />}
         <span className="update-progress-accessible" role="progressbar" aria-label="更新下载进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress === undefined ? undefined : Math.floor(progress)} />
       </> : downloadable ? <Download aria-hidden size={15} strokeWidth={1.8} />
-        : <RotateCw aria-hidden className={busy ? "update-icon spinning" : "update-icon"} size={15} strokeWidth={1.8} />}
+        : <RotateCw aria-hidden className={busy ? "update-icon spinning" : "update-icon"} size={15} strokeWidth={1.8} />}</span>
+      <span aria-hidden="true">{label}</span>
     </button>
   </ControlHint>;
 }

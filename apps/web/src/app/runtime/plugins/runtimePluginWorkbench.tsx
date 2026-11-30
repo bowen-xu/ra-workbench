@@ -107,6 +107,7 @@ function scopedContribution(view: PluginViewContribution, facets: AgentExtension
     ...(requestPortraitDetail ? {requestPortraitDetail: (id: string) => {current(); requestPortraitDetail(id);}} : {}),
   };
   return {id: view.id, title: view.title,
+    ...(view.icon === undefined ? {} : {icon: view.icon}),
     ...(view.priority === undefined ? {} : {priority: view.priority}),
     ...(restore && readActiveTabId ? {restore: {homeTabId: restore.homeTabId,
       readActiveTabId: () => {current(); return readActiveTabId.call(restore);}}} : {}),
@@ -222,7 +223,9 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
           || view.id.length > 128 || !/^[a-z][a-zA-Z0-9_-]*$/u.test(view.id)
           || typeof view.title !== "string" || !view.title.trim() || view.title.length > 256
           || /[\u0000-\u001f\u007f]/u.test(view.title) || typeof view.render !== "function"
-          || (view.priority !== undefined && !Number.isFinite(view.priority)))
+          || (view.priority !== undefined && !Number.isFinite(view.priority))
+          // A component, also one wrapped by forwardRef or memo.
+          || (view.icon !== undefined && typeof view.icon !== "function" && !(typeof view.icon === "object" && view.icon !== null && "$$typeof" in view.icon)))
           throw error(instance, "plugin_view_invalid");
         if (view.id === "settings") throw error(instance, "plugin_view_reserved", undefined, undefined, view.id);
         if (views.getSnapshot().some(existing => existing.id === view.id && existing.pluginId !== pluginId))

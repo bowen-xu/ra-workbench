@@ -1,6 +1,7 @@
-.app-update-control { position: relative; flex-shrink: 0; }
-.update-progress { position: absolute; inset: -1px; width: 30px; height: 30px; transform: rotate(-90deg); pointer-events: none; }
-.update-progress circle { fill: none; stroke-width: 2; }
+.app-update-control { display: inline-flex; flex-shrink: 0; align-items: center; gap: 7px; }
+.update-symbol { position: relative; display: grid; width: 18px; height: 18px; flex: none; place-items: center; }
+.update-progress { position: absolute; inset: 0; width: 18px; height: 18px; transform: rotate(-90deg); pointer-events: none; }
+.update-progress circle { fill: none; stroke-width: 3; }
 .update-progress-track { stroke: currentColor; opacity: 0.18; }
 .update-progress-value { stroke: currentColor; stroke-linecap: round; }
 .update-progress.indeterminate { animation: spin 1s linear infinite; }

@@ -29,7 +29,6 @@ vi.mock("../../../core/features/agent/AgentCanvasShell", () => ({AgentCanvasShel
 vi.mock("../../notes/ReadingNoteFloatingPanel", () => ({ReadingNoteFloatingPanel: () => null}));
 vi.mock("../../../core/features/settings/SettingsWorkspace", () => ({SettingsWorkspace: () => <span>Core settings</span>}));
 vi.mock("../../../core/components/AppToaster", () => ({AppToaster: () => null}));
-vi.mock("../../../core/components/AppUpdateControl", () => ({AppUpdateControl: () => null}));
 vi.mock("../../../core/components/PreviewResetControl", () => ({PreviewResetControl: () => null}));
 vi.mock("../../../core/components/NotesPreviewControl", () => ({NotesPreviewControl: () => null}));
 vi.mock("../../../core/components/NoteRecoveryPreviewControl", () => ({NoteRecoveryPreviewControl: () => null}));

@@ -133,6 +133,7 @@ export function createPluginViewRegistry(effects: PluginViewRegistryEffects,
       if (entries.has(key)) throw new PluginViewRegistryError("plugin_view_duplicate", pluginId, contribution.id);
       const view: RegisteredPluginView = Object.freeze({key, pluginId,
         id: contribution.id, title: contribution.title, render: contribution.render,
+        ...(contribution.icon ? {icon: contribution.icon} : {}),
         ...(contribution.priority === undefined ? {} : {priority: contribution.priority}),
         ...(contribution.restore ? {restore: Object.freeze({...contribution.restore})} : {}),
         ...(contribution.reading ? {reading: Object.freeze({...contribution.reading})} : {}),

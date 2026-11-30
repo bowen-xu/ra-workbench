@@ -10,6 +10,7 @@ vi.mock("./AgentResourceSettings", () => ({ AgentResourceSettings: ({active}: {a
   mounted.resources(); return <label data-resource-active={active}>测试 MCP 草稿<input aria-label="测试 MCP 草稿" defaultValue="原始配置" /></label>;
 } }));
 vi.mock("./LocalStorageSettings", () => ({ LocalStorageSettings: () => { mounted.storage(); return <p>本地存储内容</p>; } }));
+vi.mock("../../components/AppUpdateControl", () => ({AppUpdateControl: () => <button type="button">检查更新</button>}));
 vi.mock("./KeyboardShortcutSettings", () => ({ KeyboardShortcutSettings: () => <p>快捷键内容</p> }));
 vi.mock("./BrowserConnectorSettings", () => ({BrowserConnectorSettings: () => {mounted.capture(); return <p>浏览器采集配置</p>;}}));
 vi.mock("./DoclingSettings", () => ({DoclingSettings: () => {mounted.docling(); return <p>共享解析配置</p>;}}));
@@ -57,7 +58,7 @@ async function input(node: HTMLInputElement, value: string): Promise<void> {
 it("starts with general settings, opens the existing API configuration, and defers resource/data panels", async () => {
   const open = vi.fn(); await act(async () => root.render(<SettingsWorkspace onOpenApiSettings={open} />));
   expect(host.querySelector('[aria-current="page"]')?.textContent).toBe("常规");
-  expect(host.textContent).toContain("应用版本"); expect(host.textContent).not.toContain("检查并安装更新");
+  expect(host.textContent).toContain("应用版本"); expect(host.querySelector('[aria-label="关于应用"]')?.textContent).toContain("检查更新");
   expect(mounted.resources).not.toHaveBeenCalled(); expect(mounted.storage).not.toHaveBeenCalled();
   await click("管理"); expect(open).toHaveBeenCalledOnce();
 });

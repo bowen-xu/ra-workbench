@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { Blocks, Box, Database, Keyboard, Search, Settings2, SlidersHorizontal, Unplug } from "lucide-react";
+import { AppUpdateControl } from "../../components/AppUpdateControl";
 import { isDesktopRuntime } from "../../runtime/platformCore";
 import { AgentResourceSettings } from "./AgentResourceSettings";
 import { DeveloperModeSettings } from "./DeveloperMode";
@@ -17,7 +18,7 @@ const DoclingSettings = lazy(async () => ({ default: (await import("./DoclingSet
 const BrowserConnectorSettings = lazy(async () => ({ default: (await import("./BrowserConnectorSettings")).BrowserConnectorSettings }));
 const LocalStorageSettings = lazy(async () => ({ default: (await import("./LocalStorageSettings")).LocalStorageSettings }));
 const pages = [
-  { id: "general", label: "常规", description: "AI API 模型 运行环境 版本", icon: Settings2 },
+  { id: "general", label: "常规", description: "AI API 模型 运行环境 版本 检查更新", icon: Settings2 },
   { id: "shortcuts", label: "快捷键", description: "聊天 对话列表 键盘", icon: Keyboard },
   { id: "plugins", label: "插件", description: "本地插件 安装 导入 启用 禁用 卸载 依赖", icon: Box },
   { id: "resources", label: "Agent 资源", description: "技能 MCP 服务器 脚本 授权 凭据", icon: Blocks },
@@ -63,7 +64,7 @@ export function SettingsWorkspace({ onOpenApiSettings, active: visible = true, b
           </section>
           <section className="settings-section"><h3>关于应用</h3>
             <SettingGroup label="关于应用">
-              <SettingRow title="应用版本"><span>{__APP_VERSION__}</span></SettingRow>
+              <SettingRow title="应用版本"><span>{__APP_VERSION__}</span><AppUpdateControl/></SettingRow>
               <SettingRow title="运行环境"><span>{isDesktopRuntime() ? "Electron 2 · 本地桌面" : "浏览器预览"}</span></SettingRow>
               <SettingRow title="数据存储" description={isDesktopRuntime() ? "数据保存在本机应用数据目录。" : "浏览器数据与桌面应用隔离保存。"}>
                 <span>{isDesktopRuntime() ? "SQLite" : storageBackend(getAppRuntime().storage)}</span>

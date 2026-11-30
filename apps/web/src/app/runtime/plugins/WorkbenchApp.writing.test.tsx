@@ -37,7 +37,6 @@ vi.mock("../../../core/public/workbench", async original => {
 });
 vi.mock("../../../core/features/settings/SettingsWorkspace", () => ({SettingsWorkspace: () => <span>Core settings</span>}));
 vi.mock("../../../core/components/AppToaster", () => ({AppToaster: () => null}));
-vi.mock("../../../core/components/AppUpdateControl", () => ({AppUpdateControl: () => null}));
 vi.mock("../../../core/components/PreviewResetControl", () => ({PreviewResetControl: () => null}));
 vi.mock("../../../core/components/NotesPreviewControl", () => ({NotesPreviewControl: () => null}));
 vi.mock("../../../core/components/NoteRecoveryPreviewControl", () => ({NoteRecoveryPreviewControl: () => null}));
@@ -115,7 +114,6 @@ it("mounts one Runtime after Core and shares its Scope at the original workspace
   expect(f.seen.props[0]?.tabsActive).toBe(false);
   expect(f.seen.props[0]?.onOperationBusyChange).toBeTypeOf("function");
   expect(f.seen.props[0]?.onFocusModeChange).toBeTypeOf("function");
-  expect(f.seen.props[0]?.onEditorVisibilityChange).toBeTypeOf("function");
 });
 
 it("keeps hidden writing Runtime and its draft after refused close and removes it only after preparation commits", async () => {

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import {readFileSync} from "node:fs";
-import {act, useLayoutEffect, type ReactNode} from "react";
+import {act, forwardRef, useLayoutEffect, type ReactNode} from "react";
 import {createRoot, type Root} from "react-dom/client";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {decodePluginManifest, WORKBENCH_UI_RUNTIME} from "@research-assistant/workbench-sdk";
@@ -44,7 +44,6 @@ vi.mock("../../../core/features/settings/SettingsWorkspace", () => ({SettingsWor
   effects.settingsCapture(browserCaptureAvailable); return null;
 }}));
 vi.mock("../../../core/components/AppToaster", () => ({AppToaster: () => null}));
-vi.mock("../../../core/components/AppUpdateControl", () => ({AppUpdateControl: () => null}));
 vi.mock("../../../core/components/PreviewResetControl", () => ({PreviewResetControl: () => null}));
 vi.mock("../../../core/components/NotesPreviewControl", () => ({NotesPreviewControl: () => null}));
 vi.mock("../../../core/components/NoteRecoveryPreviewControl", () => ({NoteRecoveryPreviewControl: () => null}));
@@ -56,6 +55,8 @@ afterEach(async () => {
   unregister.splice(0).forEach(dispose => dispose()); document.body.replaceChildren(); vi.clearAllMocks(); vi.unstubAllGlobals();
 });
 
+// As icon libraries make them, an object rather than a function.
+const LibraryIcon = forwardRef<SVGSVGElement, {readonly size: number; readonly strokeWidth: number}>(({size}, ref) => <svg ref={ref} data-library-icon={size}/>);
 async function setup(priority?: number) {
   const workbench = createRuntimePluginWorkbench({storage: localStorage});
   const manifest = decodePluginManifest({formatVersion: 1, id: "literature_library", version: "1.0.0", apiVersion: 1,
@@ -65,7 +66,7 @@ async function setup(priority?: number) {
   const ReadingActions = () => null;
   const readActiveTabId = vi.fn(() => "pdf:restored");
   const activate: RuntimePluginModule["activate"] = context => {
-    context.registerView({id: "library", title: "Literature", ...(priority === undefined ? {} : {priority}), restore: {homeTabId: "library", readActiveTabId},
+    context.registerView({id: "library", title: "Literature", icon: LibraryIcon, ...(priority === undefined ? {} : {priority}), restore: {homeTabId: "library", readActiveTabId},
       reading: {ReadingActions}, render: props => {host = props.workspace; return null;}});
   };
   const node = document.createElement("div"); document.body.append(node);
@@ -102,6 +103,27 @@ it("renders navigation by configured priority while registration order remains i
   expect(workbench.views.getSnapshot().map(view => view.id)).toEqual(["library", "writing", "notes"]);
   expect([...node.querySelectorAll("button.nav-item")].map(button => button.getAttribute("aria-label")))
     .toEqual(["Literature", "笔记", "写作", "设置"]);
+});
+
+it("draws the icon a plugin declares, a neutral one otherwise, and keeps settings at the end", async () => {
+  const {workbench, node} = await setup(300);
+  const Failing = () => {throw new Error("icon_failed");};
+  const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  await act(async () => {
+    workbench.views.register("fixture", {id: "own", title: "Own", icon: ({size, strokeWidth}) => <svg data-own-icon={`${size}/${strokeWidth}`}/>, render: () => null});
+    workbench.views.register("fixture", {id: "plain", title: "Plain", render: () => null});
+    workbench.views.register("fixture", {id: "failing", title: "Failing", priority: -5000, icon: Failing, render: () => null});
+  });
+  error.mockRestore();
+  const icon = (label: string) => node.querySelector(`button.nav-item[aria-label="${label}"] svg`);
+  expect(icon("Own")?.getAttribute("data-own-icon")).toBe("22/1.6");
+  expect(icon("Literature")?.getAttribute("data-library-icon")).toBe("22");
+  expect(icon("Plain")?.classList.contains("lucide-puzzle")).toBe(true);
+  expect(icon("Failing")?.classList.contains("lucide-puzzle")).toBe(true);
+  expect(icon("设置")?.classList.contains("lucide-settings")).toBe(true);
+  expect([...node.querySelectorAll("button.nav-item")].at(-1)?.getAttribute("aria-label")).toBe("设置");
+  expect(node.querySelector(".sidebar-footer button.nav-item")?.getAttribute("aria-label")).toBe("设置");
+  expect(node.querySelector('[aria-controls="app-sidebar"]')).toBeNull();
 });
 
 it("keeps the dynamic note view in a vertical flex host and hides inactive registered views", async () => {

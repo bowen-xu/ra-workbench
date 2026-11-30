@@ -37,7 +37,7 @@ describe("AppWindowToolbar", () => {
 
   it("keeps the same tab host when navigation controls or its visibility change", async () => {
     const hostChanged = vi.fn();
-    const props = { canGoBack: false, canGoForward: false, onBack: vi.fn(), onForward: vi.fn(), sidebarExpanded: true, onToggleSidebar: vi.fn(), onTabHostChange: hostChanged };
+    const props = { canGoBack: false, canGoForward: false, onBack: vi.fn(), onForward: vi.fn(), onTabHostChange: hostChanged };
     await act(async () => root.render(<AppWindowToolbar {...props} tabHostActive />));
     const host = hostChanged.mock.calls[0]![0] as HTMLDivElement;
     expect(host.closest('[aria-label="窗口工具栏"]')).not.toBeNull();
@@ -45,7 +45,7 @@ describe("AppWindowToolbar", () => {
 
     await act(async () => root.render(<AppWindowToolbar {...props} tabHostActive={false} canGoBack />));
     expect(host.hidden).toBe(true);
-    await act(async () => root.render(<AppWindowToolbar {...props} tabHostActive sidebarExpanded={false} />));
+    await act(async () => root.render(<AppWindowToolbar {...props} tabHostActive canGoForward />));
     expect(host.hidden).toBe(false);
     expect(host.isConnected).toBe(true);
     expect(hostChanged).toHaveBeenCalledTimes(1);
@@ -54,21 +54,19 @@ describe("AppWindowToolbar", () => {
   it("preserves navigation actions and disabled history endpoints with docked tabs", async () => {
     const back = vi.fn();
     const forward = vi.fn();
-    const toggle = vi.fn();
-    await act(async () => root.render(<AppWindowToolbar canGoBack canGoForward={false} onBack={back} onForward={forward} sidebarExpanded onToggleSidebar={toggle} tabHostActive />));
+    await act(async () => root.render(<AppWindowToolbar canGoBack canGoForward={false} onBack={back} onForward={forward} tabHostActive />));
     const backButton = container.querySelector<HTMLButtonElement>('[aria-label="后退"]')!;
     const forwardButton = container.querySelector<HTMLButtonElement>('[aria-label="前进"]')!;
-    const toggleButton = container.querySelector<HTMLButtonElement>('[aria-label="收起主导航"]')!;
-    await act(async () => { backButton.click(); forwardButton.click(); toggleButton.click(); });
+    await act(async () => { backButton.click(); forwardButton.click(); });
     expect(back).toHaveBeenCalledOnce();
     expect(forward).not.toHaveBeenCalled();
-    expect(toggle).toHaveBeenCalledOnce();
+    expect(container.querySelectorAll('[aria-label="工作区导航"] button')).toHaveLength(2);
   });
 
   it("enables native dragging and double-click sizing across toolbar blanks, without marking interactive controls", async () => {
     platform.desktop = true;
     const onBack = vi.fn();
-    await act(async () => root.render(<AppWindowToolbar canGoBack canGoForward={false} onBack={onBack} onForward={() => undefined} sidebarExpanded onToggleSidebar={() => undefined} tabHostActive />));
+    await act(async () => root.render(<AppWindowToolbar canGoBack canGoForward={false} onBack={onBack} onForward={() => undefined} tabHostActive />));
     const toolbar = container.querySelector("header")!;
     expect(toolbar.getAttribute("data-electron-drag-region")).toBe("deep");
     expect(toolbar.querySelectorAll("[data-electron-drag-region]")).toHaveLength(0);
@@ -79,7 +77,7 @@ describe("AppWindowToolbar", () => {
   });
 
   it("leaves browser and preview toolbars free of native drag regions", async () => {
-    await act(async () => root.render(<AppWindowToolbar canGoBack={false} canGoForward={false} onBack={() => undefined} onForward={() => undefined} sidebarExpanded onToggleSidebar={() => undefined} />));
+    await act(async () => root.render(<AppWindowToolbar canGoBack={false} canGoForward={false} onBack={() => undefined} onForward={() => undefined} />));
     expect(container.querySelector("[data-electron-drag-region]")).toBeNull();
   });
 
@@ -87,7 +85,7 @@ describe("AppWindowToolbar", () => {
     platform.desktop = true;
     vi.stubGlobal("navigator", {platform: "MacIntel"});
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({top: 0, height: 48} as DOMRect);
-    await act(async () => root.render(<AppWindowToolbar canGoBack={false} canGoForward={false} onBack={() => undefined} onForward={() => undefined} sidebarExpanded onToggleSidebar={() => undefined} />));
+    await act(async () => root.render(<AppWindowToolbar canGoBack={false} canGoForward={false} onBack={() => undefined} onForward={() => undefined} />));
     expect(windowGeometry.setTrafficLightGeometry).toHaveBeenLastCalledWith({toolbarTop: 0, toolbarHeight: 48, zoomFactor: 1});
     zoom.factor = 1.25; zoom.listener?.(1.25);
     expect(windowGeometry.setTrafficLightGeometry).toHaveBeenLastCalledWith({toolbarTop: 0, toolbarHeight: 48, zoomFactor: 1.25});

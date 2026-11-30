@@ -1,22 +1,26 @@
-import {FilePenLine, LibraryBig, NotebookText, Settings2} from "lucide-react";
-import type {ReactNode} from "react";
+import {Puzzle, Settings} from "lucide-react";
+import {Component, type ReactNode} from "react";
+import type {PluginViewIconProps} from "@research-assistant/workbench-sdk/activation";
 import type {WorkbenchComposition} from "../workbenchComposition";
 import type {RegisteredPluginView} from "../../core/runtime/plugins/viewRegistry";
 
+const ICON: PluginViewIconProps = {size: 22, strokeWidth: 1.6};
+
+/** An icon that fails to draw must not take the navigation with it. */
+class ViewIcon extends Component<{readonly view: RegisteredPluginView}, {readonly failed: boolean}> {
+  override readonly state = {failed: false};
+  static getDerivedStateFromError(): {readonly failed: boolean} { return {failed: true}; }
+  override render(): ReactNode {
+    const Icon = this.state.failed ? undefined : this.props.view.icon;
+    return Icon ? <Icon {...ICON}/> : <Puzzle {...ICON}/>;
+  }
+}
+
 /** Presentation order is independent of registration and activation order. */
 export function workbenchNavigationItems(_composition: Pick<WorkbenchComposition, "plugins">, registered: readonly RegisteredPluginView[]) {
-  const icons: Readonly<Record<string, ReactNode>> = {
-    library: <LibraryBig size={20} strokeWidth={1.8}/>,
-    notes: <NotebookText size={20} strokeWidth={1.8}/>,
-    writing: <FilePenLine size={20} strokeWidth={1.8}/>,
-    settings: <Settings2 size={20} strokeWidth={1.8}/>,
-  };
   const items = [
-    ...registered.map(view => ({
-      id: view.id, label: view.title, priority: view.priority ?? 0,
-      icon: icons[view.id] ?? <NotebookText size={20} strokeWidth={1.8}/>,
-    })),
-    {id: "settings" as const, label: "设置", priority: -1000, icon: icons.settings},
+    ...registered.map(view => ({id: view.id, label: view.title, priority: view.priority ?? 0, icon: <ViewIcon key={view.key} view={view}/> as ReactNode})),
+    {id: "settings" as const, label: "设置", priority: -1000, icon: <Settings {...ICON}/> as ReactNode},
   ];
   return items.sort((left, right) => right.priority - left.priority || left.id.localeCompare(right.id, "en"));
 }

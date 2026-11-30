@@ -12,9 +12,6 @@ import {workbenchNavigationItems} from "./navigation/workbenchNavigation";
 import type {PluginWorkspaceHostProps, PluginWritingWorkspaceHostProps} from "@research-assistant/workbench-sdk/activation";
 
 import { ControlHint } from "../core/public/workbench";
-import { getAppRuntime } from "../core/runtime/appRuntime";
-import { storageBackend } from "../core/runtime/storagePersistence";
-import {readWorkspaceState, useWorkspaceState, workspaceBoolean} from "../core/runtime/workspaceState";
 import {loadNoteTabs} from "../core/features/notes/workspace/noteTabSession";
 import { WorkspaceTabsProvider, WorkspaceTabBar } from "../core/public/workbench";
 import { WorkspacePresentationProvider, type WorkspacePresentation } from "../core/public/workbench";
@@ -33,7 +30,6 @@ import { AgentCanvasShell } from "../core/features/agent/AgentCanvasShell";
 import { Suspense, createRef, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { isDesktopRuntime } from "../core/runtime/platformCore";
 import { installDesktopZoom } from "../core/runtime/desktopZoom";
-import { AppUpdateControl } from "../core/components/AppUpdateControl";
 import { noteBlockId, notePageId, type NoteLinkTarget, type ReadingNoteSource } from "@research-assistant/core/notes";
 
 import { getNoteDocumentGateway } from "../core/public/documents";
@@ -124,15 +120,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   const currentLocation = useRef(navigation.location); currentLocation.current = navigation.location;
   const navigationRequest = useRef(0);
   const [isWritingFocused, setIsWritingFocused] = useState(false);
-  const [isGlobalSidebarExpanded, setIsGlobalSidebarExpanded] = useWorkspaceState("sidebar",true,workspaceBoolean);
   const [windowTabHost, setWindowTabHost] = useState<HTMLDivElement | null>(null);
-  const [isWritingSidebarExpanded, setIsWritingSidebarExpanded] = useWorkspaceState("writing-sidebar",false,workspaceBoolean);
-  const [isWritingWorkbenchVisible, setIsWritingWorkbenchVisible] = useState(() => readWorkspaceState("writing-visible",false,workspaceBoolean));
-  const usesWritingSidebar = workspaceView === "writing" && (isWritingWorkbenchVisible || navigation.location.presentation === "document");
-  const isSidebarExpanded = usesWritingSidebar ? isWritingSidebarExpanded : isGlobalSidebarExpanded;
-  const onWritingEditorVisibilityChange = useCallback((isWorkbenchVisible: boolean) => {
-    setIsWritingWorkbenchVisible(isWorkbenchVisible);
-  }, []);
   const writingOperation = useRef(false);
   const [writingBusy, setWritingBusy] = useState(false);
   const onWritingOperationBusyChange = useCallback((busy: boolean) => {
@@ -395,7 +383,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   };
   const writingHost: PluginWritingWorkspaceHostProps = {
     tabHost: windowTabHost, tabsActive: view === "writing" && textDocuments.activeId === undefined,
-    onOperationBusyChange: onWritingOperationBusyChange, onEditorVisibilityChange: onWritingEditorVisibilityChange,
+    onOperationBusyChange: onWritingOperationBusyChange,
     onFocusModeChange: setIsWritingFocused, onManuscriptOpened: () => setOpenResearchTarget(undefined),
     openManuscriptId: openResearchTarget?.kind === "manuscript" ? openResearchTarget.id : undefined,
     sourceNavigation: sourceNavigation.writing,
@@ -407,11 +395,19 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
     {...(pinnedNotePageId ? {pinnedPageId: notePageId(pinnedNotePageId)} : {})}
     openRequestKey={openNoteRequestKey} sourceNavigation={sourceNavigation.note}>{content}</CoreNoteWorkspaceHost></Suspense> : content;
 
+  const navigationButton = (item: (typeof NAV_ITEMS)[number]) => <ControlHint content={item.label} key={item.id} placement="right"><button
+    className={workspaceView === item.id ? "nav-item active" : "nav-item"}
+    aria-label={item.label}
+    aria-current={workspaceView === item.id ? "page" : undefined}
+    disabled={writingBusy && item.id !== "writing"}
+    onClick={() => { chooseView(item.id, undefined, textDocuments.restoreOwner(item.id)); }}
+    type="button"
+  ><span aria-hidden="true">{item.icon}</span></button></ControlHint>;
   return (
     <>
       <AppToaster />
     <AgentCanvasShell independent defaultOpen={initialChatOpen} topInset={36} onChooseContext={() => chooseView("writing")}>
-      <WorkbenchLayout sidebarExpanded={isSidebarExpanded} writingFocused={workspaceView === "writing" && isWritingFocused}
+      <WorkbenchLayout writingFocused={workspaceView === "writing" && isWritingFocused}
         toolbar={<AppWindowToolbar
         onTabHostChange={setWindowTabHost}
         tabHostActive
@@ -419,31 +415,9 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
         canGoBack={navigation.previous !== undefined && (!writingBusy || navigation.previous === "writing")}
         canGoForward={navigation.next !== undefined && (!writingBusy || navigation.next === "writing")}
         onBack={() => navigateHistory("back")} onForward={() => navigateHistory("forward")}
-        sidebarExpanded={isSidebarExpanded} onToggleSidebar={() => {
-          if (usesWritingSidebar) setIsWritingSidebarExpanded(expanded => !expanded);
-          else setIsGlobalSidebarExpanded(expanded => !expanded);
-        }}
       />}
-        navigation={<>{NAV_ITEMS.map((item) => (
-            <ControlHint content={item.label} key={item.id}><button
-              className={workspaceView === item.id ? "nav-item active" : "nav-item"}
-              aria-label={item.label}
-              disabled={writingBusy && item.id !== "writing"}
-              onClick={() => { chooseView(item.id, undefined, textDocuments.restoreOwner(item.id)); }}
-              type="button"
-            >
-              <span aria-hidden="true">{item.icon}</span>
-              {item.label}
-            </button></ControlHint>
-          ))}</>}
-        status={<div className="sidebar-note">
-            <span className="status-dot" />
-            <div>
-              <strong>{isDesktopRuntime() ? "本地桌面模式" : "浏览器预览模式"}</strong>
-              <span>{isDesktopRuntime() ? "SQLite 数据库" : `${storageBackend(getAppRuntime().storage)} 适配器`}</span>
-            </div>
-          </div>}
-        utilityActions={<AppUpdateControl/>}>
+        navigation={NAV_ITEMS.filter(item => item.id !== "settings").map(navigationButton)}
+        endNavigation={NAV_ITEMS.filter(item => item.id === "settings").map(navigationButton)}>
         {sourceNavigation.resourceDialog}
       <WorkspacePresentationProvider value={navigation.location.presentation ?? "workspace"}>{withCoreNoteHost(<main className={`main-area${view === "library" ? " library-main-area" : view === "writing" ? " writing-main-area" : view === "notes" ? " notes-main-area" : registeredViews.some(registered => registered.id === view) ? " registered-main-area" : " settings-main-area"}`}>
         {pluginStatuses.filter(status => (status.state === "deactivating" || status.state === "failed")
