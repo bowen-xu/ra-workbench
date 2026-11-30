@@ -20,11 +20,9 @@ import { WorkspaceTabsProvider, WorkspaceTabBar } from "../core/public/workbench
 import { WorkspacePresentationProvider, type WorkspacePresentation } from "../core/public/workbench";
 import { useNoteDocumentTabHost } from "../core/features/notes/workspace/useNoteDocumentTabHost";
 import { useTextDocuments } from "../core/components/text-editor/useTextDocuments";
-import { SettingsWorkspace } from "../core/features/settings/SettingsWorkspace";
 import {createPluginManagementGateway} from "../core/services/pluginManagementGateway";
 import {coreCapabilities} from "./coreCapabilities";
 import { notify } from "../core/public/feedback";
-import { ReadingNoteFloatingPanel } from "./notes/ReadingNoteFloatingPanel";
 import { AppWindowToolbar } from "../core/public/workbench";
 import { useWorkspaceNavigation, type WorkspaceView, type WorkspaceLocation } from "../core/useWorkspaceNavigation";
 import { NotesPreviewControl } from "../core/components/NotesPreviewControl";
@@ -54,6 +52,18 @@ import type {WorkspaceClosePort as NoteWorkspacePort} from "../core/contracts/wo
 const AiProviderSettings = lazy(async () => {
   const module = await import("../core/features/settings/AiProviderSettings");
   return {default: module.AiProviderSettings};
+});
+// Settings and the reading-note overlay are not needed to mount the initial
+// workbench shell. Keep them out of the first renderer dependency graph; both
+// remain production components and are loaded immediately when their surface
+// is first rendered.
+const SettingsWorkspace = lazy(async () => {
+  const module = await import("../core/features/settings/SettingsWorkspace");
+  return {default: module.SettingsWorkspace};
+});
+const ReadingNoteFloatingPanel = lazy(async () => {
+  const module = await import("./notes/ReadingNoteFloatingPanel");
+  return {default: module.ReadingNoteFloatingPanel};
 });
 interface AiSourceInspectionRequest {readonly source: ReadingNoteSource; readonly resolve: () => void; readonly reject: (reason: Error) => void;}
 
@@ -466,11 +476,13 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
 
         {textDocuments.surface}
         {(view === "settings" || hasVisitedSettings) && <div className="settings-workspace-host" hidden={view !== "settings" || textDocuments.activeId !== undefined}>
-          <SettingsWorkspace {...(pluginManagement ? {pluginManagement} : {})} active={view === "settings" && textDocuments.activeId === undefined} browserCaptureAvailable={libraryReady} onOpenApiSettings={trigger => { apiSettingsReturnFocus.current = trigger; setApiSettingsOpen(true); }} />
+          <Suspense fallback={<section className="coming-section"><p>正在载入设置…</p></section>}>
+            <SettingsWorkspace {...(pluginManagement ? {pluginManagement} : {})} active={view === "settings" && textDocuments.activeId === undefined} browserCaptureAvailable={libraryReady} onOpenApiSettings={trigger => { apiSettingsReturnFocus.current = trigger; setApiSettingsOpen(true); }} />
+          </Suspense>
         </div>}
       </main>)}</WorkspacePresentationProvider>
       </WorkbenchLayout>
-      <ReadingNoteFloatingPanel />
+      <Suspense fallback={null}><ReadingNoteFloatingPanel /></Suspense>
       </AgentCanvasShell>
       <PreviewResetControl />
       <NotesPreviewControl />
