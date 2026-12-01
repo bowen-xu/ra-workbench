@@ -45,13 +45,17 @@ export function identity(package_: RuntimePluginPackage): string {
   if (typeof id !== 'string' || !store.validId(id)) throw store.error('plugin_manifest_invalid', '插件 ID 无效。');
   const version = typeof manifest.version === 'string' ? manifest.version : '';
   if (Buffer.byteLength(version) > 128 || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(version)) throw store.error('plugin_manifest_invalid', '插件版本号无效。');
-  if (Object.hasOwn(manifest, 'native')) {
-    const native = manifest.native as Record<string, unknown> | null;
-    const os = process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : process.platform;
-    const arch = process.arch === 'arm64' ? 'aarch64' : process.arch === 'x64' ? 'x86_64' : process.arch;
-    if (native?.os !== os || native?.arch !== arch) throw store.error('plugin_native_platform_incompatible', '插件原生包的平台或架构与当前应用不兼容。');
-  }
+  if (!nativeSupported(manifest)) throw store.error('plugin_native_platform_incompatible', NATIVE_INCOMPATIBLE);
   return id;
+}
+export const NATIVE_INCOMPATIBLE = '插件原生包的平台或架构与当前应用不兼容。';
+/** A package without a native entry runs on every platform. */
+export function nativeSupported(manifest: Readonly<Record<string, unknown>>): boolean {
+  if (!Object.hasOwn(manifest, 'native')) return true;
+  const native = manifest.native as Record<string, unknown> | null;
+  const os = process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : process.platform;
+  const arch = process.arch === 'arm64' ? 'aarch64' : process.arch === 'x64' ? 'x86_64' : process.arch;
+  return native?.os === os && native?.arch === arch;
 }
 async function write(root: string, relative: string, bytes: Uint8Array): Promise<void> {
   files.relativePath(relative); const path = join(root, relative);

@@ -5,8 +5,18 @@ Node Core，完整迁移及功能一致性仍在验收。
 
 运行时插件的正式交付格式是 `.rax` 单文件包。它使用确定性 ZIP，根目录包含
 `manifest.json` 和全部插件资源。展开目录只用于开发、预览和测试，安装入口优先选择 `.rax`。
-父仓联调时，`RESEARCH_ASSISTANT_PLUGIN_MARKET_DIRECTORY` 指向的目录会作为开发插件市场。
-父仓的 `pnpm core:dev desktop` 会将 `dist/plugins/` 传入此变量。
+
+插件市场按以下顺序选择来源：
+
+| 环境变量 | 来源 |
+|---|---|
+| `RESEARCH_ASSISTANT_PLUGIN_MARKET_DIRECTORY` | 本地目录，布局为 `<plugin-id>/<version>.rax` |
+| `RESEARCH_ASSISTANT_PLUGIN_MARKET_URL` | 市场服务，须为 HTTPS 或本机 HTTP |
+| `RESEARCH_ASSISTANT_UPDATE_MANIFEST_URL` | 更新清单旁的 `plugins/` |
+| 均未设置 | `http://127.0.0.1:4174/plugins/` |
+
+`pnpm dev desktop` 默认使用本项目的 `dist/plugins`，父仓 `pnpm core:dev desktop` 传入父仓
+`dist/plugins`。只设置市场地址时，开发应用改用该服务。
 
 | 目录 | 职责 |
 |---|---|
@@ -39,9 +49,12 @@ pnpm bundle:release                     # 正式 identifier 的 .app + DMG
 pnpm release:local -- install           # 将 DMG 放入父仓 dist/install
 pnpm release:local -- update            # 将 DMG 放入父仓 dist/update
 pnpm release:local -- update --profile standard
-pnpm serve                               # 从父仓 dist 提供本地静态文件
+pnpm serve                               # 提供更新文件和插件市场，默认本项目 dist
 pnpm release:serve                       # 兼容别名
 ```
+
+`pnpm serve` 只监听本机，只读。`release:local` 的归档位于父仓 `dist`，要提供这些文件时在父仓运行
+`pnpm core:serve`，或用 `RESEARCH_ASSISTANT_RELEASE_DIRECTORY` 指定目录。
 
 `bundle:release` 会重新构建当前 Workbench、Core 和 Rust Docling daemon，去掉开发查询夹具、
 其他平台二进制、Koffi 的源代码与非当前平台预构建，并使用正式 Electron bundle

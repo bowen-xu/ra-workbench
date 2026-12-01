@@ -235,6 +235,45 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
               workspace:(document.querySelector('.knowledge-map-workspace')?.textContent??'').slice(0,400),
               alerts:[...document.querySelectorAll('[role="alert"],.inline-error')].map(item=>(item.textContent??'').slice(0,400))}};
         })()`);
+      } else if (action === 'plugin-market') {
+        // The production settings page, as a user operates it.
+        const ids = 'install' in value && Array.isArray(value.install) ? value.install.filter(entry => typeof entry === 'string') : [];
+        const enable = 'enable' in value && value.enable === true;
+        result = await window.webContents.executeJavaScript(`(async()=>{
+          const ids=${JSON.stringify(ids)}, enable=${JSON.stringify(enable)};
+          const wait=async(read,label)=>{const deadline=performance.now()+60000;for(;;){const found=read();if(found)return found;
+            if(performance.now()>deadline)throw new Error('DESKTOP_DEV_PLUGIN_MARKET_TIMEOUT:'+label+':'+(document.querySelector('.settings-workspace')?.textContent??'').slice(0,600));
+            await new Promise(resolve=>setTimeout(resolve,50));}};
+          const button=(text,root=document)=>[...root.querySelectorAll('button')].find(item=>item.textContent.trim()===text&&!item.disabled);
+          (await wait(()=>document.querySelector('button.nav-item[aria-label="设置"]'),'navigation')).click();
+          // The note host is loaded lazily once and then mounts the page again.
+          for(let current;;){const found=await wait(()=>document.querySelector('.settings-workspace'),'workspace');if(found===current)break;current=found;await new Promise(resolve=>setTimeout(resolve,3000));}
+          (await wait(()=>button('插件',document.querySelector('nav[aria-label="设置分类"]')??document.createElement('nav')),'settings')).click();
+          (await wait(()=>button('插件市场'),'market')).click();
+          const marketList='[role="group"][aria-label="插件市场"]', installedList='[role="group"][aria-label="已安装插件"]';
+          const idle=()=>document.querySelector('.plugin-settings-layout')?.getAttribute('aria-busy')==='false';
+          await wait(()=>document.querySelector(marketList)&&idle(),'market-list');
+          const rows=list=>[...document.querySelectorAll(list+' .plugin-settings-item')];
+          const pick=async(list,id)=>{await wait(()=>rows(list).length>0,'rows');
+            for(const row of rows(list)){row.click();await new Promise(resolve=>setTimeout(resolve,50));
+              if(document.querySelector('.plugin-settings-detail header p')?.textContent===id)return;}
+            throw new Error('DESKTOP_DEV_PLUGIN_MARKET_ROW_MISSING:'+id);};
+          const notices=[];
+          for(const id of ids){
+            await pick(marketList,id); button('安装',document.querySelector('.plugin-settings-detail')).click();
+            notices.push((await wait(()=>idle()&&!document.querySelector('.plugin-settings-detail .primary-button:not(:disabled)')&&document.querySelector('.plugin-settings-message'),'install-'+id)).textContent);
+          }
+          const market=rows(marketList).map(row=>row.textContent), reply=await window.researchAssistantDesktop.invoke('list_plugin_market','{}');
+          if(!reply.ok)throw new Error('DESKTOP_DEV_PLUGIN_MARKET_LISTING_FAILED'); const source=JSON.parse(reply.result.json).source;
+          const errors=[...document.querySelectorAll('.plugin-settings-error')].map(item=>item.textContent);
+          button('已安装').click();
+          await wait(()=>document.querySelector(installedList)||document.querySelector('.plugin-settings-toolbar select'),'installed');
+          if(enable)for(const id of ids){await pick(installedList,id);button('启用',document.querySelector('.plugin-settings-detail')).click();
+            await wait(()=>button('禁用',document.querySelector('.plugin-settings-detail'))&&idle(),'enable-'+id);}
+          await wait(()=>idle(),'installed-idle');
+          const installed=rows(installedList).map(row=>row.textContent);
+          return {source,market,installed,errors,notices,navigation:[...document.querySelectorAll('button.nav-item')].map(item=>item.getAttribute('aria-label'))};
+        })()`);
       } else if (action === 'literature-runtime-chain') {
         result = await window.webContents.executeJavaScript(`(async()=>{
           const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));

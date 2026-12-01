@@ -2,6 +2,7 @@
 import {act} from "react";
 import {createRoot, type Root} from "react-dom/client";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
+import type {PluginMarketItemView, PluginMarketViewGateway} from "./PluginMarketSettings";
 import {PluginManagementSettings, type ManagedPluginView, type PluginManagementViewGateway} from "./PluginManagementSettings";
 
 let root: Root, host: HTMLDivElement;
@@ -66,7 +67,7 @@ it("keeps the list when package selection is cancelled", async () => {
   await act(async () => root.render(<PluginManagementSettings gateway={gateway}/>));
   await click("导入本地插件");
   expect(host.querySelector('[aria-label="插件详情"]')?.textContent).toContain("笔记管理");
-  expect(host.textContent).not.toContain("已安装");
+  expect(host.textContent).not.toContain("已安装。");
   expect(host.querySelector('[role="alert"]')).toBeNull();
 });
 
@@ -91,4 +92,64 @@ it("cancels uninstall without a write, then confirms through the same port", asy
   await click("确认卸载");
   expect(gateway.uninstall).toHaveBeenCalledWith("notes");
   expect(host.textContent).toContain("尚未安装插件");
+});
+
+function marketItem(overrides: Partial<PluginMarketItemView["versions"][number]> = {}): PluginMarketItemView {
+  return {id: "writing", name: "写作管理", description: "稿件", versions: [
+    {version: "0.2.0", sha256: "a".repeat(64), bytes: 2048, relation: "available", dependencies: [], capabilities: [], ...overrides},
+    {version: "0.1.0", sha256: "b".repeat(64), bytes: 1024, relation: "available", dependencies: [], capabilities: []},
+  ]};
+}
+function market(item = marketItem()): PluginMarketViewGateway {
+  return {list: vi.fn(async () => ({issues: [], plugins: [item]})),
+    install: vi.fn(async (id, version) => ({...plugin, id, version, enabled: false}))};
+}
+async function openMarket(service: PluginMarketViewGateway): Promise<void> {
+  await act(async () => root.render(<PluginManagementSettings gateway={{...fixture(), market: service}}/>));
+  expect(service.list).not.toHaveBeenCalled();
+  await click("插件市场");
+}
+
+it("reads the market only when it is opened and installs the newest version", async () => {
+  const service = market();
+  await openMarket(service);
+  expect(host.textContent).toContain("0.2.0 · 未安装");
+  await click("安装");
+  expect(service.install).toHaveBeenCalledWith("writing", "0.2.0");
+  expect(host.textContent).toContain("写作管理 0.2.0 已安装。在“已安装”中启用后，重启工作台生效。");
+});
+
+it("installs the chosen older version", async () => {
+  const service = market();
+  await openMarket(service);
+  const select = host.querySelector("select")!;
+  await act(async () => {select.value = "0.1.0"; select.dispatchEvent(new Event("change", {bubbles: true}));});
+  await click("安装");
+  expect(service.install).toHaveBeenCalledWith("writing", "0.1.0");
+});
+
+it.each([[{relation: "installed" as const}, "已安装"], [{diagnostic: "plugin_native_platform_incompatible"}, "安装"]])("does not install %o", async (overrides, label) => {
+  const service = market(marketItem(overrides));
+  await openMarket(service);
+  expect([...host.querySelectorAll<HTMLButtonElement>(".primary-button")].find(node => node.textContent === label)?.disabled).toBe(true);
+});
+
+it("keeps the failed installation visible and can be retried", async () => {
+  const service = market();
+  vi.mocked(service.install).mockRejectedValueOnce(new Error("plugin_market_package_changed：内容已变化"));
+  await openMarket(service);
+  await click("安装");
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("plugin_market_package_changed");
+  await click("安装");
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+});
+
+it("shows an unreachable market and recovers on refresh", async () => {
+  const service = market();
+  vi.mocked(service.list).mockRejectedValueOnce(new Error("plugin_market_unreachable：无法连接"));
+  await openMarket(service);
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("plugin_market_unreachable");
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="刷新插件市场"]')!.click());
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(host.textContent).toContain("写作管理");
 });

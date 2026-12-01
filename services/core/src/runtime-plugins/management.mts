@@ -76,9 +76,10 @@ export async function managedPlugins(catalog: RuntimePluginCatalog): Promise<Man
     return {revision: guard.revision, plugins};
   } finally {await guard[Symbol.asyncDispose]();}
 }
-export async function installManagedPlugin(catalog: RuntimePluginCatalog, source: string, expectedRevision: string): Promise<RuntimePluginPackage> {
+export async function installManagedPlugin(catalog: RuntimePluginCatalog, source: string, expectedRevision: string, accept?: (package_: RuntimePluginPackage) => void): Promise<RuntimePluginPackage> {
   const manager = catalog.manager(), staged = await install.stage(source, manager.root);
   try {
+    accept?.(staged.package_);
     const id = install.identity(staged.package_), guard = await store.registry(manager.root);
     try {
       guard.expect(expectedRevision);

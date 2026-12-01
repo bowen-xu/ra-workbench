@@ -5,6 +5,7 @@ import {executeCoreCommand} from './command-execution.mts';
 import {encodeCoreCommandError} from './command-errors.mts';
 import {encodeCoreCommandResult} from './command-results.mts';
 import type {CommandReply, CommandRuntimeFailure} from './command-protocol.mts';
+import {dispatchExtensionCommand, isExtensionCommand} from './extension-commands.mts';
 import {dispatchPluginOperation, PLUGIN_OPERATION_COMMAND} from '../runtime-plugins/host-operations/index.mts';
 export type {CommandReply, CommandRuntimeFailure} from './command-protocol.mts';
 
@@ -22,6 +23,7 @@ function runtimeFailure(code: string, message: string, phase: CommandRuntimeFail
  */
 export async function dispatchCoreCommand(context: CommandContext, requestId: string, command: string, payload: Uint8Array): Promise<CommandReply> {
   if (command === PLUGIN_OPERATION_COMMAND) return dispatchPluginOperation(context, requestId, payload, dispatchCoreCommand);
+  if (isExtensionCommand(command)) return dispatchExtensionCommand(context, requestId, command, payload);
   const identity = {requestId, command}; let result: unknown;
   try {result = await executeCoreCommand(context, command, payload);} catch (cause) {
     if (cause instanceof CommandArgumentsError) return {...identity, ok: false, error: {kind: 'runtime', failure: {

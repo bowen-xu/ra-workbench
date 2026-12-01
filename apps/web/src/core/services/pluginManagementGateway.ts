@@ -3,6 +3,7 @@ import {resolveBuiltinPlugins} from "@research-assistant/workbench-sdk/compositi
 import {invoke} from "../runtime/platformCore";
 import {open} from "../runtime/platformDialog";
 import type {ManagedPluginView, PluginManagementViewGateway} from "../features/settings/PluginManagementSettings";
+import type {PluginMarketItemView, PluginMarketRelation, PluginMarketVersionView, PluginMarketView} from "../features/settings/PluginMarketSettings";
 
 interface InstalledPlugin {
   readonly packageKey: string;
@@ -42,6 +43,28 @@ function decodeListing(value: unknown): Listing {
   return {revision, plugins};
 }
 
+interface MarketEntry {readonly version: string; readonly sha256: string; readonly bytes: number; readonly relation: PluginMarketRelation; readonly manifest: unknown; readonly diagnostic?: unknown;}
+interface MarketListing {readonly view: Omit<PluginMarketView, "plugins">; readonly plugins: readonly {readonly id: string; readonly versions: readonly MarketEntry[]}[];}
+const relations: readonly string[] = ["available", "installed", "update", "rebuilt", "older"] satisfies readonly PluginMarketRelation[];
+function marketText(value: unknown): string {
+  if (typeof value !== "string" || value.length > 4096) throw new Error("plugin_market_response_invalid");
+  return value;
+}
+function decodeMarket(value: unknown): MarketListing {
+  const raw = record(value);
+  if (!Array.isArray(raw.plugins) || !Array.isArray(raw.issues)) throw new Error("plugin_market_response_invalid");
+  return {view: {issues: raw.issues.map((entry: unknown) => {const row = record(entry); return {file: marketText(row.file), code: marketText(row.code), message: marketText(row.message)};})},
+  plugins: raw.plugins.map((entry: unknown) => {
+    const row = record(entry);
+    if (!Array.isArray(row.versions) || row.versions.length === 0) throw new Error("plugin_market_response_invalid: versions");
+    return {id: marketText(row.id), versions: row.versions.map((item: unknown): MarketEntry => {
+      const version = record(item);
+      if (typeof version.bytes !== "number" || typeof version.relation !== "string" || !relations.includes(version.relation)) throw new Error("plugin_market_response_invalid: version");
+      return {version: marketText(version.version), sha256: contentKey(version.sha256), bytes: version.bytes, relation: version.relation as PluginMarketRelation, manifest: version.manifest, ...(version.diagnostic === undefined ? {} : {diagnostic: record(version.diagnostic)})};
+    })};
+  })};
+}
+
 function failure(reason: unknown): Error {
   if (reason instanceof Error) return reason;
   if (reason && typeof reason === "object") {
@@ -56,6 +79,7 @@ const descriptions: Record<string, {name: string; description: string}> = {
   literature_library: {name: "文献管理", description: "整理文献、阅读 PDF，管理来源与研究证据。"},
   note_manager: {name: "笔记管理", description: "在工作台中组织、搜索和管理笔记。"},
   writing_projects: {name: "写作管理", description: "组织稿件、引用与编译流程。"},
+  "knowledge-map": {name: "知识地图", description: "用树形或图布局整理问题、概念与关联。"},
 };
 
 /** Settings administration is Core-owned. SDK preflight is reused without
@@ -73,6 +97,7 @@ export function createPluginManagementGateway(options: {
   },
 }): PluginManagementViewGateway {
   let listing: Listing | undefined;
+  let market: MarketListing | undefined;
   async function call(command: string, args?: Record<string, unknown>): Promise<unknown> {
     try {return await effects.invoke(command, args);}
     catch (reason) {throw failure(reason);}
@@ -102,8 +127,7 @@ export function createPluginManagementGateway(options: {
       description: descriptions[id]?.description ?? "独立安装的本地工作台插件。",
       version: typeof raw.version === "string" ? raw.version : "未知",
       enabled: row.enabled, runtime, pendingRemoval: row.removed, origin: row.origin,
-      dependencies: manifest ? [...manifest.dependencies.required.map(dep => `${dep.id} · API ${dep.apiVersion}`),
-        ...manifest.dependencies.optional.map(dep => `${dep.id} · API ${dep.apiVersion}（可选）`)] : [],
+      dependencies: manifest ? requirements(manifest) : [],
       capabilities: manifest?.provides.map(capability => `${capability.id} · v${capability.version}`) ?? [],
       ...(diagnostic ? {diagnostic} : {}),
     };
@@ -132,8 +156,45 @@ export function createPluginManagementGateway(options: {
       pluginId: id, ...(removed ? {} : {enabled}), expectedRevision: snapshot.revision,
     });
   }
+  const requirements = (manifest: RuntimePluginManifest) => [...manifest.dependencies.required.map(dep => `${dep.id} · API ${dep.apiVersion}`),
+    ...manifest.dependencies.optional.map(dep => `${dep.id} · API ${dep.apiVersion}（可选）`)];
+  function marketVersion({manifest: raw, diagnostic, ...entry}: MarketEntry): PluginMarketVersionView {
+    try {
+      if (diagnostic !== undefined) throw failure(diagnostic);
+      const manifest = decodePluginManifest(record(raw));
+      assertPluginCompatibility(manifest);
+      return {...entry, dependencies: requirements(manifest), capabilities: manifest.provides.map(capability => `${capability.id} · v${capability.version}`)};
+    } catch (reason) {return {...entry, dependencies: [], capabilities: [], diagnostic: failure(reason).message};}
+  }
+  async function listMarket(): Promise<PluginMarketView> {
+    market = decodeMarket(await call("list_plugin_market"));
+    const installed = await list();
+    return {...market.view, plugins: market.plugins.map(({id, versions}): PluginMarketItemView => {
+      const current = installed.find(row => row.id === id && !row.pendingRemoval);
+      return {id, name: descriptions[id]?.name ?? id, description: descriptions[id]?.description ?? "独立安装的本地工作台插件。",
+        versions: versions.map(marketVersion), ...(current ? {installedVersion: current.version} : {})};
+    })};
+  }
+  /** Installs exactly the archive that was listed. An enabled plugin stays
+   * enabled; a new one is enabled separately, like every other import. */
+  async function installFromMarket(id: string, version: string): Promise<ManagedPluginView> {
+    const entry = market?.plugins.find(plugin => plugin.id === id)?.versions.find(item => item.version === version);
+    if (!entry) throw new Error("plugin_market_refresh_required：请先刷新插件市场。");
+    const previous = (await list()).find(row => row.id === id && !row.pendingRemoval);
+    const installed = record(await call("install_market_plugin", {pluginId: id, version, sha256: entry.sha256, expectedRevision: current().revision}));
+    const key = contentKey(installed.packageKey);
+    await list();
+    if (previous?.enabled && current().plugins.some(row => row.packageKey === key && !row.enabled)) {
+      try {await mutate(id, true, false);}
+      catch (reason) {throw new Error(`新版本已安装，但未能启用，请在“已安装”中处理。${failure(reason).message}`, {cause: reason});}
+    }
+    const result = (await list()).find(row => row.id === id);
+    if (!result) throw new Error(`plugin_install_receipt_missing: ${key}`);
+    return result;
+  }
   return {
     list,
+    market: {list: listMarket, install: installFromMarket},
     ...(options.subscribe ? {subscribe: options.subscribe} : {}),
     async importPackage() {
       const path = await effects.choosePackage();

@@ -85,7 +85,7 @@ export class RuntimePluginCatalog implements AsyncDisposable {
     } catch (cause) {if (cause instanceof RuntimePluginError) throw cause.package(packageKey); throw cause;}
   }
   managedPlugins() {return managedPlugins(this);}
-  installManagedPlugin(source: string, expectedRevision: string) {return installManagedPlugin(this, source, expectedRevision);}
+  installManagedPlugin(source: string, expectedRevision: string, accept?: (package_: RuntimePluginPackage) => void) {return installManagedPlugin(this, source, expectedRevision, accept);}
   setManagedPlugin(id: string, enabled: boolean, removed: boolean, expectedRevision: string) {return setManagedPlugin(this, id, enabled, removed, expectedRevision);}
   async [Symbol.asyncDispose](): Promise<void> {
     if (this.disposed) return; this.disposed = true;

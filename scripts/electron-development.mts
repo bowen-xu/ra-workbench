@@ -61,12 +61,17 @@ export async function startElectronDevelopment(options: ElectronDevelopmentOptio
     async launch(generation): Promise<DevelopmentApplication> {
       const executable = await desktopDevelopmentLauncher(root, generation);
       const launchStartedAtMs = Date.now();
-      const pluginMarket = process.env.RESEARCH_ASSISTANT_PLUGIN_MARKET_DIRECTORY ?? path.join(profile, 'plugins');
+      // The market offers packages for installation. It is never scanned as a
+      // directory of unpacked plugins. A market service can be tried instead.
+      const service = process.env.RESEARCH_ASSISTANT_PLUGIN_MARKET_DIRECTORY === undefined && process.env.RESEARCH_ASSISTANT_PLUGIN_MARKET_URL !== undefined;
+      const pluginMarket = path.resolve(process.env.RESEARCH_ASSISTANT_PLUGIN_MARKET_DIRECTORY ?? path.join(root, 'dist/plugins'));
+      if (!service) await mkdir(pluginMarket, {recursive: true});
       const environment: NodeJS.ProcessEnv = {...process.env, RA_DEVELOPMENT_DATA_DIRECTORY: profile,
         RA_DESKTOP_DEVELOPMENT_GENERATION: generation, RA_DESKTOP_RENDERER_URL: renderer,
         RESEARCH_ASSISTANT_DEVELOPMENT_LAUNCH_STARTED_AT: String(launchStartedAtMs),
         RESEARCH_ASSISTANT_DEVELOPMENT_DATA_DIRECTORY: path.join(profile, 'data'),
-        RESEARCH_ASSISTANT_RUNTIME_PLUGIN_DIRECTORY: pluginMarket, ORT_DISABLE_TELEMETRY: '1'};
+        RESEARCH_ASSISTANT_RUNTIME_PLUGIN_DIRECTORY: path.join(profile, 'plugins'),
+        ...(service ? {} : {RESEARCH_ASSISTANT_PLUGIN_MARKET_DIRECTORY: pluginMarket}), ORT_DISABLE_TELEMETRY: '1'};
       delete environment.ELECTRON_RUN_AS_NODE; delete environment.RA_MIGRATION_VERIFY;
       const child = spawn(executable, [generation, '--desktop-development', ...(options.verify ? ['--verify-desktop-development'] : [])],
         {cwd: root, env: environment, detached: true, stdio: ['ignore', 'inherit', 'inherit', 'ipc']});

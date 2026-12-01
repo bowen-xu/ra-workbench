@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import {mkdir, mkdtemp, rm, symlink, writeFile} from 'node:fs/promises';
+import {request} from 'node:http';
+import type {AddressInfo} from 'node:net';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import test, {type TestContext} from 'node:test';
+import {createReleaseServer, releaseDirectory} from './serve-release.mts';
+
+async function start(t: TestContext, files: Readonly<Record<string, string>>) {
+  const parent = await mkdtemp(path.join(tmpdir(), 'release-service-')), root = path.join(parent, 'dist');
+  await mkdir(root);
+  for (const [name, text] of Object.entries(files)) {
+    await mkdir(path.dirname(path.join(root, name)), {recursive: true});
+    await writeFile(path.join(root, name), text);
+  }
+  const server = createReleaseServer(root);
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+  t.after(async () => {
+    await new Promise<void>(done => {server.close(() => done()); server.closeAllConnections();});
+    await rm(parent, {recursive: true, force: true});
+  });
+  const port = (server.address() as AddressInfo).port;
+  // The raw path reaches the server, unlike a path normalized by fetch.
+  const raw = (pathname: string, method = 'GET') => new Promise<{status: number; body: string}>((resolve, reject) => {
+    const client = request({host: '127.0.0.1', port, path: pathname, method}, response => {
+      let body = '';
+      response.setEncoding('utf8').on('data', chunk => {body += chunk;}).on('end', () => resolve({status: response.statusCode ?? 0, body}));
+    });
+    client.on('error', reject).end();
+  });
+  return {parent, root, raw};
+}
+
+test('the service directory is the passed one, or this project\'s own dist', () => {
+  assert.equal(releaseDirectory({RESEARCH_ASSISTANT_RELEASE_DIRECTORY: '/parent/dist'}), '/parent/dist');
+  assert.equal(releaseDirectory({}), path.resolve(import.meta.dirname, '../dist'));
+});
+test('updates and plugin files are served read-only', async t => {
+  const {raw} = await start(t, {'latest.json': '{"version":"1.0.0"}', 'plugins/notes/0.1.0.rax': 'bytes'});
+  assert.deepEqual(await raw('/latest.json'), {status: 200, body: '{"version":"1.0.0"}'});
+  assert.deepEqual(await raw('/plugins/notes/0.1.0.rax'), {status: 200, body: 'bytes'});
+  assert.deepEqual(await raw('/latest.json', 'HEAD'), {status: 200, body: ''});
+  for (const method of ['POST', 'PUT', 'DELETE']) assert.equal((await raw('/latest.json', method)).status, 405);
+  assert.equal((await raw('/plugins/')).status, 404);
+});
+test('nothing outside the directory, hidden or linked is served', async t => {
+  const {parent, root, raw} = await start(t, {'.state/secret': 'x', 'latest.json': '{}'});
+  await writeFile(path.join(parent, 'outside'), 'x');
+  await symlink(path.join(parent, 'outside'), path.join(root, 'linked'));
+  await symlink(parent, path.join(root, 'folder'));
+  for (const target of ['/../outside', '/%2e%2e/outside', '/..%2foutside', '/.state/secret', '/linked', '/folder/outside', '/%00', '/%zz'])
+    assert.equal((await raw(target)).status, 404, target);
+});
+test('the plugin list is read for every request', async t => {
+  const {root, raw} = await start(t, {'latest.json': '{}'});
+  assert.deepEqual(JSON.parse((await raw('/plugins/index.json')).body), {formatVersion: 1, plugins: [], issues: []});
+  await mkdir(path.join(root, 'plugins/notes'), {recursive: true});
+  await writeFile(path.join(root, 'plugins/notes/0.1.0.rax'), 'not a zip');
+  const index = JSON.parse((await raw('/plugins/index.json')).body) as {issues: {file: string; code: string}[]};
+  assert.deepEqual(index.issues.map(issue => [issue.file, issue.code]), [['notes/0.1.0.rax', 'plugin_archive_invalid']]);
+});

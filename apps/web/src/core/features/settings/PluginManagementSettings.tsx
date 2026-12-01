@@ -1,7 +1,9 @@
 import {useEffect, useRef, useState} from "react";
-import {Box, Download, Search, RefreshCw} from "lucide-react";
+import {Download, Search, RefreshCw} from "lucide-react";
 import {DialogHeading} from "@ariakit/react";
 import {Dialog} from "../../components/overlay/OverlayDialog";
+import {PluginListDetail} from "./PluginListDetail";
+import {PluginMarketSettings, type PluginMarketViewGateway} from "./PluginMarketSettings";
 import "./PluginManagementSettings.css";
 
 export interface ManagedPluginView {
@@ -25,6 +27,7 @@ export interface PluginManagementViewGateway {
   setEnabled(id: string, enabled: boolean): Promise<void>;
   uninstall(id: string): Promise<void>;
   subscribe?(listener: () => void): () => void;
+  readonly market?: PluginMarketViewGateway;
 }
 
 const statuses = {active: "运行中", disabled: "已禁用", blocked: "加载受阻", restart: "待重启生效", loading: "正在加载"};
@@ -42,6 +45,7 @@ export function PluginManagementSettings({gateway, active = true, preview = fals
   const [loading, setLoading] = useState(Boolean(gateway));
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const [page, setPage] = useState<"installed" | "market">("installed");
   const [removing, setRemoving] = useState<ManagedPluginView>();
   const readGeneration = useRef(0);
 
@@ -110,8 +114,17 @@ export function PluginManagementSettings({gateway, active = true, preview = fals
         <Download size={16} aria-hidden="true"/>导入本地插件
       </button>
     </header>
+    <div className="plugin-settings-pages" role="group" aria-label="插件页面">
+      <button type="button" aria-pressed={page === "installed"} onClick={() => setPage("installed")}>已安装</button>
+      <button type="button" aria-pressed={page === "market"} onClick={() => setPage("market")}>插件市场</button>
+    </div>
     {preview && <p className="plugin-settings-message" role="note">交互预览 · 使用合成插件数据</p>}
     {!gateway && <p className="plugin-settings-message" role="status">本地插件管理需要桌面应用。</p>}
+    {page === "market" ? <PluginMarketSettings active={active} {...(gateway?.market ? {gateway: gateway.market} : {})} onInstalled={plugin => {
+      select(plugin.id);
+      readGeneration.current += 1;
+      void gateway?.list().then(setPlugins, reason => setError(reason instanceof Error ? reason.message : String(reason)));
+    }}/> : <>
     {error && <p className="plugin-settings-error" role="alert">{error}</p>}
     {notice && <p className="plugin-settings-message" role="status">{notice}</p>}
     <div className="plugin-settings-toolbar">
@@ -133,24 +146,10 @@ export function PluginManagementSettings({gateway, active = true, preview = fals
       </button>
     </div>
     {loading ? <p role="status" className="settings-empty">正在读取插件…</p> :
-      <div className="plugin-settings-layout" aria-busy={busy}>
-        <div className="plugin-settings-list" role="group" aria-label="已安装插件">
-          {visible.map(plugin =>
-            <button key={plugin.id} type="button" aria-pressed={selected?.id === plugin.id}
-              className="plugin-settings-item" onClick={() => select(plugin.id)}>
-              <Box size={22} aria-hidden="true"/>
-              <span><strong>{plugin.name}</strong><small>{plugin.version} · {statuses[plugin.runtime]}</small></span>
-            </button>)}
-          {visible.length === 0 &&
-            <p className="settings-empty">{!gateway ? "接入安装服务后显示已安装插件" :
-              plugins.length ? "没有匹配的插件" : "尚未安装插件"}</p>}
-        </div>
-        {selected && <section className="plugin-settings-detail" aria-label="插件详情">
-          <header>
-            <Box size={30} aria-hidden="true"/>
-            <div><h3>{selected.name}</h3><p>{selected.id}</p></div>
-          </header>
-          <p>{selected.description}</p>
+      <PluginListDetail label="已安装插件" busy={busy} selected={selected} onSelect={select}
+        items={visible.map(plugin => ({id: plugin.id, name: plugin.name, note: `${plugin.version} · ${statuses[plugin.runtime]}`}))}
+        empty={!gateway ? "接入安装服务后显示已安装插件" : plugins.length ? "没有匹配的插件" : "尚未安装插件"}>
+        {selected && <>
           <div className="plugin-settings-actions">
             <button type="button" disabled={!gateway || busy || loading || selected.pendingRemoval} onClick={() => void run(async service => {
               await service.setEnabled(selected.id, !selected.enabled);
@@ -172,8 +171,9 @@ export function PluginManagementSettings({gateway, active = true, preview = fals
           </dl>
           {selected.runtime === "restart" && <p className="plugin-settings-message">{selected.pendingRemoval ? "已安排卸载，重启工作台后完成。" : "重启工作台后应用此更改。"}</p>}
           {selected.diagnostic && <p role="alert" className="plugin-settings-error">{selected.diagnostic}</p>}
-        </section>}
-      </div>}
+        </>}
+      </PluginListDetail>}
+    </>}
     {removing && <Dialog open onClose={() => {if (!busy) setRemoving(undefined);}}
       backdrop={<div className="plugin-settings-backdrop"/>}
       className="plugin-settings-dialog" aria-describedby="plugin-uninstall-description">
