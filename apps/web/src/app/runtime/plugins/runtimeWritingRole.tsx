@@ -24,7 +24,7 @@ const ignoreFailure = () => undefined;
  * owner remains private to the mounted Runtime and outlives either UI role. */
 export function useRuntimeWritingRole(workbench: RuntimePluginWorkbench | undefined,
   views: readonly RegisteredPluginView[]): RuntimeWritingRole {
-  const registration = views.find(view => view.pluginId === "writing_projects" && view.id === "writing" && view.writing);
+  const registration = views.find(view => view.id === "writing" && view.writing);
   const [publication, setPublication] = useState<Publication>();
   const current = useRef<Publication | undefined>(undefined);
   const latest = useRef(registration); latest.current = registration;

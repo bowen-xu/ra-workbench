@@ -36,8 +36,6 @@ export {ShimmerTextDemo} from "../apps/web/src/app/previews/components/ShimmerTe
 export {HbsAdaptersPreview} from "../apps/web/src/app/previews/hbs-adapters/HbsAdaptersPreview";
 export {noteRendererGateway} from "../apps/web/src/app/previews/hbs-adapters/noteGateway";
 export {ProductionWorkbenchRoot} from "../apps/web/src/app/ProductionWorkbenchRoot";
-export type {AttachmentByteResponse, ReadingPositionResponse} from "../apps/web/src/app/runtime/literature/literatureAttachmentTransport";
-export {attachmentBytes, readingState, readingStateArguments} from "../apps/web/src/app/runtime/literature/literatureAttachmentTransport";
 export {createRuntimePluginWorkbench} from "../apps/web/src/app/runtime/plugins/runtimePluginWorkbench";
 export type {RuntimePluginWorkbench} from "../apps/web/src/app/runtime/plugins/runtimePluginWorkbench";
 export {electronWritingCheckpointGateway} from "../apps/web/src/app/runtime/writing/electronWritingCheckpointGateway";

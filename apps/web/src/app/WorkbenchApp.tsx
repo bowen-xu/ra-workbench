@@ -83,9 +83,9 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   }) : undefined, [runtimePlugins]);
   const registeredViews = useSyncExternalStore(runtimePlugins?.views.subscribe ?? noViewSubscription,
     runtimePlugins?.views.getSnapshot ?? emptyViews);
-  const libraryContribution = libraryWorkspaceContribution(registeredViews);
   const pluginStatuses = useSyncExternalStore(runtimePlugins?.subscribe ?? noViewSubscription,
     runtimePlugins?.getSnapshot ?? emptyPluginStatuses);
+  const libraryContribution = libraryWorkspaceContribution(registeredViews, pluginStatuses);
   const runtimeLoaded = useSyncExternalStore(runtimePlugins?.subscribeInitialLoad ?? noViewSubscription,
     runtimePlugins?.isInitialLoadComplete ?? initialLoadComplete);
   const presentationBlocked = (registered: RegisteredPluginView): boolean => pluginStatuses.some(status =>
@@ -179,7 +179,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
       const port = registeredPorts.current.get(registered)?.current;
       if (port && !await port.prepareClose(true)) return false;
       if (!current()) return false;
-      if ((registered.writing || registered === libraryWorkspaceContribution(runtimePlugins?.views.getSnapshot() ?? [])
+      if ((registered.writing || registered === libraryWorkspaceContribution(runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [])
         || currentLocation.current.view === registered.id) && !await getReaderCloseCoordinator().prepareAll()) return false;
       // Preparation never changes navigation or drops a ref. The registry
       // publishes final removal; existing navigation reconciliation handles it.
@@ -215,10 +215,10 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   function showReadingSource(source: ReadingNoteSource): void {
     pendingEvidenceNavigation.current?.reject(new Error("已由新的来源定位请求取代"));
     pendingEvidenceNavigation.current = undefined;
-    readingSourceOwner.current = sourceDomainProvider(composition, runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "literature_library");
+    readingSourceOwner.current = sourceDomainProvider(composition, runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "literature");
     readingSourceSequence.current++; setReadingSource(source);
   }
-  const librarySourceOwner = sourceDomainProvider(composition, registeredViews, pluginStatuses, "literature_library");
+  const librarySourceOwner = sourceDomainProvider(composition, registeredViews, pluginStatuses, "literature");
   useEffect(() => {
     const pending = pendingEvidenceNavigation.current;
     if (!readingSourceOwner.current || readingSourceOwner.current === librarySourceOwner) return;
@@ -273,7 +273,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
     const inspectReadingSource = (event: Event): void => {
       const request = (event as CustomEvent<AiSourceInspectionRequest>).detail;
       event.preventDefault();
-      const owner = sourceDomainProvider(composition, runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "literature_library");
+      const owner = sourceDomainProvider(composition, runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "literature");
       if (!owner) {request.reject(new Error("plugin_unavailable：文献管理插件未就绪；来源与原资源已保留。")); return;}
       if (!chooseView("library")) { request.reject(new Error("当前操作尚未结束，无法打开来源")); return; }
       showReadingSource(request.source);
@@ -472,8 +472,9 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
 
 export function WorkbenchApp({composition, ...props}: {readonly composition: WorkbenchComposition; readonly runtimePlugins?: RuntimePluginWorkbench; readonly initialChatOpen?: boolean; readonly initialLocation?: WorkspaceLocation}): React.JSX.Element {
   const views = useSyncExternalStore(props.runtimePlugins?.views.subscribe ?? noViewSubscription, props.runtimePlugins?.views.getSnapshot ?? emptyViews);
+  const statuses = useSyncExternalStore(props.runtimePlugins?.subscribe ?? noViewSubscription, props.runtimePlugins?.getSnapshot ?? emptyPluginStatuses);
   const runtimeWriting = useRuntimeWritingRole(props.runtimePlugins, views);
   const WritingSession = runtimeWriting.Session;
-  const ReadingActions = libraryWorkspaceContribution(views)?.reading?.ReadingActions;
+  const ReadingActions = libraryWorkspaceContribution(views, statuses)?.reading?.ReadingActions;
   return <AgentConversationAdaptersProvider {...(WritingSession ? {WritingSession} : {})}><ReadingNotePresentationProvider {...(ReadingActions ? {ResearchActions: ReadingActions} : {})}><WorkspaceTabsProvider><AppContent composition={composition} runtimeWriting={runtimeWriting} {...props}/>{runtimeWriting.host}</WorkspaceTabsProvider></ReadingNotePresentationProvider></AgentConversationAdaptersProvider>;
 }

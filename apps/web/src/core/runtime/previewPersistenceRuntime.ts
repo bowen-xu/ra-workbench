@@ -35,6 +35,7 @@ export function withPreviewPersistence(runtime: AppRuntime): AppRuntime {
     proxies.set(target, proxy); return proxy;
   }
   return {...runtime, gateways: wrap(runtime.gateways),
+    ...(runtime.hostPorts ? {hostPorts: wrap(runtime.hostPorts)} : {}),
     ...(runtime.invoke ? {invoke: wrap({invoke: runtime.invoke}).invoke} : {}),
     dispose() { try { runtime.dispose(); } finally { port.close(); } },
   };

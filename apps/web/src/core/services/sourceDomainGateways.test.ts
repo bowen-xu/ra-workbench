@@ -33,7 +33,7 @@ it("uses providers installed on the same owner even when the source facade was o
   const literature = getLiteratureGateway(), writing = getWritingGateway();
   const get = vi.fn(async () => ({id: "paper-7"})), list = vi.fn(async () => []);
   const listManuscripts = vi.fn(async () => []), listFiles = vi.fn(async () => []);
-  owner.gateways.getLiteratureGateway = {get, list} as unknown as NonNullable<AppRuntime["gateways"]["getLiteratureGateway"]>;
+  owner.hostPorts = {"literature.citations": {get, list}};
   owner.gateways.getWritingGateway = {listManuscripts, listFiles} as unknown as NonNullable<AppRuntime["gateways"]["getWritingGateway"]>;
   await expect(literature.get("paper-7")).resolves.toEqual({id: "paper-7"});
   await expect(literature.list()).resolves.toEqual([]);
@@ -47,7 +47,7 @@ it("uses providers installed on the same owner even when the source facade was o
 it("preserves a provided domain's failure and diagnostics for inventories and explicit reads", async () => {
   const failure = {code: "source_read_failed", requestId: "request-7", operationId: "operation-9", status: 503, message: "safe original cause"};
   const reject = vi.fn(async () => {throw failure;});
-  owner.gateways.getLiteratureGateway = {get: reject, list: reject} as unknown as NonNullable<AppRuntime["gateways"]["getLiteratureGateway"]>;
+  owner.hostPorts = {"literature.citations": {get: reject, list: reject}};
   owner.gateways.getWritingGateway = {listManuscripts: reject, listFiles: reject} as unknown as NonNullable<AppRuntime["gateways"]["getWritingGateway"]>;
   for (const read of [
     () => getLiteratureGateway().list(), () => getLiteratureGateway().get("paper-7"),

@@ -27,7 +27,7 @@ function contribution(): PluginViewContribution {
 function plugin(id: string, activate: RuntimePluginModule["activate"]): LoadedRuntimePlugin {
   return {manifest: decodePluginManifest({formatVersion: 1, id, version: "1.0.0", apiVersion: 1,
     entry: "assets/entry.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME,
-    dependencies: {required: [], optional: []}, provides: [], consumes: {required: [], optional: []}}),
+    dependencies: {required: [], optional: []}, provides: id === "writing_projects" ? [{id: "writing.projects", version: 1}] : [], consumes: {required: [], optional: []}}),
   module: {activate}, entryUrl: "/plugins/" + "a".repeat(64) + "/assets/entry.js", styles: []};
 }
 function catalog(loaded: LoadedRuntimePlugin): RuntimePluginLoadResult {

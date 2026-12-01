@@ -65,15 +65,15 @@ const projectCommands = {
   list_writing_document_checkpoints: "list_runtime_writing_document_checkpoints",
 } as const;
 
-function unavailable(code: string, message: string, packageKey: string): Error {
-  return Object.assign(new Error(message), {code, packageKey, pluginId: "writing_projects"});
+function unavailable(code: string, message: string, packageKey: string, pluginId: string): Error {
+  return Object.assign(new Error(message), {code, packageKey, pluginId});
 }
 
 /** Bind the original Core-selected ports before the package's production roles
  * mount. The instance retains them until view/save cleanup has completed. */
 export function bindRuntimeWritingWorkbench(plugin: LoadedRuntimePlugin, assertRetained: () => void): (() => void) | undefined {
   const {packageKey, manifest} = plugin;
-  if (manifest.id !== "writing_projects" || !packageKey || !/^[0-9a-f]{64}$/u.test(packageKey) || manifest.native?.protocolVersion !== 2
+  if (!packageKey || !/^[0-9a-f]{64}$/u.test(packageKey) || manifest.native?.protocolVersion !== 2
     || !manifest.provides.some(capability => capability.id === "writing.project-files" && capability.version === 1)) return undefined;
   const key = packageKey;
   const runtime = getAppRuntime();
@@ -85,11 +85,11 @@ export function bindRuntimeWritingWorkbench(plugin: LoadedRuntimePlugin, assertR
   let active = true;
   const current = (): void => {
     assertRetained();
-    if (!active || getAppRuntime() !== runtime || runtime.gateways.getWritingGateway !== gateway) throw unavailable("writing_gateway_unavailable", "原写作适配已结束，请核对当前插件实例。", packageKey);
+    if (!active || getAppRuntime() !== runtime || runtime.gateways.getWritingGateway !== gateway) throw unavailable("writing_gateway_unavailable", "原写作适配已结束，请核对当前插件实例。", packageKey, manifest.id);
   };
   async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
     current();
-    if (!Object.hasOwn(projectCommands, command)) throw unavailable("writing_gateway_unavailable", `当前写作包尚未接入 ${command}。`, key);
+    if (!Object.hasOwn(projectCommands, command)) throw unavailable("writing_gateway_unavailable", `当前写作包尚未接入 ${command}。`, key, manifest.id);
     const target = projectCommands[command as keyof typeof projectCommands];
     try {return await dispatch(target, {...args, packageKey}) as T;}
     catch (reason) {throw nativeWritingOperationFailure(reason, key);}
@@ -97,7 +97,7 @@ export function bindRuntimeWritingWorkbench(plugin: LoadedRuntimePlugin, assertR
   const gateway = createElectronWritingGateway(invoke, async sourcePath => {
     current();
     if (!manifest.provides.some(capability => capability.id === "writing.import-preview" && capability.version === 1))
-      throw unavailable("writing_gateway_unavailable", "当前写作包尚未提供导入预览。", packageKey);
+      throw unavailable("writing_gateway_unavailable", "当前写作包尚未提供导入预览。", packageKey, manifest.id);
     try {return await dispatch("preview_runtime_writing_project_import", {packageKey, sourcePath}) as Awaited<ReturnType<typeof gateway.previewImport>>;}
     catch (reason) {throw nativeWritingOperationFailure(reason, packageKey);}
   });

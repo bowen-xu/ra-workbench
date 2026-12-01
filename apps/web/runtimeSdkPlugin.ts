@@ -78,10 +78,8 @@ const facades: readonly Facade[] = [
       "getRuntimeStorage", "getNativePreviewCapabilities", "captureNewPreviewOwnerIntent", "freezeNewPreviewOwnerIntent"]},
   {name: "storage", source: fileURLToPath(new URL("./src/core/public/storage.ts", import.meta.url)),
     exports: ["getAppStorage", "flushStorage", "storagePersistence"]},
-  {name: "literature-runtime", source: fileURLToPath(new URL("./src/core/public/literatureRuntime.ts", import.meta.url)),
-    exports: ["resolveLiteratureRuntimeGateway", "resolveCollectionRuntimeGateway", "resolveNalRuntimeGateway", "resolveNalQueryRuntimeGateway",
-      "resolveKnowledgeRuntimeGateway", "resolveEvidenceRuntimeGateway", "resolveEvidenceMatrixRuntimeGateway", "resolveDerivedViewRuntimeGateway",
-      "resolveReferenceRecordRuntimeGateway", "resolveResearchExportRuntimeGateway"]},
+  {name: "host-ports", source: fileURLToPath(new URL("./src/core/public/hostPorts.ts", import.meta.url)),
+    exports: ["resolveHostPort"]},
   {name: "shortcuts", source: fileURLToPath(new URL("./src/core/public/settings.ts", import.meta.url)),
     exports: ["formatShortcut", "isShortcutMac"]},
   {name: "settings", source: fileURLToPath(new URL("./src/core/public/settings.ts", import.meta.url)),
@@ -178,7 +176,7 @@ const facades: readonly Facade[] = [
   {name: "core-knowledge", source: "@research-assistant/core/knowledge", exports: ["RELATION_NODE_KINDS", "RELATION_PREDICATE_KINDS", "STRUCTURED_READING_UNIT_KINDS", "assertAvailableConceptName", "importedConceptName", "splitConceptName"]},
   {name: "core-literature", source: "@research-assistant/core/literature", exports: ["LITERATURE_TYPE_OPTIONS", "applyLiteratureCreatorInput", "createLiteratureCreatorInput", "emptyLiteratureDraft", "formatLiteratureCreators", "primaryCreatorRoleForLiteratureType", "updateLiteratureCreatorInput"]},
   {name: "core-nal", source: "@research-assistant/core/nal", exports: ["NalQueryCollections", "applyNalMutation", "decodeNalAnnotation", "decodeNalQueryCache", "decodeNalQueryDefinitions", "decodeNalState", "emptyNalState", "formatNalStatement", "formatNalTerm", "isNalQueryGroup", "nalAtoms", "nalConceptKind", "nalQueryLeaves", "nalQueryVariables", "parseNalConditions", "validateNalQueryBlocks", "validateNalTerm"]},
-  {name: "core-reader", source: "@research-assistant/core/reader", exports: ["DEFAULT_READER_UI_SESSION_STATE", "ReaderNavigationHistory", "decodeReaderUiSessionState", "decodeReaderViewStateV2", "isReaderCommandEnabled", "nextReaderLifecycleState", "normalizeReaderLocation", "readerCancellationCommand", "readerCommandForKey"]},
+  {name: "core-reader", source: "@research-assistant/core/reader", exports: ["DEFAULT_READER_UI_SESSION_STATE", "upgradeLegacyReaderViewState", "ReaderNavigationHistory", "decodeReaderUiSessionState", "decodeReaderViewStateV2", "isReaderCommandEnabled", "nextReaderLifecycleState", "normalizeReaderLocation", "readerCancellationCommand", "readerCommandForKey"]},
   {name: "core-source", source: "@research-assistant/core/source", exports: ["formatSourceLink"]},
   {name: "core-structured-resources", source: "@research-assistant/core/structured-resources", exports: ["structuredResourceDiffFields"]},
   {name: "core-synthesis", source: "@research-assistant/core/synthesis", exports: ["REFERENCE_FIELD_NAMES", "detectDoclingReferences"]},
@@ -289,7 +287,7 @@ export function runtimeSdkPlugin(enabled = process.env.RESEARCH_ASSISTANT_RUNTIM
         if (!chunk || facade.exports.some(name => !chunk.exports.includes(name))) this.error("runtime_sdk_missing_exports: " + fileName);
         return {name: facade.name, fileName, exports: chunk.exports, imports: chunk.imports};
       });
-      const owners = modules.filter(id => sharedIdentityModules.has(id) || /\/src\/core\/(?:features\/notes\/NotesClient|runtime\/app(?:Runtime|Storage)|public\/literatureRuntime)\.tsx?$|\/node_modules\/react\/(?:index|cjs\/react\.production)\.js$/u.test(id))
+      const owners = modules.filter(id => sharedIdentityModules.has(id) || /\/src\/core\/(?:features\/notes\/NotesClient|runtime\/app(?:Runtime|Storage)|public\/hostPorts)\.tsx?$|\/node_modules\/react\/(?:index|cjs\/react\.production)\.js$/u.test(id))
         .map(id => ({module: id.replace(repository, ""), chunks: chunks.filter(chunk => id in chunk.modules).map(chunk => chunk.fileName)}));
       if (owners.some(owner => owner.chunks.length !== 1)) this.error("runtime_sdk_owner_identity_violation");
       this.emitFile({type: "asset", fileName: "runtime-sdk.json", source: JSON.stringify({

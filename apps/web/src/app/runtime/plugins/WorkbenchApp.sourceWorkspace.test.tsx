@@ -61,7 +61,7 @@ async function setup(priority?: number) {
   const workbench = createRuntimePluginWorkbench({storage: localStorage});
   const manifest = decodePluginManifest({formatVersion: 1, id: "literature_library", version: "1.0.0", apiVersion: 1,
     entry: "assets/index.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME,
-    dependencies: {required: [], optional: []}, provides: [], consumes: {required: [], optional: []}});
+    dependencies: {required: [], optional: []}, provides: [{id: "literature.catalog", version: 1}], consumes: {required: [], optional: []}});
   let host: PluginWorkspaceHostProps | undefined;
   const ReadingActions = () => null;
   const readActiveTabId = vi.fn(() => "pdf:restored");

@@ -1,4 +1,4 @@
-import type {PluginActivationContext, PluginViewContribution, PluginViewProps, PluginViewRegistration, PluginReadingContributions, PluginReadingActionsProps, PluginReadingTemplateProps, PluginWritingContributions, PluginWritingRuntimeProps} from "@research-assistant/workbench-sdk/activation";
+import type {PluginActivationContext, PluginCapabilityContribution, PluginCapabilityRegistration, PluginViewContribution, PluginViewProps, PluginViewRegistration, PluginReadingContributions, PluginReadingActionsProps, PluginReadingTemplateProps, PluginWritingContributions, PluginWritingRuntimeProps} from "@research-assistant/workbench-sdk/activation";
 import type {AgentDomainSessionProps} from "@research-assistant/workbench-sdk/agent-presentation";
 import {useSyncExternalStore, type ReactNode} from "react";
 import type {PluginConfiguration} from "../../../core/contracts/configuration";
@@ -11,14 +11,17 @@ import {bindBuiltinAgentExtensions} from "../../builtinAgentExtensions";
 import {bindRuntimePluginConfigurations} from "./runtimePluginConfiguration";
 import {awaitRuntimePluginWork, invokeRuntimePluginWork, type RuntimePluginWork} from "./runtimePluginLifecycle";
 import {bindRuntimeWritingWorkbench} from "../writing/runtimeWriting";
-import {createRuntimeLiteraturePort} from "../literature/runtimeLiterature";
-import {bindRuntimeLiteratureInteroperability} from "../literature/runtimeLiteratureInteroperability";
+import {createPluginTransport} from "../../../core/runtime/plugins/pluginTransport";
+import {provideCapabilityService} from "../../../core/runtime/plugins/capabilityServices";
+import {providesCapability, SOURCE_DOMAINS} from "./sourceWorkspaceContribution";
 
 export type RuntimePluginState = "discovered" | "activating" | "ready" | "failed" | "deactivating" | "disabled";
 export interface RuntimePluginStatus {
   readonly pluginId: string;
   readonly entryUrl: string;
   readonly version: string;
+  /** Declared by the package. Core routes by these, never by the plugin id. */
+  readonly provides: readonly {readonly id: string; readonly version: number}[];
   readonly state: RuntimePluginState;
   readonly error?: RuntimePluginWorkbenchError;
 }
@@ -44,7 +47,7 @@ export type RuntimePluginWorkbenchErrorCode =
   | "plugin_activation_context_closed" | "plugin_activation_failed"
   | "plugin_activation_cleanup_failed" | "plugin_deactivation_failed"
   | "plugin_lifecycle_timeout" | "plugin_workbench_disposed" | "plugin_unknown_instance"
-  | "plugin_deactivation_dependency_cycle";
+  | "plugin_deactivation_dependency_cycle" | "plugin_capability_undeclared";
 
 export class RuntimePluginWorkbenchError extends Error {
   constructor(readonly code: RuntimePluginWorkbenchErrorCode, readonly pluginId: string,
@@ -136,7 +139,7 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
   const publish = (): void => {
     snapshot = Object.freeze([...instances.values()].map(instance => Object.freeze({
       pluginId: instance.plugin.manifest.id, entryUrl: instance.plugin.entryUrl,
-      version: instance.plugin.manifest.version, state: instance.state,
+      version: instance.plugin.manifest.version, provides: instance.plugin.manifest.provides, state: instance.state,
       ...(instance.error === undefined ? {} : {error: instance.error}),
     })));
     for (const listener of [...listeners]) listener();
@@ -208,15 +211,25 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
         throw error(instance, "plugin_activation_context_closed");
     });
     if (releaseWriting) instance.cleanups.push({run: releaseWriting});
-    const literatureRuntime = pluginId === "literature_library" && plugin.packageKey
-      ? createRuntimeLiteraturePort(plugin.packageKey, plugin.manifest.provides, () => requireContext(instance)) : undefined;
-    if (literatureRuntime && plugin.packageKey) {
-      const release = bindRuntimeLiteratureInteroperability(literatureRuntime, () => !disposed && instance.state === "ready"
-        && instance.acceptsContext && instances.get(pluginId) === instance, plugin.packageKey);
-      if (release) instance.cleanups.push({run: release});
-    }
-    const context: PluginActivationContext = Object.freeze({pluginId, apiVersion: 1,
-      ...(literatureRuntime ? {literatureRuntime} : {}),
+    // Saves run while this view prepares to close and while it cleans up, so
+    // the transport stays open until the plugin's own cleanups have finished.
+    const transport = createPluginTransport({pluginId, packageKey: plugin.packageKey, capabilities: plugin.manifest.provides,
+      admit: () => {
+        if (!instance.retained || instances.get(pluginId) !== instance) throw error(instance, "plugin_activation_context_closed");
+      },
+      isActive: () => !disposed && instance.acceptsContext && instances.get(pluginId) === instance});
+    instance.cleanups.push({run: () => transport.close()});
+    const context: PluginActivationContext = Object.freeze({pluginId, apiVersion: 1, transport,
+      provideCapability(contribution: PluginCapabilityContribution): PluginCapabilityRegistration {
+        requireContext(instance);
+        if (!contribution || typeof contribution !== "object" || typeof contribution.service !== "object" || contribution.service === null
+          || !providesCapability(plugin.manifest, contribution)) throw error(instance, "plugin_capability_undeclared");
+        const release = provideCapabilityService({id: contribution.id, version: contribution.version, pluginId, packageKey: plugin.packageKey,
+          service: contribution.service,
+          available: () => !disposed && instance.state === "ready" && instance.acceptsContext && instances.get(pluginId) === instance});
+        instance.cleanups.push({run: release});
+        return Object.freeze({dispose: release});
+      },
       registerView(view: PluginViewContribution): PluginViewRegistration {
         requireContext(instance);
         if (!view || typeof view !== "object" || Array.isArray(view) || typeof view.id !== "string"
@@ -236,14 +249,14 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
           || typeof view.restore.readActiveTabId !== "function")) throw error(instance, "plugin_view_invalid");
         if (view.reading !== undefined && (!view.reading || typeof view.reading !== "object" || Array.isArray(view.reading)
           || Object.keys(view.reading).some(key => !["ReadingActions", "ReadingTemplateDialog", "requestPortraitDetail"].includes(key))
-          || pluginId !== "literature_library" || view.id !== "library"
+          || view.id !== SOURCE_DOMAINS.literature.viewId || !providesCapability(plugin.manifest, SOURCE_DOMAINS.literature.capability)
           || [view.reading.ReadingActions, view.reading.ReadingTemplateDialog, view.reading.requestPortraitDetail]
             .some(value => value !== undefined && typeof value !== "function")))
           throw error(instance, "plugin_view_invalid");
         if (view.writing !== undefined && (!view.writing || typeof view.writing !== "object" || Array.isArray(view.writing)
           || Reflect.ownKeys(view.writing).length !== 2
           || Reflect.ownKeys(view.writing).some(key => key !== "Runtime" && key !== "Session")
-          || pluginId !== "writing_projects" || view.id !== "writing"
+          || view.id !== SOURCE_DOMAINS.writing.viewId || !providesCapability(plugin.manifest, SOURCE_DOMAINS.writing.capability)
           || typeof view.writing.Runtime !== "function" || typeof view.writing.Session !== "function"))
           throw error(instance, "plugin_view_invalid");
         const registration = views.register(pluginId, scopedContribution(view, facets, configuration, () => requireContext(instance), subscribe,

@@ -133,7 +133,7 @@
     "apps/web/src/core/public/layout.ts",
     "apps/web/src/core/public/libraryCapture.ts",
     "apps/web/src/core/public/literatureNotes.ts",
-    "apps/web/src/core/public/literatureRuntime.ts",
+    "apps/web/src/core/public/hostPorts.ts",
     "apps/web/src/core/public/modelCatalog.ts",
     "apps/web/src/core/public/modelEvents.ts",
     "apps/web/src/core/public/modelRoutePicker.ts",

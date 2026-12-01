@@ -596,28 +596,6 @@
       "types": []
     },
     {
-      "name": "literature-attachment-transport",
-      "source": "apps/web/src/app/runtime/literature/literatureAttachmentTransport.ts",
-      "exports": [
-        "attachmentBytes",
-        "readingState",
-        "readingStateArguments"
-      ],
-      "types": [
-        "AttachmentByteResponse",
-        "ReadingPositionResponse"
-      ]
-    },
-    {
-      "name": "runtime-literature",
-      "source": "apps/web/src/app/runtime/literature/runtimeLiterature.ts",
-      "exports": [
-        "RuntimeLiteratureError",
-        "createRuntimeLiteraturePort"
-      ],
-      "types": []
-    },
-    {
       "name": "runtime-plugin-configuration",
       "source": "apps/web/src/app/runtime/plugins/runtimePluginConfiguration.tsx",
       "exports": [
@@ -3343,19 +3321,10 @@
       ]
     },
     {
-      "name": "literature-runtime",
-      "source": "apps/web/src/core/public/literatureRuntime.ts",
+      "name": "host-ports",
+      "source": "apps/web/src/core/public/hostPorts.ts",
       "exports": [
-        "resolveCollectionRuntimeGateway",
-        "resolveDerivedViewRuntimeGateway",
-        "resolveEvidenceMatrixRuntimeGateway",
-        "resolveEvidenceRuntimeGateway",
-        "resolveKnowledgeRuntimeGateway",
-        "resolveLiteratureRuntimeGateway",
-        "resolveNalQueryRuntimeGateway",
-        "resolveNalRuntimeGateway",
-        "resolveReferenceRecordRuntimeGateway",
-        "resolveResearchExportRuntimeGateway"
+        "resolveHostPort"
       ],
       "types": []
     },

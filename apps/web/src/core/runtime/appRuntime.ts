@@ -22,6 +22,8 @@ export interface AppRuntime {
   readonly mode: "desktop" | "browser" | "preview";
   readonly storage: Storage;
   readonly gateways: Partial<AppGateways>;
+  /** Ports selected for this run under plugin-owned ids. Core does not interpret them. */
+  hostPorts?: Record<string, object>;
   readonly preview?: PreviewControls;
   readonly invoke?: (command: string, args?: Record<string, unknown>, options?: import("./nativeAgentPreview").NativeAgentPreviewInvokeOptions) => Promise<unknown>;
   dispose(): void;

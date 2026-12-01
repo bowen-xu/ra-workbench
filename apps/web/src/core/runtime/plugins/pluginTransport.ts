@@ -1,0 +1,101 @@
+import type {PluginTransport, PluginTransportErrorCode, PluginTransportRequest, PluginTransportSettlement} from "@research-assistant/workbench-sdk/transport";
+import type {BuiltinCapabilityContract} from "@research-assistant/workbench-sdk";
+import {getAppRuntime} from "../appRuntime";
+import {invoke} from "../platformCore";
+
+/** The single Core command behind every plugin operation. Core checks the
+ * package, its capability and the operation again before anything runs. */
+const PLUGIN_OPERATION_COMMAND = "request_plugin_operation";
+
+export interface HostPluginTransport extends PluginTransport {
+  close(): void;
+}
+export interface PluginTransportOptions {
+  readonly pluginId: string;
+  /** Absent in previews and static activation: the transport then has no host. */
+  readonly packageKey: string | undefined;
+  readonly capabilities: readonly BuiltinCapabilityContract[];
+  /** Throws once the owning instance no longer admits work. */
+  readonly admit: () => void;
+  readonly isActive: () => boolean;
+}
+
+export function createPluginTransport({pluginId, packageKey, capabilities, admit, isActive}: PluginTransportOptions): HostPluginTransport {
+  const runtime = getAppRuntime();
+  const dispatch = runtime.mode === "desktop" ? invoke : runtime.nativeAgentPreview ? runtime.invoke : undefined;
+  let open = true;
+  const listeners = new Set<() => void>();
+  function failure(code: PluginTransportErrorCode, message: string, details: Readonly<Record<string, unknown>> = {}): Error {
+    return Object.assign(new Error(`${code}：${message}`), {code, pluginId, ...(packageKey === undefined ? {} : {packageKey}), ...details});
+  }
+  function requireCapability(capability: unknown, operation: unknown): void {
+    if (typeof capability !== "string" || typeof operation !== "string")
+      throw failure("plugin_transport_payload_invalid", "请求缺少能力或操作名称。");
+    if (!capabilities.some(value => value.id === capability && value.version === 1))
+      throw failure("plugin_capability_unavailable", `插件未声明 ${capability} v1。`, {capability, operation});
+  }
+  function requirePayload(payload: unknown): asserts payload is Readonly<Record<string, unknown>> | undefined {
+    if (payload === undefined) return;
+    if (payload === null || typeof payload !== "object" || Array.isArray(payload) || Object.hasOwn(payload, "packageKey"))
+      throw failure("plugin_transport_payload_invalid", "请求内容必须是对象，且不能指定包身份。");
+  }
+  async function send<TResponse>(capability: string, operation: string, payload: Readonly<Record<string, unknown>> | undefined): Promise<TResponse> {
+    if (getAppRuntime() !== runtime)
+      throw failure("plugin_transport_runtime_replaced", "原工作台运行时已替换，未向新数据源重放操作。", {capability, operation});
+    if (!dispatch || packageKey === undefined)
+      throw failure("plugin_transport_unavailable", "当前工作台未接入插件数据服务。", {capability, operation});
+    return await dispatch(PLUGIN_OPERATION_COMMAND, {packageKey, capability, operation, payload: {...payload}}) as TResponse;
+  }
+  function observe<TResponse>(work: Promise<TResponse>, signal: AbortSignal | undefined, aborted: () => Error): Promise<TResponse> {
+    if (!signal) return work;
+    return new Promise<TResponse>((resolve, reject) => {
+      const abort = () => reject(aborted());
+      signal.addEventListener("abort", abort, {once: true});
+      void work.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+    });
+  }
+  function requireOpen(capability?: unknown, operation?: unknown): void {
+    if (!open) throw failure("plugin_transport_closed", "插件实例已结束。", {capability, operation});
+    admit();
+  }
+  return Object.freeze({
+    packageKey: dispatch ? packageKey : undefined,
+    async request<TResponse>({capability, operation, payload, signal}: PluginTransportRequest): Promise<TResponse> {
+      requireOpen(capability, operation);
+      requireCapability(capability, operation);
+      requirePayload(payload);
+      const aborted = () => failure("plugin_transport_aborted", "调用方已停止等待；已接受的操作不会撤销。", {capability, operation});
+      if (signal?.aborted) throw aborted();
+      return observe(send<TResponse>(capability, operation, payload), signal, aborted);
+    },
+    prepareSettlement({capability, operation}: {readonly capability: string; readonly operation: string}): PluginTransportSettlement {
+      requireOpen(capability, operation);
+      requireCapability(capability, operation);
+      let available = true;
+      return Object.freeze({
+        async settle<TResponse>(payload?: Readonly<Record<string, unknown>>): Promise<TResponse> {
+          if (!available) throw failure("plugin_transport_closed", "此收尾操作已使用或放弃。", {capability, operation});
+          requirePayload(payload);
+          available = false;
+          return send<TResponse>(capability, operation, payload);
+        },
+        release() {available = false;},
+      });
+    },
+    isActive: () => open && isActive(),
+    onClose(listener: () => void) {
+      if (!open) {listener(); return () => undefined;}
+      const owned = () => listener();
+      listeners.add(owned);
+      return () => {listeners.delete(owned);};
+    },
+    close() {
+      if (!open) return;
+      open = false;
+      const closing = [...listeners]; listeners.clear();
+      const failures: unknown[] = [];
+      for (const listener of closing) try {listener();} catch (cause) {failures.push(cause);}
+      if (failures.length) throw new AggregateError(failures, "Plugin transport close listeners failed");
+    },
+  } satisfies HostPluginTransport);
+}

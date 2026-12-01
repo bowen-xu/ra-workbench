@@ -15,6 +15,7 @@
     "tests/contracts/command-results.test.mts",
     "tests/contracts/command-errors.test.mts",
     "tests/contracts/command-protocol.test.mts",
+    "tests/contracts/plugin-operations.test.mts",
     "tests/contracts/knowledge-map-upgrade.test.mts",
     "tests/contracts/electron-core-bootstrap.mts",
     "tests/contracts/electron-update-platform.test.mts",

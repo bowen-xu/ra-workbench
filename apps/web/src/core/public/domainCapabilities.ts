@@ -1,13 +1,17 @@
 import type {WritingNoteCatalogGateway} from "@research-assistant/data/notes";
-import type {LiteratureGateway} from "@research-assistant/data/literature";
+import type {LiteratureInteroperability} from "@research-assistant/workbench-sdk/domain-capabilities";
 import {getAppRuntime} from "../runtime/appRuntime";
+import {getCapabilityService} from "../runtime/plugins/capabilityServices";
 
-/** Existing optional cross-domain ports selected by App. Absence is explicit;
- * querying availability neither initializes an owner nor grants tool authority. */
-export type LiteratureInteroperability = Pick<LiteratureGateway, "get" | "list" | "save" | "updateMetadataField">;
+/** Optional cross-domain capabilities. Absence is explicit; querying
+ * availability neither initializes an owner nor grants tool authority. */
+export type {LiteratureInteroperability} from "@research-assistant/workbench-sdk/domain-capabilities";
+const CITATIONS = "literature.citations";
+/** A port selected by application assembly, such as a preview mock, precedes
+ * the activated provider. */
 export function getOptionalLiteratureGateway(): LiteratureInteroperability | undefined {
-  const gateways = getAppRuntime().gateways;
-  return gateways.getLiteratureInteroperability?.() ?? gateways.getLiteratureGateway;
+  return getAppRuntime().hostPorts?.[CITATIONS] as LiteratureInteroperability | undefined
+    ?? getCapabilityService<LiteratureInteroperability>(CITATIONS, 1);
 }
 export function getOptionalWritingNoteCatalog(): WritingNoteCatalogGateway | undefined {
   return getAppRuntime().gateways.getWritingGateway?.noteCatalog;

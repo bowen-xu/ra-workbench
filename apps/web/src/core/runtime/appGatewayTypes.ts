@@ -1,8 +1,4 @@
-import type { NalQueryGateway } from "@research-assistant/data/nal";
-import type { DerivedResearchViewGateway, LiteratureGateway, ResearchKnowledgeGateway, EvidenceGateway,
-  EvidenceMatrixGateway, ReferenceRecordGateway, ResearchExportGateway } from "@research-assistant/data/literature";
 import type { getProjectGateway } from "../services/projectGateway";
-import type { CollectionGateway } from "@research-assistant/data/collections";
 import type { getSemanticIndexGateway } from "../services/semanticIndexGateway";
 import type { getContentStorageGateway } from "../services/contentStorageGateway";
 import type { getDoclingGateway } from "../services/doclingGateway";
@@ -22,25 +18,14 @@ export interface AppGateways {
   doclingAttachmentMetadata: import("../contracts/docling").DoclingAttachmentMetadataPort;
   codexCatalogVersionGateway: import("../services/codexCatalogVersionGateway").CodexCatalogVersionGateway;
   getStructuredResourceGateway: import("../services/structuredResourceGateway").StructuredResourceGateway;
-  getNalQueryGateway: NalQueryGateway;
-  getNalGateway: import("@research-assistant/data/nal").NalGateway;
   noteTextSessionGateway: import("../features/notes/editor/noteTextEditorSession").NoteTextSessionGateway;
   textPatchGateway: import("../features/agent/textPatchGateway").TextPatchGateway;
   getWordExplanationGateway: import("@research-assistant/core/dictionary").WordExplanationGateway<AbortSignal>;
   getWordExplanationStore: import("@research-assistant/core/dictionary").WordExplanationStore;
   agentContextGateway: import("../services/agentContextGateway").AgentContextGateway;
-  getDerivedResearchViewGateway: DerivedResearchViewGateway;
   agentCommandGateway: AgentCommandGateway;
   getAgentUndoEditorRestorationGateway: typeof Agent.getAgentUndoEditorRestorationGateway;
-  getLiteratureGateway: LiteratureGateway;
-  getLiteratureInteroperability: () => Pick<LiteratureGateway, "get" | "list" | "save" | "updateMetadataField"> | undefined;
   getProjectGateway: ReturnType<typeof getProjectGateway>;
-  getCollectionGateway: CollectionGateway;
-  getResearchKnowledgeGateway: ResearchKnowledgeGateway;
-  getResearchExportGateway: ResearchExportGateway;
-  getEvidenceGateway: EvidenceGateway;
-  getEvidenceMatrixGateway: EvidenceMatrixGateway;
-  getReferenceRecordGateway: ReferenceRecordGateway;
   getSemanticIndexGateway: ReturnType<typeof getSemanticIndexGateway>;
   getContentStorageGateway: ReturnType<typeof getContentStorageGateway>;
   getDoclingGateway: ReturnType<typeof getDoclingGateway>;

@@ -142,8 +142,15 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
         })()`);
       } else if (action === 'literature-catalog') {
         result = await window.webContents.executeJavaScript(`(async()=>{
-          const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
-            if(!reply.ok)throw new Error('DESKTOP_DEV_LITERATURE_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
+          // The mounted view starts its own reads. A busy refusal was never
+          // dispatched, so this probe may send the same command again.
+          const invoke=async(command,args)=>{for(let attempt=0;;attempt++){
+            const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
+            if(reply.ok)return JSON.parse(reply.result.json);
+            if(attempt>=120||reply.error.kind!=='declared'||JSON.parse(reply.error.json).code!=='plugin_host_busy')
+              throw new Error('DESKTOP_DEV_LITERATURE_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));
+            await new Promise(resolve=>setTimeout(resolve,100));
+          }};
           const catalog=await invoke('list_runtime_plugin_packages',{}), package_=catalog.packages?.find(item=>item.manifest?.id==='literature_library');
           if(!package_||typeof package_.packageKey!=='string')throw new Error('DESKTOP_DEV_LITERATURE_PACKAGE_MISSING');
           const packageKey=package_.packageKey, draft={id:null,itemType:'journalArticle',title:'Synthetic Electron Literature',abstractText:'Synthetic catalog fixture',issuedYear:2026,containerTitle:'Synthetic Journal',conferenceName:'',proceedingsTitle:'',place:'',volume:'',issue:'',pages:'1-2',doi:'10.1000/synthetic-electron',url:'https://example.invalid/synthetic',language:'en',bibtexKey:'syntheticElectron',rawBibtex:null,creators:[{familyName:'Doe',givenName:'Ada',literalName:'',role:'author'}],tags:['electron'],sourceKind:'electron-test'};
@@ -181,6 +188,52 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           const item=JSON.parse(reply.result.json);
           if(item.id!==${JSON.stringify(itemId)}||item.title!=='Synthetic Electron Literature')throw new Error('DESKTOP_DEV_LITERATURE_READ_MISMATCH');
           return {packageKey:${JSON.stringify(packageKey)},itemId:item.id,title:item.title};
+        })()`);
+      } else if (action === 'plugin-transport') {
+        const phase = 'phase' in value && value.phase === 'reopen' ? 'reopen' : 'write';
+        const title = 'title' in value && typeof value.title === 'string' ? value.title : 'Synthetic Electron Knowledge Map';
+        result = await window.webContents.executeJavaScript(`(async()=>{
+          const phase=${JSON.stringify(phase)}, title=${JSON.stringify(title)};
+          const bridge=window.researchAssistantDesktop, parse=reply=>reply.ok?{ok:true,value:JSON.parse(reply.result.json)}
+            :{ok:false,error:reply.error.kind==='declared'?JSON.parse(reply.error.json):reply.error.failure};
+          const invoke=async(command,args)=>parse(await bridge.invoke(command,JSON.stringify(args)));
+          const listing=await invoke('list_runtime_plugin_packages',{}); if(!listing.ok)throw new Error('DESKTOP_DEV_PLUGIN_TRANSPORT_LISTING_FAILED');
+          // Selected by capability, as Core routes them.
+          const providing=id=>listing.value.packages.find(item=>(item.manifest?.provides??[]).some(entry=>entry.id===id))?.packageKey;
+          const maps=providing('knowledge-map.storage'), literature=providing('literature.catalog-read');
+          if(!maps||!literature||maps===literature)throw new Error('DESKTOP_DEV_PLUGIN_TRANSPORT_PACKAGES_MISSING');
+          const request=(packageKey,capability,operation,payload)=>invoke('request_plugin_operation',{packageKey,capability,operation,payload});
+          const papers=async()=>{for(let attempt=0;;attempt++){const reply=await request(literature,'literature.catalog-read','list_runtime_literature',{query:''});
+            if(reply.ok||attempt>=120||!String(reply.error.code).includes('busy'))return reply;await new Promise(resolve=>setTimeout(resolve,100));}};
+          const denied={};
+          const code=reply=>reply.ok?'accepted':reply.error.code;
+          denied.foreignCapability=code(await request(literature,'knowledge-map.storage','load_knowledge_maps',{}));
+          denied.foreignOperation=code(await request(maps,'knowledge-map.storage','list_runtime_literature',{query:''}));
+          denied.coreCommand=code(await request(maps,'knowledge-map.storage','list_projects',{}));
+          denied.forgedIdentity=code(await request(maps,'knowledge-map.storage','load_knowledge_maps',{packageKey:literature}));
+          const list=await papers();
+          let conflict;
+          if(phase==='write'){
+            const map={id:'map-electron',title,description:'',accent:'#2f6f68',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),
+              nodes:[{id:'root',parentId:null,label:title,x:500,y:260}],references:[{id:'ref',kind:'external',targetId:'https://example.org',label:'来源',createdAt:new Date().toISOString()}]};
+            const commit=(requestId,expectedRevision,record)=>request(maps,'knowledge-map.storage','commit_knowledge_maps',{requestId,changes:[{kind:'save',map:record,expectedRevision}]});
+            const created=await commit('electron-create',0,map); if(!created.ok)throw new Error('DESKTOP_DEV_PLUGIN_TRANSPORT_COMMIT_FAILED:'+JSON.stringify(created.error));
+            const replayed=await commit('electron-create',0,map); if(JSON.stringify(replayed)!==JSON.stringify(created))throw new Error('DESKTOP_DEV_PLUGIN_TRANSPORT_REPLAY_MISMATCH');
+            conflict=code(await commit('electron-stale',0,{...map,title:'过期修改'}));
+          }
+          const stored=await request(maps,'knowledge-map.storage','load_knowledge_maps',{});
+          // The production view reads the same Core content.
+          const deadline=performance.now()+30000; let visible=false;
+          while(performance.now()<deadline&&!visible){
+            document.querySelector('button.nav-item[aria-label="知识地图"]')?.click();
+            visible=(document.querySelector('.knowledge-map-workspace')?.textContent??'').includes(title);
+            if(!visible)await new Promise(resolve=>setTimeout(resolve,100));
+          }
+          const browserKeys=Object.keys(localStorage).filter(key=>key.includes('research-assistant.knowledge-map'));
+          return {papers:list.ok,denied,conflict,maps:stored.ok?stored.value.maps.map(entry=>({id:entry.map.id,title:entry.map.title,revision:entry.revision,references:entry.map.references.length})):stored.error,
+            visible,browserKeys,view:{navigation:[...document.querySelectorAll('button.nav-item')].map(item=>item.getAttribute('aria-label')),
+              workspace:(document.querySelector('.knowledge-map-workspace')?.textContent??'').slice(0,400),
+              alerts:[...document.querySelectorAll('[role="alert"],.inline-error')].map(item=>(item.textContent??'').slice(0,400))}};
         })()`);
       } else if (action === 'literature-runtime-chain') {
         result = await window.webContents.executeJavaScript(`(async()=>{

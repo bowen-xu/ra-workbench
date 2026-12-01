@@ -85,7 +85,7 @@ async function setup({ready = true, failRuntime = false, composition = assembleW
   }
   const manifest = decodePluginManifest({formatVersion: 1, id: "writing_projects", version: "1.0.0", apiVersion: 1,
     entry: "assets/index.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME,
-    dependencies: {required: [], optional: []}, provides: [], consumes: {required: [], optional: []}});
+    dependencies: {required: [], optional: []}, provides: [{id: "writing.projects", version: 1}], consumes: {required: [], optional: []}});
   const module = {activate(context: import("@research-assistant/workbench-sdk/activation").PluginActivationContext) {
     context.registerView({id: "writing", title: "Writing", writing: {Runtime, Session}, render(props) {
       const owner = useContext(FileContext); if (!owner) throw new Error("Workspace fallback must not create another owner");
