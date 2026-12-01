@@ -37,7 +37,8 @@ pnpm bundle:release                     # 正式 identifier 的 .app + DMG
 pnpm release:local -- install           # 将 DMG 放入父仓 dist/install
 pnpm release:local -- update            # 将 DMG 放入父仓 dist/update
 pnpm release:local -- update --profile standard
-pnpm release:serve                      # 从父仓 dist 提供本地静态文件
+pnpm serve                               # 从父仓 dist 提供本地静态文件
+pnpm release:serve                       # 兼容别名
 ```
 
 `bundle:release` 会重新构建当前 Workbench、Core 和 Rust Docling daemon，去掉开发查询夹具、

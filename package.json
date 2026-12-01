@@ -73,6 +73,7 @@
     "bundle": "node scripts/workbench-command.mjs bundle",
     "release:local": "node scripts/run-local-release.mts",
     "release:serve": "node scripts/serve-release.mts",
+    "serve": "node scripts/serve-release.mts",
     "check:sqlite-driver": "node tests/compatibility/sqlite-driver-contract.mts",
     "typecheck:validation": "pnpm build:data-runtime && tsc -p tsconfig.validation.json",
     "sdk:install": "node scripts/install-sdk.mts",
