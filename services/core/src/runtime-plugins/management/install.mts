@@ -18,7 +18,8 @@ export async function stage(source: string, root: string): Promise<StagedPackage
   let temporary: string; try {temporary = await mkdtemp(join(staging, 'package-'));} catch (cause) {throw files.io('插件暂存目录创建', cause);}
   try {
     const output = join(temporary, 'package'); try {await mkdir(output);} catch (cause) {throw files.io('插件目录创建', cause);}
-    if (extname(source).replace(/[A-Z]/gu, char => char.toLowerCase()) === '.zip') await unpack((await files.read(parent, sourceRoot, basename(source)))[1], output);
+    const extension = extname(source).replace(/[A-Z]/gu, char => char.toLowerCase());
+    if (extension === '.zip' || extension === '.rax') await unpack((await files.read(parent, sourceRoot, basename(source)))[1], output);
     else {
       const directory = basename(source) === 'manifest.json' ? parent : source, controlled = await files.controlledRoot(dirname(directory));
       const [, snapshot] = await scan.readPackage(directory, controlled);
@@ -59,7 +60,7 @@ async function write(root: string, relative: string, bytes: Uint8Array): Promise
   try {await file.writeFile(bytes); await file.sync();} catch (cause) {throw files.io('插件资源落盘', cause);} finally {await file.close();}
 }
 async function unpack(bytes: Uint8Array, output: string): Promise<void> {
-  const invalid = (cause: unknown) => store.error('plugin_archive_invalid', `插件 ZIP 无效：${String(cause)}`);
+  const invalid = (cause: unknown) => store.error('plugin_archive_invalid', `插件 RAX/ZIP 无效：${String(cause)}`);
   let archive: yauzl.ZipFile;
   try {archive = await new Promise((resolve, reject) => yauzl.fromBuffer(Buffer.from(bytes), {lazyEntries: true, autoClose: false, decodeStrings: false}, (cause, zip) => cause || zip === undefined ? reject(cause) : resolve(zip)));} catch (cause) {throw invalid(cause);}
   try {

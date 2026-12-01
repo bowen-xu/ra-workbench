@@ -31,7 +31,7 @@ test('stale_revision_rejects_write_and_does_not_replace_selection', async t => {
   await owner.setManagedPlugin('notes', false, false, revision); await failure(owner.setManagedPlugin('notes', true, false, revision), 'plugin_registry_conflict'); assert.equal((await owner.managedPlugins()).plugins[0]?.enabled, false);
 });
 test('zip_import_uses_same_catalog_and_rejects_traversal_without_registration', async t => {
-  await using source = await TempDir.new(); await using managed = await TempDir.new(); const original = await package_(source.path, 'notes'), zip = join(source.path, 'notes.zip');
+  await using source = await TempDir.new(); await using managed = await TempDir.new(); const original = await package_(source.path, 'notes'), zip = join(source.path, 'notes.rax');
   const archive = new ZipFile(), done = pipeline(archive.outputStream, createWriteStream(zip)); for (const file of ['manifest.json', 'index.js']) archive.addBuffer(await readFile(join(original, file)), file); archive.end(); await done;
   const owner = await catalog(null, managed.path, t); await owner.installManagedPlugin(zip, (await owner.managedPlugins()).revision);
   // The original Rust ZipWriter permits the intentionally invalid entry.

@@ -68,7 +68,7 @@ export function createPluginManagementGateway(options: {
 }, effects: Effects = {
   invoke,
   choosePackage: async () => {
-    const path = await open({multiple: false, title: "选择插件包 manifest.json 或 ZIP", filters: [{name: "本地插件包", extensions: ["json", "zip"]}]});
+    const path = await open({multiple: false, title: "选择插件包 .rax 或 manifest.json", filters: [{name: "Research Assistant 插件", extensions: ["rax", "zip", "json"]}]});
     return typeof path === "string" ? path : null;
   },
 }): PluginManagementViewGateway {
