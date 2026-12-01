@@ -163,6 +163,9 @@ identifier `com.bowenxu.research-assistant` 进行 ad-hoc 签名和 DMG 校验�
   尚未绑定，相关目录与推荐断言保留；不视为全组验收通过。Native 目录安全诊断、
   Core-only 资源准备／队列／冷重开已运行；不调用模型或供应商。
 
+- `pnpm dev desktop`：启动 Electron 桌面开发环境。`pnpm dev preview`：启动 Workbench
+  的浏览器开发预览。`pnpm build`：构建 Core。`pnpm bundle dev|release`：构建对应桌面包。
+  旧的 `dev:desktop`、`dev:web`、`bundle:dev` 和 `bundle:release` 入口继续保留兼容。
 - `pnpm bundle:dev`：构建并签名 `.tmp/Research Assistant Dev.app` 临时桌面应用，供
   Computer 原生 UI 验收、原生依赖和打包资源检查使用；不会由普通桌面开发循环隐式调用。
 - `pnpm dev:desktop`：直接启动本地 Electron 可执行文件、Vite 热更新及 Electron/Node Core，
