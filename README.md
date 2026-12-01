@@ -5,6 +5,8 @@ Node Core，完整迁移及功能一致性仍在验收。
 
 运行时插件的正式交付格式是 `.rax` 单文件包。它使用确定性 ZIP，根目录包含
 `manifest.json` 和全部插件资源。展开目录只用于开发、预览和测试，安装入口优先选择 `.rax`。
+父仓联调时，`RESEARCH_ASSISTANT_PLUGIN_MARKET_DIRECTORY` 指向的目录会作为开发插件市场。
+父仓的 `pnpm core:dev desktop` 会将 `dist/plugins/` 传入此变量。
 
 | 目录 | 职责 |
 |---|---|
