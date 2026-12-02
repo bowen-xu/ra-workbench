@@ -4,6 +4,9 @@ import {NodeApplicationHandle,type AppHandle,type NodeApplicationOptions} from '
 import type {RuntimeComposition, RuntimePluginPlatform} from './runtime-plugins.mts';
 import type {QuitPlatform, RunEvent, QuitWindow} from './desktop-lifecycle.mts';
 import type {activeCommandBindings} from './command-bindings.mts';
+import {executeCoreCommand} from './command-execution.mts';
+import {PluginNativeOperationService} from '../runtime-plugins/host-operations/service.mts';
+import {decodeJsonValue, encodeJsonValue, isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 export interface StartupApplication extends AppHandle, Omit<QuitPlatform, 'emit'> {
   /** Same application resource/path/metadata handle consumed by the original physical adapters. */
   resolveResource(relative: string): string;
@@ -43,5 +46,17 @@ export function createStartupApplication(options:NodeApplicationOptions,runtime:
     exit(code:number){platform.exit(code);}
     report(message:string){platform.report(message);}
   }
-  const app=new StartupNodeApplication(options);app.manage('RuntimePluginCatalog',runtime.catalog);app.manage('NativePreviewService',runtime.nativePreview);app.manage('LiteratureTraceService',runtime.literatureTrace);app.manage('PluginDataService',runtime.pluginData);return app;
+  const app=new StartupNodeApplication(options);
+  const nativeOperations = new PluginNativeOperationService();
+  nativeOperations.setExecutor(async (context, operation, packageKey, payload) => {
+    const decoded = decodeJsonValue(payload);
+    if (!isJsonObject(decoded)) throw new Error('plugin_native_operation_payload_invalid');
+    return executeCoreCommand(context, operation, encodeJsonValue({...decoded, packageKey}));
+  });
+  app.manage('RuntimePluginCatalog',runtime.catalog);
+  app.manage('NativePreviewService',runtime.nativePreview);
+  app.manage('LiteratureTraceService',runtime.literatureTrace);
+  app.manage('PluginDataService',runtime.pluginData);
+  app.manage('PluginNativeOperationService',nativeOperations);
+  return app;
 }

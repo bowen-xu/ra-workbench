@@ -5,6 +5,7 @@ import {ApplicationHandleError} from '../../runtime/app-handle.mts';
 import {RuntimePluginError, type RuntimePluginPackage} from '../index.mts';
 import {hasCapability} from '../native/package.mts';
 import {PluginDataError} from '../../plugin-data/errors.mts';
+import type {PluginNativeOperationService} from './service.mts';
 
 /** The single wire command behind the SDK's plugin transport. */
 export const PLUGIN_OPERATION_COMMAND = 'request_plugin_operation';
@@ -53,6 +54,11 @@ export async function dispatchPluginOperation(context: CommandContext, requestId
       throw new PluginOperationError('plugin_capability_unavailable', '插件包未声明请求的能力。', diagnostic);
     if (!hasNativeEntry(package_))
       throw new PluginOperationError('plugin_operation_unavailable', '当前能力没有提供此操作。', diagnostic);
+    const native = context.application.tryState('PluginNativeOperationService') as PluginNativeOperationService | null;
+    if (native !== null) {
+      const result = await native.execute(context, request.operation, request.packageKey, encodeJsonValue(request.payload));
+      return {...identity, ok: true, result: {kind: 'json', bytes: encodeJsonValue(result as JsonValue)}};
+    }
     const reply = await dispatch(context, requestId, request.operation, encodeJsonValue({...request.payload, packageKey: request.packageKey}));
     return {...reply, ...identity};
   } catch (cause) {
