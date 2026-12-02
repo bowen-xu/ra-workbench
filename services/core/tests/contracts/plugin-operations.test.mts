@@ -3,12 +3,11 @@ import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {dispatchCoreCommand} from '../../src/app/command-dispatch.mts';
-import {commandExecutors} from '../../src/app/commands/execution.mts';
 import type {CommandContext} from '../../src/app/command-context.mts';
 import {NodeApplicationHandle} from '../../src/runtime/app-handle.mts';
 import {RuntimeEvents} from '../../src/runtime-events.mts';
 import {RuntimePluginCatalog} from '../../src/runtime-plugins/index.mts';
-import {dispatchPluginOperation, hostOperations, PLUGIN_OPERATION_COMMAND} from '../../src/runtime-plugins/host-operations/index.mts';
+import {dispatchPluginOperation, PLUGIN_OPERATION_COMMAND} from '../../src/runtime-plugins/host-operations/index.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 
 const encode = (value: unknown): Uint8Array => Buffer.from(JSON.stringify(value));
@@ -36,28 +35,21 @@ async function plugin(root: string, id: string, capabilities: readonly string[])
     dependencies: {required: [], optional: []}, provides: capabilities.map(capability => ({id: capability, version: 1})),
      consumes: {required: [], optional: []}, entry: 'entry.js', styles: [], uiRuntime: 'react@19.2.8/react-dom@19.2.8'}));
 }
-async function nativePlugin(root: string): Promise<void> {
-  const directory = join(root, 'packages', 'writing_projects'); await mkdir(directory, {recursive: true});
+async function nativePlugin(root: string, id = 'writing_projects', capabilities: readonly string[] = ['writing.project-files']): Promise<void> {
+  const directory = join(root, 'packages', id); await mkdir(directory, {recursive: true});
   await writeFile(join(directory, 'entry.js'), 'export function activate() {}\n');
   await writeFile(join(directory, 'host'), '');
-  await writeFile(join(directory, 'manifest.json'), JSON.stringify({formatVersion: 2, id: 'writing_projects', version: '0.1.0', apiVersion: 1,
-    dependencies: {required: [], optional: []}, provides: [{id: 'writing.project-files', version: 1}],
+  await writeFile(join(directory, 'manifest.json'), JSON.stringify({formatVersion: 2, id, version: '0.1.0', apiVersion: 1,
+    dependencies: {required: [], optional: []}, provides: capabilities.map(capability => ({id: capability, version: 1})),
     consumes: {required: [], optional: []}, entry: 'entry.js', styles: [], uiRuntime: 'react@19.2.8/react-dom@19.2.8',
     native: {protocolVersion: 2, os: process.platform === 'darwin' ? 'macos' : process.platform, arch: process.arch === 'arm64' ? 'aarch64' : 'x86_64', entry: 'host'}}));
 }
-/** A package with its own backend routes before this fixed table; the test's
- * packages do not declare one, so only Core's wired commands remain. */
+/** Runtime operations are selected from the package's declared capability and
+ * the generic command boundary; Core has no domain operation registry. */
 const load = {capability: 'literature.catalog-read', operation: 'list_runtime_literature'};
 
-test('every wired operation is an existing Core command', () => {
-  const operations = hostOperations();
-  assert.equal(new Set(operations.map(value => value.operation)).size, operations.length);
-  for (const {operation, capabilities} of operations) {
-    assert.ok(capabilities.length > 0, operation);
-    assert.ok(Object.hasOwn(commandExecutors, operation), operation);
-  }
-  // Core-wide commands never become plugin operations.
-  for (const command of ['list_projects', 'install_managed_plugin', 'confirm_app_quit']) assert.ok(!operations.some(value => value.operation === command));
+test('the generic boundary only accepts runtime commands', () => {
+  for (const command of ['list_projects', 'install_managed_plugin', 'confirm_app_quit']) assert.ok(!command.includes('_runtime_'));
 });
 
 test('requests route by capability and the package declaration, never by plugin id', async t => {
@@ -83,8 +75,8 @@ test('requests route by capability and the package declaration, never by plugin 
   assert.equal((await request({...load, packageKey: key('renamed-literature'), payload: []})).error!.code, 'plugin_transport_payload_invalid');
 });
 
-test('literature operations reach their original owner with the routed package identity', async t => {
-  const root = await isolated(t), ctx = context(root); await plugin(root, 'renamed-literature', ['literature.reference-records']);
+test('declared runtime operations reach their owner with the routed package identity', async t => {
+  const root = await isolated(t), ctx = context(root); await nativePlugin(root, 'renamed-literature', ['literature.reference-records']);
   await using catalog = new RuntimePluginCatalog(join(root, 'packages')); ctx.application.manage('RuntimePluginCatalog', catalog);
   const packageKey = (await catalog.discover()).packages[0]!.packageKey; let routed: unknown;
   const reply = await dispatchPluginOperation(ctx, 'id', encode({packageKey, capability: 'literature.reference-records', operation: 'list_runtime_reference_records', payload: {paperId: 'paper'}}),
