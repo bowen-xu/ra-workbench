@@ -31,7 +31,7 @@ try {
   console.log('chain', JSON.stringify(await owner.verify('literature-runtime-chain')));
   let catalogReady = false;
   for (let attempt = 0; attempt < 360 && !catalogReady; attempt++) {
-    try {await owner.verify('literature-catalog'); catalogReady = true;}
+    try {await owner.verify('catalog-check'); catalogReady = true;}
     catch (cause) {if (!String(cause).includes('plugin_host_busy') || attempt === 359) throw cause; await new Promise(resolve => setTimeout(resolve, 250));}
   }
   const connectorRoot = path.join(root, '..', 'plugins', 'ra-literature-library', 'connector');
