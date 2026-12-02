@@ -1,6 +1,6 @@
 import { getStructuredResourceGateway } from "../../core/services/structuredResourceGateway";
 import type {WorkbenchComposition} from "../workbenchComposition";
-import type {SourceDomain} from "../runtime/plugins/sourceWorkspaceContribution";
+import type {SourceRole} from "../runtime/plugins/sourceWorkspaceContribution";
 import { createElement, useEffect, useRef, useState } from "react";
 import { resolveSourcePath } from "@research-assistant/core/source";
 import { notePageId, type NoteLinkTarget, type NotePageId } from "@research-assistant/core/notes";
@@ -21,7 +21,7 @@ export type { WritingSourceNavigation, NoteSourceNavigation } from "../../core/c
 interface Options {
   readonly composition: WorkbenchComposition;
   /** Actual selected/activated owner identity, not an arbitrary route string. */
-  readonly domainProvider?: (domain: SourceDomain) => object | undefined;
+  readonly domainProvider?: (role: SourceRole) => object | undefined;
   readonly reading?: PluginReadingContributions;
   readonly chooseView: (view: "library" | "writing" | "notes", destination?: string, ready?: () => void, presentation?: "workspace" | "document", cancelled?: () => void) => boolean;
   readonly research: (target: NoteLinkTarget) => void;
@@ -48,32 +48,32 @@ export function useSourceNavigationHost(options: Options) {
       pending = request;
       setWriting(undefined);
       const token = ++sequence;
-      let owner: {readonly domain: SourceDomain; readonly provider: object} | undefined;
-      const provider = (domain: SourceDomain) => current.current.domainProvider
-        ? current.current.domainProvider(domain) : undefined;
-      const unavailable = (domain: string) => new Error(`plugin_unavailable：${domain} 未装配；来源与原资源已保留。`);
+       let owner: {readonly role: SourceRole; readonly provider: object} | undefined;
+       const provider = (role: SourceRole) => current.current.domainProvider
+         ? current.current.domainProvider(role) : undefined;
+       const unavailable = (role: string) => new Error(`plugin_unavailable：${role} 未装配；来源与原资源已保留。`);
       const assertCurrent = () => {
         if (!active || token !== sequence) throw new Error("来源导航已被新请求取代");
-        if (owner && provider(owner.domain) !== owner.provider) throw unavailable(owner.domain);
+         if (owner && provider(owner.role) !== owner.provider) throw unavailable(owner.role);
       };
-      const requireOwner = (domain: SourceDomain) => {
-        const selected = provider(domain);
-        if (!selected) throw unavailable(domain);
-        owner = {domain, provider: selected};
+       const requireOwner = (role: SourceRole) => {
+         const selected = provider(role);
+         if (!selected) throw unavailable(role);
+         owner = {role, provider: selected};
         assertCurrent();
       };
       // This is the original single pending request, not a replay queue. Owner
       // withdrawal must finish it even if its editor never acknowledges it.
       invalidateOwner.current = () => {
-        if (pending !== request || !owner || provider(owner.domain) === owner.provider) return;
+         if (pending !== request || !owner || provider(owner.role) === owner.provider) return;
         sequence++;
-        request.reject(unavailable(owner.domain));
+         request.reject(unavailable(owner.role));
         setWriting(value => value?.token === token ? undefined : value);
         setNote(value => value?.token === token ? undefined : value);
       };
       void (async () => {
-        const domain = request.link.path[0] === "library" ? "literature" : request.link.path[0] === "writings" ? "writing" : undefined;
-        if (domain) requireOwner(domain);
+         const role = request.link.path[0] === "library" ? "reader" : request.link.path[0] === "writings" ? "editor" : undefined;
+         if (role) requireOwner(role);
         const notes = getNotesGateway();
         const root = sourceDirectory({ literature: getLiteratureGateway(), notes, projects: getProjectSourceGateway(), structured:getStructuredResourceGateway(), documents:systemDocumentGateway });
         const object = (await resolveSourcePath(root, request.link)).value;
@@ -114,7 +114,7 @@ export function useSourceNavigationHost(options: Options) {
         }
         if(object.kind === "structuredCatalog" || object.kind === "structuredObject" && object.resource.kind === "readingTemplate") {
           if(locator) throw new Error("模板资源不支持此定位符");
-          requireOwner("literature");
+           requireOwner("reader");
           const reading = current.current.reading ?? {};
           if (!reading.ReadingTemplateDialog) throw new Error("plugin_unavailable：阅读模板界面需要文献管理插件；原资源已保留。");
           setTemplate({resourceId: object.kind === "structuredObject" ? object.resource.id : "",
@@ -122,14 +122,14 @@ export function useSourceNavigationHost(options: Options) {
         } else if(object.kind === "structuredObject") {
           if(locator) throw new Error("结构化资源不支持此定位符");
           const paperId=object.resource.paperId;if(!paperId)throw new Error("资源缺少所属文献");
-          requireOwner("literature");
+           requireOwner("reader");
           await visitWorkspace("library");
           const paper=await getLiteratureGateway().get(paperId);
           assertCurrent();
           current.current.research({kind:"paper",id:paperId,labelSnapshot:paper.title});
           if(object.resource.kind === "portrait") current.current.reading?.requestPortraitDetail?.(paperId);
           window.setTimeout(()=>{
-            if (active && token === sequence && owner && provider(owner.domain) === owner.provider)
+             if (active && token === sequence && owner && provider(owner.role) === owner.provider)
               document.querySelector<HTMLElement>(`[data-structured-resource="${object.resource.id}"]`)?.scrollIntoView({block:"nearest"});
           },0);
         } else if (object.kind === "note") { await openNote(object.snapshot.page.id); if (request.options?.locate && locator?.kind === "block") return; }

@@ -12,7 +12,7 @@ import {bindRuntimePluginConfigurations} from "./runtimePluginConfiguration";
 import {awaitRuntimePluginWork, invokeRuntimePluginWork, type RuntimePluginWork} from "./runtimePluginLifecycle";
 import {createPluginTransport} from "../../../core/runtime/plugins/pluginTransport";
 import {provideCapabilityService} from "../../../core/runtime/plugins/capabilityServices";
-import {providesCapability, SOURCE_DOMAINS} from "./sourceWorkspaceContribution";
+import {providesCapability} from "./sourceWorkspaceContribution";
 
 export type RuntimePluginState = "discovered" | "activating" | "ready" | "failed" | "deactivating" | "disabled";
 export interface RuntimePluginStatus {
@@ -239,14 +239,14 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
           || typeof view.restore.readActiveTabId !== "function")) throw error(instance, "plugin_view_invalid");
         if (view.reading !== undefined && (!view.reading || typeof view.reading !== "object" || Array.isArray(view.reading)
           || Object.keys(view.reading).some(key => !["ReadingActions", "ReadingTemplateDialog", "requestPortraitDetail"].includes(key))
-          || view.id !== SOURCE_DOMAINS.literature.viewId || !providesCapability(plugin.manifest, SOURCE_DOMAINS.literature.capability)
+           || view.sourceRole !== "reader"
           || [view.reading.ReadingActions, view.reading.ReadingTemplateDialog, view.reading.requestPortraitDetail]
             .some(value => value !== undefined && typeof value !== "function")))
           throw error(instance, "plugin_view_invalid");
         if (view.writing !== undefined && (!view.writing || typeof view.writing !== "object" || Array.isArray(view.writing)
           || Reflect.ownKeys(view.writing).length !== 2
           || Reflect.ownKeys(view.writing).some(key => key !== "Runtime" && key !== "Session")
-          || view.id !== SOURCE_DOMAINS.writing.viewId || !providesCapability(plugin.manifest, SOURCE_DOMAINS.writing.capability)
+           || view.sourceRole !== "editor"
           || typeof view.writing.Runtime !== "function" || typeof view.writing.Session !== "function"))
           throw error(instance, "plugin_view_invalid");
         const registration = views.register(pluginId, scopedContribution(view, facets, configuration, () => requireContext(instance), subscribe,

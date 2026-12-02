@@ -7,7 +7,7 @@ import type {RuntimePluginWorkbench} from "./runtime/plugins/runtimePluginWorkbe
 import type {RegisteredPluginView} from "../core/runtime/plugins/viewRegistry";
 import {RuntimePluginViewBoundary} from "./runtime/plugins/RuntimePluginViewBoundary";
 import {useRuntimeWritingRole, type RuntimeWritingRole} from "./runtime/plugins/runtimeWritingRole";
-import {libraryWorkspaceContribution, sourceDomainProvider} from "./runtime/plugins/sourceWorkspaceContribution";
+import {sourceRoleProvider, sourceWorkspaceContribution} from "./runtime/plugins/sourceWorkspaceContribution";
 import {workbenchNavigationItems} from "./navigation/workbenchNavigation";
 import type {PluginWorkspaceHostProps, PluginWritingWorkspaceHostProps} from "@research-assistant/workbench-sdk/activation";
 
@@ -85,7 +85,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
     runtimePlugins?.views.getSnapshot ?? emptyViews);
   const pluginStatuses = useSyncExternalStore(runtimePlugins?.subscribe ?? noViewSubscription,
     runtimePlugins?.getSnapshot ?? emptyPluginStatuses);
-  const libraryContribution = libraryWorkspaceContribution(registeredViews, pluginStatuses);
+  const libraryContribution = sourceWorkspaceContribution(registeredViews, pluginStatuses, "reader");
   const runtimeLoaded = useSyncExternalStore(runtimePlugins?.subscribeInitialLoad ?? noViewSubscription,
     runtimePlugins?.isInitialLoadComplete ?? initialLoadComplete);
   const presentationBlocked = (registered: RegisteredPluginView): boolean => pluginStatuses.some(status =>
@@ -180,7 +180,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
       const port = registeredPorts.current.get(registered)?.current;
       if (port && !await port.prepareClose(true)) return false;
       if (!current()) return false;
-      if ((registered.writing || registered === libraryWorkspaceContribution(runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [])
+       if ((registered.writing || registered === sourceWorkspaceContribution(runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader")
         || currentLocation.current.view === registered.id) && !await getReaderCloseCoordinator().prepareAll()) return false;
       // Preparation never changes navigation or drops a ref. The registry
       // publishes final removal; existing navigation reconciliation handles it.
@@ -216,10 +216,10 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   function showReadingSource(source: ReadingNoteSource): void {
     pendingEvidenceNavigation.current?.reject(new Error("已由新的来源定位请求取代"));
     pendingEvidenceNavigation.current = undefined;
-    readingSourceOwner.current = sourceDomainProvider(composition, runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "literature");
+    readingSourceOwner.current = sourceRoleProvider(composition, runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader");
     readingSourceSequence.current++; setReadingSource(source);
   }
-  const librarySourceOwner = sourceDomainProvider(composition, registeredViews, pluginStatuses, "literature");
+  const librarySourceOwner = sourceRoleProvider(composition, registeredViews, pluginStatuses, "reader");
   useEffect(() => {
     const pending = pendingEvidenceNavigation.current;
     if (!readingSourceOwner.current || readingSourceOwner.current === librarySourceOwner) return;
@@ -234,7 +234,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   const [pinnedNotePageId, setPinnedNotePageId] = useState<string>();
   const [openResearchTarget, setOpenResearchTarget] = useState<NoteLinkTarget>();
   const sourceNavigation = useSourceNavigationHost({composition, chooseView, research: setOpenResearchTarget, pdf: showReadingSource,
-    domainProvider: domain => sourceDomainProvider(composition, registeredViews, pluginStatuses, domain,
+     domainProvider: role => sourceRoleProvider(composition, registeredViews, pluginStatuses, role,
       runtimeWriting.binding ? runtimeWriting.registration : undefined),
     ...(libraryContribution?.reading ? {reading: libraryContribution.reading} : {}),
     note: () => { setOpenNoteRequestKey(key => key + 1); } });
@@ -274,7 +274,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
     const inspectReadingSource = (event: Event): void => {
       const request = (event as CustomEvent<AiSourceInspectionRequest>).detail;
       event.preventDefault();
-      const owner = sourceDomainProvider(composition, runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "literature");
+       const owner = sourceRoleProvider(composition, runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader");
       if (!owner) {request.reject(new Error("plugin_unavailable：文献管理插件未就绪；来源与原资源已保留。")); return;}
       if (!chooseView("library")) { request.reject(new Error("当前操作尚未结束，无法打开来源")); return; }
       showReadingSource(request.source);
@@ -476,6 +476,6 @@ export function WorkbenchApp({composition, ...props}: {readonly composition: Wor
   const statuses = useSyncExternalStore(props.runtimePlugins?.subscribe ?? noViewSubscription, props.runtimePlugins?.getSnapshot ?? emptyPluginStatuses);
   const runtimeWriting = useRuntimeWritingRole(props.runtimePlugins, views);
   const WritingSession = runtimeWriting.Session;
-  const ReadingActions = libraryWorkspaceContribution(views, statuses)?.reading?.ReadingActions;
+  const ReadingActions = sourceWorkspaceContribution(views, statuses, "reader")?.reading?.ReadingActions;
   return <AgentConversationAdaptersProvider {...(WritingSession ? {WritingSession} : {})}><ReadingNotePresentationProvider {...(ReadingActions ? {ResearchActions: ReadingActions} : {})}><WorkspaceTabsProvider><AppContent composition={composition} runtimeWriting={runtimeWriting} {...props}/>{runtimeWriting.host}</WorkspaceTabsProvider></ReadingNotePresentationProvider></AgentConversationAdaptersProvider>;
 }

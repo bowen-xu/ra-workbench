@@ -2,44 +2,41 @@ import {expect, it} from "vitest";
 import {assembleWorkbench} from "../../workbenchComposition";
 import type {RegisteredPluginView} from "../../../core/runtime/plugins/viewRegistry";
 import type {RuntimePluginStatus} from "./runtimePluginWorkbench";
-import {libraryWorkspaceContribution, sourceDomainProvider} from "./sourceWorkspaceContribution";
+import {sourceRoleProvider, sourceWorkspaceContribution} from "./sourceWorkspaceContribution";
 
 const composition = assembleWorkbench([]);
-const library: RegisteredPluginView = {key: "plugin:literature_library/library", pluginId: "literature_library",
-  id: "library", title: "Library", render: () => null};
-const capabilities: Readonly<Record<string, RuntimePluginStatus["provides"]>> = {
-  literature_library: [{id: "literature.catalog", version: 1}], "renamed-library": [{id: "literature.catalog", version: 1}],
-  old_library: [{id: "literature.catalog", version: 2}], writing_projects: [{id: "writing.projects", version: 1}]};
+const library: RegisteredPluginView = {key: "plugin:reader/library", pluginId: "reader",
+  id: "library", title: "Library", sourceRole: "reader", render: () => null};
 const status = (pluginId: string, state: RuntimePluginStatus["state"]): RuntimePluginStatus =>
-  ({pluginId, state, entryUrl: "/fixture/entry.js", version: "1.0.0", provides: capabilities[pluginId] ?? []});
+  ({pluginId, state, entryUrl: "/fixture/entry.js", version: "1.0.0", provides: []});
 
-it("selects the original library role only from its owning package", () => {
+it("selects a reader role from the package that registers it", () => {
   const foreign = {...library, key: "plugin:foreign/library", pluginId: "foreign"};
-  expect(libraryWorkspaceContribution([foreign], [status("foreign", "ready")])).toBeUndefined();
-  expect(sourceDomainProvider(composition, [foreign], [status("foreign", "ready")], "literature")).toBeUndefined();
-  expect(libraryWorkspaceContribution([foreign, library], [status("foreign", "ready"), status("literature_library", "ready")])).toBe(library);
-  expect(sourceDomainProvider(composition, [library], [status("literature_library", "ready")], "literature")).toBe(library);
+  expect(sourceWorkspaceContribution([foreign], [status("foreign", "ready")], "reader")).toBe(foreign);
+  expect(sourceRoleProvider(composition, [foreign], [status("foreign", "ready")], "reader")).toBe(foreign);
+  expect(sourceWorkspaceContribution([foreign, library], [status("foreign", "ready"), status("reader", "ready")], "reader")).toBe(foreign);
+  expect(sourceRoleProvider(composition, [library], [status("reader", "ready")], "reader")).toBe(library);
 });
 
 it.each(["discovered", "activating", "failed", "deactivating", "disabled"] as const)("does not admit source requests while the registered owner is %s", state => {
-  expect(sourceDomainProvider(composition, [library], [status("literature_library", state)], "literature")).toBeUndefined();
+  expect(sourceRoleProvider(composition, [library], [status("reader", state)], "reader")).toBeUndefined();
 });
 
 
 it("admits runtime writing sources only after the exact file owner binding is ready", () => {
   const writing: RegisteredPluginView = {key: "plugin:writing_projects/writing", pluginId: "writing_projects",
-    id: "writing", title: "Writing", render: () => null, writing: {Runtime: () => null, Session: () => null}};
+    id: "writing", title: "Writing", sourceRole: "editor", render: () => null, writing: {Runtime: () => null, Session: () => null}};
   const ready = [status("writing_projects", "ready")];
-  expect(sourceDomainProvider(composition, [writing], ready, "writing")).toBeUndefined();
-  expect(sourceDomainProvider(composition, [writing], ready, "writing", {...writing})).toBeUndefined();
-  expect(sourceDomainProvider(composition, [writing], ready, "writing", writing)).toBe(writing);
-  expect(sourceDomainProvider(composition, [writing], [status("writing_projects", "failed")], "writing", writing)).toBeUndefined();
+  expect(sourceRoleProvider(composition, [writing], ready, "editor")).toBeUndefined();
+  expect(sourceRoleProvider(composition, [writing], ready, "editor", {...writing})).toBeUndefined();
+  expect(sourceRoleProvider(composition, [writing], ready, "editor", writing)).toBe(writing);
+  expect(sourceRoleProvider(composition, [writing], [status("writing_projects", "failed")], "editor", writing)).toBeUndefined();
 });
 
-it("selects the owner by its declared capability and version, whatever its plugin id", () => {
-  const renamed = {...library, key: "plugin:renamed-library/library", pluginId: "renamed-library"};
-  const old = {...library, key: "plugin:old_library/library", pluginId: "old_library"};
-  expect(sourceDomainProvider(composition, [old, renamed], [status("old_library", "ready"), status("renamed-library", "ready")], "literature")).toBe(renamed);
-  expect(sourceDomainProvider(composition, [old], [status("old_library", "ready")], "literature")).toBeUndefined();
-  expect(sourceDomainProvider(composition, [{...renamed, id: "other"}], [status("renamed-library", "ready")], "literature")).toBeUndefined();
+it("selects the owner by its declared role, whatever its plugin id", () => {
+  const renamed = {...library, key: "plugin:renamed-reader/library", pluginId: "renamed-reader"};
+  const old = {...library, key: "plugin:old-reader/library", pluginId: "old-reader", sourceRole: undefined};
+  expect(sourceRoleProvider(composition, [old, renamed], [status("old-reader", "ready"), status("renamed-reader", "ready")], "reader")).toBe(renamed);
+  expect(sourceRoleProvider(composition, [old], [status("old-reader", "ready")], "reader")).toBeUndefined();
+  expect(sourceRoleProvider(composition, [{...renamed, id: "other"}], [status("renamed-reader", "ready")], "reader")).toMatchObject({id: "other"});
 });

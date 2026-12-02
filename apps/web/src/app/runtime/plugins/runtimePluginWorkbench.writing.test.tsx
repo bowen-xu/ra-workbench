@@ -97,6 +97,7 @@ it("scopes all three roles to the same configuration and facets and retains the 
   function Session() {return <output>{useRole("Session")}</output>;}
   const selected = plugin("writing_projects", context => {context.registerView({...contribution(),
     render: props => <output>{useRole("Workspace")}{String(props.writingWorkspace?.openManuscriptId)}</output>,
+    sourceRole: "editor",
     writing: {Runtime, Session}});});
   const loaded = {...selected, module: {...selected.module, configuration}};
   await workbench.activate(catalog(loaded));
