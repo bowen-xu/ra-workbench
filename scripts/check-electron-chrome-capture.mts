@@ -34,7 +34,7 @@ try {
     try {await owner.verify('literature-catalog'); catalogReady = true;}
     catch (cause) {if (!String(cause).includes('plugin_host_busy') || attempt === 359) throw cause; await new Promise(resolve => setTimeout(resolve, 250));}
   }
-  const connectorRoot = path.join(root, 'apps/chrome-connector');
+  const connectorRoot = path.join(root, '..', 'plugins', 'ra-literature-library', 'connector');
   for (let attempt = 0; attempt < 40; attempt++) {
     try {
       const response = await fetch('http://127.0.0.1:23121/connector/ping', {headers: {
