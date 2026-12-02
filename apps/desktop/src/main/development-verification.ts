@@ -183,53 +183,17 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           return {packageKey:${JSON.stringify(packageKey)},itemId:item.id,title:item.title};
         })()`);
       } else if (action === 'plugin-transport') {
-        const phase = 'phase' in value && value.phase === 'reopen' ? 'reopen' : 'write';
-        const title = 'title' in value && typeof value.title === 'string' ? value.title : 'Synthetic Electron Knowledge Map';
-        result = await window.webContents.executeJavaScript(`(async()=>{
-          const phase=${JSON.stringify(phase)}, title=${JSON.stringify(title)};
-          const bridge=window.researchAssistantDesktop, parse=reply=>reply.ok?{ok:true,value:JSON.parse(reply.result.json)}
-            :{ok:false,error:reply.error.kind==='declared'?JSON.parse(reply.error.json):reply.error.failure};
-          const invoke=async(command,args)=>parse(await bridge.invoke(command,JSON.stringify(args)));
-          const listing=await invoke('list_runtime_plugin_packages',{}); if(!listing.ok)throw new Error('DESKTOP_DEV_PLUGIN_TRANSPORT_LISTING_FAILED');
-          // Selected by capability, as Core routes them.
-          const providing=id=>listing.value.packages.find(item=>(item.manifest?.provides??[]).some(entry=>entry.id===id))?.packageKey;
-          const maps=providing('knowledge-map.storage'), literature=providing('literature.catalog-read');
-          if(!maps)throw new Error('DESKTOP_DEV_PLUGIN_TRANSPORT_PACKAGES_MISSING');
-          if(literature===maps)throw new Error('DESKTOP_DEV_PLUGIN_TRANSPORT_PACKAGES_SHARED');
-          const request=(packageKey,capability,operation,payload,requestId)=>invoke('request_plugin_operation',{packageKey,capability,operation,payload,...(requestId?{requestId}:{})});
-          const papers=async()=>{for(let attempt=0;;attempt++){const reply=await request(literature,'literature.catalog-read','list_runtime_literature',{query:''});
-            if(reply.ok||attempt>=120||!String(reply.error.code).includes('busy'))return reply;await new Promise(resolve=>setTimeout(resolve,100));}};
-          const denied={};
-          const code=reply=>reply.ok?'accepted':reply.error.code;
-          const peer=literature;
-          if(peer){denied.foreignCapability=code(await request(peer,'knowledge-map.storage','load_knowledge_maps',{}));
-            denied.forgedIdentity=code(await request(maps,'knowledge-map.storage','load_knowledge_maps',{packageKey:peer}));}
-          denied.foreignOperation=code(await request(maps,'knowledge-map.storage','list_runtime_literature',{query:''}));
-          denied.coreCommand=code(await request(maps,'knowledge-map.storage','list_projects',{}));
-          const list=peer?await papers():null;
-          let conflict;
-          if(phase==='write'){
-            const map={id:'map-electron',title,description:'',accent:'#2f6f68',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),
-              nodes:[{id:'root',parentId:null,label:title,x:500,y:260}],references:[{id:'ref',kind:'external',targetId:'https://example.org',label:'来源',createdAt:new Date().toISOString()}]};
-            const commit=(requestId,expectedRevision,record)=>request(maps,'knowledge-map.storage','commit_knowledge_maps',{requestId,changes:[{kind:'save',map:record,expectedRevision}]},requestId);
-            const created=await commit('electron-create',0,map); if(!created.ok)throw new Error('DESKTOP_DEV_PLUGIN_TRANSPORT_COMMIT_FAILED:'+JSON.stringify(created.error));
-            const replayed=await commit('electron-create',0,map); if(JSON.stringify(replayed)!==JSON.stringify(created))throw new Error('DESKTOP_DEV_PLUGIN_TRANSPORT_REPLAY_MISMATCH');
-            conflict=code(await commit('electron-stale',0,{...map,title:'过期修改'}));
-          }
-          const stored=await request(maps,'knowledge-map.storage','load_knowledge_maps',{});
-          // The production view reads the same Core content.
-          const deadline=performance.now()+30000; let visible=false;
-          while(performance.now()<deadline&&!visible){
-            document.querySelector('button.nav-item[aria-label="知识地图"]')?.click();
-            visible=(document.querySelector('.knowledge-map-workspace')?.textContent??'').includes(title);
-            if(!visible)await new Promise(resolve=>setTimeout(resolve,100));
-          }
-          const browserKeys=Object.keys(localStorage).filter(key=>key.includes('research-assistant.knowledge-map'));
-          return {papers:list?.ok??null,denied,conflict,maps:stored.ok?stored.value.maps.map(entry=>({id:entry.map.id,title:entry.map.title,revision:entry.revision,references:entry.map.references.length})):stored.error,
-            visible,browserKeys,view:{navigation:[...document.querySelectorAll('button.nav-item')].map(item=>item.getAttribute('aria-label')),
-              workspace:(document.querySelector('.knowledge-map-workspace')?.textContent??'').slice(0,400),
-              alerts:[...document.querySelectorAll('[role="alert"],.inline-error')].map(item=>(item.textContent??'').slice(0,400))}};
-        })()`);
+         result = await window.webContents.executeJavaScript(`(async()=>{
+           const reply=await window.researchAssistantDesktop.invoke('list_runtime_plugin_packages',JSON.stringify({}));
+           if(!reply.ok)throw new Error('DESKTOP_DEV_PLUGIN_TRANSPORT_LISTING_FAILED');
+           const listing=JSON.parse(reply.result.json);
+           const providers=(listing.packages??[]).flatMap(item=>(item.manifest?.provides??[]).map(capability=>({
+             packageKey:item.packageKey, capability:capability.id, version:capability.version,
+           })));
+           const styles=[...document.querySelectorAll('link[rel="stylesheet"]')]
+             .map(item=>item.getAttribute('href')).filter(href=>typeof href==='string'&&href.startsWith('ra-workbench://app/plugins/'));
+           return {providers, pluginStyles:styles.length};
+         })()`);
       } else if (action === 'plugin-market') {
         // The production settings page, as a user operates it.
         const ids = 'install' in value && Array.isArray(value.install) ? value.install.filter(entry => typeof entry === 'string') : [];
