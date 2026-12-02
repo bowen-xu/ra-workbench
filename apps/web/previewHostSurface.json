@@ -2731,77 +2731,6 @@
       "types": []
     },
     {
-      "name": "browser-writing-records",
-      "source": "apps/web/src/core/features/writing-storage/browserWritingRecords.ts",
-      "exports": [
-        "allWritingRecordStores",
-        "registerWritingRecords",
-        "writingFileKey",
-        "writingRecordRevision",
-        "writingRecordStores",
-        "writingRecords"
-      ],
-      "types": [
-        "BrowserWritingRecords",
-        "WritingRecordChange",
-        "WritingRecordSelection",
-        "WritingRecordSnapshot",
-        "WritingRecordStore"
-      ]
-    },
-    {
-      "name": "indexed-writing-records",
-      "source": "apps/web/src/core/features/writing-storage/indexedWritingRecords.ts",
-      "exports": [
-        "createWritingRecordStores",
-        "indexedWritingRecords"
-      ],
-      "types": []
-    },
-    {
-      "name": "upgrade-writing-catalog",
-      "source": "apps/web/src/core/features/writing-storage/upgradeWritingCatalog.ts",
-      "exports": [
-        "createWritingCatalogStores",
-        "upgradeWritingCatalog"
-      ],
-      "types": []
-    },
-    {
-      "name": "upgrade-writing-checkpoints",
-      "source": "apps/web/src/core/features/writing-storage/upgradeWritingCheckpoints.ts",
-      "exports": [
-        "createWritingCheckpointStore",
-        "upgradeWritingCheckpoints"
-      ],
-      "types": []
-    },
-    {
-      "name": "upgrade-writing-records",
-      "source": "apps/web/src/core/features/writing-storage/upgradeWritingRecords.ts",
-      "exports": [
-        "upgradeWritingRecords"
-      ],
-      "types": []
-    },
-    {
-      "name": "writing-catalog-state",
-      "source": "apps/web/src/core/features/writing-storage/writingCatalogState.ts",
-      "exports": [
-        "changeWritingCatalogCounts",
-        "emptyWritingCatalogState",
-        "refreshWritingCatalogIssues",
-        "useWritingCatalogRuntime",
-        "writingCatalogState",
-        "writingCatalogStores"
-      ],
-      "types": [
-        "WritingCatalogState",
-        "WritingCatalogStatus",
-        "WritingCatalogWork"
-      ]
-    },
-    {
       "name": "agent",
       "source": "apps/web/src/core/public/agent.ts",
       "exports": [
@@ -3604,36 +3533,6 @@
       "types": []
     },
     {
-      "name": "writing-runtime",
-      "source": "apps/web/src/core/public/writingRuntime.ts",
-      "exports": [
-        "getWritingNoteAssetNativeGateway",
-        "resolveWritingCheckpointRuntimeGateway",
-        "resolveWritingRuntimeGateway"
-      ],
-      "types": []
-    },
-    {
-      "name": "writing-storage",
-      "source": "apps/web/src/core/public/writingStorage.ts",
-      "exports": [
-        "decodeWritingBody",
-        "decodeWritingDraft",
-        "decodeWritingFile",
-        "decodeWritingProject",
-        "decodeWritingSession",
-        "writingFileKey",
-        "writingRecords"
-      ],
-      "types": [
-        "StoredWritingProject",
-        "WritingRecordAccess",
-        "WritingRecordChange",
-        "WritingRecordSelection",
-        "WritingRecordSnapshot"
-      ]
-    },
-    {
       "name": "app-runtime-provider",
       "source": "apps/web/src/core/runtime/AppRuntimeProvider.tsx",
       "exports": [
@@ -4287,12 +4186,6 @@
       "types": []
     },
     {
-      "name": "preview-database",
-      "source": "apps/web/src/app/previews/previewDatabase.ts",
-      "exports": [],
-      "types": []
-    },
-    {
       "name": "preview-workbench",
       "source": "apps/web/src/app/previews/PreviewWorkbench.tsx",
       "exports": [
@@ -4377,12 +4270,6 @@
     {
       "name": "browser-note-catalog-runtime",
       "source": "apps/web/src/core/features/notes/gateways/browserNoteCatalogRuntime.ts",
-      "exports": [],
-      "types": []
-    },
-    {
-      "name": "writing-catalog-projection",
-      "source": "apps/web/src/core/features/writing-storage/writingCatalogProjection.ts",
       "exports": [],
       "types": []
     },

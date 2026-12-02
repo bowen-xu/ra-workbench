@@ -24,7 +24,7 @@ Node Core，完整迁移及功能一致性仍在验收。
 | `apps/desktop/src/preload` | 类型化受控桥接 |
 | `apps/web/src/app` | React 工作台装配与导航 |
 | `apps/web/src/core` | 共享生产界面与前端运行资源 |
-| `apps/chrome-connector/src` | Chrome 采集适配 |
+| `../plugins/ra-literature-library/connector` | Chrome 采集插件 |
 | `services/core/src` | Node 后台应用服务与物理执行 |
 | `apps/desktop/docling-daemon` | Rust 独立 Docling 服务、HTTP/WS 协议和 macOS 菜单栏图标 |
 | `packages/agent-core/src` | 平台无关 Agent 生命周期与调度 |

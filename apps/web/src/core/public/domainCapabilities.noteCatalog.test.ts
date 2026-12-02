@@ -35,7 +35,7 @@ afterEach(() => {for (const release of releases.splice(0)) release();});
 describe("optional writing note catalog lookup", () => {
   it.each(["browser", "desktop", "preview"] as const)("reports absence in %s without consulting Core writing gateways or storage", mode => {
     const selected = runtime(mode), readGateway = vi.fn(() => {throw new Error("Core gateway must not be read");});
-    Object.defineProperty(selected.gateways, "getWritingGateway", {get: readGateway});
+    Object.defineProperty(selected.gateways as Record<string, unknown>, "legacyWritingGateway", {get: readGateway});
     Object.defineProperty(selected, "storage", {get() {throw new Error("storage must not be read");}});
     state.runtime = selected;
     expect(getOptionalCapability(capability, 1)).toBeUndefined();
@@ -85,8 +85,7 @@ describe("optional writing note catalog lookup", () => {
   });
 
   it("never resurrects a deactivated provider from a retained Core gateway or rebinds its captured methods", async () => {
-    const first = catalog(), second = catalog(), retained = catalog();
-    state.runtime = {...runtime(), gateways: {getWritingGateway: {noteCatalog: retained} as NonNullable<AppRuntime["gateways"]["getWritingGateway"]>}};
+    const first = catalog(), second = catalog();
     let ready = true;
     const release = provide(first, () => ready), captured = requireCatalog();
     ready = false;
@@ -98,7 +97,6 @@ describe("optional writing note catalog lookup", () => {
     await expect(captured.prepareWritingNoteCatalog()).rejects.toMatchObject({code: "plugin_capability_ended", capability});
     expect(first.queryWritingNoteCatalog).not.toHaveBeenCalled();
     expect(first.prepareWritingNoteCatalog).not.toHaveBeenCalled();
-    expect(retained.queryWritingNoteCatalog).not.toHaveBeenCalled();
     expect(second.prepareWritingNoteCatalog).not.toHaveBeenCalled();
   });
 

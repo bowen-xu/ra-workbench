@@ -114,12 +114,6 @@ export {AppNoteHbsSession} from "../apps/web/src/core/features/notes/workspace/a
 export {saveNoteRecoveryDraft} from "../apps/web/src/core/features/notes/workspace/noteRecovery";
 export {DeveloperModeProvider, DeveloperModeToggle} from "../apps/web/src/core/features/settings/DeveloperMode";
 export {SpeechInputAdapterProvider} from "../apps/web/src/core/features/speech/SpeechInputAdapter";
-export {allWritingRecordStores, registerWritingRecords} from "../apps/web/src/core/features/writing-storage/browserWritingRecords";
-export {createWritingRecordStores, indexedWritingRecords} from "../apps/web/src/core/features/writing-storage/indexedWritingRecords";
-export {createWritingCatalogStores, upgradeWritingCatalog} from "../apps/web/src/core/features/writing-storage/upgradeWritingCatalog";
-export {createWritingCheckpointStore, upgradeWritingCheckpoints} from "../apps/web/src/core/features/writing-storage/upgradeWritingCheckpoints";
-export {upgradeWritingRecords} from "../apps/web/src/core/features/writing-storage/upgradeWritingRecords";
-export {emptyWritingCatalogState, writingCatalogStores} from "../apps/web/src/core/features/writing-storage/writingCatalogState";
 export {AgentConversationAdaptersProvider} from "../apps/web/src/core/public/agentConversationAdapters";
 export {CoreNoteWorkspaceHost, RetainedNoteEditors, useNoteDocumentSession} from "../apps/web/src/core/public/noteDocuments";
 export type {NoteResourceAccess} from "../apps/web/src/core/public/noteResources";
@@ -172,9 +166,6 @@ export type {StructuredResourceGateway} from "../apps/web/src/core/services/stru
 export {createBrowserWordExplanationStore} from "../apps/web/src/core/services/wordExplanationStore";
 export {getReaderCloseCoordinator} from "../apps/web/src/core/workspace/DocumentCloseCoordinator";
 export {readSamplePdf, SAMPLE_PDF_URL, hashPreviewBytes, previewSkillSources} from "../apps/web/src/app/previews/previewAssets";
-export {openAppPreviewDatabase} from "../apps/web/src/app/previews/previewDatabase";
-export {writingFileKey, writingRecords} from "../apps/web/src/core/public/writingStorage";
-export type {WritingRecordAccess} from "../apps/web/src/core/public/writingStorage";
 export type {ConfigurationRegistration} from "../apps/web/src/core/configuration/configuration";
 export {PreviewWorkbench} from "../apps/web/src/app/previews/PreviewWorkbench";
 export type {PreviewWorkbenchProps} from "../apps/web/src/app/previews/PreviewWorkbench";

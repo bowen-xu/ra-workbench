@@ -176,9 +176,7 @@
     "apps/web/src/core/public/textEditor.ts",
     "apps/web/src/core/public/ui.ts",
     "apps/web/src/core/public/workbench.ts",
-    "apps/web/src/core/public/workspaceState.ts",
-    "apps/web/src/core/public/writingRuntime.ts",
-    "apps/web/src/core/public/writingStorage.ts"
+    "apps/web/src/core/public/workspaceState.ts"
   ],
   "contracts": [
     "apps/web/src/core/contracts/agentContext.ts",

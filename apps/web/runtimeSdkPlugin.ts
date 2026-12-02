@@ -20,6 +20,7 @@ const subpaths: Readonly<Record<string, string>> = {
   "core/public/noteDocuments": "note-documents",
   "core/public/noteResources": "note-resources",
   "core/public/noteStorage": "note-storage",
+  "core/public/noteCatalogStorage": "note-catalog-storage",
   "core/public/noteTransfer": "note-transfer",
   "core/public/overlay": "overlay",
   "core/public/platform": "platform",
@@ -52,7 +53,7 @@ const literatureRuntimeExtensions: Readonly<Record<string, readonly string[]>> =
   "workbench": ["usePublishWorkspaceTabs"],
 };
 // Existing Core producers consumed by the three canonical writing roots.
-const writingRuntimeExtensions: Readonly<Record<string, readonly string[]>> = {
+const canonicalWritingExtensions: Readonly<Record<string, readonly string[]>> = {
   "core-notes": ["blocksToEditor", "decodeNoteBlocks", "editorToBlocks", "isAllowedNoteHref", "noteImageDisplayName"],
   "feedback": ["NotificationEffect"],
   "note-documents": ["NotePageToolbar", "openNoteDocumentTab"],
@@ -69,7 +70,7 @@ const facades: readonly Facade[] = [
       ? fileURLToPath(new URL("./src/" + value.module + ".ts", import.meta.url)) : value.module,
     exports: [...new Set([...value.runtime, ...(reexports[name] ?? []),
       ...surface.runtimeExtensions.filter(extension => extension.module === value.module).flatMap(extension => extension.runtime),
-      ...(literatureRuntimeExtensions[name] ?? []), ...(writingRuntimeExtensions[name] ?? [])])]};
+      ...(literatureRuntimeExtensions[name] ?? []), ...(canonicalWritingExtensions[name] ?? [])])]};
   }),
   // These five C00 consumer groups are new SDK leaves, not changes to A00's
   // frozen note surface. Static bindings below derive from this same table.
@@ -78,6 +79,13 @@ const facades: readonly Facade[] = [
       "getRuntimeStorage", "getNativePreviewCapabilities", "captureNewPreviewOwnerIntent", "freezeNewPreviewOwnerIntent"]},
   {name: "storage", source: fileURLToPath(new URL("./src/core/public/storage.ts", import.meta.url)),
     exports: ["getAppStorage", "flushStorage", "storagePersistence"]},
+  {name: "note-catalog-storage", source: fileURLToPath(new URL("./src/core/public/noteCatalogStorage.ts", import.meta.url)),
+    exports: ["catalogRequest", "catalogTransactionDone", "createCatalogStores", "validateNoteCatalogQuery",
+      "queryBrowserNoteCatalogSnapshot", "createIndexedPostingStore", "indexedPostingStore",
+      "readBrowserCatalogPosting", "readBrowserCatalogPostingCount", "writeBrowserCatalogPosting",
+      "catalogPostingUpdater", "loadBrowserNoteCatalogRuntime", "noteSearchGrams", "noteSearchGramDelta",
+      "updateNoteSearchPostingBatch", "projectNoteCatalogItemHeader", "NOTE_CATALOG_COLLATION_VERSION",
+      "NOTE_CATALOG_UTF8_ORDER_VERSION", "NOTE_SEARCH_GRAM_VERSION", "NotesGatewayError"]},
   {name: "host-ports", source: fileURLToPath(new URL("./src/core/public/hostPorts.ts", import.meta.url)),
     exports: ["resolveHostPort"]},
   {name: "shortcuts", source: fileURLToPath(new URL("./src/core/public/settings.ts", import.meta.url)),
@@ -131,10 +139,6 @@ const facades: readonly Facade[] = [
     exports: ["EditorDiffControls", "EditorDiffHighlight", "chunkActionDecorations", "resolveTextChunk", "resolveTextDiff", "textChanges", "textDiffResolution", "textReviewBaseline"]},
   {name: "code-editor-extensions", source: fileURLToPath(new URL("./src/core/public/codeEditorExtensions.ts", import.meta.url)),
     exports: ["createEditorSearchPanel", "editorSearchScope", "latexLanguage", "virtualCompletion"]},
-  {name: "writing-storage", source: fileURLToPath(new URL("./src/core/public/writingStorage.ts", import.meta.url)),
-    exports: ["decodeWritingBody", "decodeWritingDraft", "decodeWritingFile", "decodeWritingProject", "decodeWritingSession", "writingFileKey", "writingRecords"]},
-  {name: "writing-runtime", source: fileURLToPath(new URL("./src/core/public/writingRuntime.ts", import.meta.url)),
-    exports: ["getWritingNoteAssetNativeGateway", "resolveWritingCheckpointRuntimeGateway", "resolveWritingRuntimeGateway"]},
   {name: "git-versions", source: fileURLToPath(new URL("./src/core/public/gitVersions.ts", import.meta.url)),
     exports: ["getManuscriptVersionGateway"]},
   {name: "git-worktrees", source: fileURLToPath(new URL("./src/core/public/gitWorktrees.ts", import.meta.url)),

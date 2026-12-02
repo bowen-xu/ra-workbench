@@ -46,7 +46,7 @@ export function isNativeAgentPreview(): boolean { return selected?.nativeAgentPr
 /** These production factories route every command through the selected HTTP
  * port. Other browser adapters must be supplied explicitly, never substituted. */
 function nativeAgentFactory(name: keyof AppGateways): boolean {
-  return name.startsWith("agent") || ["getAgentUndoEditorRestorationGateway", "getAiAssistanceGateway", "getWritingGateway", "getWritingCheckpointGateway", "textPatchGateway"].includes(name);
+  return name.startsWith("agent") || ["getAgentUndoEditorRestorationGateway", "getAiAssistanceGateway", "textPatchGateway"].includes(name);
 }
 
 export function resolveAppGateway<K extends keyof AppGateways>(name: K, production: AppGateways[K]): AppGateways[K] {
