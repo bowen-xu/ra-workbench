@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {decodeJsonValue, encodeCanonicalJsonValue, encodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {decodeJsonValue, encodeCanonicalJsonValue, encodeJsonValue, isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {DataResult} from '@research-assistant/workbench-backend-sdk/data';
 import {executeOnConnection, PluginDataError as StatementError} from '../data-interface/plugin-resources.mts';
 import type {DatabaseGuard} from '../data-interface/database.mts';
@@ -8,6 +8,7 @@ import type {Connection} from '../storage/connection.mts';
 import {SafeDatabaseError} from '../runtime-plugins/native/safe-database-error.mts';
 import type {RuntimePluginCatalog} from '../runtime-plugins/index.mts';
 import {PluginBackend} from './backend.mts';
+import type {JsonValue as BackendJson} from '@research-assistant/workbench-backend-sdk/plugin-backend';
 import {loadPluginData, type PluginData} from './declaration.mts';
 import {PluginDataError} from './errors.mts';
 
@@ -87,7 +88,7 @@ export class PluginDataService implements AsyncDisposable {
         backend = slot.backend = await PluginBackend.start(this.catalog, data);
       }
       const guard = await store.connection();
-      try {return await transact(guard, backend, data, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS);}
+      try {return await transact(guard, backend, data, schema.objects, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS);}
       finally {await guard.close();}
     });
   }
@@ -110,6 +111,17 @@ export class PluginDataService implements AsyncDisposable {
   [Symbol.asyncDispose](): Promise<void> {return this.shutdown();}
 }
 
+/** The backend protocol carries plain JSON numbers. */
+function plainJson(value: JsonValue): BackendJson {
+  if (typeof value === 'bigint') {
+    if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER))
+      throw new PluginDataError('plugin_backend_value_unsafe', '插件请求中的整数超出安全范围。', 'notStarted');
+    return Number(value);
+  }
+  if (Array.isArray(value)) return value.map(plainJson);
+  if (isJsonObject(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, plainJson(item)]));
+  return value as BackendJson;
+}
 function payloadDigest(operation: string, payload: JsonValue): string {
   return createHash('sha256').update(encodeCanonicalJsonValue({operation, payload})).digest('hex');
 }
@@ -118,7 +130,7 @@ function storageFailure(code: string, phase: string, cause: unknown, outcome: 'n
     {phase, databaseError: SafeDatabaseError.sql(phase, cause).toJSON()}, {cause});
 }
 
-async function transact(guard: DatabaseGuard, backend: PluginBackend, data: PluginData, access: 'read' | 'write', request: PluginOperationRequest, deadlineMs: number): Promise<JsonValue> {
+async function transact(guard: DatabaseGuard, backend: PluginBackend, data: PluginData, objects: readonly string[], access: 'read' | 'write', request: PluginOperationRequest, deadlineMs: number): Promise<JsonValue> {
   const db = guard.raw;
   if (db.pluginPolicy === undefined) throw new PluginDataError('plugin_data_policy_unavailable', '当前数据库连接不能限制插件语句。', 'notStarted');
   const digest = payloadDigest(request.operation, request.payload);
@@ -139,14 +151,18 @@ async function transact(guard: DatabaseGuard, backend: PluginBackend, data: Plug
         return decodeJsonValue(new TextEncoder().encode(String(receipt.result_json)));
       }
     }
-    await db.pluginPolicy({prefix: data.prefix, mode: 'operation', access}); policy = true;
+    await db.pluginPolicy({prefix: data.prefix, mode: 'operation', access, objects}); policy = true;
     const deadline = Date.now() + deadlineMs, id = request.requestId ?? 'read';
-    await backend.send({type: 'operation', id, operation: request.operation, access, payload: request.payload}, request.signal);
+    await backend.send({type: 'operation', id, operation: request.operation, access, payload: plainJson(request.payload)}, request.signal);
     for (let executed = 0; ; ) {
       const message = await backend.receive(deadline, request.signal);
       if (message.type === 'fail' && message.id === id) {
         await rollback();
-        throw new PluginDataError(message.error.code, message.error.message, 'rolledBack', message.error.details === undefined ? {} : {details: message.error.details});
+        // The plugin's own diagnostic fields stay at the top level of its error.
+        const details = message.error.details;
+        throw new PluginDataError(message.error.code, message.error.message, 'rolledBack',
+          details !== undefined && isJsonObject(details) ? Object.fromEntries(Object.entries(details).filter(([key]) => !['code', 'message', 'outcome'].includes(key)))
+            : details === undefined ? {} : {details});
       }
       if (message.type === 'complete' && message.id === id) {
         await db.pluginPolicy(null); policy = false;
@@ -177,7 +193,7 @@ async function transact(guard: DatabaseGuard, backend: PluginBackend, data: Plug
         // SQLITE_AUTH: the plugin's authorization refused the statement.
         const denied = cause.sqliteExtendedCode !== undefined && (cause.sqliteExtendedCode & 0xff) === 23;
         await backend.send({type: 'error', id, sequence: message.sequence, error: {code: denied ? 'plugin_data_denied' : cause.code,
-          message: denied ? '插件只能访问自己的数据。' : cause.message, details: cause.toJSON() as JsonValue}}, request.signal);
+          message: denied ? '插件只能访问自己的数据。' : cause.message, details: plainJson(cause.toJSON() as JsonValue)}}, request.signal);
         continue;
       }
       await backend.send({type: 'result', id, sequence: message.sequence, result}, request.signal);

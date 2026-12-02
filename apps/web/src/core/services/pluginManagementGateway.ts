@@ -75,11 +75,17 @@ function failure(reason: unknown): Error {
   }
   return new Error(typeof reason === "string" ? reason : "plugin_management_failed");
 }
+/** Display metadata a package publishes for itself. Core never names a plugin. */
+function display(raw: Record<string, unknown>, id: string): {name: string; description: string} {
+  const text = (value: unknown, maximum: number): string | undefined =>
+    typeof value === "string" && value.trim().length > 0 && value.length <= maximum ? value : undefined;
+  return {name: text(raw.displayName, 64) ?? descriptions[id]?.name ?? id,
+    description: text(raw.description, 256) ?? descriptions[id]?.description ?? "独立安装的本地工作台插件。"};
+}
 const descriptions: Record<string, {name: string; description: string}> = {
   literature_library: {name: "文献管理", description: "整理文献、阅读 PDF，管理来源与研究证据。"},
   note_manager: {name: "笔记管理", description: "在工作台中组织、搜索和管理笔记。"},
   writing_projects: {name: "写作管理", description: "组织稿件、引用与编译流程。"},
-  "knowledge-map": {name: "知识地图", description: "用树形或图布局整理问题、概念与关联。"},
 };
 
 /** Settings administration is Core-owned. SDK preflight is reused without
@@ -122,9 +128,9 @@ export function createPluginManagementGateway(options: {
     }
     const runtime: ManagedPluginView["runtime"] = pending ? "restart" : diagnostic ? "blocked" : !row.enabled ? "disabled"
       : status?.state === "ready" || (manifest && !hasPluginFrontend(manifest)) ? "active" : "loading";
+    const shown = display(raw, id);
     return {
-      id, name: descriptions[id]?.name ?? id,
-      description: descriptions[id]?.description ?? "独立安装的本地工作台插件。",
+      id, ...shown,
       version: typeof raw.version === "string" ? raw.version : "未知",
       enabled: row.enabled, runtime, pendingRemoval: row.removed, origin: row.origin,
       dependencies: manifest ? requirements(manifest) : [],
@@ -171,7 +177,8 @@ export function createPluginManagementGateway(options: {
     const installed = await list();
     return {...market.view, plugins: market.plugins.map(({id, versions}): PluginMarketItemView => {
       const current = installed.find(row => row.id === id && !row.pendingRemoval);
-      return {id, name: descriptions[id]?.name ?? id, description: descriptions[id]?.description ?? "独立安装的本地工作台插件。",
+      const shown = display(record(versions[0]?.manifest ?? {}), id);
+      return {id, ...shown,
         versions: versions.map(marketVersion), ...(current ? {installedVersion: current.version} : {})};
     })};
   }

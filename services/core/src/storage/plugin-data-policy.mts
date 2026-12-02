@@ -9,13 +9,17 @@ export interface PluginDataPolicy {
   readonly mode: 'migration' | 'operation';
   /** A read operation cannot change rows. */
   readonly access: 'read' | 'write';
+  /** Adopted tables with their indexes and triggers, in lower case. */
+  readonly objects: readonly string[];
 }
 export function pluginDataPolicy(value: unknown): PluginDataPolicy {
   if (typeof value !== 'object' || value === null) throw new TypeError('SQLITE_PLUGIN_POLICY_INVALID');
-  const {prefix, mode, access} = value as Record<string, unknown>;
+  const {prefix, mode, access, objects} = value as Record<string, unknown>;
   if (typeof prefix !== 'string' || !/^[a-z][a-z0-9_]*__$/u.test(prefix) || (mode !== 'migration' && mode !== 'operation')
-    || (access !== 'read' && access !== 'write') || (mode === 'migration' && access !== 'write')) throw new TypeError('SQLITE_PLUGIN_POLICY_INVALID');
-  return {prefix, mode, access};
+    || (access !== 'read' && access !== 'write') || (mode === 'migration' && access !== 'write')
+    || !Array.isArray(objects) || objects.length > 4096 || !objects.every(name => typeof name === 'string' && /^[a-z][a-z0-9_]{0,127}$/u.test(name)))
+    throw new TypeError('SQLITE_PLUGIN_POLICY_INVALID');
+  return {prefix, mode, access, objects: [...objects] as string[]};
 }
 
 // SQLite authorizer action codes, sqlite3.h.
@@ -26,7 +30,8 @@ const CREATE_INDEX = 1, CREATE_TABLE = 2, CREATE_TRIGGER = 7, CREATE_VIEW = 8, D
 /** Denies by default. Statements of a trigger or view are checked as if the
  * plugin wrote them, so its own triggers may act only on its own tables. */
 export function authorizePluginData(policy: PluginDataPolicy, {code, argument1, argument2, database, accessor}: AuthorizerContext): Authorization {
-  const own = (name: string | null): boolean => name !== null && name.toLowerCase().startsWith(policy.prefix);
+  const adopted = new Set(policy.objects);
+  const own = (name: string | null): boolean => name !== null && (name.toLowerCase().startsWith(policy.prefix) || adopted.has(name.toLowerCase()));
   const migration = policy.mode === 'migration';
   // SQLite maintains its schema table itself while it runs the plugin's DDL,
   // which is checked on its own.
@@ -46,7 +51,7 @@ export function authorizePluginData(policy: PluginDataPolicy, {code, argument1, 
       return migration && main && own(argument1) ? 'allow' : 'deny';
     // Unique constraints create indexes named by SQLite after the table.
     case CREATE_INDEX: return migration && main && own(argument2)
-      && (own(argument1) || (argument1 ?? '').toLowerCase().startsWith('sqlite_autoindex_' + policy.prefix)) ? 'allow' : 'deny';
+      && (own(argument1) || (argument1 ?? '').toLowerCase().startsWith('sqlite_autoindex_' + (argument2 ?? '').toLowerCase() + '_')) ? 'allow' : 'deny';
     case DROP_INDEX: case CREATE_TRIGGER: case DROP_TRIGGER:
       return migration && main && own(argument1) && own(argument2) ? 'allow' : 'deny';
     case REINDEX: return migration && main && own(argument1) ? 'allow' : 'deny';

@@ -13,6 +13,8 @@ export interface PluginData {
   readonly pluginId: string;
   readonly packageKey: string;
   readonly prefix: string;
+  /** Existing tables the plugin takes over; granted at startup. */
+  readonly adopts: readonly string[];
   readonly migrations: readonly PluginMigration[];
   readonly statements: ReadonlyMap<string, AcceptedDataResource>;
   readonly operations: ReadonlyMap<string, PluginDataOperation>;
@@ -49,7 +51,7 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
     .filter((id): id is string => typeof id === 'string') : [];
   const backendValue = manifest.backend as Record<string, unknown> | undefined;
   const backend = backendValue === undefined ? undefined : relativePath(backendValue.entry, fail, 'backend.entry');
-  const declaration = manifest.data === undefined ? {migrations: [], statements: [], operations: []}
+  const declaration = manifest.data === undefined ? {adopts: [], migrations: [], statements: [], operations: []}
     : decodePluginData(manifest.data, fail, (value, field) => relativePath(value, fail, field), provides, backend !== undefined);
   const migrations: PluginMigration[] = [];
   for (const migration of declaration.migrations) {
@@ -62,6 +64,6 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
       parameters: statement.parameters, columns: statement.columns};
     statements.set(statement.id, await AcceptedDataResource.load(catalog, package_, pluginId, statement.path, grant));
   }
-  return {pluginId, packageKey: package_.packageKey, prefix: pluginTablePrefix(pluginId), migrations, statements,
+  return {pluginId, packageKey: package_.packageKey, prefix: pluginTablePrefix(pluginId), adopts: declaration.adopts, migrations, statements,
     operations: new Map(declaration.operations.map(operation => [operation.name, operation])), backend};
 }

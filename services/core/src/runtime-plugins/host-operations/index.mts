@@ -3,8 +3,6 @@ import type {CommandContext} from '../../app/command-context.mts';
 import type {CommandName} from '../../app/command-arguments.mts';
 import type {CommandReply} from '../../app/command-protocol.mts';
 import {ApplicationHandleError} from '../../runtime/app-handle.mts';
-import {commitKnowledgeMaps, loadKnowledgeMaps} from '../../knowledge-map/store.mts';
-import {KnowledgeMapError} from '../../knowledge-map/model.mts';
 import {RuntimePluginError, type RuntimePluginPackage} from '../index.mts';
 import {hasCapability} from '../native/package.mts';
 import {literatureOperations} from './literature.mts';
@@ -21,10 +19,6 @@ type HostOperation = {readonly capabilities: readonly string[]} & (
  * part in routing. */
 const registry: ReadonlyMap<string, HostOperation> = new Map<string, HostOperation>([
   ...literatureOperations.map(([command, capabilities]) => [command, {kind: 'command', command, capabilities}] as const),
-  ['load_knowledge_maps', {kind: 'service', capabilities: ['knowledge-map.storage'],
-    run: context => loadKnowledgeMaps(context.application.state('AppStore'))}],
-  ['commit_knowledge_maps', {kind: 'service', capabilities: ['knowledge-map.storage'],
-    run: (context, payload) => commitKnowledgeMaps(context.application.state('AppStore'), payload)}],
 ]);
 export function hostOperations(): readonly {readonly operation: string; readonly capabilities: readonly string[]}[] {
   return [...registry].map(([operation, {capabilities}]) => ({operation, capabilities}));
@@ -80,7 +74,7 @@ export async function dispatchPluginOperation(context: CommandContext, requestId
     }
     return {...identity, ok: true, result: {kind: 'json', bytes: encodeJsonValue(await selected.run(context, request.payload))}};
   } catch (cause) {
-    if (cause instanceof PluginOperationError || cause instanceof RuntimePluginError || cause instanceof KnowledgeMapError || cause instanceof PluginDataError) return declared(cause.toJSON());
+    if (cause instanceof PluginOperationError || cause instanceof RuntimePluginError || cause instanceof PluginDataError) return declared(cause.toJSON());
     if (cause instanceof ApplicationHandleError) return {...identity, ok: false, error: {kind: 'runtime', failure: {code: cause.code, message: cause.message, phase: 'execute'}}};
     return {...identity, ok: false, error: {kind: 'runtime', failure: {code: 'CORE_PLUGIN_OPERATION_FAILED', message: 'Core plugin operation failed', phase: 'execute'}}};
   }

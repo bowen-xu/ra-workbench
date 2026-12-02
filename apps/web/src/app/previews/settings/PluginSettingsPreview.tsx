@@ -29,7 +29,6 @@ function createPluginSettingsFixture(): PluginManagementViewGateway {
   const order = (value: string) => value.split(".").reduce((total, part) => total * 1000 + Number(part), 0);
   const offered = [
     {id: "literature_library", name: "文献管理", description: "整理文献、阅读 PDF，管理来源与研究证据。", versions: [version("0.2.0"), version("0.1.0")]},
-    {id: "knowledge-map", name: "知识地图", description: "用树形或图布局整理问题、概念与关联。", versions: [version("0.1.0")]},
     {id: "incompatible_demo", name: "不兼容示例", description: "用于演示兼容性提示的合成插件。",
       versions: [{...version("1.0.0"), diagnostic: "plugin_api_incompatible：需要 API 2，当前为 1。"}]},
   ];
