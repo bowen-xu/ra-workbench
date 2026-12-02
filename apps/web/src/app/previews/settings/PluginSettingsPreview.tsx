@@ -13,7 +13,7 @@ function createPluginSettingsFixture(): PluginManagementViewGateway {
       capabilities: ["文献目录", "PDF 阅读", "证据管理"],
     },
     {
-      id: "note_manager", name: "笔记管理", version: "0.1.0",
+      id: "notes_demo", name: "笔记管理", version: "0.1.0",
       description: "在工作台中组织、搜索和管理笔记。",
       enabled: true, runtime: "active", dependencies: [], capabilities: ["笔记目录", "导入与导出"],
     },
@@ -35,7 +35,7 @@ function createPluginSettingsFixture(): PluginManagementViewGateway {
   return {
     market: {
       async list() {
-        return {issues: [{file: "note_manager/0.2.rax", code: "plugin_market_version_invalid", message: "文件名不是有效的版本号。"}],
+        return {issues: [{file: "notes_demo/0.2.rax", code: "plugin_market_version_invalid", message: "文件名不是有效的版本号。"}],
           plugins: offered.map(item => {
             const installed = plugins.find(plugin => plugin.id === item.id)?.version;
             return {...item, ...(installed === undefined ? {} : {installedVersion: installed}), versions: item.versions.map(entry => ({...entry,

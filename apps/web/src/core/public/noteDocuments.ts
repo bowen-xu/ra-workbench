@@ -8,7 +8,7 @@ import {useNoteCatalogTargets as useCatalogTargets} from "../features/notes/work
 import {RetainedNoteEditors as OwnedRetainedNoteEditors} from "../features/notes/workspace/RetainedNoteEditors";
 import {publicNoteSession, noteSessionOwner} from "../features/notes/workspace/publicNoteSessionHandles";
 
-/** Single-document UI and sessions. Library organization and bulk commands belong to note_manager. */
+/** Single-document UI and sessions. Catalog organization, favorites and bulk commands are separate note resources. */
 export function useNoteDocumentSession(options: NoteSessionOptions): NoteDocumentSession {
   const session=useDocumentSession(options);
   const saveControllerRef=useMemo(() => Object.freeze({get current() {return session.saveControllerRef.current;}}), [session.saveControllerRef]);

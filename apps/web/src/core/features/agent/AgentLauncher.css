@@ -1,0 +1,24 @@
+/* Apart from the panel, which loads later than the button that opens it. */
+.writing-agent-trigger {
+  position: absolute;
+  z-index: var(--overlay-surface-level);
+  right: 18px;
+  bottom: 18px;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid #237446;
+  border-radius: 50%;
+  color: #fff;
+  background: #27834f;
+  box-shadow: 0 8px 24px rgb(28 66 43 / 24%);
+  cursor: pointer;
+}
+.writing-agent-trigger:hover { background: #217344; transform: translateY(-1px); }
+.agent-reference-count-badge { position: absolute; top: -4px; right: -4px; display: flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding-inline: 4px; box-sizing: border-box; border: 1px solid #b8cebf; border-radius: 999px; background: #f2f7f3; color: #24663e; font-size: var(--ui-font-caption); font-weight: 600; font-variant-numeric: lining-nums tabular-nums; line-height: 1; pointer-events: none; }
+/* Center the numeral's cap height rather than its line box's descender space. */
+.agent-reference-count-badge > span { display: block; text-box-trim: trim-both; text-box-edge: cap alphabetic; }
+@container writing (max-width: 590px) {
+  .writing-agent-trigger { right: 12px; bottom: 12px; }
+}

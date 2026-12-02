@@ -62,7 +62,7 @@ button { color: inherit; }
 /* Icons only, each a full-width cell. The current one is marked at the window edge. */
 .app-sidebar { position: relative; height: 100%; min-height: 0; overflow: hidden; background: #1f2a24; color: #f8f7f1; display: flex; flex-direction: column; }
 .brand { flex: none; width: 100%; height: 52px; display: grid; place-items: center; }
-.brand-mark { width: 26px; height: 26px; color: #c7dfc4; }
+.brand-mark { width: 34px; height: 34px; color: #c7dfc4; }
 .brand-mark::before { content: ""; display: block; width: 100%; height: 100%; background: currentColor; mask: url("../assets/logo.svg") center / contain no-repeat; -webkit-mask: url("../assets/logo.svg") center / contain no-repeat; }
 .nav-list { min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .nav-item { flex: none; width: 100%; height: 48px; display: grid; place-items: center; border: 0; padding: 0; background: transparent; color: #829088; cursor: pointer; transition: color .18s ease; }

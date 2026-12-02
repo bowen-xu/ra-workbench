@@ -1,6 +1,7 @@
 import type {BrowserWindow} from 'electron';
 import type {ElectronCoreProcess} from './electron-core-process.js';
 import type {ElectronRendererBridge} from './renderer-bridge.js';
+import {deactivatePluginsProbe, managePluginsProbe} from './development-plugin-checks.js';
 
 /** Selected only by the isolated acceptance flag. This finite parent protocol
  * is absent from preload and cannot evaluate caller-supplied JavaScript. */
@@ -62,15 +63,7 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
         }
         return probes;
       })()`);
-      else if (action === 'deactivate-runtime-plugins') result = await window.webContents.executeJavaScript(`(async()=>{
-        for(const pluginId of ['writing_projects','note_manager','literature_library']) await new Promise((resolve,reject)=>{
-          const timer=setTimeout(()=>reject(new Error('DESKTOP_DEV_RUNTIME_PLUGIN_DEACTIVATE_TIMEOUT:'+pluginId)),30000);
-          window.dispatchEvent(new CustomEvent('research-assistant:deactivate-runtime-plugin',{detail:{pluginId,
-            resolve(value){clearTimeout(timer);resolve(value);}, reject(error){clearTimeout(timer);reject(error);}
-          }}));
-        });
-        return true;
-      })()`);
+      else if (action === 'deactivate-runtime-plugins') result = await window.webContents.executeJavaScript(deactivatePluginsProbe(value));
       else if (action === 'note-missing-writing') result = await window.webContents.executeJavaScript(`(async()=>{
         const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
           if(!reply.ok)throw new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
@@ -302,51 +295,7 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           return {agent:{conversationId,watermark:history.watermark,eventCount:history.events.length},docling:{state:docling.state},semantic:{available:semantic.unavailable!==true,spaceCount:semantic.spaces.length,runningJobCount:semantic.runningJobIds.length,reconciliationRequired:semantic.reconciliationRequired},browser:{available:browser.available,endpoint:browser.endpoint}};
         })()`);
       }
-      else if (action === 'manage-runtime-plugins') {
-        if (!('sources' in value) || value.sources === null || typeof value.sources !== 'object' || Array.isArray(value.sources))
-          throw new Error('DESKTOP_DEV_MANAGED_PLUGIN_SOURCES_INVALID');
-        if (!('swapSource' in value) || typeof value.swapSource !== 'string') throw new Error('DESKTOP_DEV_MANAGED_PLUGIN_SOURCES_INVALID');
-        const sources = Object.fromEntries(Object.entries(value.sources).filter(([id, source]) =>
-          /^[a-z][a-z0-9_-]{0,127}$/u.test(id) && typeof source === 'string'));
-        if (Object.keys(sources).length !== 3) throw new Error('DESKTOP_DEV_MANAGED_PLUGIN_SOURCES_INVALID');
-        result = await window.webContents.executeJavaScript(`(async()=>{
-          const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
-            if(!reply.ok)throw new Error('DESKTOP_DEV_MANAGED_PLUGIN_COMMAND_FAILED:'+command+':'+reply.error);return JSON.parse(reply.result.json);};
-          const list=()=>invoke('list_managed_plugins',{});
-          const installed=[], snapshots=[], pluginId=row=>row?.package?.manifest?.id;
-          let current=await list(); snapshots.push({stage:'empty',plugins:current.plugins.length});
-          for(const [id,source] of Object.entries(${JSON.stringify(sources)})){const package_=await invoke('install_managed_plugin',{source,expectedRevision:current.revision});
-            if(package_.manifest?.id!==id)throw new Error('DESKTOP_DEV_MANAGED_PLUGIN_ID_MISMATCH:'+id);
-            installed.push({id,packageKey:package_.packageKey});current=await list();}
-          snapshots.push({stage:'installed',plugins:current.plugins.map(row=>({id:pluginId(row),enabled:row.enabled,removed:row.removed,origin:row.origin}))});
-          const note=current.plugins.find(row=>pluginId(row)==='note_manager');if(!note)throw new Error('DESKTOP_DEV_MANAGED_PLUGIN_NOTE_MISSING');
-          await invoke('set_managed_plugin_enabled',{pluginId:'note_manager',enabled:false,expectedRevision:current.revision});current=await list();
-          const disabled=current.plugins.find(row=>pluginId(row)==='note_manager');if(!disabled||disabled.enabled!==false)throw new Error('DESKTOP_DEV_MANAGED_PLUGIN_DISABLE_FAILED');
-          snapshots.push({stage:'disabled',enabled:disabled.enabled});
-          await invoke('set_managed_plugin_enabled',{pluginId:'note_manager',enabled:true,expectedRevision:current.revision});current=await list();
-          const enabled=current.plugins.find(row=>pluginId(row)==='note_manager');if(!enabled||enabled.enabled!==true)throw new Error('DESKTOP_DEV_MANAGED_PLUGIN_ENABLE_FAILED');
-          snapshots.push({stage:'enabled',enabled:enabled.enabled});
-          const writingBefore=current.plugins.find(row=>pluginId(row)==='writing_projects')?.package?.packageKey;
-          const writingSource=${JSON.stringify(value.swapSource)};
-          const swapped=await invoke('install_managed_plugin',{source:writingSource,expectedRevision:current.revision});current=await list();
-          if(swapped.manifest?.id!=='writing_projects'||swapped.packageKey===writingBefore)throw new Error('DESKTOP_DEV_MANAGED_PLUGIN_SWAP_FAILED');
-          snapshots.push({stage:'swapped',previous:writingBefore,current:swapped.packageKey});
-          await invoke('uninstall_managed_plugin',{pluginId:'writing_projects',expectedRevision:current.revision});current=await list();
-          if(current.plugins.some(row=>pluginId(row)==='writing_projects'&&!row.removed))throw new Error('DESKTOP_DEV_MANAGED_PLUGIN_UNINSTALL_FAILED');
-          snapshots.push({stage:'uninstalled',writingPresent:current.plugins.some(row=>pluginId(row)==='writing_projects')});
-          const restored=await invoke('install_managed_plugin',{source:writingSource,expectedRevision:current.revision});current=await list();
-          if(restored.manifest?.id!=='writing_projects')throw new Error('DESKTOP_DEV_MANAGED_PLUGIN_RESTORE_FAILED');
-          await invoke('set_managed_plugin_enabled',{pluginId:'writing_projects',enabled:true,expectedRevision:current.revision});current=await list();
-          if(!current.plugins.some(row=>pluginId(row)==='writing_projects'&&row.enabled&&!row.removed))throw new Error('DESKTOP_DEV_MANAGED_PLUGIN_RESTORE_FAILED');
-          snapshots.push({stage:'restored',packageKey:restored.packageKey});
-          for(const id of ['literature_library','note_manager','writing_projects']){
-            const row=current.plugins.find(item=>pluginId(item)===id);if(!row)throw new Error('DESKTOP_DEV_MANAGED_PLUGIN_RESTORE_FAILED');
-            if(!row.enabled){await invoke('set_managed_plugin_enabled',{pluginId:id,enabled:true,expectedRevision:current.revision});current=await list();}
-          }
-          snapshots.push({stage:'activated',plugins:current.plugins.filter(row=>!row.removed&&row.enabled).map(row=>pluginId(row))});
-          return {installed,snapshots};
-        })()`);
-      }
+      else if (action === 'manage-runtime-plugins') result = await window.webContents.executeJavaScript(managePluginsProbe(value));
       else if (action === 'read-note') {
         if (!('pageId' in value) || typeof value.pageId !== 'string' || !/^[a-f0-9-]{36}$/u.test(value.pageId)) throw new Error('DESKTOP_DEV_PAGE_ID_INVALID');
         result = await window.webContents.executeJavaScript(`(async()=>{const reply=await window.researchAssistantDesktop.invoke('load_note_document',JSON.stringify({pageId:${JSON.stringify(value.pageId)}}));

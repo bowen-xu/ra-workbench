@@ -1,4 +1,3 @@
-import type {WritingNoteCatalogGateway} from "@research-assistant/data/notes";
 import type {LiteratureInteroperability} from "@research-assistant/workbench-sdk/domain-capabilities";
 import {getAppRuntime} from "../runtime/appRuntime";
 import {getCapabilityService} from "../runtime/plugins/capabilityServices";
@@ -9,10 +8,12 @@ export type {LiteratureInteroperability} from "@research-assistant/workbench-sdk
 const CITATIONS = "literature.citations";
 /** A port selected by application assembly, such as a preview mock, precedes
  * the activated provider. */
-export function getOptionalLiteratureGateway(): LiteratureInteroperability | undefined {
-  return getAppRuntime().hostPorts?.[CITATIONS] as LiteratureInteroperability | undefined
-    ?? getCapabilityService<LiteratureInteroperability>(CITATIONS, 1);
+function optionalCapability<T extends object>(id: string, version: number): T | undefined {
+  return getAppRuntime().hostPorts?.[id] as T | undefined ?? getCapabilityService<T>(id, version);
 }
-export function getOptionalWritingNoteCatalog(): WritingNoteCatalogGateway | undefined {
-  return getAppRuntime().gateways.getWritingGateway?.noteCatalog;
+export function getOptionalCapability<T extends object>(id: string, version: number): T | undefined {
+  return optionalCapability(id, version);
+}
+export function getOptionalLiteratureGateway(): LiteratureInteroperability | undefined {
+  return optionalCapability<LiteratureInteroperability>(CITATIONS, 1);
 }

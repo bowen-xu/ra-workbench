@@ -77,19 +77,22 @@ async function mount() {
   return {workbench, node, active, choose, close};
 }
 const savedLocation = () => JSON.parse(localStorage.getItem("research-assistant:workspace.v1:location")!);
+/** Every composition saves under its own key; the shared key is only the earlier fallback. */
+const completeLocation = () => JSON.parse(localStorage.getItem("research-assistant:workspace.v1:location:composition:literature_library,note_manager,writing_projects")!);
 
 it("keeps the full product destination separate from the Core-only composition", async () => {
   const first = await mount();
   await act(async () => first.workbench.activate(result(completeProduct())));
   await first.choose("writing");
-  expect(savedLocation()).toEqual({view: "writing"});
+  expect(completeLocation()).toEqual({view: "writing"});
+  expect(savedLocation()).toBeNull();
   await first.close();
 
   const core = await mount();
   await act(async () => core.workbench.activate(result([])));
   expect(core.workbench.isInitialLoadComplete()).toBe(true);
   await core.choose("设置");
-  expect(savedLocation()).toEqual({view: "writing"});
+  expect(completeLocation()).toEqual({view: "writing"});
   expect(JSON.parse(localStorage.getItem("research-assistant:workspace.v1:location:composition:core")!)).toEqual({view: "settings"});
   await core.close();
 
@@ -117,7 +120,8 @@ it("waits for sequential activation and restores the original complete-product w
   expect(app.active("library")).toBe(false);
   await act(async () => {finishWriting(); await loading;});
   expect(app.active("writing")).toBe(true);
-  expect(savedLocation()).toEqual({view: "writing"});
+  // The earlier shared destination is adopted into this composition's own key.
+  expect(completeLocation()).toEqual({view: "writing"});
 });
 
 it("preserves explicit user navigation while the remaining runtime plugins activate", async () => {
@@ -130,7 +134,8 @@ it("preserves explicit user navigation while the remaining runtime plugins activ
   await app.choose("设置");
   await act(async () => {finishWriting(); await loading;});
   expect(app.active("writing")).toBe(false);
-  expect(savedLocation()).toEqual({view: "settings"});
+  expect(completeLocation()).toEqual({view: "settings"});
+  expect(savedLocation()).toEqual({view: "writing"});
 });
 
 it("settles failed activation without overwriting the unavailable full-product destination", async () => {

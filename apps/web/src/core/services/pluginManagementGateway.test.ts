@@ -4,7 +4,8 @@ import {WORKBENCH_UI_RUNTIME} from "@research-assistant/workbench-sdk";
 
 const key = "a".repeat(64), revision = "b".repeat(64);
 function plugin(id = "note_manager", enabled = false, required: {id: string; apiVersion: number}[] = []) {
-  return {package: {packageKey: key, manifest: {formatVersion: 1, id, version: "0.1.0", apiVersion: 1,
+  // A package publishes its own display metadata; Core has no name table.
+  return {package: {packageKey: key, manifest: {formatVersion: 1, id, version: "0.1.0", apiVersion: 1, displayName: "笔记管理", description: "组织笔记。",
     entry: "index.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME,
     dependencies: {required, optional: []}, consumes: {required: [], optional: []}, provides: []}},
   enabled, removed: false, startupPackageKey: null, origin: "installed"};
@@ -36,6 +37,16 @@ function marketFixture(rows = [plugin()]) {
 }
 
 describe("plugin market adapter", () => {
+  it("lists a package under its id and a generic description when it publishes no display metadata", async () => {
+    const {gateway, rows} = fixture();
+    delete (rows[0]!.package.manifest as {displayName?: string}).displayName;
+    delete (rows[0]!.package.manifest as {description?: string}).description;
+    expect((await gateway.list())[0]).toMatchObject({id: "note_manager", name: "note_manager", description: "独立安装的本地工作台插件。"});
+  });
+  it("shows only the display metadata a package publishes", async () => {
+    const {gateway} = fixture();
+    expect((await gateway.list())[0]).toMatchObject({name: "笔记管理", description: "组织笔记。"});
+  });
   it("shows issues, versions and the installed version", async () => {
     const view = await marketFixture().market.list();
     expect(view.issues).toHaveLength(1);

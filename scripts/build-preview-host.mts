@@ -4,6 +4,7 @@ import {fileURLToPath, pathToFileURL} from "node:url";
 import {createRequire, stripTypeScriptTypes} from "node:module";
 import {withCachedBuild} from "./build-artifacts.mts";
 import {prepareNoteQuery} from "./prepare-note-query.mts";
+import {linkPreviewHostDependencies} from "./preview-host-dependencies.mts";
 import {emitPreviewModules, packPreview} from "../preview-host/plugin-preview.mts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -61,5 +62,7 @@ const receipt = await withCachedBuild({root, kind: "preview-host", exclude: ["ap
   const archive = await packPreview({root, output, workDirectory, logDirectory});
   return {status: "passed", packageRoot: output, archive, version: metadata.version};
 });
+// A reused package needs the link as much as a new one.
+const dependencies = receipt.status === "passed" ? await linkPreviewHostDependencies(root) : undefined;
 console.log(JSON.stringify({status: receipt.status, cacheHit: receipt.cacheHit, output: receipt.output,
-  buildKey: receipt.buildKey, artifactKey: receipt.artifactKey, receipt: receipt.receipt}));
+  buildKey: receipt.buildKey, artifactKey: receipt.artifactKey, receipt: receipt.receipt, dependencies}));

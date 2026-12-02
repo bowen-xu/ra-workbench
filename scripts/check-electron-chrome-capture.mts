@@ -49,7 +49,7 @@ try {
   }
   const child = spawn(process.execPath, ['--experimental-strip-types', 'scripts/smoke.mts'], {
     cwd: connectorRoot,
-    env: {...process.env, NODE_PATH: path.resolve(root, '../plugins/ra-note-manager/preview/node_modules'), RA_CONNECTOR_NATIVE_ENDPOINT: 'http://127.0.0.1:23121/'},
+    env: {...process.env, NODE_PATH: path.join(root, 'node_modules'), RA_CONNECTOR_NATIVE_ENDPOINT: 'http://127.0.0.1:23121/'},
     stdio: 'inherit',
   });
   const code = await new Promise<number>((resolve, reject) => {child.once('error', reject); child.once('exit', value => resolve(value ?? 1));});

@@ -52,3 +52,24 @@ test("rewrites TypeScript source extensions in published declaration imports", a
   assert.match(declaration, /\.\/types\.js/u);
   assert.doesNotMatch(declaration, /\.\/types\.ts/u);
 });
+
+test("links the host's packages beside the content-addressed packages", async () => {
+  const {linkPreviewHostDependencies} = await import("./preview-host-dependencies.mts");
+  const {hostDependencies} = await import("../preview-host/plugin-preview.mts");
+  const root = await fs.mkdtemp(path.join(tmpdir(), "workbench-preview-host-"));
+  temporary.push(root);
+  await assert.rejects(linkPreviewHostDependencies(root), /preview_host_dependencies_missing/u);
+  await fs.mkdir(path.join(root, "node_modules/.pnpm/node_modules/react"), {recursive: true});
+  const host = path.join(root, "artifacts/preview-host", "a".repeat(64), "package");
+  await fs.mkdir(host, {recursive: true});
+  const link = await linkPreviewHostDependencies(root);
+  assert.equal(link, path.join(root, "artifacts/preview-host/node_modules"));
+  assert.equal(await fs.readlink(link), "../../node_modules/.pnpm/node_modules");
+  assert.equal(await linkPreviewHostDependencies(root), link, "an existing link is kept");
+  await fs.access(path.join(host, "../../node_modules/react"));
+  assert.deepEqual(hostDependencies(host), [await fs.realpath(path.join(root, "node_modules/.pnpm"))]);
+  assert.deepEqual((await fs.readdir(host)), [], "the package itself stays free of links");
+  await fs.rm(link);
+  await fs.mkdir(link);
+  await assert.rejects(linkPreviewHostDependencies(root), /preview_host_dependencies_occupied/u);
+});

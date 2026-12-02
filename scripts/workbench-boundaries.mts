@@ -1,8 +1,8 @@
-import {logicalProjectPath, projectSources} from "./project-layout.mts";
-import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import {isProjectSourcePath, logicalProjectPath, projectSources} from "./project-layout.mts";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import * as ts from "typescript/unstable/ast";
 import {InspectionProgram, type ModuleRequest} from "./typescript-program.mts";
-import { dirname, extname, relative, resolve, sep } from "node:path";
+import { dirname, extname, resolve, sep } from "node:path";
 
 export interface BoundaryEdge {
   from: string;
@@ -70,13 +70,13 @@ export function findExcludedWorkbenchPluginSources(sources: readonly string[], s
   });
 }
 
-function walk(directory: string): string[] {
-  if (!existsSync(directory)) return [];
+function walk(root: string, directory: string): string[] {
+  if (!isProjectSourcePath(root, directory) || !existsSync(directory)) return [];
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
-    if (["node_modules", ".generated"].includes(entry.name)) return [];
     const file = resolve(directory, entry.name);
-    if (entry.isDirectory()) return walk(file);
-    return /\.(?:[cm]?[jt]sx?|css)$/.test(entry.name) ? [file] : [];
+    if (!isProjectSourcePath(root, file)) return [];
+    if (entry.isDirectory()) return walk(root, file);
+    return /\.(?:[cm]?[jt]sx?|css)$/.test(entry.name) && statSync(file).isFile() ? [realpathSync(file)] : [];
   });
 }
 
@@ -130,19 +130,24 @@ function enclosingFunctionName(node: ts.Node): string | undefined {
  */
 export function collectWorkbenchImports(root: string, directories?: readonly string[]): BoundaryEdge[] {
   root = realpathSync(root);
+  const sources = projectSources(root);
+  const physicalPath = (logical: string): string => {
+    if (existsSync(resolve(root, logical))) return logical;
+    const mapping = sources.find(([physical, prefix]) => logical.startsWith(prefix + "/") && existsSync(resolve(root, physical)));
+    return mapping ? mapping[0] + logical.slice(mapping[1].length) : logical;
+  };
   if (directories === undefined) {
-    const plugins = resolve(root, "plugins");
-    const pluginSources = existsSync(plugins) ? readdirSync(plugins, {withFileTypes: true})
-      .filter(entry => !projectSources.some(([physical]) => physical === `plugins/${entry.name}`)).filter(entry => entry.isDirectory() || (entry.isSymbolicLink() && ["literature_library", "note_manager", "writing_projects"].includes(entry.name))).map(entry => `plugins/${entry.name}/src`) : [];
-    directories = ["apps/web/src", "preview-host", ...pluginSources, "tests", "docs/ui-templates/reorder-template"];
+    const pluginSources = sources.filter(([, logical]) => logical.startsWith("plugins/")).map(([physical]) => physical + "/src");
+    directories = [physicalPath("apps/web/src"), physicalPath("preview-host"), ...pluginSources,
+      physicalPath("tests"), physicalPath("docs/ui-templates/reorder-template")];
   }
-  const files = directories.flatMap(directory => walk(resolve(root, directory))).sort();
-  const inspection = new InspectionProgram(root, files.filter(file => extname(file) !== ".css"), resolve(root, "apps/web/tsconfig.app.json"));
+  const files = [...new Set(directories.flatMap(directory => walk(root, resolve(root, directory))))].sort();
+  const inspection = new InspectionProgram(root, files.filter(file => extname(file) !== ".css"), resolve(root, physicalPath("apps/web/tsconfig.app.json")));
   const edges: BoundaryEdge[] = [];
   const pending: {edge: BoundaryEdge; request: ModuleRequest; clean: string}[] = [];
   try {
     const record = (file: string, specifier: string | null, kind: string, names: string, typeOnly: boolean, line: number, enclosingFunction?: string): void => {
-      const from = logicalProjectPath(root, realpathSync(file));
+      const from = logicalProjectPath(root, realpathSync(file), sources);
       if (specifier === null) {
         edges.push({ from, target: "<computed>", kind, names, typeOnly, line, computed: true,
           ...(enclosingFunction === undefined ? {} : {enclosingFunction}) });
@@ -150,19 +155,19 @@ export function collectWorkbenchImports(root: string, directories?: readonly str
       }
       let target;
       const clean = specifier.split(/[?#]/u)[0] ?? specifier;
-      const moduleName = (clean.startsWith("/plugins/literature_library/src/") || clean.startsWith("/plugins/writing_projects/src/")) ? resolve(root, clean.slice(1))
-        : clean.startsWith("/src/") ? resolve(root, "apps/web", clean.slice(1))
+      const moduleName = /^\/plugins\/[^/]+\/src\//u.test(clean) ? resolve(root, physicalPath(clean.slice(1)))
+        : clean.startsWith("/src/") ? resolve(root, physicalPath("apps/web/" + clean.slice(1)))
         : clean.startsWith("/@fs/") ? clean.slice(4) : clean;
       // This exact generated entry belongs to App composition, even though the
       // TypeScript resolver sees only its ambient declaration. It must not be
       // treated as an external package that Core/plugins could import freely.
-      if (clean === "virtual:workbench-composition") target = resolve(root, prefix + "app/workbenchComposition.ts");
+      if (clean === "virtual:workbench-composition") target = resolve(root, physicalPath(prefix + "app/workbenchComposition.ts"));
       // A URL loads the actual resource, not the .d.ts file TypeScript may prefer.
       else if (kind === "resource-url" && (moduleName.startsWith(".") || moduleName.startsWith("/"))) {
         const resource = resolve(dirname(file), moduleName);
         if (existsSync(resource)) target = resource;
       }
-      const edge: BoundaryEdge = {from, target: target === undefined ? specifier : logicalProjectPath(root, realpathSync(target)), kind, names, typeOnly, line, specifier};
+      const edge: BoundaryEdge = {from, target: target === undefined ? specifier : logicalProjectPath(root, realpathSync(target), sources), kind, names, typeOnly, line, specifier};
       if (platformImport(specifier)) edge.target = specifier;
       else if (target === undefined) pending.push({edge, request: {containingFile: file, specifier: moduleName}, clean});
       edges.push(edge);
@@ -182,7 +187,7 @@ export function collectWorkbenchImports(root: string, directories?: readonly str
       if (/\/contracts\/|\/contracts\.ts$/.test(toPosix(file))) {
         for (const statement of source.statements) {
           if (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement) || ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) continue;
-          edges.push({from: toPosix(relative(root, file)), target: "<runtime>", kind: "declaration",
+          edges.push({from: logicalProjectPath(root, file, sources), target: "<runtime>", kind: "declaration",
             names: ts.SyntaxKind[statement.kind], typeOnly: false,
             line: source.getLineAndCharacterOfPosition(statement.getStart(source)).line + 1});
         }
@@ -219,7 +224,7 @@ export function collectWorkbenchImports(root: string, directories?: readonly str
         const resource = resolve(dirname(request.containingFile), request.specifier);
         if (existsSync(resource)) target = resource;
       }
-      if (target !== undefined) edge.target = logicalProjectPath(root, realpathSync(target));
+      if (target !== undefined) edge.target = logicalProjectPath(root, realpathSync(target), sources);
       const publicName = /^@research-assistant\/([^/]+)(?:\/|$)/u.exec(clean)?.[1];
       if (resolution?.isExternalLibraryImport && publicName && resolution.packageJsonDirectory) {
         const metadata: unknown = JSON.parse(readFileSync(resolve(resolution.packageJsonDirectory, "package.json"), "utf8"));

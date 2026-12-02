@@ -3299,7 +3299,7 @@
       "source": "apps/web/src/core/public/domainCapabilities.ts",
       "exports": [
         "getOptionalLiteratureGateway",
-        "getOptionalWritingNoteCatalog"
+        "getOptionalCapability"
       ],
       "types": [
         "LiteratureInteroperability"
@@ -3433,25 +3433,24 @@
         "NoteAnnotationGateway",
         "NoteHistoryCommand",
         "NotePageSource",
+        "NoteCatalogCommands",
+        "NoteCommands",
+        "NoteDocumentCommands",
+        "NoteReadingCommands",
         "NoteResourceAccess",
         "NoteResourceChange",
-        "NoteResourceGateway",
-        "NoteResourceObservation"
+        "NoteResourceObservation",
+        "NoteTransferCommands"
       ]
     },
     {
       "name": "note-storage",
       "source": "apps/web/src/core/public/noteStorage.ts",
       "exports": [
-        "getNoteManagementGateway",
-        "getReadingNoteCreationGateway",
         "loadBrowserNoteCatalogRuntime"
       ],
       "types": [
-        "NoteCatalogStorage",
-        "NoteLibraryTransferStorage",
-        "NoteManagementStorage",
-        "ReadingNoteCreationStorage"
+        "NoteTransferStorage"
       ]
     },
     {

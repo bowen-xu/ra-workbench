@@ -32,6 +32,7 @@ import type { AgentInputDraft, AgentUserInput } from "@research-assistant/core/a
 import { WritingAgentComposerAddMenu } from "./WritingAgentComposerAddMenu";
 import { WritingAgentModelControl } from "./WritingAgentModelControl";
 
+import "../AgentLauncher.css";
 import "./WritingAgentPanel.css";
 import { useWritingAgentDock } from "./useWritingAgentDock";
 import { useWritingAgentSize } from "./useWritingAgentSize";

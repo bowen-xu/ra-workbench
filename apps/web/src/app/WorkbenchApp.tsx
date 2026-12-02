@@ -106,10 +106,11 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   const libraryReady = pluginStatuses.some(status => status.pluginId === libraryContribution?.pluginId && status.state === "ready");
   const restore = libraryReady ? libraryContribution?.restore : undefined;
   const navigationPluginIds = [...new Set(pluginStatuses.map(status => status.pluginId))].sort();
-  const fullProduct = ["literature_library", "note_manager", "writing_projects"].every(id => navigationPluginIds.includes(id));
   const navigation = useWorkspaceNavigation(initialLocation, restore, {availableViews,
     ...(runtimePlugins ? {deferredRestore: !runtimeLoaded} : {}),
-    ...(fullProduct ? {} : {persistenceKey: `location:composition:${navigationPluginIds.join(",") || "core"}`})});
+    // Every composition keeps its own saved location. A composition that has not
+    // saved one yet still restores the earlier shared location.
+    persistenceKey: `location:composition:${navigationPluginIds.join(",") || "core"}`});
   const textNavigation = useRef<((owner: WorkspaceView, destination: string | undefined, ready: () => void, presentation?: WorkspacePresentation) => boolean) | undefined>(undefined);
   const textDocuments = useTextDocuments(navigation.view, (owner, ready) => textNavigation.current?.(owner, undefined, ready) ?? false);
   const [hasVisitedNotes, setHasVisitedNotes] = useState(() => navigation.view === "notes" || loadNoteTabs().length > 0);

@@ -1,5 +1,5 @@
 import fs from "node:fs/promises";
-import {existsSync, readFileSync} from "node:fs";
+import {existsSync, readFileSync, realpathSync} from "node:fs";
 import path from "node:path";
 import {createRequire} from "node:module";
 import {pathToFileURL} from "node:url";
@@ -13,7 +13,12 @@ interface PreviewModuleOptions {
   workDirectory: string; logDirectory: string; entryFiles?: readonly string[];
 }
 interface PreviewEntry {readonly name: string; readonly source: string;}
-interface PreviewMetadata {readonly name: string; readonly version: string; readonly dependencies?: Record<string, string>;}
+interface PreviewMetadata {
+  readonly name: string;
+  readonly version: string;
+  readonly dependencies?: Record<string, string>;
+  readonly previewAliases?: readonly string[];
+}
 interface SdkFacade {readonly name: string; readonly source: string;}
 interface PreviewHostMetadata {readonly version: string; readonly sdkFacades: readonly SdkFacade[];}
 interface ResolveContext {resolve(id: string, importer?: string, options?: {skipSelf?: boolean}): string | Promise<string | undefined> | undefined;}
@@ -171,6 +176,16 @@ export async function buildPluginPreview({root, withCachedBuild}: {readonly root
 }
 
 /** Bind SDK and developer APIs to one compiled Workbench snapshot. */
+/** The nearest package directory the host resolves its third-party packages
+ * from, as its real store, so the dev server may serve those files. */
+export function hostDependencies(host: string): string[] {
+  for (let cursor = host; cursor !== path.dirname(cursor); cursor = path.dirname(cursor)) {
+    const modules = path.join(cursor, "node_modules");
+    if (existsSync(modules)) return [path.dirname(realpathSync(modules))];
+  }
+  return [];
+}
+
 export async function createPluginPreviewConfig({root, previewDirectory = path.join(root, "preview")}: {readonly root: string; readonly previewDirectory?: string}) {
   const preview = previewDirectory;
   const require = createRequire(path.join(preview, "package.json"));
@@ -178,8 +193,14 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
   const metadata = JSON.parse(await fs.readFile(path.join(host, "preview-host.json"), "utf8")) as PreviewHostMetadata;
   const own = JSON.parse(await fs.readFile(path.join(preview, "package.json"), "utf8")) as PreviewMetadata;
   const entries = JSON.parse(await fs.readFile(path.join(preview, "public-modules.json"), "utf8")) as PreviewEntry[];
-  const publicNames = [own.name, ...(own.name === "@research-assistant/writing-preview" ? ["@research-assistant/writing-projects-preview"] : []),
-    ...(own.name === "@research-assistant/notes-preview" ? ["@research-assistant/note-manager-preview"] : [])];
+  // A preview owns any earlier public package aliases; the host only resolves
+  // entries the producer publishes in its existing public-modules inventory.
+  const aliases = own.previewAliases ?? [];
+  if (!Array.isArray(aliases) || aliases.length > 16 || aliases.some(alias => typeof alias !== "string"
+    || !/^(?:@[a-z0-9_-]+\/)?[a-z0-9_-]+$/u.test(alias)) || new Set([own.name, ...aliases]).size !== aliases.length + 1) {
+    throw new Error("preview_package_aliases_invalid");
+  }
+  const publicNames = [own.name, ...aliases];
   const hostRequire = createRequire(path.join(host, "package.json"));
   const dependency = (name: string): string => {
     try { return hostRequire.resolve(name); }
@@ -289,6 +310,6 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
         "hast-util-from-html-isomorphic": dependency("hast-util-from-html-isomorphic"),
         "node-fetch": path.join(host, "modules/apps/web/src/shims/citationFetch.js"),
         "sync-fetch": path.join(host, "modules/apps/web/src/shims/citationSyncFetch.js")}},
-    server: {port: 5173, strictPort: true, fs: {allow: [root, host, await fs.realpath(path.join(host, "public"))]}},
+    server: {port: 5173, strictPort: true, fs: {allow: [root, host, await fs.realpath(path.join(host, "public")), ...hostDependencies(host)]}},
   };
 }

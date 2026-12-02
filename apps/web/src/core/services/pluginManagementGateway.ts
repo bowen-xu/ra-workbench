@@ -75,18 +75,13 @@ function failure(reason: unknown): Error {
   }
   return new Error(typeof reason === "string" ? reason : "plugin_management_failed");
 }
-/** Display metadata a package publishes for itself. Core never names a plugin. */
+/** Display metadata a package publishes for itself. Core never names a plugin:
+ * a package without it is listed under its id and a generic description. */
 function display(raw: Record<string, unknown>, id: string): {name: string; description: string} {
   const text = (value: unknown, maximum: number): string | undefined =>
     typeof value === "string" && value.trim().length > 0 && value.length <= maximum ? value : undefined;
-  return {name: text(raw.displayName, 64) ?? descriptions[id]?.name ?? id,
-    description: text(raw.description, 256) ?? descriptions[id]?.description ?? "独立安装的本地工作台插件。"};
+  return {name: text(raw.displayName, 64) ?? id, description: text(raw.description, 256) ?? "独立安装的本地工作台插件。"};
 }
-const descriptions: Record<string, {name: string; description: string}> = {
-  literature_library: {name: "文献管理", description: "整理文献、阅读 PDF，管理来源与研究证据。"},
-  note_manager: {name: "笔记管理", description: "在工作台中组织、搜索和管理笔记。"},
-  writing_projects: {name: "写作管理", description: "组织稿件、引用与编译流程。"},
-};
 
 /** Settings administration is Core-owned. SDK preflight is reused without
  * importing any plugin module. Native authority remains in its existing host. */

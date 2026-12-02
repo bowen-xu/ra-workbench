@@ -16,6 +16,7 @@ const IndependentAgentWorkspace = lazy(async () => {
   const module = await import("./context/IndependentAgentWorkspace");
   return {default: module.IndependentAgentWorkspace};
 });
+import "./AgentLauncher.css";
 import "./AgentCanvasShell.css";
 import type { AgentContextDirectory } from "./context/contextDirectoryGateway";
 import type { AgentCanvasMessage, AgentCanvasMessageOptions } from "./AgentCanvasMessage";
