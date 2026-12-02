@@ -146,7 +146,7 @@ const facades: readonly Facade[] = [
   {name: "agent-delivery", source: fileURLToPath(new URL("./src/core/public/pluginAgentDelivery.ts", import.meta.url)),
     exports: ["writingDeliveryToolGateway", "writingSuccessorToolGateway"]},
   {name: "agent-diagnostics", source: fileURLToPath(new URL("./src/core/public/pluginAgentDiagnostics.ts", import.meta.url)),
-    exports: ["agentFailureDiagnostics", "agentHistoryErrorMessage", "diagnosticError", "writingPreparationSourceMessage"]},
+    exports: ["agentFailureDiagnostics", "agentHistoryErrorMessage", "diagnosticError"]},
   {name: "agent-drafts", source: fileURLToPath(new URL("./src/core/public/pluginAgentDrafts.ts", import.meta.url)),
     exports: ["useAgentDraftStore", "useConversationDraft", "decodeConversationDraftAcknowledgmentToken", "queueDraftEdit"]},
   {name: "agent-writing", source: fileURLToPath(new URL("./src/core/public/agentWriting.ts", import.meta.url)),
