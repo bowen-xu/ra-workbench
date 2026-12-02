@@ -38,9 +38,6 @@ export {noteRendererGateway} from "../apps/web/src/app/previews/hbs-adapters/not
 export {ProductionWorkbenchRoot} from "../apps/web/src/app/ProductionWorkbenchRoot";
 export {createRuntimePluginWorkbench} from "../apps/web/src/app/runtime/plugins/runtimePluginWorkbench";
 export type {RuntimePluginWorkbench} from "../apps/web/src/app/runtime/plugins/runtimePluginWorkbench";
-export {electronWritingCheckpointGateway} from "../apps/web/src/app/runtime/writing/electronWritingCheckpointGateway";
-export {electronWritingGateway} from "../apps/web/src/app/runtime/writing/electronWritingGateway";
-export {electronWritingNoteAssetGateway} from "../apps/web/src/app/runtime/writing/electronWritingNoteAssetGateway";
 export {WorkbenchApp} from "../apps/web/src/app/WorkbenchApp";
 export {assembleWorkbench} from "../apps/web/src/app/workbenchComposition";
 export type {WorkbenchComposition} from "../apps/web/src/app/workbenchComposition";

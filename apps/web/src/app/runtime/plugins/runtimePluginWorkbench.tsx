@@ -10,7 +10,6 @@ import {createPluginViewRegistry, type PluginViewRegistry, type PluginViewRegist
 import {bindBuiltinAgentExtensions} from "../../builtinAgentExtensions";
 import {bindRuntimePluginConfigurations} from "./runtimePluginConfiguration";
 import {awaitRuntimePluginWork, invokeRuntimePluginWork, type RuntimePluginWork} from "./runtimePluginLifecycle";
-import {bindRuntimeWritingWorkbench} from "../writing/runtimeWriting";
 import {createPluginTransport} from "../../../core/runtime/plugins/pluginTransport";
 import {provideCapabilityService} from "../../../core/runtime/plugins/capabilityServices";
 import {providesCapability, SOURCE_DOMAINS} from "./sourceWorkspaceContribution";
@@ -202,15 +201,6 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
     const {plugin} = instance, pluginId = plugin.manifest.id;
     instance.acceptsContext = true; instance.retained = true;
     transition(instance, "activating");
-    const releaseWriting = bindRuntimeWritingWorkbench(plugin, () => {
-      // The writing view may flush its owned runtime while the workbench is
-      // disposing the registered view. The activation context itself remains
-      // closed during deactivation, but the gateway must stay usable for this
-      // bounded cleanup window; it is released immediately afterwards.
-      if (!instance.retained || instances.get(pluginId) !== instance || !instance.acceptsContext && !instance.cleaning)
-        throw error(instance, "plugin_activation_context_closed");
-    });
-    if (releaseWriting) instance.cleanups.push({run: releaseWriting});
     // Saves run while this view prepares to close and while it cleans up, so
     // the transport stays open until the plugin's own cleanups have finished.
     const transport = createPluginTransport({pluginId, packageKey: plugin.packageKey, capabilities: plugin.manifest.provides,
