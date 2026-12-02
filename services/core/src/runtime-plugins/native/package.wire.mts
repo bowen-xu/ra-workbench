@@ -8,6 +8,8 @@ export interface Manifest {
   readonly "id": string;
   readonly "version": string;
   readonly "apiVersion": number;
+  readonly "displayName": (string | null);
+  readonly "description": (string | null);
   readonly "dependencies": Requirements;
   readonly "provides": readonly (Capability)[];
   readonly "consumes": Requirements;
@@ -19,6 +21,8 @@ export const ManifestSerde = defineSerde<Manifest>({kind:'struct',denyUnknown:tr
   "id": {shape: {kind: 'string'}},
   "version": {shape: {kind: 'string'}},
   "apiVersion": {shape: {kind: 'u32'}},
+  "displayName": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
+  "description": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
   "dependencies": {shape: {kind: 'ref', resolve: () => RequirementsSerde.shape}},
   "provides": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => CapabilitySerde.shape}}},
   "consumes": {shape: {kind: 'ref', resolve: () => RequirementsSerde.shape}},
@@ -73,6 +77,8 @@ export interface CombinedManifest {
   readonly "id": string;
   readonly "version": string;
   readonly "apiVersion": number;
+  readonly "displayName": (string | null);
+  readonly "description": (string | null);
   readonly "dependencies": Requirements;
   readonly "provides": readonly (Capability)[];
   readonly "consumes": CoreRequirements;
@@ -87,6 +93,8 @@ export const CombinedManifestSerde = defineSerde<CombinedManifest>({kind:'struct
   "id": {shape: {kind: 'string'}},
   "version": {shape: {kind: 'string'}},
   "apiVersion": {shape: {kind: 'u32'}},
+  "displayName": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
+  "description": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
   "dependencies": {shape: {kind: 'ref', resolve: () => RequirementsSerde.shape}},
   "provides": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => CapabilitySerde.shape}}},
   "consumes": {shape: {kind: 'ref', resolve: () => CoreRequirementsSerde.shape}},
