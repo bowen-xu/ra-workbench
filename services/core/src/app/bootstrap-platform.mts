@@ -4,7 +4,7 @@ import {NodeApplicationHandle,type AppHandle,type NodeApplicationOptions} from '
 import type {RuntimeComposition, RuntimePluginPlatform} from './runtime-plugins.mts';
 import type {QuitPlatform, RunEvent, QuitWindow} from './desktop-lifecycle.mts';
 import type {activeCommandBindings} from './command-bindings.mts';
-import {executeCoreCommand} from './command-execution.mts';
+import {dispatchCoreCommand} from './command-dispatch.mts';
 import {PluginNativeOperationService} from '../runtime-plugins/host-operations/service.mts';
 import {decodeJsonValue, encodeJsonValue, isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 export interface StartupApplication extends AppHandle, Omit<QuitPlatform, 'emit'> {
@@ -48,10 +48,10 @@ export function createStartupApplication(options:NodeApplicationOptions,runtime:
   }
   const app=new StartupNodeApplication(options);
   const nativeOperations = new PluginNativeOperationService();
-  nativeOperations.setExecutor(async (context, operation, packageKey, payload) => {
+  nativeOperations.setExecutor(async (context, requestId, operation, packageKey, payload) => {
     const decoded = decodeJsonValue(payload);
     if (!isJsonObject(decoded)) throw new Error('plugin_native_operation_payload_invalid');
-    return executeCoreCommand(context, operation, encodeJsonValue({...decoded, packageKey}));
+    return dispatchCoreCommand(context, requestId, operation, encodeJsonValue({...decoded, packageKey}));
   });
   app.manage('RuntimePluginCatalog',runtime.catalog);
   app.manage('NativePreviewService',runtime.nativePreview);

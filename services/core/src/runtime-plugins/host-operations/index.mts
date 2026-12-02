@@ -56,8 +56,8 @@ export async function dispatchPluginOperation(context: CommandContext, requestId
       throw new PluginOperationError('plugin_operation_unavailable', '当前能力没有提供此操作。', diagnostic);
     const native = context.application.tryState('PluginNativeOperationService') as PluginNativeOperationService | null;
     if (native !== null) {
-      const result = await native.execute(context, request.operation, request.packageKey, encodeJsonValue(request.payload));
-      return {...identity, ok: true, result: {kind: 'json', bytes: encodeJsonValue(result as JsonValue)}};
+      const reply = await native.execute(context, requestId, request.operation, request.packageKey, encodeJsonValue(request.payload));
+      return {...reply, ...identity};
     }
     const reply = await dispatch(context, requestId, request.operation, encodeJsonValue({...request.payload, packageKey: request.packageKey}));
     return {...reply, ...identity};
