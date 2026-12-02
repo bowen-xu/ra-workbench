@@ -11,7 +11,7 @@ export function validate(manifest: CombinedManifest): void {
   const dependency = manifest.dependencies.optional[0], dependencyValid = manifest.dependencies.optional.length === 1 && dependency !== null && typeof dependency === 'object' && !Array.isArray(dependency)
     && Object.keys(dependency).length === 2 && 'id' in dependency && 'apiVersion' in dependency && dependency.id === 'literature_library' && dependency.apiVersion === 1n;
   if (manifest.formatVersion !== 2 || manifest.id !== NativeProfile.pluginId(profile) || manifest.apiVersion !== 1 || !versionValid(manifest.version)
-    || manifest.dependencies.required.length !== 0 || !dependencyValid || !capabilitiesMatch(manifest.provides, ['writing.projects', 'writing.note-catalog', 'writing.project-files', 'writing.import-preview'])
+    || manifest.dependencies.required.length !== 0 || !dependencyValid || !capabilitiesMatch(manifest.provides, ['writing.projects', 'writing.note-catalog', 'writing.project-files', 'writing.import-preview'], true)
     || !coreRequirementsMatch(manifest.consumes.required, REQUIRED) || !optionalValid || manifest.entry !== 'entry.js' || manifest.styles.length !== 1 || manifest.styles[0] !== 'style.css'
     || manifest.uiRuntime === '' || manifest.uiRuntime.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '') !== manifest.uiRuntime) throw profileError(profile);
   validateNative(manifest.native, profile);

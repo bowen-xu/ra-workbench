@@ -2,8 +2,11 @@
 import * as sdk from '@research-assistant/workbench-backend-sdk';
 import type {Capability} from '../package.wire.mts';
 function unique(actual: readonly Capability[]): boolean {return new Set(actual.map(value => value.id)).size === actual.length;}
-export function capabilitiesMatch(actual: readonly Capability[], expected: readonly string[]): boolean {
-  return actual.length === expected.length && actual.every(value => value.version === 1 && expected.includes(value.id)) && unique(actual);
+export function capabilitiesMatch(actual: readonly Capability[], expected: readonly string[], allowAdditional = false): boolean {
+  return (allowAdditional ? actual.length >= expected.length : actual.length === expected.length)
+    && actual.every(value => value.version === 1)
+    && expected.every(id => actual.some(value => value.id === id))
+    && unique(actual);
 }
 export function literatureMatches(actual: readonly Capability[], frontend: boolean): boolean {
   const required = [sdk.literature_trace_protocol.CAPABILITY_ID]; if (frontend) required.push('literature.catalog', 'literature.citations');
