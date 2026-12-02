@@ -24,7 +24,6 @@ import * as preparation from './resource-tools/preparation.mts';
 import * as evidence from './resource-tools/evidence.mts';
 import * as metadataRuntime from './resource-tools/metadata-runtime.mts';
 import * as structuredRuntime from './resource-tools/structured-runtime.mts';
-import * as writingRuntime from './resource-tools/writing-runtime.mts';
 export {type FrozenReadingEvidence, frozenSourceSnapshotWith, frozenViewWith} from './resource-tools/evidence.mts';
 export * as metadataRuntime from './resource-tools/metadata-runtime.mts'; export * as structuredRuntime from './resource-tools/structured-runtime.mts'; export * as sourceLink from './resource-tools/source-link.mts';
 export interface Entry {identity: ContextText; resource: Resource | null; owner: string | null}
@@ -91,10 +90,11 @@ export class ResourceTools extends ToolExecutor {
     checkModelSignal(signal);
     this.validate(call); const tools = this.clone(); tools.scope = await nativeScopeForContext(tools.store, tools.record);checkModelSignal(signal);
     try {await tools.prepareContent(call,signal);} catch (cause) {if (cause instanceof Error) return contextOutput({ok: false, error: cause}); throw cause;}
-    checkModelSignal(signal);const structured = await tools.runtimeStructuredRead(call);checkModelSignal(signal); if (structured !== null) return structured; const metadata = await tools.runtimeMetadataRead(call);checkModelSignal(signal); if (metadata !== null) return metadata; const writing = await tools.runtimeWritingRead(call);checkModelSignal(signal); if (writing !== null) return writing;
+    checkModelSignal(signal);const structured = await tools.runtimeStructuredRead(call);checkModelSignal(signal); if (structured !== null) return structured; const metadata = await tools.runtimeMetadataRead(call);checkModelSignal(signal); if (metadata !== null) return metadata; const extension = await tools.runtimeExtensionRead(call);checkModelSignal(signal); if (extension !== null) return extension;
     try {return contextOutput({ok: true, value: await tools.evaluate(call,signal)});} catch (cause) {if (cause instanceof Error) return contextOutput({ok: false, error: cause}); throw new RunError('ToolUnavailable');}
   }
-  entries = directory.entries; append = directory.append; selectedEntries = preparation.selectedEntries; prepareContent = preparation.prepareContent; structuredPdfSource = evidence.structuredPdfSource; runtimeMetadataRead = metadataRuntime.runtimeMetadataRead; runtimeStructuredRead = structuredRuntime.runtimeStructuredRead; runtimeWritingRead = writingRuntime.runtimeWritingRead;
+  entries = directory.entries; append = directory.append; selectedEntries = preparation.selectedEntries; prepareContent = preparation.prepareContent; structuredPdfSource = evidence.structuredPdfSource; runtimeMetadataRead = metadataRuntime.runtimeMetadataRead; runtimeStructuredRead = structuredRuntime.runtimeStructuredRead;
+  async runtimeExtensionRead(call: ToolCall): Promise<ToolOutput | null> {return this.store.contextRuntimeExtension()?.read(this, call) ?? null;}
 }
 export function withoutVersions(value:Record<string,JsonValue>):Record<string,JsonValue>;
 export function withoutVersions(value:JsonValue):JsonValue;

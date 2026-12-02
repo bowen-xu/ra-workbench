@@ -22,6 +22,7 @@ import {EditorBarrier} from '../agent/text-tools/editor-barrier.mts';
 import {DeliveryTools} from '../agent/writing-delivery-tool.mts';
 
 import type {PluginData} from '../plugin-data/declaration.mts';
+import type {ContextRuntimeExtension} from '../agent/context-session/runtime-extension.mts';
 
 export interface AppStorePaths {readonly dataDirectory: string; readonly agentConfigurationDirectory: string;}
 /** Original App-selected typed providers. No resolver or runtime owner lives here. */
@@ -47,6 +48,7 @@ export interface AppStoreSources {
   writingCompileFeedbackSource?: WritingCompileFeedbackSource;
   writingWorkspaceSource?: WritingWorkspaceSource;
   writingWorkspaceCompileSource?: WritingWorkspaceCompileSource;
+  contextRuntimeExtension?: ContextRuntimeExtension;
   /** Data of the packages selected for this run, migrated after Core's schema. */
   readonly pluginData?: readonly PluginData[];
 }

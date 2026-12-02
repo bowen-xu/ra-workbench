@@ -1,4 +1,3 @@
-// Original resource_tools/writing_runtime.rs: same ordered evaluator and original finite Native reader.
 import type {ToolCall} from '@research-assistant/agent-core/model';
 import type {ToolOutput} from '@research-assistant/agent-core/runner';
 import {isJsonObject} from '@research-assistant/agent-core/primitives';
@@ -8,6 +7,7 @@ import {Error} from '../error.mts';
 import {MaterializationError} from '../sources.mts';
 import {writingMaterializationError} from '../sources/materialization.mts';
 import {contextOutput, type ResourceTools, type ContextResult} from '../resource-tools.mts';
+import type {ContextRuntimeExtension} from '../runtime-extension.mts';
 export async function runtimeWritingRead(this: ResourceTools, call: ToolCall): Promise<ToolOutput | null> {
   if (!['research_read_source', 'research_search_sources'].includes(call.name) || this.store.writingResourceSource() !== null || isJsonObject(call.arguments) && call.arguments.view === 'structured') return null; const binding = this.store.nativeWritingContext(); if (binding === null) return null; let mode;
   try {const guard = await this.store.connection(); try {const entries = await this.selectedEntries(guard.raw, call), manuscript = entries.some(entry => entry.resource?.kind === 'manuscriptFile'), supported = entries.every(entry => entry.resource === null || ['manuscriptFile', 'note', 'paper', 'structuredObject', 'templateCatalog'].includes(entry.resource.kind)); if (!manuscript || !supported) return null; mode = entries.every(entry => entry.resource?.kind === 'manuscriptFile') ? ContextReadMode.Snapshot : ContextReadMode.CoreProofs;} finally {await guard.close();}} catch {return null;}
@@ -16,3 +16,6 @@ export async function runtimeWritingRead(this: ResourceTools, call: ToolCall): P
     catch (cause) {if (cause instanceof MaterializationError) {if (cause.kind === 'Writing') throw cause.original; if (!(cause.original instanceof Error)) throw cause.original; return {ok: false, error: cause.original};} if (cause instanceof Error) return {ok: false, error: cause}; throw cause;}
   }); return contextOutput(result);} catch (cause) {if (!(cause instanceof WritingSubmissionError)) throw cause; return cause.intoSourceToolOutput(this.record, call);}
 }
+export const contextRuntimeExtension: ContextRuntimeExtension = {
+  read: (tools, call) => runtimeWritingRead.call(tools, call),
+};

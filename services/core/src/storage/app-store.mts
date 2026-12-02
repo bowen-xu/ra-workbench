@@ -250,7 +250,12 @@ export class AppStore {
   recordBibliographyPublication(id: string, fingerprint: Uint8Array): void {this.shared.proofs.record(id, fingerprint);}
   publicationProofs(): PublicationProofs {return new PublicationProofs(this.shared.proofs);}
   withNativeWritingContext(binding: NativeWritingContext): AppStore {const store = this.clone(); store.nativeWritingContextBinding = binding; return store;}
+  withContextRuntimeExtension(extension: AppStorePorts['contextRuntimeExtension']): AppStore {
+    const store = this.clone(); if (extension === undefined) delete store.ports.contextRuntimeExtension;
+    else store.ports.contextRuntimeExtension = extension; return store;
+  }
   nativeWritingContext(): NativeWritingContext | null {return this.nativeWritingContextBinding ?? null;}
+  contextRuntimeExtension() {return this.ports.contextRuntimeExtension ?? null;}
   withNativeNoteTrace(binding: AppStorePorts['nativeNoteTrace']): AppStore {const store = this.clone(); if (binding === undefined) delete store.ports.nativeNoteTrace; else store.ports.nativeNoteTrace = binding; return store;}
   withRetrievalTraceSource(source: AppStorePorts['retrievalTraceSource']): AppStore {const store = this.clone(); if (source === undefined) delete store.ports.retrievalTraceSource; else store.ports.retrievalTraceSource = source; return store;}
   nativeNoteTrace() {return this.ports.nativeNoteTrace ?? null;}

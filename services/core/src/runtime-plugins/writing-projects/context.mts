@@ -4,7 +4,6 @@ import * as compensationMethods from './context/workspace/compensation.mts';
 import * as editorMethods from './context/workspace/editor-restoration.mts';
 import * as terminalMethods from './context/workspace/terminal.mts';
 import * as independentMethods from './context/independent.mts';
-// Original core/runtime_plugins/writing_projects/context.rs, Workbench c54f796.
 import type {SharedDatabase} from '../../data-interface/database.mts';
 import type {WritingPrepareIntent,WritingPrepareSource,QueuePreviewPrepareIntent,QueuePreviewPrepareSource} from '../../data-interface/index.mts';
 import {type WorkerRetention} from '../../agent/repository/index.mts';
@@ -23,6 +22,7 @@ import * as catalog from './context/catalog.mts';
 import {readContext} from './context/current-file.mts';
 export * as workspace from './context/workspace.mts';
 export * as independent from './context/independent.mts';
+export {contextRuntimeExtension} from '../../agent/context-session/resource-tools/writing-runtime.mts';
 type Tail<T extends readonly unknown[]>=T extends readonly [unknown,...infer R]?R:never;
 type Attempt<T>=(db:SharedDatabase,reader:Reader)=>Promise<T>;
 export class Binding {
