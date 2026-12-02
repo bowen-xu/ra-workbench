@@ -69,7 +69,7 @@ export function TextPatchReview({ conversationId, changeId, proposalId: legacyId
   const status = { pending: review.persistenceVersion === 2 ? "已保存 · 待审阅" : "待接受",
     accept: review.persistenceVersion === 2 ? "已确认" : "已保存", undo: "已撤销", reject: "已拒绝" }[review.state];
   const warning = !review.baselineMatches && review.state !== "reject" && <p role="status">正式版本已变化，请保留手动编辑并重新读取后调整提案。</p>;
-  const buttonClass = presentation === "chat" ? "writing-agent-inline-diff-undo" : undefined;
+  const buttonClass = presentation === "chat" ? "agent-inline-diff-undo" : undefined;
   const controls = <>{review.state === "pending" && <><button className={buttonClass} disabled={busy || !!request || !review.baselineMatches} onClick={() => void decide("accept")} type="button">接受整组</button>
       <button className={buttonClass} disabled={busy || !!request} onClick={() => void decide("reject")} type="button">拒绝整组</button>
       <button className={buttonClass} disabled={busy || !!request} onClick={() => void openAgentConversation(conversationId).catch(reason => setError(String(reason)))} type="button">继续调整</button></>}
@@ -84,7 +84,7 @@ export function TextPatchReview({ conversationId, changeId, proposalId: legacyId
     const undo = canUndo?{busy,disabled:busy || !!request || review.wholeUndoAvailable === false || ((review.state === "accept" || review.persistenceVersion === 2) && !review.baselineMatches),
       run:()=>decide(review.state === "pending" ? "reject" : "undo")}:undefined;
     return <><AgentChangeContribution ariaLabel="笔记变更审阅" stats={totals} items={items} undo={undo}>
-      {request && !busy && <button className="writing-agent-inline-diff-undo" onClick={() => void decide(request.action, request)} type="button">恢复原操作</button>}
+      {request && !busy && <button className="agent-inline-diff-undo" onClick={() => void decide(request.action, request)} type="button">恢复原操作</button>}
     </AgentChangeContribution>{error && <p role="alert">{error}</p>}</>;
   }
   return <section className="agent-text-patch-review" aria-label="笔记变更审阅">

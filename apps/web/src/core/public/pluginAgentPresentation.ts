@@ -1,9 +1,9 @@
 /** Same Core presentation producers, kept separate from the Canvas entry. */
-export {WritingAgentPanel} from "./agentPanel";
-export type {WritingAgentSubmitOptions, WritingAgentMessage} from "./agentPanel";
+export {AgentPanel} from "./agentPanel";
+export type {AgentSubmitOptions, AgentMessageView} from "./agentPanel";
 export type {AgentDomainSessionProps} from "./agentConversationAdapters";
-export {WritingAgentTaskStack} from "./agentTaskStack";
-export type {WritingAgentTaskStackProps, WritingAgentGoal, WritingAgentGoalState} from "./agentTaskStack";
+export {AgentTaskStack} from "./agentTaskStack";
+export type {AgentTaskStackProps, AgentGoal, AgentGoalState} from "./agentTaskStack";
 export {AgentChangeContribution} from "./agentChanges";
 export {AgentTransientFailure} from "./agentPresentation/AgentFailureMessage";
 export {AgentRecoveryMessage} from "./agentPresentation/AgentRecoveryMessage";

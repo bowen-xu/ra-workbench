@@ -12,8 +12,8 @@ export function releaseTurnDisclosureAnchor(scroller: HTMLElement): void {
 
 /** Keep a manually toggled summary stationary, including near the scroll limit. */
 export function captureTurnDisclosureAnchor(summary: HTMLElement): TurnDisclosureAnchor | undefined {
-  const scroller = summary.closest<HTMLElement>(".writing-agent-messages");
-  const transcript = summary.closest<HTMLElement>(".writing-agent-transcript");
+  const scroller = summary.closest<HTMLElement>(".agent-messages");
+  const transcript = summary.closest<HTMLElement>(".agent-transcript");
   if (!scroller || !transcript) return;
   const top = summary.getBoundingClientRect().top;
   let expectedScrollTop = scroller.scrollTop;
@@ -24,7 +24,7 @@ export function captureTurnDisclosureAnchor(summary: HTMLElement): TurnDisclosur
   reservations.get(scroller)?.();
   const previousMinimum = transcript.style.minHeight;
   transcript.style.minHeight = `max(100%, ${Math.max(0, minimumHeight)}px)`;
-  scroller.dispatchEvent(new Event("writing-agent-preserve-position"));
+  scroller.dispatchEvent(new Event("agent-preserve-position"));
 
   const release = () => {
     if (reservations.get(scroller) !== release) return;

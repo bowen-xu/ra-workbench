@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { agentDraftInput, insertAgentReference, type AgentReferenceInput } from "@research-assistant/core/agent";
 import { AgentUserMessage } from "./AgentUserMessage";
-import type { WritingAgentMessage } from "./presentation/WritingAgentMessage";
+import type { AgentMessageView } from "./presentation/AgentMessageView";
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -14,7 +14,7 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); })
 const tool: AgentReferenceInput = { type: "mention", name: "同名资源", target: { kind: "tool", serverId: "server", environmentId: "test", revision: "v1" } };
 const file: AgentReferenceInput = { type: "mention", name: "同名资源", target: { kind: "file", sourceId: "paper", resourceId: "main.tex", revision: "v2" } };
 const skill: AgentReferenceInput = { type: "skill", name: "写作", identity: { environment_id: "app", source_id: "academic/SKILL.md", revision: "v3" } };
-function message(input: AgentReferenceInput): WritingAgentMessage {
+function message(input: AgentReferenceInput): AgentMessageView {
   const draft = insertAgentReference({ text: "🧪 用 ", bindings: [] }, input);
   return { id: "turn/user", turnId: "turn", role: "user", content: draft.text, userInput: agentDraftInput(draft) };
 }
@@ -37,7 +37,7 @@ it("leaves typed @names and records without metadata as literal text", async () 
 });
 
 it("reads frozen metadata without relying on the current catalog, and ignores stale results", async () => {
-  const original: WritingAgentMessage = { id: "turn/user", role: "user", content: message(tool).content, rawData: {} };
+  const original: AgentMessageView = { id: "turn/user", role: "user", content: message(tool).content, rawData: {} };
   let resolve!: (value: unknown) => void;
   const read = vi.fn(() => new Promise<unknown>(done => { resolve = done; }));
   await act(async () => root.render(<AgentUserMessage message={original} read={read} />));
@@ -51,7 +51,7 @@ it("reads frozen metadata without relying on the current catalog, and ignores st
 });
 
 it("rejects mismatched frozen text rather than assigning an identity to another message", async () => {
-  const original: WritingAgentMessage = { id: "turn/user", role: "user", content: "另一条消息", rawData: {} };
+  const original: AgentMessageView = { id: "turn/user", role: "user", content: "另一条消息", rawData: {} };
   await act(async () => root.render(<AgentUserMessage message={original} read={async () => ({ userInput: message(tool).userInput })} />));
   expect(host.textContent).toBe("另一条消息");
   expect(host.querySelector('button')).toBeNull();

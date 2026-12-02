@@ -4,8 +4,8 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import type { AgentQueueState, AgentSteeringHandoffIntent } from "@research-assistant/core/agent";
 import type { AgentInputQueueState, AgentSteeringHandoffState } from "@research-assistant/data/agent";
-import type { WritingAgentMessage } from "../presentation/WritingAgentMessage";
-import { WritingAgentTaskStack } from "../presentation/WritingAgentTaskStack";
+import type { AgentMessageView } from "../presentation/AgentMessageView";
+import { AgentTaskStack } from "../presentation/AgentTaskStack";
 import { useHiddenHandoffQueueInputs } from "./useHiddenHandoffQueueInputs";
 
 (globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT = true;
@@ -15,14 +15,14 @@ const original:AgentQueueState={schemaVersion:1,conversationId:"conversation",re
   inputs:[{inputId:"one",text:"First"},{inputId:"two",text:"Second"},{inputId:"three",text:"Third"}]};
 const waiting:AgentSteeringHandoffState={phase:"waiting",epoch:"epoch",items:[],intent,message:""};
 const ready:AgentSteeringHandoffState={phase:"ready",epoch:"epoch",items:[],intent:null,message:""};
-const confirmed:WritingAgentMessage={id:"turn/steer",conversationId:"conversation",turnId:"turn",role:"user",content:"First",streaming:false};
+const confirmed:AgentMessageView={id:"turn/steer",conversationId:"conversation",turnId:"turn",role:"user",content:"First",streaming:false};
 function snapshot(queue:AgentQueueState,readSequence:number,loading=false,error:string|null=null):AgentInputQueueState<AgentQueueState>{
   return {queue,loading,error,readSequence,editing:false,uncertain:false};
 }
 
 it("hides the duplicate without modifying the queue, then restores a released input only after a fresh read",async()=>{
   const host=document.createElement("div");document.body.append(host);const root=createRoot(host);const edit=vi.fn(async()=>true);
-  const render=(handoff:AgentSteeringHandoffState,state:AgentInputQueueState<AgentQueueState>,messages:readonly WritingAgentMessage[]=[],identity="scope")=>
+  const render=(handoff:AgentSteeringHandoffState,state:AgentInputQueueState<AgentQueueState>,messages:readonly AgentMessageView[]=[],identity="scope")=>
     root.render(<View identity={identity} handoff={handoff} state={state} messages={messages} onEdit={edit}/>);
   try{
     await act(async()=>render(waiting,snapshot(original,1)));
@@ -47,34 +47,34 @@ it("hides the duplicate without modifying the queue, then restores a released in
 it("does not flash a confirmed item from a stale snapshot and removes an otherwise empty stack",async()=>{
   const host=document.createElement("div");document.body.append(host);const root=createRoot(host);
   const only={...original,inputs:[original.inputs[0]!]};
-  const render=(handoff:AgentSteeringHandoffState,state:AgentInputQueueState<AgentQueueState>,messages:readonly WritingAgentMessage[]=[])=>
+  const render=(handoff:AgentSteeringHandoffState,state:AgentInputQueueState<AgentQueueState>,messages:readonly AgentMessageView[]=[])=>
     root.render(<View identity="scope" handoff={handoff} state={state} messages={messages} onEdit={async()=>true}/>);
   try{
     await act(async()=>render(waiting,snapshot(only,1)));
-    expect(host.querySelector(".writing-agent-task-stack")).toBeNull();
+    expect(host.querySelector(".agent-task-stack")).toBeNull();
     await act(async()=>render(ready,snapshot(only,2),[confirmed]));
-    expect(host.querySelector(".writing-agent-task-stack")).toBeNull();
+    expect(host.querySelector(".agent-task-stack")).toBeNull();
     await act(async()=>render(ready,snapshot({...only,revision:1,inputs:[]},3),[confirmed]));
-    expect(host.querySelector(".writing-agent-task-stack")).toBeNull();
+    expect(host.querySelector(".agent-task-stack")).toBeNull();
   }finally{await act(async()=>root.unmount());host.remove();}
 });
 
 it("keeps queue rows stable while preparation status is presented in the composer",async()=>{
   const host=document.createElement("div");document.body.append(host);const root=createRoot(host);
   const queue={...original,preparingInputId:"one",inputs:[original.inputs[0]!]};
-  const render=(preparingStatus:"sending"|"sent"|"recovery")=>root.render(<WritingAgentTaskStack queue={{
+  const render=(preparingStatus:"sending"|"sent"|"recovery")=>root.render(<AgentTaskStack queue={{
     state:snapshot(queue,1),preparingStatus,disabled:false,onEdit:async()=>true,onReload:()=>undefined,onRetry:()=>undefined,
   }}/>);
   try{
     await act(async()=>render("sending"));
     expect(host.textContent).toContain("First");expect(host.textContent).not.toContain("发送中…");
-    await act(async()=>render("sent"));expect(host.querySelector(".writing-agent-task-stack")).toBeNull();
+    await act(async()=>render("sent"));expect(host.querySelector(".agent-task-stack")).toBeNull();
     await act(async()=>render("recovery"));expect(host.textContent).toContain("First");
     expect(host.textContent).not.toContain("消息发送状态待确认");
   }finally{await act(async()=>root.unmount());host.remove();}
 });
 
-function View({identity,handoff,state,messages,onEdit}:{identity:string;handoff:AgentSteeringHandoffState;state:AgentInputQueueState<AgentQueueState>;messages:readonly WritingAgentMessage[];onEdit:()=>Promise<boolean>}){
+function View({identity,handoff,state,messages,onEdit}:{identity:string;handoff:AgentSteeringHandoffState;state:AgentInputQueueState<AgentQueueState>;messages:readonly AgentMessageView[];onEdit:()=>Promise<boolean>}){
   const hidden=useHiddenHandoffQueueInputs(identity,"conversation",handoff,state,messages);
-  return <WritingAgentTaskStack queue={{state,hiddenInputIds:hidden,disabled:false,onEdit,onReload:()=>undefined,onRetry:()=>undefined}}/>;
+  return <AgentTaskStack queue={{state,hiddenInputIds:hidden,disabled:false,onEdit,onReload:()=>undefined,onRetry:()=>undefined}}/>;
 }

@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { applyAgentEvents, createAgentConversationProjection, type AgentEventPayload } from "@research-assistant/core/agent";
-import { WritingAgentTranscript } from "./presentation/WritingAgentTranscript";
+import { AgentTranscript } from "./presentation/AgentTranscript";
 import { projectConversationMessages } from "./projectConversationMessages";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -17,7 +17,7 @@ it.each([undefined, "finalAnswer"] as const)("keeps matching retry text mounted 
   Object.defineProperty(HTMLElement.prototype,"animate",{configurable:true,value:animate});
   const render = async (...payloads: AgentEventPayload[]) => {
     projection = applyAgentEvents(projection,payloads.map(payload=>({schemaVersion:1,conversationId,requestId,seq:++seq,timestampMs:seq,payload})));
-    await act(async ()=>root.render(<WritingAgentTranscript messages={projectConversationMessages(projection)} isRunning />));
+    await act(async ()=>root.render(<AgentTranscript messages={projectConversationMessages(projection)} isRunning />));
   };
   const start = async (attemptId: string, itemId: string, text: string) => render(
     {type:"modelRequestStarted",turnId,attemptId,model},
@@ -31,13 +31,13 @@ it.each([undefined, "finalAnswer"] as const)("keeps matching retry text mounted 
     const first = crypto.randomUUID(), initialAttempt = crypto.randomUUID();
     await start(initialAttempt,first,"已经显示的正文");
     if (phase) await render({type:"itemPhaseChanged",turnId,itemId:first,phase});
-    const body = host.querySelector('.writing-agent-markdown')!;
+    const body = host.querySelector('.agent-markdown')!;
     const glyph = body.querySelector('.stream-reveal-glyph');
     animate.mockClear();
     await fail(initialAttempt);
     const second = crypto.randomUUID(), retry = crypto.randomUUID();
     await start(retry,second,""); // Identity/phase events may arrive before text.
-    expect(host.querySelector('.writing-agent-markdown')).toBe(body);
+    expect(host.querySelector('.agent-markdown')).toBe(body);
     await render({type:"textDelta",turnId,itemId:second,text:"已经"});
     expect(body.textContent).toBe("已经显示的正文");
     expect(body.querySelector('.stream-reveal-glyph')).toBe(glyph);
@@ -48,7 +48,7 @@ it.each([undefined, "finalAnswer"] as const)("keeps matching retry text mounted 
     await fail(retry);
     const third = crypto.randomUUID(), divergentAttempt = crypto.randomUUID();
     await start(divergentAttempt,third,"另一份解释");
-    expect(host.querySelector('.writing-agent-markdown')).toBe(body);
+    expect(host.querySelector('.agent-markdown')).toBe(body);
     await vi.waitFor(() => expect(body.textContent).toBe("另一份解释"));
     expect(animate).toHaveBeenCalledTimes(1);
     expect(animate).toHaveBeenLastCalledWith([{opacity:0},{opacity:1}],{duration:300,easing:"ease-out"});
@@ -71,7 +71,7 @@ async function finalView() {
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
   async function render(...payloads: AgentEventPayload[]) {
     projection = applyAgentEvents(projection, payloads.map(payload => ({schemaVersion: 1, conversationId, requestId, seq: ++seq, timestampMs: seq, payload})));
-    await act(async () => root.render(<WritingAgentTranscript messages={projectConversationMessages(projection)} isRunning />));
+    await act(async () => root.render(<AgentTranscript messages={projectConversationMessages(projection)} isRunning />));
   }
   async function startAttempt() {
     const attemptId = crypto.randomUUID();
@@ -85,7 +85,7 @@ async function finalView() {
       ...(completed ? [{type: "itemCompleted" as const, turnId, itemId}] : []));
     return itemId;
   }
-  const body = (itemId: string) => host.querySelector(`[data-agent-message-id="${turnId}/${itemId}"] .writing-agent-markdown`)!;
+  const body = (itemId: string) => host.querySelector(`[data-agent-message-id="${turnId}/${itemId}"] .agent-markdown`)!;
   const fail = (attemptId: string) => render({type: "modelRequestFailed", turnId, attemptId, error: "offline", retryable: true, category: null});
   await render({type: "turnStarted", turnId, contextSnapshotId: crypto.randomUUID(), model}, {type: "phaseChanged", turnId, phase: "runningModel"});
   return {host, turnId, model, render, startAttempt, final, body, fail, messages: () => projectConversationMessages(projection),
@@ -102,7 +102,7 @@ it("retains independent completed finals while a later interrupted final retries
     const keys = view.messages().map(message => message.renderKey); expect(new Set(keys).size).toBe(2);
     await view.fail(firstAttempt); await view.startAttempt(); const retry = await view.final("重试中的");
     expect(view.body(completed)).toBe(completedBody); expect(view.body(retry)).toBe(draftBody);
-    expect(draftBody.textContent).toBe("重试中的第二段"); expect(view.host.querySelectorAll(".writing-agent-markdown")).toHaveLength(2);
+    expect(draftBody.textContent).toBe("重试中的第二段"); expect(view.host.querySelectorAll(".agent-markdown")).toHaveLength(2);
     expect(view.messages().map(message => message.id)).toEqual([`${view.turnId}/${completed}`, `${view.turnId}/${retry}`]);
     await view.render({type: "textDelta", turnId: view.turnId, itemId: retry, text: "第二段的新结尾"}, {type: "itemCompleted", turnId: view.turnId, itemId: retry});
     expect(view.body(retry)).toBe(draftBody); expect(draftBody.textContent).toBe("重试中的第二段的新结尾");
@@ -118,7 +118,7 @@ it("does not merge different messages in the same failed attempt, even when thei
     expect(firstBody).not.toBe(secondBody);
     await view.fail(attempt);
     expect(view.body(first)).toBe(firstBody); expect(view.body(second)).toBe(secondBody);
-    expect(view.host.querySelectorAll(".writing-agent-markdown")).toHaveLength(2);
+    expect(view.host.querySelectorAll(".agent-markdown")).toHaveLength(2);
     expect(new Set(view.messages().map(message => message.renderKey)).size).toBe(2);
     expect(view.messages().every(message => message.interrupted)).toBe(true);
   } finally { await view.close(); }
@@ -131,7 +131,7 @@ it("does not reuse a completed final's slot for another attempt with the same te
     await view.render({type: "modelRequestFinished", turnId: view.turnId, attemptId: attempt, inputTokens: null, outputTokens: null});
     await view.startAttempt(); const second = await view.final("相同的文字");
     expect(view.body(first)).toBe(firstBody); expect(view.body(second)).not.toBe(firstBody);
-    expect(view.host.querySelectorAll(".writing-agent-markdown")).toHaveLength(2);
+    expect(view.host.querySelectorAll(".agent-markdown")).toHaveLength(2);
     expect(new Set(view.messages().map(message => message.renderKey)).size).toBe(2);
   } finally { await view.close(); }
 });
@@ -144,7 +144,7 @@ it.each(["canceled", "interrupted"] as const)("keeps a partial final and its slo
     expect(view.body(second)).toBe(body);
     await view.render({type: "turnFinished", turnId: view.turnId, outcome});
     expect(view.body(second)).toBe(body); expect(body.textContent).toBe("已经显示的正文\n（未完成）");
-    expect(view.host.querySelectorAll(".writing-agent-markdown")).toHaveLength(1);
+    expect(view.host.querySelectorAll(".agent-markdown")).toHaveLength(1);
     expect(view.host.querySelector('[data-agent-activity="aborted"]')).not.toBeNull();
     expect(view.messages()[0]).toMatchObject({turnOutcome: outcome, interrupted: true, streaming: false});
   } finally { await view.close(); }

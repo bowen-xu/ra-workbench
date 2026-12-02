@@ -63,7 +63,7 @@ export function AgentResourceList({resources, status, query = "", onSelect, onAc
       const items = filtered.filter(resource => resource.group === group);
       const Icon = group === "files" ? FileText : group === "tools" ? Wrench : Sparkles;
       return <section className={`agent-resource-group agent-resource-group-${group}`} key={group}>
-        <div className="writing-agent-composer-add-section-title">{group === "files" ? "文件" : group === "tools" ? "工具" : "技能"}</div>
+        <div className="agent-composer-add-section-title">{group === "files" ? "文件" : group === "tools" ? "工具" : "技能"}</div>
         {items.length === 0 ? <p className="agent-resource-status">{query ? "没有匹配项" : "暂无可用资源"}</p> : items.map(resource => {
           const selected = index++ === activeIndex;
           const caption = [resource.source, resource.input.type === "skill" ? resource.input.identity.source_id : ""].filter(Boolean).join(" · ");

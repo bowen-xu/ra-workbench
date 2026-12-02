@@ -39,15 +39,15 @@ export function ToolActivityHistoryRow({row,disclosureId}:{readonly row:ToolActi
  const editTitle=editOutcome?<ToolEditTitle row={row} outcome={editOutcome}/>:undefined;
  const discoveryTitle=toolDiscoveryDescription(row)?<ToolDiscoveryTitle row={row}/>:undefined;
  const title=<><ToolActivityIcon row={row}/>
-  <Shimmer active={row.status==="running"} className="writing-agent-activity-title"><span className="tool-row-compact">{patchTitle??editTitle??readTitle??discoveryTitle??toolCompactTitle(row)}</span><span className="tool-row-expanded">{patchTitle??editTitle??readTitle??discoveryTitle??toolExpandedTitle(row)}</span></Shimmer></>;
- if(!shell&&!files.length)return <div className="tool-history-entry"><div className={`writing-agent-activity tool-history-row ${row.status}`} data-tool-status={row.status}>
+  <Shimmer active={row.status==="running"} className="agent-activity-title"><span className="tool-row-compact">{patchTitle??editTitle??readTitle??discoveryTitle??toolCompactTitle(row)}</span><span className="tool-row-expanded">{patchTitle??editTitle??readTitle??discoveryTitle??toolExpandedTitle(row)}</span></Shimmer></>;
+ if(!shell&&!files.length)return <div className="tool-history-entry"><div className={`agent-activity tool-history-row ${row.status}`} data-tool-status={row.status}>
   <div className="tool-history-static-summary">{title}{raw.trigger&&<span className="tool-row-data-slot">{raw.trigger}</span>}</div></div>
   {raw.content&&<div className="tool-history-content tool-history-raw-content">{raw.content}</div>}</div>;
- return <div className="tool-history-entry"><details ref={details} open={open} onToggle={event=>setOpen(event.currentTarget.open)} className={`writing-agent-activity tool-history-row ${displayStatus}`} data-tool-status={displayStatus} data-edit-status={editOutcome}>
+ return <div className="tool-history-entry"><details ref={details} open={open} onToggle={event=>setOpen(event.currentTarget.open)} className={`agent-activity tool-history-row ${displayStatus}`} data-tool-status={displayStatus} data-edit-status={editOutcome}>
   <summary aria-label={`${editOutcome?{completed:"已编辑",failed:"无法编辑",declined:"拒绝编辑"}[editOutcome]:row.status==="error"?"失败":row.status==="success"?"成功":"未完成"} · ${row.label}`}
    onClickCapture={event=>{if(event.target instanceof Element&&event.target.closest(".tool-row-data"))disclosureBeforeClick.current=details.current?.open??false;}}>
    {title}
-   <ChevronRight size={14} aria-hidden="true" className="writing-agent-activity-chevron"/>
+   <ChevronRight size={14} aria-hidden="true" className="agent-activity-chevron"/>
    {raw.trigger&&<span className="tool-row-data-slot">{raw.trigger}</span>}
   </summary>
   <div ref={contentViewport} className={`tool-history-content tool-row-content-viewport${files.length?" tool-patch-content":""}`} data-overflow-top={edges.top} data-overflow-bottom={edges.bottom} onScroll={edges.onScroll}>

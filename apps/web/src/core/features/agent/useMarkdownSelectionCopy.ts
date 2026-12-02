@@ -17,11 +17,11 @@ function createRegistry(document: Document): Registry {
       .sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
     const first = ordered[0], last = ordered.at(-1);
     const owns = (root: HTMLElement | undefined, node: Node) => root?.contains(node)
-      || root?.closest(".writing-agent-message")?.contains(node);
+      || root?.closest(".agent-message")?.contains(node);
     if (!owns(first, range.startContainer) || !owns(last, range.endContainer)) return;
     if (!first) return;
     // Mixed user/assistant copies belong to the existing bound-reference owner.
-    const transcript = first.closest(".writing-agent-transcript");
+    const transcript = first.closest(".agent-transcript");
     if (transcript && [...transcript.querySelectorAll(".agent-user-message-text")].some(node => range.intersectsNode(node))) return;
     try {
       const fragments = ordered.map(root => selectionClipboard(root, range));

@@ -50,11 +50,11 @@ it("renders the real user message and preserves pending resource bindings", asyn
   const direct = [{conversationId:"conversation",turnId:"turn",inputId:"direct",text:draft.text,userInput:agentDraftInput(draft)}];
   try {
     await act(async () => root.render(<AgentPendingSteeringBubbles messages={[]} conversationId="conversation" direct={direct} />));
-    expect(host.querySelector('.writing-agent-message.user[data-pending-steering="true"]')).not.toBeNull();
+    expect(host.querySelector('.agent-message.user[data-pending-steering="true"]')).not.toBeNull();
     expect(host.querySelector('[aria-label="工具 工具"]')).not.toBeNull();
     expect(host.textContent).toContain("等待处理");
     await act(async () => root.render(<AgentPendingSteeringBubbles messages={[{id:"turn/direct",conversationId:"conversation",turnId:"turn",role:"user",content:draft.text,streaming:false}]} conversationId="conversation" direct={direct} />));
-    expect(host.querySelector('.writing-agent-message.user')).toBeNull();
+    expect(host.querySelector('.agent-message.user')).toBeNull();
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
 

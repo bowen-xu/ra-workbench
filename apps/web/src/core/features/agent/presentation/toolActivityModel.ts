@@ -1,4 +1,4 @@
-import type { WritingAgentActivityProps } from "./WritingAgentActivity";
+import type { AgentActivityProps } from "./AgentActivity";
 
 const labels: Record<string,string> = {
  apply_patch:"应用修改",research_apply_patch:"应用修改",research_deliver_files:"保存文件修改",
@@ -11,13 +11,13 @@ export function toolLabel(name?:string):string {return name ? labels[name] ?? na
 export interface ToolActivityRow {
  readonly key:string;
  readonly reads?:readonly ToolActivityRow[];
- readonly call?:WritingAgentActivityProps;
- readonly result?:WritingAgentActivityProps;
+ readonly call?:AgentActivityProps;
+ readonly result?:AgentActivityProps;
  readonly status:"running"|"success"|"error"|"interrupted";
  readonly label:string;
  readonly detail:string;
 }
-function detail(item:WritingAgentActivityProps):string {
+function detail(item:AgentActivityProps):string {
  try {
   const args:unknown=JSON.parse(item.content);
   if(!args || typeof args!=="object")return "";
@@ -29,8 +29,8 @@ function detail(item:WritingAgentActivityProps):string {
  return "";
 }
 /** Call IDs take precedence; legacy unkeyed records pair FIFO within one name. */
-export function toolActivityRows(items:readonly WritingAgentActivityProps[]):ToolActivityRow[] {
- const rows:{call?:WritingAgentActivityProps;result?:WritingAgentActivityProps;key:string}[]=[];
+export function toolActivityRows(items:readonly AgentActivityProps[]):ToolActivityRow[] {
+ const rows:{call?:AgentActivityProps;result?:AgentActivityProps;key:string}[]=[];
  for(const [index,item] of items.entries()) {
   if(item.type==="tool-call")rows.push({call:item,key:item.callId ?? `call:${index}`});
   else {

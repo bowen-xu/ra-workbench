@@ -1,1 +1,1 @@
-export { WritingAgentTranscript } from "../features/agent/presentation/WritingAgentTranscript";
+export { AgentTranscript } from "../features/agent/presentation/AgentTranscript";

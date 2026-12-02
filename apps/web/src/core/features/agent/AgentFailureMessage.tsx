@@ -1,9 +1,9 @@
 import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { WritingAgentMessage } from "./presentation/WritingAgentMessage";
+import type { AgentMessageView } from "./presentation/AgentMessageView";
 import { copyText } from "./copyText";
 
-export function AgentFailureMessage({ message, retry }: { readonly message: WritingAgentMessage; readonly retry?: {readonly label: string; readonly onClick: () => void} }): React.JSX.Element {
+export function AgentFailureMessage({ message, retry }: { readonly message: AgentMessageView; readonly retry?: {readonly label: string; readonly onClick: () => void} }): React.JSX.Element {
   const [state, setState] = useState<"idle" | "copying" | "copied" | "failed">("idle");
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -32,8 +32,8 @@ export function AgentFailureMessage({ message, retry }: { readonly message: Writ
 
 /** A transient local failure uses the same presentation without writing history. */
 export function AgentTransientFailure({ id, content, retry, diagnosticText }: {readonly id: string; readonly content: string; readonly retry: () => void; readonly diagnosticText?: string}): React.JSX.Element {
-  return <article className="writing-agent-message assistant failure" role="alert">
-    <div className="writing-agent-message-bubble" data-selectable-text>
+  return <article className="agent-message assistant failure" role="alert">
+    <div className="agent-message-bubble" data-selectable-text>
       <AgentFailureMessage message={{id, role: "assistant", content, failure: true, ...(diagnosticText ? {failureDiagnosticText: diagnosticText} : {})}} retry={{label: "重新读取", onClick: retry}} />
     </div>
   </article>;

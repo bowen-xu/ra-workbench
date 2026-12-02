@@ -38,7 +38,7 @@ export function useMessageSearchTarget(target: AgentMessageSearchTarget | null |
       // WebKit or happy-dom. Notify the transcript controller so its bottom
       // stickiness is updated before the next animation frame.
       list.dispatchEvent(new Event("scroll"));
-      list.dispatchEvent(new Event("writing-agent-preserve-position"));
+      list.dispatchEvent(new Event("agent-preserve-position"));
       element.focus({ preventScroll: true });
       applied.current = target;
       setResult({ target, status: "found", messageId: element.dataset.agentMessageId });

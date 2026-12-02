@@ -10,8 +10,8 @@ export function AgentRecoveryMessage({ id, label, content, diagnosticText, retry
   const body = <><AgentFailureMessage message={{id, role: "assistant", content, failure: true, ...(diagnosticText ? {failureDiagnosticText: diagnosticText} : {})}}
     {...(retry ? {retry} : {})} />{children}</>;
   if (embedded) return body;
-  return <article className="writing-agent-message assistant failure" role="alert" aria-label={label}>
-    <div className="writing-agent-message-bubble" data-selectable-text>
+  return <article className="agent-message assistant failure" role="alert" aria-label={label}>
+    <div className="agent-message-bubble" data-selectable-text>
       {body}
     </div>
   </article>;

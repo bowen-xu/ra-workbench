@@ -1,5 +1,5 @@
 import { agentTurnFailureReason, agentTurnReconnecting, agentTurnReconnectAttempt, agentTurnUnconfirmedReceipts, agentTurnUnconfirmedChildCreations, agentReasoningSummaryParts, type AgentConversationProjection, type AgentTurnProjection } from "@research-assistant/core/agent";
-import type { WritingAgentMessage } from "./presentation/WritingAgentMessage";
+import type { AgentMessageView } from "./presentation/AgentMessageView";
 import { agentFailureCode, agentFailureReason } from "./agentFailureReason";
 import { agentFailureDiagnostics } from "./agentFailureDiagnostics";
 import { childCreationFailureStage } from "./childCreationFailure";
@@ -10,11 +10,11 @@ function messageCreatedAt(timestampMs: number | undefined): string | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
-const turnMessages = new WeakMap<AgentTurnProjection, {conversationId: string; idle: boolean; messages: readonly WritingAgentMessage[]}>();
+const turnMessages = new WeakMap<AgentTurnProjection, {conversationId: string; idle: boolean; messages: readonly AgentMessageView[]}>();
 
 /** Immutable turns retain their display identities across unrelated deltas.
  * Weak keys do not retain closed conversations or evicted authority snapshots. */
-export function projectConversationMessages(projection: AgentConversationProjection | null): readonly WritingAgentMessage[] {
+export function projectConversationMessages(projection: AgentConversationProjection | null): readonly AgentMessageView[] {
   if (!projection) return [];
   return projection.turnOrder.flatMap(turnId => {
     const turn = projection.turns.get(turnId);
@@ -28,7 +28,7 @@ export function projectConversationMessages(projection: AgentConversationProject
   });
 }
 
-function projectTurnMessages(projection: AgentConversationProjection): readonly WritingAgentMessage[] {
+function projectTurnMessages(projection: AgentConversationProjection): readonly AgentMessageView[] {
   return (projection?.turnOrder ?? []).flatMap(turnId => {
     const turn = projection!.turns.get(turnId);
     if (!turn) return [];
@@ -41,8 +41,8 @@ function projectTurnMessages(projection: AgentConversationProjection): readonly 
       ? [[item.kind.callId, item.kind.name] as const] : []));
     const latestAssistant = [...turn.itemOrder].reverse().find(id => turn.items.get(id)?.kind.type === "assistantMessage");
     const latestAttempt = latestAssistant ? turn.items.get(latestAssistant)?.attemptId : undefined;
-    const presentations = new Map<string, { key: string; text: string; phase: WritingAgentMessage["phase"] }>();
-    let previous: { key: string; text: string; phase: WritingAgentMessage["phase"]; interrupted: boolean; attemptId: string | undefined } | undefined;
+    const presentations = new Map<string, { key: string; text: string; phase: AgentMessageView["phase"] }>();
+    let previous: { key: string; text: string; phase: AgentMessageView["phase"]; interrupted: boolean; attemptId: string | undefined } | undefined;
     for (const itemId of turn.itemOrder) {
       const item = turn.items.get(itemId);
       if (item?.kind.type !== "assistantMessage") continue;
@@ -57,7 +57,7 @@ function projectTurnMessages(projection: AgentConversationProjection): readonly 
       presentations.set(itemId, { key, text, phase });
       previous = { key, text, phase, interrupted: item.interrupted, attemptId: item.attemptId };
     }
-    const items: WritingAgentMessage[] = turn.itemOrder.flatMap((itemId) => {
+    const items: AgentMessageView[] = turn.itemOrder.flatMap((itemId) => {
       const item = turn.items.get(itemId);
       if (!item) return [];
       // Provider continuation material is a history fact, never an empty chat
@@ -124,7 +124,7 @@ function projectTurnMessages(projection: AgentConversationProjection): readonly 
       ...(turn.finishedAtMs === undefined ? {} : {turnFinishedAtMs: turn.finishedAtMs}),
     });
     const receipts = agentTurnUnconfirmedReceipts(turn);
-    const withReceiptWarning: WritingAgentMessage[] = receipts.length === 0 ? items : [...items, {
+    const withReceiptWarning: AgentMessageView[] = receipts.length === 0 ? items : [...items, {
       id: `${turnId}/receipt-recovery`, turnId, conversationId: projection!.conversationId,
       role: "assistant", failure: true, turnFinished: true, turnOutcome: turn.outcome!,
       unconfirmedToolReceiptIds: receipts,

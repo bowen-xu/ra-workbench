@@ -25,7 +25,7 @@ export function AgentFileMenu({open, gateways, scope, onSelect, onClose, childre
     requestAnimationFrame(() => input.current?.focus());
   }
   if (!expanded) return <>
-    <ActionMenuItem data-tab-action="forward" ref={entry} hideOnClick={false} aria-label="文件" className="writing-agent-composer-add-row" onClick={expand}
+    <ActionMenuItem data-tab-action="forward" ref={entry} hideOnClick={false} aria-label="文件" className="agent-composer-add-row" onClick={expand}
       onKeyDown={event => {
         if (!event.nativeEvent.isComposing && (event.key === "Tab" && !event.shiftKey || event.key === "ArrowRight")) {
           event.preventDefault(); event.stopPropagation(); expand();
@@ -36,7 +36,7 @@ export function AgentFileMenu({open, gateways, scope, onSelect, onClose, childre
     {children}
   </>;
   return <>
-    <ActionMenuItem hideOnClick={false} aria-label="返回添加菜单" className="writing-agent-composer-add-row" onClick={() => {
+    <ActionMenuItem hideOnClick={false} aria-label="返回添加菜单" className="agent-composer-add-row" onClick={() => {
       setExpanded(false); requestAnimationFrame(() => entry.current?.focus());
     }}><ArrowLeft aria-hidden="true" size={16}/><span>文件</span></ActionMenuItem>
     <input data-tab-action="forward" ref={input} aria-label="搜索文件" className="agent-resource-search" type="search" value={query}

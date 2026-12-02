@@ -1,2 +1,2 @@
-export { WritingAgentTaskStack } from "../features/agent/presentation/WritingAgentTaskStack";
-export type { WritingAgentTaskStackProps, WritingAgentGoal, WritingAgentGoalState } from "../features/agent/presentation/WritingAgentTaskStack";
+export { AgentTaskStack } from "../features/agent/presentation/AgentTaskStack";
+export type { AgentTaskStackProps, AgentGoal, AgentGoalState } from "../features/agent/presentation/AgentTaskStack";

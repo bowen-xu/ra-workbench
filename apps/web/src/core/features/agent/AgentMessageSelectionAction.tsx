@@ -57,10 +57,10 @@ export function AgentMessageSelectionAction({ root, enabled, scope, onAdd }: {
       const start = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
       const end = range.endContainer instanceof Element ? range.endContainer : range.endContainer.parentElement;
       const bubble = start?.closest<HTMLElement>("[data-selectable-text]");
-      const body = start?.closest<HTMLElement>(".writing-agent-markdown, .agent-user-message-text > p");
+      const body = start?.closest<HTMLElement>(".agent-markdown, .agent-user-message-text > p");
       const collapsed = body?.closest<HTMLElement>('.agent-user-message-text[data-collapsed="true"]');
       if (!bubble || bubble !== end?.closest("[data-selectable-text]") || !root.current?.contains(bubble)
-        || !body || body !== end?.closest(".writing-agent-markdown, .agent-user-message-text > p")
+        || !body || body !== end?.closest(".agent-markdown, .agent-user-message-text > p")
         || !!collapsed && collapsed.scrollHeight > collapsed.clientHeight + 1
         || !bubble.closest("[data-agent-message-id]") || start?.closest("button, [data-agent-message-actions]")
         || end?.closest("button, [data-agent-message-actions]")

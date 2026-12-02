@@ -34,7 +34,7 @@ export function useComposerAutosize(inputRef: RefObject<AgentComposerInputHandle
     const handle = inputRef.current;
     const editor = handle?.element ?? (handle instanceof HTMLTextAreaElement ? handle : null);
     const form = editor?.closest<HTMLElement>(".agent-reference-anchor");
-    const panel = form?.closest<HTMLElement>(".writing-agent-panel, .note-agent-panel");
+    const panel = form?.closest<HTMLElement>(".agent-panel, .note-agent-panel");
     const scroll = rich ? editor?.querySelector<HTMLElement>(".cm-scroller") : editor;
     if (!form || !panel || !scroll) return;
     let frame = 0;

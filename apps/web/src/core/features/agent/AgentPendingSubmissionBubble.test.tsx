@@ -3,14 +3,14 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vitest";
 import { agentDraftInput, insertAgentReference } from "@research-assistant/core/agent";
-import type { WritingAgentMessage } from "./presentation/WritingAgentMessage";
+import type { AgentMessageView } from "./presentation/AgentMessageView";
 import { AgentPendingSubmissionBubble, hasConfirmedSubmissionMessage, type PendingAgentSubmission } from "./AgentPendingSubmissionBubble";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 it("requires the matching conversation and turn's complete first user message", () => {
   const pending: PendingAgentSubmission = { id: "pending", conversationId: "conversation", turnId: "turn", text: "相同内容" };
-  const message: WritingAgentMessage = { id: "turn/item", conversationId: "conversation", turnId: "turn",
+  const message: AgentMessageView = { id: "turn/item", conversationId: "conversation", turnId: "turn",
     role: "user", content: "相同内容", streaming: false };
   expect(hasConfirmedSubmissionMessage(pending, [])).toBe(false);
   expect(hasConfirmedSubmissionMessage({ ...pending, turnId: undefined }, [message])).toBe(false);
@@ -29,7 +29,7 @@ it("renders the production user bubble with references until the actual message 
   const pending: PendingAgentSubmission = { id: "pending", conversationId: "conversation", turnId: "turn",
     text: draft.text, userInput: agentDraftInput(draft) };
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
-  const original: WritingAgentMessage = { id: "turn/user", conversationId: "conversation", turnId: "turn",
+  const original: AgentMessageView = { id: "turn/user", conversationId: "conversation", turnId: "turn",
     role: "user", content: draft.text, streaming: false };
   try {
     expect(hasConfirmedSubmissionMessage(pending, [{ ...original, userInput: [] }])).toBe(false);

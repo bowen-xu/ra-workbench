@@ -76,7 +76,7 @@ function TurnSummary({children}:{readonly children:ReactNode}){
   finally{pending.current=false;setBusy(false);}
  };
  const undoDescription=remainingParts.find(part=>part.undo?.title)?.undo?.title;
- const button=undoVisible?<ControlHint content={hint ?? undoDescription} wrap><button aria-label="Undo" aria-description={undoDescription} className="writing-agent-inline-diff-undo" type="button" disabled={disabled} onClick={()=>void undo()}>
+ const button=undoVisible?<ControlHint content={hint ?? undoDescription} wrap><button aria-label="Undo" aria-description={undoDescription} className="agent-inline-diff-undo" type="button" disabled={disabled} onClick={()=>void undo()}>
   <Undo2 aria-hidden="true" size={14}/><span>{busy||entries.some(([,part])=>part.undo?.busy)?"Undo…":entries.length===1?entries[0]?.[1].undo?.label??"Undo":"Undo"}</span>
  </button></ControlHint>:undefined;
  return <SummaryContext.Provider value={registry}>{children}{items.length>0&&<section aria-label="补丁结果"><AgentChangeSummary

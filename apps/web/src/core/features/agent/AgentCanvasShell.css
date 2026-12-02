@@ -4,7 +4,7 @@
 .agent-canvas-shell[data-placement="contained"] > .agent-canvas-layer { position: absolute; }
 .agent-canvas-host { display: contents; }
 .agent-canvas-host[hidden] { display: none; }
-.agent-canvas-layer .writing-agent-panel, .agent-canvas-layer .writing-agent-trigger, .agent-canvas-conversations { pointer-events: auto; }
+.agent-canvas-layer .agent-panel, .agent-canvas-layer .agent-trigger, .agent-canvas-conversations { pointer-events: auto; }
 .agent-canvas-list-toggle { display: grid; place-items: center; flex: 0 0 24px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; color: #64756a; background: transparent; cursor: pointer; }
 .agent-canvas-list-toggle:hover, .agent-canvas-list-toggle[aria-expanded="true"] { color: #286841; background: #e1ede5; }
 .agent-canvas-new-conversation { display: grid; place-items: center; flex: 0 0 24px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; color: #64756a; background: transparent; cursor: pointer; }

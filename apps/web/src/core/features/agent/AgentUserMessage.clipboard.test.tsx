@@ -22,7 +22,7 @@ async function mount(legacy = false) {
   const wire = serializeAgentSourceReferences(draft, {kind:"manuscript",resourceId:"paper",conversationId:"chat"});
   const message = {id: "turn/user", role: "user" as const, content: wire.text, ...(legacy ? {rawData: {}} : {userInput: wire.userInput})};
   const read = vi.fn(async () => ({userInput: wire.userInput}));
-  await act(async () => root.render(<AgentUserMessageScope message={message} read={read}><div className="writing-agent-transcript"><article className="writing-agent-message user"><div className="writing-agent-message-bubble"><AgentUserMessage message={message} read={read}/></div><AgentMessageCopyButton value={wire.text} messageId={message.id}/></article><article className="writing-agent-message assistant"><div className="writing-agent-message-bubble"><p>回答开始</p><p>回答结束</p></div></article></div></AgentUserMessageScope>));
+  await act(async () => root.render(<AgentUserMessageScope message={message} read={read}><div className="agent-transcript"><article className="agent-message user"><div className="agent-message-bubble"><AgentUserMessage message={message} read={read}/></div><AgentMessageCopyButton value={wire.text} messageId={message.id}/></article><article className="agent-message assistant"><div className="agent-message-bubble"><p>回答开始</p><p>回答结束</p></div></article></div></AgentUserMessageScope>));
   return {host, read, close: () => act(async () => root.unmount())};
 }
 it("whole-message copying reuses the HTML carrier and one frozen metadata read", async () => {

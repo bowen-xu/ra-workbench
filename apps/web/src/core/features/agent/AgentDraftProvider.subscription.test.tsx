@@ -4,7 +4,7 @@ import {createRoot} from "react-dom/client";
 import {expect, it, vi} from "vitest";
 import {useConversationDraft} from "./AgentDraftProvider";
 import {ConversationDraftStore, conversationDraftKey} from "./conversationDraftStore";
-import {WritingAgentPanel} from "./presentation/WritingAgentPanel";
+import {AgentPanel} from "./presentation/AgentPanel";
 
 it("subscribes the composer to text without rerendering its execution host and submits the current draft", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -15,7 +15,7 @@ it("subscribes the composer to text without rerendering its execution host and s
   function Runtime() {
     renders++;
     const [, setText, , resources] = useConversationDraft(store, scope, false);
-    return <WritingAgentPanel open draftResources={resources} onDraftChange={setText} onSubmit={submitted}/>;
+    return <AgentPanel open draftResources={resources} onDraftChange={setText} onSubmit={submitted}/>;
   }
   try {
     await act(async () => root.render(<Runtime/>)); const before = renders;

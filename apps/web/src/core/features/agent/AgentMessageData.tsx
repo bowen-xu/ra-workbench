@@ -5,11 +5,11 @@ import { ControlHint } from "../../components/ControlHint";
 import { useDeveloperMode } from "../settings/DeveloperMode";
 import { AgentMessageCopyButton } from "./AgentMessageCopyButton";
 import { useAgentInlineData } from "./useAgentInlineData";
-import type { WritingAgentMessage } from "./presentation/WritingAgentMessage";
+import type { AgentMessageView } from "./presentation/AgentMessageView";
 import "./AgentMessageData.css";
 
-export type ReadMessageData = (message: WritingAgentMessage, options?: { readonly referencesOnly: true }) => Promise<unknown>;
-type DataSource = { readonly messages: readonly WritingAgentMessage[]; readonly read?: ReadMessageData | undefined; readonly data?: never }
+export type ReadMessageData = (message: AgentMessageView, options?: { readonly referencesOnly: true }) => Promise<unknown>;
+type DataSource = { readonly messages: readonly AgentMessageView[]; readonly read?: ReadMessageData | undefined; readonly data?: never }
   | { readonly data: unknown; readonly messages?: never; readonly read?: never };
 type MessageDataProps = { readonly className?: string } & (DataSource & { readonly presentation?: "dialog" }
   | { readonly data: unknown; readonly presentation: "inline" });

@@ -24,7 +24,7 @@ it("uses the shared error presentation and retains diagnostics without exposing 
   document.body.append(host);
   await act(async () => root.render(<ContextConfigurationRecovery conversationId="synthetic" recovery="save" detail="code=DATA_SQL_COMMIT_UNKNOWN"
     conflicts={[]} onRetry={retry} onRepair={repair} onResolve={() => undefined} />));
-  expect(host.querySelector(".writing-agent-message.assistant.failure")).not.toBeNull();
+  expect(host.querySelector(".agent-message.assistant.failure")).not.toBeNull();
   expect(host.textContent).not.toContain("DATA_SQL_COMMIT_UNKNOWN");
   expect(host.querySelector('[aria-label="复制诊断信息"]')).not.toBeNull();
   await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "核对并重试")!.click());

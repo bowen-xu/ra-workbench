@@ -15,19 +15,19 @@ it("offers the same action for sent, assistant and pending bubbles, and clears s
     const messages = useRef<HTMLDivElement>(null);
     const [draft, setDraft] = useState("现有草稿");
     return <><div ref={messages}>{["发送消息", "助手回答", "待处理消息"].map((text, i) =>
-      <article key={text} data-agent-message-id={i}><div data-selectable-text><div className="writing-agent-markdown">{text}</div></div></article>)}</div>
+      <article key={text} data-agent-message-id={i}><div data-selectable-text><div className="agent-markdown">{text}</div></div></article>)}</div>
       <AgentMessageSelectionAction root={messages} enabled={enabled} scope={scope} onAdd={(text, comment, options) => { added(text, comment, options); setDraft(`${draft}\n\n> ${text}`); }} />
       <output>{draft}</output></>;
   }
   async function select(index: number) {
-    const text = host.querySelectorAll(".writing-agent-markdown")[index]!.firstChild!;
+    const text = host.querySelectorAll(".agent-markdown")[index]!.firstChild!;
     const range = document.createRange(); range.selectNodeContents(text);
     range.getBoundingClientRect = () => new DOMRect(30, 80, 100, 20);
     await act(async () => { window.getSelection()!.removeAllRanges(); window.getSelection()!.addRange(range); document.dispatchEvent(new Event("selectionchange")); });
   }
   try {
     await act(async () => root.render(<Fixture />));
-    await act(async () => host.querySelector(".writing-agent-markdown")!.dispatchEvent(new PointerEvent("pointerdown", {button:0, bubbles:true})));
+    await act(async () => host.querySelector(".agent-markdown")!.dispatchEvent(new PointerEvent("pointerdown", {button:0, bubbles:true})));
     await select(0);
     expect(document.querySelector(".agent-message-selection-action")).toBeNull();
     await act(async () => document.dispatchEvent(new PointerEvent("pointerup", {button:0, bubbles:true})));
@@ -54,7 +54,7 @@ it("offers the same action for sent, assistant and pending bubbles, and clears s
     await select(0);
     await act(async () => { window.getSelection()?.removeAllRanges(); document.dispatchEvent(new Event("selectionchange")); });
     expect(document.querySelector(".agent-message-selection-action")).toBeNull();
-    const bubbles = host.querySelectorAll(".writing-agent-markdown");
+    const bubbles = host.querySelectorAll(".agent-markdown");
     const across = document.createRange();
     across.setStart(bubbles[0]!.firstChild!, 0); across.setEnd(bubbles[1]!.firstChild!, 2);
     await act(async () => { window.getSelection()!.addRange(across); document.dispatchEvent(new Event("selectionchange")); });
@@ -73,12 +73,12 @@ it("preserves a frozen selection while commenting and adds it once on outside di
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
   function Fixture({scope = "one"}: {scope?: string}) {
     const messages = useRef<HTMLDivElement>(null);
-    return <><div ref={messages}><article data-agent-message-id="one"><div data-selectable-text><div className="writing-agent-markdown">选中的文字</div></div></article></div>
+    return <><div ref={messages}><article data-agent-message-id="one"><div data-selectable-text><div className="agent-markdown">选中的文字</div></div></article></div>
       <AgentMessageSelectionAction root={messages} enabled scope={scope} onAdd={(text, comment, options) => added(scope, text, comment, options)}/><button type="button">外部按钮</button></>;
   }
   try {
     await act(async () => root.render(<Fixture />));
-    const range = document.createRange(); range.selectNodeContents(host.querySelector(".writing-agent-markdown")!);
+    const range = document.createRange(); range.selectNodeContents(host.querySelector(".agent-markdown")!);
     range.getBoundingClientRect = () => new DOMRect(30, 80, 100, 20);
     await act(async () => {window.getSelection()!.addRange(range); document.dispatchEvent(new Event("selectionchange"));});
     await act(async () => document.querySelector<HTMLButtonElement>(".agent-message-selection-action button")!.click());
@@ -119,7 +119,7 @@ it("does not expose clipped text, hidden content, or message attachments as a qu
       <div className="agent-user-message-text" data-collapsed="true"><p>折叠的文字</p></div>
       <div className="attachment">变更卡片</div>
     </div></article><article data-agent-message-id="assistant"><div data-selectable-text>
-      <div className="writing-agent-markdown">可见<span hidden>隐藏文字</span></div>
+      <div className="agent-markdown">可见<span hidden>隐藏文字</span></div>
     </div></article></div><AgentMessageSelectionAction root={messages} enabled scope="one" onAdd={() => {}} /></>;
   }
   async function select(element: Element) {
@@ -136,7 +136,7 @@ it("does not expose clipped text, hidden content, or message attachments as a qu
     expect(document.querySelector(".agent-message-selection-action")).toBeNull();
     await select(host.querySelector(".attachment")!);
     expect(document.querySelector(".agent-message-selection-action")).toBeNull();
-    await select(host.querySelector(".writing-agent-markdown")!);
+    await select(host.querySelector(".agent-markdown")!);
     expect(document.querySelector(".agent-message-selection-action")).toBeNull();
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
@@ -146,12 +146,12 @@ it("restores an unfinished comment after its identified chat panel is unmounted 
   let root = createRoot(host);
   function Fixture() {
     const messages = useRef<HTMLDivElement>(null);
-    return <><div ref={messages}><article data-agent-message-id="message"><div data-selectable-text><div className="writing-agent-markdown">原选段</div></div></article></div>
+    return <><div ref={messages}><article data-agent-message-id="message"><div data-selectable-text><div className="agent-markdown">原选段</div></div></article></div>
       <AgentMessageSelectionAction root={messages} enabled scope='["conversation-restore",null,null]' onAdd={added}/></>;
   }
   try {
     await act(async () => root.render(<Fixture/>));
-    const range = document.createRange(); range.selectNodeContents(host.querySelector(".writing-agent-markdown")!);
+    const range = document.createRange(); range.selectNodeContents(host.querySelector(".agent-markdown")!);
     range.getBoundingClientRect = () => new DOMRect(30, 80, 100, 20);
     await act(async () => {window.getSelection()!.removeAllRanges(); window.getSelection()!.addRange(range); document.dispatchEvent(new Event("selectionchange"));});
     await act(async () => document.querySelector<HTMLButtonElement>(".agent-message-selection-action button")!.click());
@@ -173,12 +173,12 @@ it("does not restore an unidentified new conversation into another panel for the
   let root = createRoot(host);
   function Fixture() {
     const messages = useRef<HTMLDivElement>(null);
-    return <><div ref={messages}><article data-agent-message-id="message"><div data-selectable-text><div className="writing-agent-markdown">旧选段</div></div></article></div>
+    return <><div ref={messages}><article data-agent-message-id="message"><div data-selectable-text><div className="agent-markdown">旧选段</div></div></article></div>
       <AgentMessageSelectionAction root={messages} enabled scope='[null,"manuscript","same-resource"]' onAdd={added}/></>;
   }
   try {
     await act(async () => root.render(<Fixture/>));
-    const range = document.createRange(); range.selectNodeContents(host.querySelector(".writing-agent-markdown")!);
+    const range = document.createRange(); range.selectNodeContents(host.querySelector(".agent-markdown")!);
     range.getBoundingClientRect = () => new DOMRect(30, 80, 100, 20);
     await act(async () => {window.getSelection()!.removeAllRanges(); window.getSelection()!.addRange(range); document.dispatchEvent(new Event("selectionchange"));});
     await act(async () => document.querySelector<HTMLButtonElement>(".agent-message-selection-action button")!.click());
@@ -198,13 +198,13 @@ it("removes a successfully submitted pending comment even when the conversation 
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
   function Fixture({scope}: {scope:string}) {
     const messages = useRef<HTMLDivElement>(null);
-    return <><div ref={messages}><article data-agent-message-id="message"><div data-selectable-text><div className="writing-agent-markdown">原选段</div></div></article></div>
+    return <><div ref={messages}><article data-agent-message-id="message"><div data-selectable-text><div className="agent-markdown">原选段</div></div></article></div>
       <AgentMessageSelectionAction root={messages} enabled scope={scope} onAdd={added}/></>;
   }
   const first = '["async-first",null,null]', second = '["async-second",null,null]';
   try {
     await act(async () => root.render(<Fixture scope={first}/>));
-    const range = document.createRange(); range.selectNodeContents(host.querySelector(".writing-agent-markdown")!);
+    const range = document.createRange(); range.selectNodeContents(host.querySelector(".agent-markdown")!);
     range.getBoundingClientRect = () => new DOMRect(30, 80, 100, 20);
     await act(async () => {window.getSelection()!.removeAllRanges(); window.getSelection()!.addRange(range); document.dispatchEvent(new Event("selectionchange"));});
     await act(async () => document.querySelector<HTMLButtonElement>(".agent-message-selection-action button")!.click());

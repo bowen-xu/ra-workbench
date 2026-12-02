@@ -1934,57 +1934,57 @@
       ]
     },
     {
-      "name": "writing-agent-composer-add-menu",
-      "source": "apps/web/src/core/features/agent/presentation/WritingAgentComposerAddMenu.tsx",
+      "name": "agent-composer-add-menu",
+      "source": "apps/web/src/core/features/agent/presentation/AgentComposerAddMenu.tsx",
       "exports": [
-        "WritingAgentComposerAddMenu"
+        "AgentComposerAddMenu"
       ],
       "types": []
     },
     {
-      "name": "writing-agent-context-control",
-      "source": "apps/web/src/core/features/agent/presentation/WritingAgentContextControl.tsx",
+      "name": "agent-context-control",
+      "source": "apps/web/src/core/features/agent/presentation/AgentContextControl.tsx",
       "exports": [
-        "WritingAgentContextControl"
+        "AgentContextControl"
       ],
       "types": [
-        "WritingAgentContextScope",
-        "WritingAgentContextUsage"
+        "AgentContextScope",
+        "AgentContextUsage"
       ]
     },
     {
-      "name": "writing-agent-message",
-      "source": "apps/web/src/core/features/agent/presentation/WritingAgentMessage.ts",
+      "name": "agent-message",
+      "source": "apps/web/src/core/features/agent/presentation/AgentMessageView.ts",
       "exports": [],
       "types": [
         "AgentMessage",
-        "WritingAgentMessage"
+        "AgentMessageView"
       ]
     },
     {
-      "name": "writing-agent-model-control",
-      "source": "apps/web/src/core/features/agent/presentation/WritingAgentModelControl.tsx",
+      "name": "agent-model-control",
+      "source": "apps/web/src/core/features/agent/presentation/AgentModelControl.tsx",
       "exports": [
-        "WritingAgentModelControl"
+        "AgentModelControl"
       ],
       "types": []
     },
     {
-      "name": "writing-agent-panel",
-      "source": "apps/web/src/core/features/agent/presentation/WritingAgentPanel.tsx",
+      "name": "agent-panel",
+      "source": "apps/web/src/core/features/agent/presentation/AgentPanel.tsx",
       "exports": [
-        "WritingAgentPanel"
+        "AgentPanel"
       ],
       "types": [
-        "WritingAgentMessage",
-        "WritingAgentSubmitOptions"
+        "AgentMessageView",
+        "AgentSubmitOptions"
       ]
     },
     {
-      "name": "writing-agent-transcript",
-      "source": "apps/web/src/core/features/agent/presentation/WritingAgentTranscript.tsx",
+      "name": "agent-transcript",
+      "source": "apps/web/src/core/features/agent/presentation/AgentTranscript.tsx",
       "exports": [
-        "WritingAgentTranscript"
+        "AgentTranscript"
       ],
       "types": []
     },

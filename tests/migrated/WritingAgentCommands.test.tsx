@@ -2,7 +2,7 @@
 import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { WritingAgentPanel } from "../../apps/web/src/core/features/agent/presentation/WritingAgentPanel";
+import { AgentPanel } from "../../apps/web/src/core/features/agent/presentation/AgentPanel";
 import { notify } from "../../apps/web/src/core/public/feedback";
 import type { AgentCommandGateway, AgentCompactResult } from "../../apps/web/src/core/features/agent/agentCommandGateway";
 
@@ -14,7 +14,7 @@ it.each([false, true])("queues commands while running and rejects direct command
   const onSubmit = vi.fn(), onQueue = vi.fn(), onSteer = vi.fn();
   const info = vi.spyOn(notify, "info").mockReturnValue(1);
   const host = document.createElement("div"); document.body.append(host); root = createRoot(host);
-  await act(async () => root.render(<StrictMode><WritingAgentPanel open isRunning={isRunning}
+  await act(async () => root.render(<StrictMode><AgentPanel open isRunning={isRunning}
     onSubmit={onSubmit} onQueue={onQueue} onSteer={onSteer} /></StrictMode>));
   const input = host.querySelector("textarea")!;
   await act(async () => {
@@ -35,7 +35,7 @@ it.each([false, true])("queues commands while running and rejects direct command
 async function mountCommandPanel(gateway: AgentCommandGateway) {
   const host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   const onSubmit = vi.fn(), onQueue = vi.fn(), onSteer = vi.fn();
-  await act(async () => root.render(<StrictMode><WritingAgentPanel open commandGateway={gateway}
+  await act(async () => root.render(<StrictMode><AgentPanel open commandGateway={gateway}
     resourceScope={{ kind: "manuscript", resourceId: "manuscript", conversationId: "conversation" }}
     onSubmit={onSubmit} onQueue={onQueue} onSteer={onSteer} /></StrictMode>));
   async function type(value: string) {
@@ -68,14 +68,14 @@ it("shows shared progress, prevents duplicate commands and updates context usage
   await view.type("/compact"); await view.send();
   expect(backend.gateway.compact).toHaveBeenCalledOnce();
   expect(view.host.querySelector('.agent-compaction-activity')?.textContent).toBe("正在压缩上下文");
-  expect(view.host.querySelector('.writing-agent-transcript .agent-compaction-activity')).not.toBeNull();
-  expect(view.host.querySelector('.writing-agent-composer .agent-compaction-activity')).toBeNull();
+  expect(view.host.querySelector('.agent-transcript .agent-compaction-activity')).not.toBeNull();
+  expect(view.host.querySelector('.agent-composer .agent-compaction-activity')).toBeNull();
   expect(view.host.querySelector('.agent-compaction-activity time, .agent-compaction-activity button, .agent-compaction-activity details')).toBeNull();
   expect(view.host.querySelector('textarea')!.value).toBe("/compact");
   await act(async () => backend.resolve(compactResult));
-  expect(view.host.querySelector('.writing-agent-transcript .agent-compaction-activity')?.textContent).toBe("上下文已压缩");
+  expect(view.host.querySelector('.agent-transcript .agent-compaction-activity')?.textContent).toBe("上下文已压缩");
   expect(view.host.querySelector('textarea')!.value).toBe("/compact");
-  expect(view.host.querySelector<HTMLElement>('.writing-agent-context-ring')!.style.getPropertyValue('--writing-agent-context-progress')).toBe("50.4deg");
+  expect(view.host.querySelector<HTMLElement>('.agent-context-ring')!.style.getPropertyValue('--agent-context-progress')).toBe("50.4deg");
   expect(success).not.toHaveBeenCalled();
   expect(view.onSubmit).not.toHaveBeenCalled(); expect(view.onQueue).toHaveBeenCalledExactlyOnceWith("/compact"); expect(view.onSteer).not.toHaveBeenCalled();
 });
@@ -101,7 +101,7 @@ it("retains the command and existing usage after failure", async () => {
   await act(async () => backend.reject(new Error("mock failure")));
   expect(view.host.querySelector('textarea')!.value).toBe("/compact");
   expect(view.host.querySelector('.agent-compaction-activity')?.textContent).toBe("上下文压缩失败");
-  expect(view.host.querySelector<HTMLElement>('.writing-agent-context-ring')!.style.getPropertyValue('--writing-agent-context-progress')).toBe("230.4deg");
+  expect(view.host.querySelector<HTMLElement>('.agent-context-ring')!.style.getPropertyValue('--agent-context-progress')).toBe("230.4deg");
   expect(error).toHaveBeenCalledWith("上下文压缩失败，草稿和对话保留，请重试。");
 });
 it("does not replace a newer draft with a failed command", async () => {

@@ -162,7 +162,7 @@ const facades: readonly Facade[] = [
   {name: "agent-submission", source: fileURLToPath(new URL("./src/core/public/pluginAgentSubmission.ts", import.meta.url)),
     exports: ["AgentPendingSteeringBubbles", "AgentPendingSubmissionBubble", "hasConfirmedSubmissionMessage", "useAgentQueueOwners", "AgentSteeringHandoffRecovery", "useAgentSteeringOwners", "AgentSteeringReceipt", "AgentSubmissionFeedback", "readComposerCommand", "AGENT_START_FAILURE", "recoverAgentPreparationFailure", "dispatchQueuedAgentCommand", "holdRejectedQueuePreparation", "writingQueuePreparingPresentation", "pauseRejectedSteerQueue", "recoverRejectedSteer", "reconcileSteeringTransfer", "useAgentInputQueue", "useAgentQueueAutoPrepare", "useAgentSteering"]},
   {name: "agent-presentation", source: fileURLToPath(new URL("./src/core/public/pluginAgentPresentation.ts", import.meta.url)),
-    exports: ["AgentChangeContribution", "WritingAgentPanel", "AgentTransientFailure", "AgentRecoveryMessage", "readMessageInspection", "useAgentChildTasks", "useAgentHostLifecycle", "useAgentMountedGuard", "WritingAgentTaskStack"]},
+    exports: ["AgentChangeContribution", "AgentPanel", "AgentTransientFailure", "AgentRecoveryMessage", "readMessageInspection", "useAgentChildTasks", "useAgentHostLifecycle", "useAgentMountedGuard", "AgentTaskStack"]},
   {name: "agent-canvas", source: fileURLToPath(new URL("./src/core/public/pluginAgentCanvas.ts", import.meta.url)),
     exports: ["AgentCanvasHost", "useAgentCanvasExternalSubmission"]},
   // Actual C00 bare imports share Core's public package instances. They are

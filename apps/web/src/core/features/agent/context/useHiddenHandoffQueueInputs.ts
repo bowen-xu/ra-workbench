@@ -1,14 +1,14 @@
 import { useLayoutEffect, useRef } from "react";
 import type { AgentQueueState, AgentSteeringHandoffIntent } from "@research-assistant/core/agent";
 import type { AgentInputQueueState, AgentSteeringHandoffState } from "@research-assistant/data/agent";
-import type { WritingAgentMessage } from "../presentation/WritingAgentMessage";
+import type { AgentMessageView } from "../presentation/AgentMessageView";
 import { hasConfirmedSteeringMessage, pendingSteeringMessages } from "../AgentPendingSteeringBubbles";
 
 /** Keep the visual ownership until the queue's post-handoff read is visible.
  * Queue entries remain durable; only their duplicate presentation is hidden. */
 export function useHiddenHandoffQueueInputs(identity: string, conversationId: string,
   handoff: AgentSteeringHandoffState | null, queueState: AgentInputQueueState<AgentQueueState> | null,
-  messages: readonly WritingAgentMessage[]): readonly string[] {
+  messages: readonly AgentMessageView[]): readonly string[] {
   const current = useRef<{identity:string; intents:AgentSteeringHandoffIntent[]; readSequence:number}>({identity, intents:[], readSequence:0});
   let next = current.current.identity === identity ? current.current : {identity, intents:[], readSequence:0};
   const intents = [...(handoff?.items.map(item => item.intent) ?? []), ...(handoff?.intent ? [handoff.intent] : [])];

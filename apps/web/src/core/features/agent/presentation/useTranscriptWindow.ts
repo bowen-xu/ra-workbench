@@ -8,7 +8,7 @@ interface PositionAnchor {readonly bottom: boolean; readonly id: string | undefi
 /** Metadata and measured heights survive DOM recycling. Authority/history never
  * depends on this window. Reuse the same geometry as note/conversation lists. */
 export function useTranscriptWindow<T extends TranscriptRow>(items: readonly T[], target?: AgentMessageSearchTarget | null, options: {readonly selector?: string; readonly estimate?: number; readonly fromEnd?: boolean; readonly enabled?: boolean} = {}) {
-  const selector = options.selector ?? ".writing-agent-messages", estimate = options.estimate ?? 180;
+  const selector = options.selector ?? ".agent-messages", estimate = options.estimate ?? 180;
   const fromEnd = options.fromEnd ?? true;
   const enabled = options.enabled ?? true;
   const body = useRef<HTMLDivElement>(null), sizes = useRef(new Map<string, number>());
@@ -105,7 +105,7 @@ export function useTranscriptWindow<T extends TranscriptRow>(items: readonly T[]
     // outer pane. Nested input must invalidate both inner and outer snapshots.
     const inputEvents = ["wheel", "pointerdown", "touchstart", "touchmove", "keydown"];
     for (const type of inputEvents) element.ownerDocument.addEventListener(type, onInput, {capture: true, passive: true});
-    pane.addEventListener("writing-agent-preserve-position", invalidate);
+    pane.addEventListener("agent-preserve-position", invalidate);
     element.addEventListener("focusin", schedule); element.addEventListener("focusout", schedule);
     element.ownerDocument.addEventListener("selectionchange", schedule);
     window.addEventListener("resize", schedule); schedule();
@@ -113,7 +113,7 @@ export function useTranscriptWindow<T extends TranscriptRow>(items: readonly T[]
       invalidate(); resize?.disconnect(); mutations.disconnect();
       pane.removeEventListener("scroll", onScroll);
       for (const type of inputEvents) element.ownerDocument.removeEventListener(type, onInput, true);
-      pane.removeEventListener("writing-agent-preserve-position", invalidate);
+      pane.removeEventListener("agent-preserve-position", invalidate);
       element.removeEventListener("focusin", schedule); element.removeEventListener("focusout", schedule);
       element.ownerDocument.removeEventListener("selectionchange", schedule); window.removeEventListener("resize", schedule);};
   }, [selector, enabled]);
@@ -160,7 +160,7 @@ export function useTranscriptWindow<T extends TranscriptRow>(items: readonly T[]
     const element = body.current, pane = element?.closest<HTMLElement>(selector);
     if (!element || !pane || targetIndex < 0 || navigated.current === targetKey) return;
     navigated.current = targetKey;
-    pane.dispatchEvent(new Event("writing-agent-preserve-position"));
+    pane.dispatchEvent(new Event("agent-preserve-position"));
     if (pane.clientHeight) pane.scrollTop += offsets[targetIndex]! + element.getBoundingClientRect().top - pane.getBoundingClientRect().top;
     update.current();
   }, [targetKey, targetIndex, offsets, selector]);

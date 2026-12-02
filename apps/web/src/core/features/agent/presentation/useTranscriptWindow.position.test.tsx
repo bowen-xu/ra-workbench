@@ -49,7 +49,7 @@ function Fixture({rows = items, onCommit, follow = false, estimate = 180}: {
 }) {
   const pane = useRef<HTMLDivElement>(null); useNestedWheelScroll(pane);
   useLayoutEffect(() => {onCommit?.();}, [onCommit]);
-  return <div ref={pane} className="test-pane writing-agent-messages" data-follow-bottom={String(follow)}>
+  return <div ref={pane} className="test-pane agent-messages" data-follow-bottom={String(follow)}>
     <Window rows={rows} estimate={estimate} />
   </div>;
 }

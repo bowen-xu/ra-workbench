@@ -10,7 +10,7 @@ export function AgentResourcePickerMenu({scope, gateways, onSelect, disabled=fal
   const [open, setOpen] = useState(false);
   const catalog = useAgentResources(open, gateways, scope);
   function select(input: AgentReferenceInput): void {onSelect(input); setOpen(false);}
-  return <ActionMenu keepMounted hint portal label="添加上下文和工具" className="agent-resource-picker-menu" contentClassName="writing-agent-composer-add-menu" placement="top-start" disabled={disabled} open={open} setOpen={setOpen} trigger={<Plus size={18} />}>
+  return <ActionMenu keepMounted hint portal label="添加上下文和工具" className="agent-resource-picker-menu" contentClassName="agent-composer-add-menu" placement="top-start" disabled={disabled} open={open} setOpen={setOpen} trigger={<Plus size={18} />}>
     <AgentFileMenu open={open} {...(gateways ? {gateways} : {})} {...(scope ? {scope} : {})} onSelect={select} onClose={() => setOpen(false)}>
       <AgentResourceList {...catalog} groups={["tools", "skills"]} onSelect={select}/>
     </AgentFileMenu>

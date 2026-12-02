@@ -1,5 +1,5 @@
 import type { AgentCompactResult } from "./agentCommandGateway";
-import type { WritingAgentMessage } from "./presentation/WritingAgentMessage";
+import type { AgentMessageView } from "./presentation/AgentMessageView";
 import { AgentMessageData, type ReadMessageData } from "./AgentMessageData";
 import "./AgentCompactionActivity.css";
 
@@ -15,9 +15,9 @@ export interface AgentCompactionRecord {
 }
 
 type Props = { readonly records: readonly AgentCompactionRecord[]; readonly message?: never; readonly read?: never }
-  | { readonly message: WritingAgentMessage; readonly read?: ReadMessageData | undefined; readonly records?: never };
+  | { readonly message: AgentMessageView; readonly read?: ReadMessageData | undefined; readonly records?: never };
 
-function durableLabel(message: WritingAgentMessage): string {
+function durableLabel(message: AgentMessageView): string {
   const installed = message.compaction?.windowId != null;
   if (!message.turnFinished) return installed ? "上下文已压缩，正在完成后续处理" : "正在压缩上下文";
   if (message.turnOutcome === "failed") return installed ? "上下文已压缩，后续处理失败" : "上下文压缩失败";

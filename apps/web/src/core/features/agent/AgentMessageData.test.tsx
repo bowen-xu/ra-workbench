@@ -4,11 +4,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DeveloperModeProvider, DeveloperModeToggle } from "../settings/DeveloperMode";
 import { AgentMessageData, type ReadMessageData } from "./AgentMessageData";
-import type { WritingAgentMessage } from "./presentation/WritingAgentMessage";
+import type { AgentMessageView } from "./presentation/AgentMessageView";
 import { AgentCompactionActivity, type AgentCompactionRecord } from "./AgentCompactionActivity";
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root;
-const message: WritingAgentMessage = { id: "turn/item", role: "user", content: "display suffix", rawData: { text: "original🧪" } };
+const message: AgentMessageView = { id: "turn/item", role: "user", content: "display suffix", rawData: { text: "original🧪" } };
 beforeEach(() => {
   const values = new Map<string, string>();
   Object.defineProperty(window, "localStorage", { configurable: true, value: { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value), clear: () => values.clear(), get length() { return values.size; } } });

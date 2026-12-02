@@ -10,7 +10,7 @@
 .agent-composer-inline-input .cm-placeholder { color: #95a198; }
 .agent-composer-inline-input .cm-editor > .cm-scroller > .cm-selectionLayer .cm-selectionBackground,
 .agent-composer-inline-input .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: color-mix(in srgb, Highlight 35%, transparent); }
-.writing-agent-composer .agent-composer-inline-input .cm-content { min-height: 54px; padding: 10px 11px 4px; }
+.agent-composer .agent-composer-inline-input .cm-content { min-height: 54px; padding: 10px 11px 4px; }
 .agent-reference-anchor > .agent-evidence-references { margin-bottom: 4px; }
 .agent-reference-anchor > .agent-evidence-references + textarea,
 .agent-reference-anchor > .agent-evidence-references + .agent-composer-inline-input .cm-content { padding-top: 4px; }

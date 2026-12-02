@@ -28,7 +28,7 @@ vi.mock("./IndependentAgentSession", () => ({ IndependentAgentSession: ({id, pen
   useEffect(() => { if (messageRequest) ports.deliveries(id, messageRequest.text); }, [id, messageRequest]);
   return <section data-session={id} data-pending={pending}><input aria-label="消息"/><button onClick={async()=>{await ensureCreated();await ensureCreated();}}>保存并绑定</button></section>;
 } }));
-vi.mock("../presentation/WritingAgentPanel", () => ({ WritingAgentPanel: ({historyHeader, inputDisabled}: {historyHeader: ReactNode; inputDisabled: boolean}) => <section>{historyHeader}<input aria-label="消息" disabled={inputDisabled}/></section> }));
+vi.mock("../presentation/AgentPanel", () => ({ AgentPanel: ({historyHeader, inputDisabled}: {historyHeader: ReactNode; inputDisabled: boolean}) => <section>{historyHeader}<input aria-label="消息" disabled={inputDisabled}/></section> }));
 
 (globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
 const oldId = "11111111-1111-4111-8111-111111111111";

@@ -32,7 +32,7 @@ async function mount(content:React.ReactNode) {
 }
 it("native selection copy writes Markdown and HTML which paste to editable formulas in one undo step",async()=>{
  const {host}=await mount(<AgentMarkdown value={"**评分**：\n\n\\[\na\n=\nb\n\\]\n\n其中 \\(r\\) 是候选。"}/>);
- const body=host.querySelector<HTMLElement>('.writing-agent-markdown')!,range=document.createRange();range.selectNodeContents(body);
+ const body=host.querySelector<HTMLElement>('.agent-markdown')!,range=document.createRange();range.selectNodeContents(body);
  const {data,event}=copy(range);
  expect(event.defaultPrevented).toBe(true);
  expect(data.getData("text/plain")).toContain("**评分**");
@@ -74,8 +74,8 @@ it("normal plain-Markdown paste recognizes formulas, while code and ordinary HTM
 it("cross-message copy retains user reference identities and rich assistant formulas",async()=>{
  const draft=insertAgentReference({text:"read ",bindings:[]} as AgentInputDraft,{type:"mention",name:"文件",target:{kind:"file",sourceId:"paper",resourceId:"file",revision:"1"}});
  const wire=serializeAgentSourceReferences(draft,{kind:"manuscript",resourceId:"paper",conversationId:"chat"});
- const {host}=await mount(<div className="writing-agent-transcript"><article className="writing-agent-message user"><div className="writing-agent-message-bubble"><AgentUserMessage message={{id:"user",role:"user",content:wire.text,userInput:wire.userInput}}/></div></article><article className="writing-agent-message assistant"><div className="writing-agent-message-bubble"><AgentMarkdown value={String.raw`回答 \(x_i\)。`}/></div></article></div>);
- const start=host.querySelector('.agent-user-message-text')!,end=host.querySelector('.writing-agent-markdown')!,range=document.createRange();
+ const {host}=await mount(<div className="agent-transcript"><article className="agent-message user"><div className="agent-message-bubble"><AgentUserMessage message={{id:"user",role:"user",content:wire.text,userInput:wire.userInput}}/></div></article><article className="agent-message assistant"><div className="agent-message-bubble"><AgentMarkdown value={String.raw`回答 \(x_i\)。`}/></div></article></div>);
+ const start=host.querySelector('.agent-user-message-text')!,end=host.querySelector('.agent-markdown')!,range=document.createRange();
  range.setStartBefore(start);range.setEndAfter(end);
  const {data}=copy(range),restored=readComposerClipboard(data)!;
  expect(restored.bindings).toEqual(draft.bindings);expect(restored.text).toContain("\\(x_i\\)");
@@ -85,7 +85,7 @@ it("leaves unrelated copy, collapsed selections and clipboard fallback textareas
  const {host}=await mount(<><AgentMarkdown value="**answer**"/><textarea defaultValue="input"/></>);
  const range=document.createRange();range.selectNodeContents(host.querySelector("textarea")!);
  expect(copy(range).event.defaultPrevented).toBe(false);
- const body=host.querySelector('.writing-agent-markdown')!;range.selectNodeContents(body);range.collapse(true);
+ const body=host.querySelector('.agent-markdown')!;range.selectNodeContents(body);range.collapse(true);
  expect(copy(range).event.defaultPrevented).toBe(false);
  range.selectNodeContents(body);document.getSelection()!.removeAllRanges();document.getSelection()!.addRange(range);
  const inputCopy=new ClipboardEvent("copy",{clipboardData:new DataTransfer(),bubbles:true,cancelable:true});
@@ -93,8 +93,8 @@ it("leaves unrelated copy, collapsed selections and clipboard fallback textareas
  expect(inputCopy.defaultPrevented).toBe(false);
 });
 it("combines assistant selections in document order and keeps the live selection unchanged",async()=>{
- const {host}=await mount(<div className="writing-agent-transcript"><article className="writing-agent-message"><AgentMarkdown value={String.raw`**first** \(x\)`}/></article><article className="writing-agent-message"><AgentMarkdown value={String.raw`second \(y\)`}/></article></div>);
- const bodies=host.querySelectorAll('.writing-agent-markdown'),range=document.createRange();
+ const {host}=await mount(<div className="agent-transcript"><article className="agent-message"><AgentMarkdown value={String.raw`**first** \(x\)`}/></article><article className="agent-message"><AgentMarkdown value={String.raw`second \(y\)`}/></article></div>);
+ const bodies=host.querySelectorAll('.agent-markdown'),range=document.createRange();
  range.selectNodeContents(bodies[0]!);range.setEnd(bodies[1]!,bodies[1]!.childNodes.length);
  const {data}=copy(range);
  expect(data.getData("text/plain")).toBe("**first** \\(x\\)\n\nsecond \\(y\\)");

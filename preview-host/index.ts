@@ -86,7 +86,7 @@ export {nativeContextLegacyQueueFault} from "../apps/web/src/core/features/agent
 export {nativeContextQueueFault} from "../apps/web/src/core/features/agent/nativeContextQueueFault";
 export {nativeContextStartObservationFault} from "../apps/web/src/core/features/agent/nativeContextStartObservationFault";
 export {nativeContextTaskFault} from "../apps/web/src/core/features/agent/nativeContextTaskFault";
-export type {WritingAgentMessage} from "../apps/web/src/core/features/agent/presentation/WritingAgentMessage";
+export type {AgentMessageView} from "../apps/web/src/core/features/agent/presentation/AgentMessageView";
 export type {SourceDirectoryGateways} from "../apps/web/src/core/features/agent/sourceDirectory";
 export {SourceHintGatewayProvider} from "../apps/web/src/core/features/agent/SourceHintGateways";
 export {notifyTextPatchesChanged} from "../apps/web/src/core/features/agent/textPatchGateway";

@@ -2,12 +2,12 @@ import { useNotificationState } from "../../../services/useNotificationState";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getAiAssistanceGateway } from "../../../services/aiAssistanceGateway";
 import { PaperConceptRetrievalControl, type PendingConceptRetrieval } from "../presentation/PaperConceptRetrievalControl";
-import type { WritingAgentSubmitOptions } from "../presentation/WritingAgentPanel";
+import type { AgentSubmitOptions } from "../presentation/AgentPanel";
 
 /** Reuses the application retrieval preview; the Agent only receives a confirmed trace. */
-export function useConversationRetrieval(confirmed: (text: string, options: WritingAgentSubmitOptions, traceId: string, submissionRequestId?: string) => void) {
+export function useConversationRetrieval(confirmed: (text: string, options: AgentSubmitOptions, traceId: string, submissionRequestId?: string) => void) {
   const gateway = useMemo(() => getAiAssistanceGateway(), []);
-  const [pending, setPending] = useState<(PendingConceptRetrieval & {options: WritingAgentSubmitOptions; submissionRequestId?: string})>();
+  const [pending, setPending] = useState<(PendingConceptRetrieval & {options: AgentSubmitOptions; submissionRequestId?: string})>();
   const [error, setError] = useNotificationState("error");
   const epoch = useRef(0), request = useRef<string | undefined>(undefined);
   function cancel(): void {
@@ -20,7 +20,7 @@ export function useConversationRetrieval(confirmed: (text: string, options: Writ
     epoch.current += 1;
     if (request.current) void gateway.cancelConceptRetrievalPreview(request.current).catch(() => undefined);
   }, [gateway]);
-  async function search(text: string, options: WritingAgentSubmitOptions, submissionRequestId?: string): Promise<void> {
+  async function search(text: string, options: AgentSubmitOptions, submissionRequestId?: string): Promise<void> {
     if (request.current) return;
     const current = ++epoch.current, clientRequestId = crypto.randomUUID();
     request.current = clientRequestId;

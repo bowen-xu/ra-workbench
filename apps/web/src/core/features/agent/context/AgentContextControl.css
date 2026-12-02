@@ -1,4 +1,4 @@
-.agent-context-control { font-size:var(--ui-font-caption); padding:4px 8px; max-height:clamp(46px,calc(var(--writing-agent-height,50vh) - 180px),260px); overflow-y:auto; }
+.agent-context-control { font-size:var(--ui-font-caption); padding:4px 8px; max-height:clamp(46px,calc(var(--agent-height,50vh) - 180px),260px); overflow-y:auto; }
 .agent-context-control header {display:flex;align-items:center;justify-content:space-between;gap:8px;}
 .agent-context-control button {border:0;border-radius:5px;padding:4px 6px;background:transparent;color:inherit;font:inherit;cursor:pointer;}
 .agent-context-control button:hover {background:var(--surface-hover,#eceef2);}
@@ -63,7 +63,7 @@
 .agent-context-recommendations-popover p {margin:6px;}
 .agent-context-settings {display:flex;flex-shrink:0;align-items:center;gap:3px;width:19px;height:19px;border:0;border-radius:10px;padding:4px;background:transparent;color:#64756a;cursor:pointer;}
 .agent-context-settings:hover {background:#e1ede5;color:#286841;}
-.agent-context-header-controls + .writing-agent-dock-handle {margin-left:4px;}
+.agent-context-header-controls + .agent-dock-handle {margin-left:4px;}
 .agent-context-dialog {width:min(560px,calc(100vw - 40px));max-height:calc(100vh - 80px);box-sizing:border-box;overflow:hidden;border:1px solid #cad5cd;border-radius:12px;background:#fbfcfa;color:#33463a;padding:14px;font-size:var(--ui-font-body);}
 .agent-context-dialog::backdrop {background:rgb(20 30 24 / 24%);}
 .agent-context-dialog>header {display:flex;align-items:center;justify-content:space-between;gap:12px;}

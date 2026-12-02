@@ -78,7 +78,7 @@ export function AgentInputQueue({ state, disabled, compaction, onEdit, onEditInC
         ref={row => { if(row)reorder.rows.current.set(input.inputId,row);else reorder.rows.current.delete(input.inputId); }}
         dragging={draggingInputId===input.inputId} offset={reorder.offsetFor(input.inputId)}>
         <div className="agent-input-queue-item-heading">
-          {visibleInputs.length > 1 ? <ReorderDragHandle compact={className.split(/\s+/u).includes("writing-agent-input-queue")} className="agent-input-queue-drag-handle" aria-label={`拖动调整第 ${index + 1} 条消息顺序`} draggable={false}
+          {visibleInputs.length > 1 ? <ReorderDragHandle compact={className.split(/\s+/u).includes("agent-input-queue")} className="agent-input-queue-drag-handle" aria-label={`拖动调整第 ${index + 1} 条消息顺序`} draggable={false}
             onPointerDown={event=>reorder.start(input.inputId,event)}
             disabled={busy || reorder.pending || !!executingInputId || !!queue.preparingInputId || hiddenInputIds.length > 0 || (!!draggingInputId && draggingInputId!==input.inputId)} /> : <span aria-hidden="true" className="agent-input-queue-drag-placeholder" />}
           <ListPlus aria-hidden="true" className="agent-input-queue-item-icon" size={17} />

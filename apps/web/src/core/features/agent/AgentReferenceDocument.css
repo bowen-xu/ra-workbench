@@ -4,4 +4,4 @@
 .agent-skill-document h2 { margin: 0; font-size: var(--ui-font-heading); }
 .agent-skill-document header button { display: inline-flex; padding: 6px; border: 0; background: transparent; color: inherit; cursor: pointer; }
 .agent-skill-document-source { font-size: var(--ui-font-caption); color: #78887f; overflow-wrap: anywhere; }
-.agent-skill-document .writing-agent-markdown { font-size: var(--ui-font-body); }
+.agent-skill-document .agent-markdown { font-size: var(--ui-font-body); }

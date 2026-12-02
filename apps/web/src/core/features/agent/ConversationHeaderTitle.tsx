@@ -25,7 +25,7 @@ export function ConversationHeaderTitle({title, rename}: {
   readonly title: string;
   readonly rename?: ConversationTitleRenameAccess;
 }): React.JSX.Element {
-  return rename ? <EditableConversationTitle key={rename.conversationId} title={title} rename={rename}/> : <span className="writing-agent-header-subtitle">{title}</span>;
+  return rename ? <EditableConversationTitle key={rename.conversationId} title={title} rename={rename}/> : <span className="agent-header-subtitle">{title}</span>;
 }
 function EditableConversationTitle({ title, rename }: { readonly title: string; readonly rename: ConversationTitleRenameAccess }): React.JSX.Element {
   const [editing, setEditing] = useState<{expectedTitle: string; draft: string} | null>(null);
@@ -129,7 +129,7 @@ function EditableConversationTitle({ title, rename }: { readonly title: string; 
       }
     }}/>;
   return <>
-    <span ref={trigger} className="writing-agent-header-subtitle" {...(rename ? {
+    <span ref={trigger} className="agent-header-subtitle" {...(rename ? {
       role: "button", tabIndex: 0, "aria-label": `重命名对话 ${title}`, "aria-disabled": !title,
       onDoubleClick: begin,
       onKeyDown: (event: KeyboardEvent<HTMLSpanElement>) => {

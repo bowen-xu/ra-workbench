@@ -3,7 +3,7 @@ import { Box, ChevronDown, ChevronUp, FileText, Plug } from "lucide-react";
 import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
 import { captureTurnDisclosureAnchor } from "./presentation/turnDisclosureAnchor";
 import type { AgentReferenceInput } from "@research-assistant/core/agent";
-import type { WritingAgentMessage } from "./presentation/WritingAgentMessage";
+import type { AgentMessageView } from "./presentation/AgentMessageView";
 import type { ReadMessageData } from "./AgentMessageData";
 import type { AgentResourceGateways } from "./agentResourceGateways";
 import { AgentReferenceDocument } from "./AgentReferenceDocument";
@@ -17,7 +17,7 @@ import { useVisibleLayoutMeasurement } from "../../components/layout/useVisibleL
 
 /** Read-only references share the message's frozen draft with its text and copy action. */
 export function AgentUserMessageEvidence({ message, read }: {
-  readonly message: WritingAgentMessage;
+  readonly message: AgentMessageView;
   readonly read?: ReadMessageData | undefined;
 }): React.JSX.Element | null {
   const draft = useAgentUserMessageDraft(message, read);
@@ -27,7 +27,7 @@ export function AgentUserMessageEvidence({ message, read }: {
 
 /** Recover only durable bindings, never recognize references by an @name regex. */
 export function AgentUserMessage({ message, read, gateways, reveal = false }: {
-  readonly message: WritingAgentMessage;
+  readonly message: AgentMessageView;
   readonly read?: ReadMessageData | undefined;
   readonly gateways?: AgentResourceGateways | undefined;
   readonly reveal?: boolean;

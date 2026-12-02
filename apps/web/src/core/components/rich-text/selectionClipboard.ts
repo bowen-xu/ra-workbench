@@ -34,7 +34,7 @@ function selectedDOM(root: HTMLElement, selection: Range): HTMLElement {
     if (formula) candidate.replaceWith(formulaClipboardElement(document, formula.source, formula.display, formula.math ?? undefined));
   }
   // Reveal wrappers and viewport styles are UI state, not clipboard formatting.
-  for (const node of container.querySelectorAll(".stream-reveal-glyph, .writing-agent-code-block")) node.replaceWith(...node.childNodes);
+  for (const node of container.querySelectorAll(".stream-reveal-glyph, .agent-code-block")) node.replaceWith(...node.childNodes);
   for (const node of container.querySelectorAll("*")) {
     const language = node.tagName === "CODE" ? [...node.classList].find(value => value.startsWith("language-")) : undefined;
     node.removeAttribute("class");

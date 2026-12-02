@@ -1,1 +1,1 @@
-export type { AgentMessage, WritingAgentMessage, ChildCreationRecoveryIdentity } from "../contracts/agentMessage";
+export type { AgentMessage, AgentMessageView, ChildCreationRecoveryIdentity } from "../contracts/agentMessage";

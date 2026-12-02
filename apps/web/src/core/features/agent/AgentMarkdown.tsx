@@ -34,7 +34,7 @@ function CopyButton({ value, label = "复制" }: { readonly value: string; reado
       window.setTimeout(() => setCopied(false), 1400);
     }
   }
-  return <ControlHint content={copied ? "已复制" : label}><button aria-label={copied ? "已复制" : label} className="writing-agent-copy-button" onClick={() => void copy()}  type="button">
+  return <ControlHint content={copied ? "已复制" : label}><button aria-label={copied ? "已复制" : label} className="agent-copy-button" onClick={() => void copy()}  type="button">
     {copied ? <Check aria-hidden="true" size={13} /> : <Copy aria-hidden="true" size={13} />}
   </button></ControlHint>;
 }
@@ -44,7 +44,7 @@ const markdownComponents: Components & { "agent-math": NonNullable<Components["s
   "agent-math": ({ children, node }) => <AgentMathViewport display={node?.properties["data-math-display"] === true}>{children}</AgentMathViewport>,
   pre: ({ children, ...props }) => {
     const value = textContent(children);
-    return <div className="writing-agent-code-block">
+    return <div className="agent-code-block">
       <pre {...props}>{children}</pre>
       <CopyButton label="复制代码" value={value} />
     </div>;
@@ -89,7 +89,7 @@ export const AgentMarkdown = memo(function AgentMarkdown({
     return () => {alive = false; connection.current = null; client.dispose();};
   }, [queue]);
   useEffect(() => {connection.current?.update(latest.current);}, [value, streaming]);
-  return <StreamReveal elementRef={element} value={snapshot?.value ?? ""} streaming={snapshot?.streaming ?? streaming} className="writing-agent-markdown">{() =>
+  return <StreamReveal elementRef={element} value={snapshot?.value ?? ""} streaming={snapshot?.streaming ?? streaming} className="agent-markdown">{() =>
     snapshot?.failed ? snapshot.value : snapshot?.blocks.map((block, index) => <CompiledMarkdownBlock key={index} block={block}/>)
   }</StreamReveal>;
 });

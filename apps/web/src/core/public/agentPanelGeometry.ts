@@ -1,2 +1,2 @@
-export { useWritingAgentSize } from "../features/agent/presentation/useWritingAgentSize";
-export type { WritingAgentSizePreset } from "../features/agent/presentation/useWritingAgentSize";
+export { useAgentSize } from "../features/agent/presentation/useAgentSize";
+export type { AgentSizePreset } from "../features/agent/presentation/useAgentSize";

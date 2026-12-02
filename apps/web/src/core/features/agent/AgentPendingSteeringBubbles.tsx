@@ -1,6 +1,6 @@
 import type { AgentSteeringHandoffIntent, AgentUserInput } from "@research-assistant/core/agent";
 import { useLayoutEffect, useRef } from "react";
-import type { WritingAgentMessage } from "./presentation/WritingAgentMessage";
+import type { AgentMessageView } from "./presentation/AgentMessageView";
 import { AgentUserMessage, AgentUserMessageEvidence } from "./AgentUserMessage";
 import { AgentUserMessageScope } from "./AgentUserMessageScope";
 import type { AgentResourceGateways } from "./agentResourceGateways";
@@ -16,7 +16,7 @@ interface PendingSteering {
 }
 
 interface Props {
-  readonly messages: readonly WritingAgentMessage[];
+  readonly messages: readonly AgentMessageView[];
   readonly conversationId: string;
   readonly orderKey?: string | undefined;
   readonly orderStore?: PendingSteeringOrderStore | undefined;
@@ -26,7 +26,7 @@ interface Props {
 }
 
 /** Only the exact completed user item can replace its provisional text. */
-export function hasConfirmedSteeringMessage(messages: readonly WritingAgentMessage[], input: {
+export function hasConfirmedSteeringMessage(messages: readonly AgentMessageView[], input: {
   readonly conversationId: string; readonly turnId: string; readonly inputId: string; readonly text: string;
 }): boolean {
   const id = `${input.turnId}/${input.inputId}`;
@@ -37,7 +37,7 @@ export function hasConfirmedSteeringMessage(messages: readonly WritingAgentMessa
 
 /** Keep unconfirmed inputs at the tail as output grows. Only their exact
  * durable user item fixes their position and removes the provisional bubble. */
-export function pendingSteeringMessages({ messages, conversationId, direct = [], handoffs = [] }: Props): readonly WritingAgentMessage[] {
+export function pendingSteeringMessages({ messages, conversationId, direct = [], handoffs = [] }: Props): readonly AgentMessageView[] {
   const seen = new Set<string>();
   const pending: PendingSteering[] = [...handoffs.map(intent => ({
     conversationId: intent.conversationId, turnId: intent.turnId, inputId: intent.steeringInputId,
@@ -68,12 +68,12 @@ export function AgentPendingSteeringBubbles(props: Props): React.JSX.Element | n
   const messages = ids.flatMap(id=>{const message=byId.get(id);return message?[message]:[];});
   if (!messages.length) return null;
   return <>{messages.map(message => <AgentUserMessageScope key={message.id} message={message} read={undefined}>
-    <article className="writing-agent-message user" data-agent-message-id={message.id} data-pending-steering="true">
+    <article className="agent-message user" data-agent-message-id={message.id} data-pending-steering="true">
       <AgentUserMessageEvidence message={message} />
-      <div className="writing-agent-message-bubble" data-selectable-text>
+      <div className="agent-message-bubble" data-selectable-text>
         <AgentUserMessage message={message} gateways={props.resourceGateways} />
       </div>
-      <div className="writing-agent-message-meta"><small role="status">等待处理</small></div>
+      <div className="agent-message-meta"><small role="status">等待处理</small></div>
     </article>
   </AgentUserMessageScope>)}</>;
 }

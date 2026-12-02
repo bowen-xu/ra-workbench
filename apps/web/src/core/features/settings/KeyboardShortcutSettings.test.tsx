@@ -8,7 +8,7 @@ import { KeyboardShortcutSettings } from "./KeyboardShortcutSettings";
 import { SHORTCUT_STORAGE_KEY } from "./ShortcutPreferences";
 import { notify } from "../../services/notifications";
 
-vi.mock("../agent/presentation/WritingAgentPanel", () => ({ WritingAgentPanel: () => null }));
+vi.mock("../agent/presentation/AgentPanel", () => ({ AgentPanel: () => null }));
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let cleanup: (() => Promise<void>) | undefined;
 beforeEach(() => {
@@ -25,7 +25,7 @@ async function mount() {
   function Resource(): React.JSX.Element {
     const [open, setOpen] = useState(false);
     return <AgentCanvasHost open={open} onOpenChange={setOpen} onNewConversation={vi.fn()} conversations={<input aria-label="搜索测试对话" />}>
-      {controls => <section className="writing-agent-panel" hidden={!open}>{controls.headerControls}<input aria-label="聊天草稿" defaultValue="保留草稿" /></section>}
+      {controls => <section className="agent-panel" hidden={!open}>{controls.headerControls}<input aria-label="聊天草稿" defaultValue="保留草稿" /></section>}
     </AgentCanvasHost>;
   }
   const app = <AgentCanvasShell><KeyboardShortcutSettings /><Resource /><input aria-label="源码输入" /></AgentCanvasShell>;
@@ -40,7 +40,7 @@ async function mount() {
 }
 it("toggles from editor/composer focus, opens both for the list command, and yields during composition/modal/repeat", async () => {
   const view = await mount(), source = view.container.querySelector('[aria-label="源码输入"]')!;
-  const panel = () => view.container.querySelector<HTMLElement>(".writing-agent-panel")!;
+  const panel = () => view.container.querySelector<HTMLElement>(".agent-panel")!;
   expect(panel().hidden).toBe(true);
   const laterHandler = vi.fn(); source.addEventListener("keydown", laterHandler);
   const event = await view.press(source, "."); expect(event.defaultPrevented).toBe(true); expect(panel().hidden).toBe(false);
@@ -67,22 +67,22 @@ it("records without triggering commands, rejects duplicates/standard keys, persi
   const view = await mount(), chat = view.button("修改打开／关闭聊天窗快捷键"), source = view.container.querySelector('[aria-label="源码输入"]')!;
   await act(async () => chat.click()); await view.press(chat, "l");
   expect(view.container.querySelector('[role="status"]')?.textContent).toContain("另一个操作");
-  expect(view.container.querySelector<HTMLElement>(".writing-agent-panel")?.hidden).toBe(true);
+  expect(view.container.querySelector<HTMLElement>(".agent-panel")?.hidden).toBe(true);
   await view.press(chat, "q"); expect(view.container.querySelector('[role="status"]')?.textContent).toContain("系统");
   await view.press(chat, "Escape", { metaKey: false }); expect(chat.getAttribute("aria-pressed")).toBe("false");
   await act(async () => chat.click()); await view.press(chat, "k", { shiftKey: true });
   expect(chat.textContent).toBe("⇧ ⌘ K");
   expect(JSON.parse(appStorage.getAppStorage().getItem(SHORTCUT_STORAGE_KEY)!).toggleChat.key).toBe("k");
-  await view.press(source, "."); expect(view.container.querySelector<HTMLElement>(".writing-agent-panel")?.hidden).toBe(true);
-  await view.press(source, "k", { shiftKey: true }); expect(view.container.querySelector<HTMLElement>(".writing-agent-panel")?.hidden).toBe(false);
+  await view.press(source, "."); expect(view.container.querySelector<HTMLElement>(".agent-panel")?.hidden).toBe(true);
+  await view.press(source, "k", { shiftKey: true }); expect(view.container.querySelector<HTMLElement>(".agent-panel")?.hidden).toBe(false);
   await act(async () => view.root.render(null)); await act(async () => view.root.render(view.app));
   expect(view.button("修改打开／关闭聊天窗快捷键").textContent).toBe("⇧ ⌘ K");
   await act(async () => view.button("恢复默认快捷键").click());
   expect(view.button("修改打开／关闭聊天窗快捷键").textContent).toBe("⌘ .");
   await view.press(view.container.querySelector('[aria-label="源码输入"]')!, ".");
-  expect(view.container.querySelector<HTMLElement>(".writing-agent-panel")?.hidden).toBe(false);
+  expect(view.container.querySelector<HTMLElement>(".agent-panel")?.hidden).toBe(false);
   await view.press(view.button("修改打开／关闭聊天窗快捷键"), ".");
-  expect(view.container.querySelector<HTMLElement>(".writing-agent-panel")?.hidden).toBe(true);
+  expect(view.container.querySelector<HTMLElement>(".agent-panel")?.hidden).toBe(true);
 });
 it("keeps the active binding and reports a failed preference save", async () => {
   const view = await mount(), chat = view.button("修改打开／关闭聊天窗快捷键");
@@ -113,7 +113,7 @@ it("persists unassigned shortcuts and does not react to them until restored", as
   await act(async () => view.root.render(null)); await act(async () => view.root.render(view.app));
   expect(view.button("修改打开／关闭聊天窗快捷键").textContent).toBe("未设置");
   await view.press(view.container.querySelector('[aria-label="源码输入"]')!, ".");
-  expect(view.container.querySelector<HTMLElement>(".writing-agent-panel")?.hidden).toBe(true);
+  expect(view.container.querySelector<HTMLElement>(".agent-panel")?.hidden).toBe(true);
   await act(async () => view.button("恢复打开／关闭聊天窗默认快捷键").click());
   expect(view.button("修改打开／关闭聊天窗快捷键").textContent).toBe("⌘ .");
   expect(view.button("修改打开／关闭对话列表快捷键").textContent).toBe("未设置");

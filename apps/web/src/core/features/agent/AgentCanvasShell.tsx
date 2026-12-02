@@ -4,9 +4,9 @@ import { createPortal } from "react-dom";
 import { List, Minus, SquarePen } from "lucide-react";
 import { ControlHint } from "../../components/ControlHint";
 import { TEXT_DOCUMENT_REVEALED } from "../../components/text-editor/textDocumentEvents";
-const WritingAgentPanel = lazy(async () => {
-  const module = await import("./presentation/WritingAgentPanel");
-  return {default: module.WritingAgentPanel};
+const AgentPanel = lazy(async () => {
+  const module = await import("./presentation/AgentPanel");
+  return {default: module.AgentPanel};
 });
 import { ShortcutPreferencesProvider, useShortcutPreferences } from "../settings/ShortcutPreferences";
 import { formatShortcut } from "../settings/keyboardShortcuts";
@@ -243,12 +243,12 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
     <div className="agent-canvas-shell" data-placement={placement}>
     {children}
     <OverlayScopeContext value={overlayScope}><div className="agent-canvas-layer" ref={setTarget} style={{ top: topInset }}>
-      {!open && <ControlHint content={active ? "正在处理消息，打开对话" : "打开对话"} shortcut={formatShortcut(bindings.toggleChat)}><button className="writing-agent-trigger" aria-label="打开对话" aria-expanded="false" aria-busy={active}
+      {!open && <ControlHint content={active ? "正在处理消息，打开对话" : "打开对话"} shortcut={formatShortcut(bindings.toggleChat)}><button className="agent-trigger" aria-label="打开对话" aria-expanded="false" aria-busy={active}
         aria-description={agentLauncherDescription(active, referenceCount)}
         onClick={() => setOpen(true)} ref={launcher} type="button"><AgentActivityIcon active={active}/><AgentReferenceCountBadge count={referenceCount}/></button></ControlHint>}
       {independent && <AgentDraftReferenceCountProvider onChange={setIndependentReferenceCount}><Suspense fallback={null}><IndependentAgentWorkspace {...(independentGateway ? {gateway: independentGateway} : {})} messageRequest={messageRequest} draftRequest={draftRequest} open={open} workspaceActive={hostVisible} navigationRevision={navigationRevision} externalId={hostVisible ? host?.selectedId??null : requestedIndependent} onSelectionStarted={selectionStarted} onSelectContext={selectContext} onArchiveContext={(id,archived)=>host?.onArchive?.(id,archived)} onDeleteContext={id=>host?.onDeleted?.(id)} onOpenChange={setEmptyOpen} headerControls={<ConversationListToggle />} drawer={content => <ConversationDrawer open={open && listOpen} onClose={closeList}>{content}</ConversationDrawer>} /></Suspense></AgentDraftReferenceCountProvider>}
       {hostVisible && !host && <>
-        <Suspense fallback={null}><WritingAgentPanel open={emptyOpen} onOpenChange={setEmptyOpen} showLauncher={false} headerControls={<ConversationListToggle />}
+        <Suspense fallback={null}><AgentPanel open={emptyOpen} onOpenChange={setEmptyOpen} showLauncher={false} headerControls={<ConversationListToggle />}
           historyReady inputDisabled disabledReason="请先选择稿件上下文" historyHeader={chooseContext} /></Suspense>
         <ConversationDrawer open={emptyOpen && listOpen} onClose={closeList}>{chooseContext}</ConversationDrawer>
       </>}

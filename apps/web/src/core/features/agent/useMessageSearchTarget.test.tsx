@@ -10,7 +10,7 @@ it.each(["message", "turn"] as const)("retains a hidden %s target and invalidate
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host=document.createElement("div");document.body.append(host);
   const root=createRoot(host), preserve=vi.fn();
-  host.addEventListener("writing-agent-preserve-position",preserve,true);
+  host.addEventListener("agent-preserve-position",preserve,true);
   const focus=vi.spyOn(HTMLElement.prototype,"focus");
   const target:AgentMessageSearchTarget=kind==="message"?{requestId:1,messageId:"removed/item"}:{requestId:1,turnId:"removed"};
   let result:ReturnType<typeof useMessageSearchTarget>;

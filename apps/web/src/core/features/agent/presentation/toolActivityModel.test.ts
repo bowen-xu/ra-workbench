@@ -1,6 +1,6 @@
 import {expect,it} from "vitest";
 import {toolActivityRows,toolActivitySummary} from "./toolActivityModel";
-import type {WritingAgentActivityProps as Item} from "./WritingAgentActivity";
+import type {AgentActivityProps as Item} from "./AgentActivity";
 const call=(id:string,name="research_read_file"):Item=>({type:"tool-call",callId:id,name,content:'{"path":"paper.md"}',streaming:true});
 const result=(id:string,error=false):Item=>({type:"tool-result",callId:id,name:"research_read_file",content:"done",error});
 it("pairs concurrent same-name calls by ID and keeps only unfinished calls running",()=>{

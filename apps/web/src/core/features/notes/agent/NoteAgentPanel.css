@@ -39,8 +39,8 @@
 .note-agent-tools { display:flex; align-items:center; gap:8px; min-width:0; }
 .note-agent-tools select { max-width:180px; min-width:0; border:0; border-radius:7px; background:#f0f3f0; padding:6px; }
 .note-agent-tools > select { max-width:130px; }
-.note-agent-tools .writing-agent-model { min-width:0; flex:1; }
-.note-agent-tools .writing-agent-model select { width:100%; max-width:100%; }
+.note-agent-tools .agent-model { min-width:0; flex:1; }
+.note-agent-tools .agent-model select { width:100%; max-width:100%; }
 .note-agent-tools .note-agent-send { flex:0 0 30px; height:30px; padding:0; display:grid; place-items:center; border:0; border-radius:50%; background:#5f7b68; color:white; }
 .note-rewrite-review { margin-top:8px; padding:10px; border:1px solid #dce2dd; border-radius:8px; font-size:13px; }
 .note-rewrite-review button { border:1px solid #dce2dd; border-radius:6px; background:#f5f7f5; padding:6px 9px; }

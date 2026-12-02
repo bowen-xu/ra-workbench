@@ -53,7 +53,7 @@ function createRegistry(document: Document): CopyRegistry {
     const range = selection.getRangeAt(0);
     // Let the composer and unrelated document selections retain their own handlers.
     const involved = [...messages].filter(([root]) => {
-      const disclosure = root.closest(".writing-agent-message-bubble")?.querySelector(".agent-user-message-disclosure");
+      const disclosure = root.closest(".agent-message-bubble")?.querySelector(".agent-user-message-disclosure");
       return range.intersectsNode(root) || !!disclosure && range.intersectsNode(disclosure);
     });
     if (!involved.length) return;
@@ -65,18 +65,18 @@ function createRegistry(document: Document): CopyRegistry {
       if (!result.bindings.length) return;
     }
     else {
-      const transcript = involved[0]![0].closest(".writing-agent-transcript");
+      const transcript = involved[0]![0].closest(".agent-transcript");
       if (!transcript || !transcript.contains(range.startContainer) || !transcript.contains(range.endContainer)) return;
       result = {text: "", bindings: []};
       const html: string[] = [];
-      for (const article of transcript.querySelectorAll<HTMLElement>(".writing-agent-message")) {
-        const bubble = article.querySelector<HTMLElement>(".writing-agent-message-bubble");
+      for (const article of transcript.querySelectorAll<HTMLElement>(".agent-message")) {
+        const bubble = article.querySelector<HTMLElement>(".agent-message-bubble");
         if (!bubble || !range.intersectsNode(bubble)) continue;
         const entry = involved.find(([root]) => bubble.contains(root));
         const disclosure = bubble.querySelector(".agent-user-message-disclosure");
         const complete = bubble.querySelector('.agent-user-message-text[data-collapsed="true"]') !== null
           && !!disclosure && range.intersectsNode(disclosure);
-        const markdown = bubble.querySelector<HTMLElement>(".writing-agent-markdown");
+        const markdown = bubble.querySelector<HTMLElement>(".agent-markdown");
         let semantic: ReturnType<typeof selectionClipboard> | undefined;
         try {semantic = markdown ? selectionClipboard(markdown, range) : undefined;}
         catch {

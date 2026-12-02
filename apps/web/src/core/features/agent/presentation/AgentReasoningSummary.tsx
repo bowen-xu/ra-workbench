@@ -1,12 +1,12 @@
 import { Shimmer } from "../../../public/ui";
 import { AgentMessageData, type ReadMessageData } from "../../../public/agentPresentation/AgentMessageData";
-import { WritingAgentMarkdown } from "./WritingAgentMarkdown";
-import type { WritingAgentMessage } from "./WritingAgentMessage";
+import { AgentMarkdown } from "./AgentMarkdown";
+import type { AgentMessageView } from "./AgentMessageView";
 import "./AgentReasoningSummary.css";
 
 /** Public model summary, owned by the turn's process disclosure. No native JSON decoding. */
 export function AgentReasoningSummary({ message, read, matched }: {
-  readonly message: WritingAgentMessage;
+  readonly message: AgentMessageView;
   readonly read?: ReadMessageData | undefined;
   readonly matched: boolean;
 }): React.JSX.Element | null {
@@ -16,7 +16,7 @@ export function AgentReasoningSummary({ message, read, matched }: {
     data-agent-message-id={message.id} tabIndex={-1}>
     <div className="agent-reasoning-summary-body">
       <Shimmer as="div" active={message.streaming === true} data-selectable-text>{parts.map(part => <div key={part.index} data-summary-part-index={part.index}>
-        <WritingAgentMarkdown value={part.text} streaming={message.streaming === true} />
+        <AgentMarkdown value={part.text} streaming={message.streaming === true} />
       </div>)}</Shimmer>
     </div>
     <AgentMessageData messages={[message]} read={read} />

@@ -6,9 +6,9 @@ afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); });
 
 it("reserves scroll range before collapse, corrects the header, and releases on user scroll", () => {
   const scroller = document.createElement("div");
-  scroller.className = "writing-agent-messages";
+  scroller.className = "agent-messages";
   const transcript = document.createElement("div");
-  transcript.className = "writing-agent-transcript";
+  transcript.className = "agent-transcript";
   const summary = document.createElement("summary");
   transcript.append(summary); scroller.append(transcript); document.body.append(scroller);
   Object.defineProperties(scroller, { clientHeight: { value: 400 }, scrollHeight: { value: 1028 } });
@@ -16,7 +16,7 @@ it("reserves scroll range before collapse, corrects the header, and releases on 
   scroller.scrollTop = 500;
   let top = 140;
   vi.spyOn(summary, "getBoundingClientRect").mockImplementation(() => ({ top } as DOMRect));
-  const preserve = vi.fn(); scroller.addEventListener("writing-agent-preserve-position", preserve);
+  const preserve = vi.fn(); scroller.addEventListener("agent-preserve-position", preserve);
   const anchor = captureTurnDisclosureAnchor(summary)!;
   expect(preserve).toHaveBeenCalledOnce();
   expect(transcript.style.minHeight).toBe("max(100%, 880px)");
@@ -32,8 +32,8 @@ it("reserves scroll range before collapse, corrects the header, and releases on 
 });
 
 it("replaces the prior reservation and allows the explicit return-to-bottom action", () => {
-  const scroller = document.createElement("div"); scroller.className = "writing-agent-messages";
-  const transcript = document.createElement("div"); transcript.className = "writing-agent-transcript";
+  const scroller = document.createElement("div"); scroller.className = "agent-messages";
+  const transcript = document.createElement("div"); transcript.className = "agent-transcript";
   const summary = document.createElement("summary");
   transcript.style.minHeight = "100%";
   transcript.append(summary); scroller.append(transcript); document.body.append(scroller);

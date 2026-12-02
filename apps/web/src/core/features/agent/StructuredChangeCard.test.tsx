@@ -108,14 +108,14 @@ function twoResources() {
 it("groups the turn's resources into one card with file rows, combined statistics and one Undo", async () => {
   const view = await mount(twoResources());
   try {
-    expect(view.host.querySelectorAll('.writing-agent-inline-diff-card')).toHaveLength(1);
+    expect(view.host.querySelectorAll('.agent-inline-diff-card')).toHaveLength(1);
     expect(view.host.querySelector('header strong')?.textContent).toBe("Edited 2 files");
-    const rows = view.host.querySelectorAll('.writing-agent-inline-diff-list > button');
+    const rows = view.host.querySelectorAll('.agent-inline-diff-list > button');
     expect(rows).toHaveLength(2);
     expect(rows[0]?.textContent).toContain("文献画像"); expect(rows[1]?.textContent).toContain("本文阅读模板");
     const additions = [...rows].reduce((sum, row) => sum + Number(row.querySelector('b')!.textContent!.slice(1)), 0);
-    expect(view.host.querySelector('.writing-agent-inline-diff-counts b')?.textContent).toBe(`+${additions}`);
-    expect(view.host.querySelectorAll('.writing-agent-inline-diff-undo')).toHaveLength(1);
+    expect(view.host.querySelector('.agent-inline-diff-counts b')?.textContent).toBe(`+${additions}`);
+    expect(view.host.querySelectorAll('.agent-inline-diff-undo')).toHaveLength(1);
     await act(async () => (rows[1] as HTMLButtonElement).click());
     expect(mock.open).toHaveBeenLastCalledWith("source://agents/skills/edit-structured-resources/assets/reading/template.json");
     expect(document.querySelector('[role="dialog"]')).toBeNull();

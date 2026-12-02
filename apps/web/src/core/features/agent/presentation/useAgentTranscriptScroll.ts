@@ -54,13 +54,13 @@ export function useAgentTranscriptScroll({open, historyError, historyReady, sear
     messagesElement.addEventListener("scroll", updateStickiness, { passive: true });
     messagesElement.addEventListener("keydown", scrollKey, true);
     messagesElement.addEventListener("touchmove", manualScroll, {passive:true, capture:true});
-    messagesElement.addEventListener("writing-agent-preserve-position", preserveProgrammaticPosition);
+    messagesElement.addEventListener("agent-preserve-position", preserveProgrammaticPosition);
     updateStickiness();
     return () => {
       messagesElement.removeEventListener("scroll", updateStickiness);
       messagesElement.removeEventListener("keydown", scrollKey, true);
       messagesElement.removeEventListener("touchmove", manualScroll, true);
-      messagesElement.removeEventListener("writing-agent-preserve-position", preserveProgrammaticPosition);
+      messagesElement.removeEventListener("agent-preserve-position", preserveProgrammaticPosition);
     };
   }, [open]);
 

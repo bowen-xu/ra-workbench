@@ -11,7 +11,7 @@ it("grows and shrinks to content, reserves controls inside the 35% cap, and fade
   let panelHeight = 500;
   const measuredLiveHeights: string[] = [];
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function(this: HTMLElement) {
-    const height = this.classList.contains("writing-agent-panel") ? panelHeight
+    const height = this.classList.contains("agent-panel") ? panelHeight
       : this.tagName === "FORM" ? 80 + Number(this.querySelector("textarea")?.style.height.replace("px", "") || 54)
       : Number(this.style.height.replace("px", "") || 54);
     return {height, width: 400, top: 0, left: 0, bottom: height, right: 400, x: 0, y: 0, toJSON: () => ({})};
@@ -24,7 +24,7 @@ it("grows and shrinks to content, reserves controls inside the 35% cap, and fade
   function Harness({text}: {text: string}) {
     const input = useRef<AgentComposerInputHandle>(null);
     useComposerAutosize(input, false, text, 2);
-    return <div className="writing-agent-panel"><form className="agent-reference-anchor"><textarea value={text} readOnly ref={element => {input.current = element;}}/></form></div>;
+    return <div className="agent-panel"><form className="agent-reference-anchor"><textarea value={text} readOnly ref={element => {input.current = element;}}/></form></div>;
   }
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
   const render = (text: string) => act(async () => root.render(<Harness text={text}/>));
@@ -50,14 +50,14 @@ it("keeps size observers attached while typing rather than recreating them per c
     constructor() { observers.push(this); }
   });
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function(this: HTMLElement) {
-    const height = this.classList.contains("writing-agent-panel") ? 500 : this.tagName === "FORM" ? 134 : 54;
+    const height = this.classList.contains("agent-panel") ? 500 : this.tagName === "FORM" ? 134 : 54;
     return {height, width:400, top:0, left:0, bottom:height, right:400, x:0, y:0, toJSON:()=>({})};
   });
   vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockReturnValue(54);
   function Harness({text}: {text:string}) {
     const input = useRef<AgentComposerInputHandle>(null);
     useComposerAutosize(input, false, text, 0);
-    return <div className="writing-agent-panel"><form className="agent-reference-anchor"><textarea value={text} readOnly ref={node=>{input.current=node;}}/></form></div>;
+    return <div className="agent-panel"><form className="agent-reference-anchor"><textarea value={text} readOnly ref={node=>{input.current=node;}}/></form></div>;
   }
   const host=document.createElement("div"); document.body.append(host); const root=createRoot(host);
   try {

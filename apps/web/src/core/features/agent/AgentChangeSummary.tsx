@@ -27,15 +27,15 @@ export function AgentChangeSummary({ title, ariaLabel, stats, items, headerActio
   const singleName=single?.path?single.path.split(/[\\/]/u).at(-1)??single.label:single?.label;
   const fileButton=single?<button type="button" className="agent-change-summary-file" disabled={single.disabled} onClick={single.onOpen}>{singleName}</button>:null;
   const heading=single?<>Edited file {single.path?<ControlHint content={single.path}>{fileButton!}</ControlHint>:fileButton}</>:title;
-  return <section className={`writing-agent-inline-diff writing-agent-inline-diff-card${single?" single-file":""}`} role="status" aria-label={ariaLabel}>
-    <header className="writing-agent-inline-diff-header">
-      <div className="writing-agent-inline-diff-summary">
-        <span className="writing-agent-inline-diff-icon"><FileDiff aria-hidden="true" size={20} /></span>
-        <div><strong>{heading}</strong>{stats && <span className="writing-agent-inline-diff-counts"><b>+{stats.additions}</b> <em>−{stats.deletions}</em></span>}</div>
+  return <section className={`agent-inline-diff agent-inline-diff-card${single?" single-file":""}`} role="status" aria-label={ariaLabel}>
+    <header className="agent-inline-diff-header">
+      <div className="agent-inline-diff-summary">
+        <span className="agent-inline-diff-icon"><FileDiff aria-hidden="true" size={20} /></span>
+        <div><strong>{heading}</strong>{stats && <span className="agent-inline-diff-counts"><b>+{stats.additions}</b> <em>−{stats.deletions}</em></span>}</div>
       </div>
       {headerActions}
     </header>
-    {!single&&<div className="writing-agent-inline-diff-list">{items.map(item => <button type="button" key={item.id} disabled={item.disabled} onClick={item.onOpen}>
+    {!single&&<div className="agent-inline-diff-list">{items.map(item => <button type="button" key={item.id} disabled={item.disabled} onClick={item.onOpen}>
       <span>{item.label}</span>{item.stats && <small><b>+{item.stats.additions}</b> <em>−{item.stats.deletions}</em></small>}
       <ChevronRight aria-hidden="true" size={14} />
     </button>)}</div>}

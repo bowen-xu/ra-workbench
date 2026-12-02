@@ -6,7 +6,7 @@
 .agent-user-message-disclosure { display: flex; align-items: center; gap: 4px; margin-top: 6px; user-select: none; }
 .agent-user-message-ellipsis { color: #7b8b82; line-height: 1; }
 .agent-user-message-disclosure button { display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 4px; padding: 3px; color: #557161; background: transparent; font: inherit; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 120ms ease; }
-.writing-agent-message-bubble:hover .agent-user-message-disclosure button,
-.writing-agent-message-bubble:has(:focus-visible) .agent-user-message-disclosure button { opacity: 1; pointer-events: auto; }
+.agent-message-bubble:hover .agent-user-message-disclosure button,
+.agent-message-bubble:has(:focus-visible) .agent-user-message-disclosure button { opacity: 1; pointer-events: auto; }
 @media (hover: none) { .agent-user-message-disclosure button { opacity: 1; pointer-events: auto; } }
 .agent-user-message-disclosure button:hover, .agent-user-message-disclosure button:focus-visible { background: #d9eadd; color: #245f3d; }

@@ -1,2 +1,2 @@
-export { WritingAgentContextControl } from "../features/agent/presentation/WritingAgentContextControl";
-export type { WritingAgentContextScope, WritingAgentContextUsage } from "../features/agent/presentation/WritingAgentContextControl";
+export { AgentContextControl } from "../features/agent/presentation/AgentContextControl";
+export type { AgentContextScope, AgentContextUsage } from "../features/agent/presentation/AgentContextControl";

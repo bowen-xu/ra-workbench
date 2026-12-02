@@ -1,1 +1,1 @@
-export type { WritingAgentPanelProps, WritingAgentSubmitOptions } from "../features/agent/presentation/writingAgentPanelTypes";
+export type { AgentPanelProps, AgentSubmitOptions } from "../features/agent/presentation/agentPanelTypes";

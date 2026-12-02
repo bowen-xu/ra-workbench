@@ -21,7 +21,7 @@ beforeEach(() => {
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => {await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals();});
-const button = () => host.querySelector<HTMLButtonElement>(".writing-agent-scroll-bottom")!;
+const button = () => host.querySelector<HTMLButtonElement>(".agent-scroll-bottom")!;
 async function distance(px: number) {
   const viewport = host.firstElementChild as HTMLDivElement;
   Object.defineProperties(viewport, {scrollHeight: {configurable: true, value: 1000}, clientHeight: {configurable: true, value: 400}});
@@ -44,7 +44,7 @@ it("keeps the node mounted for fading, disables hidden interaction, and preserve
   await distance(200);
   expect(button()).toBe(original);
   expect(original.closest("[data-visible]")?.getAttribute("aria-hidden")).toBe("false");
-  expect(original.querySelectorAll(".writing-agent-scroll-bottom-dots > span")).toHaveLength(3);
+  expect(original.querySelectorAll(".agent-scroll-bottom-dots > span")).toHaveLength(3);
   await act(async () => original.click());
   expect(button()).toBe(original); expect(original.disabled).toBe(true);
   expect(original.closest("[data-visible]")?.getAttribute("aria-hidden")).toBe("true");

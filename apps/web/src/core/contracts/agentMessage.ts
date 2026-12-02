@@ -54,4 +54,4 @@ export interface AgentMessage {
 }
 
 /** Legacy source name retained for consumers while the shared presentation migrates. */
-export type WritingAgentMessage = AgentMessage;
+export type AgentMessageView = AgentMessage;

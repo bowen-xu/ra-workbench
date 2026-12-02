@@ -40,7 +40,7 @@ it.each(["sending", "recovery"] as const)("presents queue %s inside the producti
   await act(async()=>root.render(<IndependentAgentSession id={conversationId} title="Synthetic" gateway={gateway} open onOpenChange={()=>{}} headerControls={null} onStarted={()=>{}}/>));
   const text = status === "sending" ? "发送中…" : "消息发送状态待确认";
   await vi.waitFor(()=>expect(container.querySelector('[aria-label="输入框准备状态"]')?.textContent).toBe(text));
-  const composer=container.querySelector(".writing-agent-composer")!, input=composer.querySelector<HTMLTextAreaElement>("textarea")!;
+  const composer=container.querySelector(".agent-composer")!, input=composer.querySelector<HTMLTextAreaElement>("textarea")!;
   expect(composer.querySelector('[aria-label="输入框准备状态"]')?.textContent).toBe(text);
   expect(container.querySelector('[aria-label="队列消息"]')?.textContent).not.toContain(text);
   expect(input.disabled).toBe(true);

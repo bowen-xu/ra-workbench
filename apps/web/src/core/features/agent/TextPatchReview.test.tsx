@@ -191,7 +191,7 @@ it("opens edited notes directly from single and multiple entries without compari
     mock.review.mockResolvedValue({...pending, pages});
     const view = await mount(<TextPatchReview conversationId="conversation" presentation="chat" />);
     try {
-      await act(async () => (view.host.querySelector<HTMLButtonElement>(".writing-agent-inline-diff-list > button:last-child, .agent-change-summary-file")!).click());
+      await act(async () => (view.host.querySelector<HTMLButtonElement>(".agent-inline-diff-list > button:last-child, .agent-change-summary-file")!).click());
       expect(mock.open).toHaveBeenLastCalledWith('source://notes/' + pages.at(-1)!.pageId);
       expect(view.host.querySelector("dialog, [role=dialog], pre")).toBeNull();
       expect(view.host.textContent).not.toContain("旧文");

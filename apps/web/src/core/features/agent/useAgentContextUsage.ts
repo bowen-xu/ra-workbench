@@ -3,10 +3,10 @@ import type { AgentConversationProjection, AgentModelIdentity } from "@research-
 import { isDesktopRuntime } from "../../runtime/platformCore";
 import { isNativeAgentPreview } from "../../runtime/appRuntime";
 import { readNativeContextUsage } from "./agentContextUsageGateway";
-import type { AgentContextUsage as WritingAgentContextUsage } from "../../contracts/agentContext";
+import type { AgentContextUsage as AgentContextUsage } from "../../contracts/agentContext";
 
 /** Observe native per-sampling-window measurements; never sum billed turn usage. */
-export function useAgentContextUsage(projection: AgentConversationProjection | null, reader = isDesktopRuntime() || isNativeAgentPreview() ? readNativeContextUsage : undefined, selectedModel?: Pick<AgentModelIdentity,"providerId"|"modelId">): WritingAgentContextUsage | undefined {
+export function useAgentContextUsage(projection: AgentConversationProjection | null, reader = isDesktopRuntime() || isNativeAgentPreview() ? readNativeContextUsage : undefined, selectedModel?: Pick<AgentModelIdentity,"providerId"|"modelId">): AgentContextUsage | undefined {
   const turnId = projection?.turnOrder.at(-1), turn = turnId ? projection?.turns.get(turnId) : undefined;
   const historicalModel = turn?.model;
   const model = selectedModel && (selectedModel.providerId !== historicalModel?.providerId || selectedModel.modelId !== historicalModel?.modelId) ? undefined : historicalModel;
@@ -18,7 +18,7 @@ export function useAgentContextUsage(projection: AgentConversationProjection | n
   });
   const owner = JSON.stringify([conversationId, model]);
   const sample = JSON.stringify([turnId, attemptId, attempt?.outcome, attempt?.inputTokens, attempt?.outputTokens, turn?.outcome, compactions]);
-  const [saved, setSaved] = useState<{owner: string; sample: string; usage: WritingAgentContextUsage | undefined}>();
+  const [saved, setSaved] = useState<{owner: string; sample: string; usage: AgentContextUsage | undefined}>();
   useEffect(() => {
     if (!reader || !model || !conversationId) return;
     const controller = new AbortController();

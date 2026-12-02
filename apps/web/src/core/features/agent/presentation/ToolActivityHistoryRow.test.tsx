@@ -54,7 +54,7 @@ it("keeps read-file protocol data behind the developer-only inline disclosure",a
   expect(host.querySelector(".tool-history-row details, .tool-history-row pre, .tool-history-row button")).toBeNull();
   expect(host.querySelector(".tool-history-row")?.tagName).toBe("DIV");
   await act(async()=>host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
-  expect(host.querySelector("details, .writing-agent-activity-chevron")).toBeNull();
+  expect(host.querySelector("details, .agent-activity-chevron")).toBeNull();
   const button=host.querySelector<HTMLButtonElement>('[aria-label="查看原始数据"]')!;
   expect(button.closest(".tool-history-static-summary")).not.toBeNull();
   await act(async()=>button.click());

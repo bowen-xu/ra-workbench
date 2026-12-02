@@ -13,7 +13,7 @@ import { defaultShortcuts } from "../settings/keyboardShortcuts";
 import { contextDirectoryGateway } from "./context/contextDirectoryGateway";
 import { OPEN_AGENT_CONVERSATION } from "./openAgentConversation";
 
-vi.mock("./presentation/WritingAgentPanel", () => ({ WritingAgentPanel: () => null }));
+vi.mock("./presentation/AgentPanel", () => ({ AgentPanel: () => null }));
 vi.mock("./context/IndependentAgentWorkspace", () => ({ IndependentAgentWorkspace: ({open,workspaceActive,headerControls,drawer,onSelectContext,messageRequest}: {open:boolean;workspaceActive:boolean;headerControls:React.ReactNode;drawer:(content:React.ReactNode)=>React.ReactNode;onSelectContext:(id:string,directory:{manuscriptId:string;title:string;path:string},archived:boolean)=>void;messageRequest?:import("./AgentCanvasMessage").AgentCanvasMessage|null}) => {
   useEffect(()=>{messageRequest?.resolve();},[messageRequest]);
   return <section className="independent-test-panel" hidden={!open||workspaceActive}>{headerControls}<button onClick={()=>onSelectContext("conversation",{manuscriptId:"directory",title:"目录",path:"source"},false)}>选择配置了目录的对话</button><button onClick={()=>onSelectContext("conversation-2",{manuscriptId:"directory-2",title:"目录 2",path:"source"},false)}>选择另一个目录的对话</button>{drawer(<p>统一历史</p>)}</section>;
@@ -40,7 +40,7 @@ it("preserves outside input focus when hiding the chat and retains its draft", a
     const [open, setOpen] = useState(true);
     return <AgentCanvasShell><input aria-label="外部输入" onFocus={() => setOpen(false)} />
       <AgentCanvasHost open={open} onOpenChange={setOpen} onNewConversation={() => undefined} conversations={null}>
-        {() => <section className="writing-agent-panel" hidden={!open}><textarea defaultValue="保留草稿" /></section>}
+        {() => <section className="agent-panel" hidden={!open}><textarea defaultValue="保留草稿" /></section>}
       </AgentCanvasHost>
     </AgentCanvasShell>;
   }
@@ -50,7 +50,7 @@ it("preserves outside input focus when hiding the chat and retains its draft", a
   const outside = host.querySelector<HTMLInputElement>('[aria-label="外部输入"]')!;
   await act(async () => outside.focus());
   expect(document.activeElement).toBe(outside);
-  expect(host.querySelector('.writing-agent-panel')?.hasAttribute('hidden')).toBe(true);
+  expect(host.querySelector('.agent-panel')?.hasAttribute('hidden')).toBe(true);
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="打开对话"]')?.click());
   expect(host.querySelector('textarea')).toBe(draft);
   expect(draft.value).toBe("保留草稿");
@@ -155,10 +155,10 @@ it("shows the writing draft reference count on the global launcher and updates a
   unmount=async()=>{await act(async()=>root.unmount());host.remove();};
   function Composer(){const [evidence,setEvidence]=useState([{type:"annotation" as const,title:"原文",source:"source://notes/note:#block{b}",text:"quote",comment:""}]);useAgentDraftReferenceCount({text:"",bindings:[],evidence});return <button onClick={()=>setEvidence([])}>移除测试引用</button>;}
   await act(async()=>root.render(<AgentCanvasShell><AgentCanvasHost open={false} onOpenChange={()=>undefined} onNewConversation={()=>undefined} conversations={null}>{()=> <Composer/>}</AgentCanvasHost></AgentCanvasShell>));
-  expect(host.querySelector('.writing-agent-trigger .agent-reference-count-badge')?.textContent).toBe("1");
-  expect(host.querySelector('.writing-agent-trigger')?.getAttribute('aria-description')).toBe("草稿含 1 项引用");
+  expect(host.querySelector('.agent-trigger .agent-reference-count-badge')?.textContent).toBe("1");
+  expect(host.querySelector('.agent-trigger')?.getAttribute('aria-description')).toBe("草稿含 1 项引用");
   await act(async()=>[...host.querySelectorAll<HTMLButtonElement>('button')].find(button=>button.textContent==="移除测试引用")!.click());
-  expect(host.querySelector('.writing-agent-trigger .agent-reference-count-badge')).toBeNull();
+  expect(host.querySelector('.agent-trigger .agent-reference-count-badge')).toBeNull();
 });
 it("keeps silent draft captures hidden while ordinary Add reveals the same chat",async()=>{
   const {useAgentCanvasMessage}=await import("./AgentCanvasShell");let send!:ReturnType<typeof useAgentCanvasMessage>;
@@ -183,7 +183,7 @@ it("contains the chat, history and hidden launcher in an embedded presentation f
     const [open, setOpen] = useState(true);
     return <main><section aria-label="展示区域"><AgentCanvasShell placement="contained">
       <AgentCanvasHost open={open} onOpenChange={setOpen} onNewConversation={newConversation} conversations={<p>保留历史</p>}>
-        {controls => <section className="writing-agent-panel" hidden={!open}>{controls.headerControls}
+        {controls => <section className="agent-panel" hidden={!open}>{controls.headerControls}
           <button onClick={() => setOpen(false)}>收起</button><textarea defaultValue="保留草稿" />
         </section>}
       </AgentCanvasHost>
@@ -192,7 +192,7 @@ it("contains the chat, history and hidden launcher in an embedded presentation f
   await act(async () => root.render(<Embedded />));
   const frame = host.querySelector('[aria-label="展示区域"]');
   const layer = frame?.querySelector('.agent-canvas-shell[data-placement="contained"] > .agent-canvas-layer');
-  const panel = layer?.querySelector('.writing-agent-panel');
+  const panel = layer?.querySelector('.agent-panel');
   const draft = panel?.querySelector('textarea');
   expect([...panel!.querySelectorAll('button[aria-label]')].map(button => button.getAttribute('aria-label'))).toEqual(["新建会话", "对话列表"]);
   expect(panel?.querySelector('.agent-canvas-header-divider')).not.toBeNull();
@@ -216,7 +216,7 @@ it("keeps one application launcher and retains the runtime while the resource pa
   function Runtime({ header, open, close }: { header: React.ReactNode; open: boolean; close: () => void }): React.JSX.Element {
     const [text, setText] = useState("草稿");
     useEffect(() => { mounted(); return disposed; }, []);
-    return <section className="writing-agent-panel" hidden={!open}>{header}<button type="button" onClick={close}>收起</button>
+    return <section className="agent-panel" hidden={!open}>{header}<button type="button" onClick={close}>收起</button>
       <input aria-label="测试草稿" value={text} onChange={event => setText(event.target.value)} />
     </section>;
   }
