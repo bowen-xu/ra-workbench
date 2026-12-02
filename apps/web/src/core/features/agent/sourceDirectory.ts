@@ -4,10 +4,9 @@ import type { StructuredResourceGateway } from "../../services/structuredResourc
 import type { AttachmentSummary, LiteratureItem } from "@research-assistant/core/literature";
 import { noteBlockId, notePageId, type ReadingNoteBlock } from "@research-assistant/core/notes";
 import type { NotesGateway, NoteDocumentSnapshot } from "@research-assistant/data/notes";
-import type { Manuscript, ManuscriptFile } from "@research-assistant/writing";
 import type { SourceDirectoryNode } from "@research-assistant/core/source";
 import type { LiteratureSourceAccess } from "../../services/sourceDomainGateways";
-import type { WritingSourceAccess } from "../../services/sourceDomainGateways";
+import type {ProjectSourceAccess, ProjectSourceFile, ProjectSourceSummary} from "@research-assistant/workbench-sdk/domain-capabilities";
 
 export type SourceObject = { readonly kind: "root" }
   | { readonly kind: "directory"; readonly title: string }
@@ -18,15 +17,15 @@ export type SourceObject = { readonly kind: "root" }
   | { readonly kind: "pdf"; readonly item: LiteratureItem; readonly attachment: AttachmentSummary }
   | { readonly kind: "note"; readonly snapshot: NoteDocumentSnapshot }
   | { readonly kind: "highlight"; readonly note: ReadingNoteBlock }
-  | { readonly kind: "manuscript"; readonly manuscript: Manuscript }
-  | { readonly kind: "folder"; readonly manuscript: Manuscript; readonly path: string }
-  | { readonly kind: "manuscriptFile"; readonly manuscript: Manuscript; readonly file: ManuscriptFile };
+  | { readonly kind: "manuscript"; readonly manuscript: ProjectSourceSummary }
+  | { readonly kind: "folder"; readonly manuscript: ProjectSourceSummary; readonly path: string }
+  | { readonly kind: "manuscriptFile"; readonly manuscript: ProjectSourceSummary; readonly file: ProjectSourceFile };
 export interface SourceDirectoryGateways {
   readonly documents?: Pick<SystemDocumentGateway, "read">;
   readonly structured?: Pick<StructuredResourceGateway,"get" | "list">;
   readonly literature: Pick<LiteratureSourceAccess, "get">;
   readonly notes: Pick<NotesGateway, "loadDocument" | "listPages" | "listLiteratureNotes" | "listReadingNotes" | "getReadingNote">;
-  readonly writing: Pick<WritingSourceAccess, "listManuscripts" | "listFiles">;
+  readonly projects: Pick<ProjectSourceAccess, "listProjects" | "listFiles">;
 }
 type Node = SourceDirectoryNode<SourceObject>;
 const leaf = (value: SourceObject): Node => ({ value, child: async () => undefined });
@@ -37,7 +36,7 @@ export function sourceDirectory(gateways: SourceDirectoryGateways): Node {
   const writing = (manuscript: Manuscript, path = "", pendingFiles?: Promise<readonly ManuscriptFile[]>): Node => ({
     value: path ? { kind: "folder", manuscript, path } : { kind: "manuscript", manuscript },
     child: async id => {
-      const files = await (pendingFiles ??= gateways.writing.listFiles(manuscript.id));
+      const files = await (pendingFiles ??= gateways.projects.listFiles(manuscript.id));
       const target = path ? `${path}/${id}` : id;
       const file = files.find(file => file.relativePath === target);
       if (file) return leaf({ kind: "manuscriptFile", manuscript, file });
@@ -94,7 +93,7 @@ export function sourceDirectory(gateways: SourceDirectoryGateways): Node {
       return reading?.noteType === "highlight" ? leaf({kind: "highlight", note: reading}) : undefined;
     });
     if (root === "writings") return directory("所有写作项目", async id => {
-      const project = (await gateways.writing.listManuscripts()).find(project => project.id === id);
+      const project = (await gateways.projects.listProjects()).find(project => project.id === id);
       return project ? writing(project) : undefined;
     });
     return undefined;

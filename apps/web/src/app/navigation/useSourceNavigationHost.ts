@@ -6,7 +6,7 @@ import { resolveSourcePath } from "@research-assistant/core/source";
 import { notePageId, type NoteLinkTarget, type NotePageId } from "@research-assistant/core/notes";
 import { getLiteratureGateway } from "../../core/services/sourceDomainGateways";
 import { getNotesGateway } from "../../core/features/notes/gateways/index";
-import { getWritingGateway } from "../../core/services/sourceDomainGateways";
+import { getProjectSourceGateway } from "../../core/services/sourceDomainGateways";
 import type { ReaderSourceNavigation } from "../../core/contracts/sourceNavigation";
 import { sourceDirectory } from "../../core/features/agent/sourceDirectory";
 import { SOURCE_NAVIGATION_EVENT, type SourceNavigationRequest, type SourceNavigationLocation } from "../../core/features/agent/sourceNavigation";
@@ -75,7 +75,7 @@ export function useSourceNavigationHost(options: Options) {
         const domain = request.link.path[0] === "library" ? "literature" : request.link.path[0] === "writings" ? "writing" : undefined;
         if (domain) requireOwner(domain);
         const notes = getNotesGateway();
-        const root = sourceDirectory({ literature: getLiteratureGateway(), notes, writing: getWritingGateway(), structured:getStructuredResourceGateway(), documents:systemDocumentGateway });
+        const root = sourceDirectory({ literature: getLiteratureGateway(), notes, projects: getProjectSourceGateway(), structured:getStructuredResourceGateway(), documents:systemDocumentGateway });
         const object = (await resolveSourcePath(root, request.link)).value;
         assertCurrent();
         const locator = request.link.locator;
