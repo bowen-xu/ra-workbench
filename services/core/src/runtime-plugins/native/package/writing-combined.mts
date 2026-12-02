@@ -1,18 +1,24 @@
-// Original core/runtime_plugins/native/package/writing_combined.rs, Workbench c54f796.
 import type {CombinedManifest} from '../package.wire.mts';
-import {versionValid, coreRequirementsMatch, validateNative, profileError} from '../package.mts';
+import {versionValid, validateNative, profileError} from '../package.mts';
 import {NativeProfile} from '../profile.mts';
-import {capabilitiesMatch} from './capabilities.mts';
-const REQUIRED = ['core.workbench', 'core.workbench.writing-frontend', 'core.workbench.writing-runtime', 'core.notes', 'core.editor', 'core.hbs',
-  'core.agent', 'core.agent.tools', 'core.agent.writing-dispatch-admission', 'core.agent.writing-compaction-retirement', 'core.resources', 'core.pdf', 'core.models', 'core.git', 'core.platform'];
+function unique(values: readonly string[]): boolean {return new Set(values).size === values.length;}
+function dependenciesValid(values: readonly unknown[]): boolean {
+  const ids = values.flatMap(value => value !== null && typeof value === 'object' && !Array.isArray(value) && 'id' in value && typeof value.id === 'string' ? [value.id] : []);
+  return ids.length === values.length && unique(ids) && values.every(value => value !== null && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).length === 2 && 'id' in value && 'apiVersion' in value
+    && typeof value.id === 'string' && value.id.length > 0 && value.apiVersion === 1n);
+}
+function capabilitiesValid(values: CombinedManifest['provides']): boolean {
+  return values.length > 0 && unique(values.map(value => value.id)) && values.every(value => value.id.length > 0 && value.version === 1);
+}
+function requirementsValid(values: CombinedManifest['consumes']['required']): boolean {
+  return unique(values.map(value => value.id)) && values.every(value => value.id.length > 0 && value.provider.length > 0 && value.version === 1);
+}
 export function validate(manifest: CombinedManifest): void {
-  const profile = NativeProfile.WritingProjects, optional = [['literature.citations', 'literature_library'], ['core.agent.skills', 'core'], ['core.agent.mcp', 'core']];
-  const optionalValid = manifest.consumes.optional.length === optional.length && optional.every(([id, provider]) => manifest.consumes.optional.filter(actual => actual.id === id && actual.provider === provider && actual.version === 1).length === 1);
-  const dependency = manifest.dependencies.optional[0], dependencyValid = manifest.dependencies.optional.length === 1 && dependency !== null && typeof dependency === 'object' && !Array.isArray(dependency)
-    && Object.keys(dependency).length === 2 && 'id' in dependency && 'apiVersion' in dependency && dependency.id === 'literature_library' && dependency.apiVersion === 1n;
+  const profile = NativeProfile.WritingProjects;
   if (manifest.formatVersion !== 2 || manifest.id !== NativeProfile.pluginId(profile) || manifest.apiVersion !== 1 || !versionValid(manifest.version)
-    || manifest.dependencies.required.length !== 0 || !dependencyValid || !capabilitiesMatch(manifest.provides, ['writing.projects', 'writing.note-catalog', 'writing.project-files', 'writing.import-preview'], true)
-    || !coreRequirementsMatch(manifest.consumes.required, REQUIRED) || !optionalValid || manifest.entry !== 'entry.js' || manifest.styles.length !== 1 || manifest.styles[0] !== 'style.css'
+    || !dependenciesValid(manifest.dependencies.required) || !dependenciesValid(manifest.dependencies.optional) || !capabilitiesValid(manifest.provides)
+    || !requirementsValid(manifest.consumes.required) || !requirementsValid(manifest.consumes.optional) || manifest.entry !== 'entry.js' || manifest.styles.length !== 1 || manifest.styles[0] !== 'style.css'
     || manifest.uiRuntime === '' || manifest.uiRuntime.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '') !== manifest.uiRuntime) throw profileError(profile);
   validateNative(manifest.native, profile);
 }
