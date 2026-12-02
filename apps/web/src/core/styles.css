@@ -57,6 +57,7 @@ button { color: inherit; }
   }
 }
 
+
 .app-shell { height: 100dvh; min-height: 0; display: grid; grid-template-columns: var(--app-sidebar-width) minmax(0, 1fr); overflow: hidden; -webkit-user-select: none; user-select: none; }
 .app-shell :where(input, textarea, [contenteditable]:not([contenteditable="false"]), .textLayer, .cm-content, .bn-editor, [data-selectable-text], blockquote, q, pre, code) { -webkit-user-select: text; user-select: text; }
 /* Icons only, each a full-width cell. The current one is marked at the window edge. */
@@ -144,9 +145,6 @@ button { color: inherit; }
 .library-surface, .reader-tab-surface { min-width: 0; height: 100%; min-height: 0; overflow: hidden; }
 .library-surface[hidden], .reader-tab-surface[hidden] { display: none; }
 .library-surface { position: relative; display: flex; flex-direction: column; border: 1px solid #d3d6cf; border-top: 0; padding: 0; background: #f5f4ef; }
-/* Standalone ingress belongs to the whole list/detail surface. Paint its skin
- * after the content so opaque zebra rows cannot cut the tint or border apart.
- * Contain sticky column headers within their pane's content stacking context. */
 .library-grid[data-file-drop-target="true"]::after { content: ""; position: absolute; inset: 2px; border: 2px dashed #66816d; border-radius: 3px; background: rgb(227 237 223 / 70%); pointer-events: none; }
 .library-toolbar { min-width: 0; min-height: 42px; display: flex; align-items: center; gap: 8px; margin: 0; border-bottom: 1px solid #d7d9d3; padding: 4px 8px; background: #f2f2ef; }
 .library-search { min-width: 220px; max-width: 390px; height: 30px; flex: 1; display: flex; align-items: center; gap: 7px; border: 1px solid #cfd2cc; border-radius: 6px; padding: 0 9px; background: #fff; color: #737a75; }
@@ -429,6 +427,7 @@ button { color: inherit; }
   .reader-status { display: none; }
 }
 
+
 .evidence-workspace { padding-top: 25px; }
 .evidence-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 20px; }
 .evidence-heading h2 { margin: 7px 0 0; font-family: Georgia, "Songti SC", serif; font-size: 24px; font-weight: 500; }
@@ -461,6 +460,7 @@ button { color: inherit; }
 .relation-list article > p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 7px; }
 .relation-list blockquote { margin: 0; border-left: 2px solid #c9cec6; padding-left: 10px; color: #677068; }
 @media (max-width: 900px) { .relation-editor-row, .relation-evidence-row { grid-template-columns: 1fr; } }
+
 .knowledge-subworkspace > header, .definition-workspace > header { display: flex; justify-content: space-between; align-items: end; gap: 12px; margin-bottom: 14px; }
 .knowledge-editor-card { display: grid; gap: 11px; border: 1px solid #d8dcd4; border-radius: 10px; padding: 17px; background: #fff; }
 .knowledge-editor-card > label, .knowledge-field-row label, .knowledge-search { display: grid; gap: 5px; color: #667068; font-size: 11px; }
@@ -608,27 +608,10 @@ button { color: inherit; }
 .docling-json-viewer dd { margin: 0; color: #3f4a42; font-weight: 600; }
 .docling-json-viewer pre { max-height: 360px; min-width: 0; overflow: auto; margin: 0; border: 1px solid #d7ddd4; border-radius: 7px; padding: 9px; background: #232822; color: #e5eee2; font-size: 10.5px; line-height: 1.5; white-space: pre; }
 
-  position: absolute;
-  top: 48px;
-  right: 12px;
-  bottom: 12px;
-  z-index: 18;
-  width: min(390px, calc(100% - 24px));
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  border: 1px solid #cfd8ce;
-  border-radius: 14px;
-  padding: 12px;
-  background: rgb(251 252 249 / 96%);
-  box-shadow: 0 18px 42px rgb(32 42 35 / 18%);
-  color: #253029;
-  overflow: hidden;
-}
-
 @media (max-width: 1120px) {
   .library-grid { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
 }
+
 
 @media (max-width: 980px) {
   .workspace-grid { grid-template-columns: 1fr; }
@@ -641,6 +624,7 @@ button { color: inherit; }
   .reader-toolbar { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
   .reader-search { grid-column: 1 / -1; grid-row: 2; }
 }
+
 
 @media (max-width: 700px) {
   .app-shell { height: 100dvh; display: grid; grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
@@ -673,6 +657,7 @@ button { color: inherit; }
   .api-route-row { grid-template-columns: 1fr; }
   .api-route-row:not(.api-route-row-reasoning) > input { grid-column: auto; }
 }
+
 .llm-route-picker {
   align-items: end;
   border: 1px solid var(--border-subtle, #d8d4ca);
@@ -705,7 +690,6 @@ button { color: inherit; }
   .llm-route-picker-description,
   .llm-route-picker > small { grid-column: 1; }
 }
-
 
 
 /* Shadow the outer object's painted content so its transparent hit padding leaves no box. */
