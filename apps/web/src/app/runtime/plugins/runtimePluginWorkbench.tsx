@@ -87,7 +87,8 @@ function scopedContribution(view: PluginViewContribution, facets: AgentExtension
   subscribe: (listener: () => void) => () => void, isDisabled: () => boolean,
   readPlugins: () => readonly RuntimePluginStatus[]): PluginViewContribution {
   const render = view.render;
-  const scoped = (content: ReactNode) => <AgentExtensionProvider value={facets}>{configuration
+  const scopedFacets = view.agent === undefined ? facets : Object.freeze({...facets, domain: view.agent});
+  const scoped = (content: ReactNode) => <AgentExtensionProvider value={scopedFacets}>{configuration
       ? <PluginConfigurationProvider value={configuration}>{content}</PluginConfigurationProvider> : content}</AgentExtensionProvider>;
   const Actions = view.reading?.ReadingActions, TemplateDialog = view.reading?.ReadingTemplateDialog;
   const requestPortraitDetail = view.reading?.requestPortraitDetail;

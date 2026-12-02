@@ -1,4 +1,5 @@
 import type {AgentResourceScope, AgentSkillCatalog, AgentSkillIdentity} from "@research-assistant/core/agent";
+import type {AgentDomainExtensionFacets} from "@research-assistant/workbench-sdk/agent-extensions";
 
 /** Distinct services, not permissions or interchangeable resource kinds. */
 export type AgentExtensionContract = "core.agent.skills" | "core.agent.tools" | "core.agent.mcp";
@@ -34,4 +35,5 @@ export interface AgentExtensionFacets {
   readonly owner: string;
   readonly skills?: AgentSkillFacet;
   readonly mcp?: AgentMcpFacet;
+  readonly domain?: AgentDomainExtensionFacets;
 }
