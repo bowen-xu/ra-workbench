@@ -6,6 +6,7 @@ import {ApplicationHandleError} from '../../runtime/app-handle.mts';
 import {RuntimePluginError, type RuntimePluginPackage} from '../index.mts';
 import {hasCapability} from '../native/package.mts';
 import {literatureOperations} from './literature.mts';
+import {writingOperations} from './writing.mts';
 import {PluginDataError} from '../../plugin-data/errors.mts';
 
 /** The single wire command behind the SDK's plugin transport. */
@@ -19,9 +20,14 @@ type HostOperation = {readonly capabilities: readonly string[]} & (
  * part in routing. */
 const registry: ReadonlyMap<string, HostOperation> = new Map<string, HostOperation>([
   ...literatureOperations.map(([command, capabilities]) => [command, {kind: 'command', command, capabilities}] as const),
+  ...writingOperations.map(({operation, command, capabilities}) => [operation, {kind: 'command', command, capabilities}] as const),
 ]);
-export function hostOperations(): readonly {readonly operation: string; readonly capabilities: readonly string[]}[] {
-  return [...registry].map(([operation, {capabilities}]) => ({operation, capabilities}));
+export function hostOperations(): readonly {readonly operation: string; readonly command?: CommandName; readonly capabilities: readonly string[]}[] {
+  return [...registry].map(([operation, host]) => ({
+    operation,
+    ...(host.kind === 'command' ? {command: host.command} : {}),
+    capabilities: host.capabilities,
+  }));
 }
 
 class PluginOperationError extends Error {

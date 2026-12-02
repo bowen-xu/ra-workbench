@@ -43,9 +43,9 @@ const load = {capability: 'literature.catalog-read', operation: 'list_runtime_li
 test('every wired operation is an existing Core command', () => {
   const operations = hostOperations();
   assert.equal(new Set(operations.map(value => value.operation)).size, operations.length);
-  for (const {operation, capabilities} of operations) {
+  for (const {operation, command = operation, capabilities} of operations) {
     assert.ok(capabilities.length > 0, operation);
-    assert.ok(Object.hasOwn(commandExecutors, operation), operation);
+    assert.ok(Object.hasOwn(commandExecutors, command), command);
   }
   // Core-wide commands never become plugin operations.
   for (const command of ['list_projects', 'install_managed_plugin', 'confirm_app_quit']) assert.ok(!operations.some(value => value.operation === command));
