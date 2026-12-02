@@ -1,6 +1,6 @@
 {
   "extends": "../tsconfig.node.json",
   "compilerOptions": {"allowImportingTsExtensions": true, "types": ["node"], "lib": ["ES2024", "DOM"]},
-  "files": ["electron-development.mts", "desktop-development-generation.mts", "desktop-development-launcher.mts", "desktop-development-supervisor.mts", "desktop-development-supervisor.test.mts", "check-electron-development.mts", "check-electron-writing-agent.mts", "../apps/desktop/tests/development-renderer.test.mts"],
+  "files": ["electron-development.mts", "desktop-development-generation.mts", "desktop-development-launcher.mts", "desktop-development-supervisor.mts", "desktop-development-supervisor.test.mts", "check-electron-development.mts", "check-electron-agent.mts", "../apps/desktop/tests/development-renderer.test.mts"],
   "include": []
 }

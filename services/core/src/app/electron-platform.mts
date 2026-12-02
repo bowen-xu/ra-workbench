@@ -91,15 +91,15 @@ export class ElectronCorePlatform implements DesktopBootstrapPlatform {
   report(message: string) {this.port.postMessage({kind: 'report', message});}
   defaultContext(): unknown {return null;}
   async configureDevelopmentContext(context: unknown): Promise<unknown> {
-    if (process.env.RESEARCH_ASSISTANT_NATIVE_WRITING_ACCEPTANCE === '1') return context;
+    if (process.env.RESEARCH_ASSISTANT_NATIVE_AGENT_ACCEPTANCE === '1') return context;
     throw new Error('CORE_ELECTRON_DEVELOPMENT_HOST_NOT_CONNECTED');
   }
   async createDevelopmentWindow(): Promise<void> {
-    if (process.env.RESEARCH_ASSISTANT_NATIVE_WRITING_ACCEPTANCE === '1') return;
+    if (process.env.RESEARCH_ASSISTANT_NATIVE_AGENT_ACCEPTANCE === '1') return;
     throw new Error('CORE_ELECTRON_DEVELOPMENT_HOST_NOT_CONNECTED');
   }
   async startDevelopmentApiHost(): Promise<void> {
-    if (process.env.RESEARCH_ASSISTANT_NATIVE_WRITING_ACCEPTANCE === '1') return;
+    if (process.env.RESEARCH_ASSISTANT_NATIVE_AGENT_ACCEPTANCE === '1') return;
     throw new Error('CORE_ELECTRON_DEVELOPMENT_HOST_NOT_CONNECTED');
   }
   async installTerminationGuard() {await this.host({name: 'install-termination-guard'});}

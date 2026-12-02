@@ -11,7 +11,7 @@ import type {AppStore} from '../../storage/index.mts';
 import {OwnedTask} from '../../runtime-plugins/native/owned-task.mts';
 import {Gate,EndpointName} from '../../native-acceptance-pause.mts';
 import {isDevelopmentDataBuild} from '../../app/development-build.mts';
-const ENABLE='RESEARCH_ASSISTANT_NATIVE_WRITING_ACCEPTANCE',ROOT='RESEARCH_ASSISTANT_NATIVE_WRITING_ACCEPTANCE_ROOT',MAX_SCRIPT_BYTES=128*1024;
+const ENABLE='RESEARCH_ASSISTANT_NATIVE_AGENT_ACCEPTANCE',ROOT='RESEARCH_ASSISTANT_NATIVE_AGENT_ACCEPTANCE_ROOT',MAX_SCRIPT_BYTES=128*1024;
 interface Script{schemaVersion:number;manuscriptId:string;requiredInput:string;pauseBeforeCall:bigint|null;steps:Step[]}
 type Step={kind:'tool';name:string;arguments:JsonValue}|{kind:'text';text:string};
 const StepSerde=defineSerde<Step>({kind:'enum',tag:'kind',variants:[{name:'tool',shape:{kind:'struct',denyUnknown:true,fields:{name:{shape:{kind:'string'}},arguments:{shape:{kind:'json'}}}}},{name:'text',shape:{kind:'struct',denyUnknown:true,fields:{text:{shape:{kind:'string'}}}}}]});
