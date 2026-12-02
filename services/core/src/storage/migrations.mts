@@ -14,6 +14,7 @@ export const LEGACY_MIGRATIONS: readonly Migration[] = await Promise.all(manifes
 
 const environmentSql = await readFile(new URL('../migration/0233_typescript_data_environment.sql', import.meta.url), 'utf8');
 const knowledgeMapSql = await readFile(new URL('../knowledge-map/0235_knowledge_maps.sql', import.meta.url), 'utf8');
+const pluginDataSql = await readFile(new URL('../plugin-data/0236_plugin_data.sql', import.meta.url), 'utf8');
 const noteCatalogCollationSql = `
 -- Rebuild all derived note and writing-catalog keys for the pinned TypeScript
 -- DuckDB/ICU projection. Canonical documents and file revisions are unchanged.
@@ -37,5 +38,6 @@ update note_catalog_order_state set collation_version='duckdb-wasm-1.32.0/icu-66
 export const MIGRATIONS: readonly Migration[] = [...LEGACY_MIGRATIONS, {version: 233, sql: environmentSql,
   sha256: createHash('sha256').update(environmentSql).digest('hex'), foreignKeysDisabled: false},
   {version: 234, sql: noteCatalogCollationSql, sha256: createHash('sha256').update(noteCatalogCollationSql).digest('hex'), foreignKeysDisabled: false},
-  {version: 235, sql: knowledgeMapSql, sha256: createHash('sha256').update(knowledgeMapSql).digest('hex'), foreignKeysDisabled: false}];
+  {version: 235, sql: knowledgeMapSql, sha256: createHash('sha256').update(knowledgeMapSql).digest('hex'), foreignKeysDisabled: false},
+  {version: 236, sql: pluginDataSql, sha256: createHash('sha256').update(pluginDataSql).digest('hex'), foreignKeysDisabled: false}];
 export const MIGRATIONS_WITH_FOREIGN_KEYS_DISABLED = MIGRATIONS.filter(value => value.foreignKeysDisabled).map(value => value.version);

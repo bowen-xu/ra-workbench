@@ -21,7 +21,7 @@ import {AiError} from '../ai/error.mts';
 import type {WritingContextError} from '../agent/writing-context.mts';
 import {sourceDirectory} from '../agent/writing-resources.mts';
 import type {WritingContextRequest} from '../agent/writing-context.mts';
-import {backupBeforePendingMigrationsLocked} from './backup.mts';
+import {backupBeforePendingMigrationsLocked, backupBeforePluginMigrationsLocked} from './backup.mts';
 import {migrateWithRecoverySources} from './migration-execution.mts';
 import {prepare} from './startup.mts';
 import {StorageError} from './error.mts';
@@ -37,6 +37,7 @@ import {PdfObjectStore} from '../content/pdf-objects.mts';
 import {Account} from '@research-assistant/data-runtime';
 import {runCpuTask, type CpuTask} from '@research-assistant/node-runtime/cpu-worker';
 import {openDataEnvironment, type DataEnvironmentLease} from '../migration/data-environment.mts';
+import {hasPendingPluginMigrations, migratePluginData, type PluginSchemaStatus} from '../plugin-data/migrations.mts';
 
 type StorePorts = {-readonly [K in keyof Omit<AppStorePorts, 'events'>]: AppStorePorts[K]} & {events?: AppStorePorts['events']};
 interface SharedStoreState {
@@ -49,6 +50,8 @@ interface SharedStoreState {
   readonly systemDocumentApprovals: Approvals;
   dataEnvironment: DataEnvironmentLease | undefined;
   docling?: DoclingPreparation;
+  /** Fixed at startup with the selected packages. */
+  readonly pluginSchemas: ReadonlyMap<string, PluginSchemaStatus>;
 }
 
 /** Original AppStore factory and shared owners; plugin source selection remains App-owned. */
@@ -104,7 +107,7 @@ export class AppStore {
       connection.configure('integerMode', 'mixed');
       registerProjectionFunctions(connection, projectionRuntime);
       startupLog = await Database.lockExistingPair(connection, logPath, extentAccount);
-      if (databaseExisted) await backupBeforePendingMigrationsLocked(connection, path.join(paths.dataDirectory, 'backups'), startupLog);
+      const coreBackup = databaseExisted ? await backupBeforePendingMigrationsLocked(connection, path.join(paths.dataDirectory, 'backups'), startupLog) : undefined;
       const prepared = await prepare(connection, logPath, startupLog, extentAccount);
       startupLog = prepared.log ?? startupLog;
       await migrateWithRecoverySources(prepared.connection, {
@@ -112,8 +115,13 @@ export class AppStore {
         ...(ports.candidateRecoverySource === undefined ? {} : {candidateRecoverySource: ports.candidateRecoverySource}),
         ...(ports.nativeNoteTrace === undefined ? {} : {native: ports.nativeNoteTrace}),
       });
+      // Plugin schemas follow Core's, under the same backup and before serving.
+      const plugins = ports.pluginData ?? [];
+      if (databaseExisted && coreBackup === undefined && await hasPendingPluginMigrations(prepared.connection, plugins))
+        await backupBeforePluginMigrationsLocked(prepared.connection, path.join(paths.dataDirectory, 'backups'), startupLog, 'plugins');
+      const pluginSchemas = await migratePluginData(prepared.connection, plugins);
       database = await Database.open(prepared.connection, logPath, prepared.log, undefined, extentAccount);
-      return new AppStore(paths, ports, {connection: database, contentIo: new AsyncRwLock(), retained: new Set(),
+      return new AppStore(paths, ports, {connection: database, pluginSchemas, contentIo: new AsyncRwLock(), retained: new Set(),
         bibliographyIo: new AsyncMutex(undefined), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), dataEnvironment});
     } catch (cause) {
       const errors: unknown[] = [cause];
@@ -143,7 +151,7 @@ export class AppStore {
       {...selected, writingContextSource: testWritingContextSource(), writingResourceSource: testWritingResourceSource(), writingWorkspaceSource: testWritingWorkspaceSource(),
         textEditors: new EditorBarrier(), writingDeliveryTools: new DeliveryTools()},
       {connection, contentIo: new AsyncRwLock(), retained: new Set(), bibliographyIo: new AsyncMutex(undefined),
-        proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), dataEnvironment: undefined});
+        pluginSchemas: new Map(), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), dataEnvironment: undefined});
     // The test may supply objects outside the conventional path, as before.
     store.testContentDirectory = contentDirectory;
     return attach(store);
@@ -170,6 +178,8 @@ export class AppStore {
     catch (cause) {if (!(cause instanceof DataError)) throw cause; throw new StorageError('DataInterface', '', cause);}
   }
   sharedAgentConnection(): SharedDatabase {return this.shared.connection;}
+  /** Whether each selected plugin's data may be used in this run. */
+  pluginSchema(pluginId: string): PluginSchemaStatus | undefined {return this.shared.pluginSchemas.get(pluginId);}
   /** Release the published-environment lease after the paired SQL/log owner closes. */
   async releaseDataEnvironment(): Promise<void> {
     const environment = this.shared.dataEnvironment;

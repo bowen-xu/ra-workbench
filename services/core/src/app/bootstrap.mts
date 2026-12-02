@@ -59,7 +59,8 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   try {await validateRequiredEngine();} catch (cause) {throw String(cause);}
   startupMark('semantic-engine-validated');
   let store: AppStore;
-  try {store = await resources.openStore(app, await runtimePlugins.attachNoteTrace(runtime, sources()));} catch (cause) {throw String(cause);}
+  try {store = await resources.openStore(app, await runtimePlugins.attachPluginData(runtime, await runtimePlugins.attachNoteTrace(runtime, sources())));} catch (cause) {throw String(cause);}
+  runtime.pluginData.attach(store);
   startupMark('store-opened');
   store = await runtimePlugins.attachWritingContext(runtime, store);
   startupMark('writing-context-attached');

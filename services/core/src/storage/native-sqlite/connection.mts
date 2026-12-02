@@ -9,6 +9,7 @@ import {apiFor, asynchronous, Scalar, Authorizer, CommitHook, RollbackHook, Upda
 import {NativeSqliteError, type FunctionOptions, type IntegerMode, type SqlValue, type AuthorizerContext, type Authorization, type HookKind, type UpdateAction} from './types.mts';
 import {NativeBackup} from './backup.mts';
 import {authorizer as observationAuthorizer} from './authorizer.mts';
+import {authorizePluginData, type PluginDataPolicy} from '../plugin-data-policy.mts';
 import {sqlInputDiagnostic} from '../sql-input-error.mts';
 import {sqlErrorMessages, sqlTriggerMessage} from '../sql-error-messages.mts';
 import type {SqlObservation} from '../sql-authorizer.mts';
@@ -246,6 +247,8 @@ export class NativeConnection implements AsyncDisposable {
   }
   interrupt(): void {if(this.open&&!this.nativeClosing&&this.backupDestination===undefined)this.api.interrupt(this.handle);}
   async observe(rules: readonly SqlObservation[] | null): Promise<void> {this.authorizer(rules === null ? null : observationAuthorizer(rules));}
+  /** Shares the authorizer slot with test observations; Core never uses both at once. */
+  async pluginPolicy(policy: PluginDataPolicy | null): Promise<void> {this.authorizer(policy === null ? null : context => authorizePluginData(policy, context));}
   backup(filename: string, destinationName = 'main', sourceName = 'main', filenameIsDestination = true): NativeBackup {
     if(destinationName!=='main'||sourceName!=='main'||typeof filenameIsDestination!=='boolean')throw new NativeSqliteError(21,'backup_options');
     // The backup peer is a physical owner of the same SQLite/WAL/SHM set.

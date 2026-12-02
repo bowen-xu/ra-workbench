@@ -2,6 +2,7 @@ import type {IntegerMode, HookKind} from './types.mts';
 import {NativeSqliteError} from './types.mts';
 import type {SqlFunctionOptions} from '../sql-functions.mts';
 import {sqlObservations, type SqlObservation} from '../sql-authorizer.mts';
+import {pluginDataPolicy, type PluginDataPolicy} from '../plugin-data-policy.mts';
 import {sqlInputDiagnostic, type SqlInputDiagnostic} from '../sql-input-error.mts';
 import {sqlErrorMessages, sqlTriggerMessage} from '../sql-error-messages.mts';
 import {statementCounter} from './statement-status.mts';
@@ -18,6 +19,7 @@ export type Command =
   | {readonly op: 'configure'; readonly option: 'integerMode'; readonly value: IntegerMode}
   | {readonly op: 'configure'; readonly option: 'busyTimeout'; readonly value: number}
   | {readonly op: 'observe'; readonly rules: readonly SqlObservation[] | null}
+  | {readonly op: 'pluginPolicy'; readonly policy: PluginDataPolicy | null}
   | {readonly op: 'errorMessages'; readonly messages: readonly string[]}
   | {readonly op: 'backup'; readonly filename: string; readonly filenameIsDestination?: boolean}
   | {readonly op: 'backupStep'; readonly token: number; readonly pages: number}
@@ -72,6 +74,7 @@ export function command(value: unknown): Command {
       throw new TypeError('SQLITE_WORKER_CONFIGURATION_INVALID');
     }
     case 'observe': return {op: 'observe', rules: value.rules === null ? null : sqlObservations(value.rules)};
+    case 'pluginPolicy': return {op: 'pluginPolicy', policy: value.policy === null ? null : pluginDataPolicy(value.policy)};
     case 'errorMessages': return {op: 'errorMessages', messages: sqlErrorMessages(value.messages)};
     case 'backup': {
       if(value.filenameIsDestination!==undefined&&typeof value.filenameIsDestination!=='boolean')throw new TypeError('SQLITE_WORKER_BACKUP_DIRECTION_INVALID');

@@ -51,7 +51,7 @@ it("imports validated same-origin resources in dependency order without activati
 describe("validates the whole catalog before evaluating any entry", () => {
   const cases: readonly [string, readonly unknown[], Record<string, unknown>,
     typeof PluginPackageError | typeof BuiltinPluginCompositionError][] = [
-    ["manifest version", [manifest("valid"), manifest("bad", {formatVersion: 3})],
+    ["manifest version", [manifest("valid"), manifest("bad", {formatVersion: 4})],
       {code: "plugin_manifest_invalid", pluginId: "bad", field: "formatVersion"}, PluginPackageError],
     ["duplicate identity", [manifest("duplicate"), manifest("duplicate")],
       {code: "plugin_duplicate_id", pluginId: "duplicate"}, BuiltinPluginCompositionError],

@@ -43,5 +43,5 @@ export function createStartupApplication(options:NodeApplicationOptions,runtime:
     exit(code:number){platform.exit(code);}
     report(message:string){platform.report(message);}
   }
-  const app=new StartupNodeApplication(options);app.manage('RuntimePluginCatalog',runtime.catalog);app.manage('NativePreviewService',runtime.nativePreview);app.manage('LiteratureTraceService',runtime.literatureTrace);return app;
+  const app=new StartupNodeApplication(options);app.manage('RuntimePluginCatalog',runtime.catalog);app.manage('NativePreviewService',runtime.nativePreview);app.manage('LiteratureTraceService',runtime.literatureTrace);app.manage('PluginDataService',runtime.pluginData);return app;
 }

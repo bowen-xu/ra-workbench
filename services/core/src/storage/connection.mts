@@ -1,6 +1,7 @@
 import type {SqlStorageType} from './sql-values.mts';
 import type {SqlFunctions} from './sql-functions.mts';
 import type {SqlObservation} from './sql-authorizer.mts';
+import type {PluginDataPolicy} from './plugin-data-policy.mts';
 import type {Account} from '@research-assistant/data-runtime';
 
 export type IntegerMode = 'number' | 'bigint' | 'mixed';
@@ -60,6 +61,8 @@ export interface Connection extends SqlFunctions {
   close(): Promise<void>;
   interrupt(): void;
   observe?(rules: readonly SqlObservation[] | null): Promise<void>;
+  /** Restricts the statements compiled from now on to one plugin's objects. */
+  pluginPolicy?(policy: PluginDataPolicy | null): Promise<void>;
   /** Fixed public reasons supplied by an owned SQL producer, not user data. */
   declareErrorMessages?(messages: readonly string[]): Promise<void>;
 }

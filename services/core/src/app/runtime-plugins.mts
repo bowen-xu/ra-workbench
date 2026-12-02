@@ -7,6 +7,8 @@ import type {Protocol} from 'electron';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {RuntimePluginCatalog,RuntimePluginError,type RuntimePluginPackage} from '../runtime-plugins/index.mts';
 import {LiteratureTraceService} from '../runtime-plugins/literature-trace/service.mts';
+import {PluginDataService} from '../plugin-data/service.mts';
+import {declaresPluginData} from '../plugin-data/declaration.mts';
 import {NativePreviewService,NativeHostError,NativeProfile} from '../runtime-plugins/native/index.mts';
 import {acceptTrashCleanup} from '../runtime-plugins/native/package.mts';
 import {OwnedTask} from '../runtime-plugins/native/owned-task.mts';
@@ -16,10 +18,21 @@ import {DEVELOPMENT_DATA} from './development-build.mts';
 export const DIRECTORY_VARIABLE='RESEARCH_ASSISTANT_RUNTIME_PLUGIN_DIRECTORY';
 export interface CoreAsset{bytes:Uint8Array;mimeType:string;cspHeader:string|null}
 export interface RuntimePluginPlatform{protocol:Pick<Protocol,'handle'>;resourceDirectory():Promise<string>;appDataDirectory():Promise<string>;resolveAsset(path:string,https:boolean):Promise<CoreAsset|null>;configuredHeaders:HeadersInit|undefined;report(message:string):void}
-export interface RuntimeComposition{platform:RuntimePluginPlatform;catalog:RuntimePluginCatalog;nativePreview:NativePreviewService;literatureTrace:LiteratureTraceService}
-export function configure(platform:RuntimePluginPlatform):RuntimeComposition{const catalog=new RuntimePluginCatalog(process.env[DIRECTORY_VARIABLE]??null).withNativeWritingPreview(process.env.RESEARCH_ASSISTANT_NATIVE_WRITING_PREVIEW==='1'),nativePreview=new NativePreviewService(catalog),literatureTrace=new LiteratureTraceService(catalog),composition={platform,catalog,nativePreview,literatureTrace};platform.protocol.handle('ra-workbench-core',request=>response(platform,catalog,request));return composition;}
+export interface RuntimeComposition{platform:RuntimePluginPlatform;catalog:RuntimePluginCatalog;nativePreview:NativePreviewService;literatureTrace:LiteratureTraceService;pluginData:PluginDataService}
+export function configure(platform:RuntimePluginPlatform):RuntimeComposition{const catalog=new RuntimePluginCatalog(process.env[DIRECTORY_VARIABLE]??null).withNativeWritingPreview(process.env.RESEARCH_ASSISTANT_NATIVE_WRITING_PREVIEW==='1'),nativePreview=new NativePreviewService(catalog),literatureTrace=new LiteratureTraceService(catalog),pluginData=new PluginDataService(catalog),composition={platform,catalog,nativePreview,literatureTrace,pluginData};platform.protocol.handle('ra-workbench-core',request=>response(platform,catalog,request));return composition;}
 export async function attachBundledPackages(app:RuntimeComposition){if(process.env[DIRECTORY_VARIABLE]===undefined){const directory=join(await app.platform.resourceDirectory(),'plugins');let exists=false;try{await access(directory);exists=true;}catch{}if(exists)app.catalog.attachBundledRoot(directory);}const dataDirectory=DEVELOPMENT_DATA?developmentDataDirectoryOverride()??await app.platform.appDataDirectory():await app.platform.appDataDirectory();await app.catalog.attachManagedRoot(join(dataDirectory,'plugins'));}
 export async function attachNoteTrace(app:RuntimeComposition,sources:AppStoreSources):Promise<AppStoreSources>{const packageKey=await bindingPackageKey(app,'RESEARCH_ASSISTANT_NATIVE_NOTE_TRACE_PACKAGE_KEY',NativeProfile.NoteTraceDecision);if(packageKey===null)return sources;return{...sources,nativeNoteTrace:{service:app.literatureTrace,packageKey}};}
+/** Data of the packages selected for this run. A package whose declaration is
+ * invalid is reported and left without data; Core still starts. */
+export async function attachPluginData(app:RuntimeComposition,sources:AppStoreSources):Promise<AppStoreSources>{
+  let packages:readonly RuntimePluginPackage[];
+  try{packages=(await app.catalog.discover()).packages;}catch(cause){app.platform.report(`插件数据未准备：${String(cause)}`);return sources;}
+  const pluginData=[];
+  for(const package_ of packages){if(!declaresPluginData(package_))continue;
+    try{const data=await app.pluginData.declaration(package_.packageKey);if(data!==undefined)pluginData.push(data);}
+    catch(cause){app.platform.report(`插件数据声明无效 [${package_.packageKey}]：${cause instanceof Error?cause.message:String(cause)}`);}}
+  return pluginData.length===0?sources:{...sources,pluginData};
+}
 export async function attachWritingContext(app:RuntimeComposition,store:AppStore){const packageKey=await bindingPackageKey(app,'RESEARCH_ASSISTANT_NATIVE_WRITING_PACKAGE_KEY',NativeProfile.WritingProjects);if(packageKey===null)return store;return store.withNativeWritingContext(new WritingContextBinding(app.nativePreview,app.catalog,packageKey));}
 async function bindingPackageKey(app:RuntimeComposition,variable:string,profile:NativeProfile):Promise<string|null>{const override=process.env[variable];if(override!==undefined)return Buffer.byteLength(override)===64&&/^[0-9a-f]{64}$/u.test(override)?override:'';try{let listing;try{listing=await app.catalog.discover();}catch(cause){if(!(cause instanceof RuntimePluginError))throw cause;const error=cause,diagnostic=NativeHostError.forProfile(profile,error.code,error.message);throw error.packageKey===null?diagnostic:diagnostic.package(error.packageKey);}return selectNativePackage(listing.packages,profile);}catch(cause){if(!(cause instanceof NativeHostError))throw cause;app.platform.report(`原生插件绑定不可用 [${cause.code}]：${cause.message}`);return null;}}
 export type StartupTrashCleanup={kind:'NoProvider'}|{kind:'Completed';packageKey:string};

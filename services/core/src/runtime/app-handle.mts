@@ -27,6 +27,7 @@ import type {SemanticIndexManager} from '../runtime-plugins/literature-index/man
 import type {ConceptRetrievalManager} from '../runtime-plugins/literature-retrieval/manager.mts';
 import type {ResearchExportManager} from '../runtime-plugins/literature-export/manager.mts';
 import type {RuntimePluginCatalog} from '../runtime-plugins/index.mts';
+import type {PluginDataService} from '../plugin-data/service.mts';
 import type {NativePreviewService} from '../runtime-plugins/native/index.mts';
 import type {LiteratureTraceService} from '../runtime-plugins/literature-trace/service.mts';
 import type {BrowserConnector} from '../browser-connector/index.mts';
@@ -42,7 +43,7 @@ export interface ApplicationServices {
   SemanticIndexManager:SemanticIndexManager;ConceptRetrievalManager:ConceptRetrievalManager;ResearchExportManager:ResearchExportManager;
   ContentGcManager:ContentGcManager;CompileManager:CompileManager;NoteExportAssetReader:NoteExportAssetReader;
   NoteIndexManager:NoteIndexManager;NoteTransferManager:NoteTransferManager;NoteAssetManager:NoteAssetManager;NoteExportJobs:NoteExportJobs;
-  RuntimePluginCatalog:RuntimePluginCatalog;NativePreviewService:NativePreviewService;LiteratureTraceService:LiteratureTraceService;BrowserConnector:BrowserConnector;
+  RuntimePluginCatalog:RuntimePluginCatalog;PluginDataService:PluginDataService;NativePreviewService:NativePreviewService;LiteratureTraceService:LiteratureTraceService;BrowserConnector:BrowserConnector;
 }
 export interface AppHandle extends AppStoreApplication {
   appDataDirectory():string;appConfigurationDirectory():string;appConfigDirectory():string;appCacheDirectory():string;

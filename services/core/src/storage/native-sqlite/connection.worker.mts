@@ -78,6 +78,7 @@ async function execute(request: Command): Promise<unknown> {
       return;
     }
     case 'observe': await db.observe(request.rules); return;
+    case 'pluginPolicy': await db.pluginPolicy(request.policy); return;
     case 'hook': {
       const key = request.key;
       if (request.hook === 'commit') db.commitHook(key === null ? null : () => {

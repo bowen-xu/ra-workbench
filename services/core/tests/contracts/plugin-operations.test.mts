@@ -124,7 +124,7 @@ test('maps, nodes, associations, references and themes round-trip, replay and su
     maps: [{revision: 2, map: expected}]});
   await store.query(async sql => {
     assert.equal((await sql.get('pragma integrity_check'))?.integrity_check, 'ok'); assert.deepEqual(await sql.all('pragma foreign_key_check'), []);
-    assert.equal(Number((await sql.get('select version from schema_migrations order by version desc limit 1'))?.version), 235);
+    assert.equal(Number((await sql.get('select version from schema_migrations order by version desc limit 1'))?.version), 236);
   });
   assert.deepEqual(await commit(store, {requestId: 'delete', changes: [{kind: 'delete', id: 'map-1', expectedRevision: 2}]}),
     {saved: [], deleted: ['map-1'], themesRevision: 1, legacyImported: false});

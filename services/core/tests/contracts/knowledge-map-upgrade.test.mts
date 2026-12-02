@@ -27,7 +27,8 @@ test('a deployed v234 database upgrades in place, keeps its data and reopens', a
   try {
     for (const table of ['knowledge_map_commit_receipts', 'knowledge_map_themes', 'knowledge_map_references', 'knowledge_map_associations', 'knowledge_map_nodes', 'knowledge_maps', 'knowledge_map_state'])
       await database.exec(`drop table ${table}`);
-    await database.exec('delete from schema_migrations where version = 235; delete from migration_checksums where version = 235;');
+    await database.exec('drop table plugin_operation_receipts; drop table plugin_data_migrations;');
+    await database.exec('delete from schema_migrations where version >= 235; delete from migration_checksums where version >= 235;');
   } finally {await database.close();}
   for (let generation = 0; generation < 2; generation++) {
     const store = await open();

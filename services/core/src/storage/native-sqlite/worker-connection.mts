@@ -3,6 +3,7 @@ import {MessageChannel, type MessagePort, Worker} from 'node:worker_threads';
 import type {Connection, IntegerMode, MutationResult} from '../connection.mts';
 import type {SqlFunctionOptions} from '../sql-functions.mts';
 import {sqlObservations, type SqlObservation} from '../sql-authorizer.mts';
+import {pluginDataPolicy, type PluginDataPolicy} from '../plugin-data-policy.mts';
 import type {OpenOptions} from './connection.mts';
 import {NativeSqliteError, type SqlValue,type AuthorizerContext,type Authorization,type HookKind,type UpdateAction} from './types.mts';
 import {record, number, mode, options as functionOptions, callbackTimeout,decodeFailure, type Command} from './worker-protocol.mts';
@@ -301,6 +302,8 @@ export class WorkerConnection implements Connection, AsyncDisposable {
     });
   }
   async observe(rules: readonly SqlObservation[] | null): Promise<void> {await this.execute({op: 'observe', rules: rules === null ? null : sqlObservations(rules)});}
+  /** Evaluated inside the worker, without a callback to this thread. */
+  async pluginPolicy(policy: PluginDataPolicy | null): Promise<void> {await this.execute({op: 'pluginPolicy', policy: policy === null ? null : pluginDataPolicy(policy)});}
   backup(filename: string, destinationName = 'main', sourceName = 'main', filenameIsDestination = true): WorkerBackup {
     if(destinationName!=='main'||sourceName!=='main'||typeof filenameIsDestination!=='boolean')throw new NativeSqliteError(21,'backup_options');
     return new WorkerBackup(this, filename,filenameIsDestination);

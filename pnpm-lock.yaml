@@ -1131,11 +1131,11 @@ packages:
     version: 0.1.0
 
   '@research-assistant/workbench-backend-sdk@file:.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz':
-    resolution: {integrity: sha512-NSgH4kHtMyioOwVW0ox+/v9yqffmKCmXDg/iGRgMQi/6TZ+kZlSNB6w9TxHJobXSE7nSC8zbcoZPiLoZ2KewAw==, tarball: file:.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz}
+    resolution: {integrity: sha512-IOJyj0ErAIYl/EDjHy/6gKXawxGSgFbBcZLdzMkA1n/F/A4vThvAftDO9Ztrgdvcrs7pJsbozUO/MmZePB8r5A==, tarball: file:.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz}
     version: 0.1.0
 
   '@research-assistant/workbench-sdk@file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz':
-    resolution: {integrity: sha512-Z7KWR65ugObECeOECDucRBuEVtEEuE981JZ4tl0mbj6pOka9gatnPc+/cmE0PQNzS/SzcT+jBXkyIBFwkJ2bzQ==, tarball: file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz}
+    resolution: {integrity: sha512-YyhAxwwM7DRfKfEb3GXDbVmNecKGRDIFiHDM0u0WoERO7pMxjyyuW2ioWWDu0kUxmmTIGzzJdOtFGq4EJGkNOw==, tarball: file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz}
     version: 0.1.0
     peerDependencies:
       '@ariakit/react': 0.4.35

@@ -29,9 +29,12 @@ export async function readPackage(directory: string, controlledRoot: string, con
   await collect(snapshot, '', 0, {total: 0n, remaining: MAX_PACKAGE_ENTRIES});
   if (snapshot.files.get('manifest.json')?.sha256 !== files.digest(manifestBytes)) throw files.changed('manifest.json');
   const entry = field(manifest, 'entry'), formatVersion = field(manifest, 'formatVersion'), native = field(manifest, 'native');
+  const backend = field(manifest, 'backend');
   if (typeof entry === 'string') declaredResource(snapshot, entry);
-  else if (formatVersion !== 2n || native === undefined) throw RuntimePluginError.new('runtime_plugin_entry_missing', '插件包manifest缺少构建入口路径。');
-  if (formatVersion === 2n && native !== undefined) {const entry = field(native, 'entry'); if (typeof entry !== 'string') throw RuntimePluginError.new('runtime_plugin_entry_missing', '原生插件缺少构建入口路径。'); declaredResource(snapshot, entry);}
+  else if (!((formatVersion === 2n || formatVersion === 3n) && native !== undefined) && !(formatVersion === 3n && backend !== undefined))
+    throw RuntimePluginError.new('runtime_plugin_entry_missing', '插件包manifest缺少构建入口路径。');
+  if (formatVersion === 3n) declaredDataResources(snapshot, backend, field(manifest, 'data'));
+  if ((formatVersion === 2n || formatVersion === 3n) && native !== undefined) {const entry = field(native, 'entry'); if (typeof entry !== 'string') throw RuntimePluginError.new('runtime_plugin_entry_missing', '原生插件缺少构建入口路径。'); declaredResource(snapshot, entry);}
   const styles = field(manifest, 'styles');
   if (styles !== undefined) {
     if (!Array.isArray(styles)) throw RuntimePluginError.new('runtime_plugin_path_invalid', '插件包styles必须是资源路径数组。');
@@ -42,6 +45,20 @@ export async function readPackage(directory: string, controlledRoot: string, con
     const bytes = Buffer.from(name), length = Buffer.alloc(8); length.writeBigUInt64BE(BigInt(bytes.length)); key.update(length).update(bytes).update(Buffer.from(file.sha256, 'hex'));
   }
   return [{packageKey: key.digest('hex'), manifest}, snapshot];
+}
+/** Paths a version 3 package declares for its backend and data. Their bytes
+ * are checked against the declared digests before use. */
+function declaredDataResources(snapshot: PackageSnapshot, backend: JsonValue | undefined, data: JsonValue | undefined): void {
+  const path = (value: JsonValue | undefined): void => {
+    if (typeof value !== 'string') throw RuntimePluginError.new('runtime_plugin_path_invalid', '插件数据资源必须使用资源路径。');
+    declaredResource(snapshot, value);
+  };
+  if (backend !== undefined) path(field(backend, 'entry'));
+  for (const list of [field(data ?? null, 'migrations'), field(data ?? null, 'statements')]) {
+    if (list === undefined) continue;
+    if (!Array.isArray(list)) throw RuntimePluginError.new('runtime_plugin_path_invalid', '插件数据声明必须是数组。');
+    for (const item of list) path(field(item, 'path'));
+  }
 }
 function declaredResource(snapshot: PackageSnapshot, relative: string): void {files.relativePath(relative); if (!snapshot.files.has(relative)) throw RuntimePluginError.new('runtime_plugin_resource_missing', '插件包声明的构建资源不存在或不是常规文件。').resource(relative);}
 async function collect(snapshot: PackageSnapshot, relative: string, depth: number, budget: {total: bigint; remaining: number}): Promise<void> {

@@ -1,0 +1,67 @@
+import {decodePluginData, pluginTablePrefix, type PluginDataAccess, type PluginDataOperation} from '@research-assistant/workbench-backend-sdk/plugin-data';
+import type {DataResourceGrant} from '@research-assistant/workbench-backend-sdk/data';
+import {isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {AcceptedDataResource, loadText} from '../runtime-plugins/data.mts';
+import {RuntimePluginError, type RuntimePluginCatalog, type RuntimePluginPackage} from '../runtime-plugins/index.mts';
+import {digest} from '../runtime-plugins/files.mts';
+
+/** A migration whose bytes match the digest the package declares. */
+export interface PluginMigration {readonly version: number; readonly sql: string; readonly sha256: string}
+/** A package's data, read from the package and checked against its declaration
+ * before any of it is executed. */
+export interface PluginData {
+  readonly pluginId: string;
+  readonly packageKey: string;
+  readonly prefix: string;
+  readonly migrations: readonly PluginMigration[];
+  readonly statements: ReadonlyMap<string, AcceptedDataResource>;
+  readonly operations: ReadonlyMap<string, PluginDataOperation>;
+  readonly backend: string | undefined;
+}
+
+/** Manifest integers arrive as bigint; the declaration uses numbers. */
+function plain(value: JsonValue): unknown {
+  if (typeof value === 'bigint') return Number.isSafeInteger(Number(value)) ? Number(value) : value;
+  if (Array.isArray(value)) return value.map(plain);
+  if (isJsonObject(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, plain(item)]));
+  return value;
+}
+function relativePath(value: unknown, fail: (field: string) => never, field: string): string {
+  if (typeof value !== 'string' || value === '' || /[:\\%?#\u0000-\u001f\u007f]/u.test(value) || value.startsWith('/')
+    || value.split('/').some(part => part === '' || part === '.' || part === '..')) return fail(field);
+  return value;
+}
+function invalid(package_: RuntimePluginPackage, field: string): never {
+  throw RuntimePluginError.new('plugin_data_declaration_invalid', `插件数据声明无效：${field}。`).package(package_.packageKey);
+}
+
+/** Undefined for a package without data. */
+export function declaresPluginData(package_: RuntimePluginPackage): boolean {
+  const manifest = package_.manifest;
+  return isJsonObject(manifest) && manifest.formatVersion === 3n && (manifest.data !== undefined || manifest.backend !== undefined);
+}
+
+export async function loadPluginData(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<PluginData | undefined> {
+  if (!declaresPluginData(package_)) return undefined;
+  const manifest = plain(package_.manifest) as Record<string, unknown>, fail = (field: string): never => invalid(package_, field);
+  const pluginId = typeof manifest.id === 'string' && /^[a-z][a-z0-9_-]*$/u.test(manifest.id) ? manifest.id : fail('id');
+  const provides = Array.isArray(manifest.provides) ? manifest.provides.map(item => isJsonObject(item as JsonValue) ? (item as Record<string, unknown>).id : undefined)
+    .filter((id): id is string => typeof id === 'string') : [];
+  const backendValue = manifest.backend as Record<string, unknown> | undefined;
+  const backend = backendValue === undefined ? undefined : relativePath(backendValue.entry, fail, 'backend.entry');
+  const declaration = manifest.data === undefined ? {migrations: [], statements: [], operations: []}
+    : decodePluginData(manifest.data, fail, (value, field) => relativePath(value, fail, field), provides, backend !== undefined);
+  const migrations: PluginMigration[] = [];
+  for (const migration of declaration.migrations) {
+    const sql = await loadText(catalog, package_, pluginId, migration.path, migration.sha256);
+    migrations.push({version: migration.version, sql, sha256: digest(new TextEncoder().encode(sql))});
+  }
+  const statements = new Map<string, AcceptedDataResource>();
+  for (const statement of declaration.statements) {
+    const grant: DataResourceGrant = {id: statement.id, version: 1, sha256: statement.sha256, access: statement.access as PluginDataAccess,
+      parameters: statement.parameters, columns: statement.columns};
+    statements.set(statement.id, await AcceptedDataResource.load(catalog, package_, pluginId, statement.path, grant));
+  }
+  return {pluginId, packageKey: package_.packageKey, prefix: pluginTablePrefix(pluginId), migrations, statements,
+    operations: new Map(declaration.operations.map(operation => [operation.name, operation])), backend};
+}

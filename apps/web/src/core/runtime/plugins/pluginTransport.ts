@@ -39,12 +39,12 @@ export function createPluginTransport({pluginId, packageKey, capabilities, admit
     if (payload === null || typeof payload !== "object" || Array.isArray(payload) || Object.hasOwn(payload, "packageKey"))
       throw failure("plugin_transport_payload_invalid", "请求内容必须是对象，且不能指定包身份。");
   }
-  async function send<TResponse>(capability: string, operation: string, payload: Readonly<Record<string, unknown>> | undefined): Promise<TResponse> {
+  async function send<TResponse>(capability: string, operation: string, payload: Readonly<Record<string, unknown>> | undefined, requestId?: string): Promise<TResponse> {
     if (getAppRuntime() !== runtime)
       throw failure("plugin_transport_runtime_replaced", "原工作台运行时已替换，未向新数据源重放操作。", {capability, operation});
     if (!dispatch || packageKey === undefined)
       throw failure("plugin_transport_unavailable", "当前工作台未接入插件数据服务。", {capability, operation});
-    return await dispatch(PLUGIN_OPERATION_COMMAND, {packageKey, capability, operation, payload: {...payload}}) as TResponse;
+    return await dispatch(PLUGIN_OPERATION_COMMAND, {packageKey, capability, operation, payload: {...payload}, ...(requestId === undefined ? {} : {requestId})}) as TResponse;
   }
   function observe<TResponse>(work: Promise<TResponse>, signal: AbortSignal | undefined, aborted: () => Error): Promise<TResponse> {
     if (!signal) return work;
@@ -60,13 +60,15 @@ export function createPluginTransport({pluginId, packageKey, capabilities, admit
   }
   return Object.freeze({
     packageKey: dispatch ? packageKey : undefined,
-    async request<TResponse>({capability, operation, payload, signal}: PluginTransportRequest): Promise<TResponse> {
+    async request<TResponse>({capability, operation, payload, requestId, signal}: PluginTransportRequest): Promise<TResponse> {
       requireOpen(capability, operation);
       requireCapability(capability, operation);
       requirePayload(payload);
+      if (requestId !== undefined && (typeof requestId !== "string" || requestId.length === 0 || requestId.length > 128))
+        throw failure("plugin_transport_payload_invalid", "请求标识必须是 1 到 128 个字符。", {capability, operation});
       const aborted = () => failure("plugin_transport_aborted", "调用方已停止等待；已接受的操作不会撤销。", {capability, operation});
       if (signal?.aborted) throw aborted();
-      return observe(send<TResponse>(capability, operation, payload), signal, aborted);
+      return observe(send<TResponse>(capability, operation, payload, requestId), signal, aborted);
     },
     prepareSettlement({capability, operation}: {readonly capability: string; readonly operation: string}): PluginTransportSettlement {
       requireOpen(capability, operation);

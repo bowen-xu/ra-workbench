@@ -19,10 +19,17 @@ export async function backupBeforeVersion(connection: Connection, directory: str
   const table = await connection.get("select exists(select 1 from sqlite_master where type = 'table' and name = 'schema_migrations') as present");
   const current = table?.present === 1 ? Number((await connection.get('select coalesce(max(version),0) as version from schema_migrations'))?.version) : 0;
   if (current >= latest) return undefined;
+  return writeMigrationBackup(connection, directory, log, 'v' + current + '-to-v' + latest);
+}
+/** Before a plugin's pending migrations, when Core had none to back up. */
+export async function backupBeforePluginMigrationsLocked(connection: Connection, directory: string, log: SqliteLog | undefined, pluginId: string): Promise<string> {
+  return writeMigrationBackup(connection, directory, log, 'plugin-' + pluginId.replace(/[^a-z0-9_-]/gu, '_'));
+}
+async function writeMigrationBackup(connection: Connection, directory: string, log: SqliteLog | undefined, label: string): Promise<string> {
   await mkdir(directory, {recursive: true, mode: 0o700}); await chmod(directory, 0o700);
   const timestamp = (await connection.get("select strftime('%Y%m%dT%H%M%fZ', 'now') as timestamp"))?.timestamp;
   if (typeof timestamp !== 'string') throw new StorageError('Database', 'BACKUP_CLOCK_INVALID');
-  const filename = path.join(directory, 'pre-migration-v' + current + '-to-v' + latest + '-' + timestamp + '-' + randomUUID() + '.sqlite3');
+  const filename = path.join(directory, 'pre-migration-' + label + '-' + timestamp + '-' + randomUUID() + '.sqlite3');
   await snapshotConnection(connection, filename);
   const destination = await sqlite3.open(filename);
   try {await destination.exec('pragma wal_checkpoint(truncate);'); await chmod(filename, 0o600); await backupLogPair(destination, filename, log);}
