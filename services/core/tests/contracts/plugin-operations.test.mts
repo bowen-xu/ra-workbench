@@ -34,7 +34,16 @@ async function plugin(root: string, id: string, capabilities: readonly string[])
   await writeFile(join(directory, 'entry.js'), 'export function activate() {}\n');
   await writeFile(join(directory, 'manifest.json'), JSON.stringify({formatVersion: 1, id, version: '0.1.0', apiVersion: 1,
     dependencies: {required: [], optional: []}, provides: capabilities.map(capability => ({id: capability, version: 1})),
-    consumes: {required: [], optional: []}, entry: 'entry.js', styles: [], uiRuntime: 'react@19.2.8/react-dom@19.2.8'}));
+     consumes: {required: [], optional: []}, entry: 'entry.js', styles: [], uiRuntime: 'react@19.2.8/react-dom@19.2.8'}));
+}
+async function nativePlugin(root: string): Promise<void> {
+  const directory = join(root, 'packages', 'writing_projects'); await mkdir(directory, {recursive: true});
+  await writeFile(join(directory, 'entry.js'), 'export function activate() {}\n');
+  await writeFile(join(directory, 'host'), '');
+  await writeFile(join(directory, 'manifest.json'), JSON.stringify({formatVersion: 2, id: 'writing_projects', version: '0.1.0', apiVersion: 1,
+    dependencies: {required: [], optional: []}, provides: [{id: 'writing.project-files', version: 1}],
+    consumes: {required: [], optional: []}, entry: 'entry.js', styles: [], uiRuntime: 'react@19.2.8/react-dom@19.2.8',
+    native: {protocolVersion: 2, os: process.platform === 'darwin' ? 'macos' : process.platform, arch: process.arch === 'arm64' ? 'aarch64' : 'x86_64', entry: 'host'}}));
 }
 /** A package with its own backend routes before this fixed table; the test's
  * packages do not declare one, so only Core's wired commands remain. */
@@ -43,9 +52,9 @@ const load = {capability: 'literature.catalog-read', operation: 'list_runtime_li
 test('every wired operation is an existing Core command', () => {
   const operations = hostOperations();
   assert.equal(new Set(operations.map(value => value.operation)).size, operations.length);
-  for (const {operation, command = operation, capabilities} of operations) {
+  for (const {operation, capabilities} of operations) {
     assert.ok(capabilities.length > 0, operation);
-    assert.ok(Object.hasOwn(commandExecutors, command), command);
+    assert.ok(Object.hasOwn(commandExecutors, operation), operation);
   }
   // Core-wide commands never become plugin operations.
   for (const command of ['list_projects', 'install_managed_plugin', 'confirm_app_quit']) assert.ok(!operations.some(value => value.operation === command));
@@ -83,4 +92,17 @@ test('literature operations reach their original owner with the routed package i
   assert.deepEqual(routed, {command: 'list_runtime_reference_records', payload: {paperId: 'paper', packageKey}});
   // Byte results keep their own encoding.
   assert.deepEqual(reply, {requestId: 'id', command: PLUGIN_OPERATION_COMMAND, ok: true, result: {kind: 'bytes', bytes: new Uint8Array([1, 2])}});
+});
+
+test('native package operations use the declared capability without a Core domain registry', async t => {
+  const root = await isolated(t), ctx = context(root); await nativePlugin(root);
+  await using catalog = new RuntimePluginCatalog(join(root, 'packages')); ctx.application.manage('RuntimePluginCatalog', catalog);
+  const packageKey = (await catalog.discover()).packages[0]!.packageKey; let routed: unknown;
+  const reply = await dispatchPluginOperation(ctx, 'id', encode({
+    packageKey, capability: 'writing.project-files', operation: 'list_runtime_manuscripts', payload: {},
+  }), async (_context, requestId, command, payload) => {
+    routed = {command, payload: parse(payload)}; return {requestId, command, ok: true, result: {kind: 'json', bytes: encode({items: []})}};
+  });
+  assert.deepEqual(routed, {command: 'list_runtime_manuscripts', payload: {packageKey}});
+  assert.equal(reply.ok, true);
 });

@@ -1,12 +1,11 @@
 import {decodeJsonValue, encodeJsonValue, isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {CommandContext} from '../../app/command-context.mts';
-import type {CommandName} from '../../app/command-arguments.mts';
+import {isCommandName, type CommandName} from '../../app/command-arguments.mts';
 import type {CommandReply} from '../../app/command-protocol.mts';
 import {ApplicationHandleError} from '../../runtime/app-handle.mts';
 import {RuntimePluginError, type RuntimePluginPackage} from '../index.mts';
 import {hasCapability} from '../native/package.mts';
 import {literatureOperations} from './literature.mts';
-import {writingOperations} from './writing.mts';
 import {PluginDataError} from '../../plugin-data/errors.mts';
 
 /** The single wire command behind the SDK's plugin transport. */
@@ -20,14 +19,9 @@ type HostOperation = {readonly capabilities: readonly string[]} & (
  * part in routing. */
 const registry: ReadonlyMap<string, HostOperation> = new Map<string, HostOperation>([
   ...literatureOperations.map(([command, capabilities]) => [command, {kind: 'command', command, capabilities}] as const),
-  ...writingOperations.map(({operation, command, capabilities}) => [operation, {kind: 'command', command, capabilities}] as const),
 ]);
-export function hostOperations(): readonly {readonly operation: string; readonly command?: CommandName; readonly capabilities: readonly string[]}[] {
-  return [...registry].map(([operation, host]) => ({
-    operation,
-    ...(host.kind === 'command' ? {command: host.command} : {}),
-    capabilities: host.capabilities,
-  }));
+export function hostOperations(): readonly {readonly operation: string; readonly capabilities: readonly string[]}[] {
+  return [...registry].map(([operation, {capabilities}]) => ({operation, capabilities}));
 }
 
 class PluginOperationError extends Error {
@@ -68,10 +62,16 @@ export async function dispatchPluginOperation(context: CommandContext, requestId
         payload: request.payload, ...(request.requestId === undefined ? {} : {requestId: request.requestId})});
       return {...identity, ok: true, result: {kind: 'json', bytes: encodeJsonValue(result)}};
     }
-    const selected = registry.get(request.operation), diagnostic = {capability: request.capability, operation: request.operation, packageKey: request.packageKey};
-    if (!selected || !selected.capabilities.includes(request.capability))
-      throw new PluginOperationError('plugin_operation_unavailable', '当前能力没有提供此操作。', diagnostic);
     const package_: RuntimePluginPackage = await context.application.state('RuntimePluginCatalog').package(request.packageKey);
+    const selected = registry.get(request.operation), diagnostic = {capability: request.capability, operation: request.operation, packageKey: request.packageKey};
+    if (!selected) {
+      if (!isGenericNativeOperation(request.operation) || !hasNativeEntry(package_) || !hasCapability(package_, request.capability, 1))
+        throw new PluginOperationError('plugin_operation_unavailable', '当前能力没有提供此操作。', diagnostic);
+      const reply = await dispatch(context, requestId, request.operation, encodeJsonValue({...request.payload, packageKey: request.packageKey}));
+      return {...reply, ...identity};
+    }
+    if (!selected.capabilities.includes(request.capability))
+      throw new PluginOperationError('plugin_operation_unavailable', '当前能力没有提供此操作。', diagnostic);
     const missing = selected.capabilities.find(id => !hasCapability(package_, id, 1));
     if (missing !== undefined) throw new PluginOperationError('plugin_capability_unavailable', `插件包未声明 ${missing} v1。`, {...diagnostic, capability: missing});
     if (selected.kind === 'command') {
@@ -84,4 +84,12 @@ export async function dispatchPluginOperation(context: CommandContext, requestId
     if (cause instanceof ApplicationHandleError) return {...identity, ok: false, error: {kind: 'runtime', failure: {code: cause.code, message: cause.message, phase: 'execute'}}};
     return {...identity, ok: false, error: {kind: 'runtime', failure: {code: 'CORE_PLUGIN_OPERATION_FAILED', message: 'Core plugin operation failed', phase: 'execute'}}};
   }
+}
+
+function isGenericNativeOperation(operation: string): operation is CommandName {
+  return operation.includes('_runtime_') && isCommandName(operation);
+}
+
+function hasNativeEntry(package_: RuntimePluginPackage): boolean {
+  return isJsonObject(package_.manifest) && isJsonObject(package_.manifest.native);
 }
