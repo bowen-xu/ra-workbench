@@ -12,7 +12,7 @@ interface Observed {readonly key: string; readonly arguments: DataValue[]; reado
 export class ReadSet {readonly observations: Observed[] = [];}
 export class RetrievalResources {
   private constructor(private readonly resources: ReadonlyMap<string, AcceptedDataResource>) {}
-  static async load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<RetrievalResources> {const resources = new Map<string, AcceptedDataResource>(); for (const spec of SPECS) resources.set(spec.key, await AcceptedDataResource.load(catalog, package_, 'literature_library', 'data/' + spec.file, {id: 'literature.concept-retrieval.' + spec.key, version: 1, sha256: spec.sha256, access: spec.access, parameters: [...spec.parameters], columns: spec.codecs.map(field)})); return new RetrievalResources(resources);}
+  static async load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<RetrievalResources> {const resources = new Map<string, AcceptedDataResource>(); for (const spec of SPECS) resources.set(spec.key, await AcceptedDataResource.load(catalog, package_, undefined, 'data/' + spec.file, {id: 'literature.concept-retrieval.' + spec.key, version: 1, sha256: spec.sha256, access: spec.access, parameters: [...spec.parameters], columns: spec.codecs.map(field)})); return new RetrievalResources(resources);}
   clone(): RetrievalResources {return new RetrievalResources(new Map([...this.resources].map(([key, value]) => [key, value.clone()])));}
   resource(key: string): AcceptedDataResource {const value = this.resources.get(key); if (value === undefined) throw new Error('all fixed retrieval resources loaded together'); return value;}
   read(db: Connection, key: string, arguments_: DataValue[]): Promise<DataRows> {

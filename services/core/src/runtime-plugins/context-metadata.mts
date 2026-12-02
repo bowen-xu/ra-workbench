@@ -13,7 +13,7 @@ export interface ContextMetadataCapture {readonly input: ContextMetadataInputV1;
 export class ContextMetadataResources {
   private constructor(private readonly header: AcceptedDataResource, private readonly creators: AcceptedDataResource, private readonly identifiers: AcceptedDataResource) {}
   static async load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<ContextMetadataResources> {
-    const load = (name: string, sha256: string, count: number) => AcceptedDataResource.load(catalog, package_, 'literature_library', `data/context-metadata-${name}.v1.sql`, {id: `literature.context-metadata.${name}`, version: 1, sha256, access: 'read', parameters: [TEXT], columns: Array.from({length: count}, () => TEXT)});
+    const load = (name: string, sha256: string, count: number) => AcceptedDataResource.load(catalog, package_, undefined, `data/context-metadata-${name}.v1.sql`, {id: `literature.context-metadata.${name}`, version: 1, sha256, access: 'read', parameters: [TEXT], columns: Array.from({length: count}, () => TEXT)});
     return new ContextMetadataResources(await load('header', 'b34406f491c6bbf0dc5da5a9eb31f6b37409b8de8caaa0f9319bf125ecb1a784', 1), await load('creators', '9ac0b30cc86ae93f1e42f82b9e123e122cac5fce8c4fd972c4d0244f999c9294', 2), await load('identifiers', 'aa4dd69c737cf0b24ef022da422207c9782301b06afb1f8349758c9a66171ed1', 2));
   }
   clone(): ContextMetadataResources {return new ContextMetadataResources(this.header.clone(), this.creators.clone(), this.identifiers.clone());}

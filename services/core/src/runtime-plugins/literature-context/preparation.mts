@@ -16,7 +16,7 @@ export class PreparationResources {
   private constructor(readonly context: PaperContextResources, readonly resources: readonly AcceptedDataResource[]) {}
   static async loadContext(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<PreparationResources> {return new PreparationResources(await PaperContextResources.load(catalog, package_), []);}
   static async load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<PreparationResources> {
-    const resources: AcceptedDataResource[] = []; for (const [name, sha256, codecs] of SPECS) resources.push(await AcceptedDataResource.load(catalog, package_, 'literature_library', `data/paper-context-${name}.v1.sql`, {id: `literature.paper-context.${name}`, version: 1, sha256, access: 'read', parameters: [{dataType: 'text', nullable: false}], columns: codecs.map(field)}));
+    const resources: AcceptedDataResource[] = []; for (const [name, sha256, codecs] of SPECS) resources.push(await AcceptedDataResource.load(catalog, package_, undefined, `data/paper-context-${name}.v1.sql`, {id: `literature.paper-context.${name}`, version: 1, sha256, access: 'read', parameters: [{dataType: 'text', nullable: false}], columns: codecs.map(field)}));
     return new PreparationResources(await PaperContextResources.load(catalog, package_), resources);
   }
   shape(index: number) {const resource = this.resources[index]; if (resource === undefined) throw new Error('fixed session resource index'); const error = new PluginDataError('plugin_data_result_incompatible', '旧阅读会话数据与固定契约不符。', this.context.packageKey(), resource.grant().id, 1, 'read'); error.safeCause = 'reading_session_data_shape'; return failure.data(error);}

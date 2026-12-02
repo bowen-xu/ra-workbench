@@ -123,5 +123,5 @@ export class BootstrapResources {
 }
 export class Loader {
   constructor(readonly catalog: RuntimePluginCatalog, readonly package_: RuntimePluginPackage) {}
-  load(name: string, sha256: string, access: 'read' | 'write', parameters: DataField[], columns: DataField[]) {return AcceptedDataResource.load(this.catalog, this.package_, 'literature_library', `data/nal-bootstrap-${name}.v1.sql`, {id: `literature.nal-bootstrap.${name}`, version: 1, sha256, access, parameters, columns});}
+  load(name: string, sha256: string, access: 'read' | 'write', parameters: DataField[], columns: DataField[]) {return AcceptedDataResource.load(this.catalog, this.package_, undefined, `data/nal-bootstrap-${name}.v1.sql`, {id: `literature.nal-bootstrap.${name}`, version: 1, sha256, access, parameters, columns});}
 }

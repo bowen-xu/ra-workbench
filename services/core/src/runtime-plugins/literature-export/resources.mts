@@ -340,5 +340,5 @@ const ASSETS:readonly(readonly[string,string,string])[]=[
 ];
 export class ResearchExportSql {
  private constructor(readonly statements:readonly(readonly[string,string])[]){}
- static async load(catalog:RuntimePluginCatalog,package_:RuntimePluginPackage):Promise<ResearchExportSql>{const statements:(readonly[string,string])[]=[];for(const[name,file,hash]of ASSETS)statements.push([name,await loadText(catalog,package_,'literature_library',`data/${file}`,hash)]);return new ResearchExportSql(statements);}
+ static async load(catalog:RuntimePluginCatalog,package_:RuntimePluginPackage):Promise<ResearchExportSql>{const statements:(readonly[string,string])[]=[];for(const[name,file,hash]of ASSETS)statements.push([name,await loadText(catalog,package_,undefined,`data/${file}`,hash)]);return new ResearchExportSql(statements);}
 }

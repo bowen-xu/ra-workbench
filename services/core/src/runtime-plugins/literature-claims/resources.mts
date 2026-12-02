@@ -41,6 +41,6 @@ export const ASSETS=[
 ] as const;
 export class ClaimsSql{
  private constructor(private readonly statements:ReadonlyMap<string,string>,readonly reads:EvidenceReadSql){}
- static async load(catalog:RuntimePluginCatalog,package_:RuntimePluginPackage){const statements=new Map<string,string>();for(const[key,name,hash]of ASSETS)statements.set(key,await loadText(catalog,package_,'literature_library','data/'+name,hash));return new ClaimsSql(statements,await EvidenceReadSql.load(catalog,package_));}
+ static async load(catalog:RuntimePluginCatalog,package_:RuntimePluginPackage){const statements=new Map<string,string>();for(const[key,name,hash]of ASSETS)statements.set(key,await loadText(catalog,package_,undefined,'data/'+name,hash));return new ClaimsSql(statements,await EvidenceReadSql.load(catalog,package_));}
  get(key:string){const value=this.statements.get(key);if(value===undefined)throw new Error('fixed claim statement');return value.replace(/\n+$/u,'');}
 }

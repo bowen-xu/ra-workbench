@@ -319,8 +319,8 @@ const ASSETS = [
 ] as const;
 export class KnowledgeSql {
   private constructor(private readonly statements:Map<string,string>){}
-  static async load(catalog:RuntimePluginCatalog,package_:RuntimePluginPackage){const statements=new Map<string,string>();for(const[name,sha]of ASSETS)statements.set(name,await loadText(catalog,package_,'literature_library','data/'+name,sha));return new KnowledgeSql(statements);}
-  private async extend(catalog:RuntimePluginCatalog,package_:RuntimePluginPackage,assets:readonly(readonly[string,string])[]){for(const[name,sha]of assets)this.statements.set(name,await loadText(catalog,package_,'literature_library','data/'+name,sha));return this;}
+  static async load(catalog:RuntimePluginCatalog,package_:RuntimePluginPackage){const statements=new Map<string,string>();for(const[name,sha]of ASSETS)statements.set(name,await loadText(catalog,package_,undefined,'data/'+name,sha));return new KnowledgeSql(statements);}
+  private async extend(catalog:RuntimePluginCatalog,package_:RuntimePluginPackage,assets:readonly(readonly[string,string])[]){for(const[name,sha]of assets)this.statements.set(name,await loadText(catalog,package_,undefined,'data/'+name,sha));return this;}
   static async loadPaper(catalog:RuntimePluginCatalog,package_:RuntimePluginPackage){return(await this.load(catalog,package_)).extend(catalog,package_,PAPER_ASSETS);}
   static async loadCapture(catalog:RuntimePluginCatalog,package_:RuntimePluginPackage){return(await this.load(catalog,package_)).extend(catalog,package_,CAPTURE_ASSETS);}
   static async loadManual(catalog:RuntimePluginCatalog,package_:RuntimePluginPackage){return(await this.load(catalog,package_)).extend(catalog,package_,MANUAL_ASSETS);}

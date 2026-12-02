@@ -10,7 +10,7 @@ export interface LifecycleResources extends Resources {}
 export class LifecycleResources {
   private constructor(resources: Resources) {Object.assign(this, resources);}
   static async load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<LifecycleResources> {
-    const load = (suffix: string, sha256: string, access: 'read' | 'write', parameters: DataField[], columns: DataField[]) => AcceptedDataResource.load(catalog, package_, 'literature_library', `data/literature-lifecycle-${suffix}.v1.sql`, {id: `literature.lifecycle.${suffix}`, version: 1, sha256, access, parameters, columns});
+    const load = (suffix: string, sha256: string, access: 'read' | 'write', parameters: DataField[], columns: DataField[]) => AcceptedDataResource.load(catalog, package_, undefined, `data/literature-lifecycle-${suffix}.v1.sql`, {id: `literature.lifecycle.${suffix}`, version: 1, sha256, access, parameters, columns});
     return new LifecycleResources({
       archive: await load('archive', '40f558f5b4fb07b5497f97439d75425f2a2fbbf08afd198409f4c7ac05014ec7', 'write', [TEXT], []),
       restore: await load('restore', 'e7c249b4d9b7fcaa4aa5ec9c6ff43f956ccadf2f6305051f66b488af59026a58', 'write', [TEXT], []),

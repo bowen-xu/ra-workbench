@@ -11,7 +11,7 @@ export class ReadingUnitResources {
   private constructor(private readonly key: string, private readonly resources: ReadonlyMap<string, AcceptedDataResource>) {}
   static async load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<ReadingUnitResources> {
     const resources = new Map<string, AcceptedDataResource>();
-    for (const spec of SPECS) resources.set(spec.key, await AcceptedDataResource.load(catalog, package_, 'literature_library', 'data/' + spec.file, {id: spec.id, version: 1, sha256: spec.sha, access: spec.access, parameters: [...spec.args], columns: [...spec.cols]}));
+    for (const spec of SPECS) resources.set(spec.key, await AcceptedDataResource.load(catalog, package_, undefined, 'data/' + spec.file, {id: spec.id, version: 1, sha256: spec.sha, access: spec.access, parameters: [...spec.args], columns: [...spec.cols]}));
     return new ReadingUnitResources(package_.packageKey, resources);
   }
   clone(): ReadingUnitResources {return new ReadingUnitResources(this.key, new Map([...this.resources].map(([key, value]) => [key, value.clone()])));}

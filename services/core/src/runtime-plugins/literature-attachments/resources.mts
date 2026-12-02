@@ -14,7 +14,7 @@ export class AttachmentResources {
   static async loadContentPath(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<AttachmentResources> {return AttachmentResources.loadSpecs(catalog, package_, [CONTENT_PATH]);}
   private static async loadSpecs(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage, specs: readonly Spec[]): Promise<AttachmentResources> {
     const statements = new Map<string, AcceptedDataResource>();
-    for (const spec of specs) statements.set(spec.key, await AcceptedDataResource.load(catalog, package_, 'literature_library', `data/${spec.file}`, {id: spec.id, version: 1, sha256: spec.sha256, access: spec.access, parameters: [...spec.parameters], columns: [...spec.columns]}));
+    for (const spec of specs) statements.set(spec.key, await AcceptedDataResource.load(catalog, package_, undefined, `data/${spec.file}`, {id: spec.id, version: 1, sha256: spec.sha256, access: spec.access, parameters: [...spec.parameters], columns: [...spec.columns]}));
     return new AttachmentResources(package_.packageKey, statements);
   }
   clone(): AttachmentResources {return new AttachmentResources(this.key, new Map([...this.statements].map(([key, value]) => [key, value.clone()])));}

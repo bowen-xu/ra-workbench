@@ -12,7 +12,7 @@ export class ContextCatalogResources implements PaperCatalogReader {
   static async load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<ContextCatalogResources> {
     const load = async (name: string, sha256: string) => {
       const id = `literature.context-catalog.${name}`;
-      try {return await AcceptedDataResource.load(catalog, package_, 'literature_library', `data/context-catalog-${name}.v1.sql`, {id, version: 1, sha256, access: 'read', parameters: [TEXT], columns: [TEXT, TEXT]});}
+      try {return await AcceptedDataResource.load(catalog, package_, undefined, `data/context-catalog-${name}.v1.sql`, {id, version: 1, sha256, access: 'read', parameters: [TEXT], columns: [TEXT, TEXT]});}
       catch (cause) {throw resourceFailure(cause, package_.packageKey, id);}
     };
     return new ContextCatalogResources(await load('papers', '248da1be21fc97b914c0631a2fe59353ac80849471fe7e8d6072ff0d1ed5e7f6'), await load('pdf-attachments', 'e9bffd3fa0ece61539bd06341b6a659725c686f43733074fe81dcbc7f4c13be4'));

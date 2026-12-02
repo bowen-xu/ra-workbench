@@ -8,9 +8,10 @@ import {digest} from './files.mts';
 export class AcceptedDataResource {
   #grant: DataResourceGrant; #sql: string; #packageKey: string; #ownerId: string;
   private constructor(grant: DataResourceGrant, sql: string, packageKey: string, ownerId: string) {this.#grant = grant; this.#sql = sql; this.#packageKey = packageKey; this.#ownerId = ownerId;}
-  static async load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage, ownerId: string, path: string, grant: DataResourceGrant): Promise<AcceptedDataResource> {
+  static async load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage, ownerId: string | undefined, path: string, grant: DataResourceGrant): Promise<AcceptedDataResource> {
     try {validateDataResourceGrant(grant);} catch (cause) {throw RuntimePluginError.new('runtime_plugin_data_grant_invalid', `SQL资源的Core授权元数据无效：${String(cause)}。`).package(package_.packageKey).resource(path);}
-    return new AcceptedDataResource(structuredClone(grant), await loadText(catalog, package_, ownerId, path, grant.sha256), package_.packageKey, ownerId);
+    const owner = ownerId ?? packageOwner(package_);
+    return new AcceptedDataResource(structuredClone(grant), await loadText(catalog, package_, owner, path, grant.sha256), package_.packageKey, owner);
   }
   grant(): DataResourceGrant {return this.#grant;}
   sql(): string {return this.#sql;}
@@ -19,9 +20,10 @@ export class AcceptedDataResource {
   clone(): AcceptedDataResource {return new AcceptedDataResource(structuredClone(this.#grant), this.#sql, this.#packageKey, this.#ownerId);}
   [inspect.custom](): string {return 'AcceptedDataResource';}
 }
-export async function loadText(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage, ownerId: string, path: string, sha256: string): Promise<string> {
+export async function loadText(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage, ownerId: string | undefined, path: string, sha256: string): Promise<string> {
+  const owner = ownerId ?? packageOwner(package_);
   const error = (code: string, message: string) => RuntimePluginError.new(code, message).package(package_.packageKey).resource(path);
-  if ((package_.manifest as Record<string, unknown>)?.id !== ownerId) throw error('runtime_plugin_data_owner_mismatch', 'SQL资源的插件包拥有者与Core授权不符。');
+  if ((package_.manifest as Record<string, unknown>)?.id !== owner) throw error('runtime_plugin_data_owner_mismatch', 'SQL资源的插件包拥有者与Core授权不符。');
   const resource = async (relative: string) => {try {return await catalog.resource(package_.packageKey, relative);} catch (cause) {if (cause instanceof RuntimePluginError) throw cause.package(package_.packageKey).resource(relative); throw cause;}};
   const manifestBytes = (await resource('manifest.json')).bytes; let manifest;
   try {manifest = decodeJsonValue(manifestBytes);} catch {throw RuntimePluginError.new('runtime_plugin_manifest_invalid', 'SQL资源所属插件包的manifest不是有效JSON。').package(package_.packageKey).resource('manifest.json');}
@@ -31,4 +33,9 @@ export async function loadText(catalog: RuntimePluginCatalog, package_: RuntimeP
   const invalid = () => error('runtime_plugin_data_sql_invalid', 'SQL资源必须是非空且不含NUL的UTF-8文本。'); let sql: string;
   try {sql = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);} catch {throw invalid();}
   if (sql.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '') === '' || sql.includes('\0')) throw invalid(); return sql;
+}
+function packageOwner(package_: RuntimePluginPackage): string {
+  const manifest = package_.manifest as Record<string, unknown>;
+  if (typeof manifest.id !== 'string' || manifest.id.length === 0) throw RuntimePluginError.new('runtime_plugin_manifest_invalid', 'SQL资源所属插件包缺少有效身份。').package(package_.packageKey);
+  return manifest.id;
 }

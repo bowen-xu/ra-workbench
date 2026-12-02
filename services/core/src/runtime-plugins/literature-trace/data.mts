@@ -15,7 +15,7 @@ const text = (nullable: boolean): DataField => ({dataType: 'text', nullable});
 export class TraceResources {
   private constructor(readonly read: AcceptedDataResource, readonly expire: AcceptedDataResource, readonly markSent: AcceptedDataResource) {}
   static async load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<TraceResources> {
-    const load = (name: string, sha256: string, access: DataAccess, columns: DataField[]) => AcceptedDataResource.load(catalog, package_, 'literature_library', `data/trace-${name}.v1.sql`, {id: `literature.retrieval.trace-${name}`, version: 1, sha256, access, parameters: [text(false)], columns});
+    const load = (name: string, sha256: string, access: DataAccess, columns: DataField[]) => AcceptedDataResource.load(catalog, package_, undefined, `data/trace-${name}.v1.sql`, {id: `literature.retrieval.trace-${name}`, version: 1, sha256, access, parameters: [text(false)], columns});
     return new TraceResources(await load('read', '3dc4391e2def0bbaf1318012d8e66ba6a1007e680f12d961d82f9cb8402da016', 'read', [text(true), text(false), text(false), text(false), text(false), {dataType: 'integer', nullable: false}]),
       await load('expire', 'f9558d513ed49347de972312fd1562453b39d46397ec20c96578c67dd0173424', 'write', []), await load('mark-sent', 'bf5ab9a69362afebd1eb5c27669d2fdbcca17acf7b2f21c6abfc06dc5fb672b4', 'write', []));
   }

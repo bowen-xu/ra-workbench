@@ -11,7 +11,7 @@ const TEXT: DataField = {dataType: 'text', nullable: false}, INTEGER: DataField 
 export class ReadingEvidenceResources implements ExplicitReadingEvidence {
   private constructor(private readonly hash: AcceptedDataResource, private readonly rows: AcceptedDataResource) {}
   static async load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<ReadingEvidenceResources> {
-    const load = (name: string, sha256: string, parameters: DataField[], columns: DataField[]) => AcceptedDataResource.load(catalog, package_, 'literature_library', `data/reading-evidence-${name}.v1.sql`, {id: `literature.reading-evidence.${name}`, version: 1, sha256, access: 'read', parameters, columns});
+    const load = (name: string, sha256: string, parameters: DataField[], columns: DataField[]) => AcceptedDataResource.load(catalog, package_, undefined, `data/reading-evidence-${name}.v1.sql`, {id: `literature.reading-evidence.${name}`, version: 1, sha256, access: 'read', parameters, columns});
     return new ReadingEvidenceResources(await load('snapshot-hash', '9fd93259f0cb66e07ac7759be59697ea33c853cbf9a5df428d8fd15e868d5f7d', [TEXT, TEXT], [TEXT]), await load('snapshot-rows', '17bdfcf4e74fe021b781f8bcdb48f8a35266f3e99f4f7c6c8af107a9b8388e6b', [TEXT], [TEXT, TEXT, TEXT, INTEGER, TEXT, TEXT]));
   }
   clone(): ReadingEvidenceResources {return new ReadingEvidenceResources(this.hash.clone(), this.rows.clone());}

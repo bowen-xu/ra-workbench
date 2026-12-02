@@ -67,7 +67,7 @@ export class CaptureResources {
   private constructor(private readonly statements: ReadonlyMap<string, string>) {}
   static async load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<CaptureResources> {
     const statements = new Map<string, string>();
-    for (const [key, file, sha] of ASSETS) statements.set(key, await loadText(catalog, package_, 'literature_library', 'data/' + file, sha));
+    for (const [key, file, sha] of ASSETS) statements.set(key, await loadText(catalog, package_, undefined, 'data/' + file, sha));
     return new CaptureResources(statements);
   }
   sql(key: string): string {const sql = this.statements.get(key); if (sql === undefined) throw new Error('fixed browser capture statement'); return sql;}

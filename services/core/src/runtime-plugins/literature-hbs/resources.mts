@@ -9,7 +9,7 @@ export class HbsReadingEvidenceResources {
   private constructor(private readonly explicit: ReadingEvidenceResources, private readonly latest: AcceptedDataResource) {}
   static async load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<HbsReadingEvidenceResources> {
     const explicit = await ReadingEvidenceResources.load(catalog, package_), text = {dataType: 'text', nullable: false} as const;
-    const latest = await AcceptedDataResource.load(catalog, package_, 'literature_library', 'data/reading-evidence-validation-latest.v1.sql', {id: 'literature.reading-evidence.validation-latest', version: 1, sha256: 'bfc8196efd5310654731f39829cf65e00c1d1eeba62225263923b65e17815e84', access: 'read', parameters: [text], columns: [text]});
+    const latest = await AcceptedDataResource.load(catalog, package_, undefined, 'data/reading-evidence-validation-latest.v1.sql', {id: 'literature.reading-evidence.validation-latest', version: 1, sha256: 'bfc8196efd5310654731f39829cf65e00c1d1eeba62225263923b65e17815e84', access: 'read', parameters: [text], columns: [text]});
     return new HbsReadingEvidenceResources(explicit, latest);
   }
   packageKey(): string {return this.explicit.packageKey();}

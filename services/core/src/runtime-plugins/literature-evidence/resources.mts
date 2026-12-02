@@ -25,6 +25,6 @@ export const ASSETS=[
 ] as const;
 export class EvidenceReadSql{
  private constructor(private readonly statements:ReadonlyMap<string,string>){}
- static async load(catalog:RuntimePluginCatalog,package_:RuntimePluginPackage){const statements=new Map<string,string>();for(const[key,name,hash]of ASSETS)statements.set(key,await loadText(catalog,package_,'literature_library','data/'+name,hash));return new EvidenceReadSql(statements);}
+ static async load(catalog:RuntimePluginCatalog,package_:RuntimePluginPackage){const statements=new Map<string,string>();for(const[key,name,hash]of ASSETS)statements.set(key,await loadText(catalog,package_,undefined,'data/'+name,hash));return new EvidenceReadSql(statements);}
  get(key:string){const value=this.statements.get(key);if(value===undefined)throw new Error('fixed evidence read');return value.replace(/\n+$/u,'');}
 }

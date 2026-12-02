@@ -18,7 +18,7 @@ export class NalQueryResources {
 
   static async load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<NalQueryResources> {
     const load = (name: string, sha256: string, access: DataAccess, parameters: readonly DataField[], columns: readonly DataField[]) =>
-      AcceptedDataResource.load(catalog, package_, 'literature_library', `data/nal-query-${name}.v1.sql`, {
+      AcceptedDataResource.load(catalog, package_, undefined, `data/nal-query-${name}.v1.sql`, {
         id: `literature.nal-query-collections.${name}`, version: 1, sha256, access, parameters, columns,
       });
     return new NalQueryResources(

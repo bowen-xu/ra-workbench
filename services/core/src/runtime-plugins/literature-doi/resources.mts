@@ -13,4 +13,4 @@ export class DoiResources {
   }
   packageKey(): string {return this.key;}
 }
-function load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage, suffix: string, sha256: string, parameters: DataField[]): Promise<AcceptedDataResource> {return AcceptedDataResource.load(catalog, package_, 'literature_library', `data/doi-preview-${suffix}.v1.sql`, {id: `literature.doi-preview.${suffix}`, version: 1, sha256, access: 'write', parameters, columns: []});}
+function load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage, suffix: string, sha256: string, parameters: DataField[]): Promise<AcceptedDataResource> {return AcceptedDataResource.load(catalog, package_, undefined, `data/doi-preview-${suffix}.v1.sql`, {id: `literature.doi-preview.${suffix}`, version: 1, sha256, access: 'write', parameters, columns: []});}
