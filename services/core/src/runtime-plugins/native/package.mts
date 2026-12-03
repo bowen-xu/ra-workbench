@@ -39,6 +39,7 @@ export async function stageFor(catalog: RuntimePluginCatalog, key: string, profi
 }
 export function versionValid(version: string): boolean {return /^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$/u.test(version);}
 function validatePackage(manifest: PackageManifest, profile: NativeProfile): NativeEntry {
+  if (manifest.nativeRole !== null && manifest.nativeRole !== profile) throw profileError(profile);
   if ('entry' in manifest) {
     if (profile === NativeProfile.SourceTrace) validateCombined(manifest);
     else if (profile === NativeProfile.ProjectFiles) validateWritingCombined(manifest); else throw profileError(profile);

@@ -5,8 +5,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import type {TestContext} from 'node:test';
-import {CatalogDraftSerde, type CatalogDraft} from '@research-assistant/workbench-backend-sdk/catalog-save';
-import {CatalogOutputSerde} from '@research-assistant/workbench-backend-sdk/catalog';
+import {CatalogDraftSerde, CAPABILITY_ID as SAVE, type CatalogDraft} from '@research-assistant/workbench-backend-sdk/catalog-save';
+import {CatalogOutputSerde, CAPABILITY_ID as READ} from '@research-assistant/workbench-backend-sdk/catalog';
+import {CAPABILITY_ID as IMPORT_JOBS} from '@research-assistant/workbench-backend-sdk/import-jobs';
 import {encodeJsonValue, decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {LiteratureTraceService} from '../../../../src/runtime-plugins/literature-trace/service.mts';
 import {NativeHost} from '../../../../src/runtime-plugins/native/transport.mts';
@@ -34,7 +35,7 @@ export class Fixture {
       }}}], rules: {sourceKind: 'bibtex', importedState: 'imported', failedState: 'failed', finishStates: {noFailed: 'completed', noImported: 'failed', mixed: 'completed_with_errors'}, notFoundMessage: '找不到文献或附件', emptyTitleMessage: '标题不能为空', unsupportedTypePrefix: '不支持的文献类型：', databaseErrorPrefix: '文献数据库操作失败：'}
     }}})) : CatalogOutputSerde.decode(encodeJsonValue({kind: 'importJobsProjection', outcome: {status: 'notFound', message: '找不到文献或附件'}}));
     const encoded = Buffer.from(CatalogOutputSerde.encode(output)).toString(); assert.equal(encoded.includes("'"), false, 'fixed synthetic shell literal'); const script = HOST.replace('__OUTPUT__', encoded).replace('__PREPARE__', bibtex ? PREPARE : CANCEL_PREPARE).replace('__FINISH__', bibtex ? EXIT_PROJECT : SHUTDOWN);
-    const {root: package_, catalog} = await literatureFixture(t, Buffer.from(script)), root = path.join(package_.path, 'writing'), file = path.join(root, 'manifest.json'), manifest = await readManifest(file); for (const id of ['literature.import-jobs', 'source.catalog-read', 'source.catalog-save']) array(manifest.provides).push({id, version: 1n}); await fs.writeFile(file, encodeJsonValue(manifest));
+    const {root: package_, catalog} = await literatureFixture(t, Buffer.from(script)), root = path.join(package_.path, 'writing'), file = path.join(root, 'manifest.json'), manifest = await readManifest(file); for (const id of [IMPORT_JOBS, READ, SAVE]) array(manifest.provides).push({id, version: 1n}); await fs.writeFile(file, encodeJsonValue(manifest));
     for (const [prefix, names] of [['import-jobs', ['header', 'results', 'create-header', 'insert-pending', 'counts', 'finish', 'result', 'list-ids', 'cancel']], ['catalog', ['list-active-ids', 'search-fts-ids', 'search-year-ids', 'item-main', 'item-creators', 'item-tags', 'item-attachments', 'item-project-ids', 'item-metadata-sources']], ['catalog-save', ['item-upsert', 'creators-delete', 'creator-insert', 'item-creator-insert', 'doi-delete', 'doi-insert', 'tags-delete', 'tag-insert', 'item-tag-insert', 'provenance-upsert', 'search-delete', 'search-insert', 'duplicate-doi-ids', 'duplicate-title-ids', 'duplicate-insert']]] as const) for (const name of names) {const file = `${prefix}-${name}.v1.sql`; await fs.copyFile(path.join(resourceDirectory(), file), path.join(root, 'data', file));}
     const key = requireFixtureValue((await catalog.discover()).packages[0]).packageKey, staged = await stageFor(catalog, key, NativeProfile.SourceTrace); assert.ok(staged.inputDirectory); const directory = staged.inputDirectory.path(), executable = staged.directory.path(), host = NativeHost.spawnFor(staged, key, NativeProfile.SourceTrace); await timeout(host.initialize());
     const service = new LiteratureTraceService(catalog), slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();} return new Fixture(await CoreFixture.new(t), service, key, directory, executable, draft, package_);

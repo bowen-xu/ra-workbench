@@ -8,6 +8,7 @@ export interface Manifest {
   readonly "id": string;
   readonly "version": string;
   readonly "apiVersion": number;
+  readonly "nativeRole": ("preview" | "project" | "source" | null);
   readonly "displayName": (string | null);
   readonly "description": (string | null);
   readonly "dependencies": Requirements;
@@ -21,6 +22,7 @@ export const ManifestSerde = defineSerde<Manifest>({kind:'struct',denyUnknown:tr
   "id": {shape: {kind: 'string'}},
   "version": {shape: {kind: 'string'}},
   "apiVersion": {shape: {kind: 'u32'}},
+  "nativeRole": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
   "displayName": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
   "description": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
   "dependencies": {shape: {kind: 'ref', resolve: () => RequirementsSerde.shape}},
@@ -81,6 +83,7 @@ export interface CombinedManifest {
   readonly "id": string;
   readonly "version": string;
   readonly "apiVersion": number;
+  readonly "nativeRole": ("preview" | "project" | "source" | null);
   readonly "displayName": (string | null);
   readonly "description": (string | null);
   readonly "dependencies": Requirements;
@@ -97,6 +100,7 @@ export const CombinedManifestSerde = defineSerde<CombinedManifest>({kind:'struct
   "id": {shape: {kind: 'string'}},
   "version": {shape: {kind: 'string'}},
   "apiVersion": {shape: {kind: 'u32'}},
+  "nativeRole": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
   "displayName": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
   "description": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
   "dependencies": {shape: {kind: 'ref', resolve: () => RequirementsSerde.shape}},
@@ -121,11 +125,11 @@ export const CoreRequirementsSerde = defineSerde<CoreRequirements>({kind:'struct
 export interface CoreRequirement {
   readonly "id": string;
   readonly "version": number;
-  readonly "provider": string;
+  readonly "provider": (string | null);
 }
 
 export const CoreRequirementSerde = defineSerde<CoreRequirement>({kind:'struct',denyUnknown:true,fields:{
   "id": {shape: {kind: 'string'}},
   "version": {shape: {kind: 'u32'}},
-  "provider": {shape: {kind: 'string'}}
+  "provider": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true}
 }});

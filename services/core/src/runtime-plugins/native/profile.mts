@@ -14,6 +14,7 @@ export const NativeProfile = {
     return profile === 'preview' ? sdk.protocol.CAPABILITY_ID : profile === 'project' ? sdk.project_files_protocol.CAPABILITY_ID : SOURCE_TRACE_CAPABILITY;
   },
   protocolVersion(profile: NativeProfile): number {return profile === 'preview' ? 1 : 2;},
-  executableName(profile: NativeProfile): string {return `native-${profile}.host`;},
+  // No file extension: bundled Node ESM hosts launched via `#!/usr/bin/env node` fail with ERR_UNKNOWN_FILE_EXTENSION on unknown extensions.
+  executableName(profile: NativeProfile): string {return `native-${profile}-host`;},
   maxFrameBytes(_profile: NativeProfile): number {return 64 * 1024 * 1024;},
 } as const;

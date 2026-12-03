@@ -12,7 +12,7 @@ function capabilitiesValid(values: CombinedManifest['provides']): boolean {
   return values.length > 0 && unique(values.map(value => value.id)) && values.every(value => value.id.length > 0 && value.version === 1);
 }
 function requirementsValid(values: CombinedManifest['consumes']['required']): boolean {
-  return unique(values.map(value => value.id)) && values.every(value => value.id.length > 0 && value.provider.length > 0 && value.version === 1);
+  return unique(values.map(value => value.id)) && values.every(value => value.id.length > 0 && (value.provider === null || value.provider.length > 0) && value.version === 1);
 }
 export function validate(manifest: CombinedManifest): void {
   const profile = NativeProfile.ProjectFiles;
