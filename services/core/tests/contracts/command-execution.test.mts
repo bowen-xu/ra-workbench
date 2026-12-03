@@ -6,6 +6,7 @@ import {executeCoreCommand} from '../../src/app/command-execution.mts';
 import {encodeCoreCommandResult} from '../../src/app/command-results.mts';
 import {dispatchCoreCommand} from '../../src/app/command-dispatch.mts';
 import {commandExecutors} from '../../src/app/commands/execution.mts';
+import {commandArgumentCodecs} from '../../src/app/commands/arguments.mts';
 import {originalCommandBindings} from '../../src/app/command-bindings.mts';
 import {UnknownCommandError} from '../../src/app/command-arguments.mts';
 import type {CommandContext} from '../../src/app/command-context.mts';
@@ -45,7 +46,7 @@ async function isolated(t: TestContext): Promise<string> {
 
 test('execution covers the original 528 commands in source order', () => {
   assert.equal(Object.keys(commandExecutors).length, 528);
-  assert.deepEqual(Object.keys(commandExecutors), originalCommandBindings.map(binding => binding.name));
+  assert.deepEqual(Object.keys(commandExecutors), Object.keys(commandArgumentCodecs));
 });
 
 test('invalid arguments and unavailable platform commands fail before any owner access', async () => {

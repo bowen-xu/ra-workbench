@@ -48,7 +48,7 @@ export async function executePluginNativeOperation(context: CommandContext, requ
   const identity = {requestId, command: operation};
   let result: unknown;
   try {
-    result = await executeCoreCommand(context, operation, encodeJsonValue({...decoded, packageKey}));
+    result = await executeCoreCommand(context, operation, encodeJsonValue({...decoded, packageKey}), process.platform, true);
   } catch (cause) {
     if (cause instanceof CommandArgumentsError) return {...identity, ok: false, error: {kind: 'runtime', failure: {
       code: cause.code, message: cause.message, phase: 'arguments', diagnostic: cause.diagnostic,

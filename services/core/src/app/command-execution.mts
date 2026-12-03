@@ -7,7 +7,9 @@ import {commandExecutors} from './commands/execution.mts';
  * Do not structured-clone them or JSON.stringify classes/bigints here.
  */
 export async function executeCoreCommand(context: CommandContext, name: string, payload: Uint8Array,
-  platform: NodeJS.Platform = process.platform): Promise<unknown> {
-  if (!isCommandName(name) || !activeCommandBindings(platform).some(binding => binding.name === name)) throw new UnknownCommandError();
+  platform: NodeJS.Platform = process.platform, allowRuntimeOperation = false): Promise<unknown> {
+  if (!isCommandName(name) || (!allowRuntimeOperation && !activeCommandBindings(platform).some(binding => binding.name === name))) {
+    throw new UnknownCommandError();
+  }
   return await commandExecutors[name](context, payload);
 }

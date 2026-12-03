@@ -2,8 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {encodeCoreCommandResult} from '../../src/app/command-results.mts';
 import {commandResultCodecs} from '../../src/app/commands/results.mts';
-import {originalCommandBindings} from '../../src/app/command-bindings.mts';
 import {UnknownCommandError} from '../../src/app/command-arguments.mts';
+import {commandArgumentCodecs} from '../../src/app/commands/arguments.mts';
 import {StartResponse, StartResponseSerde} from '../../src/agent/submission-response.mts';
 import {SqlImmediateDiagnostic, SqlImmediateDiagnosticSerde} from '../../src/data-interface/sql-immediate/types.mts';
 import {SaveStatusSerde, ConfigurationEnvironmentSerde, StartStatusSerde, HandoffResolutionSerde} from '../../src/agent/context-session/command-results.mts';
@@ -15,7 +15,7 @@ const id = '20000000-0000-4000-8000-000000000001';
 const text = (value: Uint8Array): string => Buffer.from(value).toString();
 
 test('all 528 original results have a wire binding in original order, with the original binary exception', () => {
-  assert.deepEqual(Object.keys(commandResultCodecs), originalCommandBindings.map(binding => binding.name));
+  assert.deepEqual(Object.keys(commandResultCodecs), Object.keys(commandArgumentCodecs));
   assert.equal(Object.keys(commandResultCodecs).length, 528);
   assert.deepEqual(Object.entries(commandResultCodecs).filter(([, value]) => value.kind === 'bytes').map(([name]) => name), ['read_runtime_attachment']);
   assert.throws(() => encodeCoreCommandResult('toString', null), UnknownCommandError);

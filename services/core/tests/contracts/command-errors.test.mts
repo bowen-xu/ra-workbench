@@ -2,8 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {encodeCoreCommandError, projectOwnedError} from '../../src/app/command-errors.mts';
 import {commandErrorEncoders, errorOwners} from '../../src/app/commands/errors.mts';
-import {originalCommandBindings} from '../../src/app/command-bindings.mts';
 import {UnknownCommandError} from '../../src/app/command-arguments.mts';
+import {commandArgumentCodecs} from '../../src/app/commands/arguments.mts';
 import {CommandError, ProjectError} from '../../src/project.mts';
 import {NotesCommandError, NotesError} from '../../src/notes/error.mts';
 import {NativeHostError, NativeHostErrorSerde} from '../../src/runtime-plugins/native/diagnostics.mts';
@@ -16,7 +16,7 @@ import {ContextConfigurationFailure} from '../../src/data-interface/sql-immediat
 function text(value: Uint8Array | null): string {assert.ok(value); return Buffer.from(value).toString();}
 
 test('all 528 original commands bind declared errors, with fixed constructor owners', () => {
-  assert.deepEqual(Object.keys(commandErrorEncoders), originalCommandBindings.map(binding => binding.name));
+  assert.deepEqual(Object.keys(commandErrorEncoders), Object.keys(commandArgumentCodecs));
   assert.equal(Object.keys(errorOwners).length, 59);
   assert.throws(() => encodeCoreCommandError('toString', 'failure'), UnknownCommandError);
   assert.equal(encodeCoreCommandError('create_project', {code: 'invalid_project', message: 'spoof'}), null);
