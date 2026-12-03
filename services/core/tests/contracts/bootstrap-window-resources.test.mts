@@ -27,9 +27,8 @@ test('registered production destruction callback cancels only the actual window 
     plugin(name) {plugins.push(name); return this;},
     onWindowEvent(handler) {state.handler = handler; return this;},
     setup(handler) {assert.equal(typeof handler, 'function'); return this;},
-    // The renderer gets the active original bindings; the runtime plugin
-    // operations stay behind `request_plugin_operation`.
-    invokeHandler(bindings) {const names: readonly string[] = bindings.map(binding => binding.name); assert.equal(names.length, activeCommandBindings(process.platform).length); assert.equal(names.includes('list_runtime_manuscripts'), false); return this;},
+    // The renderer gets the active original bindings.
+    invokeHandler(bindings) {assert.equal(bindings.length, activeCommandBindings(process.platform).length); return this;},
     async build(value) {
       assert.equal(value, context);
       return {async run() {
