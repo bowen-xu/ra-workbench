@@ -12,6 +12,7 @@ import {CompileManager} from '../../src/compile-activity.mts';
 import {TextFileError} from '../../src/scoped-text-files.mts';
 import {RuntimePluginError} from '../../src/runtime-plugins/index.mts';
 import type {Connection} from '../../src/storage/connection.mts';
+import type {ReferenceKeeper} from '../../src/agent/repository/record-references.mts';
 import {fixture as baseFixture,key,sha} from './writing-file-recovery-fixture.mts';
 import {statements} from './writing-file-mutations-sql.mts';
 export {key,sha,statements};
@@ -27,7 +28,8 @@ export async function fixture(t:TestContext){
  const selected={packageKey:key,manifest};
  const record:unknown=await Reflect.apply(CatalogResources.load,CatalogResources,[catalog,selected]);assert.ok(record instanceof CatalogResources);
  const changes:unknown=await Reflect.apply(ChangeResources.load,ChangeResources,[catalog,selected]);assert.ok(changes instanceof ChangeResources);
- const deletion:unknown=await Reflect.apply(DeletionResources.load,DeletionResources,[catalog,selected]);assert.ok(deletion instanceof DeletionResources);
+ // This schema has no Core owner of referring rows; a test names the keepers it needs.
+ const keepers:ReferenceKeeper[]=[],deletion:unknown=await Reflect.apply(DeletionResources.load,DeletionResources,[catalog,selected,keepers]);assert.ok(deletion instanceof DeletionResources);
  const manager=new CompileManager(),cacheRoot=path.join(f.directory,'cache',f.id);await mkdir(cacheRoot);await writeFile(path.join(cacheRoot,'retained.pdf'),'synthetic cache');
  const physical:string[]=[],access=f.access;let fault:{method:string;cause:unknown}|null=null;
  const files=new Proxy(access,{get(target,property){const value:unknown=Reflect.get(target,property);if(typeof value!=='function')return value;return(...args:unknown[])=>{if(['save','create','rename','delete'].includes(String(property)))assert.equal(f.held,1,'original connection stays held across physical mutation');physical.push(String(property)+':'+String(args[0]??''));if(fault?.method===property)throw fault.cause;return Reflect.apply(value,target,args);};}});
@@ -40,5 +42,5 @@ export async function fixture(t:TestContext){
  async function seedIndex(relativePath='main.tex',fileKind='tex'){const [text,hash]=await access.read(relativePath);await f.resources.index(db,f.id,relativePath,fileKind,BigInt(Buffer.byteLength(text)),hash);}
  async function archived(){await db.run("update manuscripts set status='archived' where id=?1",[f.id]);}
  function request(content='next 文本 🧪',relativePath='main.tex',expectedSha256:string|null=null):SaveFileRequest{return {manuscriptId:f.id,relativePath,content,expectedSha256};}
- return Object.assign(f,{record,changes,deletion,manager,cacheRoot,physical,decide,seedIndex,archived,request,setProjection(value:typeof projection){projection=value;},setChangeAction(value:typeof action){action=value;},setPhysicalFault(method:string,cause:unknown){fault={method,cause};},setExec(value:typeof execHook){execHook=value;}});
+ return Object.assign(f,{record,changes,deletion,keepers,manager,cacheRoot,physical,decide,seedIndex,archived,request,setProjection(value:typeof projection){projection=value;},setChangeAction(value:typeof action){action=value;},setPhysicalFault(method:string,cause:unknown){fault={method,cause};},setExec(value:typeof execHook){execHook=value;}});
 }

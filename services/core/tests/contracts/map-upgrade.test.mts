@@ -10,7 +10,7 @@ import {sources} from '../../src/app/core-sources.mts';
 import {RuntimeEvents} from '../../src/runtime-events.mts';
 import {openNoteProjectionRuntime} from '../../src/notes/catalog/node-runtime.mts';
 
-/** A deployed v234 pair: the same physical database and log without the new migration. */
+/** A deployed v234 pair: the same physical database and log without the newer migrations. */
 test('a deployed v234 database upgrades in place, keeps its data and reopens', async t => {
   const parent = resolve('.tmp/map-fixture-upgrade'); await mkdir(parent, {recursive: true});
   const root = await mkdtemp(join(parent, 'db-')); t.after(() => rm(root, {recursive: true, force: true}));
@@ -43,7 +43,7 @@ test('a deployed v234 database upgrades in place, keeps its data and reopens', a
         // The frozen migration owns one state row; it carries no plugin data.
         assert.deepEqual(await sql.get(`select legacy_imported, themes_revision from ${legacyTable('state')}`), {legacy_imported: 0, themes_revision: 0});
         assert.equal((await sql.get('select count(*) as count from plugin_data_adoptions'))?.count, 0);
-        assert.equal(Number((await sql.get('select version from schema_migrations order by version desc limit 1'))?.version), 237);
+        assert.equal(Number((await sql.get('select version from schema_migrations order by version desc limit 1'))?.version), 238);
       });
     } finally {await store.sharedAgentConnection().close();}
   }

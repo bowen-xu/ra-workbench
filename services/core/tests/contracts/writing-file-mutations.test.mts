@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {test} from 'node:test';
+import {test,type TestContext} from 'node:test';
 import {readFile,writeFile as writeBytes,mkdir,symlink,access} from 'node:fs/promises';
 import path from 'node:path';
 import sqlite3 from '@appthreat/sqlite3';
@@ -13,11 +13,21 @@ import {DataError} from '../../src/data-interface/error.mts';
 import {PluginDataError} from '../../src/data-interface/plugin-resources.mts';
 import type {OutcomeState} from '../../src/runtime-plugins/project-files/files/checkpoints.mts';
 import type {FileChangeRequest} from '@research-assistant/workbench-backend-sdk/writing-file';
+import type {ReferenceKeeper} from '../../src/agent/repository/record-references.mts';
 import {fixture,key,sha} from './writing-file-mutations-fixture.mts';
 const outcome=():OutcomeState=>({value:{status:'notStarted'}});
 function native(error:unknown,code:string):error is NativeHostError{assert.ok(error instanceof NativeHostError);assert.equal(error.code,code);return true;}
 function dataError(code='fixture_refused'){return new PluginDataError(code,'synthetic resource refusal',key,'project.sources.file-upsert',1,'write');}
 async function missing(filename:string){await assert.rejects(access(filename));}
+type Fixture=Awaited<ReturnType<typeof fixture>>;
+/** A Core owner whose rows still refer to the record, over one table of this fixture. */
+function referring(table:string,reason:string):ReferenceKeeper{return {reason,async refersTo(db){return Boolean((await db.get(`select exists(select 1 from ${table}) as present`))?.present);},async removeFor(){assert.fail('a record that is still referred to is not deleted');}};}
+/** A Core owner that keeps rows only for the record and settles them after its deletion. */
+function following(table:string,fails=false):ReferenceKeeper{return {reason:'仅随记录存在的行',refersTo:async()=>false,async removeFor(db){if(fails)throw new Error('owner store unavailable');await db.run(`delete from ${table}`);}};}
+async function withDependents(t:TestContext){const f=await fixture(t);await f.archived();await f.db.exec("create table fixture_dependents(value text);insert into fixture_dependents values('referred')");return f;}
+/** The record as the package statement reads it. */
+async function records(f:Fixture){return (await f.operation.resources.projects.get(f.db,f.id)).rows.length;}
+async function rows(f:Fixture,table:string){return (await f.db.get(`select count(*) as count from ${table}`))?.count;}
 
 for(const mode of ['Save','Create'] as const)test(mode+' persists actual bytes, exact index and original raw response path',async t=>{
  const f=await fixture(t),saved=outcome(),relative=mode==='Create'?' new.tex ':' main.tex ',request=f.request('new 中文 🧪',relative),operation=f.makeOperation({kind:'List'});const result=await writeFile(operation,request,mode,f.record,saved);assert.deepEqual(result,{kind:'Read',file:{relativePath:relative,content:request.content,sha256:sha(request.content)}});assert.equal(await readFile(path.join(f.root,relative.trim()),'utf8'),request.content);const rows=await f.indexed();assert.equal(rows[0]?.byte_size,BigInt(Buffer.byteLength(request.content)));assert.equal(rows[0]?.sha256,sha(request.content));assert.deepEqual(saved.value,{status:'committed',itemId:f.id});assert.equal(f.held,0);assert.equal(f.db.inTransaction,false);
@@ -96,7 +106,7 @@ test('file deletion removes actual bytes and index while leaving the other sourc
 });
 
 test('file deletion SQL refusal preserves missing physical bytes and the original SQL identity',async t=>{
- const f=await fixture(t),saved=outcome();await f.access.save('other.tex','delete me',null);await f.seedIndex('other.tex');await f.db.exec("create trigger deny_delete before delete on manuscript_files begin select raise(abort,'PRIVATE_FILE_DELETE');end");await assert.rejects(change(f.makeOperation({kind:'List'}),{kind:'delete',manuscriptId:f.id,relativePath:'other.tex'},f.changes,saved),error=>{assert.ok(native(error,'storage_error'));assert.equal(error.dataError?.resourceId,'project.sources.file-delete');assert.equal(error.message.includes('PRIVATE_FILE_DELETE'),false);return true;});await missing(path.join(f.root,'other.tex'));assert.equal((await f.indexed()).length,1);assert.equal(saved.value.status,'unknown');
+ const f=await fixture(t),saved=outcome();await f.access.save('other.tex','delete me',null);await f.seedIndex('other.tex');await f.db.exec("create trigger deny_delete before delete on manuscript_files begin select raise(abort,'PRIVATE_FILE_DELETE');end");await assert.rejects(change(f.makeOperation({kind:'List'}),{kind:'delete',manuscriptId:f.id,relativePath:'other.tex'},f.changes,saved),error=>{assert.ok(native(error,'storage_error'));assert.equal(error.dataError?.resourceId,'native.project.files.file-delete');assert.equal(error.message.includes('PRIVATE_FILE_DELETE'),false);return true;});await missing(path.join(f.root,'other.tex'));assert.equal((await f.indexed()).length,1);assert.equal(saved.value.status,'unknown');
 });
 
 test('unknown change exception preserves its identity without being recast as a file failure',async t=>{
@@ -105,6 +115,22 @@ test('unknown change exception preserves its identity without being recast as a 
 
 test('archived project deletion removes only its actual source/cache and commits original SQL',async t=>{
  const f=await fixture(t),saved=outcome(),shared=path.join(f.directory,'content','shared');await f.archived();await f.seedIndex();await writeBytes(shared,'shared content');const result=await deleteProject(f.makeOperation({kind:'List'}),f.manager,f.deletion,saved);assert.equal(result.kind,'Deleted');await missing(path.dirname(f.root));await missing(f.cacheRoot);assert.deepEqual(await f.db.all('select * from manuscripts'),[]);assert.deepEqual(await f.indexed(),[]);assert.equal(await readFile(shared,'utf8'),'shared content');assert.deepEqual(saved.value,{status:'committed',itemId:f.id});assert.equal(f.held,0);
+});
+
+test('a Core owner that still refers to the record refuses the deletion before any removal',async t=>{
+ const f=await withDependents(t),saved=outcome();f.keepers.push(referring('fixture_dependents','Agent 变更集'));await assert.rejects(deleteProject(f.makeOperation({kind:'List'}),f.manager,f.deletion,saved),error=>{assert.ok(native(error,'storage_error'));assert.match(error.message,/Agent 变更集/);assert.equal(error.requestId,'request-2');return true;});await access(f.root);await access(f.cacheRoot);assert.equal(await records(f),1);assert.equal(await rows(f,'fixture_dependents'),1);assert.equal(saved.value.status,'notStarted');assert.equal(f.db.inTransaction,false);assert.equal(f.blocked,false);
+});
+
+test('what Core owners keep only for the record goes with it in the same transaction',async t=>{
+ const f=await withDependents(t),saved=outcome();await f.db.exec("create table fixture_retained(value text);insert into fixture_retained values('kept')");f.keepers.push(following('fixture_dependents'),following('fixture_retained'));const result=await deleteProject(f.makeOperation({kind:'List'}),f.manager,f.deletion,saved);assert.equal(result.kind,'Deleted');assert.equal(await records(f),0);assert.equal(await rows(f,'fixture_dependents'),0);assert.equal(await rows(f,'fixture_retained'),0);assert.deepEqual(saved.value,{status:'committed',itemId:f.id});assert.equal(f.db.inTransaction,false);assert.equal(f.held,0);
+});
+
+test('a Core owner that cannot remove its rows keeps the record and the uncertain outcome',async t=>{
+ const f=await withDependents(t),saved=outcome();f.keepers.push(following('fixture_dependents',true));await assert.rejects(deleteProject(f.makeOperation({kind:'List'}),f.manager,f.deletion,saved),error=>{assert.ok(native(error,'storage_error'));assert.match(error.message,/owner store unavailable/);assert.equal(error.message.includes('undefined'),false);assert.equal(error.requestId,'request-2');return true;});assert.equal(await records(f),1);assert.equal(await rows(f,'fixture_dependents'),1);assert.equal(saved.value.status,'unknown');assert.equal(f.db.inTransaction,false);assert.equal(f.blocked,false);await missing(path.dirname(f.root));await missing(f.cacheRoot);
+});
+
+test('a Core owner that cannot read its rows fails the deletion before any removal',async t=>{
+ const f=await fixture(t),saved=outcome();await f.archived();f.keepers.push({reason:'Agent 变更集',refersTo:async()=>{throw new Error('owner store unavailable');},removeFor:async()=>{assert.fail('nothing was deleted');}});await assert.rejects(deleteProject(f.makeOperation({kind:'List'}),f.manager,f.deletion,saved),error=>{assert.ok(native(error,'storage_error'));assert.match(error.message,/owner store unavailable/);assert.equal(error.requestId,'request-2');return true;});await access(f.root);await access(f.cacheRoot);assert.equal(await records(f),1);assert.equal(saved.value.status,'notStarted');assert.equal(f.db.inTransaction,false);assert.equal(f.blocked,false);
 });
 
 test('active shared CompileManager prevents deletion before path, SQL or Native work',async t=>{
@@ -136,7 +162,7 @@ test('cache symlink preflight protects the source and the external target before
 });
 
 test('project SQL refusal rolls back metadata after irreversible source/cache removal',async t=>{
- const f=await fixture(t),saved=outcome();await f.archived();await f.db.exec("create trigger deny_project_delete before delete on manuscripts begin select raise(abort,'PRIVATE_PROJECT_DELETE');end");await assert.rejects(deleteProject(f.makeOperation({kind:'List'}),f.manager,f.deletion,saved),error=>{assert.ok(native(error,'storage_error'));assert.equal(error.dataError?.resourceId,'project.sources.delete');assert.equal(error.requestId,'request-2');assert.equal(error.message.includes('PRIVATE_PROJECT_DELETE'),false);return true;});assert.equal(saved.value.status,'unknown');await missing(path.dirname(f.root));await missing(f.cacheRoot);assert.equal((await f.db.all('select * from manuscripts')).length,1);assert.equal(f.db.inTransaction,false);assert.equal(f.blocked,false);
+ const f=await fixture(t),saved=outcome();await f.archived();await f.db.exec("create trigger deny_project_delete before delete on manuscripts begin select raise(abort,'PRIVATE_PROJECT_DELETE');end");await assert.rejects(deleteProject(f.makeOperation({kind:'List'}),f.manager,f.deletion,saved),error=>{assert.ok(native(error,'storage_error'));assert.equal(error.dataError?.resourceId,'native.project.files.delete');assert.equal(error.requestId,'request-2');assert.equal(error.message.includes('PRIVATE_PROJECT_DELETE'),false);return true;});assert.equal(saved.value.status,'unknown');await missing(path.dirname(f.root));await missing(f.cacheRoot);assert.equal((await f.db.all('select * from manuscripts')).length,1);assert.equal(f.db.inTransaction,false);assert.equal(f.blocked,false);
 });
 
 test('deletion COMMIT denial restores SQL while retaining removed physical directories',async t=>{
