@@ -109,7 +109,7 @@ function scopedContribution(view: PluginViewContribution, facets: AgentExtension
     }} : {}),
     ...(requestPortraitDetail ? {requestPortraitDetail: (id: string) => {current(); requestPortraitDetail(id);}} : {}),
   };
-  return {id: view.id, title: view.title,
+  return {id: view.id, title: view.title, ...(view.sourceRole === undefined ? {} : {sourceRole: view.sourceRole}),
     ...(view.icon === undefined ? {} : {icon: view.icon}),
     ...(view.priority === undefined ? {} : {priority: view.priority}),
     ...(restore && readActiveTabId ? {restore: {homeTabId: restore.homeTabId,

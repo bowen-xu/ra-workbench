@@ -6,7 +6,7 @@ import {provideCapabilityService} from "../runtime/plugins/capabilityServices";
 
 const state = vi.hoisted(() => ({runtime: undefined as AppRuntime | undefined}));
 vi.mock("../runtime/appRuntime", () => ({getAppRuntime: () => state.runtime}));
-const capability = "writing.note-catalog";
+const capability = "project.note-catalog";
 const query = {category: "all", view: "recent", limit: 20} as const;
 const page = {items: [], revision: 3, pendingCount: 0, errorCount: 0, issues: []};
 const preparation = {processedCount: 0, pendingCount: 0, errorCount: 0};
@@ -124,10 +124,10 @@ describe("optional writing note catalog lookup", () => {
 
   it("does not change the existing literature host-port and provider lookup", () => {
     const service = {list: vi.fn(async () => []), get: vi.fn(async () => undefined)};
-    state.runtime = {...runtime(), hostPorts: {"literature.citations": service}};
+    state.runtime = {...runtime(), hostPorts: {"source.citations": service}};
     expect(getOptionalLiteratureGateway()).toBe(service);
     state.runtime = runtime();
-    provide(service, () => true, "literature.citations");
+    provide(service, () => true, "source.citations");
     expect(getOptionalLiteratureGateway()).toMatchObject({list: expect.any(Function), get: expect.any(Function)});
     expect(getOptionalCapability(capability, 1)).toBeUndefined();
   });

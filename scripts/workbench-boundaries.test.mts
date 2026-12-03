@@ -64,7 +64,7 @@ describe("Web ownership boundaries", () => {
     ]);
   });
 
-  it.each(["literature_library", "writing_projects"])("resolves the canonical %s dev URL without granting private test access", id => {
+  it.each(["source_fixture", "project_fixture"])("resolves the canonical %s dev URL without granting private test access", id => {
     const target = `plugins/${id}/src/features/private.ts`;
     const root = fixture({...support,
       [target]: "export const value = 1;",
@@ -404,8 +404,8 @@ it("keeps Core test and preview-host access within Workbench ownership", () => {
   const edge = (from: string, target: string): BoundaryEdge => ({from, target, kind: "import", names: "value", typeOnly: false});
   expect(classifyBoundary(edge("tests/ui/reader.browser.ts", "apps/web/src/core/private.ts"), policy)).toBeNull();
   expect(classifyBoundary(edge("preview-host/index.ts", "apps/web/src/app/preview.tsx"), policy)).toBeNull();
-  expect(classifyBoundary(edge("tests/ui/reader.browser.ts", "plugins/ra-literature-library/src/private.ts"), policy)).toBe("core-plugin-implementation");
-  expect(classifyBoundary(edge("preview-host/index.ts", "plugins/ra-writing-projects/src/private.ts"), policy)).toBe("core-plugin-implementation");
+  expect(classifyBoundary(edge("tests/ui/reader.browser.ts", "plugins/source-plugin/src/private.ts"), policy)).toBe("core-plugin-implementation");
+  expect(classifyBoundary(edge("preview-host/index.ts", "plugins/project-plugin/src/private.ts"), policy)).toBe("core-plugin-implementation");
   expect(classifyBoundary(edge("apps/web/src/core/private.ts", "tests/setup/fixture.ts"), policy)).toBe("production-test-import");
   expect(classifyBoundary(edge("apps/web/src/app/App.tsx", "preview-host/index.ts"), policy)).toBe("production-preview-import");
 });

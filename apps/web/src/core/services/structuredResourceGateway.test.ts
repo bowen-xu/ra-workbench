@@ -60,7 +60,7 @@ it.each(sourceCalls)("retains finite Native source diagnostics through the real 
   const packageKey = "a".repeat(64), terminationError = {operation: "group_terminate", kind: "PermissionDenied", rawOsError: 1};
   const dataError = {code: "plugin_data_sql_failed", phase: "read", packageKey, resourceId: "literature.reading-evidence.snapshot-rows",
     resourceVersion: 1, safeCause: "ConstraintViolation", sqliteCode: "ConstraintViolation", sqliteExtendedCode: 787};
-  vi.mocked(invoke).mockRejectedValueOnce({code: "invalid_input", message: "Original source read failed", pluginId: "literature_library",
+  vi.mocked(invoke).mockRejectedValueOnce({code: "invalid_input", message: "Original source read failed", pluginId: "source_fixture",
     packageKey, instanceId: "source-instance", requestId: "actual-initialize-request", dataError: {...dataError, sql: "PRIVATE_SQL", body: "PRIVATE_BODY", message: "PRIVATE_DATA_MESSAGE"},
     terminationError, headers: {authorization: "PRIVATE_HEADER"}, path: "/private/source", cleanupError: "/private/cleanup", unknown: "PRIVATE_UNKNOWN"});
   const error = await run().catch((reason: unknown) => reason) as Error & Record<string, unknown>;
@@ -84,7 +84,7 @@ it.each(sourceCalls)("preserves exact old static code and message for $command",
 
 it("does not invent source request IDs or copy unsafe, unknown or malformed diagnostics", async () => {
   selectAppRuntime({mode: "desktop", storage, gateways: {}, dispose() {}});
-  vi.mocked(invoke).mockRejectedValueOnce({code: "storage_error", message: "Source failure", pluginId: "literature_library", packageKey: "../private/key",
+  vi.mocked(invoke).mockRejectedValueOnce({code: "storage_error", message: "Source failure", pluginId: "source_fixture", packageKey: "../private/key",
     instanceId: "bad instance", dataError: {code: "plugin_data_sql_failed", phase: "read", resourceId: "/private/path", resourceVersion: 0,
       safeCause: "SELECT body FROM private", sqliteCode: {body: "PRIVATE_BODY"}, sqliteExtendedCode: Number.MAX_SAFE_INTEGER},
     terminationError: {operation: "group_terminate", kind: "PermissionDenied", rawOsError: 1, body: "PRIVATE_BODY"}});
@@ -96,7 +96,7 @@ it("does not invent source request IDs or copy unsafe, unknown or malformed diag
 
 it("retains only the SDK's fixed shape cause grammar and leaves unrelated commands unchanged", async () => {
   selectAppRuntime({mode: "desktop", storage, gateways: {}, dispose() {}});
-  const reason = {code: "invalid_input", message: "Original source failure", pluginId: "literature_library", packageKey: "a".repeat(64),
+  const reason = {code: "invalid_input", message: "Original source failure", pluginId: "source_fixture", packageKey: "a".repeat(64),
     dataError: {safeCause: "invalid data value at row 2, column 1: data value does not have the declared Text type"}};
   vi.mocked(invoke).mockRejectedValueOnce(reason).mockRejectedValueOnce(reason);
   await expect(getStructuredResourceGateway().getSources("reading")).rejects.toThrow(`dataError.safeCause=${reason.dataError.safeCause}`);
@@ -112,7 +112,7 @@ const finiteReviewCalls=[
   {command:"structured_restore_resource_history",draft:{resourceId:"object",expectedRevision:1,requestId:"original-core",operationRevision:1,direction:"undo" as const},
     run:(requestId="original-core")=>getStructuredResourceGateway().restoreHistory({resourceId:"object",expectedRevision:1,requestId,operationRevision:1,direction:"undo"})},
 ];
-const matchedFailure={kind:"pureRejected",phase:"validation",outcome:"rolledBack",pluginId:"literature_library",code:"invalid_input",
+const matchedFailure={kind:"pureRejected",phase:"validation",outcome:"rolledBack",pluginId:"source_fixture",code:"invalid_input",
   packageKey:"a".repeat(64),instanceId:"actual-instance",nativeRequestId:"actual-native-request"};
 const pendingReviewKey=(command:string)=>`research-assistant:structured-request:${command}:object`;
 
@@ -179,7 +179,7 @@ it.each(finiteReviewCalls)("retries the exact persisted $command identity after 
 it.each(finiteReviewCalls)("does not invent unavailable Native or Core identities for $command",async({command,run})=>{
   selectAppRuntime({mode:"desktop",storage,gateways:{},dispose(){}});
   vi.mocked(invoke).mockRejectedValueOnce({code:"invalid_input",message:"文献包不可用",nativeFailure:{kind:"technical",phase:"sources",outcome:"notStarted",
-    pluginId:"literature_library",code:"plugin_package_missing"}});
+    pluginId:"source_fixture",code:"plugin_package_missing"}});
   const error=await run().catch((reason:unknown)=>reason) as Error;
   expect(error.message).toContain("plugin_package_missing");expect(error.message).not.toMatch(/requestId=|nativeRequestId=|undefined|null/u);
   expect(error).not.toHaveProperty("requestId");expect(storage.getItem(pendingReviewKey(command))).not.toBeNull();

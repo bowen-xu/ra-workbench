@@ -59,14 +59,14 @@ afterEach(async () => {
 const LibraryIcon = forwardRef<SVGSVGElement, {readonly size: number; readonly strokeWidth: number}>(({size}, ref) => <svg ref={ref} data-library-icon={size}/>);
 async function setup(priority?: number) {
   const workbench = createRuntimePluginWorkbench({storage: localStorage});
-  const manifest = decodePluginManifest({formatVersion: 1, id: "literature_library", version: "1.0.0", apiVersion: 1,
+  const manifest = decodePluginManifest({formatVersion: 1, id: "source_fixture", version: "1.0.0", apiVersion: 1,
     entry: "assets/index.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME,
-    dependencies: {required: [], optional: []}, provides: [{id: "literature.catalog", version: 1}], consumes: {required: [], optional: []}});
+    dependencies: {required: [], optional: []}, provides: [{id: "source.catalog", version: 1}], consumes: {required: [], optional: []}});
   let host: PluginWorkspaceHostProps | undefined;
   const ReadingActions = () => null;
   const readActiveTabId = vi.fn(() => "pdf:restored");
   const activate: RuntimePluginModule["activate"] = context => {
-    context.registerView({id: "library", title: "Literature", icon: LibraryIcon, ...(priority === undefined ? {} : {priority}), restore: {homeTabId: "library", readActiveTabId},
+    context.registerView({id: "library", title: "Literature", icon: LibraryIcon, sourceRole: "reader", ...(priority === undefined ? {} : {priority}), restore: {homeTabId: "library", readActiveTabId},
       reading: {ReadingActions}, render: props => {host = props.workspace; return null;}});
   };
   const node = document.createElement("div"); document.body.append(node);
@@ -88,7 +88,7 @@ it("shows Core capture status for the ready runtime library and follows its with
   const {workbench, node, start} = await setup();
   await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="设置"]')!.click());
   expect(effects.settingsCapture).toHaveBeenLastCalledWith(true);
-  await act(async () => workbench.deactivate("literature_library"));
+  await act(async () => workbench.deactivate("source_fixture"));
   expect(effects.settingsCapture).toHaveBeenLastCalledWith(false);
   await act(start);
   expect(effects.settingsCapture).toHaveBeenLastCalledWith(true);
@@ -97,8 +97,8 @@ it("shows Core capture status for the ready runtime library and follows its with
 it("renders navigation by configured priority while registration order remains intact", async () => {
   const {workbench, node} = await setup(300);
   await act(async () => {
-    workbench.views.register("writing_projects", {id: "writing", title: "写作", priority: 100, render: () => null});
-    workbench.views.register("note_manager", {id: "notes", title: "笔记", priority: 200, render: () => null});
+    workbench.views.register("project_fixture", {id: "writing", title: "写作", priority: 100, render: () => null});
+    workbench.views.register("notes_fixture", {id: "notes", title: "笔记", priority: 200, render: () => null});
   });
   expect(workbench.views.getSnapshot().map(view => view.id)).toEqual(["library", "writing", "notes"]);
   expect([...node.querySelectorAll("button.nav-item")].map(button => button.getAttribute("aria-label")))
@@ -133,7 +133,7 @@ it("keeps the dynamic note view in a vertical flex host and hides inactive regis
   try {
     const {workbench, node} = await setup();
     await act(async () => {
-      workbench.views.register("note_manager", {id: "notes", title: "笔记",
+      workbench.views.register("notes_fixture", {id: "notes", title: "笔记",
         render: () => <span data-note-view="fixture"/>});
     });
     const content = node.querySelector('[data-note-view="fixture"]')!;
@@ -206,7 +206,7 @@ it("awaits the original Core reader coordinator even for a hidden library and pr
   let accept!: (saved: boolean) => void;
   prepare.mockImplementationOnce(() => new Promise(resolve => {accept = resolve;}));
   let closed!: Promise<void>;
-  await act(async () => {closed = workbench.deactivate("literature_library");});
+  await act(async () => {closed = workbench.deactivate("source_fixture");});
   expect(prepare).toHaveBeenCalledOnce(); expect(workbench.views.getSnapshot()).toHaveLength(1);
   expect(effects.floatingActions).toBe(workbench.views.getSnapshot()[0]?.reading?.ReadingActions);
   await act(async () => {accept(true); await closed;});
@@ -233,7 +233,7 @@ it("rejects an outstanding AI source inspection when its actual owner stops", as
   const {workbench, read, start} = await setup(), request = {source, resolve: vi.fn(), reject: vi.fn()};
   await act(async () => inspect(request));
   const oldAck = read().onSourceOpened;
-  await act(async () => workbench.deactivate("literature_library"));
+  await act(async () => workbench.deactivate("source_fixture"));
   expect(request.reject).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({message: expect.stringContaining("plugin_unavailable")}));
   await act(async () => oldAck(true));
   expect(request.resolve).not.toHaveBeenCalled(); expect(request.reject).toHaveBeenCalledOnce();
@@ -254,7 +254,7 @@ it.each(["deactivating", "failed"] as const)("mounts a fresh Core workbench over
   const locationKey = "research-assistant:workspace.v1:location:composition:core";
   const saved = localStorage.getItem(locationKey);
   let stopping!: Promise<void>;
-  await act(async () => {stopping = workbench.deactivate("literature_library");});
+  await act(async () => {stopping = workbench.deactivate("source_fixture");});
   const rejected = expect(stopping).rejects.toMatchObject({code: "plugin_deactivation_failed"});
   if (state === "failed") await act(async () => {finish(false); await rejected;});
   expect(workbench.getSnapshot()[0]?.state).toBe(state);

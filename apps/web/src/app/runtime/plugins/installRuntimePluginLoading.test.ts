@@ -28,7 +28,7 @@ afterEach(async () => {
   browser.happyDOM.settings.fetch.interceptor = originalInterceptor;
 });
 
-function plugin(id = "note_manager", index = 1, files: readonly string[] = ["notes.css"]): LoadedRuntimePlugin {
+function plugin(id = "notes_fixture", index = 1, files: readonly string[] = ["notes.css"]): LoadedRuntimePlugin {
   const key = index.toString(16).padStart(64, "0");
   const manifest = decodePluginManifest({
     formatVersion: 1, id, version: "1.0.0", apiVersion: 1, entry: "assets/entry.js",
@@ -76,7 +76,7 @@ it("waits for the actual stylesheet load event before callback and safe summary 
   expect(await pending).toBe(value);
   expect(state.onLoaded).toHaveBeenCalledExactlyOnceWith(value);
   const event = received.mock.calls[0]?.[0] as CustomEvent<RuntimePluginLoadingSummary>;
-  expect(event.detail).toEqual({plugins: [{id: "note_manager", version: "1.0.0",
+  expect(event.detail).toEqual({plugins: [{id: "notes_fixture", version: "1.0.0",
     entryUrl: value.plugins[0]?.entryUrl, styles: value.plugins[0]?.styles}], bindings: [], unavailableOptional: []});
   expect(JSON.stringify(event.detail)).not.toContain("module");
   expect(event.detail.plugins[0]).not.toHaveProperty("manifest");
@@ -88,7 +88,7 @@ it("waits for asynchronous activation before broadcasting or releasing prior sty
   await finishStyles(state.installed);
   received.mockClear();
   const previous = links()[0];
-  const replacement = result(plugin("note_manager", 2));
+  const replacement = result(plugin("notes_fixture", 2));
   state.loader.load.mockResolvedValueOnce(replacement);
   let activate!: () => void;
   state.onLoaded.mockImplementationOnce(() => new Promise<void>(resolve => {activate = resolve;}));
@@ -111,8 +111,8 @@ it("rolls back only new styles after an asynchronous activation rejection", asyn
   const state = setup(), received = broadcasts();
   await finishStyles(state.installed);
   received.mockClear();
-  const previous = links()[0], cause = new Error("plugin_activation_failed: note_manager");
-  state.loader.load.mockResolvedValueOnce(result(plugin("note_manager", 2)));
+  const previous = links()[0], cause = new Error("plugin_activation_failed: notes_fixture");
+  state.loader.load.mockResolvedValueOnce(result(plugin("notes_fixture", 2)));
   state.onLoaded.mockImplementationOnce(async () => {throw cause;});
   const pending = state.installed.load();
   const rejected = expect(pending).rejects.toBe(cause);
@@ -137,11 +137,11 @@ it("keeps ready styles for a successful new instance when a later activation fai
 });
 
 it("does not retain a rejected replacement's styles because the prior package ID is active", async () => {
-  const previous = plugin(), replacement = plugin("note_manager", 2);
+  const previous = plugin(), replacement = plugin("notes_fixture", 2);
   const state = setup(result(previous), {retainPluginStyles: entryUrl => entryUrl === previous.entryUrl});
   await finishStyles(state.installed);
   state.loader.load.mockResolvedValueOnce(result(replacement));
-  const cause = new Error("plugin_restart_required: note_manager");
+  const cause = new Error("plugin_restart_required: notes_fixture");
   state.onLoaded.mockRejectedValueOnce(cause);
   const pending = state.installed.load(), rejected = expect(pending).rejects.toBe(cause);
   await Promise.resolve();
@@ -255,7 +255,7 @@ it("releases the previous hash's styles only once the complete replacement succe
   const state = setup();
   await finishStyles(state.installed);
   const prior = links()[0];
-  const replacement = plugin("note_manager", 2);
+  const replacement = plugin("notes_fixture", 2);
   state.loader.load.mockResolvedValueOnce(result(replacement));
   const pending = state.installed.load();
   await Promise.resolve();
@@ -285,7 +285,7 @@ it("preserves the old hash's styles if the ready replacement's onLoaded callback
   await finishStyles(state.installed);
   const prior = links()[0];
   const cause = new Error("App rejected the replacement");
-  state.loader.load.mockResolvedValueOnce(result(plugin("note_manager", 2)));
+  state.loader.load.mockResolvedValueOnce(result(plugin("notes_fixture", 2)));
   state.onLoaded.mockImplementationOnce(() => { throw cause; });
   const pending = state.installed.load();
   await Promise.resolve();
@@ -302,7 +302,7 @@ it("bounds a missing load/error event, removes its timer/link and allows an expl
   const pending = state.installed.load();
   await Promise.resolve();
   const rejected = expect(pending).rejects.toMatchObject({code: "plugin_stylesheet_timeout", diagnostic: {
-    pluginId: "note_manager", timeoutMs: 30_000,
+    pluginId: "notes_fixture", timeoutMs: 30_000,
   }});
   await vi.advanceTimersByTimeAsync(30_000);
   await rejected;
@@ -372,9 +372,9 @@ it("awaits safe stop once, releases stopped dependents and preserves another exa
   const state = setup(result(first, dependent, shared), {onDeactivate, retainPluginStyles: entry => active.has(entry)});
   const received = broadcasts("research-assistant:runtime-plugin-deactivated");
   await finishStyles(state.installed);
-  const original = links(), stopping = state.installed.deactivate("note_manager");
-  expect(state.installed.deactivate("note_manager")).toBe(stopping);
-  await vi.waitFor(() => expect(onDeactivate).toHaveBeenCalledExactlyOnceWith("note_manager"));
+  const original = links(), stopping = state.installed.deactivate("notes_fixture");
+  expect(state.installed.deactivate("notes_fixture")).toBe(stopping);
+  await vi.waitFor(() => expect(onDeactivate).toHaveBeenCalledExactlyOnceWith("notes_fixture"));
   expect(links()).toEqual(original); expect(received).not.toHaveBeenCalled();
   gate.resolve(); await stopping;
   expect(links().map(link => link.getAttribute("href"))).toEqual([...first.styles, ...other.styles]);
@@ -383,18 +383,18 @@ it("awaits safe stop once, releases stopped dependents and preserves another exa
 });
 
 it.each(["plugin_view_close_blocked", "plugin_lifecycle_timeout"])("keeps every ready stylesheet when safe stop rejects with %s", async code => {
-  const cause = Object.assign(Error(code), {code, pluginId: "note_manager"});
+  const cause = Object.assign(Error(code), {code, pluginId: "notes_fixture"});
   const onDeactivate = vi.fn(async () => { throw cause; });
   const state = setup(undefined, {onDeactivate, retainPluginStyles: () => true});
   const received = broadcasts("research-assistant:runtime-plugin-deactivated");
   await finishStyles(state.installed); const original = links();
-  await expect(state.installed.deactivate("note_manager")).rejects.toBe(cause);
+  await expect(state.installed.deactivate("notes_fixture")).rejects.toBe(cause);
   expect(links()).toEqual(original); expect(received).not.toHaveBeenCalled();
   expect(state.onError).not.toHaveBeenCalled();
   const rejectFirst = vi.fn(), rejectSecond = vi.fn();
   for (const reject of [rejectFirst, rejectSecond])
-    window.dispatchEvent(new CustomEvent("research-assistant:deactivate-runtime-plugin", {detail: {pluginId: "note_manager", reject}}));
-  await expect(state.installed.deactivate("note_manager")).rejects.toBe(cause);
+    window.dispatchEvent(new CustomEvent("research-assistant:deactivate-runtime-plugin", {detail: {pluginId: "notes_fixture", reject}}));
+  await expect(state.installed.deactivate("notes_fixture")).rejects.toBe(cause);
   await Promise.resolve();
   expect(state.onError).toHaveBeenCalledExactlyOnceWith(cause);
   expect(rejectFirst).toHaveBeenCalledExactlyOnceWith(cause); expect(rejectSecond).toHaveBeenCalledExactlyOnceWith(cause);
@@ -409,7 +409,7 @@ it("validates the actual loaded owner, handles CSS-free packages, and refuses an
   expect(onDeactivate).not.toHaveBeenCalled();
   await state.installed.deactivate("empty"); expect(onDeactivate).toHaveBeenCalledExactlyOnceWith("empty");
   const unavailable = setup(); await finishStyles(unavailable.installed); const original = links();
-  await expect(unavailable.installed.deactivate("note_manager")).rejects.toMatchObject({code: "plugin_deactivation_unavailable"});
+  await expect(unavailable.installed.deactivate("notes_fixture")).rejects.toMatchObject({code: "plugin_deactivation_unavailable"});
   expect(links()).toEqual(original);
   const incomplete = setup(result(plugin("retained", 2)), {onDeactivate: vi.fn(async () => undefined), retainPluginStyles: () => true});
   await finishStyles(incomplete.installed); const retained = links();
@@ -423,11 +423,11 @@ it("returns a minimal deactivation receipt through the internal event and coales
     onDeactivate: async () => { await gate.promise; active.clear(); }});
   await finishStyles(state.installed);
   const resolve = vi.fn(), second = vi.fn(), reject = vi.fn();
-  window.dispatchEvent(new CustomEvent("research-assistant:deactivate-runtime-plugin", {detail: {pluginId: "note_manager", resolve, reject}}));
-  window.dispatchEvent(new CustomEvent("research-assistant:deactivate-runtime-plugin", {detail: {pluginId: "note_manager", resolve: second, reject}}));
-  const pending = state.installed.deactivate("note_manager"); gate.resolve(); await pending; await Promise.resolve();
-  expect(resolve).toHaveBeenCalledExactlyOnceWith({pluginId: "note_manager"});
-  expect(second).toHaveBeenCalledExactlyOnceWith({pluginId: "note_manager"});
+  window.dispatchEvent(new CustomEvent("research-assistant:deactivate-runtime-plugin", {detail: {pluginId: "notes_fixture", resolve, reject}}));
+  window.dispatchEvent(new CustomEvent("research-assistant:deactivate-runtime-plugin", {detail: {pluginId: "notes_fixture", resolve: second, reject}}));
+  const pending = state.installed.deactivate("notes_fixture"); gate.resolve(); await pending; await Promise.resolve();
+  expect(resolve).toHaveBeenCalledExactlyOnceWith({pluginId: "notes_fixture"});
+  expect(second).toHaveBeenCalledExactlyOnceWith({pluginId: "notes_fixture"});
   expect(reject).not.toHaveBeenCalled(); expect(links()).toEqual([]);
   expect(state.onError).not.toHaveBeenCalled();
 });
@@ -447,17 +447,17 @@ it("suppresses late stop callbacks and stylesheet effects after page disposal", 
   const state = setup(undefined, {onDeactivate, retainPluginStyles: () => false});
   await finishStyles(state.installed);
   const received = broadcasts("research-assistant:runtime-plugin-deactivated");
-  window.dispatchEvent(new CustomEvent("research-assistant:deactivate-runtime-plugin", {detail: {pluginId: "note_manager", resolve, reject}}));
-  const pending = state.installed.deactivate("note_manager");
+  window.dispatchEvent(new CustomEvent("research-assistant:deactivate-runtime-plugin", {detail: {pluginId: "notes_fixture", resolve, reject}}));
+  const pending = state.installed.deactivate("notes_fixture");
   const rejected = expect(pending).rejects.toMatchObject({code: "plugin_loading_disposed"});
   await vi.waitFor(() => expect(onDeactivate).toHaveBeenCalledOnce());
   state.installed.dispose(); gate.resolve(); await rejected; await Promise.resolve();
-  window.dispatchEvent(new CustomEvent("research-assistant:deactivate-runtime-plugin", {detail: {pluginId: "note_manager", resolve, reject}}));
+  window.dispatchEvent(new CustomEvent("research-assistant:deactivate-runtime-plugin", {detail: {pluginId: "notes_fixture", resolve, reject}}));
   await Promise.resolve();
   expect(resolve).not.toHaveBeenCalled(); expect(reject).not.toHaveBeenCalled();
   expect(received).not.toHaveBeenCalled(); expect(state.onError).not.toHaveBeenCalled();
   expect(onDeactivate).toHaveBeenCalledOnce(); expect(links()).toEqual([]);
-  await expect(state.installed.deactivate("note_manager")).rejects.toMatchObject({code: "plugin_loading_disposed"});
+  await expect(state.installed.deactivate("notes_fixture")).rejects.toMatchObject({code: "plugin_loading_disposed"});
 });
 
 it("serializes activation, safe stop and a post-stop load without reusing the pre-stop scan", async () => {
@@ -471,7 +471,7 @@ it("serializes activation, safe stop and a post-stop load without reusing the pr
   const first = state.installed.load(); await Promise.resolve();
   const original = links()[0]; original?.dispatchEvent(new Event("load"));
   await vi.waitFor(() => expect(state.onLoaded).toHaveBeenCalledOnce());
-  const stop = state.installed.deactivate("note_manager"), after = state.installed.load();
+  const stop = state.installed.deactivate("notes_fixture"), after = state.installed.load();
   expect(after).not.toBe(first); expect(state.installed.load()).toBe(after);
   expect(onDeactivate).not.toHaveBeenCalled();
   activation.resolve(); await first;

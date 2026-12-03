@@ -7,7 +7,7 @@ const request = "10000000-0000-4000-8000-000000000002";
 it("keeps finite analysis history identity and safe source diagnostics", () => {
   const text = aiAssistanceErrorMessage({analysisHistoryOperation:"get", code:"database_error", message:"原读取失败",
     workflowId:"historical-workflow", paperId:"paper", rawSql:"PRIVATE_SQL",
-    nativeFailure:{kind:"technical",phase:"source-read",outcome:"notStarted",pluginId:"literature_library",
+    nativeFailure:{kind:"technical",phase:"source-read",outcome:"notStarted",pluginId:"source_fixture",
       code:"plugin_data_database_failed",packageKey,instanceId:instance,nativeRequestId:request,
       databaseError:{phase:"source-read",code:"database_error",safeCause:"invalid_column_type",columnIndex:4,rawPayload:"PRIVATE_BODY"}}});
   for (const field of ["historical-workflow","paperId=paper",packageKey,instance,request,"invalid_column_type"]) expect(text).toContain(field);
@@ -19,12 +19,12 @@ it("keeps unknown analysis operations on the original error formatter", () => {
 });
 describe("finite paper preparation errors", () => {
   it("retains available Native identity and screenshot progress without a conversation identity", () => {
-    const text = aiAssistanceErrorMessage({paperContextOperation:"prepare",code:"plugin_host_exited",message:"文献宿主已退出。",pluginId:"literature_library",packageKey,instanceId:instance,requestId:request,exitCode:42,imageObjectWriteStarted:true,savedImageAssetCount:1,rawStderr:"PRIVATE_STDERR",database:"PRIVATE_DATABASE"});
+    const text = aiAssistanceErrorMessage({paperContextOperation:"prepare",code:"plugin_host_exited",message:"文献宿主已退出。",pluginId:"source_fixture",packageKey,instanceId:instance,requestId:request,exitCode:42,imageObjectWriteStarted:true,savedImageAssetCount:1,rawStderr:"PRIVATE_STDERR",database:"PRIVATE_DATABASE"});
     for (const field of [packageKey,instance,request,"exitCode=42","savedImageAssetCount=1","imageObjectWriteStarted=true"]) expect(text).toContain(field);
     expect(text).not.toMatch(/PRIVATE|conversationId|pageId|manuscriptId/u);
   });
   it("reuses the existing finite HBS diagnostic projection for domain and data failures", () => {
-    const text = aiAssistanceErrorMessage({paperContextOperation:"preview",code:"corrupt",message:"论文快照校验失败。",nativeFailure:{kind:"sourceData",phase:"source-read",outcome:"notStarted",pluginId:"literature_library",code:"plugin_data_sql_failed",packageKey,instanceId:instance,nativeRequestId:request,dataError:{code:"plugin_data_sql_failed",resourceId:"literature.paper-context.session-summary",phase:"read",sqliteCode:"AuthorizationForStatementDenied",sqliteExtendedCode:23,rawSql:"PRIVATE_SQL"},rawPayload:"PRIVATE_BODY"}});
+    const text = aiAssistanceErrorMessage({paperContextOperation:"preview",code:"corrupt",message:"论文快照校验失败。",nativeFailure:{kind:"sourceData",phase:"source-read",outcome:"notStarted",pluginId:"source_fixture",code:"plugin_data_sql_failed",packageKey,instanceId:instance,nativeRequestId:request,dataError:{code:"plugin_data_sql_failed",resourceId:"literature.paper-context.session-summary",phase:"read",sqliteCode:"AuthorizationForStatementDenied",sqliteExtendedCode:23,rawSql:"PRIVATE_SQL"},rawPayload:"PRIVATE_BODY"}});
     for (const field of [packageKey,instance,request,"code=corrupt","AuthorizationForStatementDenied","sqliteExtendedCode=23"]) expect(text).toContain(field);
     expect(text).not.toMatch(/PRIVATE|rawPayload|rawSql/u);
   });
@@ -48,7 +48,7 @@ it("preserves finite retrieval identities, provider cause and actual cleanup pro
 it("keeps retrieval SQL diagnostics and filters damaged supplemental fields", () => {
   const text = aiAssistanceErrorMessage({retrievalOperation:"trace-read",code:"storage_error",message:"检索读取失败。",traceId:instance,
     leaseReleaseConfirmed:"yes",traceWriteStarted:null,providerError:{code:"PRIVATE_PATH/response",retryAfterMs:-1},
-    nativeFailure:{kind:"sourceData",phase:"read",outcome:"notStarted",pluginId:"literature_library",code:"plugin_data_sql_failed",dataError:{code:"plugin_data_sql_failed",resourceId:"literature.concept-retrieval.trace-seeds",phase:"read",sqliteCode:"TypeMismatch",sqliteExtendedCode:20,rawSql:"PRIVATE_SQL"}}});
+    nativeFailure:{kind:"sourceData",phase:"read",outcome:"notStarted",pluginId:"source_fixture",code:"plugin_data_sql_failed",dataError:{code:"plugin_data_sql_failed",resourceId:"literature.concept-retrieval.trace-seeds",phase:"read",sqliteCode:"TypeMismatch",sqliteExtendedCode:20,rawSql:"PRIVATE_SQL"}}});
   for (const field of ["TypeMismatch","sqliteExtendedCode=20",`traceId=${instance}`]) expect(text).toContain(field);
   expect(text).not.toMatch(/PRIVATE|leaseReleaseConfirmed|traceWriteStarted|retryAfterMs/u);
 });
@@ -82,7 +82,7 @@ it("distinguishes submission request identity from the actual Native request and
     paperContextSnapshotId: snapshot,
     reason: {code: "DATA_SQL_CORRUPT", reason: {operationId: coreRequest, epoch: snapshot, sqlFence: "42",
       phase: "source-read", sqliteCode: "DatabaseCorrupt", sqliteExtendedCode: 11, safeCause: "paper_prepare_corrupt"}},
-    nativeFailure: {kind: "sourceData", phase: "source-read", outcome: "notStarted", pluginId: "literature_library",
+    nativeFailure: {kind: "sourceData", phase: "source-read", outcome: "notStarted", pluginId: "source_fixture",
       code: "plugin_data_sql_failed", packageKey, instanceId: instance, nativeRequestId: request},
     privateBody: "PRIVATE_BODY"});
   for (const field of ["DATA_SQL_CORRUPT", "sqlFence=42", "DatabaseCorrupt", `requestId=${coreRequest}`,
@@ -100,7 +100,7 @@ it("retains the scoped index request and finite SQL cause through the shared for
 
 it("keeps actual index Native identity and rollback outcome without inventing job identity", () => {
   const text = aiAssistanceErrorMessage({indexOperation:"retry",code:"plugin_host_response_mismatch",message:"索引结果与原输入不匹配。",representationId:instance,
-    nativeFailure:{kind:"technical",phase:"validation",outcome:"rolledBack",pluginId:"literature_library",code:"plugin_host_response_mismatch",packageKey,instanceId:instance,nativeRequestId:request,rawPayload:"PRIVATE_BODY"}});
+    nativeFailure:{kind:"technical",phase:"validation",outcome:"rolledBack",pluginId:"source_fixture",code:"plugin_host_response_mismatch",packageKey,instanceId:instance,nativeRequestId:request,rawPayload:"PRIVATE_BODY"}});
   for (const field of [packageKey,instance,request,"rolledBack",`representationId=${instance}`]) expect(text).toContain(field);
   expect(text).not.toMatch(/PRIVATE|jobId=|embeddingSpaceId=/u);
 });

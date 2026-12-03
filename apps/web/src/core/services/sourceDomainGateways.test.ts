@@ -33,7 +33,7 @@ it("uses providers installed on the same owner even when the source facade was o
   const literature = getLiteratureGateway(), projects = getProjectSourceGateway();
   const get = vi.fn(async () => ({id: "paper-7"})), list = vi.fn(async () => []);
   const listProjects = vi.fn(async () => []), listFiles = vi.fn(async () => []);
-  owner.hostPorts = {"literature.citations": {get, list}};
+  owner.hostPorts = {"source.citations": {get, list}};
   owner.hostPorts["project.sources"] = {listProjects, listFiles};
   await expect(literature.get("paper-7")).resolves.toEqual({id: "paper-7"});
   await expect(literature.list()).resolves.toEqual([]);
@@ -47,7 +47,7 @@ it("uses providers installed on the same owner even when the source facade was o
 it("preserves a provided domain's failure and diagnostics for inventories and explicit reads", async () => {
   const failure = {code: "source_read_failed", requestId: "request-7", operationId: "operation-9", status: 503, message: "safe original cause"};
   const reject = vi.fn(async () => {throw failure;});
-  owner.hostPorts = {"literature.citations": {get: reject, list: reject}};
+  owner.hostPorts = {"source.citations": {get: reject, list: reject}};
   owner.hostPorts["project.sources"] = {listProjects: reject, listFiles: reject};
   for (const read of [
     () => getLiteratureGateway().list(), () => getLiteratureGateway().get("paper-7"),

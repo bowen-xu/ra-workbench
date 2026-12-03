@@ -40,14 +40,14 @@ it("publishes the finite lifecycle, joins concurrent stop, and reactivates a fre
     const status = workbench.getSnapshot()[0]; if (status) states.push(status.state);
   });
   const deactivate = vi.fn();
-  const loaded = plugin("note_manager", {activate(context) {
+  const loaded = plugin("notes_fixture", {activate(context) {
     contexts.push(context); registrations.push(context.registerView(contribution()));
     context.onDispose(() => registrations.at(-1)!.dispose()); context.onDispose(cleanup);
   }, deactivate});
   await workbench.activate(catalog(loaded));
   const originalView = workbench.views.getSnapshot()[0], originalContext = contexts[0]!;
   prepareClose.mockReturnValueOnce(gate.promise);
-  const stop = workbench.deactivate("note_manager"), duplicate = workbench.deactivate("note_manager");
+  const stop = workbench.deactivate("notes_fixture"), duplicate = workbench.deactivate("notes_fixture");
   expect(duplicate).toBe(stop);
   await vi.waitFor(() => expect(prepareClose).toHaveBeenCalledOnce());
   expect(workbench.getSnapshot()[0]?.state).toBe("deactivating");
@@ -76,20 +76,20 @@ it("publishes the finite lifecycle, joins concurrent stop, and reactivates a fre
 
 it("prepares every view before any module hook or withdrawal, retaining all views on save refusal", async () => {
   const {workbench, prepareClose} = setup(), deactivate = vi.fn(), cleanup = vi.fn();
-  const loaded = plugin("note_manager", {activate(context) {
+  const loaded = plugin("notes_fixture", {activate(context) {
     context.registerView(contribution("one")); context.registerView(contribution("two")); context.onDispose(cleanup);
   }, deactivate});
   await workbench.activate(catalog(loaded));
   const snapshot = workbench.views.getSnapshot();
   prepareClose.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-  await expect(workbench.deactivate("note_manager")).rejects.toMatchObject({
+  await expect(workbench.deactivate("notes_fixture")).rejects.toMatchObject({
     code: "plugin_deactivation_failed", cause: expect.objectContaining({code: "plugin_view_close_blocked", viewId: "two"}),
   });
   expect(workbench.views.getSnapshot()).toBe(snapshot);
   expect(workbench.getSnapshot()[0]).toMatchObject({state: "failed", error: {code: "plugin_deactivation_failed"}});
   expect(workbench.retainPluginStyles(loaded.entryUrl)).toBe(true);
   expect(deactivate).not.toHaveBeenCalled(); expect(cleanup).not.toHaveBeenCalled();
-  await workbench.deactivate("note_manager");
+  await workbench.deactivate("notes_fixture");
   expect(deactivate).toHaveBeenCalledOnce(); expect(cleanup).toHaveBeenCalledOnce();
   expect(workbench.getSnapshot()[0]?.state).toBe("disabled");
 });
@@ -97,11 +97,11 @@ it("prepares every view before any module hook or withdrawal, retaining all view
 it("bounds save preparation and ignores its late completion without withdrawing the retained view", async () => {
   vi.useFakeTimers();
   const {workbench, prepareClose} = setup(20), gate = deferred<boolean>(), deactivate = vi.fn();
-  const loaded = plugin("note_manager", {activate: context => { context.registerView(contribution()); }, deactivate});
+  const loaded = plugin("notes_fixture", {activate: context => { context.registerView(contribution()); }, deactivate});
   await workbench.activate(catalog(loaded));
   const snapshot = workbench.views.getSnapshot();
   prepareClose.mockReturnValue(gate.promise);
-  const stop = workbench.deactivate("note_manager");
+  const stop = workbench.deactivate("notes_fixture");
   const rejected = expect(stop).rejects.toMatchObject({code: "plugin_lifecycle_timeout", phase: "prepareClose", timeoutMs: 20});
   await vi.advanceTimersByTimeAsync(21); await rejected;
   const status = workbench.getSnapshot();
@@ -119,13 +119,13 @@ it.each(["module", "cleanup"] as const)("retains real views and CSS after a %s f
   const fail = async (): Promise<void> => { throw cause; };
   const deactivate = vi.fn(phase === "module" ? fail : async () => undefined);
   const cleanup = vi.fn(phase === "cleanup" ? fail : async () => undefined);
-  const loaded = plugin("note_manager", {activate(context) { context.registerView(contribution()); context.onDispose(cleanup); }, deactivate});
+  const loaded = plugin("notes_fixture", {activate(context) { context.registerView(contribution()); context.onDispose(cleanup); }, deactivate});
   await workbench.activate(catalog(loaded));
   const snapshot = workbench.views.getSnapshot();
-  await expect(workbench.deactivate("note_manager")).rejects.toMatchObject({code: "plugin_deactivation_failed", cause});
+  await expect(workbench.deactivate("notes_fixture")).rejects.toMatchObject({code: "plugin_deactivation_failed", cause});
   expect(workbench.views.getSnapshot()).toBe(snapshot);
   expect(workbench.retainPluginStyles(loaded.entryUrl)).toBe(true);
-  await expect(workbench.deactivate("note_manager")).rejects.toMatchObject({cause});
+  await expect(workbench.deactivate("notes_fixture")).rejects.toMatchObject({cause});
   expect(deactivate).toHaveBeenCalledOnce();
   expect(cleanup).toHaveBeenCalledTimes(phase === "cleanup" ? 1 : 0);
 });
@@ -134,21 +134,21 @@ it("joins a timed-out module hook on explicit retry and does not let late settle
   vi.useFakeTimers();
   const {workbench} = setup(20), gate = deferred<void>(), cleanup = vi.fn();
   const deactivate = vi.fn(() => gate.promise);
-  const loaded = plugin("note_manager", {activate(context) { context.registerView(contribution()); context.onDispose(cleanup); }, deactivate});
+  const loaded = plugin("notes_fixture", {activate(context) { context.registerView(contribution()); context.onDispose(cleanup); }, deactivate});
   await workbench.activate(catalog(loaded));
   const originalView = workbench.views.getSnapshot()[0];
-  const stop = workbench.deactivate("note_manager");
+  const stop = workbench.deactivate("notes_fixture");
   const rejected = expect(stop).rejects.toMatchObject({code: "plugin_lifecycle_timeout", phase: "deactivate"});
   await vi.advanceTimersByTimeAsync(21); await rejected;
   const status = workbench.getSnapshot();
-  await expect(workbench.deactivate("note_manager")).rejects.toBe(status[0]?.error);
+  await expect(workbench.deactivate("notes_fixture")).rejects.toBe(status[0]?.error);
   expect(workbench.getSnapshot()).toBe(status);
   expect(deactivate).toHaveBeenCalledOnce();
   gate.resolve(); await vi.advanceTimersByTimeAsync(0);
   expect(workbench.getSnapshot()).toBe(status);
   expect(workbench.views.getSnapshot()[0]).toBe(originalView);
   expect(cleanup).not.toHaveBeenCalled();
-  await workbench.deactivate("note_manager");
+  await workbench.deactivate("notes_fixture");
   expect(deactivate).toHaveBeenCalledOnce(); expect(cleanup).toHaveBeenCalledOnce();
   expect(workbench.getSnapshot()[0]?.state).toBe("disabled");
 });
@@ -157,7 +157,7 @@ it("does not replay an accepted timed-out disposer and preserves the package unt
   vi.useFakeTimers();
   const {workbench} = setup(20), gate = deferred<void>(), order: string[] = [];
   const cleanup = vi.fn(() => { order.push("async"); return gate.promise; });
-  const loaded = plugin("note_manager", {activate(context) {
+  const loaded = plugin("notes_fixture", {activate(context) {
     const registration = context.registerView(contribution());
     context.onDispose(() => registration.dispose());
     context.onDispose(() => { order.push("first"); });
@@ -165,15 +165,15 @@ it("does not replay an accepted timed-out disposer and preserves the package unt
   }, deactivate: () => { order.push("module"); }});
   await workbench.activate(catalog(loaded));
   const snapshot = workbench.views.getSnapshot();
-  const stop = workbench.deactivate("note_manager");
+  const stop = workbench.deactivate("notes_fixture");
   const rejected = expect(stop).rejects.toMatchObject({code: "plugin_lifecycle_timeout", phase: "cleanup"});
   await vi.advanceTimersByTimeAsync(21); await rejected;
   expect(order).toEqual(["module", "async"]);
-  await expect(workbench.deactivate("note_manager")).rejects.toBe(workbench.getSnapshot()[0]?.error);
+  await expect(workbench.deactivate("notes_fixture")).rejects.toBe(workbench.getSnapshot()[0]?.error);
   gate.resolve(); await vi.advanceTimersByTimeAsync(0);
   expect(workbench.views.getSnapshot()).toBe(snapshot);
   expect(workbench.getSnapshot()[0]?.state).toBe("failed");
-  await workbench.deactivate("note_manager");
+  await workbench.deactivate("notes_fixture");
   expect(order).toEqual(["module", "async", "first"]);
   expect(cleanup).toHaveBeenCalledOnce();
   expect(workbench.views.getSnapshot()).toEqual([]);
@@ -186,19 +186,19 @@ it("bounds activation without running concurrent cleanup or accepting its late c
   const activate = vi.fn((value: PluginActivationContext) => {
     context = value; context.registerView(contribution()); context.onDispose(cleanup); return gate.promise;
   });
-  const loaded = plugin("note_manager", {activate, deactivate});
+  const loaded = plugin("notes_fixture", {activate, deactivate});
   const attempt = workbench.activate(catalog(loaded));
   const rejected = expect(attempt).rejects.toMatchObject({code: "plugin_lifecycle_timeout", phase: "activate"});
   await vi.advanceTimersByTimeAsync(21); await rejected;
   const status = workbench.getSnapshot(), snapshot = workbench.views.getSnapshot();
-  await expect(workbench.deactivate("note_manager")).rejects.toBe(status[0]?.error);
+  await expect(workbench.deactivate("notes_fixture")).rejects.toBe(status[0]?.error);
   expect(cleanup).not.toHaveBeenCalled(); expect(deactivate).not.toHaveBeenCalled();
   expect(() => context.registerView(contribution("late"))).toThrow("plugin_activation_context_closed");
   gate.resolve(); await vi.advanceTimersByTimeAsync(0);
   expect(workbench.getSnapshot()).toBe(status); expect(workbench.views.getSnapshot()).toBe(snapshot);
   await expect(workbench.activate(catalog(loaded))).rejects.toBe(status[0]?.error);
   expect(activate).toHaveBeenCalledOnce();
-  await workbench.deactivate("note_manager");
+  await workbench.deactivate("notes_fixture");
   expect(deactivate).toHaveBeenCalledOnce(); expect(cleanup).toHaveBeenCalledOnce();
   await workbench.activate(catalog(loaded));
   expect(activate).toHaveBeenCalledTimes(2);
@@ -281,10 +281,10 @@ it("uses one bounded stop deadline across save preparation and module cleanup", 
   vi.useFakeTimers();
   const {workbench, prepareClose} = setup(20), saving = deferred<boolean>(), cleanup = deferred<void>();
   const deactivate = vi.fn(() => cleanup.promise);
-  const loaded = plugin("note_manager", {activate: context => { context.registerView(contribution()); }, deactivate});
+  const loaded = plugin("notes_fixture", {activate: context => { context.registerView(contribution()); }, deactivate});
   await workbench.activate(catalog(loaded));
   prepareClose.mockReturnValue(saving.promise);
-  const stop = workbench.deactivate("note_manager");
+  const stop = workbench.deactivate("notes_fixture");
   const rejected = expect(stop).rejects.toMatchObject({code: "plugin_lifecycle_timeout", phase: "deactivate"});
   await vi.advanceTimersByTimeAsync(15);
   saving.resolve(true); await vi.advanceTimersByTimeAsync(0);
@@ -318,12 +318,12 @@ it("allows module.deactivate to await its own prepared view disposal while keepi
     await expect(registration.open()).rejects.toMatchObject({code: "plugin_activation_context_closed"});
     await registration.dispose();
   });
-  const loaded = plugin("note_manager", {activate(value) {
+  const loaded = plugin("notes_fixture", {activate(value) {
     context = value; registration = context.registerView(contribution());
     context.onDispose(() => registration.dispose());
   }, deactivate});
   await workbench.activate(catalog(loaded));
-  await workbench.deactivate("note_manager");
+  await workbench.deactivate("notes_fixture");
   expect(deactivate).toHaveBeenCalledOnce();
   expect(prepareClose).toHaveBeenCalledOnce();
   expect(workbench.views.getSnapshot()).toEqual([]);
@@ -335,10 +335,10 @@ it("rejects a module's late handle disposal after its prepared teardown attempt 
   const {workbench} = setup(20), gate = deferred<void>();
   let registration!: PluginViewRegistration;
   const deactivate = vi.fn(async () => { await gate.promise; await registration.dispose(); });
-  const loaded = plugin("note_manager", {activate: context => { registration = context.registerView(contribution()); }, deactivate});
+  const loaded = plugin("notes_fixture", {activate: context => { registration = context.registerView(contribution()); }, deactivate});
   await workbench.activate(catalog(loaded));
   const snapshot = workbench.views.getSnapshot();
-  const stop = workbench.deactivate("note_manager");
+  const stop = workbench.deactivate("notes_fixture");
   const rejected = expect(stop).rejects.toMatchObject({code: "plugin_lifecycle_timeout", phase: "deactivate"});
   await vi.advanceTimersByTimeAsync(21); await rejected;
   const status = workbench.getSnapshot();

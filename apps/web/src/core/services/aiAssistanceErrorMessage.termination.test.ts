@@ -10,7 +10,7 @@ const ids = {
   nativeRequestId: "50000000-0000-4000-8000-000000000005",
 };
 const diagnostic = {code: "plugin_host_response_mismatch", message: "文献回复与本次请求不符。",
-  pluginId: "literature_library", packageKey: "a".repeat(64), exitCode: 1, ...ids};
+  pluginId: "source_fixture", packageKey: "a".repeat(64), exitCode: 1, ...ids};
 const termination = {operation: "group_terminate", kind: "PermissionDenied", rawOsError: 1};
 
 describe("confirmed native termination diagnostics", () => {

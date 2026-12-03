@@ -48,9 +48,9 @@ describe("runtime plugin configuration compatibility", () => {
     expect(bindRuntimePluginConfigurations(localStorage, [without]).size).toBe(0);
     localStorage.setItem(legacy + "notes-mode", '"dependent"');
     const mode: ConfigurationSetting<string> = {key: "mode", defaultValue: "all", schema: {type: "string", enum: ["all", "dependent"]}, scopes: ["application"], effect: "immediate"};
-    const bound = open(declaration("note_manager", undefined, [mode]), "note_manager");
+    const bound = open(declaration("notes_fixture", undefined, [mode]), "notes_fixture");
     expect(bound.get("mode")).toBe("all"); bound.update("mode", "dependent");
-    expect(localStorage.getItem(generated + "note_manager:mode")).toBe('"dependent"');
+    expect(localStorage.getItem(generated + "notes_fixture:mode")).toBe('"dependent"');
     expect(localStorage.getItem(legacy + "notes-mode")).toBe('"dependent"');
   });
 
@@ -70,12 +70,12 @@ describe("runtime plugin configuration compatibility", () => {
   });
 
   const historical: {owner: string; setting: ConfigurationSetting; address: string; raw: string; value: unknown}[] = [
-    {owner: "note_manager", setting: {key: "mode", schema: {type: "string", enum: ["all", "independent", "dependent"]}, defaultValue: "all", scopes: ["application"], effect: "immediate"}, address: "notes-mode", raw: '  "dependent" \n', value: "dependent"},
-    {owner: "note_manager", setting: {key: "scope", schema: {type: "string", enum: ["recent", "favorites", "archive", "trash"]}, defaultValue: "recent", scopes: ["application"], effect: "immediate"}, address: "notes-scope", raw: '"trash"', value: "trash"},
-    {owner: "note_manager", setting: {...visible, key: "explorerOpen", defaultValue: false, scopes: ["application"]}, address: "notes-explorer-open", raw: " true \n", value: true},
-    {owner: "note_manager", setting: {...visible, key: "fullIndex", defaultValue: false, scopes: ["application"]}, address: "notes-full-index", raw: "true", value: true},
-    {owner: "literature_library", setting: {key: "sort", schema: {type: "object", properties: {key: {type: "string", enum: ["created", "title", "creator", "itemType", "year", "attachment"]}, direction: {type: "string", enum: ["ascending", "descending"]}}}, defaultValue: {key: "created", direction: "descending"}, scopes: ["application"], effect: "immediate"}, address: "library-sort", raw: '{ "direction": "ascending", "key": "title" }', value: {direction: "ascending", key: "title"}},
-    {owner: "writing_projects", setting: {...visible, key: "outlineVisible"}, address: "writing-outline", raw: " false ", value: false},
+    {owner: "notes_fixture", setting: {key: "mode", schema: {type: "string", enum: ["all", "independent", "dependent"]}, defaultValue: "all", scopes: ["application"], effect: "immediate"}, address: "notes-mode", raw: '  "dependent" \n', value: "dependent"},
+    {owner: "notes_fixture", setting: {key: "scope", schema: {type: "string", enum: ["recent", "favorites", "archive", "trash"]}, defaultValue: "recent", scopes: ["application"], effect: "immediate"}, address: "notes-scope", raw: '"trash"', value: "trash"},
+    {owner: "notes_fixture", setting: {...visible, key: "explorerOpen", defaultValue: false, scopes: ["application"]}, address: "notes-explorer-open", raw: " true \n", value: true},
+    {owner: "notes_fixture", setting: {...visible, key: "fullIndex", defaultValue: false, scopes: ["application"]}, address: "notes-full-index", raw: "true", value: true},
+    {owner: "source_fixture", setting: {key: "sort", schema: {type: "object", properties: {key: {type: "string", enum: ["created", "title", "creator", "itemType", "year", "attachment"]}, direction: {type: "string", enum: ["ascending", "descending"]}}}, defaultValue: {key: "created", direction: "descending"}, scopes: ["application"], effect: "immediate"}, address: "library-sort", raw: '{ "direction": "ascending", "key": "title" }', value: {direction: "ascending", key: "title"}},
+    {owner: "project_fixture", setting: {...visible, key: "outlineVisible"}, address: "writing-outline", raw: " false ", value: false},
   ];
   it.each(historical)("retains exact $address bytes with a declaring compatibility fixture", ({owner, setting, address, raw, value}) => {
     localStorage.setItem(legacy + address, raw);
@@ -87,20 +87,20 @@ describe("runtime plugin configuration compatibility", () => {
   });
 
   it("uses the exact old writing resource prefix, retains invalid bytes and never copies to a new key", () => {
-    const configuration = declaration("writing_projects", {visible: {application: legacy + "writing-outline", resourcePrefix: legacy + "writing-outline:"}});
+    const configuration = declaration("project_fixture", {visible: {application: legacy + "writing-outline", resourcePrefix: legacy + "writing-outline:"}});
     localStorage.setItem(legacy + "writing-outline", " false ");
     localStorage.setItem(legacy + "writing-outline:论文:one", " true \n");
     localStorage.setItem(legacy + "writing-outline:bad", "{invalid historical bytes}");
-    const bound = open(configuration, "writing_projects");
+    const bound = open(configuration, "project_fixture");
     expect(bound.inspect("visible", resource("论文:one"))).toMatchObject({value: true, origin: "resource"});
     expect(bound.inspect("visible", resource("bad"))).toMatchObject({value: false, invalidScopes: ["resource"]});
     expect(localStorage.getItem(legacy + "writing-outline:bad")).toBe("{invalid historical bytes}");
     expect(localStorage.getItem(legacy + "writing-outline:论文:one")).toBe(" true \n");
     bound.update("visible", undefined, resource("论文:one")); expect(bound.get("visible", resource("论文:one"))).toBe(false);
     bound.update("visible", true, resource("论文:two"));
-    expect(open(configuration, "writing_projects").get("visible", resource("论文:two"))).toBe(true);
-    expect(localStorage.getItem(generated + "writing_projects:visible")).toBeNull();
-    expect(localStorage.getItem(generated + "writing_projects:visible:resource:论文:two")).toBeNull();
+    expect(open(configuration, "project_fixture").get("visible", resource("论文:two"))).toBe(true);
+    expect(localStorage.getItem(generated + "project_fixture:visible")).toBeNull();
+    expect(localStorage.getItem(generated + "project_fixture:visible:resource:论文:two")).toBeNull();
   });
 
   it.each(["{invalid historical bytes}", "null", '"false"', "{}"])("retains invalid application bytes %# across inspection and reopen", raw => {

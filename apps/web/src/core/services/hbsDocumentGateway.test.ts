@@ -151,7 +151,7 @@ it("does not send anything when an explicit retry has no pending request", async
   expect(native).not.toHaveBeenCalled(); expect(flush).not.toHaveBeenCalled();
 });
 
-const nativeFailure = {kind:"pureRejected",phase:"validation",outcome:"rolledBack",pluginId:"literature_library",
+const nativeFailure = {kind:"pureRejected",phase:"validation",outcome:"rolledBack",pluginId:"source_fixture",
   code:"invalid_input",packageKey:"a".repeat(64),instanceId:"actual-instance",nativeRequestId:"actual-native-request"};
 it.each(["notStarted","rolledBack"])("clears only a matched and definitely settled pure rejection (%s)",async outcome=>{
   native.mockRejectedValueOnce({code:"MODEL_INVALID_DOCUMENT",message:"MODEL_INVALID_DOCUMENT：$.fields 无效",requestId:request.id,

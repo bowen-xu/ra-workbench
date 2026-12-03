@@ -3,7 +3,7 @@ import {PluginPackageError, WORKBENCH_UI_RUNTIME} from "@research-assistant/work
 import {BuiltinPluginCompositionError} from "@research-assistant/workbench-sdk/composition";
 import {createRuntimePluginLoader, resolveRuntimePluginDiscovery, RuntimePluginLoadError} from "./loader";
 
-function manifest(id = "note_manager", overrides: Record<string, unknown> = {}): Record<string, unknown> {
+function manifest(id = "notes_fixture", overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     formatVersion: 1, id, version: "1.0.0", apiVersion: 1,
     entry: "assets/entry.js", styles: ["assets/entry.css"], uiRuntime: WORKBENCH_UI_RUNTIME,
@@ -157,7 +157,7 @@ it("retains the original duplicate ID diagnostic for identical copied package ha
   ]});
   const attempt = state.loader.load();
   await expect(attempt).rejects.toBeInstanceOf(BuiltinPluginCompositionError);
-  await expect(attempt).rejects.toMatchObject({code: "plugin_duplicate_id", diagnostic: {pluginId: "note_manager"}});
+  await expect(attempt).rejects.toMatchObject({code: "plugin_duplicate_id", diagnostic: {pluginId: "notes_fixture"}});
   expect(state.importModule).not.toHaveBeenCalled();
 });
 
@@ -168,7 +168,7 @@ it.each([
   const state = setup(catalog(manifest()));
   state.importModule.mockResolvedValue(module);
   await expect(state.loader.load()).rejects.toMatchObject({code: "plugin_module_invalid", diagnostic: {
-    pluginId: "note_manager", packageKey: key(1), field, actual,
+    pluginId: "notes_fixture", packageKey: key(1), field, actual,
   }});
   expect(state.activate).not.toHaveBeenCalled();
 });
@@ -189,7 +189,7 @@ it("retains import failure identity/cause and permits an explicit rescan retry",
   const cause = new Error("module network detail");
   state.importModule.mockRejectedValueOnce(cause);
   await expect(state.loader.load()).rejects.toMatchObject({code: "plugin_import_failed", cause, diagnostic: {
-    pluginId: "note_manager", packageKey: key(1),
+    pluginId: "notes_fixture", packageKey: key(1),
   }});
   expect((await state.loader.load()).plugins).toHaveLength(1);
   expect(state.importModule).toHaveBeenCalledTimes(2);
@@ -235,7 +235,7 @@ it("drops records for absent packages and treats a changed package hash as a new
 });
 
 function nativeManifest(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  const {entry: _entry, styles: _styles, uiRuntime: _uiRuntime, ...metadata} = manifest("writing_projects");
+  const {entry: _entry, styles: _styles, uiRuntime: _uiRuntime, ...metadata} = manifest("project_fixture");
   return {...metadata, formatVersion: 2,
     native: {protocolVersion: 1, os: "macos", arch: "aarch64", entry: "native/writing-host"},
     provides: [{id: "writing.import-preview", version: 1}], ...overrides};
@@ -243,17 +243,17 @@ function nativeManifest(overrides: Record<string, unknown> = {}): Record<string,
 
 it("preflights native packages through the same dependency and capability resolver without importing code", async () => {
   const consumer = manifest("consumer", {
-    dependencies: {required: [{id: "writing_projects", apiVersion: 1}], optional: []},
-    consumes: {required: [{id: "writing.import-preview", version: 1, provider: "writing_projects"}], optional: []},
+    dependencies: {required: [{id: "project_fixture", apiVersion: 1}], optional: []},
+    consumes: {required: [{id: "writing.import-preview", version: 1, provider: "project_fixture"}], optional: []},
   });
   const input = catalog(consumer, nativeManifest());
   const resolved = resolveRuntimePluginDiscovery(input, []);
   expect(resolved.packages.map(pkg => [pkg.packageKey, pkg.manifest.id])).toEqual([
-    [key(2), "writing_projects"], [key(1), "consumer"],
+    [key(2), "project_fixture"], [key(1), "consumer"],
   ]);
   expect(resolved.packages[0]?.manifest.native?.entry).toBe("native/writing-host");
   expect(resolved.bindings).toEqual([
-    {pluginId: "consumer", capabilityId: "writing.import-preview", version: 1, provider: "writing_projects"},
+    {pluginId: "consumer", capabilityId: "writing.import-preview", version: 1, provider: "project_fixture"},
   ]);
   const state = setup(input);
   const loaded = await state.loader.load();
@@ -288,6 +288,6 @@ it.each([
     "plugin_dependency_missing"],
 ] as const)("rejects an invalid native package before evaluating any frontend", async (native, code) => {
   const state = setup(catalog(manifest("valid"), native));
-  await expect(state.loader.load()).rejects.toMatchObject({code, diagnostic: {pluginId: "writing_projects"}});
+  await expect(state.loader.load()).rejects.toMatchObject({code, diagnostic: {pluginId: "project_fixture"}});
   expect(state.importModule).not.toHaveBeenCalled();
 });

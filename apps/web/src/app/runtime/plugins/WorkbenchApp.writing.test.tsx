@@ -83,11 +83,11 @@ async function setup({ready = true, failRuntime = false, composition = assembleW
     const owner = useContext(FileContext); if (!owner) throw new Error("Missing original file owner");
     seen.sessions.push(owner); seen.canvas.push(useContext(CanvasContext)); return <span>Bound writing session</span>;
   }
-  const manifest = decodePluginManifest({formatVersion: 1, id: "writing_projects", version: "1.0.0", apiVersion: 1,
+  const manifest = decodePluginManifest({formatVersion: 1, id: "project_fixture", version: "1.0.0", apiVersion: 1,
     entry: "assets/index.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME,
-    dependencies: {required: [], optional: []}, provides: [{id: "writing.projects", version: 1}], consumes: {required: [], optional: []}});
+    dependencies: {required: [], optional: []}, provides: [{id: "project.sources", version: 1}], consumes: {required: [], optional: []}});
   const module = {activate(context: import("@research-assistant/workbench-sdk/activation").PluginActivationContext) {
-    context.registerView({id: "writing", title: "Writing", writing: {Runtime, Session}, render(props) {
+    context.registerView({id: "writing", title: "Writing", sourceRole: "editor", writing: {Runtime, Session}, render(props) {
       const owner = useContext(FileContext); if (!owner) throw new Error("Workspace fallback must not create another owner");
       seen.workspaces.push(owner); seen.props.push(props.writingWorkspace!); return <textarea defaultValue="Retained writing draft"/>;
     }});
@@ -122,12 +122,12 @@ it("keeps hidden writing Runtime and its draft after refused close and removes i
   const corePrepare = vi.fn(async () => true);
   unregister.push(getReaderCloseCoordinator().register("retained-core-note", {isActive: () => false, prepare: corePrepare, commit() {}}));
   f.prepareClose.mockResolvedValueOnce(false);
-  await act(async () => {await expect(f.workbench.deactivate("writing_projects")).rejects.toMatchObject({code: "plugin_deactivation_failed"});});
+  await act(async () => {await expect(f.workbench.deactivate("project_fixture")).rejects.toMatchObject({code: "plugin_deactivation_failed"});});
   expect(f.seen.unmounted).toBe(0); expect(f.node.querySelector("textarea")).toBe(draft);
   expect(f.workbench.views.getSnapshot()[0]).toBe(original);
   expect(corePrepare).not.toHaveBeenCalled();
   expect(f.seen.runtime[0]!.isDisabled()).toBe(true);
-  await act(async () => {await f.workbench.deactivate("writing_projects");});
+  await act(async () => {await f.workbench.deactivate("project_fixture");});
   expect(corePrepare).toHaveBeenCalledOnce();
   expect(f.seen.unmounted).toBe(1); expect(f.node.querySelector("textarea")).toBeNull();
   expect(probes.coreMounts).toBe(1); expect(probes.coreUnmounts).toBe(0);
@@ -136,14 +136,14 @@ it("keeps hidden writing Runtime and its draft after refused close and removes i
 it("blocks an unready Runtime and accepts only that retained registration's late binding", async () => {
   const f = await setup({ready: false}); await f.activate();
   expect(f.seen.workspaces).toEqual([]); expect(f.seen.sessions).toEqual([]);
-  await act(async () => {await expect(f.workbench.deactivate("writing_projects")).rejects.toMatchObject({code: "plugin_deactivation_failed"});});
+  await act(async () => {await expect(f.workbench.deactivate("project_fixture")).rejects.toMatchObject({code: "plugin_deactivation_failed"});});
   expect(f.prepareClose).not.toHaveBeenCalled(); expect(f.seen.unmounted).toBe(0);
   const oldRuntime = f.seen.runtime[0]!, oldBinding = f.seen.bindings[0]!;
   let oldRelease: () => void = () => undefined;
   await act(async () => {oldRelease = oldRuntime.onReady(oldBinding);});
   expect(f.seen.sessions.length).toBeGreaterThan(0);
   expect(oldRuntime.isDisabled()).toBe(true);
-  await act(async () => {await f.workbench.deactivate("writing_projects");});
+  await act(async () => {await f.workbench.deactivate("project_fixture");});
   await f.activate();
   const newRuntime = f.seen.runtime.at(-1)!, newBinding = f.seen.bindings.at(-1)!;
   await act(async () => {newRuntime.onReady(newBinding);});

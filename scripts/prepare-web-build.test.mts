@@ -82,8 +82,8 @@ describe("web build preparation", () => {
   });
   it("does not fingerprint generated plugin output or installed dependencies", () => {
     const root = fixtureRoot(), before = webBuildFingerprint({root, environment: {}});
-    for (const file of ["plugins/note_manager/lib/entry.js", "plugins/note_manager/node_modules/foreign/index.js",
-      "plugins/literature_library/build/entry.js", "plugins/literature_library/node_modules/foreign/index.js"]) {
+    for (const file of ["plugins/notes_fixture/lib/entry.js", "plugins/notes_fixture/node_modules/foreign/index.js",
+      "plugins/source_fixture/build/entry.js", "plugins/source_fixture/node_modules/foreign/index.js"]) {
       mkdirSync(resolve(root, file, ".."), {recursive: true});
       writeFileSync(resolve(root, file), "ignored generated dependency\n");
     }

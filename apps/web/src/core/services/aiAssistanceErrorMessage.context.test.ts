@@ -17,7 +17,7 @@ function failure(source: unknown, code = "DATA_SQL_UNAVAILABLE") {
 describe("ordinary context preparation provenance", () => {
   it("retains actual Core and Native identities without manufacturing a manuscript identity", () => {
     const value = failure({kind: "nativeFailure", error: {
-      pluginId: "writing_projects", code: "plugin_host_exited", message: "写作来源宿主已退出。",
+      pluginId: "project_fixture", code: "plugin_host_exited", message: "写作来源宿主已退出。",
       packageKey: "a".repeat(64), instanceId: instance, requestId: nativeRequest, exitCode: 43,
       rawStderr: "private body", authorization: "private credential",
     }});
@@ -32,13 +32,13 @@ describe("ordinary context preparation provenance", () => {
 
   it("keeps SQL uncertainty classification together with consumed catalog diagnostics", () => {
     const value = failure({kind: "nativeFailure", error: {
-      pluginId: "writing_projects", code: "writing_file_kind_policy_invalid", message: "固定路径规则读取失败。",
-      packageKey: "b".repeat(64), dataError: {code: "writing_scope_source_unavailable", resourceId: "writing.projects.file-kinds",
+      pluginId: "project_fixture", code: "writing_file_kind_policy_invalid", message: "固定路径规则读取失败。",
+      packageKey: "b".repeat(64), dataError: {code: "writing_scope_source_unavailable", resourceId: "project.sources.file-kinds",
         resourceVersion: 1, phase: "resource", safeCause: "resource_hash_mismatch", sqliteCode: "AuthorizationForStatementDenied", sqliteExtendedCode: 23},
     }}, "DATA_SQL_RECOVERY_REQUIRED");
     const message = aiAssistanceErrorMessage(value);
     for (const part of ["DATA_SQL_RECOVERY_REQUIRED", "writing_file_kind_policy_invalid", "writing_scope_source_unavailable",
-      "writing.projects.file-kinds", "resourceVersion=1", "resource_hash_mismatch", "sqliteExtendedCode=23"]) {
+      "project.sources.file-kinds", "resourceVersion=1", "resource_hash_mismatch", "sqliteExtendedCode=23"]) {
       expect(message).toContain(part);
     }
     expect(isAgentSqlImmediateUnknown(value)).toBe(true);
@@ -51,10 +51,10 @@ describe("ordinary context preparation provenance", () => {
     expect(pure).toContain(`nativeRequestId=${nativeRequest}`);
     const data = aiAssistanceErrorMessage(failure({kind: "data", error: {
       code: "plugin_data_statement_failed", phase: "read", safeCause: "sqlite_read_failed",
-      resourceId: "writing.projects.context-current-file", resourceVersion: 1, packageKey: "d".repeat(64),
+      resourceId: "project.sources.context-current-file", resourceVersion: 1, packageKey: "d".repeat(64),
       body: "private document", authorization: "private credential",
     }}));
-    expect(data).toContain("writing.projects.context-current-file");
+    expect(data).toContain("project.sources.context-current-file");
     expect(data).toContain("sqlite_read_failed");
     expect(pure + data).not.toMatch(/private|authorization/u);
   });

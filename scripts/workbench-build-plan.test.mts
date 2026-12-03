@@ -11,7 +11,7 @@ test("builds only the dynamic Core and its actual SDK facade producers", async (
   assert.ok(plan.runtimeSdkTypeRoots.includes("apps/web/src/core/public/layout.ts"));
   assert.ok(plan.runtimeSdkTypeRoots.every(source => source.startsWith("apps/web/src/core/public/") && source.endsWith(".ts")));
   assert.equal(new Set(plan.runtimeSdkTypeRoots).size, plan.runtimeSdkTypeRoots.length);
-  for (const input of ["all", "writing_projects", "unknown"])
+  for (const input of ["all", "project_fixture", "unknown"])
     await assert.rejects(readWorkbenchBuildPlan(input), /plugin_static_selection_removed/u);
 });
 

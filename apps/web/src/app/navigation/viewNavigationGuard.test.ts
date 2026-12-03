@@ -12,7 +12,7 @@ function deferred<T>() {
 function setup() {
   const registry = createPluginViewRegistry({open: vi.fn(async () => undefined), prepareClose: vi.fn(async () => true)});
   const contribution = {id: "notes-fixture", title: "Fixture", render: () => "Fixture"};
-  const registered = registry.register("note_manager", contribution);
+  const registered = registry.register("notes_fixture", contribution);
   const save = deferred<boolean>(), coordinator = new ReaderCloseCoordinator();
   coordinator.register("core-note", {isActive: () => true, prepare: () => save.promise, commit: vi.fn()});
   const targetIsCurrent = captureViewNavigationGuard({view: contribution.id, presentation: "workspace", registry});
@@ -38,7 +38,7 @@ it("cancels a late navigation when its target is withdrawn during Core preservat
 it("does not let a replacement with the same owner and ID accept the previous navigation", async () => {
   const state = setup();
   await state.registered.dispose();
-  state.registry.register("note_manager", state.contribution);
+  state.registry.register("notes_fixture", state.contribution);
   state.save.resolve(true);
   await state.pending;
   expect(state.navigate).not.toHaveBeenCalled();
@@ -68,7 +68,7 @@ it("requires a registration for management routes and keeps Core routes availabl
 
 it("keeps a Core single-note document route valid after its manager is withdrawn", async () => {
   const registry = createPluginViewRegistry({open: vi.fn(async () => undefined), prepareClose: vi.fn(async () => true)});
-  const manager = registry.register("note_manager", {id: "notes", title: "笔记", render: () => "笔记"});
+  const manager = registry.register("notes_fixture", {id: "notes", title: "笔记", render: () => "笔记"});
   const targetIsCurrent = captureViewNavigationGuard({view: "notes", presentation: "document", registry});
   await manager.dispose();
   expect(targetIsCurrent()).toBe(true);

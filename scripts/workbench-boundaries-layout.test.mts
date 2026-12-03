@@ -47,8 +47,8 @@ describe("root-local project source discovery", () => {
 
   it("preserves workspace and original plugin logical paths using manifest identities", () => {
     const identities = [
-      ["ra-literature-library", "literature_library"], ["ra-note-manager", "note_manager"],
-      ["ra-writing-projects", "writing_projects"], ["renamed-checkout", "future-tools"],
+      ["source-plugin", "source_fixture"], ["notes-plugin", "notes_fixture"],
+      ["project-plugin", "project_fixture"], ["renamed-checkout", "future-tools"],
     ] as const;
     const root = fixture(Object.fromEntries(identities.map(([directory, id]) => [
       `plugins/${directory}/src/public/manifest.ts`, manifest(id),
@@ -220,7 +220,7 @@ describe("production composition source closure", () => {
     return assets;
   }
 
-  it.each(["note_manager", "ra-note-manager", "literature_library", "writing_projects", "future-tools"])("rejects any plugin source owner, including %s", id => {
+  it.each(["notes_fixture", "notes-plugin", "source_fixture", "project_fixture", "future-tools"])("rejects any plugin source owner, including %s", id => {
     expect(() => generate([`/synthetic/workspace/plugins/${id}/src/private.ts`])).toThrow("plugin_build_closure_violation");
   });
 

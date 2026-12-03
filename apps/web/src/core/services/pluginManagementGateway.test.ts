@@ -3,7 +3,7 @@ import {createPluginManagementGateway} from "./pluginManagementGateway";
 import {WORKBENCH_UI_RUNTIME} from "@research-assistant/workbench-sdk";
 
 const key = "a".repeat(64), revision = "b".repeat(64);
-function plugin(id = "note_manager", enabled = false, required: {id: string; apiVersion: number}[] = []) {
+function plugin(id = "notes_fixture", enabled = false, required: {id: string; apiVersion: number}[] = []) {
   // A package publishes its own display metadata; Core has no name table.
   return {package: {packageKey: key, manifest: {formatVersion: 1, id, version: "0.1.0", apiVersion: 1, displayName: "笔记管理", description: "组织笔记。",
     entry: "index.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME,
@@ -23,7 +23,7 @@ function marketFixture(rows = [plugin()]) {
   base.invoke.mockImplementation(async command => {
     if (command === "list_managed_plugins") return {revision, plugins: rows};
     if (command === "list_plugin_market") return {source: {kind: "directory", location: "/market"}, issues: [{file: "x/y.rax", code: "plugin_archive_invalid", message: "坏包"}],
-      plugins: [{id: "note_manager", versions: [{version: "0.2.0", file: "note_manager/0.2.0.rax", bytes: 12, sha256: digest, packageKey: next, relation: state.relation,
+      plugins: [{id: "notes_fixture", versions: [{version: "0.2.0", file: "notes_fixture/0.2.0.rax", bytes: 12, sha256: digest, packageKey: next, relation: state.relation,
         manifest: {...plugin().package.manifest, version: "0.2.0"}, diagnostic: state.diagnostic}]}]};
     if (command === "install_market_plugin") {
       const row = {...plugin(), package: {packageKey: next, manifest: {...plugin().package.manifest, version: "0.2.0"}}};
@@ -41,7 +41,7 @@ describe("plugin market adapter", () => {
     const {gateway, rows} = fixture();
     delete (rows[0]!.package.manifest as {displayName?: string}).displayName;
     delete (rows[0]!.package.manifest as {description?: string}).description;
-    expect((await gateway.list())[0]).toMatchObject({id: "note_manager", name: "note_manager", description: "独立安装的本地工作台插件。"});
+    expect((await gateway.list())[0]).toMatchObject({id: "notes_fixture", name: "notes_fixture", description: "独立安装的本地工作台插件。"});
   });
   it("shows only the display metadata a package publishes", async () => {
     const {gateway} = fixture();
@@ -50,25 +50,25 @@ describe("plugin market adapter", () => {
   it("shows issues, versions and the installed version", async () => {
     const view = await marketFixture().market.list();
     expect(view.issues).toHaveLength(1);
-    expect(view.plugins[0]).toMatchObject({id: "note_manager", name: "笔记管理", installedVersion: "0.1.0", versions: [{version: "0.2.0", relation: "update"}]});
+    expect(view.plugins[0]).toMatchObject({id: "notes_fixture", name: "笔记管理", installedVersion: "0.1.0", versions: [{version: "0.2.0", relation: "update"}]});
   });
   it("installs the listed digest and keeps an enabled plugin enabled", async () => {
-    const {market, invoke, digest} = marketFixture([plugin("note_manager", true)]);
+    const {market, invoke, digest} = marketFixture([plugin("notes_fixture", true)]);
     await market.list();
-    expect((await market.install("note_manager", "0.2.0")).enabled).toBe(true);
-    expect(invoke).toHaveBeenCalledWith("install_market_plugin", {pluginId: "note_manager", version: "0.2.0", sha256: digest, expectedRevision: revision});
-    expect(invoke).toHaveBeenCalledWith("set_managed_plugin_enabled", {pluginId: "note_manager", enabled: true, expectedRevision: revision});
+    expect((await market.install("notes_fixture", "0.2.0")).enabled).toBe(true);
+    expect(invoke).toHaveBeenCalledWith("install_market_plugin", {pluginId: "notes_fixture", version: "0.2.0", sha256: digest, expectedRevision: revision});
+    expect(invoke).toHaveBeenCalledWith("set_managed_plugin_enabled", {pluginId: "notes_fixture", enabled: true, expectedRevision: revision});
   });
   it("leaves a plugin that was not enabled disabled", async () => {
     const {market, invoke} = marketFixture();
     await market.list();
-    expect((await market.install("note_manager", "0.2.0")).enabled).toBe(false);
+    expect((await market.install("notes_fixture", "0.2.0")).enabled).toBe(false);
     expect(invoke.mock.calls.map(call => call[0])).not.toContain("set_managed_plugin_enabled");
   });
   it("refuses a version that was never listed", async () => {
     const {market, invoke} = marketFixture();
     await market.list();
-    await expect(market.install("note_manager", "9.0.0")).rejects.toThrow("plugin_market_refresh_required");
+    await expect(market.install("notes_fixture", "9.0.0")).rejects.toThrow("plugin_market_refresh_required");
     expect(invoke.mock.calls.map(call => call[0])).not.toContain("install_market_plugin");
   });
   it("reports an incompatible version and a malformed response", async () => {
@@ -84,23 +84,23 @@ describe("local plugin management adapter", () => {
   it("uses the persisted revision, and enabling affects the next startup", async () => {
     const {gateway, invoke, rows} = fixture();
     expect((await gateway.list())[0]?.runtime).toBe("disabled");
-    await gateway.setEnabled("note_manager", true);
-    expect(invoke).toHaveBeenLastCalledWith("set_managed_plugin_enabled", {pluginId: "note_manager", enabled: true, expectedRevision: revision});
+    await gateway.setEnabled("notes_fixture", true);
+    expect(invoke).toHaveBeenLastCalledWith("set_managed_plugin_enabled", {pluginId: "notes_fixture", enabled: true, expectedRevision: revision});
     rows[0] = {...plugin(), enabled: true};
     expect((await gateway.list())[0]?.runtime).toBe("restart");
   });
   it("rejects enabling a plugin with a missing required dependency before mutation", async () => {
-    const row = plugin("note_manager", false, [{id: "missing", apiVersion: 1}]);
+    const row = plugin("notes_fixture", false, [{id: "missing", apiVersion: 1}]);
     const {gateway, invoke} = fixture([row]);
     await gateway.list();
-    await expect(gateway.setEnabled("note_manager", true)).rejects.toThrow();
+    await expect(gateway.setEnabled("notes_fixture", true)).rejects.toThrow();
     expect(invoke.mock.calls.map(call => call[0])).toEqual(["list_managed_plugins"]);
   });
   it("rejects disabling a required provider without silently disabling consumers", async () => {
-    const consumer = plugin("consumer", true, [{id: "note_manager", apiVersion: 1}]);
-    const {gateway, invoke} = fixture([plugin("note_manager", true), consumer]);
+    const consumer = plugin("consumer", true, [{id: "notes_fixture", apiVersion: 1}]);
+    const {gateway, invoke} = fixture([plugin("notes_fixture", true), consumer]);
     await gateway.list();
-    await expect(gateway.setEnabled("note_manager", false)).rejects.toThrow();
+    await expect(gateway.setEnabled("notes_fixture", false)).rejects.toThrow();
     expect(invoke.mock.calls.map(call => call[0])).toEqual(["list_managed_plugins"]);
   });
   it("cancels package picking without invoking an installation", async () => {
@@ -117,13 +117,13 @@ describe("local plugin management adapter", () => {
       if (command === "install_managed_plugin") return rows[0]?.package;
       return {revision, plugins: rows};
     });
-    expect((await gateway.importPackage())?.id).toBe("note_manager");
+    expect((await gateway.importPackage())?.id).toBe("notes_fixture");
     expect(invoke).toHaveBeenCalledWith("install_managed_plugin", {source: "/synthetic/manifest.json", expectedRevision: revision});
   });
   it("preserves the stable native conflict diagnostic", async () => {
     const {gateway, invoke} = fixture();
     await gateway.list();
     invoke.mockRejectedValueOnce({code: "plugin_registry_conflict", message: "请刷新后重试"});
-    await expect(gateway.uninstall("note_manager")).rejects.toThrow("plugin_registry_conflict：请刷新后重试");
+    await expect(gateway.uninstall("notes_fixture")).rejects.toThrow("plugin_registry_conflict：请刷新后重试");
   });
 });

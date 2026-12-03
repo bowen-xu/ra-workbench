@@ -10,7 +10,7 @@ const ids = {
   nativeRequestId: "50000000-0000-4000-8000-000000000005",
 };
 const diagnostic = {code: "plugin_host_exited", message: "文献宿主在回复前退出。",
-  pluginId: "literature_library", packageKey: "a".repeat(64), ...ids};
+  pluginId: "source_fixture", packageKey: "a".repeat(64), ...ids};
 
 describe("Core Note native preparation diagnostics", () => {
   it("preserves the native rejection through the real Note submission gateway", async () => {

@@ -134,8 +134,9 @@ export function createPluginViewRegistry(effects: PluginViewRegistryEffects,
       const view: RegisteredPluginView = Object.freeze({key, pluginId,
         id: contribution.id, title: contribution.title, render: contribution.render,
         ...(contribution.icon ? {icon: contribution.icon} : {}),
-        ...(contribution.priority === undefined ? {} : {priority: contribution.priority}),
-        ...(contribution.restore ? {restore: Object.freeze({...contribution.restore})} : {}),
+         ...(contribution.priority === undefined ? {} : {priority: contribution.priority}),
+         ...(contribution.sourceRole === undefined ? {} : {sourceRole: contribution.sourceRole}),
+         ...(contribution.restore ? {restore: Object.freeze({...contribution.restore})} : {}),
         ...(contribution.reading ? {reading: Object.freeze({...contribution.reading})} : {}),
         ...(contribution.writing ? {writing: Object.freeze({...contribution.writing})} : {})});
       let disposed = false;

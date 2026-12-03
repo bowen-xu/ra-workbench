@@ -19,17 +19,17 @@ describe("SQL operation diagnostics", () => {
   it("keeps the original Core data resource failure and filters unrelated payloads", () => {
     const message = aiAssistanceErrorMessage({code: "storage", reason: {
       code: "DATA_SQL_UNAVAILABLE", reason: {phase: "writing-prepare-materialize", safeCause: "writing_context_source_unavailable"},
-      source: {kind: "data", error: {code: "plugin_data_statement_failed", resourceId: "writing.projects.context-current-file",
+      source: {kind: "data", error: {code: "plugin_data_statement_failed", resourceId: "project.sources.context-current-file",
         phase: "read", safeCause: "sqlite_read_failed", sqliteCode: "AuthorizationForStatementDenied", sqliteExtendedCode: 23,
         sql: "private SQL", authorization: "private credential"}},
     }});
-    for (const token of ["writing_context_source_unavailable", "plugin_data_statement_failed", "writing.projects.context-current-file", "sqlite_read_failed", "23"]) expect(message).toContain(token);
+    for (const token of ["writing_context_source_unavailable", "plugin_data_statement_failed", "project.sources.context-current-file", "sqlite_read_failed", "23"]) expect(message).toContain(token);
     expect(message).not.toMatch(/private|authorization/u);
   });
 
   it("shows finite writing Native failure with both original and stage request identities", () => {
     const id = fixture.reason.reason.operationId;
-    const message = aiAssistanceErrorMessage({pluginId: "writing_projects", code: "plugin_host_exited", message: "写作宿主已退出。",
+    const message = aiAssistanceErrorMessage({pluginId: "project_fixture", code: "plugin_host_exited", message: "写作宿主已退出。",
       conversationId: id, manuscriptId: id, operationId: id, packageKey: "b".repeat(64), instanceId: id, requestId: id,
       exitCode: 43, rawStderr: "private body", authorization: "private credential"});
     for (const token of ["写作宿主已退出", "plugin_host_exited", `conversationId=${id}`, `manuscriptId=${id}`, `operationId=${id}`,
@@ -122,7 +122,7 @@ describe("queued writing source diagnostics", () => {
 
   it("retains queued transport error details without replacing the caller operation", () => {
     const message = aiAssistanceErrorMessage({code: "preparation", reason: "unavailable", writingSource: {...scope,
-      source: {kind: "nativeFailure", error: {code: "plugin_host_exited", pluginId: "writing_projects",
+      source: {kind: "nativeFailure", error: {code: "plugin_host_exited", pluginId: "project_fixture",
         message: "写作宿主已退出。", requestId, exitCode: 43, rawStderr: "private body", authorization: "private credential"}},
     }});
     for (const token of ["写作宿主已退出", "plugin_host_exited", `conversationId=${conversationId}`,

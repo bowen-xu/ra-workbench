@@ -45,7 +45,7 @@ afterEach(async () => {
 function plugin(id: string, view: string, beforeRegister?: () => void | Promise<void>): LoadedRuntimePlugin {
   const manifest = decodePluginManifest({formatVersion: 1, id, version: "1.0.0", apiVersion: 1,
     entry: "assets/index.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME,
-    dependencies: {required: [], optional: []}, provides: id === "literature_library" ? [{id: "literature.catalog", version: 1}] : id === "writing_projects" ? [{id: "writing.projects", version: 1}] : [], consumes: {required: [], optional: []}});
+    dependencies: {required: [], optional: []}, provides: id === "source_fixture" ? [{id: "source.catalog", version: 1}] : id === "project_fixture" ? [{id: "project.sources", version: 1}] : [], consumes: {required: [], optional: []}});
   return {manifest, entryUrl: `/fixtures/${id}/index.js`, styles: [], module: {
     async activate(context: PluginActivationContext) {
       await beforeRegister?.();
@@ -56,8 +56,8 @@ function plugin(id: string, view: string, beforeRegister?: () => void | Promise<
   }};
 }
 function completeProduct(beforeWriting?: () => void | Promise<void>) {
-  return [plugin("literature_library", "library"), plugin("writing_projects", "writing", beforeWriting),
-    plugin("note_manager", "notes")];
+  return [plugin("source_fixture", "library"), plugin("project_fixture", "writing", beforeWriting),
+    plugin("notes_fixture", "notes")];
 }
 function result(plugins: readonly LoadedRuntimePlugin[]): RuntimePluginLoadResult {
   return {plugins, bindings: [], unavailableOptional: []};
@@ -78,7 +78,7 @@ async function mount() {
 }
 const savedLocation = () => JSON.parse(localStorage.getItem("research-assistant:workspace.v1:location")!);
 /** Every composition saves under its own key; the shared key is only the earlier fallback. */
-const completeLocation = () => JSON.parse(localStorage.getItem("research-assistant:workspace.v1:location:composition:literature_library,note_manager,writing_projects")!);
+const completeLocation = () => JSON.parse(localStorage.getItem("research-assistant:workspace.v1:location:composition:notes_fixture,project_fixture,source_fixture")!);
 
 it("keeps the full product destination separate from the Core-only composition", async () => {
   const first = await mount();
@@ -101,7 +101,7 @@ it("keeps the full product destination separate from the Core-only composition",
   expect(restored.active("writing")).toBe(true);
 });
 
-it.each([["writing_projects", "writing"], ["note_manager", "notes"]] as const)("restores %s without a literature plugin", async (id, view) => {
+it.each([["project_fixture", "writing"], ["notes_fixture", "notes"]] as const)("restores %s without a literature plugin", async (id, view) => {
   writeWorkspaceState(`location:composition:${id}`, {view});
   const app = await mount();
   await act(async () => app.workbench.activate(result([plugin(id, view)])));

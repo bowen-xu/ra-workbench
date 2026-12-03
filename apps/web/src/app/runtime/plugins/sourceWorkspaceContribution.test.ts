@@ -24,13 +24,13 @@ it.each(["discovered", "activating", "failed", "deactivating", "disabled"] as co
 
 
 it("admits runtime writing sources only after the exact file owner binding is ready", () => {
-  const writing: RegisteredPluginView = {key: "plugin:writing_projects/writing", pluginId: "writing_projects",
+  const writing: RegisteredPluginView = {key: "plugin:project_fixture/writing", pluginId: "project_fixture",
     id: "writing", title: "Writing", sourceRole: "editor", render: () => null, writing: {Runtime: () => null, Session: () => null}};
-  const ready = [status("writing_projects", "ready")];
+  const ready = [status("project_fixture", "ready")];
   expect(sourceRoleProvider(composition, [writing], ready, "editor")).toBeUndefined();
   expect(sourceRoleProvider(composition, [writing], ready, "editor", {...writing})).toBeUndefined();
   expect(sourceRoleProvider(composition, [writing], ready, "editor", writing)).toBe(writing);
-  expect(sourceRoleProvider(composition, [writing], [status("writing_projects", "failed")], "editor", writing)).toBeUndefined();
+  expect(sourceRoleProvider(composition, [writing], [status("project_fixture", "failed")], "editor", writing)).toBeUndefined();
 });
 
 it("selects the owner by its declared role, whatever its plugin id", () => {

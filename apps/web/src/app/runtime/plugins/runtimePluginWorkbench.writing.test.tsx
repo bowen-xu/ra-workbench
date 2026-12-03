@@ -27,7 +27,7 @@ function contribution(): PluginViewContribution {
 function plugin(id: string, activate: RuntimePluginModule["activate"]): LoadedRuntimePlugin {
   return {manifest: decodePluginManifest({formatVersion: 1, id, version: "1.0.0", apiVersion: 1,
     entry: "assets/entry.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME,
-    dependencies: {required: [], optional: []}, provides: id === "writing_projects" ? [{id: "writing.projects", version: 1}] : [], consumes: {required: [], optional: []}}),
+    dependencies: {required: [], optional: []}, provides: id === "project_fixture" ? [{id: "project.sources", version: 1}] : [], consumes: {required: [], optional: []}}),
   module: {activate}, entryUrl: "/plugins/" + "a".repeat(64) + "/assets/entry.js", styles: []};
 }
 function catalog(loaded: LoadedRuntimePlugin): RuntimePluginLoadResult {
@@ -60,7 +60,7 @@ it.each([
   {name: "symbol field", value: {Runtime: () => null, Session: () => null, [Symbol("extra")]: true}},
 ])("rejects malformed writing roles before publishing: $name", async ({value}) => {
   const {workbench, prepareClose} = setup();
-  const loaded = plugin("writing_projects", context => {
+  const loaded = plugin("project_fixture", context => {
     context.registerView({...contribution(), writing: value} as unknown as PluginViewContribution);
   });
   await expect(workbench.activate(catalog(loaded))).rejects.toMatchObject({code: "plugin_activation_failed",
@@ -70,8 +70,8 @@ it.each([
 });
 
 it.each([
-  {owner: "note_manager", view: "writing"},
-  {owner: "writing_projects", view: "other"},
+  {owner: "notes_fixture", view: "writing"},
+  {owner: "project_fixture", view: "other"},
 ])("rejects writing roles for $owner/$view", async ({owner, view}) => {
   const {workbench} = setup();
   const loaded = plugin(owner, context => {context.registerView({...contribution(), id: view});});
@@ -84,7 +84,7 @@ it("scopes all three roles to the same configuration and facets and retains the 
   const {workbench, prepareClose} = setup();
   const observed: PluginWritingRuntimeProps[] = [];
   const seen: {role: string; owner: string; configuration: unknown; value: unknown}[] = [];
-  const configuration = {owner: "writing_projects", settings: [{key: "visible", defaultValue: true,
+  const configuration = {owner: "project_fixture", settings: [{key: "visible", defaultValue: true,
     schema: {type: "boolean" as const}, scopes: ["application" as const], effect: "immediate" as const}]};
   function useRole(role: string) {
     const facets = useAgentExtensions(), settings = usePluginConfiguration();
@@ -95,7 +95,7 @@ it("scopes all three roles to the same configuration and facets and retains the 
   }
   function Runtime(props: PluginWritingRuntimeProps) {observed.push(props); return <output>{useRole("Runtime")}</output>;}
   function Session() {return <output>{useRole("Session")}</output>;}
-  const selected = plugin("writing_projects", context => {context.registerView({...contribution(),
+  const selected = plugin("project_fixture", context => {context.registerView({...contribution(),
     render: props => <output>{useRole("Workspace")}{String(props.writingWorkspace?.openManuscriptId)}</output>,
     sourceRole: "editor",
     writing: {Runtime, Session}});});
@@ -110,7 +110,7 @@ it("scopes all three roles to the same configuration and facets and retains the 
   await render(<><roles.Runtime onReady={onReady} isDisabled={callerDisabled} subscribe={callerSubscribe}/>
     <roles.Session {...session}/>{registered.render({active: true, writingWorkspace: {openManuscriptId: "paper", onManuscriptOpened: () => undefined}})}</>);
   expect(seen.map(item => item.role)).toEqual(["Runtime", "Session", "Workspace"]);
-  expect(seen.every(item => item.owner === "writing_projects" && item.value === true)).toBe(true);
+  expect(seen.every(item => item.owner === "project_fixture" && item.value === true)).toBe(true);
   expect(seen.every(item => item.configuration === seen[0]!.configuration)).toBe(true);
   const runtime = observed[0]!;
   expect(runtime.onReady).toBe(onReady);
@@ -120,7 +120,7 @@ it("scopes all three roles to the same configuration and facets and retains the 
   const changed = vi.fn(); const unsubscribe = runtime.subscribe(changed);
   let finishClose: (value: boolean) => void = () => {throw new Error("Close preparation was not initialized");};
   prepareClose.mockImplementationOnce(() => new Promise<boolean>(resolve => {finishClose = resolve;}));
-  const stopping = workbench.deactivate("writing_projects");
+  const stopping = workbench.deactivate("project_fixture");
   const rejected = expect(stopping).rejects.toMatchObject({code: "plugin_deactivation_failed"});
   await vi.waitFor(() => expect(workbench.getSnapshot()[0]?.state).toBe("deactivating"));
   const binding: PluginWritingRuntimeBinding = {Scope: ({children}) => children, prepareClose: async () => true};
@@ -136,7 +136,7 @@ it("scopes all three roles to the same configuration and facets and retains the 
   expect(runtime.onReady(binding)).toBeDefined();
   release();
   unsubscribe();
-  await workbench.deactivate("writing_projects");
+  await workbench.deactivate("project_fixture");
   await workbench.activate(catalog(loaded));
   const replacement = workbench.views.getSnapshot()[0]!;
   expect(replacement).not.toBe(registered);

@@ -1,12 +1,12 @@
 import {expect,it} from "vitest";
 import {hbsDocumentError,hbsNativeDiagnostic,hbsNativeRejectionIsDefinite} from "./hbsNativeFailure";
 
-const failure={kind:"pureRejected",phase:"validation",outcome:"rolledBack",pluginId:"literature_library",code:"invalid_input",
+const failure={kind:"pureRejected",phase:"validation",outcome:"rolledBack",pluginId:"source_fixture",code:"invalid_input",
   packageKey:"a".repeat(64),instanceId:"actual-instance",nativeRequestId:"actual-native-request"};
 
 it("does not invent missing Core or Native request identities",()=>{
   const error=hbsDocumentError({code:"MODEL_INVALID_DOCUMENT",message:"原错误",nativeFailure:{kind:"technical",phase:"sources",outcome:"notStarted",
-    pluginId:"literature_library",code:"plugin_package_missing"}}) as Error;
+    pluginId:"source_fixture",code:"plugin_package_missing"}}) as Error;
   expect(error.message).toContain("plugin_package_missing");expect(error.message).not.toMatch(/requestId=|nativeRequestId=|undefined|null/u);
   expect(error).not.toHaveProperty("requestId");expect(hbsNativeRejectionIsDefinite(error,"original-core")).toBe(false);
 });

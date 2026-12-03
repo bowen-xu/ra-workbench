@@ -115,23 +115,23 @@ it("activates without a package or host, reporting data access as unavailable", 
 it("offers declared capabilities only while their provider is ready and never rebinds a captured member", async () => {
   desktop(); const contexts: PluginActivationContext[] = [], get = vi.fn(async (id: string) => ({id}));
   const module: RuntimePluginModule = {activate(value) {
-    contexts.push(value); value.provideCapability({id: "literature.citations", version: 1, service: {get, secret: "not callable"}});
+    contexts.push(value); value.provideCapability({id: "source.citations", version: 1, service: {get, secret: "not callable"}});
     expect(getOptionalLiteratureGateway()).toBeUndefined();
   }};
-  const provider = plugin("renamed-library", ["literature.citations"], module);
+  const provider = plugin("renamed-library", ["source.citations"], module);
   const workbench = await activate(provider);
   const selected = getOptionalLiteratureGateway()!;
   expect(Object.keys(selected)).toEqual(["get"]);
   await expect(selected.get("paper")).resolves.toEqual({id: "paper"});
   await workbench.deactivate("renamed-library");
   expect(getOptionalLiteratureGateway()).toBeUndefined();
-  await expect(selected.get("later")).rejects.toMatchObject({code: "plugin_capability_ended", capability: "literature.citations", pluginId: "renamed-library", packageKey: key});
+  await expect(selected.get("later")).rejects.toMatchObject({code: "plugin_capability_ended", capability: "source.citations", pluginId: "renamed-library", packageKey: key});
   await workbench.activate({plugins: [provider], bindings: [], unavailableOptional: []});
   expect(getOptionalLiteratureGateway()).not.toBe(selected);
   await expect(selected.get("later")).rejects.toMatchObject({code: "plugin_capability_ended"});
-  expect(() => contexts[0]!.provideCapability({id: "literature.citations", version: 1, service: {get}})).toThrow("plugin_activation_context_closed");
+  expect(() => contexts[0]!.provideCapability({id: "source.citations", version: 1, service: {get}})).toThrow("plugin_activation_context_closed");
   expect(get).toHaveBeenCalledOnce();
-  desktop(); expect(getCapabilityService("literature.citations", 1)).toBeUndefined();
+  desktop(); expect(getCapabilityService("source.citations", 1)).toBeUndefined();
 });
 
 it("rejects undeclared, empty and duplicate capability services and rolls the activation back", async () => {
