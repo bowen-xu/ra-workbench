@@ -1,4 +1,5 @@
 import {failure,wire,catalogReadError} from './fixture.mts';
+import {CAPABILITY_ID as CATALOG_READ} from '@research-assistant/workbench-backend-sdk/catalog';
 import {array} from '../model-contracts-original/fixture.mts';
 import {record} from '../model-contracts-original/fixture.mts';
 import {must} from '../model-contracts-original/fixture.mts';
@@ -19,7 +20,7 @@ import {resourceDirectory} from '../../runtime-plugins/literature-trace/resource
 import {raw, database as migrated, AppStore, TempDir, withDb, id, kind, type Connection} from './fixture.mts';
 import {SQL} from './domain-runtime-original-resources.mts';
 export async function package_(t: TestContext, catalogRead: boolean) {
-  const root = await TempDir.create(t), catalog = new RuntimePluginCatalog(root.path), service = new LiteratureTraceService(catalog), directory = path.join(root.path, 'literature'); await fs.mkdir(path.join(directory, 'data'), {recursive: true}); await fs.writeFile(path.join(directory, 'host'), 'not executable; inventory never starts a host'); const provides = [{id: 'literature.note-trace-decision', version: 1n}]; if (catalogRead) provides.push({id: 'source.catalog-read', version: 1n}); const os = process.platform === 'darwin' ? 'macos' : process.platform, arch = process.arch === 'arm64' ? 'aarch64' : process.arch === 'x64' ? 'x86_64' : process.arch;
+  const root = await TempDir.create(t), catalog = new RuntimePluginCatalog(root.path), service = new LiteratureTraceService(catalog), directory = path.join(root.path, 'literature'); await fs.mkdir(path.join(directory, 'data'), {recursive: true}); await fs.writeFile(path.join(directory, 'host'), 'not executable; inventory never starts a host'); const provides = [{id: 'literature.note-trace-decision', version: 1n}]; if (catalogRead) provides.push({id: CATALOG_READ, version: 1n}); const os = process.platform === 'darwin' ? 'macos' : process.platform, arch = process.arch === 'arm64' ? 'aarch64' : process.arch === 'x64' ? 'x86_64' : process.arch;
   await fs.writeFile(path.join(directory, 'manifest.json'), encodeJsonValue({formatVersion: 2n, id: 'source_fixture', version: '0.1.0', apiVersion: 1n, dependencies: {required: [], optional: []}, consumes: {required: [], optional: []}, provides, native: {protocolVersion: 2n, os, arch, entry: 'host'}})); for (const name of ['papers', 'pdf-attachments']) {const file = `context-catalog-${name}.v1.sql`; await fs.copyFile(path.join(resourceDirectory(), file), path.join(directory, 'data', file));} const key = (await catalog.discover()).packages[0]!.packageKey; return [root, service, key] as const;
 }
 async function database(t: TestContext) {const db = await migrated(t); await db.run(SQL['catalog_runtime_tests.rs'][0]!, ['a'.repeat(64)]); return db;}
