@@ -228,6 +228,7 @@ export class AppStore {
   writingCacheDirectory(): string {return path.join(this.paths.dataDirectory, 'cache', 'writing');}
   agentConfigurationDirectory(): string {return this.paths.agentConfigurationDirectory;}
   agentWorkspaceDirectory(): string {return path.join(this.paths.dataDirectory, 'agent-workspaces');}
+  dataDirectory(): string {return this.paths.dataDirectory;}
   pluginWorkspacesDirectory(): string {return path.join(this.paths.dataDirectory, 'plugin-workspaces');}
   textEditors() {return this.ports.textEditors;}
   writingDeliveryTools() {return this.ports.writingDeliveryTools;}

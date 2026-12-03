@@ -82,7 +82,10 @@ await serveBackend({
     });
   },
   async workspace_read_only({payload, callParticipant}) {
-    return callParticipant('core.workspace-files', 'readText', {scope: payload.scope, relativePath: payload.relativePath});
+    return callParticipant('core.workspace-files', 'readText', payload);
+  },
+  async workspace_action({payload, callParticipant}) {
+    return callParticipant('core.workspace-files', payload.action, payload.args);
   },
   async run_process({payload, callParticipant}) {
     return callParticipant('core.process', payload.action, payload.args);
@@ -113,6 +116,7 @@ const PARTICIPANT_OPERATIONS = [
   ['workspace_roundtrip', 'write'],
   ['workspace_conflict', 'write'],
   ['workspace_read_only', 'read'],
+  ['workspace_action', 'write'],
   ['run_process', 'read'],
 ] as const;
 
@@ -205,6 +209,22 @@ test('Core public read views (migration 243) and first Core participants run ato
   await assert.rejects(() => app.run('workspace_conflict', {scope: 'scope-1'}, 'req-ws-conflict', 'sample-part'), code('file_conflict'));
   await symlink('/etc/hosts', join(app.store.pluginWorkspacesDirectory(), 'sample-part', 'scope-1', 'escape.txt'));
   await assert.rejects(() => app.run('workspace_read_only', {scope: 'scope-1', relativePath: 'escape.txt'}, undefined, 'sample-part'), code('unsafe_path'));
+  // Undeclared or Core directories cannot be accessed via adoptedRoot.
+  await assert.rejects(() => app.run('workspace_read_only', {adoptedRoot: 'objects', scope: 'scope-1', relativePath: 'x.txt'}, undefined, 'sample-part'), code('workspace_root_denied'));
+  await assert.rejects(() => app.run('workspace_read_only', {adoptedRoot: 'note_pages', scope: 'scope-1', relativePath: 'x.txt'}, undefined, 'sample-part'), code('workspace_root_denied'));
+  // Binary write/read + copyScope + list with includeHash.
+  const binWritten = json(await app.run('workspace_action', {
+    action: 'writeBytes', args: {scope: 'scope-bin', relativePath: 'a.bin', bytesBase64: Buffer.from('abc123').toString('base64')},
+  }, 'req-bin-w', 'sample-part'));
+  assert.equal(binWritten.byteSize, 6);
+  const copied = json(await app.run('workspace_action', {
+    action: 'copyScope', args: {scope: 'scope-bin', targetScope: 'scope-copy'},
+  }, 'req-bin-cp', 'sample-part'));
+  assert.equal(copied.copiedFiles, 1);
+  const listedCopy = json(await app.run('workspace_action', {
+    action: 'list', args: {scope: 'scope-copy', includeHash: true},
+  }, 'req-bin-ls', 'sample-part'));
+  assert.equal(listedCopy.entries[0]?.sha256, binWritten.sha256);
 
   // 6. Bounded child-process execution (probeTools, run, truncation, timeout, invalid program refusal).
   const probed = json(await app.run('run_process', {action: 'probeTools', args: {names: ['node', 'nonexistent_ra_tool_xyz']}}, undefined, 'sample-part'));

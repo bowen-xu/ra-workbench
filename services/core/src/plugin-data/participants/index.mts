@@ -3,6 +3,7 @@ import type {AppStore} from '../../storage/app-store.mts';
 import type {Connection} from '../../storage/connection.mts';
 import {registerCoreRecordsParticipants} from './core-records.mts';
 import {registerCoreContentParticipants} from './core-content.mts';
+import {registerCoreProcessParticipants} from './core-process.mts';
 import {registerCoreWorkspaceParticipants} from './core-workspace.mts';
 
 /** Declared failure returned to the plugin backend as an `error` frame. */
@@ -63,6 +64,7 @@ export function createDefaultParticipantRegistry(): PluginParticipantRegistry {
   registerCoreRecordsParticipants(registry);
   registerCoreContentParticipants(registry);
   registerCoreWorkspaceParticipants(registry);
+  registerCoreProcessParticipants(registry);
   return registry;
 }
 
