@@ -5,7 +5,14 @@ import {PluginDataError} from './errors.mts';
 
 /** Usable this run, or refused with the reason. A refused plugin keeps its data;
  * Core and other plugins start normally. */
-export type PluginSchemaStatus = {readonly kind: 'ready'; readonly version: number; readonly objects: readonly string[]} | {readonly kind: 'refused'; readonly error: PluginDataError};
+export type PluginSchemaStatus = {readonly kind: 'ready'; readonly version: number; readonly objects: readonly string[];
+    /** Triggers on the plugin's tables whose statements are Core's, not the plugin's. */
+    readonly hostTriggers: readonly string[];
+    /** Parent key columns of Core tables the plugin's tables reference. */
+    readonly references: readonly (readonly [string, string])[]} | {readonly kind: 'refused'; readonly error: PluginDataError};
+/** What the plugin may act on this run. */
+interface GrantedObjects {readonly objects: readonly string[]; readonly hostTriggers: readonly string[]; readonly references: readonly (readonly [string, string])[]}
+interface SchemaRow {readonly type: string; readonly name: string; readonly tbl_name: string; readonly sql: string}
 
 async function recorded(connection: Connection, pluginId: string): Promise<Map<number, string>> {
   const rows = await connection.all('select version, sha256 from plugin_data_migrations where plugin_id = ?1 order by version', pluginId);
@@ -34,17 +41,27 @@ export async function migratePluginData(connection: Connection, plugins: readonl
   for (const plugin of plugins) prefixes.set(plugin.prefix, (prefixes.get(plugin.prefix) ?? 0) + 1);
   // A table two selected plugins both want is granted to neither, whatever
   // their order.
-  const claims = new Map<string, number>(), recorded = plugins.some(plugin => plugin.adopts.length > 0) ? await adoptions(connection) : new Map<string, string>();
-  for (const plugin of plugins) for (const table of plugin.adopts) if (!recorded.has(table)) claims.set(table, (claims.get(table) ?? 0) + 1);
+  const claims = new Map<string, number>(), recordedAdoptions = plugins.some(plugin => plugin.adopts.length > 0) ? await adoptions(connection) : new Map<string, string>();
+  for (const plugin of plugins) for (const table of plugin.adopts) if (!recordedAdoptions.has(table)) claims.set(table, (claims.get(table) ?? 0) + 1);
+  // The same holds for a trigger or view two of them claim.
+  const claimed = (name: keyof Pick<PluginData, 'triggers' | 'views'>): Map<string, number> => {
+    const counts = new Map<string, number>();
+    for (const plugin of plugins) for (const object of plugin[name]) counts.set(object, (counts.get(object) ?? 0) + 1);
+    return counts;
+  };
+  const triggerClaims = claimed('triggers'), viewClaims = claimed('views');
   for (const plugin of plugins) {
-    const contested = plugin.adopts.find(table => (claims.get(table) ?? 0) > 1);
+    const contested = plugin.adopts.find(table => (claims.get(table) ?? 0) > 1), trigger = plugin.triggers.find(name => (triggerClaims.get(name) ?? 0) > 1),
+      view = plugin.views.find(name => (viewClaims.get(name) ?? 0) > 1);
     statuses.set(plugin.pluginId, contested !== undefined
       ? refuse('plugin_data_adoption_conflict', '两个插件都要接管同一张表，均未启用数据。', plugin, {table: contested})
-      : await migrateOne(connection, plugin, (prefixes.get(plugin.prefix) ?? 0) > 1));
+      : trigger !== undefined ? refuse('plugin_data_adoption_conflict', '两个插件都要拥有同一个触发器，均未启用数据。', plugin, {trigger})
+      : view !== undefined ? refuse('plugin_data_adoption_conflict', '两个插件都要拥有同一个视图，均未启用数据。', plugin, {view})
+      : await migrateOne(connection, plugin, (prefixes.get(plugin.prefix) ?? 0) > 1, plugins));
   }
   return statuses;
 }
-async function migrateOne(connection: Connection, plugin: PluginData, sharedPrefix: boolean): Promise<PluginSchemaStatus> {
+async function migrateOne(connection: Connection, plugin: PluginData, sharedPrefix: boolean, plugins: readonly PluginData[]): Promise<PluginSchemaStatus> {
   if (sharedPrefix) return refuse('plugin_data_prefix_conflict', '两个插件的表名前缀相同，均未启用数据。', plugin, {prefix: plugin.prefix});
   const applied = await recorded(connection, plugin.pluginId), latest = plugin.migrations.at(-1)?.version ?? 0;
   const newest = Math.max(0, ...applied.keys());
@@ -54,8 +71,8 @@ async function migrateOne(connection: Connection, plugin: PluginData, sharedPref
     if (sha256 !== undefined && sha256 !== migration.sha256)
       return refuse('plugin_data_migration_changed', '插件包中已执行过的迁移内容被修改。', plugin, {version: migration.version});
   }
-  let objects: readonly string[];
-  try {objects = await adopt(connection, plugin);}
+  let granted: GrantedObjects;
+  try {granted = await adopt(connection, plugin, plugins);}
   catch (cause) {
     if (cause instanceof PluginDataError) return {kind: 'refused', error: cause};
     throw cause;
@@ -63,8 +80,12 @@ async function migrateOne(connection: Connection, plugin: PluginData, sharedPref
   const pending = plugin.migrations.filter(migration => !applied.has(migration.version));
   if (pending.length > 0 && connection.pluginPolicy === undefined) return refuse('plugin_data_policy_unavailable', '当前数据库连接不能限制插件语句。', plugin);
   for (const migration of pending) {
-    try {await applyOne(connection, plugin, objects, migration.version, migration.sql, migration.sha256);}
+    try {await applyOne(connection, plugin, granted.objects, migration.version, migration.sql, migration.sha256);}
     catch (cause) {
+      if (cause instanceof PluginDataError) {
+        // The DDL ran and was rolled back; what failed is the plugin's declaration.
+        return {kind: 'refused', error: new PluginDataError(cause.code, cause.message, 'rolledBack', cause.details, {cause})};
+      }
       const unknown = cause instanceof CommitUnknown;
       return {kind: 'refused', error: new PluginDataError('plugin_data_migration_failed', unknown ? '插件数据迁移的提交结果未确认，下次启动时核对。' : '插件数据迁移失败，已回滚。',
         unknown ? 'unknown' : 'rolledBack',
@@ -72,15 +93,18 @@ async function migrateOne(connection: Connection, plugin: PluginData, sharedPref
           databaseError: SafeDatabaseError.sql('plugin-migration', unknown ? cause.cause : cause).toJSON()}, {cause})};
     }
   }
-  // A migration may have added indexes or triggers to adopted tables.
-  return {kind: 'ready', version: latest, objects: await adoptedObjects(connection, plugin.pluginId)};
+  // A migration may have added indexes, triggers or views.
+  return {kind: 'ready', version: latest, ...await adoptedObjects(connection, plugin)};
 }
 async function applyOne(connection: Connection, plugin: PluginData, objects: readonly string[], version: number, sql: string, sha256: string): Promise<void> {
   await connection.exec('begin immediate');
   try {
-    await connection.pluginPolicy!({prefix: plugin.prefix, mode: 'migration', access: 'write', objects});
+    await connection.pluginPolicy!({prefix: plugin.prefix, mode: 'migration', access: 'write', objects, hostTriggers: [], reads: [], references: []});
     try {await connection.exec(sql);} finally {await connection.pluginPolicy!(null);}
     if (connection.inTransaction === false) throw new Error('plugin_data_migration_left_transaction');
+    // A foreign key clause names its target without an authorizer callback,
+    // so the plugin's references are checked once its DDL has run.
+    await checkForeignKeys(connection, plugin);
     await connection.run("insert into plugin_data_migrations (plugin_id, version, sha256, applied_at) values (?1, ?2, ?3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
       plugin.pluginId, version, sha256);
   } catch (cause) {
@@ -102,49 +126,124 @@ async function adoptions(connection: Connection): Promise<Map<string, string>> {
   const rows = await connection.all('select table_name, plugin_id from plugin_data_adoptions');
   return new Map(rows.map(row => [String(row.table_name), String(row.plugin_id)]));
 }
-/** Adopted tables of the plugin with their indexes and triggers. */
-async function adoptedObjects(connection: Connection, pluginId: string): Promise<readonly string[]> {
-  const rows = await connection.all(`select lower(name) as name from sqlite_master where name not like 'sqlite\\_%' escape '\\'
-    and tbl_name in (select table_name from plugin_data_adoptions where plugin_id = ?1)`, pluginId);
-  return [...new Set(rows.map(row => String(row.name)))].sort();
-}
+const lower = (value: string): string => value.toLowerCase();
 const mentions = (sql: string, name: string): boolean => new RegExp(`(?<![A-Za-z0-9_])${name}(?![A-Za-z0-9_])`, 'iu').test(sql);
+async function schema(connection: Connection): Promise<{readonly tables: readonly string[]; readonly triggers: readonly SchemaRow[]; readonly views: readonly SchemaRow[]}> {
+  const rows = await connection.all("select type, name, tbl_name, coalesce(sql, '') as sql from sqlite_master where name not like 'sqlite\\_%' escape '\\'") as unknown as SchemaRow[];
+  return {tables: rows.filter(row => row.type === 'table').map(row => row.name), triggers: rows.filter(row => row.type === 'trigger'), views: rows.filter(row => row.type === 'view')};
+}
+async function foreignKeys(connection: Connection, table: string): Promise<readonly string[]> {
+  return (await connection.all('select "table" as target from pragma_foreign_key_list(?1)', table)).map(row => String(row.target));
+}
+/** A plugin's table may reference another of its tables, or a Core table it
+ * declared. It never references the table of another plugin or an undeclared
+ * Core table. */
+async function checkForeignKeys(connection: Connection, plugin: PluginData, own: (name: string) => boolean = name => name.startsWith(plugin.prefix)): Promise<void> {
+  const {tables} = await schema(connection);
+  for (const table of tables) {
+    if (!own(table)) continue;
+    for (const target of await foreignKeys(connection, table)) {
+      if (!own(target) && !plugin.foreignKeyTargets.includes(target)) {
+        throw new PluginDataError('plugin_data_foreign_key_undeclared', '插件的表引用了未声明的 Core 表。', 'notStarted',
+          {pluginId: plugin.pluginId, packageKey: plugin.packageKey, table, target});
+      }
+    }
+  }
+}
+/** The parent key columns of Core tables that the plugin's tables reference.
+ * A reference without columns names the parent's primary key. */
+async function references(connection: Connection, tables: readonly string[], own: (name: string) => boolean, plugin: PluginData): Promise<readonly (readonly [string, string])[]> {
+  const result = new Set<string>();
+  for (const table of tables) {
+    if (!own(table)) continue;
+    for (const key of await connection.all('select "table" as target, "to" as "to" from pragma_foreign_key_list(?1)', table)) {
+      const target = String(key.target);
+      if (own(target) || !plugin.foreignKeyTargets.includes(target)) continue;
+      const columns = key.to === null || key.to === undefined
+        ? (await connection.all('select name from pragma_table_info(?1) where pk > 0 order by pk', target)).map(row => String(row.name)) : [String(key.to)];
+      for (const column of columns) result.add(`${target}\0${column}`);
+    }
+  }
+  return [...result].sort().map(pair => pair.split('\0') as [string, string]);
+}
+/** The plugin's tables with their indexes, the triggers it declared and its
+ * views. A trigger on an adopted table that the plugin did not declare is
+ * Core's. */
+async function adoptedObjects(connection: Connection, plugin: PluginData): Promise<GrantedObjects> {
+  const rows = await connection.all(`select type, name, tbl_name from sqlite_master where name not like 'sqlite\\_%' escape '\\'
+    and tbl_name in (select table_name from plugin_data_adoptions where plugin_id = ?1)`, plugin.pluginId);
+  const declared = new Set(plugin.triggers), objects = new Set<string>(plugin.views.map(lower)), hostTriggers = new Set<string>();
+  for (const row of rows) {
+    const name = lower(String(row.name));
+    if (row.type === 'trigger') {if (declared.has(name)) objects.add(name); else hostTriggers.add(name);}
+    else objects.add(name);
+  }
+  const own = (name: string): boolean => name.startsWith(plugin.prefix) || objects.has(name);
+  const tables = (await connection.all("select name from sqlite_master where type = 'table' and name not like 'sqlite\\_%' escape '\\'")).map(row => lower(String(row.name)));
+  return {objects: [...objects].sort(), hostTriggers: [...hostTriggers].sort(), references: await references(connection, tables, own, plugin)};
+}
 
 /** Grants the declared tables when they exist, belong to no other plugin and
- * form an island: no foreign key, trigger or view connects them with a table
- * the plugin does not own. Returns the plugin's adopted objects. */
-async function adopt(connection: Connection, plugin: PluginData): Promise<readonly string[]> {
-  const recorded = await adoptions(connection), wanted = plugin.adopts.filter(table => recorded.get(table) !== plugin.pluginId);
+ * connect to nothing outside the plugin, except by the foreign keys it
+ * declared. Checks what the plugin declared about triggers, views and reads
+ * on every start. Returns what the plugin may act on. */
+async function adopt(connection: Connection, plugin: PluginData, plugins: readonly PluginData[]): Promise<GrantedObjects> {
+  const recordedAdoptions = await adoptions(connection), wanted = plugin.adopts.filter(table => recordedAdoptions.get(table) !== plugin.pluginId);
+  const others = plugins.filter(item => item.pluginId !== plugin.pluginId);
+  // A table or view of another plugin, selected now or recorded earlier, is not Core's.
+  const foreignTable = (name: string): boolean => recordedAdoptions.has(name) || others.some(item => item.adopts.includes(name) || name.startsWith(item.prefix));
+  const foreignView = (name: string): boolean => others.some(item => item.views.includes(name) || name.startsWith(item.prefix));
   const fail = (code: string, message: string, table: string): never => {
     throw new PluginDataError(code, message, 'notStarted', {pluginId: plugin.pluginId, packageKey: plugin.packageKey, table});
   };
   for (const table of wanted) {
-    const owner = recorded.get(table);
+    const owner = recordedAdoptions.get(table);
     if (owner !== undefined) fail('plugin_data_adoption_conflict', '这张表已由另一个插件接管。', table);
   }
+  const mine = new Set<string>([...plugin.adopts, ...[...recordedAdoptions].filter(([, owner]) => owner === plugin.pluginId).map(([table]) => table)]);
+  const own = (name: string): boolean => name.startsWith(plugin.prefix) || mine.has(name);
+  const {tables, triggers, views} = await schema(connection);
+  for (const table of wanted) if (!tables.includes(table)) fail('plugin_data_adoption_missing', '要接管的表不存在。', table);
+  for (const target of plugin.foreignKeyTargets) {
+    if (!tables.includes(target)) fail('plugin_data_reference_missing', '插件要引用的 Core 表不存在。', target);
+    if (mine.has(target) || foreignTable(target)) fail('plugin_data_reference_foreign', '插件要引用的表属于一个插件，不是 Core 表。', target);
+  }
+  if (wanted.length > 0 || plugin.triggers.length > 0 || plugin.views.length > 0 || plugin.reads.length > 0) {
+    for (const table of tables) for (const target of await foreignKeys(connection, table)) {
+      if (own(table) === own(target)) continue;
+      if (!own(table)) fail('plugin_data_adoption_coupled', '要接管的表被插件以外的表以外键引用。', table);
+      if (!plugin.foreignKeyTargets.includes(target)) fail('plugin_data_adoption_coupled', '要接管的表引用了插件以外的表，但没有声明这个引用。', table);
+    }
+    const pluginTrigger = (name: string): boolean => name.startsWith(plugin.prefix) || plugin.triggers.includes(name);
+    const pluginView = (name: string): boolean => name.startsWith(plugin.prefix) || plugin.views.includes(name);
+    const outside = (sql: string, subject: string): boolean => tables.some(table => !own(table) && table !== subject && mentions(sql, table));
+    const inside = (sql: string, subject: string): boolean => tables.some(table => own(table) && table !== subject && mentions(sql, table));
+    for (const row of triggers) {
+      const name = lower(row.name);
+      if (pluginTrigger(name)) {
+        if (!own(row.tbl_name)) fail('plugin_data_adoption_coupled', '插件的触发器不在它拥有的表上。', name);
+        if (outside(row.sql, row.tbl_name)) fail('plugin_data_adoption_coupled', '插件的触发器访问了插件以外的表。', name);
+      } else if (!own(row.tbl_name) && inside(row.sql, row.tbl_name)) fail('plugin_data_adoption_coupled', '要接管的表被 Core 的触发器访问。', name);
+    }
+    for (const row of views) {
+      const name = lower(row.name);
+      if (pluginView(name)) {
+        if (outside(row.sql, row.tbl_name)) fail('plugin_data_adoption_coupled', '插件的视图读取了插件以外的表。', name);
+      } else if (inside(row.sql, row.tbl_name)) fail('plugin_data_adoption_coupled', '要接管的表被 Core 的视图读取。', name);
+    }
+    for (const name of plugin.triggers) if (!triggers.some(row => lower(row.name) === name)) fail('plugin_data_trigger_missing', '插件声明的触发器不存在。', name);
+    for (const name of plugin.views) if (!views.some(row => lower(row.name) === name)) fail('plugin_data_view_missing', '插件声明的视图不存在。', name);
+    for (const name of plugin.reads) {
+      if (!views.some(row => lower(row.name) === name)) fail('plugin_data_read_missing', '插件要读取的 Core 视图不存在。', name);
+      if (pluginView(name) || foreignView(name)) fail('plugin_data_read_foreign', '插件要读取的视图属于一个插件，不是 Core 视图。', name);
+    }
+  }
   if (wanted.length > 0) {
-    const schema = await connection.all("select type, name, tbl_name, coalesce(sql, '') as sql from sqlite_master where name not like 'sqlite\\_%' escape '\\'");
-    const tables = schema.filter(row => row.type === 'table').map(row => String(row.name));
-    const owned = new Set([...plugin.adopts, ...[...recorded].filter(([, owner]) => owner === plugin.pluginId).map(([table]) => table)]);
-    const own = (name: string): boolean => owned.has(name) || name.toLowerCase().startsWith(plugin.prefix);
-    for (const table of wanted) if (!tables.includes(table)) fail('plugin_data_adoption_missing', '要接管的表不存在。', table);
-    for (const table of tables) {
-      for (const key of await connection.all('select "table" as target from pragma_foreign_key_list(?1)', table)) {
-        if (own(table) !== own(String(key.target))) fail('plugin_data_adoption_coupled', '要接管的表与插件以外的表有外键关联。', own(table) ? table : String(key.target));
-      }
-    }
-    for (const row of schema.filter(item => item.type === 'trigger' || item.type === 'view')) {
-      const sql = String(row.sql), subject = String(row.tbl_name);
-      const outside = tables.filter(table => !own(table) && table !== subject && mentions(sql, table));
-      const inside = tables.filter(table => own(table) && table !== subject && mentions(sql, table));
-      if (row.type === 'view' ? inside.length > 0 || own(subject) : own(subject) ? outside.length > 0 : inside.length > 0)
-        fail('plugin_data_adoption_coupled', '要接管的表与插件以外的触发器或视图关联。', String(row.name));
-    }
     await connection.exec('begin immediate');
     try {
       for (const table of wanted) await connection.run("insert into plugin_data_adoptions (table_name, plugin_id, adopted_at) values (?1, ?2, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))", table, plugin.pluginId);
       await connection.exec('commit');
     } catch (cause) {if (connection.inTransaction) await connection.exec('rollback'); throw cause;}
   }
-  return adoptedObjects(connection, plugin.pluginId);
+  return adoptedObjects(connection, plugin);
 }

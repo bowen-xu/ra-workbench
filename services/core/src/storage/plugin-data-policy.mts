@@ -9,17 +9,36 @@ export interface PluginDataPolicy {
   readonly mode: 'migration' | 'operation';
   /** A read operation cannot change rows. */
   readonly access: 'read' | 'write';
-  /** Adopted tables with their indexes and triggers, in lower case. */
+  /** The plugin's adopted tables with their indexes, and the triggers and
+   * views it declared, in lower case. */
   readonly objects: readonly string[];
+  /** Triggers on the plugin's tables that are Core's, in lower case. They run
+   * while a plugin statement changes their table, and their SQL is Core's. */
+  readonly hostTriggers: readonly string[];
+  /** Core views the plugin's statements may select from, in lower case. */
+  readonly reads: readonly string[];
+  /** Parent key columns of Core tables that the plugin's tables reference by
+   * foreign key, as lower-case `[table, column]` pairs. SQLite checks a
+   * foreign key by reading these columns from inside the plugin's statement,
+   * and reports that read like any other; nothing narrower is possible. The
+   * plugin can therefore read these key columns of these tables directly. */
+  readonly references: readonly (readonly [string, string])[];
 }
+const PAIRS = (value: unknown): readonly (readonly [string, string])[] | null => Array.isArray(value) && value.length <= 4096
+  && value.every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(name => typeof name === 'string' && NAME.test(name)))
+  ? value.map(pair => [pair[0] as string, pair[1] as string]) : null;
+const NAME = /^[a-z][a-z0-9_]{0,127}$/u;
+const names = (value: unknown): readonly string[] | null => Array.isArray(value) && value.length <= 4096
+  && value.every(name => typeof name === 'string' && NAME.test(name)) ? [...value as string[]] : null;
 export function pluginDataPolicy(value: unknown): PluginDataPolicy {
   if (typeof value !== 'object' || value === null) throw new TypeError('SQLITE_PLUGIN_POLICY_INVALID');
-  const {prefix, mode, access, objects} = value as Record<string, unknown>;
+  const {prefix, mode, access} = value as Record<string, unknown>;
+  const {objects: objectsValue, hostTriggers: hostTriggersValue, reads: readsValue, references: referencesValue} = value as Record<string, unknown>;
+  const objects = names(objectsValue), hostTriggers = names(hostTriggersValue), reads = names(readsValue), references = PAIRS(referencesValue);
   if (typeof prefix !== 'string' || !/^[a-z][a-z0-9_]*__$/u.test(prefix) || (mode !== 'migration' && mode !== 'operation')
     || (access !== 'read' && access !== 'write') || (mode === 'migration' && access !== 'write')
-    || !Array.isArray(objects) || objects.length > 4096 || !objects.every(name => typeof name === 'string' && /^[a-z][a-z0-9_]{0,127}$/u.test(name)))
-    throw new TypeError('SQLITE_PLUGIN_POLICY_INVALID');
-  return {prefix, mode, access, objects: [...objects] as string[]};
+    || objects === null || hostTriggers === null || reads === null || references === null) throw new TypeError('SQLITE_PLUGIN_POLICY_INVALID');
+  return {prefix, mode, access, objects, hostTriggers, reads, references};
 }
 
 // SQLite authorizer action codes, sqlite3.h.
@@ -28,23 +47,39 @@ const CREATE_INDEX = 1, CREATE_TABLE = 2, CREATE_TRIGGER = 7, CREATE_VIEW = 8, D
   DROP_VTABLE = 30, FUNCTION = 31, RECURSIVE = 33;
 
 /** Denies by default. Statements of a trigger or view are checked as if the
- * plugin wrote them, so its own triggers may act only on its own tables. */
-export function authorizePluginData(policy: PluginDataPolicy, {code, argument1, argument2, database, accessor}: AuthorizerContext): Authorization {
-  const adopted = new Set(policy.objects);
-  const own = (name: string | null): boolean => name !== null && (name.toLowerCase().startsWith(policy.prefix) || adopted.has(name.toLowerCase()));
+ * plugin wrote them, so the plugin's own triggers and views may act only on
+ * its own tables. The SQL of a Core trigger on one of the plugin's tables, and
+ * of a Core view the plugin reads, is Core's: it may use any table of the main
+ * database. */
+function decide(policy: PluginDataPolicy, {code, argument1, argument2, database, accessor}: AuthorizerContext): Authorization {
+  const lower = (name: string | null): string | null => name === null ? null : name.toLowerCase();
+  const adopted = new Set(policy.objects), hostTriggers = new Set(policy.hostTriggers), reads = new Set(policy.reads);
+  const referenced = new Set(policy.references.map(([table, column]) => `${table}\0${column}`));
+  const own = (name: string | null): boolean => {const value = lower(name); return value !== null && (value.startsWith(policy.prefix) || adopted.has(value));};
   const migration = policy.mode === 'migration';
   // SQLite maintains its schema table itself while it runs the plugin's DDL,
   // which is checked on its own.
   const schema = (name: string | null): boolean => migration && (name === 'sqlite_master' || name === 'sqlite_schema');
   const main = database === null || database === 'main';
-  if (accessor !== null && !own(accessor)) return 'deny';
+  // Core's SQL runs inside a trigger Core owns on the plugin's table, or
+  // inside a Core view the plugin declared it reads.
+  const through = lower(accessor), hostTrigger = through !== null && hostTriggers.has(through), hostView = through !== null && reads.has(through);
+  if (through !== null && !hostTrigger && !hostView && !own(through)) return 'deny';
+  const host = hostTrigger || hostView;
   switch (code) {
     case SELECT: case RECURSIVE: return 'allow';
-    // Application functions of Core are not part of the plugin's SQL.
-    case FUNCTION: return argument2 !== null && !argument2.toLowerCase().startsWith('ra_') ? 'allow' : 'deny';
-    case READ: return main && (own(argument1) || schema(argument1)) ? 'allow' : 'deny';
+    // Application functions of Core are not part of the plugin's SQL; Core's
+    // own views may call them.
+    case FUNCTION: return host || (argument2 !== null && !argument2.toLowerCase().startsWith('ra_')) ? 'allow' : 'deny';
+    // A Core view is read through the name of the view itself; its tables are
+    // read with the view as accessor. A foreign key parent column is read
+    // like any column of its table.
+    case READ: {
+      const table = lower(argument1), column = lower(argument2);
+      return main && (host || own(table) || schema(table) || (table !== null && (reads.has(table) || referenced.has(`${table}\0${column}`)))) ? 'allow' : 'deny';
+    }
     case INSERT: case UPDATE: case DELETE:
-      return policy.access === 'write' && main && (own(argument1) || schema(argument1)) ? 'allow' : 'deny';
+      return policy.access === 'write' && main && (own(argument1) || schema(argument1) || hostTrigger) ? 'allow' : 'deny';
     // AUTOINCREMENT creates SQLite's shared sequence table once.
     case CREATE_TABLE: return migration && main && (own(argument1) || argument1 === 'sqlite_sequence') ? 'allow' : 'deny';
     case DROP_TABLE: case CREATE_VIEW: case DROP_VIEW: case CREATE_VTABLE: case DROP_VTABLE:
@@ -63,3 +98,4 @@ export function authorizePluginData(policy: PluginDataPolicy, {code, argument1, 
     default: return 'deny';
   }
 }
+export {decide as authorizePluginData};

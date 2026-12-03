@@ -10,6 +10,7 @@ import type {RuntimePluginCatalog} from '../runtime-plugins/index.mts';
 import {PluginBackend} from './backend.mts';
 import type {JsonValue as BackendJson} from '@research-assistant/workbench-backend-sdk/plugin-backend';
 import {loadPluginData, type PluginData} from './declaration.mts';
+import type {PluginSchemaStatus} from './migrations.mts';
 import {PluginDataError} from './errors.mts';
 
 /** Limits of one plugin transaction. Other writes wait while it runs. */
@@ -88,7 +89,7 @@ export class PluginDataService implements AsyncDisposable {
         backend = slot.backend = await PluginBackend.start(this.catalog, data);
       }
       const guard = await store.connection();
-      try {return await transact(guard, backend, data, schema.objects, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS);}
+      try {return await transact(guard, backend, data, schema, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS);}
       finally {await guard.close();}
     });
   }
@@ -130,7 +131,7 @@ function storageFailure(code: string, phase: string, cause: unknown, outcome: 'n
     {phase, databaseError: SafeDatabaseError.sql(phase, cause).toJSON()}, {cause});
 }
 
-async function transact(guard: DatabaseGuard, backend: PluginBackend, data: PluginData, objects: readonly string[], access: 'read' | 'write', request: PluginOperationRequest, deadlineMs: number): Promise<JsonValue> {
+async function transact(guard: DatabaseGuard, backend: PluginBackend, data: PluginData, schema: Extract<PluginSchemaStatus, {kind: 'ready'}>, access: 'read' | 'write', request: PluginOperationRequest, deadlineMs: number): Promise<JsonValue> {
   const db = guard.raw;
   if (db.pluginPolicy === undefined) throw new PluginDataError('plugin_data_policy_unavailable', '当前数据库连接不能限制插件语句。', 'notStarted');
   const digest = payloadDigest(request.operation, request.payload);
@@ -151,7 +152,7 @@ async function transact(guard: DatabaseGuard, backend: PluginBackend, data: Plug
         return decodeJsonValue(new TextEncoder().encode(String(receipt.result_json)));
       }
     }
-    await db.pluginPolicy({prefix: data.prefix, mode: 'operation', access, objects}); policy = true;
+    await db.pluginPolicy({prefix: data.prefix, mode: 'operation', access, objects: schema.objects, hostTriggers: schema.hostTriggers, reads: data.reads, references: schema.references}); policy = true;
     const deadline = Date.now() + deadlineMs, id = request.requestId ?? 'read';
     await backend.send({type: 'operation', id, operation: request.operation, access, payload: plainJson(request.payload)}, request.signal);
     for (let executed = 0; ; ) {
