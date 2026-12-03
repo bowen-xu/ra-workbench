@@ -18,7 +18,7 @@ import type {OutcomeState} from '../../src/runtime-plugins/project-files/files/c
 import {fixture,key,sha} from './writing-file-recovery-fixture.mts';
 const outcome=():OutcomeState=>({value:{status:'notStarted'}});
 function native(error:unknown,code:string):error is NativeHostError{assert.ok(error instanceof NativeHostError);assert.equal(error.code,code);return true;}
-function originalData(code='index_refused'){return new PluginDataError(code,'original resource refusal',key,'writing.projects.file-upsert',1,'write');}
+function originalData(code='index_refused'){return new PluginDataError(code,'original resource refusal',key,'project.sources.file-upsert',1,'write');}
 async function missing(file:string){await assert.rejects(access(file));}
 
 test('pending-empty recovery keeps the prior outcome and performs no physical or index writes',async t=>{

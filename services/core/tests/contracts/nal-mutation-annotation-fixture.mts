@@ -17,7 +17,7 @@ CREATE TABLE note_pages(id TEXT PRIMARY KEY,title TEXT,parent_page_id TEXT,posit
 CREATE TABLE note_blocks(id TEXT PRIMARY KEY,scope_kind TEXT,page_id TEXT,parent_block_id TEXT,position INTEGER,block_type TEXT,props_json TEXT,content_json TEXT,plain_text TEXT,schema_version INTEGER,revision INTEGER,status TEXT,is_favorite INTEGER,created_at TEXT,updated_at TEXT);
 `);
   if (seed) await seed(f.db);
-  const resources = await MutationResources.load(f.catalog, {packageKey: f.key, manifest: {id: 'literature_library'}});
+  const resources = await MutationResources.load(f.catalog, {packageKey: f.key, manifest: {id: 'source_fixture'}});
   const probes: BootstrapProbePreparationV1 = {concepts: [], termKeys: [], statementCount: 0n, representationRenderVersion: 'concept-identity-v1', semanticNamespace: 'accepted_concepts', semanticSpace: {state: 'available', value: null}, earliestUnavailable: null, terminal: null};
   const identities: BootstrapIdentitiesV1 = {concepts: [], generationId: null, statementIds: []};
   const source = await resources.bootstrap().captureSource(f.db), captured = await resources.bootstrap().captureProbesIn(f.db, source, probes, identities);

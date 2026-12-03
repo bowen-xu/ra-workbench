@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {TestContext} from 'node:test';
 import sqlite3 from '@appthreat/sqlite3';
-import {startBackup} from '../original/runtime-plugins/writing-projects/sqlite-fixture-backup-node.mts';
+import {startBackup} from '../original/runtime-plugins/project-role/sqlite-fixture-backup-node.mts';
 async function fixture(t: TestContext) {
   const source = await sqlite3.open(':memory:'), destination = await sqlite3.open(':memory:');
   source.configure('integerMode', 'mixed'); destination.configure('integerMode', 'mixed');

@@ -1,5 +1,5 @@
 /** Only original thread/channel/UDF primitive extension. The actual settings gate callback remains in the fixture body. */
-import type {Connection} from '../../../../src/storage/connection.mts'; import type {Concurrency} from '../../runtime-plugins/writing-projects/concurrency-original-contract.mts';
+import type {Connection} from '../../../../src/storage/connection.mts'; import type {Concurrency} from '../../runtime-plugins/project-role/concurrency-original-contract.mts';
 export interface SqlFunctionArgs {integer(index: number): bigint;}
 export type PreparationConcurrency = Omit<Concurrency, 'scalarFunction'> & {scalarFunction(connection: Connection, name: string, arity: number, flags: 'utf8', callback: (arguments_: SqlFunctionArgs) => bigint|Promise<bigint>): void;};
 

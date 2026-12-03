@@ -10,7 +10,7 @@ import type {AuthContext} from './service-reference-original-writer.mts';
 import {MutationFixture as Fixture, MUTATION_PAGE as PAGE, mutation, saveNote, tasks, timeout, locked, WAIT, encodeJsonValue, RESOURCES} from './service-nal-write-original-fixture.mts';
 const unix = {skip: process.platform === 'win32'};
 function assertIdentity(error: NativeHostError, fixture: Fixture): void {
-  assert.equal(error.pluginId, 'literature_library'); assert.equal(error.packageKey, fixture.key); assert.ok(error.instanceId !== null && error.requestId !== null); assert.equal(error.cleanupError, null, `safe cleanup diagnostic: ${String(error)}`);
+  assert.equal(error.pluginId, 'native.source'); assert.equal(error.packageKey, fixture.key); assert.ok(error.instanceId !== null && error.requestId !== null); assert.equal(error.cleanupError, null, `safe cleanup diagnostic: ${String(error)}`);
   const diagnostic = Buffer.from(encodeJsonValue(error.toJSON())).toString(); for (const private_ of [fixture.data.path, 'Synthetic preserved mutation service Core body', 'synthetic-private-absent-annotation']) assert.equal(diagnostic.includes(private_), false);
 }
 test('normal_mutation_admission_waits_and_rechecks_stop_or_cleanup_without_replay', unix, async t => {

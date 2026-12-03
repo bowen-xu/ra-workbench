@@ -22,11 +22,11 @@ type IndexPorts = {readonly exists: AcceptedDataResource; readonly matches: Acce
   readonly files: Pick<FileResources, 'index' | 'touch'>; readonly changes: Pick<ChangeResources, 'delete'>};
 
 async function resource(id: string, sql: string, access: DataAccess, parameters: readonly DataField[], columns: readonly DataField[]): Promise<AcceptedDataResource> {
-  const bytes = Buffer.from(sql), manifest = {id: 'writing_projects'};
+  const bytes = Buffer.from(sql), manifest = {id: 'project_fixture'};
   const catalog = {async resource(packageKey: string, requested: string) {
     assert.equal(packageKey, key); return {bytes: requested === 'manifest.json' ? Buffer.from(JSON.stringify(manifest)) : bytes};
   }};
-  const result: unknown = await Reflect.apply(AcceptedDataResource.load, AcceptedDataResource, [catalog, {packageKey: key, manifest}, 'writing_projects', 'data/fixture.sql',
+  const result: unknown = await Reflect.apply(AcceptedDataResource.load, AcceptedDataResource, [catalog, {packageKey: key, manifest}, 'project_fixture', 'data/fixture.sql',
     {id, version: 1, sha256: createHash('sha256').update(bytes).digest('hex'), access, parameters, columns}]);
   assert.ok(result instanceof AcceptedDataResource); return result;
 }

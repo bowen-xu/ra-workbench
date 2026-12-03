@@ -18,9 +18,9 @@ test('metadata retains original codec categories, preconditions and typed SQL fa
   await mkdir(temporary, {recursive: true});
   const root = await mkdtemp(join(temporary, 'metadata-codec-'));
   t.after(() => rm(root, {recursive: true, force: true}));
-  const directory = join(root, 'literature_library');
+  const directory = join(root, 'source_fixture');
   await mkdir(join(directory, 'data'), {recursive: true});
-  await writeFile(join(directory, 'manifest.json'), '{"id":"literature_library","entry":"index.js","styles":[]}');
+  await writeFile(join(directory, 'manifest.json'), '{"id":"source_fixture","entry":"index.js","styles":[]}');
   await writeFile(join(directory, 'index.js'), 'export {};\n');
   const fixtures = joinFixturePath(testRepositoryRoot(), 'tests/fixtures/native-resources-v1/literature/');
   for (const name of await readdir(fixtures)) {

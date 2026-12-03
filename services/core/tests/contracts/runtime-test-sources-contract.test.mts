@@ -21,7 +21,7 @@ try {
     else {
       assert.ok(binding instanceof Binding);
       assert.equal(typeof binding.prepareWorkspace,'function');
-      const selected = await binding.catalog.package(binding.packageKey); assert.equal(selected.manifest.id,'writing_projects');
+      const selected = await binding.catalog.package(binding.packageKey); assert.equal(selected.manifest.id,'project_fixture');
       await binding.service.shutdown(); await binding.catalog[Symbol.asyncDispose]();
     }
   }
@@ -33,7 +33,11 @@ async function fixture(t: TestContext, count: number) {
   t.after(() => rm(root, {recursive: true, force: true}));
   for (let index = 0; index < count; index++) {
     const directory = path.join(packages, String(index)); await mkdir(directory);
-    await writeFile(path.join(directory, 'manifest.json'), JSON.stringify({id: 'writing_projects', entry: 'entry.mjs'}));
+     await writeFile(path.join(directory, 'manifest.json'), JSON.stringify({formatVersion: 2, id: 'project_fixture', version: '0.1.0', apiVersion: 1,
+       dependencies: {required: [], optional: []}, provides: [{id: 'writing.project-files', version: 1}],
+       consumes: {required: [], optional: []}, entry: 'entry.mjs', styles: [], uiRuntime: 'react@19.2.8/react-dom@19.2.8',
+       native: {role: 'project', protocolVersion: 2, os: process.platform === 'darwin' ? 'macos' : process.platform,
+         arch: process.arch === 'arm64' ? 'aarch64' : 'x86_64', entry: 'entry.mjs'}}));
     await writeFile(path.join(directory, 'entry.mjs'), 'export {};\n');
   }
   return {root, packages};

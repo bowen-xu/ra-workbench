@@ -1,4 +1,4 @@
-/** Original writing_projects fixture/creation/publication SQL literals, byte preserved. */
+/** Original project_fixture fixture/creation/publication SQL literals, byte preserved. */
 const resources = {
   "base": [
     "insert into research_projects(id,title,summary,created_at) values('synthetic','Synthetic','','now')",

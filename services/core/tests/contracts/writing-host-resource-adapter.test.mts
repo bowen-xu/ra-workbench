@@ -104,7 +104,7 @@ for (const phase of ['capture', 'recheck'] as const) test('actual SQL refusal re
   const f = await fixture(t), deny = () => f.db.authorizer({default: 'allow', deny: [{action: sqlite3.READ, table: 'manuscript_files'}]});
   if (phase === 'capture') deny(); else f.setDecide(async () => {deny(); return {kind: 'hostFiles', items};});
   try {await assert.rejects(list(f.binding, f.store, f.request), cause => {
-    const error = native(cause, 'storage_error'); assert.equal(error.dataError?.resourceId, 'writing.projects.files');
+    const error = native(cause, 'storage_error'); assert.equal(error.dataError?.resourceId, 'project.sources.files');
     assert.equal(error.dataError?.sqliteExtendedCode, 23); assert.equal(error.instanceId, phase === 'recheck' ? 'lifecycle-instance' : null);
     assert.equal(error.requestId, phase === 'recheck' ? 'lifecycle-request-1' : null); return true;
   });} finally {f.db.authorizer(null);}

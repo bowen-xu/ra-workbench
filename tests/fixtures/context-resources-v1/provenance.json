@@ -3,7 +3,7 @@
   "purpose": "Frozen SQL inputs for Core-owned resource, transaction and lifecycle tests",
   "fixtures": [
     {
-      "file": "writing_projects/project-files.v1.sql",
+      "file": "project_role/project-files.v1.sql",
       "sourceRepository": "git@github.com:bowen-xu/ra-writing-projects.git",
       "sourceRevision": "6f018753126a61614df18d1cc6a4d59a2c72397d",
       "source": "native/data/project-files.v1.sql",

@@ -122,7 +122,7 @@ test('a record matching its raw SQL row still must match the requested manuscrip
 test('actual checkpoint SQL refusal preserves the safe resource identity and SQLite status', async t => {
   const f = await fixture(t); f.db.authorizer({default: 'allow', deny: [{action: sqlite3.READ, table: 'writing_document_checkpoints'}]});
   try {await assert.rejects(f.run(WorkspaceSource.empty(f.binding, f.operation), (s, db) => s.checkpoint(db, f.id, 'main.tex')), cause => {
-    const error = native(cause, 'storage_error'); assert.equal(error.dataError?.resourceId, 'writing.projects.checkpoint-read'); assert.equal(error.dataError?.sqliteExtendedCode, 23); return true;
+    const error = native(cause, 'storage_error'); assert.equal(error.dataError?.resourceId, 'project.sources.checkpoint-read'); assert.equal(error.dataError?.sqliteExtendedCode, 23); return true;
   });} finally {f.db.authorizer(null);}
   assert.equal(f.inputs.length, 0); assert.equal(f.held, 0); await f.service.shutdown();
 });

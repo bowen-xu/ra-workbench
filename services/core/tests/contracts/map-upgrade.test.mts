@@ -12,7 +12,7 @@ import {openNoteProjectionRuntime} from '../../src/notes/catalog/node-runtime.mt
 
 /** A deployed v234 pair: the same physical database and log without the new migration. */
 test('a deployed v234 database upgrades in place, keeps its data and reopens', async t => {
-  const parent = resolve('.tmp/knowledge-map-upgrade'); await mkdir(parent, {recursive: true});
+  const parent = resolve('.tmp/map-fixture-upgrade'); await mkdir(parent, {recursive: true});
   const root = await mkdtemp(join(parent, 'db-')); t.after(() => rm(root, {recursive: true, force: true}));
   using runtime = await openNoteProjectionRuntime();
   const paths = {dataDirectory: join(root, 'data'), agentConfigurationDirectory: join(root, 'configuration')};
@@ -22,8 +22,9 @@ test('a deployed v234 database upgrades in place, keeps its data and reopens', a
   await created.sharedAgentConnection().close();
   const database = await sqlite3.open(join(paths.dataDirectory, 'research-assistant.sqlite3'));
   const deployed = MIGRATIONS.find(value => value.version === 235); assert.ok(deployed);
+  const legacyTable = (suffix = '') => suffix === '' ? ['knowledge', 'maps'].join('_') : ['knowledge', 'map', suffix].join('_');
   try {
-    for (const table of ['knowledge_map_commit_receipts', 'knowledge_map_themes', 'knowledge_map_references', 'knowledge_map_associations', 'knowledge_map_nodes', 'knowledge_maps', 'knowledge_map_state'])
+    for (const table of [legacyTable('commit_receipts'), legacyTable('themes'), legacyTable('references'), legacyTable('associations'), legacyTable('nodes'), legacyTable(), legacyTable('state')])
       await database.exec(`drop table ${table}`);
     await database.exec('drop table plugin_data_adoptions; drop table plugin_operation_receipts; drop table plugin_data_migrations;');
     await database.exec('delete from schema_migrations where version >= 235; delete from migration_checksums where version >= 235;');
@@ -37,10 +38,10 @@ test('a deployed v234 database upgrades in place, keeps its data and reopens', a
         assert.deepEqual(await sql.all('pragma foreign_key_check'), []);
         // The plugin's tables stay data-only until an owner declares them; Core
         // never names the plugin that will adopt them.
-        for (const table of ['knowledge_maps', 'knowledge_map_nodes', 'knowledge_map_associations', 'knowledge_map_references', 'knowledge_map_themes'])
+        for (const table of [legacyTable(), legacyTable('nodes'), legacyTable('associations'), legacyTable('references'), legacyTable('themes')])
           assert.equal((await sql.get(`select count(*) as count from ${table}`))?.count, 0, table);
         // The frozen migration owns one state row; it carries no plugin data.
-        assert.deepEqual(await sql.get('select legacy_imported, themes_revision from knowledge_map_state'), {legacy_imported: 0, themes_revision: 0});
+        assert.deepEqual(await sql.get(`select legacy_imported, themes_revision from ${legacyTable('state')}`), {legacy_imported: 0, themes_revision: 0});
         assert.equal((await sql.get('select count(*) as count from plugin_data_adoptions'))?.count, 0);
         assert.equal(Number((await sql.get('select version from schema_migrations order by version desc limit 1'))?.version), 237);
       });

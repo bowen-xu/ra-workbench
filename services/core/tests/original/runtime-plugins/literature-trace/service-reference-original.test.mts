@@ -10,7 +10,7 @@ import {Fixture, snapshot, saveNote, tasks, locked, timeout, encodeJsonValue, Re
 import {WriterGate, type AuthContext} from './service-reference-original-writer.mts';
 const unix = {skip: process.platform === 'win32'};
 async function identity(error: NativeHostError, fixture: Fixture, dispatched: boolean): Promise<void> {
-  assert.equal(error.packageKey, fixture.key); assert.equal(error.pluginId, 'literature_library');
+  assert.equal(error.packageKey, fixture.key); assert.equal(error.pluginId, 'native.source');
   if (dispatched) {const request = await fixture.request(); assert.equal(request.packageKey, fixture.key); assert.equal(request.instanceId, fixture.initialIdentity[0]); assert.equal(error.instanceId, request.instanceId); assert.equal(error.requestId, request.requestId); assert.notEqual(request.requestId, fixture.initialIdentity[1]);} else assert.ok(error.instanceId === null && error.requestId === null);
   assert.equal(error.cleanupError, null, `safe cleanup diagnostic: ${String(error)}`); const wire = Buffer.from(encodeJsonValue(error.toJSON())).toString(); for (const private_ of ['Preserved synthetic duplicate Core body', 'Core Note saved while reference preparation waits', 'Synthetic reference body']) assert.equal(wire.includes(private_), false);
 }

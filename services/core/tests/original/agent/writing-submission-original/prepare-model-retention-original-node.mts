@@ -1,5 +1,5 @@
 /** Preserve original UTF8 scalar arity and i64 argument reads on the actual SQL worker. */
-import {createConcurrency, sqlWorker} from '../../runtime-plugins/writing-projects/concurrency-original-node.mts';
+import {createConcurrency, sqlWorker} from '../../runtime-plugins/project-role/concurrency-original-node.mts';
 import type {PreparationConcurrency} from './prepare-model-retention-original-contract.mts';
 
 export function createPreparationConcurrency(): PreparationConcurrency {

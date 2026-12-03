@@ -18,7 +18,7 @@ async function fixture(source?: PaperReadingSource) {
   const root = await mkdtemp(join(tmpdir(), 'docling-path-')), packageRoot = join(root, 'packages'), selected = join(packageRoot, 'literature');
   await mkdir(join(selected, 'data'), { recursive: true });
   await writeFile(join(selected, 'host.mjs'), '#!/usr/bin/env node\nprocess.exit(59);\n');
-  await writeFile(join(selected, 'manifest.json'), JSON.stringify({ formatVersion: 2, id: 'literature_library', version: '0.1.0', apiVersion: 1,
+  await writeFile(join(selected, 'manifest.json'), JSON.stringify({ formatVersion: 2, id: 'source_fixture', version: '0.1.0', apiVersion: 1,
     dependencies: { required: [], optional: [] }, consumes: { required: [], optional: [] },
     provides: [{ id: 'literature.note-trace-decision', version: 1 }, { id: 'literature.attachments', version: 1 }],
     native: { protocolVersion: 2, os: process.platform, arch: process.arch, entry: 'host.mjs' } }));

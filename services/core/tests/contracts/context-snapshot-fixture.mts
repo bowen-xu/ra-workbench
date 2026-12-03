@@ -22,7 +22,7 @@ export async function fixture(t: TestContext) {
     create table structured_resource_drafts(source_snapshot_id text);
     create table agent_text_read_scopes(snapshot_json text);
   `);
-  const manifest = {id: 'literature_library'}, loaded: string[] = [];
+  const manifest = {id: 'source_fixture'}, loaded: string[] = [];
   const catalog = {async resource(packageKey: string, path: string) {
     assert.equal(packageKey, key); loaded.push(path);
     if (path === 'manifest.json') return {bytes: Buffer.from(JSON.stringify(manifest))};

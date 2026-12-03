@@ -2,7 +2,7 @@
  * Only test scheduling/channel/semaphore controls live here; imports remain Core-owned. */
 import {ConnectionPermit} from '../../../src/browser-connector/server.mts';
 import {deadline} from '../../../src/runtime-plugins/native/owned-task.mts';
-import {createConcurrency} from '../runtime-plugins/writing-projects/concurrency-original-node.mts';
+import {createConcurrency} from '../runtime-plugins/project-role/concurrency-original-node.mts';
 
 const tasks = createConcurrency();
 

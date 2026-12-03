@@ -23,7 +23,7 @@ export async function fixture(t:TestContext){
  create table manuscript_compile_runs(id text primary key,manuscript_id text,status text);
  create table writing_note_catalog(manuscript_id text,relative_path text,source_hash text,note_id text unique,state text,error_cause text,primary key(manuscript_id,relative_path));
  create table writing_note_catalog_body(manuscript_id text,relative_path text,search_text text,folded_text text,primary key(manuscript_id,relative_path));`);
- const manifest={id:'writing_projects'},catalog={async resource(selected:string,requested:string){assert.equal(selected,key);assert.equal(f.held,0);if(requested==='manifest.json')return {bytes:encodeJsonValue(manifest),mimeType:'application/json'};const sql=statements[requested.replace(/^data\//u,'')];if(sql===undefined)throw new RuntimePluginError('fixture_missing_resource',requested);return {bytes:Buffer.from(sql),mimeType:'text/plain'};}};
+ const manifest={id:'project_fixture'},catalog={async resource(selected:string,requested:string){assert.equal(selected,key);assert.equal(f.held,0);if(requested==='manifest.json')return {bytes:encodeJsonValue(manifest),mimeType:'application/json'};const sql=statements[requested.replace(/^data\//u,'')];if(sql===undefined)throw new RuntimePluginError('fixture_missing_resource',requested);return {bytes:Buffer.from(sql),mimeType:'text/plain'};}};
  const selected={packageKey:key,manifest};
  const record:unknown=await Reflect.apply(CatalogResources.load,CatalogResources,[catalog,selected]);assert.ok(record instanceof CatalogResources);
  const changes:unknown=await Reflect.apply(ChangeResources.load,ChangeResources,[catalog,selected]);assert.ok(changes instanceof ChangeResources);

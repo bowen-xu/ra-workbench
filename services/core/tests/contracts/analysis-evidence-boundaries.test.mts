@@ -46,8 +46,8 @@ test('Docling original reads preserve fixed-resource failures, ordinary errors a
 
 test('prepared conversation distinguishes an original policy pause, a native rejection and a foreign exception', async t => {
   const f = await resourcesFixture(t);
-  const resources = await ConversationResources.load(f.catalog, {packageKey: f.key, manifest: {id: 'literature_library'}});
-  const creation = await CreationResources.load(f.catalog, {packageKey: f.key, manifest: {id: 'literature_library'}});
+  const resources = await ConversationResources.load(f.catalog, {packageKey: f.key, manifest: {id: 'source_fixture'}});
+  const creation = await CreationResources.load(f.catalog, {packageKey: f.key, manifest: {id: 'source_fixture'}});
   assert.deepEqual(creation.conversation(), resources.statements());
   assert.equal(f.resources.filter(name => name.startsWith('data/analysis-')).length, 12);
   const prepared = new PreparedConversation('paper', f.key, resources);
@@ -66,7 +66,7 @@ test('prepared conversation distinguishes an original policy pause, a native rej
 
 
 test('analysis history loads original resource paths and retains exact resource diagnostics', async t => {
-  const f = await resourcesFixture(t), resources = await HistoryResources.load(f.catalog, {packageKey: f.key, manifest: {id: 'literature_library'}});
+  const f = await resourcesFixture(t), resources = await HistoryResources.load(f.catalog, {packageKey: f.key, manifest: {id: 'source_fixture'}});
   assert.equal(Object.keys(resources.statements()).length, 4);
   for (const name of ['workflow', 'latest', 'turns', 'attempts']) {
     const path = 'data/analysis-history-' + name + '.v1.sql';

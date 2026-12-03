@@ -26,7 +26,7 @@ test('static_worker_failure_keeps_core_identity_without_a_native_plugin', () => 
 test('actual_native_rejection_keeps_model_and_independent_request_identities', () => {
   const result = wire(HbsOperationError.Boundary(boundary(FailureCause.NativeRejection({packageKey: 'a'.repeat(64), instanceId: 'native-instance', nativeRequestId: 'native-request:7'}), HbsOutcome.RolledBack)), 'core-request:1');
   assert.equal(result.code, 'MODEL_INVALID_DOCUMENT'); assert.equal(result.message, 'MODEL_INVALID_DOCUMENT：invalid_content $.fields original safe cause'); assert.equal(result.requestId, 'core-request:1');
-  assert.deepEqual(result.nativeFailure, {kind: 'pureRejected', phase: 'validation', outcome: 'rolledBack', pluginId: 'literature_library', code: 'invalid_input', packageKey: 'a'.repeat(64), instanceId: 'native-instance', nativeRequestId: 'native-request:7'});
+  assert.deepEqual(result.nativeFailure, {kind: 'pureRejected', phase: 'validation', outcome: 'rolledBack', pluginId: 'native.source', code: 'invalid_input', packageKey: 'a'.repeat(64), instanceId: 'native-instance', nativeRequestId: 'native-request:7'});
 });
 test('source_sql_keeps_safe_driver_cause_and_model_context_without_a_fake_frame', async t => {
   const db = await openDatabase(); t.after(() => db.close());

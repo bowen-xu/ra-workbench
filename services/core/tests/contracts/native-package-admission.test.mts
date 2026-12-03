@@ -28,7 +28,7 @@ for (const code of ['runtime_plugin_package_unknown', 'runtime_plugin_package_ke
   t.mock.method(f.catalog, 'package', () => result);
   const error = await rejected(() => accept(f.catalog, f.key, NativeProfile.SourceTrace));
   assert.ok(error instanceof NativeHostError); assert.equal(error.code, 'plugin_host_package_unavailable');
-  assert.equal(error.packageKey, f.key); assert.equal(error.pluginId, 'literature_library');
+  assert.equal(error.packageKey, f.key); assert.equal(error.pluginId, NativeProfile.pluginId(NativeProfile.SourceTrace));
 });
 
 test('asynchronous unexpected catalog failure preserves its original identity', async t => {

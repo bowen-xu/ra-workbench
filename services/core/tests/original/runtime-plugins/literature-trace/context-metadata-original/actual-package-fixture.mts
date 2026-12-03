@@ -47,7 +47,7 @@ export async function actualPackage(): Promise<readonly [RuntimePluginCatalog, s
   const catalog = new RuntimePluginCatalog(root).withNativeWritingPreview(true), listing = await catalog.discover(); let key: string;
   if (requestedKey !== null) key = requestedKey;
   else {assert.ok(selectedPackage); const snapshots = await catalog.shared.snapshots.run(async values => new Map(values)); const found = listing.packages.find(item => snapshots.get(item.packageKey)?.realDirectory === selectedPackage); assert.ok(found, 'exact selected package directory must be present'); key = found.packageKey;}
-  assert.ok(/^[0-9a-f]{64}$/.test(key)); const selected_ = listing.packages.find(item => item.packageKey === key); assert.ok(selected_, 'exact requested package must be present'); assert.equal(requireJsonObject(selected_.manifest).id, 'literature_library'); const entry = requireJsonObject(requireJsonObject(selected_.manifest).native).entry; assert.ok(typeof entry === 'string'); const bytes = (await catalog.resource(key, entry)).bytes;
+  assert.ok(/^[0-9a-f]{64}$/.test(key)); const selected_ = listing.packages.find(item => item.packageKey === key); assert.ok(selected_, 'exact requested package must be present'); assert.equal(requireJsonObject(selected_.manifest).id, 'source_fixture'); const entry = requireJsonObject(requireJsonObject(selected_.manifest).native).entry; assert.ok(typeof entry === 'string'); const bytes = (await catalog.resource(key, entry)).bytes;
   // The migrated independent host is a bundled Node executable script. The
   // old Rust acceptance used a native binary, while the source-transfer shell
   // fixture is explicitly `#!/bin/sh`; accept only the Node host boundary here.

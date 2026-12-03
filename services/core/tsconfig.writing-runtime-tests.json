@@ -3,7 +3,7 @@
   "compilerOptions": {"typeRoots": ["./node_modules/@types", "../../node_modules/@types"]},
   "include": [
     "src/**/*.mts", "src/**/*.ts",
-    "tests/original/runtime-plugins/writing-projects/**/*.mts",
+    "tests/original/runtime-plugins/project-role/**/*.mts",
     "tests/contracts/original-writing-runtime.test.mts"
   ],
   "exclude": []

@@ -57,9 +57,9 @@ test('static sources adapt the original callbacks and retain selection, source i
 
 test('static missing-source gates remain failures while runtime missing sources remain a pause', () => {
   const original = (message: string) => (cause: unknown) => cause instanceof Flow && cause.kind === 'fail' && cause.failure.error === message;
-  assert.throws(() => new StaticHbsSources(null, null).require(), original('CAPABILITY_UNAVAILABLE: literature_library.generation_policy_source'));
+  assert.throws(() => new StaticHbsSources(null, null).require(), original('CAPABILITY_UNAVAILABLE: source_fixture.generation_policy_source'));
   const templateOnly = new StaticHbsSources(pass, null); assert.deepEqual(templateOnly.policyOnly().validateEditableTemplate({ok: true}), {ok: true});
-  assert.throws(() => templateOnly.require(), original('CAPABILITY_UNAVAILABLE: literature_library.paper_reading_source'));
+  assert.throws(() => templateOnly.require(), original('CAPABILITY_UNAVAILABLE: source_fixture.paper_reading_source'));
   const runtime = new RuntimeHbsSources();
   assert.equal(runtime.policyOnly(), runtime.policy); assert.equal(runtime.eagerValidationSources(), false); assert.equal(runtime.explicitSettlement(), true);
   assert.throws(() => runtime.require(), cause => cause instanceof Flow && cause.kind === 'need' && cause.need.kind === 'sources');

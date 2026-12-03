@@ -33,7 +33,7 @@ INSERT INTO import_results VALUES('result','job','pending',NULL,NULL);
 INSERT INTO import_jobs VALUES('job','pending',0,0,1,NULL);
 INSERT INTO duplicate_candidates(id,left_item_id,right_item_id) VALUES('candidate','left','right');
 `);
-  const package_ = {packageKey: f.key, manifest: {id: 'literature_library'}};
+  const package_ = {packageKey: f.key, manifest: {id: 'source_fixture'}};
   const metadata = await MetadataResources.load(f.catalog, package_), catalog = await CatalogResources.load(f.catalog, package_), save = await SaveResources.load(f.catalog, package_);
   let recoveries = 0; const guard = new DatabaseGuard(f.db, undefined, () => {}, Promise.resolve());
   t.mock.method(guard, 'requireRecovery', () => {recoveries++;}); t.after(() => guard.close());

@@ -4,7 +4,7 @@ import {setImmediate} from 'node:timers/promises';
 import {WorkerRetention} from '../../src/agent/repository/catalog/worker-retention.mts';
 import {managedFixture, db} from '../original/agent/writing-submission-original/preparation-original-fixture.mts';
 import {createPreparationConcurrency} from '../original/agent/writing-submission-original/prepare-model-retention-original-node.mts';
-import {Gate} from '../original/runtime-plugins/writing-projects/retained-file-original-fixture.mts';
+import {Gate} from '../original/runtime-plugins/project-role/retained-file-original-fixture.mts';
 
 const runtime = createPreparationConcurrency();
 const within = <T,>(pending: Promise<T>) => runtime.timeout(5000, pending);

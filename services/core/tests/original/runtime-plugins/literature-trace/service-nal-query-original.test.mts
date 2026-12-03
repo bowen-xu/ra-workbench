@@ -32,7 +32,7 @@ test('aborted_query_client_keeps_t1_owned_until_shutdown_and_one_cold_reopenable
 });
 test('unequal_raw_query_row_in_a_valid_reply_retires_host_without_any_database_write', unix, async t => {
   const fixture = await QueryFixture.wrongRead(t), before = await fixture.snapshot(), error = await failure(() => timeout(fixture.service.readNalQueries(fixture.db, fixture.key)));
-  assert.equal(error.code, 'plugin_host_response_mismatch'); assert.equal(error.pluginId, 'literature_library'); assert.equal(error.packageKey, fixture.key); assert.ok(error.instanceId !== null && error.requestId !== null); assert.ok(error.exitCode !== null || error.signal !== null); assert.equal(error.cleanupError, null, `safe native cleanup diagnostic: ${String(error)}`);
+  assert.equal(error.code, 'plugin_host_response_mismatch'); assert.equal(error.pluginId, 'native.source'); assert.equal(error.packageKey, fixture.key); assert.ok(error.instanceId !== null && error.requestId !== null); assert.ok(error.exitCode !== null || error.signal !== null); assert.equal(error.cleanupError, null, `safe native cleanup diagnostic: ${String(error)}`);
   await fixture.assertCleaned(); assert.deepEqual(await fixture.snapshot(), before, 'read projection performed a database write'); const diagnostic = Buffer.from(encodeJsonValue(error.toJSON())).toString(); for (const privateValue of [' [] ', 'definitionsJson', fixture.data.path]) assert.equal(diagnostic.includes(privateValue), false); await timeout(fixture.service.shutdown()); await fixture.db.shutdown();
 });
 test('unknown_query_failure_json_keeps_an_observation_without_exposing_a_cas_retry_message', unix, () => {

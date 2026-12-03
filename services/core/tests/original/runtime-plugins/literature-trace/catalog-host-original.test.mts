@@ -23,7 +23,7 @@ import {catalogHostSql as SQL, catalogHost_WRONG_DTO_HOST} from './foundations-o
 test('wrong_projection_id_in_a_valid_real_reply_retires_and_reaps_the_service_host', {skip: process.platform === 'win32'}, async t => {
   const output = Buffer.from(CatalogOutputSerde.encode({kind: 'projection', outcome: success(['wrong-result-only-id'])})).toString(); assert.equal(output.includes("'"), false, 'fixture uses one shell literal');
   const script = catalogHost_WRONG_DTO_HOST.replace('__OUTPUT__', output), {root: packageRoot, catalog} = await literatureFixture(t, Buffer.from(script)), packageDirectory = path.join(packageRoot.path, 'writing'), manifestPath = path.join(packageDirectory, 'manifest.json'), manifest = await readManifest(manifestPath);
-  array(manifest.provides).push({id: 'literature.catalog-read', version: 1n}); await fs.writeFile(manifestPath, encodeJsonValue(manifest));
+  array(manifest.provides).push({id: 'source.catalog-read', version: 1n}); await fs.writeFile(manifestPath, encodeJsonValue(manifest));
   for (const name of ['list-active-ids', 'search-fts-ids', 'search-year-ids', 'item-main', 'item-creators', 'item-tags', 'item-attachments', 'item-project-ids', 'item-metadata-sources']) {const filename = `catalog-${name}.v1.sql`; await fs.copyFile(path.join(resourceDirectory(), filename), path.join(packageDirectory, 'data', filename));}
   const key = must((await catalog.discover()).packages[0]).packageKey;
   await using dataRoot = await TempDir.create();
@@ -35,7 +35,7 @@ test('wrong_projection_id_in_a_valid_real_reply_retires_and_reaps_the_service_ho
   const staged = await stageFor(catalog, key, NativeProfile.SourceTrace); assert.ok(staged.inputDirectory); const directory = staged.inputDirectory.path(), executable = staged.directory.path(), host = NativeHost.spawnFor(staged, key, NativeProfile.SourceTrace); await timeout(host.initialize());
   const service = new LiteratureTraceService(catalog), slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}
   const error = await failure(() => timeout(service.readCatalog(database, key, {kind: 'get', id: 'requested-source-only-id'})));
-  assert.equal(error.code, 'plugin_host_response_mismatch'); assert.equal(error.pluginId, 'literature_library'); assert.equal(error.packageKey, key); assert.ok(error.instanceId !== null && error.requestId !== null); assert.ok(error.exitCode !== null || error.signal !== null); assert.equal(error.cleanupError, null, `safe native cleanup diagnostic: ${error}`);
+  assert.equal(error.code, 'plugin_host_response_mismatch'); assert.equal(error.pluginId, 'native.source'); assert.equal(error.packageKey, key); assert.ok(error.instanceId !== null && error.requestId !== null); assert.ok(error.exitCode !== null || error.signal !== null); assert.equal(error.cleanupError, null, `safe native cleanup diagnostic: ${error}`);
   assert.equal(service.host, null); assert.equal(service.cleanupFailed.value, false); assert.equal(await exists(directory) || await exists(executable), false);
   const diagnostic = Buffer.from(NativeHostErrorSerde.encode(error)).toString(); for (const privateValue of ['wrong-result-only-id', 'requested-source-only-id', dataRoot.path]) assert.equal(diagnostic.includes(privateValue), false);
   assert.equal(await onConnection(database, db => integer(db, SQL[1])), 1n); await timeout(service.shutdown());

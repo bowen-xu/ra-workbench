@@ -25,7 +25,7 @@ test('failed_create_new_never_removes_existing_input_or_exposes_its_path', unix,
   const directory = await TempDir.create(t), request_ = request(), file = path.join(directory.path, snapshotHandle(request_.requestId));
   await fs.writeFile(file, Buffer.from('PRIVATE_ORIGINAL')); let error: NativeHostError;
   try {InputLease.stage(directory.path, request_, {query: 'PRIVATE_QUERY', row: null}, new InputCleanup()); assert.fail('collision accepted');} catch (cause) {assert.ok(cause instanceof NativeHostError); error = cause;}
-  assert.equal(error.code, 'plugin_host_snapshot_stage_failed'); assert.equal(error.pluginId, 'literature_library'); const serialized = JSON.stringify(error); assert.equal(serialized.includes('PRIVATE_'), false); assert.equal(serialized.includes(directory.path), false); assert.deepEqual(await fs.readFile(file), Buffer.from('PRIVATE_ORIGINAL'));
+  assert.equal(error.code, 'plugin_host_snapshot_stage_failed'); assert.equal(error.pluginId, 'native.source'); const serialized = JSON.stringify(error); assert.equal(serialized.includes('PRIVATE_'), false); assert.equal(serialized.includes(directory.path), false); assert.deepEqual(await fs.readFile(file), Buffer.from('PRIVATE_ORIGINAL'));
 });
 test('unlink_failure_latches_safely_even_when_later_cleanup_can_remove_the_file', unix, async t => {
   const directory = await TempDir.create(t), request_ = request(), cleanup = new InputCleanup(), [lease, reference] = InputLease.stage(directory.path, request_, {query: 'q', row: null}, cleanup);

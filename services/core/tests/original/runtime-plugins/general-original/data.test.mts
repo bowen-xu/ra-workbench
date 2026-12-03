@@ -10,7 +10,7 @@ import {AcceptedDataResource} from '../../../../src/runtime-plugins/data.mts';
 import type {RuntimePluginPackage} from '../../../../src/runtime-plugins/index.mts';
 import {json, object} from '../../ai/provider-original/fixture.mts';
 import {TempDir, RuntimePluginCatalog, RuntimePluginError, manifest, failure} from './fixture.mts';
-const OWNER = 'writing_projects', RESOURCE = 'sql/registered.sql', SQL = Buffer.from('select private_synthetic_value from synthetic_table where id=?1');
+const OWNER = 'project_fixture', RESOURCE = 'sql/registered.sql', SQL = Buffer.from('select private_synthetic_value from synthetic_table where id=?1');
 class Fixture implements AsyncDisposable {
   private constructor(readonly root: TempDir, readonly directory: string, readonly catalog: RuntimePluginCatalog, readonly package_: RuntimePluginPackage) {}
   static async new(bytes: Uint8Array): Promise<Fixture> {
@@ -35,7 +35,7 @@ test('rejects_invalid_core_grants_before_reading_the_catalog', async () => {
   for (const invalid of [{...grant(SQL), version: 0}, {...grant(SQL), id: 'invalid/resource'}, {...grant(SQL), sha256: 'not-a-hash'}, {...grant(SQL), columns: []}]) assertError(await failure(AcceptedDataResource.load(catalog, f.package_, OWNER, RESOURCE, invalid)), 'runtime_plugin_data_grant_invalid', f.package_.packageKey, RESOURCE);
 });
 test('rejects_a_foreign_owner_even_when_the_digest_matches', async () => {
-  await using f = await Fixture.new(SQL); assertError(await failure(AcceptedDataResource.load(f.catalog, f.package_, 'literature_library', RESOURCE, grant(SQL))), 'runtime_plugin_data_owner_mismatch', f.package_.packageKey, RESOURCE);
+  await using f = await Fixture.new(SQL); assertError(await failure(AcceptedDataResource.load(f.catalog, f.package_, 'source_fixture', RESOURCE, grant(SQL))), 'runtime_plugin_data_owner_mismatch', f.package_.packageKey, RESOURCE);
 });
 test('rejects_a_forged_package_manifest_and_a_changed_manifest_file', async () => {
   await using f = await Fixture.new(SQL); const forged = copyDto(f.package_); forged.manifest = {...object(forged.manifest), version: 'forged-version'};

@@ -16,7 +16,7 @@ import type {FileChangeRequest} from '@research-assistant/workbench-backend-sdk/
 import {fixture,key,sha} from './writing-file-mutations-fixture.mts';
 const outcome=():OutcomeState=>({value:{status:'notStarted'}});
 function native(error:unknown,code:string):error is NativeHostError{assert.ok(error instanceof NativeHostError);assert.equal(error.code,code);return true;}
-function dataError(code='fixture_refused'){return new PluginDataError(code,'synthetic resource refusal',key,'writing.projects.file-upsert',1,'write');}
+function dataError(code='fixture_refused'){return new PluginDataError(code,'synthetic resource refusal',key,'project.sources.file-upsert',1,'write');}
 async function missing(filename:string){await assert.rejects(access(filename));}
 
 for(const mode of ['Save','Create'] as const)test(mode+' persists actual bytes, exact index and original raw response path',async t=>{
@@ -96,7 +96,7 @@ test('file deletion removes actual bytes and index while leaving the other sourc
 });
 
 test('file deletion SQL refusal preserves missing physical bytes and the original SQL identity',async t=>{
- const f=await fixture(t),saved=outcome();await f.access.save('other.tex','delete me',null);await f.seedIndex('other.tex');await f.db.exec("create trigger deny_delete before delete on manuscript_files begin select raise(abort,'PRIVATE_FILE_DELETE');end");await assert.rejects(change(f.makeOperation({kind:'List'}),{kind:'delete',manuscriptId:f.id,relativePath:'other.tex'},f.changes,saved),error=>{assert.ok(native(error,'storage_error'));assert.equal(error.dataError?.resourceId,'writing.projects.file-delete');assert.equal(error.message.includes('PRIVATE_FILE_DELETE'),false);return true;});await missing(path.join(f.root,'other.tex'));assert.equal((await f.indexed()).length,1);assert.equal(saved.value.status,'unknown');
+ const f=await fixture(t),saved=outcome();await f.access.save('other.tex','delete me',null);await f.seedIndex('other.tex');await f.db.exec("create trigger deny_delete before delete on manuscript_files begin select raise(abort,'PRIVATE_FILE_DELETE');end");await assert.rejects(change(f.makeOperation({kind:'List'}),{kind:'delete',manuscriptId:f.id,relativePath:'other.tex'},f.changes,saved),error=>{assert.ok(native(error,'storage_error'));assert.equal(error.dataError?.resourceId,'project.sources.file-delete');assert.equal(error.message.includes('PRIVATE_FILE_DELETE'),false);return true;});await missing(path.join(f.root,'other.tex'));assert.equal((await f.indexed()).length,1);assert.equal(saved.value.status,'unknown');
 });
 
 test('unknown change exception preserves its identity without being recast as a file failure',async t=>{
@@ -136,7 +136,7 @@ test('cache symlink preflight protects the source and the external target before
 });
 
 test('project SQL refusal rolls back metadata after irreversible source/cache removal',async t=>{
- const f=await fixture(t),saved=outcome();await f.archived();await f.db.exec("create trigger deny_project_delete before delete on manuscripts begin select raise(abort,'PRIVATE_PROJECT_DELETE');end");await assert.rejects(deleteProject(f.makeOperation({kind:'List'}),f.manager,f.deletion,saved),error=>{assert.ok(native(error,'storage_error'));assert.equal(error.dataError?.resourceId,'writing.projects.delete');assert.equal(error.requestId,'request-2');assert.equal(error.message.includes('PRIVATE_PROJECT_DELETE'),false);return true;});assert.equal(saved.value.status,'unknown');await missing(path.dirname(f.root));await missing(f.cacheRoot);assert.equal((await f.db.all('select * from manuscripts')).length,1);assert.equal(f.db.inTransaction,false);assert.equal(f.blocked,false);
+ const f=await fixture(t),saved=outcome();await f.archived();await f.db.exec("create trigger deny_project_delete before delete on manuscripts begin select raise(abort,'PRIVATE_PROJECT_DELETE');end");await assert.rejects(deleteProject(f.makeOperation({kind:'List'}),f.manager,f.deletion,saved),error=>{assert.ok(native(error,'storage_error'));assert.equal(error.dataError?.resourceId,'project.sources.delete');assert.equal(error.requestId,'request-2');assert.equal(error.message.includes('PRIVATE_PROJECT_DELETE'),false);return true;});assert.equal(saved.value.status,'unknown');await missing(path.dirname(f.root));await missing(f.cacheRoot);assert.equal((await f.db.all('select * from manuscripts')).length,1);assert.equal(f.db.inTransaction,false);assert.equal(f.blocked,false);
 });
 
 test('deletion COMMIT denial restores SQL while retaining removed physical directories',async t=>{

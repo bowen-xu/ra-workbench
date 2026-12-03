@@ -10,7 +10,7 @@ const invalid: NSOptionsWithoutNamespaces = {xmlns:false,additionalNamespaces:{p
 void invalid;
 
 test('patched saxes declarations preserve plain attributes and namespace event payloads',()=>{
- let value:string|undefined;const parser=new SaxesParser(plain);
+ let value:string|undefined;const parser=new SaxesParser<{xmlns?:false}>(plain);
  const handler:EventNameToHandler<{xmlns:false},'opentag'>=tag=>{value=tag.attributes.label;};
  parser.on('opentag',handler);parser.write('<p label="synthetic"/>').close();assert.equal(value,'synthetic');
  let uri:string|undefined;const namespaced=new SaxesParser({xmlns:true});namespaced.on('opentag',tag=>{uri=tag.uri;});namespaced.write('<p:item xmlns:p="urn:synthetic"/>').close();assert.equal(uri,'urn:synthetic');

@@ -28,7 +28,7 @@ export async function fixture(t:TestContext){
     create table metadata_provenance(item_id text,field_name text,source_kind text,confirmed_by_user integer);`);
   await db.run('insert into bibliographic_items(id,title,issued_year,container_title,bibtex_key)values(?1,?2,?3,?4,?5)',[item.id,item.title,item.issuedYear,item.containerTitle,item.bibtexKey]);
   await db.run('insert into identifiers values(?1,?2,?3,?3)',[item.id,'doi',item.doi]);
-  const manifest={id:'literature_library'},loaded:string[]=[],requests:CatalogInput[]=[];
+  const manifest={id:'source_fixture'},loaded:string[]=[],requests:CatalogInput[]=[];
   let tamper:string|null=null,available=true;
   const catalog={async resource(packageKey:string,path:string){assert.equal(packageKey,libraryKey);loaded.push(path);if(path==='manifest.json')return {bytes:Buffer.from(JSON.stringify(manifest))};assert.match(path,/^data\/catalog-[a-z-]+\.v1\.sql$/);const bytes=await readFile(new URL(`../../../../tests/fixtures/native-resources-v1/literature/${path.slice(5)}`,import.meta.url));return {bytes:path===tamper?Buffer.concat([bytes,Buffer.from(' ') ]):bytes};}};
   async function load(){const owner:unknown=await Reflect.apply(Resources.load,Resources,[catalog,{packageKey:libraryKey,manifest}]);assert.ok(owner instanceof Resources);return owner;}

@@ -85,7 +85,7 @@ export class PackageFixture {
     const directory = await TempDir.create(t), root = path.join(directory.path, 'literature');
     await fs.mkdir(path.join(root, 'data'), {recursive: true});
     await fs.writeFile(path.join(root, 'index.js'), 'export {};');
-    await fs.writeFile(path.join(root, 'manifest.json'), '{"id":"literature_library","entry":"index.js","styles":[]}');
+    await fs.writeFile(path.join(root, 'manifest.json'), '{"id":"source_fixture","entry":"index.js","styles":[]}');
     for (const name of ['read', 'expire', 'mark-sent']) {const filename = `trace-${name}.v1.sql`; await fs.copyFile(path.join(resourceDirectory(), filename), path.join(root, 'data', filename));}
     const catalog = new RuntimePluginCatalog(directory.path), package_ = (await catalog.discover()).packages[0];
     assert.ok(package_); return new PackageFixture(directory, catalog, package_);

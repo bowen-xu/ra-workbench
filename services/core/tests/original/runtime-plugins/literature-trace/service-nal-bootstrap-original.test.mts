@@ -37,7 +37,7 @@ test('aborted_bootstrap_waiter_keeps_t1_owned_and_shutdown_waits_for_one_cold_re
 });
 test('a_wrong_first_operation_retires_the_exact_host_and_inputs_without_persistent_writes', unix, async t => {
   const fixture = await BootstrapFixture.wrongFirstOperation(t), before = await fixture.snapshot(), error = await failure(() => timeout(fixture.service.readNalBootstrap(fixture.db, fixture.key)));
-  assert.equal(error.code, 'plugin_host_response_mismatch'); assert.equal(error.pluginId, 'literature_library'); assert.equal(error.packageKey, fixture.key); assert.ok(error.instanceId !== null && error.requestId !== null); assert.ok(error.exitCode !== null || error.signal !== null); assert.deepEqual(error.bootstrapOutcome, {status: 'notStarted'}); assert.equal(error.cleanupError, null, `safe native cleanup diagnostic: ${String(error)}`);
+  assert.equal(error.code, 'plugin_host_response_mismatch'); assert.equal(error.pluginId, 'native.source'); assert.equal(error.packageKey, fixture.key); assert.ok(error.instanceId !== null && error.requestId !== null); assert.ok(error.exitCode !== null || error.signal !== null); assert.deepEqual(error.bootstrapOutcome, {status: 'notStarted'}); assert.equal(error.cleanupError, null, `safe native cleanup diagnostic: ${String(error)}`);
   await fixture.assertCleaned(); assert.deepEqual(await fixture.snapshot(), before, 'R0 response rejection caused a durable write'); const diagnostic = Buffer.from(encodeJsonValue(error.toJSON())).toString(); assert.equal(diagnostic.includes(fixture.data.path), false); await timeout(fixture.service.shutdown()); await fixture.db.shutdown();
 });
 test('unknown_bootstrap_error_retains_safe_problem_and_observation_without_claiming_commit_or_replay', unix, () => {

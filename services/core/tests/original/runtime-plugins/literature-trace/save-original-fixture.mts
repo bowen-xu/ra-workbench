@@ -32,7 +32,7 @@ export class Fixture {
     }}));
     const output = Buffer.from(CatalogOutputSerde.encode({kind: 'savePlan', outcome})).toString(); assert.equal(output.includes("'"), false, 'one synthetic shell literal');
     const {root: package_, catalog} = await literatureFixture(t, Buffer.from(save_HOST.replace('__OUTPUT__', output))), root = path.join(package_.path, 'writing'), manifestPath = path.join(root, 'manifest.json'), manifest = await readManifest(manifestPath);
-    for (const capability of ['literature.catalog-read', 'literature.catalog-save']) array(manifest.provides).push({id: capability, version: 1n});
+    for (const capability of ['source.catalog-read', 'source.catalog-save']) array(manifest.provides).push({id: capability, version: 1n});
     await fs.writeFile(manifestPath, encodeJsonValue(manifest));
     for (const [prefix, names] of [
       ['catalog', ['list-active-ids', 'search-fts-ids', 'search-year-ids', 'item-main', 'item-creators', 'item-tags', 'item-attachments', 'item-project-ids', 'item-metadata-sources']],

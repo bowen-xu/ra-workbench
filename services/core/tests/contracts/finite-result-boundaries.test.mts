@@ -30,7 +30,7 @@ test('reading bootstrap returns the same Err envelope as every other reading-his
 });
 
 test('context catalog projects only safe fixed-resource diagnostics and propagates foreign failures', async t => {
-  const f = await resourceFixture(t), resources = await ContextCatalogResources.load(f.catalog, {packageKey: f.key, manifest: {id: 'literature_library'}});
+  const f = await resourceFixture(t), resources = await ContextCatalogResources.load(f.catalog, {packageKey: f.key, manifest: {id: 'source_fixture'}});
   await assert.rejects(resources.searchPapers(f.db, 'synthetic'), cause => {
     assert.ok(cause instanceof ContextCatalogReadError); assert.ok(cause.original);
     const value = cause.original.toJSON(); assert.equal(value.phase, 'read'); assert.equal(value.packageKey, f.key);
@@ -39,7 +39,7 @@ test('context catalog projects only safe fixed-resource diagnostics and propagat
     assert.ok(!JSON.stringify(value).includes('select ')); return true;
   });
   const foreign = Symbol('foreign'); t.mock.method(f.catalog, 'resource', async () => {throw foreign;});
-  await assert.rejects(ContextCatalogResources.load(f.catalog, {packageKey: f.key, manifest: {id: 'literature_library'}}), cause => cause === foreign);
+  await assert.rejects(ContextCatalogResources.load(f.catalog, {packageKey: f.key, manifest: {id: 'source_fixture'}}), cause => cause === foreign);
 });
 
 test('duplicate undo checks the original after_annotations vector and rejects changed annotation plans', () => {

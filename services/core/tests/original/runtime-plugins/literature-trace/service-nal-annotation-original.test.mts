@@ -37,7 +37,7 @@ test('invalid_annotation_is_rejected_by_the_first_call_without_any_database_stat
 });
 test('wrong_third_operation_retires_the_host_after_r1_without_t1_writes', unix, async t => {
   const fixture = await Fixture.wrongThirdOperation(t), before = await fixture.snapshot(), error = await failure(() => timeout(fixture.service.ensureNalAnnotation(fixture.db, fixture.key, request())));
-  assert.equal(error.code, 'plugin_host_response_mismatch'); assert.equal(error.pluginId, 'literature_library'); assert.equal(error.packageKey, fixture.key); assert.ok(error.instanceId !== null && error.requestId !== null); assert.ok(error.exitCode !== null || error.signal !== null); assert.equal(error.cleanupError, null, `safe native cleanup diagnostic: ${String(error)}`);
+  assert.equal(error.code, 'plugin_host_response_mismatch'); assert.equal(error.pluginId, 'native.source'); assert.equal(error.packageKey, fixture.key); assert.ok(error.instanceId !== null && error.requestId !== null); assert.ok(error.exitCode !== null || error.signal !== null); assert.equal(error.cleanupError, null, `safe native cleanup diagnostic: ${String(error)}`);
   const diagnostic = error.toJSON(); assert.equal(requireJsonObject(diagnostic.annotationOutcome).status, 'notStarted'); assert.equal(Object.hasOwn(requireJsonObject(diagnostic.annotationOutcome), 'revision'), false); assert.equal(Buffer.from(encodeJsonValue(diagnostic)).toString().includes(fixture.data.path), false);
   await fixture.assertCleaned(); assert.deepEqual(await fixture.snapshot(), before, 'R1 rejection entered a write path'); await timeout(fixture.service.shutdown()); await fixture.db.shutdown();
 });

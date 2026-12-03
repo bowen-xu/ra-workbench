@@ -10,7 +10,7 @@ import {fixture} from './duplicate-read-policies-fixture.mts';
 const plan: SavePlan = {definitionsJson: '[{"raw":"保存😀"}]', cacheJson: null, legacyImported: true};
 async function setup(t: TestContext) {
   const f = await fixture(t);
-  const queries = await NalQueryResources.load(f.catalog, {packageKey: f.key, manifest: {id: 'literature_library'}});
+  const queries = await NalQueryResources.load(f.catalog, {packageKey: f.key, manifest: {id: 'source_fixture'}});
   await f.db.exec('CREATE TABLE nal_query_collections(id INTEGER PRIMARY KEY, revision INTEGER, definitions TEXT, cache TEXT, legacy_imported INTEGER)');
   return {...f, queries};
 }

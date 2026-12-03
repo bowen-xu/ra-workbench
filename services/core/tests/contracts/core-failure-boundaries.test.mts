@@ -44,7 +44,7 @@ test('preparation entry preserves original native failures and reports unexpecte
 });
 
 test('concept semantic registration preserves actual resource failure phase and propagates foreign exceptions', async t => {
-  const f = await knowledgeFixture(t), resources = await ConceptResources.load(f.catalog, {packageKey: f.key, manifest: {id: 'literature_library'}});
+  const f = await knowledgeFixture(t), resources = await ConceptResources.load(f.catalog, {packageKey: f.key, manifest: {id: 'source_fixture'}});
   const id = await f.io.createConcept('Synthetic', 'explanation'), concept = await f.merge.bootstrap.readConceptIn(f.db, id);
   await semantic(f.db, resources, concept);
   await f.db.exec('drop table semantic_representations');

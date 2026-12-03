@@ -66,9 +66,9 @@ async function fixture(t: TestContext, fault: 'missing' | 'digest' | 'changed' |
   await fs.cp(new URL('../../../../tests/fixtures/native-resources-v1/literature/', import.meta.url), path.join(directory, 'data'), {recursive: true});
   await fs.writeFile(path.join(directory, 'host'), 'synthetic unexecuted host');
   await fs.writeFile(path.join(directory, 'manifest.json'), JSON.stringify({
-    formatVersion: 2, id: 'literature_library', version: '0.1.0', apiVersion: 1,
+    formatVersion: 2, id: 'source_fixture', version: '0.1.0', apiVersion: 1,
     dependencies: {required: [], optional: []}, consumes: {required: [], optional: []},
-    provides: [{id: 'literature.note-trace-decision', version: 1}, {id: 'literature.catalog-read', version: 1}],
+    provides: [{id: 'literature.note-trace-decision', version: 1}, {id: 'source.catalog-read', version: 1}],
     native: {protocolVersion: 2, os: process.platform === 'darwin' ? 'macos' : process.platform,
       arch: process.arch === 'arm64' ? 'aarch64' : process.arch === 'x64' ? 'x86_64' : process.arch, entry: 'host'},
   }));

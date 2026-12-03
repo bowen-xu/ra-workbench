@@ -23,7 +23,7 @@ test('Native error public serialization preserves optional omission and original
   error.relations = {phase: 'execution', outcome: 'rolledBack', objectId: null,
     revision: -9223372036854775808n, databaseError: null, rollbackError: null};
   assert.deepEqual(decodeJsonValue(NativeHostErrorSerde.encode(error)), {
-    code: 'synthetic_trace_error', message: 'safe cause', pluginId: 'literature_library',
+    code: 'synthetic_trace_error', message: 'safe cause', pluginId: NativeProfile.pluginId(NativeProfile.SourceTrace),
     exitCode: -2147483648n, signal: 2147483647n, queryExpectedRevision: 9223372036854775807n,
     relations: {phase: 'execution', outcome: 'rolledBack', revision: -9223372036854775808n},
   });
@@ -33,5 +33,5 @@ test('Native error public serialization preserves optional omission and original
 });
 
 test('Native serialize-only producer refuses objects outside its original error owner', () => {
-  assert.throws(() => NativeHostErrorSerde.encode({code: 'synthetic', message: 'safe', pluginId: 'literature_library'}), /original NativeHostError owner/u);
+  assert.throws(() => NativeHostErrorSerde.encode({code: 'synthetic', message: 'safe', pluginId: NativeProfile.pluginId(NativeProfile.SourceTrace)}), /original NativeHostError owner/u);
 });

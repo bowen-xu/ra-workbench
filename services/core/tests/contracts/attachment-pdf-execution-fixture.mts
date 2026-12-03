@@ -35,7 +35,7 @@ CREATE TABLE literature_search(item_id TEXT PRIMARY KEY,full_text TEXT);
 INSERT INTO literature_search VALUES('item',''),('other','');
 CREATE TABLE import_jobs(id TEXT PRIMARY KEY,state TEXT,source_kind TEXT,total_count INTEGER,completed_count INTEGER DEFAULT 0,cancellation_requested INTEGER DEFAULT 0,created_at TEXT,updated_at TEXT);
 CREATE TABLE import_results(id TEXT PRIMARY KEY,job_id TEXT,input_label TEXT,state TEXT,raw_input TEXT,item_id TEXT,error_message TEXT,created_at TEXT,updated_at TEXT);`);
-  const key = 'e'.repeat(64), manifest = {id: 'literature_library'}, selected: RuntimePluginPackage = {packageKey: key, manifest};
+  const key = 'e'.repeat(64), manifest = {id: 'source_fixture'}, selected: RuntimePluginPackage = {packageKey: key, manifest};
   const catalog = new RuntimePluginCatalog(path.join(directory, 'unused-native-packages')), used: string[] = [];
   Object.assign(catalog, {async resource(actual: string, name: string) {
     assert.equal(actual, key); used.push(name);

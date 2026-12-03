@@ -83,7 +83,7 @@ test('knowledge conversion propagates foreign failures and retains the original 
 });
 
 test('knowledge SQL readers retain physical errors and propagate unexpected exceptions', async t => {
-  const f = await fixture(t), sql = await KnowledgeSql.load(f.catalog, {packageKey: f.key, manifest: {id: 'literature_library'}});
+  const f = await fixture(t), sql = await KnowledgeSql.load(f.catalog, {packageKey: f.key, manifest: {id: 'source_fixture'}});
   await f.db.exec("create table source_anchors(id text);insert into source_anchors values('synthetic')");
   assert.deepEqual(await row(f.db, sql, 'knowledge-promotion-anchor-exists.v1.sql', ['synthetic']), [1n]);
   assert.deepEqual(await rows(f.db, sql, 'knowledge-promotion-anchor-exists.v1.sql', ['missing']), [[0n]]);
@@ -103,7 +103,7 @@ test('knowledge SQL readers retain physical errors and propagate unexpected exce
 
 test('production relation preflight hashes the same fixed SQL observations before any transaction', async t => {
   const f = await fixture(t), db = await migratedConnection(t);
-  const sql = await KnowledgeSql.loadRelation(f.catalog, {packageKey: f.key, manifest: {id: 'literature_library'}});
+  const sql = await KnowledgeSql.loadRelation(f.catalog, {packageKey: f.key, manifest: {id: 'source_fixture'}});
   await db.exec("insert into bibliographic_items(id,item_type,title,created_at,updated_at) values('one','document','原文🧪','now','now'),('two','document','','now','now')");
   const inputs: KnowledgeValidationInputV1[] = [], ordinals: bigint[] = [];
   const policy: KnowledgePolicy<never> = {

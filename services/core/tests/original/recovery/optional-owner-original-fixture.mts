@@ -98,8 +98,8 @@ export async function nativeSources(): Promise<[AppStoreSources & {nativeNoteTra
   const independent = process.env.RESEARCH_ASSISTANT_TEST_LITERATURE_PACKAGE; if (explicit === undefined) assert.ok(independent, 'explicit independent literature package');
   const originalRoot = explicit ?? path.dirname(independent!), repository = fileURLToPath(new URL('../../../../../', import.meta.url));
   assert.equal((await fs.lstat(originalRoot)).isDirectory(), true); const root = await fs.realpath(originalRoot), temporary = path.join(repository, '.tmp'); assert.ok(root.startsWith(temporary + path.sep) && root !== temporary);
-  const catalog = new RuntimePluginCatalog(root).withNativeWritingPreview(true), listing = await catalog.discover(), package_ = listing.packages.find(item => selectedKey === null ? requireJsonObject(item.manifest).id === 'literature_library' : item.packageKey === selectedKey);
-  assert.ok(package_, 'exact independent literature package'); assert.equal(requireJsonObject(package_.manifest).id, 'literature_library'); const key = package_.packageKey, entry = object(requireJsonObject(package_.manifest).native).entry; assert.equal(typeof entry, 'string');
+  const catalog = new RuntimePluginCatalog(root).withNativeWritingPreview(true), listing = await catalog.discover(), package_ = listing.packages.find(item => selectedKey === null ? requireJsonObject(item.manifest).id === 'source_fixture' : item.packageKey === selectedKey);
+  assert.ok(package_, 'exact independent literature package'); assert.equal(requireJsonObject(package_.manifest).id, 'source_fixture'); const key = package_.packageKey, entry = object(requireJsonObject(package_.manifest).native).entry; assert.equal(typeof entry, 'string');
   const resource = await catalog.resource(key, entry as string), header = Buffer.from(resource.bytes).subarray(0, 19).toString();
   assert.ok(header === '#!/usr/bin/env node' || !header.startsWith('#!'), 'compiled Node production host required');
   const service = new LiteratureTraceService(catalog); return [{...appStoreSourcesDefault(),nativeNoteTrace: {service, packageKey: key}}, service];

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, rm, chmod, readFile, stat} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {setImmediate} from 'node:timers/promises';
-import {ownFuture} from '../original/runtime-plugins/writing-projects/workspace-future-original-node.mts';
-import {allocationIdentity} from '../original/runtime-plugins/writing-projects/workspace-string-allocation-original-node.mts';
-import {openUnsafeZipFixture, unsafeZipFixtureVersion} from '../original/runtime-plugins/writing-projects/zip-fixture-original-node.mts';
+import {ownFuture} from '../original/runtime-plugins/project-role/workspace-future-original-node.mts';
+import {allocationIdentity} from '../original/runtime-plugins/project-role/workspace-string-allocation-original-node.mts';
+import {openUnsafeZipFixture, unsafeZipFixtureVersion} from '../original/runtime-plugins/project-role/zip-fixture-original-node.mts';
 import {SourceZipArchive} from '../../src/writing-transfer-files.mts';
 import {OriginalNativePreviewService} from '../original/runtime-plugins/native/service-original-node.mts';
 import {fixture} from '../original/runtime-plugins/native/package-original-fixture.mts';
@@ -13,7 +13,7 @@ import {stage} from '../../src/runtime-plugins/native/package.mts';
 import {NativeHost} from '../../src/runtime-plugins/native/transport.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
 import {deadline, waitOwned} from '../../src/runtime-plugins/native/owned-task.mts';
-import {document} from '../original/runtime-plugins/writing-projects/checkpoint-query-original-fixture.mts';
+import {document} from '../original/runtime-plugins/project-role/checkpoint-query-original-fixture.mts';
 
 test('a polled original future starts once and reports the actual pending and completed action', async () => {
   const release = Promise.withResolvers<number>(); let starts = 0;

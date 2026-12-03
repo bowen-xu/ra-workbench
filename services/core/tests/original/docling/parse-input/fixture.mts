@@ -27,7 +27,7 @@ export async function fixture(source: PaperReadingSource | null = null) {
   await writeFile(join(selected, 'host'), Buffer.from('#!/bin/sh\nexit 59\n'));
   const os = process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : process.platform;
   const arch = process.arch === 'arm64' ? 'aarch64' : process.arch === 'x64' ? 'x86_64' : process.arch;
-  await writeFile(join(selected, 'manifest.json'), encodeJsonValue({formatVersion: 2n, id: 'literature_library', version: '0.1.0', apiVersion: 1n,
+  await writeFile(join(selected, 'manifest.json'), encodeJsonValue({formatVersion: 2n, id: 'source_fixture', version: '0.1.0', apiVersion: 1n,
     dependencies: {required: [], optional: []}, consumes: {required: [], optional: []},
     provides: [{id: 'literature.note-trace-decision', version: 1n}, {id: 'literature.attachments', version: 1n}],
     native: {protocolVersion: 2n, os, arch, entry: 'host'}}));

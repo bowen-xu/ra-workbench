@@ -67,7 +67,7 @@ test('actual catalog SQL refusal carries safe resource and SQLite diagnostics', 
   const f = await fixture(t), catalog = await f.binding.contextCatalogResources();
   f.db.authorizer({default: 'allow', deny: [{action: sqlite3.READ, table: 'manuscripts'}]});
   try {await assert.rejects(f.database.withGuard(g => catalog.searchManuscripts(g.raw, 'Original')), cause => {
-    assert.ok(cause instanceof ContextCatalogReadError); assert.ok(cause.original instanceof ContextCatalogFailure); assert.equal(cause.original.resourceId, 'writing.projects.context-catalog');
+    assert.ok(cause instanceof ContextCatalogReadError); assert.ok(cause.original instanceof ContextCatalogFailure); assert.equal(cause.original.resourceId, 'project.sources.context-catalog');
     assert.equal(cause.original.sqliteExtendedCode, 23); assert.equal(cause.original.phase, 'read'); assert.match(cause.message, /sqliteExtendedCode=23/); return true;
   });} finally {f.db.authorizer(null);} await f.service.shutdown();
 });
@@ -127,7 +127,7 @@ test('catalog resource digest failure names the original grant without losing di
   t.mock.method(f.catalog, 'resource', async (key: string, name: string) => name === 'data/project-context-catalog.v1.sql' ? {bytes: Buffer.from('changed'), mimeType: 'text/plain'} : resource(key, name));
   await assert.rejects(f.binding.contextCatalogResources(), cause => {
     assert.ok(cause instanceof ContextCatalogReadError); assert.ok(cause.original instanceof ContextCatalogFailure);
-    assert.equal(cause.original.resourceId, 'writing.projects.context-catalog'); assert.equal(cause.clone().original?.code, 'runtime_plugin_data_digest_mismatch'); return true;
+    assert.equal(cause.original.resourceId, 'project.sources.context-catalog'); assert.equal(cause.clone().original?.code, 'runtime_plugin_data_digest_mismatch'); return true;
   }); await f.service.shutdown();
 });
 

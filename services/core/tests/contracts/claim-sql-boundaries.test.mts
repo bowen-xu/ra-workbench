@@ -12,7 +12,7 @@ import {query} from '../../src/runtime-plugins/literature-analysis/sqlite-rows.m
 
 async function fixture(t: TestContext) {
   const db = await sqlite3.open(':memory:'); t.after(async () => {await db.close();});
-  const catalog = new RuntimePluginCatalog(null), package_: RuntimePluginPackage = {packageKey: 'a'.repeat(64), manifest: {id: 'literature_library'}};
+  const catalog = new RuntimePluginCatalog(null), package_: RuntimePluginPackage = {packageKey: 'a'.repeat(64), manifest: {id: 'source_fixture'}};
   t.mock.method(catalog, 'resource', async (key: string, relative: string) => {
     assert.equal(key, package_.packageKey);
     const bytes = relative === 'manifest.json' ? encodeJsonValue(package_.manifest) : await readFile(new URL('../../../../tests/fixtures/native-resources-v1/literature/'+relative.slice('data/'.length), import.meta.url));

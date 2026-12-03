@@ -35,7 +35,7 @@ async function plugin(root: string, id: string, capabilities: readonly string[])
     dependencies: {required: [], optional: []}, provides: capabilities.map(capability => ({id: capability, version: 1})),
      consumes: {required: [], optional: []}, entry: 'entry.js', styles: [], uiRuntime: 'react@19.2.8/react-dom@19.2.8'}));
 }
-async function nativePlugin(root: string, id = 'writing_projects', capabilities: readonly string[] = ['writing.project-files']): Promise<void> {
+async function nativePlugin(root: string, id = 'project_fixture', capabilities: readonly string[] = ['writing.project-files']): Promise<void> {
   const directory = join(root, 'packages', id); await mkdir(directory, {recursive: true});
   await writeFile(join(directory, 'entry.js'), 'export function activate() {}\n');
   await writeFile(join(directory, 'host'), '');
@@ -46,7 +46,7 @@ async function nativePlugin(root: string, id = 'writing_projects', capabilities:
 }
 /** Runtime operations are selected from the package's declared capability and
  * the generic command boundary; Core has no domain operation registry. */
-const load = {capability: 'literature.catalog-read', operation: 'list_runtime_literature'};
+const load = {capability: 'source.catalog-read', operation: 'list_runtime_literature'};
 
 test('the generic boundary only accepts runtime commands', () => {
   for (const command of ['list_projects', 'install_managed_plugin', 'confirm_app_quit']) assert.ok(!command.includes('_runtime_'));
@@ -54,7 +54,7 @@ test('the generic boundary only accepts runtime commands', () => {
 
 test('requests route by capability and the package declaration, never by plugin id', async t => {
   const root = await isolated(t), ctx = context(root);
-  await plugin(root, 'renamed-literature', ['literature.catalog-read']); await plugin(root, 'other-plugin', ['example.read']);
+  await plugin(root, 'renamed-literature', ['source.catalog-read']); await plugin(root, 'other-plugin', ['example.read']);
   await using catalog = new RuntimePluginCatalog(join(root, 'packages')); ctx.application.manage('RuntimePluginCatalog', catalog);
   const listing = await catalog.discover();
   const key = (id: string): string => listing.packages.find(value => (value.manifest as {id?: JsonValue}).id === id)!.packageKey;
@@ -65,7 +65,7 @@ test('requests route by capability and the package declaration, never by plugin 
     return {error: reply.error.kind === 'declared' ? parse(reply.error.bytes) : {code: reply.error.failure.code}};
   };
   const undeclared = (await request({...load, packageKey: key('other-plugin')})).error!;
-  assert.equal(undeclared.code, 'plugin_capability_unavailable'); assert.equal(undeclared.capability, 'literature.catalog-read'); assert.equal(undeclared.packageKey, key('other-plugin'));
+  assert.equal(undeclared.code, 'plugin_capability_unavailable'); assert.equal(undeclared.capability, 'source.catalog-read'); assert.equal(undeclared.packageKey, key('other-plugin'));
   assert.equal((await request({...load, capability: 'example.read', packageKey: key('other-plugin')})).error!.code, 'plugin_operation_unavailable');
   assert.equal((await request({...load, operation: 'list_projects', packageKey: key('renamed-literature')})).error!.code, 'plugin_operation_unavailable');
   assert.equal((await request({...load, packageKey: '0'.repeat(64)})).error!.code, 'runtime_plugin_package_unknown');

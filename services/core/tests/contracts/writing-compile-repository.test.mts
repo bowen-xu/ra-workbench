@@ -10,7 +10,7 @@ const id='synthetic-manuscript',big=9007199254740993n;
 async function fixture(t:TestContext){
  const db=await sqlite3.open(':memory:');t.after(async()=>{db.authorizer(null);if(db.inTransaction)await db.exec('ROLLBACK');await db.close();});
  await db.exec("pragma foreign_keys=on;create table manuscripts(id text primary key,root_path text,status text,updated_at text);create table content_objects(sha256 text primary key,relative_path text,mime_type text,byte_size integer,created_at text);");await db.exec(migration);await db.run("insert into manuscripts(id,root_path,status) values(?1,'main.tex','active')",[id]);
- const manifest={id:'writing_projects'},selected={packageKey:'synthetic-compile-package',manifest},resources:string[]=[];
+ const manifest={id:'project_fixture'},selected={packageKey:'synthetic-compile-package',manifest},resources:string[]=[];
  const catalog={async resource(key:string,name:string){assert.equal(key,selected.packageKey);resources.push(name);if(name==='manifest.json')return {bytes:encodeJsonValue(manifest)};const sql=statements[name.replace(/^data\//u,'')];assert.ok(sql);return {bytes:Buffer.from(sql)};}};
  const value:unknown=await Reflect.apply(Sql.load,Sql,[catalog,selected]);assert.ok(value instanceof Sql);const sql=value;
  function override(name:string,text:string):Sql{const value:unknown=Reflect.construct(Sql,[ASSETS.map(([asset])=>asset===name?text:statements[asset])]);assert.ok(value instanceof Sql);return value;}

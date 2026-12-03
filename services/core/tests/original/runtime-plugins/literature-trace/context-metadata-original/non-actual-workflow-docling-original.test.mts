@@ -17,7 +17,7 @@ import {Fixture, tasks, withDb, timeout, WAIT, output, configure, failure, nativ
 import {SQL} from './non-actual-workflow-history-resources.mts';
 async function fixture(t: TestContext) {
   const f = await Fixture.create(t), [credentials, input] = await seededTask(f), task = await fixtures.task(input), [run, items] = await withDbGuard(f.store, async guard => {const db=guard.raw;
-    const preview = await fixtures.preview(db, credentials, task); task.confirmedScopeHash = preview.scopeHash; task.cloudConsentVersion = 'ai-cloud-consent-v1'; const identities = new runs.RunCreateIdentities(task, randomUUID(), null), run = await runs.insertPreparedRunGuarded(guard, task, null, identities, db => fixtures.preview(db, credentials, task), () => {throw new AiError('CapabilityUnavailable', 'literature_library.paper_generation_source');});
+    const preview = await fixtures.preview(db, credentials, task); task.confirmedScopeHash = preview.scopeHash; task.cloudConsentVersion = 'ai-cloud-consent-v1'; const identities = new runs.RunCreateIdentities(task, randomUUID(), null), run = await runs.insertPreparedRunGuarded(guard, task, null, identities, db => fixtures.preview(db, credentials, task), () => {throw new AiError('CapabilityUnavailable', 'source_fixture.paper_generation_source');});
     const items = (await fixtures.context()).contextItems; return [run, items] as const;
   }); return [f, run, items] as const;
 }

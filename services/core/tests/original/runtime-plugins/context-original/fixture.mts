@@ -21,7 +21,7 @@ export {json, object} from '../../ai/provider-original/fixture.mts';
 export async function rejected(operation: Promise<unknown>): Promise<unknown> {try {await operation;} catch (error) {return error;} return assert.fail('original operation must fail');}
 export async function packageFixture(files: readonly string[]) {
   const root = await TempDir.new(), directory = join(root.path, 'literature'); await mkdir(join(directory, 'data'), {recursive: true});
-  await writeFile(join(directory, 'manifest.json'), '{"id":"literature_library","entry":"entry.js","styles":[]}'); await writeFile(join(directory, 'entry.js'), 'export {};');
+  await writeFile(join(directory, 'manifest.json'), '{"id":"source_fixture","entry":"entry.js","styles":[]}'); await writeFile(join(directory, 'entry.js'), 'export {};');
   const source = joinFixturePath(testRepositoryRoot(), 'tests/fixtures/native-resources-v1/literature/'); for (const file of files) await copyFile(join(source, file), join(directory, 'data', file));
   const catalog = new RuntimePluginCatalog(root.path), package_ = (await catalog.discover()).packages[0]; assert.ok(package_); return {root, catalog, package: package_, directory, async [Symbol.asyncDispose]() {await root[Symbol.asyncDispose]();}};
 }

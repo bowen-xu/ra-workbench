@@ -12,7 +12,7 @@ import type {PrepareRequest, Preview} from '../../../../src/agent/context-sessio
 import {binding} from './fixture.mts';
 import {ResourceSerde, id, type Connection, type Resource} from './fixture.mts';
 export {binding, prepare};
-export {writingTestFixture, writingTestRequest} from '../../runtime-plugins/writing-projects/writing-context-original-fixture.mts';
+export {writingTestFixture, writingTestRequest} from '../../runtime-plugins/project-role/writing-context-original-fixture.mts';
 export const requiresWriting = {skip: !process.env.RESEARCH_ASSISTANT_TEST_WRITING_V2_PACKAGES};
 export function request(conversation: string, manuscript: string): PrepareRequest {return {conversationId: conversation, requestId: id(), text: 'Read the synthetic manuscript and Core note', resources: [{kind: 'manuscript', resourceId: manuscript, newMemberAccess: 'readOnly', groupAccess: 'readOnly', parts: []}], userInput: [], retrieval: null, model: null, queue: null};}
 export function result(response: Response): Preview {if (response.status.type !== 'committed') assert.fail('expected exact committed preparation'); return response.status.result;}
