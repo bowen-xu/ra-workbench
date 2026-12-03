@@ -176,7 +176,9 @@ async function references(connection: Connection, tables: readonly string[], own
 }
 /** The plugin's tables with their indexes, the triggers it declared and its
  * views. A trigger on an adopted table that the plugin did not declare is
- * Core's. */
+ * Core's; any Core view it reads or Core trigger on a Core table it modifies
+ * executes as part of Core's own trigger cascade without granting the plugin
+ * direct access to those Core objects. */
 async function adoptedObjects(connection: Connection, plugin: PluginData): Promise<GrantedObjects> {
   const rows = await connection.all(`select type, name, tbl_name from sqlite_master where name not like 'sqlite\\_%' escape '\\'
     and tbl_name in (select table_name from plugin_data_adoptions where plugin_id = ?1)`, plugin.pluginId);
@@ -187,7 +189,44 @@ async function adoptedObjects(connection: Connection, plugin: PluginData): Promi
     else objects.add(name);
   }
   const own = (name: string): boolean => name.startsWith(plugin.prefix) || objects.has(name);
-  const tables = (await connection.all("select name from sqlite_master where type = 'table' and name not like 'sqlite\\_%' escape '\\'")).map(row => lower(String(row.name)));
+  const all = await schema(connection);
+  if (hostTriggers.size > 0) {
+    const adoptedTables = new Set((await adoptions(connection)).keys());
+    const coreTable = (name: string): boolean => !own(name) && !adoptedTables.has(name) && !name.includes('__');
+    const triggersByName = new Map(all.triggers.map(item => [lower(item.name), item]));
+    const viewsByName = new Map(all.views.map(item => [lower(item.name), item]));
+    const coreTriggersByTable = new Map<string, readonly SchemaRow[]>();
+    for (const item of all.triggers) {
+      const table = lower(item.tbl_name);
+      if (!coreTable(table)) continue;
+      coreTriggersByTable.set(table, [...(coreTriggersByTable.get(table) ?? []), item]);
+    }
+    const writeTarget = /(?:insert\s+(?:or\s+[a-z]+\s+)?into|update\s+(?:or\s+[a-z]+\s+)?|delete\s+from)\s+(?:main\.)?"?([a-z][a-z0-9_]*)"?/giu;
+    const fromTarget = /(?:from|join)\s+(?:main\.)?"?([a-z][a-z0-9_]*)"?/giu;
+    const queue = [...hostTriggers];
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      const trigger = triggersByName.get(current);
+      const sql = trigger?.sql ?? viewsByName.get(current)?.sql ?? '';
+      if (sql === '') continue;
+      for (const match of sql.matchAll(fromTarget)) {
+        const viewName = lower(match[1]!);
+        if (viewsByName.has(viewName) && !own(viewName) && !viewName.includes('__') && !hostTriggers.has(viewName)) {
+          hostTriggers.add(viewName); queue.push(viewName);
+        }
+      }
+      if (trigger === undefined) continue;
+      for (const match of sql.matchAll(writeTarget)) {
+        const list = coreTriggersByTable.get(lower(match[1]!));
+        if (list === undefined) continue;
+        for (const cascaded of list) {
+          const triggerName = lower(cascaded.name);
+          if (!hostTriggers.has(triggerName)) {hostTriggers.add(triggerName); queue.push(triggerName);}
+        }
+      }
+    }
+  }
+  const tables = all.tables.map(lower);
   return {objects: [...objects].sort(), hostTriggers: [...hostTriggers].sort(), references: await references(connection, tables, own, plugin), crossings: []};
 }
 async function recordedCrossings(connection: Connection, pluginId: string): Promise<PluginCrossing[]> {

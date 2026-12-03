@@ -318,3 +318,54 @@ create table watcher_links__mirror (id text primary key, target_id text);`,
   });
   await app.close();
 });
+
+test('Core hostTriggers cascade through internal Core views and secondary Core triggers without granting direct plugin reads', async t => {
+  const f = await fixture(t);
+  await mkdir(f.packages, {recursive: true});
+  let app = await start(t, f);
+  await app.core(`
+    create table legacy_items (id text primary key, title text not null);
+    create table core_mirror (id text primary key, folded text not null);
+    create table core_mirror_log (id text not null);
+    create view core_mirror_values as select id, lower(title) as folded from legacy_items;
+    create trigger core_mirror_after_insert after insert on core_mirror begin
+      insert into core_mirror_log(id) values (new.id);
+    end;
+    create trigger legacy_items_sync after insert on legacy_items begin
+      insert into core_mirror(id, folded) select id, folded from core_mirror_values where id = new.id;
+    end;
+  `);
+  await app.close();
+
+  const backend = `#!/usr/bin/env node
+import {serveBackend} from ${JSON.stringify(sdk)};
+const text = value => ({kind: 'text', value});
+await serveBackend({
+  async put({payload, write}) {await write('put', [text(payload.id), text(payload.title)]); return payload.id;},
+  async peek_view({read}) {return (await read('peek_view')).length;},
+  async peek_table({read}) {return (await read('peek_table')).length;},
+}, {input: process.stdin, write: bytes => process.stdout.write(bytes)});
+`;
+  await writePackage(join(f.packages, 'sample-cascade'), 'sample-cascade', [], {
+    adopts: ['legacy_items'],
+    backend,
+    statements: {
+      put: ['write', 'insert into legacy_items (id, title) values (?1, ?2)', [['text', false], ['text', false]], []],
+      peek_view: ['read', 'select id from core_mirror_values', [], [['text', false]]],
+      peek_table: ['read', 'select id from core_mirror_log', [], [['text', false]]],
+    },
+    operations: [['put', 'write'], ['peek_view', 'read'], ['peek_table', 'read']],
+  });
+
+  app = await start(t, f);
+  const status = app.store.pluginSchema('sample-cascade');
+  assert.equal(status?.kind, 'ready');
+  assert.deepEqual(status.hostTriggers, ['core_mirror_after_insert', 'core_mirror_values', 'legacy_items_sync']);
+  assert.equal(json(await app.run('put', {id: 'x1', title: 'Hello'}, 'r1', 'sample-cascade')), 'x1');
+  assert.deepEqual(await app.store.query(sql => sql.all('select id, folded from core_mirror')), [{id: 'x1', folded: 'hello'}]);
+  assert.deepEqual(await app.store.query(sql => sql.all('select id from core_mirror_log')), [{id: 'x1'}]);
+  // Direct plugin reads on the internal Core view and secondary Core table remain denied.
+  await assert.rejects(app.run('peek_view', {}, undefined, 'sample-cascade'), code('plugin_data_denied'));
+  await assert.rejects(app.run('peek_table', {}, undefined, 'sample-cascade'), code('plugin_data_denied'));
+  await app.close();
+});
