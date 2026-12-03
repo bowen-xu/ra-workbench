@@ -1,14 +1,11 @@
 import {ApplicationHandleError} from '../../runtime/app-handle.mts';
-import {CommandArgumentsError, isCommandName, UnknownCommandError, type CommandName} from '../../app/command-arguments.mts';
+import {CommandArgumentsError, isCommandName, UnknownCommandError} from '../../app/command-arguments.mts';
 import type {CommandContext} from '../../app/command-context.mts';
 import {executeCoreCommand} from '../../app/command-execution.mts';
 import {encodeCoreCommandError} from '../../app/command-errors.mts';
 import {encodeCoreCommandResult} from '../../app/command-results.mts';
 import type {CommandReply, CommandRuntimeFailure} from '../../app/command-protocol.mts';
-import {runtimePluginsCommands} from '../../app/commands/runtime-plugins.mts';
 import {decodeJsonValue, encodeJsonValue, isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
-
-const nativeOperationNames = new Set<CommandName>(runtimePluginsCommands.map(binding => binding.name));
 
 function causeCode(value: unknown): string | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
@@ -34,7 +31,7 @@ function unknownOperation(requestId: string, operation: string): CommandReply {
  * reply encoding remains identical to the legacy command boundary. */
 export async function executePluginNativeOperation(context: CommandContext, requestId: string,
   operation: string, packageKey: string, payload: Uint8Array): Promise<CommandReply> {
-  if (!isCommandName(operation) || !nativeOperationNames.has(operation)) return unknownOperation(requestId, operation);
+  if (!isCommandName(operation)) return unknownOperation(requestId, operation);
   let decoded: ReturnType<typeof decodeJsonValue>;
   try {decoded = decodeJsonValue(payload);} catch {
     return {requestId, command: operation, ok: false, error: {
@@ -57,7 +54,8 @@ export async function executePluginNativeOperation(context: CommandContext, requ
       code: cause.code, message: cause.message, phase: 'arguments', diagnostic: cause.diagnostic,
       ...(cause.causeCode === undefined ? {} : {causeCode: cause.causeCode}),
     }}};
-    if (cause instanceof UnknownCommandError || cause instanceof ApplicationHandleError) return {...identity, ok: false,
+    if (cause instanceof UnknownCommandError) return unknownOperation(requestId, operation);
+    if (cause instanceof ApplicationHandleError) return {...identity, ok: false,
       error: {kind: 'runtime', failure: {code: cause.code, message: cause.message, phase: 'execute'}}};
     try {
       const bytes = encodeCoreCommandError(operation, cause);
