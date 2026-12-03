@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import type {TestContext} from 'node:test';
+import type {DataValue} from '@research-assistant/workbench-backend-sdk/data';
 import sqlite3 from '@appthreat/sqlite3';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {AppStore} from '../../src/storage/app-store.mts';
@@ -9,7 +10,7 @@ import {AsyncRwLock} from '../../src/storage/synchronization.mts';
 import {Database} from '../../src/data-interface/database.mts';
 import {RuntimePluginCatalog, type RuntimePluginPackage} from '../../src/runtime-plugins/index.mts';
 import {AttachmentResources} from '../../src/runtime-plugins/literature-attachments/resources.mts';
-import {PdfImportResources} from '../../src/runtime-plugins/literature-pdf-import/resources.mts';
+import {PdfImportResources, type ImportRollback} from '../../src/runtime-plugins/literature-pdf-import/resources.mts';
 import {ImportJobsResources} from '../../src/runtime-plugins/literature-import-jobs/resources.mts';
 import {CatalogResources} from '../../src/runtime-plugins/literature-catalog/data.mts';
 import {SaveResources} from '../../src/runtime-plugins/literature-catalog/save.mts';
@@ -34,7 +35,8 @@ CREATE TABLE attachment_page_texts(attachment_id TEXT,page_index INTEGER,page_te
 CREATE TABLE literature_search(item_id TEXT PRIMARY KEY,full_text TEXT);
 INSERT INTO literature_search VALUES('item',''),('other','');
 CREATE TABLE import_jobs(id TEXT PRIMARY KEY,state TEXT,source_kind TEXT,total_count INTEGER,completed_count INTEGER DEFAULT 0,cancellation_requested INTEGER DEFAULT 0,created_at TEXT,updated_at TEXT);
-CREATE TABLE import_results(id TEXT PRIMARY KEY,job_id TEXT,input_label TEXT,state TEXT,raw_input TEXT,item_id TEXT,error_message TEXT,created_at TEXT,updated_at TEXT);`);
+CREATE TABLE import_results(id TEXT PRIMARY KEY,job_id TEXT,input_label TEXT,state TEXT,raw_input TEXT,item_id TEXT,error_message TEXT,created_at TEXT,updated_at TEXT);
+CREATE TABLE fixture_dependents(item_id TEXT, kind TEXT);`);
   const key = 'e'.repeat(64), manifest = {id: 'source_fixture'}, selected: RuntimePluginPackage = {packageKey: key, manifest};
   const catalog = new RuntimePluginCatalog(path.join(directory, 'unused-native-packages')), used: string[] = [];
   Object.assign(catalog, {async resource(actual: string, name: string) {
@@ -55,6 +57,12 @@ CREATE TABLE import_results(id TEXT PRIMARY KEY,job_id TEXT,input_label TEXT,sta
     guard.requireRecovery = () => {recoveries++; original();}; return guard;
   });
   const filename = path.join(directory, 'synthetic.pdf'), bytes = Buffer.from('%PDF-1.7\nsynthetic Core attachment fixture\n%%EOF\n'); await writeFile(filename, bytes);
-  return {db, directory, objects, filename, bytes, key, catalog, used, store, retained, attachments, pdf, jobs, writes, reads,
-    storage: new PdfStorage(store, pdf, jobs, reads, writes, attachments), recoveries: () => recoveries};
+  // A synthetic owner of rows that refer to an import's item. A `ref` row keeps the item; an `own` row goes with it.
+  const owner: {failure: unknown} = {failure: undefined}, id = (item: DataValue): string => item.kind === 'text' ? item.value : '';
+  const rollback: ImportRollback = {
+    async referred(db, item) {if (owner.failure !== undefined) throw owner.failure; return Boolean((await db.get("select exists(select 1 from fixture_dependents where item_id=?1 and kind='ref') as present", [id(item)]))?.present);},
+    async forget(tx, item) {if (owner.failure !== undefined) throw owner.failure; await tx.run("delete from fixture_dependents where item_id=?1 and kind='own'", [id(item)]);}
+  };
+  return {db, directory, objects, filename, bytes, key, catalog, used, store, retained, attachments, pdf, jobs, writes, reads, owner, rollback,
+    storage: new PdfStorage(store, pdf, jobs, reads, writes, attachments, rollback), recoveries: () => recoveries};
 }

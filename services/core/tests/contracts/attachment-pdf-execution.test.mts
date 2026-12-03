@@ -6,6 +6,7 @@ import {fullPlan} from './metadata-duplicate-fixture.mts';
 import {AttachmentProgress, AttachmentFailure} from '../../src/runtime-plugins/literature-attachments/failure.mts';
 import {ImportJobsProgress} from '../../src/runtime-plugins/literature-import-jobs/failure.mts';
 import {PluginDataError} from '../../src/data-interface/plugin-resources.mts';
+import {OriginalSqlFailure} from '../../src/data-interface/original-sql-failure.mts';
 import {DataError} from '../../src/data-interface/error.mts';
 import {StorageError} from '../../src/storage/error.mts';
 import {StoredObjectReadError} from '../../src/content/stored-read.mts';
@@ -19,6 +20,7 @@ import type {Connection} from '../../src/storage/connection.mts';
 
 async function rejected(action: () => Promise<unknown>): Promise<unknown> {try {await action();} catch (cause) {return cause;} return assert.fail('expected failure');}
 const cause = () => new PluginDataError('synthetic_resource_failure', 'safe resource failure', 'e'.repeat(64), 'synthetic.resource', 1, 'write');
+const remaining = async (f: Awaited<ReturnType<typeof fixture>>, id: string): Promise<unknown> => (await f.db.get("SELECT count(*) AS n FROM bibliographic_items WHERE id=?1", [id]))?.n;
 const entry = (inputLabel: string, rawInput: string) => ({candidate: {path: 'synthetic.pdf', draft: fullPlan().plan.input.draft}, inputLabel, rawInput});
 
 for (const original of [null, undefined, Symbol('unknown failure'), new Error('unknown failure')]) test(`typed failure adapters preserve unknown ${String(original)}`, () => {
@@ -99,11 +101,40 @@ test('PDF header rolls back a real insert failure and retains safe progress', as
 test('PDF attachment failure deletes only the failed parent while an unknown exception never enters DELETE', async t => {
   const f = await fixture(t), p = pdf.progress('job', 'pdf-attach'); await writeFile(f.filename, 'not a PDF');
   const result = await pdf.attach(f.storage, 'item', f.filename, p); assert.ok('Err' in result);
-  assert.equal((await f.db.get("SELECT count(*) AS n FROM bibliographic_items WHERE id='item'"))?.n, 0n);
+  assert.equal((await remaining(f, 'item')), 0n);
   const original = Symbol('unknown attachment read'); t.mock.method(f.attachments, 'read', async () => {throw original;});
   assert.equal(await rejected(() => pdf.attach(f.storage, 'other', f.filename, p)), original);
-  assert.equal((await f.db.get("SELECT count(*) AS n FROM bibliographic_items WHERE id='other'"))?.n, 1n); assert.equal(f.recoveries(), 1);
+  assert.equal((await remaining(f, 'other')), 1n); assert.equal(f.recoveries(), 1);
 });
+
+test('a failed import keeps its item while an owner still refers to it, and only what owners keep for the item goes with it', async t => {
+  const f = await fixture(t), p = pdf.progress('job', 'pdf-attach'); await writeFile(f.filename, 'not a PDF');
+  await f.db.exec("INSERT INTO fixture_dependents VALUES('item','ref'),('item','own'),('other','own')");
+  const kept = await pdf.attach(f.storage, 'item', f.filename, p); assert.ok('Err' in kept); assert.match(kept.Err, /；条目仍被其他记录引用，未删除$/u);
+  assert.equal((await remaining(f, 'item')), 1n);
+  assert.equal((await f.db.get("SELECT count(*) AS n FROM fixture_dependents WHERE item_id='item'"))?.n, 2n); assert.equal(f.db.inTransaction, false);
+  await f.db.exec("DELETE FROM fixture_dependents WHERE kind='ref'");
+  const taken = await pdf.attach(f.storage, 'item', f.filename, p); assert.ok('Err' in taken); assert.equal(taken.Err.includes('未删除'), false);
+  assert.equal((await remaining(f, 'item')), 0n);
+  assert.deepEqual((await f.db.all("SELECT item_id, kind FROM fixture_dependents ORDER BY 1, 2")).map(row => [row.item_id, row.kind]), [['other', 'own']]);
+  assert.equal(f.recoveries(), 0);
+});
+
+for (const [name, failure, settles] of [
+  ['a typed owner failure without a SQL cause', cause(), 'throws'],
+  ['an owner SQL failure', Object.assign(cause(), {originalSqlFailure: OriginalSqlFailure.capture(new Error('synthetic owner refusal'))}), 'result'],
+  ['an unknown owner failure', Symbol('unknown owner'), 'propagates']] as const)
+  test(`a failed import leaves its item and its owners' rows on ${name}`, async t => {
+    const f = await fixture(t), p = pdf.progress('job', 'pdf-attach'); await writeFile(f.filename, 'not a PDF'); f.owner.failure = failure;
+    await f.db.exec("INSERT INTO fixture_dependents VALUES('item','own')");
+    const outcome = await pdf.attach(f.storage, 'item', f.filename, p).then(value => value, (cause: unknown) => cause);
+    if (settles === 'result') {assert.ok(typeof outcome === 'object' && outcome !== null && 'Err' in outcome); assert.equal(outcome.Err, '文献数据库操作失败：synthetic owner refusal');}
+    else if (settles === 'throws') {assert.ok(outcome instanceof NativeHostError); assert.equal(outcome.dataError, failure);}
+    else assert.equal(outcome, failure);
+    assert.equal((await remaining(f, 'item')), 1n);
+    assert.equal((await f.db.get("SELECT count(*) AS n FROM fixture_dependents WHERE item_id='item'"))?.n, 1n);
+    assert.equal(f.recoveries(), settles === 'propagates' ? 1 : 0);
+  });
 
 test('PDF save preserves an unknown original failure and leaves its earlier progress unchanged', async t => {
   const f = await fixture(t), p = pdf.progress('job', 'pdf-save'), original = Symbol('unknown save owner');

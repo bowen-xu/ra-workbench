@@ -13,7 +13,7 @@ import {CatalogResources} from '../../literature-catalog/data.mts';
 import {SaveResources} from '../../literature-catalog/save.mts';
 import {ImportJobsProgress} from '../../literature-import-jobs/failure.mts';
 import {ImportJobsResources} from '../../literature-import-jobs/resources.mts';
-import {PdfImportResources} from '../../literature-pdf-import/resources.mts';
+import {PackageImportRollback, PdfImportResources} from '../../literature-pdf-import/resources.mts';
 import * as execute from '../../literature-pdf-import/execute.mts';
 import {PdfStorage} from '../../literature-pdf-import/execute.mts';
 import {NativeHostError} from '../../native/diagnostics.mts';
@@ -52,7 +52,7 @@ export function startPdfImport(owner: LiteratureTraceService, store: AppStore, k
 async function pdfStorage(owner: LiteratureTraceService, store: AppStore, key: string): Promise<PdfStorage> {
   owner.available(); return pdfBlock('pdf-resources', async () => {
     const selected = await package_.acceptPdfImport(owner.catalog, key);
-    try {return new PdfStorage(store, await PdfImportResources.load(owner.catalog, selected), await ImportJobsResources.load(owner.catalog, selected), await CatalogResources.load(owner.catalog, selected), await SaveResources.load(owner.catalog, selected), await AttachmentResources.load(owner.catalog, selected));}
+    try {return new PdfStorage(store, await PdfImportResources.load(owner.catalog, selected), await ImportJobsResources.load(owner.catalog, selected), await CatalogResources.load(owner.catalog, selected), await SaveResources.load(owner.catalog, selected), await AttachmentResources.load(owner.catalog, selected), await PackageImportRollback.load(owner.catalog, selected));}
     catch (cause) {if (!(cause instanceof RuntimePluginError)) throw cause; throw traceRuntimeError(cause);}
   });
 }

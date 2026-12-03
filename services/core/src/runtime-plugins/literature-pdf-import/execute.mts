@@ -17,11 +17,15 @@ import {ImportJobsResources} from '../literature-import-jobs/resources.mts';
 import * as jobs from '../literature-import-jobs/data.mts';
 import {NativeHostError} from '../native/diagnostics.mts';
 import {NativeProfile} from '../native/profile.mts';
-import {PdfImportResources} from './resources.mts';
+import {PdfImportResources, type ImportRollback} from './resources.mts';
+import type {Connection} from '../../storage/connection.mts';
+import {SafeDatabaseError} from '../native/safe-database-error.mts';
 import * as header from './execute/header.mts';
 export class PdfStorage {
-  constructor(readonly store: AppStore, readonly pdf: PdfImportResources, readonly jobs: ImportJobsResources, readonly reads: CatalogResources, readonly writes: SaveResources, readonly attachments: AttachmentResources) {}
-  clone(): PdfStorage {return new PdfStorage(this.store.clone(), this.pdf.clone(), this.jobs.clone(), this.reads.clone(), this.writes.clone(), this.attachments.clone());}
+  constructor(readonly store: AppStore, readonly pdf: PdfImportResources, readonly jobs: ImportJobsResources, readonly reads: CatalogResources, readonly writes: SaveResources, readonly attachments: AttachmentResources,
+    /** The owners of rows that refer to an item settle its take-back themselves. */
+    readonly rollback: ImportRollback) {}
+  clone(): PdfStorage {return new PdfStorage(this.store.clone(), this.pdf.clone(), this.jobs.clone(), this.reads.clone(), this.writes.clone(), this.attachments.clone(), this.rollback);}
 }
 export interface PendingPdfResult {readonly id: string; readonly rawInput: string}
 export type SaveStage = {kind: 'saved'; rows: CommittedCatalogRows} | {kind: 'failed'; message: string};
@@ -74,10 +78,39 @@ export function attach(storage: PdfStorage, item: string, path: string, p: Impor
       if (failure.progress.sql === 'unknown') throw p.bind(failure.native());
       const original = failure.data?.originalSqlFailure ?? failure.database?.originalSqlFailure, message = original == null ? failure.message : `文献数据库操作失败：${original.message()}`;
       p.phase = 'pdf-delete-failed-item';
-      try {await storage.pdf.write(db.raw, 'delete-failed-item', [text(item)]); return {Err: message};}
-      catch (cause) {if (!(cause instanceof PluginDataError)) throw cause; if (cause.originalSqlFailure != null) return {Err: `文献数据库操作失败：${cause.originalSqlFailure.message()}`}; throw p.data(cause);}
+      try {return {Err: await takeBack(db.raw, storage, item, p, message)};}
+      catch (cause) {
+        if (!(cause instanceof NativeHostError)) throw cause;
+        if (p.outcome === 'unknown') {db.requireRecovery(); throw cause;}
+        const failed = cause.dataError instanceof PluginDataError ? cause.dataError.originalSqlFailure : null;
+        if (failed != null) return {Err: `文献数据库操作失败：${failed.message()}`};
+        throw cause;
+      }
     }
   });
+}
+/** Takes back the item of a failed import in one transaction. The item stays
+ * while an owner still refers to it; what owners keep only for it goes with it. */
+async function takeBack(db: Connection, storage: PdfStorage, item: string, p: ImportJobsProgress, message: string): Promise<string> {
+  let kept = false;
+  const wasAutocommit = !db.inTransaction;
+  try {await db.exec('BEGIN DEFERRED');} catch (cause) {if (wasAutocommit && db.inTransaction) p.outcome = 'unknown'; throw p.database('begin', cause);}
+  try {
+    let referred; try {referred = await storage.rollback.referred(db, text(item));} catch (cause) {throw p.data(cause);}
+    if (referred) kept = true;
+    else {
+      try {await storage.pdf.writeIn(db, 'delete-failed-item', [text(item)]);} catch (cause) {throw p.data(cause);}
+      try {await storage.rollback.forget(db, text(item));} catch (cause) {throw p.data(cause);}
+    }
+  } catch (cause) {if (!(cause instanceof NativeHostError)) throw cause; throw await unwind(db, p, cause);}
+  try {await db.exec('COMMIT');} catch (cause) {if (!db.inTransaction) {p.outcome = 'unknown'; throw p.database('commit', cause);} throw await unwind(db, p, p.database('commit', cause));}
+  if (db.inTransaction) {p.outcome = 'unknown'; throw p.mismatch();} p.outcome = 'returned';
+  return kept ? `${message}；条目仍被其他记录引用，未删除` : message;
+}
+async function unwind(db: Connection, p: ImportJobsProgress, error: NativeHostError): Promise<NativeHostError> {
+  let cause: unknown = null; try {await db.exec('ROLLBACK');} catch (failure) {cause = failure;}
+  if (cause === null && !db.inTransaction) p.outcome = 'rolledBack'; else {p.outcome = 'unknown'; if (cause !== null) error.saveRollbackError = SafeDatabaseError.sql('rollback', cause);}
+  return p.bind(error);
 }
 export function record(storage: PdfStorage, result: string, outcome: {Ok: string} | {Err: string}, index: number, p: ImportJobsProgress): Promise<void> {
   const state = 'Ok' in outcome ? 'imported' : 'failed', item = 'Ok' in outcome ? outcome.Ok : null, message = 'Err' in outcome ? outcome.Err : null;
