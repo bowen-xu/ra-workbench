@@ -20,6 +20,7 @@ import {NativeProfile} from '../native/profile.mts';
 import {PdfImportResources, type ImportRollback} from './resources.mts';
 import type {Connection} from '../../storage/connection.mts';
 import {SafeDatabaseError} from '../native/safe-database-error.mts';
+import {notifyDeleteListeners} from '../../plugin-data/delete-notifications.mts';
 import * as header from './execute/header.mts';
 export class PdfStorage {
   constructor(readonly store: AppStore, readonly pdf: PdfImportResources, readonly jobs: ImportJobsResources, readonly reads: CatalogResources, readonly writes: SaveResources, readonly attachments: AttachmentResources,
@@ -101,6 +102,7 @@ async function takeBack(db: Connection, storage: PdfStorage, item: string, p: Im
     else {
       try {await storage.pdf.writeIn(db, 'delete-failed-item', [text(item)]);} catch (cause) {throw p.data(cause);}
       try {await storage.rollback.forget(db, text(item));} catch (cause) {throw p.data(cause);}
+      try {await notifyDeleteListeners(db, 'source.item', item);} catch (cause) {throw p.database('delete-notify', cause);}
     }
   } catch (cause) {if (!(cause instanceof NativeHostError)) throw cause; throw await unwind(db, p, cause);}
   try {await db.exec('COMMIT');} catch (cause) {if (!db.inTransaction) {p.outcome = 'unknown'; throw p.database('commit', cause);} throw await unwind(db, p, p.database('commit', cause));}

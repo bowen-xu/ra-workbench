@@ -90,6 +90,8 @@ export interface CombinedManifest {
   readonly "provides": readonly (Capability)[];
   readonly "consumes": CoreRequirements;
   readonly "native": NativeEntry;
+  readonly "backend": (JsonValue | null);
+  readonly "data": (JsonValue | null);
   readonly "entry": string;
   readonly "styles": readonly (string)[];
   readonly "uiRuntime": string;
@@ -107,6 +109,8 @@ export const CombinedManifestSerde = defineSerde<CombinedManifest>({kind:'struct
   "provides": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => CapabilitySerde.shape}}},
   "consumes": {shape: {kind: 'ref', resolve: () => CoreRequirementsSerde.shape}},
   "native": {shape: {kind: 'ref', resolve: () => NativeEntrySerde.shape}},
+  "backend": {shape: {kind: 'option', item: {kind: 'json'}}, skipNone: true},
+  "data": {shape: {kind: 'option', item: {kind: 'json'}}, skipNone: true},
   "entry": {shape: {kind: 'string'}},
   "styles": {shape: {kind: 'array', item: {kind: 'string'}}},
   "uiRuntime": {shape: {kind: 'string'}}

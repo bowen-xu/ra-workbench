@@ -38,6 +38,7 @@ import {Account} from '@research-assistant/data-runtime';
 import {runCpuTask, type CpuTask} from '@research-assistant/node-runtime/cpu-worker';
 import {openDataEnvironment, type DataEnvironmentLease} from '../migration/data-environment.mts';
 import {hasPendingPluginMigrations, migratePluginData, type PluginSchemaStatus} from '../plugin-data/migrations.mts';
+import {registerDeleteListeners} from '../plugin-data/delete-notifications.mts';
 
 type StorePorts = {-readonly [K in keyof Omit<AppStorePorts, 'events'>]: AppStorePorts[K]} & {events?: AppStorePorts['events']};
 interface SharedStoreState {
@@ -120,6 +121,7 @@ export class AppStore {
       if (databaseExisted && coreBackup === undefined && await hasPendingPluginMigrations(prepared.connection, plugins))
         await backupBeforePluginMigrationsLocked(prepared.connection, path.join(paths.dataDirectory, 'backups'), startupLog, 'plugins');
       const pluginSchemas = await migratePluginData(prepared.connection, plugins);
+      registerDeleteListeners(prepared.connection, plugins, pluginSchemas);
       database = await Database.open(prepared.connection, logPath, prepared.log, undefined, extentAccount);
       return new AppStore(paths, ports, {connection: database, pluginSchemas, contentIo: new AsyncRwLock(), retained: new Set(),
         bibliographyIo: new AsyncMutex(undefined), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), dataEnvironment});

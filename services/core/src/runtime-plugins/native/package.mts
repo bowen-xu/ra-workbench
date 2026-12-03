@@ -9,7 +9,7 @@ import {capabilitiesMatch, literatureMatches} from './package/capabilities.mts';
 import {validate as validateWritingCombined} from './package/writing-combined.mts';
 import {stageBytes} from './package/staging.mts';
 import type {StagingSession, TemporaryDirectory} from './staging.mts';
-export interface StagedHost {readonly directory: TemporaryDirectory; readonly executable: string; inputDirectory: TemporaryDirectory | null; readonly profile: NativeProfile; readonly session: StagingSession}
+export interface StagedHost {readonly directory: TemporaryDirectory; readonly executable: string; inputDirectory: TemporaryDirectory | null; readonly profile: NativeProfile; readonly session: StagingSession; readonly nodeScript?: boolean}
 const LITERATURE_REQUIRED = ['core.workbench', 'core.workbench.source-workspace-host', 'core.sdk.literature-shared', 'core.notes', 'core.editor', 'core.hbs', 'core.agent', 'core.agent.tools', 'core.resources', 'core.pdf', 'core.models', 'core.docling', 'core.platform'];
 const LITERATURE_OPTIONAL = ['core.agent.skills', 'core.agent.mcp'];
 export function stage(catalog: RuntimePluginCatalog, key: string): Promise<StagedHost> {return stageFor(catalog, key, NativeProfile.Preview);}
@@ -58,7 +58,8 @@ function validate(manifest: Manifest, profile: NativeProfile): void {
 function validateCombined(manifest: CombinedManifest): void {
   const profile = NativeProfile.SourceTrace, withConfirmation = [...LITERATURE_REQUIRED, 'core.platform.confirmation'], withDiagnostics = [...withConfirmation, 'core.structured-resources.write-diagnostics'];
   const requirements = [LITERATURE_REQUIRED, withConfirmation, withDiagnostics].some(expected => coreRequirementsMatch(manifest.consumes.required, expected));
-  if (manifest.formatVersion !== 2 || manifest.apiVersion !== 1 || !versionValid(manifest.version)
+  const versionOk = (manifest.formatVersion === 2 && manifest.backend === null && manifest.data === null) || manifest.formatVersion === 3;
+  if (!versionOk || manifest.apiVersion !== 1 || !versionValid(manifest.version)
     || manifest.dependencies.required.length !== 0 || manifest.dependencies.optional.length !== 0 || !literatureMatches(manifest.provides, true) || !requirements
     || !coreRequirementsMatch(manifest.consumes.optional, LITERATURE_OPTIONAL) || manifest.entry !== 'entry.js' || manifest.styles.length !== 1 || manifest.styles[0] !== 'style.css'
     || manifest.uiRuntime === '' || manifest.uiRuntime.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '') !== manifest.uiRuntime) throw profileError(profile);

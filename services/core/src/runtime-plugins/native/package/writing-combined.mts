@@ -16,7 +16,8 @@ function requirementsValid(values: CombinedManifest['consumes']['required']): bo
 }
 export function validate(manifest: CombinedManifest): void {
   const profile = NativeProfile.ProjectFiles;
-  if (manifest.formatVersion !== 2 || manifest.apiVersion !== 1 || !versionValid(manifest.version)
+  const versionOk = (manifest.formatVersion === 2 && manifest.backend === null && manifest.data === null) || manifest.formatVersion === 3;
+  if (!versionOk || manifest.apiVersion !== 1 || !versionValid(manifest.version)
     || !dependenciesValid(manifest.dependencies.required) || !dependenciesValid(manifest.dependencies.optional) || !capabilitiesValid(manifest.provides)
     || !requirementsValid(manifest.consumes.required) || !requirementsValid(manifest.consumes.optional) || manifest.entry !== 'entry.js' || manifest.styles.length !== 1 || manifest.styles[0] !== 'style.css'
     || manifest.uiRuntime === '' || manifest.uiRuntime.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '') !== manifest.uiRuntime) throw profileError(profile);

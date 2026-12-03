@@ -4,6 +4,8 @@ import type {DatabaseGuard} from '../../data-interface/database.mts';
 import {run as guarded} from '../../data-interface/guarded-transaction.mts';
 import type {Connection} from '../../storage/connection.mts';
 import {SafeDatabaseError} from '../native/safe-database-error.mts';
+import {notifyDeleteListeners} from '../../plugin-data/delete-notifications.mts';
+import {PluginDataError as DeleteNotifyError} from '../../plugin-data/errors.mts';
 import {TrashCleanupFailure, ProblemFailure, type TrashCleanupProblem as Problem} from './outcome.mts';
 import type {CheckedCleanupPlan} from './plan.mts';
 import type {TrashCleanupResources as Resources} from './resources.mts';
@@ -37,6 +39,8 @@ async function steps(tx: Connection, resources: Resources, plan: CheckedCleanupP
   const contents = raw.rows.map(row => {if (row.length !== 2 || row[0]?.kind !== 'text' || row[1]?.kind !== 'integer') throw new StageProblem('content-objects', {kind: 'binding'}); return [row[0].value, row[1].value] as const;});
   await remove(tx, resources, plan, item); await at('fts-delete', () => resources.write(tx, 'fts-delete', text(item)));
   const affected = await at('item-delete', () => resources.write(tx, 'item-delete', text(item))); if (affected === 0n) throw new StageProblem('item-delete', {kind: 'notFound'});
+  try {await notifyDeleteListeners(tx, 'source.item', item);}
+  catch (cause) {throw new StageProblem('delete-notify', {kind: 'owner', diagnostic: cause instanceof DeleteNotifyError ? cause.code : 'plugin_data_delete_notification_failed'});}
   const stats: DeletionStats = {scheduledContentCount: 0n, estimatedReclaimableBytes: 0n, retainedSharedContentCount, cleanupWarnings: []};
   for (const [hash, size] of contents) {
     const rows = await at('gc-scheduled', () => resources.read(tx, 'gc-scheduled', text(hash), 'firstRequired', ['Bool'])); let scheduled;

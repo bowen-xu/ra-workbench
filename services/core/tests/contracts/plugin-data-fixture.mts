@@ -81,6 +81,7 @@ export type Statement = readonly [string, string, readonly (readonly [string, bo
 export interface PackageOptions {
   readonly adopts?: readonly string[]; readonly foreignKeyTargets?: readonly string[]; readonly triggers?: readonly string[];
   readonly views?: readonly string[]; readonly reads?: readonly string[];
+  readonly onDelete?: readonly {readonly entity: string; readonly statements: readonly string[]}[];
   /** Replaces the sample backend with its statements and operations. */
   readonly backend?: string; readonly statements?: Readonly<Record<string, Statement>>; readonly operations?: readonly (readonly [string, 'read' | 'write'])[];
 }
@@ -96,6 +97,7 @@ export async function writePackage(directory: string, id: string, migrations: re
     backend: {protocolVersion: 1, entry: 'backend/main.mjs'},
     data: {
       adopts: options.adopts ?? [], foreignKeyTargets: options.foreignKeyTargets ?? [], triggers: options.triggers ?? [], views: options.views ?? [], reads: options.reads ?? [],
+      ...(options.onDelete === undefined ? {} : {onDelete: options.onDelete}),
       migrations: migrations.map((sql, index) => ({version: index + 1, path: `data/${String(index + 1).padStart(4, '0')}.sql`, sha256: sha(sql)})),
       statements: Object.entries(statements).map(([name, [access, sql, parameters, columns]]) =>
         ({id: name, path: `data/${name}.sql`, sha256: sha(sql), access, parameters: fields(parameters), columns: fields(columns)})),

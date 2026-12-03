@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {mkdir, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {PluginDataError} from '../../src/plugin-data/errors.mts';
-import {LEGACY, LEGACY_SCHEMA, LINKS, code, fixture, json, refusedCode, start, writePackage, type PackageOptions} from './plugin-data-fixture.mts';
+import {notifyDeleteListeners} from '../../src/plugin-data/delete-notifications.mts';
+import {LEGACY, LEGACY_SCHEMA, LINKS, code, fixture, json, refusedCode, sdk, start, writePackage, type PackageOptions} from './plugin-data-fixture.mts';
 
 test("a plugin's table may reference the Core tables it declared, and no other", async t => {
   const f = await fixture(t), directory = join(f.packages, 'sample-links');
@@ -171,5 +172,149 @@ test('an adopted table keeps the triggers of both owners apart, and reads Core o
   assert.equal(refusedCode(app.store.pluginSchema('reader')), 'plugin_data_read_foreign');
   const owner = app.store.pluginSchema('legacy');
   assert.equal(owner?.kind, 'ready');
+  await app.close();
+});
+
+test('cross-plugin delete notifications run in the same transaction under each subscriber policy and roll back atomically', async t => {
+  const f = await fixture(t);
+  await mkdir(f.packages, {recursive: true});
+  const ownerBackend = `#!/usr/bin/env node
+import {serveBackend} from ${JSON.stringify(sdk)};
+const text = value => ({kind: 'text', value});
+await serveBackend({
+  async put_item({payload, write}) {await write('put', [text(payload.id)]); return payload.id;},
+  async delete_item({payload, read, write, notifyDelete}) {
+    await write('remove', [text(payload.id)]);
+    const notified = await notifyDelete('demo.item', payload.id);
+    const remaining = (await read('list')).map(([id]) => id.value);
+    return {notified: Number(notified), remaining};
+  },
+  async read_notify({payload, notifyDelete}) {await notifyDelete('demo.item', payload.id); return null;},
+}, {input: process.stdin, write: bytes => process.stdout.write(bytes)});
+`;
+  const watcherBackend = `#!/usr/bin/env node
+import {serveBackend} from ${JSON.stringify(sdk)};
+const text = value => ({kind: 'text', value});
+await serveBackend({
+  async bind({payload, write}) {
+    await write('put_ref', [text(payload.id), text(payload.target)]);
+    await write('put_mirror', [text(payload.id), text(payload.target)]);
+    return payload.id;
+  },
+  async inspect({read}) {
+    return {
+      refs: (await read('list_refs')).map(([id, target, state]) => ({id: id.value, target: target.value, state: state.value})),
+      mirrors: (await read('list_mirrors')).map(([id, target]) => ({id: id.value, target: target.value})),
+    };
+  },
+}, {input: process.stdin, write: bytes => process.stdout.write(bytes)});
+`;
+  const ownerDir = join(f.packages, 'owner-items'), watcherDir = join(f.packages, 'watcher-links');
+  await writePackage(ownerDir, 'owner-items', ['create table owner_items__items (id text primary key);'], {
+    backend: ownerBackend,
+    statements: {
+      put: ['write', 'insert into owner_items__items (id) values (?1)', [['text', false]], []],
+      remove: ['write', 'delete from owner_items__items where id = ?1', [['text', false]], []],
+      list: ['read', 'select id from owner_items__items order by id', [], [['text', false]]],
+    },
+    operations: [['put_item', 'write'], ['delete_item', 'write'], ['read_notify', 'read']],
+  });
+  await writePackage(watcherDir, 'watcher-links', [
+    `create table watcher_links__refs (id text primary key, target_id text, state text not null default 'active');
+create trigger watcher_links__detached after update of target_id on watcher_links__refs when new.target_id is null
+begin update watcher_links__refs set state = 'missing' where id = new.id; end;
+create table watcher_links__mirror (id text primary key, target_id text);`,
+  ], {
+    backend: watcherBackend,
+    statements: {
+      put_ref: ['write', 'insert into watcher_links__refs (id, target_id) values (?1, ?2)', [['text', false], ['text', false]], []],
+      put_mirror: ['write', 'insert into watcher_links__mirror (id, target_id) values (?1, ?2)', [['text', false], ['text', false]], []],
+      list_refs: ['read', 'select id, target_id, state from watcher_links__refs order by id', [], [['text', false], ['text', true], ['text', false]]],
+      list_mirrors: ['read', 'select id, target_id from watcher_links__mirror order by id', [], [['text', false], ['text', true]]],
+      detach_refs: ['write', 'update watcher_links__refs set target_id = null where target_id = ?1', [['text', false]], []],
+      detach_mirror: ['write', 'update watcher_links__mirror set target_id = null where target_id = ?1', [['text', false]], []],
+    },
+    operations: [['bind', 'write'], ['inspect', 'read']],
+    onDelete: [{entity: 'demo.item', statements: ['detach_refs', 'detach_mirror']}],
+  });
+  // A refused plugin's onDelete handler never registers and does not block others.
+  const refusedDir = join(f.packages, 'refused-watcher');
+  await writePackage(refusedDir, 'refused-watcher', [], {
+    adopts: ['no_such_table'],
+    statements: {noop: ['write', 'delete from note_pages where id = ?1', [['text', false]], []]},
+    operations: [],
+    onDelete: [{entity: 'demo.item', statements: ['noop']}],
+  });
+  let app = await start(t, f);
+  assert.equal(app.store.pluginSchema('owner-items')?.kind, 'ready');
+  assert.equal(app.store.pluginSchema('watcher-links')?.kind, 'ready');
+  assert.equal(refusedCode(app.store.pluginSchema('refused-watcher')), 'plugin_data_adoption_missing');
+  await app.run('put_item', {id: 'i1'}, 'p1', 'owner-items');
+  await app.run('put_item', {id: 'i2'}, 'p2', 'owner-items');
+  await app.run('bind', {id: 'b1', target: 'i1'}, 'b1', 'watcher-links');
+  await app.run('bind', {id: 'b2', target: 'i2'}, 'b2', 'watcher-links');
+  // A read operation cannot trigger delete notifications.
+  await assert.rejects(app.run('read_notify', {id: 'i1'}, undefined, 'owner-items'), code('plugin_data_statement_unavailable'));
+  // Deleting i1 notifies watcher-links in the same transaction, fires its trigger, and restores owner-items's policy.
+  assert.deepEqual(json(await app.run('delete_item', {id: 'i1'}, 'd1', 'owner-items')), {notified: 2, remaining: ['i2']});
+  assert.deepEqual(json(await app.run('inspect', {}, undefined, 'watcher-links')), {
+    refs: [{id: 'b1', target: null, state: 'missing'}, {id: 'b2', target: 'i2', state: 'active'}],
+    mirrors: [{id: 'b1', target: null}, {id: 'b2', target: 'i2'}],
+  });
+  await app.close();
+  await rm(refusedDir, {recursive: true, force: true});
+
+  // A subscriber attempting to touch another owner's table is denied and rolls back the caller's delete atomically.
+  const rogueDir = join(f.packages, 'z-rogue-watcher');
+  await writePackage(rogueDir, 'z-rogue-watcher', ['create table z_rogue_watcher__log (id text primary key);'], {
+    statements: {bad: ['write', 'delete from owner_items__items where id = ?1', [['text', false]], []]},
+    operations: [],
+    onDelete: [{entity: 'demo.item', statements: ['bad']}],
+  });
+  app = await start(t, f);
+  await assert.rejects(app.run('delete_item', {id: 'i2'}, 'd2', 'owner-items'), code('plugin_data_denied', 'rolledBack'));
+  assert.deepEqual((await app.store.query(sql => sql.all('select id from owner_items__items order by id'))).map(row => row.id), ['i2'], 'caller delete rolled back');
+  assert.deepEqual(json(await app.run('inspect', {}, undefined, 'watcher-links')), {
+    refs: [{id: 'b1', target: null, state: 'missing'}, {id: 'b2', target: 'i2', state: 'active'}],
+    mirrors: [{id: 'b1', target: null}, {id: 'b2', target: 'i2'}],
+  }, 'earlier subscriber writes also rolled back');
+  await app.close();
+
+  // A subscriber SQL failure (trigger RAISE / constraint) likewise rolls back the whole transaction.
+  await writePackage(rogueDir, 'z-rogue-watcher', [
+    'create table z_rogue_watcher__log (id text primary key);',
+    "create trigger z_rogue_watcher__fail before insert on z_rogue_watcher__log begin select raise(abort, 'refused_by_subscriber'); end;",
+  ], {
+    statements: {fail_insert: ['write', 'insert into z_rogue_watcher__log (id) values (?1)', [['text', false]], []]},
+    operations: [],
+    onDelete: [{entity: 'demo.item', statements: ['fail_insert']}],
+  });
+  app = await start(t, f);
+  await assert.rejects(app.run('delete_item', {id: 'i2'}, 'd3', 'owner-items'), code('plugin_data_delete_notification_failed', 'rolledBack'));
+  assert.deepEqual((await app.store.query(sql => sql.all('select id from owner_items__items order by id'))).map(row => row.id), ['i2']);
+  assert.deepEqual(json(await app.run('inspect', {}, undefined, 'watcher-links')), {
+    refs: [{id: 'b1', target: null, state: 'missing'}, {id: 'b2', target: 'i2', state: 'active'}],
+    mirrors: [{id: 'b1', target: null}, {id: 'b2', target: 'i2'}],
+  });
+  await app.close();
+  await rm(rogueDir, {recursive: true, force: true});
+
+  // A Core transaction notifies ready plugins directly and refuses calls outside a transaction.
+  app = await start(t, f);
+  await app.store.query(async db => {
+    await assert.rejects(notifyDeleteListeners(db, 'demo.item', 'i2'), code('plugin_data_transaction_required'));
+    await db.exec('begin immediate');
+    try {
+      assert.equal(await notifyDeleteListeners(db, 'demo.item', 'i2'), 2n);
+      await db.exec('commit');
+    } catch (cause) {if (db.inTransaction) await db.exec('rollback'); throw cause;}
+  });
+  await app.close();
+  // Cold reopen preserves the detached state.
+  app = await start(t, f);
+  assert.deepEqual(json(await app.run('inspect', {}, undefined, 'watcher-links')), {
+    refs: [{id: 'b1', target: null, state: 'missing'}, {id: 'b2', target: null, state: 'missing'}],
+    mirrors: [{id: 'b1', target: null}, {id: 'b2', target: null}],
+  });
   await app.close();
 });

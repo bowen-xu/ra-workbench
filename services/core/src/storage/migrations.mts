@@ -20,6 +20,7 @@ const opaqueRecordReferencesSql = await readFile(new URL('./migration-definition
 const pluginCrossingsSql = await readFile(new URL('./migration-definitions/0239_plugin_data_crossings.sql', import.meta.url), 'utf8');
 const pluginOwnedRecordReferencesSql = await readFile(new URL('./migration-definitions/0240_plugin_owned_record_references.sql', import.meta.url), 'utf8');
 const coreRecordReferencesSql = await readFile(new URL('./migration-definitions/0241_core_record_references.sql', import.meta.url), 'utf8');
+const opaqueCrossPluginReferencesSql = await readFile(new URL('./migration-definitions/0242_opaque_cross_plugin_references.sql', import.meta.url), 'utf8');
 const noteCatalogCollationSql = `
 -- Rebuild all derived note and writing-catalog keys for the pinned TypeScript
 -- DuckDB/ICU projection. Canonical documents and file revisions are unchanged.
@@ -49,5 +50,6 @@ export const MIGRATIONS: readonly Migration[] = [...LEGACY_MIGRATIONS, {version:
   {version: 238, sql: opaqueRecordReferencesSql, sha256: createHash('sha256').update(opaqueRecordReferencesSql).digest('hex'), foreignKeysDisabled: true},
   {version: 239, sql: pluginCrossingsSql, sha256: createHash('sha256').update(pluginCrossingsSql).digest('hex'), foreignKeysDisabled: false},
   {version: 240, sql: pluginOwnedRecordReferencesSql, sha256: createHash('sha256').update(pluginOwnedRecordReferencesSql).digest('hex'), foreignKeysDisabled: true},
-  {version: 241, sql: coreRecordReferencesSql, sha256: createHash('sha256').update(coreRecordReferencesSql).digest('hex'), foreignKeysDisabled: true}];
+  {version: 241, sql: coreRecordReferencesSql, sha256: createHash('sha256').update(coreRecordReferencesSql).digest('hex'), foreignKeysDisabled: true},
+  {version: 242, sql: opaqueCrossPluginReferencesSql, sha256: createHash('sha256').update(opaqueCrossPluginReferencesSql).digest('hex'), foreignKeysDisabled: true}];
 export const MIGRATIONS_WITH_FOREIGN_KEYS_DISABLED = MIGRATIONS.filter(value => value.foreignKeysDisabled).map(value => value.version);

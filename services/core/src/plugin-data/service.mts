@@ -5,11 +5,13 @@ import {executeOnConnection, PluginDataError as StatementError} from '../data-in
 import type {DatabaseGuard} from '../data-interface/database.mts';
 import type {AppStore} from '../storage/app-store.mts';
 import type {Connection} from '../storage/connection.mts';
+import type {PluginDataPolicy} from '../storage/plugin-data-policy.mts';
 import {SafeDatabaseError} from '../runtime-plugins/native/safe-database-error.mts';
 import type {RuntimePluginCatalog} from '../runtime-plugins/index.mts';
 import {PluginBackend} from './backend.mts';
 import type {JsonValue as BackendJson} from '@research-assistant/workbench-backend-sdk/plugin-backend';
 import {loadPluginData, type PluginData} from './declaration.mts';
+import {notifyDeleteListeners} from './delete-notifications.mts';
 import type {PluginSchemaStatus} from './migrations.mts';
 import {PluginDataError} from './errors.mts';
 
@@ -152,7 +154,8 @@ async function transact(guard: DatabaseGuard, backend: PluginBackend, data: Plug
         return decodeJsonValue(new TextEncoder().encode(String(receipt.result_json)));
       }
     }
-    await db.pluginPolicy({prefix: data.prefix, mode: 'operation', access, objects: schema.objects, hostTriggers: schema.hostTriggers, reads: data.reads, references: schema.references}); policy = true;
+    const activePolicy: PluginDataPolicy = {prefix: data.prefix, mode: 'operation', access, objects: schema.objects, hostTriggers: schema.hostTriggers, reads: data.reads, references: schema.references};
+    await db.pluginPolicy(activePolicy); policy = true;
     const deadline = Date.now() + deadlineMs, id = request.requestId ?? 'read';
     await backend.send({type: 'operation', id, operation: request.operation, access, payload: plainJson(request.payload)}, request.signal);
     for (let executed = 0; ; ) {
@@ -174,6 +177,22 @@ async function transact(guard: DatabaseGuard, backend: PluginBackend, data: Plug
           guard.requireRecovery(); throw storageFailure('plugin_data_storage_error', 'commit', cause, 'unknown');
         }
         return message.result;
+      }
+      if (message.type === 'notifyDelete') {
+        if (message.id !== id || message.sequence !== executed) {
+          backend.end(); throw backend.failure('plugin_backend_protocol_invalid', '插件后台进程的请求不符合协议。');
+        }
+        if (++executed > STATEMENT_LIMIT) {backend.end(); throw backend.failure('plugin_backend_statement_limit', '插件操作执行的语句超过上限。');}
+        if (access !== 'write') {
+          await backend.send({type: 'error', id, sequence: message.sequence, error: {code: 'plugin_data_statement_unavailable',
+            message: '只读操作不能发送删除通知。'}}, request.signal);
+          continue;
+        }
+        let affected: bigint;
+        try {affected = await notifyDeleteListeners(db, message.entity, message.recordId, activePolicy);}
+        catch (cause) {backend.end(); throw cause;}
+        await backend.send({type: 'result', id, sequence: message.sequence, result: {kind: 'affected', value: affected}}, request.signal);
+        continue;
       }
       if (message.type !== 'execute' || message.id !== id || message.sequence !== executed) {
         backend.end(); throw backend.failure('plugin_backend_protocol_invalid', '插件后台进程的请求不符合协议。');

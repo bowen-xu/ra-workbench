@@ -1,4 +1,4 @@
-import {decodePluginData, pluginTablePrefix, type PluginDataAccess, type PluginDataOperation} from '@research-assistant/workbench-backend-sdk/plugin-data';
+import {decodePluginData, pluginTablePrefix, type PluginDataAccess, type PluginDataDeleteHandler, type PluginDataOperation} from '@research-assistant/workbench-backend-sdk/plugin-data';
 import type {DataResourceGrant} from '@research-assistant/workbench-backend-sdk/data';
 import {isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {AcceptedDataResource, loadText} from '../runtime-plugins/data.mts';
@@ -26,6 +26,7 @@ export interface PluginData {
   readonly migrations: readonly PluginMigration[];
   readonly statements: ReadonlyMap<string, AcceptedDataResource>;
   readonly operations: ReadonlyMap<string, PluginDataOperation>;
+  readonly onDelete: readonly PluginDataDeleteHandler[];
   readonly backend: string | undefined;
 }
 
@@ -60,7 +61,7 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
   const backendValue = manifest.backend as Record<string, unknown> | undefined;
   const backend = backendValue === undefined ? undefined : relativePath(backendValue.entry, fail, 'backend.entry');
   const declaration = manifest.data === undefined
-    ? {adopts: [], foreignKeyTargets: [], triggers: [], views: [], reads: [], migrations: [], statements: [], operations: []}
+    ? {adopts: [], foreignKeyTargets: [], triggers: [], views: [], reads: [], migrations: [], statements: [], operations: [], onDelete: []}
     : decodePluginData(manifest.data, fail, (value, field) => relativePath(value, fail, field), provides, backend !== undefined);
   const migrations: PluginMigration[] = [];
   for (const migration of declaration.migrations) {
