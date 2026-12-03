@@ -304,5 +304,45 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
         return {copiedFiles};
       },
     },
+    manifestHash: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '工作区摘要计算请求无效。');
+        const root = await resolveWorkspaceScope(context, record, false);
+        const rawExt = record.excludeExtensions;
+        const excludeExt = Array.isArray(rawExt) ? rawExt.filter((x): x is string => typeof x === 'string').map(x => x.toLowerCase()) : [];
+        const rawDir = record.excludeDirectories;
+        const excludeDir = new Set(Array.isArray(rawDir) ? rawDir.filter((x): x is string => typeof x === 'string') : []);
+        const exists = await stat(root).then(info => info.isDirectory(), () => false);
+        if (!exists) throw new ParticipantError('not_found', '工作区不存在。');
+        const files: {readonly rel: string; readonly full: string}[] = [];
+        const collect = async (dir: string, prefix: string): Promise<void> => {
+          for (const item of await readdir(dir, {withFileTypes: true})) {
+            if (item.name.startsWith('.ra-tmp-') || item.name.endsWith('.ra-tmp')) continue;
+            const rel = prefix === '' ? item.name : `${prefix}/${item.name}`;
+            const full = path.join(dir, item.name);
+            const info = await lstat(full);
+            if (info.isSymbolicLink()) throw new ParticipantError('unsafe_path', '工作区不允许符号链接。');
+            if (info.isDirectory()) {
+              if (excludeDir.has(item.name)) continue;
+              await collect(full, rel);
+            } else if (info.isFile()) {
+              const lowerRel = rel.toLowerCase();
+              if (excludeExt.some(ext => lowerRel.endsWith(ext))) continue;
+              files.push({rel, full});
+            }
+          }
+        };
+        await collect(root, '');
+        files.sort((a, b) => Buffer.compare(Buffer.from(a.rel), Buffer.from(b.rel)));
+        const hasher = createHash('sha256');
+        for (const file of files) {
+          hasher.update(file.rel).update(Buffer.from([0]));
+          hasher.update(await readFile(file.full));
+          hasher.update(Buffer.from([0]));
+        }
+        return {sha256: hasher.digest('hex'), fileCount: files.length};
+      },
+    },
   });
 }

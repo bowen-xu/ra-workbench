@@ -176,4 +176,34 @@ export function registerCoreRecordsParticipants(registry: PluginParticipantRegis
       },
     },
   });
+
+  registry.register('core.projects', {
+    exists: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '项目检查请求无效。');
+        const id = requirePayloadString(record, 'id', '项目标识无效。').trim();
+        if (id.length === 0) throw new ParticipantError('invalid_input', '项目标识不能为空。');
+        const row = await context.db.get<{present: number | bigint}>('select 1 as present from research_projects where id = ?1', id);
+        return {exists: row !== undefined};
+      },
+    },
+    ensure: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '项目登记请求无效。');
+        const id = requirePayloadString(record, 'id', '项目标识无效。').trim();
+        const title = requirePayloadString(record, 'title', '项目标题无效。').trim();
+        const summary = optionalPayloadString(record, 'summary', '项目摘要无效。') ?? '';
+        if (id.length === 0 || id.length > 128 || title.length === 0 || title.length > 240) {
+          throw new ParticipantError('invalid_input', '项目标识或标题无效。');
+        }
+        await context.db.run(
+          "insert into research_projects (id, title, summary, created_at) values (?1, ?2, ?3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) on conflict(id) do nothing",
+          [id, title, summary],
+        );
+        return {id, exists: true};
+      },
+    },
+  });
 }
