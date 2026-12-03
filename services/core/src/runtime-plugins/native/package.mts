@@ -47,9 +47,9 @@ function validatePackage(manifest: PackageManifest, profile: NativeProfile): Nat
 }
 function validate(manifest: Manifest, profile: NativeProfile): void {
   const empty = (value: Manifest['dependencies']): boolean => value.required.length === 0 && value.optional.length === 0;
-  // A package declares exactly the capability set its role accepts, named by the SDK constants.
+  // A package declares exactly the capability set its role accepts.
   const capabilities = profile === NativeProfile.SourceTrace ? literatureMatches(manifest.provides, false)
-    : capabilitiesMatch(manifest.provides, profile === NativeProfile.ProjectFiles ? [sdk.project_files_protocol.CAPABILITY_ID, sdk.protocol.CAPABILITY_ID] : [sdk.protocol.CAPABILITY_ID]);
+    : capabilitiesMatch(manifest.provides, profile === NativeProfile.ProjectFiles ? [NativeProfile.capability(profile), sdk.protocol.CAPABILITY_ID] : [NativeProfile.capability(profile)]);
   if (manifest.formatVersion !== 2 || manifest.apiVersion !== 1 || !versionValid(manifest.version)
     || !empty(manifest.dependencies) || !empty(manifest.consumes) || !capabilities) throw profileError(profile);
   validateNative(manifest.native, profile);
