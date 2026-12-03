@@ -1,5 +1,9 @@
 import {randomUUID} from 'node:crypto';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {NoteDocumentSerde} from '@research-assistant/workbench-backend-sdk/note-document';
+import {coreReferenceKeepers} from '../../agent/repository/record-references.mts';
+import {projectionRuntimeFor} from '../../notes/catalog/text-projection.mts';
+import {analyzeWithExternalAssets} from '../../notes/document-analysis.mts';
 import {
   ParticipantError,
   optionalPayloadString,
@@ -175,6 +179,22 @@ export function registerCoreRecordsParticipants(registry: PluginParticipantRegis
         return {trashed: Number(res.changes) > 0};
       },
     },
+    analyzeDocument: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '笔记文档分析请求无效。');
+        let decoded;
+        try {
+          decoded = NoteDocumentSerde.decode(new TextEncoder().encode(JSON.stringify(record.document ?? null)));
+        } catch (cause) {
+          return {kind: 'invalid', cause: cause instanceof Error ? cause.message : String(cause)};
+        }
+        const analyzed = analyzeWithExternalAssets(decoded, projectionRuntimeFor(context.db).text);
+        return analyzed.result.kind === 'ready'
+          ? {kind: 'ready', text: analyzed.result.text, foldedText: analyzed.result.foldedText}
+          : {kind: 'invalid', cause: analyzed.result.cause};
+      },
+    },
   });
 
   registry.register('core.projects', {
@@ -203,6 +223,23 @@ export function registerCoreRecordsParticipants(registry: PluginParticipantRegis
           [id, title, summary],
         );
         return {id, exists: true};
+      },
+    },
+    releaseRecord: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '引用核对与清理请求无效。');
+        const id = requirePayloadString(record, 'id', '记录标识无效。').trim();
+        if (id.length === 0) throw new ParticipantError('invalid_input', '记录标识不能为空。');
+        for (const keeper of coreReferenceKeepers) {
+          if (await keeper.refersTo(context.db, id)) {
+            throw new ParticipantError('record_in_use', `记录仍有 ${keeper.reason}，不能删除；未清除任何文件。`);
+          }
+        }
+        for (const keeper of coreReferenceKeepers) {
+          await keeper.removeFor(context.db, id);
+        }
+        return {released: true};
       },
     },
   });

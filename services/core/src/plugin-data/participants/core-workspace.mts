@@ -1,5 +1,5 @@
 import {createHash, randomUUID} from 'node:crypto';
-import {lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile} from 'node:fs/promises';
+import {lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, unlink, utimes, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {
@@ -118,13 +118,16 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
       async handle(context, payload) {
         const record = requirePayloadObject(payload, '工作区列举请求无效。');
         const includeHash = record.includeHash === true;
+        const subpath = validateRelative(optionalPayloadString(record, 'subpath', '工作区子路径无效。') ?? '', true);
         const root = await resolveWorkspaceScope(context, record, false);
-        const exists = await stat(root).then(info => info.isDirectory(), () => false);
+        const base = await assertNoSymlinks(root, subpath);
+        const exists = await stat(base).then(info => info.isDirectory(), () => false);
         if (!exists) return {entries: []};
         const entries: JsonValue[] = [];
         const walk = async (dir: string, prefix: string): Promise<void> => {
-          const items = (await readdir(dir, {withFileTypes: true})).sort((a, b) => a.name.localeCompare(b.name));
+          const items = (await readdir(dir, {withFileTypes: true})).sort((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)));
           for (const item of items) {
+            if (item.name.startsWith('.ra-tmp-') || item.name.endsWith('.ra-tmp')) continue;
             const rel = prefix === '' ? item.name : `${prefix}/${item.name}`;
             const full = path.join(dir, item.name);
             const info = await lstat(full);
@@ -145,7 +148,7 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
             }
           }
         };
-        await walk(root, '');
+        await walk(base, '');
         return {entries};
       },
     },
@@ -185,7 +188,7 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
         const root = await resolveWorkspaceScope(context, record, true);
         const full = await assertNoSymlinks(root, relativePath);
         if (createOnly && await lstat(full).then(() => true, () => false)) {
-          throw new ParticipantError('file_exists', '目标工作区文件已存在。');
+          throw new ParticipantError('file_conflict', '目标工作区文件已存在。');
         }
         if (expectedSha256 !== null) {
           const current = await readFile(full).catch(() => undefined);
@@ -240,8 +243,12 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
       async handle(context, payload) {
         const record = requirePayloadObject(payload, '创建目录请求无效。');
         const relativePath = validateRelative(requirePayloadString(record, 'relativePath', '目录路径无效。'));
+        const createOnly = record.createOnly === true;
         const root = await resolveWorkspaceScope(context, record, true);
         const full = await assertNoSymlinks(root, relativePath);
+        if (createOnly && await lstat(full).then(() => true, () => false)) {
+          throw new ParticipantError('file_conflict', '目标工作区目录已存在。');
+        }
         await mkdir(full, {recursive: true});
         return {relativePath};
       },
@@ -252,13 +259,26 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
         const record = requirePayloadObject(payload, '重命名路径请求无效。');
         const fromPath = validateRelative(requirePayloadString(record, 'fromPath', '原路径无效。'));
         const toPath = validateRelative(requirePayloadString(record, 'toPath', '目标路径无效。'));
+        const kind = optionalPayloadString(record, 'kind', '路径类型无效。');
+        const touchMtime = record.touchMtime === true;
         const root = await resolveWorkspaceScope(context, record, false);
         const source = await assertNoSymlinks(root, fromPath);
         const target = await assertNoSymlinks(root, toPath);
-        if (await lstat(source).then(() => false, () => true)) throw new ParticipantError('not_found', '原工作区路径不存在。');
-        if (await lstat(target).then(() => true, () => false)) throw new ParticipantError('file_exists', '目标工作区路径已存在。');
+        const sourceInfo = await lstat(source).catch(() => undefined);
+        if (sourceInfo === undefined) throw new ParticipantError('not_found', '原工作区路径不存在。');
+        if (kind === 'file' && !sourceInfo.isFile()) throw new ParticipantError('not_found', '原工作区文件不存在。');
+        if (kind === 'directory' && !sourceInfo.isDirectory()) throw new ParticipantError('not_found', '原工作区目录不存在。');
+        const below = path.relative(source, target);
+        if (below === '' || (below !== '..' && !below.startsWith(`..${path.sep}`) && !path.isAbsolute(below))) {
+          throw new ParticipantError('file_conflict', '目标路径不能位于原目录内部。');
+        }
+        if (await lstat(target).then(() => true, () => false)) throw new ParticipantError('file_conflict', '目标工作区路径已存在。');
         await mkdir(path.dirname(target), {recursive: true});
         await rename(source, target);
+        if (touchMtime && sourceInfo.isFile()) {
+          const now = new Date();
+          await utimes(target, now, now).catch(() => undefined);
+        }
         return {fromPath, toPath};
       },
     },
@@ -267,8 +287,17 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
       async handle(context, payload) {
         const record = requirePayloadObject(payload, '删除路径请求无效。');
         const relativePath = validateRelative(requirePayloadString(record, 'relativePath', '文件路径无效。'), true);
+        const mustExist = record.mustExist === true;
+        const kind = optionalPayloadString(record, 'kind', '路径类型无效。');
         const root = await resolveWorkspaceScope(context, record, false);
         const full = await assertNoSymlinks(root, relativePath);
+        const info = await lstat(full).catch(() => undefined);
+        if (info === undefined) {
+          if (mustExist) throw new ParticipantError('not_found', '工作区路径不存在。');
+          return {removed: false};
+        }
+        if (kind === 'file' && !info.isFile()) throw new ParticipantError('not_found', '工作区文件不存在。');
+        if (kind === 'directory' && !info.isDirectory()) throw new ParticipantError('not_found', '工作区目录不存在。');
         await assertTreeNoSymlinks(full);
         await rm(full, {recursive: true, force: true});
         return {removed: true};
@@ -278,42 +307,63 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
       access: 'write',
       async handle(context, payload) {
         const record = requirePayloadObject(payload, '工作区复制请求无效。');
-        const sourceRoot = await resolveWorkspaceScope(context, record, false, 'scope', 'adoptedRoot');
-        const targetRoot = await resolveWorkspaceScope(context, record, true, 'targetScope', 'targetAdoptedRoot');
+        const subpath = validateRelative(optionalPayloadString(record, 'subpath', '源子路径无效。') ?? '', true);
+        const targetSubpath = validateRelative(optionalPayloadString(record, 'targetSubpath', '目标子路径无效。') ?? '', true);
+        const rawExt = record.excludeExtensions;
+        const excludeExt = Array.isArray(rawExt) ? rawExt.filter((x): x is string => typeof x === 'string').map(x => x.toLowerCase()) : [];
+        const rawDir = record.excludeDirectories;
+        const excludeDir = new Set(Array.isArray(rawDir) ? rawDir.filter((x): x is string => typeof x === 'string') : []);
+        const sourceScopeRoot = await resolveWorkspaceScope(context, record, false, 'scope', 'adoptedRoot');
+        const targetScopeRoot = await resolveWorkspaceScope(context, record, true, 'targetScope', 'targetAdoptedRoot');
+        const sourceRoot = await assertNoSymlinks(sourceScopeRoot, subpath);
+        const targetRoot = await assertNoSymlinks(targetScopeRoot, targetSubpath);
         await assertTreeNoSymlinks(sourceRoot);
         await assertTreeNoSymlinks(targetRoot);
         const exists = await stat(sourceRoot).then(info => info.isDirectory(), () => false);
         if (!exists) throw new ParticipantError('not_found', '源工作区不存在。');
-        let copiedFiles = 0;
-        const copyTree = async (srcDir: string, dstDir: string): Promise<void> => {
+        const files: {readonly rel: string; readonly src: string; readonly dst: string}[] = [];
+        const collect = async (srcDir: string, dstDir: string, prefix: string): Promise<void> => {
           await mkdir(dstDir, {recursive: true});
           for (const item of await readdir(srcDir, {withFileTypes: true})) {
+            if (item.name.startsWith('.ra-tmp-') || item.name.endsWith('.ra-tmp')) continue;
+            const rel = prefix === '' ? item.name : `${prefix}/${item.name}`;
             const src = path.join(srcDir, item.name);
             const dst = path.join(dstDir, item.name);
             const info = await lstat(src);
             if (info.isSymbolicLink()) throw new ParticipantError('unsafe_path', '工作区不允许符号链接。');
-            if (info.isDirectory()) await copyTree(src, dst);
-            else if (info.isFile()) {
-              const bytes = await readFile(src);
-              await atomicWriteBytes(dst, bytes);
-              copiedFiles += 1;
+            if (info.isDirectory()) {
+              if (excludeDir.has(item.name)) continue;
+              await collect(src, dst, rel);
+            } else if (info.isFile()) {
+              const lowerRel = rel.toLowerCase();
+              if (excludeExt.some(ext => lowerRel.endsWith(ext))) continue;
+              files.push({rel, src, dst});
             }
           }
         };
-        await copyTree(sourceRoot, targetRoot);
-        return {copiedFiles};
+        await collect(sourceRoot, targetRoot, '');
+        files.sort((a, b) => Buffer.compare(Buffer.from(a.rel), Buffer.from(b.rel)));
+        const hasher = createHash('sha256');
+        for (const file of files) {
+          const bytes = await readFile(file.src);
+          await atomicWriteBytes(file.dst, bytes);
+          hasher.update(file.rel).update(Buffer.from([0])).update(bytes).update(Buffer.from([0]));
+        }
+        return {copiedFiles: files.length, sha256: hasher.digest('hex')};
       },
     },
     manifestHash: {
       access: 'read',
       async handle(context, payload) {
         const record = requirePayloadObject(payload, '工作区摘要计算请求无效。');
+        const subpath = validateRelative(optionalPayloadString(record, 'subpath', '工作区子路径无效。') ?? '', true);
         const root = await resolveWorkspaceScope(context, record, false);
+        const base = await assertNoSymlinks(root, subpath);
         const rawExt = record.excludeExtensions;
         const excludeExt = Array.isArray(rawExt) ? rawExt.filter((x): x is string => typeof x === 'string').map(x => x.toLowerCase()) : [];
         const rawDir = record.excludeDirectories;
         const excludeDir = new Set(Array.isArray(rawDir) ? rawDir.filter((x): x is string => typeof x === 'string') : []);
-        const exists = await stat(root).then(info => info.isDirectory(), () => false);
+        const exists = await stat(base).then(info => info.isDirectory(), () => false);
         if (!exists) throw new ParticipantError('not_found', '工作区不存在。');
         const files: {readonly rel: string; readonly full: string}[] = [];
         const collect = async (dir: string, prefix: string): Promise<void> => {
@@ -333,7 +383,7 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
             }
           }
         };
-        await collect(root, '');
+        await collect(base, '');
         files.sort((a, b) => Buffer.compare(Buffer.from(a.rel), Buffer.from(b.rel)));
         const hasher = createHash('sha256');
         for (const file of files) {
