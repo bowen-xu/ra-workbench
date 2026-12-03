@@ -68,7 +68,7 @@ test('authorization keeps a plugin to its own objects', () => {
 test('a new plugin creates its tables, stores, reads, retries and conflicts without any Core code for it', async t => {
   const f = await fixture(t); await writePackage(join(f.packages, 'sample-notes'), 'sample-notes', MIGRATIONS);
   const app = await start(t, f);
-  assert.deepEqual(app.store.pluginSchema('sample-notes'), {kind: 'ready', version: 2, objects: [], hostTriggers: [], references: []});
+  assert.deepEqual(app.store.pluginSchema('sample-notes'), {kind: 'ready', version: 2, objects: [], hostTriggers: [], references: [], crossings: []});
   assert.deepEqual(json(await app.run('put_note', {id: 'a', body: '第一版', expectedRevision: 0}, 'r1')), {id: 'a', revision: 1});
   assert.deepEqual(json(await app.run('put_note', {id: 'a', body: '第一版', expectedRevision: 0}, 'r1')), {id: 'a', revision: 1}, 'a retry returns the first result');
   await assert.rejects(app.run('put_note', {id: 'a', body: '别的', expectedRevision: 0}, 'r1'), code('plugin_operation_request_reused'));
@@ -104,12 +104,12 @@ test('upgrades run once; changed, newer and foreign schemas refuse only that plu
   const f = await fixture(t);
   await writePackage(join(f.packages, 'sample-notes'), 'sample-notes', MIGRATIONS.slice(0, 1));
   let app = await start(t, f);
-  assert.deepEqual(app.store.pluginSchema('sample-notes'), {kind: 'ready', version: 1, objects: [], hostTriggers: [], references: []});
+  assert.deepEqual(app.store.pluginSchema('sample-notes'), {kind: 'ready', version: 1, objects: [], hostTriggers: [], references: [], crossings: []});
   await app.run('put_note', {id: 'kept', body: 'v1', expectedRevision: 0}, 'k1');
   await app.close();
   await rm(f.packages, {recursive: true}); await writePackage(join(f.packages, 'sample-notes'), 'sample-notes', MIGRATIONS);
   app = await start(t, f);
-  assert.deepEqual(app.store.pluginSchema('sample-notes'), {kind: 'ready', version: 2, objects: [], hostTriggers: [], references: []});
+  assert.deepEqual(app.store.pluginSchema('sample-notes'), {kind: 'ready', version: 2, objects: [], hostTriggers: [], references: [], crossings: []});
   assert.deepEqual(json(await app.run('list_notes')), {notes: [{id: 'kept', body: 'v1', revision: 1}]}, 'data kept through the upgrade');
   await app.close();
   const database = await sqlite3.open(join(f.data, 'research-assistant.sqlite3'));

@@ -41,7 +41,7 @@ test("a plugin's table may reference the Core tables it declared, and no other",
   // and Core's own delete still cascades into the plugin's table.
   write(['research_projects']);
   app = await start(t, f);
-  assert.deepEqual(app.store.pluginSchema('sample-links'), {kind: 'ready', version: 1, objects: [], hostTriggers: [], references: [['research_projects', 'id']]},
+  assert.deepEqual(app.store.pluginSchema('sample-links'), {kind: 'ready', version: 1, objects: [], hostTriggers: [], references: [['research_projects', 'id']], crossings: []},
     'the parent key column is what the plugin may read');
   await app.core("insert into research_projects (id, title, summary, created_at) values ('p1', '项目', '', '2026-01-01T00:00:00Z')");
   assert.deepEqual(json(await app.run('put_link', {id: 'l1', project: 'p1'}, 'r1', 'sample-links')), 'l1');
@@ -85,31 +85,52 @@ test('an adopted table keeps the triggers of both owners apart, and reads Core o
   assert.equal(refusedCode(app.store.pluginSchema('legacy')), 'plugin_data_adoption_coupled');
   await app.close();
   // A Core view that reads the plugin's tables, or a Core trigger on a Core
-  // table that reaches into them, blocks the takeover.
-  await writePackage(directory, 'legacy', ['create index legacy__body on legacy_notes (body);'], {backend: LEGACY.backend, statements: LEGACY.statements, operations: LEGACY.operations,
-    adopts: ['legacy_notes', 'legacy_tags'], foreignKeyTargets: ['research_projects'], triggers: ['legacy_trim', 'legacy_tags_trim'], views: ['legacy_open'], reads: ['core_open_notes']});
+  // table that reaches into them, may remain for now. Core records each one
+  // when the table is first taken over, refuses anything added later, and drops
+  // the record once the object is gone.
   app = await start(t, f);
   await app.store.query(sql => sql.exec('create view core_reader as select id from legacy_notes;'));
   await app.close();
+  await writePackage(directory, 'legacy', ['create index legacy__body on legacy_notes (body);'], {backend: LEGACY.backend, statements: LEGACY.statements, operations: LEGACY.operations,
+    adopts: ['legacy_notes', 'legacy_tags'], foreignKeyTargets: ['research_projects'], triggers: ['legacy_trim', 'legacy_tags_trim'], views: ['legacy_open'], reads: ['core_open_notes']});
+  app = await start(t, f);
+  let ready = app.store.pluginSchema('legacy');
+  assert.ok(ready?.kind === 'ready');
+  assert.deepEqual(ready.crossings, [{kind: 'view', name: 'core_reader', table: 'legacy_notes'}]);
+  const recorded = () => app.store.query(sql => sql.all('select kind, object_name, table_name from plugin_data_crossings')).then(rows => rows.map(row => [row.kind, row.object_name, row.table_name]));
+  assert.deepEqual(await recorded(), [['view', 'core_reader', 'legacy_notes']]);
+  await app.close();
+  // Added after the takeover: refused.
+  let reopened = await start(t, f);
+  await reopened.store.query(sql => sql.exec('create trigger core_reach after insert on gc_registry begin insert into legacy_tags values (new.note_id, ""); end;'));
+  await reopened.close();
   app = await start(t, f);
   assert.equal(refusedCode(app.store.pluginSchema('legacy')), 'plugin_data_adoption_coupled');
   await app.close();
-  let reopened = await start(t, f);
-  await reopened.store.query(sql => sql.exec('drop view core_reader; create trigger core_reach after insert on gc_registry begin insert into legacy_tags values (new.note_id, ""); end;'));
+  // Removed by Core: the record goes with the object, and a returning object counts as new.
+  reopened = await start(t, f);
+  await reopened.store.query(sql => sql.exec('drop trigger core_reach; drop view core_reader;'));
+  await reopened.close();
+  app = await start(t, f);
+  ready = app.store.pluginSchema('legacy');
+  assert.ok(ready?.kind === 'ready'); assert.deepEqual(ready.crossings, []); assert.deepEqual(await recorded(), []);
+  await app.close();
+  reopened = await start(t, f);
+  await reopened.store.query(sql => sql.exec('create view core_reader as select id from legacy_notes;'));
   await reopened.close();
   app = await start(t, f);
   assert.equal(refusedCode(app.store.pluginSchema('legacy')), 'plugin_data_adoption_coupled');
   await app.close();
   reopened = await start(t, f);
-  await reopened.store.query(sql => sql.exec('drop trigger core_reach;'));
+  await reopened.store.query(sql => sql.exec('drop view core_reader;'));
   await reopened.close();
-  write({adopts: ['legacy_notes', 'legacy_tags'], foreignKeyTargets: ['research_projects'], triggers: ['legacy_trim', 'legacy_tags_trim'], views: ['legacy_open'], reads: ['core_open_notes']});
   app = await start(t, f);
-  const ready = app.store.pluginSchema('legacy');
+  ready = app.store.pluginSchema('legacy');
   assert.ok(ready?.kind === 'ready');
   assert.deepEqual(ready.objects, ['legacy__body', 'legacy_notes', 'legacy_open', 'legacy_tags', 'legacy_tags_trim', 'legacy_trim']);
   assert.deepEqual(ready.hostTriggers, ['legacy_gc'], "the registry trigger stays Core's");
   assert.deepEqual(ready.references, [['research_projects', 'id']]);
+  assert.deepEqual(ready.crossings, []);
   // The plugin writes its table; Core's trigger on it fills Core's registry.
   await app.run('legacy_insert', {id: 'a', body: '一', project: 'p1'}, 'i1', 'legacy');
   await app.run('legacy_insert', {id: 'b', body: ''}, 'i2', 'legacy');

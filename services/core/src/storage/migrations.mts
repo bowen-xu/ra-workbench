@@ -17,6 +17,7 @@ const pluginTablesSql = await readFile(new URL('./migration-definitions/0235_plu
 const pluginDataSql = await readFile(new URL('../plugin-data/0236_plugin_data.sql', import.meta.url), 'utf8');
 const pluginAdoptionSql = await readFile(new URL('../plugin-data/0237_plugin_data_adoptions.sql', import.meta.url), 'utf8');
 const opaqueRecordReferencesSql = await readFile(new URL('./migration-definitions/0238_agent_opaque_record_references.sql', import.meta.url), 'utf8');
+const pluginCrossingsSql = await readFile(new URL('./migration-definitions/0239_plugin_data_crossings.sql', import.meta.url), 'utf8');
 const noteCatalogCollationSql = `
 -- Rebuild all derived note and writing-catalog keys for the pinned TypeScript
 -- DuckDB/ICU projection. Canonical documents and file revisions are unchanged.
@@ -43,5 +44,6 @@ export const MIGRATIONS: readonly Migration[] = [...LEGACY_MIGRATIONS, {version:
   {version: 235, sql: pluginTablesSql, sha256: createHash('sha256').update(pluginTablesSql).digest('hex'), foreignKeysDisabled: false},
   {version: 236, sql: pluginDataSql, sha256: createHash('sha256').update(pluginDataSql).digest('hex'), foreignKeysDisabled: false},
   {version: 237, sql: pluginAdoptionSql, sha256: createHash('sha256').update(pluginAdoptionSql).digest('hex'), foreignKeysDisabled: false},
-  {version: 238, sql: opaqueRecordReferencesSql, sha256: createHash('sha256').update(opaqueRecordReferencesSql).digest('hex'), foreignKeysDisabled: true}];
+  {version: 238, sql: opaqueRecordReferencesSql, sha256: createHash('sha256').update(opaqueRecordReferencesSql).digest('hex'), foreignKeysDisabled: true},
+  {version: 239, sql: pluginCrossingsSql, sha256: createHash('sha256').update(pluginCrossingsSql).digest('hex'), foreignKeysDisabled: false}];
 export const MIGRATIONS_WITH_FOREIGN_KEYS_DISABLED = MIGRATIONS.filter(value => value.foreignKeysDisabled).map(value => value.version);

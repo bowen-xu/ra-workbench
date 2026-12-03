@@ -3,15 +3,23 @@ import {SafeDatabaseError} from '../runtime-plugins/native/safe-database-error.m
 import type {PluginData} from './declaration.mts';
 import {PluginDataError} from './errors.mts';
 
+/** A Core trigger on a Core table, or a Core view, that still reaches a table
+ * the plugin took over. Core records it when the table is first taken over,
+ * refuses anything added later, and drops the record once a Core migration
+ * removes the object. */
+export interface PluginCrossing {readonly kind: 'trigger' | 'view'; readonly name: string; readonly table: string}
 /** Usable this run, or refused with the reason. A refused plugin keeps its data;
  * Core and other plugins start normally. */
 export type PluginSchemaStatus = {readonly kind: 'ready'; readonly version: number; readonly objects: readonly string[];
     /** Triggers on the plugin's tables whose statements are Core's, not the plugin's. */
     readonly hostTriggers: readonly string[];
     /** Parent key columns of Core tables the plugin's tables reference. */
-    readonly references: readonly (readonly [string, string])[]} | {readonly kind: 'refused'; readonly error: PluginDataError};
+    readonly references: readonly (readonly [string, string])[];
+    /** Core triggers and views outside the plugin that still reach its tables. */
+    readonly crossings: readonly PluginCrossing[]} | {readonly kind: 'refused'; readonly error: PluginDataError};
 /** What the plugin may act on this run. */
-interface GrantedObjects {readonly objects: readonly string[]; readonly hostTriggers: readonly string[]; readonly references: readonly (readonly [string, string])[]}
+interface GrantedObjects {readonly objects: readonly string[]; readonly hostTriggers: readonly string[]; readonly references: readonly (readonly [string, string])[];
+  readonly crossings: readonly PluginCrossing[]}
 interface SchemaRow {readonly type: string; readonly name: string; readonly tbl_name: string; readonly sql: string}
 
 async function recorded(connection: Connection, pluginId: string): Promise<Map<number, string>> {
@@ -94,7 +102,7 @@ async function migrateOne(connection: Connection, plugin: PluginData, sharedPref
     }
   }
   // A migration may have added indexes, triggers or views.
-  return {kind: 'ready', version: latest, ...await adoptedObjects(connection, plugin)};
+  return {kind: 'ready', version: latest, ...await adoptedObjects(connection, plugin), crossings: granted.crossings};
 }
 async function applyOne(connection: Connection, plugin: PluginData, objects: readonly string[], version: number, sql: string, sha256: string): Promise<void> {
   await connection.exec('begin immediate');
@@ -180,21 +188,28 @@ async function adoptedObjects(connection: Connection, plugin: PluginData): Promi
   }
   const own = (name: string): boolean => name.startsWith(plugin.prefix) || objects.has(name);
   const tables = (await connection.all("select name from sqlite_master where type = 'table' and name not like 'sqlite\\_%' escape '\\'")).map(row => lower(String(row.name)));
-  return {objects: [...objects].sort(), hostTriggers: [...hostTriggers].sort(), references: await references(connection, tables, own, plugin)};
+  return {objects: [...objects].sort(), hostTriggers: [...hostTriggers].sort(), references: await references(connection, tables, own, plugin), crossings: []};
+}
+async function recordedCrossings(connection: Connection, pluginId: string): Promise<PluginCrossing[]> {
+  const rows = await connection.all('select kind, object_name, table_name from plugin_data_crossings where plugin_id = ?1 order by kind, object_name, table_name', pluginId);
+  return rows.map(row => ({kind: row.kind === 'trigger' ? 'trigger' as const : 'view' as const, name: String(row.object_name), table: String(row.table_name)}));
 }
 
 /** Grants the declared tables when they exist, belong to no other plugin and
  * connect to nothing outside the plugin, except by the foreign keys it
  * declared. Checks what the plugin declared about triggers, views and reads
- * on every start. Returns what the plugin may act on. */
+ * on every start. A Core trigger or view that reaches a taken-over table may
+ * remain: it is recorded when the table is first taken over, nothing may be
+ * added later, and Core migrations remove the records. Returns what the
+ * plugin may act on. */
 async function adopt(connection: Connection, plugin: PluginData, plugins: readonly PluginData[]): Promise<GrantedObjects> {
   const recordedAdoptions = await adoptions(connection), wanted = plugin.adopts.filter(table => recordedAdoptions.get(table) !== plugin.pluginId);
   const others = plugins.filter(item => item.pluginId !== plugin.pluginId);
   // A table or view of another plugin, selected now or recorded earlier, is not Core's.
   const foreignTable = (name: string): boolean => recordedAdoptions.has(name) || others.some(item => item.adopts.includes(name) || name.startsWith(item.prefix));
   const foreignView = (name: string): boolean => others.some(item => item.views.includes(name) || name.startsWith(item.prefix));
-  const fail = (code: string, message: string, table: string): never => {
-    throw new PluginDataError(code, message, 'notStarted', {pluginId: plugin.pluginId, packageKey: plugin.packageKey, table});
+  const fail = (code: string, message: string, table: string, details: Record<string, string> = {}): never => {
+    throw new PluginDataError(code, message, 'notStarted', {pluginId: plugin.pluginId, packageKey: plugin.packageKey, table, ...details});
   };
   for (const table of wanted) {
     const owner = recordedAdoptions.get(table);
@@ -208,7 +223,10 @@ async function adopt(connection: Connection, plugin: PluginData, plugins: readon
     if (!tables.includes(target)) fail('plugin_data_reference_missing', '插件要引用的 Core 表不存在。', target);
     if (mine.has(target) || foreignTable(target)) fail('plugin_data_reference_foreign', '插件要引用的表属于一个插件，不是 Core 表。', target);
   }
-  if (wanted.length > 0 || plugin.triggers.length > 0 || plugin.views.length > 0 || plugin.reads.length > 0) {
+  const registered = plugin.adopts.length > 0 ? await recordedCrossings(connection, plugin.pluginId) : [];
+  const key = (item: PluginCrossing): string => `${item.kind} ${item.name} ${item.table}`;
+  let crossings = registered, fresh: PluginCrossing[] = [], gone: PluginCrossing[] = [];
+  if (wanted.length > 0 || plugin.triggers.length > 0 || plugin.views.length > 0 || plugin.reads.length > 0 || registered.length > 0) {
     for (const table of tables) for (const target of await foreignKeys(connection, table)) {
       if (own(table) === own(target)) continue;
       if (!own(table)) fail('plugin_data_adoption_coupled', '要接管的表被插件以外的表以外键引用。', table);
@@ -217,19 +235,19 @@ async function adopt(connection: Connection, plugin: PluginData, plugins: readon
     const pluginTrigger = (name: string): boolean => name.startsWith(plugin.prefix) || plugin.triggers.includes(name);
     const pluginView = (name: string): boolean => name.startsWith(plugin.prefix) || plugin.views.includes(name);
     const outside = (sql: string, subject: string): boolean => tables.some(table => !own(table) && table !== subject && mentions(sql, table));
-    const inside = (sql: string, subject: string): boolean => tables.some(table => own(table) && table !== subject && mentions(sql, table));
+    const current: PluginCrossing[] = [];
     for (const row of triggers) {
       const name = lower(row.name);
       if (pluginTrigger(name)) {
         if (!own(row.tbl_name)) fail('plugin_data_adoption_coupled', '插件的触发器不在它拥有的表上。', name);
         if (outside(row.sql, row.tbl_name)) fail('plugin_data_adoption_coupled', '插件的触发器访问了插件以外的表。', name);
-      } else if (!own(row.tbl_name) && inside(row.sql, row.tbl_name)) fail('plugin_data_adoption_coupled', '要接管的表被 Core 的触发器访问。', name);
+      } else if (!own(row.tbl_name)) for (const table of tables) if (own(table) && mentions(row.sql, table)) current.push({kind: 'trigger', name, table});
     }
     for (const row of views) {
       const name = lower(row.name);
       if (pluginView(name)) {
         if (outside(row.sql, row.tbl_name)) fail('plugin_data_adoption_coupled', '插件的视图读取了插件以外的表。', name);
-      } else if (inside(row.sql, row.tbl_name)) fail('plugin_data_adoption_coupled', '要接管的表被 Core 的视图读取。', name);
+      } else for (const table of tables) if (own(table) && mentions(row.sql, table)) current.push({kind: 'view', name, table});
     }
     for (const name of plugin.triggers) if (!triggers.some(row => lower(row.name) === name)) fail('plugin_data_trigger_missing', '插件声明的触发器不存在。', name);
     for (const name of plugin.views) if (!views.some(row => lower(row.name) === name)) fail('plugin_data_view_missing', '插件声明的视图不存在。', name);
@@ -237,13 +255,23 @@ async function adopt(connection: Connection, plugin: PluginData, plugins: readon
       if (!views.some(row => lower(row.name) === name)) fail('plugin_data_read_missing', '插件要读取的 Core 视图不存在。', name);
       if (pluginView(name) || foreignView(name)) fail('plugin_data_read_foreign', '插件要读取的视图属于一个插件，不是 Core 视图。', name);
     }
+    // Only what exists when a table is first taken over is recorded. Core
+    // may not add a reaching trigger or view afterwards.
+    const known = new Set(registered.map(key)), present = new Set(current.map(key));
+    fresh = current.filter(item => !known.has(key(item)));
+    gone = registered.filter(item => !present.has(key(item)));
+    for (const item of fresh) if (!wanted.includes(item.table)) fail('plugin_data_adoption_coupled', '接管之后，Core 新增了访问被接管表的触发器或视图。', item.table, {[item.kind]: item.name});
+    crossings = current.sort((left, right) => key(left) < key(right) ? -1 : key(left) > key(right) ? 1 : 0);
   }
-  if (wanted.length > 0) {
+  if (wanted.length > 0 || fresh.length > 0 || gone.length > 0) {
     await connection.exec('begin immediate');
     try {
       for (const table of wanted) await connection.run("insert into plugin_data_adoptions (table_name, plugin_id, adopted_at) values (?1, ?2, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))", table, plugin.pluginId);
+      for (const item of fresh) await connection.run("insert into plugin_data_crossings (plugin_id, kind, object_name, table_name, recorded_at) values (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+        plugin.pluginId, item.kind, item.name, item.table);
+      for (const item of gone) await connection.run('delete from plugin_data_crossings where plugin_id = ?1 and kind = ?2 and object_name = ?3 and table_name = ?4', plugin.pluginId, item.kind, item.name, item.table);
       await connection.exec('commit');
     } catch (cause) {if (connection.inTransaction) await connection.exec('rollback'); throw cause;}
   }
-  return adoptedObjects(connection, plugin);
+  return {...await adoptedObjects(connection, plugin), crossings};
 }
