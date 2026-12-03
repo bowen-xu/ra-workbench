@@ -1,0 +1,1 @@
+update browser_capture_attachments set item_id = null where item_id = ?1

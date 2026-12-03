@@ -34,9 +34,13 @@ export class PackageImportRollback implements ImportRollback {
   private constructor(private readonly statements: PdfImportResources) {}
   static async load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<PackageImportRollback> {return new PackageImportRollback(await PdfImportResources.load(catalog, package_, TAKEBACK_SPECS));}
   async referred(db: Connection, item: DataValue): Promise<boolean> {
-    const rows = await this.statements.read(db, 'referred', [item], 'firstRequired', ['Bool']), cell = rows.rows[0]?.[0];
-    if (cell?.kind !== 'integer') throw new Error('PDF_IMPORT_REFERRED_SHAPE');
-    return cell.value !== 0n;
+    let referred = false;
+    for (const key of ['referred', 'referred-evidence']) {
+      const rows = await this.statements.read(db, key, [item], 'firstRequired', ['Bool']), cell = rows.rows[0]?.[0];
+      if (cell?.kind !== 'integer') throw new Error('PDF_IMPORT_REFERRED_SHAPE');
+      referred = referred || cell.value !== 0n;
+    }
+    return referred;
   }
   async forget(tx: Connection, item: DataValue): Promise<void> {for (const key of FORGETS) await this.statements.writeIn(tx, key, [item]);}
 }

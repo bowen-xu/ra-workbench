@@ -36,7 +36,11 @@ CREATE TABLE literature_search(item_id TEXT PRIMARY KEY,full_text TEXT);
 INSERT INTO literature_search VALUES('item',''),('other','');
 CREATE TABLE import_jobs(id TEXT PRIMARY KEY,state TEXT,source_kind TEXT,total_count INTEGER,completed_count INTEGER DEFAULT 0,cancellation_requested INTEGER DEFAULT 0,created_at TEXT,updated_at TEXT);
 CREATE TABLE import_results(id TEXT PRIMARY KEY,job_id TEXT,input_label TEXT,state TEXT,raw_input TEXT,item_id TEXT,error_message TEXT,created_at TEXT,updated_at TEXT);
-CREATE TABLE fixture_dependents(item_id TEXT, kind TEXT);`);
+CREATE TABLE fixture_dependents(item_id TEXT, kind TEXT);
+CREATE TABLE docling_parse_runs(id TEXT PRIMARY KEY, item_id TEXT, attachment_id TEXT);
+CREATE TABLE browser_capture_attachments(scope TEXT, session_id TEXT, external_id TEXT, item_id TEXT, attachment_id TEXT);
+CREATE TABLE source_anchors(id TEXT PRIMARY KEY, attachment_id TEXT, item_id TEXT);
+CREATE TABLE ai_evidence_items(id TEXT PRIMARY KEY, anchor_id TEXT);`);
   const key = 'e'.repeat(64), manifest = {id: 'source_fixture'}, selected: RuntimePluginPackage = {packageKey: key, manifest};
   const catalog = new RuntimePluginCatalog(path.join(directory, 'unused-native-packages')), used: string[] = [];
   Object.assign(catalog, {async resource(actual: string, name: string) {

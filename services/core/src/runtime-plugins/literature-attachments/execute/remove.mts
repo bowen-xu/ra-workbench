@@ -28,7 +28,17 @@ export async function remove(store: AppStore, resources: AttachmentResources, it
       let retained: boolean; try {retained = await store.isContentSessionRetained(hash);} catch (cause) {throw progress.owner(cause);}
       const referenced = await transaction.run(db, async (tx, progress) => {
         progress.phase = 'remove-delete'; progress.attachmentId = attachment;
-        try {await resources.write(tx, 'remove-delete', [text(attachment), text(item)]);} catch (cause) {if (foreignKey(cause)) throw progress.fail('attachment_in_use', '附件仍被已保存的研究上下文或证据引用，无法删除；原记录和文件均保留'); throw progress.data(cause);}
+        const inUse = () => progress.fail('attachment_in_use', '附件仍被已保存的研究上下文或证据引用，无法删除；原记录和文件均保留');
+        const unused = (cause: unknown): unknown => foreignKey(cause) ? inUse() : progress.data(cause);
+        // The owners settle their rows first: an anchor still cited by saved evidence keeps the attachment, the parse
+        // runs kept only for the attachment go with it, and a browser capture row keeps its record without it.
+        let cited;
+        try {cited = await resources.read(tx, 'remove-referred-evidence', [text(attachment)]);} catch (cause) {throw unused(cause);}
+        if (cited.rows.length !== 1 || cited.rows[0]?.length !== 1 || cited.rows[0][0]?.kind !== 'integer') throw progress.data(resources.shapeError('remove-referred-evidence'));
+        if (cited.rows[0][0].value !== 0n) throw inUse();
+        try {await resources.write(tx, 'remove-forget-parses', [text(attachment)]);} catch (cause) {throw unused(cause);}
+        try {await resources.write(tx, 'remove-detach-captures', [text(attachment)]);} catch (cause) {throw progress.data(cause);}
+        try {await resources.write(tx, 'remove-delete', [text(attachment), text(item)]);} catch (cause) {throw unused(cause);}
         progress.phase = 'remove-references'; let result;
         try {result = await tx.get('select exists(select 1 from content_object_references where content_sha256=?1)', [hash]); if (result === undefined) throw new Error('query_returned_no_rows');} catch (cause) {throw progress.sqlError(cause);}
         const value = Object.values(result)[0];
@@ -45,4 +55,6 @@ export async function remove(store: AppStore, resources: AttachmentResources, it
     } finally {await db.close();}
   } finally {content.release();}
 }
-function foreignKey(error: unknown): boolean {return error instanceof PluginDataError && (error.sqliteExtendedCode === 787 || error.sqliteExtendedCode === 1811 && error.originalSqlFailure?.message() === 'FOREIGN KEY constraint failed');}
+/** The engine's own foreign-key failure, or the same failure under the application's declared message or as a parent's delete reports it. */
+function foreignKey(error: unknown): boolean {if (!(error instanceof PluginDataError)) return false; const original = error.originalSqlFailure?.message() ?? '';
+  return error.sqliteExtendedCode === 787 || error.sqliteExtendedCode === 1811 && original.endsWith('FOREIGN KEY constraint failed');}

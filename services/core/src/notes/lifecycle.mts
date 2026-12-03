@@ -84,7 +84,7 @@ export async function permanentlyDeletePageFrom(connection: Connection, _content
     // S-prime survives trash/restore, then releases with its permanently deleted owner.
     await transaction.run("delete from hbs_preservations where kind = 'note' and resource_id = ?1", [request.id]);
     await transaction.run('delete from note_pages where id = ?1', [request.id]);
-    if (sourceAnchor !== null) await transaction.run('delete from source_anchors where id=?1 and not exists(select 1 from evidence_links where anchor_id=?1) and not exists(select 1 from annotations where anchor_id=?1) and not exists(select 1 from reading_note_sources where current_anchor_id=?1)', [sourceAnchor]);
+    if (sourceAnchor !== null) await transaction.run('delete from source_anchors where id=?1 and not exists(select 1 from evidence_links where anchor_id=?1) and not exists(select 1 from annotations where anchor_id=?1) and not exists(select 1 from reading_note_sources where current_anchor_id=?1) and not exists(select 1 from ai_evidence_items where anchor_id=?1)', [sourceAnchor]);
     await transaction.run(`with ranked as (
            select id, row_number() over (order by position, id) - 1 as next_position
            from note_pages where parent_page_id is null

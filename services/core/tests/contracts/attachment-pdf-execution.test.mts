@@ -74,6 +74,23 @@ test('exact attachment removal preserves a shared PDF and never removes the exte
   assert.equal((await f.db.get('SELECT count(*) AS n FROM content_objects'))?.n, 0n); assert.deepEqual(await readFile(f.filename), f.bytes);
 });
 
+test('attachment removal settles its owners first: a protected parse run keeps the attachment, otherwise its rows follow it or detach', async t => {
+  const f = await fixture(t), first = await attach(f.db, f.store, f.attachments, 'item', f.filename);
+  await f.db.exec('CREATE TABLE fixture_context(parse_run_id TEXT REFERENCES docling_parse_runs(id) ON DELETE RESTRICT);');
+  for (const sql of ["INSERT INTO docling_parse_runs VALUES('run','item',?1)", "INSERT INTO browser_capture_attachments VALUES('scope','session','external','item',?1)"]) await f.db.run(sql, [first.id]);
+  await f.db.exec("INSERT INTO fixture_context VALUES('run')");
+  await f.db.run("INSERT INTO source_anchors VALUES('anchor', ?1, 'item')", [first.id]); await f.db.exec("INSERT INTO ai_evidence_items VALUES('evidence','anchor')");
+  const request = {kind: 'remove' as const, itemId: 'item', attachmentId: first.id};
+  const refused = await rejected(() => execute(f.store, f.attachments, request, null));
+  assert.ok(refused instanceof AttachmentFailure); assert.equal(refused.code, 'attachment_in_use'); assert.equal(refused.progress.phase, 'remove-delete'); assert.equal(refused.progress.sql, 'rolledBack');
+  assert.equal((await f.db.get('SELECT count(*) AS n FROM docling_parse_runs'))?.n, 1n); assert.equal((await f.db.get('SELECT count(*) AS n FROM attachments'))?.n, 1n);
+  assert.equal((await f.db.get('SELECT attachment_id FROM browser_capture_attachments'))?.attachment_id, first.id); assert.equal(f.db.inTransaction, false);
+  await f.db.exec("DELETE FROM fixture_context WHERE parse_run_id='run'; DELETE FROM ai_evidence_items");
+  assert.deepEqual(await execute(f.store, f.attachments, request, null), {kind: 'removed', value: {fileStatus: 'deleted', warning: null}});
+  assert.equal((await f.db.get('SELECT count(*) AS n FROM docling_parse_runs'))?.n, 0n); assert.equal((await f.db.get('SELECT attachment_id FROM browser_capture_attachments'))?.attachment_id, null);
+  assert.equal((await f.db.get('SELECT count(*) AS n FROM browser_capture_attachments'))?.n, 1n); assert.equal(f.db.inTransaction, false);
+});
+
 for (const original of [undefined, Symbol('unknown data write')]) test(`PDF write preserves unknown ${String(original)} and requests recovery`, async t => {
   const f = await fixture(t); t.mock.method(f.pdf, 'write', async () => {throw original;});
   assert.equal(await rejected(() => pdf.markRunning(f.storage, 'job')), original); assert.equal(f.recoveries(), 1);
