@@ -22,6 +22,7 @@ export const RETRY_SQL=[
   "select conversation_id from agent_paper_reading_history_migrations where legacy_session_id='legacy-session'",
   "select count(*) from data_sql_operation_receipts where operation_id=?1 and kind='agent.conversation.create_bound'"
 ] as const;
+const COMPLETED_SESSION_CONVERSATION="select conversation_id from agent_paper_reading_history_migrations where paper_id='paper' and legacy_session_id='legacy-session' and status='complete'";
 export const PARTIAL_SQL=[
   "create trigger reject_completion before update of status on agent_paper_reading_history_migrations when new.status='complete' begin select raise(ignore); end;",
   "drop trigger reject_completion;",
@@ -38,9 +39,9 @@ export const PARTIAL_SQL=[
   "select epoch,source_sha256,payloads_sha256 from agent_legacy_event_intents where conversation_id=?1",
   "select epoch,source_sha256,payloads_sha256 from agent_legacy_event_intents where conversation_id=?1",
   "insert into paper_ai_reading_turns(id,session_id,ordinal,user_message,assistant_message,messages_json,provider_id,model_id,status,input_tokens,output_tokens,created_at,finished_at)\n                 values(?1,'legacy-session',?2,'Question','Answer','[{\"role\":\"user\",\"content\":\"Question\"},{\"role\":\"assistant\",\"content\":\"Answer\"}]','legacy-provider','legacy-model','succeeded',5,4,'2026-01-01','2026-01-01T01:00:00Z')",
-  "select conversation_id from agent_paper_reading_history_migrations where paper_id='paper' and legacy_session_id='legacy-session' and status='complete'",
+  COMPLETED_SESSION_CONVERSATION,
   "update paper_ai_reading_turns set assistant_message=?1,messages_json=?2 where id='legacy-turn'",
-  "select conversation_id from agent_paper_reading_history_migrations where paper_id='paper' and legacy_session_id='legacy-session' and status='complete'",
+  COMPLETED_SESSION_CONVERSATION,
   "insert into paper_ai_reading_turns(id,session_id,ordinal,user_message,assistant_message,messages_json,provider_id,model_id,status,input_tokens,output_tokens,created_at,finished_at)\n         select 'legacy-turn-2',session_id,1,user_message,assistant_message,messages_json,provider_id,model_id,status,input_tokens,output_tokens,created_at,finished_at from paper_ai_reading_turns where id='legacy-turn'",
   "select m.status, c.durable_count, (select count(*) from agent_legacy_import_recovery_guards g where g.conversation_id=m.conversation_id) from agent_paper_reading_history_migrations m join agent_conversations c on c.id=m.conversation_id where m.conversation_id=?1",
   "create trigger test_ignore_legacy_completion before update of status on agent_paper_reading_history_migrations when new.status='complete' begin select raise(ignore); end;",
@@ -60,7 +61,9 @@ export const PARTIAL_SQL=[
   "delete from paper_ai_reading_sessions where id='legacy-session'",
   "delete from bibliographic_items where id='paper'",
   "select count(*) from agent_paper_reading_history_migrations where conversation_id=?1",
-  "select count(*) from agent_legacy_import_recovery_guards where conversation_id=?1"
+  "select count(*) from agent_legacy_import_recovery_guards where conversation_id=?1",
+  // The item's owner removes the rows kept only for the item before the item itself; migration 240 removed the schema's cascade.
+  "delete from agent_paper_reading_history_migrations where paper_id='paper'"
 ] as const;
 export const ARCHIVE_SQL=[
   "create trigger reject_archive_receipt before insert on data_sql_operation_receipts when new.kind='agent.conversation.archive' begin select raise(abort,'synthetic receipt failure'); end;",
