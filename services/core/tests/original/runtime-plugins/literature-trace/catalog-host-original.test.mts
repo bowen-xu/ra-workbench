@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {CatalogOutputSerde} from '@research-assistant/workbench-backend-sdk/catalog';
+import {CAPABILITY_ID as READ, CatalogOutputSerde} from '@research-assistant/workbench-backend-sdk/catalog';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {Database} from '../../../../src/data-interface/database.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
@@ -23,7 +23,7 @@ import {catalogHostSql as SQL, catalogHost_WRONG_DTO_HOST} from './foundations-o
 test('wrong_projection_id_in_a_valid_real_reply_retires_and_reaps_the_service_host', {skip: process.platform === 'win32'}, async t => {
   const output = Buffer.from(CatalogOutputSerde.encode({kind: 'projection', outcome: success(['wrong-result-only-id'])})).toString(); assert.equal(output.includes("'"), false, 'fixture uses one shell literal');
   const script = catalogHost_WRONG_DTO_HOST.replace('__OUTPUT__', output), {root: packageRoot, catalog} = await literatureFixture(t, Buffer.from(script)), packageDirectory = path.join(packageRoot.path, 'writing'), manifestPath = path.join(packageDirectory, 'manifest.json'), manifest = await readManifest(manifestPath);
-  array(manifest.provides).push({id: 'source.catalog-read', version: 1n}); await fs.writeFile(manifestPath, encodeJsonValue(manifest));
+  array(manifest.provides).push({id: READ, version: 1n}); await fs.writeFile(manifestPath, encodeJsonValue(manifest));
   for (const name of ['list-active-ids', 'search-fts-ids', 'search-year-ids', 'item-main', 'item-creators', 'item-tags', 'item-attachments', 'item-project-ids', 'item-metadata-sources']) {const filename = `catalog-${name}.v1.sql`; await fs.copyFile(path.join(resourceDirectory(), filename), path.join(packageDirectory, 'data', filename));}
   const key = must((await catalog.discover()).packages[0]).packageKey;
   await using dataRoot = await TempDir.create();

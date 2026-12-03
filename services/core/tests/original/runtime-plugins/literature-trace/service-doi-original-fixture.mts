@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type {TestContext} from 'node:test';
-import {CatalogInputSerde, CatalogOutputSerde, type CatalogInput} from '@research-assistant/workbench-backend-sdk/catalog';
+import {CAPABILITY_ID as READ, CatalogInputSerde, CatalogOutputSerde, type CatalogInput} from '@research-assistant/workbench-backend-sdk/catalog';
 import {CatalogDraftSerde} from '@research-assistant/workbench-backend-sdk/catalog-save';
 import {RequestSerde, type Request} from '@research-assistant/workbench-backend-sdk/literature-trace-protocol';
 import {type MetadataPreviewV1} from '@research-assistant/workbench-backend-sdk/doi-metadata';
@@ -45,7 +45,7 @@ export class Fixture {
     const lifetime=fixtureLifetime(t);
     const data = await CoreFixture.new(t), observations = lifetime.use(await TempDir.create()), gate = lifetime.use(Gate.create(observations.path, tasks.fifo)), directory = observations.path; assert.equal(directory.includes("'"), false);
     const script = HOST.replaceAll('__OBS__', directory).replaceAll('__STOP__', wrongEcho ? 'yes' : 'no'), {root: package_, catalog} = await literatureFixture(t, Buffer.from(script)), root = path.join(package_.path, 'writing'), file = path.join(root, 'manifest.json'), manifest = await readManifest(file);
-    for (const id of ['source.catalog-read', 'literature.import-jobs', 'literature.doi-preview']) array(manifest.provides).push({id, version: 1n}); await fs.writeFile(file, encodeJsonValue(manifest));
+    for (const id of [READ, 'literature.import-jobs', 'literature.doi-preview']) array(manifest.provides).push({id, version: 1n}); await fs.writeFile(file, encodeJsonValue(manifest));
     await copyResources(root); const selected = (await catalog.discover()).packages[0], key = requireFixtureValue(selected).packageKey, storage: DoiStorage = {database: data.db, resources: await DoiResources.load(catalog, requireFixtureValue(selected)), jobs: await ImportJobsResources.load(catalog, requireFixtureValue(selected)), catalog: await CatalogResources.load(catalog, requireFixtureValue(selected))};
     const guard = await data.db.lock(); let jobId: string, resultId: string; try {[jobId, resultId] = await createJob(guard, storage.jobs, 'doi', '10.1000/synthetic', ' Raw DOI input '); await guard.raw.exec(SQL.fixture[0]!);} finally {await guard.close();}
     const stage = await stageFor(catalog, key, NativeProfile.SourceTrace); assert.ok(stage.inputDirectory); const inputs = stage.inputDirectory.path(), executable = stage.directory.path(), host = lifetime.use(NativeHost.spawnFor(stage, key, NativeProfile.SourceTrace)); await wait(host.initialize()); const identity = host.requestIdentity(); assert.ok(identity);
