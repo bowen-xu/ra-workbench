@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {run} from '../../src/app/bootstrap.mts';
+import {activeCommandBindings} from '../../src/app/command-bindings.mts';
 import type {DesktopBootstrapPlatform, DesktopBuilder, WindowDestroyedEvent} from '../../src/app/bootstrap-platform.mts';
 import type {RuntimeComposition} from '../../src/app/runtime-plugins.mts';
 import {agentCreateHistoryWait, subscribe, type WaitResourceTable} from '../../src/agent/history-wait-commands.mts';
@@ -26,7 +27,9 @@ test('registered production destruction callback cancels only the actual window 
     plugin(name) {plugins.push(name); return this;},
     onWindowEvent(handler) {state.handler = handler; return this;},
     setup(handler) {assert.equal(typeof handler, 'function'); return this;},
-    invokeHandler(bindings) {assert.equal(bindings.length, 528); return this;},
+    // The renderer gets the active original bindings; the runtime plugin
+    // operations stay behind `request_plugin_operation`.
+    invokeHandler(bindings) {assert.equal(bindings.length, activeCommandBindings(process.platform).length); assert.equal(bindings.some(binding => binding.name === 'list_runtime_manuscripts'), false); return this;},
     async build(value) {
       assert.equal(value, context);
       return {async run() {

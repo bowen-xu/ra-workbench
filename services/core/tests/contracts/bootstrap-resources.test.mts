@@ -8,6 +8,7 @@ import {mkdir,mkdtemp,rm} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {BootstrapResources} from '../../src/app/bootstrap-resources.mts';
 import {sources} from '../../src/app/core-sources.mts';
+import {activeCommandBindings} from '../../src/app/command-bindings.mts';
 import {projectionRuntimeFor} from '../../src/notes/catalog/text-projection.mts';
 import {NodeNoteProjectionRuntime} from '../../src/notes/catalog/node-runtime.mts';
 import {RuntimeEvents} from '../../src/runtime-events.mts';
@@ -83,7 +84,7 @@ test('the original Core entry initializes real service owners and executes save-
     defaultContext:()=>null,configureDevelopmentContext:async value=>value,createDevelopmentWindow:async()=>{throw new Error('production profile must not create development windows');},
     installTerminationGuard:async()=>{framework.push('termination');},installQuitMenu:async()=>{framework.push('quit-menu');},installOfficialUpdater:async()=>{framework.push('updater');},startDevelopmentApiHost:async()=>{throw new Error('production profile must not expose development API');},
     defaultBuilder(runtime){let setup:((app:StartupApplication)=>Promise<void>)|undefined;
-      const builder:DesktopBuilder={plugin(name){loaded.push(name);return this;},onWindowEvent(){return this;},setup(handler){setup=handler;return this;},invokeHandler(bindings){assert.equal(bindings.length,528);return this;},async build(){
+      const builder:DesktopBuilder={plugin(name){loaded.push(name);return this;},onWindowEvent(){return this;},setup(handler){setup=handler;return this;},invokeHandler(bindings){assert.equal(bindings.length,activeCommandBindings(process.platform).length);return this;},async build(){
         assert.ok(setup);const app=createStartupApplication({identifier:applicationPaths.identifier,version:'0.8.0',isDebugBuild:false,usesDevelopmentData:false,runtimeEvents:new RuntimeEvents((name,payload)=>{events.push({name,payload});}),paths:{data,configuration,cache:join(root,'cache'),home:join(root,'home'),resources:join(root,'resources'),development:root}},runtime,{emit(){},mainWindow:()=>null,exit:code=>{exit=code;},report:message=>reports.push(message)});started=app;await setup(app);
         return {async run(){
           const store=app.state('AppStore'),db=await store.connection();try{projection=projectionRuntimeFor(db.raw);assert.equal(projection.text.fold('CORE'),'core');await createConversation(db.raw,conversation,'original bootstrap');assert.equal((await db.raw.get('select enabled from docling_settings where id=1'))?.enabled,0);}finally{await db.close();}
