@@ -55,6 +55,7 @@ export interface NativeEntry {
   readonly "os": string;
   readonly "arch": string;
   readonly "entry": string;
+  readonly "operations": (readonly string[] | undefined);
 }
 
 export const NativeEntrySerde = defineSerde<NativeEntry>({kind:'struct',denyUnknown:true,fields:{
@@ -62,7 +63,8 @@ export const NativeEntrySerde = defineSerde<NativeEntry>({kind:'struct',denyUnkn
   "protocolVersion": {shape: {kind: 'u32'}},
   "os": {shape: {kind: 'string'}},
   "arch": {shape: {kind: 'string'}},
-  "entry": {shape: {kind: 'string'}}
+  "entry": {shape: {kind: 'string'}},
+  "operations": {shape: {kind: 'option', item: {kind: 'array', item: {kind: 'string'}}}, skipNone: true}
 }});
 
 export type PackageManifest =

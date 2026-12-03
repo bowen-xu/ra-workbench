@@ -35,14 +35,16 @@ async function plugin(root: string, id: string, capabilities: readonly string[])
     dependencies: {required: [], optional: []}, provides: capabilities.map(capability => ({id: capability, version: 1})),
      consumes: {required: [], optional: []}, entry: 'entry.js', styles: [], uiRuntime: 'react@19.2.8/react-dom@19.2.8'}));
 }
-async function nativePlugin(root: string, id = 'project_fixture', capabilities: readonly string[] = ['writing.project-files']): Promise<void> {
+async function nativePlugin(root: string, id = 'project_fixture', capabilities: readonly string[] = ['writing.project-files'],
+  operations: readonly string[] = []): Promise<void> {
   const directory = join(root, 'packages', id); await mkdir(directory, {recursive: true});
   await writeFile(join(directory, 'entry.js'), 'export function activate() {}\n');
   await writeFile(join(directory, 'host'), '');
   await writeFile(join(directory, 'manifest.json'), JSON.stringify({formatVersion: 2, id, version: '0.1.0', apiVersion: 1,
     dependencies: {required: [], optional: []}, provides: capabilities.map(capability => ({id: capability, version: 1})),
     consumes: {required: [], optional: []}, entry: 'entry.js', styles: [], uiRuntime: 'react@19.2.8/react-dom@19.2.8',
-    native: {protocolVersion: 2, os: process.platform === 'darwin' ? 'macos' : process.platform, arch: process.arch === 'arm64' ? 'aarch64' : 'x86_64', entry: 'host'}}));
+    native: {protocolVersion: 2, os: process.platform === 'darwin' ? 'macos' : process.platform, arch: process.arch === 'arm64' ? 'aarch64' : 'x86_64', entry: 'host',
+      ...(operations.length === 0 ? {} : {operations})}}));
 }
 /** Runtime operations are selected from the package's declared capability and
  * the generic command boundary; Core has no domain operation registry. */
@@ -97,4 +99,19 @@ test('native package operations use the declared capability without a Core domai
   });
   assert.deepEqual(routed, {command: 'list_runtime_manuscripts', payload: {packageKey}});
   assert.equal(reply.ok, true);
+});
+
+test('native operation admission follows the package declaration when present', async t => {
+  const root = await isolated(t), ctx = context(root);
+  await nativePlugin(root, 'declared-native', ['example.read'], ['list_runtime_manuscripts']);
+  await using catalog = new RuntimePluginCatalog(join(root, 'packages')); ctx.application.manage('RuntimePluginCatalog', catalog);
+  const packageKey = (await catalog.discover()).packages[0]!.packageKey;
+  const invoke = (operation: string) => dispatchPluginOperation(ctx, 'id', encode({
+    packageKey, capability: 'example.read', operation, payload: {},
+  }), async (_context, requestId, command) => ({requestId, command, ok: true, result: {kind: 'json', bytes: encode({})}}));
+  assert.equal((await invoke('list_runtime_manuscripts')).ok, true);
+  const rejected = await invoke('list_runtime_literature');
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.error.kind, 'declared');
+  assert.equal(parse(rejected.error.bytes).code, 'plugin_operation_unavailable');
 });

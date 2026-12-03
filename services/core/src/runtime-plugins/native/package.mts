@@ -68,6 +68,17 @@ export function hasCapability(package_: RuntimePluginPackage, id: string, versio
   return Array.isArray(provides) && provides.some(value => value !== null && typeof value === 'object' && !Array.isArray(value) && value.id === id
     && (version === null || typeof value.version === 'bigint' && value.version === BigInt(version)));
 }
+/** Older Native packages did not carry an operation inventory. They remain
+ * compatible; a package that declares one opts into Core's generic admission
+ * check without exposing its role-specific operation names to Core. */
+export function hasNativeOperation(package_: RuntimePluginPackage, operation: string): boolean {
+  const manifest = package_.manifest;
+  if (manifest === null || typeof manifest !== 'object' || Array.isArray(manifest)
+    || !('native' in manifest) || manifest.native === null || typeof manifest.native !== 'object'
+    || Array.isArray(manifest.native)) return false;
+  const operations = 'operations' in manifest.native ? manifest.native.operations : undefined;
+  return operations === undefined || Array.isArray(operations) && operations.some(value => value === operation);
+}
 async function requireCapability(catalog: RuntimePluginCatalog, key: string, base: (catalog: RuntimePluginCatalog, key: string) => Promise<RuntimePluginPackage>, id: string, message: string): Promise<RuntimePluginPackage> {
   const package_ = await base(catalog, key); if (!hasCapability(package_, id, null)) throw NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_capability_unavailable', message).package(key); return package_;
 }
@@ -87,6 +98,11 @@ export function validateNative(native: NativeEntry, profile: NativeProfile): voi
   if (native.protocolVersion !== NativeProfile.protocolVersion(profile)) throw NativeHostError.forProfile(profile, 'plugin_host_protocol_incompatible', '原生插件协议版本不兼容。');
   const os = process.platform === 'darwin' ? 'macos' : process.platform, arch = process.arch === 'arm64' ? 'aarch64' : process.arch === 'x64' ? 'x86_64' : process.arch;
   if (process.platform === 'win32' || native.os !== os || native.arch !== arch) throw NativeHostError.forProfile(profile, 'plugin_host_platform_unsupported', '原生插件包与当前操作系统／架构不兼容。');
+  const operations = native.operations ?? undefined;
+  if (operations !== undefined && (new Set(operations).size !== operations.length
+    || operations.some(operation => !/^[a-z][a-z0-9_]{0,63}$/u.test(operation)))) {
+    throw NativeHostError.forProfile(profile, 'plugin_host_profile_unsupported', '原生插件操作声明无效。');
+  }
 }
 export function profileError(profile: NativeProfile): NativeHostError {
   return NativeHostError.forProfile(profile, 'plugin_host_profile_unsupported', profile === NativeProfile.Preview ? '原生试点包必须只提供 writing.import-preview v1，且无其他依赖或入口。'

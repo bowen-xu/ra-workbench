@@ -3,7 +3,7 @@ import type {CommandContext} from '../../app/command-context.mts';
 import type {CommandReply} from '../../app/command-protocol.mts';
 import {ApplicationHandleError} from '../../runtime/app-handle.mts';
 import {RuntimePluginError, type RuntimePluginPackage} from '../index.mts';
-import {hasCapability} from '../native/package.mts';
+import {hasCapability, hasNativeOperation} from '../native/package.mts';
 import {PluginDataError} from '../../plugin-data/errors.mts';
 import type {PluginNativeOperationService} from './service.mts';
 
@@ -52,6 +52,8 @@ export async function dispatchPluginOperation(context: CommandContext, requestId
     const diagnostic = {capability: request.capability, operation: request.operation, packageKey: request.packageKey};
     if (!hasCapability(package_, request.capability, 1))
       throw new PluginOperationError('plugin_capability_unavailable', '插件包未声明请求的能力。', diagnostic);
+    if (!hasNativeOperation(package_, request.operation))
+      throw new PluginOperationError('plugin_operation_unavailable', '当前能力没有声明此操作。', diagnostic);
     if (!hasNativeEntry(package_))
       throw new PluginOperationError('plugin_operation_unavailable', '当前能力没有提供此操作。', diagnostic);
     const native = context.application.tryState('PluginNativeOperationService') as PluginNativeOperationService | null;
