@@ -26,6 +26,7 @@ test('a deployed v234 database upgrades in place, keeps its data and reopens', a
   try {
     for (const table of [legacyTable('commit_receipts'), legacyTable('themes'), legacyTable('references'), legacyTable('associations'), legacyTable('nodes'), legacyTable(), legacyTable('state')])
       await database.exec(`drop table ${table}`);
+    await database.exec('drop view if exists core_tags_v1; drop view if exists core_content_objects_v1; drop view if exists core_projects_v1; drop view if exists core_project_members_v1; drop view if exists core_note_pages_v1; drop view if exists core_note_blocks_v1;');
     await database.exec('drop table plugin_data_adoptions; drop table plugin_operation_receipts; drop table plugin_data_migrations; drop table plugin_data_crossings;');
     await database.exec('delete from schema_migrations where version >= 235; delete from migration_checksums where version >= 235;');
   } finally {await database.close();}
@@ -43,7 +44,7 @@ test('a deployed v234 database upgrades in place, keeps its data and reopens', a
         // The frozen migration owns one state row; it carries no plugin data.
         assert.deepEqual(await sql.get(`select legacy_imported, themes_revision from ${legacyTable('state')}`), {legacy_imported: 0, themes_revision: 0});
         assert.equal((await sql.get('select count(*) as count from plugin_data_adoptions'))?.count, 0);
-        assert.equal(Number((await sql.get('select version from schema_migrations order by version desc limit 1'))?.version), 242);
+        assert.equal(Number((await sql.get('select version from schema_migrations order by version desc limit 1'))?.version), 243);
       });
     } finally {await store.sharedAgentConnection().close();}
   }

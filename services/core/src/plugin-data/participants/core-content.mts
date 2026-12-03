@@ -1,0 +1,227 @@
+import {createHash, randomUUID} from 'node:crypto';
+import {mkdir, rename, stat, unlink, writeFile} from 'node:fs/promises';
+import path from 'node:path';
+import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {StoredObjectRead, StoredObjectReadError} from '../../content/stored-read.mts';
+import {
+  ParticipantError,
+  optionalPayloadString,
+  requirePayloadObject,
+  requirePayloadString,
+  type PluginParticipantRegistry,
+} from './index.mts';
+
+const SHA256_RE = /^[0-9a-f]{64}$/u;
+const MAX_INLINE_OBJECT_BYTES = 12 * 1024 * 1024;
+const MAX_HBS_TEXT_BYTES = 8 * 1024 * 1024;
+
+/** Core content-addressed object store (`core.content-objects`) and HBS text
+ * document synchronization (`core.hbs`) participants. */
+export function registerCoreContentParticipants(registry: PluginParticipantRegistry): void {
+  registry.register('core.content-objects', {
+    stat: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '内容对象查询请求无效。');
+        const sha256 = requirePayloadString(record, 'sha256', '内容摘要无效。');
+        if (!SHA256_RE.test(sha256)) throw new ParticipantError('invalid_input', '内容摘要格式无效。');
+        const row = await context.db.get<Record<string, unknown>>(
+          'select sha256, mime_type, byte_size, created_at from content_objects where sha256 = ?1',
+          sha256,
+        );
+        if (row === undefined) return null;
+        return {
+          sha256: String(row.sha256),
+          mimeType: String(row.mime_type),
+          byteSize: Number(row.byte_size),
+          createdAt: String(row.created_at),
+        };
+      },
+    },
+    readBytes: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '内容对象读取请求无效。');
+        const sha256 = requirePayloadString(record, 'sha256', '内容摘要无效。');
+        if (!SHA256_RE.test(sha256)) throw new ParticipantError('invalid_input', '内容摘要格式无效。');
+        const row = await context.db.get<{relative_path: string; mime_type: string; byte_size: number | bigint}>(
+          'select relative_path, mime_type, byte_size from content_objects where sha256 = ?1',
+          sha256,
+        );
+        if (row === undefined) throw new ParticipantError('not_found', '内容对象不存在。');
+        if (Number(row.byte_size) > MAX_INLINE_OBJECT_BYTES) {
+          throw new ParticipantError('file_too_large', '内容对象超过单帧读取上限。');
+        }
+        try {
+          const reader = await StoredObjectRead.resolve(context.store.contentDirectory(), String(row.relative_path));
+          const bytes = await reader.read();
+          if (bytes.byteLength > MAX_INLINE_OBJECT_BYTES) {
+            throw new ParticipantError('file_too_large', '内容对象超过单帧读取上限。');
+          }
+          return {
+            sha256,
+            mimeType: String(row.mime_type),
+            byteSize: bytes.byteLength,
+            bytesBase64: bytes.toString('base64'),
+          };
+        } catch (cause) {
+          if (cause instanceof ParticipantError) throw cause;
+          if (cause instanceof StoredObjectReadError && cause.kind === 'missing_file') {
+            throw new ParticipantError('not_found', '内容对象文件已不存在。');
+          }
+          throw new ParticipantError('storage_error', '内容对象读取失败。');
+        }
+      },
+    },
+    putBytes: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '内容对象写入请求无效。');
+        const bytesBase64 = requirePayloadString(record, 'bytesBase64', '内容字节无效。');
+        const mimeType = requirePayloadString(record, 'mimeType', '媒体类型无效。').trim();
+        if (mimeType.length === 0 || mimeType.length > 128) {
+          throw new ParticipantError('invalid_input', '媒体类型无效。');
+        }
+        const bytes = Buffer.from(bytesBase64, 'base64');
+        if (bytes.byteLength > MAX_INLINE_OBJECT_BYTES) {
+          throw new ParticipantError('file_too_large', '内容对象超过单帧写入上限。');
+        }
+        const sha256 = createHash('sha256').update(bytes).digest('hex');
+        const relativePath = `${sha256.slice(0, 2)}/${sha256}`;
+        const contentDir = context.store.contentDirectory();
+        const target = path.join(contentDir, relativePath);
+        await mkdir(path.dirname(target), {recursive: true});
+        const exists = await stat(target).then(info => info.isFile(), () => false);
+        if (!exists) {
+          const temp = `${target}.tmp-${randomUUID()}`;
+          try {
+            await writeFile(temp, bytes, {mode: 0o600});
+            await rename(temp, target);
+          } catch (cause) {
+            await unlink(temp).catch(() => undefined);
+            throw new ParticipantError('storage_error', `内容对象落盘失败：${cause instanceof Error ? cause.message : String(cause)}`);
+          }
+        }
+        await context.db.run(
+          "insert or ignore into content_objects (sha256, relative_path, mime_type, byte_size, created_at) values (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+          [sha256, relativePath, mimeType, bytes.byteLength],
+        );
+        await context.db.run('delete from content_object_gc_candidates where content_sha256 = ?1', [sha256]);
+        return {sha256, mimeType, byteSize: bytes.byteLength};
+      },
+    },
+    markGcCandidate: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '内容回收标记请求无效。');
+        const sha256 = requirePayloadString(record, 'sha256', '内容摘要无效。');
+        if (!SHA256_RE.test(sha256)) throw new ParticipantError('invalid_input', '内容摘要格式无效。');
+        const reason = optionalPayloadString(record, 'reason', '回收原因无效。') ?? 'live_reference_removed';
+        if (!['never_attached', 'live_reference_removed', 'revision_pruned', 'reconciliation'].includes(reason)) {
+          throw new ParticipantError('invalid_input', '不支持的内容回收原因。');
+        }
+        await context.db.run(
+          "insert or ignore into content_object_gc_candidates (content_sha256, unreferenced_since, not_before, reason) values (?1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+14 days'), ?2)",
+          [sha256, reason],
+        );
+        return {marked: true};
+      },
+    },
+  });
+
+  registry.register('core.hbs', {
+    readDocument: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, 'HBS 文档读取请求无效。');
+        const documentId = requirePayloadString(record, 'documentId', '文档标识无效。').trim();
+        if (documentId.length === 0) throw new ParticipantError('invalid_input', '文档标识不能为空。');
+        const row = await context.db.get<{id: string; revision: number | bigint; content: string; baseline: string}>(
+          'select id, revision, content, baseline from hbs_text_documents where id = ?1',
+          documentId,
+        );
+        if (row === undefined) return null;
+        return {
+          documentId: String(row.id),
+          revision: Number(row.revision),
+          content: String(row.content),
+          baseline: String(row.baseline),
+          contentSha256: createHash('sha256').update(String(row.content), 'utf8').digest('hex'),
+        };
+      },
+    },
+    commitText: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, 'HBS 文本提交请求无效。');
+        const documentId = requirePayloadString(record, 'documentId', '文档标识无效。').trim();
+        const content = requirePayloadString(record, 'content', '文档内容无效。');
+        const baseline = optionalPayloadString(record, 'baseline', '文档基线无效。') ?? content;
+        const receiptId = optionalPayloadString(record, 'receiptId', '回执标识无效。');
+        if (documentId.length === 0 || documentId.length > 256) throw new ParticipantError('invalid_input', '文档标识无效。');
+        if (Buffer.byteLength(content, 'utf8') > MAX_HBS_TEXT_BYTES || Buffer.byteLength(baseline, 'utf8') > MAX_HBS_TEXT_BYTES) {
+          throw new ParticipantError('file_too_large', 'HBS 文本超过 8 MiB 限制。');
+        }
+        const rawExpected = record.expectedRevision;
+        let expectedRevision: number | null = null;
+        if (rawExpected !== undefined && rawExpected !== null) {
+          if (typeof rawExpected !== 'number' || !Number.isSafeInteger(rawExpected) || rawExpected < 0) {
+            throw new ParticipantError('invalid_input', '预期修订版本无效。');
+          }
+          expectedRevision = rawExpected;
+        }
+        const kind = `plugin:${context.pluginId}:text`;
+        const fingerprint = createHash('sha256').update(JSON.stringify({content, baseline, expectedRevision}), 'utf8').digest('hex');
+        if (receiptId !== null && receiptId.length > 0) {
+          const prior = await context.db.get<{fingerprint: string; result_json: string}>(
+            'select fingerprint, result_json from hbs_commit_receipts where kind = ?1 and resource_id = ?2 and request_id = ?3',
+            kind, documentId, receiptId,
+          );
+          if (prior !== undefined) {
+            if (String(prior.fingerprint) !== fingerprint) {
+              throw new ParticipantError('hbs_receipt_reused', '同一 HBS 请求标识已用于不同内容。');
+            }
+            return JSON.parse(String(prior.result_json)) as JsonValue;
+          }
+        }
+        const current = await context.db.get<{revision: number | bigint}>(
+          'select revision from hbs_text_documents where id = ?1',
+          documentId,
+        );
+        let nextRevision: number;
+        if (current === undefined) {
+          if (expectedRevision !== null && expectedRevision !== 0) {
+            throw new ParticipantError('revision_conflict', 'HBS 文档尚不存在，版本不匹配。', {currentRevision: 0});
+          }
+          nextRevision = 1;
+          await context.db.run(
+            'insert into hbs_text_documents (id, revision, content, baseline) values (?1, ?2, ?3, ?4)',
+            [documentId, nextRevision, content, baseline],
+          );
+        } else {
+          const currentRevision = Number(current.revision);
+          if (expectedRevision !== null && expectedRevision !== currentRevision) {
+            throw new ParticipantError('revision_conflict', `HBS 文档版本冲突；当前版本为 v${currentRevision}。`, {currentRevision});
+          }
+          nextRevision = currentRevision + 1;
+          await context.db.run(
+            'update hbs_text_documents set revision = ?2, content = ?3, baseline = ?4 where id = ?1 and revision = ?5',
+            [documentId, nextRevision, content, baseline, currentRevision],
+          );
+        }
+        const result = {
+          documentId,
+          revision: nextRevision,
+          contentSha256: createHash('sha256').update(content, 'utf8').digest('hex'),
+        };
+        if (receiptId !== null && receiptId.length > 0) {
+          await context.db.run(
+            'insert into hbs_commit_receipts (kind, resource_id, request_id, fingerprint, result_json) values (?1, ?2, ?3, ?4, ?5)',
+            [kind, documentId, receiptId, fingerprint, JSON.stringify(result)],
+          );
+        }
+        return result;
+      },
+    },
+  });
+}

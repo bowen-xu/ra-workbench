@@ -1,0 +1,250 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {symlink} from 'node:fs/promises';
+import {join} from 'node:path';
+import {code, fixture, json, sdk, start, writePackage} from './plugin-data-fixture.mts';
+
+const PARTICIPANT_BACKEND = `#!/usr/bin/env node
+import {serveBackend, BackendFailure} from ${JSON.stringify(sdk)};
+const text = value => ({kind: 'text', value});
+await serveBackend({
+  async read_core_views({read}) {
+    return {
+      tags: (await read('read_tags')).map(([id, name]) => ({id: id.value, name: name.value})),
+      objects: (await read('read_objects')).map(([sha, mime, size]) => ({sha: sha.value, mime: mime.value, size: Number(size.value)})),
+      projects: (await read('read_projects')).map(([id, title]) => ({id: id.value, title: title.value})),
+      members: (await read('read_members')).map(([p, item]) => ({projectId: p.value, itemId: item.value})),
+      pages: (await read('read_pages')).map(([id, title, status]) => ({id: id.value, title: title.value, status: status.value})),
+      blocks: (await read('read_blocks')).map(([id, pageId, plain]) => ({id: id.value, pageId: pageId.value, plain: plain.value})),
+    };
+  },
+  async direct_base_table({read}) {
+    await read('peek_tags_base');
+    return null;
+  },
+  async compose_records({payload, write, callParticipant}) {
+    const tags = await callParticipant('core.tags', 'ensure', {names: payload.tags});
+    const page = await callParticipant('core.notes', 'createPage', {
+      title: payload.pageTitle,
+      blocks: [{blockType: 'paragraph', plainText: payload.blockText}],
+    });
+    const member = await callParticipant('core.project-members', 'attach', {
+      projectId: payload.projectId, itemId: payload.itemId,
+    });
+    const obj = await callParticipant('core.content-objects', 'putBytes', {
+      bytesBase64: Buffer.from(payload.objectText, 'utf8').toString('base64'),
+      mimeType: 'text/plain',
+    });
+    const hbs = await callParticipant('core.hbs', 'commitText', {
+      documentId: payload.hbsId, content: payload.hbsContent, expectedRevision: 0, receiptId: payload.hbsReceipt,
+    });
+    await write('record_insert', [text(payload.itemId), text(page.id), text(obj.sha256)]);
+    if (payload.failAfter) throw new BackendFailure('sample_forced_rollback', 'abort after participants');
+    return {tags, page, member, obj, hbs};
+  },
+  async verify_authorizer_restored({read, callParticipant}) {
+    await callParticipant('core.notes', 'getPage', {id: 'missing'});
+    await read('peek_tags_base');
+    return null;
+  },
+  async call_undeclared({callParticipant}) {
+    return callParticipant('core.hbs', 'readDocument', {documentId: 'x'});
+  },
+  async write_in_read_op({callParticipant}) {
+    return callParticipant('core.tags', 'ensure', {names: ['blocked']});
+  },
+  async read_participants({payload, callParticipant}) {
+    const page = await callParticipant('core.notes', 'getPage', {id: payload.pageId});
+    const bytes = await callParticipant('core.content-objects', 'readBytes', {sha256: payload.sha256});
+    const doc = await callParticipant('core.hbs', 'readDocument', {documentId: payload.hbsId});
+    return {page, bytes, doc};
+  },
+  async hbs_replay({payload, callParticipant}) {
+    return callParticipant('core.hbs', 'commitText', payload);
+  },
+  async workspace_roundtrip({payload, callParticipant}) {
+    await callParticipant('core.workspace-files', 'createDirectory', {scope: payload.scope, relativePath: 'sub'});
+    const written = await callParticipant('core.workspace-files', 'writeText', {
+      scope: payload.scope, relativePath: 'sub/doc.txt', content: payload.content,
+    });
+    await callParticipant('core.workspace-files', 'rename', {
+      scope: payload.scope, fromPath: 'sub/doc.txt', toPath: 'sub/final.txt',
+    });
+    const read = await callParticipant('core.workspace-files', 'readText', {
+      scope: payload.scope, relativePath: 'sub/final.txt',
+    });
+    const listed = await callParticipant('core.workspace-files', 'list', {scope: payload.scope});
+    return {written, read, listed};
+  },
+  async workspace_conflict({payload, callParticipant}) {
+    return callParticipant('core.workspace-files', 'writeText', {
+      scope: payload.scope, relativePath: 'sub/final.txt', content: 'newer', expectedSha256: '0'.repeat(64),
+    });
+  },
+  async workspace_read_only({payload, callParticipant}) {
+    return callParticipant('core.workspace-files', 'readText', {scope: payload.scope, relativePath: payload.relativePath});
+  },
+  async run_process({payload, callParticipant}) {
+    return callParticipant('core.process', payload.action, payload.args);
+  },
+}, {input: process.stdin, write: bytes => process.stdout.write(bytes)});
+`;
+
+const PARTICIPANT_STATEMENTS = {
+  read_tags: ['read', 'select id, name from core_tags_v1 order by name', [], [['text', false], ['text', false]]],
+  read_objects: ['read', 'select sha256, mime_type, byte_size from core_content_objects_v1 order by sha256', [], [['text', false], ['text', false], ['integer', false]]],
+  read_projects: ['read', 'select id, title from core_projects_v1 order by id', [], [['text', false], ['text', false]]],
+  read_members: ['read', 'select project_id, item_id from core_project_members_v1 order by project_id, item_id', [], [['text', false], ['text', false]]],
+  read_pages: ['read', 'select id, title, status from core_note_pages_v1 order by id', [], [['text', false], ['text', false], ['text', false]]],
+  read_blocks: ['read', 'select id, page_id, plain_text from core_note_blocks_v1 order by id', [], [['text', false], ['text', true], ['text', false]]],
+  peek_tags_base: ['read', 'select id, name from tags', [], [['text', false], ['text', false]]],
+  record_insert: ['write', 'insert into sample_part__records (id, page_id, object_sha) values (?1, ?2, ?3)', [['text', false], ['text', false], ['text', false]], []],
+} as const;
+
+const PARTICIPANT_OPERATIONS = [
+  ['read_core_views', 'read'],
+  ['direct_base_table', 'read'],
+  ['compose_records', 'write'],
+  ['verify_authorizer_restored', 'read'],
+  ['call_undeclared', 'read'],
+  ['write_in_read_op', 'read'],
+  ['read_participants', 'read'],
+  ['hbs_replay', 'write'],
+  ['workspace_roundtrip', 'write'],
+  ['workspace_conflict', 'write'],
+  ['workspace_read_only', 'read'],
+  ['run_process', 'read'],
+] as const;
+
+test('Core public read views (migration 243) and first Core participants run atomically and enforce boundaries', async t => {
+  const f = await fixture(t);
+  await writePackage(join(f.packages, 'sample-part'), 'sample-part', [
+    'create table sample_part__records (id text primary key, page_id text not null, object_sha text not null);',
+  ], {
+    reads: ['core_tags_v1', 'core_content_objects_v1', 'core_projects_v1', 'core_project_members_v1', 'core_note_pages_v1', 'core_note_blocks_v1'],
+    participants: ['core.tags', 'core.project-members', 'core.notes', 'core.content-objects', 'core.hbs', 'core.workspace-files', 'core.process'],
+    backend: PARTICIPANT_BACKEND,
+    statements: PARTICIPANT_STATEMENTS,
+    operations: PARTICIPANT_OPERATIONS,
+  });
+  await writePackage(join(f.packages, 'sample-restricted'), 'sample-restricted', [], {
+    participants: ['core.tags'],
+    backend: PARTICIPANT_BACKEND,
+    statements: PARTICIPANT_STATEMENTS,
+    operations: PARTICIPANT_OPERATIONS,
+  });
+
+  const app = await start(t, f, 15_000);
+  await app.core("insert into research_projects(id, title, summary, created_at) values('proj-1', 'Core Project', 's', '2026-12-04T00:00:00.000Z');");
+
+  // 1. Direct access to Core base tables is still denied; authorizer is restored after participant calls.
+  await assert.rejects(() => app.run('direct_base_table', {}, undefined, 'sample-part'), code('plugin_data_denied'));
+  await assert.rejects(() => app.run('verify_authorizer_restored', {}, undefined, 'sample-part'), code('plugin_data_denied'));
+
+  // 2. Undeclared participant and write participant inside read operation are refused.
+  await assert.rejects(() => app.run('call_undeclared', {}, undefined, 'sample-restricted'), code('plugin_participant_denied'));
+  await assert.rejects(() => app.run('write_in_read_op', {}, undefined, 'sample-part'), code('plugin_participant_read_only'));
+
+  // 3. Rollback atomicity: plugin failure after participants leaves zero Core rows committed.
+  await assert.rejects(() => app.run('compose_records', {
+    tags: ['rolled-back-tag'],
+    pageTitle: 'Rolled Back Note',
+    blockText: 'lost',
+    projectId: 'proj-1',
+    itemId: 'item-rollback',
+    objectText: 'transient',
+    hbsId: 'doc-rollback',
+    hbsContent: 'transient',
+    hbsReceipt: 'hbs-r-0',
+    failAfter: true,
+  }, 'req-rollback', 'sample-part'), code('sample_forced_rollback', 'rolledBack'));
+
+  const viewsAfterRollback = json(await app.run('read_core_views', {}, undefined, 'sample-part'));
+  assert.deepEqual(viewsAfterRollback.tags, []);
+  assert.deepEqual(viewsAfterRollback.members, []);
+  assert.deepEqual(viewsAfterRollback.pages, []);
+
+  // 4. Successful multi-participant atomic commit + Core public read views + participant readback.
+  const committed = json(await app.run('compose_records', {
+    tags: ['alpha', 'beta', 'alpha'],
+    pageTitle: 'Shared Core Note',
+    blockText: 'First block',
+    projectId: 'proj-1',
+    itemId: 'item-1',
+    objectText: 'hello content object',
+    hbsId: 'doc-1',
+    hbsContent: 'initial body',
+    hbsReceipt: 'hbs-r-1',
+    failAfter: false,
+  }, 'req-commit-1', 'sample-part'));
+  assert.equal(committed.tags.tags.length, 2);
+  assert.equal(committed.member.attached, true);
+  assert.equal(committed.hbs.revision, 1);
+
+  const views = json(await app.run('read_core_views', {}, undefined, 'sample-part'));
+  assert.deepEqual(views.tags.map((x: {name: string}) => x.name), ['alpha', 'beta']);
+  assert.equal(views.projects[0]?.id, 'proj-1');
+  assert.deepEqual(views.members, [{projectId: 'proj-1', itemId: 'item-1'}]);
+  assert.equal(views.pages[0]?.title, 'Shared Core Note');
+  assert.equal(views.blocks[0]?.plain, 'First block');
+  assert.equal(views.objects.some((o: {sha: string}) => o.sha === committed.obj.sha256), true);
+
+  // HBS receipt replay & conflict check.
+  const hbsReplay = json(await app.run('hbs_replay', {
+    documentId: 'doc-1', content: 'initial body', expectedRevision: 0, receiptId: 'hbs-r-1',
+  }, 'req-hbs-replay', 'sample-part'));
+  assert.equal(hbsReplay.revision, 1);
+  await assert.rejects(() => app.run('hbs_replay', {
+    documentId: 'doc-1', content: 'stale edit', expectedRevision: 0, receiptId: 'hbs-r-2',
+  }, 'req-hbs-conflict', 'sample-part'), code('revision_conflict'));
+
+  // 5. Scoped workspace files (CRUD, conflict, symlink refusal).
+  const ws = json(await app.run('workspace_roundtrip', {scope: 'scope-1', content: 'hello workspace'}, 'req-ws-1', 'sample-part'));
+  assert.equal(ws.read.content, 'hello workspace');
+  assert.deepEqual(ws.listed.entries.map((e: {relativePath: string}) => e.relativePath), ['sub', 'sub/final.txt']);
+  await assert.rejects(() => app.run('workspace_conflict', {scope: 'scope-1'}, 'req-ws-conflict', 'sample-part'), code('file_conflict'));
+  await symlink('/etc/hosts', join(app.store.pluginWorkspacesDirectory(), 'sample-part', 'scope-1', 'escape.txt'));
+  await assert.rejects(() => app.run('workspace_read_only', {scope: 'scope-1', relativePath: 'escape.txt'}, undefined, 'sample-part'), code('unsafe_path'));
+
+  // 6. Bounded child-process execution (probeTools, run, truncation, timeout, invalid program refusal).
+  const probed = json(await app.run('run_process', {action: 'probeTools', args: {names: ['node', 'nonexistent_ra_tool_xyz']}}, undefined, 'sample-part'));
+  assert.equal(probed.tools[0]?.available, true);
+  assert.equal(probed.tools[1]?.available, false);
+
+  const ran = json(await app.run('run_process', {
+    action: 'run',
+    args: {program: 'node', args: ['-e', 'process.stdout.write("bounded-ok")'], scope: 'scope-1', offline: true},
+  }, undefined, 'sample-part'));
+  assert.equal(ran.exitCode, 0);
+  assert.equal(ran.stdout, 'bounded-ok');
+  assert.equal(ran.timedOut, false);
+
+  const truncated = json(await app.run('run_process', {
+    action: 'run',
+    args: {program: 'node', args: ['-e', 'process.stdout.write("x".repeat(2048))'], scope: 'scope-1', maxOutputBytes: 256, offline: true},
+  }, undefined, 'sample-part'));
+  assert.equal(truncated.truncated, true);
+  assert.equal(truncated.stdout.length, 256);
+
+  const timedOut = json(await app.run('run_process', {
+    action: 'run',
+    args: {program: 'node', args: ['-e', 'setTimeout(() => {}, 5000)'], scope: 'scope-1', timeoutMs: 200, offline: true},
+  }, undefined, 'sample-part'));
+  assert.equal(timedOut.timedOut, true);
+
+  await assert.rejects(() => app.run('run_process', {
+    action: 'run',
+    args: {program: '/bin/sh', args: ['-c', 'echo hi'], scope: 'scope-1'},
+  }, undefined, 'sample-part'), code('invalid_input'));
+
+  // 7. Cold reopen verifies persistence of all Core participant records & content bytes.
+  await app.close();
+  const reopened = await start(t, f, 15_000);
+  const readback = json(await reopened.run('read_participants', {
+    pageId: committed.page.id, sha256: committed.obj.sha256, hbsId: 'doc-1',
+  }, undefined, 'sample-part'));
+  assert.equal(readback.page.title, 'Shared Core Note');
+  assert.equal(Buffer.from(readback.bytes.bytesBase64, 'base64').toString('utf8'), 'hello content object');
+  assert.equal(readback.doc.content, 'initial body');
+  assert.equal(readback.doc.revision, 1);
+});

@@ -20,6 +20,7 @@
     "tests/contracts/plugin-data-fixture.mts",
     "tests/contracts/plugin-data.test.mts",
     "tests/contracts/plugin-data-ownership.test.mts",
+    "tests/contracts/plugin-data-participants.test.mts",
     "tests/contracts/map-upgrade.test.mts",
     "tests/contracts/bibliography-adoption-recovery-fixture.mts",
     "tests/contracts/bibliography-mutation-routing-fixture.mts",

@@ -27,6 +27,7 @@ export interface PluginData {
   readonly statements: ReadonlyMap<string, AcceptedDataResource>;
   readonly operations: ReadonlyMap<string, PluginDataOperation>;
   readonly onDelete: readonly PluginDataDeleteHandler[];
+  readonly participants: readonly string[];
   readonly backend: string | undefined;
 }
 
@@ -61,7 +62,7 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
   const backendValue = manifest.backend as Record<string, unknown> | undefined;
   const backend = backendValue === undefined ? undefined : relativePath(backendValue.entry, fail, 'backend.entry');
   const declaration = manifest.data === undefined
-    ? {adopts: [], foreignKeyTargets: [], triggers: [], views: [], reads: [], migrations: [], statements: [], operations: [], onDelete: []}
+    ? {adopts: [], foreignKeyTargets: [], triggers: [], views: [], reads: [], migrations: [], statements: [], operations: [], onDelete: [], participants: []}
     : decodePluginData(manifest.data, fail, (value, field) => relativePath(value, fail, field), provides, backend !== undefined);
   const migrations: PluginMigration[] = [];
   for (const migration of declaration.migrations) {

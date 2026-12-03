@@ -14,6 +14,7 @@ import {loadPluginData, type PluginData} from './declaration.mts';
 import {notifyDeleteListeners} from './delete-notifications.mts';
 import type {PluginSchemaStatus} from './migrations.mts';
 import {PluginDataError} from './errors.mts';
+import {createDefaultParticipantRegistry, ParticipantError, type PluginParticipantRegistry} from './participants/index.mts';
 
 /** Limits of one plugin transaction. Other writes wait while it runs. */
 export const OPERATION_DEADLINE_MS = 30_000, STATEMENT_LIMIT = 10_000, RECEIPT_LIMIT = 256;
@@ -46,8 +47,12 @@ export class PluginDataService implements AsyncDisposable {
   private store: AppStore | undefined;
   private readonly declarations = new Map<string, Promise<PluginData | undefined>>();
   private readonly backends = new Map<string, BackendSlot>();
+  private readonly participants: PluginParticipantRegistry;
   private stopped = false;
-  constructor(private readonly catalog: RuntimePluginCatalog, private readonly options: {readonly deadlineMs?: number} = {}) {}
+  constructor(private readonly catalog: RuntimePluginCatalog,
+    private readonly options: {readonly deadlineMs?: number; readonly participants?: PluginParticipantRegistry} = {}) {
+    this.participants = options.participants ?? createDefaultParticipantRegistry();
+  }
 
   /** The store opened with these packages' schemas. */
   attach(store: AppStore): void {this.store = store;}
@@ -91,7 +96,7 @@ export class PluginDataService implements AsyncDisposable {
         backend = slot.backend = await PluginBackend.start(this.catalog, data);
       }
       const guard = await store.connection();
-      try {return await transact(guard, backend, data, schema, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS);}
+      try {return await transact(guard, store, this.participants, backend, data, schema, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS);}
       finally {await guard.close();}
     });
   }
@@ -133,7 +138,7 @@ function storageFailure(code: string, phase: string, cause: unknown, outcome: 'n
     {phase, databaseError: SafeDatabaseError.sql(phase, cause).toJSON()}, {cause});
 }
 
-async function transact(guard: DatabaseGuard, backend: PluginBackend, data: PluginData, schema: Extract<PluginSchemaStatus, {kind: 'ready'}>, access: 'read' | 'write', request: PluginOperationRequest, deadlineMs: number): Promise<JsonValue> {
+async function transact(guard: DatabaseGuard, store: AppStore, participants: PluginParticipantRegistry, backend: PluginBackend, data: PluginData, schema: Extract<PluginSchemaStatus, {kind: 'ready'}>, access: 'read' | 'write', request: PluginOperationRequest, deadlineMs: number): Promise<JsonValue> {
   const db = guard.raw;
   if (db.pluginPolicy === undefined) throw new PluginDataError('plugin_data_policy_unavailable', '当前数据库连接不能限制插件语句。', 'notStarted');
   const digest = payloadDigest(request.operation, request.payload);
@@ -192,6 +197,42 @@ async function transact(guard: DatabaseGuard, backend: PluginBackend, data: Plug
         try {affected = await notifyDeleteListeners(db, message.entity, message.recordId, activePolicy);}
         catch (cause) {backend.end(); throw cause;}
         await backend.send({type: 'result', id, sequence: message.sequence, result: {kind: 'affected', value: affected}}, request.signal);
+        continue;
+      }
+      if (message.type === 'participant') {
+        if (message.id !== id || message.sequence !== executed) {
+          backend.end(); throw backend.failure('plugin_backend_protocol_invalid', '插件后台进程的请求不符合协议。');
+        }
+        if (++executed > STATEMENT_LIMIT) {backend.end(); throw backend.failure('plugin_backend_statement_limit', '插件操作执行的语句超过上限。');}
+        if (!data.participants.includes(message.participant)) {
+          await backend.send({type: 'error', id, sequence: message.sequence, error: {
+            code: 'plugin_participant_denied', message: `插件未声明 Core 参与者：${message.participant}。`,
+          }}, request.signal);
+          continue;
+        }
+        let participantOutput: JsonValue;
+        // Core participants run outside the plugin SQLite authorizer (ADR 0017 §4.2)
+        // in the same active transaction; restore the plugin policy before returning.
+        await db.pluginPolicy(null); policy = false;
+        try {
+          participantOutput = await participants.invoke({
+            pluginId: data.pluginId, packageKey: data.packageKey, operationAccess: access, db, store,
+            ...(request.signal === undefined ? {} : {signal: request.signal}),
+          }, message.participant, message.action, message.payload);
+        } catch (cause) {
+          if (cause instanceof ParticipantError) {
+            await db.pluginPolicy(activePolicy); policy = true;
+            await backend.send({type: 'error', id, sequence: message.sequence, error: {
+              code: cause.code, message: cause.message,
+              ...(cause.details === undefined ? {} : {details: plainJson(cause.details)}),
+            }}, request.signal);
+            continue;
+          }
+          backend.end();
+          throw cause;
+        }
+        await db.pluginPolicy(activePolicy); policy = true;
+        await backend.send({type: 'participantResult', id, sequence: message.sequence, result: plainJson(participantOutput)}, request.signal);
         continue;
       }
       if (message.type !== 'execute' || message.id !== id || message.sequence !== executed) {
