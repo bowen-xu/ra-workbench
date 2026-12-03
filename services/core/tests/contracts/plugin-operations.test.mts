@@ -8,6 +8,7 @@ import {NodeApplicationHandle} from '../../src/runtime/app-handle.mts';
 import {RuntimeEvents} from '../../src/runtime-events.mts';
 import {RuntimePluginCatalog} from '../../src/runtime-plugins/index.mts';
 import {dispatchPluginOperation, PLUGIN_OPERATION_COMMAND} from '../../src/runtime-plugins/host-operations/index.mts';
+import {PluginNativeOperationService, type PluginNativeOperationExecutor} from '../../src/runtime-plugins/host-operations/service.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 
 const encode = (value: unknown): Uint8Array => Buffer.from(JSON.stringify(value));
@@ -27,6 +28,11 @@ function context(root: string): CommandContext {
     windowResources: {entries: () => new Map<number, object>().entries(), add: unavailable, get: unavailable, take: unavailable}} as unknown as CommandContext['webview'],
     attachments: {revealItemsInDirectory: unavailable}, updates: {check: unavailable, emit: unavailable, restart: unavailable}, dictionary: {get: unavailable},
     download: {downloadDirectory: unavailable}, noteExport: {assetResolver: unavailable}, compile: {agentCompileSynctex: unavailable}, confirmQuit: unavailable};
+}
+function native(context: CommandContext, executor: PluginNativeOperationExecutor): void {
+  const service = new PluginNativeOperationService();
+  service.setExecutor(executor);
+  context.application.manage('PluginNativeOperationService', service);
 }
 async function plugin(root: string, id: string, capabilities: readonly string[]): Promise<void> {
   const directory = join(root, 'packages', id); await mkdir(directory, {recursive: true});
@@ -81,9 +87,12 @@ test('declared runtime operations reach their owner with the routed package iden
   const root = await isolated(t), ctx = context(root); await nativePlugin(root, 'renamed-literature', ['literature.reference-records']);
   await using catalog = new RuntimePluginCatalog(join(root, 'packages')); ctx.application.manage('RuntimePluginCatalog', catalog);
   const packageKey = (await catalog.discover()).packages[0]!.packageKey; let routed: unknown;
-  const reply = await dispatchPluginOperation(ctx, 'id', encode({packageKey, capability: 'literature.reference-records', operation: 'list_runtime_reference_records', payload: {paperId: 'paper'}}),
-    async (_context, requestId, command, payload) => {routed = {command, payload: parse(payload)}; return {requestId, command, ok: true, result: {kind: 'bytes', bytes: new Uint8Array([1, 2])}};});
-  assert.deepEqual(routed, {command: 'list_runtime_reference_records', payload: {paperId: 'paper', packageKey}});
+  native(ctx, async (_context, requestId, command, packageKey, payload) => {
+    routed = {command, packageKey, payload: parse(payload)};
+    return {requestId, command, ok: true, result: {kind: 'bytes', bytes: new Uint8Array([1, 2])}};
+  });
+  const reply = await dispatchPluginOperation(ctx, 'id', encode({packageKey, capability: 'literature.reference-records', operation: 'list_runtime_reference_records', payload: {paperId: 'paper'}}));
+  assert.deepEqual(routed, {command: 'list_runtime_reference_records', packageKey, payload: {paperId: 'paper'}});
   // Byte results keep their own encoding.
   assert.deepEqual(reply, {requestId: 'id', command: PLUGIN_OPERATION_COMMAND, ok: true, result: {kind: 'bytes', bytes: new Uint8Array([1, 2])}});
 });
@@ -92,12 +101,14 @@ test('native package operations use the declared capability without a Core domai
   const root = await isolated(t), ctx = context(root); await nativePlugin(root);
   await using catalog = new RuntimePluginCatalog(join(root, 'packages')); ctx.application.manage('RuntimePluginCatalog', catalog);
   const packageKey = (await catalog.discover()).packages[0]!.packageKey; let routed: unknown;
+  native(ctx, async (_context, requestId, command, packageKey, payload) => {
+    routed = {command, packageKey, payload: parse(payload)};
+    return {requestId, command, ok: true, result: {kind: 'json', bytes: encode({items: []})}};
+  });
   const reply = await dispatchPluginOperation(ctx, 'id', encode({
     packageKey, capability: 'writing.project-files', operation: 'list_runtime_manuscripts', payload: {},
-  }), async (_context, requestId, command, payload) => {
-    routed = {command, payload: parse(payload)}; return {requestId, command, ok: true, result: {kind: 'json', bytes: encode({items: []})}};
-  });
-  assert.deepEqual(routed, {command: 'list_runtime_manuscripts', payload: {packageKey}});
+  }));
+  assert.deepEqual(routed, {command: 'list_runtime_manuscripts', packageKey, payload: {}});
   assert.equal(reply.ok, true);
 });
 
@@ -106,9 +117,10 @@ test('native operation admission follows the package declaration when present', 
   await nativePlugin(root, 'declared-native', ['example.read'], ['list_runtime_manuscripts']);
   await using catalog = new RuntimePluginCatalog(join(root, 'packages')); ctx.application.manage('RuntimePluginCatalog', catalog);
   const packageKey = (await catalog.discover()).packages[0]!.packageKey;
+  native(ctx, async (_context, requestId, command) => ({requestId, command, ok: true, result: {kind: 'json', bytes: encode({})}}));
   const invoke = (operation: string) => dispatchPluginOperation(ctx, 'id', encode({
     packageKey, capability: 'example.read', operation, payload: {},
-  }), async (_context, requestId, command) => ({requestId, command, ok: true, result: {kind: 'json', bytes: encode({})}}));
+  }));
   assert.equal((await invoke('list_runtime_manuscripts')).ok, true);
   const rejected = await invoke('list_runtime_literature');
   assert.equal(rejected.ok, false);

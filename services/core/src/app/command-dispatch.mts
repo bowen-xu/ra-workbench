@@ -22,7 +22,7 @@ function runtimeFailure(code: string, message: string, phase: CommandRuntimeFail
  * framework failures retain request identity without cloning arbitrary exception objects.
  */
 export async function dispatchCoreCommand(context: CommandContext, requestId: string, command: string, payload: Uint8Array): Promise<CommandReply> {
-  if (command === PLUGIN_OPERATION_COMMAND) return dispatchPluginOperation(context, requestId, payload, dispatchCoreCommand);
+  if (command === PLUGIN_OPERATION_COMMAND) return dispatchPluginOperation(context, requestId, payload);
   if (isExtensionCommand(command)) return dispatchExtensionCommand(context, requestId, command, payload);
   const identity = {requestId, command}; let result: unknown;
   try {result = await executeCoreCommand(context, command, payload);} catch (cause) {

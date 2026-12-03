@@ -35,7 +35,7 @@ function decode(bytes: Uint8Array): PluginOperationRequest {
 /** Selects the operation by capability, then checks the discovered package's
  * own declaration. Domain results and errors keep their original encoding. */
 export async function dispatchPluginOperation(context: CommandContext, requestId: string, bytes: Uint8Array,
-  dispatch: (context: CommandContext, requestId: string, command: string, payload: Uint8Array) => Promise<CommandReply>): Promise<CommandReply> {
+): Promise<CommandReply> {
   const identity = {requestId, command: PLUGIN_OPERATION_COMMAND};
   const declared = (error: JsonValue): CommandReply => ({...identity, ok: false, error: {kind: 'declared', bytes: encodeJsonValue(error)}});
   let request: PluginOperationRequest;
@@ -61,8 +61,7 @@ export async function dispatchPluginOperation(context: CommandContext, requestId
       const reply = await native.execute(context, requestId, request.operation, request.packageKey, encodeJsonValue(request.payload));
       return {...reply, ...identity};
     }
-    const reply = await dispatch(context, requestId, request.operation, encodeJsonValue({...request.payload, packageKey: request.packageKey}));
-    return {...reply, ...identity};
+    throw new PluginOperationError('plugin_operation_unavailable', '插件原生操作拥有者不可用。', diagnostic);
   } catch (cause) {
     if (cause instanceof PluginOperationError || cause instanceof RuntimePluginError || cause instanceof PluginDataError) return declared(cause.toJSON());
     if (cause instanceof ApplicationHandleError) return {...identity, ok: false, error: {kind: 'runtime', failure: {code: cause.code, message: cause.message, phase: 'execute'}}};
