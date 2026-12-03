@@ -13,13 +13,16 @@ export interface PluginCrossing {readonly kind: 'trigger' | 'view'; readonly nam
 export type PluginSchemaStatus = {readonly kind: 'ready'; readonly version: number; readonly objects: readonly string[];
     /** Triggers on the plugin's tables whose statements are Core's, not the plugin's. */
     readonly hostTriggers: readonly string[];
+    /** CTE names declared inside Core's own hostTriggers/views; enabled only for
+     * write statements whose SQL contains no WITH clause. */
+    readonly hostCtes?: readonly string[];
     /** Parent key columns of Core tables the plugin's tables reference. */
     readonly references: readonly (readonly [string, string])[];
     /** Core triggers and views outside the plugin that still reach its tables. */
     readonly crossings: readonly PluginCrossing[]} | {readonly kind: 'refused'; readonly error: PluginDataError};
 /** What the plugin may act on this run. */
-interface GrantedObjects {readonly objects: readonly string[]; readonly hostTriggers: readonly string[]; readonly references: readonly (readonly [string, string])[];
-  readonly crossings: readonly PluginCrossing[]}
+interface GrantedObjects {readonly objects: readonly string[]; readonly hostTriggers: readonly string[]; readonly hostCtes?: readonly string[];
+  readonly references: readonly (readonly [string, string])[]; readonly crossings: readonly PluginCrossing[]}
 interface SchemaRow {readonly type: string; readonly name: string; readonly tbl_name: string; readonly sql: string}
 
 async function recorded(connection: Connection, pluginId: string): Promise<Map<number, string>> {
@@ -190,6 +193,7 @@ async function adoptedObjects(connection: Connection, plugin: PluginData): Promi
   }
   const own = (name: string): boolean => name.startsWith(plugin.prefix) || objects.has(name);
   const all = await schema(connection);
+  const hostCtes = new Set<string>();
   if (hostTriggers.size > 0) {
     const adoptedTables = new Set((await adoptions(connection)).keys());
     const coreTable = (name: string): boolean => !own(name) && !adoptedTables.has(name) && !name.includes('__');
@@ -203,12 +207,18 @@ async function adoptedObjects(connection: Connection, plugin: PluginData): Promi
     }
     const writeTarget = /(?:insert\s+(?:or\s+[a-z]+\s+)?into|update\s+(?:or\s+[a-z]+\s+)?|delete\s+from)\s+(?:main\.)?"?([a-z][a-z0-9_]*)"?/giu;
     const fromTarget = /(?:from|join)\s+(?:main\.)?"?([a-z][a-z0-9_]*)"?/giu;
+    const cteTarget = /\bwith\s+(?:recursive\s+)?([a-z][a-z0-9_]*)\s*(?:\([^)]*\))?\s*as\b/giu;
+    const pluginSql = [...all.triggers, ...all.views].filter(item => own(lower(item.name))).map(item => item.sql).join('\n');
     const queue = [...hostTriggers];
     while (queue.length > 0) {
       const current = queue.shift()!;
       const trigger = triggersByName.get(current);
       const sql = trigger?.sql ?? viewsByName.get(current)?.sql ?? '';
       if (sql === '') continue;
+      for (const match of sql.matchAll(cteTarget)) {
+        const cteName = lower(match[1]!);
+        if (!own(cteName) && !hostTriggers.has(cteName) && !mentions(pluginSql, cteName)) hostCtes.add(cteName);
+      }
       for (const match of sql.matchAll(fromTarget)) {
         const viewName = lower(match[1]!);
         if (viewsByName.has(viewName) && !own(viewName) && !viewName.includes('__') && !hostTriggers.has(viewName)) {
@@ -227,7 +237,13 @@ async function adoptedObjects(connection: Connection, plugin: PluginData): Promi
     }
   }
   const tables = all.tables.map(lower);
-  return {objects: [...objects].sort(), hostTriggers: [...hostTriggers].sort(), references: await references(connection, tables, own, plugin), crossings: []};
+  return {
+    objects: [...objects].sort(),
+    hostTriggers: [...hostTriggers].sort(),
+    ...(hostCtes.size === 0 ? {} : {hostCtes: [...hostCtes].sort()}),
+    references: await references(connection, tables, own, plugin),
+    crossings: [],
+  };
 }
 async function recordedCrossings(connection: Connection, pluginId: string): Promise<PluginCrossing[]> {
   const rows = await connection.all('select kind, object_name, table_name from plugin_data_crossings where plugin_id = ?1 order by kind, object_name, table_name', pluginId);

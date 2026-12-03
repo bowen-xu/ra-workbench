@@ -246,6 +246,12 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
           message: '语句未声明，或只读操作请求了写入语句。'}}, request.signal);
         continue;
       }
+      const useHostCtes = statement.grant().access === 'write'
+        && (schema.hostCtes?.length ?? 0) > 0
+        && !/\bwith\b/iu.test(statement.sql());
+      if (useHostCtes) {
+        await db.pluginPolicy({...activePolicy, hostTriggers: [...schema.hostTriggers, ...schema.hostCtes!]});
+      }
       try {
         result = await executeOnConnection(db, statement, {id: statement.grant().id, version: statement.grant().version, arguments: message.arguments},
           statement.grant().access, true);
@@ -256,6 +262,8 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
         await backend.send({type: 'error', id, sequence: message.sequence, error: {code: denied ? 'plugin_data_denied' : cause.code,
           message: denied ? '插件只能访问自己的数据。' : cause.message, details: plainJson(cause.toJSON() as JsonValue)}}, request.signal);
         continue;
+      } finally {
+        if (useHostCtes) await db.pluginPolicy(activePolicy);
       }
       await backend.send({type: 'result', id, sequence: message.sequence, result}, request.signal);
     }

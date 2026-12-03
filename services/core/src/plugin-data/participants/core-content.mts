@@ -224,4 +224,25 @@ export function registerCoreContentParticipants(registry: PluginParticipantRegis
       },
     },
   });
+
+  registry.register('core.docling', {
+    forgetAttachmentParses: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '解析记录清理请求无效。');
+        const attachmentId = requirePayloadString(record, 'attachmentId', '附件标识无效。').trim();
+        if (attachmentId.length === 0) throw new ParticipantError('invalid_input', '附件标识不能为空。');
+        try {
+          const result = await context.db.run('delete from docling_parse_runs where attachment_id = ?1', [attachmentId]);
+          return {deleted: result.changes};
+        } catch (cause) {
+          const code = (cause as {extendedCode?: number; errno?: number})?.extendedCode ?? (cause as {errno?: number})?.errno;
+          if (code === 787 || code === 1811) {
+            throw new ParticipantError('attachment_in_use', '附件解析结果仍被已保存的研究上下文引用，无法删除。');
+          }
+          throw cause;
+        }
+      },
+    },
+  });
 }

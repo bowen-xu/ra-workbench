@@ -327,7 +327,9 @@ test('Core hostTriggers cascade through internal Core views and secondary Core t
     create table legacy_items (id text primary key, title text not null);
     create table core_mirror (id text primary key, folded text not null);
     create table core_mirror_log (id text not null);
-    create view core_mirror_values as select id, lower(title) as folded from legacy_items;
+    create view core_mirror_values as
+      with recursive tree(id, folded) as (select id, lower(title) from legacy_items)
+      select id, folded from tree;
     create trigger core_mirror_after_insert after insert on core_mirror begin
       insert into core_mirror_log(id) values (new.id);
     end;
@@ -344,6 +346,7 @@ await serveBackend({
   async put({payload, write}) {await write('put', [text(payload.id), text(payload.title)]); return payload.id;},
   async peek_view({read}) {return (await read('peek_view')).length;},
   async peek_table({read}) {return (await read('peek_table')).length;},
+  async steal_via_cte({write}) {await write('steal_via_cte'); return null;},
 }, {input: process.stdin, write: bytes => process.stdout.write(bytes)});
 `;
   await writePackage(join(f.packages, 'sample-cascade'), 'sample-cascade', [], {
@@ -353,19 +356,22 @@ await serveBackend({
       put: ['write', 'insert into legacy_items (id, title) values (?1, ?2)', [['text', false], ['text', false]], []],
       peek_view: ['read', 'select id from core_mirror_values', [], [['text', false]]],
       peek_table: ['read', 'select id from core_mirror_log', [], [['text', false]]],
+      steal_via_cte: ['write', 'with tree as (select id from core_mirror_log) insert into legacy_items(id, title) select id, id from tree', [], []],
     },
-    operations: [['put', 'write'], ['peek_view', 'read'], ['peek_table', 'read']],
+    operations: [['put', 'write'], ['peek_view', 'read'], ['peek_table', 'read'], ['steal_via_cte', 'write']],
   });
 
   app = await start(t, f);
   const status = app.store.pluginSchema('sample-cascade');
   assert.equal(status?.kind, 'ready');
   assert.deepEqual(status.hostTriggers, ['core_mirror_after_insert', 'core_mirror_values', 'legacy_items_sync']);
+  assert.deepEqual(status.hostCtes, ['tree']);
   assert.equal(json(await app.run('put', {id: 'x1', title: 'Hello'}, 'r1', 'sample-cascade')), 'x1');
   assert.deepEqual(await app.store.query(sql => sql.all('select id, folded from core_mirror')), [{id: 'x1', folded: 'hello'}]);
   assert.deepEqual(await app.store.query(sql => sql.all('select id from core_mirror_log')), [{id: 'x1'}]);
-  // Direct plugin reads on the internal Core view and secondary Core table remain denied.
+  // Direct plugin reads on internal Core objects AND forged CTE writes remain denied.
   await assert.rejects(app.run('peek_view', {}, undefined, 'sample-cascade'), code('plugin_data_denied'));
   await assert.rejects(app.run('peek_table', {}, undefined, 'sample-cascade'), code('plugin_data_denied'));
+  await assert.rejects(app.run('steal_via_cte', {}, 'r-steal', 'sample-cascade'), code('plugin_data_denied'));
   await app.close();
 });
