@@ -120,7 +120,7 @@ export async function select(catalog: RuntimePluginCatalog, explicit: string | n
     catch (cause) {throw traceRuntimeError(cause);}
     const providers = listing.packages.filter(package_ => {
       const manifest = package_.manifest;
-      return isJsonObject(manifest) && manifest.id === 'literature_library';
+      return isJsonObject(manifest) && isJsonObject(manifest.native) && manifest.native.role === 'source';
     });
     if (providers.length === 0) return null;
     if (providers.length !== 1) {
@@ -134,7 +134,7 @@ export async function select(catalog: RuntimePluginCatalog, explicit: string | n
 }
 
 export function unavailable(): NativeHostError {
-  const error = AiCommandError.from(new AiError('CapabilityUnavailable', 'literature_library.paper_reading_source'));
+  const error = AiCommandError.from(new AiError('CapabilityUnavailable', 'native.source.paper_reading_source'));
   return traceError(error.code(), error.message);
 }
 

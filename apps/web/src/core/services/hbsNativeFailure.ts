@@ -9,7 +9,7 @@ interface NativeFailure {
   readonly kind: typeof kinds[number];
   readonly phase: typeof phases[number];
   readonly outcome: typeof outcomes[number];
-  readonly pluginId: "literature_library";
+  readonly pluginId: "native.source";
   readonly code: string;
   readonly [key: string]: SafeValue;
 }
@@ -28,8 +28,8 @@ const knownFields = new Set<string>(["kind", "phase", "outcome", "pluginId", "co
 function decode(value: unknown): DecodedFailure {
   const raw = record(value), code = nativeDiagnosticIdentity(raw?.code);
   if (!raw || !member(kinds, raw.kind) || !member(phases, raw.phase) || !member(outcomes, raw.outcome)
-    || raw.pluginId !== "literature_library" || code === undefined) return {complete: false};
-  const safe: NativeFailure = {kind: raw.kind, phase: raw.phase, outcome: raw.outcome, pluginId: "literature_library", code};
+    || raw.pluginId !== "native.source" || code === undefined) return {complete: false};
+  const safe: NativeFailure = {kind: raw.kind, phase: raw.phase, outcome: raw.outcome, pluginId: "native.source", code};
   let complete = Object.keys(raw).every(key => knownFields.has(key));
   for (const field of identityFields) {
     if (!Object.hasOwn(raw, field)) continue;

@@ -9,7 +9,7 @@ import type {SourceReceipt} from './source.mts';
 import {Error} from '../note-submission.mts';
 export interface NativeDiagnostic {packageKey: string | null; instanceId: string | null; nativeRequestId: string | null; exitCode: number | null; signal: number | null; cleanupError: string | null; terminationError: NativeTerminationDiagnostic | null; resourceId: string | null; resourceVersion: number | null; phase: string | null; safeCause: string | null; sqliteCode: string | null; sqliteExtendedCode: number | null}
 export class NativeDiagnostic extends globalThis.Error {
-  readonly conversationId: string; readonly requestId: string; readonly pageId: string; pluginId = 'literature_library';
+  readonly conversationId: string; readonly requestId: string; readonly pageId: string; pluginId = 'native.source';
   constructor(receipt: SourceReceipt, key: string, readonly code: string, message: string) {super(message); this.name = 'NoteSubmissionNativeDiagnostic'; this.conversationId = receipt.conversationId; this.requestId = receipt.requestId; this.pageId = receipt.resource.id(); Object.assign(this, {packageKey: key, instanceId: null, nativeRequestId: null, exitCode: null, signal: null, cleanupError: null, terminationError: null, resourceId: null, resourceVersion: null, phase: null, safeCause: null, sqliteCode: null, sqliteExtendedCode: null});}
   override toString(): string {return `${this.code}: ${this.message} (conversationId=${this.conversationId}; requestId=${this.requestId}; pageId=${this.pageId})`;}
   toJSON(): JsonValue {return decodeJsonValue(NativeDiagnosticSerde.encode(this));}

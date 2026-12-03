@@ -2,16 +2,18 @@ import {cp, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:net';
 import path from 'node:path';
 import {startElectronDevelopment, type DevelopmentEvent} from './electron-development.mts';
+import {resolveRuntimePlugin} from './resolve-runtime-plugin.mts';
 
 const root = path.resolve(import.meta.dirname, '..');
-const writingRoot = path.resolve(root, '../plugins/ra-writing-projects');
+const writing = await resolveRuntimePlugin('project');
+const writingRoot = writing.root;
 const latest = JSON.parse(await readFile(path.join(writingRoot, 'artifacts/plugin/latest.json'), 'utf8')) as {package: string};
 const composition = await mkdtemp(path.join(root, '.tmp/native-writing-agent-'));
 const profile = await mkdtemp(path.join(composition, 'profile-'));
 const fixtureRoot = await mkdtemp('/private/tmp/research-assistant-writing-diff-agent-');
 const plugins = path.join(profile, 'plugins');
 await mkdir(plugins, {recursive: true});
-await cp(path.join(writingRoot, 'artifacts/plugin', latest.package), path.join(plugins, 'writing_projects'), {recursive: true});
+await cp(path.join(writingRoot, 'artifacts/plugin', latest.package), path.join(plugins, writing.packageId), {recursive: true});
 await writeFile(path.join(profile, 'core-initialization.json'), JSON.stringify({
   identifier: 'com.bowenxu.research-assistant.dev', version: '0.8.0', isDebugBuild: false, usesDevelopmentData: true,
   paths: {data: path.join(profile, 'data'), configuration: path.join(profile, 'configuration'), cache: path.join(profile, 'cache'), home: path.join(profile, 'home'), resources: root, development: profile},

@@ -15,7 +15,7 @@ export async function selectEditableTemplate(catalog: RuntimePluginCatalog, expl
 async function selectedKey(catalog: RuntimePluginCatalog, explicit: string | null): Promise<string> {
   if (explicit !== null) return explicit;
   let listing; try {listing = await catalog.discover();} catch (cause) {throw traceRuntimeError(cause);}
-  const providers = listing.packages.filter(package_ => isJsonObject(package_.manifest) && package_.manifest.id === 'literature_library');
+  const providers = listing.packages.filter(package_ => isJsonObject(package_.manifest) && isJsonObject(package_.manifest.native) && package_.manifest.native.role === 'source');
   if (providers.length === 1) return providers[0]!.packageKey;
   if (providers.length === 0) throw traceError('plugin_host_capability_unavailable', '结构化校验的文献提供者不可用。');
   throw traceError('plugin_host_package_ambiguous', '受控目录存在多个文献包，结构化校验未选择提供者。');

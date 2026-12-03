@@ -29,7 +29,7 @@ export async function run(request:Request,repositoryRoot=fileURLToPath(new URL('
   const packageRoot=await fs.realpath(request.packageRoot),tail=relative(temporary,packageRoot);
   if(!tail||tail==='..'||tail.startsWith('../')||isAbsolute(tail))throw new Error('context metadata fixture accepts an explicit package root below repository .tmp');
   const catalog=new RuntimePluginCatalog(packageRoot),listing=await catalog.discover();
-  if(listing.packages.length!==1||listing.packages[0]!.packageKey!==request.packageKey||!isJsonObject(listing.packages[0]!.manifest)||listing.packages[0]!.manifest.id!=='literature_library')throw new Error('context metadata fixture requires exactly the selected literature package');
+  if(listing.packages.length!==1||listing.packages[0]!.packageKey!==request.packageKey||!isJsonObject(listing.packages[0]!.manifest)||(!isJsonObject(listing.packages[0]!.manifest.native)||listing.packages[0]!.manifest.native.role!=='source'))throw new Error('context metadata fixture requires exactly the selected literature package');
   const provides=listing.packages[0]!.manifest.provides;
   if(!Array.isArray(provides)||!provides.some(value=>isJsonObject(value)&&value.id===CAPABILITY_ID&&value.version===BigInt(CAPABILITY_VERSION)))throw new Error('selected fixture package does not declare context metadata projection');
   const parent=join(temporary,'runtime-plugins');try{await fs.stat(parent);}catch{await fs.mkdir(parent);}

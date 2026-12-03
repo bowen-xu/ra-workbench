@@ -3,14 +3,16 @@ import {createServer} from 'node:net';
 import {execFileSync, spawn} from 'node:child_process';
 import path from 'node:path';
 import {startElectronDevelopment, type DevelopmentEvent} from '../scripts/electron-development.mts';
+import {resolveRuntimePlugin} from './resolve-runtime-plugin.mts';
 
 const root = path.resolve(import.meta.dirname, '..');
-const literatureRoot = path.resolve(root, '../plugins/ra-literature-library');
+const literature = await resolveRuntimePlugin('source');
+const literatureRoot = literature.root;
 const latest = JSON.parse(await readFile(path.join(literatureRoot, 'artifacts/plugin/latest.json'), 'utf8')) as {package: string};
 const composition = await mkdtemp(path.join(root, '.tmp/native-chrome-smoke-'));
 const profile = await mkdtemp(path.join(composition, 'profile-'));
 const plugins = path.join(profile, 'plugins'); await mkdir(plugins, {recursive: true});
-await cp(path.join(literatureRoot, 'artifacts/plugin', latest.package), path.join(plugins, 'literature_library'), {recursive: true});
+await cp(path.join(literatureRoot, 'artifacts/plugin', latest.package), path.join(plugins, literature.packageId), {recursive: true});
 await writeFile(path.join(profile, 'core-initialization.json'), JSON.stringify({
   identifier: 'com.bowenxu.research-assistant.dev', version: '0.8.0', isDebugBuild: false, usesDevelopmentData: true,
   paths: {data: path.join(profile, 'data'), configuration: path.join(profile, 'configuration'), cache: path.join(profile, 'cache'), home: path.join(profile, 'home'), resources: root, development: profile},
@@ -34,7 +36,7 @@ try {
     try {await owner.verify('catalog-check'); catalogReady = true;}
     catch (cause) {if (!String(cause).includes('plugin_host_busy') || attempt === 359) throw cause; await new Promise(resolve => setTimeout(resolve, 250));}
   }
-  const connectorRoot = path.join(root, '..', 'plugins', 'ra-literature-library', 'connector');
+  const connectorRoot = path.join(literatureRoot, 'connector');
   for (let attempt = 0; attempt < 40; attempt++) {
     try {
       const response = await fetch('http://127.0.0.1:23121/connector/ping', {headers: {

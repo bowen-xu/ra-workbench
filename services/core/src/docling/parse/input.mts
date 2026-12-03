@@ -38,7 +38,7 @@ async function capture(store: AppStore, itemId: string, attachmentId: string): P
         }
         throw new DoclingError('Attachment', message, { cause });
       }
-    } else throw new DoclingError('Attachment', 'CAPABILITY_UNAVAILABLE: literature_library.attachment_path');
+    } else throw new DoclingError('Attachment', 'CAPABILITY_UNAVAILABLE: native.source.attachment_path');
     let attachmentItemId: string, displayName: string;
     try {
       const attachment = await connection.get('select item_id, display_name, typeof(item_id) as item_storage_type, typeof(display_name) as display_storage_type from attachments where id = ?1', [attachmentId]);

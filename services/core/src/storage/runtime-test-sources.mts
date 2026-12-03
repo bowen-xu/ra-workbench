@@ -17,21 +17,21 @@ async function selectedDirectory(variable: string): Promise<string | undefined> 
   assert.ok(relative !== '' && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative));
   return directory;
 }
-async function selectedPackage(catalog: RuntimePluginCatalog, id: string): Promise<string> {
-  const listing = await catalog.discover(); const matches = listing.packages.filter(item => isJsonObject(item.manifest) && item.manifest.id === id);
+async function selectedPackage(catalog: RuntimePluginCatalog, role: 'project' | 'source'): Promise<string> {
+  const listing = await catalog.discover(); const matches = listing.packages.filter(item => isJsonObject(item.manifest) && isJsonObject(item.manifest.native) && item.manifest.native.role === role);
   const [matched] = matches; assert.ok(matched && matches.length === 1, 'the selected canonical native package must be unique'); return matched.packageKey;
 }
 export async function attach(original: AppStore): Promise<AppStore> {
   let store = original;
   const writing = await selectedDirectory('RESEARCH_ASSISTANT_TEST_WRITING_V2_PACKAGES');
   if (writing) {
-    const catalog = new RuntimePluginCatalog(writing); const packageKey = await selectedPackage(catalog, 'writing_projects');
+    const catalog = new RuntimePluginCatalog(writing); const packageKey = await selectedPackage(catalog, 'project');
     const {Binding} = await import('../runtime-plugins/project-files/context.mts');
     store = store.withNativeWritingContext(new Binding(new NativePreviewService(catalog), catalog, packageKey));
   }
   const literature = await selectedDirectory('RESEARCH_ASSISTANT_TEST_LITERATURE_PACKAGE');
   if (literature) {
-    const catalog = new RuntimePluginCatalog(path.dirname(literature)); const packageKey = await selectedPackage(catalog, 'literature_library');
+    const catalog = new RuntimePluginCatalog(path.dirname(literature)); const packageKey = await selectedPackage(catalog, 'source');
     store = store.withNativeNoteTrace({service: new LiteratureTraceService(catalog), packageKey});
   }
   return store;

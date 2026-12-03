@@ -7,7 +7,7 @@ const obj=(v:JsonValue)=>v as Record<string,JsonValue>,json=(v:JsonValue)=>Buffe
 async function rejected(store:AppStore,service:LiteratureTraceService,key:string,note:JsonValue,request:MetadataRequestV1,expected:readonly[string,string],expectedSqlite:number|null):Promise<Record<string,JsonValue>>{
  let error:NativeHostError;try{await service.applyMetadata(store.sharedAgentConnection(),key,structuredClone(request));throw new Error('synthetic metadata request unexpectedly succeeded');}catch(cause){if(!(cause instanceof NativeHostError))throw cause;error=cause;}
  const wire=obj(decodeJsonValue(NativeHostErrorSerde.encode(error)));
- if(error.code!==expected[0]||error.pluginId!=='literature_library'||error.packageKey!==key||obj(obj(wire.literatureMetadata!).outcome!).state!==expected[1]||error.cleanupError!=null||error.exitCode!=null||error.signal!=null||error.operationId!=null)throw new Error(`metadata diagnostic lost its actual outcome: ${json(wire)}`);
+ if(error.code!==expected[0]||error.pluginId!=='native.source'||error.packageKey!==key||obj(obj(wire.literatureMetadata!).outcome!).state!==expected[1]||error.cleanupError!=null||error.exitCode!=null||error.signal!=null||error.operationId!=null)throw new Error(`metadata diagnostic lost its actual outcome: ${json(wire)}`);
  for(const identity of[error.instanceId,error.requestId]){try{if(identity==null)throw new Error('missing');normalizeUuid(identity);}catch{throw new Error('metadata dispatched failure lost its real host identity');}}
  if(expected[0]==='storage_error'&&(error.dataError?.sqliteExtendedCode!==expectedSqlite||json(wire).includes('private metadata trigger body')))throw new Error('metadata SQL failure lost its exact safe SQLite code or exposed its trigger body');
  await readback.assertNote(store,note);return{request:decodeJsonValue(MetadataRequestV1Serde.encode(request)),error:wire,sqlSnapshot:await readback.snapshot(store)};
@@ -40,5 +40,5 @@ async function rejectFail(store:AppStore,service:LiteratureTraceService,key:stri
 }
 async function duplicateTags(store:AppStore,service:LiteratureTraceService,key:string,note:JsonValue):Promise<JsonValue>{
  const before=await readback.snapshot(store),failure=await rejected(store,service,key,note,{kind:'update',itemId:fixture.MAIN,patch:{fieldName:'tags',value:[' alpha ','ALPHA']}},['storage_error','rolledBack'],1555),error=obj(failure.error!),metadata=obj(error.literatureMetadata!);
- if(metadata.phase!=='item-tag-insert'||metadata.itemId!==fixture.MAIN||obj(error.dataError!).resourceId!=='literature.catalog-save.item-tag-insert'||!rustEqual(await readback.snapshot(store),before))throw new Error('duplicate/NOCASE tags did not preserve original PK failure and full rollback');return failure;
+ if(metadata.phase!=='item-tag-insert'||metadata.itemId!==fixture.MAIN||obj(error.dataError!).resourceId!=='native.source.catalog-save.item-tag-insert'||!rustEqual(await readback.snapshot(store),before))throw new Error('duplicate/NOCASE tags did not preserve original PK failure and full rollback');return failure;
 }

@@ -7,7 +7,7 @@ export {NativeFailureSerde} from './failure.wire.mts';
 export type {NativeFailure} from './failure.wire.mts';
 type Mutable<T> = {-readonly [K in keyof T]: T[K]};
 function empty(kind: string, phase: string, outcome: HbsOutcome, code: string): Mutable<NativeFailure> {
-  return {kind, phase, outcome, pluginId: 'literature_library', code, packageKey: null,
+  return {kind, phase, outcome, pluginId: 'native.source', code, packageKey: null,
     instanceId: null, nativeRequestId: null, operationId: null, exitCode: null, signal: null,
     dataError: null, databaseError: null, rollbackError: null, terminationError: null};
 }

@@ -12,8 +12,8 @@ export function structuredSourceError(reason: unknown): Error | undefined {
   const value = record(reason);
   if (typeof value?.code !== "string" || typeof value.message !== "string") return undefined;
   const original = Object.assign(new Error(value.message), {code: value.code});
-  if (value.pluginId !== "literature_library") return original;
-  const safe: Record<string, unknown> = {pluginId: "literature_library"};
+  if (value.pluginId !== "native.source") return original;
+  const safe: Record<string, unknown> = {pluginId: "native.source"};
   const fields: string[] = [];
   const code = identity(value.code);
   if (code !== undefined) {safe.code = code; fields.push(`code=${code}`);}

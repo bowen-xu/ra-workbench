@@ -38,7 +38,7 @@ export class SaveResources {
   private constructor(resources: ResourceSet) {Object.assign(this, resources);}
   static async load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<SaveResources> {
     const resources = {} as ResourceSet;
-    for (const [key, name, sha256, access, parameters, columns] of SPECS) resources[key] = new Resource(await AcceptedDataResource.load(catalog, package_, undefined, `data/catalog-save-${name}.v1.sql`, {id: `literature.catalog-save.${name}`, version: 1, sha256, access, parameters: [...parameters], columns: [...columns]}));
+    for (const [key, name, sha256, access, parameters, columns] of SPECS) resources[key] = new Resource(await AcceptedDataResource.load(catalog, package_, undefined, `data/catalog-save-${name}.v1.sql`, {id: `native.source.catalog-save.${name}`, version: 1, sha256, access, parameters: [...parameters], columns: [...columns]}));
     return new SaveResources(resources);
   }
   clone(): SaveResources {return new SaveResources(Object.fromEntries(Object.entries(this).map(([key, value]) => [key, new Resource(value.accepted.clone())])) as ResourceSet);}

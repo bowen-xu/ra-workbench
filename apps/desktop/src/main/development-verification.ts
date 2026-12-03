@@ -67,7 +67,10 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
       else if (action === 'note-missing-writing') result = await window.webContents.executeJavaScript(`(async()=>{
         const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
           if(!reply.ok)throw new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
-        const created=await invoke('create_note_page',{draft:{title:'Synthetic Core note while writing is absent'}}), page=created.page;
+         const created=await invoke('create_note_page',{draft:{title:'Synthetic Core note while writing is absent'}}), page=created.page;
+         const pluginCatalog=await invoke('list_runtime_plugin_packages',{}), writingPackage=pluginCatalog.packages?.find(item=>item.manifest?.native?.role==='project');
+         const writingPluginId=writingPackage?.manifest?.id;
+         if(typeof writingPluginId!=='string')throw new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_PACKAGE_MISSING');
         try{
           const navigation=document.querySelector('button.nav-item[aria-label="笔记"]');
           if(!navigation)throw new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_NAVIGATION_MISSING');
@@ -76,7 +79,7 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           while(performance.now()<mounted&&!document.querySelector('.notes-workspace'))await new Promise(resolve=>setTimeout(resolve,20));
           if(!document.querySelector('.notes-workspace'))throw new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_WORKSPACE_TIMEOUT');
           await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_DEACTIVATE_TIMEOUT')),30000);
-            window.dispatchEvent(new CustomEvent('research-assistant:deactivate-runtime-plugin',{detail:{pluginId:'writing_projects',resolve(value){clearTimeout(timer);resolve(value);},reject(error){clearTimeout(timer);reject(error);}}}));});
+             window.dispatchEvent(new CustomEvent('research-assistant:deactivate-runtime-plugin',{detail:{pluginId:writingPluginId,resolve(value){clearTimeout(timer);resolve(value);},reject(error){clearTimeout(timer);reject(error);}}}));});
           const warningDeadline=performance.now()+20000;let warning='';
           while(performance.now()<warningDeadline){warning=[...document.querySelectorAll('.notes-index-feedback')].map(node=>node.textContent??'').find(text=>text.includes('writing_note_catalog_unavailable'))??'';if(warning)break;await new Promise(resolve=>setTimeout(resolve,20));}
           if(!warning)throw new Error('DESKTOP_DEV_NOTE_MISSING_WRITING_DIAGNOSTIC_MISSING');
@@ -144,7 +147,7 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
               throw new Error('DESKTOP_DEV_LITERATURE_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));
             await new Promise(resolve=>setTimeout(resolve,100));
           }};
-          const catalog=await invoke('list_runtime_plugin_packages',{}), package_=catalog.packages?.find(item=>item.manifest?.id==='literature_library');
+          const catalog=await invoke('list_runtime_plugin_packages',{}), package_=catalog.packages?.find(item=>item.manifest?.native?.role==='source');
           if(!package_||typeof package_.packageKey!=='string')throw new Error('DESKTOP_DEV_LITERATURE_PACKAGE_MISSING');
           const packageKey=package_.packageKey, draft={id:null,itemType:'journalArticle',title:'Synthetic Electron Literature',abstractText:'Synthetic catalog fixture',issuedYear:2026,containerTitle:'Synthetic Journal',conferenceName:'',proceedingsTitle:'',place:'',volume:'',issue:'',pages:'1-2',doi:'10.1000/synthetic-electron',url:'https://example.invalid/synthetic',language:'en',bibtexKey:'syntheticElectron',rawBibtex:null,creators:[{familyName:'Doe',givenName:'Ada',literalName:'',role:'author'}],tags:['electron'],sourceKind:'electron-test'};
           // The production save path deliberately uses tryAcquire and reports
@@ -273,7 +276,7 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
         result = await window.webContents.executeJavaScript(`(async()=>{
         const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
           if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
-        const catalog=await invoke('list_runtime_plugin_packages',{}), package_=catalog.packages?.find(item=>item.manifest?.id==='writing_projects');
+        const catalog=await invoke('list_runtime_plugin_packages',{}), package_=catalog.packages?.find(item=>item.manifest?.native?.role==='project');
         if(!package_||typeof package_.packageKey!=='string')throw new Error('DESKTOP_DEV_WRITING_PACKAGE_MISSING');
         const packageKey=package_.packageKey, manuscript=await invoke('create_runtime_manuscript',{packageKey,draft:{projectId:null,title:'Synthetic Electron TeX',rootPath:'main.tex'}}), manuscriptId=manuscript.id;
         try {
@@ -305,7 +308,7 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
         result = await window.webContents.executeJavaScript(`(async()=>{
         const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
           if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
-        const catalog=await invoke('list_runtime_plugin_packages',{}), package_=catalog.packages?.find(item=>item.manifest?.id==='writing_projects');
+        const catalog=await invoke('list_runtime_plugin_packages',{}), package_=catalog.packages?.find(item=>item.manifest?.native?.role==='project');
         if(!package_||typeof package_.packageKey!=='string')throw new Error('DESKTOP_DEV_WRITING_PACKAGE_MISSING');
         const packageKey=package_.packageKey, manuscript=await invoke('create_runtime_manuscript',{packageKey,draft:{projectId:null,title:'Synthetic Failed TeX',rootPath:'main.tex'}}), manuscriptId=manuscript.id;
         try {
@@ -325,7 +328,7 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
       else if (action === 'agent-bound') result = await window.webContents.executeJavaScript(`(async()=>{
         const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
           if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_AGENT_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
-        const catalog=await invoke('list_runtime_plugin_packages',{}), package_=catalog.packages?.find(item=>item.manifest?.id==='writing_projects');
+        const catalog=await invoke('list_runtime_plugin_packages',{}), package_=catalog.packages?.find(item=>item.manifest?.native?.role==='project');
         if(!package_||typeof package_.packageKey!=='string')throw new Error('DESKTOP_DEV_WRITING_AGENT_PACKAGE_MISSING');
         const packageKey=package_.packageKey, manuscript=await invoke('create_runtime_manuscript',{packageKey,draft:{projectId:null,title:'Synthetic Electron Agent Manuscript',rootPath:'main.tex'}}), manuscriptId=manuscript.id;
         const conversationId=crypto.randomUUID(), operationId=crypto.randomUUID(), request={operationId,id:conversationId,binding:{kind:'manuscript',resourceId:manuscriptId}};
@@ -348,7 +351,7 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
         await invoke('save_llm_provider_config',{draft:{providerId:'deepseek',enabled:true,baseUrl:'https://api.deepseek.com',timeoutMs:60000}});
         const config=await invoke('get_llm_configuration',{}), provider=config.providers?.find(item=>item.providerId==='deepseek');
         if(!provider?.enabled||!provider.credentialConfigured||provider.baseUrl!=='https://api.deepseek.com')throw new Error('DESKTOP_DEV_WRITING_FIXTURE_PROVIDER_INVALID');
-        const catalog=await invoke('list_runtime_plugin_packages',{}), package_=catalog.packages?.find(item=>item.manifest?.id==='writing_projects');
+        const catalog=await invoke('list_runtime_plugin_packages',{}), package_=catalog.packages?.find(item=>item.manifest?.native?.role==='project');
         if(!package_||typeof package_.packageKey!=='string')throw new Error('DESKTOP_DEV_WRITING_FIXTURE_PACKAGE_MISSING');
         const packageKey=package_.packageKey, manuscript=await invoke('create_runtime_manuscript',{packageKey,draft:{projectId:null,title:'Synthetic Electron Agent Manuscript',rootPath:'main.tex'}}), manuscriptId=manuscript.id;
         if(typeof manuscriptId!=='string')throw new Error('DESKTOP_DEV_WRITING_FIXTURE_MANUSCRIPT_INVALID');
@@ -489,7 +492,7 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
         result = await window.webContents.executeJavaScript(`(async()=>{
         const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
           if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_BIBLIOGRAPHY_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
-        const catalog=await invoke('list_runtime_plugin_packages',{}), writing=catalog.packages?.find(item=>item.manifest?.id==='writing_projects');
+        const catalog=await invoke('list_runtime_plugin_packages',{}), writing=catalog.packages?.find(item=>item.manifest?.native?.role==='project');
         const literatureKey=${JSON.stringify(bibliographyPackageKey)}, literatureItemId=${JSON.stringify(bibliographyItemId)};
         if(!writing||typeof writing.packageKey!=='string'||typeof literatureKey!=='string'||literatureKey.length!==64||typeof literatureItemId!=='string'||literatureItemId.length===0)throw new Error('DESKTOP_DEV_WRITING_BIBLIOGRAPHY_PACKAGE_MISSING');
         const packageKey=writing.packageKey;
@@ -523,7 +526,7 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
       else if (action === 'writing-note-catalog') result = await window.webContents.executeJavaScript(`(async()=>{
         const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
           if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_NOTE_CATALOG_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
-        const catalog=await invoke('list_runtime_plugin_packages',{}), writing=catalog.packages?.find(item=>item.manifest?.id==='writing_projects');
+        const catalog=await invoke('list_runtime_plugin_packages',{}), writing=catalog.packages?.find(item=>item.manifest?.native?.role==='project');
         if(!writing||typeof writing.packageKey!=='string')throw new Error('DESKTOP_DEV_WRITING_NOTE_CATALOG_PACKAGE_MISSING');
         const packageKey=writing.packageKey,manuscript=await invoke('create_runtime_manuscript',{packageKey,draft:{projectId:null,title:'Synthetic Writing Note Catalog Manuscript',rootPath:'main.tex'}}),manuscriptId=manuscript.id,noteId=crypto.randomUUID();
         try {
@@ -539,7 +542,7 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
       else if (action === 'writing-records-create') result = await window.webContents.executeJavaScript(`(async()=>{
         const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
           if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_RECORDS_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
-        const catalog=await invoke('list_runtime_plugin_packages',{}), writing=catalog.packages?.find(item=>item.manifest?.id==='writing_projects');
+        const catalog=await invoke('list_runtime_plugin_packages',{}), writing=catalog.packages?.find(item=>item.manifest?.native?.role==='project');
         if(!writing||typeof writing.packageKey!=='string')throw new Error('DESKTOP_DEV_WRITING_RECORDS_PACKAGE_MISSING');
         const packageKey=writing.packageKey, manuscript=await invoke('create_runtime_manuscript',{packageKey,draft:{projectId:null,title:'Synthetic Writing Records Manuscript',rootPath:'main.tex'}}), manuscriptId=manuscript.id;
         try {
@@ -560,7 +563,7 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
             if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_RECORDS_READ_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
           const requestedPackageKey=${JSON.stringify(requestedPackageKey)}, manuscriptId=${JSON.stringify(manuscriptId)}, assetId=${JSON.stringify(assetId)};
-          const catalog=await invoke('list_runtime_plugin_packages',{}), writing=catalog.packages?.find(item=>item.manifest?.id==='writing_projects');
+          const catalog=await invoke('list_runtime_plugin_packages',{}), writing=catalog.packages?.find(item=>item.manifest?.native?.role==='project');
           if(!writing||typeof writing.packageKey!=='string')throw new Error('DESKTOP_DEV_WRITING_RECORDS_READ_PACKAGE_MISSING');
           const packageKey=writing.packageKey;
           try {
@@ -580,7 +583,7 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           const invoke=async(command,args)=>{const reply=await window.researchAssistantDesktop.invoke(command,JSON.stringify(args));
             if(!reply.ok)throw new Error('DESKTOP_DEV_WRITING_LEGACY_RECORDS_READ_COMMAND_FAILED:'+command+':'+JSON.stringify(reply.error));return JSON.parse(reply.result.json);};
           const requestedPackageKey=${JSON.stringify(requestedPackageKey)}, manuscriptId=${JSON.stringify(manuscriptId)}, assetId=${JSON.stringify(assetId)};
-          const catalog=await invoke('list_runtime_plugin_packages',{}), writing=catalog.packages?.find(item=>item.manifest?.id==='writing_projects');
+          const catalog=await invoke('list_runtime_plugin_packages',{}), writing=catalog.packages?.find(item=>item.manifest?.native?.role==='project');
           if(!writing||typeof writing.packageKey!=='string')throw new Error('DESKTOP_DEV_WRITING_LEGACY_RECORDS_READ_PACKAGE_MISSING');
           const packageKey=writing.packageKey;
           const session=await invoke('get_runtime_writing_session',{packageKey,manuscriptId}),asset=await invoke('read_runtime_writing_note_asset',{packageKey,manuscriptId,assetId}),drafts=await invoke('list_runtime_manuscript_recovery_drafts',{packageKey,manuscriptId});

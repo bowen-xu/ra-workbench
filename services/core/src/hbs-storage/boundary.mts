@@ -22,8 +22,8 @@ export class ValidationHbsSources<P, Policy extends StructuredPolicy<P>> impleme
 export class StaticHbsSources implements HbsSources<never, StaticStructuredPolicy> {
   readonly #policy: StaticStructuredPolicy | null; readonly #reading: ReadingValidationEvidence | null;
   constructor(readonly policy: GenerationPolicySource | null, readonly reading: PaperReadingSource | null) {this.#policy = policy === null ? null : policySource(policy); this.#reading = reading === null ? null : readingEvidenceSource(reading);}
-  policyOnly(): StaticStructuredPolicy {if (this.#policy === null) throw Flow.original('CAPABILITY_UNAVAILABLE: literature_library.generation_policy_source'); return this.#policy;}
-  require(): ValidationSources<never, StaticStructuredPolicy> {const policy = this.policyOnly(); if (this.#reading === null) throw Flow.original('CAPABILITY_UNAVAILABLE: literature_library.paper_reading_source'); return {policy, reading: this.#reading};}
+  policyOnly(): StaticStructuredPolicy {if (this.#policy === null) throw Flow.original('CAPABILITY_UNAVAILABLE: native.source.generation_policy_source'); return this.#policy;}
+  require(): ValidationSources<never, StaticStructuredPolicy> {const policy = this.policyOnly(); if (this.#reading === null) throw Flow.original('CAPABILITY_UNAVAILABLE: native.source.paper_reading_source'); return {policy, reading: this.#reading};}
   eagerValidationSources(): boolean {return true;} explicitSettlement(): boolean {return false;}
 }
 export type HbsNeed = {readonly kind: 'sources'} | {readonly kind: 'editableTemplate'; readonly slot: bigint; readonly input: EditableTemplateInputV1}

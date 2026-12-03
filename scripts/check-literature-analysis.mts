@@ -1,9 +1,10 @@
 import {execFileSync} from 'node:child_process';
 import {cp, mkdir, readFile, realpath, rm} from 'node:fs/promises';
 import path from 'node:path';
+import {resolveRuntimePlugin} from './resolve-runtime-plugin.mts';
 
 const root=path.resolve(import.meta.dirname,'..');
-const literatureRoot=path.resolve(root,'../plugins/ra-literature-library');
+const literatureRoot=(await resolveRuntimePlugin('source')).root;
 const suppliedSource=process.env.RESEARCH_ASSISTANT_TEST_LITERATURE_PACKAGE;
 if (suppliedSource === undefined) execFileSync('pnpm',['build'],{cwd:literatureRoot,stdio:'inherit'});
 const latest=suppliedSource === undefined

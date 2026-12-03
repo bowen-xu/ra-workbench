@@ -38,9 +38,9 @@ function nativePreparationMessage(
 ): string | undefined {
   const outer = record(reason);
   const value = outer?.code === "preparation" ? record(outer.reason) : outer;
-  const writing = value?.pluginId === "writing_projects";
+  const writing = value?.pluginId === "native.project";
   const independent = writing && context !== undefined;
-  if (!value || !(writing || value.pluginId === "literature_library")
+  if (!value || !(writing || value.pluginId === "native.source")
     || typeof value.code !== "string" || !(writing ? /^(?:(?:plugin_|runtime_plugin_)[a-z_]+|storage_error|writing_(?:file_kind_policy|context_catalog|scope)_[a-z_]+)$/u : /^(?:plugin_host_|plugin_data_|runtime_plugin_)[a-z_]+$/u).test(value.code)
     || typeof value.message !== "string"
     || !(independent ? uuid(context?.conversationId) && uuid(context?.requestId)
@@ -165,7 +165,7 @@ export function writingPreparationSourceMessage(reason: unknown): string | undef
   const queued = queuedWritingMessage(reason);
   if (queued !== undefined) return queued;
   const outer = record(reason);
-  if (outer?.pluginId === "writing_projects") return nativePreparationMessage(outer);
+  if (outer?.pluginId === "native.project") return nativePreparationMessage(outer);
   const failure = outer?.code === "storage" ? record(outer.reason) : undefined;
   if (failure && record(failure.source) && uuid(failure.conversationId)
     && uuid(failure.manuscriptId) && uuid(failure.requestId)) return sqlMessage(outer);

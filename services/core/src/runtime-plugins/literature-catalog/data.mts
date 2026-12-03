@@ -38,7 +38,7 @@ export class CatalogResources {
   packageKey(): string {return this.all.resource.packageKey();}
 }
 export async function loadRead(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage, name: string, sha256: string, parameters: DataField[], codecs: readonly ColumnCodec[], policy: RowPolicy): Promise<ReadResource> {
-  return new ReadResource(await AcceptedDataResource.load(catalog, package_, undefined, `data/catalog-${name}.v1.sql`, {id: `literature.catalog.${name}`, version: 1, sha256, access: 'read', parameters, columns: codecs.map(field)}), codecs, policy);
+  return new ReadResource(await AcceptedDataResource.load(catalog, package_, undefined, `data/catalog-${name}.v1.sql`, {id: `native.source.catalog.${name}`, version: 1, sha256, access: 'read', parameters, columns: codecs.map(field)}), codecs, policy);
 }
 interface SelectorRead {readonly resource: ReadResource; readonly call: DataCall}
 export class PreparedCatalogSelection {

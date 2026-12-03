@@ -273,10 +273,10 @@ export class AppStore {
   writingResourceSource() {return this.ports.writingResourceSource ?? null;}
   writingWorkspaceCompileSource() {return this.ports.writingWorkspaceCompileSource ?? null;}
   writingSourceDirectory() {return this.nativeWritingContextBinding ? sourceDirectory : this.ports.writingResourceSource?.sourceDirectory ?? null;}
-  requireGenerationPolicySource() {if (!this.ports.generationPolicySource) throw new AiError('CapabilityUnavailable', 'literature_library.generation_policy_source'); return this.ports.generationPolicySource;}
-  requirePaperGenerationSource() {if (!this.ports.paperGenerationSource) throw new AiError('CapabilityUnavailable', 'literature_library.paper_generation_source'); return this.ports.paperGenerationSource;}
-  requirePaperReadingSource() {if (!this.ports.paperReadingSource) throw new AiError('CapabilityUnavailable', 'literature_library.paper_reading_source'); return this.ports.paperReadingSource;}
-  requirePaperAnalysisSource() {if (!this.ports.paperAnalysisSource) throw new AiError('CapabilityUnavailable', 'literature_library.paper_analysis_source'); return this.ports.paperAnalysisSource;}
+  requireGenerationPolicySource() {if (!this.ports.generationPolicySource) throw new AiError('CapabilityUnavailable', 'native.source.generation_policy_source'); return this.ports.generationPolicySource;}
+  requirePaperGenerationSource() {if (!this.ports.paperGenerationSource) throw new AiError('CapabilityUnavailable', 'native.source.paper_generation_source'); return this.ports.paperGenerationSource;}
+  requirePaperReadingSource() {if (!this.ports.paperReadingSource) throw new AiError('CapabilityUnavailable', 'native.source.paper_reading_source'); return this.ports.paperReadingSource;}
+  requirePaperAnalysisSource() {if (!this.ports.paperAnalysisSource) throw new AiError('CapabilityUnavailable', 'native.source.paper_analysis_source'); return this.ports.paperAnalysisSource;}
   writingWorkspaceSource() {return this.ports.writingWorkspaceSource ?? null;}
   writingCheckpointSource() {return this.ports.writingWorkspaceSource?.readCheckpoint ?? null;}
   snapshotWritingWorkspaceIn(database: Connection, root: string, scope: WorkspaceIdentity, request: WritingWorkspaceRequest,

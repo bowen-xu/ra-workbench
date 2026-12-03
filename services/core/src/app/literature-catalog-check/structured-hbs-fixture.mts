@@ -26,7 +26,7 @@ export function packageArgument(args:readonly string[]):string|null{
 }
 export async function run(packageRoot:string,repositoryRoot=fileURLToPath(new URL('../../../../../',import.meta.url)),print=(text:string)=>process.stdout.write(text+'\n')):Promise<void>{
   checkFeatures();
-  const catalog=new RuntimePluginCatalog(packageRoot),listing=await catalog.discover();if(listing.packages.length!==1||!isJsonObject(listing.packages[0]!.manifest)||listing.packages[0]!.manifest.id!=='literature_library')throw new Error('structured HBS fixture requires exactly one independent literature package');const key=listing.packages[0]!.packageKey;
+  const catalog=new RuntimePluginCatalog(packageRoot),listing=await catalog.discover();if(listing.packages.length!==1||!isJsonObject(listing.packages[0]!.manifest)||(!isJsonObject(listing.packages[0]!.manifest.native)||listing.packages[0]!.manifest.native.role!=='source'))throw new Error('structured HBS fixture requires exactly one independent literature package');const key=listing.packages[0]!.packageKey;
   const root=await fs.realpath(repositoryRoot),temporary=join(root,'.tmp'),parent=join(temporary,'runtime-plugins');await fs.mkdir(parent,{recursive:true});
   const parentReal=await fs.realpath(parent),tail=relative(temporary,parentReal);if(tail.startsWith('..')||isAbsolute(tail))throw new Error('structured HBS fixture requires the repository .tmp directory');
   const directory=await fs.realpath(await fs.mkdtemp(join(parent,'l07-hbs-fixture-'))),ownerRelative=relative(await fs.realpath(parent),directory);if(ownerRelative.startsWith('..')||isAbsolute(ownerRelative))throw new Error('structured HBS fixture directory escaped the repository temporary owner');

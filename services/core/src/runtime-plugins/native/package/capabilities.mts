@@ -9,7 +9,7 @@ export function capabilitiesMatch(actual: readonly Capability[], expected: reado
     && unique(actual);
 }
 export function literatureMatches(actual: readonly Capability[], frontend: boolean): boolean {
-  const required = [sdk.literature_trace_protocol.CAPABILITY_ID]; if (frontend) required.push('literature.catalog', 'literature.citations');
+  const required = [sdk.literature_trace_protocol.CAPABILITY_ID];
   const allowed = [...required, sdk.catalog.CAPABILITY_ID, sdk.catalog_save.CAPABILITY_ID, sdk.nal_query.CAPABILITY_ID, sdk.nal_bootstrap.CAPABILITY_ID,
     sdk.nal_annotation_prepare.CAPABILITY_ID, sdk.nal_mutation.CAPABILITY_ID, sdk.duplicate_review.CAPABILITY_ID, sdk.duplicate_undo.CAPABILITY_ID,
     sdk.duplicate_merge_prepare.CAPABILITY_ID, sdk.literature_lifecycle.CAPABILITY_ID, sdk.trash_cleanup.CAPABILITY_ID, sdk.metadata.CAPABILITY_ID, sdk.import_jobs.CAPABILITY_ID,
@@ -20,7 +20,7 @@ export function literatureMatches(actual: readonly Capability[], frontend: boole
     sdk.paper_context_preview.CAPABILITY_ID, sdk.paper_context_prepare.CAPABILITY_ID, sdk.context_metadata.CAPABILITY_ID, sdk.analysis_history.CAPABILITY_ID,
     sdk.analysis_workflow.wire.CAPABILITY_ID, sdk.paper_retrieval.CAPABILITY_ID, sdk.concept_retrieval.CAPABILITY_ID, sdk.semantic_index.rules.CAPABILITY_ID];
   const declares = (id: string): boolean => actual.some(value => value.id === id);
-  return unique(actual) && actual.every(value => value.version === 1 && allowed.includes(value.id)) && required.every(declares)
+  return unique(actual) && actual.every(value => value.version === 1 && (frontend || allowed.includes(value.id))) && required.every(declares)
     && (!declares(sdk.catalog_save.CAPABILITY_ID) || declares(sdk.catalog.CAPABILITY_ID))
     && (!declares(sdk.paper_context_preview.CAPABILITY_ID) || declares(sdk.paper_context_wire.CAPABILITY_ID))
     && (!declares(sdk.paper_context_prepare.CAPABILITY_ID) || declares(sdk.paper_context_wire.CAPABILITY_ID))

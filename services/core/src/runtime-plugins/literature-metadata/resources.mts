@@ -13,7 +13,7 @@ export class MetadataResources {
   private constructor(private readonly key: string, private readonly statements: ReadonlyMap<string, AcceptedDataResource>) {}
   static async load(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage): Promise<MetadataResources> {const statements = new Map<string, AcceptedDataResource>(); await loadFixed(catalog, package_, 'metadata', 'literature.metadata', SCALAR, statements);
     await loadFixed(catalog, package_, 'metadata', 'literature.metadata', METADATA, statements);
-    await loadFixed(catalog, package_, 'catalog-save', 'literature.catalog-save', REUSED, statements); return new MetadataResources(package_.packageKey, statements);}
+    await loadFixed(catalog, package_, 'catalog-save', 'native.source.catalog-save', REUSED, statements); return new MetadataResources(package_.packageKey, statements);}
   clone(): MetadataResources {return new MetadataResources(this.key, new Map([...this.statements].map(([key, value]) => [key, value.clone()])));}
   packageKey(): string {return this.key;}
   resource(key: string): AcceptedDataResource {const resource = this.statements.get(key); if (resource === undefined) {const cause = new PluginDataError('plugin_data_resource_unavailable', '元数据固定资源不可用。', this.key, 'literature.metadata.' + key, 1, 'resource'); cause.safeCause = 'metadata_resource_not_granted'; throw cause;} return resource;}

@@ -7,7 +7,7 @@ import type {ManagedPluginView, PluginManagementViewGateway} from "../../../core
 function createPluginSettingsFixture(): PluginManagementViewGateway {
   let plugins: readonly ManagedPluginView[] = [
     {
-      id: "literature_library", name: "文献管理", version: "0.1.0",
+      id: "native.source", name: "文献管理", version: "0.1.0",
       description: "整理文献、阅读 PDF，管理来源与研究证据。",
       enabled: true, runtime: "active", dependencies: [],
       capabilities: ["文献目录", "PDF 阅读", "证据管理"],
@@ -18,17 +18,17 @@ function createPluginSettingsFixture(): PluginManagementViewGateway {
       enabled: true, runtime: "active", dependencies: [], capabilities: ["笔记目录", "导入与导出"],
     },
     {
-      id: "writing_projects", name: "写作管理", version: "0.1.0",
+      id: "native.project", name: "写作管理", version: "0.1.0",
       description: "组织稿件、引用与编译流程。",
-      enabled: false, runtime: "disabled", dependencies: ["literature_library（可选）"],
+      enabled: false, runtime: "disabled", dependencies: ["native.source（可选）"],
       capabilities: ["稿件工程", "书目与引用", "编译结果"],
     },
   ];
   const version = (value: string): PluginMarketItemView["versions"][number] => ({version: value, sha256: "a".repeat(64), bytes: 601_998,
-    relation: "available", dependencies: [], capabilities: ["literature.catalog · v1"]});
+    relation: "available", dependencies: [], capabilities: ["native.source.catalog · v1"]});
   const order = (value: string) => value.split(".").reduce((total, part) => total * 1000 + Number(part), 0);
   const offered = [
-    {id: "literature_library", name: "文献管理", description: "整理文献、阅读 PDF，管理来源与研究证据。", versions: [version("0.2.0"), version("0.1.0")]},
+    {id: "native.source", name: "文献管理", description: "整理文献、阅读 PDF，管理来源与研究证据。", versions: [version("0.2.0"), version("0.1.0")]},
     {id: "incompatible_demo", name: "不兼容示例", description: "用于演示兼容性提示的合成插件。",
       versions: [{...version("1.0.0"), diagnostic: "plugin_api_incompatible：需要 API 2，当前为 1。"}]},
   ];

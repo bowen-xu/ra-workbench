@@ -19,7 +19,7 @@ export async function executeSuggestions(app: AppHandle, store: AppStore, creden
 export async function start(app: AppHandle, store: AppStore, credentials: JsonCredentialStore, manager: AiRunManager, draft: AiTaskSpecDraft): Promise<AiRun> {
   // The promise owns admission and dispatch; dropping an IPC observer does not cancel it.
   const accepted = (async () => {
-    const binding = store.nativeNoteTrace(); if (binding === null) throw new AiError('CapabilityUnavailable', 'literature_library.generation_policy_source');
+    const binding = store.nativeNoteTrace(); if (binding === null) throw new AiError('CapabilityUnavailable', 'native.source.generation_policy_source');
     const run = await binding.service.admitAnalysisOverview(store.clone(), credentials.clone(), binding.packageKey, draft, null);
     return registerAndSpawn(app, store, credentials, manager, run);
   })();

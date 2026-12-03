@@ -48,7 +48,7 @@ export function binding(): MetadataFailure {return new MetadataFailure('capture'
 function data(cause: unknown): MetadataFailure {if (!(cause instanceof PluginDataError)) throw cause; return new MetadataFailure('capture', {kind: 'data', diagnostic: cause}, {state: 'notStarted'});}
 function catalogDifference(previous: readonly CatalogItemRows[], current: readonly CatalogItemRows[]): string {
   const left = previous[0], right = current[0];
-  if (left !== undefined && right !== undefined && isDeepStrictEqual(left.main, right.main) && left.related !== null && right.related !== null) for (const [field, resource] of [['creators', 'item-creators'], ['tags', 'item-tags'], ['attachments', 'item-attachments'], ['projectIds', 'item-project-ids'], ['metadataSources', 'item-metadata-sources']] as const) if (!isDeepStrictEqual(left.related[field], right.related[field])) return 'literature.catalog.' + resource;
-  return 'literature.catalog.item-main';
+  if (left !== undefined && right !== undefined && isDeepStrictEqual(left.main, right.main) && left.related !== null && right.related !== null) for (const [field, resource] of [['creators', 'item-creators'], ['tags', 'item-tags'], ['attachments', 'item-attachments'], ['projectIds', 'item-project-ids'], ['metadataSources', 'item-metadata-sources']] as const) if (!isDeepStrictEqual(left.related[field], right.related[field])) return 'native.source.catalog.' + resource;
+  return 'native.source.catalog.item-main';
 }
 function changed(resources: MetadataResources, resource: string): MetadataFailure {const error = new PluginDataError('plugin_data_snapshot_changed', '元数据审阅所依据的候选或文献已变化；本次未写入。', resources.packageKey(), resource, 1, 'recheck'); error.safeCause = 'metadata_observations_changed'; return new MetadataFailure('recheck', {kind: 'data', diagnostic: error}, {state: 'notStarted'});}
