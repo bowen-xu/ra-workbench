@@ -33,7 +33,7 @@ const leaf = (value: SourceObject): Node => ({ value, child: async () => undefin
 /** Every node resolves only its own children; IDs are never inferred from labels. */
 export function sourceDirectory(gateways: SourceDirectoryGateways): Node {
   const note = (snapshot: NoteDocumentSnapshot): Node => leaf({kind: "note", snapshot});
-  const writing = (manuscript: Manuscript, path = "", pendingFiles?: Promise<readonly ManuscriptFile[]>): Node => ({
+  const writing = (manuscript: ProjectSourceSummary, path = "", pendingFiles?: Promise<readonly ProjectSourceFile[]>): Node => ({
     value: path ? { kind: "folder", manuscript, path } : { kind: "manuscript", manuscript },
     child: async id => {
       const files = await (pendingFiles ??= gateways.projects.listFiles(manuscript.id));
