@@ -4,9 +4,8 @@ import {NodeApplicationHandle,type AppHandle,type NodeApplicationOptions} from '
 import type {RuntimeComposition, RuntimePluginPlatform} from './runtime-plugins.mts';
 import type {QuitPlatform, RunEvent, QuitWindow} from './desktop-lifecycle.mts';
 import type {activeCommandBindings} from './command-bindings.mts';
-import {dispatchCoreCommand} from './command-dispatch.mts';
 import {PluginNativeOperationService} from '../runtime-plugins/host-operations/service.mts';
-import {decodeJsonValue, encodeJsonValue, isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {executePluginNativeOperation} from '../runtime-plugins/host-operations/executor.mts';
 export interface StartupApplication extends AppHandle, Omit<QuitPlatform, 'emit'> {
   /** Same application resource/path/metadata handle consumed by the original physical adapters. */
   resolveResource(relative: string): string;
@@ -48,11 +47,7 @@ export function createStartupApplication(options:NodeApplicationOptions,runtime:
   }
   const app=new StartupNodeApplication(options);
   const nativeOperations = new PluginNativeOperationService();
-  nativeOperations.setExecutor(async (context, requestId, operation, packageKey, payload) => {
-    const decoded = decodeJsonValue(payload);
-    if (!isJsonObject(decoded)) throw new Error('plugin_native_operation_payload_invalid');
-    return dispatchCoreCommand(context, requestId, operation, encodeJsonValue({...decoded, packageKey}));
-  });
+  nativeOperations.setExecutor(executePluginNativeOperation);
   app.manage('RuntimePluginCatalog',runtime.catalog);
   app.manage('NativePreviewService',runtime.nativePreview);
   app.manage('LiteratureTraceService',runtime.literatureTrace);
