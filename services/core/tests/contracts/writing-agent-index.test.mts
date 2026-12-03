@@ -6,9 +6,9 @@ import {MAX_FILE_BYTES, type FileVersion} from '@research-assistant/agent-core/w
 import type {AgentFilePolicy} from '@research-assistant/workbench-backend-sdk/writing-file';
 import type {DataAccess, DataField, DataValue} from '@research-assistant/workbench-backend-sdk/data';
 import {AcceptedDataResource} from '../../src/runtime-plugins/data.mts';
-import {PreparedIndex, Resources} from '../../src/runtime-plugins/writing-projects/files/agent-index.mts';
-import type {FileResources} from '../../src/runtime-plugins/writing-projects/files/resources.mts';
-import type {ChangeResources} from '../../src/runtime-plugins/writing-projects/files/changes/resources.mts';
+import {PreparedIndex, Resources} from '../../src/runtime-plugins/project-files/files/agent-index.mts';
+import type {FileResources} from '../../src/runtime-plugins/project-files/files/resources.mts';
+import type {ChangeResources} from '../../src/runtime-plugins/project-files/files/changes/resources.mts';
 import {FileIndex, IndexFailure} from '../../src/agent/writing-workspace/index.mts';
 import {isWritingContextError} from '../../src/agent/writing-context.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';

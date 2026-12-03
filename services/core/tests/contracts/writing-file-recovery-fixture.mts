@@ -15,9 +15,9 @@ import {validateDataResourceGrant,type DataAccess,type DataResourceGrant} from '
 import type {Input,Decision,CitationKeyRecovery} from '@research-assistant/workbench-backend-sdk/writing-project';
 import {field,type ColumnCodec} from '../../src/data-interface/plugin-resources.mts';
 import {AcceptedDataResource} from '../../src/runtime-plugins/data.mts';
-import {FileResources} from '../../src/runtime-plugins/writing-projects/files/resources.mts';
-import {ProjectReadResources} from '../../src/runtime-plugins/writing-projects/resources.mts';
-import {FileOperation} from '../../src/runtime-plugins/writing-projects/files.mts';
+import {FileResources} from '../../src/runtime-plugins/project-files/files/resources.mts';
+import {ProjectReadResources} from '../../src/runtime-plugins/project-files/resources.mts';
+import {FileOperation} from '../../src/runtime-plugins/project-files/files.mts';
 import {AsyncMutex} from '../../src/storage/synchronization.mts';
 import type {Connection} from '../../src/storage/connection.mts';
 import {fixture as baseFixture,sha,key} from './writing-import-transfer-fixture.mts';

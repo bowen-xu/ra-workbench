@@ -5,9 +5,9 @@ import path from 'node:path';
 import {ScopedTextFiles,TextFileError} from '../../src/scoped-text-files.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
 import {PluginDataError} from '../../src/data-interface/plugin-resources.mts';
-import {context,publishContext,verify} from '../../src/runtime-plugins/writing-projects/files/bibliography/publication.mts';
-import {proofRows,sourceStats} from '../../src/runtime-plugins/writing-projects/files/bibliography/proof.mts';
-import type {OutcomeState} from '../../src/runtime-plugins/writing-projects/files/checkpoints.mts';
+import {context,publishContext,verify} from '../../src/runtime-plugins/project-files/files/bibliography/publication.mts';
+import {proofRows,sourceStats} from '../../src/runtime-plugins/project-files/files/bibliography/proof.mts';
+import type {OutcomeState} from '../../src/runtime-plugins/project-files/files/checkpoints.mts';
 import type {PublicationInput,PublicationDecision} from '@research-assistant/workbench-backend-sdk/writing-bibliography';
 import {fixture,defaultPublication,id,key,originalText,nextText,oldHash,nextHash,sha,fingerprint} from './bibliography-publication-proof-fixture.mts';
 

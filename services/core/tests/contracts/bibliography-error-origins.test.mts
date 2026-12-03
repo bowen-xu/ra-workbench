@@ -1,7 +1,7 @@
 import assert from'node:assert/strict';
 import {test}from'node:test';
-import {original,Reader,Runtime,bibliography}from'../../src/runtime-plugins/writing-projects/files/bibliography.mts';
-import {linkImported}from'../../src/runtime-plugins/writing-projects/files/bibliography/mutation.mts';
+import {original,Reader,Runtime,bibliography}from'../../src/runtime-plugins/project-files/files/bibliography.mts';
+import {linkImported}from'../../src/runtime-plugins/project-files/files/bibliography/mutation.mts';
 import {WritingError}from'../../src/agent/writing-error.mts';
 import {TextFileError}from'../../src/scoped-text-files.mts';
 import {Flow}from'../../src/ai/structured-resource-validation/flow.mts';

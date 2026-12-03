@@ -54,7 +54,7 @@ export class KnowledgeCommandError extends Error {
     return new KnowledgeCommandError(storage ? 'storage_error' : value.kind === 'NotFound' ? 'not_found' : value.kind === 'RevisionConflict' ? 'revision_conflict' : 'invalid_input',
       storage ? '知识数据保存失败，请重试；若持续失败请检查本地存储状态' : value.message, value.currentRevision);
   }
-  intoNative(): NativeHostError {const error = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, this.code, this.message); error.currentRevision = this.currentRevision; return error;}
+  intoNative(): NativeHostError {const error = NativeHostError.forProfile(NativeProfile.SourceTrace, this.code, this.message); error.currentRevision = this.currentRevision; return error;}
   toJSON(): Readonly<Record<string, JsonValue>> {return {code: this.code, message: this.message, ...(this.currentRevision === null ? {} : {currentRevision: this.currentRevision})};}
 }
 export class CaptureTechnicalError {

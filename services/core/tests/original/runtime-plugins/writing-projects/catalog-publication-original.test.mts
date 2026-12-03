@@ -4,17 +4,17 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import sq
 import {AppStore} from '../../../../src/storage/app-store.mts';
 import {NativeProfile} from '../../../../src/runtime-plugins/native/profile.mts';
 import {accept} from '../../../../src/runtime-plugins/native/package.mts';
-import {Operation} from '../../../../src/runtime-plugins/writing-projects/files/catalog-preparation.mts';
-import {Resources} from '../../../../src/runtime-plugins/writing-projects/files/catalog-preparation/resources.mts';
-import {publish} from '../../../../src/runtime-plugins/writing-projects/files/catalog-preparation/publication.mts';
-import {failure as nativeFailure} from '../../../../src/runtime-plugins/writing-projects/index.mts';
+import {Operation} from '../../../../src/runtime-plugins/project-files/files/catalog-preparation.mts';
+import {Resources} from '../../../../src/runtime-plugins/project-files/files/catalog-preparation/resources.mts';
+import {publish} from '../../../../src/runtime-plugins/project-files/files/catalog-preparation/publication.mts';
+import {failure as nativeFailure} from '../../../../src/runtime-plugins/project-files/index.mts';
 import type {PendingFile} from '@research-assistant/workbench-backend-sdk/writing-catalog';
-import type {OutcomeState} from '../../../../src/runtime-plugins/writing-projects/files/checkpoints.mts';
+import type {OutcomeState} from '../../../../src/runtime-plugins/project-files/files/checkpoints.mts';
 import {openDatabase} from '../../notes/document-save-fixture.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import {ORIGINAL_PACKAGE_REQUIREMENT, directory, packages, join, NativePreviewService, v4, sql, scalar, failure} from './foundation-original-fixture.mts';
 async function fixture(t: import('node:test').TestContext): Promise<{operation: Operation; file: PendingFile}> {
-  const {catalog, key} = await packages(), package_ = await accept(catalog, key, NativeProfile.WritingProjects), resources = await Resources.load(catalog, package_), root = await directory(t), db = await openDatabase(join(root, 'synthetic.sqlite3')); await migrate(db); await db.run(sql('publication', 0), []);
+  const {catalog, key} = await packages(), package_ = await accept(catalog, key, NativeProfile.ProjectFiles), resources = await Resources.load(catalog, package_), root = await directory(t), db = await openDatabase(join(root, 'synthetic.sqlite3')); await migrate(db); await db.run(sql('publication', 0), []);
   const id = v4(), hash = 'a'.repeat(64); await db.run(sql('publication', 1), [id]); await db.run(sql('publication', 2), [id, hash]); const file: PendingFile = {manuscriptId: id, path: 'note.ranote', hash}, store = await AppStore.forTest(db, join(root, 'objects')), service = new NativePreviewService(catalog);
   const operation = new Operation(store, service, resources, key); t.after(async () => {await service.shutdown(); if (db.open) await db.close();}); return {operation, file};
 }

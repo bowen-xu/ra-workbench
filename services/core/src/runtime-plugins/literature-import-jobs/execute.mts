@@ -46,6 +46,6 @@ function itemFailure(failure: unknown, progress: ImportJobsProgress, prefix: str
   progress.lastSave = structuredClone(failure.outcome); const original = failure.cause.diagnostic.originalSqlFailure;
   if (failure.outcome.status !== 'unknown' && original != null) return {Err: prefix + original.message()};
   progress.outcome = failure.outcome.status === 'unknown' ? 'unknown' : 'notStarted';
-  const error = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'storage_error', `文献数据库操作失败：${failure}`); error.saveOutcome = failure.outcome; error.saveRollbackError = failure.rollbackError;
+  const error = NativeHostError.forProfile(NativeProfile.SourceTrace, 'storage_error', `文献数据库操作失败：${failure}`); error.saveOutcome = failure.outcome; error.saveRollbackError = failure.rollbackError;
   if (failure.cause.kind === 'data') error.dataError = failure.cause.diagnostic; else error.saveDatabaseError = failure.cause.diagnostic; throw progress.bind(error);
 }

@@ -9,4 +9,4 @@ export async function exportResearchKnowledge(store:AppStore,manager:ResearchExp
 export function cancelResearchExport(manager:ResearchExportManager){return manager.cancel();}
 export function exportRuntimeResearchKnowledge(store:AppStore,service:LiteratureTraceService,manager:ResearchExportManager,packageKey:string,request:ResearchExportRequest){return service.researchExport(store,packageKey,manager,request.targetDirectory);}
 export function cancelRuntimeResearchExport(service:LiteratureTraceService,manager:ResearchExportManager,packageKey:string){return service.cancelResearchExport(packageKey,manager);}
-function unavailable(){return ResearchExportRouteError.fromNative(NativeHostError.forProfile(NativeProfile.NoteTraceDecision,'capability_unavailable','literature.research-export 不可用。'));}
+function unavailable(){return ResearchExportRouteError.fromNative(NativeHostError.forProfile(NativeProfile.SourceTrace,'capability_unavailable','literature.research-export 不可用。'));}

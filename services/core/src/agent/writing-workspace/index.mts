@@ -5,7 +5,7 @@ import {isWritingContextError,writingContextErrorMessage,type WritingContextErro
 import {WritingSubmissionError} from '../writing-submission.mts';
 import {Error as WorkspaceError} from '../writing-submission/workspace.mts';
 import {NativeHostError} from '../../runtime-plugins/native/index.mts';
-import type {PreparedIndex} from '../../runtime-plugins/writing-projects/files/agent-index.mts';
+import type {PreparedIndex} from '../../runtime-plugins/project-files/files/agent-index.mts';
 import type {WritingWorkspaceSource} from '../writing-workspace.mts';
 export class IndexFailure extends Error{constructor(readonly kind:'Original'|'Source',readonly original:WritingContextError|NativeHostError){super(typeof original==='string'?writingContextErrorMessage(original):original.message,{cause:original});}map(original:(cause:WritingContextError)=>WorkspaceError){if(this.kind==='Original'){if(!isWritingContextError(this.original))throw this.original;return original(this.original);}if(!(this.original instanceof NativeHostError))throw this.original;return WorkspaceError.from(WritingSubmissionError.fromNative(this.original));}}
 export class FileIndex{

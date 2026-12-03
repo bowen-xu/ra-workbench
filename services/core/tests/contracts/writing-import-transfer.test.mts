@@ -5,18 +5,18 @@ import path from 'node:path';
 import {Readable} from 'node:stream';
 import {crc32} from 'node:zlib';
 import {ZipFile} from 'yazl';
-import {importResources,publishResources,normalizeResources,resourceSource} from '../../src/runtime-plugins/writing-projects/files/bibliography/resource-import.mts';
-import {importProject,normalizeProject,insertImport,registerImport,cleanupImport,duplicateProject} from '../../src/runtime-plugins/writing-projects/files/bibliography/project-transfer.mts';
-import {captureResult} from '../../src/runtime-plugins/writing-projects/files/checkpoints.mts';
+import {importResources,publishResources,normalizeResources,resourceSource} from '../../src/runtime-plugins/project-files/files/bibliography/resource-import.mts';
+import {importProject,normalizeProject,insertImport,registerImport,cleanupImport,duplicateProject} from '../../src/runtime-plugins/project-files/files/bibliography/project-transfer.mts';
+import {captureResult} from '../../src/runtime-plugins/project-files/files/checkpoints.mts';
 import {stageResource,publishFiles,createNoteAsset,copyAndHash,type StagedResource} from '../../src/writing-resource-files.mts';
 import {SourceZipArchive,copyZip,copyDirectory,exportSource,verifyZipHeaders} from '../../src/writing-transfer-files.mts';
 import {WritingError} from '../../src/agent/writing-error.mts';
 import {DataError} from '../../src/data-interface/error.mts';
 import {PluginDataError} from '../../src/data-interface/plugin-resources.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
-import {failure} from '../../src/runtime-plugins/writing-projects/index.mts';
+import {failure} from '../../src/runtime-plugins/project-files/index.mts';
 import type {ZipHeader} from '@research-assistant/workbench-backend-sdk/writing-transfer';
-import type {OutcomeState} from '../../src/runtime-plugins/writing-projects/files/checkpoints.mts';
+import type {OutcomeState} from '../../src/runtime-plugins/project-files/files/checkpoints.mts';
 import {fixture,defaultTransfer,key,sha,sourceText,bibText,projectFiles} from './writing-import-transfer-fixture.mts';
 function outcome():OutcomeState{return {value:{status:'notStarted'}};}
 function native(error:unknown,code:string):error is NativeHostError{assert.ok(error instanceof NativeHostError);assert.equal(error.code,code);return true;}

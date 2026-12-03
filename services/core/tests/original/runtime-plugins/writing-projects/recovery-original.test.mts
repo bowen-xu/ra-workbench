@@ -1,7 +1,7 @@
 import {observeSql} from '../../../../src/storage/sql-authorizer.mts';
 /** Original tests/recovery.rs all limits, errors, SQL prefix and cold-reopen case bodies. */
 import test from 'node:test'; import assert from 'node:assert/strict'; import sqlite3 from '@appthreat/sqlite3';
-import {saveDraft, listDrafts, clearDraft} from '../../../../src/runtime-plugins/writing-projects/recovery.mts';
+import {saveDraft, listDrafts, clearDraft} from '../../../../src/runtime-plugins/project-files/recovery.mts';
 import type {RecoveryDraftInput} from '@research-assistant/workbench-backend-sdk/writing-project';
 import {openDatabase} from '../../notes/document-save-fixture.mts';
 import {Fixture, ORIGINAL_PACKAGE_REQUIREMENT, withDb, count, failure, join, Database, NativePreviewService} from './foundation-original-fixture.mts';

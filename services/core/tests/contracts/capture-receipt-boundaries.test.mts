@@ -49,11 +49,11 @@ test('unconfirmed capture rollback reports unknown and requests recovery on the 
 });
 
 test('capture HTTP failure projection retains available native identities and safe save diagnostics', () => {
-  const error = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'storage_error', 'synthetic failure');
+  const error = NativeHostError.forProfile(NativeProfile.SourceTrace, 'storage_error', 'synthetic failure');
   error.packageKey = 'a'.repeat(64); error.instanceId = 'instance'; error.requestId = 'request'; error.exitCode = 7;
   error.saveOutcome = SaveOutcome.Unknown; error.saveDatabaseError = SafeDatabaseError.sql('browser-capture', new Error('PRIVATE_SQL_CAUSE'));
   const value = new CaptureFailure('Native', error).response(), wire = error.toJSON();
   assert.deepEqual(value, {error: 'storage_error', message: String(error), packageKey: error.packageKey, instanceId: 'instance', requestId: 'request', exitCode: 7, saveOutcome: wire.saveOutcome, database: wire.saveDatabaseError});
   assert.ok(!JSON.stringify(value).includes('PRIVATE_SQL_CAUSE'));
-  assert.deepEqual(new CaptureFailure('Native', NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'not_found', 'synthetic missing')).response(), {error: 'not_found', message: 'not_found: synthetic missing'});
+  assert.deepEqual(new CaptureFailure('Native', NativeHostError.forProfile(NativeProfile.SourceTrace, 'not_found', 'synthetic missing')).response(), {error: 'not_found', message: 'not_found: synthetic missing'});
 });

@@ -13,7 +13,7 @@ import {AgentHost,AgentModelPreparationError,type AgentModelResolver,type AgentM
 import type {WritingContextError,WritingContextRequest} from './writing-context.mts';
 import type {Resource} from './context-session/sources.mts';
 import type {RetrievalSelection} from './retrieval-context.mts';
-import type {Binding as WritingContextBinding} from '../runtime-plugins/writing-projects/context.mts';
+import type {Binding as WritingContextBinding} from '../runtime-plugins/project-files/context.mts';
 import {WorkerRetention} from './repository/catalog/worker-retention.mts';
 import * as submissions from './repository/submissions.mts';
 import {SqlImmediateFailure} from '../data-interface/sql-immediate/types.mts';

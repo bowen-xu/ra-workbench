@@ -21,7 +21,7 @@ import {recoverStartupCandidates} from '../../src/runtime-plugins/literature-tra
 function workflow(): PaperAnalysisWorkflow {return {id: randomUUID(), activeClientRequestId: null, conversationId: randomUUID(), paperId: 'paper', contextSnapshotId: 'snapshot', status: 'running', providerId: 'synthetic', modelId: 'model', reasoningEffort: null, promptSetVersion: 'synthetic', activeTurnKind: 'paper_overview', revision: 1n, supersedesWorkflowId: null, createdAt: 'synthetic', updatedAt: 'synthetic', completedAt: null, turns: []};}
 
 test('analysis wire failures keep native identities, settlement and safe diagnostics through command conversion', () => {
-  const native = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'synthetic_failure', 'synthetic failure');
+  const native = NativeHostError.forProfile(NativeProfile.SourceTrace, 'synthetic_failure', 'synthetic failure');
   native.packageKey = 'a'.repeat(64); native.instanceId = 'instance'; native.requestId = 'request'; native.exitCode = 7;
   const wire = errors.identify(errors.native(native, 'execution', 'unknown'), 'workflow', 'fallback');
   errors.annotate(wire, 'workflow', 'postcommit-read', 'committed');
@@ -65,7 +65,7 @@ test('analysis attempt uses canonical structured input and model contracts with 
 
 test('analysis startup failure preserves the selected native cause at the storage boundary', async t => {
   const db = await sqlite3.open(':memory:'); t.after(async () => {await db.close();});
-  const owner = new LiteratureTraceService(new RuntimePluginCatalog(null)), native = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'synthetic_stopped', 'synthetic stopped');
+  const owner = new LiteratureTraceService(new RuntimePluginCatalog(null)), native = NativeHostError.forProfile(NativeProfile.SourceTrace, 'synthetic_stopped', 'synthetic stopped');
   native.requestId = 'request'; t.mock.method(owner, 'available', () => {throw native;});
   await assert.rejects(recoverStartupCandidates(owner, db, 'a'.repeat(64)), error => error instanceof StorageError && error.code === 'STORAGE_NATIVE_STARTUP' && error.cause === native && error.message.includes('synthetic_stopped'));
 });

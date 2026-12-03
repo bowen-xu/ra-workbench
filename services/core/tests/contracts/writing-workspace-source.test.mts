@@ -10,9 +10,9 @@ import {fixture as base, hash} from './writing-project-lifecycle-fixture.mts';
 import {statements} from './writing-file-recovery-fixture.mts';
 import {AppStore} from '../../src/storage/app-store.mts';
 import type {Connection} from '../../src/storage/connection.mts';
-import {Binding} from '../../src/runtime-plugins/writing-projects/context.mts';
-import {WorkspaceSource} from '../../src/runtime-plugins/writing-projects/context/workspace/source.mts';
-import {withSource} from '../../src/runtime-plugins/writing-projects/context/workspace.mts';
+import {Binding} from '../../src/runtime-plugins/project-files/context.mts';
+import {WorkspaceSource} from '../../src/runtime-plugins/project-files/context/workspace/source.mts';
+import {withSource} from '../../src/runtime-plugins/project-files/context/workspace.mts';
 import {WorkerRetention} from '../../src/agent/repository/catalog/worker-retention.mts';
 import {WritingSubmissionError, WritingNativeError} from '../../src/agent/writing-submission.mts';
 import {Error as WorkspaceError} from '../../src/agent/writing-submission/workspace.mts';
@@ -209,7 +209,7 @@ test('shutdown waits for the complete workspace source operation without holding
 test('reconciliation defers a Native index refusal once for its exact original path', async t => {
   const f = await fixture(t), source = WorkspaceSource.reconciliation(f.binding, f.operation);
   await using lifetime = source;
-  const expected = NativeHostError.forProfile(NativeProfile.WritingProjects, 'synthetic_index_refusal', 'bounded refusal').package(f.key);
+  const expected = NativeHostError.forProfile(NativeProfile.ProjectFiles, 'synthetic_index_refusal', 'bounded refusal').package(f.key);
   t.mock.method(f.service, 'projectDecision', async () => {throw expected;});
   await source.resolve({kind: 'prepareAgentFileChanges', relativePaths: ['main.tex']});
   await assert.rejects(source.captureIndex('main.tex'), cause => {
@@ -229,7 +229,7 @@ test('reconciliation does not defer an unknown exception as a recoverable worksp
 test('a deferred index refusal cannot be reused for a different file', async t => {
   const f = await fixture(t), source = WorkspaceSource.reconciliation(f.binding, f.operation);
   await using lifetime = source;
-  t.mock.method(f.service, 'projectDecision', async () => {throw NativeHostError.forProfile(NativeProfile.WritingProjects, 'synthetic_index_refusal', 'bounded refusal');});
+  t.mock.method(f.service, 'projectDecision', async () => {throw NativeHostError.forProfile(NativeProfile.ProjectFiles, 'synthetic_index_refusal', 'bounded refusal');});
   await source.resolve({kind: 'prepareAgentFileChanges', relativePaths: ['main.tex']});
   await assert.rejects(source.captureIndex('other.tex'), cause => {
     assert.ok(cause instanceof Flow); assert.ok(cause.failure.error instanceof WorkspaceError); assert.equal(cause.failure.error.kind, 'RecoveryRequired'); return true;

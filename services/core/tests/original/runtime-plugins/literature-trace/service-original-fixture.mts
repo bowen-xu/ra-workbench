@@ -17,9 +17,9 @@ export const timeout = <T,>(pending: Promise<T>, milliseconds = WAIT): Promise<T
 export function script(body: string): Uint8Array {return Buffer.from(`#!/bin/sh\n${service_INITIALIZE}${body}\n`);}
 export function input(): SnapshotInput {return {query: ' raw question ', row: null};}
 export async function warm(t: TestContext, body: string) {
-  const {root, catalog, key} = await literatureFixture(t, script(body)), staged = await stageFor(catalog, key, NativeProfile.NoteTraceDecision);
+  const {root, catalog, key} = await literatureFixture(t, script(body)), staged = await stageFor(catalog, key, NativeProfile.SourceTrace);
   assert.ok(staged.inputDirectory); const directory = staged.inputDirectory.path(), executable = staged.directory.path();
-  const host = NativeHost.spawnFor(staged, key, NativeProfile.NoteTraceDecision); await timeout(host.initialize());
+  const host = NativeHost.spawnFor(staged, key, NativeProfile.SourceTrace); await timeout(host.initialize());
   const service = new LiteratureTraceService(catalog), slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}
   return {root, service, key, directory, executable};
 }

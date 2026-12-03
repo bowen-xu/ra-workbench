@@ -24,9 +24,9 @@ import type {Input,Decision,ManuscriptFile} from '@research-assistant/workbench-
 import {fixture as baseFixture,id,key,manuscript,status,extraStatements} from './bibliography-read-runtime-fixture.mts';
 import {statements as baseStatements} from './bibliography-row-rekey-fixture.mts';
 import {preparationStatements} from './bibliography-mutation-routing-fixture.mts';
-import {ASSETS} from '../../src/runtime-plugins/writing-projects/files/bibliography/grants.mts';
-import {Sql} from '../../src/runtime-plugins/writing-projects/files/bibliography.mts';
-import {FileOperation} from '../../src/runtime-plugins/writing-projects/files.mts';
+import {ASSETS} from '../../src/runtime-plugins/project-files/files/bibliography/grants.mts';
+import {Sql} from '../../src/runtime-plugins/project-files/files/bibliography.mts';
+import {FileOperation} from '../../src/runtime-plugins/project-files/files.mts';
 import {ScopedTextFiles} from '../../src/scoped-text-files.mts';
 import {PublicationProofs,PublicationProofCache} from '../../src/storage/publication-proofs.mts';
 import type {Connection} from '../../src/storage/connection.mts';

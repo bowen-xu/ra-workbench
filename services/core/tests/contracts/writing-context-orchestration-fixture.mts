@@ -8,12 +8,12 @@ import {fixture as base, hash} from './writing-project-lifecycle-fixture.mts';
 import {statements} from './writing-file-recovery-fixture.mts';
 import {extra} from './writing-context-orchestration-resources.mts';
 import {AppStore} from '../../src/storage/app-store.mts';
-import {Binding} from '../../src/runtime-plugins/writing-projects/context.mts';
+import {Binding} from '../../src/runtime-plugins/project-files/context.mts';
 import {WritingSubmissionError, WritingNativeError} from '../../src/agent/writing-submission.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/index.mts';
 import {WorkerRetention} from '../../src/agent/repository/catalog/worker-retention.mts';
-import {WorkspaceSource} from '../../src/runtime-plugins/writing-projects/context/workspace/source.mts';
-import {withSource} from '../../src/runtime-plugins/writing-projects/context/workspace.mts';
+import {WorkspaceSource} from '../../src/runtime-plugins/project-files/context/workspace/source.mts';
+import {withSource} from '../../src/runtime-plugins/project-files/context/workspace.mts';
 import type {Connection} from '../../src/storage/connection.mts';
 export function native(cause: unknown, code: string): NativeHostError {
   assert.ok(cause instanceof WritingSubmissionError); assert.equal(cause.kind, 'Native'); assert.ok(cause.original instanceof WritingNativeError);

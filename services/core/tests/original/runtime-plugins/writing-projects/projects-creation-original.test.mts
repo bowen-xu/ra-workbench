@@ -1,7 +1,7 @@
 import {integer} from './original-values.mts';
 /** Original tests.rs and tests/creation.rs complete original package-dependent cases; original ignore retained. */
 import test from 'node:test'; import assert from 'node:assert/strict'; import {createHash} from 'node:crypto';
-import {getProject, listProjects} from '../../../../src/runtime-plugins/writing-projects/index.mts';
+import {getProject, listProjects} from '../../../../src/runtime-plugins/project-files/index.mts';
 import {STANDALONE_PROJECT_ID} from '@research-assistant/workbench-backend-sdk/writing-project';
 import {Fixture, ORIGINAL_PACKAGE_REQUIREMENT, fs, join, Database, NativePreviewService, v4, sql, withDb, scalar, rows, count, failure} from './foundation-original-fixture.mts';
 import {openDatabase} from '../../notes/document-save-fixture.mts';

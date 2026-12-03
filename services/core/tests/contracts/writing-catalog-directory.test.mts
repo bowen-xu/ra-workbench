@@ -7,11 +7,11 @@ import {DirectoryInputSerde, DirectoryDecisionSerde, type DirectoryInput, type D
 import type {DataRows} from '@research-assistant/workbench-backend-sdk/data';
 import type {NoteDocument} from '@research-assistant/workbench-backend-sdk/note-document';
 import type {Connection} from '../../src/storage/connection.mts';
-import {Operation, Origin} from '../../src/runtime-plugins/writing-projects/files/catalog-preparation.mts';
-import {DirectoryRuntime, value} from '../../src/runtime-plugins/writing-projects/files/directories.mts';
-import {notesProblem, queryCatalog} from '../../src/runtime-plugins/writing-projects/files/catalog-query.mts';
-import {writeFile} from '../../src/runtime-plugins/writing-projects/files/save.mts';
-import {FileOperation} from '../../src/runtime-plugins/writing-projects/files.mts';
+import {Operation, Origin} from '../../src/runtime-plugins/project-files/files/catalog-preparation.mts';
+import {DirectoryRuntime, value} from '../../src/runtime-plugins/project-files/files/directories.mts';
+import {notesProblem, queryCatalog} from '../../src/runtime-plugins/project-files/files/catalog-query.mts';
+import {writeFile} from '../../src/runtime-plugins/project-files/files/save.mts';
+import {FileOperation} from '../../src/runtime-plugins/project-files/files.mts';
 import {TextFileError, textFileError} from '../../src/scoped-text-files.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
 import {NotesCommandError} from '../../src/notes/error.mts';

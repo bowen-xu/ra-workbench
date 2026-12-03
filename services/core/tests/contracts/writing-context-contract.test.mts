@@ -4,8 +4,8 @@ import {test} from 'node:test';
 import {ContextInputSerde, ContextDecisionSerde, type ContextInput, type ContextDecision, type WritingContextFile} from '@research-assistant/workbench-backend-sdk/writing-context';
 import {encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {CheckpointRecord, CheckpointWrite, CheckpointPlan} from '@research-assistant/workbench-backend-sdk/writing-checkpoint';
-import {matchesContext} from '../../src/runtime-plugins/writing-projects/context/response.mts';
-import {planMatches} from '../../src/runtime-plugins/writing-projects/files/checkpoints/decisions.mts';
+import {matchesContext} from '../../src/runtime-plugins/project-files/context/response.mts';
+import {planMatches} from '../../src/runtime-plugins/project-files/files/checkpoints/decisions.mts';
 
 const manuscriptId = '00000000-0000-0000-0000-000000000001', bufferRevision = '00000000-0000-0000-0000-000000000002';
 const hash = (value: string): string => createHash('sha256').update(value).digest('hex');

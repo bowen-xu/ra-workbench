@@ -1,7 +1,7 @@
 // Original core/runtime_plugins/native/wire.rs, Workbench c54f796.
 import * as writing from '@research-assistant/workbench-backend-sdk/protocol';
 import * as literature from '@research-assistant/workbench-backend-sdk/literature-trace-protocol';
-import * as projects from '@research-assistant/workbench-backend-sdk/writing-projects-protocol';
+import * as projects from '@research-assistant/workbench-backend-sdk/project-files-protocol';
 import type {CatalogOutput} from '@research-assistant/workbench-backend-sdk/catalog';
 import type {Output as ProjectOutput} from '@research-assistant/workbench-backend-sdk/writing-project';
 export type WireRequestValue = {readonly kind: 'writing'; readonly request: writing.Request} | {readonly kind: 'literature'; readonly request: literature.Request}

@@ -1,7 +1,7 @@
 import {observeSql} from '../../../../src/storage/sql-authorizer.mts';
 /** Original tests/citation_metadata.rs complete three cases and both related-row races. */
 import test from 'node:test'; import assert from 'node:assert/strict'; import sqlite3 from '@appthreat/sqlite3';
-import {readMetadata} from '../../../../src/runtime-plugins/writing-projects/citation-metadata.mts';
+import {readMetadata} from '../../../../src/runtime-plugins/project-files/citation-metadata.mts';
 import type {CitationMetadataKind} from '@research-assistant/workbench-backend-sdk/writing-project';
 import {Fixture, ORIGINAL_PACKAGE_REQUIREMENT, withDb, count, failure} from './foundation-original-fixture.mts'; import {sql} from './checkpoint-query-original-sql.mts';
 import {createConcurrency} from './concurrency-original-node.mts'; import {AtomicFlag, type Concurrency} from './concurrency-original-contract.mts';

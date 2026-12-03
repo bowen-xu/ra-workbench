@@ -10,7 +10,7 @@ import path from 'node:path';
 import sqlite3 from '@appthreat/sqlite3';
 import {AppStore} from './services/core/src/storage/app-store.mts';
 import {Database} from './services/core/src/data-interface/database.mts';
-import {Binding} from './services/core/src/runtime-plugins/writing-projects/context.mts';
+import {Binding} from './services/core/src/runtime-plugins/project-files/context.mts';
 const [root,mode] = process.argv.slice(1), sql = await sqlite3.open(':memory:');
 try {
   const create = () => AppStore.forTestDatabase(Database.forCompatibilityFixture(sql), path.join(root,'store','objects'));

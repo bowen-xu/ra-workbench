@@ -4,8 +4,8 @@ import{encodeJsonValue,decodeJsonValue}from'@research-assistant/workbench-backen
 import type{Resource}from'../../../services/core/src/agent/context-session/sources.mts';import{ResourceSerde}from'../../../services/core/src/agent/context-session/sources.mts';
 import*as configuration from'../../../services/core/src/agent/context-session/configuration.mts';import*as groupScope from'../../../services/core/src/agent/context-session/group-scope.mts';
 import{ContextSessionError}from'../../../services/core/src/agent/context-session/error.mts';import{ContextCatalogReadError,ContextCatalogFailure}from'../../../services/core/src/agent/context-catalog.mts';
-import{WritingScope}from'../../../services/core/src/agent/writing-resources.mts';import{ScopeResourceResult}from'../../../services/core/src/runtime-plugins/writing-projects/context/scope.mts';
-import{RuntimePluginCatalog}from'../../../services/core/src/runtime-plugins/index.mts';import{NativePreviewService}from'../../../services/core/src/runtime-plugins/native/index.mts';import{Binding}from'../../../services/core/src/runtime-plugins/writing-projects/context.mts';
+import{WritingScope}from'../../../services/core/src/agent/writing-resources.mts';import{ScopeResourceResult}from'../../../services/core/src/runtime-plugins/project-files/context/scope.mts';
+import{RuntimePluginCatalog}from'../../../services/core/src/runtime-plugins/index.mts';import{NativePreviewService}from'../../../services/core/src/runtime-plugins/native/index.mts';import{Binding}from'../../../services/core/src/runtime-plugins/project-files/context.mts';
 import{AppStore}from'../../../services/core/src/storage/app-store.mts';import{ContextConfigurationIntent,ContextConfigurationFailure}from'../../../services/core/src/data-interface/sql-immediate/context-configuration.mts';
 import{SqlImmediateFailure}from'../../../services/core/src/data-interface/sql-immediate/types.mts';import{withSqlFault}from'../../../services/core/src/data-interface/sql-immediate/testing-faults.mts';
 import{ConfigurationFixture,changeConfiguration}from'../../integration/data-migration-original-configuration-fixture.mts';

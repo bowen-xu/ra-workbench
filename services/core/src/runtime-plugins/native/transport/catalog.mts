@@ -38,7 +38,7 @@ export async function readPayload<T>(directory: string, reference: SnapshotRef, 
   } finally {await file.close();}
 }
 export async function catalogCall(host: NativeHost, input: CatalogInput, waitMs: number, signal?: AbortSignal): Promise<CatalogOutput> {
-  if (host.profile !== NativeProfile.NoteTraceDecision) throw host.error('plugin_host_profile_unsupported', '当前原生实例不接受文献目录协议。');
+  if (host.profile !== NativeProfile.SourceTrace) throw host.error('plugin_host_profile_unsupported', '当前原生实例不接受文献目录协议。');
   const response = await host.exchange(host.literatureRequest({kind: 'initialize'}), {kind: 'catalog', input}, waitMs, signal);
   if (response.kind !== 'catalog') throw host.error('plugin_host_protocol_invalid', '原生插件未返回目录结果。'); return response.output;
 }
@@ -46,7 +46,7 @@ export async function readCatalogResponse(host: NativeHost, response: WireRespon
   if (response.kind !== 'literature' || response.body.kind !== 'catalogResult') throw host.error('plugin_host_protocol_invalid', '原生目录结果种类不匹配。');
   const directory = host.staged?.inputDirectory?.path(); if (directory === undefined) throw host.error('plugin_host_payload_invalid', '目录结果拥有者不可用。');
   const payload = response.body.payload;
-  host.outputReading = new OwnedTask(async () => ({kind: 'catalog', output: await readPayload(directory, payload, NativeProfile.NoteTraceDecision, '目录结果', CatalogOutputSerde)}) as WireResponse);
+  host.outputReading = new OwnedTask(async () => ({kind: 'catalog', output: await readPayload(directory, payload, NativeProfile.SourceTrace, '目录结果', CatalogOutputSerde)}) as WireResponse);
   const task = host.outputReading; let output: WireResponse;
   try {output = await task.take(signal);} catch (cause) {if (signal?.aborted || cause instanceof NativeHostError) throw cause; throw host.error('plugin_host_payload_invalid', '目录结果读取任务未完成。');}
   host.outputReading = null;

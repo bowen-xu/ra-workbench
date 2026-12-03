@@ -164,7 +164,7 @@ test('public PDF entry returns the committed header while the retained worker dr
 for (const outcome of ['unknown', 'statementFailed'] as const) test(`PDF ${outcome} failure owns a progress copy and preserves header identity`, async t => {
   const f = await fixture(t), candidate = {path: f.filename, draft: {...fullPlan().plan.input.draft, id: null}}, rawInput = new TextDecoder().decode(PdfImportCandidateSerde.encode(candidate));
   const progress = new ImportJobsProgress('pdf-running'); progress.outcome = outcome; progress.jobId = null; progress.headerCommitted = null;
-  const frozen = Object.freeze(progress), error = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'storage_error', 'safe worker failure'); error.importJobs = frozen;
+  const frozen = Object.freeze(progress), error = NativeHostError.forProfile(NativeProfile.SourceTrace, 'storage_error', 'safe worker failure'); error.importJobs = frozen;
   f.respond(async input => {
     if (input.kind === 'preparePdfImportHeader') return {kind: 'pdfImportHeaderPreparation', outcome: {status: 'ready', entries: [{candidate, inputLabel: 'synthetic PDF', rawInput}]}};
     if (input.kind === 'projectImportJobs' && input.input.kind === 'job') return {kind: 'importJobsProjection', outcome: {status: 'success', result: {kind: 'job', job: job(input.input.expectedId)}}};

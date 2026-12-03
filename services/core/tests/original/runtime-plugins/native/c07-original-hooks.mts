@@ -11,7 +11,7 @@ export class OriginalNativeHost extends CoreNativeHost {
   protected override terminateFailed(): void {terminateFailed(this);}
   protected override afterFailedSettlement = (signal?: AbortSignal): Promise<void> => cleanupPauseAfterSettlement(this, signal);
   drainForTest(strictProtocolTail: boolean): Promise<void> {return this.drain(strictProtocolTail);}
-  static override spawn(staged: StagedHost, key: string): OriginalNativeHost {return this.spawnFor(staged, key, NativeProfile.WritingPreview);}
+  static override spawn(staged: StagedHost, key: string): OriginalNativeHost {return this.spawnFor(staged, key, NativeProfile.Preview);}
   static override spawnFor(staged: StagedHost, key: string, profile: NativeProfile): OriginalNativeHost {
     const host = super.spawnFor(staged, key, profile); assert.ok(host instanceof OriginalNativeHost); return host;
   }

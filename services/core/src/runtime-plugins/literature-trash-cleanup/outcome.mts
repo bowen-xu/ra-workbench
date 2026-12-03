@@ -22,7 +22,7 @@ export class TrashCleanupFailure extends Error {
       case 'owner': code = 'storage_error'; message = '文献数据库操作未完成。'; break;
     }
     if (this.outcome.state === 'unknown') message = '回收站清理结果未知，禁止自动重试。' + message;
-    const error = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, code, message); if (this.problem.kind === 'data') error.dataError = this.problem.diagnostic; error.trashCleanup = this; return error;
+    const error = NativeHostError.forProfile(NativeProfile.SourceTrace, code, message); if (this.problem.kind === 'data') error.dataError = this.problem.diagnostic; error.trashCleanup = this; return error;
   }
   toJSON() {return {phase: this.phase, problem: this.problem, outcome: this.outcome, ...(this.itemId === null ? {} : {itemId: this.itemId}), committedItemIds: this.committedItemIds, ...(this.rollbackError === null ? {} : {rollbackError: this.rollbackError.toJSON()})};}
   override toString(): string {return this.message;}

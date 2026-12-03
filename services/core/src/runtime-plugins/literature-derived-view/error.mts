@@ -14,7 +14,7 @@ export class DerivedError extends Error {
   needsRecovery(): boolean {if (this.kind === 'Settled') return (this.detail as BoundaryFailure<DerivedError>).needsRecovery(); if (this.kind === 'Identified') return (this.detail as Identified).cause.needsRecovery(); return false;}
   native(): NativeHostError {
     let code = 'plugin_host_response_mismatch', message = '派生视图操作未完成。'; if (this.kind === 'InvalidInput') {code = 'invalid_input'; message = String(this.detail);} else if (this.kind === 'NotFound') {code = 'not_found'; message = this.message;} else if (this.kind === 'RevisionConflict') {code = 'revision_conflict'; message = this.message;} else if (this.kind === 'Database') {code = 'storage_error'; message = `研究综合数据保存失败：${SafeDatabaseError.sql('execution', this.detail)}`;}
-    let error = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, code, message), diagnostic: DerivedDiagnostic = {phase: 'validation', outcome: 'notStarted', objectId: null, revision: null, databaseError: null, rollbackError: null};
+    let error = NativeHostError.forProfile(NativeProfile.SourceTrace, code, message), diagnostic: DerivedDiagnostic = {phase: 'validation', outcome: 'notStarted', objectId: null, revision: null, databaseError: null, rollbackError: null};
     if (this.kind === 'Identified') {const value = this.detail as Identified; error = value.cause.native(); if (error.derivedView !== null) error.derivedView.objectId = value.id; return error;}
     if (this.kind === 'Technical') return this.detail as NativeHostError;
     if (this.kind === 'RevisionConflict') error.currentRevision = this.detail as bigint;

@@ -32,7 +32,7 @@ test('wrong_projection_id_in_a_valid_real_reply_retires_and_reaps_the_service_ho
   await using ownedDatabase = await Database.open(sql, path.join(dataRoot.path, 'data-log'));
   database = ownedDatabase;
   await onConnection(database, db => db.run(SQL[0], []));
-  const staged = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(staged.inputDirectory); const directory = staged.inputDirectory.path(), executable = staged.directory.path(), host = NativeHost.spawnFor(staged, key, NativeProfile.NoteTraceDecision); await timeout(host.initialize());
+  const staged = await stageFor(catalog, key, NativeProfile.SourceTrace); assert.ok(staged.inputDirectory); const directory = staged.inputDirectory.path(), executable = staged.directory.path(), host = NativeHost.spawnFor(staged, key, NativeProfile.SourceTrace); await timeout(host.initialize());
   const service = new LiteratureTraceService(catalog), slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}
   const error = await failure(() => timeout(service.readCatalog(database, key, {kind: 'get', id: 'requested-source-only-id'})));
   assert.equal(error.code, 'plugin_host_response_mismatch'); assert.equal(error.pluginId, 'literature_library'); assert.equal(error.packageKey, key); assert.ok(error.instanceId !== null && error.requestId !== null); assert.ok(error.exitCode !== null || error.signal !== null); assert.equal(error.cleanupError, null, `safe native cleanup diagnostic: ${error}`);

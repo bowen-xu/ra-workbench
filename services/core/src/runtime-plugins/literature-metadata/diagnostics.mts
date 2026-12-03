@@ -13,5 +13,5 @@ export function native(failure: MetadataFailure): NativeHostError {
     case 'owner': code = 'storage_error'; message = '元数据数据库操作未完成。'; break;
   }
   if (failure.outcome.state === 'unknown') message = '元数据操作结果未知，禁止自动重试。' + message;
-  const error = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, code, message); if (problem.kind === 'data') error.dataError = problem.diagnostic; error.literatureMetadata = failure; return error;
+  const error = NativeHostError.forProfile(NativeProfile.SourceTrace, code, message); if (problem.kind === 'data') error.dataError = problem.diagnostic; error.literatureMetadata = failure; return error;
 }

@@ -2,7 +2,7 @@
 import {join} from 'node:path';
 import type {AppStore} from '../../storage/index.mts';
 import type {AgentCompileSynctex,AgentCompileSynctexQuery} from '../compile-synctex.mts';
-import {AgentCompileSource} from '../../runtime-plugins/writing-projects/compile/workspace.mts';
+import {AgentCompileSource} from '../../runtime-plugins/project-files/compile/workspace.mts';
 import {LatexToolchainInfoSerde} from '@research-assistant/workbench-backend-sdk/writing-compile';
 import {NativeHostError, NativeHostErrorSerde} from '../../runtime-plugins/native/diagnostics.mts';
 import {prepareSynctexToolchain} from '../compile-result-commands.mts';

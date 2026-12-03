@@ -10,7 +10,7 @@ import {WritingContextReader, type WritingContextRequest} from '../../src/agent/
 import type {ContextText} from '@research-assistant/agent-core/submission';
 import type {Connection} from '../../src/storage/connection.mts';
 import type {Database} from '../../src/data-interface/database.mts';
-import {Binding} from '../../src/runtime-plugins/writing-projects/context.mts';
+import {Binding} from '../../src/runtime-plugins/project-files/context.mts';
 import {NativePreviewService} from '../../src/runtime-plugins/native/index.mts';
 import {RuntimePluginCatalog} from '../../src/runtime-plugins/index.mts';
 import {AgentModelResolver, PreparedAgentModel, type AgentModelSelection} from '../../src/ai/agent-configuration.mts';

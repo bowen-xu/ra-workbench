@@ -1,8 +1,8 @@
 /** Original compile/cache.rs, process.rs and tools.rs assertions. Unix cfg retained; descendant cancellation uses a causal Node readiness gate. */
 import test from 'node:test'; import assert from 'node:assert/strict'; import {Readable} from 'node:stream'; import {existsSync} from 'node:fs';
-import {cleanupWithLimits, directorySize} from '../../../../src/runtime-plugins/writing-projects/compile/cache.mts';
-import {run, runWithTimeouts, readLimited} from '../../../../src/runtime-plugins/writing-projects/compile/process.mts';
-import {compilePathFor} from '../../../../src/runtime-plugins/writing-projects/compile/tools.mts';
+import {cleanupWithLimits, directorySize} from '../../../../src/runtime-plugins/project-files/compile/cache.mts';
+import {run, runWithTimeouts, readLimited} from '../../../../src/runtime-plugins/project-files/compile/process.mts';
+import {compilePathFor} from '../../../../src/runtime-plugins/project-files/compile/tools.mts';
 import {directory, fs, join, exists} from './foundation-original-fixture.mts';
 const MAX_STREAM_BYTES = 2 * 1024 * 1024;
 test('retains_protected_runs_while_enforcing_count_and_size', async t => {

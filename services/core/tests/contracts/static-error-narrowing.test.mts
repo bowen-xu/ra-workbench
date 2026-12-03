@@ -94,7 +94,7 @@ test('writing command errors retain every original binding and recovery classifi
 });
 
 test('writing source errors retain the original Native owner and both request scopes', () => {
-  const native = NativeHostError.forProfile(NativeProfile.WritingProjects, 'fixture_native', 'safe writing source').package('a'.repeat(64));
+  const native = NativeHostError.forProfile(NativeProfile.ProjectFiles, 'fixture_native', 'safe writing source').package('a'.repeat(64));
   native.instanceId = 'instance'; native.requestId = 'native-request';
   const submission = WritingSubmissionError.fromNative(native); assert.ok(submission.original instanceof WritingNativeError);
   const cause = new WorkspaceError('Submission', submission), error = sourceError(cause, 'conversation', 'manuscript', 'operation', workspaceCommandError);

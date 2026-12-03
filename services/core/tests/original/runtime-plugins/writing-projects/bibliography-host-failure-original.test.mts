@@ -1,6 +1,6 @@
 /** Original bibliography_host_failure.rs all two macOS C07 cases; concrete terminate hook and all SQL/Native/reopen work retained. */
 import test from 'node:test'; import assert from 'node:assert/strict';
-import {AppStore} from '../../../../src/storage/app-store.mts'; import {migrate} from '../../../../src/storage/testing-migrations.mts'; import {operateFiles} from '../../../../src/runtime-plugins/writing-projects/files.mts';
+import {AppStore} from '../../../../src/storage/app-store.mts'; import {migrate} from '../../../../src/storage/testing-migrations.mts'; import {operateFiles} from '../../../../src/runtime-plugins/project-files/files.mts';
 import {Fixture, withDb, scalar, failure, join, Database, NativePreviewService} from './foundation-original-fixture.mts'; import {openDatabase} from '../../notes/document-save-fixture.mts'; import {object} from '../../hbs-storage/fixture.mts';
 import {terminateActiveHostForTest} from '../native/c07-original-hooks.mts';
 import {store, seed} from './files-session-original-fixture.mts'; import {call, list} from './bibliography-original-fixture.mts'; import {sql} from './bibliography-original-sql.mts'; import {createConcurrency} from './concurrency-original-node.mts'; import {AtomicCounter, type Concurrency} from './concurrency-original-contract.mts';

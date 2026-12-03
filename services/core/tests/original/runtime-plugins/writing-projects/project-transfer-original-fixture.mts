@@ -1,6 +1,6 @@
 /** Original project_transfer.rs constants/input/import/source/bytes/export complete helper bodies; mature ZIP read/write adapters. */
 import assert from 'node:assert/strict'; import {relative} from 'node:path'; import {pipeline} from 'node:stream/promises'; import {createWriteStream} from 'node:fs'; import {ZipFile} from 'yazl';
-import {SourceZipArchive} from '../../../../src/writing-transfer-files.mts'; import {manuscriptSourceDirectory} from '../../../../src/scoped-text-files/legacy.mts'; import {runImport} from '../../../../src/runtime-plugins/writing-projects/files/bibliography/project-transfer/commands.mts';
+import {SourceZipArchive} from '../../../../src/writing-transfer-files.mts'; import {manuscriptSourceDirectory} from '../../../../src/scoped-text-files/legacy.mts'; import {runImport} from '../../../../src/runtime-plugins/project-files/files/bibliography/project-transfer/commands.mts';
 import {Fixture, fs, join} from './foundation-original-fixture.mts'; import {read, type AppStore} from './files-session-original-fixture.mts';
 export const MAIN = '\\documentclass{article}\n\\begin{document}\\input{sections/results}\\cite{2026}\\bibliographystyle{plain}\\bibliography{references}\\end{document}\n';
 export const BIB = '% original source\r\n@article{2026,author={Preview, Alex},title={Synthetic transfer},year={2026},custom={Keep me}}\r\n';

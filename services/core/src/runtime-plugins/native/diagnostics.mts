@@ -64,7 +64,7 @@ export class NativeHostError extends Error {
   private constructor(public code: string, message: string, public pluginId: string) {
     super(message); this.name = 'NativeHostError'; Object.assign(this, Object.fromEntries(OPTIONAL_FIELDS.map(key => [key, null])));
   }
-  static new(code: string, message: string): NativeHostError {return NativeHostError.forProfile(NativeProfile.WritingPreview, code, message);}
+  static new(code: string, message: string): NativeHostError {return NativeHostError.forProfile(NativeProfile.Preview, code, message);}
   static forProfile(profile: NativeProfile, code: string, message: string): NativeHostError {return new NativeHostError(code, message, NativeProfile.pluginId(profile));}
   package(key: string): this {this.packageKey = key; return this;}
   addCleanup(cause: string): void {this.cleanupError = this.cleanupError === null ? cause : this.cleanupError + '; ' + cause;}

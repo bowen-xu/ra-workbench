@@ -21,7 +21,7 @@ test('analysis_workflow_command_keeps_the_original_bounded_error_envelope', () =
 });
 test('original_command_wire_keeps_two_fields_and_native_fault_keeps_actual_identity', () => {
   assert.deepEqual(AiCommandError.from(new AiError('InvalidInput', 'original')).toJSON(), {code: 'invalid_input', message: 'original'});
-  const failure = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'plugin_host_source_changed', 'Source changed').package('synthetic-package');
+  const failure = NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_source_changed', 'Source changed').package('synthetic-package');
   failure.instanceId = 'synthetic-instance'; failure.requestId = 'synthetic-request';
   const error = AiCommandError.from(new AiError('NativeWorkflow', {code: 'native_workflow_failed', failure})); assert.equal(error.code(), 'plugin_host_source_changed');
   const wire = error.toJSON(), native = object(wire.nativeFailure); assert.equal(native.packageKey, 'synthetic-package');

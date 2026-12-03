@@ -21,7 +21,7 @@ export async function stageBytes(catalog: RuntimePluginCatalog, bytes: Uint8Arra
     const executable = path.join(directory.path(), NativeProfile.executableName(profile)), file = await open(executable, 'wx', 0o600);
     try {await file.writeFile(bytes); await file.sync(); await file.chmod(0o500);} finally {await file.close();}
     if (digest(await readFile(executable)) !== digest(bytes)) throw NativeHostError.forProfile(profile, 'plugin_host_resource_changed', '原生插件私有副本与已验证字节不一致。');
-    if (profile !== NativeProfile.WritingPreview) {inputDirectory = await TemporaryDirectory.create(session.path(), 'research-native-input-'); await chmod(inputDirectory.path(), 0o700);}
+    if (profile !== NativeProfile.Preview) {inputDirectory = await TemporaryDirectory.create(session.path(), 'research-native-input-'); await chmod(inputDirectory.path(), 0o700);}
     return {directory, executable, inputDirectory, profile, session};
   } catch (cause) {
     try {await inputDirectory?.[Symbol.asyncDispose]();} catch { /* Original TempDir Drop is best-effort. */ }

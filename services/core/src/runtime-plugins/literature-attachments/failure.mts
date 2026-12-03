@@ -36,7 +36,7 @@ export class AttachmentFailure extends Error {
   toJSON() {return {...this.progress, code: this.code, message: this.message, ...(this.data === null ? {} : {data: this.data.toJSON()}), ...(this.database === null ? {} : {database: this.database.toJSON()}), ...(this.rollback === null ? {} : {rollback: this.rollback.toJSON()})};}
   native(): NativeHostError {
     const prefix = this.progress.sql === 'unknown' ? '附件操作结果未知，禁止自动重试。' : this.progress.sql === 'committed' ? '附件操作已有提交，请刷新核对，禁止自动重放。' : this.progress.attachmentInsertReturned ? '附件写入已返回，可能已有持久前缀，请刷新核对，禁止自动重放。' : this.progress.phase === 'content-publish' ? '附件文件可能已写入，文件发布未完整返回，请刷新核对，禁止自动重放。' : '';
-    const error = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, this.code, prefix + this.message); error.dataError = this.data?.clone() ?? null; error.attachments = this; return error;
+    const error = NativeHostError.forProfile(NativeProfile.SourceTrace, this.code, prefix + this.message); error.dataError = this.data?.clone() ?? null; error.attachments = this; return error;
   }
   static unknown(phase: string): AttachmentFailure {const progress = new AttachmentProgress(phase); progress.sql = 'unknown'; return progress.fail('db_query_worker_failed', '附件工作线程未结算。');}
 }

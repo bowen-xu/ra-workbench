@@ -1,7 +1,7 @@
 /** Original tests/status.rs complete cases, including real malformed host/resources and UDF writes counter. */
 import test from 'node:test'; import assert from 'node:assert/strict'; import {dirname} from 'node:path';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {changeStatus, type StatusAction} from '../../../../src/runtime-plugins/writing-projects/status.mts';
+import {changeStatus, type StatusAction} from '../../../../src/runtime-plugins/project-files/status.mts';
 import {openDatabase} from '../../notes/document-save-fixture.mts';
 import {Fixture, ORIGINAL_PACKAGE_REQUIREMENT, withDb, scalar, rows, count, failure, fs, join, v4, Database, RuntimePluginCatalog, NativePreviewService} from './foundation-original-fixture.mts';
 import {object, array, at} from '../../hbs-storage/fixture.mts';

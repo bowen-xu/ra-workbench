@@ -26,7 +26,7 @@ export async function failJob(db: DatabaseGuard, jobs: ImportJobsResources, doi:
 }
 export async function insertCandidate(db: DatabaseGuard, doi: DoiResources, preview: MetadataPreviewV1, rawPayload: string, resultId: string): Promise<void> {
   const p = progress('candidate-codec', preview.importJobId, resultId); p.candidateId = preview.id; p.candidateInsertReturned = false;
-  let draftJson; try {draftJson = Buffer.from(CatalogDraftSerde.encode(preview.draft)).toString('utf8');} catch (cause) {throw p.bind(NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'connector_error', `DOI 元数据请求失败：${cause}`));}
+  let draftJson; try {draftJson = Buffer.from(CatalogDraftSerde.encode(preview.draft)).toString('utf8');} catch (cause) {throw p.bind(NativeHostError.forProfile(NativeProfile.SourceTrace, 'connector_error', `DOI 元数据请求失败：${cause}`));}
   p.phase = 'candidate-insert'; p.outcome = 'statementFailed'; p.candidateInsertReturned = null;
   try {await write(db, doi.candidateInsert, [text(preview.id), preview.itemId === null ? {kind: 'null', value: null} : text(preview.itemId), text(preview.sourceKind), text(preview.sourceReference), text(draftJson), text(rawPayload), text(resultId)]);} catch (cause) {throw p.data(cause);}
   p.candidateInsertReturned = true; p.phase = 'queued-update'; p.outcome = 'statementFailed'; try {await write(db, doi.jobQueued, [text(preview.importJobId)]);} catch (cause) {throw p.data(cause);}

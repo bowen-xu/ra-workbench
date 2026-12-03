@@ -56,4 +56,4 @@ function technical(failure:unknown):AiError{if(!(failure instanceof NativeHostEr
 function rejected(error:unknown,origin:DecisionOrigin):AiError{const mapped=AiError.fromAnalysisWorkflow(error);return new AiError('NativeWorkflow',{code:mapped.code(),failure:identified(mapped.code(),String(mapped),origin)});}
 function mismatch(origin:DecisionOrigin):AiError{return technical(identified('plugin_host_response_mismatch','论文共享任务的结果种类不匹配。',origin));}
 function changed(origin:DecisionOrigin):AiError{return technical(identified('plugin_host_source_changed','论文共享任务的来源已变化，请重新准备。',origin));}
-function identified(code:string,message:string,origin:DecisionOrigin):NativeHostError{const error=NativeHostError.forProfile(NativeProfile.NoteTraceDecision,code,message).package(origin.packageKey);error.instanceId=origin.instanceId;error.requestId=origin.nativeRequestId;return error;}
+function identified(code:string,message:string,origin:DecisionOrigin):NativeHostError{const error=NativeHostError.forProfile(NativeProfile.SourceTrace,code,message).package(origin.packageKey);error.instanceId=origin.instanceId;error.requestId=origin.nativeRequestId;return error;}

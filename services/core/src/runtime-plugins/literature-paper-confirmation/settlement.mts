@@ -16,7 +16,7 @@ export function finish<P, T>(db: Connection, settled: Settlement<P, T>, explicit
     let message = unknown ? `确认批次 ${batch} 的保存结果尚未确认。阶段 ${failure.phase}。原错误码 ${original.code()}。` : original.userMessage();
     const origin = failure.failure.cause;
     if (origin.kind === 'sourceDatabase') message += `。安全原因 ${origin.error}`;
-    const native = original.kind === 'NativeWorkflow' ? (original.detail as AiFailureDetails).failure! : NativeHostError.forProfile(NativeProfile.NoteTraceDecision, code, message);
+    const native = original.kind === 'NativeWorkflow' ? (original.detail as AiFailureDetails).failure! : NativeHostError.forProfile(NativeProfile.SourceTrace, code, message);
     native.code = code; native.message = message;
     if (origin.kind === 'nativeRejection') {native.packageKey = origin.origin.packageKey; native.instanceId = origin.origin.instanceId; native.requestId = origin.origin.nativeRequestId;}
     native.paperConfirmation = {phase: failure.phase, outcome: failure.outcome, objectId: batch, revision: null, databaseError: origin.kind === 'sourceDatabase' ? origin.error : null, rollbackError: failure.rollbackError};

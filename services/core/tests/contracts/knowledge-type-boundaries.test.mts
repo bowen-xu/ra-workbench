@@ -71,7 +71,7 @@ test('knowledge conversion propagates foreign failures and retains the original 
   for (const cause of [undefined, null, Symbol('unwind'), new Error('foreign'), {kind: 'Database'}]) {
     assert.throws(() => AiError.fromKnowledge(cause), error => error === cause);
   }
-  const native = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'original_code', 'safe reason').package('package');
+  const native = NativeHostError.forProfile(NativeProfile.SourceTrace, 'original_code', 'safe reason').package('package');
   native.instanceId = 'instance'; native.requestId = 'request'; native.operationId = 'operation';
   const ai = new AiError('NativeWorkflow', {code: 'storage_error', failure: native});
   assert.equal(ai.nativeWorkflowFailure(), native); assert.equal(commandError('Relation', ai, 'package'), native);

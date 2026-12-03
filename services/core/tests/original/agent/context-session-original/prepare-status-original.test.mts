@@ -9,7 +9,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
-import {Binding} from '../../../../src/runtime-plugins/writing-projects/context.mts';
+import {Binding} from '../../../../src/runtime-plugins/project-files/context.mts';
 import * as inputQueue from '../../../../src/agent/repository/input-queue.mts';
 import {id, scalar, withDb, type Resource} from './fixture.mts';
 import {binding, prepare, request, result, value, wireError, fileMention, failure, requiresWriting, writingTestFixture, writingTestRequest} from './prepare-status-original-fixture.mts';

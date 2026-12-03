@@ -2,7 +2,7 @@
 import {RunError,type ToolOutput} from '@research-assistant/agent-core/runner';
 import type {AppStore} from '../../../../storage/index.mts';
 import type {DatabaseGuard} from '../../../../data-interface/database.mts';
-import {Feedback} from '../../../../runtime-plugins/writing-projects/compile/feedback.mts';
+import {Feedback} from '../../../../runtime-plugins/project-files/compile/feedback.mts';
 import {NativeHostErrorSerde} from '../../../../runtime-plugins/native/diagnostics.mts';
 import {jsonText} from '../../../text-tools/json.mts';
 import {render,type ParsedRequest} from '../compile.mts';

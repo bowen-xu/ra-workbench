@@ -17,9 +17,9 @@ import type {AdoptionInput,AdoptionDecision,ImportedFile} from '@research-assist
 import type {ProjectBibliographyEntry} from '@research-assistant/workbench-backend-sdk/writing-bibliography';
 import type {Input,Decision,ManuscriptFile} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {Connection} from '../../src/storage/connection.mts';
-import {Sql} from '../../src/runtime-plugins/writing-projects/files/bibliography.mts';
-import {ASSETS} from '../../src/runtime-plugins/writing-projects/files/bibliography/grants.mts';
-import type {AdoptionSql,AdoptionBatch} from '../../src/runtime-plugins/writing-projects/files/bibliography-adoption.mts';
+import {Sql} from '../../src/runtime-plugins/project-files/files/bibliography.mts';
+import {ASSETS} from '../../src/runtime-plugins/project-files/files/bibliography/grants.mts';
+import type {AdoptionSql,AdoptionBatch} from '../../src/runtime-plugins/project-files/files/bibliography-adoption.mts';
 import {fixture as baseFixture,sha,defaultPublication,id,key,oldHash} from './bibliography-publication-proof-fixture.mts';
 import {statements as publicationStatements} from './bibliography-publication-proof-fixture.mts';
 import {statements as baseStatements} from './bibliography-row-rekey-fixture.mts';

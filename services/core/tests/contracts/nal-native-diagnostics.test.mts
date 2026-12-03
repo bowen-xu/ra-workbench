@@ -41,7 +41,7 @@ for (const kind of ['Unavailable', 'Pair', 'Sql', 'Log', 'Admission'] as const) 
     const original = new DataError(kind, 'PRIVATE_SYNTHETIC_DETAIL', new Error('PRIVATE_SYNTHETIC_CAUSE'));
     const error = owner(original), problem = error[field];
     assert.ok(error instanceof NativeHostError); assert.ok(problem);
-    assert.equal(error.pluginId, NativeProfile.pluginId(NativeProfile.NoteTraceDecision));
+    assert.equal(error.pluginId, NativeProfile.pluginId(NativeProfile.SourceTrace));
     assert.equal(error.code, 'storage_error'); assert.equal(error.message, `${prefix}存储暂时不可用：${original.code}`);
     assert.equal(problem.phase, phase);
     assert.equal(problem.cause.kind, kind === 'Sql' ? 'database' : 'owner');

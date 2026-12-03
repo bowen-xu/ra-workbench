@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import type {CatalogInput} from '@research-assistant/workbench-backend-sdk/catalog';
 import type {CitationSearchHit} from '@research-assistant/workbench-backend-sdk/catalog/bibliography';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {Reader} from '../../src/runtime-plugins/writing-projects/files/bibliography.mts';
+import {Reader} from '../../src/runtime-plugins/project-files/files/bibliography.mts';
 import {Flow} from '../../src/ai/structured-resource-validation/flow.mts';
 import {WritingError} from '../../src/agent/writing-error.mts';
 import {StorageError} from '../../src/storage/error.mts';

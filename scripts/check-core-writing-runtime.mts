@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 if (process.argv.length !== 2) throw new Error('CORE_WRITING_RUNTIME_CHECK_ARGUMENT_INVALID');
 const root = fileURLToPath(new URL('../', import.meta.url));
 execFileSync(process.execPath, ['scripts/build-core-runtime.mts', '--with-writing-runtime-tests'], {cwd: root, stdio: 'inherit'});
-const directory = path.join(root, 'services/core/lib/tests/original/runtime-plugins/writing-projects');
+const directory = path.join(root, 'services/core/lib/tests/original/runtime-plugins/project-files');
 const tests = (await readdir(directory)).filter(name => name.endsWith('.test.mjs')).sort().map(name => path.join(directory, name));
 if (tests.length === 0) throw new Error('CORE_WRITING_RUNTIME_TESTS_MISSING');
 const originalTestFiles = tests.length;

@@ -116,13 +116,13 @@ test('PDF save preserves an unknown original failure and leaves its earlier prog
 test('PDF failure attempts both typed writes and returns the first safe error', async t => {
   const f = await fixture(t), first = cause(), second = cause(), calls: string[] = [];
   t.mock.method(f.pdf, 'write', async (_db: Connection, key: string) => {calls.push(key); throw calls.length === 1 ? first : second;});
-  const error = await rejected(() => pdf.fail(f.storage, 'job', NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'synthetic', 'safe')));
+  const error = await rejected(() => pdf.fail(f.storage, 'job', NativeHostError.forProfile(NativeProfile.SourceTrace, 'synthetic', 'safe')));
   assert.ok(error instanceof NativeHostError); assert.equal(error.dataError, first); assert.deepEqual(calls, ['fail-job', 'fail-pending']);
 });
 
 for (const original of [null, undefined, Symbol('unknown fail write')]) test(`unknown PDF fail write ${String(original)} is not swallowed or followed by another write`, async t => {
   const f = await fixture(t), calls: string[] = []; t.mock.method(f.pdf, 'write', async (_db: Connection, key: string) => {calls.push(key); throw original;});
-  assert.equal(await rejected(() => pdf.fail(f.storage, 'job', NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'synthetic', 'safe'))), original);
+  assert.equal(await rejected(() => pdf.fail(f.storage, 'job', NativeHostError.forProfile(NativeProfile.SourceTrace, 'synthetic', 'safe'))), original);
   assert.deepEqual(calls, ['fail-job']); assert.equal(f.recoveries(), 1);
 });
 

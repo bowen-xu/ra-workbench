@@ -1,5 +1,5 @@
 /** All seven original tests/directories.rs helpers, shared by the original adjacent directory-read case. */
-import type {DirectoryCall} from '../../../../src/runtime-plugins/writing-projects/files/directories.mts';
+import type {DirectoryCall} from '../../../../src/runtime-plugins/project-files/files/directories.mts';
 import {Fixture, withDb, fs, join} from './foundation-original-fixture.mts'; import {read, type AppStore} from './files-session-original-fixture.mts';
 export function directory(f: Fixture, owner: AppStore, call: DirectoryCall) {return read(f, owner.clone(), f.active, {kind: 'Directory', call});}
 export function rename(id: string, from: string, to: string): DirectoryCall {return {kind: 'Change', request: {kind: 'rename', manuscriptId: id, fromPath: from, toPath: to}};}

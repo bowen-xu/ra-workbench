@@ -68,8 +68,8 @@ async function managed(t: TestContext, script: string, capability: string, resou
   const key = requireFixtureValue((await catalog.discover()).packages[0]).packageKey, data = lifetime.use(await TempDir.create()), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql);
   // Original fixture starts at revision 0; migration 0171's product default remains untouched.
   if (bootstrap) await sql.run(SQL.bootstrap[0]!);
-  const db = await ownFixtureDatabase(lifetime,sql, path.join(data.path, 'data-log')), staged = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(staged.inputDirectory);
-  const inputDirectory = staged.inputDirectory.path(), executionDirectory = staged.directory.path(), executable = staged.executable, host = lifetime.use(NativeHost.spawnFor(staged, key, NativeProfile.NoteTraceDecision)); await timeout(host.initialize());
+  const db = await ownFixtureDatabase(lifetime,sql, path.join(data.path, 'data-log')), staged = await stageFor(catalog, key, NativeProfile.SourceTrace); assert.ok(staged.inputDirectory);
+  const inputDirectory = staged.inputDirectory.path(), executionDirectory = staged.directory.path(), executable = staged.executable, host = lifetime.use(NativeHost.spawnFor(staged, key, NativeProfile.SourceTrace)); await timeout(host.initialize());
   const service = ownFixtureService(lifetime,catalog), slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}
   return {package_, data, db, service, key, inputDirectory, executionDirectory, executable};
 }

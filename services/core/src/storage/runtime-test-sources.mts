@@ -26,7 +26,7 @@ export async function attach(original: AppStore): Promise<AppStore> {
   const writing = await selectedDirectory('RESEARCH_ASSISTANT_TEST_WRITING_V2_PACKAGES');
   if (writing) {
     const catalog = new RuntimePluginCatalog(writing); const packageKey = await selectedPackage(catalog, 'writing_projects');
-    const {Binding} = await import('../runtime-plugins/writing-projects/context.mts');
+    const {Binding} = await import('../runtime-plugins/project-files/context.mts');
     store = store.withNativeWritingContext(new Binding(new NativePreviewService(catalog), catalog, packageKey));
   }
   const literature = await selectedDirectory('RESEARCH_ASSISTANT_TEST_LITERATURE_PACKAGE');

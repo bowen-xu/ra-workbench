@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {RuntimePluginCatalog} from '../../../../src/runtime-plugins/index.mts';
 import {NativePreviewService} from '../../../../src/runtime-plugins/native/index.mts';
-import {Binding} from '../../../../src/runtime-plugins/writing-projects/context.mts';
+import {Binding} from '../../../../src/runtime-plugins/project-files/context.mts';
 import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 import {decodeJsonValue,type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {ContextCatalogReadError} from '../../../../src/agent/context-catalog.mts';

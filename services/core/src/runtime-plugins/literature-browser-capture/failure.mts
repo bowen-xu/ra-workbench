@@ -41,7 +41,7 @@ export class CaptureFailure extends Error {
       if (this.rollback !== null) error.message += `；rollback=${this.rollback}`;
       error.saveRollbackError = this.rollback; return error;
     }
-    const error = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, this.code(), this.message);
+    const error = NativeHostError.forProfile(NativeProfile.SourceTrace, this.code(), this.message);
     if (this.kind === 'Data') error.dataError = this.original as PluginDataError;
     if (this.kind === 'Database') error.saveDatabaseError = this.original as SafeDatabaseError;
     return error;

@@ -33,7 +33,7 @@ type HaltValue = {kind: 'Context'; error: Error} | {kind: 'Data'; failure: Failu
   | {kind: 'Resources' | 'WritingResources'} | {kind: 'Writing'; error: unknown} | {kind: 'Project'; capture: ContextMetadataCapture};
 class Halt extends globalThis.Error {constructor(readonly value: HaltValue) {super(value.kind);}}
 const contextError = (error: Error): SourceReadError => SourceReadError.context(error);
-export function workerUnsettled(): SourceReadError {return SourceReadError.native(NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'context_metadata_worker_unsettled', '文献来源读取尚未确认收尾；请核对原调用，不要自动重复写入。'), 'execution', HbsOutcome.Unknown);}
+export function workerUnsettled(): SourceReadError {return SourceReadError.native(NativeHostError.forProfile(NativeProfile.SourceTrace, 'context_metadata_worker_unsettled', '文献来源读取尚未确认收尾；请核对原调用，不要自动重复写入。'), 'execution', HbsOutcome.Unknown);}
 function metadataOutput(result: {ok: true; value: JsonValue} | {ok: false; error: SourceReadError}, record: SubmissionRecord, call: ToolCall): ToolOutput {if (result.ok) return contextOutput(result); const error = result.error; const failure = error.value; return failure.kind === 'Context' && failure.failure.cause.kind === 'original' ? contextOutput({ok: false, error: failure.failure.error}) : error.intoOutput(record, call);}
 export async function runtimeMetadataRead(this: ResourceTools, call: ToolCall): Promise<ToolOutput | null> {
   if (this.store.paperMetadataSource() !== null || !['research_read_source', 'research_search_sources'].includes(call.name) || call.name === 'research_read_source' && isJsonObject(call.arguments) && call.arguments.view === 'structured') return null;

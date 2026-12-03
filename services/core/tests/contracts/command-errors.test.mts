@@ -44,7 +44,7 @@ test('primitive strings and JSON Value failures retain distinct original contrac
 });
 
 test('native AI failures compose the original native serializer without numeric widening', () => {
-  const native = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'native_failed', 'safe failure').package('synthetic-package');
+  const native = NativeHostError.forProfile(NativeProfile.SourceTrace, 'native_failed', 'safe failure').package('synthetic-package');
   native.requestId = 'request'; native.operationId = 'operation'; native.exitCode = -1; native.signal = 9;
   native.currentRevision = 9007199254740993n;
   assert.deepEqual(encodeCoreCommandError('list_runtime_manuscripts', native), NativeHostErrorSerde.encode(native));

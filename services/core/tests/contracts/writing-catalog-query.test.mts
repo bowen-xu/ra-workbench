@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import sqlite3 from '@appthreat/sqlite3';
-import {capture} from '../../src/runtime-plugins/writing-projects/files/catalog-query/read.mts';
+import {capture} from '../../src/runtime-plugins/project-files/files/catalog-query/read.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
 import {RuntimePluginError} from '../../src/runtime-plugins/index.mts';
-import {failure} from '../../src/runtime-plugins/writing-projects/index.mts';
+import {failure} from '../../src/runtime-plugins/project-files/index.mts';
 import {DataError} from '../../src/data-interface/error.mts';
 import {QuerySnapshotSerde,type QuerySnapshot,type QueryOrder,type QueryPlan} from '@research-assistant/workbench-backend-sdk/writing-catalog-query';
 import {fixture,plan,query,key,versions,wire} from './writing-catalog-query-fixture.mts';

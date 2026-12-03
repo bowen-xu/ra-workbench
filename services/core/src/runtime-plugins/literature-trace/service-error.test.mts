@@ -8,7 +8,7 @@ import {traceError} from './service-error.mts';
 test('Trace error factory retains the original Native error identity and literature profile', () => {
   const error = traceError('synthetic_trace_error', 'safe original cause').package('synthetic-package');
   assert.ok(error instanceof NativeHostError);
-  assert.equal(error.pluginId, NativeProfile.pluginId(NativeProfile.NoteTraceDecision));
+  assert.equal(error.pluginId, NativeProfile.pluginId(NativeProfile.SourceTrace));
   assert.equal(error.toString(), 'synthetic_trace_error: safe original cause');
   assert.equal(error.packageKey, 'synthetic-package');
 });

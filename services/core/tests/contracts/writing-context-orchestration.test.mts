@@ -9,7 +9,7 @@ import {NativeHostError, NativeProfile} from '../../src/runtime-plugins/native/i
 import * as repository from '../../src/agent/repository/index.mts';
 import {WorkerRetention} from '../../src/agent/repository/catalog/worker-retention.mts';
 import {FileIndex, IndexFailure} from '../../src/agent/writing-workspace/index.mts';
-import {WorkspaceSource} from '../../src/runtime-plugins/writing-projects/context/workspace/source.mts';
+import {WorkspaceSource} from '../../src/runtime-plugins/project-files/context/workspace/source.mts';
 import {WritingStorageError} from '../../src/agent/writing-submission.mts';
 import {Error as PrepareError} from '../../src/agent/context-session/prepare-status.mts';
 import {SqlImmediateFailure} from '../../src/data-interface/sql-immediate/types.mts';
@@ -26,7 +26,7 @@ test('current-file entry replays actual SQL and file capture through released Na
 });
 
 test('known Native decision failure reaches the canonical submission wrapper and operation identity', async t => {
-  const f = await fixture(t), expected = NativeHostError.forProfile(NativeProfile.WritingProjects, 'synthetic_decision_refusal', 'bounded failure').package(f.key);
+  const f = await fixture(t), expected = NativeHostError.forProfile(NativeProfile.ProjectFiles, 'synthetic_decision_refusal', 'bounded failure').package(f.key);
   t.mock.method(f.service, 'projectDecision', async () => {throw expected;});
   await assert.rejects(f.binding.readContext(f.store, f.operation, 'snapshot', (db, reader) => reader.currentFile(db, f.manuscripts, f.id, 'main.tex')), cause => {
     const error = native(cause, 'synthetic_decision_refusal'); assert.equal(error.operationId, f.operation); assert.equal(error, expected); return true;

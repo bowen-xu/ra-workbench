@@ -18,7 +18,7 @@ import {fixture as appFixture} from './attachment-pdf-execution-fixture.mts';
 import {fixture as knowledgeFixture} from './nal-merge-import-fixture.mts';
 
 test('preparation failure recognition keeps exact image progress and rejects malformed or foreign tuples', () => {
-  const native = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'synthetic_failure', 'synthetic refusal');
+  const native = NativeHostError.forProfile(NativeProfile.SourceTrace, 'synthetic_failure', 'synthetic refusal');
   native.instanceId = 'instance'; native.requestId = 'request';
   const error = new PreparationError({kind: 'Native', error: native});
   const progress = {imageWriteStarted: true, savedImageAssetCount: 9007199254740993n};
@@ -32,7 +32,7 @@ test('preparation failure recognition keeps exact image progress and rejects mal
 
 test('preparation entry preserves original native failures and reports unexpected arrays through the worker boundary', async t => {
   const f = await appFixture(t), owner = new LiteratureTraceService(new RuntimePluginCatalog(path.join(f.directory, 'catalog')));
-  const native = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'synthetic_failure', 'synthetic refusal');
+  const native = NativeHostError.forProfile(NativeProfile.SourceTrace, 'synthetic_failure', 'synthetic refusal');
   for (const cause of [native, [new Error('PRIVATE_WORKER'), null]]) {
     const mocked = t.mock.method(owner, 'available', () => {throw cause;});
     try {await assert.rejects(preparePortraitSources(owner, f.store, 'package', 'paper', []), error => {

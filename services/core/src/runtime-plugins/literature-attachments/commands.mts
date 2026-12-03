@@ -18,4 +18,4 @@ export async function getRuntimeReadingState(store: AppStore, service: Literatur
 export async function runtimeAttachmentIsIndexed(store: AppStore, service: LiteratureTraceService, packageKey: string, attachmentId: string): Promise<boolean> {const result = await attachments(service, store.clone(), packageKey, {kind: 'isIndexed', attachmentId}); if (result.kind !== 'indexed') throw mismatch(); return result.value;}
 export async function indexRuntimeAttachmentText(store: AppStore, service: LiteratureTraceService, packageKey: string, itemId: string, attachmentId: string, pages: readonly PageText[]): Promise<void> {done(await attachments(service, store.clone(), packageKey, {kind: 'index', itemId, attachmentId, pages}));}
 function done(result: AttachmentResult): void {if (result.kind !== 'done') throw mismatch();}
-function mismatch(): NativeHostError {return NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'plugin_host_response_mismatch', '附件结果与本次调用不匹配。');}
+function mismatch(): NativeHostError {return NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_response_mismatch', '附件结果与本次调用不匹配。');}

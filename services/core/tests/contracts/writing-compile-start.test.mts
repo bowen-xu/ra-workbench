@@ -6,17 +6,17 @@ import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import type {NativeHostError as NativeFailure} from '../../src/runtime-plugins/native/diagnostics.mts';
 // Replace only the system discovery port before loading any Core modules.
-const readUrl=new URL('../../src/runtime-plugins/writing-projects/compile/read.mts',import.meta.url).href,baselineReadUrl=new URL('../../../../.tmp/stages-3/writing-compile-start/baseline-1.mts',import.meta.url).href,toolsUrl=new URL('./writing-compile-start-tools.mts',import.meta.url).href;
+const readUrl=new URL('../../src/runtime-plugins/project-files/compile/read.mts',import.meta.url).href,baselineReadUrl=new URL('../../../../.tmp/stages-3/writing-compile-start/baseline-1.mts',import.meta.url).href,toolsUrl=new URL('./writing-compile-start-tools.mts',import.meta.url).href;
 registerHooks({resolve(specifier,context,nextResolve){if((context.parentURL===readUrl||context.parentURL===baselineReadUrl)&&specifier==='./tools.mts')return {url:toolsUrl,shortCircuit:true};return nextResolve(specifier,context);}});
 const {fixture}=await import('./writing-compile-start-fixture.mts');
-const {start}=await import('../../src/runtime-plugins/writing-projects/compile/start.mts');
-const read=await import('../../src/runtime-plugins/writing-projects/compile/read.mts');
+const {start}=await import('../../src/runtime-plugins/project-files/compile/start.mts');
+const read=await import('../../src/runtime-plugins/project-files/compile/read.mts');
 const {WritingError}=await import('../../src/agent/writing-error.mts');
 const {StorageError}=await import('../../src/storage/error.mts');
 const {DataError}=await import('../../src/data-interface/error.mts');
 const {NativeHostError}=await import('../../src/runtime-plugins/native/diagnostics.mts');
 const {RuntimePluginError}=await import('../../src/runtime-plugins/index.mts');
-const {failure}=await import('../../src/runtime-plugins/writing-projects/index.mts');
+const {failure}=await import('../../src/runtime-plugins/project-files/index.mts');
 function native(error:unknown,code:string):error is NativeFailure{assert.ok(error instanceof NativeHostError);assert.equal(error.code,code);return true;}
 
 test('actual start preserves original phase order and completes actual files/SQL after awaited manager registration',async t=>{
@@ -71,7 +71,7 @@ test('unknown read-task undefined is classified by original inner worker boundar
 
 test('shutdown refusal is propagated before acquiring new compile work',async t=>{const f=await fixture(t);await f.service.shutdown();await assert.rejects(start(f.store,f.binding,f.manager,f.id,'xelatex',null),error=>native(error,'plugin_host_stopping'));assert.equal(await f.countRuns(),0);});
 
-test('accepted compile cancellation passes the actual awaited cancellation flag to the real process owner',async t=>{const f=await fixture(t),gate=Promise.withResolvers<void>(),entered=Promise.withResolvers<void>();f.setRegenerate(async()=>{entered.resolve();await gate.promise;});const run=await start(f.store,f.binding,f.manager,f.id,'xelatex',null);await entered.promise;const artifacts=await import('../../src/runtime-plugins/writing-projects/compile/artifacts.mts');await artifacts.cancel(f.store,f.sql,f.manager,run.id);gate.resolve();await f.service.shutdown();const saved=await f.readRun(run.id);assert.equal(saved.status,'cancelled');assert.ok(saved.artifacts.every(artifact=>artifact.kind!=='pdf'));await f.manager.withIdleManuscript(f.id,()=>undefined);});
+test('accepted compile cancellation passes the actual awaited cancellation flag to the real process owner',async t=>{const f=await fixture(t),gate=Promise.withResolvers<void>(),entered=Promise.withResolvers<void>();f.setRegenerate(async()=>{entered.resolve();await gate.promise;});const run=await start(f.store,f.binding,f.manager,f.id,'xelatex',null);await entered.promise;const artifacts=await import('../../src/runtime-plugins/project-files/compile/artifacts.mts');await artifacts.cancel(f.store,f.sql,f.manager,run.id);gate.resolve();await f.service.shutdown();const saved=await f.readRun(run.id);assert.equal(saved.status,'cancelled');assert.ok(saved.artifacts.every(artifact=>artifact.kind!=='pdf'));await f.manager.withIdleManuscript(f.id,()=>undefined);});
 
 test('all selected decision waits can acquire the real SQL mutex after the original fact capture releases it',async t=>{const f=await fixture(t);f.setDecide(async input=>{await using db=await f.store.connection();assert.equal(db.raw.inTransaction,false);return f.defaultDecision(input);});const run=await start(f.store,f.binding,f.manager,f.id,'xelatex',null);await f.service.shutdown();assert.equal((await f.readRun(run.id)).status,'succeeded');});
 

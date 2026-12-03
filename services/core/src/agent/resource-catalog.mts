@@ -18,7 +18,7 @@ import type {PaperReadingSource} from '../ai/paper-reading-source.mts';
 import {materializeSubmissionContext} from '../ai/paper-context/agent-preview.mts';
 import * as noteContext from '../notes/agent-context.mts';
 import * as readingNoteContext from '../notes/reading-agent-context.mts';
-import {list as listNative} from '../runtime-plugins/writing-projects/host-resources.mts';
+import {list as listNative} from '../runtime-plugins/project-files/host-resources.mts';
 import {NativeHostError} from '../runtime-plugins/native/diagnostics.mts';
 import {bindingTargetQuery} from './repository/catalog.mts';
 import {discoverUnder} from './skills/discovery.mts';

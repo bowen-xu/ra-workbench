@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {test,type TestContext} from 'node:test';
 import sqlite3 from '@appthreat/sqlite3';
-import {Sql,ASSETS} from '../../src/runtime-plugins/writing-projects/compile/resources.mts';
-import * as repository from '../../src/runtime-plugins/writing-projects/compile/repository.mts';
+import {Sql,ASSETS} from '../../src/runtime-plugins/project-files/compile/resources.mts';
+import * as repository from '../../src/runtime-plugins/project-files/compile/repository.mts';
 import {WritingError} from '../../src/agent/writing-error.mts';
 import {statements,migration} from './writing-compile-repository-sql.mts';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';

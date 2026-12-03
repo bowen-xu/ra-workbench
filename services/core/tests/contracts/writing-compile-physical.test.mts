@@ -8,12 +8,12 @@ import {WritingError} from '../../src/agent/writing-error.mts';
 import {TextFileError} from '../../src/scoped-text-files.mts';
 import {StorageError} from '../../src/storage/error.mts';
 import {SerdeError} from '@research-assistant/workbench-backend-sdk/serde';
-import * as execution from '../../src/runtime-plugins/writing-projects/compile/execution.mts';
-import * as processOwner from '../../src/runtime-plugins/writing-projects/compile/process.mts';
-import * as io from '../../src/runtime-plugins/writing-projects/compile/synctex-io.mts';
-import * as snapshot from '../../src/runtime-plugins/writing-projects/compile/snapshot.mts';
-import * as cache from '../../src/runtime-plugins/writing-projects/compile/cache.mts';
-import * as artifacts from '../../src/runtime-plugins/writing-projects/compile/artifacts.mts';
+import * as execution from '../../src/runtime-plugins/project-files/compile/execution.mts';
+import * as processOwner from '../../src/runtime-plugins/project-files/compile/process.mts';
+import * as io from '../../src/runtime-plugins/project-files/compile/synctex-io.mts';
+import * as snapshot from '../../src/runtime-plugins/project-files/compile/snapshot.mts';
+import * as cache from '../../src/runtime-plugins/project-files/compile/cache.mts';
+import * as artifacts from '../../src/runtime-plugins/project-files/compile/artifacts.mts';
 import {CompileManager} from '../../src/compile-activity.mts';
 import {fixture,pdfBytes,hash} from './writing-compile-physical-fixture.mts';
 function writing(error:unknown,kind:WritingError['kind']):error is WritingError{assert.ok(error instanceof WritingError);assert.equal(error.kind,kind);return true;}

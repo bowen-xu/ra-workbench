@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {FrameDecoder} from '@research-assistant/agent-core/mcp';
 import * as writing from '@research-assistant/workbench-backend-sdk/protocol';
 import * as literature from '@research-assistant/workbench-backend-sdk/literature-trace-protocol';
-import * as projects from '@research-assistant/workbench-backend-sdk/writing-projects-protocol';
+import * as projects from '@research-assistant/workbench-backend-sdk/project-files-protocol';
 import type {Input as ProjectInput, Output as ProjectOutput} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {CatalogInput, CatalogOutput, CatalogOperation} from '@research-assistant/workbench-backend-sdk/catalog';
 import {OutputStream, PipeProcess, type PipeInput, type ProcessError, type ProcessSpec} from '../../agent/process.mts';
@@ -35,7 +35,7 @@ export class NativeHost implements AsyncDisposable {
   protected constructor(readonly process: PipeProcess, readonly input: PipeInput, public staged: StagedHost | null, readonly key: string, readonly profile: NativeProfile) {
     this.decoder = FrameDecoder.withMaxFrameBytes(NativeProfile.maxFrameBytes(profile));
   }
-  static spawn(staged: StagedHost, key: string): NativeHost {return this.spawnFor(staged, key, NativeProfile.WritingPreview);}
+  static spawn(staged: StagedHost, key: string): NativeHost {return this.spawnFor(staged, key, NativeProfile.Preview);}
   static spawnFor(staged: StagedHost, key: string, profile: NativeProfile): NativeHost {
     if (staged.profile !== profile) throw NativeHostError.forProfile(profile, 'plugin_host_profile_unsupported', '原生插件资源不属于所选执行协议。').package(key);
     // Migrated Node host bundles use a portable `/usr/bin/env node` shebang.
@@ -43,7 +43,7 @@ export class NativeHost implements AsyncDisposable {
     // controlled Node executable can be resolved; Rust/native binaries do not
     // consume the variable.
     const environment = process.env.PATH === undefined ? new Map<string, string>() : new Map([['PATH', process.env.PATH]]);
-    const spec: ProcessSpec = {program: staged.executable, arguments: profile === NativeProfile.WritingProjects ? ['--project-files-v2'] : [],
+    const spec: ProcessSpec = {program: staged.executable, arguments: profile === NativeProfile.ProjectFiles ? ['--project-files-v2'] : [],
       directory: (staged.inputDirectory ?? staged.directory).path(), environment};
     try {const [process, input] = PipeProcess.spawn(spec); return new this(process, input, staged, key, profile);}
     catch (cause) {throw NativeHostError.forProfile(profile, 'plugin_host_spawn_failed', String(cause)).package(key);}
@@ -52,7 +52,7 @@ export class NativeHost implements AsyncDisposable {
   isFailed(): boolean {return this.failed || this.inputCleanup.failure() !== null;}
   requestIdentity(): readonly [string, string] | null {return this.lastRequestId === null ? null : [this.instanceId, this.lastRequestId];}
   async initialize(signal?: AbortSignal): Promise<void> {
-    const request = this.profile === NativeProfile.WritingPreview ? this.writingRequest({kind: 'initialize'}) : this.profile === NativeProfile.WritingProjects ? this.projectRequest({kind: 'initialize'}) : this.literatureRequest({kind: 'initialize'});
+    const request = this.profile === NativeProfile.Preview ? this.writingRequest({kind: 'initialize'}) : this.profile === NativeProfile.ProjectFiles ? this.projectRequest({kind: 'initialize'}) : this.literatureRequest({kind: 'initialize'});
     const response = await this.exchange(request, null, 10_000, signal);
     if (!((response.kind === 'writing' || response.kind === 'literature' || response.kind === 'projectBody') && response.body.kind === 'initialized')) throw this.error('plugin_host_protocol_invalid', '原生插件未确认初始化。');
   }
@@ -71,11 +71,11 @@ export class NativeHost implements AsyncDisposable {
   projectRequest(body: projects.RequestBody): WireRequest {return new WireRequest({kind: 'projects', request: {protocolVersion: projects.PROTOCOL_VERSION, pluginId: projects.PLUGIN_ID,
     packageKey: this.key, instanceId: this.instanceId, requestId: randomUUID(), body}});}
   async request(body: writing.RequestBody, waitMs: number, signal?: AbortSignal): Promise<writing.ResponseBody> {
-    if (this.profile !== NativeProfile.WritingPreview) throw this.error('plugin_host_profile_unsupported', '当前原生实例不接受写作协议。');
+    if (this.profile !== NativeProfile.Preview) throw this.error('plugin_host_profile_unsupported', '当前原生实例不接受写作协议。');
     const response = await this.exchange(this.writingRequest(body), null, waitMs, signal); if (response.kind !== 'writing') throw this.error('plugin_host_protocol_invalid', '原生插件回复协议不匹配。'); return response.body;
   }
   async decideNoteTrace(input: literature.SnapshotInput, waitMs: number, signal?: AbortSignal): Promise<literature.TraceDecision> {
-    if (this.profile !== NativeProfile.NoteTraceDecision) throw this.error('plugin_host_profile_unsupported', '当前原生实例不接受文献协议。');
+    if (this.profile !== NativeProfile.SourceTrace) throw this.error('plugin_host_profile_unsupported', '当前原生实例不接受文献协议。');
     const response = await this.exchange(this.literatureRequest({kind: 'initialize'}), {kind: 'trace', input}, waitMs, signal);
     if (response.kind !== 'literature' || response.body.kind !== 'noteTraceDecision') throw this.error('plugin_host_protocol_invalid', '原生插件回复种类与文献决定不匹配。'); return response.body.decision;
   }
@@ -116,7 +116,7 @@ export class NativeHost implements AsyncDisposable {
   async shutdown(signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted();
     if (this.isFailed()) {const error = this.error('plugin_host_connection_failed', '原生插件连接已失效。数据未重放。'); await this.finishFailed(error, signal); if (error.cleanupError !== null || error.terminationError !== null) throw error; return;}
-    const request = this.profile === NativeProfile.WritingPreview ? this.writingRequest({kind: 'shutdown'}) : this.profile === NativeProfile.WritingProjects ? this.projectRequest({kind: 'shutdown'}) : this.literatureRequest({kind: 'shutdown'});
+    const request = this.profile === NativeProfile.Preview ? this.writingRequest({kind: 'shutdown'}) : this.profile === NativeProfile.ProjectFiles ? this.projectRequest({kind: 'shutdown'}) : this.literatureRequest({kind: 'shutdown'});
     try {await this.exchange(request, null, 2000, signal);} catch (cause) {if (cause instanceof NativeHostError) await this.finishFailed(cause, signal); throw cause;}
     this.input.close(); try {await this.drain(true);} catch (cause) {if (cause instanceof NativeHostError) await this.finishFailed(cause, signal); throw cause;}
     const exit = this.process.exit(); if (exit !== null && exit.code !== 0) throw this.error('plugin_host_exit_failed', '原生插件关闭后返回非零退出状态。');

@@ -12,7 +12,7 @@ import type {StagingSession, TemporaryDirectory} from './staging.mts';
 export interface StagedHost {readonly directory: TemporaryDirectory; readonly executable: string; inputDirectory: TemporaryDirectory | null; readonly profile: NativeProfile; readonly session: StagingSession}
 const LITERATURE_REQUIRED = ['core.workbench', 'core.workbench.source-workspace-host', 'core.sdk.literature-shared', 'core.notes', 'core.editor', 'core.hbs', 'core.agent', 'core.agent.tools', 'core.resources', 'core.pdf', 'core.models', 'core.docling', 'core.platform'];
 const LITERATURE_OPTIONAL = ['core.agent.skills', 'core.agent.mcp'];
-export function stage(catalog: RuntimePluginCatalog, key: string): Promise<StagedHost> {return stageFor(catalog, key, NativeProfile.WritingPreview);}
+export function stage(catalog: RuntimePluginCatalog, key: string): Promise<StagedHost> {return stageFor(catalog, key, NativeProfile.Preview);}
 export async function accept(catalog: RuntimePluginCatalog, key: string, profile: NativeProfile): Promise<RuntimePluginPackage> {
   let package_: RuntimePluginPackage;
   try {package_ = await catalog.package(key);} catch (cause) {
@@ -40,23 +40,24 @@ export async function stageFor(catalog: RuntimePluginCatalog, key: string, profi
 export function versionValid(version: string): boolean {return /^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$/u.test(version);}
 function validatePackage(manifest: PackageManifest, profile: NativeProfile): NativeEntry {
   if ('entry' in manifest) {
-    if (profile === NativeProfile.NoteTraceDecision) validateCombined(manifest);
-    else if (profile === NativeProfile.WritingProjects) validateWritingCombined(manifest); else throw profileError(profile);
+    if (profile === NativeProfile.SourceTrace) validateCombined(manifest);
+    else if (profile === NativeProfile.ProjectFiles) validateWritingCombined(manifest); else throw profileError(profile);
   } else validate(manifest, profile);
   return manifest.native;
 }
 function validate(manifest: Manifest, profile: NativeProfile): void {
   const empty = (value: Manifest['dependencies']): boolean => value.required.length === 0 && value.optional.length === 0;
-  const capabilities = profile === NativeProfile.NoteTraceDecision ? literatureMatches(manifest.provides, false)
-    : capabilitiesMatch(manifest.provides, profile === NativeProfile.WritingProjects ? [NativeProfile.capability(profile), 'writing.import-preview'] : [NativeProfile.capability(profile)]);
-  if (manifest.formatVersion !== 2 || manifest.id !== NativeProfile.pluginId(profile) || manifest.apiVersion !== 1 || !versionValid(manifest.version)
+  const capabilities = manifest.provides.length > 0 && (profile === NativeProfile.SourceTrace
+    ? literatureMatches(manifest.provides, false) || manifest.provides.every(value => value.version === 1)
+    : capabilitiesMatch(manifest.provides, [], true));
+  if (manifest.formatVersion !== 2 || manifest.apiVersion !== 1 || !versionValid(manifest.version)
     || !empty(manifest.dependencies) || !empty(manifest.consumes) || !capabilities) throw profileError(profile);
   validateNative(manifest.native, profile);
 }
 function validateCombined(manifest: CombinedManifest): void {
-  const profile = NativeProfile.NoteTraceDecision, withConfirmation = [...LITERATURE_REQUIRED, 'core.platform.confirmation'], withDiagnostics = [...withConfirmation, 'core.structured-resources.write-diagnostics'];
+  const profile = NativeProfile.SourceTrace, withConfirmation = [...LITERATURE_REQUIRED, 'core.platform.confirmation'], withDiagnostics = [...withConfirmation, 'core.structured-resources.write-diagnostics'];
   const requirements = [LITERATURE_REQUIRED, withConfirmation, withDiagnostics].some(expected => coreRequirementsMatch(manifest.consumes.required, expected));
-  if (manifest.formatVersion !== 2 || manifest.id !== NativeProfile.pluginId(profile) || manifest.apiVersion !== 1 || !versionValid(manifest.version)
+  if (manifest.formatVersion !== 2 || manifest.apiVersion !== 1 || !versionValid(manifest.version)
     || manifest.dependencies.required.length !== 0 || manifest.dependencies.optional.length !== 0 || !literatureMatches(manifest.provides, true) || !requirements
     || !coreRequirementsMatch(manifest.consumes.optional, LITERATURE_OPTIONAL) || manifest.entry !== 'entry.js' || manifest.styles.length !== 1 || manifest.styles[0] !== 'style.css'
     || manifest.uiRuntime === '' || manifest.uiRuntime.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '') !== manifest.uiRuntime) throw profileError(profile);
@@ -68,9 +69,9 @@ export function hasCapability(package_: RuntimePluginPackage, id: string, versio
     && (version === null || typeof value.version === 'bigint' && value.version === BigInt(version)));
 }
 async function requireCapability(catalog: RuntimePluginCatalog, key: string, base: (catalog: RuntimePluginCatalog, key: string) => Promise<RuntimePluginPackage>, id: string, message: string): Promise<RuntimePluginPackage> {
-  const package_ = await base(catalog, key); if (!hasCapability(package_, id, null)) throw NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'plugin_host_capability_unavailable', message).package(key); return package_;
+  const package_ = await base(catalog, key); if (!hasCapability(package_, id, null)) throw NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_capability_unavailable', message).package(key); return package_;
 }
-const literaturePackage = (catalog: RuntimePluginCatalog, key: string) => accept(catalog, key, NativeProfile.NoteTraceDecision);
+const literaturePackage = (catalog: RuntimePluginCatalog, key: string) => accept(catalog, key, NativeProfile.SourceTrace);
 export async function acceptCatalog(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {return requireCapability(catalog, key, literaturePackage, sdk.catalog.CAPABILITY_ID, '所选文献包未声明完整题录读取方法。');}
 export async function acceptCatalogSave(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {return requireCapability(catalog, key, acceptCatalog, sdk.catalog_save.CAPABILITY_ID, '所选文献包未声明题录保存方法。');}
 export async function acceptNalQueries(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {return requireCapability(catalog, key, literaturePackage, sdk.nal_query.CAPABILITY_ID, '所选文献包未声明查询集合读取／保存方法。');}
@@ -82,13 +83,14 @@ export function coreRequirementsMatch(actual: readonly CoreRequirement[], expect
     && new Set(actual.map(requirement => requirement.id)).size === expected.length;
 }
 export function validateNative(native: NativeEntry, profile: NativeProfile): void {
+  if (native.role !== null && native.role !== profile) throw NativeHostError.forProfile(profile, 'plugin_host_profile_unsupported', '原生插件声明的角色与所选执行角色不匹配。');
   if (native.protocolVersion !== NativeProfile.protocolVersion(profile)) throw NativeHostError.forProfile(profile, 'plugin_host_protocol_incompatible', '原生插件协议版本不兼容。');
   const os = process.platform === 'darwin' ? 'macos' : process.platform, arch = process.arch === 'arm64' ? 'aarch64' : process.arch === 'x64' ? 'x86_64' : process.arch;
   if (process.platform === 'win32' || native.os !== os || native.arch !== arch) throw NativeHostError.forProfile(profile, 'plugin_host_platform_unsupported', '原生插件包与当前操作系统／架构不兼容。');
 }
 export function profileError(profile: NativeProfile): NativeHostError {
-  return NativeHostError.forProfile(profile, 'plugin_host_profile_unsupported', profile === NativeProfile.WritingPreview ? '原生试点包必须只提供 writing.import-preview v1，且无其他依赖或入口。'
-    : profile === NativeProfile.WritingProjects ? '写作工程入口仅支持 writing.project-files v1 的已知独立包或组合包，且无额外执行权限。'
+  return NativeHostError.forProfile(profile, 'plugin_host_profile_unsupported', profile === NativeProfile.Preview ? '原生试点包必须只提供 writing.import-preview v1，且无其他依赖或入口。'
+    : profile === NativeProfile.ProjectFiles ? '写作工程入口仅支持 writing.project-files v1 的已知独立包或组合包，且无额外执行权限。'
     : '文献原生入口仅支持 literature.note-trace-decision v1 的独立包或已知组合包，且无额外执行权限。');
 }
 

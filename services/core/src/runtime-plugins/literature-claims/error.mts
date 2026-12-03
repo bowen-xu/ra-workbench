@@ -27,7 +27,7 @@ export class ClaimsError extends Error {
     else if (this.kind === 'Database') {code = 'storage_error'; message = `证据数据保存失败：${SafeDatabaseError.sql('execution', this.detail)}`;}
     else if (this.kind === 'Serialization') {code = 'storage_error'; message = '证据数据序列化失败';}
     else {code = 'storage_error'; message = '证据操作未完成。';}
-    let error = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, code, message); const diagnostic = new EvidenceWriteDiagnostic();
+    let error = NativeHostError.forProfile(NativeProfile.SourceTrace, code, message); const diagnostic = new EvidenceWriteDiagnostic();
     switch (this.kind) {
       case 'Technical': return this.detail as NativeHostError;
       case 'Identified': {const detail = this.detail as {id: string; cause: ClaimsError}, error = detail.cause.native(); if (error.evidenceWrite !== null) error.evidenceWrite.objectId = detail.id; return error;}

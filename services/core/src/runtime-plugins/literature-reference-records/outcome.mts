@@ -32,7 +32,7 @@ export class ReferenceFailure extends Error {
       case 'owner': code = 'storage_error'; message = '研究综合数据拥有者不可用：' + this.problem.diagnostic; break;
     }
     if (p.outcome === 'committed') message = '参考条目已提交，但结果读取失败；请刷新核对，禁止自动重放。' + message; else if (p.outcome === 'unknown') message = '参考条目操作结果未知，禁止自动重试。' + message;
-    const error = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, code, message); error.currentRevision = p.currentRevision; if (this.problem.kind === 'data') error.dataError = this.problem.diagnostic; error.referenceRecords = this; return error;
+    const error = NativeHostError.forProfile(NativeProfile.SourceTrace, code, message); error.currentRevision = p.currentRevision; if (this.problem.kind === 'data') error.dataError = this.problem.diagnostic; error.referenceRecords = this; return error;
   }
   static owner(cause: unknown): ReferenceFailure {if (!(cause instanceof DataError)) throw cause; const problem: ReferenceProblem = cause.kind === 'Sql' ? {kind: 'database', diagnostic: SafeDatabaseError.sql('owner', cause.cause)} : {kind: 'owner', diagnostic: ({Unavailable: 'DATA_RUNTIME_UNAVAILABLE', Pair: 'DATA_RUNTIME_PAIR_INVALID', Log: 'DATA_RUNTIME_LOG', Admission: 'DATA_RUNTIME_ADMISSION'} as const)[cause.kind]}; return new ReferenceProgress('owner').failure(problem);}
   static unknown(phase: string, cause: string): ReferenceFailure {const progress = new ReferenceProgress(phase); progress.outcome = 'unknown'; return progress.failure({kind: 'owner', diagnostic: cause});}

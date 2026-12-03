@@ -9,8 +9,8 @@ test('unlaunched package stages keep one live session and release their physical
   const paths: string[] = [];
   await t.test('owned scope', async scope => {
     const {catalog, key} = await literatureFixture(scope, Buffer.from('never executed'));
-    const first = await stagePackageFor(scope, catalog, key, NativeProfile.NoteTraceDecision);
-    const second = await stagePackageFor(scope, catalog, key, NativeProfile.NoteTraceDecision);
+    const first = await stagePackageFor(scope, catalog, key, NativeProfile.SourceTrace);
+    const second = await stagePackageFor(scope, catalog, key, NativeProfile.SourceTrace);
     assert.equal(first.session.path(), second.session.path());
     assert.notEqual(first.directory.path(), second.directory.path());
     assert.ok(first.inputDirectory); assert.ok(second.inputDirectory);

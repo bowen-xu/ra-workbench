@@ -7,8 +7,8 @@ import {SaveOutcomeSerde, type SaveOutcome} from '../../src/runtime-plugins/lite
 import {NativeHostErrorSerde} from '../../src/runtime-plugins/native/diagnostics.mts';
 import {SafeDatabaseError} from '../../src/runtime-plugins/native/safe-database-error.mts';
 import {PluginDataError} from '../../src/data-interface/plugin-resources.mts';
-import {Origin, type OutcomeState} from '../../src/runtime-plugins/writing-projects/files/checkpoints.mts';
-import {checkpointSaveIn} from '../../src/runtime-plugins/writing-projects/files/checkpoints/save.mts';
+import {Origin, type OutcomeState} from '../../src/runtime-plugins/project-files/files/checkpoints.mts';
+import {checkpointSaveIn} from '../../src/runtime-plugins/project-files/files/checkpoints/save.mts';
 import type {Connection} from '../../src/storage/connection.mts';
 
 type Mode = 'normal' | 'writeFailure' | 'commitFailure';

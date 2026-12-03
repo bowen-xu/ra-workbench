@@ -35,7 +35,7 @@ export async function fixture(t: TestContext, additionalCapabilities: readonly s
   Object.assign(host, {
     packageKey: () => key, isFailed: () => false,
     requestIdentity: () => [instance, String(request)] as const,
-    error: (code: string, message: string) => {const error = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, code, message).package(key); error.instanceId = instance; error.requestId = String(request); return error;},
+    error: (code: string, message: string) => {const error = NativeHostError.forProfile(NativeProfile.SourceTrace, code, message).package(key); error.instanceId = instance; error.requestId = String(request); return error;},
     catalogCall: async (input: CatalogInput) => {
       assert.equal(held, 0, 'database guard must be released before external RPC');
       const probe = owner.hostMutex.tryAcquire(); if (probe !== null) {probe.release(); assert.fail('external RPC must retain the one host guard');}

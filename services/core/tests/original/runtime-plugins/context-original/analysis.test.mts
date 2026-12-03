@@ -39,7 +39,7 @@ test('owned_capture_keeps_messages_and_releases_the_connection', async () => {
   await db.close(); assert.equal(owned.turns[0]?.row.id, 'turn');
 });
 test('workflow_boundary_keeps_existing_native_identity_and_original_null_shape', () => {
-  const failure = () => {const native = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'plugin_host_source_changed', 'Safe source changed').package('selected-package'); native.instanceId = 'actual-instance'; native.requestId = 'actual-request'; return new AiError('NativeWorkflow', {code:'native_workflow_failed',failure:native});};
+  const failure = () => {const native = NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_source_changed', 'Safe source changed').package('selected-package'); native.instanceId = 'actual-instance'; native.requestId = 'actual-request'; return new AiError('NativeWorkflow', {code:'native_workflow_failed',failure:native});};
   const wire = workflowFailure.original(failure(), 'source-read', 'notStarted'); assert.equal(wire.code, 'plugin_host_source_changed'); const native = object(wire.nativeFailure); assert.equal(native.packageKey, 'selected-package'); assert.equal(native.instanceId, 'actual-instance'); assert.equal(native.requestId, 'actual-request');
   const boundary = workflowFailure.boundary(new BoundaryFailure(Failure.original(new AnalysisError('Core', new AnalysisSupportError(failure()))), 'write', 'rolledBack')); assert.deepEqual(boundary.nativeFailure, wire.nativeFailure);
   const original = workflowFailure.original(new AiError('InvalidInput', 'original cause'), 'validation', 'notStarted'); assert.equal(Object.hasOwn(original, 'nativeFailure'), true); assert.equal(original.nativeFailure, null); assert.equal(original.message, 'original cause');

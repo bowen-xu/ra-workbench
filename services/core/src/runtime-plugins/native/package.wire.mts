@@ -50,6 +50,7 @@ export const CapabilitySerde = defineSerde<Capability>({kind:'struct',denyUnknow
 }});
 
 export interface NativeEntry {
+  readonly "role": ("preview" | "project" | "source" | null);
   readonly "protocolVersion": number;
   readonly "os": string;
   readonly "arch": string;
@@ -57,6 +58,7 @@ export interface NativeEntry {
 }
 
 export const NativeEntrySerde = defineSerde<NativeEntry>({kind:'struct',denyUnknown:true,fields:{
+  "role": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
   "protocolVersion": {shape: {kind: 'u32'}},
   "os": {shape: {kind: 'string'}},
   "arch": {shape: {kind: 'string'}},

@@ -20,7 +20,7 @@ export class LifecycleFailure {
     }
     if (this.outcome.state === 'unknown') message = '文献操作结果未知，禁止自动重试。' + message;
     else if (batch && code !== 'not_found') message = '批量移入回收站失败，本次操作未提交，请重试：' + message;
-    const error = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, code, message); if (this.problem.kind === 'data') error.dataError = this.problem.diagnostic;
+    const error = NativeHostError.forProfile(NativeProfile.SourceTrace, code, message); if (this.problem.kind === 'data') error.dataError = this.problem.diagnostic;
     error.literatureLifecycle = this; return error;
   }
   toJSON() {return {phase: this.phase, problem: this.problem, outcome: this.outcome, ...(this.rollbackError === null ? {} : {rollbackError: this.rollbackError.toJSON()})};}

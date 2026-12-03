@@ -9,7 +9,7 @@ import type {TestContext} from 'node:test';
 import {encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {RuntimePluginCatalog} from '../../../../src/runtime-plugins/index.mts';
 import {NativePreviewService} from '../../../../src/runtime-plugins/native/index.mts';
-import {Binding} from '../../../../src/runtime-plugins/writing-projects/context.mts';
+import {Binding} from '../../../../src/runtime-plugins/project-files/context.mts';
 import {ContextCatalogReadError,ContextCatalogFailure} from '../../../../src/agent/context-catalog.mts';
 import {Error as ContextError} from '../../../../src/agent/context-session/error.mts';
 import {searchCatalog} from '../../../../src/agent/context-session/index.mts';

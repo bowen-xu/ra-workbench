@@ -16,7 +16,7 @@ export class HbsOperationError extends Error {
   static boundary(boundary: BoundaryFailure): HbsOperationError {return new HbsOperationError({kind: 'boundary', boundary});}
   static Boundary(boundary: BoundaryFailure): HbsOperationError {return this.boundary(boundary);}
   static native(error: NativeHostError, phase: string, outcome: HbsOutcome): HbsOperationError {return new HbsOperationError({kind: 'native', error, phase, outcome});}
-  static unknown(): HbsOperationError {return this.native(NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'structured_hbs_worker_unsettled', '结构化 HBS 操作未确认结算，禁止自动重放。'), 'execution', 'unknown');}
+  static unknown(): HbsOperationError {return this.native(NativeHostError.forProfile(NativeProfile.SourceTrace, 'structured_hbs_worker_unsettled', '结构化 HBS 操作未确认结算，禁止自动重放。'), 'execution', 'unknown');}
   intoWire(): [string, NativeFailure | null] {
     if (this.value.kind === 'native') {
       const {error, phase, outcome} = this.value, cause = safeMessage(error.message);

@@ -6,9 +6,9 @@ import {BibliographyErrorSerde, bibliographyErrorMessage, type BibliographyError
 import {RejectionSerde as MutationRejectionSerde, type Rejection as MutationRejection} from '@research-assistant/workbench-backend-sdk/writing-bibliography/mutation';
 import {RejectionSerde as RekeyRejectionSerde, type Rejection as RekeyRejection} from '@research-assistant/workbench-backend-sdk/writing-bibliography/rekey';
 import {WritingError, type WritingErrorKind} from '../../src/agent/writing-error.mts';
-import {Reader} from '../../src/runtime-plugins/writing-projects/files/bibliography/decisions.mts';
-import {bibliographyError} from '../../src/runtime-plugins/writing-projects/files/bibliography-entries.mts';
-import {rejection} from '../../src/runtime-plugins/writing-projects/files/bibliography-rekey.mts';
+import {Reader} from '../../src/runtime-plugins/project-files/files/bibliography/decisions.mts';
+import {bibliographyError} from '../../src/runtime-plugins/project-files/files/bibliography-entries.mts';
+import {rejection} from '../../src/runtime-plugins/project-files/files/bibliography-rekey.mts';
 import {Flow} from '../../src/ai/structured-resource-validation/flow.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
 import type {DecidedProject} from '../../src/runtime-plugins/native/index.mts';

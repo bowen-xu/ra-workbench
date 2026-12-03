@@ -3,7 +3,7 @@ import {RunError} from '@research-assistant/agent-core/runner';
 import type {AppStore} from '../../../../storage/index.mts';
 import type {CompileDiagnostic,LatexToolchainInfo,LatexWorkspaceCompileRequest} from '../../../writing-compile-contracts.mts';
 import type {WritingWorkspaceCompileSource} from '../../../workspace-compile.mts';
-import {AgentCompileSource} from '../../../../runtime-plugins/writing-projects/compile/workspace.mts';
+import {AgentCompileSource} from '../../../../runtime-plugins/project-files/compile/workspace.mts';
 import {NativeHostErrorSerde} from '../../../../runtime-plugins/native/diagnostics.mts';
 import {detectToolchain,type CompileWorkspaceTools} from '../compile-workspace.mts';
 export class PreparedDiagnostics{constructor(private readonly value:readonly CompileDiagnostic[]|((raw:string)=>readonly CompileDiagnostic[])){}resolve(raw:string){return typeof this.value==='function'?this.value(raw):this.value;}}

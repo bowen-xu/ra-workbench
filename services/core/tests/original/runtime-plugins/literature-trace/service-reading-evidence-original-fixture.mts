@@ -36,7 +36,7 @@ export class Fixture {
     const {root: packageRoot, catalog, key} = await package_(t); if (!provider) await fs.rm(path.join(packageRoot.path, 'writing'), {recursive: true});
     const data = lifetime.use(await TempDir.create()), sql = await openDatabase(path.join(data.path, 'store.sqlite3')); await migrate(sql); await sql.exec(SQL.fixture[0]!);
     const db = await ownFixtureDatabase(lifetime,sql, path.join(data.path, 'data-log')); let input: string | null = null, execution: string | null = null, host: NativeHost | undefined;
-    if (provider) {const staged = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(staged.inputDirectory); input = staged.inputDirectory.path(); execution = staged.directory.path(); host = lifetime.use(NativeHost.spawnFor(staged, key, NativeProfile.NoteTraceDecision)); await timeout(host.initialize());}
+    if (provider) {const staged = await stageFor(catalog, key, NativeProfile.SourceTrace); assert.ok(staged.inputDirectory); input = staged.inputDirectory.path(); execution = staged.directory.path(); host = lifetime.use(NativeHost.spawnFor(staged, key, NativeProfile.SourceTrace)); await timeout(host.initialize());}
     const service = ownFixtureService(lifetime,catalog);
     if (host !== undefined) {const slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}}
     return new Fixture(packageRoot, data, db, service, key, input, execution);

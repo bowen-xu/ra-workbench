@@ -1,7 +1,7 @@
 import {observeSql} from '../../../../src/storage/sql-authorizer.mts';
 /** Original tests/metadata.rs complete four cases and exact capture/Native/recheck scheduling. */
 import test from 'node:test'; import assert from 'node:assert/strict'; import sqlite3 from '@appthreat/sqlite3';
-import {updateProject} from '../../../../src/runtime-plugins/writing-projects/metadata.mts';
+import {updateProject} from '../../../../src/runtime-plugins/project-files/metadata.mts';
 import {Fixture, ORIGINAL_PACKAGE_REQUIREMENT, withDb, rows, scalar, count, failure, fs, join, v4} from './foundation-original-fixture.mts';
 import {create} from './creation-original-fixture.mts'; import {sql} from './files-session-original-sql.mts';
 import {createConcurrency} from './concurrency-original-node.mts';

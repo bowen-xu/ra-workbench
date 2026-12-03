@@ -14,7 +14,7 @@ import {ensurePaperResources} from '../../../../src/structured-resources.mts';
 import {restore} from '../../../../src/agent/context-session/index.mts';
 import {grants} from '../../../../src/agent/context-session/resource-grants.mts';
 import {TEMPLATE_CATALOG_ID} from '../../../../src/agent/context-session/structured.mts';
-import {Binding} from '../../../../src/runtime-plugins/writing-projects/context.mts';
+import {Binding} from '../../../../src/runtime-plugins/project-files/context.mts';
 import {withDb, id, scalar, rows, values, type Resource} from './fixture.mts';
 import {binding, prepare, request, note, call, requiresWriting, writingTestFixture, writingTestRequest} from './prepare-status-original-fixture.mts';
 import {executor} from './prepare-status-mixed-original-fixture.mts';

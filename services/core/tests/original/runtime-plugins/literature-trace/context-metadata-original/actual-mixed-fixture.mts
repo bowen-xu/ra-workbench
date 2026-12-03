@@ -7,7 +7,7 @@ import type {Resource} from '../../../../../src/agent/context-session/sources.mt
 import * as grants from '../../../../../src/agent/context-session/resource-grants.mts';
 import * as submissions from '../../../../../src/agent/repository/submissions.mts';
 import {NativePreviewService} from '../../../../../src/runtime-plugins/native/index.mts';
-import {Binding} from '../../../../../src/runtime-plugins/writing-projects/context.mts';
+import {Binding} from '../../../../../src/runtime-plugins/project-files/context.mts';
 import {actualPackage} from './actual-package-fixture.mts';import {Fixture,withDb,must} from './actual-matrix-fixture.mts';
 export const requiresBoth={skip:'requires actual independent literature and writing package collection'};
 export const sha=(text:string)=>createHash('sha256').update(text).digest('hex');

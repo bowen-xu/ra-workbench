@@ -7,9 +7,9 @@ import {DatabaseGuard} from '../../src/data-interface/database.mts';
 import {DataError} from '../../src/data-interface/error.mts';
 import {RuntimePluginError,type RuntimePluginPackage} from '../../src/runtime-plugins/index.mts';
 import {NativeProfile} from '../../src/runtime-plugins/native/profile.mts';
-import {QuerySql,queryCatalog} from '../../src/runtime-plugins/writing-projects/files/catalog-query.mts';
-import {captureOwned} from '../../src/runtime-plugins/writing-projects/files/catalog-query/transaction.mts';
-import {ASSETS} from '../../src/runtime-plugins/writing-projects/files/catalog-query/grants.mts';
+import {QuerySql,queryCatalog} from '../../src/runtime-plugins/project-files/files/catalog-query.mts';
+import {captureOwned} from '../../src/runtime-plugins/project-files/files/catalog-query/transaction.mts';
+import {ASSETS} from '../../src/runtime-plugins/project-files/files/catalog-query/grants.mts';
 import {encodeJsonValue,decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {writeShape,type Serde} from '@research-assistant/workbench-backend-sdk/serde';
 import {InputSerde,DecisionSerde,type Input} from '@research-assistant/workbench-backend-sdk/writing-project';
@@ -43,7 +43,7 @@ export async function fixture(t:TestContext){
  create index writing_note_catalog_category on writing_note_catalog(state,status,id);`);
  await db.run('insert into writing_note_catalog_state values(1,?1,?2)',[7n,versions[0]]);await db.run('insert into note_catalog_order_state values(1,?1,?2)',versions.slice(1));
  for(const[name,digest]of ASSETS){assert.equal(createHash('sha256').update(statements[name]??'').digest('hex'),digest,name);}
- const profile=NativeProfile.WritingProjects,manifest=decodeJsonValue(encodeJsonValue({formatVersion:2n,id:NativeProfile.pluginId(profile),version:'0.0.1',apiVersion:1n,dependencies:{required:[],optional:[]},consumes:{required:[],optional:[]},provides:[{id:NativeProfile.capability(profile),version:1n},{id:'writing.import-preview',version:1n}],native:{protocolVersion:BigInt(NativeProfile.protocolVersion(profile)),os:process.platform==='darwin'?'macos':process.platform,arch:process.arch==='arm64'?'aarch64':process.arch==='x64'?'x86_64':process.arch,entry:'unused-fixture-host'}}));
+ const profile=NativeProfile.ProjectFiles,manifest=decodeJsonValue(encodeJsonValue({formatVersion:2n,id:NativeProfile.pluginId(profile),version:'0.0.1',apiVersion:1n,dependencies:{required:[],optional:[]},consumes:{required:[],optional:[]},provides:[{id:NativeProfile.capability(profile),version:1n},{id:'writing.import-preview',version:1n}],native:{protocolVersion:BigInt(NativeProfile.protocolVersion(profile)),os:process.platform==='darwin'?'macos':process.platform,arch:process.arch==='arm64'?'aarch64':process.arch==='x64'?'x86_64':process.arch,entry:'unused-fixture-host'}}));
  const package_:RuntimePluginPackage={packageKey:key,manifest};
  const events:string[]=[],requests:QueryInput[]=[];let held=0,blocked=false,acquisition:unknown=undefined,resourceError:unknown=undefined;
  const catalog={package(selected:string){assert.equal(selected,key);return package_;},async resource(selected:string,name:string){assert.equal(selected,key);assert.equal(held,0);if(resourceError!==undefined)throw resourceError;if(name==='manifest.json')return {bytes:encodeJsonValue(manifest),mimeType:'application/json'};const sql=statements[name.replace(/^data\//u,'')];if(sql===undefined)throw new RuntimePluginError('fixture_resource_missing',name);return {bytes:Buffer.from(sql),mimeType:'text/plain'};}};

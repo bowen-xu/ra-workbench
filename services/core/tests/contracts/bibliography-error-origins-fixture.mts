@@ -9,8 +9,8 @@ import type {TestContext}from'node:test';
 import type {JsonValue}from'@research-assistant/workbench-backend-sdk/json-wire';
 import {fixture as runtimeFixture,extraStatements}from'./bibliography-read-runtime-fixture.mts';
 import {statements as baseStatements}from'./bibliography-row-rekey-fixture.mts';
-import {Sql}from'../../src/runtime-plugins/writing-projects/files/bibliography.mts';
-import {ASSETS}from'../../src/runtime-plugins/writing-projects/files/bibliography/grants.mts';
+import {Sql}from'../../src/runtime-plugins/project-files/files/bibliography.mts';
+import {ASSETS}from'../../src/runtime-plugins/project-files/files/bibliography/grants.mts';
 export async function fixture(t:TestContext,metadata='{}'){
   const f=await runtimeFixture(t);for(const [name,text]of Object.entries(statements)){const asset=ASSETS.find(([id])=>id===name);assert.ok(asset,name);assert.equal(createHash('sha256').update(text).digest('hex'),asset[1]);}
   const sql:unknown=Reflect.construct(Sql,[new Map(Object.entries({...baseStatements,...extraStatements,...statements})),null]);assert.ok(sql instanceof Sql);Object.defineProperty(f.runtime,'sql',{value:sql});

@@ -3,7 +3,7 @@ import {decodeJsonValue} from './original-values.mts';
 import test from 'node:test'; import assert from 'node:assert/strict';
 
 import type {WritingSessionDraft} from '@research-assistant/workbench-backend-sdk/writing-project';
-import {getSession, saveSession} from '../../../../src/runtime-plugins/writing-projects/sessions.mts';
+import {getSession, saveSession} from '../../../../src/runtime-plugins/project-files/sessions.mts';
 import {openDatabase} from '../../notes/document-save-fixture.mts';
 import {Fixture, ORIGINAL_PACKAGE_REQUIREMENT, withDb, rows, failure, Database, NativePreviewService, join} from './foundation-original-fixture.mts';
 import {sql} from './files-session-original-sql.mts'; import {createConcurrency} from './concurrency-original-node.mts'; import {AtomicCounter, type Concurrency} from './concurrency-original-contract.mts';

@@ -38,9 +38,9 @@ test('source_sql_keeps_safe_driver_cause_and_model_context_without_a_fake_frame'
   assert.equal(Object.hasOwn(native, 'nativeRequestId'), false); assert.equal(Object.hasOwn(native, 'packageKey'), false); assert.equal(stringify(result).includes('PRIVATE_DRIVER_MESSAGE'), false);
 });
 test('technical_failure_keeps_fixed_process_metadata_and_omits_arbitrary_child_text', () => {
-  const error = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'plugin_host_spawn_failed', 'process I/O failed (operation=child_start_kill, kind=PermissionDenied, raw_os_error=Some(13))'); error.packageKey = 'b'.repeat(64);
+  const error = NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_spawn_failed', 'process I/O failed (operation=child_start_kill, kind=PermissionDenied, raw_os_error=Some(13))'); error.packageKey = 'b'.repeat(64);
   const result = wire(HbsOperationError.native(error, 'validation', HbsOutcome.RolledBack), 'core-request:3'); assert.equal(result.code, 'MODEL_STORAGE_ERROR'); assert.ok(String(result.message).includes('operation=child_start_kill, kind=PermissionDenied, raw_os_error=Some(13)'));
-  const privateError = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'plugin_host_output_failed', 'PRIVATE_BODY /private/path Authorization: secret'); privateError.cleanupError = 'PRIVATE_CLEANUP';
+  const privateError = NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_output_failed', 'PRIVATE_BODY /private/path Authorization: secret'); privateError.cleanupError = 'PRIVATE_CLEANUP';
   const privateResult = wire(HbsOperationError.native(privateError, 'validation', HbsOutcome.Unknown), 'core-request:4'); assert.equal(stringify(privateResult).includes('PRIVATE_'), false); const native = object(privateResult.nativeFailure!);
   assert.equal(native.code, 'plugin_host_output_failed'); assert.equal(native.outcome, 'unknown');
 });

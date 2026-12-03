@@ -123,7 +123,7 @@ export class AiCommandError extends Error {
     let value: JsonValue;
     try {value = readShape({kind: 'json'}, input) as JsonValue;} catch {value = null;}
     if (!isWireObject(value) || typeof value.code !== 'string' || typeof value.message !== 'string') {
-      return AiCommandError.from(new AiError('NativeWorkflow', {code: 'native_workflow_failed', failure: NativeHostError.forProfile(NativeProfile.NoteTraceDecision,
+      return AiCommandError.from(new AiError('NativeWorkflow', {code: 'native_workflow_failed', failure: NativeHostError.forProfile(NativeProfile.SourceTrace,
         'plugin_host_response_mismatch', 'Core 论文分析错误缺少规范代码或说明。')}));
     }
     const {code, message, ...details} = value; return new AiCommandError(code, message, details, {kind: 'workflow'});

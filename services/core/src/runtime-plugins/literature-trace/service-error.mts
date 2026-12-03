@@ -5,7 +5,7 @@ import {RuntimePluginError} from '../index.mts';
 
 /** Shared factory for the same Trace error owner; safe to capture before the service class initializes. */
 export function traceError(code: string, message: string): NativeHostError {
-  return NativeHostError.forProfile(NativeProfile.NoteTraceDecision, code, message);
+  return NativeHostError.forProfile(NativeProfile.SourceTrace, code, message);
 }
 
 /** Original resource-load map_err: map the catalog error, propagate other owners unchanged. */

@@ -34,7 +34,7 @@ export async function linkEvidenceFrom(sql: ClaimsSql, policy: ClaimsPolicy, exp
 }
 async function settle<T>(db: Connection, tx: OwnedTransaction, result: {Ok: T} | {Err: ClaimsError}, explicit: boolean): Promise<T> {
   const outcome: Outcome<T, Flow<ClaimsError, EvidenceWriteInputV1>> = 'Ok' in result ? {ok: true, value: result.Ok} : {ok: false, error: result.Err.kind === 'Need' ? Flow.need(result.Err.detail as EvidenceWriteInputV1) : Flow.original(result.Err)};
-  const technical = (message: string) => new ClaimsError('Technical', NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'storage_error', message));
+  const technical = (message: string) => new ClaimsError('Technical', NativeHostError.forProfile(NativeProfile.SourceTrace, 'storage_error', message));
   const settled = await settleWith(tx, outcome, 'write', explicit, true, cause => new ClaimsError('Database', cause as Error), technical);
   try {return confirmWith(db, settled, explicit, technical);} catch (cause) {if (!(cause instanceof BoundaryError)) throw cause; if (cause.kind === 'pause') throw new ClaimsError('Need', cause.pause.need()); throw explicit ? new ClaimsError('Settled', cause.failure) : cause.failure.failure.error;}
 }

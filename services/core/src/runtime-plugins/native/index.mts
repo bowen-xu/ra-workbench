@@ -48,8 +48,8 @@ export class NativePreviewService {
   async projectOperation(key: string, signal?: AbortSignal): Promise<ProjectOperation> {
     const operation = await this.projectOperations.read(signal);
     if (signal?.aborted) {operation.release(); throw signal.reason;}
-    if (this.stopping) {operation.release(); throw NativeHostError.forProfile(NativeProfile.WritingProjects, 'plugin_host_stopping', '应用正在关闭原生插件。').package(key);}
-    if (this.cleanupFailed.value) {operation.release(); throw NativeHostError.forProfile(NativeProfile.WritingProjects, 'plugin_host_cleanup_blocked', '旧原生实例未确认回收；请重启应用后再试。').package(key);}
+    if (this.stopping) {operation.release(); throw NativeHostError.forProfile(NativeProfile.ProjectFiles, 'plugin_host_stopping', '应用正在关闭原生插件。').package(key);}
+    if (this.cleanupFailed.value) {operation.release(); throw NativeHostError.forProfile(NativeProfile.ProjectFiles, 'plugin_host_cleanup_blocked', '旧原生实例未确认回收；请重启应用后再试。').package(key);}
     return ProjectOperation.own(operation);
   }
   async projectPreview(key: string, sourcePath: string, signal?: AbortSignal): Promise<ImportPreview> {
@@ -83,22 +83,22 @@ export class NativePreviewService {
     } finally {lease.release();}
   }
   private async callInner(key: string, call: WritingCall, signal: AbortSignal): Promise<WritingReply> {
-    const profile = call.kind === 'legacyPreview' ? NativeProfile.WritingPreview : NativeProfile.WritingProjects;
+    const profile = call.kind === 'legacyPreview' ? NativeProfile.Preview : NativeProfile.ProjectFiles;
     if (this.host !== null) {
       if (this.host.packageKey() !== key) throw NativeHostError.new('plugin_host_restart_required', '更换活动原生插件包需要重新启动应用。');
       if (this.host.profile !== profile) throw NativeHostError.forProfile(profile, 'plugin_host_profile_unsupported', '活动写作连接不属于所选协议。');
       if (this.host.isFailed()) {
         const old = this.host; this.host = null; const cleanup = new CleanupGuard(this.cleanupFailed);
-        const diagnostic = NativeHostError.new('plugin_host_cancelled', profile === NativeProfile.WritingPreview ? '上次导入预览已取消，旧连接不可复用。数据库未写入。' : '上次写作调用未完成，旧连接不可复用；请核对原操作。');
+        const diagnostic = NativeHostError.new('plugin_host_cancelled', profile === NativeProfile.Preview ? '上次导入预览已取消，旧连接不可复用。数据库未写入。' : '上次写作调用未完成，旧连接不可复用；请核对原操作。');
         try {await old.finishFailed(diagnostic, signal); cleanup.finish(diagnostic);} finally {cleanup[Symbol.dispose](); await old[Symbol.asyncDispose]();}
         if (diagnostic.cleanupError !== null || diagnostic.terminationError !== null) throw diagnostic;
       }
     }
     if (this.host === null) {
-      const staging = new OwnedTask(() => profile === NativeProfile.WritingPreview ? stage(this.catalog, key) : stageFor(this.catalog, key, profile),
+      const staging = new OwnedTask(() => profile === NativeProfile.Preview ? stage(this.catalog, key) : stageFor(this.catalog, key, profile),
         async value => {try {await value.inputDirectory?.[Symbol.asyncDispose]();} finally {try {await value.directory[Symbol.asyncDispose]();} finally {await value.session[Symbol.asyncDispose]();}}}, () => {this.cleanupFailed.value = true;});
       try {await deadline(10_000, async startupSignal => {
-        const staged = await staging.take(startupSignal); this.host = profile === NativeProfile.WritingPreview ? NativeHost.spawn(staged, key) : NativeHost.spawnFor(staged, key, profile);
+        const staged = await staging.take(startupSignal); this.host = profile === NativeProfile.Preview ? NativeHost.spawn(staged, key) : NativeHost.spawnFor(staged, key, profile);
         await this.host.initialize(startupSignal);
       }, signal);} catch (cause) {staging.abort(); if (cause instanceof NativeWaitTimeout) throw NativeHostError.new('plugin_host_startup_timeout', '原生插件准备／启动／握手超过10秒；此请求不会自动重放。'); throw cause;}
     }

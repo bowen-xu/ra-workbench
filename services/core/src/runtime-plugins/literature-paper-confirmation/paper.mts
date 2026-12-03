@@ -76,4 +76,4 @@ async function record<P>(operation: () => Promise<void>, failures: string[], lab
     throw error;
   }
 }
-function changed<P>(): Flow<AiError, P> {return Flow.original(new AiError('NativeWorkflow', {code: 'plugin_host_source_changed', failure: NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'plugin_host_source_changed', '文献确认批次来源已变化，请重新载入。')}));}
+function changed<P>(): Flow<AiError, P> {return Flow.original(new AiError('NativeWorkflow', {code: 'plugin_host_source_changed', failure: NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_source_changed', '文献确认批次来源已变化，请重新载入。')}));}

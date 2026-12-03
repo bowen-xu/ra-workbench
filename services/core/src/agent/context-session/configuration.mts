@@ -9,7 +9,7 @@ import {SqlImmediateFailure, SqlImmediateDiagnostic, type SqlImmediateReceipt, t
 import {ContextConfigurationFailure, type ContextConfigurationIntent, type ContextConfigurationSeedIntent, type ContextConfigurationEnvironmentRequest} from '../../data-interface/sql-immediate/context-configuration.mts';
 import {CatalogMutationProofDto} from '../catalog-commands.mts';
 import {WritingScope, type WritingResourceSource} from '../writing-resources.mts';
-import {ScopeResourceResult} from '../../runtime-plugins/writing-projects/context/scope.mts';
+import {ScopeResourceResult} from '../../runtime-plugins/project-files/context/scope.mts';
 import {ContextCatalogReadError} from '../context-catalog.mts';
 import {seedExistingStructuredContext} from '../../ai/index.mts';
 import {Error} from './error.mts';

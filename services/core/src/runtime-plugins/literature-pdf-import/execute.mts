@@ -63,7 +63,7 @@ function saveFailure(failure: unknown, p: ImportJobsProgress): SaveStage {
   if (!(failure instanceof SaveFailure)) throw failure;
   p.lastSave = structuredClone(failure.outcome); const original = failure.cause.diagnostic.originalSqlFailure;
   if (failure.outcome.status !== 'unknown' && original != null) return {kind: 'failed', message: `文献数据库操作失败：${original.message()}`};
-  p.outcome = failure.outcome.status === 'unknown' ? 'unknown' : 'notStarted'; const error = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'storage_error', `文献数据库操作失败：${failure}`);
+  p.outcome = failure.outcome.status === 'unknown' ? 'unknown' : 'notStarted'; const error = NativeHostError.forProfile(NativeProfile.SourceTrace, 'storage_error', `文献数据库操作失败：${failure}`);
   error.saveOutcome = failure.outcome; error.saveRollbackError = failure.rollbackError; if (failure.cause.kind === 'data') error.dataError = failure.cause.diagnostic; else error.saveDatabaseError = failure.cause.diagnostic; throw p.bind(error);
 }
 export function attach(storage: PdfStorage, item: string, path: string, p: ImportJobsProgress): Promise<{Ok: string} | {Err: string}> {

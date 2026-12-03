@@ -108,7 +108,7 @@ test('bootstrap preserves typed source errors but propagates unexpected failures
 });
 
 test('history failure wire retains Native identity and unknown settlement diagnostics', () => {
-  const native = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'original-code', 'safe cause'); native.operationId = 'operation';
+  const native = NativeHostError.forProfile(NativeProfile.SourceTrace, 'original-code', 'safe cause'); native.operationId = 'operation';
   const boundary = new BoundaryFailure(Failure.original(new AiError('NativeWorkflow', {code: 'original-code', failure: native})), 'source-read', 'notStarted');
   const result = sourceWire(boundary, origin.packageKey, origin);
   assert.ok(isObject(result)); assert.equal(result.code, 'original-code');

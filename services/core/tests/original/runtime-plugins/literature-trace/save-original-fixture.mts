@@ -42,8 +42,8 @@ export class Fixture {
     let db:Database|undefined,service:LiteratureTraceService|undefined;
     t.after(async()=>{await service?.shutdown();await db?.close();await data[Symbol.asyncDispose]();});
     const sql = await openFixtureConnection(path.join(data.path, 'store.sqlite3'),async connection=>{if(db)await db.close();else await connection.close();});await migrate(sql);
-    db = await Database.open(sql, path.join(data.path, 'data-log'));const staged = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(staged.inputDirectory);
-    const directory = staged.inputDirectory.path(), executable = staged.directory.path(), host = NativeHost.spawnFor(staged, key, NativeProfile.NoteTraceDecision); await timeout(host.initialize());
+    db = await Database.open(sql, path.join(data.path, 'data-log'));const staged = await stageFor(catalog, key, NativeProfile.SourceTrace); assert.ok(staged.inputDirectory);
+    const directory = staged.inputDirectory.path(), executable = staged.directory.path(), host = NativeHost.spawnFor(staged, key, NativeProfile.SourceTrace); await timeout(host.initialize());
     service = new LiteratureTraceService(catalog);const slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}
     const draft = CatalogDraftSerde.decode(encodeJsonValue({id, itemType: 'journalArticle', title: '  Committed synthetic title  ', abstractText: ' Synthetic abstract ', issuedYear: 2026n, containerTitle: ' Journal ', bibtexKey: 'synthetic', creators: [{familyName: 'Example', givenName: 'Ada'}], tags: ['synthetic'], sourceKind: 'user'}));
     return new Fixture(package_, data, db, service, key, directory, executable, draft);

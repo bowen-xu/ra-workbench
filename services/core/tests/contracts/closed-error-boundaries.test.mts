@@ -26,7 +26,7 @@ import {Resource} from '../../src/agent/note-submission/source.mts';
 const receipt = {conversationId: '10000000-0000-4000-8000-000000000001', requestId: '10000000-0000-4000-8000-000000000002', resource: Resource.Page('10000000-0000-4000-8000-000000000003')};
 const packageKey = 'a'.repeat(64);
 function nativeError() {
-  const error = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'fixture_native', 'safe native failure').package(packageKey);
+  const error = NativeHostError.forProfile(NativeProfile.SourceTrace, 'fixture_native', 'safe native failure').package(packageKey);
   error.instanceId = '10000000-0000-4000-8000-000000000004'; error.requestId = '10000000-0000-4000-8000-000000000005';
   error.operationId = receipt.requestId; error.exitCode = 7; error.cleanupError = 'safe cleanup'; return error;
 }

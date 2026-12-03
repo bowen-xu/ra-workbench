@@ -16,8 +16,8 @@ import type {AdoptionInput,AdoptionDecision} from '@research-assistant/workbench
 import type {DataRows} from '@research-assistant/workbench-backend-sdk/data';
 import type {Connection} from '../../src/storage/connection.mts';
 import {PluginDataError} from '../../src/data-interface/plugin-resources.mts';
-import {Sql} from '../../src/runtime-plugins/writing-projects/files/bibliography.mts';
-import {ASSETS} from '../../src/runtime-plugins/writing-projects/files/bibliography/grants.mts';
+import {Sql} from '../../src/runtime-plugins/project-files/files/bibliography.mts';
+import {ASSETS} from '../../src/runtime-plugins/project-files/files/bibliography/grants.mts';
 import {fixture as baseFixture,sha,key} from './bibliography-publication-proof-fixture.mts';
 import {statements as publicStatements} from './bibliography-publication-proof-fixture.mts';
 import {statements as baseStatements} from './bibliography-row-rekey-fixture.mts';

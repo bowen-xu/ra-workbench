@@ -11,7 +11,7 @@ export {sourceAnchorFrom,listClaimEvidenceFrom,listClaimsFrom,listSourceAnchorsF
 export * as commands from './commands.mts';
 export class EvidenceReadError extends Error{
  constructor(readonly kind:'Database'|'NotFound',readonly original:unknown=null){super(kind==='Database'?'证据数据库操作失败':'找不到观点或原文锚点',{cause:original});this.name='EvidenceReadError';}
- native(){return this.kind==='Database'?NativeHostError.forProfile(NativeProfile.NoteTraceDecision,'storage_error',`证据数据读取失败：${SafeDatabaseError.sql('read',this.original)}`):NativeHostError.forProfile(NativeProfile.NoteTraceDecision,'not_found','找不到观点或原文锚点');}
+ native(){return this.kind==='Database'?NativeHostError.forProfile(NativeProfile.SourceTrace,'storage_error',`证据数据读取失败：${SafeDatabaseError.sql('read',this.original)}`):NativeHostError.forProfile(NativeProfile.SourceTrace,'not_found','找不到观点或原文锚点');}
 }
 export type EvidenceReadRequest={kind:'claims';projectId:string|null}|{kind:'sources';projectId:string|null}|{kind:'links';claimId:string};
 export type EvidenceReadResult={kind:'claims';claims:Claim[]}|{kind:'sources';sources:SourceAnchorSummary[]}|{kind:'links';links:EvidenceLink[]};

@@ -15,7 +15,7 @@ import type {DatabaseGuard, SharedDatabase} from '../data-interface/database.mts
 import {DataError} from '../data-interface/error.mts';
 import {ScopedTextFiles} from '../scoped-text-files.mts';
 import {Approvals} from '../system-documents/approvals.mts';
-import type {Binding as NativeWritingContext} from '../runtime-plugins/writing-projects/context.mts';
+import type {Binding as NativeWritingContext} from '../runtime-plugins/project-files/context.mts';
 import type {DoclingPreparation} from '../docling/preparation.mts';
 import {AiError} from '../ai/error.mts';
 import type {WritingContextError} from '../agent/writing-context.mts';

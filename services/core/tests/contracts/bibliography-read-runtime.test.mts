@@ -7,8 +7,8 @@ import {PluginDataError}from'../../src/data-interface/plugin-resources.mts';
 import {NativeHostError}from'../../src/runtime-plugins/native/diagnostics.mts';
 import {Flow}from'../../src/ai/structured-resource-validation/flow.mts';
 import {TextFileError}from'../../src/scoped-text-files.mts';
-import {Reader,type Need}from'../../src/runtime-plugins/writing-projects/files/bibliography.mts';
-import * as read from'../../src/runtime-plugins/writing-projects/files/bibliography/read.mts';
+import {Reader,type Need}from'../../src/runtime-plugins/project-files/files/bibliography.mts';
+import * as read from'../../src/runtime-plugins/project-files/files/bibliography/read.mts';
 import {fixture,id,key,manuscript,status}from'./bibliography-read-runtime-fixture.mts';
 
 function nativeError(error:unknown,code:string):error is NativeHostError{assert.ok(error instanceof NativeHostError);assert.equal(error.code,code);assert.equal(error.packageKey,key);return true;}

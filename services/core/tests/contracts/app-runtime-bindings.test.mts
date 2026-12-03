@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {configure, attachNoteTrace, attachWritingContext, purgeExpiredTrashOnStartup, DIRECTORY_VARIABLE, type RuntimePluginPlatform, type CoreAsset} from '../../src/app/runtime-plugins.mts';
 import {RuntimePluginError} from '../../src/runtime-plugins/index.mts';
-import {Binding} from '../../src/runtime-plugins/writing-projects/context.mts';
+import {Binding} from '../../src/runtime-plugins/project-files/context.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
 import {sources} from '../../src/app/core-sources.mts';
 import {AppStore} from '../../src/storage/app-store.mts';

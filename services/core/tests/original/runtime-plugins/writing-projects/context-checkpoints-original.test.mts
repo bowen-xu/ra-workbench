@@ -1,7 +1,7 @@
 /** Original context/response and files/checkpoints/decisions tests: all exact DTO/counter/receipt mutations. */
 import test from 'node:test'; import assert from 'node:assert/strict'; import {createHash} from 'node:crypto';
-import {matchesContext} from '../../../../src/runtime-plugins/writing-projects/context/response.mts';
-import {recordMatches, planMatches} from '../../../../src/runtime-plugins/writing-projects/files/checkpoints/decisions.mts';
+import {matchesContext} from '../../../../src/runtime-plugins/project-files/context/response.mts';
+import {recordMatches, planMatches} from '../../../../src/runtime-plugins/project-files/files/checkpoints/decisions.mts';
 import type {ContextInput, ContextDecision, WritingContextRequest} from '@research-assistant/workbench-backend-sdk/writing-context';
 import {DocumentCheckpointSerde, type CheckpointRecord, type CheckpointWrite, type CheckpointPlan} from '@research-assistant/workbench-backend-sdk/writing-checkpoint';
 import type {DataRows} from '@research-assistant/workbench-backend-sdk/data';

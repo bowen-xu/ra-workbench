@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'; import {createHash} from 'node:crypto';
 import {encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {CitationKeyWriteSerde, type CitationKeyWrite, type SaveFileRequest} from '@research-assistant/workbench-backend-sdk/writing-project';
 import {AppStore} from '../../../../src/storage/app-store.mts';
-import {operateFiles, type FileRequest, type FileResult} from '../../../../src/runtime-plugins/writing-projects/files.mts';
+import {operateFiles, type FileRequest, type FileResult} from '../../../../src/runtime-plugins/project-files/files.mts';
 import {Fixture, join, withDb} from './foundation-original-fixture.mts'; import {sql} from './files-session-original-sql.mts';
 export {AppStore, sql};
 export function digest(bytes: Uint8Array | string): string {return createHash('sha256').update(bytes).digest('hex');}

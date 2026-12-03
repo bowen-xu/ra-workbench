@@ -19,7 +19,7 @@ import {fixture as resourceFixture} from './duplicate-read-policies-fixture.mts'
 
 test('reading bootstrap returns the same Err envelope as every other reading-history branch', async t => {
   const f = await attachmentFixture(t), owner = new LiteratureTraceService(new RuntimePluginCatalog(f.directory));
-  const native = NativeHostError.forProfile(NativeProfile.NoteTraceDecision, 'synthetic_bootstrap_failure', 'synthetic failure');
+  const native = NativeHostError.forProfile(NativeProfile.SourceTrace, 'synthetic_bootstrap_failure', 'synthetic failure');
   native.instanceId = 'instance'; native.requestId = 'request';
   t.mock.method(owner, 'available', () => {throw native;});
   const result = await readingHistory(owner, f.store, f.key, {kind: 'bootstrap', paperId: 'paper', attachmentIds: []});

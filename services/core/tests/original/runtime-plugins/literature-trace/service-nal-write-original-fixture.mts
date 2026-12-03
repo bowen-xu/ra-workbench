@@ -53,8 +53,8 @@ async function managed(t: TestContext, script: string, annotationMode: boolean) 
     else {const document = copyDto(await loadDocumentValue(sql, MUTATION_PAGE)); document.blocks[0]!.content = {kind: 'inline', items: [{type: 'text', text: BODY, styles: []}]}; await saveDocumentIn(sql, {document, expectedRevision: 0n, saveReason: 'manual'}); await sql.run(RESOURCES.nal_mutation.sql[0]);}
     await sql.exec('COMMIT');
   } catch (cause) {await sql.exec('ROLLBACK'); throw cause;}
-  const db = await ownFixtureDatabase(lifetime,sql, path.join(data.path, 'data-log')), staged = await stageFor(catalog, key, NativeProfile.NoteTraceDecision); assert.ok(staged.inputDirectory);
-  const inputDirectory = staged.inputDirectory.path(), executionDirectory = staged.directory.path(), executable = staged.executable, host = lifetime.use(NativeHost.spawnFor(staged, key, NativeProfile.NoteTraceDecision)); await timeout(host.initialize()); const initialIdentity = host.requestIdentity(); assert.ok(initialIdentity);
+  const db = await ownFixtureDatabase(lifetime,sql, path.join(data.path, 'data-log')), staged = await stageFor(catalog, key, NativeProfile.SourceTrace); assert.ok(staged.inputDirectory);
+  const inputDirectory = staged.inputDirectory.path(), executionDirectory = staged.directory.path(), executable = staged.executable, host = lifetime.use(NativeHost.spawnFor(staged, key, NativeProfile.SourceTrace)); await timeout(host.initialize()); const initialIdentity = host.requestIdentity(); assert.ok(initialIdentity);
   const service = ownFixtureService(lifetime,catalog), slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();}
   return {package_, data, db, service, key, inputDirectory, executionDirectory, executable, initialIdentity};
 }

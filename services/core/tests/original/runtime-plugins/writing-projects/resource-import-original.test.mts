@@ -2,7 +2,7 @@ import {object} from './original-values.mts';
 /** Original tests/resource_import.rs six complete cases and four complete local helpers. */
 import test from 'node:test'; import assert from 'node:assert/strict'; import {dirname} from 'node:path';
 import {manuscriptSourceDirectory} from '../../../../src/scoped-text-files/legacy.mts';
-import {operateFiles} from '../../../../src/runtime-plugins/writing-projects/files.mts';
+import {operateFiles} from '../../../../src/runtime-plugins/project-files/files.mts';
 import {AppStore} from '../../../../src/storage/app-store.mts'; import {migrate} from '../../../../src/storage/testing-migrations.mts'; import {openDatabase} from '../../notes/document-save-fixture.mts';
 import {Fixture, withDb, rows, count, scalar, failure, fs, join, exists, Database, NativePreviewService} from './foundation-original-fixture.mts'; import {store, seed, type AppStore as StoreType} from './files-session-original-fixture.mts'; import {call, list} from './bibliography-original-fixture.mts'; import {sql} from './directory-delete-import-original-sql.mts';
 const REQUIREMENT = 'requires the independently built writing v2 package';

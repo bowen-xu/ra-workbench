@@ -16,7 +16,7 @@ test('catalog resource errors keep the original Trace profile and explicit packa
   const mapped = traceRuntimeError(source);
   assert.ok(mapped instanceof NativeHostError);
   assert.deepEqual(mapped.toJSON(), traceError(source.code, source.message).toJSON());
-  assert.equal(mapped.pluginId, NativeProfile.pluginId(NativeProfile.NoteTraceDecision));
+  assert.equal(mapped.pluginId, NativeProfile.pluginId(NativeProfile.SourceTrace));
   assert.equal(mapped.packageKey, null);
   assert.equal(mapped.package('selected-key'), mapped);
   assert.equal(mapped.packageKey, 'selected-key');
@@ -91,7 +91,7 @@ for (const [fault, code] of [['missing', 'runtime_plugin_resource_unknown'], ['d
     await assert.rejects(bibliographyResources(service, key), cause => {
       assert.ok(cause instanceof NativeHostError);
       assert.equal(cause.code, code); assert.equal(cause.packageKey, key);
-      assert.equal(cause.pluginId, NativeProfile.pluginId(NativeProfile.NoteTraceDecision));
+      assert.equal(cause.pluginId, NativeProfile.pluginId(NativeProfile.SourceTrace));
       assert.ok(cause.message.length > 0);
       assert.equal(cause.instanceId, null); assert.equal(cause.requestId, null);
       return true;

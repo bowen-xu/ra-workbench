@@ -491,7 +491,7 @@ export class LiteratureTraceService {
   async accept(packageKey: string): Promise<TraceResources> {
     try {this.available();} catch (cause) {throw (cause as NativeHostError).package(packageKey);}
     const task = new OwnedTask(async () => {
-      const selected = await package_.accept(this.catalog, packageKey, NativeProfile.NoteTraceDecision);
+      const selected = await package_.accept(this.catalog, packageKey, NativeProfile.SourceTrace);
       try {return await TraceResources.load(this.catalog, selected);} catch (cause) {if (cause instanceof RuntimePluginError) throw LiteratureTraceService.error(cause.code, cause.message).package(packageKey); throw cause;}
     });
     try {return await task.take();} catch (cause) {if (cause instanceof NativeHostError) throw cause; throw LiteratureTraceService.error('plugin_host_accept_failed', '原生插件包核对任务未完成。').package(packageKey);}
@@ -532,13 +532,13 @@ export class LiteratureTraceService {
       }
     }
     if (this.host === null) {
-      const staging = new OwnedTask(async () => {await package_.accept(this.catalog, key, NativeProfile.NoteTraceDecision); return package_.stageFor(this.catalog, key, NativeProfile.NoteTraceDecision);},
+      const staging = new OwnedTask(async () => {await package_.accept(this.catalog, key, NativeProfile.SourceTrace); return package_.stageFor(this.catalog, key, NativeProfile.SourceTrace);},
         async staged => {try {await staged.inputDirectory?.[Symbol.asyncDispose]();} finally {await staged.directory[Symbol.asyncDispose]();}}, () => {this.cleanupFailed.value = true;});
       try {
         await deadline(10_000, async startupSignal => {
           let staged;
           try {staged = await staging.take(startupSignal);} catch (cause) {if (startupSignal.aborted || cause instanceof NativeHostError) throw cause; throw LiteratureTraceService.error('plugin_host_stage_failed', '原生插件资源准备任务未完成。');}
-          this.host = NativeHost.spawnFor(staged, key, NativeProfile.NoteTraceDecision); await this.host.initialize(startupSignal);
+          this.host = NativeHost.spawnFor(staged, key, NativeProfile.SourceTrace); await this.host.initialize(startupSignal);
         }, signal);
       } catch (cause) {staging.abort(); if (cause instanceof NativeWaitTimeout) throw LiteratureTraceService.error('plugin_host_startup_timeout', '原生插件准备／启动／握手超过10秒；此请求不会自动重放。'); throw cause;}
     }

@@ -20,7 +20,7 @@ async function writeNote(tx:Connection,body:string){const revision=readInteger(a
 export async function saveDuringHttp(database:SharedDatabase){const db=await database.lock();try{await deferredTransaction(db.raw,tx=>writeNote(tx,SAVED_BODY));return decodeJsonValue(NoteDocumentSerde.encode(await notes.loadDocumentValue(db.raw,NOTE)));}finally{await db.close();}}
 export async function note(store:AppStore){const db=await store.connection();try{return decodeJsonValue(NoteDocumentSerde.encode(await notes.loadDocumentValue(db.raw,NOTE)));}finally{await db.close();}}
 export function response(title:string,volume:string):string{return jsonString({type:'journal-article',title,volume,issued:{'date-parts':[[2026n]]},author:[{family:'Synthetic',given:'Researcher'}],keyword:'alpha;beta'});}
-export function preview(service:LiteratureTraceService,database:SharedDatabase,key:string,doi:string,itemId:string|null,resolver:URL){if(DEBUG_ASSERTIONS)return previewDoiFixture(service,database,key,doi,itemId,resolver);throw NativeHostError.forProfile('noteTraceDecision','plugin_host_profile_unsupported','DOI CLI loopback fixture requires a debug build.');}
+ export function preview(service:LiteratureTraceService,database:SharedDatabase,key:string,doi:string,itemId:string|null,resolver:URL){if(DEBUG_ASSERTIONS)return previewDoiFixture(service,database,key,doi,itemId,resolver);throw NativeHostError.forProfile('source','plugin_host_profile_unsupported','DOI CLI loopback fixture requires a debug build.');}
 export interface Http {url:URL;seen:Promise<void>;release:{send():void};task:Promise<string>;abort():void}
 /** Original one-response TCP closure, 8192-byte header and 60-second deadline. */
 export async function http(status:string,body:string):Promise<Http>{

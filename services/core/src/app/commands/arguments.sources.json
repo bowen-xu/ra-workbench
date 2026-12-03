@@ -170,7 +170,7 @@
       "order": 7,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/mod.rs",
+        "file": "core/runtime_plugins/project_files/mod.rs",
         "line": 102,
         "sha256": "17f9362eeae34b3ee2c0b8abf0ab7b05085d694ce27b23f8c1e960be7de08510",
         "params": [
@@ -199,7 +199,7 @@
       "order": 8,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/citation_metadata.rs",
+        "file": "core/runtime_plugins/project_files/citation_metadata.rs",
         "line": 18,
         "sha256": "fd3a3dd5fb3e6a2d900495d751f4824bb2904875a29fb634f0e76b6550cb7177",
         "params": [
@@ -232,7 +232,7 @@
       "order": 9,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/citation_metadata.rs",
+        "file": "core/runtime_plugins/project_files/citation_metadata.rs",
         "line": 41,
         "sha256": "fd3a3dd5fb3e6a2d900495d751f4824bb2904875a29fb634f0e76b6550cb7177",
         "params": [
@@ -265,7 +265,7 @@
       "order": 10,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/commands.rs",
+        "file": "core/runtime_plugins/project_files/files/commands.rs",
         "line": 30,
         "sha256": "03dbdbe6864a419dde12e4fe6e6e5b4853a21703a33f9321ae7174786261ba78",
         "params": [
@@ -298,7 +298,7 @@
       "order": 11,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/bibliography/resource_import.rs",
+        "file": "core/runtime_plugins/project_files/files/bibliography/resource_import.rs",
         "line": 282,
         "sha256": "92fad95f50f94f28a13059d0a4457b97d4bdf226cd3ddbf52d063f15b36ba07e",
         "params": [
@@ -339,7 +339,7 @@
       "order": 12,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/bibliography/project_transfer/commands.rs",
+        "file": "core/runtime_plugins/project_files/files/bibliography/project_transfer/commands.rs",
         "line": 30,
         "sha256": "1a73b18c17673c8e02c8274bd03613493824b9adaef63c8dce13e5f8db4b98f2",
         "params": [
@@ -380,7 +380,7 @@
       "order": 13,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/bibliography/project_transfer/commands.rs",
+        "file": "core/runtime_plugins/project_files/files/bibliography/project_transfer/commands.rs",
         "line": 54,
         "sha256": "1a73b18c17673c8e02c8274bd03613493824b9adaef63c8dce13e5f8db4b98f2",
         "params": [
@@ -413,7 +413,7 @@
       "order": 14,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/transfer.rs",
+        "file": "core/runtime_plugins/project_files/files/transfer.rs",
         "line": 96,
         "sha256": "828963e9f57dbd736c0cc13bdc4871214329a6de189e403b0a18cc36be59871b",
         "params": [
@@ -454,7 +454,7 @@
       "order": 15,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/compile/export.rs",
+        "file": "core/runtime_plugins/project_files/compile/export.rs",
         "line": 94,
         "sha256": "ed01510e1c5c3d1e9808dad823a2bb7746c4970c0f87c4999c1dcf4142a05e04",
         "params": [
@@ -495,7 +495,7 @@
       "order": 16,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/note_assets/commands.rs",
+        "file": "core/runtime_plugins/project_files/files/note_assets/commands.rs",
         "line": 4,
         "sha256": "2b1f7b56654f2eefb2385a7aa2ffa57975dcea42b9cdf23e2b12c71ba9d0b7bf",
         "params": [
@@ -540,7 +540,7 @@
       "order": 17,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/note_assets/commands.rs",
+        "file": "core/runtime_plugins/project_files/files/note_assets/commands.rs",
         "line": 41,
         "sha256": "2b1f7b56654f2eefb2385a7aa2ffa57975dcea42b9cdf23e2b12c71ba9d0b7bf",
         "params": [
@@ -577,7 +577,7 @@
       "order": 18,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/note_assets/commands.rs",
+        "file": "core/runtime_plugins/project_files/files/note_assets/commands.rs",
         "line": 71,
         "sha256": "2b1f7b56654f2eefb2385a7aa2ffa57975dcea42b9cdf23e2b12c71ba9d0b7bf",
         "params": [
@@ -618,7 +618,7 @@
       "order": 19,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/bibliography.rs",
+        "file": "core/runtime_plugins/project_files/files/bibliography.rs",
         "line": 357,
         "sha256": "91cf77efba51dd5013af5cdbabbe5319df8cd79256910a3e41578b109b33fc3b",
         "params": [
@@ -655,7 +655,7 @@
       "order": 20,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/bibliography/sync.rs",
+        "file": "core/runtime_plugins/project_files/files/bibliography/sync.rs",
         "line": 63,
         "sha256": "1262f8bf9568386bba8ff1a8cb84983d923b9697f33b2e71df660e301b349960",
         "params": [
@@ -692,7 +692,7 @@
       "order": 21,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/bibliography/rekey.rs",
+        "file": "core/runtime_plugins/project_files/files/bibliography/rekey.rs",
         "line": 157,
         "sha256": "0fa7182f16a17032966939b14ca2a8b641d80f00690b8a7ee0cb9751a0c06200",
         "params": [
@@ -729,7 +729,7 @@
       "order": 22,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/bibliography/binding.rs",
+        "file": "core/runtime_plugins/project_files/files/bibliography/binding.rs",
         "line": 103,
         "sha256": "7df876dfc2fba5a49d17a9618e645878c54711527f8db7fa6530aee9d879d157",
         "params": [
@@ -766,7 +766,7 @@
       "order": 23,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/bibliography/search.rs",
+        "file": "core/runtime_plugins/project_files/files/bibliography/search.rs",
         "line": 91,
         "sha256": "b36a3a540936796d9a6c1676efbc381358a13bc8ab0a23c8f628f9fe4b328f3d",
         "params": [
@@ -807,7 +807,7 @@
       "order": 24,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/bibliography/mutation.rs",
+        "file": "core/runtime_plugins/project_files/files/bibliography/mutation.rs",
         "line": 275,
         "sha256": "bacc42b15cf95d7962b35b5e756b084e1cc67fae3b7dfcbef9699570df5f566c",
         "params": [
@@ -848,7 +848,7 @@
       "order": 25,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/bibliography/mutation.rs",
+        "file": "core/runtime_plugins/project_files/files/bibliography/mutation.rs",
         "line": 312,
         "sha256": "bacc42b15cf95d7962b35b5e756b084e1cc67fae3b7dfcbef9699570df5f566c",
         "params": [
@@ -889,7 +889,7 @@
       "order": 26,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/bibliography/mutation.rs",
+        "file": "core/runtime_plugins/project_files/files/bibliography/mutation.rs",
         "line": 345,
         "sha256": "bacc42b15cf95d7962b35b5e756b084e1cc67fae3b7dfcbef9699570df5f566c",
         "params": [
@@ -922,7 +922,7 @@
       "order": 27,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/bibliography/recovery.rs",
+        "file": "core/runtime_plugins/project_files/files/bibliography/recovery.rs",
         "line": 264,
         "sha256": "791a212ffb44c07ea85279d42bbfc36af5f9c71563d623de2300b915eb6bb829",
         "params": [
@@ -955,7 +955,7 @@
       "order": 28,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/commands.rs",
+        "file": "core/runtime_plugins/project_files/files/commands.rs",
         "line": 57,
         "sha256": "03dbdbe6864a419dde12e4fe6e6e5b4853a21703a33f9321ae7174786261ba78",
         "params": [
@@ -992,7 +992,7 @@
       "order": 29,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/commands.rs",
+        "file": "core/runtime_plugins/project_files/files/commands.rs",
         "line": 4,
         "sha256": "03dbdbe6864a419dde12e4fe6e6e5b4853a21703a33f9321ae7174786261ba78",
         "params": [
@@ -1025,7 +1025,7 @@
       "order": 30,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/save.rs",
+        "file": "core/runtime_plugins/project_files/files/save.rs",
         "line": 24,
         "sha256": "98cda9ff41f684868c80e1109dfcb00c9cc85128acf71dd5f6e14c95f08502d2",
         "params": [
@@ -1066,7 +1066,7 @@
       "order": 31,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/changes.rs",
+        "file": "core/runtime_plugins/project_files/files/changes.rs",
         "line": 22,
         "sha256": "c02f84f64180f2853b81c95efcb40af401bcd96b83015bbbdd227c8b90d76bc4",
         "params": [
@@ -1107,7 +1107,7 @@
       "order": 32,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/changes.rs",
+        "file": "core/runtime_plugins/project_files/files/changes.rs",
         "line": 56,
         "sha256": "c02f84f64180f2853b81c95efcb40af401bcd96b83015bbbdd227c8b90d76bc4",
         "params": [
@@ -1144,7 +1144,7 @@
       "order": 33,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/directories/commands.rs",
+        "file": "core/runtime_plugins/project_files/files/directories/commands.rs",
         "line": 17,
         "sha256": "ae38b0d06acbf38bed4840c7113585072c671871af2692b13f1d5db8bbef63f3",
         "params": [
@@ -1177,7 +1177,7 @@
       "order": 34,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/directories/commands.rs",
+        "file": "core/runtime_plugins/project_files/files/directories/commands.rs",
         "line": 45,
         "sha256": "ae38b0d06acbf38bed4840c7113585072c671871af2692b13f1d5db8bbef63f3",
         "params": [
@@ -1214,7 +1214,7 @@
       "order": 35,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/directories/commands.rs",
+        "file": "core/runtime_plugins/project_files/files/directories/commands.rs",
         "line": 74,
         "sha256": "ae38b0d06acbf38bed4840c7113585072c671871af2692b13f1d5db8bbef63f3",
         "params": [
@@ -1255,7 +1255,7 @@
       "order": 36,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/deletion.rs",
+        "file": "core/runtime_plugins/project_files/files/deletion.rs",
         "line": 25,
         "sha256": "bfe98991df9e76ba4ddf05339f0ea2e1ae9c5fa27f0cf824d276191f9f968dc4",
         "params": [
@@ -1292,7 +1292,7 @@
       "order": 37,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/catalog_preparation.rs",
+        "file": "core/runtime_plugins/project_files/files/catalog_preparation.rs",
         "line": 50,
         "sha256": "14d949669273d0112b59d46fd0252c2c9e40099e0ea09d5fdf3df58d1a4aa00d",
         "params": [
@@ -1329,7 +1329,7 @@
       "order": 38,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/catalog_query.rs",
+        "file": "core/runtime_plugins/project_files/files/catalog_query.rs",
         "line": 94,
         "sha256": "5ecc8f2866bf75b67b0037aa886abb5d65f8720fac065d8d1bf6f71b6d1cf0da",
         "params": [
@@ -1362,7 +1362,7 @@
       "order": 39,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/checkpoints.rs",
+        "file": "core/runtime_plugins/project_files/files/checkpoints.rs",
         "line": 85,
         "sha256": "f371e72b56863f6d7c4d92ddf0218308a7247e8f9a31cb8830197d8c309085dd",
         "params": [
@@ -1395,7 +1395,7 @@
       "order": 40,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/checkpoints.rs",
+        "file": "core/runtime_plugins/project_files/files/checkpoints.rs",
         "line": 115,
         "sha256": "f371e72b56863f6d7c4d92ddf0218308a7247e8f9a31cb8830197d8c309085dd",
         "params": [
@@ -1428,7 +1428,7 @@
       "order": 41,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/files/directories/commands.rs",
+        "file": "core/runtime_plugins/project_files/files/directories/commands.rs",
         "line": 109,
         "sha256": "ae38b0d06acbf38bed4840c7113585072c671871af2692b13f1d5db8bbef63f3",
         "params": [
@@ -1465,7 +1465,7 @@
       "order": 42,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/creation.rs",
+        "file": "core/runtime_plugins/project_files/creation.rs",
         "line": 34,
         "sha256": "85b66f67b978d3be04a724f14f563fd6c605d26993165b1691a3f0d84a18fbad",
         "params": [
@@ -1498,7 +1498,7 @@
       "order": 43,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/status.rs",
+        "file": "core/runtime_plugins/project_files/status.rs",
         "line": 28,
         "sha256": "2f4fa5f06d356402bee3c8bb9d48c64c7130b94e865bcc53094febaf4cd16652",
         "params": [
@@ -1531,7 +1531,7 @@
       "order": 44,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/status.rs",
+        "file": "core/runtime_plugins/project_files/status.rs",
         "line": 47,
         "sha256": "2f4fa5f06d356402bee3c8bb9d48c64c7130b94e865bcc53094febaf4cd16652",
         "params": [
@@ -1564,7 +1564,7 @@
       "order": 45,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/metadata.rs",
+        "file": "core/runtime_plugins/project_files/metadata.rs",
         "line": 25,
         "sha256": "9ed90cb4bee0f548d3b2c53710fe60c9b0bb5eb67fc213bef2c8342536590acc",
         "params": [
@@ -1597,7 +1597,7 @@
       "order": 46,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/recovery.rs",
+        "file": "core/runtime_plugins/project_files/recovery.rs",
         "line": 45,
         "sha256": "572a1304b145ecc8400c4d67676ad2ac5d846f4c3524b4737c3512a9359fab5f",
         "params": [
@@ -1630,7 +1630,7 @@
       "order": 47,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/recovery.rs",
+        "file": "core/runtime_plugins/project_files/recovery.rs",
         "line": 121,
         "sha256": "572a1304b145ecc8400c4d67676ad2ac5d846f4c3524b4737c3512a9359fab5f",
         "params": [
@@ -1663,7 +1663,7 @@
       "order": 48,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/recovery.rs",
+        "file": "core/runtime_plugins/project_files/recovery.rs",
         "line": 319,
         "sha256": "572a1304b145ecc8400c4d67676ad2ac5d846f4c3524b4737c3512a9359fab5f",
         "params": [
@@ -1700,7 +1700,7 @@
       "order": 49,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/sessions.rs",
+        "file": "core/runtime_plugins/project_files/sessions.rs",
         "line": 42,
         "sha256": "d8d9122354285b8395d217f2382e3c4b1af8c8cde6bc7b0ed2441a2054a26ded",
         "params": [
@@ -1733,7 +1733,7 @@
       "order": 50,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/sessions.rs",
+        "file": "core/runtime_plugins/project_files/sessions.rs",
         "line": 120,
         "sha256": "d8d9122354285b8395d217f2382e3c4b1af8c8cde6bc7b0ed2441a2054a26ded",
         "params": [
@@ -1766,7 +1766,7 @@
       "order": 51,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/mod.rs",
+        "file": "core/runtime_plugins/project_files/mod.rs",
         "line": 152,
         "sha256": "17f9362eeae34b3ee2c0b8abf0ab7b05085d694ce27b23f8c1e960be7de08510",
         "params": [
@@ -1799,7 +1799,7 @@
       "order": 52,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/compile/read.rs",
+        "file": "core/runtime_plugins/project_files/compile/read.rs",
         "line": 109,
         "sha256": "3ab2d278d9ef8a95c7bc001d23e38000c10e09e7d0cafde1a198be5520cb8e51",
         "params": [
@@ -1828,7 +1828,7 @@
       "order": 53,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/compile/synctex.rs",
+        "file": "core/runtime_plugins/project_files/compile/synctex.rs",
         "line": 121,
         "sha256": "1f9d6ed8deed3b04bf7be5338bbec338d76a595db2c94366ff259d8c050202ae",
         "params": [
@@ -1873,7 +1873,7 @@
       "order": 54,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/compile/synctex.rs",
+        "file": "core/runtime_plugins/project_files/compile/synctex.rs",
         "line": 155,
         "sha256": "1f9d6ed8deed3b04bf7be5338bbec338d76a595db2c94366ff259d8c050202ae",
         "params": [
@@ -1918,7 +1918,7 @@
       "order": 55,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/compile/start.rs",
+        "file": "core/runtime_plugins/project_files/compile/start.rs",
         "line": 198,
         "sha256": "b1eb23afe3bb8676697d710452517c99e2c91ceeb0a8288e482628e1369f7281",
         "params": [
@@ -1955,7 +1955,7 @@
       "order": 56,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/compile/artifacts.rs",
+        "file": "core/runtime_plugins/project_files/compile/artifacts.rs",
         "line": 53,
         "sha256": "7a129a309a18ce13267adbb3bfbc6658a89a74018aa41aa4c251816a2c3da812",
         "params": [
@@ -1988,7 +1988,7 @@
       "order": 57,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/compile/artifacts.rs",
+        "file": "core/runtime_plugins/project_files/compile/artifacts.rs",
         "line": 75,
         "sha256": "7a129a309a18ce13267adbb3bfbc6658a89a74018aa41aa4c251816a2c3da812",
         "params": [
@@ -2021,7 +2021,7 @@
       "order": 58,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/compile/artifacts.rs",
+        "file": "core/runtime_plugins/project_files/compile/artifacts.rs",
         "line": 97,
         "sha256": "7a129a309a18ce13267adbb3bfbc6658a89a74018aa41aa4c251816a2c3da812",
         "params": [
@@ -2058,7 +2058,7 @@
       "order": 59,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/compile/read.rs",
+        "file": "core/runtime_plugins/project_files/compile/read.rs",
         "line": 127,
         "sha256": "3ab2d278d9ef8a95c7bc001d23e38000c10e09e7d0cafde1a198be5520cb8e51",
         "params": [
@@ -2091,7 +2091,7 @@
       "order": 60,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/compile/read.rs",
+        "file": "core/runtime_plugins/project_files/compile/read.rs",
         "line": 151,
         "sha256": "3ab2d278d9ef8a95c7bc001d23e38000c10e09e7d0cafde1a198be5520cb8e51",
         "params": [
@@ -2124,7 +2124,7 @@
       "order": 61,
       "guard": null,
       "source": {
-        "file": "core/runtime_plugins/writing_projects/compile/read.rs",
+        "file": "core/runtime_plugins/project_files/compile/read.rs",
         "line": 171,
         "sha256": "3ab2d278d9ef8a95c7bc001d23e38000c10e09e7d0cafde1a198be5520cb8e51",
         "params": [
