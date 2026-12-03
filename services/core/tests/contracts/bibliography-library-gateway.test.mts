@@ -74,7 +74,7 @@ test('unexpected catalog capture exception keeps its identity and fences origina
 });
 
 test('catalog capture failure retains library data error before projection and JSON conversion',async t=>{
-  const f=await fixture(t);await f.db.exec("update bibliographic_items set issued_year='invalid'");await assert.rejects(f.runtime.read((db,reader)=>f.runtime.libraryItem(db,reader,'paper')),error=>{assert.ok(nativeError(error,'bibliography_import'));assert.equal(error.packageKey,libraryKey);assert.equal(error.pluginId,'native.source');assert.equal(error.dataError?.resourceId,'source.catalog.item-main');assert.match(error.message,/文献数据库操作失败/);return true;});assert.equal(f.requestsLibrary.length,0);assert.equal(f.blocked,false);
+  const f=await fixture(t);await f.db.exec("update bibliographic_items set issued_year='invalid'");await assert.rejects(f.runtime.read((db,reader)=>f.runtime.libraryItem(db,reader,'paper')),error=>{assert.ok(nativeError(error,'bibliography_import'));assert.equal(error.packageKey,libraryKey);assert.equal(error.pluginId,'native.source');assert.equal(error.dataError?.resourceId,'native.source.catalog.item-main');assert.match(error.message,/文献数据库操作失败/);return true;});assert.equal(f.requestsLibrary.length,0);assert.equal(f.blocked,false);
 });
 
 test('catalog item captures actual main/related rows and preserves JSON integer serialization',async t=>{
