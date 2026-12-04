@@ -13,7 +13,7 @@ import {PluginBackend} from './backend.mts';
 import {loadPluginData, type PluginData} from './declaration.mts';
 import {notifyDeleteListeners} from './delete-notifications.mts';
 import type {PluginSchemaStatus} from './migrations.mts';
-import {PluginDataError} from './errors.mts';
+import {PluginDataError, PluginDeclaredError} from './errors.mts';
 import {createDefaultParticipantRegistry, ParticipantError, type PluginParticipantRegistry} from './participants/index.mts';
 import {BackendSlot, findReadProvider, invokeNestedRead, plainJson, type NestedReadHost} from './nested-read.mts';
 /** Limits of one plugin transaction. Other writes wait while it runs. */
@@ -175,7 +175,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
         await rollback();
         // The plugin's own diagnostic fields stay at the top level of its error.
         const details = message.error.details;
-        throw new PluginDataError(message.error.code, message.error.message, 'rolledBack',
+        throw new PluginDeclaredError(message.error.code, message.error.message,
           details !== undefined && isJsonObject(details) ? Object.fromEntries(Object.entries(details).filter(([key]) => !['code', 'message', 'outcome'].includes(key)))
             : details === undefined ? {} : {details});
       }

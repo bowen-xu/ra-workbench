@@ -4,6 +4,7 @@ import {isJsonObject, type JsonValue} from '@research-assistant/workbench-backen
 import {AcceptedDataResource, loadText} from '../runtime-plugins/data.mts';
 import {RuntimePluginError, type RuntimePluginCatalog, type RuntimePluginPackage} from '../runtime-plugins/index.mts';
 import {digest} from '../runtime-plugins/files.mts';
+import {decodeAgentTools, type PluginAgentTool} from './agent-tools.mts';
 
 /** A migration whose bytes match the digest the package declares. */
 export interface PluginMigration {readonly version: number; readonly sql: string; readonly sha256: string}
@@ -29,6 +30,8 @@ export interface PluginData {
   readonly onDelete: readonly PluginDataDeleteHandler[];
   readonly participants: readonly string[];
   readonly backend: string | undefined;
+  /** Agent tools over the package's own read operations (manifest `agent.tools`). */
+  readonly agentTools: readonly PluginAgentTool[];
 }
 
 /** Manifest integers arrive as bigint; the declaration uses numbers. */
@@ -75,6 +78,7 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
       parameters: statement.parameters, columns: statement.columns};
     statements.set(statement.id, await AcceptedDataResource.load(catalog, package_, pluginId, statement.path, grant));
   }
+  const agentTools = decodeAgentTools(manifest.agent, declaration.operations, backend !== undefined, fail);
   return {pluginId, packageKey: package_.packageKey, prefix: pluginTablePrefix(pluginId), ...declaration, migrations, statements,
-    operations: new Map(declaration.operations.map(operation => [operation.name, operation])), backend};
+    operations: new Map(declaration.operations.map(operation => [operation.name, operation])), backend, agentTools};
 }

@@ -83,6 +83,8 @@ export interface PackageOptions {
   readonly views?: readonly string[]; readonly reads?: readonly string[];
   readonly onDelete?: readonly {readonly entity: string; readonly statements: readonly string[]}[];
   readonly participants?: readonly string[];
+  /** The manifest's `agent` section, copied as declared. */
+  readonly agent?: Readonly<Record<string, unknown>>;
   /** Replaces the sample backend with its statements and operations. */
   readonly backend?: string; readonly statements?: Readonly<Record<string, Statement>>; readonly operations?: readonly (readonly [string, 'read' | 'write'])[];
   /** The capability this package provides; operations are declared under it. */
@@ -98,6 +100,7 @@ export async function writePackage(directory: string, id: string, migrations: re
   const manifest = {formatVersion: 3, id, version: '1.0.0', apiVersion: 1, dependencies: {required: [], optional: []},
     provides: [{id: options.capability ?? 'sample.storage', version: 1}], consumes: {required: [], optional: []},
     backend: {protocolVersion: 1, entry: 'backend/main.mjs'},
+    ...(options.agent === undefined ? {} : {agent: options.agent}),
     data: {
       adopts: options.adopts ?? [], foreignKeyTargets: options.foreignKeyTargets ?? [], triggers: options.triggers ?? [], views: options.views ?? [], reads: options.reads ?? [],
       ...(options.onDelete === undefined ? {} : {onDelete: options.onDelete}),
@@ -137,7 +140,7 @@ export async function start(t: TestContext, f: Fixture, deadlineMs = 5_000) {
     service.run({packageKey: key(id), capability, operation, payload, ...(requestId === undefined ? {} : {requestId})});
   /** SQL of Core itself, outside any plugin's turn. */
   const core = (sql: string) => store.query(query => query.exec(sql));
-  return {store, service, run, core, close};
+  return {store, service, run, core, close, catalog, packages: listing.packages};
 }
 export const json = (value: unknown) => JSON.parse(Buffer.from(encodeJsonValue(value as JsonValue)).toString());
 /** The refusal code of a plugin's schema, for assertions. */

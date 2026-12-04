@@ -23,6 +23,8 @@ import {DeliveryTools} from '../agent/writing-delivery-tool.mts';
 
 import type {PluginData} from '../plugin-data/declaration.mts';
 import type {ContextRuntimeExtension} from '../agent/context-session/runtime-extension.mts';
+import type {PluginToolSource} from '../agent/plugin-tools.mts';
+export type {PluginToolSource} from '../agent/plugin-tools.mts';
 
 export interface AppStorePaths {readonly dataDirectory: string; readonly agentConfigurationDirectory: string;}
 /** Original App-selected typed providers. No resolver or runtime owner lives here. */
@@ -49,6 +51,8 @@ export interface AppStoreSources {
   writingWorkspaceSource?: WritingWorkspaceSource;
   writingWorkspaceCompileSource?: WritingWorkspaceCompileSource;
   contextRuntimeExtension?: ContextRuntimeExtension;
+  /** Agent tools declared by the packages selected for this run. */
+  agentToolSource?: PluginToolSource;
   /** Data of the packages selected for this run, migrated after Core's schema. */
   readonly pluginData?: readonly PluginData[];
 }

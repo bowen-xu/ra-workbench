@@ -28,7 +28,7 @@ import {StorageError} from './error.mts';
 import {PublicationProofCache, PublicationProofs} from './publication-proofs.mts';
 import {AsyncMutex, AsyncRwLock} from './synchronization.mts';
 import {AppStorePorts} from './ports.mts';
-import type {AppStorePaths, AppStoreSources} from './ports.mts';
+import type {AppStorePaths, AppStoreSources, PluginToolSource} from './ports.mts';
 import type {Connection} from './connection.mts';
 import type {SqliteLog} from '@research-assistant/data-runtime/sqlite';
 import {registerProjectionFunctions} from '../notes/projection-functions.mts';
@@ -260,6 +260,8 @@ export class AppStore {
   }
   nativeWritingContext(): NativeWritingContext | null {return this.nativeWritingContextBinding ?? null;}
   contextRuntimeExtension() {return this.ports.contextRuntimeExtension ?? null;}
+  agentToolSource(): PluginToolSource | null {return this.ports.agentToolSource ?? null;}
+  withAgentToolSource(source: PluginToolSource | undefined): AppStore {const store = this.clone(); if (source === undefined) delete store.ports.agentToolSource; else store.ports.agentToolSource = source; return store;}
   withNativeNoteTrace(binding: AppStorePorts['nativeNoteTrace']): AppStore {const store = this.clone(); if (binding === undefined) delete store.ports.nativeNoteTrace; else store.ports.nativeNoteTrace = binding; return store;}
   withRetrievalTraceSource(source: AppStorePorts['retrievalTraceSource']): AppStore {const store = this.clone(); if (source === undefined) delete store.ports.retrievalTraceSource; else store.ports.retrievalTraceSource = source; return store;}
   nativeNoteTrace() {return this.ports.nativeNoteTrace ?? null;}
