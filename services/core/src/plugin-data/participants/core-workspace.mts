@@ -14,7 +14,7 @@ import {
 const SCOPE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const ADOPTED_ROOT_RE = /^[a-z][a-z0-9_]{0,63}$/u;
 const MAX_TEXT_BYTES = 8 * 1024 * 1024;
-const MAX_BINARY_BYTES = 12 * 1024 * 1024;
+const MAX_BINARY_BYTES = 16 * 1024 * 1024;
 
 export function validateRelative(raw: string, allowEmpty = false): string {
   if (raw === '' && allowEmpty) return '';

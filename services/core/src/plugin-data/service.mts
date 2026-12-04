@@ -161,7 +161,9 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
     }
     const activePolicy: PluginDataPolicy = {prefix: data.prefix, mode: 'operation', access, objects: schema.objects, hostTriggers: schema.hostTriggers, reads: data.reads, references: schema.references};
     await db.pluginPolicy(activePolicy); policy = true;
-    const deadline = Date.now() + deadlineMs, id = request.requestId ?? 'read';
+    const maxDeadline = Date.now() + deadlineMs + 125_000;
+    let deadline = Date.now() + deadlineMs;
+    const id = request.requestId ?? 'read';
     await backend.send({type: 'operation', id, operation: request.operation, access, payload: plainJson(request.payload)}, request.signal);
     for (let executed = 0; ; ) {
       const message = await backend.receive(deadline, request.signal);
@@ -214,6 +216,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
         // Core participants run outside the plugin SQLite authorizer (ADR 0017 §4.2)
         // in the same active transaction; restore the plugin policy before returning.
         await db.pluginPolicy(null); policy = false;
+        const participantStart = Date.now();
         try {
           participantOutput = await participants.invoke({
             pluginId: data.pluginId, packageKey: data.packageKey, operationAccess: access, db, store,
@@ -221,6 +224,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
           }, message.participant, message.action, message.payload);
         } catch (cause) {
           if (cause instanceof ParticipantError) {
+            if (message.participant === 'core.process') deadline = Math.min(maxDeadline, deadline + (Date.now() - participantStart));
             await db.pluginPolicy(activePolicy); policy = true;
             await backend.send({type: 'error', id, sequence: message.sequence, error: {
               code: cause.code, message: cause.message,
@@ -231,6 +235,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
           backend.end();
           throw cause;
         }
+        if (message.participant === 'core.process') deadline = Math.min(maxDeadline, deadline + (Date.now() - participantStart));
         await db.pluginPolicy(activePolicy); policy = true;
         await backend.send({type: 'participantResult', id, sequence: message.sequence, result: plainJson(participantOutput)}, request.signal);
         continue;
