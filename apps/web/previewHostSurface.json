@@ -187,9 +187,6 @@
     "setLauncherInternalActivity",
     "storagePersistence",
     "synchronizeNoteReviewBaseline",
-    "electronWritingCheckpointGateway",
-    "electronWritingGateway",
-    "electronWritingNoteAssetGateway",
     "textInstallPort",
     "upgradeWritingCatalog",
     "upgradeWritingCheckpoints",
@@ -622,43 +619,6 @@
       "source": "apps/web/src/app/runtime/testing/memoryPreviewDatabase.ts",
       "exports": [
         "createMemoryPreviewDatabase"
-      ],
-      "types": []
-    },
-    {
-      "name": "memory-writing-records",
-      "source": "apps/web/src/app/runtime/testing/memoryWritingRecords.ts",
-      "exports": [
-        "memoryWritingRecords",
-        "memoryWritingState",
-        "registerWritingRecords"
-      ],
-      "types": []
-    },
-    {
-      "name": "electron-writing-checkpoint-gateway",
-      "source": "apps/web/src/app/runtime/writing/electronWritingCheckpointGateway.ts",
-      "exports": [
-        "createElectronWritingCheckpointGateway",
-        "electronWritingCheckpointGateway"
-      ],
-      "types": []
-    },
-    {
-      "name": "electron-writing-gateway",
-      "source": "apps/web/src/app/runtime/writing/electronWritingGateway.ts",
-      "exports": [
-        "createElectronWritingGateway",
-        "electronWritingGateway"
-      ],
-      "types": []
-    },
-    {
-      "name": "electron-writing-note-asset-gateway",
-      "source": "apps/web/src/app/runtime/writing/electronWritingNoteAssetGateway.ts",
-      "exports": [
-        "createElectronWritingNoteAssetGateway",
-        "electronWritingNoteAssetGateway"
       ],
       "types": []
     },

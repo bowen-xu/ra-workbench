@@ -38,7 +38,6 @@ import type {} from "../apps/web/src/app/previews/hbs-adapters/noteGateway";
 import type {} from "../apps/web/src/app/runtime/plugins/runtimePluginConfiguration";
 import type {} from "../apps/web/src/app/runtime/plugins/runtimePluginWorkbench";
 import type {} from "../apps/web/src/app/runtime/testing/memoryPreviewDatabase";
-import type {} from "../apps/web/src/app/runtime/testing/memoryWritingRecords";
 import type {} from "../apps/web/src/app/workbenchComposition";
 import type {} from "../apps/web/src/core/components/ActionMenu";
 import type {} from "../apps/web/src/core/components/AppToaster";
