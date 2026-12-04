@@ -27,7 +27,7 @@ async function readContextMetadataOwned(owner: LiteratureTraceService, store: Ap
     for (;;) {
       const [next, result] = await metadataRuntime.attempt(store.clone(), structuredClone(record), structuredClone(call), resources?.clone() ?? null, cache); cache = next;
       if (!result.ok) throw result.error;
-      const step = result.step; if (step.kind === 'Complete') return step.value; if (step.kind === 'Writing') continue;
+      const step = result.step; if (step.kind === 'Complete') return step.value;
       if (step.kind === 'Resources') {
         available(owner); let loaded;
         try {loaded = await new OwnedTask(async () => {

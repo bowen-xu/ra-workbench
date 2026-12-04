@@ -28,7 +28,7 @@ import {StorageError} from './error.mts';
 import {PublicationProofCache, PublicationProofs} from './publication-proofs.mts';
 import {AsyncMutex, AsyncRwLock} from './synchronization.mts';
 import {AppStorePorts} from './ports.mts';
-import type {AppStorePaths, AppStoreSources, PluginToolSource} from './ports.mts';
+import type {AppStorePaths, AppStoreSources, ContextSourceProviders, PluginToolSource} from './ports.mts';
 import type {Connection} from './connection.mts';
 import type {SqliteLog} from '@research-assistant/data-runtime/sqlite';
 import {registerProjectionFunctions} from '../notes/projection-functions.mts';
@@ -254,12 +254,9 @@ export class AppStore {
   recordBibliographyPublication(id: string, fingerprint: Uint8Array): void {this.shared.proofs.record(id, fingerprint);}
   publicationProofs(): PublicationProofs {return new PublicationProofs(this.shared.proofs);}
   withNativeWritingContext(binding: NativeWritingContext): AppStore {const store = this.clone(); store.nativeWritingContextBinding = binding; return store;}
-  withContextRuntimeExtension(extension: AppStorePorts['contextRuntimeExtension']): AppStore {
-    const store = this.clone(); if (extension === undefined) delete store.ports.contextRuntimeExtension;
-    else store.ports.contextRuntimeExtension = extension; return store;
-  }
   nativeWritingContext(): NativeWritingContext | null {return this.nativeWritingContextBinding ?? null;}
-  contextRuntimeExtension() {return this.ports.contextRuntimeExtension ?? null;}
+  contextSourceProviders(): ContextSourceProviders | null {return this.ports.contextSourceProviders ?? null;}
+  withContextSourceProviders(providers: ContextSourceProviders | undefined): AppStore {const store = this.clone(); if (providers === undefined) delete store.ports.contextSourceProviders; else store.ports.contextSourceProviders = providers; return store;}
   agentToolSource(): PluginToolSource | null {return this.ports.agentToolSource ?? null;}
   withAgentToolSource(source: PluginToolSource | undefined): AppStore {const store = this.clone(); if (source === undefined) delete store.ports.agentToolSource; else store.ports.agentToolSource = source; return store;}
   withNativeNoteTrace(binding: AppStorePorts['nativeNoteTrace']): AppStore {const store = this.clone(); if (binding === undefined) delete store.ports.nativeNoteTrace; else store.ports.nativeNoteTrace = binding; return store;}

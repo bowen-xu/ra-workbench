@@ -1,0 +1,59 @@
+/** Context sources a package reads on demand for Agent sessions (plan 4.5, second
+ * extension point). A session's context names its sources by kind. When a tool
+ * needs the current content of a source whose kind a selected package provides,
+ * Core asks that package's declared read operation instead of reading the source
+ * itself: one operation per source, outside Core's connection, because the
+ * operation takes the connection for its own transaction. Core keeps the selection
+ * of the sources, the tool's windowing, search and budget, cancellation and the
+ * record of the call; the package owns what a source of that kind is and what its
+ * current content is. Without a provider a kind is read as Core always read it. */
+import {ContextTextSerde, type ContextText} from '@research-assistant/agent-core/submission';
+import {encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import type {PluginContextSource} from '../../plugin-data/context-sources.mts';
+import type {Resource} from './sources/contracts.mts';
+
+export interface ContextSourceProvider extends PluginContextSource {
+  readonly pluginId: string;
+  readonly packageKey: string;
+}
+export interface ContextSourceRead {
+  readonly provider: ContextSourceProvider;
+  readonly resource: Resource;
+  readonly signal?: AbortSignal;
+}
+/** Runs the provider's operation. A failure the package declared for it reaches
+ * this boundary as `PluginDeclaredError`; anything else is a failure of the plugin
+ * machinery. */
+export type ContextSourceRunner = (read: ContextSourceRead) => Promise<unknown>;
+
+export class ContextSourceProviders {
+  private constructor(private readonly providers: ReadonlyMap<string, ContextSourceProvider>, private readonly run: ContextSourceRunner) {}
+
+  /** One provider for each kind. A kind that more than one package claims is left
+   * to Core and named in `conflicts`; `providers` is null when no kind has one. */
+  static new(packages: readonly {readonly pluginId: string; readonly packageKey: string; readonly contextSources: readonly PluginContextSource[]}[],
+    run: ContextSourceRunner): {readonly providers: ContextSourceProviders | null; readonly conflicts: readonly string[]} {
+    const providers = new Map<string, ContextSourceProvider>();
+    const conflicts = new Set<string>();
+    for (const package_ of packages) {
+      for (const source of package_.contextSources) {
+        if (providers.has(source.kind)) conflicts.add(source.kind);
+        else providers.set(source.kind, {pluginId: package_.pluginId, packageKey: package_.packageKey, ...source});
+      }
+    }
+    for (const kind of conflicts) providers.delete(kind);
+    return {providers: providers.size === 0 ? null : new ContextSourceProviders(providers, run), conflicts: [...conflicts].sort()};
+  }
+
+  /** Null when no selected package provides the kind. */
+  provider(kind: string): ContextSourceProvider | null {return this.providers.get(kind) ?? null;}
+
+  /** The current content of one source as its provider states it. The answer has
+   * the shape of a context source, or the provider's machinery has failed. */
+  async read(resource: Resource, signal?: AbortSignal): Promise<ContextText> {
+    const provider = this.provider(resource.kind);
+    if (provider === null) throw new Error('SourceUnavailable');
+    const value = await this.run({provider, resource, ...(signal === undefined ? {} : {signal})});
+    return ContextTextSerde.decode(encodeCanonicalJsonValue(value as JsonValue));
+  }
+}

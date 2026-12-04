@@ -19,10 +19,8 @@ import {Resources} from './context/resources.mts';
 import {Reader} from './context/reader.mts';
 import {ScopeResources} from './context/scope.mts';
 import * as catalog from './context/catalog.mts';
-import {readContext} from './context/current-file.mts';
 export * as workspace from './context/workspace.mts';
 export * as independent from './context/independent.mts';
-export {contextRuntimeExtension} from '../../agent/context-session/resource-tools/writing-runtime.mts';
 type Tail<T extends readonly unknown[]>=T extends readonly [unknown,...infer R]?R:never;
 type Attempt<T>=(db:SharedDatabase,reader:Reader)=>Promise<T>;
 export class Binding {
@@ -84,7 +82,6 @@ export class Binding {
   contextCatalogResources(){return catalog.loadContextResources(this,ManuscriptCatalogLoad);}
   scopeResources(){return catalog.loadContextResources(this,ScopeResources.load);}
   loadContextResources<T>(load:(catalog:RuntimePluginCatalog,package_:RuntimePluginPackage)=>Promise<T>){return catalog.loadContextResources(this,load);}
-  readContext<T>(store:import('../../storage/app-store.mts').AppStore,operation:string,mode:import('../../data-interface/index.mts').ContextReadMode,read:Parameters<typeof readContext<T>>[4]){return readContext(this,store,operation,mode,read);}
 }
 const ManuscriptCatalogLoad=catalog.ManuscriptCatalogResources.load;
 function needsScope(resources:readonly import('../../agent/context-session/sources.mts').Resource[]):boolean{return resources.some(resource=>resource.kind==='manuscript');}

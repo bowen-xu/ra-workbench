@@ -26,7 +26,6 @@ export {SteeringHandoffIntent} from './steering-handoff.mts';
 export {FinishSteeringHandoff} from './steering-handoff-finish.mts';
 export type {SteeringHandoffResolution} from './steering-handoff-status.mts';
 export {TaskSettlement} from './task-settlement.mts';
-export {ContextReadMode} from './writing-context-read.mts';
 export {WRITING_PREPARE_FAMILY, WritingPrepareIntent, WritingPrepareSource} from './writing-prepare.mts';
 export type {WritingPrepareStatus} from './writing-prepare.mts';
 export type {WritingStartInspection} from './writing-start-status.mts';

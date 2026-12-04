@@ -22,9 +22,10 @@ import {EditorBarrier} from '../agent/text-tools/editor-barrier.mts';
 import {DeliveryTools} from '../agent/writing-delivery-tool.mts';
 
 import type {PluginData} from '../plugin-data/declaration.mts';
-import type {ContextRuntimeExtension} from '../agent/context-session/runtime-extension.mts';
+import type {ContextSourceProviders} from '../agent/context-session/source-providers.mts';
 import type {PluginToolSource} from '../agent/plugin-tools.mts';
 export type {PluginToolSource} from '../agent/plugin-tools.mts';
+export type {ContextSourceProviders} from '../agent/context-session/source-providers.mts';
 
 export interface AppStorePaths {readonly dataDirectory: string; readonly agentConfigurationDirectory: string;}
 /** Original App-selected typed providers. No resolver or runtime owner lives here. */
@@ -50,7 +51,8 @@ export interface AppStoreSources {
   writingCompileFeedbackSource?: WritingCompileFeedbackSource;
   writingWorkspaceSource?: WritingWorkspaceSource;
   writingWorkspaceCompileSource?: WritingWorkspaceCompileSource;
-  contextRuntimeExtension?: ContextRuntimeExtension;
+  /** Readers for the kinds of context source the selected packages provide. */
+  contextSourceProviders?: ContextSourceProviders;
   /** Agent tools declared by the packages selected for this run. */
   agentToolSource?: PluginToolSource;
   /** Data of the packages selected for this run, migrated after Core's schema. */

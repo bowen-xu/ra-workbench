@@ -16,37 +16,6 @@ import {SqlImmediateFailure} from '../../src/data-interface/sql-immediate/types.
 
 test('the original repository namespace exposes the same runtime retention producer', () => {assert.equal(repository.WorkerRetention, WorkerRetention);});
 
-test('current-file entry replays actual SQL and file capture through released Native waits', async t => {
-  const f = await fixture(t), retained: WorkerRetention[] = [], spawn = WorkerRetention.prototype.spawn;
-  t.mock.method(WorkerRetention.prototype, 'spawn', function<T>(this: WorkerRetention, operation: () => Promise<T> | T) {retained.push(this); return spawn.call(this, operation);});
-  const result = await f.binding.readContext(f.store, f.operation, 'snapshot', (db, reader) => reader.currentFile(db, f.manuscripts, f.id, 'main.tex'));
-  assert.deepEqual(result, [f.source]); assert.equal(f.held, 0); assert.equal(f.db.inTransaction, false);
-  assert.equal(f.inputs.length, 6); for (const owner of new Set(retained)) assert.throws(() => owner.clone(), /retention owner closed/);
-  await f.service.shutdown();
-});
-
-test('known Native decision failure reaches the canonical submission wrapper and operation identity', async t => {
-  const f = await fixture(t), expected = NativeHostError.forProfile(NativeProfile.ProjectFiles, 'synthetic_decision_refusal', 'bounded failure').package(f.key);
-  t.mock.method(f.service, 'projectDecision', async () => {throw expected;});
-  await assert.rejects(f.binding.readContext(f.store, f.operation, 'snapshot', (db, reader) => reader.currentFile(db, f.manuscripts, f.id, 'main.tex')), cause => {
-    const error = native(cause, 'synthetic_decision_refusal'); assert.equal(error.operationId, f.operation); assert.equal(error, expected); return true;
-  }); assert.equal(f.held, 0); await f.service.shutdown();
-});
-
-test('unexpected Native port exception keeps its identity and cannot become a typed rejection', async t => {
-  const f = await fixture(t), unexpected = new Error('unexpected finite port exception');
-  t.mock.method(f.service, 'projectDecision', async () => {throw unexpected;});
-  await assert.rejects(f.binding.readContext(f.store, f.operation, 'snapshot', (db, reader) => reader.currentFile(db, f.manuscripts, f.id, 'main.tex')), cause => cause === unexpected);
-  await f.service.shutdown();
-});
-
-test('wrong finite reply is wrapped with the original instance and request IDs', async t => {
-  const f = await fixture(t); f.setDecide(async () => ({kind: 'rootKindAccepted', relativePath: 'main.tex'}));
-  await assert.rejects(f.binding.readContext(f.store, f.operation, 'snapshot', (db, reader) => reader.currentFile(db, f.manuscripts, f.id, 'main.tex')), cause => {
-    const error = native(cause, 'plugin_host_response_mismatch'); assert.equal(error.instanceId, 'lifecycle-instance'); assert.equal(error.requestId, 'lifecycle-request-1'); return true;
-  }); await f.service.shutdown();
-});
-
 test('catalog loading creates the real diagnostic object and preserves bounded package errors', async t => {
   const f = await fixture(t); t.mock.method(f.catalog, 'package', () => {throw new RuntimePluginError('runtime_plugin_package_unknown', 'absent synthetic package');});
   await assert.rejects(f.binding.contextCatalogResources(), cause => {

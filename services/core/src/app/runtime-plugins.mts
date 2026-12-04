@@ -1,4 +1,4 @@
-import {Binding as WritingContextBinding, contextRuntimeExtension} from '../runtime-plugins/project-files/context.mts';
+import {Binding as WritingContextBinding} from '../runtime-plugins/project-files/context.mts';
 import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original controlled catalog, explicit binding and local-origin protocol composition.
 import {access} from 'node:fs/promises';
@@ -8,7 +8,10 @@ import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wi
 import {RuntimePluginCatalog,RuntimePluginError,type RuntimePluginPackage} from '../runtime-plugins/index.mts';
 import {LiteratureTraceService} from '../runtime-plugins/literature-trace/service.mts';
 import {PluginDataService} from '../plugin-data/service.mts';
-import {pluginToolSource} from '../agent/plugin-tools.mts';
+import {pluginToolSource, type PluginToolRunner} from '../agent/plugin-tools.mts';
+import {ContextSourceProviders} from '../agent/context-session/source-providers.mts';
+import {ResourceSerde} from '../agent/context-session/sources/contracts.mts';
+import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {declaresPluginData} from '../plugin-data/declaration.mts';
 import {NativePreviewService,NativeHostError,NativeProfile} from '../runtime-plugins/native/index.mts';
 import {acceptTrashCleanup} from '../runtime-plugins/native/package.mts';
@@ -25,17 +28,24 @@ export async function attachBundledPackages(app:RuntimeComposition){if(process.e
 export async function attachNoteTrace(app:RuntimeComposition,sources:AppStoreSources):Promise<AppStoreSources>{const packageKey=await bindingPackageKey(app,'RESEARCH_ASSISTANT_NATIVE_NOTE_TRACE_PACKAGE_KEY',NativeProfile.SourceTrace);if(packageKey===null)return sources;return{...sources,nativeNoteTrace:{service:app.literatureTrace,packageKey}};}
 /** Data of the packages selected for this run. A package whose declaration is
  * invalid is reported and left without data; Core still starts. */
-export async function attachPluginData(app:RuntimeComposition,sources:AppStoreSources):Promise<AppStoreSources>{
+export async function attachPluginData(app:Pick<RuntimeComposition,'platform'|'catalog'|'pluginData'>,sources:AppStoreSources):Promise<AppStoreSources>{
   let packages:readonly RuntimePluginPackage[];
   try{packages=(await app.catalog.discover()).packages;}catch(cause){app.platform.report(`插件数据未准备：${String(cause)}`);return sources;}
   const pluginData=[];
   for(const package_ of packages){if(!declaresPluginData(package_))continue;
     try{const data=await app.pluginData.declaration(package_.packageKey);if(data!==undefined)pluginData.push(data);}
     catch(cause){app.platform.report(`插件数据声明无效 [${package_.packageKey}]：${cause instanceof Error?cause.message:String(cause)}`);}}
-  // The same packages' Agent tools reach sessions through the store, like the writing context.
-  return pluginData.length===0?sources:{...sources,pluginData,agentToolSource:pluginToolSource(pluginData,call=>app.pluginData.run(call))};
+  // The same packages' Agent tools and context sources reach sessions through the store.
+  if(pluginData.length===0)return sources;
+  const run:PluginToolRunner=call=>app.pluginData.run(call);
+  // The package receives the source as the session's context names it.
+  const provided=ContextSourceProviders.new(pluginData,read=>run({packageKey:read.provider.packageKey,capability:read.provider.capability,operation:read.provider.operation,
+    payload:{request:decodeJsonValue(ResourceSerde.encode(read.resource))},...(read.signal===undefined?{}:{signal:read.signal})}));
+  // A kind two packages both claim stays with Core; neither package is asked against the other.
+  if(provided.conflicts.length>0)app.platform.report(`上下文来源有多个提供方，改由工作台读取：${provided.conflicts.join('、')}`);
+  return {...sources,pluginData,agentToolSource:pluginToolSource(pluginData,run),...(provided.providers===null?{}:{contextSourceProviders:provided.providers})};
 }
-export async function attachWritingContext(app:RuntimeComposition,store:AppStore){const packageKey=await bindingPackageKey(app,'RESEARCH_ASSISTANT_NATIVE_WRITING_PACKAGE_KEY',NativeProfile.ProjectFiles);if(packageKey===null)return store;return store.withNativeWritingContext(new WritingContextBinding(app.nativePreview,app.catalog,packageKey)).withContextRuntimeExtension(contextRuntimeExtension);}
+export async function attachWritingContext(app:RuntimeComposition,store:AppStore){const packageKey=await bindingPackageKey(app,'RESEARCH_ASSISTANT_NATIVE_WRITING_PACKAGE_KEY',NativeProfile.ProjectFiles);if(packageKey===null)return store;return store.withNativeWritingContext(new WritingContextBinding(app.nativePreview,app.catalog,packageKey));}
 async function bindingPackageKey(app:RuntimeComposition,variable:string,profile:NativeProfile):Promise<string|null>{const override=process.env[variable];if(override!==undefined)return Buffer.byteLength(override)===64&&/^[0-9a-f]{64}$/u.test(override)?override:'';try{let listing;try{listing=await app.catalog.discover();}catch(cause){if(!(cause instanceof RuntimePluginError))throw cause;const error=cause,diagnostic=NativeHostError.forProfile(profile,error.code,error.message);throw error.packageKey===null?diagnostic:diagnostic.package(error.packageKey);}return selectNativePackage(listing.packages,profile);}catch(cause){if(!(cause instanceof NativeHostError))throw cause;app.platform.report(`原生插件绑定不可用 [${cause.code}]：${cause.message}`);return null;}}
 export type StartupTrashCleanup={kind:'NoProvider'}|{kind:'Completed';packageKey:string};
 export async function purgeExpiredTrashOnStartup(app:RuntimeComposition,store:AppStore){const database=store.sharedAgentConnection();return runStartupPurge(app.catalog,async packageKey=>{const warnings=await app.literatureTrace.purgeExpiredTrash(database,packageKey);for(const warning of warnings)app.platform.report(`回收站到期清理警告：${warning}`);});}

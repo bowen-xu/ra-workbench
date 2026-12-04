@@ -5,6 +5,7 @@ import {AcceptedDataResource, loadText} from '../runtime-plugins/data.mts';
 import {RuntimePluginError, type RuntimePluginCatalog, type RuntimePluginPackage} from '../runtime-plugins/index.mts';
 import {digest} from '../runtime-plugins/files.mts';
 import {decodeAgentTools, type PluginAgentTool} from './agent-tools.mts';
+import {decodeContextSources, type PluginContextSource} from './context-sources.mts';
 
 /** A migration whose bytes match the digest the package declares. */
 export interface PluginMigration {readonly version: number; readonly sql: string; readonly sha256: string}
@@ -32,6 +33,8 @@ export interface PluginData {
   readonly backend: string | undefined;
   /** Agent tools over the package's own read operations (manifest `agent.tools`). */
   readonly agentTools: readonly PluginAgentTool[];
+  /** Kinds of context source the package reads on demand (manifest `agent.contextSources`). */
+  readonly contextSources: readonly PluginContextSource[];
 }
 
 /** Manifest integers arrive as bigint; the declaration uses numbers. */
@@ -79,6 +82,8 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
     statements.set(statement.id, await AcceptedDataResource.load(catalog, package_, pluginId, statement.path, grant));
   }
   const agentTools = decodeAgentTools(manifest.agent, declaration.operations, backend !== undefined, fail);
+  const contextSources = decodeContextSources(manifest.agent === undefined ? undefined : (manifest.agent as Record<string, unknown>).contextSources,
+    declaration.operations, backend !== undefined, fail);
   return {pluginId, packageKey: package_.packageKey, prefix: pluginTablePrefix(pluginId), ...declaration, migrations, statements,
-    operations: new Map(declaration.operations.map(operation => [operation.name, operation])), backend, agentTools};
+    operations: new Map(declaration.operations.map(operation => [operation.name, operation])), backend, agentTools, contextSources};
 }
