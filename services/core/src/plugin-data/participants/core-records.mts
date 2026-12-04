@@ -358,5 +358,33 @@ export function registerCoreRecordsParticipants(registry: PluginParticipantRegis
         return {representationId, queued: true, jobId};
       },
     },
+    /** A subject that stops being indexed on its own: its queued or running
+     * jobs are canceled and its live records tombstoned, both with the
+     * caller's reason. Runs in the caller's transaction, like indexing. */
+    retireSubject: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '语义表示注销请求无效。');
+        const subjectKind = requirePayloadString(record, 'subjectKind', '主体类型无效。').trim();
+        const subjectId = requirePayloadString(record, 'subjectId', '主体标识无效。').trim();
+        const errorCode = requirePayloadString(record, 'errorCode', '注销原因无效。').trim();
+        if (subjectKind.length === 0 || subjectId.length === 0) {
+          throw new ParticipantError('invalid_input', '语义表示标识字段不能为空。');
+        }
+        if (!/^[a-z][a-z0-9_]{0,119}$/u.test(errorCode)) {
+          throw new ParticipantError('invalid_input', '注销原因无效。');
+        }
+        const subjects = "from embedding_records r join semantic_representations sr on sr.id = r.representation_id where sr.subject_kind = ?1 and sr.subject_id = ?3";
+        const canceled = await context.db.run(
+          `update embedding_outbox_jobs set status = 'canceled', error_code = ?2, lease_owner = null, lease_expires_at = null, finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') where status in ('queued', 'running') and embedding_record_id in (select r.id ${subjects})`,
+          [subjectKind, errorCode, subjectId],
+        );
+        const tombstoned = await context.db.run(
+          `update embedding_records set status = 'tombstoned', error_code = ?2, stale_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') where status != 'tombstoned' and representation_id in (select sr.id ${subjects})`,
+          [subjectKind, errorCode, subjectId],
+        );
+        return {canceled: Number(canceled.changes), tombstoned: Number(tombstoned.changes)};
+      },
+    },
   });
 }
