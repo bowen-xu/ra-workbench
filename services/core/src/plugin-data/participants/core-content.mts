@@ -10,7 +10,7 @@ import {
   requirePayloadString,
   type PluginParticipantRegistry,
 } from './index.mts';
-import {assertUnmanagedDestination, pickAvailableDestination, writeExternalAtomically} from './core-io.mts';
+import {assertUnmanagedDestination, pickAvailableDestination, writeExternalAtomically} from './core-destination.mts';
 import {assertNoSymlinks, resolveWorkspaceScope, validateRelative} from './core-workspace.mts';
 
 const SHA256_RE = /^[0-9a-f]{64}$/u;

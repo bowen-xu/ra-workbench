@@ -22,6 +22,7 @@ const pluginOwnedRecordReferencesSql = await readFile(new URL('./migration-defin
 const coreRecordReferencesSql = await readFile(new URL('./migration-definitions/0241_core_record_references.sql', import.meta.url), 'utf8');
 const opaqueCrossPluginReferencesSql = await readFile(new URL('./migration-definitions/0242_opaque_cross_plugin_references.sql', import.meta.url), 'utf8');
 const corePublicReadViewsSql = await readFile(new URL('./migration-definitions/0243_core_public_read_views.sql', import.meta.url), 'utf8');
+const corePublicRecordViewsSql = await readFile(new URL('./migration-definitions/0244_core_public_record_views.sql', import.meta.url), 'utf8');
 const noteCatalogCollationSql = `
 -- Rebuild all derived note and writing-catalog keys for the pinned TypeScript
 -- DuckDB/ICU projection. Canonical documents and file revisions are unchanged.
@@ -53,5 +54,6 @@ export const MIGRATIONS: readonly Migration[] = [...LEGACY_MIGRATIONS, {version:
   {version: 240, sql: pluginOwnedRecordReferencesSql, sha256: createHash('sha256').update(pluginOwnedRecordReferencesSql).digest('hex'), foreignKeysDisabled: true},
   {version: 241, sql: coreRecordReferencesSql, sha256: createHash('sha256').update(coreRecordReferencesSql).digest('hex'), foreignKeysDisabled: true},
   {version: 242, sql: opaqueCrossPluginReferencesSql, sha256: createHash('sha256').update(opaqueCrossPluginReferencesSql).digest('hex'), foreignKeysDisabled: true},
-  {version: 243, sql: corePublicReadViewsSql, sha256: createHash('sha256').update(corePublicReadViewsSql).digest('hex'), foreignKeysDisabled: false}];
+  {version: 243, sql: corePublicReadViewsSql, sha256: createHash('sha256').update(corePublicReadViewsSql).digest('hex'), foreignKeysDisabled: false},
+  {version: 244, sql: corePublicRecordViewsSql, sha256: createHash('sha256').update(corePublicRecordViewsSql).digest('hex'), foreignKeysDisabled: false}];
 export const MIGRATIONS_WITH_FOREIGN_KEYS_DISABLED = MIGRATIONS.filter(value => value.foreignKeysDisabled).map(value => value.version);
