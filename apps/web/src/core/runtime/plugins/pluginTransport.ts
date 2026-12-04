@@ -58,28 +58,32 @@ export function createPluginTransport({pluginId, packageKey, capabilities, admit
     if (!open) throw failure("plugin_transport_closed", "插件实例已结束。", {capability, operation});
     admit();
   }
+  function requireRequestId(requestId: string | undefined, capability: string, operation: string): void {
+    if (requestId !== undefined && (typeof requestId !== "string" || requestId.length === 0 || requestId.length > 128))
+      throw failure("plugin_transport_payload_invalid", "请求标识必须是 1 到 128 个字符。", {capability, operation});
+  }
   return Object.freeze({
     packageKey: dispatch ? packageKey : undefined,
     async request<TResponse>({capability, operation, payload, requestId, signal}: PluginTransportRequest): Promise<TResponse> {
       requireOpen(capability, operation);
       requireCapability(capability, operation);
       requirePayload(payload);
-      if (requestId !== undefined && (typeof requestId !== "string" || requestId.length === 0 || requestId.length > 128))
-        throw failure("plugin_transport_payload_invalid", "请求标识必须是 1 到 128 个字符。", {capability, operation});
+      requireRequestId(requestId, capability, operation);
       const aborted = () => failure("plugin_transport_aborted", "调用方已停止等待；已接受的操作不会撤销。", {capability, operation});
       if (signal?.aborted) throw aborted();
       return observe(send<TResponse>(capability, operation, payload, requestId), signal, aborted);
     },
-    prepareSettlement({capability, operation}: {readonly capability: string; readonly operation: string}): PluginTransportSettlement {
+    prepareSettlement({capability, operation, requestId}: {readonly capability: string; readonly operation: string; readonly requestId?: string}): PluginTransportSettlement {
       requireOpen(capability, operation);
       requireCapability(capability, operation);
+      requireRequestId(requestId, capability, operation);
       let available = true;
       return Object.freeze({
         async settle<TResponse>(payload?: Readonly<Record<string, unknown>>): Promise<TResponse> {
           if (!available) throw failure("plugin_transport_closed", "此收尾操作已使用或放弃。", {capability, operation});
           requirePayload(payload);
           available = false;
-          return send<TResponse>(capability, operation, payload);
+          return send<TResponse>(capability, operation, payload, requestId);
         },
         release() {available = false;},
       });

@@ -69,9 +69,13 @@ it("stays open for saves while closing, then ends; a prepared settlement is sent
     });
   }}));
   expect(context.transport.isActive()).toBe(true);
-  const settlement = context.transport.prepareSettlement({capability: "example.read", operation: "reject"});
+  // A settlement reserved for a declared write carries its request id; an
+  // invalid id is refused now, while the plugin can still report it.
+  const settlement = context.transport.prepareSettlement({capability: "example.read", operation: "reject", requestId: "reject-1"});
   const released = context.transport.prepareSettlement({capability: "example.read", operation: "released"}); released.release();
   expect(() => context.transport.prepareSettlement({capability: "other", operation: "x"})).toThrow("plugin_capability_unavailable");
+  expect(() => context.transport.prepareSettlement({capability: "example.read", operation: "bad", requestId: ""})).toThrow("plugin_transport_payload_invalid");
+  expect(() => context.transport.prepareSettlement({capability: "example.read", operation: "bad", requestId: "r".repeat(129)})).toThrow("plugin_transport_payload_invalid");
   await workbench.deactivate("example");
   expect(closed).toHaveBeenCalledOnce(); expect(order).toEqual(["save-on-close"]);
   await expect(context.transport.request({capability: "example.read", operation: "later"})).rejects.toMatchObject({code: "plugin_transport_closed"});
@@ -80,6 +84,7 @@ it("stays open for saves while closing, then ends; a prepared settlement is sent
   await expect(settlement.settle({id: "candidate"})).rejects.toMatchObject({code: "plugin_transport_closed"});
   await expect(released.settle()).rejects.toMatchObject({code: "plugin_transport_closed"});
   expect(order).toEqual(["save-on-close", "reject"]);
+  expect(native.invoke).toHaveBeenLastCalledWith("request_plugin_operation", {packageKey: key, capability: "example.read", operation: "reject", payload: {id: "candidate"}, requestId: "reject-1"});
   const late = vi.fn(); context.transport.onClose(late); expect(late).toHaveBeenCalledOnce();
 });
 
