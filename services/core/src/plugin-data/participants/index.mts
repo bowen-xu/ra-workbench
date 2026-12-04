@@ -3,6 +3,7 @@ import type {AppStore} from '../../storage/app-store.mts';
 import type {Connection} from '../../storage/connection.mts';
 import {registerCoreRecordsParticipants} from './core-records.mts';
 import {registerCoreContentParticipants} from './core-content.mts';
+import {registerCoreIoParticipants} from './core-io.mts';
 import {registerCoreProcessParticipants} from './core-process.mts';
 import {registerCoreWorkspaceParticipants} from './core-workspace.mts';
 
@@ -23,6 +24,7 @@ export interface ParticipantContext {
   readonly db: Connection;
   readonly store: AppStore;
   readonly signal?: AbortSignal;
+  readonly revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>;
 }
 
 export interface ParticipantAction {
@@ -65,6 +67,7 @@ export function createDefaultParticipantRegistry(): PluginParticipantRegistry {
   registerCoreContentParticipants(registry);
   registerCoreWorkspaceParticipants(registry);
   registerCoreProcessParticipants(registry);
+  registerCoreIoParticipants(registry);
   return registry;
 }
 

@@ -50,7 +50,11 @@ export class PluginDataService implements AsyncDisposable {
   private readonly participants: PluginParticipantRegistry;
   private stopped = false;
   constructor(private readonly catalog: RuntimePluginCatalog,
-    private readonly options: {readonly deadlineMs?: number; readonly participants?: PluginParticipantRegistry} = {}) {
+    private readonly options: {
+      readonly deadlineMs?: number;
+      readonly participants?: PluginParticipantRegistry;
+      readonly revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>;
+    } = {}) {
     this.participants = options.participants ?? createDefaultParticipantRegistry();
   }
 
@@ -96,7 +100,7 @@ export class PluginDataService implements AsyncDisposable {
         backend = slot.backend = await PluginBackend.start(this.catalog, data);
       }
       const guard = await store.connection();
-      try {return await transact(guard, store, this.participants, backend, data, schema, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS);}
+      try {return await transact(guard, store, this.participants, backend, data, schema, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS, this.options.revealFiles);}
       finally {await guard.close();}
     });
   }
@@ -138,7 +142,7 @@ function storageFailure(code: string, phase: string, cause: unknown, outcome: 'n
     {phase, databaseError: SafeDatabaseError.sql(phase, cause).toJSON()}, {cause});
 }
 
-async function transact(guard: DatabaseGuard, store: AppStore, participants: PluginParticipantRegistry, backend: PluginBackend, data: PluginData, schema: Extract<PluginSchemaStatus, {kind: 'ready'}>, access: 'read' | 'write', request: PluginOperationRequest, deadlineMs: number): Promise<JsonValue> {
+async function transact(guard: DatabaseGuard, store: AppStore, participants: PluginParticipantRegistry, backend: PluginBackend, data: PluginData, schema: Extract<PluginSchemaStatus, {kind: 'ready'}>, access: 'read' | 'write', request: PluginOperationRequest, deadlineMs: number, revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>): Promise<JsonValue> {
   const db = guard.raw;
   if (db.pluginPolicy === undefined) throw new PluginDataError('plugin_data_policy_unavailable', '当前数据库连接不能限制插件语句。', 'notStarted');
   const digest = payloadDigest(request.operation, request.payload);
@@ -221,6 +225,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
           participantOutput = await participants.invoke({
             pluginId: data.pluginId, packageKey: data.packageKey, operationAccess: access, db, store,
             ...(request.signal === undefined ? {} : {signal: request.signal}),
+            ...(revealFiles === undefined ? {} : {revealFiles}),
           }, message.participant, message.action, message.payload);
         } catch (cause) {
           if (cause instanceof ParticipantError) {

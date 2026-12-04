@@ -1,5 +1,5 @@
 import {createHash, randomUUID} from 'node:crypto';
-import {mkdir, readFile, rename, stat, unlink, writeFile} from 'node:fs/promises';
+import {lstat, mkdir, readFile, rename, stat, unlink, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {StoredObjectRead, StoredObjectReadError} from '../../content/stored-read.mts';
@@ -10,6 +10,7 @@ import {
   requirePayloadString,
   type PluginParticipantRegistry,
 } from './index.mts';
+import {assertUnmanagedDestination, pickAvailableDestination, writeExternalAtomically} from './core-io.mts';
 import {assertNoSymlinks, resolveWorkspaceScope, validateRelative} from './core-workspace.mts';
 
 const SHA256_RE = /^[0-9a-f]{64}$/u;
@@ -152,6 +153,88 @@ export function registerCoreContentParticipants(registry: PluginParticipantRegis
         );
         await context.db.run('delete from content_object_gc_candidates where content_sha256 = ?1', [sha256]);
         return {sha256, mimeType, byteSize: bytes.byteLength};
+      },
+    },
+    importExternalFile: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '外部文件导入请求无效。');
+        const sourcePath = requirePayloadString(record, 'sourcePath', '源文件路径无效。').trim();
+        if (!path.isAbsolute(sourcePath) || sourcePath.includes('\0')) {
+          throw new ParticipantError('invalid_input', '源文件路径必须是绝对路径。');
+        }
+        const mimeType = requirePayloadString(record, 'mimeType', '媒体类型无效。').trim();
+        if (mimeType.length === 0 || mimeType.length > 128) {
+          throw new ParticipantError('invalid_input', '媒体类型无效。');
+        }
+        const rawMax = record.maxBytes;
+        const maxBytes = rawMax === undefined ? 128 * 1024 * 1024
+          : typeof rawMax === 'number' && Number.isSafeInteger(rawMax) && rawMax > 0 && rawMax <= MAX_WORKSPACE_IMPORT_BYTES
+            ? rawMax : (() => {throw new ParticipantError('invalid_input', '文件大小上限无效。');})();
+        const requirePrefixBase64 = optionalPayloadString(record, 'requirePrefixBase64', '魔数前缀无效。');
+        const info = await lstat(sourcePath).catch(() => undefined);
+        if (info === undefined) throw new ParticipantError('not_found', '找不到源文件。');
+        if (info.isSymbolicLink()) throw new ParticipantError('unsafe_path', '不允许导入符号链接文件。');
+        if (!info.isFile()) throw new ParticipantError('invalid_input', '源路径不是普通文件。');
+        if (info.size > maxBytes) throw new ParticipantError('file_too_large', '源文件超过大小限制。');
+        const bytes = await readFile(sourcePath);
+        if (requirePrefixBase64 !== null) {
+          const prefix = Buffer.from(requirePrefixBase64, 'base64');
+          if (!bytes.subarray(0, prefix.byteLength).equals(prefix)) {
+            throw new ParticipantError('invalid_file_format', '源文件格式头与要求不匹配。');
+          }
+        }
+        const sha256 = createHash('sha256').update(bytes).digest('hex');
+        const objectRelativePath = `${sha256.slice(0, 2)}/${sha256}`;
+        const target = path.join(context.store.contentDirectory(), objectRelativePath);
+        await mkdir(path.dirname(target), {recursive: true});
+        if (!await stat(target).then(entry => entry.isFile(), () => false)) {
+          const temp = `${target}.tmp-${randomUUID()}`;
+          try {
+            await writeFile(temp, bytes, {mode: 0o600});
+            await rename(temp, target);
+          } catch (cause) {
+            await unlink(temp).catch(() => undefined);
+            throw new ParticipantError('storage_error', `内容对象落盘失败：${cause instanceof Error ? cause.message : String(cause)}`);
+          }
+        }
+        await context.db.run(
+          "insert or ignore into content_objects (sha256, relative_path, mime_type, byte_size, created_at) values (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+          [sha256, objectRelativePath, mimeType, bytes.byteLength],
+        );
+        await context.db.run('delete from content_object_gc_candidates where content_sha256 = ?1', [sha256]);
+        return {sha256, mimeType, byteSize: bytes.byteLength, fileName: path.basename(sourcePath)};
+      },
+    },
+    exportExternalFile: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '内容对象导出请求无效。');
+        const sha256 = requirePayloadString(record, 'sha256', '内容摘要无效。');
+        if (!SHA256_RE.test(sha256)) throw new ParticipantError('invalid_input', '内容摘要格式无效。');
+        const destBase = assertUnmanagedDestination(
+          context.store.dataDirectory(),
+          requirePayloadString(record, 'destinationPath', '目标导出路径无效。'),
+        );
+        const renameOnConflict = record.renameOnConflict !== false;
+        const row = await context.db.get<{relative_path: string}>(
+          'select relative_path from content_objects where sha256 = ?1',
+          sha256,
+        );
+        if (row === undefined) throw new ParticipantError('not_found', '内容对象不存在。');
+        let bytes: Uint8Array;
+        try {
+          const reader = await StoredObjectRead.resolve(context.store.contentDirectory(), String(row.relative_path));
+          bytes = await reader.read();
+        } catch (cause) {
+          if (cause instanceof StoredObjectReadError && cause.kind === 'missing_file') {
+            throw new ParticipantError('not_found', '内容对象文件已不存在。');
+          }
+          throw new ParticipantError('storage_error', '内容对象读取失败。');
+        }
+        const destinationPath = await pickAvailableDestination(destBase, renameOnConflict);
+        await writeExternalAtomically(destinationPath, bytes);
+        return {destinationPath, fileCount: 1, byteSize: bytes.byteLength};
       },
     },
     markGcCandidate: {
