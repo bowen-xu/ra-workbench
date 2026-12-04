@@ -62,7 +62,6 @@ import {portraitEvidence as portraitEvidenceImpl} from './service/analysis-workf
 import {purgeExpiredTrash as purgeExpiredTrashImpl} from './service/trash-cleanup.mts';
 import {readContextMetadata as readContextMetadataImpl} from './service/context-metadata.mts';
 import {readNalBootstrap as readNalBootstrapImpl} from './service/nal-bootstrap.mts';
-import {readPaperTurnSources as readPaperTurnSourcesImpl} from './service/paper-preview.mts';
 import {readStructuredSource as readStructuredSourceImpl} from './service/structured-source.mts';
 import {readingUnits as readingUnitsImpl} from './service/reading-units.mts';
 import {recoverStartupCandidates as recoverStartupCandidatesImpl} from './service/analysis-workflow/recovery.mts';
@@ -332,9 +331,6 @@ export class LiteratureTraceService {
   }
   readNalBootstrap(...args: WithoutOwner<Parameters<typeof readNalBootstrapImpl>>): ReturnType<typeof readNalBootstrapImpl> {
     return readNalBootstrapImpl(this, ...args);
-  }
-  readPaperTurnSources(...args: WithoutOwner<Parameters<typeof readPaperTurnSourcesImpl>>): ReturnType<typeof readPaperTurnSourcesImpl> {
-    return readPaperTurnSourcesImpl(this, ...args);
   }
   readStructuredSource(...args: WithoutOwner<Parameters<typeof readStructuredSourceImpl>>): ReturnType<typeof readStructuredSourceImpl> {
     return readStructuredSourceImpl(this, ...args);

@@ -110,7 +110,6 @@
     "check:core-agent-git-lifecycle-original": "node scripts/check-core-agent-git-lifecycle-original.mts",
     "check:core-agent-repository-storage-original": "node scripts/check-core-agent-repository-storage-original.mts",
     "check:core-agent-repository-submissions-steering-original": "node scripts/check-core-agent-repository-submissions-steering-original.mts",
-    "check:core-agent-paper-migration-original": "node scripts/check-core-agent-paper-migration-original.mts",
     "check:core-agent-text-tools-original": "node scripts/check-core-agent-text-tools-original.mts",
     "check:core-agent-context-session-original": "node scripts/check-core-agent-context-session-original.mts",
     "check:core-agent-resource-tools-original": "node scripts/check-core-agent-resource-tools-original.mts",

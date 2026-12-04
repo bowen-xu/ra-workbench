@@ -11,11 +11,10 @@ import {PaperPreparationInputV1Serde} from '@research-assistant/workbench-backen
 import type {CatalogInput, CatalogOutput} from '@research-assistant/workbench-backend-sdk/catalog';
 import * as preparation from '../../../../src/ai/paper-context/prepare.mts';
 import * as previews from '../../../../src/ai/paper-context/preview.mts';
-import * as readingSources from '../../../../src/agent/reading-sources.mts';
 import {insertIn} from '../../../../src/agent/repository/submissions.mts';
 import {submissionContextFromPreview} from '../../../../src/ai/paper-context/agent-preview.mts';
 import {Fixture, context, policy, PaperContextResources, outcome, encodePayload, randomUUID, scalar, rows, SQL, tasks, type JsonValue} from './service-structured-source-original-fixture.mts';
-export {preparation, previews, readingSources};
+export {preparation, previews};
 export const prepareRequest = () => new PrepareRequest('paper', ['selected'], []);
 export async function catalogResponse(input: CatalogInput): Promise<CatalogOutput> {return policy.policyCatalog(input);}
 export async function preparationOutputs(f: Fixture): Promise<CatalogOutput[]> {
@@ -31,8 +30,3 @@ export async function preparePreview(f: Fixture): Promise<readonly [PaperContext
 }
 export function spawnPreview(f: Fixture, request: PaperContextRequest) {const store = f.store.clone(); return tasks.spawn(() => previews.previewContext(store, request));}
 export function traceState(f: Fixture): Promise<unknown> {return f.db(db => scalar(db, SQL['tests/paper_retrieval.rs'][1]!));}
-export async function prepareTurnSources(f: Fixture): Promise<readonly [readingSources.Request, string, CatalogOutput[]]> {
-  const [snapshot, outputs] = await preparePreview(f), package_ = (await f.service.catalog.discover()).packages[0];
-  return f.db(async db => {const preview = await policy.expectedPreview(f.service.catalog, requireFixtureValue(package_), db, snapshot), input = {remoteCompactionV2: null, text: 'Original paper question', userInput: [], skillInstructions: [], model: {providerId: 'fixture', modelId: 'fixture', revision: null}, reasoningEffort: null, serviceTier: null, context: submissionContextFromPreview(preview), instructions: [], instructionConfigs: [], skills: []}, conversation = randomUUID(); await db.run(SQL['tests/paper_turn_sources.rs'][0]!, [conversation]); await db.run(SQL['tests/paper_turn_sources.rs'][1]!, [conversation]); await db.exec('BEGIN'); try {const record = await insertIn(db, conversation, randomUUID(), input); await db.run(SQL['tests/paper_turn_sources.rs'][2]!, [conversation, record.request_id, record.turn_id, snapshot.snapshotId, snapshot.expectedContextHash]); await db.exec('COMMIT'); return [{conversationId: conversation, paperId: 'paper', turnId: record.turn_id}, conversation, outputs];} catch (cause) {await db.exec('ROLLBACK'); throw cause;}});
-}
-export function spawnTurnSources(f: Fixture, request: readingSources.Request) {const store = f.store.clone(); return tasks.spawn(() => readingSources.read(store, request));}

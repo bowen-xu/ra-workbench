@@ -45,7 +45,6 @@ const testConfigurations = new Map([
   ['--with-agent-git-lifecycle-tests', 'services/core/tsconfig.agent-git-lifecycle-tests.json'],
   ['--with-agent-repository-storage-tests', 'services/core/tsconfig.agent-repository-storage-tests.json'],
   ['--with-agent-repository-submissions-steering-tests', 'services/core/tsconfig.agent-repository-submissions-steering-tests.json'],
-  ['--with-agent-paper-migration-tests', 'services/core/tsconfig.agent-paper-migration-tests.json'],
   ['--with-agent-text-tools-tests', 'services/core/tsconfig.agent-text-tools-tests.json'],
   ['--with-writing-runtime-tests', 'services/core/tsconfig.writing-runtime-tests.json'],
   ['--with-native-runtime-tests', 'services/core/tsconfig.native-runtime-tests.json'],
