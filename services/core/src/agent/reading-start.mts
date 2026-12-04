@@ -10,7 +10,7 @@ import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {AppStore} from '../storage/index.mts';
 import {SqlImmediateFailure} from '../data-interface/sql-immediate/types.mts';
 import {AgentExecution, NativeStopBinding} from './execution.mts';
-import {AgentExecutionModeSerde, executionProfileForHost, type AgentExecutionMode} from './execution-profile.mts';
+import {AgentExecutionModeSerde, executionProfileForHost, type AgentExecutionMode, type AgentExecutionProfile} from './execution-profile.mts';
 import type {AgentModelResolver} from './model.mts';
 import {SqliteSubmissionStore, AppImageMaterializer} from './repository/submissions.mts';
 import {SqliteSteeringStore} from './repository/steering.mts';
@@ -48,6 +48,11 @@ async function startWithCallLimits(store: AppStore, models: AgentModelResolver, 
   if (record.input.reasoningEffort !== null && !profile.capabilities.reasoningEfforts.includes(record.input.reasoningEffort)) throw new Error('UnsupportedModel');
   let prepared; try {prepared = await models.prepare('Reading', {providerId: record.input.model.providerId, modelId: record.input.model.modelId, reasoningEffort: record.input.reasoningEffort, serviceTier: record.input.serviceTier});} catch {throw new Error('ModelUnavailable');}
   let transport; try {transport = await profile.transportWithModelHistory(store, record, prepared, models, 'Reading');} catch {throw new Error('ModelUnavailable');}
+  return startTransport(store, models, sessions, request, record, profile, transport);
+}
+/** The turn over the transport the application prepared. Tests supply their own transport here. */
+export async function startTransport(store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: StartRequest, record: SubmissionRecord, profile: AgentExecutionProfile, transport: ModelTransport): Promise<SubmissionAdmission> {
+  const receipt: submission.Receipt = {conversationId: request.conversationId, requestId: request.requestId, paperId: request.paperId, paperContextSnapshotId: request.paperContextSnapshotId};
   await using mcpRuntime = process.platform === 'win32' ? null : await mcpRuntimeForConversation(store, sessions, request.conversationId, transport.supportsNamespaceTools());
   const fallback: ToolExecutor = mcpRuntime ?? new RejectingToolExecutor();
   let skillTools; try {skillTools = await skillApplication.tools(store, record);} catch {throw new Error('RecoveryRequired');}

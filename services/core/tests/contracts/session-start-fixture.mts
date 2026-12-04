@@ -1,0 +1,84 @@
+/** The first model request of the kinds of session Core starts by itself, over a real
+ * store with a synthetic transport. `session-start.test.mts` holds what each request
+ * carried before the start flows were merged into one (plan 5.18, third step). */
+import assert from 'node:assert/strict';
+import {createHash, randomUUID} from 'node:crypto';
+import type {ModelRequest, ToolDefinition} from '@research-assistant/agent-core/model';
+import type {ModelIdentity} from '@research-assistant/agent-core/protocol';
+import {encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
+import type {AppStore} from '../../src/storage/app-store.mts';
+import {pluginToolSource, type PluginToolCall} from '../../src/agent/plugin-tools.mts';
+import {executionModeForModel, executionProfileForHost} from '../../src/agent/execution-profile.mts';
+import * as contextStart from '../../src/agent/context-session/start.mts';
+import * as contextSession from '../../src/agent/context-session/index.mts';
+import {AgentSessionService, SqliteConversationStore, Transport, confirmation, saved} from '../original/agent/note-submission-original/runner-fixture.mts';
+import {fixture, withDb, type Fixture} from '../original/agent/note-submission-original/fixture.mts';
+import * as noteStart from '../original/agent/note-start-test-bindings.mts';
+
+export {fixture, type Fixture};
+/** One tool a selected package declares, which both kinds must offer the model. */
+export const TOOL = 'sample-lookup__lookup';
+const PARAMETERS = {type: 'object', properties: {}};
+function withTool(store: AppStore): AppStore {
+  return store.withAgentToolSource(pluginToolSource([{pluginId: 'sample-lookup', packageKey: 'a'.repeat(64), agentTools: [{name: 'lookup', description: 'Look up one entry.', parameters: PARAMETERS, operation: 'lookup_entry', capability: 'sample.storage'}]}],
+    async (_call: PluginToolCall) => ({entries: []})));
+}
+function sessions(store: AppStore, name: string) {return new AgentSessionService(new SqliteConversationStore(store.sharedAgentConnection(), name));}
+/** A transport that answers the first request with a sentence and records every request. */
+function answer(record: SubmissionRecord): Transport {
+  return new Transport([[{kind: 'started', responseId: 'answer', actualModel: structuredClone(record.input.model)}, {kind: 'textDelta', text: 'Done.'}, {kind: 'completed', reason: 'stop', endTurn: null}]]);
+}
+const completed = async (task: Promise<string>) => {assert.equal(await task, 'Completed');};
+
+/** A note session over a page, as the application starts it: the kind's tools, the
+ * child tool and the host's hooks are prepared with the model resolver. */
+export async function note(f: Fixture): Promise<Carried> {
+  const store = withTool(f.store), record = await saved(f), transport = answer(record);
+  const admitted = await noteStart.startSelectedWithToolsFactory(store, f.models, sessions(store, 'session-start-note'), noteStart.intoSelected(confirmation(f, record)), async () => transport);
+  assert.equal(admitted.kind, 'Started'); if (admitted.kind !== 'Started') assert.fail('the turn must start');
+  await completed(admitted.owned.task.wait());
+  assert.equal(transport.requests.length, 1);
+  return carried(transport.requests[0]!);
+}
+
+/** A general session over a context the session selected, as the application starts it
+ * once its transport is prepared: no host tools and no hooks. */
+export async function context(f: Fixture): Promise<Carried> {
+  const conversation = randomUUID();
+  await withDb(f, db => db.run("insert into agent_conversations(id,title) values(?1,'General')", [conversation]));
+  const store = withTool(f.store), service = sessions(store, 'session-start-context');
+  const prepared = await contextSession.prepareContext(store, f.models, {conversationId: conversation, requestId: randomUUID(), text: 'List the sources', userInput: [], resources: [{kind: 'note', resourceId: f.page}], retrieval: null, model: {provider_id: 'deepseek', model_id: 'deepseek-v4-pro', reasoning_effort: null, service_tier: null}, queue: null});
+  const record = await contextSession.restore(store, {conversationId: prepared.conversationId, requestId: prepared.requestId});
+  const profile = executionProfileForHost(record.input.model, executionModeForModel(record.input.model, record.input.reasoningEffort), 'General').withSubmissionCompaction(record.input);
+  const transport = answer(record);
+  const response = await contextStart.startTransport(store, service, {conversationId: conversation, requestId: record.request_id, contextSnapshotId: record.context_snapshot_id, queue: null, resumeQueue: false}, record, profile, transport);
+  // The admission returns once the turn is owned; the request is recorded when the turn begins.
+  assert.equal(response.alreadyStarted, false);
+  const receipt = service.tasks().findTurnReceipt(conversation, response.turnId);
+  assert.ok(receipt !== null); if (receipt === null) assert.fail('the turn must be owned');
+  await completed(receipt.wait());
+  assert.equal(transport.requests.length, 1);
+  return carried(transport.requests[0]!);
+}
+/** What the first request carries that the start flow decides: the instructions and
+ * the tools it hands the execution owner. The turn's own identity is left out. */
+export interface Carried {
+  readonly system: readonly string[];
+  readonly tools: readonly ToolDefinition[];
+  readonly messages: number;
+  readonly model: ModelIdentity;
+  readonly maxOutputTokens: number;
+  readonly parallelToolCalls: boolean;
+  readonly reasoningEffort: string | null;
+}
+export function carried(request: ModelRequest): Carried {
+  return {system: request.messages.flatMap(message => message.kind === 'system' ? [message.text] : []), tools: request.tools, messages: request.messages.length,
+    model: request.model, maxOutputTokens: request.maxOutputTokens, parallelToolCalls: request.parallelToolCalls, reasoningEffort: request.reasoningEffort};
+}
+/** A digest of text, or of a value as canonical JSON. */
+export function digest(value: string | JsonValue): string {return createHash('sha256').update(typeof value === 'string' ? value : encodeCanonicalJsonValue(value)).digest('hex');}
+/** The tools by the names the model sees them under: `<namespace>__<name>`, or the name alone. */
+export function names(tools: readonly ToolDefinition[]): string[] {
+  return tools.map(tool => `${tool.namespace === null ? '' : `${tool.namespace}__`}${tool.name}`).sort();
+}
