@@ -8,8 +8,8 @@ import {SqlImmediateFailure, SqlImmediateDiagnostic} from '../../data-interface/
 import type {AppStore} from '../../storage/index.mts';
 import type {AgentModelResolver} from '../../ai/agent-configuration.mts';
 import {RejectingToolExecutor} from '../composed-tools.mts';
-import {AgentExecution} from '../execution.mts';
 import {executionModeForModel, executionProfileForHost, type AgentExecutionProfile} from '../execution-profile.mts';
+import {startPrepared, type SessionKind, type SessionStartFailure} from '../session-start.mts';
 import {SqliteSubmissionStore} from '../repository/submissions.mts';
 import {SqliteSteeringStore} from '../repository/steering.mts';
 import {AgentSessionService} from '../service.mts';
@@ -20,8 +20,6 @@ import {GENERAL} from '../host-instructions.mts';
 import {ConfirmationSerde, type Confirmation} from '../queue-contract.mts';
 import {Error} from './error.mts';
 import {restore, preview as toPreview, type Preview} from './index.mts';
-import {registration as resourceRegistration} from './resource-tools.mts';
-import {pluginToolRegistration} from '../plugin-tools.mts';
 import {admitManaged} from './queue.mts';
 export interface Request {conversationId: string; requestId: string; contextSnapshotId: string; queue: Confirmation | null; resumeQueue: boolean}
 export const RequestSerde = defineSerde<Request>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, requestId: {shape: {kind: 'uuid'}}, contextSnapshotId: {shape: {kind: 'uuid'}}, queue: {shape: {kind: 'option', item: ConfirmationSerde.shape}}, resumeQueue: {shape: {kind: 'bool'}, default: false}}});
@@ -54,14 +52,16 @@ export const agentStartContextSubmission = (store: AppStore, models: AgentModelR
 export async function start(store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: Request): Promise<StartResponse> {
   if (!sessions.ownsData(store.sharedAgentConnection())) throw new Error('Unavailable'); const record = await restore(store, {conversationId: request.conversationId, requestId: request.requestId}); if (record.context_snapshot_id !== request.contextSnapshotId) throw new Error('ConfirmationMismatch'); let profile, model, transport;
   try {profile = executionProfileForHost(record.input.model, executionModeForModel(record.input.model, record.input.reasoningEffort), 'General').withSubmissionCompaction(record.input); model = await models.prepare('General', {providerId: record.input.model.providerId, modelId: record.input.model.modelId, reasoningEffort: record.input.reasoningEffort, serviceTier: record.input.serviceTier}); transport = await profile.transportWithModelHistory(store, record, model, models, 'General');} catch {throw new Error('ModelUnavailable');}
-  return startTransport(store, sessions, request, record, profile, transport);
+  return startTransport(store, models, sessions, request, record, profile, transport);
 }
 /** The turn over the transport the application prepared. Tests supply their own transport here. */
-export async function startTransport(store: AppStore, sessions: AgentSessionService, request: Request, record: SubmissionRecord, profile: AgentExecutionProfile, transport: ModelTransport): Promise<StartResponse> {
+export async function startTransport(store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: Request, record: SubmissionRecord, profile: AgentExecutionProfile, transport: ModelTransport): Promise<StartResponse> {
   await using mcp = await mcpRuntimeForConversation(store, sessions, record.conversation_id, transport.supportsNamespaceTools()); let tools = mcp === null ? OwnedToolRegistration.new([], new RejectingToolExecutor()) : OwnedToolRegistration.new(mcp.definitions(), mcp);
-  try {tools = await applicationRegistration(store, record, tools);} catch {throw new Error('Unavailable');} tools = await resourceRegistration(store, record, tools); tools = await pluginToolRegistration(store, tools); let strategy; try {strategy = profile.compactionStrategy(transport);} catch {throw new Error('ModelUnavailable');}
-  await using execution = new AgentExecution({mcpOwner:mcp,stopHooks: null, compactionHooks: null, compactionStrategy: strategy, model: record.input.model, transport, hostTools: tools, systemInstructions: GENERAL, limits: profile.limits, maxOutputTokens: profile.max_output_tokens, maxInputBytes: profile.max_input_bytes});
-  await admitQueue(store, record, request.queue, request.resumeQueue); let admitted; try {admitted = await execution.startWithSteering(sessions, SqliteSubmissionStore.forApp(store), request.conversationId, request.requestId, new SqliteSteeringStore(store.sharedAgentConnection()));} catch {throw new Error('Unavailable');}
+  try {tools = await applicationRegistration(store, record, tools);} catch {throw new Error('Unavailable');}
+  // No host tools and no hooks: the general kind adds only what every kind shares.
+  const kind: SessionKind = {host: 'General', instructions: GENERAL, executionTools: false, hooks: false}, failed = (phase: SessionStartFailure) => new Error(phase === 'hooks' ? 'ModelUnavailable' : 'Unavailable');
+  await admitQueue(store, record, request.queue, request.resumeQueue); let admitted;
+  try {admitted = await startPrepared(store, models, sessions, kind, {record, profile, transport, mcp, tools}, execution => execution.startWithSteering(sessions, SqliteSubmissionStore.forApp(store), request.conversationId, request.requestId, new SqliteSteeringStore(store.sharedAgentConnection())), failed);} catch (cause) {if (!(cause instanceof Error)) throw cause; throw new Error('Unavailable');}
   let response; try {response = StartResponse.fromAdmission(request.conversationId, request.requestId, admitted).withRetainedOwner(sessions.tasks());} catch {throw new Error('Unavailable');}
   if (response.alreadyStarted && response.runId === null) {let settled; try {settled = await store.sharedAgentConnection().inspectContextStart(request);} catch {throw new Error('Unavailable');} if (settled.kind !== 'started' || !settled.ownerSettled || settled.turnId !== response.turnId) throw new Error('TaskObservationUnavailable');} return response;
 }

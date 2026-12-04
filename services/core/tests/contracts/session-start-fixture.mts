@@ -52,7 +52,7 @@ export async function context(f: Fixture): Promise<Carried> {
   const record = await contextSession.restore(store, {conversationId: prepared.conversationId, requestId: prepared.requestId});
   const profile = executionProfileForHost(record.input.model, executionModeForModel(record.input.model, record.input.reasoningEffort), 'General').withSubmissionCompaction(record.input);
   const transport = answer(record);
-  const response = await contextStart.startTransport(store, service, {conversationId: conversation, requestId: record.request_id, contextSnapshotId: record.context_snapshot_id, queue: null, resumeQueue: false}, record, profile, transport);
+  const response = await contextStart.startTransport(store, f.models, service, {conversationId: conversation, requestId: record.request_id, contextSnapshotId: record.context_snapshot_id, queue: null, resumeQueue: false}, record, profile, transport);
   // The admission returns once the turn is owned; the request is recorded when the turn begins.
   assert.equal(response.alreadyStarted, false);
   const receipt = service.tasks().findTurnReceipt(conversation, response.turnId);

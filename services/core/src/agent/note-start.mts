@@ -8,7 +8,6 @@ import {RunError, ToolExecutor, withCallBudget, type ToolOutput} from '@research
 import {OwnedToolRegistration} from '@research-assistant/agent-core/tool-registry';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {AppStore} from '../storage/index.mts';
-import {AgentExecution, NativeStopBinding} from './execution.mts';
 import {AgentExecutionModeSerde, executionProfile, type AgentExecutionMode, type AgentExecutionProfile} from './execution-profile.mts';
 import type {AgentModelResolver} from './model.mts';
 import {ComposedToolExecutor} from './composed-tools.mts';
@@ -24,10 +23,7 @@ import * as queueAdmission from './note-queue-admission.mts';
 import {mcpRuntimeForConversation} from './child-runtime.mts';
 import * as noteTools from './note-tools.mts';
 import {tools as applicationTools} from './skills/application.mts';
-import {registrationWithHooks} from './host-execution.mts';
-import {registration as hookSpillRegistration} from './compaction-hook-spill/tool.mts';
-import {registration as resourceRegistration} from './context-session/resource-tools.mts';
-import {pluginToolRegistration} from './plugin-tools.mts';
+import {startPrepared, type SessionKind, type SessionStartFailure} from './session-start.mts';
 import {NOTES} from './host-instructions.mts';
 import {NoteChildTool, definition as childDefinition} from './note-child-tool.mts';
 export interface StartRequest {conversationId: string; requestId: string; pageId: string; contextSnapshotId: string; model: ModelIdentity; mode: AgentExecutionMode}
@@ -69,12 +65,10 @@ export async function startSelectedChecked(store: AppStore, sessions: AgentSessi
   const primary = new ComposedToolExecutor(selected, [...definitions], skills, skillDefinitions); definitions.push(...skillDefinitions);
   const mcpDefinitions = mcp?.definitions() ?? []; definitions.push(...mcpDefinitions);
   const tools = new ComposedToolExecutor(primary, definitions.filter(definition => !mcpDefinitions.some(mcp => mcp.name === definition.name && mcp.namespace === definition.namespace)), mcp, mcpDefinitions);
-  let registered; try {registered = await registrationWithHooks(store, record, sessions, OwnedToolRegistration.new(definitions, tools));} catch {throw new Error('RecoveryRequired');}
-  let hostTools = registered.tools; if (process.platform === 'darwin') try {hostTools = hookSpillRegistration(store, record, profile, registered.workspace, hostTools);} catch {throw new Error('RecoveryRequired');} hostTools = await resourceRegistration(store, record, hostTools); hostTools = await pluginToolRegistration(store, hostTools);
-  let stopHooks = null, compactionHooks = null, compactionStrategy;
-  try {if (models !== null) {if (process.platform === 'darwin') stopHooks = await NativeStopBinding.prepare(models, 'Notes', store, record, registered.workspace); compactionHooks = await models.prepareCompactionHooksForProfile('Notes', record, profile, registered.workspace);} compactionStrategy = profile.compactionStrategy(transport);} catch {throw new Error('RecoveryRequired');}
-  await using execution = new AgentExecution({mcpOwner:mcp,stopHooks, compactionHooks, compactionStrategy, model: record.input.model, transport: new BoundTransport(store, receipt, record, transport), hostTools, systemInstructions: NOTES, limits: profile.limits, maxOutputTokens: profile.max_output_tokens, maxInputBytes: profile.max_input_bytes});
-  try {return await execution.startWithSteering(sessions, SqliteSubmissionStore.forApp(store), record.conversation_id, record.request_id, new SqliteSteeringStore(store.sharedAgentConnection()));} catch {throw new Error('RecoveryRequired');}
+  // The host's hooks are prepared with the model resolver; a caller that supplies the transport runs without them.
+  const kind: SessionKind = {host: 'Notes', instructions: NOTES, executionTools: true, hooks: models !== null}, failed = (_phase: SessionStartFailure) => new Error('RecoveryRequired');
+  return startPrepared(store, models, sessions, kind, {record, profile, transport: new BoundTransport(store, receipt, record, transport), mcp, tools: OwnedToolRegistration.new(definitions, tools)},
+    execution => execution.startWithSteering(sessions, SqliteSubmissionStore.forApp(store), record.conversation_id, record.request_id, new SqliteSteeringStore(store.sharedAgentConnection())), failed);
 }
 export class BoundTransport extends ModelTransport {
   constructor(readonly store: AppStore, readonly receipt: SourceReceipt, readonly record: SubmissionRecord, readonly inner: ModelTransport) {super();}

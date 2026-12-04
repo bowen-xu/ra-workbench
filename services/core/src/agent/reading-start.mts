@@ -9,7 +9,6 @@ import {OwnedToolRegistration} from '@research-assistant/agent-core/tool-registr
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {AppStore} from '../storage/index.mts';
 import {SqlImmediateFailure} from '../data-interface/sql-immediate/types.mts';
-import {AgentExecution, NativeStopBinding} from './execution.mts';
 import {AgentExecutionModeSerde, executionProfileForHost, type AgentExecutionMode, type AgentExecutionProfile} from './execution-profile.mts';
 import type {AgentModelResolver} from './model.mts';
 import {SqliteSubmissionStore, AppImageMaterializer} from './repository/submissions.mts';
@@ -20,9 +19,7 @@ import {ComposedToolExecutor, RejectingToolExecutor} from './composed-tools.mts'
 import * as submission from './reading-submission.mts';
 import * as skillApplication from './skills/application.mts';
 import {mcpRuntimeForConversation} from './child-runtime.mts';
-import {registrationWithHooks} from './host-execution.mts';
-import {registration as hookSpillRegistration} from './compaction-hook-spill/tool.mts';
-import {registration as resourceRegistration} from './context-session/resource-tools.mts';
+import {startPrepared, type SessionKind, type SessionStartFailure} from './session-start.mts';
 import {READING} from './host-instructions.mts';
 export * as status from './reading-start/status.mts';
 export interface StartRequest {conversationId: string; requestId: string; paperId: string; paperContextSnapshotId: string; contextSnapshotId: string; model: ModelIdentity; mode: AgentExecutionMode}
@@ -48,23 +45,17 @@ async function startWithCallLimits(store: AppStore, models: AgentModelResolver, 
   if (record.input.reasoningEffort !== null && !profile.capabilities.reasoningEfforts.includes(record.input.reasoningEffort)) throw new Error('UnsupportedModel');
   let prepared; try {prepared = await models.prepare('Reading', {providerId: record.input.model.providerId, modelId: record.input.model.modelId, reasoningEffort: record.input.reasoningEffort, serviceTier: record.input.serviceTier});} catch {throw new Error('ModelUnavailable');}
   let transport; try {transport = await profile.transportWithModelHistory(store, record, prepared, models, 'Reading');} catch {throw new Error('ModelUnavailable');}
-  return startTransport(store, models, sessions, request, record, profile, transport);
+  return startTransport(store, models, sessions, request, receipt, record, profile, transport);
 }
 /** The turn over the transport the application prepared. Tests supply their own transport here. */
-export async function startTransport(store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: StartRequest, record: SubmissionRecord, profile: AgentExecutionProfile, transport: ModelTransport): Promise<SubmissionAdmission> {
-  const receipt: submission.Receipt = {conversationId: request.conversationId, requestId: request.requestId, paperId: request.paperId, paperContextSnapshotId: request.paperContextSnapshotId};
+export async function startTransport(store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: StartRequest, receipt: submission.Receipt, record: SubmissionRecord, profile: AgentExecutionProfile, transport: ModelTransport): Promise<SubmissionAdmission> {
   await using mcpRuntime = process.platform === 'win32' ? null : await mcpRuntimeForConversation(store, sessions, request.conversationId, transport.supportsNamespaceTools());
   const fallback: ToolExecutor = mcpRuntime ?? new RejectingToolExecutor();
   let skillTools; try {skillTools = await skillApplication.tools(store, record);} catch {throw new Error('RecoveryRequired');}
   const extensions = composeHostTools(new RejectingToolExecutor(), skillTools, skillTools.definitions(), fallback, mcpRuntime?.definitions() ?? []);
-  let registered; try {registered = await registrationWithHooks(store, record, sessions, extensions);} catch {throw new Error('RecoveryRequired');}
-  let hostTools = registered.tools;
-  if (process.platform === 'darwin') try {hostTools = hookSpillRegistration(store, record, profile, registered.workspace, hostTools);} catch {throw new Error('RecoveryRequired');}
-  hostTools = await resourceRegistration(store, record, hostTools);
-  let stopHooks = null, compactionHooks, compactionStrategy;
-  try {if (process.platform === 'darwin') stopHooks = await NativeStopBinding.prepare(models, 'Reading', store, record, registered.workspace); compactionHooks = await models.prepareCompactionHooksForProfile('Reading', record, profile, registered.workspace); compactionStrategy = profile.compactionStrategy(transport);} catch {throw new Error('RecoveryRequired');}
-  await using execution = new AgentExecution({mcpOwner:mcpRuntime,stopHooks, compactionHooks, compactionStrategy, model: record.input.model, transport: new BoundTransport(store, receipt, record, transport), hostTools, systemInstructions: READING, limits: profile.limits, maxOutputTokens: profile.max_output_tokens, maxInputBytes: profile.max_input_bytes});
-  try {return await execution.startWithImagesAndSteering(sessions, SqliteSubmissionStore.forApp(store), new AppImageMaterializer(store), request.conversationId, request.requestId, new SqliteSteeringStore(store.sharedAgentConnection()));} catch {throw new Error('RecoveryRequired');}
+  const kind: SessionKind = {host: 'Reading', instructions: READING, executionTools: true, hooks: true}, failed = (_phase: SessionStartFailure) => new Error('RecoveryRequired');
+  return startPrepared(store, models, sessions, kind, {record, profile, transport: new BoundTransport(store, receipt, record, transport), mcp: mcpRuntime, tools: extensions},
+    execution => execution.startWithImagesAndSteering(sessions, SqliteSubmissionStore.forApp(store), new AppImageMaterializer(store), request.conversationId, request.requestId, new SqliteSteeringStore(store.sharedAgentConnection())), failed);
 }
 // Original host contributes no private built-in source definitions; AgentExecution owns those.
 export function readingHostToolDefinitions(): ToolDefinition[] {return [];}
