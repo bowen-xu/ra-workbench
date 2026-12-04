@@ -12,8 +12,6 @@ export {ContextPrepareScopeFailure} from './context-prepare/mutation.mts';
 export type {ContextPrepareStatus} from './context-prepare.mts';
 export type {ContextStartInspection} from './context-start-status.mts';
 export {DeletionFailure} from './deletion.mts';
-export {PAPER_PREPARE_FAMILY, PaperPrepareIntent} from './paper-prepare.mts';
-export type {PaperPrepareStatus} from './paper-prepare.mts';
 export type {PaperStartInspection} from './paper-start-status.mts';
 export type {CancelPreviewIntent, QueuePreviewRetirement} from './preview-cancel.mts';
 export type {QueuePreviewCancelStatus} from './preview-cancel.mts';
@@ -32,5 +30,4 @@ export type {WritingStartInspection} from './writing-start-status.mts';
 
 export type {ChildCleanupPrepared} from './child-cleanup.mts';
 export type {ChildSubmissionPrepared} from './child-submission-write.mts';
-export type {PaperPrepareSource} from './paper-prepare.mts';
 export type {SteeringHandoffHistory, SteeringHandoffPrepared} from './steering-handoff.mts';

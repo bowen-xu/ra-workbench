@@ -5,7 +5,6 @@ import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wi
 import type {DataField, DataAccess, DataRows} from '@research-assistant/workbench-backend-sdk/data';
 import {ORIGINAL_MARK_SENT, type RetrievalTraceRow, type TraceRejection} from '@research-assistant/workbench-backend-sdk/retrieval-trace';
 import type {SnapshotInput, TraceDecision} from '@research-assistant/workbench-backend-sdk/literature-trace-protocol';
-import type {PaperRetrievalInputV1} from '@research-assistant/workbench-backend-sdk/paper-retrieval';
 import type {RetrievalSelection} from '../../agent/retrieval-context.mts';
 import {PreparedDataRead, PluginDataError} from '../../data-interface/plugin-resources.mts';
 import type {Connection} from '../../storage/connection.mts';
@@ -25,16 +24,13 @@ export class TraceDataError extends Error {
     super(kind === 'Data' ? String(original) : kind === 'InvalidObservation' ? 'retrieval trace observation has an incompatible shape' : kind === 'InvalidDecision' ? 'retrieval trace decision has an incompatible postcondition' : kind === 'InvalidSource' ? 'retrieval selection is invalid' : 'retrieval trace is unavailable or no longer matches its scope'); this.name = 'TraceDataError';
   }
 }
-type TraceScope = {kind: 'notePage'; pageId: string} | {kind: 'paper'; paperId: string; snapshotId: string};
+type TraceScope = {kind: 'notePage'; pageId: string};
 export class PreparedTrace {
   constructor(readonly read: PreparedDataRead, readonly resources: TraceResources, readonly selection: RetrievalSelection, readonly scope: TraceScope, readonly row: RetrievalTraceRow | null) {}
   [inspect.custom](): string {return 'PreparedTrace { .. }';}
   noteInput(): SnapshotInput {if (this.scope.kind !== 'notePage') throw new TraceDataError('InvalidObservation'); return {query: this.selection.query, row: structuredClone(this.row)};}
-  paperInput(): PaperRetrievalInputV1 {if (this.scope.kind !== 'paper') throw new TraceDataError('InvalidObservation'); return {paperId: this.scope.paperId, query: this.selection.query, row: structuredClone(this.row)};}
-  matchesPaper(paper: string, snapshot: string, selection: RetrievalSelection): boolean {return this.scope.kind === 'paper' && this.scope.paperId === paper && this.scope.snapshotId === snapshot && this.selection.traceId === selection.traceId && this.selection.query === selection.query;}
 }
 export const captureNoteTraceIn = (tx: Connection, resources: TraceResources, selection: RetrievalSelection, pageId: string) => captureTraceIn(tx, resources, selection, {kind: 'notePage', pageId});
-export const capturePaperTraceIn = (tx: Connection, resources: TraceResources, selection: RetrievalSelection, paperId: string, snapshotId: string) => captureTraceIn(tx, resources, selection, {kind: 'paper', paperId, snapshotId});
 async function captureTraceIn(tx: Connection, resources: TraceResources, selection: RetrievalSelection, scope: TraceScope): Promise<PreparedTrace> {
   let read: PreparedDataRead; try {read = await PreparedDataRead.capture(tx, resources.read.clone(), call(resources.read, selection.traceId));} catch (cause) {throw new TraceDataError('Data', cause as PluginDataError);}
   return new PreparedTrace(read, resources, structuredClone(selection), scope, decodeRow(read.rows()));
@@ -48,8 +44,7 @@ export async function consumePreparedTraceIn(tx: Connection, prepared: PreparedT
     }
     if (!isDeepStrictEqual(decision.markSent, ORIGINAL_MARK_SENT) || prepared.row === null) throw new TraceDataError('InvalidDecision');
     const selection = prepared.selection, scope = prepared.scope;
-    const resource = scope.kind === 'notePage' ? scope.pageId : scope.paperId;
-    const anchor = scope.kind === 'notePage' ? {pageId: scope.pageId, traceId: selection.traceId, query: selection.query} : {paperId: scope.paperId, snapshotId: scope.snapshotId, traceId: selection.traceId, query: selection.query};
+    const resource = scope.pageId, anchor = {pageId: scope.pageId, traceId: selection.traceId, query: selection.query};
     let source: ContextText;
     // Factory validation precedes the mark-sent mutation.
     try {source = retrievalContext(selection.traceId, resource, `trace:${selection.traceId}`, selection.query, prepared.row.contextText, new TextDecoder().decode(encodeJsonValue(anchor)));} catch {throw new TraceDataError('InvalidSource');}

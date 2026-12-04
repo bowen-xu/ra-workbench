@@ -3,7 +3,11 @@
  * kind takes its system instructions from the providing package: the package declares
  * the preamble, and Core appends the fragments every host shares (`session-kinds.mts`).
  * The package also confirms the scope of a session of its kind: Core asks its declared
- * read operation before every model request of the session. */
+ * read operation before every model request of the session. A kind may also own the
+ * preparation of its submissions: the package's write operation prepares one, or finds
+ * it prepared, in a transaction of its own (`SessionPreparation` in
+ * `agent/session-kinds.mts` is what it receives), and its read operation tells whether
+ * one is prepared. */
 
 import type {PluginDataOperation} from '@research-assistant/workbench-backend-sdk/plugin-data';
 
@@ -15,6 +19,10 @@ export interface PluginSubmissionKind {
   /** The package's read operation that confirms the scope of a session of this kind
    * (`SessionScopeCheck` in `agent/session-kinds.mts` is what it receives). */
   readonly check: {readonly operation: string; readonly capability: string};
+  /** The operations that prepare a submission of this kind. Absent when the package
+   * does not prepare them; then Core cannot prepare a submission of the kind. */
+  readonly prepare?: {readonly operation: {readonly name: string; readonly capability: string};
+    readonly lookup: {readonly name: string; readonly capability: string}};
 }
 
 const KIND = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/u;
@@ -33,7 +41,7 @@ export function decodeSubmissionKinds(value: unknown, operations: readonly Plugi
   const kinds = new Set<string>();
   return value.map((item, index) => {
     const field = `agent.submissionKinds[${index}]`;
-    if (!object(item) || !exact(item, ['kind', 'instructions', 'check'])) return fail(field);
+    if (!object(item) || !exact(item, ['kind', 'instructions', 'check', 'prepare', 'lookup'])) return fail(field);
     if (typeof item.kind !== 'string' || !KIND.test(item.kind) || kinds.has(item.kind)) return fail(`${field}.kind`);
     kinds.add(item.kind);
     // The preamble is text: not blank, within the budget, and free of control characters but tabs and newlines.
@@ -41,6 +49,12 @@ export function decodeSubmissionKinds(value: unknown, operations: readonly Plugi
     // An operation the package does not declare, or a write one, cannot confirm a scope.
     const operation = typeof item.check === 'string' ? operations.find(candidate => candidate.name === item.check) : undefined;
     if (operation === undefined || operation.access !== 'read') return fail(`${field}.check`);
-    return {kind: item.kind, instructions: item.instructions, check: {operation: operation.name, capability: operation.capability}};
+    // Preparing is a write; telling whether a submission is prepared is a read. A kind names both or neither.
+    const declared = (name: unknown, access: 'read' | 'write') => typeof name === 'string' ? operations.find(candidate => candidate.name === name) : undefined;
+    const prepare = declared(item.prepare, 'write'), lookup = declared(item.lookup, 'read');
+    if ((item.prepare === undefined) !== (item.lookup === undefined) || (item.prepare !== undefined && (prepare === undefined || prepare.access !== 'write'))) return fail(`${field}.prepare`);
+    if (item.lookup !== undefined && (lookup === undefined || lookup.access !== 'read')) return fail(`${field}.lookup`);
+    return {kind: item.kind, instructions: item.instructions, check: {operation: operation.name, capability: operation.capability},
+      ...(prepare === undefined || lookup === undefined ? {} : {prepare: {operation: {name: prepare.name, capability: prepare.capability}, lookup: {name: lookup.name, capability: lookup.capability}}})};
   });
 }

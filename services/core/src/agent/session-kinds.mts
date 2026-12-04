@@ -4,7 +4,9 @@
  * declares the preamble and Core appends the fragments every host shares. The same
  * package confirms the scope of a session of its kind: Core asks its declared read
  * operation before it takes its own connection, because the operation takes the
- * connection for its own transaction. Without a provider a kind has no instructions
+ * connection for its own transaction. A kind may also have the package prepare its
+ * submissions in a transaction of its own, settling Core's records through the
+ * `core.agent-sessions` participant. Without a provider a kind has no instructions
  * here; Core's own kinds name theirs where they start. */
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {PluginDeclaredError} from '../plugin-data/errors.mts';
@@ -29,7 +31,25 @@ export interface SessionScopeCheck {
 /** Runs the provider's operation. A failure the package declared for it reaches this
  * boundary as `PluginDeclaredError`; anything else is a failure of the plugin
  * machinery around the operation. */
-export type SessionKindRunner = (call: {readonly packageKey: string; readonly capability: string; readonly operation: string; readonly payload: JsonValue}) => Promise<unknown>;
+export type SessionKindRunner = (call: {readonly packageKey: string; readonly capability: string; readonly operation: string; readonly payload: JsonValue; readonly requestId?: string}) => Promise<unknown>;
+/** What Core states when it asks the provider of a kind to prepare a submission, or to
+ * tell whether one is prepared. `request` is Core's request as the package reads it;
+ * `receipt` is the identity of the preparation's receipt as Core computed it, which the
+ * package settles through the participant; `host` is the host's part of the record — a
+ * submission input without sources — and is given only when preparing. */
+export interface SessionPreparation {
+  readonly conversationId: string;
+  readonly requestId: string;
+  readonly receipt: {readonly kind: string; readonly version: number; readonly fingerprint: string};
+  readonly expectedEpoch: string | null;
+  readonly request: JsonValue;
+  readonly host?: JsonValue;
+}
+/** A preparation the package settled in Core's records: the epoch and the materialized
+ * position of its receipt. `receipt` is false when nothing is settled under the identity.
+ * A preparation states `replayed` true when it found the request prepared already, by
+ * its receipt, instead of preparing it. */
+export interface SettledPreparation {readonly epoch: string; readonly sqlFence: string; readonly receipt: boolean; readonly replayed?: boolean}
 /** `unbound` when the package declared that the conversation, its resource or the
  * submission is no longer within the scope; `unavailable` for anything else. */
 export class SessionKindFailure extends Error {
@@ -66,6 +86,29 @@ export class SessionKindProviders {
     try {
       await this.run({packageKey: provider.packageKey, capability: provider.check.capability, operation: provider.check.operation, payload: check as unknown as JsonValue});
     } catch (cause) {throw new SessionKindFailure(cause instanceof PluginDeclaredError && cause.code === 'unbound' ? 'unbound' : 'unavailable');}
+  }
+
+  private preparation(kind: string): {readonly provider: SessionKindProvider; readonly prepare: NonNullable<PluginSubmissionKind['prepare']>} {
+    const provider = this.provider(kind);
+    if (provider === null || provider.prepare === undefined) throw new SessionKindFailure('unavailable');
+    return {provider, prepare: provider.prepare};
+  }
+
+  /** Asks the provider of the kind whether a submission is prepared under a request. The
+   * operation reads; it settles nothing. */
+  lookup(kind: string, preparation: SessionPreparation): Promise<SettledPreparation> {
+    const {provider, prepare} = this.preparation(kind);
+    return this.run({packageKey: provider.packageKey, capability: prepare.lookup.capability, operation: prepare.lookup.name, payload: preparation as unknown as JsonValue}) as Promise<SettledPreparation>;
+  }
+
+  /** Asks the provider of the kind to prepare the submission, or to find it prepared.
+   * The request identity identifies the operation, so a retry of a request whose outcome
+   * is unknown settles once. Failures reach the caller as the package declared them
+   * (`PluginDeclaredError`) or as failures of the plugin machinery. */
+  prepare(kind: string, preparation: SessionPreparation): Promise<SettledPreparation> {
+    const {provider, prepare} = this.preparation(kind);
+    return this.run({packageKey: provider.packageKey, capability: prepare.operation.capability, operation: prepare.operation.name,
+      payload: preparation as unknown as JsonValue, requestId: preparation.requestId}) as Promise<SettledPreparation>;
   }
 }
 

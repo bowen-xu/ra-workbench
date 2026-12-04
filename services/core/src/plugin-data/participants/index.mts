@@ -1,4 +1,5 @@
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import type {ReadFence} from '@research-assistant/data-runtime';
 import type {AppStore} from '../../storage/app-store.mts';
 import type {Connection} from '../../storage/connection.mts';
 import {registerCoreAgentSessionsParticipant} from './core-agent-sessions.mts';
@@ -24,6 +25,8 @@ export interface ParticipantContext {
   readonly operationAccess: 'read' | 'write';
   /** The kinds of submission the calling package declares (`agent.submissionKinds`). */
   readonly submissionKinds: readonly string[];
+  /** The epoch and materialized position the transaction was admitted at; absent without a managed log. */
+  readonly fence?: ReadFence;
   readonly db: Connection;
   readonly store: AppStore;
   readonly signal?: AbortSignal;

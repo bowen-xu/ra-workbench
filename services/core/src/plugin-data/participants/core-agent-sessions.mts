@@ -1,18 +1,20 @@
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {ParticipantError, requirePayloadObject, requirePayloadString, type ParticipantContext, type PluginParticipantRegistry} from './index.mts';
+import {coreAgentSessionsPreparationActions} from './core-agent-sessions-preparation.mts';
 
 /** The Agent records a package reads while it provides a kind of session (plan 5.18,
  * third step, first item): the conversation's bindings, a saved submission's identity
  * and sources, and its image manifest, each in the caller's active transaction. A
  * package reads only the conversations bound to the kinds of submission it declares.
- * Every action is a read, so a read operation may use them. */
+ * Every action here is a read, so a read operation may use them; the preparation
+ * actions that write are registered with them. */
 
 type Binding = {readonly kind: string; readonly resourceId: string};
 type Conversation = {readonly archived: boolean; readonly bindings: readonly Binding[]};
 
 /** The conversation and its bindings. A conversation bound to no kind of submission
  * the calling package declares is not its to read. */
-async function conversation(context: ParticipantContext, id: string): Promise<Conversation> {
+export async function conversation(context: ParticipantContext, id: string): Promise<Conversation> {
   let row: Record<string, unknown> | undefined;
   let rows: readonly Record<string, unknown>[];
   try {
@@ -52,6 +54,23 @@ function sources(input: JsonValue): readonly {readonly kind: string; readonly re
   });
 }
 
+/** The image manifest Core stored for a request, each image with the object it names.
+ * The size is an exact integer; text keeps it exact on the wire. */
+export async function submissionImages(context: ParticipantContext, conversationId: string, requestId: string): Promise<JsonValue> {
+  let images: readonly Record<string, unknown>[];
+  try {images = await context.db.all('select source_id, content_sha256, media_type, byte_size, ordinal from agent_submission_images where conversation_id = ?1 and request_id = ?2 order by ordinal', conversationId, requestId);}
+  catch {throw new ParticipantError('storage_error', '提交记录读取失败。');}
+  const count = (value: unknown): value is bigint | number => typeof value === 'bigint' || typeof value === 'number';
+  return images.map(image => {
+    if (typeof image.source_id !== 'string' || typeof image.content_sha256 !== 'string' || typeof image.media_type !== 'string' || !count(image.byte_size) || !count(image.ordinal)) {
+      throw new ParticipantError('storage_error', '提交记录的图像清单无效。');
+    }
+    return {sourceId: image.source_id, contentSha256: image.content_sha256, mediaType: image.media_type, byteSize: BigInt(image.byte_size).toString(), ordinal: Number(image.ordinal)};
+  });
+}
+
+/** The preparation actions (`core-agent-sessions-preparation.mts`) settle Core's records
+ * of a submission a package prepares; they are registered beside these reads. */
 export function registerCoreAgentSessionsParticipant(registry: PluginParticipantRegistry): void {
   registry.register('core.agent-sessions', {
     readConversation: {
@@ -70,27 +89,13 @@ export function registerCoreAgentSessionsParticipant(registry: PluginParticipant
         const requestId = requirePayloadString(record, 'requestId', '提交标识无效。');
         await conversation(context, conversationId);
         let row: Record<string, unknown> | undefined;
-        let images: readonly Record<string, unknown>[];
-        try {
-          row = await context.db.get('select turn_id, context_snapshot_id, input_json from agent_submissions where conversation_id = ?1 and request_id = ?2', conversationId, requestId);
-          images = await context.db.all('select source_id, content_sha256, media_type, byte_size, ordinal from agent_submission_images where conversation_id = ?1 and request_id = ?2 order by ordinal', conversationId, requestId);
-        } catch {throw new ParticipantError('storage_error', '提交记录读取失败。');}
+        try {row = await context.db.get('select turn_id, context_snapshot_id, input_json from agent_submissions where conversation_id = ?1 and request_id = ?2', conversationId, requestId);}
+        catch {throw new ParticipantError('storage_error', '提交记录读取失败。');}
         if (row === undefined) return null;
-        const invalid = (): ParticipantError => new ParticipantError('storage_error', '提交记录无效。');
-        const count = (value: unknown): value is bigint | number => typeof value === 'bigint' || typeof value === 'number';
-        if (typeof row.turn_id !== 'string' || typeof row.context_snapshot_id !== 'string' || typeof row.input_json !== 'string') throw invalid();
-        return {
-          turnId: row.turn_id,
-          contextSnapshotId: row.context_snapshot_id,
-          sources: sources(input(row.input_json)),
-          images: images.map(image => {
-            if (typeof image.source_id !== 'string' || typeof image.content_sha256 !== 'string' || typeof image.media_type !== 'string'
-              || !count(image.byte_size) || !count(image.ordinal)) throw new ParticipantError('storage_error', '提交记录的图像清单无效。');
-            // The size is an exact integer; text keeps it exact on the wire.
-            return {sourceId: image.source_id, contentSha256: image.content_sha256, mediaType: image.media_type, byteSize: BigInt(image.byte_size).toString(), ordinal: Number(image.ordinal)};
-          }),
-        };
+        if (typeof row.turn_id !== 'string' || typeof row.context_snapshot_id !== 'string' || typeof row.input_json !== 'string') throw new ParticipantError('storage_error', '提交记录无效。');
+        return {turnId: row.turn_id, contextSnapshotId: row.context_snapshot_id, sources: sources(input(row.input_json)), images: await submissionImages(context, conversationId, requestId)};
       },
     },
+    ...coreAgentSessionsPreparationActions(conversation, submissionImages),
   });
 }

@@ -55,12 +55,10 @@ import {listKnowledgeRevisions as listKnowledgeRevisionsImpl} from './service/ma
 import {listRelations as listRelationsImpl} from './service/manual-relations.mts';
 import {mergeDuplicateCandidate as mergeDuplicateCandidateImpl} from './service/duplicate-merge.mts';
 import {paperContextReadResources as paperContextReadResourcesImpl} from './service/structured-source.mts';
-import {paperPrepareStatus as paperPrepareStatusImpl} from './service/paper-preview.mts';
 import {persistMatrixTaskEvidence as persistMatrixTaskEvidenceImpl} from './service/analysis-workflow/overview/pages/matrix.mts';
 import {persistPageTaskEvidence as persistPageTaskEvidenceImpl} from './service/analysis-workflow/overview/pages.mts';
 import {persistSelectionTaskEvidence as persistSelectionTaskEvidenceImpl} from './service/analysis-workflow/overview/pages.mts';
 import {portraitEvidence as portraitEvidenceImpl} from './service/analysis-workflow/portrait.mts';
-import {preparePaperSubmission as preparePaperSubmissionImpl} from './service/paper-preview.mts';
 import {purgeExpiredTrash as purgeExpiredTrashImpl} from './service/trash-cleanup.mts';
 import {readContextMetadata as readContextMetadataImpl} from './service/context-metadata.mts';
 import {readNalBootstrap as readNalBootstrapImpl} from './service/nal-bootstrap.mts';
@@ -68,7 +66,6 @@ import {readPaperTurnSources as readPaperTurnSourcesImpl} from './service/paper-
 import {readStructuredSource as readStructuredSourceImpl} from './service/structured-source.mts';
 import {readingUnits as readingUnitsImpl} from './service/reading-units.mts';
 import {recoverStartupCandidates as recoverStartupCandidatesImpl} from './service/analysis-workflow/recovery.mts';
-import {replayPaperSubmission as replayPaperSubmissionImpl} from './service/paper-preview.mts';
 import {researchExport as researchExportImpl} from './service/research-export.mts';
 import {researchMessages as researchMessagesImpl} from './service/analysis-workflow/research.mts';
 import {reviewDuplicates as reviewDuplicatesImpl} from './service/duplicate-review.mts';
@@ -315,9 +312,6 @@ export class LiteratureTraceService {
   paperContextReadResources(...args: WithoutOwner<Parameters<typeof paperContextReadResourcesImpl>>): ReturnType<typeof paperContextReadResourcesImpl> {
     return paperContextReadResourcesImpl(this, ...args);
   }
-  paperPrepareStatus(...args: WithoutOwner<Parameters<typeof paperPrepareStatusImpl>>): ReturnType<typeof paperPrepareStatusImpl> {
-    return paperPrepareStatusImpl(this, ...args);
-  }
   persistMatrixTaskEvidence(...args: WithoutOwner<Parameters<typeof persistMatrixTaskEvidenceImpl>>): ReturnType<typeof persistMatrixTaskEvidenceImpl> {
     return persistMatrixTaskEvidenceImpl(this, ...args);
   }
@@ -329,9 +323,6 @@ export class LiteratureTraceService {
   }
   portraitEvidence(...args: WithoutOwner<Parameters<typeof portraitEvidenceImpl>>): ReturnType<typeof portraitEvidenceImpl> {
     return portraitEvidenceImpl(this, ...args);
-  }
-  preparePaperSubmission(...args: WithoutOwner<Parameters<typeof preparePaperSubmissionImpl>>): ReturnType<typeof preparePaperSubmissionImpl> {
-    return preparePaperSubmissionImpl(this, ...args);
   }
   purgeExpiredTrash(...args: WithoutOwner<Parameters<typeof purgeExpiredTrashImpl>>): ReturnType<typeof purgeExpiredTrashImpl> {
     return purgeExpiredTrashImpl(this, ...args);
@@ -353,9 +344,6 @@ export class LiteratureTraceService {
   }
   recoverStartupCandidates(...args: WithoutOwner<Parameters<typeof recoverStartupCandidatesImpl>>): ReturnType<typeof recoverStartupCandidatesImpl> {
     return recoverStartupCandidatesImpl(this, ...args);
-  }
-  replayPaperSubmission(...args: WithoutOwner<Parameters<typeof replayPaperSubmissionImpl>>): ReturnType<typeof replayPaperSubmissionImpl> {
-    return replayPaperSubmissionImpl(this, ...args);
   }
   researchExport(...args: WithoutOwner<Parameters<typeof researchExportImpl>>): ReturnType<typeof researchExportImpl> {
     return researchExportImpl(this, ...args);

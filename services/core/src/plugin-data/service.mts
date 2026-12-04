@@ -222,8 +222,11 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
         await db.pluginPolicy(null); policy = false;
         const participantStart = Date.now();
         try {
+          // The fence of this transaction's admission, for the actions that settle receipts.
+          const fence = guard.fence();
           participantOutput = await participants.invoke({
             pluginId: data.pluginId, packageKey: data.packageKey, operationAccess: access, submissionKinds: data.submissionKinds.map(kind => kind.kind), db, store,
+            ...(fence === undefined ? {} : {fence}),
             ...(request.signal === undefined ? {} : {signal: request.signal}),
             ...(revealFiles === undefined ? {} : {revealFiles}),
             ...(invokePluginRead === undefined ? {} : {invokePluginRead}),

@@ -4,21 +4,18 @@ import * as migrationOperation2 from './sql-immediate/context-prepare.mts';
 import * as migrationOperation3 from './sql-immediate/context-prepare/mutation.mts';
 import * as migrationOperation4 from './sql-immediate/context-prepare/status.mts';
 import * as migrationOperation5 from './sql-immediate/context-start-status.mts';
-import * as migrationOperation6 from './sql-immediate/paper-prepare.mts';
-import * as migrationOperation7 from './sql-immediate/paper-prepare/mutation.mts';
-import * as migrationOperation8 from './sql-immediate/paper-prepare/status.mts';
-import * as migrationOperation9 from './sql-immediate/preview-cancel.mts';
-import * as migrationOperation10 from './sql-immediate/preview-cancel/status.mts';
-import * as migrationOperation11 from './sql-immediate/preview-prepare.mts';
-import * as migrationOperation12 from './sql-immediate/preview-prepare/status.mts';
-import * as migrationOperation13 from './sql-immediate/queued-compaction.mts';
-import * as migrationOperation14 from './sql-immediate/steering-handoff.mts';
-import * as migrationOperation15 from './sql-immediate/steering-handoff-finish.mts';
-import * as migrationOperation16 from './sql-immediate/steering-handoff-cancel.mts';
-import * as migrationOperation17 from './sql-immediate/steering-handoff-release.mts';
-import * as migrationOperation18 from './sql-immediate/steering-handoff-status.mts';
-import * as migrationOperation19 from './sql-immediate/task-settlement.mts';
-import * as migrationOperation20 from './sql-immediate/writing-prepare.mts';
+import * as migrationOperation6 from './sql-immediate/preview-cancel.mts';
+import * as migrationOperation7 from './sql-immediate/preview-cancel/status.mts';
+import * as migrationOperation8 from './sql-immediate/preview-prepare.mts';
+import * as migrationOperation9 from './sql-immediate/preview-prepare/status.mts';
+import * as migrationOperation10 from './sql-immediate/queued-compaction.mts';
+import * as migrationOperation11 from './sql-immediate/steering-handoff.mts';
+import * as migrationOperation12 from './sql-immediate/steering-handoff-finish.mts';
+import * as migrationOperation13 from './sql-immediate/steering-handoff-cancel.mts';
+import * as migrationOperation14 from './sql-immediate/steering-handoff-release.mts';
+import * as migrationOperation15 from './sql-immediate/steering-handoff-status.mts';
+import * as migrationOperation16 from './sql-immediate/task-settlement.mts';
+import * as migrationOperation17 from './sql-immediate/writing-prepare.mts';
 import * as deletion from './sql-immediate/deletion.mts';
 import * as contextConfiguration from './sql-immediate/context-configuration.mts';
 import {inspectQueueStart} from './sql-immediate/queued-start-status.mts';
@@ -197,36 +194,30 @@ export class Database implements AsyncDisposable {
   contextPrepareStatus(...args: Tail<Parameters<typeof migrationOperation4.contextPrepareStatus>>) {return migrationOperation4.contextPrepareStatus(this, ...args);}
   replayContextPrepare(...args: Tail<Parameters<typeof migrationOperation4.replayContextPrepare>>) {return migrationOperation4.replayContextPrepare(this, ...args);}
   inspectContextStart(...args: Tail<Parameters<typeof migrationOperation5.inspectContextStart>>) {return migrationOperation5.inspectContextStart(this, ...args);}
-  preparePaperWithReceipt(...args: Tail<Parameters<typeof migrationOperation7.preparePaperWithReceipt>>) {return migrationOperation7.preparePaperWithReceipt(this, ...args);}
-  preparePaperWithReader(...args: Tail<Parameters<typeof migrationOperation7.preparePaperWithReader>>) {return migrationOperation7.preparePaperWithReader(this, ...args);}
-  paperPrepareStatus(...args: Tail<Parameters<typeof migrationOperation8.paperPrepareStatus>>) {return migrationOperation8.paperPrepareStatus(this, ...args);}
-  paperPrepareStatusWithReader(...args: Tail<Parameters<typeof migrationOperation8.paperPrepareStatusWithReader>>) {return migrationOperation8.paperPrepareStatusWithReader(this, ...args);}
-  replayPaperPrepareWithReceipt(...args: Tail<Parameters<typeof migrationOperation8.replayPaperPrepareWithReceipt>>) {return migrationOperation8.replayPaperPrepareWithReceipt(this, ...args);}
-  replayPaperPrepareWithReader(...args: Tail<Parameters<typeof migrationOperation8.replayPaperPrepareWithReader>>) {return migrationOperation8.replayPaperPrepareWithReader(this, ...args);}
-  cancelQueuePreview(...args: Tail<Parameters<typeof migrationOperation9.cancelQueuePreview>>) {return migrationOperation9.cancelQueuePreview(this, ...args);}
-  queuePreviewCancelStatus(...args: Tail<Parameters<typeof migrationOperation10.queuePreviewCancelStatus>>) {return migrationOperation10.queuePreviewCancelStatus(this, ...args);}
-  replayQueuePreviewPrepare(...args: Tail<Parameters<typeof migrationOperation11.replayQueuePreviewPrepare>>) {return migrationOperation11.replayQueuePreviewPrepare(this, ...args);}
-  prepareQueuePreview(...args: Tail<Parameters<typeof migrationOperation11.prepareQueuePreview>>) {return migrationOperation11.prepareQueuePreview(this, ...args);}
-  prepareQueuePreviewContext(...args: Tail<Parameters<typeof migrationOperation11.prepareQueuePreviewContext>>) {return migrationOperation11.prepareQueuePreviewContext(this, ...args);}
-  readQueuePreviewPrepareStatus(...args: Tail<Parameters<typeof migrationOperation12.readQueuePreviewPrepareStatus>>) {return migrationOperation12.readQueuePreviewPrepareStatus(this, ...args);}
-  replayQueuedCompactionPrepare(...args: Tail<Parameters<typeof migrationOperation13.replayQueuedCompactionPrepare>>) {return migrationOperation13.replayQueuedCompactionPrepare(this, ...args);}
-  prepareQueuedCompaction(...args: Tail<Parameters<typeof migrationOperation13.prepareQueuedCompaction>>) {return migrationOperation13.prepareQueuedCompaction(this, ...args);}
-  prepareQueuedCompactionContext(...args: Tail<Parameters<typeof migrationOperation13.prepareQueuedCompactionContext>>) {return migrationOperation13.prepareQueuedCompactionContext(this, ...args);}
-  settleQueuedCompaction(...args: Tail<Parameters<typeof migrationOperation13.settleQueuedCompaction>>) {return migrationOperation13.settleQueuedCompaction(this, ...args);}
-  readQueuedCompaction(...args: Tail<Parameters<typeof migrationOperation13.readQueuedCompaction>>) {return migrationOperation13.readQueuedCompaction(this, ...args);}
-  prepareSteeringHandoff(...args: Tail<Parameters<typeof migrationOperation14.prepareSteeringHandoff>>) {return migrationOperation14.prepareSteeringHandoff(this, ...args);}
-  inspectSteeringHandoffs(...args: Tail<Parameters<typeof migrationOperation14.inspectSteeringHandoffs>>) {return migrationOperation14.inspectSteeringHandoffs(this, ...args);}
-  finishSteeringHandoff(...args: Tail<Parameters<typeof migrationOperation15.finishSteeringHandoff>>) {return migrationOperation15.finishSteeringHandoff(this, ...args);}
-  cancelUnregisteredSteeringHandoff(...args: Tail<Parameters<typeof migrationOperation16.cancelUnregisteredSteeringHandoff>>) {return migrationOperation16.cancelUnregisteredSteeringHandoff(this, ...args);}
-  releaseSteeringHandoff(...args: Tail<Parameters<typeof migrationOperation17.releaseSteeringHandoff>>) {return migrationOperation17.releaseSteeringHandoff(this, ...args);}
-  inspectSteeringHandoffResolution(...args: Tail<Parameters<typeof migrationOperation18.inspectSteeringHandoffResolution>>) {return migrationOperation18.inspectSteeringHandoffResolution(this, ...args);}
-  recordTaskSettlement(...args: Tail<Parameters<typeof migrationOperation19.recordTaskSettlement>>) {return migrationOperation19.recordTaskSettlement(this, ...args);}
-  inspectTaskRunSettlement(...args: Tail<Parameters<typeof migrationOperation19.inspectTaskRunSettlement>>) {return migrationOperation19.inspectTaskRunSettlement(this, ...args);}
-  taskSettlementStatus(...args: Tail<Parameters<typeof migrationOperation19.taskSettlementStatus>>) {return migrationOperation19.taskSettlementStatus(this, ...args);}
-  replayWritingPrepare(...args: Tail<Parameters<typeof migrationOperation20.replayWritingPrepare>>) {return migrationOperation20.replayWritingPrepare(this, ...args);}
-  prepareWriting(...args: Tail<Parameters<typeof migrationOperation20.prepareWriting>>) {return migrationOperation20.prepareWriting(this, ...args);}
-  prepareWritingContext(...args: Tail<Parameters<typeof migrationOperation20.prepareWritingContext>>) {return migrationOperation20.prepareWritingContext(this, ...args);}
-  writingPrepareStatus(...args: Tail<Parameters<typeof migrationOperation20.writingPrepareStatus>>) {return migrationOperation20.writingPrepareStatus(this, ...args);}
+  cancelQueuePreview(...args: Tail<Parameters<typeof migrationOperation6.cancelQueuePreview>>) {return migrationOperation6.cancelQueuePreview(this, ...args);}
+  queuePreviewCancelStatus(...args: Tail<Parameters<typeof migrationOperation7.queuePreviewCancelStatus>>) {return migrationOperation7.queuePreviewCancelStatus(this, ...args);}
+  replayQueuePreviewPrepare(...args: Tail<Parameters<typeof migrationOperation8.replayQueuePreviewPrepare>>) {return migrationOperation8.replayQueuePreviewPrepare(this, ...args);}
+  prepareQueuePreview(...args: Tail<Parameters<typeof migrationOperation8.prepareQueuePreview>>) {return migrationOperation8.prepareQueuePreview(this, ...args);}
+  prepareQueuePreviewContext(...args: Tail<Parameters<typeof migrationOperation8.prepareQueuePreviewContext>>) {return migrationOperation8.prepareQueuePreviewContext(this, ...args);}
+  readQueuePreviewPrepareStatus(...args: Tail<Parameters<typeof migrationOperation9.readQueuePreviewPrepareStatus>>) {return migrationOperation9.readQueuePreviewPrepareStatus(this, ...args);}
+  replayQueuedCompactionPrepare(...args: Tail<Parameters<typeof migrationOperation10.replayQueuedCompactionPrepare>>) {return migrationOperation10.replayQueuedCompactionPrepare(this, ...args);}
+  prepareQueuedCompaction(...args: Tail<Parameters<typeof migrationOperation10.prepareQueuedCompaction>>) {return migrationOperation10.prepareQueuedCompaction(this, ...args);}
+  prepareQueuedCompactionContext(...args: Tail<Parameters<typeof migrationOperation10.prepareQueuedCompactionContext>>) {return migrationOperation10.prepareQueuedCompactionContext(this, ...args);}
+  settleQueuedCompaction(...args: Tail<Parameters<typeof migrationOperation10.settleQueuedCompaction>>) {return migrationOperation10.settleQueuedCompaction(this, ...args);}
+  readQueuedCompaction(...args: Tail<Parameters<typeof migrationOperation10.readQueuedCompaction>>) {return migrationOperation10.readQueuedCompaction(this, ...args);}
+  prepareSteeringHandoff(...args: Tail<Parameters<typeof migrationOperation11.prepareSteeringHandoff>>) {return migrationOperation11.prepareSteeringHandoff(this, ...args);}
+  inspectSteeringHandoffs(...args: Tail<Parameters<typeof migrationOperation11.inspectSteeringHandoffs>>) {return migrationOperation11.inspectSteeringHandoffs(this, ...args);}
+  finishSteeringHandoff(...args: Tail<Parameters<typeof migrationOperation12.finishSteeringHandoff>>) {return migrationOperation12.finishSteeringHandoff(this, ...args);}
+  cancelUnregisteredSteeringHandoff(...args: Tail<Parameters<typeof migrationOperation13.cancelUnregisteredSteeringHandoff>>) {return migrationOperation13.cancelUnregisteredSteeringHandoff(this, ...args);}
+  releaseSteeringHandoff(...args: Tail<Parameters<typeof migrationOperation14.releaseSteeringHandoff>>) {return migrationOperation14.releaseSteeringHandoff(this, ...args);}
+  inspectSteeringHandoffResolution(...args: Tail<Parameters<typeof migrationOperation15.inspectSteeringHandoffResolution>>) {return migrationOperation15.inspectSteeringHandoffResolution(this, ...args);}
+  recordTaskSettlement(...args: Tail<Parameters<typeof migrationOperation16.recordTaskSettlement>>) {return migrationOperation16.recordTaskSettlement(this, ...args);}
+  inspectTaskRunSettlement(...args: Tail<Parameters<typeof migrationOperation16.inspectTaskRunSettlement>>) {return migrationOperation16.inspectTaskRunSettlement(this, ...args);}
+  taskSettlementStatus(...args: Tail<Parameters<typeof migrationOperation16.taskSettlementStatus>>) {return migrationOperation16.taskSettlementStatus(this, ...args);}
+  replayWritingPrepare(...args: Tail<Parameters<typeof migrationOperation17.replayWritingPrepare>>) {return migrationOperation17.replayWritingPrepare(this, ...args);}
+  prepareWriting(...args: Tail<Parameters<typeof migrationOperation17.prepareWriting>>) {return migrationOperation17.prepareWriting(this, ...args);}
+  prepareWritingContext(...args: Tail<Parameters<typeof migrationOperation17.prepareWritingContext>>) {return migrationOperation17.prepareWritingContext(this, ...args);}
+  writingPrepareStatus(...args: Tail<Parameters<typeof migrationOperation17.writingPrepareStatus>>) {return migrationOperation17.writingPrepareStatus(this, ...args);}
   logged(): boolean {return this.owner !== undefined;}
   write(command: JournalCommand, options: WriteOptions): Promise<WriteReceipt<bigint>> {
     if (this.closeTask !== undefined || !this.owner) return Promise.reject(new DataError('Unavailable'));
