@@ -20,7 +20,7 @@ import * as submission from './reading-submission.mts';
 import * as skillApplication from './skills/application.mts';
 import {mcpRuntimeForConversation} from './child-runtime.mts';
 import {startPrepared, type SessionKind, type SessionStartFailure} from './session-start.mts';
-import {READING} from './host-instructions.mts';
+import {bindingKind} from './session-kinds.mts';
 export * as status from './reading-start/status.mts';
 export interface StartRequest {conversationId: string; requestId: string; paperId: string; paperContextSnapshotId: string; contextSnapshotId: string; model: ModelIdentity; mode: AgentExecutionMode}
 export const StartRequestSerde = defineSerde<StartRequest>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, requestId: {shape: {kind: 'uuid'}}, paperId: {shape: {kind: 'string'}}, paperContextSnapshotId: {shape: {kind: 'string'}}, contextSnapshotId: {shape: {kind: 'uuid'}}, model: {shape: ModelIdentitySerde.shape}, mode: {shape: AgentExecutionModeSerde.shape}}});
@@ -53,7 +53,10 @@ export async function startTransport(store: AppStore, models: AgentModelResolver
   const fallback: ToolExecutor = mcpRuntime ?? new RejectingToolExecutor();
   let skillTools; try {skillTools = await skillApplication.tools(store, record);} catch {throw new Error('RecoveryRequired');}
   const extensions = composeHostTools(new RejectingToolExecutor(), skillTools, skillTools.definitions(), fallback, mcpRuntime?.definitions() ?? []);
-  const kind: SessionKind = {host: 'Reading', instructions: READING, executionTools: true, hooks: true}, failed = (_phase: SessionStartFailure) => new Error('RecoveryRequired');
+  // The instructions are those of the package that provides the kind the conversation is bound to.
+  const bound = await bindingKind(store, request.conversationId), instructions = bound === null ? null : store.sessionKinds()?.instructions(bound) ?? null;
+  if (instructions === null) throw new Error('Preparation', new submission.Error('Unavailable'));
+  const kind: SessionKind = {host: 'Reading', instructions, executionTools: true, hooks: true}, failed = (_phase: SessionStartFailure) => new Error('RecoveryRequired');
   return startPrepared(store, models, sessions, kind, {record, profile, transport: new BoundTransport(store, receipt, record, transport), mcp: mcpRuntime, tools: extensions},
     execution => execution.startWithImagesAndSteering(sessions, SqliteSubmissionStore.forApp(store), new AppImageMaterializer(store), request.conversationId, request.requestId, new SqliteSteeringStore(store.sharedAgentConnection())), failed);
 }

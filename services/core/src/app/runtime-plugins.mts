@@ -10,6 +10,7 @@ import {LiteratureTraceService} from '../runtime-plugins/literature-trace/servic
 import {PluginDataService} from '../plugin-data/service.mts';
 import {pluginToolSource, type PluginToolRunner} from '../agent/plugin-tools.mts';
 import {ContextSourceProviders} from '../agent/context-session/source-providers.mts';
+import {SessionKindProviders} from '../agent/session-kinds.mts';
 import {ResourceSerde} from '../agent/context-session/sources/contracts.mts';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {declaresPluginData} from '../plugin-data/declaration.mts';
@@ -43,7 +44,10 @@ export async function attachPluginData(app:Pick<RuntimeComposition,'platform'|'c
     payload:{request:decodeJsonValue(ResourceSerde.encode(read.resource))},...(read.signal===undefined?{}:{signal:read.signal})}));
   // A kind two packages both claim stays with Core; neither package is asked against the other.
   if(provided.conflicts.length>0)app.platform.report(`上下文来源有多个提供方，改由工作台读取：${provided.conflicts.join('、')}`);
-  return {...sources,pluginData,agentToolSource:pluginToolSource(pluginData,run),...(provided.providers===null?{}:{contextSourceProviders:provided.providers})};
+  // A kind of submission two packages both claim has no provider; neither is asked for its instructions.
+  const kinds=SessionKindProviders.new(pluginData);
+  if(kinds.conflicts.length>0)app.platform.report(`提交类型有多个提供方，这些类型没有提供方：${kinds.conflicts.join('、')}`);
+  return {...sources,pluginData,agentToolSource:pluginToolSource(pluginData,run),...(provided.providers===null?{}:{contextSourceProviders:provided.providers}),...(kinds.providers===null?{}:{sessionKinds:kinds.providers})};
 }
 export async function attachWritingContext(app:RuntimeComposition,store:AppStore){const packageKey=await bindingPackageKey(app,'RESEARCH_ASSISTANT_NATIVE_WRITING_PACKAGE_KEY',NativeProfile.ProjectFiles);if(packageKey===null)return store;return store.withNativeWritingContext(new WritingContextBinding(app.nativePreview,app.catalog,packageKey));}
 async function bindingPackageKey(app:RuntimeComposition,variable:string,profile:NativeProfile):Promise<string|null>{const override=process.env[variable];if(override!==undefined)return Buffer.byteLength(override)===64&&/^[0-9a-f]{64}$/u.test(override)?override:'';try{let listing;try{listing=await app.catalog.discover();}catch(cause){if(!(cause instanceof RuntimePluginError))throw cause;const error=cause,diagnostic=NativeHostError.forProfile(profile,error.code,error.message);throw error.packageKey===null?diagnostic:diagnostic.package(error.packageKey);}return selectNativePackage(listing.packages,profile);}catch(cause){if(!(cause instanceof NativeHostError))throw cause;app.platform.report(`原生插件绑定不可用 [${cause.code}]：${cause.message}`);return null;}}

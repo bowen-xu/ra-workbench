@@ -6,6 +6,7 @@ import {RuntimePluginError, type RuntimePluginCatalog, type RuntimePluginPackage
 import {digest} from '../runtime-plugins/files.mts';
 import {decodeAgentTools, type PluginAgentTool} from './agent-tools.mts';
 import {decodeContextSources, type PluginContextSource} from './context-sources.mts';
+import {decodeSubmissionKinds, type PluginSubmissionKind} from './submission-kinds.mts';
 
 /** A migration whose bytes match the digest the package declares. */
 export interface PluginMigration {readonly version: number; readonly sql: string; readonly sha256: string}
@@ -35,6 +36,8 @@ export interface PluginData {
   readonly agentTools: readonly PluginAgentTool[];
   /** Kinds of context source the package reads on demand (manifest `agent.contextSources`). */
   readonly contextSources: readonly PluginContextSource[];
+  /** Kinds of submission the package provides sessions of, with their instructions (manifest `agent.submissionKinds`). */
+  readonly submissionKinds: readonly PluginSubmissionKind[];
 }
 
 /** Manifest integers arrive as bigint; the declaration uses numbers. */
@@ -84,6 +87,7 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
   const agentTools = decodeAgentTools(manifest.agent, declaration.operations, backend !== undefined, fail);
   const contextSources = decodeContextSources(manifest.agent === undefined ? undefined : (manifest.agent as Record<string, unknown>).contextSources,
     declaration.operations, backend !== undefined, fail);
+  const submissionKinds = decodeSubmissionKinds(manifest.agent === undefined ? undefined : (manifest.agent as Record<string, unknown>).submissionKinds, fail);
   return {pluginId, packageKey: package_.packageKey, prefix: pluginTablePrefix(pluginId), ...declaration, migrations, statements,
-    operations: new Map(declaration.operations.map(operation => [operation.name, operation])), backend, agentTools, contextSources};
+    operations: new Map(declaration.operations.map(operation => [operation.name, operation])), backend, agentTools, contextSources, submissionKinds};
 }

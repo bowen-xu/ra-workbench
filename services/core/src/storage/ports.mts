@@ -23,9 +23,11 @@ import {DeliveryTools} from '../agent/writing-delivery-tool.mts';
 
 import type {PluginData} from '../plugin-data/declaration.mts';
 import type {ContextSourceProviders} from '../agent/context-session/source-providers.mts';
+import type {SessionKindProviders} from '../agent/session-kinds.mts';
 import type {PluginToolSource} from '../agent/plugin-tools.mts';
 export type {PluginToolSource} from '../agent/plugin-tools.mts';
 export type {ContextSourceProviders} from '../agent/context-session/source-providers.mts';
+export type {SessionKindProviders} from '../agent/session-kinds.mts';
 
 export interface AppStorePaths {readonly dataDirectory: string; readonly agentConfigurationDirectory: string;}
 /** Original App-selected typed providers. No resolver or runtime owner lives here. */
@@ -53,6 +55,8 @@ export interface AppStoreSources {
   writingWorkspaceCompileSource?: WritingWorkspaceCompileSource;
   /** Readers for the kinds of context source the selected packages provide. */
   contextSourceProviders?: ContextSourceProviders;
+  /** Kinds of submission the selected packages provide, with their instructions. */
+  sessionKinds?: SessionKindProviders;
   /** Agent tools declared by the packages selected for this run. */
   agentToolSource?: PluginToolSource;
   /** Data of the packages selected for this run, migrated after Core's schema. */
