@@ -21,6 +21,7 @@ import * as readingNoteContext from '../notes/reading-agent-context.mts';
 import {list as listNative} from '../runtime-plugins/project-files/host-resources.mts';
 import {NativeHostError} from '../runtime-plugins/native/diagnostics.mts';
 import {bindingTargetQuery} from './repository/catalog.mts';
+import {confirmBindingTarget, SessionKindFailure} from './session-kinds.mts';
 import {discoverUnder} from './skills/discovery.mts';
 import {isTrusted} from './repository/instruction-trust.mts';
 import {InstructionReadError} from './instructions.mts';
@@ -52,27 +53,36 @@ async function scalarInteger(db: Connection, sql: string, params: readonly strin
   if (typeof value !== 'number' && typeof value !== 'bigint') throw new globalThis.Error('InvalidSqlInteger');
   return toI64(value);
 }
-async function validateScope(db: Connection, request: Request): Promise<void> {
+async function validateScope(db: Connection, request: Request, targetConfirmed: boolean): Promise<void> {
   let bound: boolean; try {bound = await scalarInteger(db, 'select exists(select 1 from agent_conversation_bindings b join agent_conversations c on c.id=b.conversation_id where b.conversation_id=?1 and b.resource_kind=?2 and b.resource_id=?3 and c.archived=0)', [request.conversationId, request.kind, request.resourceId]) !== 0n;} catch {throw new Error('Unavailable');}
   if (bound) return;
   let exists: boolean; try {exists = await scalarInteger(db, 'select exists(select 1 from agent_conversations where id=?1)', [request.conversationId]) !== 0n;} catch {throw new Error('Unavailable');}
   if (exists) throw new Error('Unbound');
   if (!hostKind(request.kind)) throw new Error('Invalid');
-  try {exists = await scalarInteger(db, bindingTargetQuery(request.kind), [request.resourceId]) !== 0n;} catch {throw new Error('Unavailable');}
+  // A kind a package provides is the package's answer, given before Core took its connection.
+  const target = bindingTargetQuery(request.kind);
+  try {exists = target === undefined ? targetConfirmed : await scalarInteger(db, target, [request.resourceId]) !== 0n;} catch {throw new Error('Unavailable');}
   if (!exists) throw new Error('Unbound');
 }
+/** A kind a package provides is the package's answer, asked before Core takes its connection; a resource it does not have is unbound. */
+async function confirmedTarget(store: AppStore, request: Request): Promise<boolean> {
+  try {return await confirmBindingTarget(store.sessionKinds(), request);}
+  catch (cause) {if (!(cause instanceof SessionKindFailure)) throw cause; throw new Error(cause.kind === 'unbound' ? 'Unbound' : 'Unavailable');}
+}
 export async function authorize(store: AppStore, request: Request): Promise<void> {
-  validateRequest(request); let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');}
-  try {await validateScope(guard.raw, request); if (request.kind === 'manuscript') try {parseUuid(request.resourceId);} catch {throw new Error('Invalid');}} finally {await guard.close();}
+  validateRequest(request);
+  const targetConfirmed = await confirmedTarget(store, request);
+  let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');}
+  try {await validateScope(guard.raw, request, targetConfirmed); if (request.kind === 'manuscript') try {parseUuid(request.resourceId);} catch {throw new Error('Invalid');}} finally {await guard.close();}
 }
 export async function list(store: AppStore, request: Request): Promise<Resource[]> {
   const read = await listWithFiles(store, request, async (db, id) => {const source = store.writingResourceSource(); if (source === null) throw new Error('Unavailable'); try {return {kind: 'Ready', value: await source.listHostFiles(db, id)};} catch {throw new Error('Unavailable');}});
   if (read.kind === 'Need') throw new Error('Unavailable'); return read.value;
 }
 export async function listWithFiles(store: AppStore, request: Request, files: (db: Connection, id: string) => Promise<CatalogRead<readonly WritingResourceFile[]>>): Promise<CatalogRead<Resource[]>> {
-  validateRequest(request); let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');}
+  validateRequest(request); const targetConfirmed = await confirmedTarget(store, request); let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');}
   try {
-    const db = guard.raw; await validateScope(db, request); const resources: Resource[] = [];
+    const db = guard.raw; await validateScope(db, request, targetConfirmed); const resources: Resource[] = [];
     if (request.kind === 'manuscript') {
       let id: string; try {id = parseUuid(request.resourceId);} catch {throw new Error('Invalid');}
       const selected = await files(db, request.resourceId); if (selected.kind === 'Need') return selected;

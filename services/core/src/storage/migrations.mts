@@ -23,6 +23,7 @@ const coreRecordReferencesSql = await readFile(new URL('./migration-definitions/
 const opaqueCrossPluginReferencesSql = await readFile(new URL('./migration-definitions/0242_opaque_cross_plugin_references.sql', import.meta.url), 'utf8');
 const corePublicReadViewsSql = await readFile(new URL('./migration-definitions/0243_core_public_read_views.sql', import.meta.url), 'utf8');
 const corePublicRecordViewsSql = await readFile(new URL('./migration-definitions/0244_core_public_record_views.sql', import.meta.url), 'utf8');
+const agentConversationBindingKindsSql = await readFile(new URL('./migration-definitions/0245_agent_conversation_binding_kinds.sql', import.meta.url), 'utf8');
 const noteCatalogCollationSql = `
 -- Rebuild all derived note and writing-catalog keys for the pinned TypeScript
 -- DuckDB/ICU projection. Canonical documents and file revisions are unchanged.
@@ -55,5 +56,6 @@ export const MIGRATIONS: readonly Migration[] = [...LEGACY_MIGRATIONS, {version:
   {version: 241, sql: coreRecordReferencesSql, sha256: createHash('sha256').update(coreRecordReferencesSql).digest('hex'), foreignKeysDisabled: true},
   {version: 242, sql: opaqueCrossPluginReferencesSql, sha256: createHash('sha256').update(opaqueCrossPluginReferencesSql).digest('hex'), foreignKeysDisabled: true},
   {version: 243, sql: corePublicReadViewsSql, sha256: createHash('sha256').update(corePublicReadViewsSql).digest('hex'), foreignKeysDisabled: false},
-  {version: 244, sql: corePublicRecordViewsSql, sha256: createHash('sha256').update(corePublicRecordViewsSql).digest('hex'), foreignKeysDisabled: false}];
+  {version: 244, sql: corePublicRecordViewsSql, sha256: createHash('sha256').update(corePublicRecordViewsSql).digest('hex'), foreignKeysDisabled: false},
+  {version: 245, sql: agentConversationBindingKindsSql, sha256: createHash('sha256').update(agentConversationBindingKindsSql).digest('hex'), foreignKeysDisabled: true}];
 export const MIGRATIONS_WITH_FOREIGN_KEYS_DISABLED = MIGRATIONS.filter(value => value.foreignKeysDisabled).map(value => value.version);

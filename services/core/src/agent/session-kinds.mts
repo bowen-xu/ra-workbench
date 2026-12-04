@@ -13,20 +13,31 @@ import {PluginDeclaredError} from '../plugin-data/errors.mts';
 import type {PluginSubmissionKind} from '../plugin-data/submission-kinds.mts';
 import type {AppStore} from '../storage/index.mts';
 import {hostInstructions} from './host-instructions.mts';
+import {coreBindingTargetQuery} from './binding-kinds.mts';
 
 export interface SessionKindProvider extends PluginSubmissionKind {
   readonly pluginId: string;
   readonly packageKey: string;
 }
 
-/** What a package confirms about the scope of a session of its kind. */
+/** What a package confirms about the scope of a session of its kind: that the
+ * conversation is its to run — bound to the resource, the resource usable — and with a
+ * submission that the submission belongs to it. A queue asks about the conversation's
+ * binding alone. */
 export interface SessionScopeCheck {
   readonly conversationId: string;
   /** The resource of the conversation's binding that the session is about. */
   readonly resourceId: string;
-  /** The saved submission whose scope is confirmed. A queue asks about the
-   * conversation's binding alone. */
+  /** The saved submission whose scope is confirmed. */
   readonly submission: {readonly requestId: string; readonly snapshotId: string} | null;
+}
+/** What Core asks before a conversation is bound to a resource of a kind a package
+ * provides: there is no conversation yet, only the resource the binding would name. The
+ * package answers whether a session of its kind may be bound to it. */
+export interface SessionBindingTarget {
+  readonly conversationId: null;
+  readonly resourceId: string;
+  readonly submission: null;
 }
 /** Runs the provider's operation. A failure the package declared for it reaches this
  * boundary as `PluginDeclaredError`; anything else is a failure of the plugin
@@ -79,8 +90,9 @@ export class SessionKindProviders {
    * the fragments every host shares. Null when no selected package provides the kind. */
   instructions(kind: string): string | null {const provider = this.provider(kind); return provider === null ? null : hostInstructions(provider.instructions);}
 
-  /** Asks the provider of the kind whether the session is within the scope of its kind. */
-  async check(kind: string, check: SessionScopeCheck): Promise<void> {
+  /** Asks the provider of the kind whether the session is within the scope of its kind,
+   * or — with no conversation — whether a conversation may be bound to a resource of it. */
+  async check(kind: string, check: SessionScopeCheck | SessionBindingTarget): Promise<void> {
     const provider = this.provider(kind);
     if (provider === null) throw new SessionKindFailure('unavailable');
     try {
@@ -110,6 +122,17 @@ export class SessionKindProviders {
     return this.run({packageKey: provider.packageKey, capability: prepare.operation.capability, operation: prepare.operation.name,
       payload: preparation as unknown as JsonValue, requestId: preparation.requestId}) as Promise<SettledPreparation>;
   }
+}
+
+/** Whether a conversation may be bound to a resource of a kind a package provides: the
+ * package's answer, asked before Core takes its own connection, as the scope of a session
+ * is. Core's own kinds are looked up in their tables inside Core's transaction instead,
+ * and answer false. A kind that no selected package provides cannot be bound. */
+export async function confirmBindingTarget(providers: SessionKindProviders | null, binding: {readonly kind: string; readonly resourceId: string}): Promise<boolean> {
+  if (coreBindingTargetQuery(binding.kind) !== undefined) return false;
+  if (providers === null || providers.provider(binding.kind) === null) throw new SessionKindFailure('unavailable');
+  await providers.check(binding.kind, {conversationId: null, resourceId: binding.resourceId, submission: null});
+  return true;
 }
 
 /** The kinds under which a conversation is bound to one resource, each once; without a

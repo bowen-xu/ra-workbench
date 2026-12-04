@@ -48,9 +48,10 @@ function repositoryError(operation: string, fence: ReadFence, error: unknown): S
   const kinds: Record<Exclude<SubmissionError['code'], 'NotFound'>, SqlFailureKind> = {InvalidInput: 'Invalid', Conflict: 'Conflict', Corrupt: 'Corrupt', Unavailable: 'Unavailable'};
   return new SqlImmediateFailure(kinds[error.original.code], diagnostic(operation, fence, 'child-submission-write', 'child_submission_rejected'));
 }
-async function bound(tx: Connection, intent: ChildSubmissionIntent, fence: ReadFence): Promise<void> {
+/** `targetConfirmed`: whether the provider of the binding's kind confirmed the target before the transaction; a kind a package provides is not Core's to look up. */
+async function bound(tx: Connection, intent: ChildSubmissionIntent, fence: ReadFence, targetConfirmed: boolean): Promise<void> {
   const target = {operation_id: intent.operation(), id: intent.child, binding: intent.binding};
-  try {await repository.checkCreateBoundTargetIn(tx, target);}
+  try {await repository.checkCreateBoundTargetIn(tx, target, targetConfirmed);}
   catch (cause) {
     if (!(cause instanceof SqlMutationError)) throw cause;
     if (cause.kind === 'Sql') throw receipts.storage(intent.operation(), fence, 'child-submission-binding', cause.original);
@@ -64,7 +65,7 @@ async function bound(tx: Connection, intent: ChildSubmissionIntent, fence: ReadF
     if (found?.found !== 1) throw new SqlImmediateFailure('Conflict', diagnostic(intent.operation(), fence, 'child-submission-binding', 'child_submission_binding_changed'));
   }
 }
-export async function prepareChildSubmission(database: Database, intent: ChildSubmissionIntent): Promise<ChildSubmissionPrepared> {
+export async function prepareChildSubmission(database: Database, intent: ChildSubmissionIntent, targetConfirmed = false): Promise<ChildSubmissionPrepared> {
   const identity = intent.identity(); let result: SubmissionRecord | undefined;
   const receipt = await executeSql(database, identity.operationId, async (tx, fence) => {
     await receipts.checkState(tx, identity.operationId, fence, 'child-submission-write');
@@ -73,7 +74,7 @@ export async function prepareChildSubmission(database: Database, intent: ChildSu
     try {cleanup = await tx.get('select exists(select 1 from agent_child_cleanup_intents where child_id=?1) as pending', intent.child);}
     catch (cause) {throw receipts.storage(identity.operationId, fence, 'child-submission-cleanup-check', cause);}
     if (cleanup?.pending === 1) throw new SqlImmediateFailure('Conflict', diagnostic(identity.operationId, fence, 'child-submission-cleanup-check', 'child_cleanup_already_prepared'));
-    const prior = await receipts.lookup(tx, identity, fence, 'child-submission-write'); await bound(tx, intent, fence);
+    const prior = await receipts.lookup(tx, identity, fence, 'child-submission-write'); await bound(tx, intent, fence, targetConfirmed);
     let existing;
     try {existing = await submissions.readSql(tx, intent.child, intent.request);} catch (cause) {throw repositoryError(identity.operationId, fence, cause);}
     if (prior) {

@@ -3,7 +3,7 @@ import {openFixtureConnection} from '../sqlite-fixture-owner.mts';
 import {Error as ReadingChildError} from '../../../../src/agent/reading-child-commands.mts';
 import {Error as PaperSubmissionError} from '../../../../src/agent/reading-submission.mts';
 import {must} from '../model-contracts-original/fixture.mts';
-// The package that provides the reading kind stands in for the literature package, as in the other original reading tests.
+// The package that provides the reading kind stands in, as in the other original reading tests.
 import {withScope} from '../../../contracts/reading-scope-fixture.mts';
 // Original reading_child_commands_tests.rs complete real storage/parent admission fixture and one regression.
 import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';import {join} from 'node:path';

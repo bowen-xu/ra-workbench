@@ -21,18 +21,20 @@ export function identity(command: CreateBoundConversation): ReceiptIdentity {
   catch {throw new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(command.operation_id, undefined, 'validate', 'create_bound_encoding_failed'));}
   return {operationId: command.operation_id, kind: 'agent.conversation.create_bound', version: 1, fingerprint: createHash('sha256').update(bytes).digest()};
 }
-export async function createBoundConversation(database: Database, command: CreateBoundConversation) {
+/** `targetConfirmed` is whether the provider of the binding's kind confirmed the target
+ * before this transaction; a kind a package provides is not Core's to look up. */
+export async function createBoundConversation(database: Database, command: CreateBoundConversation, targetConfirmed = false) {
   const intent = identity(command);
   return executeSql(database, intent.operationId, async (transaction, fence) => {
     await receipts.checkState(transaction, intent.operationId, fence, 'prepare');
     await receipts.checkCrossKind(transaction, intent.operationId, fence, 'prepare');
-    try {await checkCreateBoundTargetIn(transaction, command);} catch (cause) {throw mutationError(intent.operationId, fence, 'authorize', cause);}
+    try {await checkCreateBoundTargetIn(transaction, command, targetConfirmed);} catch (cause) {throw mutationError(intent.operationId, fence, 'authorize', cause);}
     const saved = await receipts.lookup(transaction, intent, fence, 'prepare'); if (saved) return saved;
-    try {await checkCreateBoundIn(transaction, command);} catch (cause) {throw mutationError(intent.operationId, fence, 'validate', cause);}
+    try {await checkCreateBoundIn(transaction, command, targetConfirmed);} catch (cause) {throw mutationError(intent.operationId, fence, 'validate', cause);}
     let at: string;
     try {const value = (await transaction.get("select strftime('%Y-%m-%dT%H:%M:%fZ', 'now') as value"))?.value; if (typeof value !== 'string') throw new Error('invalid catalog clock'); at = value;}
     catch (cause) {throw receipts.storage(intent.operationId, fence, 'prepare', cause);}
-    try {await createBoundIn(transaction, command, at);} catch (cause) {throw mutationError(intent.operationId, fence, 'mutate', cause);}
+    try {await createBoundIn(transaction, command, at, targetConfirmed);} catch (cause) {throw mutationError(intent.operationId, fence, 'mutate', cause);}
     return receipts.insert(transaction, intent, fence);
   });
 }

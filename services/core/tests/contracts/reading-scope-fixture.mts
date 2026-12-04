@@ -12,7 +12,7 @@ import {decodeJsonValue, encodeJsonValue, type JsonValue} from '@research-assist
 import {SubmissionInputSerde, type SubmissionImageReference} from '@research-assistant/agent-core/submission';
 import {PluginDeclaredError} from '../../src/plugin-data/errors.mts';
 import {createDefaultParticipantRegistry, ParticipantError, type ParticipantContext, type PluginParticipantRegistry} from '../../src/plugin-data/participants/index.mts';
-import {SessionKindProviders, type SessionKindRunner, type SessionScopeCheck} from '../../src/agent/session-kinds.mts';
+import {SessionKindProviders, type SessionBindingTarget, type SessionKindRunner, type SessionScopeCheck} from '../../src/agent/session-kinds.mts';
 import {consumeIn, RetrievalScope, RetrievalSelection} from '../../src/agent/retrieval-context.mts';
 import {isPaperContextError} from '../../src/agent/reading-context.mts';
 import {Error as ReadingError, validateHostRecord} from '../../src/agent/reading-submission.mts';
@@ -21,7 +21,10 @@ import type {PaperContextPreview} from '../../src/ai/paper-reading-contracts.mts
 import type {DatabaseGuard} from '../../src/data-interface/database.mts';
 import type {Connection} from '../../src/storage/connection.mts';
 import type {AppStore} from '../../src/storage/index.mts';
+import {SqliteConversationCatalog} from '../../src/agent/repository/index.mts';
 
+/** The table of the kind's items, as the package reads it. */
+const ITEMS = 'bibliographic_items';
 const KIND = 'paper', PARTICIPANT = 'core.agent-sessions', PACKAGE = 'a'.repeat(64), SNAPSHOT = 'paper-context-snapshot';
 const CODES = {invalid: 'DATA_SQL_INVALID', conflict: 'DATA_SQL_OPERATION_CONFLICT', corrupt: 'DATA_SQL_CORRUPT', unavailable: 'DATA_SQL_UNAVAILABLE'} as const;
 const CAUSES = {invalid: 'invalid_input', conflict: 'conflict', unavailable: 'unavailable'} as const;
@@ -54,7 +57,7 @@ async function bound(db: Connection, participants: PluginParticipantRegistry, co
   try {conversation = await participants.invoke(context, PARTICIPANT, 'readConversation', {conversationId}) as Conversation;}
   catch {throw 'unbound';}
   if (conversation.archived || !conversation.bindings.some(binding => binding.resourceId === itemId)) throw 'unbound';
-  const item = await db.get('select trashed_at from bibliographic_items where id=?1', itemId);
+  const item = await db.get(`select trashed_at from ${ITEMS} where id=?1`, itemId);
   if (item === undefined || item.trashed_at !== null) throw 'unbound';
 }
 /** Every source of a saved submission belongs to the item's snapshot. */
@@ -65,7 +68,14 @@ function anchored(source: Source, itemId: string, snapshotId: string): boolean {
   return source.kind === 'retrieval' && same && anchor !== null && isJsonObject(anchor) && typeof anchor.traceId === 'string' && source.sourceId === 'retrieval:' + anchor.traceId;
 }
 /** The scope of a session as the package confirms it: the binding and, with a submission, its sources. */
-async function confirm(db: Connection, participants: PluginParticipantRegistry, context: ParticipantContext, check: SessionScopeCheck): Promise<void> {
+async function confirm(db: Connection, participants: PluginParticipantRegistry, context: ParticipantContext, check: SessionScopeCheck | SessionBindingTarget): Promise<void> {
+  // No conversation yet: one may be bound to the resource when its item exists, as Core once checked itself before it bound one.
+  if (check.conversationId === null) {
+    let present: unknown;
+    try {present = (await db.get(`select exists(select 1 from ${ITEMS} where id=?1) as present`, [check.resourceId]))?.present;} catch {throw 'unavailable';}
+    if (!Boolean(present)) throw 'unbound';
+    return;
+  }
   await bound(db, participants, context, check.conversationId, check.resourceId);
   if (check.submission === null) return;
   let saved: Saved | null;
@@ -209,6 +219,12 @@ export function scopeKinds(store: AppStore): SessionKindProviders {
 
 /** A store whose reading kind is provided by the stand-in. */
 export const withScope = (store: AppStore): AppStore => store.withSessionKinds(scopeKinds(store));
+/** A catalog over the store's connection whose reading kind is provided by the stand-in, for fixtures that compose the catalog themselves: a conversation is bound to an item by the stand-in's answer. */
+export function scopeCatalog(store: AppStore): SqliteConversationCatalog {
+  const catalog = new SqliteConversationCatalog(store.sharedAgentConnection());
+  catalog.sessionKinds = () => store.sessionKinds();
+  return catalog;
+}
 
 /** The binding of a reading session, as the package decides it: the conversation is active and bound to the item, and the item is not in the trash. */
 export async function checkBinding(db: Connection, conversation: string, paper: string): Promise<void> {

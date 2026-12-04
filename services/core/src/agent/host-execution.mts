@@ -39,13 +39,16 @@ export async function grant(db: Connection, record: SubmissionRecord): Promise<s
   try {current = await db.get('select g.revision,g.host_kind,g.resource_id from agent_host_shell_grants g join agent_turn_shell_grants t on t.turn_id=?1 and t.grant_revision=g.revision join agent_conversation_bindings b on b.conversation_id=g.conversation_id and b.resource_kind=g.host_kind and b.resource_id=g.resource_id join agent_conversations c on c.id=g.conversation_id and c.archived=0 where g.conversation_id=?2', [record.turn_id, record.conversation_id]);} catch {throw new RunError('EventSink');}
   return current !== undefined && await targetExists(db, current.host_kind, current.resource_id) ? current.revision : null;
 }
+/** Whether the binding's target still exists, for the note kinds whose sessions Core
+ * provides itself. A kind a package provides is not Core's to look up: the package
+ * confirmed the scope of this request before Core took its connection, so the grant
+ * stands. Core's writing host is never granted shell execution. */
 async function targetExists(db: Connection, kind: string, id: string): Promise<boolean> {
   let query: string;
   switch (kind) {
-    case 'paper': query = 'select exists(select 1 from bibliographic_items where id=?1 and trashed_at is null)'; break;
     case 'note': query = "select exists(select 1 from note_pages p where p.id=?1 and p.status='active' and not exists(select 1 from reading_note_sources s where s.page_id=p.id))"; break;
     case 'readingNote': query = "select exists(select 1 from reading_note_sources s join note_pages p on p.id=s.page_id where s.block_id=?1 and p.status='active')"; break;
-    default: return false;
+    default: return true;
   }
   try {return await sqlBoolean(db,query, [id]);} catch {throw new RunError('EventSink');}
 }

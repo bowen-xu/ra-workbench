@@ -48,9 +48,9 @@ export async function lookupWithResult(database: Connection, identity: ReceiptId
   if (!Buffer.from(row.fingerprint).equals(identity.fingerprint)) throw new SqlImmediateFailure('Conflict', diagnostic(identity.operationId, fence, phase, 'operation_id_content_changed'));
   return [{operationId: identity.operationId, epoch: fence.epoch, sqlFence: {epoch: fence.epoch, position}, fingerprint: Buffer.from(identity.fingerprint), result: null, replayed: true}, row.result_json];
 }
-export async function register(transaction: Connection, command: AuthorizeRollback, fence: ReadFence, fingerprint: Buffer): Promise<SqlImmediateReceipt> {
+export async function register(transaction: Connection, command: AuthorizeRollback, fence: ReadFence, fingerprint: Buffer, targetConfirmed: boolean): Promise<SqlImmediateReceipt> {
   await checkState(transaction, command.operationId, fence, 'authorize');
-  try {await authorizeRollbackIn(transaction, command);} catch (cause) {
+  try {await authorizeRollbackIn(transaction, command, targetConfirmed);} catch (cause) {
     if (!(cause instanceof SqlAuthorizationError)) throw cause;
     if (cause.kind === 'Domain') {if (!(cause.original instanceof CatalogError)) throw cause.original; throw new SqlImmediateFailure('Domain', cause.original);}
     throw storage(command.operationId, fence, 'authorize', cause.original);

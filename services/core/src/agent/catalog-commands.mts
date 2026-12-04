@@ -1,5 +1,6 @@
 // Original agent/catalog_commands.rs, c54f796: finite metadata IPC, without model/filesystem/provider access.
-import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
+import {defineSerde, SerdeError} from '@research-assistant/workbench-backend-sdk/serde';
+import {BINDING_KIND} from './binding-kinds.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {rustTrim} from '@research-assistant/agent-core/primitives';
 import {CatalogError, type CatalogQuery, type ConversationBinding, type ConversationSummary} from '@research-assistant/agent-core/conversation';
@@ -13,9 +14,9 @@ export * from './catalog-commands/creation.mts';
 export * from './catalog-commands/rename.mts';
 export interface CursorDto {createdAt: string; id: string}
 export const CursorDtoSerde = defineSerde<CursorDto>({kind: 'struct', denyUnknown: true, fields: {createdAt: {shape: {kind: 'string'}}, id: {shape: {kind: 'uuid'}}}});
-export const BindingKindDto = {Manuscript: 'manuscript', Paper: 'paper', Note: 'note', ReadingNote: 'readingNote'} as const;
-export type BindingKindDto = typeof BindingKindDto[keyof typeof BindingKindDto];
-export const BindingKindDtoSerde = defineSerde<BindingKindDto>({kind: 'enum', variants: Object.values(BindingKindDto).map(name => ({name, shape: {kind: 'unit'}, unit: true}))});
+/** The kind of a conversation binding, as stored. A package may provide it, so Core checks only the shape a package can declare. */
+export type BindingKindDto = string;
+export const BindingKindDtoSerde = defineSerde<BindingKindDto>({kind: 'validated', shape: {kind: 'string'}, validate: (value) => {if (typeof value !== 'string' || !BINDING_KIND.test(value)) throw new SerdeError();}});
 export class BindingDto {
   constructor(readonly kind: BindingKindDto, readonly resourceId: string) {}
   decode(): ConversationBinding {if (rustTrim(this.resourceId) === '' || [...this.resourceId].length > 256 || this.resourceId.includes('\0')) throw new CatalogCommandError('InvalidInput'); return {kind: this.kind, resourceId: this.resourceId};}

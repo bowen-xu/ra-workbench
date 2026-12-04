@@ -139,9 +139,10 @@ export class Database implements AsyncDisposable {
   async withGuard<Value>(action: (guard: DatabaseGuard) => Promise<Value>): Promise<Value> {
     const guard = await this.lock(); try {return await action(guard);} finally {await guard.close();}
   }
-  authorizeRollback(command: AuthorizeRollback) {
+  /** `targetConfirmed`: whether the provider of the binding's kind confirmed the target before the transaction; a kind a package provides is not Core's to look up. */
+  authorizeRollback(command: AuthorizeRollback, targetConfirmed = false) {
     const fingerprint = command.fingerprint();
-    return executeSql(this, command.operationId, (transaction, fence) => receipts.register(transaction, command, fence, fingerprint));
+    return executeSql(this, command.operationId, (transaction, fence) => receipts.register(transaction, command, fence, fingerprint, targetConfirmed));
   }
   rollbackAuthorizationStatus(command: AuthorizeRollback) {
     return sqlOperationStatus(this, {operationId: command.operationId, kind: KIND, version: VERSION, fingerprint: command.fingerprint()});
@@ -152,11 +153,11 @@ export class Database implements AsyncDisposable {
   archiveConversation(command: ValidatedArchive) {return archive.archiveConversation(this, command);}
   archiveStatus(command: ArchiveConversation) {return archive.archiveStatus(this, command);}
   checkCatalogEpoch(operation: string, expected: string, phase: string) {return checkCatalogEpoch(this, operation, expected, phase);}
-  createBoundConversation(command: Parameters<typeof createBound.createBoundConversation>[1]) {return createBound.createBoundConversation(this, command);}
+  createBoundConversation(command: Parameters<typeof createBound.createBoundConversation>[1], targetConfirmed = false) {return createBound.createBoundConversation(this, command, targetConfirmed);}
   boundConversationCreationStatus(command: Parameters<typeof createBound.boundConversationCreationStatus>[1]) {return createBound.boundConversationCreationStatus(this, command);}
   checkForkEpoch(operation: string, expected: string) {return fork.checkForkEpoch(this, operation, expected);}
   forkReplay(command: Parameters<typeof fork.forkReplay>[1]) {return fork.forkReplay(this, command);}
-  forkConversation(prepared: Parameters<typeof fork.forkConversation>[1]) {return fork.forkConversation(this, prepared);}
+  forkConversation(prepared: Parameters<typeof fork.forkConversation>[1], targetConfirmed = false) {return fork.forkConversation(this, prepared, targetConfirmed);}
   forkStatus(command: Parameters<typeof fork.forkStatus>[1]) {return fork.forkStatus(this, command);}
   inspectChildSubmission(parent: string, child: string, request: string, binding: Parameters<typeof childSubmission.inspectChildSubmission>[4]) {return childSubmission.inspectChildSubmission(this, parent, child, request, binding);}
   editInputQueue(intent: QueueEditIntent) {return editInputQueue(this, intent);}

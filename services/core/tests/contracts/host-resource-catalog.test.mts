@@ -12,6 +12,8 @@ import type {PaperReadingSource} from '../../src/ai/paper-reading-source.mts';
 import type {PaperContextPreview, PaperContextItem} from '../../src/ai/paper-reading-contracts.mts';
 import {fixture, conversation} from './context-prepare-replay-fixture.mts';
 import {insertReadingFixture} from '../original/notes/context-fixture.mts';
+// The item of the package's kind is the package's to confirm: the stand-in provides that kind, as the application's package does.
+import {withScope} from './reading-scope-fixture.mts';
 import {authorize, list, listCurrent, listWithFiles, RequestSerde, Error as CatalogError} from '../../src/agent/resource-catalog.mts';
 import {submissionContextFromPreview} from '../../src/ai/paper-context/agent-preview.mts';
 
@@ -72,13 +74,13 @@ test('existing conversations retain exact binding while new drafts may select ea
   for (const [kind, resourceId] of [['note', noteId], ['paper', paper], ['manuscript', manuscript], ['readingNote', readingId]]) {
     await f.sql.run('delete from agent_conversation_bindings where conversation_id=?1', conversation);
     await f.sql.run('insert into agent_conversation_bindings(conversation_id,resource_kind,resource_id) values(?1,?2,?3)', conversation, kind!, resourceId!);
-    await authorize(f.store, {conversationId: conversation, kind: kind!, resourceId: resourceId!});
-    await assert.rejects(authorize(f.store, {conversationId: conversation, kind: kind!, resourceId: randomUUID()}), isError('Unbound'));
-    await authorize(f.store, {conversationId: randomUUID(), kind: kind!, resourceId: resourceId!});
-    await assert.rejects(authorize(f.store, {conversationId: randomUUID(), kind: kind!, resourceId: randomUUID()}), isError('Unbound'));
+    await authorize(withScope(f.store), {conversationId: conversation, kind: kind!, resourceId: resourceId!});
+    await assert.rejects(authorize(withScope(f.store), {conversationId: conversation, kind: kind!, resourceId: randomUUID()}), isError('Unbound'));
+    await authorize(withScope(f.store), {conversationId: randomUUID(), kind: kind!, resourceId: resourceId!});
+    await assert.rejects(authorize(withScope(f.store), {conversationId: randomUUID(), kind: kind!, resourceId: randomUUID()}), isError('Unbound'));
   }
   await f.sql.run('update agent_conversations set archived=1 where id=?1', conversation);
-  await assert.rejects(authorize(f.store, {conversationId: conversation, kind: 'readingNote', resourceId: readingId}), isError('Unbound'));
+  await assert.rejects(authorize(withScope(f.store), {conversationId: conversation, kind: 'readingNote', resourceId: readingId}), isError('Unbound'));
 });
 
 test('request validation and SQL refusal retain original classification and release guards', async t => {
@@ -94,10 +96,10 @@ test('paper selection reads no context outside its bound host and retains absent
   const f = await fixture(t), paper = randomUUID(); let reads = 0;
   await f.sql.run("insert into bibliographic_items(id,item_type,title,created_at,updated_at) values(?1,'journalArticle','Synthetic','now','now')", paper);
   await f.sql.run("insert into agent_conversation_bindings(conversation_id,resource_kind,resource_id) values(?1,'paper',?2)", conversation, paper);
-  const store = f.store.withTestPaperReadingSource(reading(async () => {reads++; return null;})), request = {conversationId: conversation, kind: 'paper', resourceId: paper};
+  const scoped = withScope(f.store), store = scoped.withTestPaperReadingSource(reading(async () => {reads++; return null;})), request = {conversationId: conversation, kind: 'paper', resourceId: paper};
   assert.deepEqual(await list(store, request), []); assert.equal(reads, 1);
   await assert.rejects(list(store, {...request, resourceId: randomUUID()}), isError('Unbound')); assert.equal(reads, 1);
-  await assert.rejects(list(f.store, request), isError('Unavailable')); await f.database.withGuard(async () => {});
+  await assert.rejects(list(scoped, request), isError('Unavailable')); await f.database.withGuard(async () => {});
 });
 
 test('paper evidence retains original ContextText fields, canonical anchor and Some JSON null', () => {
@@ -113,7 +115,7 @@ test('actual paper resource selection converts selected snapshot into original i
   await f.sql.run("insert into bibliographic_items(id,item_type,title,created_at,updated_at) values(?1,'journalArticle','Synthetic','now','now')", paper);
   await f.sql.run("insert into agent_conversation_bindings(conversation_id,resource_kind,resource_id) values(?1,'paper',?2)", conversation, paper);
   const source = reading(async () => ['snapshot', 'context-hash'], async (_db, request) => {reads++; assert.deepEqual(request, {paperId: paper, snapshotId: 'snapshot', expectedContextHash: 'context-hash'}); return preview(paper);});
-  const store = f.store.withTestPaperReadingSource(source), resources = await listCurrent(store, {conversationId: conversation, kind: 'paper', resourceId: paper});
+  const store = withScope(f.store).withTestPaperReadingSource(source), resources = await listCurrent(store, {conversationId: conversation, kind: 'paper', resourceId: paper});
   assert.equal(reads, 1); assert.equal(resources.length, 3);
   for (const [index, resource] of resources.entries()) {assert.equal(resource.group, 'files'); assert.equal(resource.label, paper); assert.equal(resource.input.type, 'mention');
     if (resource.input.type === 'mention') assert.deepEqual(resource.input.target, {kind: 'file', sourceId: ['text-source', 'table-source', 'null-source'][index],

@@ -51,13 +51,14 @@ export async function forkReplay(database: Database, request: ConversationForkRe
     throw admissionError(intent.operationId, cause, state ? {epoch: state.accepted.epoch, position: state.materialized} : undefined);
   }
 }
-export async function forkConversation(database: Database, prepared: PreparedFork) {
+/** `targetConfirmed`: whether the provider of the binding's kind confirmed the target before the transaction; a kind a package provides is not Core's to look up. */
+export async function forkConversation(database: Database, prepared: PreparedFork, targetConfirmed = false) {
   const intent = identity(prepared.request());
   return executeSql(database, intent.operationId, async (transaction, fence) => {
     await receipts.checkState(transaction, intent.operationId, fence, 'prepare');
     await receipts.checkCrossKind(transaction, intent.operationId, fence, 'prepare');
     const saved = await receipts.lookup(transaction, intent, fence, 'prepare'); if (saved) return saved;
-    try {await forkIn(transaction, prepared);} catch (cause) {
+    try {await forkIn(transaction, prepared, targetConfirmed);} catch (cause) {
       if (!(cause instanceof SqlMutationError)) throw cause;
       if (cause.kind === 'Domain') {
         if (!(cause.original instanceof CatalogError)) throw cause.original;

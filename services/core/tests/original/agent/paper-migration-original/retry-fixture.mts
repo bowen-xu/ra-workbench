@@ -1,4 +1,5 @@
 import {dropSessionOwners} from '../service-lifecycle-original/fixture.mts';
+import {scopeCatalog, withScope} from '../../../contracts/reading-scope-fixture.mts';
 import type {Connection} from '../../../../src/storage/connection.mts';
 import {readRow,readRows} from './fixture.mts';
 import type {SqlRow} from '../../../../src/storage/connection.mts';
@@ -11,7 +12,7 @@ export class Fixture{
  stop():Promise<void>{return this.stopping??=(async()=>{dropSessionOwners(this.sessions);await this.sessions.shutdown();await this.catalog.workerRetention[Symbol.asyncDispose]();})();}
  constructor(readonly root:string,public store:AppStore,public catalog:SqliteConversationCatalog,public sessions:AgentSessionService){}
  static async create(t:TestContext,title:string){const root=temporary(t),sql=await open(join(root,'migration.sqlite3'));await migrateThrough(sql,217);await sql.run(S[0]);await sql.run(S[1]);await sql.run(S[2],[title]);await sql.run(S[3]);return this.openExisting(root,sql);}
- static async openExisting(root:string,sql:Connection,fromAppStore=false){const store=await AppStore.forTestDatabase(await openManaged(sql,join(root,'data-log')),join(root,'objects')),catalog=new SqliteConversationCatalog(store.sharedAgentConnection()),sessions=fromAppStore?await AgentSessionService.fromAppStore(store):new AgentSessionService(new SqliteConversationStore(store.sharedAgentConnection(),'新对话'));const fixture=new Fixture(root,store,catalog,sessions);retainService(root,()=>fixture.stop());return fixture;}
+ static async openExisting(root:string,sql:Connection,fromAppStore=false){const store=withScope(await AppStore.forTestDatabase(await openManaged(sql,join(root,'data-log')),join(root,'objects'))),catalog=scopeCatalog(store),sessions=fromAppStore?await AgentSessionService.fromAppStore(store):new AgentSessionService(new SqliteConversationStore(store.sharedAgentConnection(),'新对话'));const fixture=new Fixture(root,store,catalog,sessions);retainService(root,()=>fixture.stop());return fixture;}
  async legacy(){return defined((await loadLegacy(this.store,'paper'))[0]);}
  async close(shutdown=true){await this.stop();await closeDatabase(this.store.sharedAgentConnection());}
  async exec(sql:string,parameters:readonly unknown[]=[]){return withSql(this.store,db=>db.run(sql,parameters));}

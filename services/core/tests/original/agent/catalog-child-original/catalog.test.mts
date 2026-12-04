@@ -13,7 +13,7 @@ test('activity_wire_exposes_only_ids_and_classification_and_rejects_extra_capabi
 });
 test('exact_metadata_request_exposes_only_identity_and_optional_binding',()=>{
   const request=from(ReadRequestSerde,{id:id(1),binding:{kind:'manuscript',resourceId:'one'}});assert.equal(request.binding?.decode().resourceId,'one');
-  for(const value of [{id:'bad'},{id:id(1),archived:false},{id:id(1),binding:{kind:'unknown',resourceId:'one'}}])assert.throws(()=>from(ReadRequestSerde,value));
+  for(const value of [{id:'bad'},{id:id(1),archived:false},{id:id(1),binding:{kind:'not a kind',resourceId:'one'}}])assert.throws(()=>from(ReadRequestSerde,value));
 });
 test('archive_requests_use_explicit_boolean_state_and_reject_extra_capabilities',()=>{
   for(const archived of [true,false]){const request=from(ArchiveRequestSerde,{operationId:id(2),id:id(1),archived,expectedWatermark:archived?0n:null});assert.equal(request.id,id(1));assert.equal(request.archived,archived);}
@@ -32,7 +32,8 @@ test('metadata_requests_reject_unknown_fields_invalid_ids_and_unbounded_pages',(
 });
 test('binding_requests_validate_kind_identity_and_optional_filter',()=>{
   for(const kind of ['manuscript','paper','note']){const request=from(ListRequestSerde,{archived:false,limit:10n,before:null,binding:{kind,resourceId:'resource'}});assert.equal(request.query().binding?.resourceId,'resource');}
-  assert.throws(()=>from(BindingDtoSerde,{kind:'shell',resourceId:'x'}));assert.throws(()=>from(BindingDtoSerde,{kind:'note',resourceId:''}).decode());assert.equal(from(ListRequestSerde,{archived:false,limit:10n,before:null}).query().binding,null);
+  // A kind is whatever shape a package may declare (migration 245); the wire refuses only another shape.
+  assert.equal(from(BindingDtoSerde,{kind:'shell',resourceId:'x'}).kind,'shell');assert.throws(()=>from(BindingDtoSerde,{kind:'shell script',resourceId:'x'}));assert.throws(()=>from(BindingDtoSerde,{kind:'note',resourceId:''}).decode());assert.equal(from(ListRequestSerde,{archived:false,limit:10n,before:null}).query().binding,null);
 });
 test('catalog_scope_defaults_to_user_and_explicit_internal_scope_is_preserved',()=>{
   for(const internal of [undefined,false,true]){const value:Record<string,JsonValue>={archived:false,limit:10n,before:null};if(internal!==undefined)value.internal=internal;assert.equal(from(ListRequestSerde,value).query().internal,internal??false);}

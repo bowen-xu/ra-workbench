@@ -19,6 +19,8 @@ test('a deployed v234 database upgrades in place, keeps its data and reopens', a
   const open = () => AppStore.openWithPaths(paths, AppStorePorts.withEvents(new RuntimeEvents(() => {}), {...sources(), noteProjectionRuntime: runtime}));
   const created = await open();
   await created.query(sql => sql.exec("create table upgrade_sentinel(value text not null); insert into upgrade_sentinel values('原始资料');"));
+  // Conversations bound and forked under the deployed definition, before migration 245 rebuilds the two tables.
+  await created.query(sql => sql.exec("insert into agent_conversations(id,title) values ('upgrade-parent','Parent'),('upgrade-child','Child'); insert into agent_conversation_bindings values ('upgrade-parent','note','original','original-time'); insert into agent_conversation_forks values ('upgrade-child','upgrade-parent','turn',5,'note','original','fork-time');"));
   await created.sharedAgentConnection().close();
   const database = await sqlite3.open(join(paths.dataDirectory, 'research-assistant.sqlite3'));
   const deployed = MIGRATIONS.find(value => value.version === 235); assert.ok(deployed);
@@ -44,7 +46,15 @@ test('a deployed v234 database upgrades in place, keeps its data and reopens', a
         // The frozen migration owns one state row; it carries no plugin data.
         assert.deepEqual(await sql.get(`select legacy_imported, themes_revision from ${legacyTable('state')}`), {legacy_imported: 0, themes_revision: 0});
         assert.equal((await sql.get('select count(*) as count from plugin_data_adoptions'))?.count, 0);
-        assert.equal(Number((await sql.get('select version from schema_migrations order by version desc limit 1'))?.version), 244);
+        assert.equal(Number((await sql.get('select version from schema_migrations order by version desc limit 1'))?.version), 245);
+        // Migration 245 kept every binding and lineage row, and the kind is no longer limited to Core's own names.
+        const binding = await sql.get("select * from agent_conversation_bindings where conversation_id='upgrade-parent'");
+        assert.deepEqual(Object.values(binding ?? {}).map(value => typeof value === 'bigint' ? Number(value) : value), ['upgrade-parent', 'note', 'original', 'original-time']);
+        const fork = await sql.get("select * from agent_conversation_forks where child_id='upgrade-child'");
+        assert.deepEqual(Object.values(fork ?? {}).map(value => typeof value === 'bigint' ? Number(value) : value), ['upgrade-child', 'upgrade-parent', 'turn', 5, 'note', 'original', 'fork-time']);
+        await sql.exec("insert or ignore into agent_conversation_bindings(conversation_id,resource_kind,resource_id) values ('upgrade-child','specimen:v2','retained')");
+        await assert.rejects(sql.exec("insert into agent_conversation_bindings(conversation_id,resource_kind,resource_id) values ('upgrade-child','not a kind','retained')"));
+        assert.equal((await sql.get("select count(*) as count from sqlite_master where name in ('agent_conversation_bindings_resource_idx','agent_conversation_forks_parent')"))?.count, 2);
       });
     } finally {await store.sharedAgentConnection().close();}
   }
