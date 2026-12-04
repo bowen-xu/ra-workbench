@@ -73,10 +73,12 @@ function decide(policy: PluginDataPolicy, {code, argument1, argument2, database,
     case FUNCTION: return host || (argument2 !== null && !argument2.toLowerCase().startsWith('ra_')) ? 'allow' : 'deny';
     // A Core view is read through the name of the view itself; its tables are
     // read with the view as accessor. A foreign key parent column is read
-    // like any column of its table.
+    // like any column of its table. SQLite's built-in JSON1 table-valued
+    // functions (`json_each`, `json_tree`) read only their bound JSON text.
     case READ: {
       const table = lower(argument1), column = lower(argument2);
-      return main && (host || own(table) || schema(table) || (table !== null && (reads.has(table) || referenced.has(`${table}\0${column}`)))) ? 'allow' : 'deny';
+      return main && (host || own(table) || schema(table) || table === 'json_each' || table === 'json_tree'
+        || (table !== null && (reads.has(table) || referenced.has(`${table}\0${column}`)))) ? 'allow' : 'deny';
     }
     case INSERT: case UPDATE: case DELETE:
       return policy.access === 'write' && main && (own(argument1) || schema(argument1) || hostTrigger) ? 'allow' : 'deny';

@@ -21,6 +21,14 @@ await serveBackend({
     return callParticipant('core.process', 'run', {program: 'node', args: ['-e', 'setTimeout(() => {}, 2500)'], scope: 'provider', offline: true});
   },
   async crash() {process.exit(3);},
+  async json_each_read({payload, read}) {
+    try {return {labels: (await read('json_each_labels', [text(payload.ids)])).map(([label]) => label.value)};}
+    catch (cause) {return {denied: cause.code};}
+  },
+  async pragma_read({read}) {
+    try {await read('pragma_columns'); return {denied: null};}
+    catch (cause) {return {denied: cause.code};}
+  },
 }, {input: process.stdin, write: bytes => process.stdout.write(bytes)});
 `;
 const PROVIDER_STATEMENTS = {
@@ -28,9 +36,11 @@ const PROVIDER_STATEMENTS = {
   item_list: ['read', 'select id, label from sample_provider__items order by id', [], [['text', false], ['text', false]]],
   item_get: ['read', 'select label from sample_provider__items where id = ?1', [['text', false]], [['text', false]]],
   peek_reader: ['read', 'select id from sample_notes__notes', [], [['text', false]]],
+  json_each_labels: ['read', 'select i.label from sample_provider__items i join json_each(?1) j on j.value = i.id order by i.label', [['text', false]], [['text', false]]],
+  pragma_columns: ['read', "select name from pragma_table_info('sample_provider__items')", [], [['text', false]]],
 } as const;
 const PROVIDER_OPERATIONS = [['put_item', 'write'], ['list_items', 'read'], ['read_label', 'read'], ['peek_reader', 'read'],
-  ['call_back', 'read'], ['long_process', 'read'], ['crash', 'write']] as const;
+  ['call_back', 'read'], ['long_process', 'read'], ['crash', 'write'], ['json_each_read', 'read'], ['pragma_read', 'read']] as const;
 
 /** A plugin that consumes the provider only through declared read operations. */
 const READER = `#!/usr/bin/env node
@@ -123,6 +133,10 @@ test('a plugin reads another plugin only through its declared read operation, on
   await assert.rejects(() => app.run('cross_direct'), code('plugin_data_denied'));
   await assert.rejects(() => app.run('provider_denied'), code('plugin_data_denied'));
   assert.equal(json(await providerRun(app, 'read_label', {id: 'i-1'})), 'first');
+
+  // 3b. Built-in JSON table-valued functions read their bound text only; pragma functions stay closed.
+  assert.deepEqual(json(await providerRun(app, 'json_each_read', {ids: '["i-1","other"]'})), {labels: ['first']});
+  assert.deepEqual(json(await providerRun(app, 'pragma_read')), {denied: 'plugin_data_denied'});
 
   // 4. A provider that calls back into the chain is refused instead of waiting forever.
   await assert.rejects(() => app.run('cross_chain'), code('capability_unavailable'));
