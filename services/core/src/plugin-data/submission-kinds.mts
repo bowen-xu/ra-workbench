@@ -1,13 +1,20 @@
 /** Kinds of submission a package provides to Agent sessions (plan 4.5, third extension
  * point). The kind is the resource kind a conversation binding names. A session of that
  * kind takes its system instructions from the providing package: the package declares
- * the preamble, and Core appends the fragments every host shares (`session-kinds.mts`). */
+ * the preamble, and Core appends the fragments every host shares (`session-kinds.mts`).
+ * The package also confirms the scope of a session of its kind: Core asks its declared
+ * read operation before every model request of the session. */
+
+import type {PluginDataOperation} from '@research-assistant/workbench-backend-sdk/plugin-data';
 
 export interface PluginSubmissionKind {
   /** The resource kind of the conversation binding, as stored. */
   readonly kind: string;
   /** The preamble of the instructions of a session of this kind. */
   readonly instructions: string;
+  /** The package's read operation that confirms the scope of a session of this kind
+   * (`SessionScopeCheck` in `agent/session-kinds.mts` is what it receives). */
+  readonly check: {readonly operation: string; readonly capability: string};
 }
 
 const KIND = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/u;
@@ -17,18 +24,23 @@ const object = (value: unknown): value is Readonly<Record<string, unknown>> => t
 const exact = (value: Readonly<Record<string, unknown>>, fields: readonly string[]) => Object.keys(value).every(key => fields.includes(key));
 
 /** The `submissionKinds` of the manifest's `agent` section; `fail` reports the first
- * invalid field. A kind appears once in the section. */
-export function decodeSubmissionKinds(value: unknown, fail: (field: string) => never): readonly PluginSubmissionKind[] {
+ * invalid field. A kind appears once in the section; each names a read operation of
+ * the package's backend that confirms its scope, so a package without a backend
+ * provides none. */
+export function decodeSubmissionKinds(value: unknown, operations: readonly PluginDataOperation[], hasBackend: boolean, fail: (field: string) => never): readonly PluginSubmissionKind[] {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || value.length === 0 || value.length > 16) return fail('agent.submissionKinds');
+  if (!Array.isArray(value) || value.length === 0 || value.length > 16 || !hasBackend) return fail('agent.submissionKinds');
   const kinds = new Set<string>();
   return value.map((item, index) => {
     const field = `agent.submissionKinds[${index}]`;
-    if (!object(item) || !exact(item, ['kind', 'instructions'])) return fail(field);
+    if (!object(item) || !exact(item, ['kind', 'instructions', 'check'])) return fail(field);
     if (typeof item.kind !== 'string' || !KIND.test(item.kind) || kinds.has(item.kind)) return fail(`${field}.kind`);
     kinds.add(item.kind);
     // The preamble is text: not blank, within the budget, and free of control characters but tabs and newlines.
     if (typeof item.instructions !== 'string' || item.instructions.trim() === '' || Buffer.byteLength(item.instructions) > MAX_PREAMBLE_BYTES || CONTROL.test(item.instructions)) return fail(`${field}.instructions`);
-    return {kind: item.kind, instructions: item.instructions};
+    // An operation the package does not declare, or a write one, cannot confirm a scope.
+    const operation = typeof item.check === 'string' ? operations.find(candidate => candidate.name === item.check) : undefined;
+    if (operation === undefined || operation.access !== 'read') return fail(`${field}.check`);
+    return {kind: item.kind, instructions: item.instructions, check: {operation: operation.name, capability: operation.capability}};
   });
 }

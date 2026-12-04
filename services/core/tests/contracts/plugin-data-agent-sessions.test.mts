@@ -31,7 +31,8 @@ const PLAIN = {kind: 'pageBlock', resourceId: 'page-1', sourceId: 'block:2', anc
 
 async function write(f: Fixture, id: string, kind: string, participants: readonly string[]): Promise<void> {
   await writePackage(join(f.packages, id), id, [], {
-    agent: {submissionKinds: [{kind, instructions: 'Synthetic page assistant.\n\n'}]},
+    // The scope of a session of the kind is confirmed by a read operation; here the reader itself.
+    agent: {submissionKinds: [{kind, instructions: 'Synthetic page assistant.\n\n', check: 'read_conversation'}]},
     ...(participants.length === 0 ? {} : {participants}),
     backend: BACKEND, statements: {}, operations: OPERATIONS,
   });

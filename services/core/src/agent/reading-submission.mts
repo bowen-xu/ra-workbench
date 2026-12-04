@@ -15,11 +15,12 @@ import {PaperPrepareIntent} from '../data-interface/sql-immediate/paper-prepare.
 import {AgentHost, type AgentModelResolver, ModelSelectionSerde, toAgentModelSelection, type ModelSelection} from './model.mts';
 import {ConfigOverrideSerde, type ConfigOverride} from './config.mts';
 import {RetrievalSelectionSerde, type RetrievalSelection} from './retrieval-context.mts';
-import {read, readImageManifest} from './repository/submissions.mts';
+import {read} from './repository/submissions.mts';
 import {WorkerRetention} from './repository/catalog/worker-retention.mts';
 import * as skillApplication from './skills/application.mts';
 import * as profileSnapshot from './config/profile-snapshot.mts';
 import {ProfileKind} from './config/profiles.mts';
+import {bindingKinds, SessionKindFailure} from './session-kinds.mts';
 import {SourceFailure} from './reading-submission/source-failure.mts';
 import {UnknownSerde, type Unknown} from './reading-submission/transaction.mts';
 import * as prepareStatus from './reading-submission/prepare-status.mts';
@@ -106,28 +107,60 @@ async function prepareWithEpoch(store: AppStore, models: AgentModelResolver, req
   if (selected !== null) return selected.service.preparePaperSubmission(store, selected.packageKey, intent, [identity, reasoningEffort, serviceTier]);
   return owned(async () => {try {return await database.preparePaperWithReceipt(intent, {store, model: [identity, reasoningEffort, serviceTier]});} catch (cause) {throw storageError(cause);}}, () => new Error('Storage', new StorageFailure('DATA_SQL_COMMIT_UNKNOWN', request.requestId, null, null, 'paper-prepare-worker', 'worker_join_failed', null, null)));
 }
+/** Asks the package that provides the conversation's kind to confirm a scope: the
+ * conversation's binding and the resource, and with a submission its saved scope and
+ * sources. Core asks before it takes its own connection, because the operation takes
+ * the connection for its own transaction. */
+export async function confirmScope(store: AppStore, conversation: string, resource: string, submission: {requestId: string; snapshotId: string} | null): Promise<void> {
+  let kinds: readonly string[];
+  try {kinds = await bindingKinds(store, conversation, resource);} catch {throw new Error('Unavailable');}
+  // A conversation not bound to the resource is not in its scope.
+  if (kinds.length === 0) throw new Error('Unbound');
+  const providers = store.sessionKinds(), kind = kinds[0]!;
+  if (kinds.length !== 1 || providers === null || providers.provider(kind) === null) throw new Error('Unavailable');
+  try {await providers.check(kind, {conversationId: conversation, resourceId: resource, submission});}
+  catch (cause) {throw new Error(cause instanceof SessionKindFailure && cause.kind === 'unbound' ? 'Unbound' : 'Unavailable');}
+}
+/** What Core itself requires of a scope, in the caller's transaction: the conversation
+ * is active and bound to the resource. What the resource is, and whether it is still
+ * usable, is the providing package's decision (`confirmScope`). */
+export async function checkBound(db: Connection, conversation: string, resource: string): Promise<void> {
+  let allowed; try {allowed = (await db.get("select exists(select 1 from agent_conversation_bindings b\
+             join agent_conversations c on c.id=b.conversation_id\
+             where b.conversation_id=?1 and b.resource_id=?2\
+             and c.archived=0) as allowed", [conversation, resource]))?.allowed;} catch {throw new Error('Unavailable');} if (!Boolean(allowed)) throw new Error('Unbound');
+}
+/** The host's own validation of a saved record, before a turn runs over it. */
+function validateHostRecord(record: SubmissionRecord, paper: string): void {
+  try {skillApplication.validate(record.input); profileSnapshot.validate(record.input, ProfileKind.Reading, 'paper:' + paper);} catch {throw new Error('Unavailable');}
+}
 export async function restore(store: AppStore, receipt: Receipt): Promise<SubmissionRecord> {
   if (isNilUuid(receipt.conversationId) || isNilUuid(receipt.requestId) || rustTrim(receipt.paperId) === '' || rustTrim(receipt.paperContextSnapshotId) === '') throw new Error('InvalidInput');
   return owned(async () => {
+    // The package that provides the kind owns the scope: the binding, the item, the saved scope and the sources of the submission.
+    await confirmScope(store, receipt.conversationId, receipt.paperId, {requestId: receipt.requestId, snapshotId: receipt.paperContextSnapshotId});
     let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');} const db = guard.raw;
     try {
       try {await db.exec('BEGIN DEFERRED');} catch {throw new Error('Unavailable');}
       try {
-        await checkBinding(db, receipt.conversationId, receipt.paperId);
-        let record, images;
+        await checkBound(db, receipt.conversationId, receipt.paperId);
+        let record;
         try {record = await read(db, receipt.conversationId, receipt.requestId);} catch (cause) {throw submissionError(cause);} if (record === null) throw new Error('Unavailable');
-        try {images = await readImageManifest(db, receipt.conversationId, receipt.requestId);} catch (cause) {throw submissionError(cause);}
-        if (record.input.context.length === 0) {let scope; try {scope = await db.get('select turn_id,paper_id,paper_context_snapshot_id from agent_paper_submission_scopes where conversation_id=?1 and request_id=?2', [receipt.conversationId, receipt.requestId]);} catch {throw new Error('Unavailable');} if (scope === undefined || scope.turn_id !== record.turn_id || scope.paper_id !== receipt.paperId || scope.paper_context_snapshot_id !== receipt.paperContextSnapshotId) throw new Error('Unbound');}
-        validateRecordWithImages(record, receipt.paperId, receipt.paperContextSnapshotId, images.length !== 0); return record;
+        validateHostRecord(record, receipt.paperId); return record;
       } finally {try {await db.exec('ROLLBACK');} catch {/* Original read-only Transaction drop ignores rollback failure. */}}
     } finally {await guard.close();}
   }, () => new Error('Unavailable'));
 }
+/** The binding check of preparation and recovery, which still run in Core. */
 export async function checkBinding(db: Connection, conversation: string, paper: string): Promise<void> {
-  let allowed; try {allowed = (await db.get("select exists(select 1 from agent_conversation_bindings b\n             join agent_conversations c on c.id=b.conversation_id\n             join bibliographic_items p on p.id=b.resource_id\n             where b.conversation_id=?1 and b.resource_kind='paper' and b.resource_id=?2\n             and c.archived=0 and p.trashed_at is null) as allowed", [conversation, paper]))?.allowed;} catch {throw new Error('Unavailable');} if (!Boolean(allowed)) throw new Error('Unbound');
+  let allowed; try {allowed = (await db.get("select exists(select 1 from agent_conversation_bindings b\
+             join agent_conversations c on c.id=b.conversation_id\
+             join bibliographic_items p on p.id=b.resource_id\
+             where b.conversation_id=?1 and b.resource_kind='paper' and b.resource_id=?2\
+             and c.archived=0 and p.trashed_at is null) as allowed", [conversation, paper]))?.allowed;} catch {throw new Error('Unavailable');} if (!Boolean(allowed)) throw new Error('Unbound');
 }
 export function validateRecordWithImages(record: SubmissionRecord, paper: string, snapshot: string, hasImages: boolean): void {
-  try {skillApplication.validate(record.input); profileSnapshot.validate(record.input, ProfileKind.Reading, 'paper:' + paper);} catch {throw new Error('Unavailable');}
+  validateHostRecord(record, paper);
   if (record.input.context.length === 0 && !hasImages) throw new Error('Unbound');
   for (const source of record.input.context) {
     let anchor; try {if (source.anchor === null) throw new Error('Unavailable'); anchor = decodeJsonValue(Buffer.from(source.anchor));} catch {throw new Error('Unavailable');}

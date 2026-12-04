@@ -36,7 +36,7 @@ export interface PluginData {
   readonly agentTools: readonly PluginAgentTool[];
   /** Kinds of context source the package reads on demand (manifest `agent.contextSources`). */
   readonly contextSources: readonly PluginContextSource[];
-  /** Kinds of submission the package provides sessions of, with their instructions (manifest `agent.submissionKinds`). */
+  /** Kinds of submission the package provides sessions of, with their instructions and scope checks (manifest `agent.submissionKinds`). */
   readonly submissionKinds: readonly PluginSubmissionKind[];
 }
 
@@ -87,7 +87,8 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
   const agentTools = decodeAgentTools(manifest.agent, declaration.operations, backend !== undefined, fail);
   const contextSources = decodeContextSources(manifest.agent === undefined ? undefined : (manifest.agent as Record<string, unknown>).contextSources,
     declaration.operations, backend !== undefined, fail);
-  const submissionKinds = decodeSubmissionKinds(manifest.agent === undefined ? undefined : (manifest.agent as Record<string, unknown>).submissionKinds, fail);
+  const submissionKinds = decodeSubmissionKinds(manifest.agent === undefined ? undefined : (manifest.agent as Record<string, unknown>).submissionKinds,
+    declaration.operations, backend !== undefined, fail);
   return {pluginId, packageKey: package_.packageKey, prefix: pluginTablePrefix(pluginId), ...declaration, migrations, statements,
     operations: new Map(declaration.operations.map(operation => [operation.name, operation])), backend, agentTools, contextSources, submissionKinds};
 }

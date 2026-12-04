@@ -14,7 +14,6 @@ async function fixture(t: TestContext) {
     create table agent_conversations(id text primary key, archived integer not null);
     create table agent_conversation_bindings(conversation_id text, resource_kind text, resource_id text);
     create table manuscripts(id text primary key, status text not null);
-    create table bibliographic_items(id text primary key, trashed_at text);
     create table note_pages(id text primary key, status text not null);
     create table reading_note_sources(page_id text, block_id text);
   `);
@@ -60,18 +59,16 @@ test('manuscript queue authorization binds the active owner and exact resource i
   await closed(authorize(db, intent({kind: 'manuscript', manuscriptId: resource})));
 });
 
-test('paper queue authorization rejects trashed and missing papers', async t => {
-  const {db, resource, intent, bind} = await fixture(t);
+// The item's own state is not Core's decision: the package that provides the kind
+// confirms it before the edit (`reading-scope.test.mts`).
+test('paper queue authorization rejects missing resources and archived conversations', async t => {
+  const {db, conversation, resource, intent, bind} = await fixture(t);
   await bind('paper');
-  await db.run('insert into bibliographic_items values(?1, null)', [resource]);
   await authorize(db, intent({kind: 'paper', paperId: resource}));
   await closed(authorize(db, intent({kind: 'paper', paperId: randomUUID()})));
-  await db.run("update bibliographic_items set trashed_at='2026-11-19T00:00:00Z'");
-  await closed(authorize(db, intent({kind: 'paper', paperId: resource})));
-  await db.run('delete from bibliographic_items');
+  await db.run('update agent_conversations set archived=1 where id=?1', [conversation]);
   await closed(authorize(db, intent({kind: 'paper', paperId: resource})));
 });
-
 test('ordinary note queue authorization excludes reading-note pages and inactive owners', async t => {
   const {db, resource, intent, bind} = await fixture(t);
   await bind('note');

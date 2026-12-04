@@ -45,7 +45,8 @@ export async function attachPluginData(app:Pick<RuntimeComposition,'platform'|'c
   // A kind two packages both claim stays with Core; neither package is asked against the other.
   if(provided.conflicts.length>0)app.platform.report(`上下文来源有多个提供方，改由工作台读取：${provided.conflicts.join('、')}`);
   // A kind of submission two packages both claim has no provider; neither is asked for its instructions.
-  const kinds=SessionKindProviders.new(pluginData);
+  // The same runner asks a provider whether a session of its kind is within its scope.
+  const kinds=SessionKindProviders.new(pluginData,run);
   if(kinds.conflicts.length>0)app.platform.report(`提交类型有多个提供方，这些类型没有提供方：${kinds.conflicts.join('、')}`);
   return {...sources,pluginData,agentToolSource:pluginToolSource(pluginData,run),...(provided.providers===null?{}:{contextSourceProviders:provided.providers}),...(kinds.providers===null?{}:{sessionKinds:kinds.providers})};
 }
