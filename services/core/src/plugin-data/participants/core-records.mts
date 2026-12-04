@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {NoteDocumentSerde} from '@research-assistant/workbench-backend-sdk/note-document';
+import {configuredSpaceIn} from '../../ai/embedding-settings.mts';
 import {coreReferenceKeepers} from '../../agent/repository/record-references.mts';
 import {projectionRuntimeFor} from '../../notes/catalog/text-projection.mts';
 import {analyzeWithExternalAssets} from '../../notes/document-analysis.mts';
@@ -240,6 +241,16 @@ export function registerCoreRecordsParticipants(registry: PluginParticipantRegis
           await keeper.removeFor(context.db, id);
         }
         return {released: true};
+      },
+    },
+  });
+
+  registry.register('core.ai', {
+    embeddingSpace: {
+      access: 'read',
+      async handle(context) {
+        const space = await configuredSpaceIn(context.db);
+        return space === null ? null : {region: space.region, modelId: space.modelId};
       },
     },
   });
