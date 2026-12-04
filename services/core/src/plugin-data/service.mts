@@ -157,7 +157,10 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
         return decodeJsonValue(new TextEncoder().encode(String(receipt.result_json)));
       }
     }
-    const activePolicy: PluginDataPolicy = {prefix: data.prefix, mode: 'operation', access, objects: schema.objects, hostTriggers: schema.hostTriggers, reads: data.reads, references: schema.references};
+    // Host names include Core's own common table expressions for every statement;
+    // the connection refuses a plugin statement that shadows one of them.
+    const activePolicy: PluginDataPolicy = {prefix: data.prefix, mode: 'operation', access, objects: schema.objects,
+      hostTriggers: [...schema.hostTriggers, ...(schema.hostCtes ?? [])], reads: data.reads, references: schema.references};
     await db.pluginPolicy(activePolicy); policy = true;
     const maxDeadline = Date.now() + deadlineMs + 125_000;
     let deadline = Date.now() + deadlineMs;
@@ -252,12 +255,6 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
           message: '语句未声明，或只读操作请求了写入语句。'}}, request.signal);
         continue;
       }
-      const useHostCtes = statement.grant().access === 'write'
-        && (schema.hostCtes?.length ?? 0) > 0
-        && !/\bwith\b/iu.test(statement.sql());
-      if (useHostCtes) {
-        await db.pluginPolicy({...activePolicy, hostTriggers: [...schema.hostTriggers, ...schema.hostCtes!]});
-      }
       try {
         result = await executeOnConnection(db, statement, {id: statement.grant().id, version: statement.grant().version, arguments: message.arguments},
           statement.grant().access, true);
@@ -268,8 +265,6 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
         await backend.send({type: 'error', id, sequence: message.sequence, error: {code: denied ? 'plugin_data_denied' : cause.code,
           message: denied ? '插件只能访问自己的数据。' : cause.message, details: plainJson(cause.toJSON() as JsonValue)}}, request.signal);
         continue;
-      } finally {
-        if (useHostCtes) await db.pluginPolicy(activePolicy);
       }
       await backend.send({type: 'result', id, sequence: message.sequence, result}, request.signal);
     }

@@ -2,6 +2,7 @@ import type {Connection} from '../storage/connection.mts';
 import {SafeDatabaseError} from '../runtime-plugins/native/safe-database-error.mts';
 import type {PluginData} from './declaration.mts';
 import {PluginDataError} from './errors.mts';
+import {cteNames} from '../storage/plugin-sql-ctes.mts';
 
 /** A Core trigger on a Core table, or a Core view, that still reaches a table
  * the plugin took over. Core records it when the table is first taken over,
@@ -13,8 +14,10 @@ export interface PluginCrossing {readonly kind: 'trigger' | 'view'; readonly nam
 export type PluginSchemaStatus = {readonly kind: 'ready'; readonly version: number; readonly objects: readonly string[];
     /** Triggers on the plugin's tables whose statements are Core's, not the plugin's. */
     readonly hostTriggers: readonly string[];
-    /** CTE names declared inside Core's own hostTriggers/views; enabled only for
-     * write statements whose SQL contains no WITH clause. */
+    /** Names of common table expressions inside Core's host triggers, the views
+     * they use and the Core views the plugin declares. They are host names for
+     * every plugin statement, which may not define an expression of its own
+     * under one of them. */
     readonly hostCtes?: readonly string[];
     /** Parent key columns of Core tables the plugin's tables reference. */
     readonly references: readonly (readonly [string, string])[];
@@ -193,49 +196,54 @@ async function adoptedObjects(connection: Connection, plugin: PluginData): Promi
   }
   const own = (name: string): boolean => name.startsWith(plugin.prefix) || objects.has(name);
   const all = await schema(connection);
+  // SQLite reports the name of a common table expression where it otherwise
+  // names the trigger or view whose SQL runs, so Core's expressions need the
+  // same trust as the object that contains them. A plugin statement cannot
+  // define an expression under one of these names: the connection refuses it.
   const hostCtes = new Set<string>();
-  if (hostTriggers.size > 0) {
-    const adoptedTables = new Set((await adoptions(connection)).keys());
-    const coreTable = (name: string): boolean => !own(name) && !adoptedTables.has(name) && !name.includes('__');
-    const triggersByName = new Map(all.triggers.map(item => [lower(item.name), item]));
-    const viewsByName = new Map(all.views.map(item => [lower(item.name), item]));
-    const coreTriggersByTable = new Map<string, readonly SchemaRow[]>();
-    for (const item of all.triggers) {
-      const table = lower(item.tbl_name);
-      if (!coreTable(table)) continue;
-      coreTriggersByTable.set(table, [...(coreTriggersByTable.get(table) ?? []), item]);
+  const adoptedTables = new Set((await adoptions(connection)).keys());
+  const coreTable = (name: string): boolean => !own(name) && !adoptedTables.has(name) && !name.includes('__');
+  const triggersByName = new Map(all.triggers.map(item => [lower(item.name), item]));
+  const viewsByName = new Map(all.views.map(item => [lower(item.name), item]));
+  const coreTriggersByTable = new Map<string, readonly SchemaRow[]>();
+  for (const item of all.triggers) {
+    const table = lower(item.tbl_name);
+    if (!coreTable(table)) continue;
+    coreTriggersByTable.set(table, [...(coreTriggersByTable.get(table) ?? []), item]);
+  }
+  const writeTarget = /(?:insert\s+(?:or\s+[a-z]+\s+)?into|update\s+(?:or\s+[a-z]+\s+)?|delete\s+from)\s+(?:main\.)?"?([a-z][a-z0-9_]*)"?/giu;
+  const fromTarget = /(?:from|join)\s+(?:main\.)?"?([a-z][a-z0-9_]*)"?/giu;
+  const pluginSql = [...all.triggers, ...all.views].filter(item => own(lower(item.name))).map(item => item.sql).join('\n');
+  const hostCte = (sql: string): void => {
+    for (const cteName of cteNames(sql) ?? []) {
+      if (!own(cteName) && !hostTriggers.has(cteName) && !mentions(pluginSql, cteName)) hostCtes.add(cteName);
     }
-    const writeTarget = /(?:insert\s+(?:or\s+[a-z]+\s+)?into|update\s+(?:or\s+[a-z]+\s+)?|delete\s+from)\s+(?:main\.)?"?([a-z][a-z0-9_]*)"?/giu;
-    const fromTarget = /(?:from|join)\s+(?:main\.)?"?([a-z][a-z0-9_]*)"?/giu;
-    const cteTarget = /\bwith\s+(?:recursive\s+)?([a-z][a-z0-9_]*)\s*(?:\([^)]*\))?\s*as\b/giu;
-    const pluginSql = [...all.triggers, ...all.views].filter(item => own(lower(item.name))).map(item => item.sql).join('\n');
-    const queue = [...hostTriggers];
-    while (queue.length > 0) {
-      const current = queue.shift()!;
-      const trigger = triggersByName.get(current);
-      const sql = trigger?.sql ?? viewsByName.get(current)?.sql ?? '';
-      if (sql === '') continue;
-      for (const match of sql.matchAll(cteTarget)) {
-        const cteName = lower(match[1]!);
-        if (!own(cteName) && !hostTriggers.has(cteName) && !mentions(pluginSql, cteName)) hostCtes.add(cteName);
+  };
+  const queue = [...hostTriggers];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    const trigger = triggersByName.get(current);
+    const sql = trigger?.sql ?? viewsByName.get(current)?.sql ?? '';
+    if (sql === '') continue;
+    hostCte(sql);
+    for (const match of sql.matchAll(fromTarget)) {
+      const viewName = lower(match[1]!);
+      if (viewsByName.has(viewName) && !own(viewName) && !viewName.includes('__') && !hostTriggers.has(viewName)) {
+        hostTriggers.add(viewName); queue.push(viewName);
       }
-      for (const match of sql.matchAll(fromTarget)) {
-        const viewName = lower(match[1]!);
-        if (viewsByName.has(viewName) && !own(viewName) && !viewName.includes('__') && !hostTriggers.has(viewName)) {
-          hostTriggers.add(viewName); queue.push(viewName);
-        }
-      }
-      if (trigger === undefined) continue;
-      for (const match of sql.matchAll(writeTarget)) {
-        const list = coreTriggersByTable.get(lower(match[1]!));
-        if (list === undefined) continue;
-        for (const cascaded of list) {
-          const triggerName = lower(cascaded.name);
-          if (!hostTriggers.has(triggerName)) {hostTriggers.add(triggerName); queue.push(triggerName);}
-        }
+    }
+    if (trigger === undefined) continue;
+    for (const match of sql.matchAll(writeTarget)) {
+      const list = coreTriggersByTable.get(lower(match[1]!));
+      if (list === undefined) continue;
+      for (const cascaded of list) {
+        const triggerName = lower(cascaded.name);
+        if (!hostTriggers.has(triggerName)) {hostTriggers.add(triggerName); queue.push(triggerName);}
       }
     }
   }
+  // The Core views the plugin declares are read the same way.
+  for (const view of plugin.reads) hostCte(viewsByName.get(lower(view))?.sql ?? '');
   const tables = all.tables.map(lower);
   return {
     objects: [...objects].sort(),

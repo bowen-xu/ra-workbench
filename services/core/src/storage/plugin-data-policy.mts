@@ -63,8 +63,13 @@ function decide(policy: PluginDataPolicy, {code, argument1, argument2, database,
   const main = database === null || database === 'main';
   // Core's SQL runs inside a trigger Core owns on the plugin's table, or
   // inside a Core view the plugin declared it reads.
+  // SQLite names the innermost trigger, view or common table expression whose
+  // SQL is being compiled. A name that is neither a registered Core trigger
+  // nor a declared Core view is the plugin's own object or a common table
+  // expression of its statement: both are the plugin's SQL and get no host
+  // privilege. The connection refuses a statement that defines a common table
+  // expression under the name of a Core trigger or view it trusts.
   const through = lower(accessor), hostTrigger = through !== null && hostTriggers.has(through), hostView = through !== null && reads.has(through);
-  if (through !== null && !hostTrigger && !hostView && !own(through)) return 'deny';
   const host = hostTrigger || hostView;
   switch (code) {
     case SELECT: case RECURSIVE: return 'allow';

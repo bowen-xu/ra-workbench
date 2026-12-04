@@ -150,7 +150,7 @@ async function serve(
   const {target, schema} = provider;
   const policy: PluginDataPolicy = {
     prefix: target.prefix, mode: 'operation', access: 'read',
-    objects: schema.objects, hostTriggers: schema.hostTriggers,
+    objects: schema.objects, hostTriggers: [...schema.hostTriggers, ...(schema.hostCtes ?? [])],
     reads: target.reads, references: schema.references,
   };
   const nextChain = [...chain, target.pluginId];

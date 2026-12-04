@@ -10,6 +10,7 @@ import {NativeSqliteError, type FunctionOptions, type IntegerMode, type SqlValue
 import {NativeBackup} from './backup.mts';
 import {authorizer as observationAuthorizer} from './authorizer.mts';
 import {authorizePluginData, type PluginDataPolicy} from '../plugin-data-policy.mts';
+import {cteNames} from '../plugin-sql-ctes.mts';
 import {sqlInputDiagnostic} from '../sql-input-error.mts';
 import {sqlErrorMessages, sqlTriggerMessage} from '../sql-error-messages.mts';
 import type {SqlObservation} from '../sql-authorizer.mts';
@@ -47,6 +48,8 @@ export class NativeConnection implements AsyncDisposable {
   private callbackDepth = 0;
   private callbackFailure: {cause: unknown} | undefined;
   private currentAuthorizer: Callback | undefined;
+  /** Names whose SQL runs with Core's privilege while a plugin policy is installed. */
+  private pluginHostNames: ReadonlySet<string> | undefined;
   private readonly hooks = new Map<HookKind, Callback>();
   private mode: IntegerMode;
   private isOpen = true;
@@ -141,7 +144,7 @@ export class NativeConnection implements AsyncDisposable {
     if(mode==='number')throw new RangeError('SQLITE_INTEGER_PRECISION_LOSS');return exact;
   }
   exec(sql: string): Promise<void> {return this.exclusive(async()=>{const query=sqlText(sql),reservation=this.extentAccount===undefined?undefined:this.extentAccount.reserve(65536n+BigInt(Buffer.byteLength(query))*4n,'admission');try{this.callbackFailure=undefined;this.check(await asynchronous(this.api.exec,[this.handle,query,null,null,null]),'exec');await this.observeExtent();}finally{reservation?.close();}});}
-  async prepare(sql: string, options?: {integerMode: IntegerMode}): Promise<NativeStatement> {return this.exclusive(async()=>{const output:unknown[]=[null];this.callbackFailure=undefined;this.check(await asynchronous(this.api.prepare,[this.handle,sqlText(sql),-1,output,null]),'prepare');if(output[0]==null)throw new NativeSqliteError(21,'empty_statement');const statement=new NativeStatement(this,output[0],options?.integerMode);this.statements.add(statement);return statement;});}
+  async prepare(sql: string, options?: {integerMode: IntegerMode}): Promise<NativeStatement> {return this.exclusive(async()=>{this.refuseShadowingCtes(sql);const output:unknown[]=[null];this.callbackFailure=undefined;this.check(await asynchronous(this.api.prepare,[this.handle,sqlText(sql),-1,output,null]),'prepare');if(output[0]==null)throw new NativeSqliteError(21,'empty_statement');const statement=new NativeStatement(this,output[0],options?.integerMode);this.statements.add(statement);return statement;});}
   get<T=Row>(sql: string,...args: unknown[]): Promise<T|undefined> {return this.exclusive(async()=>{const statement=await this.prepare(sql);try{await statement.bind(...args);return await statement.get<T>();}finally{await statement.finish();}});}
   all<T=Row>(sql: string,...args: unknown[]): Promise<T[]> {return this.exclusive(async()=>{const statement=await this.prepare(sql);try{await statement.bind(...args);return await statement.all<T>();}finally{await statement.finish();}});}
   run(sql: string,...args: unknown[]): Promise<RunResult> {return this.exclusive(async()=>{const query=sqlText(sql),reservation=this.extentAccount===undefined?undefined:this.extentAccount.reserve(65536n+(BigInt(Buffer.byteLength(query))+args.reduce<bigint>((total,value)=>total+bindBytes(value),0n))*4n,'admission');try{const statement=await this.prepare(query);try{await statement.bind(...args);return await statement.runWithAdmission(args,false);}finally{await statement.finish();}}finally{reservation?.close();}});}
@@ -248,7 +251,17 @@ export class NativeConnection implements AsyncDisposable {
   interrupt(): void {if(this.open&&!this.nativeClosing&&this.backupDestination===undefined)this.api.interrupt(this.handle);}
   async observe(rules: readonly SqlObservation[] | null): Promise<void> {this.authorizer(rules === null ? null : observationAuthorizer(rules));}
   /** Shares the authorizer slot with test observations; Core never uses both at once. */
-  async pluginPolicy(policy: PluginDataPolicy | null): Promise<void> {this.authorizer(policy === null ? null : context => authorizePluginData(policy, context));}
+  async pluginPolicy(policy: PluginDataPolicy | null): Promise<void> {
+    this.authorizer(policy === null ? null : context => authorizePluginData(policy, context));
+    this.pluginHostNames = policy === null ? undefined : new Set([...policy.hostTriggers, ...policy.reads]);
+  }
+  /** SQLite names a common table expression like a trigger or view, so a plugin
+   * statement may not define one under the name of a Core object it trusts. */
+  private refuseShadowingCtes(sql: string): void {
+    const names = cteNames(sql), host = this.pluginHostNames;
+    if (host === undefined || (names !== null && !names.some(name => host.has(name)))) return;
+    throw new NativeSqliteError(23, 'plugin_cte_shadows_core_object');
+  }
   backup(filename: string, destinationName = 'main', sourceName = 'main', filenameIsDestination = true): NativeBackup {
     if(destinationName!=='main'||sourceName!=='main'||typeof filenameIsDestination!=='boolean')throw new NativeSqliteError(21,'backup_options');
     // The backup peer is a physical owner of the same SQLite/WAL/SHM set.

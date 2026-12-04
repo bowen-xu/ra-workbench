@@ -32,7 +32,11 @@ test('authorization keeps a plugin to its own objects', () => {
   assert.equal(at(migration, 1, 'sqlite_autoindex_note_pages_1', 'note_pages'), 'deny');
   assert.equal(at(op, 31, null, 'json_extract'), 'allow');
   assert.equal(at(op, 31, null, 'ra_note_sort_key_v1'), 'deny');
-  assert.equal(at(op, 20, 'sample_notes__notes', 'id', 'core_trigger'), 'deny', 'statements of foreign triggers');
+  // SQLite names a common table expression, or the plugin's own object, where it
+  // names a trigger or view. That SQL is the plugin's own: it reaches the
+  // plugin's tables and no other, whatever the context is called.
+  assert.equal(at(op, 20, 'sample_notes__notes', 'id', 'k'), "allow", "the plugin's SQL inside its own context");
+  assert.equal(at(op, 20, 'note_pages', 'id', 'k'), 'deny', 'a context name grants nothing');
   assert.equal(authorizePluginData(op, {code: 20, argument1: 'sample_notes__notes', argument2: 'id', database: 'temp', accessor: null}), 'deny');
   // Core's trigger on the plugin's table may change Core tables; the plugin's
   // own trigger, and a trigger nobody owns, may not.
@@ -41,7 +45,8 @@ test('authorization keeps a plugin to its own objects', () => {
   assert.equal(at(hosted, 20, 'legacy_notes', 'id', 'legacy_gc'), 'allow');
   assert.equal(at(hosted, 18, 'gc_registry', null, 'legacy_trim'), 'deny');
   assert.equal(at(hosted, 20, 'gc_registry', 'id', 'legacy_trim'), 'deny');
-  assert.equal(at(hosted, 20, 'legacy_notes', 'id', 'unknown_trigger'), 'deny');
+  assert.equal(at(hosted, 20, 'legacy_notes', 'id', 'unknown_trigger'), 'allow', 'a context nobody registered is the plugin\'s own SQL');
+  assert.equal(at(hosted, 20, 'gc_registry', 'id', 'unknown_trigger'), 'deny');
   assert.equal(at(hosted, 2, 'x', null, 'legacy_gc'), 'deny', "Core's trigger cannot change the schema in an operation");
   const readOnly = policy('operation', 'read', {hostTriggers: ['legacy_gc']});
   assert.equal(at(readOnly, 18, 'gc_registry', null, 'legacy_gc'), 'deny', 'a read operation changes nothing, through a trigger of Core neither');
