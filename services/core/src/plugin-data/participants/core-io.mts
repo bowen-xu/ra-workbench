@@ -1,6 +1,7 @@
 import {spawn} from 'node:child_process';
+import {createHash, randomUUID} from 'node:crypto';
 import {isIP} from 'node:net';
-import {lstat, mkdir, open, readdir, readFile, realpath, rename, stat, unlink} from 'node:fs/promises';
+import {lstat, mkdir, open, readdir, readFile, realpath, rename, stat, unlink, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {StoredObjectRead, StoredObjectReadError} from '../../content/stored-read.mts';
@@ -13,6 +14,7 @@ import {
   type PluginParticipantRegistry,
 } from './index.mts';
 import {assertNoSymlinks, resolveWorkspaceScope, validateRelative} from './core-workspace.mts';
+import {readBoundedZip} from './core-zip.mts';
 
 const SHA256_RE = /^[0-9a-f]{64}$/u;
 const MAX_HTTP_BYTES = 4 * 1024 * 1024;
@@ -221,6 +223,152 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
         };
         await copyTree(await realpath(sourceRoot), destinationPath);
         return {destinationPath, fileCount, byteSize};
+      },
+    },
+    inspectPath: {
+      access: 'read',
+      async handle(_context, payload) {
+        const record = requirePayloadObject(payload, '外部路径检查请求无效。');
+        const sourcePath = requirePayloadString(record, 'sourcePath', '源路径无效。').trim();
+        if (!path.isAbsolute(sourcePath) || sourcePath.includes('\0')) {
+          throw new ParticipantError('invalid_input', '源路径必须是绝对路径。');
+        }
+        const info = await lstat(sourcePath).catch(() => undefined);
+        if (info === undefined) throw new ParticipantError('not_found', '找不到源路径。');
+        if (info.isSymbolicLink()) throw new ParticipantError('unsafe_path', '不允许读取符号链接路径。');
+        if (info.isFile()) {
+          if (info.size > 128 * 1024 * 1024) throw new ParticipantError('file_too_large', '归档文件超过大小限制。');
+          const bytes = await readFile(sourcePath);
+          const entries = readBoundedZip(bytes);
+          const byteSize = entries.reduce((sum, e) => sum + e.bytes.byteLength, 0);
+          return {kind: 'zip', fileCount: entries.length, byteSize, files: entries.map(e => e.relativePath)};
+        }
+        if (!info.isDirectory()) throw new ParticipantError('invalid_input', '源路径既不是目录也不是归档文件。');
+        const files: string[] = [];
+        let byteSize = 0;
+        const collect = async (dir: string, prefix: string): Promise<void> => {
+          for (const item of (await readdir(dir, {withFileTypes: true})).sort((a, b) => a.name.localeCompare(b.name))) {
+            if (item.name.startsWith('.') || item.name === '__MACOSX') continue;
+            const rel = prefix === '' ? item.name : `${prefix}/${item.name}`;
+            const full = path.join(dir, item.name);
+            const st = await lstat(full);
+            if (st.isSymbolicLink()) throw new ParticipantError('unsafe_path', '源目录不允许符号链接。');
+            if (st.isDirectory()) await collect(full, rel);
+            else if (st.isFile()) {
+              files.push(validateRelative(rel));
+              byteSize += st.size;
+              if (files.length > 10_000 || byteSize > 512 * 1024 * 1024) throw new ParticipantError('file_too_large', '源目录超过大小或文件数上限。');
+            }
+          }
+        };
+        await collect(await realpath(sourcePath), '');
+        return {kind: 'directory', fileCount: files.length, byteSize, files};
+      },
+    },
+    importPathToWorkspace: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '外部目录导入请求无效。');
+        const sourcePath = requirePayloadString(record, 'sourcePath', '源路径无效。').trim();
+        const subpath = validateRelative(optionalPayloadString(record, 'subpath', '目标子路径无效。') ?? '', true);
+        if (!path.isAbsolute(sourcePath) || sourcePath.includes('\0')) {
+          throw new ParticipantError('invalid_input', '源路径必须是绝对路径。');
+        }
+        const info = await lstat(sourcePath).catch(() => undefined);
+        if (info === undefined) throw new ParticipantError('not_found', '找不到源路径。');
+        if (info.isSymbolicLink()) throw new ParticipantError('unsafe_path', '不允许导入符号链接路径。');
+        const scopeRoot = await resolveWorkspaceScope(context, record, true);
+        const targetBase = await assertNoSymlinks(scopeRoot, subpath);
+        await mkdir(targetBase, {recursive: true});
+        const imported: JsonValue[] = [];
+        const writeOne = async (rel: string, bytes: Uint8Array): Promise<void> => {
+          const validRel = validateRelative(rel);
+          const full = await assertNoSymlinks(targetBase, validRel);
+          await mkdir(path.dirname(full), {recursive: true});
+          const temp = `${full}.tmp-${randomUUID()}`;
+          try {await writeFile(temp, bytes, {mode: 0o600}); await rename(temp, full);}
+          catch (cause) {await unlink(temp).catch(() => undefined); throw cause;}
+          imported.push({relativePath: validRel, byteSize: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex')});
+        };
+        if (info.isFile()) {
+          if (info.size > 128 * 1024 * 1024) throw new ParticipantError('file_too_large', '归档文件超过大小限制。');
+          for (const entry of readBoundedZip(await readFile(sourcePath))) await writeOne(entry.relativePath, entry.bytes);
+          return {files: imported};
+        }
+        if (!info.isDirectory()) throw new ParticipantError('invalid_input', '源路径既不是目录也不是归档文件。');
+        let totalBytes = 0;
+        const copyDir = async (dir: string, prefix: string): Promise<void> => {
+          for (const item of (await readdir(dir, {withFileTypes: true})).sort((a, b) => a.name.localeCompare(b.name))) {
+            if (item.name.startsWith('.') || item.name === '__MACOSX') continue;
+            const rel = prefix === '' ? item.name : `${prefix}/${item.name}`;
+            const full = path.join(dir, item.name);
+            const st = await lstat(full);
+            if (st.isSymbolicLink()) throw new ParticipantError('unsafe_path', '源目录不允许符号链接。');
+            if (st.isDirectory()) await copyDir(full, rel);
+            else if (st.isFile()) {
+              totalBytes += st.size;
+              if (imported.length >= 10_000 || totalBytes > 512 * 1024 * 1024) throw new ParticipantError('file_too_large', '源目录超过大小或文件数上限。');
+              await writeOne(rel, await readFile(full));
+            }
+          }
+        };
+        await copyDir(await realpath(sourcePath), '');
+        return {files: imported};
+      },
+    },
+    importFilesToWorkspace: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '外部文件导入请求无效。');
+        const rawSources = record.sourcePaths;
+        if (!Array.isArray(rawSources) || rawSources.length === 0 || rawSources.length > 500 || rawSources.some(s => typeof s !== 'string')) {
+          throw new ParticipantError('invalid_input', '待导入文件列表无效。');
+        }
+        const subpath = validateRelative(optionalPayloadString(record, 'subpath', '目标子路径无效。') ?? '', true);
+        const destDir = validateRelative(optionalPayloadString(record, 'destinationDirectory', '目标目录无效。') ?? '', true);
+        const scopeRoot = await resolveWorkspaceScope(context, record, true);
+        const targetBase = await assertNoSymlinks(scopeRoot, subpath);
+        await mkdir(targetBase, {recursive: true});
+        const imported: JsonValue[] = [];
+        for (const rawPath of rawSources as string[]) {
+          const src = rawPath.trim();
+          if (!path.isAbsolute(src) || src.includes('\0')) throw new ParticipantError('invalid_input', '源文件路径必须是绝对路径。');
+          const st = await lstat(src).catch(() => undefined);
+          if (st === undefined) throw new ParticipantError('not_found', '找不到待导入文件。');
+          if (st.isSymbolicLink()) throw new ParticipantError('unsafe_path', '不允许导入符号链接文件。');
+          if (!st.isFile()) throw new ParticipantError('invalid_input', '只能导入普通文件。');
+          if (st.size > 64 * 1024 * 1024) throw new ParticipantError('file_too_large', '单个文件超过 64 MiB 上限。');
+          const name = path.basename(src);
+          const rel = validateRelative(destDir === '' ? name : `${destDir}/${name}`);
+          const full = await assertNoSymlinks(targetBase, rel);
+          if (await lstat(full).then(() => true, () => false)) throw new ParticipantError('file_conflict', `目标工作区文件已存在：${rel}`);
+          const bytes = await readFile(src);
+          await mkdir(path.dirname(full), {recursive: true});
+          const temp = `${full}.tmp-${randomUUID()}`;
+          try {await writeFile(temp, bytes, {mode: 0o600}); await rename(temp, full);}
+          catch (cause) {await unlink(temp).catch(() => undefined); throw cause;}
+          imported.push({sourcePath: src, relativePath: rel, byteSize: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex')});
+        }
+        return {files: imported};
+      },
+    },
+  });
+
+  registry.register('core.plugin-operations', {
+    invokeRead: {
+      access: 'read',
+      async handle(context, payload) {
+        if (context.invokePluginRead === undefined) {
+          throw new ParticipantError('capability_unavailable', '跨插件只读调用未就绪。');
+        }
+        const record = requirePayloadObject(payload, '跨插件只读调用请求无效。');
+        const capability = requirePayloadString(record, 'capability', '目标能力名称无效。').trim();
+        const operation = requirePayloadString(record, 'operation', '目标操作名称无效。').trim();
+        const nestedPayload = record.payload ?? {};
+        if (capability.length === 0 || operation.length === 0) {
+          throw new ParticipantError('invalid_input', '目标能力或操作不能为空。');
+        }
+        return context.invokePluginRead(capability, operation, nestedPayload);
       },
     },
   });

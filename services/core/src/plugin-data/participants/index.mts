@@ -25,6 +25,7 @@ export interface ParticipantContext {
   readonly store: AppStore;
   readonly signal?: AbortSignal;
   readonly revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>;
+  readonly invokePluginRead?: (capability: string, operation: string, payload: JsonValue) => Promise<JsonValue>;
 }
 
 export interface ParticipantAction {
