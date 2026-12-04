@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto';
+import {createHash, randomUUID} from 'node:crypto';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {NoteDocumentSerde} from '@research-assistant/workbench-backend-sdk/note-document';
 import {configuredSpaceIn} from '../../ai/embedding-settings.mts';
@@ -251,6 +251,101 @@ export function registerCoreRecordsParticipants(registry: PluginParticipantRegis
       async handle(context) {
         const space = await configuredSpaceIn(context.db);
         return space === null ? null : {region: space.region, modelId: space.modelId};
+      },
+    },
+    indexRepresentation: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '语义表示索引请求无效。');
+        const subjectKind = requirePayloadString(record, 'subjectKind', '主体类型无效。').trim();
+        const subjectId = requirePayloadString(record, 'subjectId', '主体标识无效。').trim();
+        const representationKind = requirePayloadString(record, 'representationKind', '表示类型无效。').trim();
+        const namespace = requirePayloadString(record, 'namespace', '命名空间无效。').trim();
+        const language = requirePayloadString(record, 'language', '语言字段无效。');
+        const renderVersion = requirePayloadString(record, 'renderVersion', '渲染版本无效。').trim();
+        const renderedText = requirePayloadString(record, 'renderedText', '渲染文本无效。');
+        const inputSha256 = requirePayloadString(record, 'inputSha256', '内容摘要无效。').trim();
+        const instructionSetVersion = optionalPayloadString(record, 'instructionSetVersion', '指令集版本无效。') ?? 'v1';
+        const revRaw = record.subjectRevision;
+        if (typeof revRaw !== 'number' || !Number.isSafeInteger(revRaw) || revRaw < 1) {
+          throw new ParticipantError('invalid_input', '主体版本无效。');
+        }
+        const dimRaw = record.dimension ?? 1024;
+        if (typeof dimRaw !== 'number' || !Number.isSafeInteger(dimRaw) || dimRaw < 1 || dimRaw > 8192) {
+          throw new ParticipantError('invalid_input', '向量维度无效。');
+        }
+        if (subjectKind.length === 0 || subjectId.length === 0 || representationKind.length === 0 || namespace.length === 0) {
+          throw new ParticipantError('invalid_input', '语义表示标识字段不能为空。');
+        }
+        const existingRep = await context.db.get<{id: string}>(
+          'select id from semantic_representations where subject_kind = ?1 and subject_id = ?2 and subject_revision = ?3 and representation_kind = ?4 and language = ?5 and render_version = ?6',
+          subjectKind, subjectId, revRaw, representationKind, language, renderVersion,
+        );
+        let representationId: string;
+        if (existingRep !== undefined) {
+          representationId = String(existingRep.id);
+        } else {
+          await context.db.run(
+            "update embedding_outbox_jobs set status = 'canceled', error_code = 'superseded_representation', lease_owner = null, lease_expires_at = null, finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') where status in ('queued', 'running') and embedding_record_id in (select r.id from embedding_records r join semantic_representations sr on sr.id = r.representation_id where sr.subject_kind = ?1 and sr.subject_id = ?2 and sr.subject_revision < ?3)",
+            [subjectKind, subjectId, revRaw],
+          );
+          await context.db.run(
+            "update embedding_records set status = 'tombstoned', error_code = 'superseded_representation', stale_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') where status != 'tombstoned' and representation_id in (select id from semantic_representations where subject_kind = ?1 and subject_id = ?2 and subject_revision < ?3)",
+            [subjectKind, subjectId, revRaw],
+          );
+          representationId = randomUUID();
+          await context.db.run(
+            "insert into semantic_representations (id, subject_kind, subject_id, subject_revision, representation_kind, namespace, language, render_version, rendered_text, input_sha256, created_at) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+            [representationId, subjectKind, subjectId, revRaw, representationKind, namespace, language, renderVersion, renderedText, inputSha256],
+          );
+        }
+        const configured = await configuredSpaceIn(context.db);
+        if (configured === null) return {representationId, queued: false};
+        const region = configured.region.trim(), modelId = configured.modelId.trim();
+        const sha = (value: string) => createHash('sha256').update(value).digest('hex');
+        const spaceId = `space-${sha(`qwen-embedding|${region}|${modelId}|${dimRaw}|float32|cosine|l2|document|query|${instructionSetVersion}`).slice(0, 32)}`;
+        await context.db.run(
+          "insert into embedding_spaces (id, provider_id, region, model_id, model_revision, dimension, scalar_type, distance_metric, normalization, document_input_role, query_input_role, instruction_set_version, created_at) values (?1, 'qwen-embedding', ?2, ?3, ?3, ?4, 'float32', 'cosine', 'l2', 'document', 'query', ?5, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) on conflict(id) do nothing",
+          [spaceId, region, modelId, dimRaw, instructionSetVersion],
+        );
+        const activeGen = await context.db.get<{id: string; generation: number | bigint}>(
+          "select id, generation from embedding_index_generations where embedding_space_id = ?1 and namespace = ?2 and status = 'active'",
+          spaceId, namespace,
+        );
+        let generationId: string;
+        let generation: number;
+        if (activeGen !== undefined) {
+          generationId = String(activeGen.id);
+          generation = Number(activeGen.generation);
+        } else {
+          const nextRow = await context.db.get<{next_gen: number | bigint}>(
+            'select coalesce(max(generation), 0) + 1 as next_gen from embedding_index_generations where embedding_space_id = ?1 and namespace = ?2',
+            spaceId, namespace,
+          );
+          generation = Number(nextRow?.next_gen ?? 1);
+          generationId = randomUUID();
+          const relPath = `${spaceId}/generation-${String(generation).padStart(6, '0')}`;
+          await context.db.run(
+            "insert into embedding_index_generations (id, namespace, embedding_space_id, backend_kind, generation, status, relative_database_path, lance_table, index_kind, config_json, created_at, activated_at) values (?1, ?2, ?3, 'lancedb', ?4, 'active', ?5, ?2, 'exact', '{}', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+            [generationId, namespace, spaceId, generation, relPath],
+          );
+        }
+        const existingJob = await context.db.get<{id: string}>(
+          'select j.id from embedding_records r join embedding_outbox_jobs j on j.embedding_record_id = r.id where r.representation_id = ?1 and r.embedding_space_id = ?2 and r.index_generation_id = ?3 order by j.attempt desc limit 1',
+          representationId, spaceId, generationId,
+        );
+        if (existingJob !== undefined) return {representationId, queued: true, jobId: String(existingJob.id)};
+        const recordId = randomUUID(), jobId = randomUUID();
+        const rowId = `row-${sha(`${representationId}|${spaceId}|${generation}`).slice(0, 32)}`;
+        await context.db.run(
+          "insert into embedding_records (id, representation_id, embedding_space_id, index_generation_id, lance_table, lance_row_id, vector_encoding, status, created_at, updated_at) values (?1, ?2, ?3, ?4, ?5, ?6, 'float32', 'queued', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+          [recordId, representationId, spaceId, generationId, namespace, rowId],
+        );
+        await context.db.run(
+          "insert into embedding_outbox_jobs (id, embedding_record_id, attempt, status, idempotency_key, created_at) values (?1, ?2, 1, 'queued', ?3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+          [jobId, recordId, `embedding:${recordId}:1`],
+        );
+        return {representationId, queued: true, jobId};
       },
     },
   });
