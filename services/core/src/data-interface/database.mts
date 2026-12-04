@@ -20,7 +20,7 @@ import * as deletion from './sql-immediate/deletion.mts';
 import * as contextConfiguration from './sql-immediate/context-configuration.mts';
 import {inspectQueueStart} from './sql-immediate/queued-start-status.mts';
 import {inspectWritingStart} from './sql-immediate/writing-start-status.mts';
-import {inspectPaperStart} from './sql-immediate/paper-start-status.mts';
+import {inspectSubmissionStart, type StartInspection} from './sql-immediate/kind-start-status.mts';
 import {editInputQueue, inputQueueEditStatus} from './sql-immediate/queue-edit.mts';
 import type {QueueEditIntent} from './sql-immediate/queue-edit/types.mts';
 import * as createBound from './sql-immediate/create-bound.mts';
@@ -164,7 +164,7 @@ export class Database implements AsyncDisposable {
   inputQueueEditStatus(intent: QueueEditIntent) {return inputQueueEditStatus(this, intent);}
   inspectQueueStart(intent: Parameters<typeof inspectQueueStart>[1]) {return inspectQueueStart(this, intent);}
   inspectWritingStart(intent: Parameters<typeof inspectWritingStart>[1]) {return inspectWritingStart(this, intent);}
-  inspectPaperStart(intent: Parameters<typeof inspectPaperStart>[1]) {return inspectPaperStart(this, intent);}
+  inspectSubmissionStart(intent: Parameters<typeof inspectSubmissionStart>[1]): Promise<StartInspection> {return inspectSubmissionStart(this, intent);}
   completeDeletedWorkspaceGc(original: string, conversation: string, lease: string) {return deletion.completeDeletedWorkspaceGc(this, original, conversation, lease);}
   deleteConversationsBatch(prepared: Parameters<typeof deletion.deleteConversationsBatch>[1]) {return deletion.deleteConversationsBatch(this, prepared);}
   checkDeletionEpoch(operation: string, expected: string) {return deletion.checkDeletionEpoch(this, operation, expected);}

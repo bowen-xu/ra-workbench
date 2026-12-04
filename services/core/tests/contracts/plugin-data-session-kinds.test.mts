@@ -29,7 +29,7 @@ const DECLARED: PluginSubmissionKind = {kind: 'note', instructions: PREAMBLE, ch
 const BACKEND = `#!/usr/bin/env node
 import {serveBackend, BackendFailure} from ${JSON.stringify(sdk)};
 // Confirms the scope of a session of the sample kind exactly as Core states it.
-const SCOPE = {conversationId: '10000000-0000-4000-8000-000000000c01', resourceId: 'item-1', submission: {requestId: '10000000-0000-4000-8000-000000000c02', snapshotId: 'snapshot-1'}};
+const SCOPE = {conversationId: '10000000-0000-4000-8000-000000000c01', resourceId: 'item-1', submission: {requestId: '10000000-0000-4000-8000-000000000c02', scope: {snapshotId: 'snapshot-1'}}};
 await serveBackend({
   async confirm_scope({payload}) {
     if (payload.resourceId === 'broken') throw new BackendFailure('sample_broken', 'cannot answer');
@@ -115,8 +115,9 @@ test('one application start gives a kind to the package that alone provides it; 
   assert.deepEqual(SessionKindProviders.new([{pluginId: 'a', packageKey: 'a'.repeat(64), submissionKinds: [DECLARED]}, {pluginId: 'b', packageKey: 'b'.repeat(64), submissionKinds: [DECLARED]}], idle).conflicts, [DECLARED.kind]);
 
   // The scope of a session reaches the provider's operation as Core states it: the
-  // conversation, the resource and the saved submission. Anything else is outside the scope.
-  const scope = {conversationId: '10000000-0000-4000-8000-000000000c01', resourceId: 'item-1', submission: {requestId: '10000000-0000-4000-8000-000000000c02', snapshotId: 'snapshot-1'}};
+  // conversation, the resource, the saved submission and the scope claimed for it, which
+  // only the provider reads. Anything else is outside the scope.
+  const scope = {conversationId: '10000000-0000-4000-8000-000000000c01', resourceId: 'item-1', submission: {requestId: '10000000-0000-4000-8000-000000000c02', scope: {snapshotId: 'snapshot-1'}}};
   await kinds.check('templateCatalog', scope);
   const refused = (kind: 'unbound' | 'unavailable') => (cause: unknown) => cause instanceof SessionKindFailure && cause.kind === kind;
   await assert.rejects(kinds.check('templateCatalog', {...scope, submission: null}), refused('unbound'));

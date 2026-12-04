@@ -12,7 +12,7 @@ export {ContextPrepareScopeFailure} from './context-prepare/mutation.mts';
 export type {ContextPrepareStatus} from './context-prepare.mts';
 export type {ContextStartInspection} from './context-start-status.mts';
 export {DeletionFailure} from './deletion.mts';
-export type {PaperStartInspection} from './paper-start-status.mts';
+export type {StartInspection} from './kind-start-status.mts';
 export type {CancelPreviewIntent, QueuePreviewRetirement} from './preview-cancel.mts';
 export type {QueuePreviewCancelStatus} from './preview-cancel.mts';
 export type {QueuePreviewPrepareIntent, QueuePreviewPrepareSource, QueuePreviewPrepared} from './preview-prepare.mts';

@@ -80,13 +80,13 @@ test('historical SQL status and queue/deletion observations retain their origina
   await assert.rejects(f.database.materialize(), projectionFailure); f.expectRecovery();
 });
 
-test('queue writing paper and context start inspections report cached uncertainty on poison', async t => {
+test('queue writing submission and context start inspections report cached uncertainty on poison', async t => {
   const f = await fixture(t), before = await f.database.owner?.inspect(); await poison(f.database.raw);
   const common = {conversationId: conversation, requestId: operation, contextSnapshotId: input, model: model[0], manuscriptId: input};
   const reads = [
     () => f.database.inspectQueueStart({...common, inputId: input, expectedRevision: 0n, mode: 'deepSeekNonThinking'}),
     () => f.database.inspectWritingStart({...common, compactRevision: null}),
-    () => f.database.inspectPaperStart({...common, paperId: input, paperContextSnapshotId: input, mode: 'deepSeekNonThinking'}),
+    () => f.database.inspectSubmissionStart({conversationId: conversation, requestId: operation, contextSnapshotId: input, model: model[0]}),
     () => f.database.inspectContextStart({conversationId: conversation, requestId: operation, contextSnapshotId: input, queue: null, resumeQueue: false}),
   ];
   for (const read of reads) {

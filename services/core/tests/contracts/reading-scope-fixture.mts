@@ -33,10 +33,10 @@ type Binding = {readonly kind: string; readonly resourceId: string};
 type Conversation = {readonly archived: boolean; readonly bindings: readonly Binding[]};
 type Source = {readonly kind: string; readonly resourceId: string; readonly sourceId: string; readonly anchor: JsonValue | string | null};
 type Saved = {readonly turnId: string; readonly sources: readonly Source[]; readonly images: readonly {readonly sourceId: string; readonly contentSha256: string; readonly mediaType: string; readonly byteSize: string; readonly ordinal: number}[]};
-/** What Core states for a request, as the package reads it. */
+/** What Core states for a request, as the package reads it: the binding, and the scope the package alone names the fields of. */
 interface Stated {readonly conversationId: string; readonly requestId: string; readonly receipt: {readonly kind: string; readonly version: number; readonly fingerprint: string};
-  readonly expectedEpoch: string | null; readonly request: {readonly paperId: string; readonly paperContextSnapshotId: string; readonly expectedContextHash: string; readonly text: string;
-    readonly userInput: JsonValue; readonly retrieval: {readonly traceId: string; readonly query: string} | null}; readonly host?: JsonValue}
+  readonly expectedEpoch: string | null; readonly request: {readonly binding: {readonly kind: string; readonly resourceId: string}; readonly scope: {readonly snapshotId: string; readonly contextHash: string;
+    readonly retrieval?: {readonly traceId: string; readonly query: string} | null}; readonly text: string; readonly userInput: JsonValue}; readonly host?: JsonValue}
 type Fence = {readonly epoch: string; readonly position: bigint};
 type Settled = {readonly epoch: string; readonly sqlFence: string; readonly receipt: boolean};
 
@@ -85,12 +85,14 @@ async function confirm(db: Connection, participants: PluginParticipantRegistry, 
   // A submission without sources keeps the scope it was saved with.
   if (saved.sources.length === 0) {
     const scope = await db.get('select * from agent_paper_submission_scopes where conversation_id=?1 and request_id=?2', [check.conversationId, check.submission.requestId]);
-    if (scope === undefined || scope.turn_id !== saved.turnId || scope.paper_id !== check.resourceId || scope.paper_context_snapshot_id !== check.submission.snapshotId) throw 'unbound';
+    if (scope === undefined || scope.turn_id !== saved.turnId || scope.paper_id !== check.resourceId || scope.paper_context_snapshot_id !== scopeOf(check.submission).snapshotId) throw 'unbound';
   }
   if (saved.sources.length === 0 && saved.images.length === 0) throw 'unbound';
-  for (const source of saved.sources) if (!anchored(source, check.resourceId, check.submission.snapshotId)) throw source.anchor === null ? 'unavailable' : 'unbound';
+  for (const source of saved.sources) if (!anchored(source, check.resourceId, scopeOf(check.submission).snapshotId)) throw source.anchor === null ? 'unavailable' : 'unbound';
 }
-const snapshotRequest = (request: Stated['request']): {paperId: string; snapshotId: string; expectedContextHash: string} => ({paperId: request.paperId, snapshotId: request.paperContextSnapshotId, expectedContextHash: request.expectedContextHash});
+const snapshotRequest = (request: Stated['request']): {paperId: string; snapshotId: string; expectedContextHash: string} => ({paperId: request.binding.resourceId, snapshotId: request.scope.snapshotId, expectedContextHash: request.scope.contextHash});
+/** The scope a scope check claims for the saved submission: the snapshot the package saved it under. */
+const scopeOf = (submission: NonNullable<SessionScopeCheck['submission']>): {snapshotId: string} => submission.scope as {snapshotId: string};
 /** The frozen snapshot of the item, as the test's reading source states it. */
 function previewIn(store: AppStore, db: Connection, stated: Stated, fence: Fence | undefined): Promise<PaperContextPreview> {
   let source; try {source = store.requirePaperReadingSource();} catch {throw storage(stated, fence, 'unavailable', 'paper-prepare', 'paper_preparation_unavailable');}
@@ -100,7 +102,7 @@ function previewIn(store: AppStore, db: Connection, stated: Stated, fence: Fence
 /** What is settled for a request. With a receipt, the saved submission is the one the request prepared. */
 async function lookup(db: Connection, context: ParticipantContext, store: AppStore, participants: PluginParticipantRegistry, stated: Stated): Promise<Settled> {
   const fence = context.fence as Fence | undefined, request = stated.request, {conversationId, requestId} = stated;
-  try {await bound(db, participants, context, conversationId, request.paperId);} catch (code) {throw new PluginDeclaredError(String(code), 'the scope is not confirmed', {});}
+  try {await bound(db, participants, context, conversationId, request.binding.resourceId);} catch (code) {throw new PluginDeclaredError(String(code), 'the scope is not confirmed', {});}
   let settled: Settled;
   try {
     settled = await participants.invoke(context, PARTICIPANT, 'lookupPreparation', {operationId: requestId, family: stated.receipt.kind, version: stated.receipt.version, fingerprint: stated.receipt.fingerprint,
@@ -129,9 +131,9 @@ async function lookup(db: Connection, context: ParticipantContext, store: AppSto
   } catch {throw storage(stated, fence, 'unavailable', 'paper-prepare-scope', 'sql_registration_failed');}
   let expectedImages: readonly SubmissionImageReference[];
   try {expectedImages = await agentPreview.submissionImageReferencesFromPreview(await previewIn(store, db, stated, fence), db);} catch (cause) {throw previewFailure(stated, fence, cause);}
-  const valid = (saved.sources.length > 0 || saved.images.length > 0) && saved.sources.every(source => anchored(source, request.paperId, request.paperContextSnapshotId));
+  const valid = (saved.sources.length > 0 || saved.images.length > 0) && saved.sources.every(source => anchored(source, request.binding.resourceId, request.scope.snapshotId));
   const manifest = saved.images.map(image => ({source_id: image.sourceId, content_sha256: image.contentSha256, media_type: image.mediaType, byte_size: BigInt(image.byteSize), ordinal: image.ordinal}));
-  if (saved === null || !scope || scope[0] !== saved.turnId || scope[1] !== request.paperId || scope[2] !== request.paperContextSnapshotId || scope[3] !== request.expectedContextHash
+  if (saved === null || !scope || scope[0] !== saved.turnId || scope[1] !== request.binding.resourceId || scope[2] !== request.scope.snapshotId || scope[3] !== request.scope.contextHash
     || !valid || !isDeepStrictEqual(manifest, expectedImages)) throw storage(stated, fence, 'corrupt', 'paper-prepare', 'paper_prepare_result_invalid');
   return settled;
 }
@@ -145,10 +147,11 @@ async function prepare(db: Connection, context: ParticipantContext, store: AppSt
   let preview: PaperContextPreview;
   try {preview = await previewIn(store, db, stated, fence);} catch (cause) {throw previewFailure(stated, fence, cause);}
   const sources = [...agentPreview.submissionContextFromPreview(preview)];
-  if (request.retrieval !== null) {
+  if ((request.scope.retrieval ?? null) !== null) {
     const trace = store.retrievalTraceSource();
     if (trace === null) throw storage(stated, fence, 'unavailable', 'paper-prepare', 'paper_preparation_unavailable');
-    try {sources.push(await consumeIn(trace, db, new RetrievalSelection(request.retrieval.traceId, request.retrieval.query), RetrievalScope.Paper(request.paperId, request.paperContextSnapshotId)));}
+    const retrieval = request.scope.retrieval ?? null;
+    try {sources.push(await consumeIn(trace, db, new RetrievalSelection(retrieval!.traceId, retrieval!.query), RetrievalScope.Paper(request.binding.resourceId, request.scope.snapshotId)));}
     catch {throw storage(stated, fence, 'conflict', 'paper-prepare', 'paper_preparation_conflict');}
   }
   let images;
@@ -163,7 +166,7 @@ async function prepare(db: Connection, context: ParticipantContext, store: AppSt
     inserted = await participants.invoke({...context, operationAccess: 'write'}, PARTICIPANT, 'insertSubmission', {conversationId, requestId, host: hostJson,
       // The sources are plain JSON values: text and identities.
       context: sources as unknown as JsonValue, images: images.map(image => ({sourceId: image.source_id, contentSha256: image.sha256})),
-      identity: {scope: 'reading', resourceId: request.paperId, revision: request.expectedContextHash}, phase: 'paper-prepare'}) as typeof inserted;
+      identity: {scope: 'reading', resourceId: request.binding.resourceId, revision: request.scope.contextHash}, phase: 'paper-prepare'}) as typeof inserted;
   } catch (cause) {
     if (!(cause instanceof ParticipantError)) throw cause;
     // For a record Core writes, the class names the cause.
@@ -175,8 +178,8 @@ async function prepare(db: Connection, context: ParticipantContext, store: AppSt
   // The scope the submission keeps when it has no sources.
   const scope = await db.get('select paper_id,paper_context_snapshot_id,context_hash from agent_paper_submission_scopes where conversation_id=?1 and request_id=?2', [conversationId, requestId]);
   if (scope !== undefined) {
-    if (scope.paper_id !== request.paperId || scope.paper_context_snapshot_id !== request.paperContextSnapshotId || scope.context_hash !== request.expectedContextHash) throw storage(stated, fence, 'conflict', 'paper-prepare', 'paper_preparation_conflict');
-  } else await db.run('insert into agent_paper_submission_scopes(conversation_id,request_id,turn_id,paper_id,paper_context_snapshot_id,context_hash) values(?1,?2,?3,?4,?5,?6)', [conversationId, requestId, inserted.turnId, request.paperId, request.paperContextSnapshotId, request.expectedContextHash]);
+    if (scope.paper_id !== request.binding.resourceId || scope.paper_context_snapshot_id !== request.scope.snapshotId || scope.context_hash !== request.scope.contextHash) throw storage(stated, fence, 'conflict', 'paper-prepare', 'paper_preparation_conflict');
+  } else await db.run('insert into agent_paper_submission_scopes(conversation_id,request_id,turn_id,paper_id,paper_context_snapshot_id,context_hash) values(?1,?2,?3,?4,?5,?6)', [conversationId, requestId, inserted.turnId, request.binding.resourceId, request.scope.snapshotId, request.scope.contextHash]);
   try {
     const receipt = await participants.invoke({...context, operationAccess: 'write'}, PARTICIPANT, 'recordReceipt', {operationId: requestId, family: stated.receipt.kind, version: stated.receipt.version, fingerprint: stated.receipt.fingerprint, phase: 'paper-prepare'}) as {epoch: string; sqlFence: string};
     return {...receipt, receipt: true};

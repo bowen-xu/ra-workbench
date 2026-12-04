@@ -14,6 +14,7 @@ import type {PluginSubmissionKind} from '../plugin-data/submission-kinds.mts';
 import type {AppStore} from '../storage/index.mts';
 import {hostInstructions} from './host-instructions.mts';
 import {coreBindingTargetQuery} from './binding-kinds.mts';
+import type {Scope} from './kind-submission/scope.mts';
 
 export interface SessionKindProvider extends PluginSubmissionKind {
   readonly pluginId: string;
@@ -23,13 +24,15 @@ export interface SessionKindProvider extends PluginSubmissionKind {
 /** What a package confirms about the scope of a session of its kind: that the
  * conversation is its to run — bound to the resource, the resource usable — and with a
  * submission that the submission belongs to it. A queue asks about the conversation's
- * binding alone. */
+ * binding alone. `scope` is the scope the caller claims for the saved submission, as the
+ * package that provides the kind understands it (`kind-submission/scope.mts`); the package
+ * decides whether the submission was saved under it. */
 export interface SessionScopeCheck {
   readonly conversationId: string;
   /** The resource of the conversation's binding that the session is about. */
   readonly resourceId: string;
-  /** The saved submission whose scope is confirmed. */
-  readonly submission: {readonly requestId: string; readonly snapshotId: string} | null;
+  /** The saved submission whose scope is confirmed, and the scope claimed for it. */
+  readonly submission: {readonly requestId: string; readonly scope: Scope} | null;
 }
 /** What Core asks before a conversation is bound to a resource of a kind a package
  * provides: there is no conversation yet, only the resource the binding would name. The

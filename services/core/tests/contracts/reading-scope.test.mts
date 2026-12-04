@@ -41,9 +41,9 @@ test('a reading session asks the provider of its kind for its scope and keeps on
   const sql = async (statement: string) => {const guard = await store.connection(); try {await guard.raw.run(statement);} finally {await guard.close();}};
   const provider = asking(store);
 
-  // 1. The provider is asked about the conversation, the resource and the saved submission; the record is returned.
+  // 1. The provider is asked about the conversation, the resource, the saved submission and the scope claimed for it; the record is returned.
   assert.deepEqual(await reading.restore(provider.get(), receipt), saved);
-  assert.deepEqual(provider.calls, [{conversationId: uuid(1n), resourceId: resource, submission: {requestId: uuid(2n), snapshotId: snapshot}}]);
+  assert.deepEqual(provider.calls, [{conversationId: uuid(1n), resourceId: resource, submission: {requestId: uuid(2n), scope: {snapshotId: snapshot}}}]);
 
   // 2. The package's answers.
   provider.answer(outside); await assert.rejects(reading.restore(provider.get(), receipt), failure('Unbound'));

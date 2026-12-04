@@ -11,6 +11,7 @@ import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wir
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {PluginDataError, PluginDeclaredError} from '../../src/plugin-data/errors.mts';
 import * as reading from '../../src/agent/reading-submission.mts';
+import * as flow from '../../src/agent/kind-submission.mts';
 import {insertIn, read} from '../../src/agent/repository/submissions.mts';
 import {closeDatabase} from '../original/agent/catalog-child-original/sql-fixture.mts';
 import {openDatabase, openManaged, temporary} from '../original/agent/command-tail-original/sql-fixture.mts';
@@ -63,13 +64,13 @@ test('a reading session asks the provider of its kind to settle its submission a
   provider.answer(async () => settled(false));
   const before = await reading.prepareStatus.readWithEpoch(store, request(), null);
   assert.equal(before.status.type, 'unconfirmed'); if (before.status.type !== 'unconfirmed') assert.fail('unconfirmed');
-  assert.deepEqual([before.status.detail.safeCause, before.status.detail.epoch, before.status.detail.sqlFence, before.status.detail.operationId], ['paper_prepare_worker_unconfirmed', EPOCH, FENCE, uuid(2n)]);
-  // The provider receives what Core states, and the identity of the receipt Core computed.
+  assert.deepEqual([before.status.detail.safeCause, before.status.detail.epoch, before.status.detail.sqlFence, before.status.detail.operationId], ['submission_prepare_worker_unconfirmed', EPOCH, FENCE, uuid(2n)]);
+  // The provider receives what Core states — the request as the flow reads it, with the binding and the scope — and the identity of the receipt Core computed.
   assert.deepEqual(provider.calls.map(call => [call.operation, call.requestId]), [['lookup_preparation', undefined]]);
   const payload = provider.calls[0]!.payload as unknown as {conversationId: string; requestId: string; receipt: object; expectedEpoch: string | null; request: JsonValue; host?: JsonValue};
   assert.deepEqual([payload.conversationId, payload.requestId, payload.expectedEpoch, 'host' in payload], [uuid(1n), uuid(2n), null, false]);
-  assert.deepEqual(payload.receipt, {kind: 'agent.paper.submission.prepare', version: 1, fingerprint: reading.preparationIdentity(request(), null).fingerprint.toString('hex')});
-  assert.deepEqual(payload.request, decodeJsonValue(reading.PrepareRequestSerde.encode(request())));
+  assert.deepEqual(payload.receipt, {kind: 'agent.submission.prepare', version: 1, fingerprint: reading.preparationIdentity(request(), null).fingerprint.toString('hex')});
+  assert.deepEqual(payload.request, decodeJsonValue(flow.PrepareRequestSerde.encode(reading.prepareRequestOf(request()))));
 
   // 2. A settled submission is returned as it is stored; the model is not resolved and nothing is prepared.
   provider.answer(async () => settled(true));
@@ -78,7 +79,7 @@ test('a reading session asks the provider of its kind to settle its submission a
   const committed = await reading.prepareStatus.readWithEpoch(store, request(), null);
   assert.equal(committed.status.type, 'committed');
   if (committed.status.type !== 'committed') assert.fail('committed');
-  assert.deepEqual([committed.status.proof.family, committed.status.proof.epoch, committed.status.proof.sqlFence, committed.status.proof.replayed, committed.status.proof.operationId], ['agent.paper.submission.prepare', EPOCH, FENCE, true, uuid(2n)]);
+  assert.deepEqual([committed.status.proof.family, committed.status.proof.epoch, committed.status.proof.sqlFence, committed.status.proof.replayed, committed.status.proof.operationId], ['agent.submission.prepare', EPOCH, FENCE, true, uuid(2n)]);
 
   // 3. A submission that is not prepared is prepared by the provider, with the host's part of the record.
   provider.answer(async call => settled(call.operation !== 'lookup_preparation'));
@@ -94,7 +95,7 @@ test('a reading session asks the provider of its kind to settle its submission a
   assert.deepEqual([stated.host.text, stated.host.context, 'userInput' in stated.host, stated.host.model.modelId], [record().input.text, [], false, 'synthetic']);
 });
 
-test('what the provider declares is the answer of the preparation, and the receipt identity is the one receipts were settled with', async t => {
+test('what the provider declares is the answer of the preparation, and the receipt identity covers the request as the provider reads it', async t => {
   const provider = asking(), prepared = (await loggedStore(t, 'declared', [2n])).withSessionKinds(provider.kinds);
   // Without a provider, or for a conversation that is not bound to the resource, no one can prepare.
   await assert.rejects(reading.prepare(prepared.withSessionKinds(undefined), noModel, request()), kind('Unavailable'));
@@ -112,9 +113,9 @@ test('what the provider declares is the answer of the preparation, and the recei
     [() => Promise.reject(new PluginDeclaredError('unavailable', 'failed', detail({}))), cause => of('DATA_SQL_UNAVAILABLE', 'paper_preparation_conflict')(cause)
       && cause instanceof reading.Error && cause.detail instanceof reading.StorageFailure && cause.detail.epoch === EPOCH && cause.detail.sqlFence === FENCE],
     [() => Promise.reject(new PluginDeclaredError('invalid', 'failed', detail({safeCause: 'paper_preparation_invalid_input'}))), of('DATA_SQL_INVALID', 'paper_preparation_invalid_input')],
-    // Without fields the failure still has the declared class, under the phase and cause of the preparation.
-    [() => Promise.reject(new PluginDeclaredError('conflict', 'failed', {})), of('DATA_SQL_OPERATION_CONFLICT', 'paper_preparation_unavailable')],
-    [() => Promise.reject(new PluginDeclaredError('unavailable', 'failed', {epoch: null, sqlFence: null})), cause => of('DATA_SQL_UNAVAILABLE', 'paper_preparation_unavailable')(cause)
+    // Without fields the failure still has the declared class, under the phase and cause of the preparation, which Core now names without the kind.
+    [() => Promise.reject(new PluginDeclaredError('conflict', 'failed', {})), of('DATA_SQL_OPERATION_CONFLICT', 'submission_preparation_unavailable', 'submission-prepare')],
+    [() => Promise.reject(new PluginDeclaredError('unavailable', 'failed', {epoch: null, sqlFence: null})), cause => of('DATA_SQL_UNAVAILABLE', 'submission_preparation_unavailable', 'submission-prepare')(cause)
       && cause instanceof reading.Error && cause.detail instanceof reading.StorageFailure && cause.detail.epoch === null && cause.detail.sqlFence === null],
     // A failure of the plugin machinery: its outcome says whether the transaction may have committed.
     [() => Promise.reject(new PluginDataError('plugin_backend_exited', 'exited', 'notStarted')), storage('DATA_SQL_UNAVAILABLE', 'plugin_operation_unavailable')],
@@ -139,11 +140,11 @@ test('what the provider declares is the answer of the preparation, and the recei
     for (let current = cause; current !== null && typeof current === 'object'; current = (current as {cause?: unknown}).cause) if ('code' in current && (current as {code?: unknown}).code === 'data_recovery_required') return true;
     return false;
   });
-  // The identity of a receipt is the one Core computed before the package prepared it: a receipt settled by an earlier Core settles as it did.
+  // The identity of a receipt covers the request as the provider reads it and the one family of every kind: both changed when the scope became the package's (plan 5.18, third step, fifth item), so a receipt settled by an earlier Core does not settle as it did — the retry of a request whose outcome was unknown before is refused by the package's own record, not prepared twice.
   const pinned = {conversationId: '10000000-0000-4000-8000-000000000001', requestId: '10000000-0000-4000-8000-000000000002', paperId: 'item-1', paperContextSnapshotId: 'paper-context-' + 'a'.repeat(64),
     expectedContextHash: 'a'.repeat(64), retrieval: null, text: 'Explain 🙂', userInput: [{type: 'text', text: 'Explain 🙂', textElements: []}],
     model: {provider_id: 'deepseek', model_id: 'deepseek-v4-pro', reasoning_effort: null, service_tier: null}, sessionConfig: null, turnConfig: null} as reading.PrepareRequest;
-  const identity = 'ed62f551e284dfe4fa94baa69e2158f482c50caf9cc78de79527db0f7ea82464';
+  const identity = 'ce96f0c575f2f25cd027a9321c2014847e22259ca85d2e44f25a2e4390dfa132';
   assert.equal(reading.preparationIdentity(pinned, null).fingerprint.toString('hex'), identity);
   assert.notEqual(reading.preparationIdentity(pinned, EPOCH).fingerprint.toString('hex'), identity);
   assert.throws(() => reading.preparationIdentity({...pinned, requestId: '00000000-0000-0000-0000-000000000000'}, null), kind('InvalidInput'));

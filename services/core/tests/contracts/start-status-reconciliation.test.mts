@@ -71,17 +71,14 @@ test('a closed owner retains uncertainty about a missing writing or queued start
   const common = {conversationId: conversation, requestId: operation, contextSnapshotId: randomUUID(), manuscriptId: manuscript, model};
   for (const status of [await f.database.inspectWritingStart({...common, compactRevision: null}), await f.database.inspectQueueStart({...common, inputId: randomUUID(), expectedRevision: 0n, mode: 'deepSeekNonThinking'})]) {assert.equal(status.kind, 'unconfirmed'); if (status.kind === 'unconfirmed') assert.equal(status.detail.safeCause, 'owner_closed_receipt_unconfirmed');}
 });
-test('paper start observes missing, running and terminal history through the original scoped record', async t => {
-  const {f, record} = await stored(t), paper = randomUUID(), snapshot = randomUUID(), hash = 'a'.repeat(64);
-  await f.sql.run("insert into bibliographic_items(id,item_type,created_at,updated_at) values(?1,'document','now','now')", paper);
-  await f.sql.run("insert into paper_context_snapshots(id,paper_id,context_hash,context_schema_version,created_at) values(?1,?2,?3,1,'now')", snapshot, paper, hash);
-  await f.sql.run('insert into agent_paper_submission_scopes(conversation_id,request_id,turn_id,paper_id,paper_context_snapshot_id,context_hash) values(?1,?2,?3,?4,?5,?6)', conversation, operation, record.turn_id, paper, snapshot, hash);
-  const request = {conversationId: conversation, requestId: operation, paperId: paper, paperContextSnapshotId: snapshot, contextSnapshotId: record.context_snapshot_id, model, mode: 'deepSeekNonThinking' as const};
-  let status = await f.database.inspectPaperStart(request); assert.equal(status.kind, 'unconfirmed'); if (status.kind === 'unconfirmed') assert.equal(status.detail.safeCause, 'paper_start_worker_unconfirmed');
-  await f.history(preview(record)); status = await f.database.inspectPaperStart(request); assert.equal(status.kind, 'started'); if (status.kind === 'started') assert.equal(status.outcome, null);
+test('a submission start observes missing, running and terminal history through Core\'s own record, with no scope row of any package', async t => {
+  const {f, record} = await stored(t);
+  const request = {conversationId: conversation, requestId: operation, contextSnapshotId: record.context_snapshot_id, model};
+  let status = await f.database.inspectSubmissionStart(request); assert.equal(status.kind, 'unconfirmed'); if (status.kind === 'unconfirmed') assert.equal(status.detail.safeCause, 'submission_start_worker_unconfirmed');
+  await f.history(preview(record)); status = await f.database.inspectSubmissionStart(request); assert.equal(status.kind, 'started'); if (status.kind === 'started') assert.equal(status.outcome, null);
   const end = AgentEvent.new(conversation, 2n, 0n, operation, {type: 'turnFinished', turnId: record.turn_id, outcome: 'completed'});
   await f.database.write(JournalCommand.new(conversation, randomUUID(), 1n, [end], null, 1790000000000n), {mode: 'immediate'});
-  status = await f.database.inspectPaperStart(request); assert.equal(status.kind, 'started'); if (status.kind === 'started') assert.equal(status.outcome, 'completed');
+  status = await f.database.inspectSubmissionStart(request); assert.equal(status.kind, 'started'); if (status.kind === 'started') assert.equal(status.outcome, 'completed');
 });
 test('all start observers preserve unexpected SQL-lock exceptions', async t => {
   const f = await fixture(t), original = Symbol('lock unwind'), common = {conversationId: conversation, requestId: operation, contextSnapshotId: randomUUID(), manuscriptId: manuscript, model};
@@ -89,6 +86,6 @@ test('all start observers preserve unexpected SQL-lock exceptions', async t => {
   try {
     await assert.rejects(f.database.inspectWritingStart({...common, compactRevision: null}), cause => cause === original);
     await assert.rejects(f.database.inspectQueueStart({...common, inputId: randomUUID(), expectedRevision: 0n, mode: 'deepSeekNonThinking'}), cause => cause === original);
-    await assert.rejects(f.database.inspectPaperStart({...common, paperId: randomUUID(), paperContextSnapshotId: randomUUID(), mode: 'deepSeekNonThinking'}), cause => cause === original);
+    await assert.rejects(f.database.inspectSubmissionStart({conversationId: common.conversationId, requestId: common.requestId, contextSnapshotId: common.contextSnapshotId, model}), cause => cause === original);
   } finally {mocked.mock.restore();}
 });
