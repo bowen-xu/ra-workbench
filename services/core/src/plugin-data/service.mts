@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {decodeJsonValue, encodeCanonicalJsonValue, encodeJsonValue, isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {DataResult} from '@research-assistant/workbench-backend-sdk/data';
+import {MAX_PLUGIN_BACKEND_FRAME_BYTES, PluginBackendProtocolError} from '@research-assistant/workbench-backend-sdk/plugin-backend';
 import {executeOnConnection, PluginDataError as StatementError} from '../data-interface/plugin-resources.mts';
 import type {DatabaseGuard} from '../data-interface/database.mts';
 import type {AppStore} from '../storage/app-store.mts';
@@ -143,6 +144,8 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
   try {await db.exec(access === 'write' ? 'begin immediate' : 'begin deferred');}
   catch (cause) {throw storageFailure('plugin_data_storage_error', 'begin', cause, 'notStarted');}
   let policy = false;
+  // The statement whose result Core is sending when its own side of the exchange fails.
+  let executing: string | undefined;
   const rollback = async (): Promise<void> => {
     if (policy) {await db.pluginPolicy!(null); policy = false;}
     if (db.inTransaction) await db.exec('rollback');
@@ -251,6 +254,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
       }
       if (++executed > STATEMENT_LIMIT) {backend.end(); throw backend.failure('plugin_backend_statement_limit', '插件操作执行的语句超过上限。');}
       const statement = data.statements.get(message.statement);
+      executing = message.statement;
       let result: DataResult;
       if (statement === undefined || (access === 'read' && statement.grant().access === 'write')) {
         await backend.send({type: 'error', id, sequence: message.sequence, error: {code: 'plugin_data_statement_unavailable',
@@ -269,6 +273,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
         continue;
       }
       await backend.send({type: 'result', id, sequence: message.sequence, result}, request.signal);
+      executing = undefined;
     }
   } catch (cause) {
     try {await rollback();}
@@ -276,6 +281,14 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
     if (cause instanceof PluginDataError) {
       if (cause.outcome === 'notStarted' && access === 'write') return Promise.reject(new PluginDataError(cause.code, cause.message, 'rolledBack', cause.details, {cause}));
       throw cause;
+    }
+    // Core could not finish its own side of the exchange, for example a result that does not
+    // fit one frame. The backend is still waiting for that reply and would answer the next
+    // operation with it; the next operation starts a new process instead.
+    backend.end();
+    if (cause instanceof PluginBackendProtocolError && cause.message === 'plugin_backend_frame_too_large') {
+      throw new PluginDataError('plugin_backend_frame_too_large', `语句结果超过后台传输的单帧上限（${MAX_PLUGIN_BACKEND_FRAME_BYTES / (1024 * 1024)} MiB）。`, 'rolledBack',
+        {pluginId: data.pluginId, packageKey: data.packageKey, frameLimitBytes: MAX_PLUGIN_BACKEND_FRAME_BYTES, ...(executing === undefined ? {} : {statement: executing})}, {cause});
     }
     throw storageFailure('plugin_data_storage_error', 'execute', cause, 'rolledBack');
   }
