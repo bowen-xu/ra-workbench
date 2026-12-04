@@ -199,11 +199,11 @@ export function registerCoreRecordsParticipants(registry: PluginParticipantRegis
     catalogOrderVersions: {
       access: 'read',
       async handle(context) {
-        const row = await context.db.get<{collation_version: number | bigint; time_version: number | bigint}>(
+        const row = await context.db.get<{collation_version: string; time_version: string}>(
           'select collation_version, time_version from note_catalog_order_state where id = 1',
         );
         if (row === undefined) throw new ParticipantError('storage_error', '笔记目录排序版本状态缺失。');
-        return {collationVersion: Number(row.collation_version), timeVersion: Number(row.time_version)};
+        return {collationVersion: String(row.collation_version), timeVersion: String(row.time_version)};
       },
     },
   });
