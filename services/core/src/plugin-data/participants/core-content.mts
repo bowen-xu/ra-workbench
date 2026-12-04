@@ -1,5 +1,5 @@
 import {createHash, randomUUID} from 'node:crypto';
-import {mkdir, rename, stat, unlink, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, rename, stat, unlink, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {StoredObjectRead, StoredObjectReadError} from '../../content/stored-read.mts';
@@ -10,9 +10,11 @@ import {
   requirePayloadString,
   type PluginParticipantRegistry,
 } from './index.mts';
+import {assertNoSymlinks, resolveWorkspaceScope, validateRelative} from './core-workspace.mts';
 
 const SHA256_RE = /^[0-9a-f]{64}$/u;
 const MAX_INLINE_OBJECT_BYTES = 12 * 1024 * 1024;
+const MAX_WORKSPACE_IMPORT_BYTES = 256 * 1024 * 1024;
 const MAX_HBS_TEXT_BYTES = 8 * 1024 * 1024;
 
 /** Core content-addressed object store (`core.content-objects`) and HBS text
@@ -105,6 +107,48 @@ export function registerCoreContentParticipants(registry: PluginParticipantRegis
         await context.db.run(
           "insert or ignore into content_objects (sha256, relative_path, mime_type, byte_size, created_at) values (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
           [sha256, relativePath, mimeType, bytes.byteLength],
+        );
+        await context.db.run('delete from content_object_gc_candidates where content_sha256 = ?1', [sha256]);
+        return {sha256, mimeType, byteSize: bytes.byteLength};
+      },
+    },
+    importFromWorkspace: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '工作区对象导入请求无效。');
+        const relativePath = validateRelative(requirePayloadString(record, 'relativePath', '工作区文件路径无效。'));
+        const mimeType = requirePayloadString(record, 'mimeType', '媒体类型无效。').trim();
+        if (mimeType.length === 0 || mimeType.length > 128) {
+          throw new ParticipantError('invalid_input', '媒体类型无效。');
+        }
+        const rawMax = record.maxBytes;
+        const maxBytes = rawMax === undefined ? MAX_WORKSPACE_IMPORT_BYTES
+          : typeof rawMax === 'number' && Number.isSafeInteger(rawMax) && rawMax > 0 && rawMax <= MAX_WORKSPACE_IMPORT_BYTES
+            ? rawMax : (() => {throw new ParticipantError('invalid_input', '导入大小上限无效。');})();
+        const root = await resolveWorkspaceScope(context, record, false);
+        const full = await assertNoSymlinks(root, relativePath);
+        const info = await stat(full).catch(() => undefined);
+        if (info === undefined || !info.isFile()) throw new ParticipantError('not_found', '工作区文件不存在。');
+        if (info.size > maxBytes) throw new ParticipantError('file_too_large', '工作区文件超过大小限制。');
+        const bytes = await readFile(full);
+        const sha256 = createHash('sha256').update(bytes).digest('hex');
+        const objectRelativePath = `${sha256.slice(0, 2)}/${sha256}`;
+        const target = path.join(context.store.contentDirectory(), objectRelativePath);
+        await mkdir(path.dirname(target), {recursive: true});
+        const exists = await stat(target).then(entry => entry.isFile(), () => false);
+        if (!exists) {
+          const temp = `${target}.tmp-${randomUUID()}`;
+          try {
+            await writeFile(temp, bytes, {mode: 0o600});
+            await rename(temp, target);
+          } catch (cause) {
+            await unlink(temp).catch(() => undefined);
+            throw new ParticipantError('storage_error', `内容对象落盘失败：${cause instanceof Error ? cause.message : String(cause)}`);
+          }
+        }
+        await context.db.run(
+          "insert or ignore into content_objects (sha256, relative_path, mime_type, byte_size, created_at) values (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+          [sha256, objectRelativePath, mimeType, bytes.byteLength],
         );
         await context.db.run('delete from content_object_gc_candidates where content_sha256 = ?1', [sha256]);
         return {sha256, mimeType, byteSize: bytes.byteLength};

@@ -1,5 +1,5 @@
 import {createHash, randomUUID} from 'node:crypto';
-import {lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, unlink, utimes, writeFile} from 'node:fs/promises';
+import {lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink, utimes, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {
@@ -392,6 +392,44 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
           hasher.update(Buffer.from([0]));
         }
         return {sha256: hasher.digest('hex'), fileCount: files.length};
+      },
+    },
+    stat: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '工作区状态查询请求无效。');
+        const relativePath = validateRelative(requirePayloadString(record, 'relativePath', '文件路径无效。'), true);
+        const headBytes = typeof record.headBytes === 'number' && Number.isSafeInteger(record.headBytes) && record.headBytes >= 0 ? Math.min(record.headBytes, 4096) : 0;
+        const tailBytes = typeof record.tailBytes === 'number' && Number.isSafeInteger(record.tailBytes) && record.tailBytes >= 0 ? Math.min(record.tailBytes, 4096) : 0;
+        const root = await resolveWorkspaceScope(context, record, false);
+        const full = await assertNoSymlinks(root, relativePath);
+        const info = await lstat(full).catch(() => undefined);
+        if (info === undefined) return {exists: false};
+        if (info.isSymbolicLink()) throw new ParticipantError('unsafe_path', '工作区不允许符号链接。');
+        if (info.isDirectory()) return {exists: true, kind: 'directory', byteSize: 0, modifiedAt: info.mtime.toISOString()};
+        if (!info.isFile()) return {exists: false};
+        let headBase64: string | undefined;
+        let tailBase64: string | undefined;
+        if (headBytes > 0 || tailBytes > 0) {
+          await using handle = await open(full, 'r');
+          if (headBytes > 0) {
+            const len = Math.min(headBytes, info.size);
+            const buf = Buffer.alloc(len);
+            if (len > 0) await handle.read(buf, 0, len, 0);
+            headBase64 = buf.toString('base64');
+          }
+          if (tailBytes > 0) {
+            const len = Math.min(tailBytes, info.size);
+            const buf = Buffer.alloc(len);
+            if (len > 0) await handle.read(buf, 0, len, Math.max(0, info.size - len));
+            tailBase64 = buf.toString('base64');
+          }
+        }
+        return {
+          exists: true, kind: 'file', byteSize: info.size, modifiedAt: info.mtime.toISOString(),
+          ...(headBase64 === undefined ? {} : {headBase64}),
+          ...(tailBase64 === undefined ? {} : {tailBase64}),
+        };
       },
     },
   });

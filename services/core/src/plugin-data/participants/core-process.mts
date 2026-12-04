@@ -12,6 +12,7 @@ import {
 import {assertNoSymlinks, resolveWorkspaceScope, validateRelative} from './core-workspace.mts';
 
 const PROGRAM_RE = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/u;
+const PATH_VAR_KEY_RE = /^[A-Z][A-Z0-9_]{0,31}$/u;
 const VERSION_FLAGS = new Set(['-v', '-V', '--version', '-version']);
 const MAX_TIMEOUT_MS = 120_000;
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -53,6 +54,7 @@ function runBoundedProcess(options: {
   readonly maxOutputBytes: number;
   readonly offline: boolean;
   readonly envPath?: string | undefined;
+  readonly isolatedTempDir?: string | undefined;
   readonly signal?: AbortSignal | undefined;
 }): Promise<{readonly exitCode: number | null; readonly timedOut: boolean; readonly cancelled: boolean; readonly stdout: string; readonly stderr: string; readonly truncated: boolean}> {
   return new Promise((resolve, reject) => {
@@ -61,10 +63,15 @@ function runBoundedProcess(options: {
     const args = useSandbox
       ? ['-p', '(version 1)(allow default)(deny network*)', options.program, ...options.args]
       : [...options.args];
+    const baseEnv: NodeJS.ProcessEnv = options.envPath === undefined ? {...process.env} : {...process.env, PATH: options.envPath};
+    if (options.isolatedTempDir !== undefined) {
+      baseEnv.HOME = options.isolatedTempDir;
+      baseEnv.TMPDIR = options.isolatedTempDir;
+    }
     const child = spawn(command, args, {
       cwd: options.cwd,
       shell: false,
-      env: options.envPath === undefined ? process.env : {...process.env, PATH: options.envPath},
+      env: baseEnv,
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: process.platform !== 'win32',
     });
@@ -189,6 +196,29 @@ export function registerCoreProcessParticipants(registry: PluginParticipantRegis
         const root = await resolveWorkspaceScope(context, record, true);
         const cwd = await assertNoSymlinks(root, cwdRelative);
         await mkdir(cwd, {recursive: true});
+        const resolvedVars = new Map<string, string>();
+        if (record.pathVars !== undefined && record.pathVars !== null) {
+          if (typeof record.pathVars !== 'object' || Array.isArray(record.pathVars)) {
+            throw new ParticipantError('invalid_input', '路径变量映射无效。');
+          }
+          for (const [key, val] of Object.entries(record.pathVars as Record<string, unknown>)) {
+            if (!PATH_VAR_KEY_RE.test(key) || typeof val !== 'string') {
+              throw new ParticipantError('invalid_input', '路径变量键值无效。');
+            }
+            const rel = validateRelative(val, true);
+            resolvedVars.set(key, await assertNoSymlinks(root, rel));
+          }
+        }
+        const expandedArgs = (rawArgs as readonly string[]).map(arg => arg.replace(/\$\{pathVar:([A-Z][A-Z0-9_]{0,31})\}/gu, (_m, key: string) => {
+          const target = resolvedVars.get(key);
+          if (target === undefined) throw new ParticipantError('invalid_input', `未声明的路径变量：${key}`);
+          return target;
+        }));
+        let isolatedTempDir: string | undefined;
+        if (record.isolatedTemp === true) {
+          isolatedTempDir = path.join(root, '.ra-tmp-home');
+          await mkdir(isolatedTempDir, {recursive: true});
+        }
         const rawTimeout = record.timeoutMs;
         const timeoutMs = rawTimeout === undefined ? DEFAULT_TIMEOUT_MS
           : typeof rawTimeout === 'number' && Number.isSafeInteger(rawTimeout) && rawTimeout >= 100 && rawTimeout <= MAX_TIMEOUT_MS
@@ -202,8 +232,8 @@ export function registerCoreProcessParticipants(registry: PluginParticipantRegis
         const dirs = await systemSearchDirs();
         const resolved = (await resolveExecutable(program, dirs)) ?? program;
         return runBoundedProcess({
-          program: resolved, args: rawArgs as readonly string[], cwd, timeoutMs, maxOutputBytes, offline,
-          envPath: dirs.join(path.delimiter), signal: context.signal,
+          program: resolved, args: expandedArgs, cwd, timeoutMs, maxOutputBytes, offline,
+          envPath: dirs.join(path.delimiter), isolatedTempDir, signal: context.signal,
         });
       },
     },
