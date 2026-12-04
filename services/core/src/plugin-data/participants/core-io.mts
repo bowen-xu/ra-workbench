@@ -1,7 +1,10 @@
 import {spawn} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
-import {isIP} from 'node:net';
+import {createReadStream, createWriteStream} from 'node:fs';
 import {lstat, mkdir, open, readdir, readFile, realpath, rename, stat, unlink, writeFile} from 'node:fs/promises';
+import {isIP} from 'node:net';
+import {Transform} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
 import path from 'node:path';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {StoredObjectRead, StoredObjectReadError} from '../../content/stored-read.mts';
@@ -19,6 +22,79 @@ import {readBoundedZip} from './core-zip.mts';
 const SHA256_RE = /^[0-9a-f]{64}$/u;
 const MAX_HTTP_BYTES = 4 * 1024 * 1024;
 const MAX_REVEAL_ITEMS = 50;
+const MAX_IMPORT_FILES = 10_000;
+const MAX_IMPORT_BYTES = 512 * 1024 * 1024;
+const MAX_SINGLE_FILE_BYTES = 64 * 1024 * 1024;
+const MAX_ARCHIVE_BYTES = 128 * 1024 * 1024;
+
+/** A boolean option; any other value is a malformed request. */
+function payloadFlag(record: {readonly [key: string]: JsonValue}, field: string): boolean {
+  const value = record[field];
+  if (value === undefined) return false;
+  if (typeof value !== 'boolean') throw new ParticipantError('invalid_input', '外部路径选项无效。');
+  return value;
+}
+
+/** The regular files below an external directory, in name order. Symbolic
+ * links are refused. Unless asked for, dot-prefixed names and `__MACOSX`
+ * directories are left out, as file dialogs and archives add them. */
+async function listExternalFiles(root: string, includeHidden: boolean): Promise<{readonly relativePath: string; readonly byteSize: number}[]> {
+  const files: {relativePath: string; byteSize: number}[] = [];
+  let byteSize = 0;
+  const collect = async (dir: string, prefix: string): Promise<void> => {
+    for (const item of (await readdir(dir, {withFileTypes: true})).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!includeHidden && (item.name.startsWith('.') || item.name === '__MACOSX')) continue;
+      const rel = prefix === '' ? item.name : `${prefix}/${item.name}`;
+      const full = path.join(dir, item.name);
+      const st = await lstat(full);
+      if (st.isSymbolicLink()) throw new ParticipantError('unsafe_path', '源目录不允许符号链接。');
+      if (st.isDirectory()) await collect(full, rel);
+      else if (st.isFile()) {
+        files.push({relativePath: validateRelative(rel), byteSize: st.size});
+        byteSize += st.size;
+        if (files.length > MAX_IMPORT_FILES || byteSize > MAX_IMPORT_BYTES) {
+          throw new ParticipantError('file_too_large', '源目录超过大小或文件数上限。');
+        }
+      }
+    }
+  };
+  await collect(root, '');
+  return files;
+}
+
+/** Copies one external file into the workspace through a temporary file,
+ * hashing it on the way and stopping at the size limit. */
+async function copyExternalFile(source: string, destination: string, maxBytes: number): Promise<{readonly byteSize: number; readonly sha256: string}> {
+  const hash = createHash('sha256');
+  let total = 0;
+  const bounded = new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      total += chunk.byteLength;
+      if (total > maxBytes) {
+        callback(new ParticipantError('file_too_large', '单个文件超过大小上限。'));
+        return;
+      }
+      hash.update(chunk);
+      callback(null, chunk);
+    },
+  });
+  const temp = `${destination}.tmp-${randomUUID()}`;
+  try {
+    await pipeline(createReadStream(source), bounded, createWriteStream(temp, {mode: 0o600, flags: 'wx'}));
+    await rename(temp, destination);
+  } catch (cause) {
+    await unlink(temp).catch(() => undefined);
+    if (cause instanceof ParticipantError) throw cause;
+    throw new ParticipantError('storage_error', `外部文件复制失败：${cause instanceof Error ? cause.message : String(cause)}`);
+  }
+  return {byteSize: total, sha256: hash.digest('hex')};
+}
+
+/** Removes what a refused import had already written, so it leaves nothing
+ * behind for a later import to conflict with. */
+async function forgetWritten(written: readonly string[]): Promise<void> {
+  await Promise.all(written.map(full => unlink(full).catch(() => undefined)));
+}
 
 export function assertUnmanagedDestination(dataDir: string, destinationPath: string): string {
   const trimmed = destinationPath.trim();
@@ -98,7 +174,8 @@ function validateMetadataUrl(rawUrl: string): URL {
 }
 
 /** Generic Core OS reveal (`core.os`), safe metadata HTTP (`core.http`),
- * and external user-path workspace export (`core.external-files`) participants. */
+ * and external user-path workspace import and export (`core.external-files`)
+ * participants. An import that is refused removes what it had written. */
 export function registerCoreIoParticipants(registry: PluginParticipantRegistry): void {
   registry.register('core.os', {
     revealContentObjects: {
@@ -230,6 +307,7 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
       async handle(_context, payload) {
         const record = requirePayloadObject(payload, '外部路径检查请求无效。');
         const sourcePath = requirePayloadString(record, 'sourcePath', '源路径无效。').trim();
+        const includeHidden = payloadFlag(record, 'includeHidden');
         if (!path.isAbsolute(sourcePath) || sourcePath.includes('\0')) {
           throw new ParticipantError('invalid_input', '源路径必须是绝对路径。');
         }
@@ -237,32 +315,15 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
         if (info === undefined) throw new ParticipantError('not_found', '找不到源路径。');
         if (info.isSymbolicLink()) throw new ParticipantError('unsafe_path', '不允许读取符号链接路径。');
         if (info.isFile()) {
-          if (info.size > 128 * 1024 * 1024) throw new ParticipantError('file_too_large', '归档文件超过大小限制。');
-          const bytes = await readFile(sourcePath);
-          const entries = readBoundedZip(bytes);
+          if (record.archives === false) return {kind: 'file', fileCount: 1, byteSize: info.size, name: path.basename(sourcePath), files: [path.basename(sourcePath)]};
+          if (info.size > MAX_ARCHIVE_BYTES) throw new ParticipantError('file_too_large', '归档文件超过大小限制。');
+          const entries = readBoundedZip(await readFile(sourcePath));
           const byteSize = entries.reduce((sum, e) => sum + e.bytes.byteLength, 0);
           return {kind: 'zip', fileCount: entries.length, byteSize, files: entries.map(e => e.relativePath)};
         }
         if (!info.isDirectory()) throw new ParticipantError('invalid_input', '源路径既不是目录也不是归档文件。');
-        const files: string[] = [];
-        let byteSize = 0;
-        const collect = async (dir: string, prefix: string): Promise<void> => {
-          for (const item of (await readdir(dir, {withFileTypes: true})).sort((a, b) => a.name.localeCompare(b.name))) {
-            if (item.name.startsWith('.') || item.name === '__MACOSX') continue;
-            const rel = prefix === '' ? item.name : `${prefix}/${item.name}`;
-            const full = path.join(dir, item.name);
-            const st = await lstat(full);
-            if (st.isSymbolicLink()) throw new ParticipantError('unsafe_path', '源目录不允许符号链接。');
-            if (st.isDirectory()) await collect(full, rel);
-            else if (st.isFile()) {
-              files.push(validateRelative(rel));
-              byteSize += st.size;
-              if (files.length > 10_000 || byteSize > 512 * 1024 * 1024) throw new ParticipantError('file_too_large', '源目录超过大小或文件数上限。');
-            }
-          }
-        };
-        await collect(await realpath(sourcePath), '');
-        return {kind: 'directory', fileCount: files.length, byteSize, files};
+        const files = await listExternalFiles(await realpath(sourcePath), includeHidden);
+        return {kind: 'directory', fileCount: files.length, byteSize: files.reduce((sum, file) => sum + file.byteSize, 0), files: files.map(file => file.relativePath)};
       },
     },
     importPathToWorkspace: {
@@ -271,6 +332,7 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
         const record = requirePayloadObject(payload, '外部目录导入请求无效。');
         const sourcePath = requirePayloadString(record, 'sourcePath', '源路径无效。').trim();
         const subpath = validateRelative(optionalPayloadString(record, 'subpath', '目标子路径无效。') ?? '', true);
+        const includeHidden = payloadFlag(record, 'includeHidden');
         if (!path.isAbsolute(sourcePath) || sourcePath.includes('\0')) {
           throw new ParticipantError('invalid_input', '源路径必须是绝对路径。');
         }
@@ -281,38 +343,37 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
         const targetBase = await assertNoSymlinks(scopeRoot, subpath);
         await mkdir(targetBase, {recursive: true});
         const imported: JsonValue[] = [];
-        const writeOne = async (rel: string, bytes: Uint8Array): Promise<void> => {
-          const validRel = validateRelative(rel);
-          const full = await assertNoSymlinks(targetBase, validRel);
-          await mkdir(path.dirname(full), {recursive: true});
-          const temp = `${full}.tmp-${randomUUID()}`;
-          try {await writeFile(temp, bytes, {mode: 0o600}); await rename(temp, full);}
-          catch (cause) {await unlink(temp).catch(() => undefined); throw cause;}
-          imported.push({relativePath: validRel, byteSize: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex')});
-        };
-        if (info.isFile()) {
-          if (info.size > 128 * 1024 * 1024) throw new ParticipantError('file_too_large', '归档文件超过大小限制。');
-          for (const entry of readBoundedZip(await readFile(sourcePath))) await writeOne(entry.relativePath, entry.bytes);
-          return {files: imported};
-        }
-        if (!info.isDirectory()) throw new ParticipantError('invalid_input', '源路径既不是目录也不是归档文件。');
-        let totalBytes = 0;
-        const copyDir = async (dir: string, prefix: string): Promise<void> => {
-          for (const item of (await readdir(dir, {withFileTypes: true})).sort((a, b) => a.name.localeCompare(b.name))) {
-            if (item.name.startsWith('.') || item.name === '__MACOSX') continue;
-            const rel = prefix === '' ? item.name : `${prefix}/${item.name}`;
-            const full = path.join(dir, item.name);
-            const st = await lstat(full);
-            if (st.isSymbolicLink()) throw new ParticipantError('unsafe_path', '源目录不允许符号链接。');
-            if (st.isDirectory()) await copyDir(full, rel);
-            else if (st.isFile()) {
-              totalBytes += st.size;
-              if (imported.length >= 10_000 || totalBytes > 512 * 1024 * 1024) throw new ParticipantError('file_too_large', '源目录超过大小或文件数上限。');
-              await writeOne(rel, await readFile(full));
+        const written: string[] = [];
+        try {
+          if (info.isFile()) {
+            if (info.size > MAX_ARCHIVE_BYTES) throw new ParticipantError('file_too_large', '归档文件超过大小限制。');
+            for (const entry of readBoundedZip(await readFile(sourcePath))) {
+              const full = await assertNoSymlinks(targetBase, entry.relativePath);
+              await mkdir(path.dirname(full), {recursive: true});
+              const temp = `${full}.tmp-${randomUUID()}`;
+              try {await writeFile(temp, entry.bytes, {mode: 0o600}); await rename(temp, full);}
+              catch (cause) {await unlink(temp).catch(() => undefined); throw cause;}
+              written.push(full);
+              imported.push({relativePath: entry.relativePath, byteSize: entry.bytes.byteLength, sha256: createHash('sha256').update(entry.bytes).digest('hex')});
+            }
+          } else {
+            if (!info.isDirectory()) throw new ParticipantError('invalid_input', '源路径既不是目录也不是归档文件。');
+            const resolved = await realpath(sourcePath);
+            for (const file of await listExternalFiles(resolved, includeHidden)) {
+              const full = await assertNoSymlinks(targetBase, file.relativePath);
+              await mkdir(path.dirname(full), {recursive: true});
+              const source = path.join(resolved, file.relativePath);
+              const st = await lstat(source);
+              if (st.isSymbolicLink() || !st.isFile()) throw new ParticipantError('unsafe_path', '源目录不允许符号链接。');
+              const copied = await copyExternalFile(source, full, MAX_IMPORT_BYTES);
+              written.push(full);
+              imported.push({relativePath: file.relativePath, ...copied});
             }
           }
-        };
-        await copyDir(await realpath(sourcePath), '');
+        } catch (cause) {
+          await forgetWritten(written);
+          throw cause;
+        }
         return {files: imported};
       },
     },
@@ -326,28 +387,43 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
         }
         const subpath = validateRelative(optionalPayloadString(record, 'subpath', '目标子路径无效。') ?? '', true);
         const destDir = validateRelative(optionalPayloadString(record, 'destinationDirectory', '目标目录无效。') ?? '', true);
+        const rawMax = record.maxFileBytes;
+        const maxFileBytes = rawMax === undefined ? MAX_SINGLE_FILE_BYTES
+          : typeof rawMax === 'number' && Number.isSafeInteger(rawMax) && rawMax >= 1 && rawMax <= MAX_IMPORT_BYTES
+            ? rawMax : (() => {throw new ParticipantError('invalid_input', '单个文件大小上限无效。');})();
+        const rawTotal = record.maxTotalBytes;
+        const maxTotalBytes = rawTotal === undefined ? null
+          : typeof rawTotal === 'number' && Number.isSafeInteger(rawTotal) && rawTotal >= 1 && rawTotal <= MAX_IMPORT_BYTES
+            ? rawTotal : (() => {throw new ParticipantError('invalid_input', '导入文件总大小上限无效。');})();
         const scopeRoot = await resolveWorkspaceScope(context, record, true);
         const targetBase = await assertNoSymlinks(scopeRoot, subpath);
         await mkdir(targetBase, {recursive: true});
         const imported: JsonValue[] = [];
-        for (const rawPath of rawSources as string[]) {
-          const src = rawPath.trim();
-          if (!path.isAbsolute(src) || src.includes('\0')) throw new ParticipantError('invalid_input', '源文件路径必须是绝对路径。');
-          const st = await lstat(src).catch(() => undefined);
-          if (st === undefined) throw new ParticipantError('not_found', '找不到待导入文件。');
-          if (st.isSymbolicLink()) throw new ParticipantError('unsafe_path', '不允许导入符号链接文件。');
-          if (!st.isFile()) throw new ParticipantError('invalid_input', '只能导入普通文件。');
-          if (st.size > 64 * 1024 * 1024) throw new ParticipantError('file_too_large', '单个文件超过 64 MiB 上限。');
-          const name = path.basename(src);
-          const rel = validateRelative(destDir === '' ? name : `${destDir}/${name}`);
-          const full = await assertNoSymlinks(targetBase, rel);
-          if (await lstat(full).then(() => true, () => false)) throw new ParticipantError('file_conflict', `目标工作区文件已存在：${rel}`);
-          const bytes = await readFile(src);
-          await mkdir(path.dirname(full), {recursive: true});
-          const temp = `${full}.tmp-${randomUUID()}`;
-          try {await writeFile(temp, bytes, {mode: 0o600}); await rename(temp, full);}
-          catch (cause) {await unlink(temp).catch(() => undefined); throw cause;}
-          imported.push({sourcePath: src, relativePath: rel, byteSize: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex')});
+        const written: string[] = [];
+        let total = 0;
+        try {
+          for (const rawPath of rawSources as string[]) {
+            const src = rawPath.trim();
+            if (!path.isAbsolute(src) || src.includes('\0')) throw new ParticipantError('invalid_input', '源文件路径必须是绝对路径。');
+            const st = await lstat(src).catch(() => undefined);
+            if (st === undefined) throw new ParticipantError('not_found', '找不到待导入文件。');
+            if (st.isSymbolicLink()) throw new ParticipantError('unsafe_path', '不允许导入符号链接文件。');
+            if (!st.isFile()) throw new ParticipantError('invalid_input', '只能导入普通文件。');
+            if (st.size > maxFileBytes) throw new ParticipantError('file_too_large', '单个文件超过大小上限。');
+            total += st.size;
+            if (maxTotalBytes !== null && total > maxTotalBytes) throw new ParticipantError('file_too_large', '待导入文件总大小超过上限。');
+            const name = path.basename(src);
+            const rel = validateRelative(destDir === '' ? name : `${destDir}/${name}`);
+            const full = await assertNoSymlinks(targetBase, rel);
+            if (await lstat(full).then(() => true, () => false)) throw new ParticipantError('file_conflict', `目标工作区文件已存在：${rel}`);
+            await mkdir(path.dirname(full), {recursive: true});
+            const copied = await copyExternalFile(src, full, maxFileBytes);
+            written.push(full);
+            imported.push({sourcePath: src, relativePath: rel, ...copied});
+          }
+        } catch (cause) {
+          await forgetWritten(written);
+          throw cause;
         }
         return {files: imported};
       },

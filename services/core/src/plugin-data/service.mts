@@ -228,7 +228,9 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
           }, message.participant, message.action, message.payload);
         } catch (cause) {
           if (cause instanceof ParticipantError) {
-            if (message.participant === 'core.process' || message.participant === 'core.plugin-operations') deadline = Math.min(maxDeadline, deadline + (Date.now() - participantStart));
+            // The backend cannot reply while Core runs the participant, so that
+            // time is not counted against its deadline.
+            deadline = Math.min(maxDeadline, deadline + (Date.now() - participantStart));
             await db.pluginPolicy(activePolicy); policy = true;
             await backend.send({type: 'error', id, sequence: message.sequence, error: {
               code: cause.code, message: cause.message,
@@ -239,7 +241,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
           backend.end();
           throw cause;
         }
-        if (message.participant === 'core.process' || message.participant === 'core.plugin-operations') deadline = Math.min(maxDeadline, deadline + (Date.now() - participantStart));
+        deadline = Math.min(maxDeadline, deadline + (Date.now() - participantStart));
         await db.pluginPolicy(activePolicy); policy = true;
         await backend.send({type: 'participantResult', id, sequence: message.sequence, result: plainJson(participantOutput)}, request.signal);
         continue;

@@ -1,4 +1,4 @@
-import {inflateRawSync} from 'node:zlib';
+import {crc32, inflateRawSync} from 'node:zlib';
 import {ParticipantError} from './index.mts';
 import {validateRelative} from './core-workspace.mts';
 
@@ -32,7 +32,7 @@ export function readBoundedZip(buf: Buffer, maxFiles = MAX_ZIP_FILES, maxTotalBy
   if (cdOffset + cdSize > eocd) throw new ParticipantError('invalid_input', 'ZIP 中央目录越界。');
   if (entryCount > maxFiles) throw new ParticipantError('file_too_large', 'ZIP 文件数量超过上限。');
 
-  const rawEntries: {readonly name: string; readonly method: number; readonly compSize: number; readonly uncompSize: number; readonly localOffset: number}[] = [];
+  const rawEntries: {readonly name: string; readonly method: number; readonly compSize: number; readonly uncompSize: number; readonly crc32: number; readonly localOffset: number}[] = [];
   let cursor = cdOffset;
   let totalUncomp = 0;
   for (let i = 0; i < entryCount; i += 1) {
@@ -42,6 +42,7 @@ export function readBoundedZip(buf: Buffer, maxFiles = MAX_ZIP_FILES, maxTotalBy
     const flags = buf.readUInt16LE(cursor + 8);
     if ((flags & 0x01) !== 0) throw new ParticipantError('invalid_input', '不支持加密的 ZIP 归档。');
     const method = buf.readUInt16LE(cursor + 10);
+    const crc32 = buf.readUInt32LE(cursor + 16);
     const compSize = buf.readUInt32LE(cursor + 20);
     const uncompSize = buf.readUInt32LE(cursor + 24);
     const nameLen = buf.readUInt16LE(cursor + 28);
@@ -60,7 +61,7 @@ export function readBoundedZip(buf: Buffer, maxFiles = MAX_ZIP_FILES, maxTotalBy
     if (method !== 0 && method !== 8) throw new ParticipantError('invalid_input', `不支持的 ZIP 压缩方式：${method}`);
     totalUncomp += uncompSize;
     if (totalUncomp > maxTotalBytes) throw new ParticipantError('file_too_large', 'ZIP 解压后大小超过上限。');
-    rawEntries.push({name: normalized, method, compSize, uncompSize, localOffset});
+    rawEntries.push({name: normalized, method, compSize, uncompSize, crc32, localOffset});
   }
 
   // Strip common top-level wrapper folder when every file shares one directory prefix.
@@ -83,6 +84,7 @@ export function readBoundedZip(buf: Buffer, maxFiles = MAX_ZIP_FILES, maxTotalBy
     if (dataStart + entry.compSize > buf.byteLength) throw new ParticipantError('invalid_input', 'ZIP 数据区越界。');
     const slice = buf.subarray(dataStart, dataStart + entry.compSize);
     const bytes = entry.method === 0 ? new Uint8Array(slice) : new Uint8Array(inflateRawSync(slice, {maxOutputLength: entry.uncompSize + 64}));
+    if (bytes.byteLength !== entry.uncompSize || crc32(bytes) !== entry.crc32) throw new ParticipantError('invalid_input', 'ZIP 归档条目校验失败。');
     result.push({relativePath: rel, bytes});
   }
   return result;
