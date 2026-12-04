@@ -3,7 +3,7 @@
  * carried before the start flows were merged into one (plan 5.18, third step). */
 import assert from 'node:assert/strict';
 import {createHash, randomUUID} from 'node:crypto';
-import type {ModelRequest, ToolDefinition} from '@research-assistant/agent-core/model';
+import {checkModelSignal, ModelTransport, type ModelCapabilities, type ModelRequest, type ModelStream, type ModelStreamEvent, type ToolDefinition} from '@research-assistant/agent-core/model';
 import type {ModelIdentity} from '@research-assistant/agent-core/protocol';
 import {encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
@@ -81,4 +81,25 @@ export function digest(value: string | JsonValue): string {return createHash('sh
 /** The tools by the names the model sees them under: `<namespace>__<name>`, or the name alone. */
 export function names(tools: readonly ToolDefinition[]): string[] {
   return tools.map(tool => `${tool.namespace === null ? '' : `${tool.namespace}__`}${tool.name}`).sort();
+}
+/** Answers the first request with one call of `research_read_source` over the given
+ * source, then never answers the next: the application stops while the model is asked
+ * again after a tool call. `waiting` settles when that next request arrives. */
+export class WaitingTransport extends ModelTransport {
+  readonly requests: ModelRequest[] = [];
+  private announced!: () => void;
+  readonly waiting = new Promise<void>(resolve => {this.announced = resolve;});
+  constructor(private readonly sourceId: string) {super();}
+  capabilities(): ModelCapabilities {return {vision: false, tools: true, parallelTools: false, reasoningEfforts: []};}
+  async start(request: ModelRequest, signal?: AbortSignal): Promise<ModelStream> {
+    checkModelSignal(signal); this.requests.push(request);
+    if (this.requests.length === 1) {
+      let events: ModelStreamEvent[] = [{kind: 'started', responseId: 'first', actualModel: structuredClone(request.model)},
+        {kind: 'toolCallStarted', callId: 'read', name: 'research_read_source'}, {kind: 'toolArgumentsDelta', callId: 'read', delta: JSON.stringify({sourceId: this.sourceId})},
+        {kind: 'toolCallCompleted', callId: 'read'}, {kind: 'completed', reason: 'toolCalls', endTurn: null}];
+      return {async next() {return events.shift() ?? null;}, async [Symbol.asyncDispose]() {events = [];}} as ModelStream;
+    }
+    this.announced();
+    return new Promise((_resolve, reject) => {signal?.addEventListener('abort', () => {try {checkModelSignal(signal);} catch (error) {reject(error);}}, {once: true});});
+  }
 }
