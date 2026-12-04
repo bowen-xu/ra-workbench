@@ -355,6 +355,21 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
   });
 
   registry.register('core.plugin-operations', {
+    probeRead: {
+      access: 'read',
+      async handle(context, payload) {
+        if (context.probePluginRead === undefined) {
+          throw new ParticipantError('capability_unavailable', '跨插件只读调用未就绪。');
+        }
+        const record = requirePayloadObject(payload, '跨插件只读探测请求无效。');
+        const capability = requirePayloadString(record, 'capability', '目标能力名称无效。').trim();
+        const operation = requirePayloadString(record, 'operation', '目标操作名称无效。').trim();
+        if (capability.length === 0 || operation.length === 0) {
+          throw new ParticipantError('invalid_input', '目标能力或操作不能为空。');
+        }
+        return {available: await context.probePluginRead(capability, operation)};
+      },
+    },
     invokeRead: {
       access: 'read',
       async handle(context, payload) {

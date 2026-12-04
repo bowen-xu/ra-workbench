@@ -9,15 +9,15 @@ import type {PluginDataPolicy} from '../storage/plugin-data-policy.mts';
 import {SafeDatabaseError} from '../runtime-plugins/native/safe-database-error.mts';
 import type {RuntimePluginCatalog} from '../runtime-plugins/index.mts';
 import {PluginBackend} from './backend.mts';
-import type {JsonValue as BackendJson} from '@research-assistant/workbench-backend-sdk/plugin-backend';
 import {loadPluginData, type PluginData} from './declaration.mts';
 import {notifyDeleteListeners} from './delete-notifications.mts';
 import type {PluginSchemaStatus} from './migrations.mts';
 import {PluginDataError} from './errors.mts';
 import {createDefaultParticipantRegistry, ParticipantError, type PluginParticipantRegistry} from './participants/index.mts';
-
+import {BackendSlot, findReadProvider, invokeNestedRead, plainJson, type NestedReadHost} from './nested-read.mts';
 /** Limits of one plugin transaction. Other writes wait while it runs. */
-export const OPERATION_DEADLINE_MS = 30_000, STATEMENT_LIMIT = 10_000, RECEIPT_LIMIT = 256;
+import {OPERATION_DEADLINE_MS, RECEIPT_LIMIT, STATEMENT_LIMIT} from './limits.mts';
+export {OPERATION_DEADLINE_MS, RECEIPT_LIMIT, STATEMENT_LIMIT};
 
 export interface PluginOperationRequest {
   readonly packageKey: string;
@@ -27,17 +27,6 @@ export interface PluginOperationRequest {
   /** Required for a write; a retry with the same id returns the first result. */
   readonly requestId?: string;
   readonly signal?: AbortSignal;
-}
-
-/** One package's backend, used by one operation at a time. */
-class BackendSlot {
-  backend: PluginBackend | undefined;
-  private tail: Promise<void> = Promise.resolve();
-  run<Value>(action: (slot: BackendSlot) => Promise<Value>): Promise<Value> {
-    const next = this.tail.then(() => action(this));
-    this.tail = next.then(() => undefined, () => undefined);
-    return next;
-  }
 }
 
 /** Runs the operations plugins declare. Core opens the transaction, installs
@@ -101,110 +90,14 @@ export class PluginDataService implements AsyncDisposable {
       }
       const guard = await store.connection();
       try {
+        const host = this.host, chain = [data.pluginId];
         const invokePluginRead = (capability: string, opName: string, nestedPayload: JsonValue): Promise<JsonValue> =>
-          this.invokeNestedRead(data.pluginId, guard.raw, store, capability, opName, nestedPayload, request.signal, 1);
-        return await transact(guard, store, this.participants, backend, data, schema, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS, this.options.revealFiles, invokePluginRead);
+          invokeNestedRead(host, chain, guard.raw, store, capability, opName, nestedPayload, request.signal, 1);
+        const probePluginRead = (capability: string, opName: string): Promise<boolean> =>
+          findReadProvider(host, chain, capability, opName).then(target => target !== undefined);
+        return await transact(guard, store, this.participants, backend, data, schema, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS, this.options.revealFiles, invokePluginRead, probePluginRead);
       }
       finally {await guard.close();}
-    });
-  }
-
-  private async invokeNestedRead(
-    callerPluginId: string,
-    db: Connection,
-    store: AppStore,
-    capability: string,
-    operationName: string,
-    payload: JsonValue,
-    signal: AbortSignal | undefined,
-    depth: number,
-  ): Promise<JsonValue> {
-    if (depth > 2) throw new ParticipantError('plugin_call_depth_exceeded', '跨插件调用深度超过上限。');
-    const listing = await this.catalog.discover();
-    let target: PluginData | undefined;
-    for (const pkg of listing.packages) {
-      const candidate = await this.declaration(pkg.packageKey);
-      if (candidate === undefined || candidate.pluginId === callerPluginId) continue;
-      const op = candidate.operations.get(operationName);
-      if (op !== undefined && op.capability === capability && op.access === 'read') {
-        target = candidate;
-        break;
-      }
-    }
-    if (target === undefined) {
-      throw new ParticipantError('capability_unavailable', `未找到提供只读能力 ${capability}/${operationName} 的已启用插件。`);
-    }
-    const targetSchema = store.pluginSchema(target.pluginId);
-    if (targetSchema === undefined || targetSchema.kind !== 'ready') {
-      throw new ParticipantError('capability_unavailable', `目标插件 ${target.pluginId} 数据未就绪。`);
-    }
-    const targetData = target;
-    return this.slot(targetData.packageKey).run(async slot => {
-      let backend = slot.backend;
-      if (backend === undefined || !backend.usable) {
-        slot.backend = undefined;
-        await backend?.[Symbol.asyncDispose]().catch(() => undefined);
-        backend = slot.backend = await PluginBackend.start(this.catalog, targetData);
-      }
-      const nestedPolicy: PluginDataPolicy = {
-        prefix: targetData.prefix, mode: 'operation', access: 'read',
-        objects: targetSchema.objects, hostTriggers: targetSchema.hostTriggers,
-        reads: targetData.reads, references: targetSchema.references,
-      };
-      await db.pluginPolicy!(nestedPolicy);
-      const deadline = Date.now() + (this.options.deadlineMs ?? OPERATION_DEADLINE_MS);
-      const id = `nested-${depth}`;
-      try {
-        await backend.send({type: 'operation', id, operation: operationName, access: 'read', payload: plainJson(payload)}, signal);
-        for (let executed = 0; ; ) {
-          const message = await backend.receive(deadline, signal);
-          if (message.type === 'fail' && message.id === id) {
-            throw new ParticipantError(message.error.code, message.error.message, message.error.details);
-          }
-          if (message.type === 'complete' && message.id === id) return message.result;
-          if (message.type === 'participant' && message.id === id && message.sequence === executed) {
-            if (++executed > STATEMENT_LIMIT) throw new ParticipantError('plugin_backend_statement_limit', '跨插件操作语句超限。');
-            if (!targetData.participants.includes(message.participant)) {
-              await backend.send({type: 'error', id, sequence: message.sequence, error: {code: 'plugin_participant_denied', message: `插件未声明 Core 参与者：${message.participant}。`}}, signal);
-              continue;
-            }
-            await db.pluginPolicy!(null);
-            let out: JsonValue;
-            try {
-              out = await this.participants.invoke({
-                pluginId: targetData.pluginId, packageKey: targetData.packageKey, operationAccess: 'read', db, store,
-                ...(signal === undefined ? {} : {signal}),
-                ...(this.options.revealFiles === undefined ? {} : {revealFiles: this.options.revealFiles}),
-                invokePluginRead: (cap, op, p) => this.invokeNestedRead(targetData.pluginId, db, store, cap, op, p, signal, depth + 1),
-              }, message.participant, message.action, message.payload);
-            } catch (cause) {
-              await db.pluginPolicy!(nestedPolicy);
-              if (cause instanceof ParticipantError) {
-                await backend.send({type: 'error', id, sequence: message.sequence, error: {code: cause.code, message: cause.message}}, signal);
-                continue;
-              }
-              throw cause;
-            }
-            await db.pluginPolicy!(nestedPolicy);
-            await backend.send({type: 'participantResult', id, sequence: message.sequence, result: plainJson(out)}, signal);
-            continue;
-          }
-          if (message.type !== 'execute' || message.id !== id || message.sequence !== executed) {
-            backend.end();
-            throw new ParticipantError('plugin_backend_protocol_invalid', '目标插件后台响应协议无效。');
-          }
-          if (++executed > STATEMENT_LIMIT) throw new ParticipantError('plugin_backend_statement_limit', '跨插件操作语句超限。');
-          const stmt = targetData.statements.get(message.statement);
-          if (stmt === undefined || stmt.grant().access === 'write') {
-            await backend.send({type: 'error', id, sequence: message.sequence, error: {code: 'plugin_data_statement_unavailable', message: '目标语句不可用于只读调用。'}}, signal);
-            continue;
-          }
-          const res = await executeOnConnection(db, stmt, {id: stmt.grant().id, version: stmt.grant().version, arguments: message.arguments}, 'read', true);
-          await backend.send({type: 'result', id, sequence: message.sequence, result: res}, signal);
-        }
-      } finally {
-        await db.pluginPolicy!(null);
-      }
     });
   }
 
@@ -212,6 +105,15 @@ export class PluginDataService implements AsyncDisposable {
     let slot = this.backends.get(packageKey);
     if (slot === undefined) {slot = new BackendSlot(); this.backends.set(packageKey, slot);}
     return slot;
+  }
+
+  private get host(): NestedReadHost {
+    return {
+      catalog: this.catalog, participants: this.participants, deadlineMs: this.options.deadlineMs ?? OPERATION_DEADLINE_MS,
+      ...(this.options.revealFiles === undefined ? {} : {revealFiles: this.options.revealFiles}),
+      declaration: packageKey => this.declaration(packageKey),
+      slot: packageKey => this.slot(packageKey),
+    };
   }
 
   /** Waits for running operations, then ends every backend. */
@@ -226,17 +128,6 @@ export class PluginDataService implements AsyncDisposable {
   [Symbol.asyncDispose](): Promise<void> {return this.shutdown();}
 }
 
-/** The backend protocol carries plain JSON numbers. */
-function plainJson(value: JsonValue): BackendJson {
-  if (typeof value === 'bigint') {
-    if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER))
-      throw new PluginDataError('plugin_backend_value_unsafe', '插件请求中的整数超出安全范围。', 'notStarted');
-    return Number(value);
-  }
-  if (Array.isArray(value)) return value.map(plainJson);
-  if (isJsonObject(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, plainJson(item)]));
-  return value as BackendJson;
-}
 function payloadDigest(operation: string, payload: JsonValue): string {
   return createHash('sha256').update(encodeCanonicalJsonValue({operation, payload})).digest('hex');
 }
@@ -245,7 +136,7 @@ function storageFailure(code: string, phase: string, cause: unknown, outcome: 'n
     {phase, databaseError: SafeDatabaseError.sql(phase, cause).toJSON()}, {cause});
 }
 
-async function transact(guard: DatabaseGuard, store: AppStore, participants: PluginParticipantRegistry, backend: PluginBackend, data: PluginData, schema: Extract<PluginSchemaStatus, {kind: 'ready'}>, access: 'read' | 'write', request: PluginOperationRequest, deadlineMs: number, revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>, invokePluginRead?: (capability: string, operation: string, payload: JsonValue) => Promise<JsonValue>): Promise<JsonValue> {
+async function transact(guard: DatabaseGuard, store: AppStore, participants: PluginParticipantRegistry, backend: PluginBackend, data: PluginData, schema: Extract<PluginSchemaStatus, {kind: 'ready'}>, access: 'read' | 'write', request: PluginOperationRequest, deadlineMs: number, revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>, invokePluginRead?: (capability: string, operation: string, payload: JsonValue) => Promise<JsonValue>, probePluginRead?: (capability: string, operation: string) => Promise<boolean>): Promise<JsonValue> {
   const db = guard.raw;
   if (db.pluginPolicy === undefined) throw new PluginDataError('plugin_data_policy_unavailable', '当前数据库连接不能限制插件语句。', 'notStarted');
   const digest = payloadDigest(request.operation, request.payload);
@@ -330,10 +221,11 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
             ...(request.signal === undefined ? {} : {signal: request.signal}),
             ...(revealFiles === undefined ? {} : {revealFiles}),
             ...(invokePluginRead === undefined ? {} : {invokePluginRead}),
+            ...(probePluginRead === undefined ? {} : {probePluginRead}),
           }, message.participant, message.action, message.payload);
         } catch (cause) {
           if (cause instanceof ParticipantError) {
-            if (message.participant === 'core.process') deadline = Math.min(maxDeadline, deadline + (Date.now() - participantStart));
+            if (message.participant === 'core.process' || message.participant === 'core.plugin-operations') deadline = Math.min(maxDeadline, deadline + (Date.now() - participantStart));
             await db.pluginPolicy(activePolicy); policy = true;
             await backend.send({type: 'error', id, sequence: message.sequence, error: {
               code: cause.code, message: cause.message,
@@ -344,7 +236,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
           backend.end();
           throw cause;
         }
-        if (message.participant === 'core.process') deadline = Math.min(maxDeadline, deadline + (Date.now() - participantStart));
+        if (message.participant === 'core.process' || message.participant === 'core.plugin-operations') deadline = Math.min(maxDeadline, deadline + (Date.now() - participantStart));
         await db.pluginPolicy(activePolicy); policy = true;
         await backend.send({type: 'participantResult', id, sequence: message.sequence, result: plainJson(participantOutput)}, request.signal);
         continue;

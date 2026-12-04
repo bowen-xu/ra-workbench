@@ -26,6 +26,7 @@ export interface ParticipantContext {
   readonly signal?: AbortSignal;
   readonly revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>;
   readonly invokePluginRead?: (capability: string, operation: string, payload: JsonValue) => Promise<JsonValue>;
+  readonly probePluginRead?: (capability: string, operation: string) => Promise<boolean>;
 }
 
 export interface ParticipantAction {

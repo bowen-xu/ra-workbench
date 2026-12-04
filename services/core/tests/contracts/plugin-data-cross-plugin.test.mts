@@ -1,0 +1,175 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {lstat} from 'node:fs/promises';
+import {join} from 'node:path';
+import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {code, fixture, json, sdk, sha, start, writePackage} from './plugin-data-fixture.mts';
+
+/** A plugin that publishes a read-only capability for other plugins. */
+const PROVIDER = `#!/usr/bin/env node
+import {serveBackend} from ${JSON.stringify(sdk)};
+const text = value => ({kind: 'text', value});
+await serveBackend({
+  async put_item({payload, write}) {await write('item_insert', [text(payload.id), text(payload.label)]); return null;},
+  async list_items({read}) {return (await read('item_list')).map(([id, label]) => ({id: id.value, label: label.value}));},
+  async read_label({payload, read}) {return (await read('item_get', [text(payload.id)]))[0]?.[0]?.value ?? null;},
+  async peek_reader({read}) {await read('peek_reader'); return null;},
+  async call_back({callParticipant}) {
+    return callParticipant('core.plugin-operations', 'invokeRead', {capability: 'sample.storage', operation: 'cross_probe', payload: {}});
+  },
+  async long_process({callParticipant}) {
+    return callParticipant('core.process', 'run', {program: 'node', args: ['-e', 'setTimeout(() => {}, 2500)'], scope: 'provider', offline: true});
+  },
+  async crash() {process.exit(3);},
+}, {input: process.stdin, write: bytes => process.stdout.write(bytes)});
+`;
+const PROVIDER_STATEMENTS = {
+  item_insert: ['write', 'insert into sample_provider__items (id, label) values (?1, ?2)', [['text', false], ['text', false]], []],
+  item_list: ['read', 'select id, label from sample_provider__items order by id', [], [['text', false], ['text', false]]],
+  item_get: ['read', 'select label from sample_provider__items where id = ?1', [['text', false]], [['text', false]]],
+  peek_reader: ['read', 'select id from sample_notes__notes', [], [['text', false]]],
+} as const;
+const PROVIDER_OPERATIONS = [['put_item', 'write'], ['list_items', 'read'], ['read_label', 'read'], ['peek_reader', 'read'],
+  ['call_back', 'read'], ['long_process', 'read'], ['crash', 'write']] as const;
+
+/** A plugin that consumes the provider only through declared read operations. */
+const READER = `#!/usr/bin/env node
+import {serveBackend} from ${JSON.stringify(sdk)};
+const text = value => ({kind: 'text', value});
+const nested = (callParticipant, operation, payload = {}) =>
+  callParticipant('core.plugin-operations', 'invokeRead', {capability: 'sample.provider', operation, payload});
+await serveBackend({
+  async cross_read({payload, callParticipant}) {return nested(callParticipant, 'read_label', {id: payload.id});},
+  async cross_list({callParticipant}) {return nested(callParticipant, 'list_items');},
+  async cross_probe({callParticipant}) {
+    const probe = async (capability, operation) =>
+      (await callParticipant('core.plugin-operations', 'probeRead', {capability, operation})).available;
+    return {
+      provider: await probe('sample.provider', 'read_label'),
+      write: await probe('sample.provider', 'put_item'),
+      missing: await probe('sample.provider', 'missing_op'),
+      own: await probe('sample.storage', 'cross_probe'),
+    };
+  },
+  async cross_self({callParticipant}) {
+    return callParticipant('core.plugin-operations', 'invokeRead', {capability: 'sample.storage', operation: 'cross_probe', payload: {}});
+  },
+  async cross_write({callParticipant}) {return nested(callParticipant, 'put_item', {id: 'x', label: 'y'});},
+  async cross_chain({callParticipant}) {return nested(callParticipant, 'call_back');},
+  async cross_direct({read}) {await read('peek_provider'); return null;},
+  async provider_denied({callParticipant}) {return nested(callParticipant, 'peek_reader');},
+  async provider_crashed({callParticipant}) {return nested(callParticipant, 'crash');},
+  async own_rows({read}) {return (await read('own_list')).map(([id]) => id.value);},
+  async cross_after({payload, write, read, callParticipant}) {
+    await write('own_insert', [text(payload.id), text('body')]);
+    const label = await nested(callParticipant, 'read_label', {id: payload.itemId});
+    return {label, own: (await read('own_list')).map(([id]) => id.value)};
+  },
+  async cross_busy({callParticipant}) {
+    // Hold the caller's transaction while another operation queues on the provider.
+    await callParticipant('core.process', 'run', {program: 'node', args: ['-e', 'setTimeout(() => {}, 400)'], scope: 'reader', offline: true});
+    return nested(callParticipant, 'read_label', {id: 'i-1'});
+  },
+  async cross_stat({payload, callParticipant}) {
+    await callParticipant('core.workspace-files', 'writeText', {scope: payload.scope, relativePath: 'a.txt', content: payload.content});
+    return callParticipant('core.workspace-files', 'stat', {
+      scope: payload.scope, relativePath: 'a.txt', ...(payload.identity ? {identity: true, withHash: true} : {}),
+    });
+  },
+}, {input: process.stdin, write: bytes => process.stdout.write(bytes)});
+`;
+const READER_STATEMENTS = {
+  own_list: ['read', 'select id from sample_notes__notes order by id', [], [['text', false]]],
+  own_insert: ['write', 'insert into sample_notes__notes (id, body, revision) values (?1, ?2, 1)', [['text', false], ['text', false]], []],
+  peek_provider: ['read', 'select id from sample_provider__items', [], [['text', false]]],
+} as const;
+const READER_OPERATIONS = [
+  ['cross_read', 'read'], ['cross_list', 'read'], ['cross_probe', 'read'], ['cross_self', 'read'], ['cross_write', 'read'],
+  ['cross_chain', 'read'], ['cross_direct', 'read'], ['provider_denied', 'read'], ['provider_crashed', 'read'], ['own_rows', 'read'],
+  ['cross_after', 'write'], ['cross_stat', 'write'], ['cross_busy', 'read'],
+] as const;
+
+async function writePair(f: {readonly packages: string}): Promise<void> {
+  await writePackage(join(f.packages, 'sample-provider'), 'sample-provider', [
+    'create table sample_provider__items (id text primary key, label text not null);',
+  ], {capability: 'sample.provider', participants: ['core.plugin-operations', 'core.process'], backend: PROVIDER, statements: PROVIDER_STATEMENTS, operations: PROVIDER_OPERATIONS});
+  await writePackage(join(f.packages, 'sample-notes'), 'sample-notes', [
+    'create table sample_notes__notes (id text primary key, body text not null, revision integer not null check (revision >= 1));',
+  ], {participants: ['core.plugin-operations', 'core.workspace-files', 'core.process'], backend: READER, statements: READER_STATEMENTS, operations: READER_OPERATIONS});
+}
+
+type App = Awaited<ReturnType<typeof start>>;
+const providerRun = (app: App, operation: string, payload: JsonValue = {}, requestId?: string) =>
+  app.run(operation, payload, requestId, 'sample-provider', 'sample.provider');
+
+test('a plugin reads another plugin only through its declared read operation, on the same transaction', async t => {
+  const f = await fixture(t);
+  await writePair(f);
+  const app = await start(t, f, 15_000);
+
+  // 1. The provider's own write, then nested reads from the reader's operations.
+  await providerRun(app, 'put_item', {id: 'i-1', label: 'first'}, 'provider-1');
+  assert.deepEqual(json(await providerRun(app, 'list_items')), [{id: 'i-1', label: 'first'}]);
+  assert.equal(json(await app.run('cross_read', {id: 'i-1'})), 'first');
+  assert.equal(json(await app.run('cross_read', {id: 'missing'})), null);
+  assert.deepEqual(json(await app.run('cross_list')), [{id: 'i-1', label: 'first'}]);
+
+  // 2. Probing reports read operations only and never the probing plugin itself.
+  assert.deepEqual(json(await app.run('cross_probe')), {provider: true, write: false, missing: false, own: false});
+
+  // 3. Boundaries: own operations, write operations, direct tables and the provider's view of the caller.
+  await assert.rejects(() => app.run('cross_self'), code('capability_unavailable'));
+  await assert.rejects(() => app.run('cross_write'), code('capability_unavailable'));
+  await assert.rejects(() => app.run('cross_direct'), code('plugin_data_denied'));
+  await assert.rejects(() => app.run('provider_denied'), code('plugin_data_denied'));
+  assert.equal(json(await providerRun(app, 'read_label', {id: 'i-1'})), 'first');
+
+  // 4. A provider that calls back into the chain is refused instead of waiting forever.
+  await assert.rejects(() => app.run('cross_chain'), code('capability_unavailable'));
+
+  // 5. The caller's authorizer is restored after a nested read, inside one write transaction.
+  const after = json(await app.run('cross_after', {id: 'n-1', itemId: 'i-1'}, 'reader-1'));
+  assert.deepEqual(after, {label: 'first', own: ['n-1']});
+
+  // 6. An unclean provider exit fails the caller and does not poison a later nested read.
+  await assert.rejects(() => app.run('provider_crashed'));
+  assert.equal(json(await app.run('cross_read', {id: 'i-1'})), 'first');
+  assert.equal(json(await providerRun(app, 'read_label', {id: 'i-1'})), 'first');
+
+  // 7. Workspace stat returns exact identity fields and a content hash only on request.
+  const full = json(await app.run('cross_stat', {scope: 'stat-scope', content: 'identity body', identity: true}, 'stat-1'));
+  const actual = await lstat(join(app.store.pluginWorkspacesDirectory(), 'sample-notes', 'stat-scope', 'a.txt'), {bigint: true});
+  assert.equal(full.exists, true);
+  assert.equal(full.kind, 'file');
+  assert.equal(full.byteSize, 13);
+  assert.equal(full.sha256, sha('identity body'));
+  assert.equal(full.dev, actual.dev.toString());
+  assert.equal(full.ino, actual.ino.toString());
+  assert.equal(full.len, actual.size.toString());
+  assert.equal(full.mtime, (actual.mtimeNs / 1_000_000_000n).toString());
+  assert.equal(full.mtimeNsec, (actual.mtimeNs % 1_000_000_000n).toString());
+  assert.equal(full.ctime, (actual.ctimeNs / 1_000_000_000n).toString());
+  assert.equal(full.ctimeNsec, (actual.ctimeNs % 1_000_000_000n).toString());
+  const plain = json(await app.run('cross_stat', {scope: 'stat-scope', content: 'identity body', identity: false}, 'stat-2'));
+  assert.deepEqual(Object.keys(plain).sort(), ['byteSize', 'exists', 'kind', 'modifiedAt']);
+});
+
+test('a provider queued behind the caller times out the nested read instead of deadlocking', async t => {
+  const f = await fixture(t);
+  await writePair(f);
+  const app = await start(t, f, 1_200);
+  // The caller holds the only connection. A provider operation that starts meanwhile
+  // takes the provider's slot and then waits for that connection, so a nested read
+  // from the caller could never be answered.
+  const started = Date.now();
+  const reader = app.run('cross_busy');
+  await new Promise(resolve => setTimeout(resolve, 150));
+  const queued = providerRun(app, 'long_process');
+  // Without the deadline the caller would wait forever: 400 ms of process, two
+  // backend starts and one 1200 ms nested-read deadline are all that may elapse.
+  await assert.rejects(reader, code('plugin_call_timeout'));
+  assert.ok(Date.now() - started < 4_000, 'the nested read must stop at its own deadline');
+  // The queued provider operation proceeds once the caller has released the connection.
+  assert.equal(json(await queued).timedOut, false);
+  assert.equal(json(await app.run('cross_read', {id: 'i-1'})), null);
+});

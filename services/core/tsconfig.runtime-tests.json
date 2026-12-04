@@ -18,6 +18,7 @@
     "tests/contracts/plugin-operations.test.mts",
     "tests/contracts/plugin-market.test.mts",
     "tests/contracts/plugin-data-fixture.mts",
+    "tests/contracts/plugin-data-cross-plugin.test.mts",
     "tests/contracts/plugin-data.test.mts",
     "tests/contracts/plugin-data-ownership.test.mts",
     "tests/contracts/plugin-data-participants.test.mts",

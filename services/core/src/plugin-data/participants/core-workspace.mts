@@ -1,5 +1,6 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink, utimes, writeFile} from 'node:fs/promises';
+import type {BigIntStats} from 'node:fs';
 import path from 'node:path';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {
@@ -399,38 +400,66 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
       async handle(context, payload) {
         const record = requirePayloadObject(payload, '工作区状态查询请求无效。');
         const relativePath = validateRelative(requirePayloadString(record, 'relativePath', '文件路径无效。'), true);
-        const headBytes = typeof record.headBytes === 'number' && Number.isSafeInteger(record.headBytes) && record.headBytes >= 0 ? Math.min(record.headBytes, 4096) : 0;
-        const tailBytes = typeof record.tailBytes === 'number' && Number.isSafeInteger(record.tailBytes) && record.tailBytes >= 0 ? Math.min(record.tailBytes, 4096) : 0;
+        const bounded = (field: string): number => {
+          const value = record[field];
+          return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? Math.min(value, 4096) : 0;
+        };
+        const headBytes = bounded('headBytes');
+        const tailBytes = bounded('tailBytes');
+        const identity = record.identity === true;
         const root = await resolveWorkspaceScope(context, record, false);
         const full = await assertNoSymlinks(root, relativePath);
-        const info = await lstat(full).catch(() => undefined);
+        const info = await lstat(full, {bigint: true}).catch(() => undefined);
         if (info === undefined) return {exists: false};
         if (info.isSymbolicLink()) throw new ParticipantError('unsafe_path', '工作区不允许符号链接。');
-        if (info.isDirectory()) return {exists: true, kind: 'directory', byteSize: 0, modifiedAt: info.mtime.toISOString()};
+        const modifiedAt = new Date(Number(info.mtimeMs)).toISOString();
+        const identityFields = identity ? fileIdentity(info) : {};
+        if (info.isDirectory()) return {exists: true, kind: 'directory', byteSize: 0, modifiedAt, ...identityFields};
         if (!info.isFile()) return {exists: false};
+        const byteSize = Number(info.size);
+        if (!Number.isSafeInteger(byteSize)) throw new ParticipantError('file_too_large', '文件超过单帧读取上限。');
         let headBase64: string | undefined;
         let tailBase64: string | undefined;
         if (headBytes > 0 || tailBytes > 0) {
           await using handle = await open(full, 'r');
           if (headBytes > 0) {
-            const len = Math.min(headBytes, info.size);
+            const len = Math.min(headBytes, byteSize);
             const buf = Buffer.alloc(len);
             if (len > 0) await handle.read(buf, 0, len, 0);
             headBase64 = buf.toString('base64');
           }
           if (tailBytes > 0) {
-            const len = Math.min(tailBytes, info.size);
+            const len = Math.min(tailBytes, byteSize);
             const buf = Buffer.alloc(len);
-            if (len > 0) await handle.read(buf, 0, len, Math.max(0, info.size - len));
+            if (len > 0) await handle.read(buf, 0, len, Math.max(0, byteSize - len));
             tailBase64 = buf.toString('base64');
           }
         }
+        const sha256 = record.withHash === true ? createHash('sha256').update(await readFile(full)).digest('hex') : undefined;
         return {
-          exists: true, kind: 'file', byteSize: info.size, modifiedAt: info.mtime.toISOString(),
+          exists: true, kind: 'file', byteSize, modifiedAt,
           ...(headBase64 === undefined ? {} : {headBase64}),
           ...(tailBase64 === undefined ? {} : {tailBase64}),
+          ...(sha256 === undefined ? {} : {sha256}),
+          ...identityFields,
         };
       },
     },
   });
+}
+
+/** dev/ino/len/mtime/ctime as exact decimal strings; seconds and
+ * nanoseconds follow the original scoped text file identity split. */
+function fileIdentity(info: BigIntStats): {readonly [key: string]: JsonValue} {
+  const split = (ns: bigint): readonly [bigint, bigint] => {
+    const nanoseconds = ((ns % 1_000_000_000n) + 1_000_000_000n) % 1_000_000_000n;
+    return [(ns - nanoseconds) / 1_000_000_000n, nanoseconds];
+  };
+  const [mtime, mtimeNsec] = split(info.mtimeNs);
+  const [ctime, ctimeNsec] = split(info.ctimeNs);
+  return {
+    dev: info.dev.toString(), ino: info.ino.toString(), len: info.size.toString(),
+    mtime: mtime.toString(), mtimeNsec: mtimeNsec.toString(),
+    ctime: ctime.toString(), ctimeNsec: ctimeNsec.toString(),
+  };
 }

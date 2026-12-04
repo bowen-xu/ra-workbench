@@ -85,6 +85,8 @@ export interface PackageOptions {
   readonly participants?: readonly string[];
   /** Replaces the sample backend with its statements and operations. */
   readonly backend?: string; readonly statements?: Readonly<Record<string, Statement>>; readonly operations?: readonly (readonly [string, 'read' | 'write'])[];
+  /** The capability this package provides; operations are declared under it. */
+  readonly capability?: string;
 }
 export async function writePackage(directory: string, id: string, migrations: readonly string[], options: PackageOptions = {}): Promise<void> {
   const backend = options.backend ?? BACKEND, statements = options.statements ?? STATEMENTS;
@@ -94,7 +96,7 @@ export async function writePackage(directory: string, id: string, migrations: re
   migrations.forEach((sql, index) => {files[`data/${String(index + 1).padStart(4, '0')}.sql`] = sql;});
   for (const [name, [, sql]] of Object.entries(statements)) files[`data/${name}.sql`] = sql;
   const manifest = {formatVersion: 3, id, version: '1.0.0', apiVersion: 1, dependencies: {required: [], optional: []},
-    provides: [{id: 'sample.storage', version: 1}], consumes: {required: [], optional: []},
+    provides: [{id: options.capability ?? 'sample.storage', version: 1}], consumes: {required: [], optional: []},
     backend: {protocolVersion: 1, entry: 'backend/main.mjs'},
     data: {
       adopts: options.adopts ?? [], foreignKeyTargets: options.foreignKeyTargets ?? [], triggers: options.triggers ?? [], views: options.views ?? [], reads: options.reads ?? [],
@@ -103,7 +105,7 @@ export async function writePackage(directory: string, id: string, migrations: re
       migrations: migrations.map((sql, index) => ({version: index + 1, path: `data/${String(index + 1).padStart(4, '0')}.sql`, sha256: sha(sql)})),
       statements: Object.entries(statements).map(([name, [access, sql, parameters, columns]]) =>
         ({id: name, path: `data/${name}.sql`, sha256: sha(sql), access, parameters: fields(parameters), columns: fields(columns)})),
-      operations: operations.map(([name, access]) => ({name, capability: 'sample.storage', access})),
+      operations: operations.map(([name, access]) => ({name, capability: options.capability ?? 'sample.storage', access})),
     }};
   files['manifest.json'] = JSON.stringify(manifest);
   for (const [name, text] of Object.entries(files)) {await mkdir(join(directory, dirname(name)), {recursive: true}); await writeFile(join(directory, name), text);}
@@ -131,8 +133,8 @@ export async function start(t: TestContext, f: Fixture, deadlineMs = 5_000) {
   const close = async () => {if (closed) return; closed = true; await service.shutdown(); await store.sharedAgentConnection().close(); await catalog[Symbol.asyncDispose](); runtime.close();};
   f.closers.push(close);
   const key = (id: string) => listing.packages.find(item => (item.manifest as {id: string}).id === id)!.packageKey;
-  const run = (operation: string, payload: JsonValue = {}, requestId?: string, id = 'sample-notes') =>
-    service.run({packageKey: key(id), capability: 'sample.storage', operation, payload, ...(requestId === undefined ? {} : {requestId})});
+  const run = (operation: string, payload: JsonValue = {}, requestId?: string, id = 'sample-notes', capability = 'sample.storage') =>
+    service.run({packageKey: key(id), capability, operation, payload, ...(requestId === undefined ? {} : {requestId})});
   /** SQL of Core itself, outside any plugin's turn. */
   const core = (sql: string) => store.query(query => query.exec(sql));
   return {store, service, run, core, close};
