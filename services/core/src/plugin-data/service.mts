@@ -223,7 +223,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
         const participantStart = Date.now();
         try {
           participantOutput = await participants.invoke({
-            pluginId: data.pluginId, packageKey: data.packageKey, operationAccess: access, db, store,
+            pluginId: data.pluginId, packageKey: data.packageKey, operationAccess: access, submissionKinds: data.submissionKinds.map(kind => kind.kind), db, store,
             ...(request.signal === undefined ? {} : {signal: request.signal}),
             ...(revealFiles === undefined ? {} : {revealFiles}),
             ...(invokePluginRead === undefined ? {} : {invokePluginRead}),

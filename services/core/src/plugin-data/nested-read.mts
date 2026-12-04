@@ -206,7 +206,7 @@ async function serve(
       let output: JsonValue;
       try {
         output = await host.participants.invoke({
-          pluginId: target.pluginId, packageKey: target.packageKey, operationAccess: 'read', db, store,
+          pluginId: target.pluginId, packageKey: target.packageKey, operationAccess: 'read', submissionKinds: target.submissionKinds.map(kind => kind.kind), db, store,
           ...(signal === undefined ? {} : {signal}),
           ...(host.revealFiles === undefined ? {} : {revealFiles: host.revealFiles}),
           invokePluginRead: (capability, operation, nested) => invokeNestedRead(host, nextChain, db, store, capability, operation, nested, signal, depth + 1),

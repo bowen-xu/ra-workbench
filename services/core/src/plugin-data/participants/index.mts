@@ -1,6 +1,7 @@
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {AppStore} from '../../storage/app-store.mts';
 import type {Connection} from '../../storage/connection.mts';
+import {registerCoreAgentSessionsParticipant} from './core-agent-sessions.mts';
 import {registerCoreRecordsParticipants} from './core-records.mts';
 import {registerCoreContentParticipants} from './core-content.mts';
 import {registerCoreIoParticipants} from './core-io.mts';
@@ -21,6 +22,8 @@ export interface ParticipantContext {
   readonly pluginId: string;
   readonly packageKey: string;
   readonly operationAccess: 'read' | 'write';
+  /** The kinds of submission the calling package declares (`agent.submissionKinds`). */
+  readonly submissionKinds: readonly string[];
   readonly db: Connection;
   readonly store: AppStore;
   readonly signal?: AbortSignal;
@@ -65,6 +68,7 @@ export class PluginParticipantRegistry {
 
 export function createDefaultParticipantRegistry(): PluginParticipantRegistry {
   const registry = new PluginParticipantRegistry();
+  registerCoreAgentSessionsParticipant(registry);
   registerCoreRecordsParticipants(registry);
   registerCoreContentParticipants(registry);
   registerCoreWorkspaceParticipants(registry);
