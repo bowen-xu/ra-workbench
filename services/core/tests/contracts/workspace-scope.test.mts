@@ -6,18 +6,33 @@
 // records alone. The stand-in for the package (package-kind-fixture.mts) answers as the
 // package's operation does: with a conversation, the resource must still be usable. These
 // contracts run no package: the original tests that archive a resource and assert the refusal
-// of every tool need the package, and are gated on it.
-import {test} from 'node:test';
+// of every tool need the package, and are gated on them.
+// The scope of work Core already admitted on a resource — a change set applied, rolled back or
+// undone — is confirmed the same way (fourth slice). No conversation is named: the conversation
+// that asked for the work may be archived or unbound by then, and the work outlives it. The two
+// reads of a change set's baseline stay two tiers — a new admission still needs the submission,
+// the conversation and the binding; admitted work needs the change set and its application — so a
+// detached conversation keeps admitted work going and refuses new admissions, as the original
+// file-ownership and discovery tests state with the package. The stand-in answers as the package's
+// operation does: work Core admits to needs the resource still usable. No file is applied to disk
+// here: the original tests that apply one need the package.
+import {test, type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {PluginDeclaredError} from '../../src/plugin-data/errors.mts';
 import type {Connection} from '../../src/storage/connection.mts';
 import {WorkspaceTools} from '../../src/agent/writing-submission/tools/workspace.mts';
 import {PatchTools} from '../../src/agent/writing-submission/tools/patch.mts';
-import {WritingSubmissionError} from '../../src/agent/writing-submission.mts';
-import {confirmBoundWorkspace} from '../../src/agent/workspace-scope.mts';
-import {kindsWith} from './package-kind-fixture.mts';
-import {prepared, executionWorkspaces, WorkspaceError} from '../original/agent/writing-submission-original/workspace-original-fixture.mts';
+import {WritingSubmissionError, WritingSubmissionService} from '../../src/agent/writing-submission.mts';
+import {AgentSessionService} from '../../src/agent/service.mts';
+import {ConversationId} from '@research-assistant/agent-core/conversation';
+import * as applications from '../../src/agent/repository/proposal-applications.mts';
+import * as changeSets from '../../src/agent/repository/change-sets.mts';
+import {SqliteConversationCatalog} from '../../src/agent/repository/catalog.mts';
+import {sqlText} from '../original/sqlite-values.mts';
+import {confirmAdmitted, confirmBoundWorkspace} from '../../src/agent/workspace-scope.mts';
+import {KIND, kindsWith, scopeKinds} from './package-kind-fixture.mts';
+import {prepared, executionWorkspaces, WorkspaceError, fixtureWithObjects, existing, discovery, undoDiscovery, CommandError, sqlCount} from '../original/agent/writing-submission-original/workspace-original-fixture.mts';
 import {sql} from '../original/runtime-plugins/project-role/workspace-original-sql.mts';
 
 type Setup = Awaited<ReturnType<typeof prepared>>;
@@ -70,4 +85,101 @@ test('a scope no package confirms is refused the same way, and a check no packag
   assert.equal((await WorkspaceTools.new(refusing, submission.record)).definitions().length, 1);
   await assert.rejects(confirmBoundWorkspace({store: f.store.withSessionKinds(undefined)}, approved.binding),
     cause => cause instanceof executionWorkspaces.WorkspaceError && cause.code === 'Storage');
+});
+
+/** A change set with an application begun for it, over a store that records every scope check Core asks of the stand-in. */
+async function begun(t: TestContext) {
+  const f = await fixtureWithObjects(t), asks: unknown[] = [], original = await existing(f, false), resource = f.manuscript;
+  const store = f.store.withSessionKinds(scopeKinds(f.store, payload => {asks.push(payload);}));
+  return {f, asks, original, resource, request: {manuscriptId: resource, buffers: []}, store, service: WritingSubmissionService.fromAppStore(store)};
+}
+/** What Core asks about work it admitted to: the resource alone, and that the work was admitted. */
+const admitted = (resource: string) => ({conversationId: null, resourceId: resource, submission: null, admitted: true});
+/** The statements the original file-ownership test detaches a conversation with: archived, then unbound. */
+const detach = (f: Setup['f']) => over(f.store, async connection => {
+  await connection.run('update agent_conversations set archived=1 where id=?1', [f.conversation]);
+  await connection.run('delete from agent_conversation_bindings where conversation_id=?1', [f.conversation]);
+});
+/** An entry over a change set's own refusal of a scope the package does not confirm; a listing command's. */
+const unconfirmed = (cause: unknown) => cause instanceof WorkspaceError && cause.kind === 'Binding';
+const refused = (kind: string) => (cause: unknown) => cause instanceof CommandError && cause.kind === kind;
+
+test('work already admitted continues once its conversation is archived and unbound; a new admission is refused by Core\'s records', async t => {
+  const {f, asks, original, resource, service, request} = await begun(t);
+  await detach(f); asks.length = 0;
+  const found = await service.findProposalApplication(original.conversation, original.manuscript, original.proposal);
+  assert.equal(found?.status, 'applying');
+  assert.deepEqual(await service.readProposalApplication(original.conversation, original.manuscript, original.proposal, original.operation), found);
+  await service.resumeProposalApplication(original, request);
+  // Each entry asked once, about the resource and no conversation.
+  assert.deepEqual(asks, [1, 2, 3].map(() => admitted(resource)), 'an entry did not ask the package exactly once, about the resource alone');
+  // A new admission needs the conversation's own records, which the transaction still checks.
+  for (const admission of [() => service.beginProposalApplication(original.conversation, original.proposal, randomUUID(), request),
+    () => service.preflightProposal(original.conversation, original.proposal, request)]) await assert.rejects(admission(), unconfirmed);
+  assert.deepEqual(asks.slice(3), [admitted(resource), admitted(resource)], 'a refused admission did not ask the package exactly once');
+  assert.equal((await service.findProposalApplication(original.conversation, original.manuscript, original.proposal))?.status, 'applying');
+});
+
+test('an archived resource refuses every entry before its transaction, by the package\'s answer; given an earlier answer, the transaction reads Core\'s records alone', async t => {
+  const {f, store, asks, original, resource, service, request} = await begun(t);
+  const earlier = await confirmAdmitted({store}, KIND, resource);
+  await archive(f); asks.length = 0;
+  const entries = [() => service.findProposalApplication(original.conversation, original.manuscript, original.proposal),
+    () => service.readProposalApplication(original.conversation, original.manuscript, original.proposal, original.operation),
+    () => service.beginProposalApplication(original.conversation, original.proposal, randomUUID(), request),
+    () => service.preflightProposal(original.conversation, original.proposal, request)];
+  for (const entry of entries) await assert.rejects(entry(), unconfirmed);
+  for (const list of [discovery, undoDiscovery]) await assert.rejects(list.list(store, {manuscriptId: resource, after: null, limit: 64}), refused('Denied'));
+  assert.deepEqual(asks, Array.from({length: entries.length + 2}, () => admitted(resource)), 'an entry did not ask the package exactly once, about the resource alone');
+  await assert.rejects(confirmAdmitted({store}, KIND, resource), denied);
+  // Given the answer Core had before the resource was archived, the transaction does not look the resource up: the admitted work is read by
+  // Core's own records, and so is the change set of a conversation that is still its own. A scope about another resource is not this change set's.
+  const other = {resource: randomUUID()};
+  await over(f.store, async connection => {
+    assert.equal((await applications.readIn(connection, original, earlier)).status, 'applying');
+    assert.equal(typeof (await changeSets.readFileOperationIn(connection, original.conversation, original.manuscript, original.proposal, earlier)).id, 'string');
+    assert.equal(typeof (await changeSets.readIn(connection, original.conversation, original.manuscript, original.proposal, earlier)).id, 'string');
+    await assert.rejects(changeSets.readFileOperationIn(connection, original.conversation, original.manuscript, original.proposal, other), denied);
+  });
+});
+
+test('the listing asks once for the resource, names no conversation, and keeps the page once the conversation is deleted', async t => {
+  const {f, store, asks, original, resource} = await begun(t);
+  const list = {manuscriptId: resource, after: null, limit: 64};
+  const initial = await discovery.list(store, list);
+  const [item] = initial.items;
+  assert.ok(item !== undefined && item.application.kind === 'state', 'the application is not listed');
+  assert.equal(item.application.status, 'applying');
+  assert.deepEqual([item.application.scope.conversationId, item.application.scope.operationId], [original.conversation, original.operation]);
+  assert.deepEqual(await undoDiscovery.list(store, list), {...initial, items: [], nextCursor: null});
+  assert.deepEqual(asks.splice(0), [admitted(resource), admitted(resource)], 'a listing did not ask the package exactly once, about the resource alone');
+  // The conversation is archived and unbound, then bound again and deleted through Core's catalog, as the original discovery test deletes it: the page is the one it was.
+  await detach(f);
+  assert.deepEqual(await discovery.list(store, list), initial);
+  await over(f.store, connection => connection.run('insert into agent_conversation_bindings(conversation_id,resource_kind,resource_id) values(?1,?2,?3)', [f.conversation, KIND, resource]));
+  const [row] = await over(f.store, connection => connection.all('select title,durable_count from agent_conversations where id=?1', [f.conversation]));
+  assert.ok(row !== undefined); const count = row['durable_count'];
+  assert.ok(typeof count === 'bigint' || typeof count === 'number' && Number.isSafeInteger(count));
+  await SqliteConversationCatalog.fromAppStore(f.store).delete({request_id: randomUUID(), conversation_id: ConversationId.fromUuid(f.conversation),
+    binding: {kind: KIND, resourceId: resource}, expected_title: sqlText(String(row['title'])), expected_durable_count: BigInt(count), force: true});
+  await over(f.store, async connection => {for (const table of ['agent_conversations', 'agent_submissions', 'agent_execution_workspaces']) assert.equal(await sqlCount(connection, `select count(*) from ${table}`), 0n);});
+  assert.deepEqual(await discovery.list(store, list), initial);
+  assert.deepEqual(asks.splice(0), [admitted(resource), admitted(resource)]);
+  // A resource the package does not have is denied, as the command's own lookup of the resource refused it.
+  const unknown = randomUUID();
+  await assert.rejects(discovery.list(store, {...list, manuscriptId: unknown}), refused('Denied'));
+  assert.deepEqual(asks.splice(0), [admitted(unknown)]);
+  // A check no package can answer is not a denial.
+  await assert.rejects(discovery.list(f.store.withSessionKinds(undefined), list), refused('Unavailable'));
+});
+
+test('startup recovery settles Core\'s records of an archived resource, asking no package', async t => {
+  const {f, store, asks, original} = await begun(t);
+  await archive(f); asks.length = 0;
+  // The service used to fail to start here, its recovery transaction refused by the archived resource.
+  const sessions = await AgentSessionService.fromAppStore(store);
+  try {
+    assert.equal((await over(f.store, connection => applications.readRecordIn(connection, original.proposal, original.operation))).status, 'recovery_required');
+    assert.deepEqual(asks, [], 'the recovery asked a package');
+  } finally {await sessions.shutdown();}
 });

@@ -238,6 +238,17 @@ export async function confirmBoundKind(store: AppStore, bound: {readonly convers
   const kind = await boundKind(store, bound.conversationId, bound.resourceId);
   await askScope(store, kind, bound.conversationId, bound.resourceId, submission); return kind;
 }
+/** Asks the provider of the kind whether work Core already admitted on a resource may
+ * continue on it. No conversation is named: the work outlives the conversation that
+ * asked for it. A nil resource is not asked about; the operation's own validation
+ * refuses it. A kind that no selected package provides cannot carry work. */
+export async function confirmAdmitted(store: AppStore, resourceKind: string, resource: string): Promise<void> {
+  if (isNilUuid(resource)) return;
+  const providers = store.sessionKinds();
+  if (providers === null || providers.provider(resourceKind) === null) throw new Error('Unavailable');
+  try {await providers.check(resourceKind, {conversationId: null, resourceId: resource, submission: null, admitted: true});}
+  catch (cause) {throw new Error(cause instanceof SessionKindFailure && cause.kind === 'unbound' ? 'Unbound' : 'Unavailable');}
+}
 /** The one kind the conversation is bound to the resource under: none is `Unbound`; several, or a binding that cannot be read, is `Unavailable`. */
 async function boundKind(store: AppStore, conversation: string, resource: string): Promise<string> {
   let kinds: readonly string[];

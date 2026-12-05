@@ -42,6 +42,17 @@ export interface SessionBindingTarget {
   readonly resourceId: string;
   readonly submission: null;
 }
+/** What Core asks before work it already admitted on a resource of a kind a package
+ * provides continues on it — a change set applied, rolled back or undone, a delivery
+ * settled. No conversation is named: the conversation that asked for the work may be
+ * archived or unbound by then. `admitted` tells the package that the work was admitted,
+ * so the resource must still be able to carry it, and not merely exist. */
+export interface SessionAdmittedTarget {
+  readonly conversationId: null;
+  readonly resourceId: string;
+  readonly submission: null;
+  readonly admitted: true;
+}
 /** Runs the provider's operation. A failure the package declared for it reaches this
  * boundary as `PluginDeclaredError`; anything else is a failure of the plugin
  * machinery around the operation. */
@@ -101,9 +112,10 @@ export class SessionKindProviders {
    * the fragments every host shares. Null when no selected package provides the kind. */
   instructions(kind: string): string | null {const provider = this.provider(kind); return provider === null ? null : hostInstructions(provider.instructions);}
 
-  /** Asks the provider of the kind whether the session is within the scope of its kind,
-   * or — with no conversation — whether a conversation may be bound to a resource of it. */
-  async check(kind: string, check: SessionScopeCheck | SessionBindingTarget): Promise<void> {
+  /** Asks the provider of the kind whether the session is within the scope of its kind;
+   * with no conversation, whether a conversation may be bound to a resource of it, or
+   * whether work already admitted on the resource may continue on it. */
+  async check(kind: string, check: SessionScopeCheck | SessionBindingTarget | SessionAdmittedTarget): Promise<void> {
     const provider = this.provider(kind);
     if (provider === null) throw new SessionKindFailure('unavailable');
     try {

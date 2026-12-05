@@ -1,4 +1,4 @@
-/** The scope of a session over a resource is the package's to confirm (plan 5.18, fourth step). Core asks the package that provides the conversation's kind before it takes its own connection, because the package's operation takes the connection for its own transaction. A transaction over an execution workspace is then given the scope and checks Core's own records; the resource's own state is the package's and is not looked up. */
+/** The scope of a session over a resource, and of work already admitted on one, is the package's to confirm (plan 5.18, fourth step). Core asks the package that provides the resource's kind before it takes its own connection, because the package's operation takes the connection for its own transaction. A transaction over an execution workspace is then given the scope and checks Core's own records; the resource's own state is the package's and is not looked up. */
 import {isNilUuid} from '@research-assistant/agent-core/primitives';
 import {normalizeUuid as parseUuid} from '@research-assistant/agent-core/conversation';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
@@ -14,6 +14,8 @@ export interface Service {readonly store: AppStore}
 export interface Bound {readonly conversation_id: string; readonly manuscript_id: string}
 /** The scope a transaction over an execution workspace is given: the resource the package confirmed. */
 export interface ConfirmedScope {readonly resource: string}
+/** The scope of Core's own recovery of a resource. No package is asked: recovery runs at startup, before any package can answer, and settles Core's records alone. */
+export const recoveryScope = (resource: string): ConfirmedScope => ({resource});
 /** A caller that names no resource means the one the conversation is bound to. */
 const NIL = '00000000-0000-0000-0000-000000000000';
 
@@ -42,6 +44,10 @@ export async function confirmWorkspace(self: Service, conversation: string, reso
 }
 /** The same for a binding or a receipt. */
 export const confirmBoundWorkspace = (self: Service, bound: Bound): Promise<ConfirmedScope> => confirmWorkspace(self, bound.conversation_id, bound.manuscript_id);
+/** Asks the package that provides the resource's kind whether work Core already admitted on the resource may continue on it. No conversation is named, because the conversation may be archived or unbound by then; the transaction checks Core's own records. Refused as `confirmWorkspace` refuses. */
+export async function confirmAdmitted(self: Service, resourceKind: string, resource: string): Promise<ConfirmedScope> {
+  try {await kind.confirmAdmitted(self.store, resourceKind, resource); return {resource};} catch (cause) {throw repositoryRefusal(cause);}
+}
 /** The resource a submission's context names, as its tools read it: the first source whose anchor carries one. None is null. */
 export function resourceOf(record: SubmissionRecord): string | null {for (const source of record.input.context) if (source.anchor !== null) try {const value = field(decodeJsonValue(Buffer.from(source.anchor)), 'manuscriptId'); if (typeof value === 'string') return parseUuid(value);} catch {} return null;}
 /** The same for a submission: its conversation and the resource its context names, or the one the conversation is bound to when it names none. */

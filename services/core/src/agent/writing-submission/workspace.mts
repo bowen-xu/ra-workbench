@@ -3,6 +3,7 @@ import {mkdir,lstat,realpath} from 'node:fs/promises';
 import type {AppStore} from '../../storage/index.mts';
 import {WritingSubmissionError,type WritingSubmissionService,type WritingSubmissionReceipt} from '../writing-submission.mts';
 import {confirmBinding} from './scope.mts';
+import {confirmAdmitted} from '../workspace-scope.mts';
 import * as executionWorkspaces from '../repository/execution-workspaces.mts';
 import type {Binding} from '../repository/execution-workspaces.mts';
 import {WorkspaceStore,LeaseError,type WorkspaceLease} from '../workspace.mts';
@@ -40,6 +41,11 @@ export type {UndoEditorAdmission} from './workspace/undo-editor.mts';
 export type {UndoCheckpointVersion} from './workspace/undo-checkpoint.mts';
 export class WorkspaceError extends Error{constructor(readonly kind:'Submission'|'Binding'|'Lease'|'Storage'|'NotFound'|'RecoveryRequired',readonly original:unknown=null){super(kind==='Storage'?'execution workspace storage unavailable':kind==='NotFound'?'execution workspace has not been prepared':kind==='RecoveryRequired'?'execution workspace requires recovery':original instanceof Error?original.message:String(original),{cause:original});}static from(cause:unknown):WorkspaceError{if(cause instanceof WorkspaceError)return cause;if(cause instanceof WritingSubmissionError)return new WorkspaceError('Submission',cause);if(cause instanceof executionWorkspaces.WorkspaceError)return new WorkspaceError('Binding',cause);if(cause instanceof LeaseError)return new WorkspaceError('Lease',cause);throw cause;}}
 export {WorkspaceError as Error};
+export type {ConfirmedWorkspace} from '../repository/execution-workspaces.mts';
+/** Asks the package that provides the resource's kind to confirm the scope of a transaction over a change set — an application, a rollback, an undo or a review. No conversation is named: work already admitted outlives the conversation that asked for it, which may be archived or unbound by then; the transaction then checks Core's own records. The caller asks before its own connection (`../workspace-scope.mts`); the refusal is the repository's own error, which the caller wraps as it wraps its transaction's. */
+export const confirmChangeSetOf=(self:{readonly store:AppStore},resource:string):Promise<executionWorkspaces.ConfirmedWorkspace>=>confirmAdmitted({store:self.store},'manuscript',resource);
+/** The same for a caller that holds an application's scope. */
+export const confirmChangeSet=(self:{readonly store:AppStore},scope:{readonly manuscript:string}):Promise<executionWorkspaces.ConfirmedWorkspace>=>confirmChangeSetOf(self,scope.manuscript);
 export interface PreparedWorkspace{binding:Binding;lease:WorkspaceLease}
 export const bindingEqual=(a:Binding,b:Binding)=>a.conversation_id===b.conversation_id&&a.request_id===b.request_id&&a.turn_id===b.turn_id&&a.context_snapshot_id===b.context_snapshot_id&&a.manuscript_id===b.manuscript_id&&a.lease_id===b.lease_id&&a.manifest_hash===b.manifest_hash;
 export const manifestEqual=(a:WorkspaceManifest,b:WorkspaceManifest)=>Buffer.from(WorkspaceManifestSerde.encode(a)).equals(Buffer.from(WorkspaceManifestSerde.encode(b)));
