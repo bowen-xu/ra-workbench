@@ -137,6 +137,16 @@ async function prepareWriting(db: Connection, context: ParticipantContext, store
     skills: JSON.parse(JSON.stringify(input.skills)), skillInstructions: JSON.parse(JSON.stringify(input.skillInstructions)),
     ...(stated.userLayer === undefined ? {} : {})} as never) as {readonly turnId: string};
   void inserted;
+  // The queue bookkeeping the package settles through the participants, the same way the
+  // host's own flow settled it after its materialization.
+  if ('inputId' in stated && 'expectedQueueRevision' in stated) {
+    const queueFields = stated as {inputId: string; expectedQueueRevision: string; expectedRevision?: string | null};
+    const settleAction = queueFields.expectedRevision !== undefined ? 'settleQueuedCompaction' : 'settleQueuePreview';
+    await participants.invoke({...context, operationAccess: 'write'}, PARTICIPANT, settleAction, {conversationId: stated.conversationId, requestId: stated.requestId, inputId: queueFields.inputId,
+      expectedQueueRevision: queueFields.expectedQueueRevision, phase: 'writing-prepare',
+      input: JSON.parse(JSON.stringify({context: input.context, instructions: [], instructionConfigs: [], skills: [], skillInstructions: []})),
+      queuedUserInput: [], ...(queueFields.expectedRevision !== undefined ? {expectedRevision: queueFields.expectedRevision} : {})} as never) as unknown;
+  }
   const receipt = await participants.invoke({...context, operationAccess: 'write'}, PARTICIPANT, 'recordReceipt', {operationId: stated.requestId, family: stated.receipt.kind, version: stated.receipt.version, fingerprint: stated.receipt.fingerprint, phase: 'writing-prepare'}) as {readonly epoch: string; readonly sqlFence: string};
   return {...receipt, receipt: true};
 }
