@@ -13,6 +13,7 @@ import {PluginDeclaredError} from '../../src/plugin-data/errors.mts';
 import {createDefaultParticipantRegistry, type ParticipantContext, type PluginParticipantRegistry} from '../../src/plugin-data/participants/index.mts';
 import {SessionKindProviders, type SessionAdmittedTarget, type SessionBindingTarget, type SessionKindRunner, type SessionScopeCheck} from '../../src/agent/session-kinds.mts';
 import {materializeSubmissionWithContext, WritingSubmissionError, type FrozenWritingModel, type WritingSubmissionRequest} from '../../src/agent/writing-submission.mts';
+import {RetrievalSelection} from '../../src/agent/retrieval-context.mts';
 import {PrepareRequestSerde} from '../../src/agent/writing-commands.mts';
 import type {Connection} from '../../src/storage/connection.mts';
 import type {AppStore} from '../../src/storage/index.mts';
@@ -83,9 +84,10 @@ interface Stated {
   readonly expectedEpoch: string | null;
   readonly request: {readonly conversationId: string; readonly requestId: string; readonly text: string;
     readonly context: {readonly manuscriptId: string; readonly files: readonly unknown[]};
-    readonly resources: readonly unknown[]; readonly sessionConfig: JsonValue0; readonly turnConfig: JsonValue0};
+    readonly resources: readonly unknown[]; readonly retrieval: {readonly traceId: string; readonly query: string} | null; readonly sessionConfig: JsonValue0; readonly turnConfig: JsonValue0};
   readonly host?: JsonValue0;
   readonly userLayer?: JsonValue0;
+  readonly compactRevision?: string;
 }
 
 /** One writing preparation of the stand-in, in the transaction a package's operation has:
@@ -113,7 +115,9 @@ async function prepareWriting(db: Connection, context: ParticipantContext, store
   if (host === null) throw new PluginDeclaredError('unavailable', 'the preparation has no host facts', {safeCause: 'submission_preparation_unavailable'});
   const model = host.model as {providerId: string; modelId: string; revision: string | null} | undefined;
   if (model === undefined) throw new PluginDeclaredError('unavailable', 'the preparation has no model', {safeCause: 'submission_preparation_unavailable'});
-  const writingRequest = {...request, model: null, userInput: (request as {userInput?: readonly unknown[]}).userInput ?? [], resources: request.resources ?? [], retrieval: null} as unknown as WritingSubmissionRequest;
+  const payloadRetrieval = request.retrieval;
+  const retrieval = payloadRetrieval === null || payloadRetrieval === undefined ? null : new RetrievalSelection(payloadRetrieval.traceId, payloadRetrieval.query);
+  const writingRequest = {...request, model: null, userInput: (request as {userInput?: readonly unknown[]}).userInput ?? [], resources: request.resources ?? [], retrieval} as unknown as WritingSubmissionRequest;
   const frozen: FrozenWritingModel = {identity: {...model}, reasoningEffort: (host as {reasoningEffort?: string | null}).reasoningEffort ?? null, serviceTier: (host as {serviceTier?: string | null}).serviceTier ?? null};
   let input;
   try {input = await materializeSubmissionWithContext(db, store, writingRequest, frozen, null, {resource: manuscript});}
@@ -135,7 +139,7 @@ async function prepareWriting(db: Connection, context: ParticipantContext, store
     identity: {scope: 'writing', resourceId: manuscript, revision: contextIdentityRevision(input.context)}, phase: 'writing-prepare',
     instructions: JSON.parse(JSON.stringify(input.instructions)), instructionConfigs: JSON.parse(JSON.stringify(input.instructionConfigs)),
     skills: JSON.parse(JSON.stringify(input.skills)), skillInstructions: JSON.parse(JSON.stringify(input.skillInstructions)),
-    ...(stated.userLayer === undefined ? {} : {})} as never) as {readonly turnId: string};
+    ...(stated.compactRevision === undefined ? {} : {compaction: {expectedRevision: stated.compactRevision}})} as never) as {readonly turnId: string};
   void inserted;
   // The queue bookkeeping the package settles through the participants, the same way the
   // host's own flow settled it after its materialization.
