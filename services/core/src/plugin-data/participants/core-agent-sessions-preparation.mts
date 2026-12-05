@@ -13,6 +13,10 @@ import {validateMentions} from '../../agent/skills/injection.mts';
 import * as instructionTrust from '../../agent/repository/instruction-trust.mts';
 import {checkPrepareIn as checkCompactionPrepareIn, freezeIn as freezeCompactionIn} from '../../agent/writing-submission/compaction.mts';
 import {WritingSubmissionError} from '../../agent/writing-submission.mts';
+import {requireUnclaimed} from '../../agent/repository/input-queue/handoff-guard.mts';
+import {Snapshot, load as loadQueue} from '../../agent/repository/input-queue.mts';
+import type {InputQueue} from '@research-assistant/agent-core/input-queue';
+import {prepareResolvedPreviewIn} from '../../agent/repository/input-queue/preview.mts';
 import {ResourceSerde} from '../../agent/context-session/sources.mts';
 import * as grants from '../../agent/context-session/resource-grants.mts';
 import {Error as SourcesError} from '../../agent/context-session/error.mts';
@@ -274,6 +278,44 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
           throw failure('unavailable', context, resource, phase, 'context_selection_unavailable');
         }
         return {sources: rows};
+      },
+    },
+    /** The queue bookkeeping of a preview preparation the package materialized: the fresh
+     * check of the queue, the submission and its queue records, the grants, and the queue
+     * receipt row. The input arrives from the package; the identity bytes of the queue's
+     * own receipt family are Core's to compute and Core alone writes them. */
+    settleQueuePreview: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '队列预览结算请求无效。');
+        const conversationId = requirePayloadString(record, 'conversationId', '会话标识无效。');
+        const requestId = requirePayloadString(record, 'requestId', '提交标识无效。');
+        const inputId = requirePayloadString(record, 'inputId', '输入项标识无效。');
+        const phase = requirePayloadString(record, 'phase', '阶段名称无效。');
+        const revisionText = requirePayloadString(record, 'expectedQueueRevision', '队列期望修订无效。');
+        const revision = BigInt(revisionText);
+        const queuedUserInput = Array.isArray(record.queuedUserInput) ? record.queuedUserInput : [];
+        let input;
+        try {input = SubmissionInputSerde.decode(encodeJsonValue(record.input as never));}
+        catch {throw new ParticipantError('invalid_input', '提交输入无效。');}
+        const db = context.db;
+        try {
+          await requireUnclaimed(db, conversationId, inputId);
+          const load = await db.get('select result_json from agent_input_queues where conversation_id=?1', [conversationId]);
+          void load;
+          const queue = await loadQueue(db, conversationId);
+          const next = queue.apply(revision, {kind: 'prepare', id: inputId});
+          const [savedRecord, nextQueue] = await prepareResolvedPreviewIn(db, conversationId, requestId, revision, inputId, input, queuedUserInput as never);
+          try {await import('../../agent/skills/steering.mts').then(async steering => {await steering.freezeGrants(db, context.store, savedRecord);});}
+          catch {throw new ParticipantError('storage_error', '授权冻结失败。');}
+          const json = Buffer.from(Snapshot.encode(nextQueue)).toString('utf8');
+          await db.run('insert into agent_input_queue_receipts(request_id,conversation_id,command_json,result_json) values(?1,?2,?3,?4)', [requestId, conversationId, '{}', json]);
+          void next;
+          return {queueJson: json, turnId: savedRecord.turn_id};
+        } catch (cause) {
+          if (cause instanceof ParticipantError) throw cause;
+          throw new ParticipantError('unavailable', '队列预览结算失败。');
+        }
       },
     },
     /** Settles the preparation: the receipt of its identity at the current epoch and fence. */
