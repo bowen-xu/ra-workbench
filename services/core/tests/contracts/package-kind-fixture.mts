@@ -6,8 +6,14 @@
  * usable. Core's own transaction checks the binding and its own records. The operations themselves are exercised with the package, in the package's
  * own repository. The test-only store constructor installs it, as it installs the test
  * sources. */
+import {createHash} from 'node:crypto';
+import {decodeJsonValue, encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {SubmissionInputSerde, type ContextText} from '@research-assistant/agent-core/submission';
 import {PluginDeclaredError} from '../../src/plugin-data/errors.mts';
+import {createDefaultParticipantRegistry, type ParticipantContext, type PluginParticipantRegistry} from '../../src/plugin-data/participants/index.mts';
 import {SessionKindProviders, type SessionAdmittedTarget, type SessionBindingTarget, type SessionKindRunner, type SessionScopeCheck} from '../../src/agent/session-kinds.mts';
+import {materializeSubmissionWithContext, WritingSubmissionError, type FrozenWritingModel, type WritingSubmissionRequest} from '../../src/agent/writing-submission.mts';
+import {PrepareRequestSerde} from '../../src/agent/writing-commands.mts';
 import type {Connection} from '../../src/storage/connection.mts';
 import type {AppStore} from '../../src/storage/index.mts';
 import type {ConfirmedWorkspace} from '../../src/agent/repository/execution-workspaces.mts';
@@ -15,7 +21,8 @@ import type {Bound} from '../../src/agent/workspace-scope.mts';
 
 /** The kind the package declares, as a conversation binding stores it. */
 export const KIND = 'manuscript';
-const PACKAGE = 'c'.repeat(64), CHECK = 'confirm_scope';
+const PACKAGE = 'c'.repeat(64), CHECK = 'confirm_scope', PREPARE = 'prepare_writing_submission', LOOKUP = 'lookup_writing_preparation';
+const PARTICIPANT = 'core.agent-sessions';
 
 /** The scope of a session as the package confirms it: the resource is one the package has, and
  * a conversation's session — or work Core already admitted — needs it to be usable. */
@@ -26,15 +33,18 @@ async function confirm(db: Connection, check: SessionScopeCheck | SessionBinding
   if ((check.conversationId !== null || 'admitted' in check) && row.status !== 'active') throw 'unbound';
 }
 
-/** The kind provided to a store by `run`, the way the application composes it. */
-export function kindsWith(run: SessionKindRunner): SessionKindProviders {
+/** The kind provided to a store by `run`, the way the application composes it: the check
+ * always; the preparation and its lookup only when the injected runner handles them. */
+export function kindsWith(run: SessionKindRunner, prepared = false): SessionKindProviders {
   return SessionKindProviders.new([{pluginId: 'sample-host', packageKey: PACKAGE,
-    submissionKinds: [{kind: KIND, instructions: 'Synthetic assistant of a kind a package provides.\n\n', check: {operation: CHECK, capability: 'scope.sessions'}}]}], run).providers!;
+    submissionKinds: [{kind: KIND, instructions: 'Synthetic assistant of a kind a package provides.\n\n', check: {operation: CHECK, capability: 'scope.sessions'},
+      ...(prepared ? {prepare: {operation: {name: PREPARE, capability: 'scope.sessions'}, lookup: {name: LOOKUP, capability: 'scope.sessions'}}} : {})}]}], run).providers!;
 }
 
 /** The kind with this stand-in as its provider, over any read of a connection: a store's, or
  * the connection of a catalog a fixture composes without a store. Every check Core asks is handed
- * to `asked` before it is answered. */
+ * to `asked` before it is answered. A connection alone cannot carry the preparation's
+ * transaction, so this provider declares the check only. */
 export function kindsReading(read: <T>(operation: (db: Connection) => Promise<T>) => Promise<T>, asked: (payload: unknown) => void = () => undefined): SessionKindProviders {
   return kindsWith(async call => {
     if (call.operation !== CHECK) throw new Error('not asked');
@@ -53,11 +63,134 @@ function storeRead(store: AppStore): <T>(operation: (db: Connection) => Promise<
   });
 }
 
-/** The kind with this stand-in as its provider, for one store. */
-export function scopeKinds(store: AppStore, asked?: (payload: unknown) => void): SessionKindProviders {return kindsReading(storeRead(store), asked);}
+/** The kind with this stand-in as its provider, for one store: the check over the store's
+ * read, the preparation and its lookup over the participants. */
+export function scopeKinds(store: AppStore, asked?: (payload: unknown) => void): SessionKindProviders {return preparationKinds(store, asked);}
 
 /** A store whose kind is provided by the stand-in. */
 export const withScope = (store: AppStore): AppStore => store.withSessionKinds(scopeKinds(store));
+
+type JsonValue0 = Record<string, unknown> | string | number | boolean | null;
+const isObject = (value: unknown): value is {[key: string]: JsonValue0} => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** What Core states for a preparation of the kind, as the package reads it: the receipt
+ * identity Core computed, the request as the flow states it, and — when it asks for a
+ * preparation — the host's frozen application facts. */
+interface Stated {
+  readonly conversationId: string;
+  readonly requestId: string;
+  readonly receipt: {readonly kind: string; readonly version: number; readonly fingerprint: string};
+  readonly expectedEpoch: string | null;
+  readonly request: {readonly conversationId: string; readonly requestId: string; readonly text: string;
+    readonly context: {readonly manuscriptId: string; readonly files: readonly unknown[]};
+    readonly resources: readonly unknown[]; readonly sessionConfig: JsonValue0; readonly turnConfig: JsonValue0};
+  readonly host?: JsonValue0;
+  readonly userLayer?: JsonValue0;
+}
+
+/** One writing preparation of the stand-in, in the transaction a package's operation has:
+ * the old materialization of the host, answered over the real store and manuscript, with
+ * the record settled through the participants and the receipt recorded — the same behaviors
+ * the host's own flow had, exercised through the routed path. */
+async function prepareWriting(db: Connection, context: ParticipantContext, store: AppStore, participants: PluginParticipantRegistry, stated: Stated): Promise<{readonly epoch: string; readonly sqlFence: string; readonly receipt: boolean}> {
+  const request = stated.request, manuscript = request.context.manuscriptId;
+  // Nothing is prepared again: the receipt of the request, then the record it settled.
+  const settled = await participants.invoke(context, PARTICIPANT, 'lookupPreparation', {operationId: stated.requestId, family: stated.receipt.kind, version: stated.receipt.version, fingerprint: stated.receipt.fingerprint,
+    conversationId: stated.conversationId, requestId: stated.requestId, expectedEpoch: stated.expectedEpoch, text: request.text, userInput: request.text === undefined ? [] : (stated.request as {userInput?: readonly unknown[]}).userInput ?? [], phase: 'writing-prepare-replay', records: true} as never) as {readonly epoch: string; readonly sqlFence: string; readonly receipt: boolean; readonly record?: boolean; readonly orphaned?: boolean};
+  const saved = await participants.invoke(context, PARTICIPANT, 'readSubmission', {conversationId: stated.conversationId, requestId: stated.requestId}) as {readonly turnId: string; readonly sources: readonly unknown[]; readonly images: readonly unknown[]} | null;
+  if (settled.receipt === true) {
+    if (saved === null || saved.sources.length === 0 && saved.images.length === 0) throw new PluginDeclaredError('corrupt', 'the record is gone', {safeCause: 'submission_record_missing'});
+    for (const source of saved.sources as readonly {anchor: unknown}[]) {
+      const anchor = source.anchor;
+      if (!isObject(anchor) || anchor.manuscriptId !== manuscript) throw new PluginDeclaredError('corrupt', 'the record is not this manuscript\'s', {safeCause: 'submission_result_invalid'});
+    }
+    return {...settled, receipt: true};
+  }
+  if (saved !== null || settled.record === true || settled.orphaned === true) throw new PluginDeclaredError('corrupt', 'the records hold a submission without its receipt', {safeCause: 'submission_orphaned'});
+  // The host's frozen facts, the model among them, and the old materialization over the
+  // real store and manuscript — the record parts the host carried before the routing.
+  const host = stated.host === undefined || stated.host === null ? null : isObject(stated.host) ? stated.host : null;
+  if (host === null) throw new PluginDeclaredError('unavailable', 'the preparation has no host facts', {safeCause: 'submission_preparation_unavailable'});
+  const model = host.model as {providerId: string; modelId: string; revision: string | null} | undefined;
+  if (model === undefined) throw new PluginDeclaredError('unavailable', 'the preparation has no model', {safeCause: 'submission_preparation_unavailable'});
+  const writingRequest = {...request, model: null, userInput: (request as {userInput?: readonly unknown[]}).userInput ?? [], resources: request.resources ?? [], retrieval: null} as unknown as WritingSubmissionRequest;
+  const frozen: FrozenWritingModel = {identity: {...model}, reasoningEffort: (host as {reasoningEffort?: string | null}).reasoningEffort ?? null, serviceTier: (host as {serviceTier?: string | null}).serviceTier ?? null};
+  let input;
+  try {input = await materializeSubmissionWithContext(db, store, writingRequest, frozen, null, {resource: manuscript});}
+  catch (cause) {
+    if (cause instanceof WritingSubmissionError) {
+      const kinds = {Unauthorized: 'conflict', InvalidScope: 'invalid', Budget: 'invalid', Encoding: 'invalid'} as const;
+      const kind = cause.kind === 'Instructions' && cause.original !== null && isObject(cause.original) && (cause.original as {kind?: string}).kind !== undefined
+        ? kinds[(cause.original as {kind: keyof typeof kinds}).kind as keyof typeof kinds] ?? 'unavailable'
+        : cause.kind === 'Unbound' ? 'conflict' : 'unavailable';
+      throw new PluginDeclaredError(kind, 'the materialization failed', {safeCause: 'writing_materialization_' + kind});
+    }
+    throw cause;
+  }
+  if (input.context.length === 0) throw new PluginDeclaredError('invalid', 'the context is empty', {safeCause: 'submission_empty'});
+  const hostJson = JSON.parse(JSON.stringify({remoteCompactionV2: null, userInput: writingRequest.userInput, skillInstructions: [], text: writingRequest.text,
+    model: frozen.identity, reasoningEffort: frozen.reasoningEffort, serviceTier: frozen.serviceTier, context: [], instructions: [], instructionConfigs: [], skills: []}));
+  const inserted = await participants.invoke({...context, operationAccess: 'write'}, PARTICIPANT, 'insertSubmission', {conversationId: stated.conversationId, requestId: stated.requestId, host: hostJson,
+    context: JSON.parse(JSON.stringify(input.context)), images: [],
+    identity: {scope: 'writing', resourceId: manuscript, revision: contextIdentityRevision(input.context)}, phase: 'writing-prepare',
+    instructions: JSON.parse(JSON.stringify(input.instructions)), instructionConfigs: JSON.parse(JSON.stringify(input.instructionConfigs)),
+    skills: JSON.parse(JSON.stringify(input.skills)), skillInstructions: JSON.parse(JSON.stringify(input.skillInstructions)),
+    ...(stated.userLayer === undefined ? {} : {})} as never) as {readonly turnId: string};
+  void inserted;
+  const receipt = await participants.invoke({...context, operationAccess: 'write'}, PARTICIPANT, 'recordReceipt', {operationId: stated.requestId, family: stated.receipt.kind, version: stated.receipt.version, fingerprint: stated.receipt.fingerprint, phase: 'writing-prepare'}) as {readonly epoch: string; readonly sqlFence: string};
+  return {...receipt, receipt: true};
+}
+
+/** The digest the record's identity names; the record itself stores the assembled context. */
+function contextIdentityRevision(sources: readonly ContextText[]): string {
+  const canonical = JSON.stringify(sources.map(source => JSON.parse(JSON.stringify({
+    sourceId: source.sourceId, kind: source.kind, resourceId: source.resourceId, revision: source.revision,
+    ...(source.anchor === null ? {} : {anchor: source.anchor}), ...(source.text === undefined ? {} : {text: source.text}),
+  }))));
+  return 'sha256:' + createHash('sha256').update(Buffer.from(canonical, 'utf8')).digest('hex');
+}
+
+/** The stand-in's operations for one store: the scope check, the preparation's lookup and
+ * the preparation itself — each with the transaction a package's operation has. */
+function preparationRunner(store: AppStore, read: <T>(operation: (db: Connection) => Promise<T>) => Promise<T>, asked: (payload: unknown) => void): SessionKindRunner {
+  const participants = createDefaultParticipantRegistry();
+  return async call => {
+    if (call.operation !== CHECK && call.operation !== LOOKUP && call.operation !== PREPARE) throw new Error('not asked');
+    if (call.operation === CHECK) {
+      asked(call.payload);
+      return read(async db => {
+        try {await confirm(db, call.payload as unknown as SessionScopeCheck | SessionBindingTarget | SessionAdmittedTarget);} catch (code) {throw new PluginDeclaredError(String(code), 'the scope is not confirmed', {});}
+        return null;
+      });
+    }
+    const guard = await store.connection();
+    try {
+      const db = guard.raw, fence = guard.fence();
+      const context: ParticipantContext = {pluginId: 'sample-host', packageKey: PACKAGE, operationAccess: call.operation === PREPARE ? 'write' : 'read', submissionKinds: [KIND], db, store, ...(fence === undefined ? {} : {fence})};
+      const stated = call.payload as unknown as Stated;
+      if (call.operation === LOOKUP) {
+        await db.exec('BEGIN DEFERRED');
+        try {asked(call.payload); return await participants.invoke(context, PARTICIPANT, 'lookupPreparation', {operationId: stated.requestId, family: stated.receipt.kind, version: stated.receipt.version, fingerprint: stated.receipt.fingerprint,
+          conversationId: stated.conversationId, requestId: stated.requestId, expectedEpoch: stated.expectedEpoch, text: stated.request.text, userInput: (stated.request as {userInput?: readonly unknown[]}).userInput ?? [], phase: 'writing-prepare-status', records: true} as never);} finally {await db.exec('ROLLBACK').catch(() => undefined);}
+      }
+      await db.exec('BEGIN IMMEDIATE');
+      try {asked(call.payload); const settled = await prepareWriting(db, context, store, participants, stated); await db.exec('COMMIT'); return settled;}
+      catch (cause) {await db.exec('ROLLBACK'); throw cause;}
+    } finally {await guard.close();}
+  };
+}
+
+/** The kind with this stand-in as its provider over one store, preparations included: the
+ * routed `prepareOwned` asks this instead of preparing itself. */
+export function preparationKinds(store: AppStore, asked: (payload: unknown) => void = () => undefined): SessionKindProviders {
+  return SessionKindProviders.new([{pluginId: 'sample-host', packageKey: PACKAGE,
+    submissionKinds: [{kind: KIND, instructions: 'Synthetic assistant of a kind a package provides.\n\n', check: {operation: CHECK, capability: 'scope.sessions'},
+      prepare: {operation: {name: PREPARE, capability: 'scope.sessions'}, lookup: {name: LOOKUP, capability: 'scope.sessions'}}}]}],
+    preparationRunner(store, storeRead(store), asked)).providers!;
+}
+
+/** A store whose kind — preparations included — is provided by the stand-in. */
+export const withPreparation = (store: AppStore): AppStore => store.withSessionKinds(preparationKinds(store));
 
 /** The scope a test supplies directly where it holds the connection itself and so cannot ask before a transaction: the resource, a binding or a receipt naming it, or the scope of an application as its repository states it. Core's transaction checks its own records, and that the scope names the binding's resource. */
 type Named = Bound | {readonly manuscript: string};
