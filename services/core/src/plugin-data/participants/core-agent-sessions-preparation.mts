@@ -10,6 +10,14 @@ import * as submissions from '../../agent/repository/submissions.mts';
 import {SqlRepositoryError} from '../../agent/repository/sql-error.mts';
 import {freezeGrants} from '../../agent/skills/steering.mts';
 import {validateMentions} from '../../agent/skills/injection.mts';
+import * as instructionTrust from '../../agent/repository/instruction-trust.mts';
+import {checkPrepareIn as checkCompactionPrepareIn, freezeIn as freezeCompactionIn} from '../../agent/writing-submission/compaction.mts';
+import {WritingSubmissionError} from '../../agent/writing-submission.mts';
+import {ResourceSerde} from '../../agent/context-session/sources.mts';
+import * as grants from '../../agent/context-session/resource-grants.mts';
+import {Error as SourcesError} from '../../agent/context-session/error.mts';
+import {contextScope} from '../../agent/writing-resources.mts';
+import {ContextTextSerde, SubmissionError} from '@research-assistant/agent-core/submission';
 import {ParticipantError, requirePayloadObject, requirePayloadString, optionalPayloadString, type ParticipantContext, type ParticipantAction} from './index.mts';
 
 /** How a package that provides a kind of session prepares a submission of that
@@ -46,6 +54,36 @@ const list = (record: Field, field: string, message: string): readonly JsonValue
 function failure(kind: SqlClass, context: ParticipantContext, operationId: string, phase: string, safeCause: string, sqlite: {code: string | null; extended: number | null} = {code: null, extended: null}): ParticipantError {
   return new ParticipantError(kind, '提交准备的记录未能结算。', {code: CODES[kind], operationId, epoch: context.fence?.epoch ?? null,
     sqlFence: context.fence?.position.toString() ?? null, phase, safeCause, sqliteCode: sqlite.code, sqliteExtendedCode: sqlite.extended});
+}
+/** The compaction part of a writing preparation, as the package relays it: Core's own
+ * queue check before the record is written, and the revision frozen after it. Absent
+ * for the other kinds. */
+function compactionOf(record: Field): bigint | null {
+  if (record.compaction === undefined) return null;
+  const value = object(record.compaction, '压缩准备无效。').expectedRevision;
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'string' || !/^-?[0-9]+$/u.test(value)) throw invalidInput('压缩期望修订无效。');
+  const revision = BigInt(value);
+  if (revision < 0n) throw invalidInput('压缩期望修订无效。');
+  return revision;
+}
+/** The refusal of the compaction check, as the writing session's own classification states it. */
+function fromCompaction(context: ParticipantContext, requestId: string, phase: string, cause: unknown): unknown {
+  if (!(cause instanceof WritingSubmissionError)) return cause;
+  const original = cause.original, code = original !== null && typeof original === 'object' && 'code' in original ? String((original as Field).code) : '';
+  if (cause.kind === 'Sql') return failure('unavailable', context, requestId, phase + '-compaction', 'sql_read_failed');
+  return failure(code === 'Conflict' ? 'conflict' : code === 'InvalidInput' ? 'invalid' : 'unavailable', context, requestId, phase + '-compaction',
+    code === 'Conflict' ? 'writing_input_changed' : code === 'InvalidInput' ? 'writing_input_invalid' : 'writing_compaction_unavailable');
+}
+/** The selections of a preparation that are outside the calling package's own kind, as
+ * the shared engine of the context session materializes them (their registry is the
+ * later step; until then the engine reads Core's tables). A selection of the package's
+ * own kind is its to materialize, and is refused here. One the engine cannot see is
+ * skipped, as the host's own flow skips it. */
+function selectionsOf(record: Field): readonly JsonValue[] {
+  const value = record.resources;
+  if (!Array.isArray(value) || value.length > 32) throw invalidInput('上下文选择无效。');
+  return value;
 }
 /** The SQL layer's own failure, in the shape a package reports back. */
 function fromSql(context: ParticipantContext, cause: unknown): unknown {
@@ -147,12 +185,15 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
         const scope = object(record.identity, '上下文标识无效。');
         const identity = {scope: text(scope.scope, '上下文范围无效。'), resourceId: text(scope.resourceId, '上下文资源无效。'), revision: text(scope.revision, '上下文版本无效。')};
         const phase = text(record.phase, '阶段名称无效。');
-        const db = context.db;
+        const db = context.db, compaction = compactionOf(record);
         await conversation(context, conversationId);
         let input;
         try {input = SubmissionInputSerde.decode(encodeJsonValue({...host, context: sources}));}
         catch {throw failure('invalid', context, requestId, phase, 'submission_input_invalid');}
         if (input.context.length === 0 && images.length === 0) throw failure('invalid', context, requestId, phase, 'submission_empty');
+        // A writing preparation that continues queued compaction: Core's own queue check, before the record is written.
+        if (compaction !== null) try {await checkCompactionPrepareIn(db, conversationId, requestId, input.text, compaction);}
+        catch (cause) {throw fromCompaction(context, requestId, phase, cause);}
         try {assembleContextText(ContextIdentity.new(identity.scope, identity.resourceId, identity.revision), requestId, input.context);}
         catch {throw failure('invalid', context, requestId, phase, 'submission_context_invalid');}
         // The mentions of the input name only tools the host approves for this turn.
@@ -174,7 +215,53 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
           throw failure(code === 'InvalidInput' ? 'invalid' : code === 'Conflict' ? 'conflict' : 'unavailable', context, requestId, phase, code === 'InvalidInput' ? 'submission_input_invalid' : code === 'Conflict' ? 'submission_conflict' : 'submission_unavailable');
         }
         try {await freezeGrants(db, context.store, saved);} catch {throw failure('unavailable', context, requestId, phase, 'submission_grants_unavailable');}
+        if (compaction !== null) try {await freezeCompactionIn(db, saved, compaction);}
+        catch (cause) {throw fromCompaction(context, requestId, phase, cause);}
         return {turnId: saved.turn_id, contextSnapshotId: saved.context_snapshot_id};
+      },
+    },
+    /** The trust Core keeps for a resource's instruction workspace: the state of its record
+     * (null when there is none), which the package matches against the workspace identity it
+     * reads itself. The package's own scope check precedes this read; the participant reads
+     * the record alone. */
+    readInstructionTrust: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '信任读取请求无效。');
+        const resource = requirePayloadString(record, 'resourceId', '资源标识无效。');
+        const phase = optionalPayloadString(record, 'phase', '阶段名称无效。') ?? 'instruction-trust';
+        let state;
+        try {state = await instructionTrust.read(context.db, resource, {resource});}
+        catch (cause) {
+          if (cause instanceof instructionTrust.TrustError) throw failure('unavailable', context, resource, phase, 'instruction_trust_unavailable');
+          throw cause;
+        }
+        if (state === null) return {trust: null};
+        return {trust: {revision: state.revision.toString(), granted: state.granted, canonicalPath: state.canonical_path,
+          device: state.device.toString(), inode: state.inode.toString()}};
+      },
+    },
+    /** The context of the selections the package cannot read itself (see `selectionsOf`). */
+    materializeContext: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '上下文物化请求无效。');
+        const resource = requirePayloadString(record, 'resourceId', '资源标识无效。');
+        const phase = optionalPayloadString(record, 'phase', '阶段名称无效。') ?? 'context';
+        const rows: JsonValue[] = [];
+        try {
+          for (const selection of selectionsOf(record)) {
+            const decoded = ResourceSerde.decode(encodeJsonValue(selection));
+            if ((decoded.kind === 'manuscript' || decoded.kind === 'manuscriptFile') && decoded.resourceId === resource) throw invalidInput('上下文选择无效。');
+            try {for (const row of await grants.grantsWithScope(context.db, [decoded], contextScope(context.store.writingResourceSource() ?? null, null))) rows.push(decodeJsonValue(ContextTextSerde.encode(row)));}
+            catch (cause) {if (cause instanceof SourcesError && cause.kind === 'SourceUnavailable') continue; throw cause;}
+          }
+        } catch (cause) {
+          if (cause instanceof SubmissionError) throw failure('invalid', context, resource, phase, 'context_selection_invalid');
+          if (cause instanceof ParticipantError) throw cause;
+          throw failure('unavailable', context, resource, phase, 'context_selection_unavailable');
+        }
+        return {sources: rows};
       },
     },
     /** Settles the preparation: the receipt of its identity at the current epoch and fence. */

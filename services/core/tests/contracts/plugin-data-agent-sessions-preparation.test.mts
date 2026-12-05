@@ -139,3 +139,56 @@ test('a package settles the submission, its grants and the receipt of a preparat
   await again.core('delete from agent_turn_resource_grants');
   await detail(reads(again)('lookupPreparation', lookup()), 'corrupt', 'submission_result_invalid');
 });
+
+  // A resource's instruction trust, and the queue part of a writing preparation, go through the same participant.
+  test('a writing preparation reads trust and settles the queue check through the same participant', async t => {
+    const f = await fixture(t);
+    await writePackage(join(f.packages, PROVIDER), PROVIDER, [], {
+      agent: {submissionKinds: [{kind: 'manuscript', instructions: 'Synthetic document assistant.\n\n', check: 'read_action', prepare: 'write_action', lookup: 'read_action'}]},
+      participants: ['core.agent-sessions'], backend: BACKEND, statements: {}, operations: OPERATIONS,
+    });
+    const app = await start(t, f, 15_000), read = reads(app), write = writes(app);
+    await app.core(`insert into agent_conversations (id, title) values ('${OWNED}', 'Synthetic conversation');`);
+    // The conversation is bound to the resource, as a session of the kind is.
+    await app.core(`insert into agent_conversation_bindings (conversation_id, resource_kind, resource_id) values ('${OWNED}', 'manuscript', '10000000-0000-4000-8000-000000000c01');`);
+    // The resource the trust record is about, with the record itself.
+    const resource = '10000000-0000-4000-8000-000000000c01';
+    await app.core(`insert into research_projects(id, title, summary, created_at) values ('project-c', 'Synthetic', '', 'now');`);
+    await app.core(`insert into manuscripts(id, project_id, title, root_path, created_at, updated_at) values ('${resource}', 'project-c', 'Synthetic document', 'main.tex', 'now', 'now');`);
+    await app.core(`insert into agent_manuscript_instruction_trust(manuscript_id, revision, granted, canonical_path, device, inode, updated_at) values ('${resource}', 1, 1, '/synthetic/workspace', '18446744073709551615', '42', 'now');`);
+
+    // The state of the record, as the package matches it against the workspace identity it reads itself.
+    assert.deepEqual(json(await read('readInstructionTrust', {resourceId: resource, phase: 'sample-trust'})),
+      {trust: {revision: '1', granted: true, canonicalPath: '/synthetic/workspace', device: '18446744073709551615', inode: '42'}});
+    // A resource without a record has none.
+    assert.deepEqual(json(await read('readInstructionTrust', {resourceId: OTHER, phase: 'sample-trust'})), {trust: null});
+    // The phase is the caller's name for its step; a missing one is named by the participant.
+    const unnamed = json(await read('readInstructionTrust', {resourceId: resource}));
+    assert.deepEqual(unnamed, {trust: {revision: '1', granted: true, canonicalPath: '/synthetic/workspace', device: '18446744073709551615', inode: '42'}});
+
+    // A preparation that continues no compaction states so, and the record settles as usual.
+    const inserted = json(await write('insertSubmission', submission({compaction: {expectedRevision: null}})));
+    assert.match(String(inserted.turnId), /^[0-9a-f-]{36}$/u);
+    // The queue part of a writing preparation is Core's own check: a revision the queue does not hold is a conflict,
+    // and the record is not written.
+    /** The failure keeps its class and the cause the participant names. */
+    const conflict = (run: Promise<unknown>) => assert.rejects(run, (cause: unknown) => {
+      const value = json((cause as {details?: JsonValue}).details);
+      assert.equal((cause as {code: string}).code, 'conflict'); assert.equal(value.safeCause, 'writing_input_changed');
+      assert.equal(value.phase, 'sample-prepare-compaction'); return true;
+    });
+    await conflict(writes(app)('insertSubmission', submission({compaction: {expectedRevision: '7'}, text: '/compact'}), randomUUID()));
+    await conflict(writes(app)('insertSubmission', submission({compaction: {expectedRevision: '7'}}), randomUUID()));
+    assert.equal((await stored(app)).submissions, 1);
+    // The request must say what its compaction revision is, as a number in text.
+    await assert.rejects(() => writes(app)('insertSubmission', submission({compaction: {expectedRevision: 'soon'}}), randomUUID()), code('invalid_input'));
+    await assert.rejects(() => writes(app)('insertSubmission', submission({compaction: {expectedRevision: '-1'}}), randomUUID()), code('invalid_input'));
+
+    // The selections outside the package's own kind are the shared engine's to materialize; one of its own kind is refused, and one the engine cannot see is skipped.
+    assert.deepEqual(json(await read('materializeContext', {resourceId: resource, resources: [], phase: 'sample-context'})), {sources: []});
+    await assert.rejects(() => read('materializeContext', {resourceId: resource, phase: 'sample-context',
+      resources: [{kind: 'manuscript', resourceId: resource, parts: [], newMemberAccess: 'readWrite', groupAccess: 'readWrite'}]}), code('invalid_input'));
+    assert.deepEqual(json(await read('materializeContext', {resourceId: resource, phase: 'sample-context',
+      resources: [{kind: 'paper', resourceId: '10000000-0000-4000-8000-000000000cf0', attachmentId: null, pageIndex: null}]})), {sources: []});
+    await assert.rejects(() => read('materializeContext', {resourceId: resource, resources: 'everything'}), code('invalid_input'));
+  });
