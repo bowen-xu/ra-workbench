@@ -4,7 +4,8 @@ import {QueueStorageError} from '../../../agent/repository/input-queue/error.mts
 import type {QueueEditIntent} from './types.mts';
 const QUERIES = [
   "select exists(select 1 from agent_conversations c where c.id=?1 and c.archived=0 and not exists(select 1 from agent_conversation_bindings b where b.conversation_id=c.id and b.resource_kind='manuscript'))",
-  "select exists(select 1 from agent_conversation_bindings b join agent_conversations c on c.id=b.conversation_id join manuscripts m on m.id=b.resource_id where b.conversation_id=?1 and b.resource_kind='manuscript' and b.resource_id=?2 and c.archived=0 and m.status='active')",
+  // A scope a package provides is bound to the active conversation; whether the resource may still host a session is its package's answer, asked before the operation.
+  "select exists(select 1 from agent_conversation_bindings b join agent_conversations c on c.id=b.conversation_id where b.conversation_id=?1 and b.resource_kind='manuscript' and b.resource_id=?2 and c.archived=0)",
   "select exists(select 1 from agent_conversation_bindings b join agent_conversations c on c.id=b.conversation_id where b.conversation_id=?1 and b.resource_kind='paper' and b.resource_id=?2 and c.archived=0)",
   "select exists(select 1 from agent_conversation_bindings b join agent_conversations c on c.id=b.conversation_id join note_pages n on n.id=b.resource_id where b.conversation_id=?1 and b.resource_kind='note' and b.resource_id=?2 and c.archived=0 and n.status='active' and not exists(select 1 from reading_note_sources s where s.page_id=n.id))",
   "select exists(select 1 from agent_conversation_bindings b join agent_conversations c on c.id=b.conversation_id join reading_note_sources s on s.block_id=b.resource_id join note_pages n on n.id=s.page_id where b.conversation_id=?1 and b.resource_kind='readingNote' and b.resource_id=?2 and c.archived=0 and n.status='active')"

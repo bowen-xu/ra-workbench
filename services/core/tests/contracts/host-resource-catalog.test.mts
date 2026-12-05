@@ -132,6 +132,9 @@ test('ordinary note selection keeps exact SQL revision and original context mate
 
 test('manuscript callback preserves original pending input, file limit and text-only identities', async t => {
   const f = await fixture(t), manuscript = randomUUID();
+  // The resource is one the package has, or the scope of the conversation is not confirmed.
+  await f.sql.run("insert into research_projects(id,title,summary,created_at) values('synthetic','Synthetic','','now') on conflict(id) do nothing");
+  await f.sql.run("insert into manuscripts(id,project_id,title,root_path,created_at,updated_at) values(?1,'synthetic','Synthetic','main.tex','now','now')", manuscript);
   await f.sql.run("insert into agent_conversation_bindings(conversation_id,resource_kind,resource_id) values(?1,'manuscript',?2)", conversation, manuscript);
   const request = {conversationId: conversation, kind: 'manuscript', resourceId: manuscript}, input = {kind: 'hostFiles' as const, manuscriptId: manuscript, rows: {columns: [], rows: []}};
   assert.deepEqual(await listWithFiles(f.store, request, async () => ({kind: 'Need', input})), {kind: 'Need', input});

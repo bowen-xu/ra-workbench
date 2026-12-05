@@ -53,7 +53,8 @@ test('handoff rejects malformed or duplicate fields using the original Serde con
     base.replace('"expectedRevision":0', '"expectedRevision":-1'), base.replace('"expectedRevision":0', '"expectedRevision":18446744073709551616'),
     base.replace('"expectedRevision":0', '"expectedRevision":0.0'), base.replace('"queueIndex":0', '"queueIndex":256'),
     base.replace('"queueIndex":0', '"queueIndex":0.0'), base.replace('"kind":"context"', '"kind":"context","extra":true'),
-    base.replace('"kind":"context"', '"kind":"manuscript"'), base.replace('"origin":null', '"origin":{"kind":"other","resourceId":"x"}'),
+    base.replace('"kind":"context"', '"kind":"manuscript"'), // A kind of any declared shape is taken since migration 245; one with a space in it is not of that shape.
+    base.replace('"origin":null', '"origin":{"kind":"other kind","resourceId":"x"}'),
     base.replace('"userInput":[]', '"userInput":null'), base.replace('"text":"frozen"', '"text":"frozen","text":"frozen"'),
   ];
   for (const raw of invalid) assert.throws(() => SteeringHandoffIntent.decode(raw));

@@ -13,7 +13,7 @@ async function fixture(t: TestContext) {
   await db.exec(`
     create table agent_conversations(id text primary key, archived integer not null);
     create table agent_conversation_bindings(conversation_id text, resource_kind text, resource_id text);
-    create table manuscripts(id text primary key, status text not null);
+    -- No table of the resources: whether one may still host a session is its package's answer, taken before the operation.
     create table note_pages(id text primary key, status text not null);
     create table reading_note_sources(page_id text, block_id text);
   `);
@@ -49,13 +49,14 @@ test('context queue authorization rejects archived conversations and manuscript 
   await closed(authorize(db, intent({kind: 'context'})));
 });
 
-test('manuscript queue authorization binds the active owner and exact resource identity', async t => {
+test('manuscript queue authorization binds the exact resource identity; the resource itself is not looked up', async t => {
+  // Since the fourth step of plan 5.18 the package that provides the kind confirms, before the operation, that the
+  // resource may still host a session (exercised with the package in its own repository); the transaction keeps the binding.
   const {db, resource, intent, bind} = await fixture(t);
   await bind('manuscript');
-  await db.run("insert into manuscripts values(?1, 'active')", [resource]);
   await authorize(db, intent({kind: 'manuscript', manuscriptId: resource}));
   await closed(authorize(db, intent({kind: 'manuscript', manuscriptId: randomUUID()})));
-  await db.run("update manuscripts set status='archived'");
+  await db.run('delete from agent_conversation_bindings');
   await closed(authorize(db, intent({kind: 'manuscript', manuscriptId: resource})));
 });
 

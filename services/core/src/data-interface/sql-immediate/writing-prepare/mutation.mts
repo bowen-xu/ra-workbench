@@ -21,7 +21,8 @@ import * as receipts from '../receipts.mts';
 import {authorize} from '../writing-prepare.mts';
 import type {WritingPrepareIntent, WritingPrepareSource} from './types.mts';
 
-export function materializationError(command: WritingPrepareIntent, fence: ReadFence, cause: unknown): SqlImmediateFailure {
+/** The classification of a preparation that did not materialize. `fence` is absent for a refusal before any transaction, as the worker failures are. */
+export function materializationError(command: WritingPrepareIntent, fence: ReadFence | undefined, cause: unknown): SqlImmediateFailure {
   if (!(cause instanceof writingSubmission.WritingSubmissionError)) throw cause;
   if (cause.kind === 'Storage') {if (!(cause.original instanceof writingSubmission.WritingStorageError)) throw cause.original; return cause.original.intoInner();}
   if (cause.kind === 'Sql') return receipts.storage(command.operation(), fence, 'writing-prepare-materialize', cause.original);

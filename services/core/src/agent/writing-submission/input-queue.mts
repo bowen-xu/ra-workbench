@@ -1,5 +1,8 @@
 // Original writing_submission/input_queue.rs: scope checks stay inside the shared transaction.
-import {checkBinding, WritingSubmissionError, type WritingSubmissionService} from '../writing-submission.mts';
+import {WritingSubmissionError, type WritingSubmissionService} from '../writing-submission.mts';
+import {confirmScope, unbound, type ConfirmedScope} from './scope.mts';
+import {QueueStorageError} from '../repository/input-queue/error.mts';
+import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../data-interface/sql-immediate/types.mts';
 import * as inputQueue from '../repository/input-queue.mts';
 import {QueueError} from '@research-assistant/agent-core/input-queue';
 import type {Connection} from '../../storage/connection.mts';
@@ -11,8 +14,11 @@ export async function readInputQueue(self: WritingSubmissionService, manuscript:
   try {
     await using retention = self.workerRetention();
     return await retention.spawn(async () => {
+      // The package that provides the conversation's kind confirms the scope before Core takes its connection; the transaction then checks the binding alone.
+      let scope: ConfirmedScope;
+      try {scope = await confirmScope(self, conversation, manuscript);} catch (cause) {throw new inputQueue.Error(unbound(cause) ? 'Closed' : 'Storage');}
       const db = await store.connection().catch(() => {throw new inputQueue.Error('Storage');});
-      try {return await inputQueue.readChecked(db.raw, conversation, db => binding(db, conversation, manuscript));}
+      try {return await inputQueue.readChecked(db.raw, conversation, db => binding(db, scope));}
       finally {await db.close();}
     });
   } catch (cause) {if (cause instanceof inputQueue.Error) throw cause; throw new inputQueue.Error('Storage');}
@@ -24,7 +30,13 @@ export async function editInputQueueIntent(self: WritingSubmissionService, inten
   const database = self.store.sharedAgentConnection();
   try {
     await using retention = self.workerRetention();
-    return intoQueue(await retention.spawn(() => database.editInputQueue(intent)));
+    return intoQueue(await retention.spawn(async () => {
+      // The package that provides the conversation's kind confirms the scope before Core takes its connection; the transaction then checks the binding alone.
+      // A scope the package does not confirm is the refusal the transaction gave; a check that cannot be made writes nothing.
+      try {await confirmScope(self, intent.conversationId, intent.resource());}
+      catch (cause) {throw unbound(cause) ? new QueueEditFailure('Domain', new QueueStorageError('Closed')) : new QueueEditFailure('Storage', new SqlImmediateFailure('Unavailable', SqlImmediateDiagnostic.forOperation(intent.requestId, undefined, 'queue-edit-authorize', 'queue_edit_storage_unavailable')));}
+      return database.editInputQueue(intent);
+    }));
   } catch (cause) {if (cause instanceof QueueEditFailure) throw cause; throw workerFailure(intent);}
 }
 export async function readInputQueueEditStatus(self: WritingSubmissionService, intent: QueueEditIntent) {
@@ -34,7 +46,7 @@ export async function readInputQueueEditStatus(self: WritingSubmissionService, i
     return await retention.spawn(() => database.inputQueueEditStatus(intent));
   } catch (cause) {if (cause instanceof QueueEditFailure) throw cause; throw workerFailure(intent);}
 }
-async function binding(db: Connection, conversation: string, manuscript: string) {
-  try {await checkBinding(db, conversation, manuscript);}
+async function binding(db: Connection, scope: ConfirmedScope) {
+  try {await scope.checkBinding(db);}
   catch (cause) {throw new inputQueue.Error(cause instanceof WritingSubmissionError && cause.kind === 'Unbound' ? 'Closed' : 'Storage');}
 }

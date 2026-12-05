@@ -64,4 +64,5 @@ export async function insert(transaction: Connection, identity: ReceiptIdentity,
   catch (cause) {throw storage(identity.operationId, fence, 'receipt', cause);}
   return {operationId: identity.operationId, epoch: fence.epoch, sqlFence: {...fence}, fingerprint: Buffer.from(identity.fingerprint), result: null, replayed: false};
 }
-export function storage(id: string, fence: ReadFence, phase: string, cause: unknown): SqlImmediateFailure {return new SqlImmediateFailure('Unavailable', diagnostic(id, fence, phase, 'sql_registration_failed').sqlite(cause));}
+/** `fence` is absent for a failure before any transaction. */
+export function storage(id: string, fence: ReadFence | undefined, phase: string, cause: unknown): SqlImmediateFailure {return new SqlImmediateFailure('Unavailable', diagnostic(id, fence, phase, 'sql_registration_failed').sqlite(cause));}

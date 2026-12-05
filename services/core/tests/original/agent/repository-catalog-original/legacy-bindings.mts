@@ -7,18 +7,24 @@ import {SqlMutationError} from '../../../../src/data-interface/sql-immediate/typ
 import {deletionRequestHash,replaySql,domainOr,checkSummary,PreparedDeletion,deleteIn} from '../../../../src/agent/repository/catalog/deletion.mts';
 import {workspaces,purgeWorkspaceFiles} from '../../../../src/agent/repository/catalog/deletion/workspace.mts';
 import {SnapshotExportError} from '../../../../src/agent/repository/catalog/export.mts';
+import {confirmTarget} from '../../../../src/agent/repository/catalog/creation.mts';
+import {kindsReading} from '../../../contracts/package-kind-fixture.mts';
 /** Test-only Rust impl augmentation. Every other method is inherited from the actual catalog. */
 export class OriginalCatalog extends SqliteConversationCatalog {
- static override fromAppStore(store:AppStore):OriginalCatalog{const catalog=new OriginalCatalog(store.sharedAgentConnection());catalog.workspaceDirectory=store.agentWorkspaceDirectory();return catalog;}
+ // A kind a package provides (plan 5.18, fourth step): composed from a store the catalog takes the store's providers, as the application composes them; over a bare connection the test stand-in answers over the catalog's own reads.
+ constructor(connection:ConstructorParameters<typeof SqliteConversationCatalog>[0]){super(connection);this.sessionKinds=()=>kindsReading(operation=>this.run(operation));}
+ static override fromAppStore(store:AppStore):OriginalCatalog{const catalog=new OriginalCatalog(store.sharedAgentConnection());catalog.workspaceDirectory=store.agentWorkspaceDirectory();catalog.sessionKinds=()=>store.sessionKinds();return catalog;}
  // Original fork/legacy.rs: SQL-only fixtures retain the actual prepare/publication owners.
  async forkLegacyForTests(request:ConversationForkRequest):Promise<ConversationFork>{
   if(this.connection.logged())throw new CatalogError('InvalidInput');
   validateForkRequest(request);
   const saved=await this.run(db=>replayFork(db,request));if(saved!==null)return saved;
   const prepared=await this.prepareFork(request);
+  // A kind a package provides is confirmed by the package before the transaction, as the managed fork confirms it.
+  const target=await confirmTarget(this,request.binding);
   return this.run(async db=>db.transaction(async tx=>{
    const saved=await replayFork(tx,request);if(saved!==null)return saved;
-   try{await forkIn(tx,prepared);}catch(cause){
+   try{await forkIn(tx,prepared,target);}catch(cause){
     if(cause instanceof SqlMutationError&&cause.kind==='Domain')throw cause.original;
     throw new CatalogError('Unavailable');
    }
@@ -52,6 +58,8 @@ export class OriginalCatalog extends SqliteConversationCatalog {
  }
  async bindLegacyForTests(id:ConversationId,binding:ConversationBinding):Promise<void>{
   if(this.connection.logged())throw new CatalogError('InvalidInput');validateBinding(binding);
-  return this.run(async connection=>{try{await connection.exec('BEGIN IMMEDIATE');if(!Boolean((await connection.get('select exists(select 1 from agent_conversations where id = ?1) as present',[id]))?.present))throw new CatalogError('NotFound');const target=bindingTargetQuery(binding.kind);if(target===undefined)throw new CatalogError('Unavailable');if(!Boolean((await connection.get(target,[binding.resourceId]))?.present))throw new CatalogError('NotFound');await connection.run('insert into agent_conversation_bindings(conversation_id, resource_kind, resource_id) values (?1, ?2, ?3) on conflict do nothing',[id,bindingKind(binding.kind),binding.resourceId]);await connection.exec('COMMIT');}catch(cause){if(connection.inTransaction){try{await connection.exec('ROLLBACK');}catch{}}throw cause instanceof CatalogError?cause:new CatalogError('Unavailable');}});
+  // As the managed creation does: a kind a package provides is confirmed by the package before the transaction.
+  const target=await confirmTarget(this,binding);
+  return this.run(async connection=>{try{await connection.exec('BEGIN IMMEDIATE');if(!Boolean((await connection.get('select exists(select 1 from agent_conversations where id = ?1) as present',[id]))?.present))throw new CatalogError('NotFound');const query=bindingTargetQuery(binding.kind);if(!(query===undefined?target:Boolean((await connection.get(query,[binding.resourceId]))?.present)))throw new CatalogError('NotFound');await connection.run('insert into agent_conversation_bindings(conversation_id, resource_kind, resource_id) values (?1, ?2, ?3) on conflict do nothing',[id,bindingKind(binding.kind),binding.resourceId]);await connection.exec('COMMIT');}catch(cause){if(connection.inTransaction){try{await connection.exec('ROLLBACK');}catch{}}throw cause instanceof CatalogError?cause:new CatalogError('Unavailable');}});
  }
 }

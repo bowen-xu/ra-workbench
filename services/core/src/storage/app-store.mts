@@ -156,7 +156,9 @@ export class AppStore {
         pluginSchemas: new Map(), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), dataEnvironment: undefined});
     // The test may supply objects outside the conventional path, as before.
     store.testContentDirectory = contentDirectory;
-    return attach(store);
+    const {withScope} = await import('../../tests/contracts/package-kind-fixture.mts');
+    // A kind a package provides is answered by the stand-in, as the test sources answer for theirs.
+    return withScope(await attach(store));
   }
   private testContentDirectory: string | undefined;
   setTestWritingDeliveryTools(tools: DeliveryTools): void {this.ports.writingDeliveryTools = tools;}

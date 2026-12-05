@@ -104,4 +104,4 @@ export const SqlImmediateFailureSerde = defineSerde<SqlImmediateFailure>({kind: 
   },
 });
 export class SqlAuthorizationError extends Error {constructor(readonly kind: 'Domain' | 'Sql', readonly original: unknown) {super('SQL_AUTHORIZATION_' + kind.toUpperCase(), {cause: original});}}
-export function diagnostic(operationId: string, fence: ReadFence, phase: string, cause: string): SqlImmediateDiagnostic {return SqlImmediateDiagnostic.forOperation(operationId, fence, phase, cause);}
+export function diagnostic(operationId: string, fence: ReadFence | undefined, phase: string, cause: string): SqlImmediateDiagnostic {return SqlImmediateDiagnostic.forOperation(operationId, fence, phase, cause);}

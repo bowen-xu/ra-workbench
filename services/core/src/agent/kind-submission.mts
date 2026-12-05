@@ -226,13 +226,30 @@ async function prepareWithEpoch(store: AppStore, models: AgentModelResolver, req
  * takes its own connection, because the operation takes the connection for its own
  * transaction. */
 export async function confirmScope(store: AppStore, bound: {readonly conversationId: string; readonly binding: ConversationBinding}, submission: {readonly requestId: string; readonly scope: Scope} | null): Promise<void> {
+  const resource = bound.binding.resourceId;
+  // The conversation must be bound to the resource under the kind it names.
+  if (await boundKind(store, bound.conversationId, resource) !== bound.binding.kind) throw new Error('Unavailable');
+  await askScope(store, bound.binding.kind, bound.conversationId, resource, submission);
+}
+/** The same without naming the kind: the conversation is bound to the resource under exactly
+ * one kind, and the provider of that kind is asked. Answers that kind. A conversation not
+ * bound to the resource is not in a scope. */
+export async function confirmBoundKind(store: AppStore, bound: {readonly conversationId: string; readonly resourceId: string}, submission: {readonly requestId: string; readonly scope: Scope} | null): Promise<string> {
+  const kind = await boundKind(store, bound.conversationId, bound.resourceId);
+  await askScope(store, kind, bound.conversationId, bound.resourceId, submission); return kind;
+}
+/** The one kind the conversation is bound to the resource under: none is `Unbound`; several, or a binding that cannot be read, is `Unavailable`. */
+async function boundKind(store: AppStore, conversation: string, resource: string): Promise<string> {
   let kinds: readonly string[];
-  try {kinds = await bindingKinds(store, bound.conversationId, bound.binding.resourceId);} catch {throw new Error('Unavailable');}
-  // A conversation not bound to the resource under the kind is not in its scope.
+  try {kinds = await bindingKinds(store, conversation, resource);} catch {throw new Error('Unavailable');}
   if (kinds.length === 0) throw new Error('Unbound');
+  if (kinds.length !== 1) throw new Error('Unavailable');
+  return kinds[0]!;
+}
+async function askScope(store: AppStore, kind: string, conversation: string, resource: string, submission: {readonly requestId: string; readonly scope: Scope} | null): Promise<void> {
   const providers = store.sessionKinds();
-  if (kinds.length !== 1 || kinds[0] !== bound.binding.kind || providers === null || providers.provider(bound.binding.kind) === null) throw new Error('Unavailable');
-  try {await providers.check(bound.binding.kind, {conversationId: bound.conversationId, resourceId: bound.binding.resourceId, submission});}
+  if (providers === null || providers.provider(kind) === null) throw new Error('Unavailable');
+  try {await providers.check(kind, {conversationId: conversation, resourceId: resource, submission});}
   catch (cause) {throw new Error(cause instanceof SessionKindFailure && cause.kind === 'unbound' ? 'Unbound' : 'Unavailable');}
 }
 /** What Core itself requires of a scope, in the caller's transaction: the conversation

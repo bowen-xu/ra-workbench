@@ -193,10 +193,15 @@ export function kindsWith(run: SessionKindRunner): SessionKindProviders {
       prepare: {operation: {name: 'prepare_submission', capability: 'reading.submissions'}, lookup: {name: 'lookup_preparation', capability: 'reading.submissions'}}}]}], run).providers!;
 }
 
-/** The reading kind with this stand-in as its provider, for one store. Each operation has the transaction a package's operation has. */
+/** The reading kind beside the kinds the store has already — the stand-in the test-only constructor gives a store — or alone. */
 export function scopeKinds(store: AppStore): SessionKindProviders {
+  const run = readingRunner(store), reading = kindsWith(run), existing = store.sessionKinds();
+  return existing === null ? reading : existing.with(reading.provider(KIND)!, run);
+}
+/** The stand-in's operations for one store. Each has the transaction a package's operation has. */
+function readingRunner(store: AppStore): SessionKindRunner {
   const participants = createDefaultParticipantRegistry();
-  return kindsWith(async call => {
+  return async call => {
     const guard = await store.connection();
     try {
       const db = guard.raw, fence = guard.fence();
@@ -217,7 +222,7 @@ export function scopeKinds(store: AppStore): SessionKindProviders {
       await db.exec('COMMIT');
       return prepared;
     } finally {await guard.close();}
-  });
+  };
 }
 
 /** A store whose reading kind is provided by the stand-in. */

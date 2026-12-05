@@ -1,7 +1,7 @@
-// Original writing submission production SQL literal bytes, Workbench c54f796.
+// Original writing submission production SQL literal bytes, Workbench c54f796. One entry differs: `root.rs:check_binding` joins no table of the domain. Whether a resource may still host a session is its package's answer (`scope.mts`), taken before the connection.
 export const WRITING_SUBMISSION_SQL={
   "root.rs:check_binding": [
-    "select exists(select 1 from agent_conversation_bindings b join agent_conversations c on c.id=b.conversation_id join manuscripts m on m.id=b.resource_id where b.conversation_id=?1 and b.resource_kind='manuscript' and b.resource_id=?2 and c.archived=0 and m.status='active')"
+    "select exists(select 1 from agent_conversation_bindings b join agent_conversations c on c.id=b.conversation_id where b.conversation_id=?1 and b.resource_kind='manuscript' and b.resource_id=?2 and c.archived=0)"
   ],
   "compaction.rs:read_in": [
     "select exists(select 1 from sqlite_schema where type='table' and name='agent_compaction_preparations')",

@@ -17,6 +17,7 @@ import {confirmBindingTarget, SessionKindProviders, type SessionKindRunner} from
 import {SqliteConversationCatalog} from '../../src/agent/repository/index.mts';
 import {BindingDto, BindingDtoSerde} from '../../src/agent/catalog-commands.mts';
 import {coreBindingTargetQuery} from '../../src/agent/binding-kinds.mts';
+import {KIND as PACKAGE_KIND} from './package-kind-fixture.mts';
 import {AppStore} from '../../src/storage/index.mts';
 import {closeDatabase} from '../original/agent/catalog-child-original/sql-fixture.mts';
 import {openDatabase, openManaged, temporary} from '../original/agent/command-tail-original/sql-fixture.mts';
@@ -29,7 +30,7 @@ const KIND = 'specimen:v2', PACKAGE = 'b'.repeat(64);
 type Asked = {readonly operation: string; readonly payload: unknown};
 
 /** A store over a logged database, with the providers of the kinds packages provide: the kind above, answered as `missing` names. */
-async function storeWith(t: Parameters<typeof temporary>[0], missing: readonly string[], providers: 'package' | 'none' | 'failing' = 'package'): Promise<{readonly store: AppStore; readonly asked: Asked[]}> {
+async function storeWith(t: Parameters<typeof temporary>[0], missing: readonly string[], providers: 'package' | 'none' | 'failing' | 'own' = 'package'): Promise<{readonly store: AppStore; readonly asked: Asked[]}> {
   const root = temporary(t), sql = await openDatabase(join(root, 'binding-kinds.sqlite'));
   await populateDatabase(sql);
   const asked: Asked[] = [];
@@ -45,6 +46,8 @@ async function storeWith(t: Parameters<typeof temporary>[0], missing: readonly s
     submissionKinds: [{kind: KIND, instructions: 'Synthetic specimen assistant.\n\n', check: {operation: 'confirm_specimen_scope', capability: 'specimen.sessions'}}]}], run).providers : null;
   const store = await AppStore.forTestDatabase(await openManaged(sql, join(root, 'log')), join(root, 'objects'));
   t.after(() => closeDatabase(store.sharedAgentConnection()));
+  // `own`: the store keeps the providers the test-only constructor gives it, among them the stand-in for a kind a package provides.
+  if (providers === 'own') return {store, asked};
   return {store: kinds === null ? store : store.withSessionKinds(kinds), asked};
 }
 
@@ -100,8 +103,11 @@ test('rollback authority for the kind is given by the same answer', async t => {
 
 test('Core\'s own kinds are looked up in its tables and are never asked about', async t => {
   const {store, asked} = await storeWith(t, []);
-  assert.equal(coreBindingTargetQuery(KIND), undefined);
+  // The kinds packages provide — the one above and the one of the test stand-in — have no table of Core's to look a target up in.
+  for (const kind of [KIND, PACKAGE_KIND]) assert.equal(coreBindingTargetQuery(kind), undefined);
   for (const kind of ['note', 'readingNote']) assert.equal(typeof coreBindingTargetQuery(kind), 'string');
+  // A store without the package that provides a kind cannot bind it.
+  await assert.rejects(confirmBindingTarget(store.withSessionKinds(undefined).sessionKinds(), {kind: PACKAGE_KIND, resourceId: 'missing-item'}), (cause: unknown) => cause instanceof Error && cause.message === 'unavailable');
   assert.equal(await confirmBindingTarget(store.sessionKinds(), {kind: 'note', resourceId: 'missing-page'}), false);
   // A page of Core's own: bound without a package, refused when the page is not there.
   const guard = await store.connection();
@@ -113,6 +119,26 @@ test('Core\'s own kinds are looked up in its tables and are never asked about', 
     // Core's own lookup fails inside the transaction, as it always did.
     (cause: unknown) => cause instanceof CatalogMutationError && cause.failure instanceof CatalogError && cause.failure.code === 'NotFound');
   assert.deepEqual(asked, []);
+});
+
+test('the kind the test stand-in provides is bound by its answer, as every other package kind', async t => {
+  // Since the fourth step of plan 5.18 no kind a package provides is looked up in a table of the domain: a store of a
+  // test answers with the stand-in (`package-kind-fixture.mts`) the way the package's operation does.
+  const {store} = await storeWith(t, [], 'own');
+  const guard = await store.connection();
+  try {
+    await guard.raw.exec('BEGIN');
+    await guard.raw.exec("insert into research_projects(id,title,summary,created_at) values ('project','fixture','','now')");
+    await guard.raw.exec("insert into manuscripts(id,project_id,title,root_path,created_at,updated_at) values ('draft-1','project','Draft','main.tex','now','now')");
+    await guard.raw.exec('COMMIT');
+  } finally {await guard.close();}
+  const catalog = SqliteConversationCatalog.fromAppStore(store), request = {operation_id: randomUUID(), id: randomUUID(), binding: {kind: PACKAGE_KIND, resourceId: 'draft-1'}};
+  await catalog.createBound(request);
+  assert.deepEqual(await bindings(store, request.id), [{resource_kind: PACKAGE_KIND, resource_id: 'draft-1'}]);
+  // The package has no such resource: not found, and nothing is written.
+  const missing = {...request, operation_id: randomUUID(), id: randomUUID(), binding: {kind: PACKAGE_KIND, resourceId: 'missing-draft'}};
+  await assert.rejects(catalog.createBound(missing), (cause: unknown) => cause instanceof CatalogError && cause.code === 'NotFound');
+  assert.deepEqual(await bindings(store, missing.id), []);
 });
 
 test('the command and the wire take a kind of the declared shape and refuse any other', () => {

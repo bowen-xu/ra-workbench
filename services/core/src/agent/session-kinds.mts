@@ -89,6 +89,14 @@ export class SessionKindProviders {
   /** Null when no selected package provides the kind. */
   provider(kind: string): SessionKindProvider | null {return this.providers.get(kind) ?? null;}
 
+  /** The same providers with one more, run by its own runner. A kind the added package claims that another
+   * package provides here has none afterwards, as in `new`. */
+  with(provider: SessionKindProvider, run: SessionKindRunner): SessionKindProviders {
+    const providers = new Map(this.providers);
+    if (providers.has(provider.kind)) providers.delete(provider.kind); else providers.set(provider.kind, provider);
+    return new SessionKindProviders(providers, call => call.packageKey === provider.packageKey ? run(call) : this.run(call));
+  }
+
   /** The instructions of a session of that kind: the preamble the package declared, then
    * the fragments every host shares. Null when no selected package provides the kind. */
   instructions(kind: string): string | null {const provider = this.provider(kind); return provider === null ? null : hostInstructions(provider.instructions);}

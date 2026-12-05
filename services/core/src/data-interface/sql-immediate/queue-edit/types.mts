@@ -43,6 +43,8 @@ export class QueueEditIntent {
     readonly expectedEpoch: string | null, readonly scope: QueueEditScope, readonly edit: QueueEdit) {}
   clone(): QueueEditIntent {return new QueueEditIntent(this.conversationId, this.requestId, this.expectedRevision,
     this.expectedEpoch, structuredClone(this.scope), structuredClone(this.edit));}
+  /** The resource of the scope, whichever kind states it; none for the scope of a conversation without a resource. */
+  resource(): string {const scope = this.scope; return scope.kind === 'manuscript' ? scope.manuscriptId : scope.kind === 'paper' ? scope.paperId : scope.kind === 'context' ? '' : scope.resourceId;}
   identity(): ReceiptIdentity {
     const nil = '00000000-0000-0000-0000-000000000000';
     const invalidScope = this.scope.kind === 'manuscript' ? this.scope.manuscriptId === nil

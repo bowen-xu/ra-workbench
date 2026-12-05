@@ -2,6 +2,7 @@
 import type {WritingSubmissionService} from '../../writing-submission.mts';
 import type {CancelPreviewIntent} from '../../../data-interface/sql-immediate/preview-cancel.mts';
 import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../../data-interface/sql-immediate/types.mts';
+import {confirmScope, queueRefusal} from '../scope.mts';
 export async function cancelQueuePreview(self: WritingSubmissionService, manuscript: string, conversation: string, request: string,
   revision: bigint, input: string, previewRequest: string) {
   const intent: CancelPreviewIntent = {manuscriptId: manuscript, conversationId: conversation, requestId: request,
@@ -9,7 +10,11 @@ export async function cancelQueuePreview(self: WritingSubmissionService, manuscr
   const database = self.store.sharedAgentConnection();
   try {
     await using retention = self.workerRetention();
-    return (await retention.spawn(() => database.cancelQueuePreview(intent)))[0];
+    return (await retention.spawn(async () => {
+      // The package that provides the conversation's kind confirms the scope before Core takes its connection; the transaction then checks the binding alone.
+      try {await confirmScope(self, conversation, manuscript);} catch (cause) {throw queueRefusal(cause);}
+      return database.cancelQueuePreview(intent);
+    }))[0];
   } catch (cause) {if (cause instanceof SqlImmediateFailure) throw cause; throw workerFailure(request, true);}
 }
 export async function readQueuePreviewCancelStatus(self: WritingSubmissionService, intent: CancelPreviewIntent) {

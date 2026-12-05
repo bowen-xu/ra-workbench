@@ -5,6 +5,7 @@ import {AgentModelPreparationError, type AgentModelResolver} from '../../model.m
 import type {QueuePreviewPrepareSource, QueuePreviewPrepareIntent} from '../../../data-interface/sql-immediate/preview-prepare.mts';
 import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../../data-interface/sql-immediate/types.mts';
 import {WritingQueuePreviewError} from '../queue-preview.mts';
+import {confirmScope, queueRefusal, type Service} from '../scope.mts';
 export async function prepareQueuePreview(self: WritingSubmissionService, models: AgentModelResolver,
   intent: QueuePreviewPrepareIntent, request: WritingSubmissionRequest) {
   intent = structuredClone(intent); request = structuredClone(request);
@@ -20,10 +21,11 @@ export async function prepareQueuePreview(self: WritingSubmissionService, models
   const source: QueuePreviewPrepareSource = {store: self.store.clone(), request, model: {
     identity: structuredClone(prepared.identity()), reasoningEffort: prepared.reasoningEffort(), serviceTier: prepared.serviceTier()}};
   if (self.runtimeContext !== null) {
+    await confirmed(self, intent);
     try {return await self.runtimeContext.preview(database, intent, source, retention);}
     catch (cause) {if (!(cause instanceof WritingSubmissionError)) throw cause; throw new WritingQueuePreviewError('Writing', cause);}
   }
-  try {return await retention.spawn(() => database.prepareQueuePreview(intent, source));}
+  try {return await retention.spawn(async () => {await confirmed(self, intent); return database.prepareQueuePreview(intent, source);});}
   catch (cause) {throw new WritingQueuePreviewError('Storage', cause instanceof SqlImmediateFailure ? cause : workerFailure(operation, true));}
 }
 export async function readQueuePreviewPrepareStatus(self: WritingSubmissionService, intent: QueuePreviewPrepareIntent) {
@@ -40,6 +42,10 @@ export function modelSelectionFailure(operation: string, cause: unknown) {
     Credentials: 'model_credentials_unavailable', ChatGptTransportUnavailable: 'chatgpt_transport_unavailable', UnsupportedProtocol: 'model_protocol_unsupported',
     Worker: 'model_preparation_worker_unavailable', Transport: 'model_transport_unavailable'};
   return new SqlImmediateFailure('Unavailable', SqlImmediateDiagnostic.forOperation(operation, undefined, 'queue-prepare-model-selection', classifications[cause.kind]));
+}
+/** The package confirms the scope before Core prepares; its transaction then checks the binding alone. */
+async function confirmed(self: Service, intent: QueuePreviewPrepareIntent): Promise<void> {
+  try {await confirmScope(self, intent.conversationId, intent.manuscriptId);} catch (cause) {throw new WritingQueuePreviewError('Storage', queueRefusal(cause));}
 }
 function workerFailure(operation: string, writing: boolean) {
   return new SqlImmediateFailure(writing ? 'Unknown' : 'Unavailable', SqlImmediateDiagnostic.forOperation(operation, undefined,
