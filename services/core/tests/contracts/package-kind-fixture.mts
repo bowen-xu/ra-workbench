@@ -10,6 +10,8 @@ import {PluginDeclaredError} from '../../src/plugin-data/errors.mts';
 import {SessionKindProviders, type SessionBindingTarget, type SessionKindRunner, type SessionScopeCheck} from '../../src/agent/session-kinds.mts';
 import type {Connection} from '../../src/storage/connection.mts';
 import type {AppStore} from '../../src/storage/index.mts';
+import type {ConfirmedWorkspace} from '../../src/agent/repository/execution-workspaces.mts';
+import type {Bound} from '../../src/agent/workspace-scope.mts';
 
 /** The kind the package declares, as a conversation binding stores it. */
 export const KIND = 'manuscript';
@@ -51,3 +53,6 @@ export function scopeKinds(store: AppStore): SessionKindProviders {
 
 /** A store whose kind is provided by the stand-in. */
 export const withScope = (store: AppStore): AppStore => store.withSessionKinds(scopeKinds(store));
+
+/** The scope a test supplies directly where it holds the connection itself and so cannot ask before a transaction: the resource, or a binding or a receipt naming it. Core's transaction checks its own records, and that the scope names the binding's resource. */
+export const confirmedScope = (of: string | Bound): ConfirmedWorkspace => ({resource: typeof of === 'string' ? of : of.manuscript_id});

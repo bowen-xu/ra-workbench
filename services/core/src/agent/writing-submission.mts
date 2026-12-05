@@ -153,8 +153,8 @@ export class WritingSubmissionService{
  prepareEditorRestorationWithCheckpoint(...args:WithoutService<Parameters<typeof writingPart15.prepareEditorRestorationWithCheckpoint>>){return writingPart15.prepareEditorRestorationWithCheckpoint(this,...args);}
  confirmEditorRestoration(...args:WithoutService<Parameters<typeof writingPart15.confirmEditorRestoration>>){return writingPart15.confirmEditorRestoration(this,...args);}
  reviewWorkspaceBinding(...args:WithoutService<Parameters<typeof writingPart16.reviewWorkspaceBinding>>){return writingPart16.reviewWorkspaceBinding(this,...args);}
- reviewOwnedWorkspaceBinding(...args:WithoutService<Parameters<typeof writingPart16.reviewOwnedWorkspaceBinding>>){return writingPart16.reviewOwnedWorkspaceBinding(this,...args);}
- readOwnedWorkspaceChangeBinding(...args:WithoutService<Parameters<typeof writingPart16.readOwnedWorkspaceChangeBinding>>){return writingPart16.readOwnedWorkspaceChangeBinding(this,...args);}
+ reviewOwnedWorkspaceBinding(...args:Parameters<typeof writingPart16.reviewOwnedWorkspaceBinding>){return writingPart16.reviewOwnedWorkspaceBinding(...args);}
+ readOwnedWorkspaceChangeBinding(...args:Parameters<typeof writingPart16.readOwnedWorkspaceChangeBinding>){return writingPart16.readOwnedWorkspaceChangeBinding(...args);}
  reviewWorkspace(...args:WithoutService<Parameters<typeof writingPart16.reviewWorkspace>>){return writingPart16.reviewWorkspace(this,...args);}
  reviewWorkspaceChange(...args:WithoutService<Parameters<typeof writingPart16.reviewWorkspaceChange>>){return writingPart16.reviewWorkspaceChange(this,...args);}
  listWorkspaceReviews(...args:WithoutService<Parameters<typeof writingPart16.listWorkspaceReviews>>){return writingPart16.listWorkspaceReviews(this,...args);}

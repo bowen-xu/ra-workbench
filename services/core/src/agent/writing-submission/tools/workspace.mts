@@ -2,11 +2,9 @@
 import {randomUUID} from 'node:crypto';
 import {ToolExecutor,RunError,type ToolOutput} from '@research-assistant/agent-core/runner';
 import type {ToolCall,ToolDefinition} from '@research-assistant/agent-core/model';
-import {SubmissionError,type SubmissionRecord} from '@research-assistant/agent-core/submission';
+import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import {FileVersionSerde,validatePath,type FileChange,type FileVersion} from '@research-assistant/agent-core/workspace';
-import {normalizeUuid as parseUuid} from '@research-assistant/agent-core/conversation';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
-import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {AppStore} from '../../../storage/index.mts';
 import * as executionWorkspaces from '../../repository/execution-workspaces.mts';
 import type {ChangeContent,ReviewContent} from '../../workspace.mts';
@@ -17,16 +15,18 @@ import * as writingResources from '../../writing-resources.mts';
 import type {Resource} from '../../context-session/sources.mts';
 import {decodeObject} from '../../tool-arguments.mts';
 import {NAME as DELIVERY_NAME} from '../../writing-delivery-tool.mts';
-import {field,jsonText,sameJson} from '../../text-tools/json.mts';
+import {jsonText,sameJson} from '../../text-tools/json.mts';
 import {versionEqual} from '../workspace/disk-mutation.mts';
 import type {Host} from './shell.mts';
+import {confirmSubmissionWorkspace} from '../../workspace-scope.mts';
+import {requiredResourceOf} from '../scope.mts';
 export const REVIEW_CHANGES='research_review_workspace_changes',READ_CHANGE='research_read_workspace_change';
 interface ReadRequest{path:string;before:FileVersion|null;after:FileVersion|null}
 const ReadSerde=defineSerde<ReadRequest>({kind:'struct',denyUnknown:true,fields:{path:{shape:{kind:'string'}},before:{shape:{kind:'option',item:{kind:'ref',resolve:()=>FileVersionSerde.shape}}},after:{shape:{kind:'option',item:{kind:'ref',resolve:()=>FileVersionSerde.shape}}}}});
 export class WorkspaceTools extends ToolExecutor{
  shellHost:Host|null=null;
  private constructor(readonly store:AppStore,readonly receipt:WritingSubmissionReceipt,readonly contextSnapshotId:string,readonly readEnabled:boolean,readonly selectedPaths:Set<string>|null,readonly scope:Resource|null){super();}
- static async new(store:AppStore,record:SubmissionRecord){let manuscript:string|null=null;for(const source of record.input.context)if(source.anchor!==null)try{const value=field(decodeJsonValue(Buffer.from(source.anchor)),'manuscriptId');if(typeof value==='string'){manuscript=parseUuid(value);break;}}catch{}if(manuscript===null)throw new WritingSubmissionError('Input',new SubmissionError('Corrupt'));let readEnabled=false;try{const db=await store.connection();try{const saved=await executionWorkspaces.read(db.raw,record.conversation_id,record.request_id);if(saved!==null){const[binding,manifest]=saved;if(binding.turn_id===record.turn_id&&binding.context_snapshot_id===record.context_snapshot_id&&binding.manuscript_id===manuscript){await executionWorkspaces.authorize(db.raw,binding,manifest);readEnabled=true;}}}finally{await db.close();}}catch{}return new WorkspaceTools(store,{conversation_id:record.conversation_id,request_id:record.request_id,manuscript_id:manuscript},record.context_snapshot_id,readEnabled,permissions.selectedWritingPaths(record),permissions.writingScope(record));}
+ static async new(store:AppStore,record:SubmissionRecord){const manuscript=requiredResourceOf(record);let readEnabled=false;try{const scope=await confirmSubmissionWorkspace({store},record);const db=await store.connection();try{const saved=await executionWorkspaces.read(db.raw,record.conversation_id,record.request_id,scope);if(saved!==null){const[binding,manifest]=saved;if(binding.turn_id===record.turn_id&&binding.context_snapshot_id===record.context_snapshot_id&&binding.manuscript_id===manuscript){await executionWorkspaces.authorize(db.raw,binding,manifest,scope);readEnabled=true;}}}finally{await db.close();}}catch{}return new WorkspaceTools(store,{conversation_id:record.conversation_id,request_id:record.request_id,manuscript_id:manuscript},record.context_snapshot_id,readEnabled,permissions.selectedWritingPaths(record),permissions.writingScope(record));}
  withShellHost(host:Host){this.shellHost=host;return this;}
  override async finalizationCall(){if(process.platform==='darwin'&&this.shellHost!==null&&this.shellHost.requiresFinalization()&&await this.shellHost.hasChangesForFinalization())return{namespace:null,rawArgumentsJson:null,callId:randomUUID(),name:DELIVERY_NAME,arguments:{}};return null;}
  override async releaseForFinalization(){return process.platform==='darwin'&&this.shellHost!==null?this.shellHost.releaseForFinalization():false;}

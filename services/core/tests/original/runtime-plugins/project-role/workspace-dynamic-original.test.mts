@@ -4,7 +4,7 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import ty
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire'; import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire'; import type {ToolCall} from '@research-assistant/agent-core/model'; import {OwnedToolRegistration} from '@research-assistant/agent-core/tool-registry';
 import * as permissions from '../../../../src/agent/context-session/permissions.mts'; import * as resourceTools from '../../../../src/agent/context-session/resource-tools.mts'; import {RejectingToolExecutor} from '../../../../src/agent/composed-tools.mts';
 import {fixture, request} from './writing-context-original-fixture.mts'; import {migrate} from '../../../../src/storage/testing-migrations.mts';
-import {inputWithScope, db, workspaces, workspaceCommands, WritingSubmissionService, fs, join, v4, macos, shutdown} from './workspace-original-fixture.mts';
+import {inputWithScope, db, workspaces, workspaceCommands, WritingSubmissionService, fs, join, v4, macos, shutdown, confirmed} from './workspace-original-fixture.mts';
 function call(name: string, id: string, args: JsonValue): ToolCall {return {namespace: null, rawArgumentsJson: null, callId: id, name, arguments: args};}
 async function editApprovedCopy(t: TestContext, dynamic: boolean): Promise<void> {
   const [f, record, binding] = await inputWithScope(t, dynamic); await fs.mkdir(f.store.contentDirectory(), {recursive: true}); assert.equal(f.store.writingResourceSource(), null); assert.equal(permissions.writingScope(record) !== null, dynamic);
@@ -24,5 +24,5 @@ test('actual_scope_source_tools_list_read_and_search_current_files', {skip: maco
 });
 test('static_dynamic_scope_registers_the_original_copy_and_retains_approval', {skip: macos}, async t => {
   const f = await fixture(t, true); await db(f, migrate); const intent = request(f, v4()); intent.resources = [{kind: 'manuscript', resourceId: f.manuscript, newMemberAccess: 'readWrite', groupAccess: 'readWrite', parts: []}]; const service = WritingSubmissionService.fromAppStore(f.store), record = (await service.prepare(f.models, intent)).record, prepared = await service.prepareWorkspace({conversation_id: record.conversation_id, request_id: record.request_id, manuscript_id: f.manuscript}, record.context_snapshot_id, {manuscriptId: f.manuscript, buffers: []});
-  await assert.rejects(db(f, connection => workspaces.authorize(connection, prepared.binding, prepared.lease.manifest())), cause => cause instanceof workspaces.WorkspaceError && cause.code === 'Denied'); await prepared.lease[Symbol.asyncDispose]();
+  await assert.rejects(db(f, connection => workspaces.authorize(connection, prepared.binding, prepared.lease.manifest(), confirmed(prepared.binding))), cause => cause instanceof workspaces.WorkspaceError && cause.code === 'Denied'); await prepared.lease[Symbol.asyncDispose]();
 });
