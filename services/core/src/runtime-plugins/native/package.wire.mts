@@ -90,8 +90,11 @@ export interface CombinedManifest {
   readonly "provides": readonly (Capability)[];
   readonly "consumes": CoreRequirements;
   readonly "native": NativeEntry;
+  // A package of format 3 may carry a backend, a data declaration and an `agent` section beside its entry.
+  // Native admission reads none of them: the plugin data declaration validates `data` and `agent`.
   readonly "backend": (JsonValue | null);
   readonly "data": (JsonValue | null);
+  readonly "agent": (JsonValue | null);
   readonly "entry": string;
   readonly "styles": readonly (string)[];
   readonly "uiRuntime": string;
@@ -111,6 +114,7 @@ export const CombinedManifestSerde = defineSerde<CombinedManifest>({kind:'struct
   "native": {shape: {kind: 'ref', resolve: () => NativeEntrySerde.shape}},
   "backend": {shape: {kind: 'option', item: {kind: 'json'}}, skipNone: true},
   "data": {shape: {kind: 'option', item: {kind: 'json'}}, skipNone: true},
+  "agent": {shape: {kind: 'option', item: {kind: 'json'}}, skipNone: true},
   "entry": {shape: {kind: 'string'}},
   "styles": {shape: {kind: 'array', item: {kind: 'string'}}},
   "uiRuntime": {shape: {kind: 'string'}}
