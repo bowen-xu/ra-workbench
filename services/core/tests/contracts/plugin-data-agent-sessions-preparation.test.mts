@@ -167,6 +167,24 @@ test('a package settles the submission, its grants and the receipt of a preparat
     assert.deepEqual(unnamed, {trust: {revision: '1', granted: true, canonicalPath: '/synthetic/workspace', device: '18446744073709551615', inode: '42'}});
 
     // A preparation that continues no compaction states so, and the record settles as usual.
+    // The parts of the record the package materializes merge with the host's frozen facts: a
+    // workspace skill the package selected, with its prompt, rides beside the host's parts and
+    // answers to the same validation a host-frozen record answers to.
+    const IDENTITY = {environment_id: 'manuscript:10000000-0000-4000-8000-000000000c01', source_id: '.agents/skills/review/SKILL.md', revision: 'r1'};
+    const SKILL = {descriptor: {identity: IDENTITY, name: 'review', description: 'Review prose.', allow_implicit_invocation: false}, explicit: true};
+    const PROMPT = {identity: IDENTITY, name: 'review', contents: 'Prompt body.'};
+    const requestId = randomUUID();
+    const merged = json(await writes(app)('insertSubmission', submission({requestId, skills: [SKILL], skillInstructions: [PROMPT]}), requestId));
+    assert.match(String(merged.turnId), /^[0-9a-f-]{36}$/u);
+    await assert.rejects(() => writes(app)('insertSubmission', submission({instructions: 'all of it'}), randomUUID()), code('invalid_input'));
+    // A prompt without its selected skill is refused, as a host-frozen one is.
+    await assert.rejects(() => writes(app)('insertSubmission', submission({skills: [SKILL], skillInstructions: [{...PROMPT, name: 'other'}]}), randomUUID()), code('invalid'));
+    // The request must say what its compaction revision is, as a number in text.
+    await assert.rejects(() => writes(app)('insertSubmission', submission({compaction: {expectedRevision: 'soon'}}), randomUUID()), code('invalid_input'));
+    await assert.rejects(() => writes(app)('insertSubmission', submission({compaction: {expectedRevision: '-1'}}), randomUUID()), code('invalid_input'));
+
+    // The selections outside the package's own kind are the shared engine's to materialize; one of its own kind is refused, and one the engine cannot see is skipped.
+    // A preparation that continues no compaction states so, and the record settles as usual.
     const inserted = json(await write('insertSubmission', submission({compaction: {expectedRevision: null}})));
     assert.match(String(inserted.turnId), /^[0-9a-f-]{36}$/u);
     // The queue part of a writing preparation is Core's own check: a revision the queue does not hold is a conflict,
@@ -179,12 +197,7 @@ test('a package settles the submission, its grants and the receipt of a preparat
     });
     await conflict(writes(app)('insertSubmission', submission({compaction: {expectedRevision: '7'}, text: '/compact'}), randomUUID()));
     await conflict(writes(app)('insertSubmission', submission({compaction: {expectedRevision: '7'}}), randomUUID()));
-    assert.equal((await stored(app)).submissions, 1);
-    // The request must say what its compaction revision is, as a number in text.
-    await assert.rejects(() => writes(app)('insertSubmission', submission({compaction: {expectedRevision: 'soon'}}), randomUUID()), code('invalid_input'));
-    await assert.rejects(() => writes(app)('insertSubmission', submission({compaction: {expectedRevision: '-1'}}), randomUUID()), code('invalid_input'));
-
-    // The selections outside the package's own kind are the shared engine's to materialize; one of its own kind is refused, and one the engine cannot see is skipped.
+    assert.equal((await stored(app)).submissions, 2) // the settled preparation and the merged record;
     assert.deepEqual(json(await read('materializeContext', {resourceId: resource, resources: [], phase: 'sample-context'})), {sources: []});
     await assert.rejects(() => read('materializeContext', {resourceId: resource, phase: 'sample-context',
       resources: [{kind: 'manuscript', resourceId: resource, parts: [], newMemberAccess: 'readWrite', groupAccess: 'readWrite'}]}), code('invalid_input'));

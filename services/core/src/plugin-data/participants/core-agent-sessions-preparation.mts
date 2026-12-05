@@ -182,13 +182,25 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
           const image = object(value, '提交的图像无效。');
           return {sourceId: text(image.sourceId, '图像来源无效。'), contentSha256: text(image.contentSha256, '图像内容标识无效。')};
         });
+        // The parts of the record the package materializes in its own kind: the workspace
+        // instruction layers, their configuration, the workspace skills it selected and
+        // their prompts. The host's frozen application facts come in `host`; the two are
+        // merged before the record decodes, and the decode validates both.
+        const declared: {[field: string]: JsonValue} = {};
+        for (const field of ['instructions', 'instructionConfigs', 'skills', 'skillInstructions'] as const) {
+          const value = record[field];
+          if (value === undefined) continue;
+          if (!Array.isArray(value)) throw invalidInput('提交的包侧记录无效。');
+          const current = host[field];
+          declared[field] = [...(Array.isArray(current) ? current : []), ...value];
+        }
         const scope = object(record.identity, '上下文标识无效。');
         const identity = {scope: text(scope.scope, '上下文范围无效。'), resourceId: text(scope.resourceId, '上下文资源无效。'), revision: text(scope.revision, '上下文版本无效。')};
         const phase = text(record.phase, '阶段名称无效。');
         const db = context.db, compaction = compactionOf(record);
         await conversation(context, conversationId);
         let input;
-        try {input = SubmissionInputSerde.decode(encodeJsonValue({...host, context: sources}));}
+        try {input = SubmissionInputSerde.decode(encodeJsonValue({...host, ...declared, context: sources}));}
         catch {throw failure('invalid', context, requestId, phase, 'submission_input_invalid');}
         if (input.context.length === 0 && images.length === 0) throw failure('invalid', context, requestId, phase, 'submission_empty');
         // A writing preparation that continues queued compaction: Core's own queue check, before the record is written.
