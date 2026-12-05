@@ -7,6 +7,12 @@ import {rustTrim} from '@research-assistant/agent-core/primitives';
 import {Error as E} from '../writing-queued-compaction.mts';
 import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../data-interface/sql-immediate/types.mts';
 import {confirmScope, queueRefusal, type ConfirmedScope, type Service} from './scope.mts';
+import {WritingPrepareIntent, identity as writingIdentity} from '../../data-interface/sql-immediate/writing-prepare/types.mts';
+import {wireRequest} from './prepare-owned.mts';
+import {readUserLayer} from '../config.mts';
+import {freezeApplication} from '../skills/injection.mts';
+import {decodeJsonValue, encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {PrepareRequestSerde} from '../writing-commands.mts';
 export async function prepareQueuedCompaction(self: WritingSubmissionService, models: AgentModelResolver,
   intent: PrepareIntent, request: WritingSubmissionRequest) {
   intent = structuredClone(intent); request = structuredClone(request);
@@ -23,6 +29,20 @@ export async function prepareQueuedCompaction(self: WritingSubmissionService, mo
   catch (cause) {if (!(cause instanceof AgentModelPreparationError)) throw cause; throw E.preparation(new WritingSubmissionError('Model', cause));}
   const source = {store: self.store.clone(), request, model: {identity: structuredClone(prepared.identity()),
     reasoningEffort: prepared.reasoningEffort(), serviceTier: prepared.serviceTier()}};
+  const kindProvider = self.store.sessionKinds()?.provider('manuscript') ?? null;
+  if (kindProvider !== null && kindProvider.prepare !== undefined) {
+    const writingIntent = new WritingPrepareIntent(wireRequest(request), intent.expectedRevision);
+    const compactionId = writingIdentity(writingIntent);
+    const userLayer = await readUserLayer(self.store.agentConfigurationDirectory());
+    const appFacts = await freezeApplication(self.store.agentConfigurationDirectory(), request.text, structuredClone(request.userInput)) as never as {[key: string]: unknown};
+    const host = decodeJsonValue(encodeJsonValue({remoteCompactionV2: null, userInput: request.userInput, skillInstructions: (appFacts as {skillInstructions?: unknown}).skillInstructions ?? [], text: request.text, model: structuredClone(prepared.identity()), reasoningEffort: prepared.reasoningEffort(), serviceTier: prepared.serviceTier(), context: [], instructions: [], instructionConfigs: [], skills: (appFacts as {skills?: unknown}).skills ?? []} as never));
+    const stated = {conversationId: intent.conversationId, requestId: intent.requestId, receipt: {kind: compactionId.kind, version: compactionId.version, fingerprint: Buffer.from(compactionId.fingerprint).toString('hex')}, expectedEpoch: null, request: decodeJsonValue(PrepareRequestSerde.encode(wireRequest(request) as never)), userLayer: userLayer === null ? null : decodeJsonValue(encodeJsonValue(userLayer as never)), inputId: intent.inputId, expectedQueueRevision: intent.expectedQueueRevision.toString(), expectedRevision: intent.expectedRevision === null ? null : intent.expectedRevision.toString(), previousRequestId: intent.previousRequestId};
+    try {await retention.spawn(async () => self.store.sessionKinds()!.prepare('manuscript', {...stated, host} as never));}
+    catch (cause) {throw E.source(new WritingSubmissionError('Unavailable', cause) as never, intent);}
+    const saved = await retention.spawn(async () => database.replayWritingPrepare(writingIntent));
+    if (saved !== null && saved !== undefined) return saved as never;
+    throw E.data(workerFailure(conversation, intent.requestId, operation, true, 'queued-compact-prepare') as never, conversation, intent.requestId, operation);
+  }
   if (self.runtimeContext !== null) {
     try {return await self.runtimeContext.compact(database, structuredClone(intent), {...source, confirmed: await confirmed(self, intent, conversation, operation, operation)}, retention);}
     catch (cause) {if (!(cause instanceof WritingSubmissionError)) throw cause; throw E.source(cause, intent);}
