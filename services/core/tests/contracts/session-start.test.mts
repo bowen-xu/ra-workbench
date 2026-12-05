@@ -6,7 +6,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {GENERAL, NOTES} from '../../src/agent/host-instructions.mts';
-import {context, digest, fixture, names, note, TOOL, type Carried} from './session-start-fixture.mts';
+import {context, digest, fixture, names, note, ownWorkspace, TOOL, type Carried} from './session-start-fixture.mts';
 
 /** Recorded on 2026-12-04 at Core `cefa447a`, before the merge. A digest of the tools
  * covers every definition the model is offered; the names are listed beside it to name
@@ -46,4 +46,13 @@ test('a note session starts with its own instructions, its tools, the source too
 
 test('a context session starts with the general instructions, the source tools and the tools of the selected packages', async t => {
   check(await context(await fixture(t, true)), 'context', GENERAL);
+});
+
+test('a kind that composes the host tools itself is completed by the same tail over the hook workspace it brings', async t => {
+  const [registered, own] = await ownWorkspace(t), offered = names(registered.tools);
+  // What every kind shares reached the turn: the source tools and the tool of the selected package.
+  assert.ok(offered.includes(TOOL) && offered.includes('research_read_source'), `the shared tools are missing: ${JSON.stringify(offered)}`);
+  assert.deepEqual(own.system.map(digest), registered.system.map(digest), 'the system message changed');
+  assert.deepEqual(names(own.tools), offered, `the tools changed: ${JSON.stringify(names(own.tools))}`);
+  assert.equal(digest(own.tools as unknown as JsonValue), digest(registered.tools as unknown as JsonValue), 'a tool definition changed');
 });

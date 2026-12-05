@@ -7,8 +7,17 @@ import {checkModelSignal, ModelTransport, type ModelCapabilities, type ModelRequ
 import type {ModelIdentity} from '@research-assistant/agent-core/protocol';
 import {encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
+import {OwnedToolRegistration} from '@research-assistant/agent-core/tool-registry';
+import type {AgentExecutionProfile} from '../../src/agent/execution-profile.mts';
 import type {AppStore} from '../../src/storage/app-store.mts';
+import {RejectingToolExecutor} from '../../src/agent/composed-tools.mts';
+import {registrationWithHooks} from '../../src/agent/host-execution.mts';
+import {SqliteSubmissionStore} from '../../src/agent/repository/submissions.mts';
+import {SqliteSteeringStore} from '../../src/agent/repository/steering.mts';
+import {startPrepared, type SessionKind} from '../../src/agent/session-start.mts';
 import {pluginToolSource, type PluginToolCall} from '../../src/agent/plugin-tools.mts';
+import {GENERAL, NOTES} from '../../src/agent/host-instructions.mts';
+import type {HookWorkspaceHandle} from '../../src/agent/compaction-hook-factory.mts';
 import {executionModeForModel, executionProfileForHost} from '../../src/agent/execution-profile.mts';
 import * as contextStart from '../../src/agent/context-session/start.mts';
 import * as contextSession from '../../src/agent/context-session/index.mts';
@@ -44,13 +53,18 @@ export async function note(f: Fixture): Promise<Carried> {
 
 /** A general session over a context the session selected, as the application starts it
  * once its transport is prepared: no host tools and no hooks. */
-export async function context(f: Fixture): Promise<Carried> {
+/** A general session's saved submission over a context the session selected, in a conversation of its own. */
+async function general(f: Fixture): Promise<{conversation: string; record: SubmissionRecord; profile: AgentExecutionProfile; store: AppStore}> {
   const conversation = randomUUID();
   await withDb(f, db => db.run("insert into agent_conversations(id,title) values(?1,'General')", [conversation]));
-  const store = withTool(f.store), service = sessions(store, 'session-start-context');
+  const store = withTool(f.store);
   const prepared = await contextSession.prepareContext(store, f.models, {conversationId: conversation, requestId: randomUUID(), text: 'List the sources', userInput: [], resources: [{kind: 'note', resourceId: f.page}], retrieval: null, model: {provider_id: 'deepseek', model_id: 'deepseek-v4-pro', reasoning_effort: null, service_tier: null}, queue: null});
   const record = await contextSession.restore(store, {conversationId: prepared.conversationId, requestId: prepared.requestId});
   const profile = executionProfileForHost(record.input.model, executionModeForModel(record.input.model, record.input.reasoningEffort), 'General').withSubmissionCompaction(record.input);
+  return {conversation, record, profile, store};
+}
+export async function context(f: Fixture): Promise<Carried> {
+  const {conversation, record, profile, store} = await general(f), service = sessions(store, 'session-start-context');
   const transport = answer(record);
   const response = await contextStart.startTransport(store, f.models, service, {conversationId: conversation, requestId: record.request_id, contextSnapshotId: record.context_snapshot_id, queue: null, resumeQueue: false}, record, profile, transport);
   // The admission returns once the turn is owned; the request is recorded when the turn begins.
@@ -60,6 +74,29 @@ export async function context(f: Fixture): Promise<Carried> {
   await completed(receipt.wait());
   assert.equal(transport.requests.length, 1);
   return carried(transport.requests[0]!);
+}
+/** Two note sessions finished by the one tail directly, each over its own store, with
+ * the kind's own tools left out so that only what the tail adds is seen: `registered`
+ * has the tail register the host's execution tools; `own` composes them itself and hands
+ * the tail their hook workspace (`workspace`, `executionTools: false`). What the two
+ * first requests carry must be the same, and what every kind shares must be there. The
+ * tail reports a failed step with what it failed with. */
+export async function ownWorkspace(t: Parameters<typeof fixture>[0]): Promise<readonly [Carried, Carried]> {
+  const run = async (mode: 'registered' | 'own'): Promise<Carried> => {
+    const f = await fixture(t, true), store = withTool(f.store), record = await saved(f), transport = answer(record), service = sessions(store, 'session-start-' + mode);
+    const profile = executionProfileForHost(record.input.model, 'deepSeekNonThinking', 'Notes').withSubmissionCompaction(record.input);
+    const kind: SessionKind = {host: 'Notes', instructions: NOTES, executionTools: mode === 'registered', hooks: false};
+    let tools = OwnedToolRegistration.new([], new RejectingToolExecutor()), workspace: HookWorkspaceHandle | undefined;
+    if (mode === 'own') ({tools, workspace} = await registrationWithHooks(store, record, service, tools));
+    const admitted = await startPrepared(store, f.models, service, kind, {record, profile, transport, mcp: null, tools, ...(workspace === undefined ? {} : {workspace})},
+      execution => execution.startWithSteering(service, SqliteSubmissionStore.forApp(store), record.conversation_id, record.request_id, new SqliteSteeringStore(store.sharedAgentConnection())),
+      (phase, cause) => new Error('the tail could not prepare the turn at ' + phase, {cause}));
+    assert.equal(admitted.kind, 'Started'); if (admitted.kind !== 'Started') assert.fail('the turn must start');
+    await completed(admitted.owned.task.wait());
+    assert.equal(transport.requests.length, 1);
+    return carried(transport.requests[0]!);
+  };
+  return [await run('registered'), await run('own')];
 }
 /** What the first request carries that the start flow decides: the instructions and
  * the tools it hands the execution owner. The turn's own identity is left out. */
