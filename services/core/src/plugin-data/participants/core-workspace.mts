@@ -176,6 +176,22 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
         };
       },
     },
+    /** The filesystem identity of a workspace path (plan 5.18, fourth step, seventh
+     * slice): the canonical path and the device and node of the directory or file,
+     * which a package matches against the trust record Core keeps for the resource's
+     * instruction workspace. The path is checked the way every read is. */
+    identity: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '工作区身份请求无效。');
+        const relativePath = validateRelative(optionalPayloadString(record, 'relativePath', '工作区子路径无效。') ?? '', true);
+        const root = await resolveWorkspaceScope(context, record, false);
+        const full = await assertNoSymlinks(await realpath(root), relativePath);
+        const info = await stat(full).catch(() => undefined);
+        if (info === undefined) throw new ParticipantError('not_found', '工作区路径不存在。');
+        return {canonicalPath: full, device: info.dev.toString(), inode: info.ino.toString()};
+      },
+    },
     writeText: {
       access: 'write',
       async handle(context, payload) {

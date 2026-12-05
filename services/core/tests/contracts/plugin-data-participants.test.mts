@@ -74,7 +74,8 @@ await serveBackend({
       scope: payload.scope, relativePath: 'sub/final.txt',
     });
     const listed = await callParticipant('core.workspace-files', 'list', {scope: payload.scope});
-    return {written, read, listed};
+    const identity = await callParticipant('core.workspace-files', 'identity', {scope: payload.scope, relativePath: 'sub'});
+    return {written, read, listed, identity};
   },
   async workspace_conflict({payload, callParticipant}) {
     return callParticipant('core.workspace-files', 'writeText', {
@@ -206,6 +207,16 @@ test('Core public read views (migration 243) and first Core participants run ato
   const ws = json(await app.run('workspace_roundtrip', {scope: 'scope-1', content: 'hello workspace'}, 'req-ws-1', 'sample-part'));
   assert.equal(ws.read.content, 'hello workspace');
   assert.deepEqual(ws.listed.entries.map((e: {relativePath: string}) => e.relativePath), ['sub', 'sub/final.txt']);
+  // The identity of a workspace path is the one the filesystem states, as a trust record's grant names it.
+  const workspaceRoot = join(app.store.pluginWorkspacesDirectory(), 'sample-part', 'scope-1');
+  const {realpath, stat} = await import('node:fs/promises');
+  const directory = await stat(await realpath(join(workspaceRoot, 'sub')));
+  assert.equal(ws.identity.canonicalPath, await realpath(join(workspaceRoot, 'sub')));
+  assert.equal(BigInt(ws.identity.device), BigInt(directory.dev)); assert.equal(BigInt(ws.identity.inode), BigInt(directory.ino));
+  // The path is checked the way every read is: a symlink is refused, a missing path is named so.
+  await symlink('/etc/hosts', join(workspaceRoot, 'escape-dir-link'));
+  await assert.rejects(() => app.run('workspace_read_only', {scope: 'scope-1', relativePath: 'escape-dir-link'}, undefined, 'sample-part'), code('unsafe_path'));
+  await assert.rejects(() => app.run('workspace_action', {action: 'identity', args: {scope: 'scope-1', relativePath: 'missing'}}, 'req-id-missing', 'sample-part'), code('not_found'));
   await assert.rejects(() => app.run('workspace_conflict', {scope: 'scope-1'}, 'req-ws-conflict', 'sample-part'), code('file_conflict'));
   await symlink('/etc/hosts', join(app.store.pluginWorkspacesDirectory(), 'sample-part', 'scope-1', 'escape.txt'));
   await assert.rejects(() => app.run('workspace_read_only', {scope: 'scope-1', relativePath: 'escape.txt'}, undefined, 'sample-part'), code('unsafe_path'));
