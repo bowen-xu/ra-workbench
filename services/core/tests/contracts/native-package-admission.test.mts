@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdir, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {test} from 'node:test';
-import {literatureFixture, fixture as writingFixture, readManifest, array, combinedManifest, object, writeCombinedFiles} from '../original/runtime-plugins/native/package-original-fixture.mts';
+import {fixture, literatureFixture, fixture as writingFixture, readManifest, array, combinedManifest, object, writeCombinedFiles} from '../original/runtime-plugins/native/package-original-fixture.mts';
 import {writeManifest} from '../original/runtime-plugins/native/catalog-package-original-fixture.mts';
 import {RuntimePluginError} from '../../src/runtime-plugins/index.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
@@ -62,10 +62,10 @@ test('the writing profile awaits its actual frozen package without acquiring exe
 });
 
 test('a combined package of format 3 that declares an agent section is admitted by the profile of its role', async t => {
-  // The writing and literature packages built since 2026-12-04 carry an `agent` section beside their backend
-  // and data declaration. Admission carries all three unread; until it learned `agent` it refused both packages
-  // as `plugin_host_profile_unsupported`, which ended every writing preparation and literature host operation.
-  const source = await literatureFixture(t, Buffer.from('synthetic host bytes; never executed'));
+  // The packages built since 2026-12-04 carry an `agent` section beside their backend and data declaration.
+  // Admission carries all three unread; until it learned `agent` it refused both packages as
+  // `plugin_host_profile_unsupported`, which ended every preparation of a session over them.
+  const source = await fixture(t, Buffer.from('synthetic host bytes; never executed'));
   const base = await readManifest(path.join(source.root.path, 'writing/manifest.json'));
   // The build resources a format 3 package declares must exist when the catalog discovers it.
   await writeCombinedFiles(source.root);
@@ -73,10 +73,10 @@ test('a combined package of format 3 that declares an agent section is admitted 
   for (const role of ['source', 'project'] as const) {
     const manifest = combinedManifest(base);
     manifest.formatVersion = 3n; manifest.id = role === 'source' ? 'source_fixture' : 'project_fixture';
-    manifest.native = {...object(manifest.native), role};
+    manifest.native = {...object(manifest.native), role, protocolVersion: 2n};
     manifest.backend = {protocolVersion: 1n, entry: 'backend/main.js'}; manifest.data = {formatVersion: 1n};
-    manifest.agent = {contextSources: [{kind: 'manuscriptFile', operation: 'read_context_source'}],
-      submissionKinds: [{kind: 'manuscript', instructions: 'Synthetic writing assistant.\n\n', check: 'check_writing_scope'}]};
+    manifest.agent = {contextSources: [{kind: 'sampleFile', operation: 'read_sample'}],
+      submissionKinds: [{kind: 'sample', instructions: 'Synthetic assistant.\n\n', check: 'check_sample'}]};
     const key = await writeManifest(source.root, source.catalog, manifest);
     const profile = role === 'source' ? NativeProfile.SourceTrace : NativeProfile.ProjectFiles;
     assert.equal((await accept(source.catalog, key, profile)).packageKey, key, `the ${role} package with an agent section is refused`);
