@@ -31,7 +31,7 @@ export async function prepareWithContextIn(db: Connection, intent: QueuePreviewP
   try {
     const encoded = command(intent); if (source.request.conversationId !== intent.conversationId || source.request.requestId !== intent.requestId || source.request.context.manuscriptId !== intent.manuscriptId) throw new PrepareError('Mutation', refusal('InvalidInput'));
     try {await requireFresh(db, intent);} catch (cause) {throw new PrepareError('Mutation', cause);} const original = structuredClone(source.request.userInput); let input;
-    try {input = await writingSubmission.materializeSubmissionWithContext(db, source.store, source.request, source.model, writingReader);} catch (flow) {if (flow instanceof Flow) throw flow.mapError(cause => new PrepareError('Materialization', cause)); throw flow;}
+    try {input = await writingSubmission.materializeSubmissionWithContext(db, source.store, source.request, source.model, writingReader, source.confirmed);} catch (flow) {if (flow instanceof Flow) throw flow.mapError(cause => new PrepareError('Materialization', cause)); throw flow;}
     if (input.context.length === 0) throw new PrepareError('Materialization', new writingSubmission.WritingSubmissionError('Context', 'invalidInput'));
     let pair; try {pair = await prepareResolvedPreviewIn(db, intent.conversationId, intent.requestId, intent.expectedQueueRevision, intent.inputId, input, original);} catch (cause) {throw new PrepareError('Mutation', domain(cause));} const [record, queue] = pair;
     try {await grants.freezeGrants(db, source.store, record);} catch {throw new PrepareError('Grants');} let json; try {json = Snapshot.encode(queue);} catch (cause) {throw new PrepareError('Mutation', domain(cause));}

@@ -39,7 +39,7 @@ export async function prepareWithContextIn(db: Connection, intent: PrepareIntent
     const actual = integer((await db.get('select durable_count from agent_conversations where id=?1', [conversation]))?.durable_count); if (actual !== intent.expectedRevision) throw refusal('Conflict');
     let next; try {next = q.apply(intent.expectedQueueRevision, {kind: 'prepare', id: intent.inputId});} catch (cause) {if (cause instanceof QueueError) throw domain(QueueStorageError.fromQueue(cause)); throw cause;}
     try {await writingSubmission.checkCompactionPrepareIn(db, conversation, intent.requestId, request.text, intent.expectedRevision);} catch (cause) {throw writing(cause);}
-    let input; try {input = await writingSubmission.materializeSubmissionWithContext(db, source.store, request, source.model, writingSource);} catch (flow) {if (flow instanceof Flow) throw flow.mapError(writing); throw flow;}
+    let input; try {input = await writingSubmission.materializeSubmissionWithContext(db, source.store, request, source.model, writingSource, source.confirmed);} catch (flow) {if (flow instanceof Flow) throw flow.mapError(writing); throw flow;}
     let record; try {record = await submissions.insertIn(db, conversation, intent.requestId, input);} catch (cause) {throw domain(submissionError(cause));}
     try {await writingSubmission.freezeCompactionIn(db, record, intent.expectedRevision);} catch (cause) {throw writing(cause);}
     try {await steeringSkills.freezeGrants(db, source.store, record);} catch {throw refusal('Unavailable');}

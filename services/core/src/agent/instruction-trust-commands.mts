@@ -18,28 +18,30 @@ export const TrustCommandErrorSerde = defineSerde<TrustCommandError>({kind: 'cus
 function error(value: unknown): TrustCommandError {if (!(value instanceof trust.TrustError)) throw value;return new TrustCommandError(value.code === 'Conflict' ? 'Conflict' : 'Unavailable');}
 export async function root(store: AppStore, id: string): Promise<string> {try {return join(await realpath(store.manuscriptDirectory()), id, 'source');} catch {throw new TrustCommandError('Unavailable');}}
 export async function read(store: AppStore, id: string): Promise<TrustResponse> {
-  if (isNilUuid(id)) throw new TrustCommandError('InvalidInput'); let guard; try {guard = await store.connection();} catch {throw new TrustCommandError('Unavailable');}
+  if (isNilUuid(id)) throw new TrustCommandError('InvalidInput'); let confirmed; try {confirmed = await trust.confirmed(store, id);} catch (cause) {throw error(cause);} let guard; try {guard = await store.connection();} catch {throw new TrustCommandError('Unavailable');}
   try {
-    let state; try {state = await trust.read(guard.raw, id);} catch (cause) {throw error(cause);} let rootMatches = false;
+    let state; try {state = await trust.read(guard.raw, id, confirmed);} catch (cause) {throw error(cause);} let rootMatches = false;
     if (state?.granted) {
       let inspected: {ok: true; value: boolean} | {ok: false; cause: unknown} | null = null;
-      try {inspected = await inspectInstructionRoot(await root(store, id), async identity => {try {return {ok: true, value: await trust.isTrusted(guard.raw, id, identity)} as const;} catch (cause) {return {ok: false, cause} as const;}});} catch {/* Original root/inspection failures become false; the inner repository error remains distinct. */}
+      try {inspected = await inspectInstructionRoot(await root(store, id), async identity => {try {return {ok: true, value: await trust.isTrusted(guard.raw, id, identity, confirmed)} as const;} catch (cause) {return {ok: false, cause} as const;}});} catch {/* Original root/inspection failures become false; the inner repository error remains distinct. */}
       if (inspected !== null) {if (!inspected.ok) throw error(inspected.cause); rootMatches = inspected.value;}
     }
     return {schemaVersion: 1, manuscriptId: id, revision: state?.revision ?? 0n, granted: state?.granted ?? false, rootMatches};
   } finally {await guard.close();}
 }
 export async function update(store: AppStore, request: UpdateRequest): Promise<TrustResponse> {
-  if (isNilUuid(request.manuscriptId) || request.expectedRevision >= 9_007_199_254_740_991n) throw new TrustCommandError('InvalidInput');
+  const {manuscriptId: id} = request;
+  if (isNilUuid(id) || request.expectedRevision >= 9_007_199_254_740_991n) throw new TrustCommandError('InvalidInput');
+  let confirmed; try {confirmed = await trust.confirmed(store, id);} catch (cause) {throw error(cause);}
   let guard; try {guard = await store.connection();} catch {throw new TrustCommandError('Unavailable');}
   try {
     let revision: bigint;
     if (request.granted) {
-      const path = await root(store, request.manuscriptId); let inspected;
-      try {inspected = await inspectInstructionRoot(path, async identity => {try {return {ok: true, value: await trust.update(guard.raw, request.manuscriptId, request.expectedRevision, identity, true)} as const;} catch (cause) {return {ok: false, cause} as const;}});} catch {throw new TrustCommandError('Unavailable');}
+      const path = await root(store, id); let inspected;
+      try {inspected = await inspectInstructionRoot(path, async identity => {try {return {ok: true, value: await trust.update(guard.raw, id, request.expectedRevision, identity, true, confirmed)} as const;} catch (cause) {return {ok: false, cause} as const;}});} catch {throw new TrustCommandError('Unavailable');}
       if (!inspected.ok) throw error(inspected.cause); revision = inspected.value.revision;
-    } else try {revision = await trust.revoke(guard.raw, request.manuscriptId, request.expectedRevision);} catch (cause) {throw error(cause);}
-    return {schemaVersion: 1, manuscriptId: request.manuscriptId, revision, granted: request.granted, rootMatches: request.granted};
+    } else try {revision = await trust.revoke(guard.raw, id, request.expectedRevision, confirmed);} catch (cause) {throw error(cause);}
+    return {schemaVersion: 1, manuscriptId: id, revision, granted: request.granted, rootMatches: request.granted};
   } finally {await guard.close();}
 }
 export const agentReadManuscriptInstructionTrust = (store: AppStore, request: ReadRequest): Promise<TrustResponse> => commandWorker(() => read(store, request.manuscriptId), () => new TrustCommandError('Unavailable'));

@@ -12,6 +12,7 @@ import type {Connection} from '../storage/connection.mts';
 import {InstructionReadError, readProjectInstructionScopesWithFallbacks, type InstructionAuthorization} from './instructions.mts';
 import {ConfigReadError, readLayer, readUserLayer} from './config.mts';
 import {read as readTrust, isTrusted} from './repository/instruction-trust.mts';
+import type {ConfirmedWorkspace} from './repository/execution-workspaces.mts';
 import {discoverUnder} from './skills/discovery.mts';
 import type {SourceDirectory} from './writing-resources.mts';
 export class TrustedContext {
@@ -29,16 +30,16 @@ function stripPrefix(value: string, prefix: string): string {if (!startsWith(val
 function joinLexical(base: string, tail: string): string {if (components(tail).root !== '') return tail; return base === '' ? tail : tail === '' ? base : base + (base.endsWith(path.sep) ? '' : path.sep) + tail;}
 function comparePaths(left: string, right: string): number {const ranked = (value: string) => {const parsed = components(value); return [...(parsed.root === '' ? [] : [{rank: 1, value: parsed.root}]), ...parsed.entries.map(value => ({rank: value === '.' ? 2 : value === '..' ? 3 : 4, value}))];}; const a = ranked(left), b = ranked(right); for (let index = 0; index < Math.min(a.length, b.length); index++) {const result = a[index]!.rank - b[index]!.rank || compareRustStrings(a[index]!.value, b[index]!.value); if (result !== 0) return result;} return a.length - b.length;}
 function configError(cause: unknown): InstructionReadError {return cause instanceof ConfigReadError && cause.kind === 'Read' ? cause.original! : new InstructionReadError('InvalidScope');}
-export async function materializeIn(db: Connection, environment: InstructionEnvironment, manuscript: string, sources: readonly ContextText[], userText: string, overrides: readonly [InstructionConfigPatch | null, InstructionConfigPatch | null]): Promise<TrustedContext> {
+export async function materializeIn(db: Connection, environment: InstructionEnvironment, manuscript: string, sources: readonly ContextText[], userText: string, overrides: readonly [InstructionConfigPatch | null, InstructionConfigPatch | null], confirmed: ConfirmedWorkspace): Promise<TrustedContext> {
   const {manuscripts, userConfiguration, sourceDirectory} = environment, overrideLayers: ConfigLayer[] = [];
   const tiers = ['session', 'turn'] as const;
   for (const [index, patch] of overrides.entries()) if (patch !== null) {let encoded; try {encoded = InstructionConfigPatchSerde.encode(patch);} catch {throw new InstructionReadError('InvalidScope');} const tier = tiers[index]!; overrideLayers.push({origin: {tier, source_id: tier === 'session' ? 'submission:session' : 'submission:turn', revision: createHash('sha256').update(encoded).digest('hex')}, instructions: patch});}
   try {resolveInstructionConfig(overrideLayers);} catch {throw new InstructionReadError('InvalidScope');}
-  let trust; try {trust = await readTrust(db, manuscript);} catch {throw new InstructionReadError('Unavailable');} if (trust === null || !trust.granted) {if (overrideLayers.length !== 0) throw new InstructionReadError('Unauthorized'); return new TrustedContext();}
+  let trust; try {trust = await readTrust(db, manuscript, confirmed);} catch {throw new InstructionReadError('Unavailable');} if (trust === null || !trust.granted) {if (overrideLayers.length !== 0) throw new InstructionReadError('Unauthorized'); return new TrustedContext();}
   if (sourceDirectory === null) throw new InstructionReadError('Unavailable'); let located; try {located = sourceDirectory(manuscripts, manuscript);} catch {throw new InstructionReadError('InvalidScope');}
   let container; try {container = await realpath(manuscripts);} catch {throw new InstructionReadError('Unavailable');} const root = joinLexical(container, stripPrefix(located, manuscripts));
   const scopes = [...new Set(sources.map(source => normalized(parent(source.resourceId))))].sort(comparePaths);
-  const authorize: InstructionAuthorization = async identity => {let trusted; try {trusted = await isTrusted(db, manuscript, identity);} catch {throw new InstructionReadError('Unavailable');} if (!trusted) throw new InstructionReadError('Unauthorized');};
+  const authorize: InstructionAuthorization = async identity => {let trusted; try {trusted = await isTrusted(db, manuscript, identity, confirmed);} catch {throw new InstructionReadError('Unavailable');} if (!trusted) throw new InstructionReadError('Unauthorized');};
   const directories = ['']; for (const scope of scopes) {const parsed = components(scope); let current = parsed.root; for (const component of parsed.entries) {current = joinLexical(current, component); directories.push(current);}}
   const orderedDirectories = [...new Set(directories)].sort((a, b) => components(a).entries.length + Number(components(a).root !== '') - components(b).entries.length - Number(components(b).root !== '') || comparePaths(a, b));
   const configLayers: [string, ConfigLayer][] = [];

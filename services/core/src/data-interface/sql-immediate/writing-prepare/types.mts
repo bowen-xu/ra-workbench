@@ -9,6 +9,7 @@ import {PrepareRequestSerde} from '../../../agent/writing-commands.mts';
 import type {PrepareRequest} from '../../../agent/writing-commands.mts';
 import type {FrozenWritingModel, WritingSubmissionRequest} from '../../../agent/writing-submission.mts';
 import type {AppStore} from '../../../storage/app-store.mts';
+import type {ConfirmedWorkspace} from '../../../agent/repository/execution-workspaces.mts';
 export const WRITING_PREPARE_FAMILY = 'agent.writing.submission.prepare';
 export class WritingPrepareIntent {
   constructor(readonly request: PrepareRequest, readonly compactRevision: bigint | null) {}
@@ -17,7 +18,7 @@ export class WritingPrepareIntent {
   manuscript(): string {return this.request.context.manuscriptId;}
 }
 export class WritingPrepareSource {
-  constructor(readonly store: AppStore, readonly request: WritingSubmissionRequest, readonly model: FrozenWritingModel) {}
+  constructor(readonly store: AppStore, readonly request: WritingSubmissionRequest, readonly model: FrozenWritingModel, readonly confirmed: ConfirmedWorkspace) {}
 }
 export type WritingPrepareStatus = {readonly kind: 'committed'; readonly record: SubmissionRecord; readonly receipt: SqlImmediateReceipt}
   | {readonly kind: 'notFound'} | {readonly kind: 'unconfirmed'; readonly detail: SqlImmediateDiagnostic};

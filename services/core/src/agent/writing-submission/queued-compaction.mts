@@ -6,7 +6,7 @@ import type {PrepareSource, PrepareIntent, ReadIntent, SettleIntent} from '../re
 import {rustTrim} from '@research-assistant/agent-core/primitives';
 import {Error as E} from '../writing-queued-compaction.mts';
 import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../data-interface/sql-immediate/types.mts';
-import {confirmScope, queueRefusal, type Service} from './scope.mts';
+import {confirmScope, queueRefusal, type ConfirmedScope, type Service} from './scope.mts';
 export async function prepareQueuedCompaction(self: WritingSubmissionService, models: AgentModelResolver,
   intent: PrepareIntent, request: WritingSubmissionRequest) {
   intent = structuredClone(intent); request = structuredClone(request);
@@ -21,14 +21,13 @@ export async function prepareQueuedCompaction(self: WritingSubmissionService, mo
   const selection = request.model; request = {...request, model: null}; let prepared;
   try {prepared = await models.prepareRetained('Writing', selection, retention);}
   catch (cause) {if (!(cause instanceof AgentModelPreparationError)) throw cause; throw E.preparation(new WritingSubmissionError('Model', cause));}
-  const source: PrepareSource = {store: self.store.clone(), request, model: {identity: structuredClone(prepared.identity()),
+  const source = {store: self.store.clone(), request, model: {identity: structuredClone(prepared.identity()),
     reasoningEffort: prepared.reasoningEffort(), serviceTier: prepared.serviceTier()}};
   if (self.runtimeContext !== null) {
-    await confirmed(self, intent, conversation, operation, operation);
-    try {return await self.runtimeContext.compact(database, structuredClone(intent), source, retention);}
+    try {return await self.runtimeContext.compact(database, structuredClone(intent), {...source, confirmed: await confirmed(self, intent, conversation, operation, operation)}, retention);}
     catch (cause) {if (!(cause instanceof WritingSubmissionError)) throw cause; throw E.source(cause, intent);}
   }
-  try {return await retention.spawn(async () => {await confirmed(self, intent, conversation, operation, operation); return database.prepareQueuedCompaction(intent, source);});}
+  try {return await retention.spawn(async () => database.prepareQueuedCompaction(intent, {...source, confirmed: await confirmed(self, intent, conversation, operation, operation)}));}
   catch (cause) {throw cause instanceof SqlImmediateFailure ? E.data(cause, conversation, operation, operation) : workerFailure(conversation, operation, operation, true, 'queued-compact-prepare');}
 }
 export async function readQueuedCompaction(self: WritingSubmissionService, intent: ReadIntent) {
@@ -46,8 +45,8 @@ export async function settleQueuedCompaction(self: WritingSubmissionService, int
   } catch (cause) {throw cause instanceof SqlImmediateFailure ? E.data(cause, intent.conversationId, intent.requestId, intent.operationId) : workerFailure(intent.conversationId, intent.requestId, intent.operationId, true, 'queued-compact-settle');}
 }
 /** The package confirms the scope before Core reads, prepares or settles; its transaction then checks the binding alone. */
-async function confirmed(self: Service, intent: PrepareIntent | ReadIntent | SettleIntent, conversation: string, request: string | null, operation: string): Promise<void> {
-  try {await confirmScope(self, intent.conversationId, intent.manuscriptId);} catch (cause) {throw E.data(queueRefusal(cause), conversation, request, operation);}
+async function confirmed(self: Service, intent: PrepareIntent | ReadIntent | SettleIntent, conversation: string, request: string | null, operation: string): Promise<ConfirmedScope> {
+  try {return await confirmScope(self, intent.conversationId, intent.manuscriptId);} catch (cause) {throw E.data(queueRefusal(cause), conversation, request, operation);}
 }
 function workerFailure(conversation: string, request: string | null, operation: string, writing: boolean, phase: string) {
   return E.data(new SqlImmediateFailure(writing ? 'Unknown' : 'Unavailable', SqlImmediateDiagnostic.forOperation(operation, undefined,

@@ -23,7 +23,7 @@ import {NativeHostError} from '../runtime-plugins/native/diagnostics.mts';
 import {bindingTargetQuery} from './repository/catalog.mts';
 import {confirmBindingTarget, SessionKindFailure} from './session-kinds.mts';
 import {discoverUnder} from './skills/discovery.mts';
-import {isTrusted} from './repository/instruction-trust.mts';
+import {isTrusted, confirmed as confirmedTrust} from './repository/instruction-trust.mts';
 import {InstructionReadError} from './instructions.mts';
 import type {WritingResourceFile} from './writing-resources.mts';
 import {commandWorker} from './resource-command-worker.mts';
@@ -65,6 +65,8 @@ async function validateScope(db: Connection, request: Request, targetConfirmed: 
   if (!exists) throw new Error('Unbound');
 }
 /** A kind a package provides is the package's answer, asked before Core takes its connection; a resource it does not have is unbound. */
+/** A request over the resource kind a package provides. */
+const ofResourceKind = (request: Request): boolean => request.kind === 'manuscript';
 async function confirmedTarget(store: AppStore, request: Request): Promise<boolean> {
   try {return await confirmBindingTarget(store.sessionKinds(), request);}
   catch (cause) {if (!(cause instanceof SessionKindFailure)) throw cause; throw new Error(cause.kind === 'unbound' ? 'Unbound' : 'Unavailable');}
@@ -73,25 +75,25 @@ export async function authorize(store: AppStore, request: Request): Promise<void
   validateRequest(request);
   const targetConfirmed = await confirmedTarget(store, request);
   let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');}
-  try {await validateScope(guard.raw, request, targetConfirmed); if (request.kind === 'manuscript') try {parseUuid(request.resourceId);} catch {throw new Error('Invalid');}} finally {await guard.close();}
+  try {await validateScope(guard.raw, request, targetConfirmed); if (ofResourceKind(request)) try {parseUuid(request.resourceId);} catch {throw new Error('Invalid');}} finally {await guard.close();}
 }
 export async function list(store: AppStore, request: Request): Promise<Resource[]> {
   const read = await listWithFiles(store, request, async (db, id) => {const source = store.writingResourceSource(); if (source === null) throw new Error('Unavailable'); try {return {kind: 'Ready', value: await source.listHostFiles(db, id)};} catch {throw new Error('Unavailable');}});
   if (read.kind === 'Need') throw new Error('Unavailable'); return read.value;
 }
 export async function listWithFiles(store: AppStore, request: Request, files: (db: Connection, id: string) => Promise<CatalogRead<readonly WritingResourceFile[]>>): Promise<CatalogRead<Resource[]>> {
-  validateRequest(request); const targetConfirmed = await confirmedTarget(store, request); let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');}
+  validateRequest(request); const targetConfirmed = await confirmedTarget(store, request), admitted = ofResourceKind(request) ? await confirmedTrust(store, request.resourceId).catch(() => null) : null; let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');}
   try {
     const db = guard.raw; await validateScope(db, request, targetConfirmed); const resources: Resource[] = [];
-    if (request.kind === 'manuscript') {
+    if (ofResourceKind(request)) {
       let id: string; try {id = parseUuid(request.resourceId);} catch {throw new Error('Invalid');}
       const selected = await files(db, request.resourceId); if (selected.kind === 'Need') return selected;
       if (selected.value.length > 256) throw new Error('Invalid');
       for (const file of selected.value) if (file.kind !== 'image') resources.push({group: 'files', label: file.relativePath, source: '当前稿件', input: {type: 'mention', name: file.relativePath, target: {kind: 'file', sourceId: `writing:${createHash('sha256').update(`${id}/${file.relativePath}`).digest('hex')}`, sourceUrl: object('writings', [id, ...file.relativePath.split('/')]), resourceId: file.relativePath, revision: file.sha256}}});
       let root = join(store.manuscriptDirectory(), id, 'source'), exists = false; try {exists = (await stat(root)).isDirectory();} catch {/* Original Path::is_dir returns false on metadata error. */}
-      if (exists) {
+      if (exists && admitted !== null) {
         try {root = await realpath(root);} catch {throw new Error('Unavailable');}
-        let catalog; try {catalog = await discoverUnder(root, '.agents/skills', `manuscript:${id}`, 8, async opened => {let trusted: boolean; try {trusted = await isTrusted(db, id, opened);} catch {throw new InstructionReadError('Unavailable');} if (!trusted) throw new InstructionReadError('Unauthorized');});} catch {/* Untrusted workspaces are not skill search roots. */}
+        let catalog; try {catalog = await discoverUnder(root, '.agents/skills', `manuscript:${id}`, 8, async opened => {let trusted: boolean; try {trusted = await isTrusted(db, id, opened, admitted);} catch {throw new InstructionReadError('Unavailable');} if (!trusted) throw new InstructionReadError('Unauthorized');});} catch {/* Untrusted workspaces are not skill search roots. */}
         if (catalog !== undefined) for (const skill of catalog.skills) resources.push({group: 'skills', label: skill.name, source: '当前稿件', input: {type: 'skill', name: skill.name, identity: skill.identity}});
       }
     } else {

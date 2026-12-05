@@ -58,7 +58,7 @@ export async function prepareIn(transaction: Connection, command: WritingPrepare
     try {await writingSubmission.checkCompactionPrepareIn(transaction, command.conversation(), command.operation(), command.request.text, command.compactRevision);}
     catch (cause) {throw materializationError(command, fence, cause);}
     let input;
-    try {input = await writingSubmission.materializeSubmissionWithContext(transaction, source.store, source.request, source.model, writing ?? null);}
+    try {input = await writingSubmission.materializeSubmissionWithContext(transaction, source.store, source.request, source.model, writing ?? null, source.confirmed);}
     catch (flow) {if (flow instanceof Flow) throw flow.mapError(cause => materializationError(command, fence, cause)); throw flow;}
     let record: SubmissionRecord;
     try {record = await submissions.insertInSql(transaction, command.conversation(), command.operation(), input);}

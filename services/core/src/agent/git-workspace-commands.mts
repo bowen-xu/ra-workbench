@@ -9,6 +9,7 @@ import type {AppStore} from '../storage/app-store.mts';
 import {OwnedTransaction} from '../hbs-storage/boundary.mts';
 import {GitServiceError, GitWorkspaceService} from './git.mts';
 import * as registry from './repository/git-workspaces.mts';
+import {confirmAdmitted} from './workspace-scope.mts'; import {WorkspaceError} from './repository/execution-workspaces.mts';
 export interface CreateRequest {manuscriptId: string; revision: string | null;}
 export interface ListRequest {manuscriptId: string;}
 export interface RemoveRequest {manuscriptId: string; worktreeId: string; discardChanges: boolean;}
@@ -26,9 +27,9 @@ export class WorktreeError extends Error {
 function mapGit(cause: unknown): WorktreeError {if (cause instanceof GitServiceError) {if (cause.kind === 'Path') return new WorktreeError('Conflict'); if (cause.kind === 'Command' || cause.kind === 'Core' && cause.original instanceof GitError && cause.original.code === 'NotRepository') return new WorktreeError('NotAGitRepository');} return new WorktreeError('GitUnavailable');}
 function view(record: registry.Record, git: GitWorktree | null, status: WorktreeStatus | null): WorktreeView {return {schemaVersion: 1, id: record.id, manuscriptId: record.manuscript_id, repositoryRoot: record.repository_root, worktreePath: record.worktree_path, revision: record.revision, state: record.state, git, status};}
 async function activeManuscript(store: AppStore, id: string): Promise<void> {
-  if (isNilUuid(id)) throw new WorktreeError('InvalidInput'); let active;
-  let db; try {db = await store.connection(); try {const row = await db.raw.get("select exists(select 1 from manuscripts where id=?1 and status='active')", [id]); if (row === undefined) throw new WorktreeError('GitUnavailable'); const value = Object.values(row)[0]; if (typeof value !== 'number' && typeof value !== 'bigint') throw new WorktreeError('GitUnavailable'); active = value !== 0 && value !== 0n;} finally {await db.close();}} catch {throw new WorktreeError('GitUnavailable');}
-  if (!active) throw new WorktreeError('ManuscriptNotFound');
+  if (isNilUuid(id)) throw new WorktreeError('InvalidInput');
+  // The package that provides the resource's kind is asked before any connection, as every entry is (plan 5.18, fourth step); a resource it does not confirm is not found, as Core's own lookup answered.
+  try {await confirmAdmitted({store}, 'manuscript', id);} catch (cause) {throw new WorktreeError(cause instanceof WorkspaceError && cause.code === 'Denied' ? 'ManuscriptNotFound' : 'GitUnavailable');}
 }
 async function create(store: AppStore, request: CreateRequest): Promise<WorktreeView> {
   await activeManuscript(store, request.manuscriptId); const sourceDirectory = store.writingSourceDirectory(); if (sourceDirectory == null) throw new WorktreeError('ManuscriptNotFound');
