@@ -6,6 +6,11 @@ import type {QueuePreviewPrepareSource, QueuePreviewPrepareIntent} from '../../.
 import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../../data-interface/sql-immediate/types.mts';
 import {WritingQueuePreviewError} from '../queue-preview.mts';
 import {confirmScope, queueRefusal, type ConfirmedScope, type Service} from '../scope.mts';
+import {identity as queueIdentity} from '../../../data-interface/sql-immediate/preview-prepare.mts';
+import {readUserLayer} from '../../config.mts';
+import {freezeApplication} from '../../skills/injection.mts';
+import {decodeJsonValue, encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {PrepareRequestSerde} from '../../writing-commands.mts';
 export async function prepareQueuePreview(self: WritingSubmissionService, models: AgentModelResolver,
   intent: QueuePreviewPrepareIntent, request: WritingSubmissionRequest) {
   intent = structuredClone(intent); request = structuredClone(request);
@@ -20,6 +25,19 @@ export async function prepareQueuePreview(self: WritingSubmissionService, models
   catch (cause) {throw new WritingQueuePreviewError('Storage', modelSelectionFailure(operation, cause));}
   const source = {store: self.store.clone(), request, model: {
     identity: structuredClone(prepared.identity()), reasoningEffort: prepared.reasoningEffort(), serviceTier: prepared.serviceTier()}};
+  const kindProvider = self.store.sessionKinds()?.provider('manuscript') ?? null;
+  if (kindProvider !== null && kindProvider.prepare !== undefined) {
+    const queueId = queueIdentity(intent);
+    const userLayer = await readUserLayer(self.store.agentConfigurationDirectory());
+    const appFacts = await freezeApplication(self.store.agentConfigurationDirectory(), request.text, structuredClone(request.userInput)) as never as {[key: string]: unknown};
+    const host = decodeJsonValue(encodeJsonValue({remoteCompactionV2: null, userInput: request.userInput, skillInstructions: (appFacts as {skillInstructions?: unknown}).skillInstructions ?? [], text: request.text, model: structuredClone(prepared.identity()), reasoningEffort: prepared.reasoningEffort(), serviceTier: prepared.serviceTier(), context: [], instructions: [], instructionConfigs: [], skills: (appFacts as {skills?: unknown}).skills ?? []} as never));
+    const stated = {conversationId: intent.conversationId, requestId: intent.requestId, receipt: {kind: queueId.kind, version: queueId.version, fingerprint: Buffer.from(queueId.fingerprint).toString('hex')}, expectedEpoch: null, request: decodeJsonValue(PrepareRequestSerde.encode(request as never)), userLayer: userLayer === null ? null : decodeJsonValue(encodeJsonValue(userLayer as never)), inputId: intent.inputId, expectedQueueRevision: intent.expectedQueueRevision.toString()};
+    try {await retention.spawn(async () => self.store.sessionKinds()!.prepare('manuscript', {...stated, host} as never));}
+    catch (cause) {throw new WritingQueuePreviewError('Storage', queueRefusal(cause));}
+    const saved = await retention.spawn(() => database.replayQueuePreviewPrepare(intent));
+    if (saved !== null && saved !== undefined) return saved;
+    throw new WritingQueuePreviewError('Storage', workerFailure(operation, true));
+  }
   if (self.runtimeContext !== null) {
     try {return await self.runtimeContext.preview(database, intent, {...source, confirmed: await confirmed(self, intent)}, retention);}
     catch (cause) {if (!(cause instanceof WritingSubmissionError)) throw cause; throw new WritingQueuePreviewError('Writing', cause);}
