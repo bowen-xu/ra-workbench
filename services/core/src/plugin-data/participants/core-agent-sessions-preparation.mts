@@ -318,6 +318,51 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
         }
       },
     },
+    /** The queue bookkeeping of a queued compaction the package materialized: the fresh
+     * check of the queue, the compaction revision check, the submission's queue records,
+     * the compaction freeze, the grants, and the queue receipt rows. The input arrives from
+     * the package; the identity bytes of the queue's receipt families are Core's to compute. */
+    settleQueuedCompaction: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '排队压缩结算请求无效。');
+        const conversationId = requirePayloadString(record, 'conversationId', '会话标识无效。');
+        const requestId = requirePayloadString(record, 'requestId', '提交标识无效。');
+        const inputId = requirePayloadString(record, 'inputId', '输入项标识无效。');
+        const phase = requirePayloadString(record, 'phase', '阶段名称无效。');
+        const revisionText = requirePayloadString(record, 'expectedQueueRevision', '队列期望修订无效。');
+        const revision = BigInt(revisionText);
+        const expectedRevisionText = optionalPayloadString(record, 'expectedRevision', '压缩期望修订无效。');
+        const expectedRevision = expectedRevisionText === null ? null : BigInt(expectedRevisionText);
+        let input;
+        try {input = SubmissionInputSerde.decode(encodeJsonValue(record.input as never));}
+        catch {throw new ParticipantError('invalid_input', '提交输入无效。');}
+        const db = context.db;
+        try {
+          await requireUnclaimed(db, conversationId, inputId);
+          const queue = await loadQueue(db, conversationId);
+          const head = queue.nextInput();
+          if (queue.revision() !== revision || head === null || head.id !== inputId) throw new ParticipantError('conflict', '队列状态不匹配。');
+          if (await db.get('select request_id from agent_queue_submission_origins where conversation_id=?1 and input_id=?2 and request_id=?3', [conversationId, inputId, requestId]) !== undefined) throw new ParticipantError('conflict', '输入项已被占用。');
+          const actual = BigInt(String((await db.get('select durable_count from agent_conversations where id=?1', [conversationId]))?.durable_count ?? 0n));
+          if (actual !== revision) throw new ParticipantError('conflict', '队列修订不匹配。');
+          const next = queue.apply(revision, {kind: 'prepare', id: inputId});
+          let savedRecord;
+          try {savedRecord = await (await import('../../agent/repository/submissions.mts')).read(db, conversationId, requestId);} catch {throw new ParticipantError('storage_error', '提交记录读取失败。');}
+          if (savedRecord === null) throw new ParticipantError('conflict', '提交记录不存在。');
+          if (expectedRevision !== null) {try {const {freezeIn} = await import('../../agent/writing-submission/compaction.mts'); await freezeIn(db, savedRecord, expectedRevision);} catch {throw new ParticipantError('conflict', '压缩修订冻结失败。');}}
+          try {const {freezeGrants} = await import('../../agent/skills/steering.mts'); await freezeGrants(db, context.store, savedRecord);} catch {throw new ParticipantError('storage_error', '授权冻结失败。');}
+          await db.run('insert into agent_queue_submission_origins(conversation_id,request_id,input_id) values(?1,?2,?3)', [conversationId, requestId, inputId]);
+          const json = Buffer.from(Snapshot.encode(next)).toString('utf8');
+          await db.run('insert into agent_input_queue_previews(input_id,conversation_id,request_id,expected_revision,result_json) values(?1,?2,?3,?4,?5)', [inputId, conversationId, requestId, revision, json]);
+          await db.run('insert into agent_input_queue_receipts(request_id,conversation_id,command_json,result_json) values(?1,?2,?3,?4)', [requestId, conversationId, '{}', json]);
+          return {queueJson: json, turnId: savedRecord.turn_id, contextSnapshotId: savedRecord.context_snapshot_id};
+        } catch (cause) {
+          if (cause instanceof ParticipantError) throw cause;
+          throw new ParticipantError('unavailable', '排队压缩结算失败。');
+        }
+      },
+    },
     /** Settles the preparation: the receipt of its identity at the current epoch and fence. */
     recordReceipt: {
       access: 'write',
