@@ -4,7 +4,7 @@ import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {AppStore} from '../../../storage/index.mts';
 import type {Connection} from '../../../storage/connection.mts';
 import {Flow} from '../../../ai/structured-resource-validation/flow.mts';
-import {Error as CommandError} from '../../writing-workspace-commands.mts';
+import {Error as CommandError, confirmedScope} from '../../writing-workspace-commands.mts';
 import type {CheckpointRecord} from '../../writing-checkpoint-contracts.mts';
 import {WorkerRetention} from '../../repository/catalog/worker-retention.mts';
 import * as applications from '../../repository/proposal-applications.mts';
@@ -26,7 +26,7 @@ export async function list(store: AppStore, request: ListRequest): Promise<Page>
  const retention = new WorkerRetention(); try {try {return await retention.spawn(async () => {try {return await listWithCheckpoints(store, request, async (db, scope, path) => {const read = store.writingCheckpointSource(); if (read === null) throw Flow.original(new CommandError('Conflict')); try {return await read(db, scope.manuscript, path);} catch {throw Flow.original(new CommandError('Conflict'));}});} catch (cause) {if (Flow.isStatic(cause, (value): value is CommandError => value instanceof CommandError)) throw cause.intoStatic(); throw cause;}});} catch (cause) {if (cause instanceof CommandError) throw cause; throw new CommandError('Unavailable');}} finally {await retention[Symbol.asyncDispose]();}
 }
 export async function listWithCheckpoints<P>(store: AppStore, request: ListRequest, readCheckpoint: (db: Connection, scope: ApplicationScope, path: string) => Promise<CheckpointRecord | null>): Promise<Page> {
- const confirmed = await native.confirmedScope(store, request.manuscriptId).catch((cause: unknown) => {throw Flow.original(cause);});
+ const confirmed = await confirmedScope(store, request).catch((cause: unknown) => {throw Flow.original(cause);});
  let db; try {db = await store.connection();} catch {throw Flow.original(new CommandError('Unavailable'));}
  try {try {await db.raw.exec('begin');} catch {throw Flow.original(new CommandError('Unavailable'));}
   try {

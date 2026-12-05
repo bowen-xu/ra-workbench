@@ -5,7 +5,7 @@ import {ownedValueEqual} from '@research-assistant/agent-core/primitives';
 import type {AppStore} from '../storage/index.mts';
 import type {AgentSessionService} from './service.mts';
 import {WritingSubmissionService, WritingSubmissionError, WritingNativeError, type WritingSubmissionReceipt} from './writing-submission.mts';
-import {WorkspaceError, type PreparedWorkspace} from './writing-submission/workspace.mts';
+import {WorkspaceError, confirmChangeSetOf, type PreparedWorkspace} from './writing-submission/workspace.mts';
 import * as workspaces from './repository/execution-workspaces.mts';
 import {PrepareCommandError} from './writing-commands.mts';
 import {WorkerRetention} from './repository/catalog/worker-retention.mts';
@@ -73,6 +73,8 @@ export async function recoverNext(store: AppStore, request: NextIdentity): Promi
 export async function restore(store: AppStore, scope: Scope): Promise<Preview> {scope.validate(); const service = WritingSubmissionService.fromAppStore(store), prepared = await via(() => service.restoreWorkspace(scope.receipt(), scope.contextSnapshotId)); return preview(store, await via(() => service.approveWorkspace(prepared)));}
 export async function approve(store: AppStore, request: Confirmation): Promise<Preview> {const expected = request.binding(), service = WritingSubmissionService.fromAppStore(store), prepared = await via(() => service.restoreWorkspace(request.scope.receipt(), request.scope.contextSnapshotId)); if (!ownedValueEqual(prepared.binding, expected)) {await prepared.lease[Symbol.asyncDispose](); throw new WorkspaceCommandError('Conflict');} return preview(store, await via(() => service.approveWorkspace(prepared)));}
 export async function revoke(store: AppStore, sessions: AgentSessionService, request: Confirmation): Promise<void> {const binding = request.binding(); await via(() => WritingSubmissionService.fromAppStore(store).revokeWorkspace(sessions, binding));}
+/** The scope of a resource's work, as a command asks for it before its own connection — for the resource, or for the command's own request or scope that names it: the package confirms that the resource still carries work. One it does not confirm is `Denied`, as the command's own lookup of the resource used to refuse; a check that cannot be made is `Unavailable`. */
+export async function confirmedScope(store: AppStore, of: string | {readonly manuscriptId: string}): Promise<workspaces.ConfirmedWorkspace> {try {return await confirmChangeSetOf({store}, typeof of === 'string' ? of : of.manuscriptId);} catch (cause) {throw new WorkspaceCommandError(cause instanceof workspaces.WorkspaceError && cause.code === 'Denied' ? 'Denied' : 'Unavailable');}}
 function supported(): void {if (process.platform !== 'darwin') throw new WorkspaceCommandError('UnsupportedPlatform');}
 export const agentPrepareWritingWorkspace = (store: AppStore, request: PrepareRequest) => {supported(); return prepare(store, request);};
 export const agentRestoreWritingWorkspace = (store: AppStore, request: Scope) => {supported(); return restore(store, request);};

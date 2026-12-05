@@ -5,6 +5,7 @@ import {encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/work
 import type {Connection} from '../../../storage/connection.mts';
 import type {CheckpointRecord} from '../../writing-checkpoint-contracts.mts';
 import type {ApplicationScope} from '../../repository/proposal-applications.mts';
+import type {ConfirmedWorkspace} from '../../repository/execution-workspaces.mts';
 import type {WorkspaceReview} from '../../writing-submission/workspace/review.mts';
 import * as changeSets from '../../repository/change-sets.mts';
 import * as applications from '../../repository/proposal-applications.mts';
@@ -12,14 +13,14 @@ import {Flow} from '../../../ai/structured-resource-validation/flow.mts';
 import {Error as CommandError} from '../../writing-workspace-commands.mts';
 import {RunningProof, type Acknowledge} from '../../writing-delivery-commands.mts';
 import {admitted, id, sql} from '../repository.mts';
-export async function runningProofWith<P>(db: Connection, request: Acknowledge, review: WorkspaceReview, deliveryId: string, readCheckpoint: (scope: ApplicationScope, path: string) => Promise<CheckpointRecord | null>): Promise<RunningProof> {
-  try {await admitted(db, request);} catch (cause) {throw Flow.original(cause as CommandError);} const scope = request.scope; let proposalRow; try {proposalRow = await sql(() => db.get(SQL[0], [scope.conversationId, scope.requestId, scope.manuscriptId, scope.contextSnapshotId, request.turnId, review.binding.lease_id, review.binding.manifest_hash]));} catch (cause) {throw Flow.original(cause as CommandError);}
+export async function runningProofWith<P>(db: Connection, request: Acknowledge, review: WorkspaceReview, deliveryId: string, readCheckpoint: (scope: ApplicationScope, path: string) => Promise<CheckpointRecord | null>, confirmed: ConfirmedWorkspace): Promise<RunningProof> {
+  try {await admitted(db, request, confirmed);} catch (cause) {throw Flow.original(cause as CommandError);} const scope = request.scope; let proposalRow; try {proposalRow = await sql(() => db.get(SQL[0], [scope.conversationId, scope.requestId, scope.manuscriptId, scope.contextSnapshotId, request.turnId, review.binding.lease_id, review.binding.manifest_hash]));} catch (cause) {throw Flow.original(cause as CommandError);}
   const persist = async (proof: RunningProof, evidence: JsonValue): Promise<RunningProof> => {try {return await persistRunningProof(db, request, review, deliveryId, proof, evidence);} catch (cause) {throw Flow.original(cause as CommandError);}};
   if (proposalRow === undefined) {if (review.changes.length !== 0) throw Flow.original(new CommandError('RecoveryRequired')); return persist(RunningProof.Empty, {schemaVersion: 1n, kind: 'empty'});}
-  let proposal; try {proposal = id(String(proposalRow.id));} catch (cause) {throw Flow.original(cause as CommandError);} let frozen; try {frozen = await changeSets.readIn(db, scope.conversationId, scope.manuscriptId, proposal);} catch {throw Flow.original(new CommandError('Conflict'));}
+  let proposal; try {proposal = id(String(proposalRow.id));} catch (cause) {throw Flow.original(cause as CommandError);} let frozen; try {frozen = await changeSets.readIn(db, scope.conversationId, scope.manuscriptId, proposal, confirmed);} catch {throw Flow.original(new CommandError('Conflict'));}
   if (!ownedValueEqual(frozen.binding, review.binding) || !ownedValueEqual(frozen.changes, review.changes) || frozen.binding.request_id !== scope.requestId || frozen.binding.context_snapshot_id !== scope.contextSnapshotId || frozen.binding.turn_id !== request.turnId) throw Flow.original(new CommandError('Conflict'));
   if (frozen.status === 'rejected') return persist(RunningProof.Rejected, {schemaVersion: 1n, kind: 'rejected', proposalId: proposal}); if (frozen.status !== 'applied') throw Flow.original(new CommandError('RecoveryRequired'));
-  let application; try {application = await applications.findIn(db, scope.conversationId, scope.manuscriptId, proposal);} catch {throw Flow.original(new CommandError('Conflict'));} if (application === null || application.status !== 'applied' || application.files.some(file => file.phase !== 'acknowledged')) throw Flow.original(new CommandError('RecoveryRequired'));
+  let application; try {application = await applications.findIn(db, scope.conversationId, scope.manuscriptId, proposal, confirmed);} catch {throw Flow.original(new CommandError('Conflict'));} if (application === null || application.status !== 'applied' || application.files.some(file => file.phase !== 'acknowledged')) throw Flow.original(new CommandError('RecoveryRequired'));
   const editors: JsonValue[] = [];
   for (const file of application.files) {
     if (file.target.kind !== 'Editor') continue; const record = await readCheckpoint({conversation: scope.conversationId, manuscript: scope.manuscriptId, proposal, operation: application.operation_id}, file.path); if (record === null || record.checkpoint.editorReceipt === null) throw Flow.original(new CommandError('RecoveryRequired')); const checkpoint = record.checkpoint, receipt = checkpoint.editorReceipt!, after = frozen.changes.find(change => change.path === file.path)?.after; if (after == null) throw Flow.original(new CommandError('Conflict')); const hash = createHash('sha256').update(receipt.text).digest('hex');

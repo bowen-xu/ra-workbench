@@ -29,10 +29,12 @@ import {ConversationId} from '@research-assistant/agent-core/conversation';
 import * as applications from '../../src/agent/repository/proposal-applications.mts';
 import * as changeSets from '../../src/agent/repository/change-sets.mts';
 import {SqliteConversationCatalog} from '../../src/agent/repository/catalog.mts';
+import * as delivery from '../../src/agent/writing-delivery-commands.mts';
+import {start as startTurn} from '../original/agent/command-tail-original/writing-delivery-fixture.mts';
 import {sqlText} from '../original/sqlite-values.mts';
 import {confirmAdmitted, confirmBoundWorkspace} from '../../src/agent/workspace-scope.mts';
 import {KIND, kindsWith, scopeKinds} from './package-kind-fixture.mts';
-import {prepared, executionWorkspaces, WorkspaceError, fixtureWithObjects, existing, discovery, undoDiscovery, CommandError, sqlCount} from '../original/agent/writing-submission-original/workspace-original-fixture.mts';
+import {prepared, executionWorkspaces, WorkspaceError, fixtureWithObjects, existing, discovery, undoDiscovery, CommandError, sqlCount, Scope} from '../original/agent/writing-submission-original/workspace-original-fixture.mts';
 import {sql} from '../original/runtime-plugins/project-role/workspace-original-sql.mts';
 
 type Setup = Awaited<ReturnType<typeof prepared>>;
@@ -87,11 +89,24 @@ test('a scope no package confirms is refused the same way, and a check no packag
     cause => cause instanceof executionWorkspaces.WorkspaceError && cause.code === 'Storage');
 });
 
+/** The fixture's store, recording every scope check Core asks of the stand-in and every connection Core takes for it. */
+function watched(f: Setup['f']): {store: Setup['f']['store']; asks: unknown[]; connections: () => number} {
+  const asks: unknown[] = []; let connections = 0;
+  const store = f.store.withSessionKinds(scopeKinds(f.store, payload => {asks.push(payload);})), connect = store.connection.bind(store);
+  store.connection = async () => {connections++; return connect();};
+  return {store, asks, connections: () => connections};
+}
+const resourceOf = (f: Setup['f']): string => f.manuscript;
 /** A change set with an application begun for it, over a store that records every scope check Core asks of the stand-in. */
 async function begun(t: TestContext) {
-  const f = await fixtureWithObjects(t), asks: unknown[] = [], original = await existing(f, false), resource = f.manuscript;
-  const store = f.store.withSessionKinds(scopeKinds(f.store, payload => {asks.push(payload);}));
+  const f = await fixtureWithObjects(t), original = await existing(f, false), resource = resourceOf(f), {store, asks} = watched(f);
   return {f, asks, original, resource, request: {manuscriptId: resource, buffers: []}, store, service: WritingSubmissionService.fromAppStore(store)};
+}
+/** The turn of a prepared workspace, as the delivery commands name it, with its start recorded among the conversation's items. */
+async function startedTurn(setup: Awaited<ReturnType<typeof prepared>>) {
+  const {f, submission, receipt, context} = setup, turn = {scope: new Scope(f.conversation, receipt.request_id, resourceOf(f), context), turnId: submission.record.turn_id};
+  await over(f.store, db => startTurn(db, turn));
+  return turn;
 }
 /** What Core asks about work it admitted to: the resource alone, and that the work was admitted. */
 const admitted = (resource: string) => ({conversationId: null, resourceId: resource, submission: null, admitted: true});
@@ -182,4 +197,44 @@ test('startup recovery settles Core\'s records of an archived resource, asking n
     assert.equal((await over(f.store, connection => applications.readRecordIn(connection, original.proposal, original.operation))).status, 'recovery_required');
     assert.deepEqual(asks, [], 'the recovery asked a package');
   } finally {await sessions.shutdown();}
+});
+
+test('the delivery listing asks once about the resource alone, lists by Core\'s records, and lists nothing — with no connection — for a resource the package does not confirm', async t => {
+  const setup = await prepared(t), {f} = setup, {store, asks, connections} = watched(f), turn = await startedTurn(setup), resource = resourceOf(f), request = {manuscriptId: resource, after: null, limit: 64};
+  const page = await delivery.list(store, request);
+  assert.deepEqual(page.items.map(item => [item.scope.conversationId, item.turnId]), [[f.conversation, turn.turnId]]);
+  assert.deepEqual(asks.splice(0), [admitted(resource)]);
+  // The conversation's own records still decide inside the transaction: archived, its deliveries are not listed.
+  await over(f.store, connection => connection.run('update agent_conversations set archived=1 where id=?1', [f.conversation]));
+  assert.deepEqual(await delivery.list(store, request), {...page, items: [], nextCursor: null});
+  await over(f.store, connection => connection.run('update agent_conversations set archived=0 where id=?1', [f.conversation]));
+  assert.deepEqual(asks.splice(0), [admitted(resource)]);
+  // A resource the package does not confirm lists nothing and takes no connection: the page an archived resource always gave.
+  await archive(f);
+  const before = connections();
+  assert.deepEqual(await delivery.list(store, request), {...page, items: [], nextCursor: null});
+  assert.equal(connections(), before);
+  assert.deepEqual(asks.splice(0), [admitted(resource)]);
+  // A check no package can answer is not an empty page.
+  await assert.rejects(delivery.list(f.store.withSessionKinds(undefined), request), refused('Unavailable'));
+});
+
+test('the delivery acknowledgement asks once before its first connection; a resource the package does not confirm is denied and nothing is settled', async t => {
+  const setup = await prepared(t), {f, receipt} = setup, {store, asks} = watched(f), turn = await startedTurn(setup);
+  await archive(f); asks.length = 0;
+  await assert.rejects(delivery.acknowledge(store, turn), refused('Denied'));
+  assert.deepEqual(asks.splice(0), [admitted(resourceOf(f))]);
+  assert.equal((await over(f.store, connection => connection.get('select settled from writing_agent_file_deliveries where conversation_id=?1 and request_id=?2', [f.conversation, receipt.request_id])))?.settled, 0);
+  await assert.rejects(delivery.acknowledge(f.store.withSessionKinds(undefined), turn), refused('Unavailable'));
+});
+
+test('the running proof asks about the resource after the conversation\'s scope, in the one function both paths go through; the review history reads Core\'s records alone', async t => {
+  const setup = await prepared(t), {f, service, copy} = setup;
+  await service.approveWorkspace(copy); await copy.lease[Symbol.asyncDispose]();
+  const {store, asks} = watched(f), turn = await startedTurn(setup);
+  assert.equal(await delivery.verifyRunning(store, turn, randomUUID()), delivery.RunningProof.Empty);
+  assert.deepEqual(asks.splice(0), [{conversationId: f.conversation, resourceId: resourceOf(f), submission: null}, admitted(resourceOf(f))]);
+  // Over a connection of its own, the history of a workspace's reviews no longer looks the resource up.
+  await archive(f);
+  assert.equal((await over(f.store, connection => executionWorkspaces.history.list(connection, f.conversation, resourceOf(f), null, 10))).entries.length, 1);
 });

@@ -4,12 +4,10 @@ import type {AppStore} from '../../storage/index.mts';
 import type {ApplicationScope, StoredApplication} from '../repository/proposal-applications.mts';
 import type {EditorObservation} from '../writing-submission/workspace/apply-editor.mts';
 import {WritingSubmissionService} from '../writing-submission.mts';
-import {WorkspaceError, confirmChangeSetOf} from '../writing-submission/workspace.mts';
-import {WorkspaceError as RepositoryError} from '../repository/execution-workspaces.mts';
-import type {ConfirmedWorkspace} from '../repository/execution-workspaces.mts';
+import {WorkspaceError} from '../writing-submission/workspace.mts';
 import {LeaseError} from '../workspace.mts';
 import type {WritingWorkspaceRequest} from '../writing-workspace.mts';
-import {Error as CommandError, error as workspaceError, sourceError, type Buffer} from '../writing-workspace-commands.mts';
+import {Error as CommandError, confirmedScope, error as workspaceError, sourceError, type Buffer} from '../writing-workspace-commands.mts';
 import {validate as validateProposal, type ProposalRequest} from '../writing-proposal-commands.mts';
 import type {Scope, Observation, Request, Response} from '../writing-application-commands.mts';
 export function checkedScope(scope: Scope): ApplicationScope {if ([scope.conversationId, scope.manuscriptId, scope.proposalId, scope.operationId].includes('00000000-0000-0000-0000-000000000000')) throw new CommandError('InvalidInput'); return {conversation: scope.conversationId, manuscript: scope.manuscriptId, proposal: scope.proposalId, operation: scope.operationId};}
@@ -24,8 +22,6 @@ export function error(value: unknown): CommandError {
   }
   return workspaceError(value);
 }
-/** The scope of a resource's work, as a command that names no conversation of its own asks for it before its own connection: the package confirms that the resource still carries work. One it does not confirm is `Denied`, as the command's own lookup of the resource refused; a check that cannot be made is `Unavailable`. */
-export async function confirmedScope(store: AppStore, resource: string): Promise<ConfirmedWorkspace> {try {return await confirmChangeSetOf({store}, resource);} catch (cause) {throw new CommandError(cause instanceof RepositoryError && cause.code === 'Denied' ? 'Denied' : 'Unavailable');}}
 export async function find(store: AppStore, request: ProposalRequest): Promise<Response | null> {validateProposal(request); let saved; try {saved = await WritingSubmissionService.fromAppStore(store).findProposalApplication(request.conversationId, request.manuscriptId, request.proposalId);} catch (cause) {throw error(cause);} return saved === null ? null : project({conversationId: request.conversationId, manuscriptId: request.manuscriptId, proposalId: request.proposalId, operationId: saved.operation_id}, saved);}
 export function buffersRequest(manuscriptId: string, buffers: readonly Buffer[]): WritingWorkspaceRequest {if (buffers.length > 20_000) throw new CommandError('InvalidInput'); return {manuscriptId, buffers: buffers.map(buffer => ({path: buffer.path, expectedDiskSha256: buffer.expectedDiskSha256, text: buffer.text, editor: {session_id: buffer.sessionId, revision: buffer.revision}}))};}
 export function checkedBuffers(manuscriptId: string, buffers: readonly Buffer[]): WritingWorkspaceRequest {if (buffers.length > 20_000) throw new CommandError('InvalidInput'); const paths = new Set<string>(); for (const b of buffers) {checkedPath(b.path); if (paths.has(b.path) || [b.sessionId, b.revision].includes('00000000-0000-0000-0000-000000000000') || globalThis.Buffer.byteLength(b.text) > 4 * 1024 * 1024 || globalThis.Buffer.byteLength(b.expectedDiskSha256) !== 64 || ![...globalThis.Buffer.from(b.expectedDiskSha256)].every(c => c >= 48 && c <= 57 || c >= 97 && c <= 102)) throw new CommandError('InvalidInput'); paths.add(b.path);} return buffersRequest(manuscriptId, buffers);}
