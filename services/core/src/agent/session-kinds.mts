@@ -69,6 +69,9 @@ export interface SessionPreparation {
   readonly expectedEpoch: string | null;
   readonly request: JsonValue;
   readonly host?: JsonValue;
+  /** The configuration of the host's own configuration directory — the user layer of the
+   * resolution chain, which the package cannot read and the host freezes for it. */
+  readonly userLayer?: JsonValue;
 }
 /** A preparation the package settled in Core's records: the epoch and the materialized
  * position of its receipt. `receipt` is false when nothing is settled under the identity.
