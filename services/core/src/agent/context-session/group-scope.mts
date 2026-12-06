@@ -37,8 +37,8 @@ export async function partsWithScope(db: Connection, resource: Resource, source:
 }
 export function groupAccess(resource: Resource): Access | null {return resource.kind === 'paperGroup' || resource.kind === 'manuscript' || resource.kind === 'noteGroup' ? resource.groupAccess : null;}
 function applyCeiling(resource: Resource, values: Part[]): void {if (groupAccess(resource) === 'readOnly') for (const part of values) part.access = 'readOnly';}
-export async function noteAccess(db: Connection, group: Resource, page: string): Promise<Access | null> {
-  if (group.kind !== 'paperGroup' && group.kind !== 'noteGroup') return null; const current = await parts(db, group, null), direct = current.find(part => part.selected && part.resource.kind === 'note' && part.resource.resourceId === page); if (direct) return direct.access;
+export async function noteAccess(db: Connection, group: Resource, page: string, inventories?: InventoryAnswers): Promise<Access | null> {
+  if (group.kind !== 'paperGroup' && group.kind !== 'noteGroup') return null; const current = await partsWithScope(db, group, null, inventories), direct = current.find(part => part.selected && part.resource.kind === 'note' && part.resource.resourceId === page); if (direct) return direct.access;
   for (const part of current.filter(part => part.selected)) if (part.resource.kind === 'paperNotes' && !part.resource.excludedNoteIds.includes(page)) {let row; try {row = await db.get("select exists(select 1 from note_pages n where n.id=?1 and n.status='active' and (exists(select 1 from reading_note_sources s where s.page_id=n.id and s.paper_id_snapshot=?2) or exists(select 1 from note_links l where l.source_page_id=n.id and l.source_block_id is null and l.target_kind='paper' and l.target_id=?2 and l.relation_type='derived_from'))) as owned", [page, part.resource.resourceId]);} catch {throw new Error('Unavailable');} if (Boolean(row?.owned)) return part.access;}
   return null;
 }

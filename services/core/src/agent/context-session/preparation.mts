@@ -14,13 +14,14 @@ import {Error, checkConversation, preview, type PrepareRequest, type Preview} fr
 import {MaterializationError} from './sources.mts';
 import {grantsWithScope} from './resource-grants.mts';
 import type {LabelAnswers} from './label-questions.mts';
+import type {InventoryAnswers} from './inventory-questions.mts';
 import {resolveWithContext} from './references.mts';
-export async function materializeIn(tx: Connection, store: AppStore, request: PrepareRequest, model: readonly [ModelIdentity, string | null, string | null], labels?: LabelAnswers): Promise<Preview> {try {return await materializeWithContext(tx, store, request, model, null, labels);} catch (cause) {if (cause instanceof MaterializationError) throw cause.kind === 'Source' ? cause.original : new Error('SourceUnavailable'); throw cause;}}
-export async function materializeWithContext(tx: Connection, store: AppStore, request: PrepareRequest, model: readonly [ModelIdentity, string | null, string | null], writing: WritingContextReader | null, labels?: LabelAnswers): Promise<Preview> {
+export async function materializeIn(tx: Connection, store: AppStore, request: PrepareRequest, model: readonly [ModelIdentity, string | null, string | null], labels?: LabelAnswers, inventories?: InventoryAnswers): Promise<Preview> {try {return await materializeWithContext(tx, store, request, model, null, labels, inventories);} catch (cause) {if (cause instanceof MaterializationError) throw cause.kind === 'Source' ? cause.original : new Error('SourceUnavailable'); throw cause;}}
+export async function materializeWithContext(tx: Connection, store: AppStore, request: PrepareRequest, model: readonly [ModelIdentity, string | null, string | null], writing: WritingContextReader | null, labels?: LabelAnswers, inventories?: InventoryAnswers): Promise<Preview> {
   try {
-    await checkConversation(tx, request.conversationId); const context = await grantsWithScope(tx, request.resources, contextScope(store.writingResourceSource(), writing), labels);
+    await checkConversation(tx, request.conversationId); const context = await grantsWithScope(tx, request.resources, contextScope(store.writingResourceSource(), writing), labels, inventories);
     if (request.retrieval !== null) {const source = store.retrievalTraceSource(); if (source === null) throw new Error('SourceUnavailable'); try {context.push(await consumeIn(source, tx, request.retrieval, RetrievalScope.Conversation(request.conversationId)));} catch {throw new Error('SourceUnavailable');}}
-    const queuedInput = structuredClone(request.userInput), userInput = [...request.userInput]; await resolveWithContext(tx, store, userInput, context, writing, labels); let skills, instructions;
+    const queuedInput = structuredClone(request.userInput), userInput = [...request.userInput]; await resolveWithContext(tx, store, userInput, context, writing, labels, inventories); let skills, instructions;
     try {[skills, instructions] = await freezeApplication(store.agentConfigurationDirectory(), request.text, userInput); await validateMentions(store, tx, userInput, context);} catch {throw new Error('InvalidInput');}
     let remote; try {remote = await freezeRemoteCompaction(store.agentConfigurationDirectory(), model[0]);} catch {throw new Error('Unavailable');}
     const input:SubmissionInput = {remoteCompactionV2: remote, text: request.text, userInput, skillInstructions: instructions, model: model[0], reasoningEffort: model[1], serviceTier: model[2], context, instructions: [], instructionConfigs: [], skills};

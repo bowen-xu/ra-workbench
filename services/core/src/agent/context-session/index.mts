@@ -16,6 +16,7 @@ import * as recommendation from './recommendation.mts';
 import {materializeIn, materializeWithContext} from './preparation.mts';
 import {askSearch} from './sources/search-questions.mts';
 import {observePreparationLabels} from './label-questions.mts';
+import {observeInventory} from './inventory-questions.mts';
 export {materializeIn, materializeWithContext};
 export * as configuration from './configuration.mts'; export * as groupScope from './group-scope.mts'; export * as permissions from './permissions.mts'; export * as prepareStatus from './prepare-status.mts'; export * as queue from './queue.mts'; export * as recommendation from './recommendation.mts'; export * as references from './references.mts'; export * as resourceGrants from './resource-grants.mts'; export * as resourceTools from './resource-tools.mts'; export * as sources from './sources.mts'; export * as start from './start.mts'; export * as steering from './steering.mts'; export * as structured from './structured.mts'; export * as workspace from './workspace.mts';
 import {Error} from './error.mts';
@@ -49,10 +50,12 @@ export async function prepareContext(store: AppStore, models: AgentModelResolver
   let model; try {model = await models.prepare('General', request.model === null ? null : toAgentModelSelection(request.model));} catch {throw new Error('ModelUnavailable');}
   const identity = model.identity(), reasoning = model.reasoningEffort(), tier = model.serviceTier();
   const labels = captured ? await observePreparationLabels(store, request.resources) : undefined;
+  const needsNoteAccess = request.resources.some(resource => resource.kind === 'note') || request.userInput.some(item => item.type === 'mention' && item.target.kind === 'file');
+  const inventories = captured && needsNoteAccess ? await observeInventory(store, request.resources.filter(resource => resource.kind === 'paperGroup')) : undefined;
   const guard = await store.connection();
   try {
     const db = guard.raw; await db.exec('BEGIN IMMEDIATE');
-    try {const result = await materializeIn(db, store, request, [identity, reasoning, tier], labels); await db.exec('COMMIT'); return result;}
+    try {const result = await materializeIn(db, store, request, [identity, reasoning, tier], labels, inventories); await db.exec('COMMIT'); return result;}
     finally {if (db.inTransaction) await db.exec('ROLLBACK');}
   } finally {await guard.close();}
 }
