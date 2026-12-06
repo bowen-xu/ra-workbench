@@ -125,6 +125,26 @@ test('a package settles the submission, its grants and the receipt of a preparat
   await assert.rejects(() => writes(app)('insertSubmission', submission({identity: {...IDENTITY, scope: ''}}), randomUUID()), code('invalid'));
   assert.equal((await stored(app)).submissions, 1);
 
+  // 5b. A failure of the SQL layer keeps its evidence: the record's own step, named after the caller's, the cause, and the codes SQLite gave.
+  // The operation rolls back and nothing of the record stays behind.
+  const refusedId = randomUUID();
+  await app.core("create trigger contract_refuse_submission before insert on agent_submissions begin select raise(abort, 'synthetic refusal'); end;");
+  try {
+    await assert.rejects(() => writes(app)('insertSubmission', submission({requestId: refusedId}), refusedId), (cause: unknown) => {
+      const value = json((cause as {details?: JsonValue}).details);
+      // (Core does not pass a `code` key of a package's details back, so the declared code alone names the class.)
+      assert.equal((cause as {code: string}).code, 'unavailable');
+      assert.equal(value.phase, 'sample-prepare-record'); assert.equal(value.safeCause, 'sql_registration_failed');
+      assert.equal(value.sqliteCode, 'ConstraintViolation'); assert.equal(value.sqliteExtendedCode, 1811);
+      assert.equal(value.operationId, refusedId); assert.equal(value.epoch, epoch); return true;
+    });
+  } finally {await app.core('drop trigger contract_refuse_submission');}
+  assert.equal((await stored(app)).submissions, 1);
+  // A refusal of the record's content is not a failure of the SQL layer: it keeps the participant's name at the caller's step.
+  await assert.rejects(() => writes(app)('insertSubmission', submission({requestId: randomUUID(), context: [{sourceId: '', kind: 'note', resourceId: 'item-1', revision: 'r1', anchor: null, text: 'x'}]}), randomUUID()),
+    (cause: unknown) => {const value = json((cause as {details?: JsonValue}).details); assert.equal((cause as {code: string}).code, 'invalid'); assert.equal(value.phase, 'sample-prepare'); assert.equal(value.safeCause, 'submission_context_invalid'); return true;});
+  assert.equal((await stored(app)).submissions, 1);
+
   // 6. A request whose identity is reused for other content is refused before anything runs; the same content settles once.
   await assert.rejects(() => write('insertSubmission', submission({context: []})), code('plugin_operation_request_reused'));
   // The receipt of an identity is written once.
@@ -188,12 +208,14 @@ test('a package settles the submission, its grants and the receipt of a preparat
     const inserted = json(await write('insertSubmission', submission({compaction: {expectedRevision: null}})));
     assert.match(String(inserted.turnId), /^[0-9a-f-]{36}$/u);
     // The queue part of a writing preparation is Core's own check: a revision the queue does not hold is a conflict,
-    // and the record is not written.
+    // and the record is not written. The refusal is stated as the host's own materialization stated it — the
+    // materialization's step of the caller's, with the cause that classification named — so the application reads it
+    // as it read the same refusal before.
     /** The failure keeps its class and the cause the participant names. */
     const conflict = (run: Promise<unknown>) => assert.rejects(run, (cause: unknown) => {
       const value = json((cause as {details?: JsonValue}).details);
       assert.equal((cause as {code: string}).code, 'conflict'); assert.equal(value.safeCause, 'writing_input_changed');
-      assert.equal(value.phase, 'sample-prepare-compaction'); return true;
+      assert.equal(value.phase, 'sample-prepare-materialize'); return true;
     });
     await conflict(writes(app)('insertSubmission', submission({compaction: {expectedRevision: '7'}, text: '/compact'}), randomUUID()));
     await conflict(writes(app)('insertSubmission', submission({compaction: {expectedRevision: '7'}}), randomUUID()));

@@ -4,7 +4,7 @@ import {SubmissionInputSerde, type SubmissionImage} from '@research-assistant/ag
 import {assembleContextText, ContextIdentity} from '@research-assistant/agent-core/context';
 import type {ReadFence} from '@research-assistant/data-runtime';
 import * as receipts from '../../data-interface/sql-immediate/receipts.mts';
-import {SqlImmediateFailure} from '../../data-interface/sql-immediate/types.mts';
+import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../data-interface/sql-immediate/types.mts';
 import {PaperReadingImages} from '../../ai/reading-support.mts';
 import * as submissions from '../../agent/repository/submissions.mts';
 import {SqlRepositoryError} from '../../agent/repository/sql-error.mts';
@@ -35,7 +35,13 @@ import {ParticipantError, requirePayloadObject, requirePayloadString, optionalPa
  * besides its code — `operationId`, `epoch`, `sqlFence`, `phase`, `safeCause`,
  * `sqliteCode` and `sqliteExtendedCode`; the declared code names the class, because
  * Core does not pass a `code` key of a package's details back to the package.
- * `phase` is the caller's name for its step. */
+ * `phase` is the caller's name for its step. A failure of the SQL layer is reported at
+ * the step of what failed, named after the caller's step: `<phase>-record` for the
+ * record, `<phase>-materialize` for the compaction check the host ran inside its own
+ * materialization — with `sql_registration_failed` and the codes SQLite gave, as the
+ * host's own admission SQL reported them. The refusals of a record's content keep the
+ * participant's names (`submission_*`) at the caller's step; the names a kind's
+ * preparation gave the same refusals are its package's to state. */
 
 const CODES = {invalid: 'DATA_SQL_INVALID', conflict: 'DATA_SQL_OPERATION_CONFLICT', corrupt: 'DATA_SQL_CORRUPT', unavailable: 'DATA_SQL_UNAVAILABLE'} as const;
 type SqlClass = keyof typeof CODES;
@@ -71,13 +77,24 @@ function compactionOf(record: Field): bigint | null {
   if (revision < 0n) throw invalidInput('压缩期望修订无效。');
   return revision;
 }
-/** The refusal of the compaction check, as the writing session's own classification states it. */
+/** A failure of the SQL layer with its evidence: unavailable, `sql_registration_failed`, and
+ * SQLite's codes read from the driver's error as the host's own SQL operations read them. */
+function storage(context: ParticipantContext, operationId: string, phase: string, cause: unknown): ParticipantError {
+  const evidence = SqlImmediateDiagnostic.forOperation(operationId, context.fence, phase, 'sql_registration_failed').sqlite(cause);
+  return failure('unavailable', context, operationId, phase, evidence.safeCause, {code: evidence.sqliteCode, extended: evidence.sqliteExtendedCode});
+}
+/** The refusal of the compaction check, as the writing session's own classification stated
+ * it while the host materialized the submission itself: at the materialization step of the
+ * caller's (`<phase>-materialize`) — a changed or refused request with the cause that
+ * classification named, anything else a failure to prepare, a failure of the records one of
+ * the SQL layer. */
 function fromCompaction(context: ParticipantContext, requestId: string, phase: string, cause: unknown): unknown {
   if (!(cause instanceof WritingSubmissionError)) return cause;
   const original = cause.original, code = original !== null && typeof original === 'object' && 'code' in original ? String((original as Field).code) : '';
-  if (cause.kind === 'Sql') return failure('unavailable', context, requestId, phase + '-compaction', 'sql_read_failed');
-  return failure(code === 'Conflict' ? 'conflict' : code === 'InvalidInput' ? 'invalid' : 'unavailable', context, requestId, phase + '-compaction',
-    code === 'Conflict' ? 'writing_input_changed' : code === 'InvalidInput' ? 'writing_input_invalid' : 'writing_compaction_unavailable');
+  const step = phase + '-materialize';
+  if (cause.kind === 'Sql') return storage(context, requestId, step, original);
+  return failure(code === 'Conflict' ? 'conflict' : code === 'InvalidInput' ? 'invalid' : 'unavailable', context, requestId, step,
+    code === 'Conflict' ? 'writing_input_changed' : code === 'InvalidInput' ? 'writing_input_invalid' : 'writing_preparation_unavailable');
 }
 /** The selections of a preparation that are outside the calling package's own kind, as
  * the shared engine of the context session materializes them (their registry is the
@@ -225,9 +242,12 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
           for (const image of images) {const stored = await objects.read(image.contentSha256); bytes.push({source_id: image.sourceId, media_type: stored.mimeType, sha256: image.contentSha256, bytes: stored.bytes});}
         } catch {throw failure('unavailable', context, requestId, phase, 'submission_images_unavailable');}
         let saved;
-        try {saved = await submissions.insertInWithImages(db, conversationId, requestId, input, bytes);}
+        try {saved = await submissions.insertWithImagesSql(db, conversationId, requestId, input, bytes);}
         catch (cause) {
-          const code = cause !== null && typeof cause === 'object' && 'code' in cause ? String(cause.code) : '';
+          // A failure of the SQL layer keeps its evidence at the record's own step (`<phase>-record`); a record the request cannot carry is a refusal of the request.
+          if (cause instanceof SqlRepositoryError && cause.kind === 'Sql') throw storage(context, requestId, phase + '-record', cause.original);
+          const refused = cause instanceof SqlRepositoryError ? cause.original : cause;
+          const code = refused instanceof SubmissionError ? refused.code : '';
           throw failure(code === 'InvalidInput' ? 'invalid' : code === 'Conflict' ? 'conflict' : 'unavailable', context, requestId, phase, code === 'InvalidInput' ? 'submission_input_invalid' : code === 'Conflict' ? 'submission_conflict' : 'submission_unavailable');
         }
         try {await freezeGrants(db, context.store, saved);} catch {throw failure('unavailable', context, requestId, phase, 'submission_grants_unavailable');}
