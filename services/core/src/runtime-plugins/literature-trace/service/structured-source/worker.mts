@@ -10,6 +10,8 @@ import type {OwnedWritingScope} from '../../../../agent/writing-resources.mts';
 import {nativeScopeForContext} from '../../../../agent/writing-resources.mts';
 import {Error as ContextError} from '../../../../agent/context-session/index.mts';
 import * as structuredRuntime from '../../../../agent/context-session/resource-tools/structured-runtime.mts';
+import {ResourceTools} from '../../../../agent/context-session/resource-tools.mts';
+import type {InventoryAnswers} from '../../../../agent/context-session/inventory-questions.mts';
 import {frozenSourceSnapshotWith, frozenViewWith, type FrozenReadingEvidence} from '../../../../agent/context-session/resource-tools/evidence.mts';
 import {authorizedPages, frozenValue, restrictItems} from '../../../../ai/structured-sources.mts';
 import {AiError} from '../../../../ai/error.mts';
@@ -22,19 +24,22 @@ import {SourceReadError} from '../structured-source.mts';
 export class Cache {scope: OwnedWritingScope | null = null; prepared: readonly [BuildCapture, PreparedPaperContextV1] | null = null; projected: readonly [SnapshotProjectionInputV1, SnapshotProjectionV1] | null = null; digested: readonly [SnapshotCapture, string] | null = null;}
 export type Step = {kind: 'Complete'; value: JsonValue} | {kind: 'Build'; capture: BuildCapture} | {kind: 'Project'; input: SnapshotProjectionInputV1} | {kind: 'Digest'; capture: SnapshotCapture; input: SnapshotDigestInputV1};
 export async function authorize(store: AppStore, record: SubmissionRecord, call: ToolCall): Promise<void> {
-  const scope = await nativeScopeForContext(store, record); let result;
+  const scope = await nativeScopeForContext(store, record);
+  const inventories = await new ResourceTools(store, record, scope).inventoriesFor();
+  let result;
   try {result = await new OwnedTask(async () => {
     let db; try {db = await store.connection();} catch {return {ok: false, error: SourceReadError.context(new ContextError('Unavailable'))} as const;}
-    try {return await runMut(db, async raw => {let value: Outcome<void, SourceReadError>; try {autocommit(raw); await structuredRuntime.capture(store, record, raw, call, scope); value = {ok: true, value: undefined};} catch (cause) {value = {ok: false, error: cause instanceof SourceReadError ? cause : SourceReadError.context(cause as ContextError)};} return {value, unknown: raw.inTransaction};});} finally {await db.close();}
+    try {return await runMut(db, async raw => {let value: Outcome<void, SourceReadError>; try {autocommit(raw); await structuredRuntime.capture(store, record, raw, call, scope, inventories); value = {ok: true, value: undefined};} catch (cause) {value = {ok: false, error: cause instanceof SourceReadError ? cause : SourceReadError.context(cause as ContextError)};} return {value, unknown: raw.inTransaction};});} finally {await db.close();}
   }).take();} catch {throw SourceReadError.unsettled();}
   if (!result.ok) throw result.error;
 }
 export async function attempt(store: AppStore, record: SubmissionRecord, call: ToolCall, resources: PaperContextResources, cache: Cache): Promise<readonly [Cache, Outcome<Step, SourceReadError>]> {
   if (cache.scope === null) cache.scope = await nativeScopeForContext(store, record);
+  const inventories = await new ResourceTools(store, record, cache.scope).inventoriesFor();
   let result; try {result = await new OwnedTask(async () => {
     let db; try {db = await store.connection();} catch {return {Err: SourceReadError.context(new ContextError('Unavailable'))};}
     try {return {Ok: await runMut(db, async raw => {
-      let result: Outcome<Step, SourceReadError>; try {autocommit(raw); result = {ok: true, value: await attemptIn(store, record, call, resources, cache, raw)};} catch (cause) {if (!(cause instanceof SourceReadError)) throw cause; result = {ok: false, error: cause};}
+      let result: Outcome<Step, SourceReadError>; try {autocommit(raw); result = {ok: true, value: await attemptIn(store, record, call, resources, cache, raw, inventories)};} catch (cause) {if (!(cause instanceof SourceReadError)) throw cause; result = {ok: false, error: cause};}
       const failure = !result.ok ? result.error.value : null, unknown = raw.inTransaction || failure?.kind === 'Data' && (failure.error.outcome === 'unknown' || failure.error.rollbackError !== null) || failure?.kind === 'Published' && failure.outcome === 'unknown';
       return {value: [cache, result] as const, unknown};
     })};} finally {await db.close();}
@@ -42,8 +47,8 @@ export async function attempt(store: AppStore, record: SubmissionRecord, call: T
   if ('Err' in result) throw result.Err; return result.Ok!;
 }
 function autocommit(db: Connection): void {if (db.inTransaction) throw new SourceReadError({kind: 'Data', error: new BoundaryFailure(Failure.original(new AiError('TemporaryUnavailable')), 'source-owner', 'unknown')});}
-async function attemptIn(store: AppStore, record: SubmissionRecord, call: ToolCall, resources: PaperContextResources, cache: Cache, db: Connection): Promise<Step> {
-  let authorized; try {authorized = await structuredRuntime.capture(store, record, db, call, cache.scope);} catch (cause) {throw SourceReadError.context(cause as ContextError);}
+async function attemptIn(store: AppStore, record: SubmissionRecord, call: ToolCall, resources: PaperContextResources, cache: Cache, db: Connection, inventories?: InventoryAnswers): Promise<Step> {
+  let authorized; try {authorized = await structuredRuntime.capture(store, record, db, call, cache.scope, inventories);} catch (cause) {throw SourceReadError.context(cause as ContextError);}
   const reading = new ContextEvidence(resources); let snapshot: string | null;
   try {snapshot = await frozenSourceSnapshotWith(reading, db, record, authorized.paperId);} catch (cause) {throw new SourceReadError({kind: 'Context', failure: cause as Failure<ContextError>});}
   if (snapshot !== null) {let value; try {value = await frozenViewWith(reading, db, authorized.paperId, snapshot, authorized.attachmentId, authorized.pageIndex, authorized.scopes);} catch (cause) {throw new SourceReadError({kind: 'Context', failure: cause as Failure<ContextError>});} return publish(db, record, call, authorized, snapshot, value);}
