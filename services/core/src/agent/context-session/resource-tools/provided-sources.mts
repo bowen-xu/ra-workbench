@@ -21,12 +21,13 @@ const MACHINERY = '读取这个来源的插件后台没有完成读取。';
 
 /** The entries this call selects whose kind a selected package reads: a provider
  * that declares only questions (plan 6.5) leaves the content read to Core. */
-export async function providedEntries(tools: ResourceTools, call: ToolCall): Promise<readonly ProvidedEntry[]> {
+export async function providedEntries(tools: ResourceTools, call: ToolCall, signal?: AbortSignal): Promise<readonly ProvidedEntry[]> {
   const providers = tools.store.contextSourceProviders();
   if (providers === null) return [];
+  const labels = await tools.labelsFor(call, signal);
   const guard = await tools.store.connection();
   try {
-    const selected = await tools.selectedEntries(guard.raw, call);
+    const selected = await tools.selectedEntries(guard.raw, call, labels);
     return selected.flatMap(entry => {
       if (entry.resource === null) return [];
       const provider = providers.provider(entry.resource.kind);
@@ -70,15 +71,16 @@ export async function runtimeSourceRead(this: ResourceTools, call: ToolCall, sig
   if (call.name === 'research_read_source' && isJsonObject(call.arguments) && call.arguments.view === 'structured') return null;
   // A selection that fails is reported by the ordinary read below, as it was.
   let provided: readonly ProvidedEntry[];
-  try {provided = await providedEntries(this, call);} catch {return null;}
+  try {provided = await providedEntries(this, call, signal);} catch {checkModelSignal(signal); return null;}
   if (provided.length === 0) return null;
   let texts: ReadonlyMap<string, ContextText>;
   try {texts = await readProvided(this, call, provided, signal);}
   catch (cause) {const output = stoppedOutput(cause); if (output !== null) return output; throw cause;}
   checkModelSignal(signal);
+  const labels = await this.labelsFor(call, signal);
   const guard = await this.store.connection();
   try {
-    const value = await this.evaluateWith(guard.raw, call, async (db, entry) => texts.get(entry.identity.sourceId) ?? this.read(db, entry));
+    const value = await this.evaluateWith(guard.raw, call, async (db, entry) => texts.get(entry.identity.sourceId) ?? this.read(db, entry), labels);
     checkModelSignal(signal);
     return contextOutput({ok: true, value});
   } catch (cause) {

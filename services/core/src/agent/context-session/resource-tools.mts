@@ -73,15 +73,21 @@ export class ResourceTools extends ToolExecutor {
     if (await textTools.currentContract(db, this.record) && entry.resource?.kind === 'note') {let snapshot; try {snapshot = await textTools.readNoteView(this.store, this.record, db, entry.resource.resourceId, this.scope);} catch (cause) {throw noteReadError(String(cause), entry.resource.resourceId, this.record.request_id);} return {...entry.identity, text: snapshot.text, revision: snapshot.version};}
     if (entry.resource !== null) {const sources = await materialize(db, this.store, [entry.resource]); if (sources.length !== 1) throw new Error('SourceUnavailable'); return {...sources[0]!, sourceId: entry.identity.sourceId};} return {...entry.identity};
   }
+  async labelsFor(call: ToolCall, signal?: AbortSignal): Promise<LabelAnswers | undefined> {
+    const discovery = call.name === 'research_list_sources' || call.name === 'research_find_sources';
+    const content = call.name === 'research_search_sources' || call.name === 'research_read_source' && !(isJsonObject(call.arguments) && call.arguments.view === 'structured');
+    if (!discovery && !content) return undefined;
+    const selected = this.record.input.context.map(resource);
+    if (!selected.every(value => value !== null)) return undefined;
+    if (content) {
+      const providers = this.store.contextSourceProviders();
+      if (selected.length === 0 || providers === null || selected.some(value => providers.provider(value.kind)?.operation === undefined)) return undefined;
+    }
+    try {return await observePreparationLabels(this.store, selected, signal);} catch (cause) {checkModelSignal(signal); throw cause;}
+  }
   async evaluate(call: ToolCall,signal?:AbortSignal): Promise<JsonValue> {
     checkModelSignal(signal);
-    let labels: LabelAnswers | undefined;
-    if (call.name === 'research_list_sources' || call.name === 'research_find_sources') {
-      const selected = this.record.input.context.map(resource);
-      if (selected.every(value => value !== null)) {
-        try {labels = await observePreparationLabels(this.store, selected, signal);} catch (cause) {checkModelSignal(signal); throw cause;}
-      }
-    }
+    const labels = await this.labelsFor(call, signal);
     checkModelSignal(signal);
     const guard = await this.store.connection(); try {checkModelSignal(signal);const result=await this.evaluateWith(guard.raw, call, async (db, entry) => {checkModelSignal(signal);const value=await this.read(db,entry);checkModelSignal(signal);return value;}, labels);checkModelSignal(signal);return result;} finally {await guard.close();}
   }
@@ -103,7 +109,7 @@ export class ResourceTools extends ToolExecutor {
     checkModelSignal(signal);
     this.validate(call); const tools = this.clone(); tools.scope = await nativeScopeForContext(tools.store, tools.record);checkModelSignal(signal);
     try {await tools.prepareContent(call,signal);} catch (cause) {if (cause instanceof Error) return contextOutput({ok: false, error: cause}); throw cause;}
-    checkModelSignal(signal);const structured = await tools.runtimeStructuredRead(call);checkModelSignal(signal); if (structured !== null) return structured; const metadata = await tools.runtimeMetadataRead(call);checkModelSignal(signal); if (metadata !== null) return metadata; const provided = await tools.runtimeSourceRead(call,signal);checkModelSignal(signal); if (provided !== null) return provided;
+    checkModelSignal(signal);const structured = await tools.runtimeStructuredRead(call);checkModelSignal(signal); if (structured !== null) return structured; const metadata = await tools.runtimeMetadataRead(call,signal);checkModelSignal(signal); if (metadata !== null) return metadata; const provided = await tools.runtimeSourceRead(call,signal);checkModelSignal(signal); if (provided !== null) return provided;
     try {return contextOutput({ok: true, value: await tools.evaluate(call,signal)});} catch (cause) {checkModelSignal(signal); if (cause instanceof Error) return contextOutput({ok: false, error: cause}); throw new RunError('ToolUnavailable');}
   }
   entries = directory.entries; append = directory.append; selectedEntries = preparation.selectedEntries; prepareContent = preparation.prepareContent; structuredPdfSource = evidence.structuredPdfSource; runtimeMetadataRead = metadataRuntime.runtimeMetadataRead; runtimeStructuredRead = structuredRuntime.runtimeStructuredRead;
