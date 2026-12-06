@@ -2,16 +2,24 @@ import { getStructuredResourceGateway } from "../../core/services/structuredReso
 import type {WorkbenchComposition} from "../workbenchComposition";
 import type {SourceRole} from "../runtime/plugins/sourceWorkspaceContribution";
 import { createElement, useEffect, useRef, useState } from "react";
-import { resolveSourcePath } from "@research-assistant/core/source";
+import { formatSourceLink, resolveSourcePath } from "@research-assistant/core/source";
 import { notePageId, type NoteLinkTarget, type NotePageId } from "@research-assistant/core/notes";
-import { getLiteratureGateway } from "../../core/services/sourceDomainGateways";
+import { getLiteratureGateway, getProjectSourceDirectory, projectSourceProviderId } from "../../core/services/sourceDomainGateways";
 import { getNotesGateway } from "../../core/features/notes/gateways/index";
-import { getProjectSourceGateway } from "../../core/services/sourceDomainGateways";
+import type {ProjectSourceAccess, ProjectSourceFile} from "@research-assistant/workbench-sdk/domain-capabilities";
+import {openTextDocument} from "../../core/components/text-editor/textDocumentEvents";
+import {revealTextDocumentSource, whenTextDocumentClaimed} from "../../core/components/text-editor/textDocumentSources";
 import type { ReaderSourceNavigation } from "../../core/contracts/sourceNavigation";
 import { sourceDirectory } from "../../core/features/agent/sourceDirectory";
 import { SOURCE_NAVIGATION_EVENT, type SourceNavigationRequest, type SourceNavigationLocation } from "../../core/features/agent/sourceNavigation";
 import {systemDocumentGateway} from "../../core/services/systemDocumentGateway";
 import {openResolvedSystemDocument} from "../../core/features/system-documents/openSystemDocument";
+import type {SourceObject} from "../../core/features/agent/sourceDirectory";
+import type {WorkspaceView} from "../../core/useWorkspaceNavigation";
+
+/** The project objects of the directory, told apart without naming any plugin's kind. */
+type ProjectSourceObject = SourceObject & {readonly access?: ProjectSourceAccess; readonly file?: ProjectSourceFile};
+const ownsTextFiles = (object: ProjectSourceObject): boolean => object.access?.readTextFile !== undefined;
 
 import {isWritingNotePath} from "@research-assistant/writing";
 import type {PluginReadingContributions} from "@research-assistant/workbench-sdk/activation";
@@ -23,10 +31,12 @@ interface Options {
   /** Actual selected/activated owner identity, not an arbitrary route string. */
   readonly domainProvider?: (role: SourceRole) => object | undefined;
   readonly reading?: PluginReadingContributions;
-  readonly chooseView: (view: "library" | "writing" | "notes", destination?: string, ready?: () => void, presentation?: "workspace" | "document", cancelled?: () => void) => boolean;
+  readonly chooseView: (view: WorkspaceView, destination?: string, ready?: () => void, presentation?: "workspace" | "document", cancelled?: () => void) => boolean;
   readonly research: (target: NoteLinkTarget) => void;
   readonly pdf: (source: ReaderSourceNavigation) => void;
   readonly note: (id: NotePageId) => void;
+  /** The workspace of the plugin that owns a project; undefined leaves the current workspace. */
+  readonly projectWorkspace?: (pluginId: string) => WorkspaceView | undefined;
 }
 export function useSourceNavigationHost(options: Options) {
   const current = useRef(options); current.current = options;
@@ -72,19 +82,59 @@ export function useSourceNavigationHost(options: Options) {
         setNote(value => value?.token === token ? undefined : value);
       };
       void (async () => {
-         const role = request.link.path[0] === "library" ? "reader" : request.link.path[0] === "writings" ? "editor" : undefined;
-         if (role) requireOwner(role);
+        const writing = request.link.path[0] === "writings";
+        const role = request.link.path[0] === "library" ? "reader" : undefined;
+        if (role) requireOwner(role);
         const notes = getNotesGateway();
-        const root = sourceDirectory({ literature: getLiteratureGateway(), notes, projects: getProjectSourceGateway(), structured:getStructuredResourceGateway(), documents:systemDocumentGateway });
+        const root = sourceDirectory({ literature: getLiteratureGateway(), notes, projects: getProjectSourceDirectory(), structured:getStructuredResourceGateway(), documents:systemDocumentGateway });
         const object = (await resolveSourcePath(root, request.link)).value;
         assertCurrent();
+        // A project whose provider offers its text files opens in the shared text editor.
+        // Every other writing object needs the writing editor's owner.
+        const textProject = ownsTextFiles(object as ProjectSourceObject);
+        if (writing && !textProject) requireOwner("editor");
         const locator = request.link.locator;
-        async function visitWorkspace(view: "library" | "writing" | "notes", destination?: string): Promise<void> {
+        async function visitWorkspace(view: WorkspaceView, destination?: string): Promise<void> {
           await new Promise<void>((resolve, reject) => {
             const cancelled = () => reject(new Error("当前编辑状态尚未保存，无法打开来源"));
             if (!current.current.chooseView(view, destination, resolve, request.options?.presentation, cancelled)) cancelled();
           });
           assertCurrent();
+        }
+        // A plugin-owned text project: the shared text editor shows the file and the
+        // provider remains its only reader and writer. An open tab is reused first.
+        async function openTextProject(object: ProjectSourceObject,
+          request: SourceNavigationRequest, located: (location?: SourceNavigationLocation) => void): Promise<void> {
+          const workspace = current.current.projectWorkspace?.(projectSourceProviderId(object.access!) ?? "");
+          if (object.file === undefined) {
+            if (workspace) await visitWorkspace(workspace);
+            request.resolve(); return;
+          }
+          const source = formatSourceLink({path: request.link.path});
+          const focus = {source, ...(request.link.locator ? {locator: request.link.locator} : {}),
+            ...(request.options?.locate ? {locate: true} : {}), resolve: located, reject: request.reject};
+          if (revealTextDocumentSource(focus)) return;
+          // The link names the project; its provider supplies the title.
+          const projectId = request.link.path[1];
+          if (projectId === undefined) throw new Error("找不到文件对象");
+          const file = {projectId, relativePath: object.file.relativePath};
+          const read = object.access!.readTextFile!, write = object.access!.writeTextFile;
+          const content = await read(file);
+          assertCurrent();
+          // The tab guards against the file it loaded, not against the editor's review baseline.
+          let loaded = content.sha256;
+          const opened = openTextDocument({id: source, source, path: object.file.relativePath,
+            title: `${(await object.access!.listProjects()).find((project) => project.id === projectId)?.title ?? projectId} · ${object.file.relativePath.split("/").at(-1) ?? object.file.relativePath}`,
+            ...(workspace ? {owner: workspace} : {}), content: content.content,
+            ...(write ? {save: async (text: string) => {
+              loaded = (await write({...file, content: text, expectedSha256: loaded})).sha256;
+            }} : {readOnly: true})});
+          if (!opened) throw new Error("当前编辑状态尚未保存，无法打开来源");
+          // The tab claims its address once its workspace has finished switching.
+          await whenTextDocumentClaimed(source, 10_000);
+          assertCurrent();
+          if (!request.link.locator && !request.options?.locate) { request.resolve(); return; }
+          if (!revealTextDocumentSource(focus)) throw new Error("来源文本未能打开");
         }
         if (object.kind === "systemDocument") {
           if (locator) throw new Error("内置文档不支持此定位符");
@@ -170,6 +220,7 @@ export function useSourceNavigationHost(options: Options) {
           }
           if (object.kind === "manuscriptFile" && locator && object.file.kind === "image") throw new Error("图片文件不支持正文行列定位");
           if (object.kind === "manuscriptFile" && object.file.kind === "image" && request.options?.locate) throw new Error("当前写作图片没有可显示的批注编辑位置");
+          if (textProject) { await openTextProject(object as ProjectSourceObject, request, located); return; }
           await visitWorkspace(project ? "writing" : "library");
           if (object.kind === "paper") current.current.research({ kind: "paper", id: object.item.id, labelSnapshot: object.item.title });
           else if (project) {

@@ -20,7 +20,8 @@ export function AnnotationCommentEditor({title, initialComment = "", onSave, onS
   const [comment, setComment] = useState(initialComment), [busy, setBusy] = useState(false), [, setError] = useNotificationState("error");
   const [sendModifier, setSendModifier] = useState(false), [speech, setSpeech] = useState<SpeechInputState>("idle");
   const input = useRef<HTMLTextAreaElement>(null), committing = useRef(false);
-  const editor = useRef<HTMLDivElement>(null), internalPointer = useRef(false), dismissed = useRef(false);
+  const editor = useRef<HTMLDivElement>(null), internalPointer = useRef(false), dismissed = useRef(false), failed = useRef(false);
+  const cancel = useRef(onCancel); cancel.current = onCancel;
   const creating = mode === "create", hasComment = !!comment.trim(), speaking = speech !== "idle";
   const multiline = useAnnotationCommentLayout(input, creating, comment);
   useEffect(() => {
@@ -29,15 +30,19 @@ export function AnnotationCommentEditor({title, initialComment = "", onSave, onS
     window.addEventListener("keydown", modifier); window.addEventListener("keyup", modifier); window.addEventListener("blur", clear);
     return () => {window.removeEventListener("keydown", modifier); window.removeEventListener("keyup", modifier); window.removeEventListener("blur", clear);};
   }, []);
-  function change(value: string) {setComment(value); onCommentChange?.(value);}
+  function change(value: string) {failed.current = false; setComment(value); onCommentChange?.(value);}
   async function commit(action: () => void | Promise<void>) {
     if (committing.current || disabled || speaking) return false;
-    committing.current = true; setBusy(true); setError("");
-    try {await action(); return true;} catch (reason) {setError(reason instanceof Error ? reason.message : "批注暂未保存，请重试。"); return false;}
+    committing.current = true; setBusy(true); setError(""); failed.current = false;
+    try {await action(); return true;} catch (reason) {failed.current = true; setError(reason instanceof Error ? reason.message : "批注暂未保存，请重试。"); return false;}
     finally {committing.current = false; setBusy(false);}
   }
+  /** One exit saves at most once. Once an attempt has failed, later exit signals only close,
+   * once, and never re-submit, so a permanent failure cannot repeat its notification. */
   async function dismiss() {
-    if (!creating || !onDismiss || dismissed.current) return;
+    if (!creating || !onDismiss) return;
+    if (failed.current) {if (dismissed.current) return; dismissed.current = true; cancel.current(); return;}
+    if (dismissed.current) return;
     dismissed.current = true;
     if (!await commit(() => onDismiss(comment))) dismissed.current = false;
   }

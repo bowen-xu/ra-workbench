@@ -7,6 +7,7 @@ import { getAppStorage, selectAppStorage } from "../../runtime/appStorage";
 import { getReaderCloseCoordinator } from "../../workspace/DocumentCloseCoordinator";
 import { WorkspaceTabBar, WorkspaceTabsProvider } from "../workspace-tabs/WorkspaceTabs";
 import { openTextDocument, type TextDocumentRequest } from "./textDocumentEvents";
+import { revealTextDocumentSource, textDocumentSources } from "./textDocumentSources";
 import { useTextDocuments } from "./useTextDocuments";
 import {notify} from "../../services/notifications";
 import { registerStoragePersistence } from "../../runtime/storagePersistence";
@@ -16,12 +17,12 @@ vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 vi.mock("../../services/notifications", () => ({ notify: { error: vi.fn(), info: vi.fn() } }));
 let root: ReturnType<typeof createRoot> | undefined, host: HTMLDivElement;
 afterEach(async () => { if (root) await act(async () => root!.unmount()); host?.remove(); });
-async function harness(memory = new Map<string, string>()) {
+async function harness(memory = new Map<string, string>(), navigate?: Parameters<typeof useTextDocuments>[1]) {
   selectAppStorage({ get length() { return memory.size; }, getItem: key => memory.get(key) ?? null, setItem: (key, value) => { memory.set(key, value); }, removeItem: key => { memory.delete(key); }, key: index => [...memory.keys()][index] ?? null, clear: () => memory.clear() });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   let documents!: ReturnType<typeof useTextDocuments>;
   function Shell() {
-    documents = useTextDocuments("notes");
+    documents = useTextDocuments("notes", navigate);
     return <><WorkspaceTabBar owner="notes" textActive={documents.activeId !== undefined} navigate={(_, __, ready) => { ready(); return true; }} />{documents.surface}</>;
   }
   await act(async () => root!.render(<WorkspaceTabsProvider><Shell /></WorkspaceTabsProvider>));
@@ -184,7 +185,9 @@ it("prompts only on close, supports cancel and discard, and does not save manual
   await act(async () => editor().dispatch({ changes: { from: 3, insert: " draft" }, userEvent: "input.type" }));
   expect(save).not.toHaveBeenCalled();
   expect(host.querySelector('[aria-label="撤销编辑"]')).toBeNull();
-  expect(host.querySelector('[aria-label="预览 Markdown"]')).toBeNull();
+  // A Markdown document offers the explicit view switch; the source view stays what opens first.
+  expect(host.querySelector('[aria-label="预览 Markdown"]')).not.toBeNull();
+  expect(host.querySelector(".text-document-preview")).toBeNull();
   await act(async () => { expect(await getReaderCloseCoordinator().prepareAll()).toBe(true); });
   expect(document.querySelector('[aria-label="保存文本修改"]')).toBeNull();
   let closing!: Promise<boolean>;
@@ -243,4 +246,57 @@ it("reveals documents only after destination navigation accepts and activates th
     expect(revealed).not.toHaveBeenCalled();
     await act(async()=>ready!());expect(revealed).toHaveBeenCalledOnce();
   }finally{window.removeEventListener(TEXT_DOCUMENT_REVEALED,revealed);}
+});
+
+const projectFile = "source://writings/6f1a2c34-5b6d-4e7f-8a9b-0c1d2e3f4a5b/draft.md";
+const projectText = "第一行标题\n第二行关键结论\n第三行";
+
+it("refuses a document whose source address is invalid or carries a locator", async () => {
+  const h = await harness();
+  for (const source of ["drafts/draft.md", `${projectFile}:#line{1-1:1-2}`]) {
+    let accepted = true;
+    await act(async () => { accepted = openTextDocument({ id: `bad:${source}`, path: "draft.md", source, content: "正文" }); });
+    expect(accepted).toBe(false);
+  }
+  expect(notify.error).toHaveBeenCalledWith(expect.stringContaining("text_document_source_invalid"));
+  expect(host.querySelectorAll(".cm-editor")).toHaveLength(0);
+  expect(textDocumentSources.get(projectFile)).toBeUndefined();
+});
+
+it("claims the source address of an open document, focuses a cited line range and releases the address on close", async () => {
+  const h = await harness();
+  await h.open({ id: projectFile, path: "draft.md", source: projectFile, owner: "notes", content: projectText, save: vi.fn() });
+  expect(textDocumentSources.get(projectFile)).toEqual({ id: projectFile, owner: "notes" });
+  const resolve = vi.fn(), reject = vi.fn();
+  const located = { source: projectFile, locator: { kind: "line" as const, range: { startLine: 2, startColumn: 1, endLine: 2, endColumn: 7 } }, resolve, reject };
+  await act(async () => { expect(revealTextDocumentSource(located)).toBe(true); });
+  const current = editor();
+  expect(current.state.sliceDoc(current.state.selection.main.from, current.state.selection.main.to)).toBe("第二行关键结论");
+  expect(resolve).toHaveBeenCalledTimes(1); expect(reject).not.toHaveBeenCalled();
+  // A second tab claiming the same address joins the first instead of opening another document.
+  await h.open({ id: "second-tab", path: "draft.md", source: projectFile, owner: "notes", content: projectText, save: vi.fn() });
+  expect(host.querySelectorAll(".cm-editor")).toHaveLength(2);
+  expect(textDocumentSources.get(projectFile)).toEqual({ id: "second-tab", owner: "notes" });
+  await act(async () => { void getReaderCloseCoordinator().close("text:second-tab"); });
+  expect(textDocumentSources.get(projectFile)).toEqual({ id: projectFile, owner: "notes" });
+  await act(async () => { void getReaderCloseCoordinator().close(`text:${projectFile}`); });
+  expect(textDocumentSources.get(projectFile)).toBeUndefined();
+});
+
+it("rejects a reveal whose workspace refuses to switch or whose position the document no longer has", async () => {
+  const navigate = vi.fn((_owner: string, ready: () => void) => { ready(); return true; });
+  const h = await harness(undefined, navigate);
+  await h.open({ id: projectFile, path: "draft.md", source: projectFile, owner: "writing", content: projectText, save: vi.fn() });
+  const refused = vi.fn();
+  navigate.mockImplementation(() => false);
+  await act(async () => { expect(revealTextDocumentSource({ source: projectFile, resolve: vi.fn(), reject: refused })).toBe(true); });
+  expect(navigate).toHaveBeenLastCalledWith("writing", expect.any(Function), expect.any(Function));
+  expect(refused).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: "当前编辑状态尚未保存，无法打开来源" }));
+  navigate.mockImplementation((_owner: string, ready: () => void) => { ready(); return true; });
+  const beyond = vi.fn(), located = vi.fn();
+  await act(async () => {
+    revealTextDocumentSource({ source: projectFile, locator: { kind: "line", range: { startLine: 9, startColumn: 1, endLine: 9, endColumn: 2 } }, resolve: located, reject: beyond });
+  });
+  expect(located).not.toHaveBeenCalled();
+  expect(beyond).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: "来源行号超出当前文件，文件可能已变化" }));
 });

@@ -111,8 +111,8 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
     // Every composition keeps its own saved location. A composition that has not
     // saved one yet still restores the earlier shared location.
     persistenceKey: `location:composition:${navigationPluginIds.join(",") || "core"}`});
-  const textNavigation = useRef<((owner: WorkspaceView, destination: string | undefined, ready: () => void, presentation?: WorkspacePresentation) => boolean) | undefined>(undefined);
-  const textDocuments = useTextDocuments(navigation.view, (owner, ready) => textNavigation.current?.(owner, undefined, ready) ?? false);
+  const textNavigation = useRef<((owner: WorkspaceView, destination: string | undefined, ready: () => void, presentation?: WorkspacePresentation, cancelled?: () => void) => boolean) | undefined>(undefined);
+  const textDocuments = useTextDocuments(navigation.view, (owner, ready, cancelled) => textNavigation.current?.(owner, undefined, ready, undefined, cancelled) ?? false);
   const [hasVisitedNotes, setHasVisitedNotes] = useState(() => navigation.view === "notes" || loadNoteTabs().length > 0);
   const [hasVisitedSettings, setHasVisitedSettings] = useState(navigation.view === "settings");
   const notesWorkspace = useRef<NoteWorkspacePort>(null);
@@ -237,6 +237,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
      domainProvider: role => sourceRoleProvider(composition, registeredViews, pluginStatuses, role,
       runtimeWriting.binding ? runtimeWriting.registration : undefined),
     ...(libraryContribution?.reading ? {reading: libraryContribution.reading} : {}),
+    projectWorkspace: pluginId => [...registeredViews, ...(runtimePlugins?.views.getSnapshot() ?? [])].find(view => view.pluginId === pluginId)?.id,
     note: () => { setOpenNoteRequestKey(key => key + 1); } });
   useNoteDocumentTabHost({ chooseView, openPage: id => { setPinnedNotePageId(id); setOpenNoteRequestKey(key => key + 1); } });
   const [apiSettingsOpen, setApiSettingsOpen] = useState(false);

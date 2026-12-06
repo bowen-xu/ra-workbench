@@ -9,7 +9,7 @@ import { getChunks, getOriginalDoc, originalDocChangeEffect } from "@codemirror/
 import { EditorView } from "@codemirror/view";
 import { Compartment, StateEffect, Transaction, type EditorState } from "@codemirror/state";
 import { isolateHistory } from "@codemirror/commands";
-import { ChevronDown, FolderOpen, Save, Search } from "lucide-react";
+import { ChevronDown, Eye, FileCode, FolderOpen, Save, Search } from "lucide-react";
 import { openSearchPanel } from "@codemirror/search";
 import { EditorDiffControls } from "../editor-diff/EditorDiffControls";
 import { resolveTextChunk, resolveTextDiff, textChanges, textChunkResolution, textDiffResolution } from "../editor-diff/textDiffCommands";
@@ -22,10 +22,30 @@ import { baselineHistoryChange, editorHistoryAction, type TextEditorHistoryPort 
 import { EditorDiffChunkActions } from "../editor-diff/EditorDiffChunkButtons";
 import type { EditorReviewConfiguration } from "../editor-diff/EditorReviewActions";
 import { EditorDiffHighlight } from "../editor-diff/EditorDiffHighlight";
+import { TextSelectionAskAi, type TextSelectionRange } from "./TextSelectionAskAi";
+import type {SourceLineRange} from "@research-assistant/core/source";
+import type {SourceNavigationLocation} from "../../contracts/sourceNavigation";
+import { TextDocumentPreview } from "./TextDocumentPreview";
+import { TEXT_DOCUMENT_PREVIEW_LABELS, textDocumentPreviewKind } from "./textDocumentPreviewKind";
+import { lineRangeOffsets } from "./textDocumentSourceMap";
+
+export interface TextEditorFocusRequest {
+  /** Identity of one navigation request; each is handled once. */
+  readonly token: unknown;
+  readonly range?: SourceLineRange;
+  readonly onLocated?: (location?: SourceNavigationLocation) => void;
+  readonly onError?: (reason: unknown) => void;
+}
 
 export interface TextEditorProps {
   readonly documentId: string;
   readonly path: string;
+  /** The document's `source://` address; selection evidence cites it instead of `path`. */
+  readonly source?: string;
+  /** False while another document is shown; a line focus waits until the editor is visible. */
+  readonly active?: boolean;
+  /** Selects and scrolls to a source location once the editor is visible. */
+  readonly focusRequest?: TextEditorFocusRequest;
   readonly value: string;
   readonly baseline?: string;
   /** Prose keeps native input/review/history with no document chrome. */
@@ -74,11 +94,26 @@ export function TextEditor(props: TextEditorProps): React.JSX.Element {
     return { ...panel, element };
   });
   const [review, setReview] = useState({ count: 0, active: 0 });
+  const [selection, setSelection] = useState<TextSelectionRange | null>(null);
+  // The rendered view belongs to one document; any other or reopened document starts in the source view.
+  const [preview, setPreview] = useState<{ readonly documentId: string; readonly on: boolean } | null>(null);
+  const previewKind = props.presentation === "prose" ? undefined : textDocumentPreviewKind(props.path);
+  const showingPreview = previewKind !== undefined && preview?.documentId === props.documentId && preview.on;
+  const restoreEditorFocus = useRef(false);
+  function togglePreview(): void {
+    restoreEditorFocus.current = showingPreview;
+    setPreview({ documentId: props.documentId, on: !showingPreview });
+  }
   function refresh(editor: EditorView): void {
     const chunks = getChunks(editor.state)?.chunks ?? [];
     const index = chunks.findIndex(chunk => chunk.endB >= editor.state.selection.main.head);
     const active = chunks.length ? (index < 0 ? chunks.length : index + 1) : 0;
     setReview(previous => previous.count === chunks.length && previous.active === active ? previous : { count: chunks.length, active });
+    const main = editor.state.selection.main;
+    const nextSelection = latest.current.presentation !== "prose" && !main.empty && editor.state.sliceDoc(main.from, main.to).trim().length > 0
+      ? { from: main.from, to: main.to }
+      : null;
+    setSelection(previous => previous?.from === nextSelection?.from && previous?.to === nextSelection?.to ? previous : nextSelection);
   }
   useEffect(() => {
     const retainedState=latest.current.stateRetention?.load();
@@ -110,6 +145,37 @@ export function TextEditor(props: TextEditorProps): React.JSX.Element {
     view.current = editor; refresh(editor);
     return () => { latest.current.stateRetention?.save(editor.state); view.current = null; editor.destroy(); };
   }, [props.documentId, props.readOnly, props.readOnlyHistory, props.presentation]);
+  useEffect(() => {
+    if (showingPreview || !restoreEditorFocus.current) return;
+    restoreEditorFocus.current = false; view.current?.focus();
+  }, [showingPreview]);
+  // The caller keeps passing a request on after it is answered, so both views share which one was answered last.
+  const answeredFocus = useRef<unknown>(undefined);
+  const focusRequest = props.focusRequest;
+  useEffect(() => {
+    const editor = view.current;
+    if (!props.active || !focusRequest || editor === null || answeredFocus.current === focusRequest.token) return;
+    // The rendered view shows a cited range in its own text, where it is; it does not give way to the source view.
+    // The request is left unanswered here, so that it is still answered in the source view should the reader switch to it before then.
+    if (showingPreview) return;
+    answeredFocus.current = focusRequest.token;
+    try {
+      const line = editor.state.doc.line(1);
+      // Columns count Unicode code points and include the final character; the editor uses UTF-16.
+      const { from: anchor, to: head } = focusRequest.range ? lineRangeOffsets(editor.state.doc, focusRequest.range) : { from: line.from, to: line.from };
+      editor.dispatch({ selection: { anchor, head }, scrollIntoView: true });
+      editor.focus(); focusRequest.onLocated?.({getAnchorRect: () => {
+        if (!editor.dom.isConnected) return null;
+        const position = editor.coordsAtPos(anchor);
+        return position ? new DOMRect(position.left, position.top, Math.max(1, position.right - position.left), Math.max(1, position.bottom - position.top)) : null;
+      }});
+    } catch (reason) { focusRequest.onError?.(reason); }
+  }, [props.active, focusRequest, props.documentId, showingPreview]);
+  const previewFocus = focusRequest ? {
+    ...focusRequest,
+    isAnswered: () => answeredFocus.current === focusRequest.token,
+    onAnswered: () => { answeredFocus.current = focusRequest.token; },
+  } : undefined;
   useEffect(() => {
     const editor = view.current;
     if (!editor) return;
@@ -197,13 +263,16 @@ export function TextEditor(props: TextEditorProps): React.JSX.Element {
   }}>
     {!prose && <header className="text-editor-toolbar">
       <TextEditorPath path={props.path} />
-      <ControlHint content="在当前文件中查找（Cmd/Ctrl+F）"><button type="button" aria-label="查找文本" onClick={() => { if (view.current) openSearchPanel(view.current); }}><Search size={16} /></button></ControlHint>
-      <ActionMenu className="text-editor-file-menu" triggerClassName="text-editor-file-menu-trigger" contentClassName="text-editor-file-menu-content" label="文本文件操作" trigger={<ChevronDown size={16} />} portal hint>
-        <ActionMenuItem onClick={() => { void (props.fileActions?.reveal() ?? revealTextDocument(props.documentId, props.path)).catch(reason => notify.error(reason instanceof Error ? reason.message : String(reason))); }}><FolderOpen size={16} />在 Finder 中显示</ActionMenuItem>
-        <ActionMenuItem onClick={() => { const content = view.current?.state.doc.toString() ?? props.value; void (props.fileActions?.saveAs(content) ?? saveTextDocumentAs(props.path, content)).catch(reason => notify.error(reason instanceof Error ? reason.message : String(reason))); }}><Save size={16} />另存为…</ActionMenuItem>
-      </ActionMenu>
+      <div className="text-editor-toolbar-actions">
+        {previewKind !== undefined && <ControlHint content={showingPreview ? "显示源文件" : `预览 ${TEXT_DOCUMENT_PREVIEW_LABELS[previewKind]}`}><button type="button" aria-label={showingPreview ? "显示源文件" : `预览 ${TEXT_DOCUMENT_PREVIEW_LABELS[previewKind]}`} onClick={togglePreview}>{showingPreview ? <FileCode size={16} /> : <Eye size={16} />}</button></ControlHint>}
+        <ControlHint content="在当前文件中查找（Cmd/Ctrl+F）"><button type="button" aria-label="查找文本" disabled={showingPreview} onClick={() => { if (view.current) openSearchPanel(view.current); }}><Search size={16} /></button></ControlHint>
+        <ActionMenu className="text-editor-file-menu" triggerClassName="text-editor-file-menu-trigger" contentClassName="text-editor-file-menu-content" label="文本文件操作" trigger={<ChevronDown size={16} />} portal hint>
+          <ActionMenuItem onClick={() => { void (props.fileActions?.reveal() ?? revealTextDocument(props.documentId, props.path)).catch(reason => notify.error(reason instanceof Error ? reason.message : String(reason))); }}><FolderOpen size={16} />在 Finder 中显示</ActionMenuItem>
+          <ActionMenuItem onClick={() => { const content = view.current?.state.doc.toString() ?? props.value; void (props.fileActions?.saveAs(content) ?? saveTextDocumentAs(props.path, content)).catch(reason => notify.error(reason instanceof Error ? reason.message : String(reason))); }}><Save size={16} />另存为…</ActionMenuItem>
+        </ActionMenu>
+      </div>
     </header>}
-    {!prose && <EditorDiffControls {...review} showBulk={props.reviewConfiguration?.showBulk ?? true} disabled={props.readOnly === true || props.saving === true || props.reviewDisabled === true} onResolve={resolve} onMove={direction => {
+    {!prose && !showingPreview && <EditorDiffControls {...review} showBulk={props.reviewConfiguration?.showBulk ?? true} disabled={props.readOnly === true || props.saving === true || props.reviewDisabled === true} onResolve={resolve} onMove={direction => {
       const editor = view.current;
       if (!editor) return;
       const chunks = getChunks(editor.state)?.chunks ?? [];
@@ -211,7 +280,10 @@ export function TextEditor(props: TextEditorProps): React.JSX.Element {
       const chunk = chunks[index];
       if (chunk) { editor.dispatch({ selection: { anchor: Math.min(chunk.fromB, editor.state.doc.length) }, effects: EditorView.scrollIntoView(Math.min(chunk.fromB, editor.state.doc.length), { y: "center" }) }); editor.focus(); }
     }} />}
-    <div className="text-editor-surface" ref={host} />
+    {/* The source view only hides, so its cursor, scroll and undo history survive the rendered view. */}
+    <div className="text-editor-surface" ref={host} hidden={showingPreview} />
+    {showingPreview && <TextDocumentPreview value={props.value} label={props.path} {...(props.source !== undefined ? {documentSource: props.source} : {})} active={props.active === true} {...(previewFocus ? {focusRequest: previewFocus} : {})} />}
+    {!prose && <TextSelectionAskAi editorRef={view} documentPath={props.path} {...(props.source !== undefined ? {documentSource: props.source} : {})} selection={showingPreview ? null : selection} />}
     {incoming.map(group => <Fragment key={group.id}>
       {!group.chunk && createPortal(<div>{group.original.replace(/\n$/u, "") || "（删除）"}</div>, group.originalHost)}
       {createPortal(<div role="region" aria-label="incoming">{props.reviewConfiguration?.renderIncoming?.(group.incoming) ?? (group.incoming.replace(/\n$/u, "") || "（删除）")}</div>, group.incomingHost)}

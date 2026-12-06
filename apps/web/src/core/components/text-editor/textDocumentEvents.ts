@@ -10,6 +10,9 @@ export interface TextDocumentRequest {
   /** Stable identity supplied by the resource/file gateway, never a tab index. */
   readonly id: string;
   readonly path: string;
+  /** A `source://` address of the document object, without a locator. Selection evidence,
+   * hints and navigation then address this tab; `path` remains its display name. */
+  readonly source?: string;
   readonly title?: string;
   readonly owner?: WorkspaceView;
   readonly content: string;

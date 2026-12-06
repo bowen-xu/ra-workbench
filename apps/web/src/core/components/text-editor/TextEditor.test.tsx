@@ -74,3 +74,26 @@ it("routes file actions through injected ports in an isolated host", async () =>
   await act(async () => open());
   await act(async () => item("另存为…").click()); expect(saveAs).toHaveBeenCalledWith("new");
 });
+
+it("selects a cited line range once visible and reports positions the document no longer has", async () => {
+  const text = "😀首行\n第二行关键结论\n第三行";
+  const focus = { token: {}, range: { startLine: 1, startColumn: 2, endLine: 2, endColumn: 4 }, onLocated: vi.fn(), onError: vi.fn() };
+  await render({ value: text, baseline: text, active: false, focusRequest: focus });
+  expect(focus.onLocated).not.toHaveBeenCalled();
+  await render({ value: text, baseline: text, active: true, focusRequest: focus });
+  const mounted = view();
+  // Columns count code points, so the emoji is one; the fourth character of the second row is included.
+  expect(mounted.state.sliceDoc(mounted.state.selection.main.from, mounted.state.selection.main.to)).toBe("首行\n第二行关");
+  expect(focus.onLocated).toHaveBeenCalledTimes(1); expect(focus.onError).not.toHaveBeenCalled();
+  expect(typeof focus.onLocated.mock.calls[0]![0].getAnchorRect).toBe("function");
+  await render({ value: text, baseline: text, active: false, focusRequest: focus });
+  await render({ value: text, baseline: text, active: true, focusRequest: focus });
+  expect(focus.onLocated).toHaveBeenCalledTimes(1);
+  const beyond = { token: {}, range: { startLine: 9, startColumn: 1, endLine: 9, endColumn: 2 }, onLocated: vi.fn(), onError: vi.fn() };
+  await render({ value: text, baseline: text, active: true, focusRequest: beyond });
+  expect(beyond.onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: "来源行号超出当前文件，文件可能已变化" }));
+  const column = { token: {}, range: { startLine: 2, startColumn: 1, endLine: 2, endColumn: 8 }, onLocated: vi.fn(), onError: vi.fn() };
+  await render({ value: text, baseline: text, active: true, focusRequest: column });
+  expect(column.onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: "来源列号超出当前文件，文件可能已变化" }));
+  expect(mounted.state.sliceDoc(mounted.state.selection.main.from, mounted.state.selection.main.to)).toBe("首行\n第二行关");
+});

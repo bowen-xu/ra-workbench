@@ -15,10 +15,11 @@
 .text-save-dialog button { padding:7px 14px;border:1px solid #dce1d7;border-radius:7px;background:#fffefb;color:inherit;font:inherit;font-size:var(--ui-font-label); }
 .text-save-dialog button:last-child { background:#395042;color:white; }
 .text-path-separator { color:#929a92; }
-.text-editor-toolbar>button { margin-left:auto; }
-.text-editor-toolbar>button, .text-editor-toolbar .text-editor-file-menu-trigger { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; flex:none; width:32px; height:32px; padding:0; border:1px solid #dce1d7; border-radius:50%; background:#fffefb; }
-.text-editor-toolbar>button svg, .text-editor-file-menu-trigger svg { display:block; flex:none; }
-.text-editor-toolbar { gap:10px; }
+.text-editor-toolbar-actions { display:flex; align-items:center; gap:10px; flex:none; margin-left:auto; }
+.text-editor-toolbar-actions>button, .text-editor-toolbar .text-editor-file-menu-trigger { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; flex:none; width:32px; height:32px; padding:0; border:1px solid #dce1d7; border-radius:50%; background:#fffefb; }
+.text-editor-toolbar-actions>button svg, .text-editor-file-menu-trigger svg { display:block; flex:none; }
+.text-editor-toolbar-actions>button:disabled { opacity:.4; cursor:not-allowed; }
+.text-editor-surface[hidden] { display:none; }
 
 .text-editor-toolbar::after { content:""; position:absolute; top:100%; left:0; right:0; height:8px; background:linear-gradient(#fffefb, #fffefb00); pointer-events:none; }
 .text-editor-path { display:flex; align-items:center; gap:8px; flex:0 1 auto; min-width:0; max-width:100%; min-height:32px; padding:0 10px; border:1px solid #e3e5de; border-radius:18px; background:#fffefb; font-size:var(--ui-font-meta); color:#667568; white-space:nowrap; }
@@ -37,3 +38,7 @@
 .text-editor-prose .cm-deletedChunk { margin: 0; padding: 3px 5px; border-left: 2px solid; border-left-color: var(--editor-diff-removed-marker, #e43); }
 .text-editor-prose .cm-changedLine, .text-editor-prose .text-editor-current-conflict { padding: 3px 5px; border-left: 2px solid; border-left-color: var(--editor-diff-added-marker, #2b2); }
 .text-editor-prose .text-editor-incoming { padding: 3px 5px; border-left: 2px solid; }
+
+.text-selection-ask-ai-popover { padding: 3px; border: 1px solid #dce1d7; border-radius: 8px; background: #fffefb; box-shadow: 0 6px 18px #24382b1f; }
+.text-selection-ask-ai-button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #263a2d; cursor: pointer; }
+.text-selection-ask-ai-button:hover:not(:disabled) { background: #e6ece2; }

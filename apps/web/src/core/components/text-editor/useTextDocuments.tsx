@@ -8,6 +8,7 @@ import { getReaderCloseCoordinator } from "../../workspace/DocumentCloseCoordina
 import { usePublishWorkspaceTabs } from "../workspace-tabs/WorkspaceTabs";
 import { TextEditor } from "./TextEditor";
 import { OPEN_TEXT_DOCUMENT, TEXT_DOCUMENT_REVEALED, type TextDocumentRequest } from "./textDocumentEvents";
+import {REVEAL_TEXT_DOCUMENT_SOURCE, textDocumentAddress, textDocumentSource, trackTextDocumentSources, type TextDocumentFocusRequest} from "./textDocumentSources";
 import type { WorkspaceView } from "../../useWorkspaceNavigation";
 import { TextRecoveryCheckpoints } from "./TextRecoveryCheckpoints";
 import {loadTextTabs,restoreTextTab} from "./textTabSession";
@@ -21,6 +22,11 @@ interface DocumentSession extends TextDocumentRequest {
   readonly savedBaseline: string;
 }
 const recoveryKey = (id: string) => `research-assistant:text-draft:${encodeURIComponent(id)}`;
+/** The canonical source address a document claims; undefined when it has none. */
+function addressOf(document: TextDocumentRequest): string | undefined {
+  if (document.source === undefined) return undefined;
+  try { return textDocumentAddress(document.source); } catch { return undefined; }
+}
 function checkpointError(id: string, reason: unknown, saved = false): string {
   const cause = reason instanceof Error ? `${reason.name}: ${reason.message}` : typeof reason === "string" ? reason : "没有可用的原始错误信息";
   return `${saved ? "正文已保存，但更新文本恢复草稿失败" : "文本草稿暂存失败"}（text_recovery_checkpoint_failed；文档 ${id}）：${cause}。请保存或导出当前内容后重试。`;
@@ -48,7 +54,7 @@ function exportText(document: DocumentSession, content: string): void {
   anchor.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function useTextDocuments(owner: WorkspaceView = "settings", navigate?: (owner: WorkspaceView, ready: () => void) => boolean) {
+export function useTextDocuments(owner: WorkspaceView = "settings", navigate?: (owner: WorkspaceView, ready: () => void, cancelled?: () => void) => boolean) {
   const [documents, setDocuments] = useState<readonly DocumentSession[]>([]);
   const [restoredTabs] = useState(loadTextTabs);
   const [restoring,setRestoring] = useState(restoredTabs.length>0);
@@ -60,6 +66,8 @@ export function useTextDocuments(owner: WorkspaceView = "settings", navigate?: (
   const closeDecision = useRef<((allow: boolean) => void) | undefined>(undefined);
   useEffect(() => () => { closeDecision.current?.(false); }, []);
   const [activeId, setActiveId] = useState<string>();
+  /** One pending line focus per document, replaced by a newer request for the same tab. */
+  const [focus, setFocus] = useState<readonly {readonly id: string; readonly request: TextDocumentFocusRequest}[]>([]);
   const live = useRef(documents); live.current = documents;
   function updateDocuments(update: (documents: readonly DocumentSession[]) => readonly DocumentSession[]): void {
     live.current = update(live.current);
@@ -107,6 +115,10 @@ export function useTextDocuments(owner: WorkspaceView = "settings", navigate?: (
     const open = (event: Event) => {
       const request = (event as CustomEvent<TextDocumentRequest>).detail;
       if (!request?.id || typeof request.content !== "string") return;
+      if (request.source !== undefined) {
+        try { textDocumentSource(request.source); }
+        catch { notify.error(`text_document_source_invalid：文本来源地址无效，未打开文档 ${request.id}。`); return; }
+      }
       const existing = live.current.find(document => document.id === request.id);
       const owner = existing?.owner ?? request.owner ?? ownerRef.current;
       const ready = () => {
@@ -123,6 +135,30 @@ export function useTextDocuments(owner: WorkspaceView = "settings", navigate?: (
     };
     window.addEventListener(OPEN_TEXT_DOCUMENT, open);
     return () => window.removeEventListener(OPEN_TEXT_DOCUMENT, open);
+  }, []);
+  useEffect(() => {
+    // A source link lands in the tab that claims its address; an unclaimed address is refused
+    // here so the navigation host can open the document itself.
+    const reveal = (event: Event) => {
+      const request = (event as CustomEvent<TextDocumentFocusRequest>).detail;
+      const target = live.current.find(document => addressOf(document) === request.source);
+      if (!target) return;
+      event.preventDefault();
+      const owner = target.owner ?? "settings";
+      const ready = () => {
+        const current = live.current.find(document => document.id === target.id);
+        if (!current) { request.reject(new Error("来源文本已关闭")); return; }
+        lastByOwner.current.set(owner, current.id);
+        setActiveId(current.id);
+        window.dispatchEvent(new Event(TEXT_DOCUMENT_REVEALED));
+        if (!request.locator && !request.locate) request.resolve();
+        else setFocus(previous => [...previous.filter(entry => entry.id !== current.id), {id: current.id, request}]);
+      };
+      const cancelled = () => request.reject(new Error("当前编辑状态尚未保存，无法打开来源"));
+      if (!(navigator.current ? navigator.current(owner, ready, cancelled) : (ready(), true))) cancelled();
+    };
+    window.addEventListener(REVEAL_TEXT_DOCUMENT_SOURCE, reveal);
+    return () => window.removeEventListener(REVEAL_TEXT_DOCUMENT_SOURCE, reveal);
   }, []);
   useEffect(() => {
     recovery.retain(documents.map(document => recoveryKey(document.id)));
@@ -150,6 +186,15 @@ export function useTextDocuments(owner: WorkspaceView = "settings", navigate?: (
     }));
     return () => unsubs.forEach(unsub => unsub());
   }, [documents, checkpoint, recovery]);
+  useEffect(() => {
+    // Open documents claim their source addresses; closing a tab releases its address.
+    trackTextDocumentSources(documents.flatMap(document => {
+      const address = addressOf(document);
+      return address ? [[address, {id: document.id, owner: document.owner ?? "settings"}] as const] : [];
+    }));
+    const open = new Set(documents.map(document => document.id));
+    setFocus(previous => previous.every(entry => open.has(entry.id)) ? previous : previous.filter(entry => open.has(entry.id)));
+  }, [documents]);
   function change(id: string, content: string, baseline: string): void {
     const current = live.current.find(document => document.id === id);
     if (!current || current.readOnly) return;
@@ -193,10 +238,15 @@ export function useTextDocuments(owner: WorkspaceView = "settings", navigate?: (
     })().catch(reason => notify.error(`无法清除恢复草稿，请重试：${reason instanceof Error ? reason.message : String(reason)}`)); }}>不保存</button>
     <button disabled={closingBusy} onClick={() => { void save(closingId).then(ok => { if (ok) { const latest = live.current.find(document => document.id === closingId); const clean = latest?.content === latest?.saved && latest?.baseline === latest?.savedBaseline; closeDecision.current?.(clean); closeDecision.current = undefined; setClosingId(undefined); } }); }}>保存</button></div>
   </Dialog>}<div className="text-documents-host" hidden={activeId === undefined}>
-    {documents.map(document => <div className="text-document-host" hidden={document.id !== activeId} key={document.id}>
-      <TextEditor documentId={document.id} path={document.path} value={document.content} baseline={document.baseline}
+    {documents.map(document => {
+      const pending = focus.find(entry => entry.id === document.id)?.request;
+      const range = pending?.locator?.kind === "line" ? pending.locator.range : undefined;
+      return <div className="text-document-host" hidden={document.id !== activeId} key={document.id}>
+      <TextEditor documentId={document.id} path={document.path} {...(document.source !== undefined ? {source: document.source} : {})} active={document.id === activeId}
+        {...(pending ? {focusRequest: {token: pending, ...(range ? {range} : {}), onLocated: pending.resolve, onError: pending.reject}} : {})}
+        value={document.content} baseline={document.baseline}
         readOnly={document.readOnly === true} dirty={document.content !== document.saved || document.baseline !== document.savedBaseline} saving={document.saving}
         onChange={(value, baseline) => change(document.id, value, baseline)} onSave={() => { void save(document.id); }} />
-    </div>)}
+    </div>; })}
   </div></> };
 }

@@ -17,15 +17,18 @@ export type SourceObject = { readonly kind: "root" }
   | { readonly kind: "pdf"; readonly item: LiteratureItem; readonly attachment: AttachmentSummary }
   | { readonly kind: "note"; readonly snapshot: NoteDocumentSnapshot }
   | { readonly kind: "highlight"; readonly note: ReadingNoteBlock }
-  | { readonly kind: "manuscript"; readonly manuscript: ProjectSourceSummary }
-  | { readonly kind: "folder"; readonly manuscript: ProjectSourceSummary; readonly path: string }
-  | { readonly kind: "manuscriptFile"; readonly manuscript: ProjectSourceSummary; readonly file: ProjectSourceFile };
+  | { readonly kind: "manuscript"; readonly manuscript: ProjectSourceSummary; readonly access?: ProjectSourceAccess }
+  | { readonly kind: "folder"; readonly manuscript: ProjectSourceSummary; readonly path: string; readonly access?: ProjectSourceAccess }
+  | { readonly kind: "manuscriptFile"; readonly manuscript: ProjectSourceSummary; readonly file: ProjectSourceFile; readonly access?: ProjectSourceAccess };
 export interface SourceDirectoryGateways {
   readonly documents?: Pick<SystemDocumentGateway, "read">;
   readonly structured?: Pick<StructuredResourceGateway,"get" | "list">;
   readonly literature: Pick<LiteratureSourceAccess, "get">;
   readonly notes: Pick<NotesGateway, "loadDocument" | "listPages" | "listLiteratureNotes" | "listReadingNotes" | "getReadingNote">;
-  readonly projects: Pick<ProjectSourceAccess, "listProjects" | "listFiles">;
+  /** `owner` names the provider that lists a project. Without it the gateway itself owns every project. */
+  readonly projects: Pick<ProjectSourceAccess, "listProjects" | "listFiles"> & {
+    readonly owner?: (projectId: string) => Promise<ProjectSourceAccess | undefined>;
+  };
 }
 type Node = SourceDirectoryNode<SourceObject>;
 const leaf = (value: SourceObject): Node => ({ value, child: async () => undefined });
@@ -33,14 +36,16 @@ const leaf = (value: SourceObject): Node => ({ value, child: async () => undefin
 /** Every node resolves only its own children; IDs are never inferred from labels. */
 export function sourceDirectory(gateways: SourceDirectoryGateways): Node {
   const note = (snapshot: NoteDocumentSnapshot): Node => leaf({kind: "note", snapshot});
-  const writing = (manuscript: ProjectSourceSummary, path = "", pendingFiles?: Promise<readonly ProjectSourceFile[]>): Node => ({
-    value: path ? { kind: "folder", manuscript, path } : { kind: "manuscript", manuscript },
+  /** Only a provider that offers text files is named on the object; the others keep the writing editor route. */
+  const owner = (access: ProjectSourceAccess | undefined) => access?.readTextFile ? {access} : {};
+  const writing = (manuscript: ProjectSourceSummary, access: ProjectSourceAccess | undefined, path = "", pendingFiles?: Promise<readonly ProjectSourceFile[]>): Node => ({
+    value: path ? { kind: "folder", manuscript, path, ...owner(access) } : { kind: "manuscript", manuscript, ...owner(access) },
     child: async id => {
-      const files = await (pendingFiles ??= gateways.projects.listFiles(manuscript.id));
+      const files = await (pendingFiles ??= (access ?? gateways.projects).listFiles(manuscript.id));
       const target = path ? `${path}/${id}` : id;
       const file = files.find(file => file.relativePath === target);
-      if (file) return leaf({ kind: "manuscriptFile", manuscript, file });
-      return files.some(file => file.relativePath.startsWith(`${target}/`)) ? writing(manuscript, target, pendingFiles) : undefined;
+      if (file) return leaf({ kind: "manuscriptFile", manuscript, file, ...owner(access) });
+      return files.some(file => file.relativePath.startsWith(`${target}/`)) ? writing(manuscript, access, target, pendingFiles) : undefined;
     },
   });
   const pdf = (item: LiteratureItem, attachment: AttachmentSummary): Node => leaf({kind: "pdf", item, attachment});
@@ -94,7 +99,8 @@ export function sourceDirectory(gateways: SourceDirectoryGateways): Node {
     });
     if (root === "writings") return directory("所有写作项目", async id => {
       const project = (await gateways.projects.listProjects()).find(project => project.id === id);
-      return project ? writing(project) : undefined;
+      if (!project) return undefined;
+      return writing(project, await gateways.projects.owner?.(project.id) ?? gateways.projects as ProjectSourceAccess);
     });
     return undefined;
   }};

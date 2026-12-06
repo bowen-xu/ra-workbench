@@ -5,7 +5,7 @@ import { notePageId } from "@research-assistant/core/notes";
 import { parseSourceLink, resolveSourcePath } from "@research-assistant/core/source";
 import { getLiteratureGateway } from "../../services/sourceDomainGateways";
 import { getNotesGateway } from "../notes/gateways";
-import { getProjectSourceGateway } from "../../services/sourceDomainGateways";
+import { getProjectSourceDirectory } from "../../services/sourceDomainGateways";
 import { useDeveloperMode } from "../settings/DeveloperMode";
 import { sourceDirectory, type SourceObject, type SourceDirectoryGateways } from "./sourceDirectory";
 import { useSourceHintGateways } from "./SourceHintGateways";
@@ -15,7 +15,7 @@ import "./SourceHintContent.css";
 export interface SourceLinkInfo {readonly object?: SourceObject; readonly lines: readonly string[];}
 async function resolveSourceLinkInfo(path: string, supplied?: SourceDirectoryGateways): Promise<SourceLinkInfo> {
   const link = parseSourceLink(path);
-  const gateways = supplied ?? {literature: getLiteratureGateway(), notes: getNotesGateway(), projects: getProjectSourceGateway(), documents:systemDocumentGateway, structured:getStructuredResourceGateway()};
+  const gateways = supplied ?? {literature: getLiteratureGateway(), notes: getNotesGateway(), projects: getProjectSourceDirectory(), documents:systemDocumentGateway, structured:getStructuredResourceGateway()};
   const notes = gateways.notes;
   const node = await resolveSourcePath(sourceDirectory(gateways), link);
   const title = node.value.kind === "highlight" && link.locator?.kind === "block" && node.value.note.pageId

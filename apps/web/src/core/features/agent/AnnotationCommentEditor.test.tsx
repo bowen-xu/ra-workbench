@@ -117,10 +117,55 @@ it.each(["escape","blur","outside"])("silently captures on %s once and keeps int
   expect(dismiss).toHaveBeenCalledExactlyOnceWith("可选评论");
   expect(add).not.toHaveBeenCalled();expect(send).not.toHaveBeenCalled();expect(cancel).not.toHaveBeenCalled();
 });
-it("captures empty quotations silently and allows retry after a failed dismissal",async()=>{
-  const dismiss=vi.fn().mockRejectedValueOnce(new Error("保存失败")).mockResolvedValue(undefined);
-  const host=await mount({title:"原文",mode:"create",onDismiss:dismiss,onSave:vi.fn(),onCancel:vi.fn()});
+it("cancels and notifies only once when silent dismiss fails so outside clicks cannot loop",async()=>{
+  const dismiss=vi.fn().mockRejectedValue(new Error("来源链接格式无效")),cancel=vi.fn();
+  const host=await mount({title:"原文",mode:"create",onDismiss:dismiss,onSave:vi.fn(),onCancel:cancel});
+  const input=host.querySelector("textarea")!;
+  await act(async()=>{
+    document.body.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,button:0}));
+    input.dispatchEvent(new FocusEvent("focusout",{bubbles:true,relatedTarget:document.body}));
+  });
+  await act(async()=>{
+    document.body.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,button:0}));
+  });
+  expect(dismiss).toHaveBeenCalledTimes(1);
+  expect(notify.error).toHaveBeenCalledExactlyOnceWith("来源链接格式无效");
+  expect(cancel).toHaveBeenCalledOnce();
+});
+it("closes on the exit after a failed silent dismissal instead of retrying it",async()=>{
+  const dismiss=vi.fn().mockRejectedValueOnce(new Error("保存失败")).mockResolvedValue(undefined),cancel=vi.fn();
+  const host=await mount({title:"原文",mode:"create",onDismiss:dismiss,onSave:vi.fn(),onCancel:cancel});
   const escape=()=>host.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
   await act(async()=>{escape();});expect(notify.error).toHaveBeenCalledWith("保存失败");
-  await act(async()=>{escape();});expect(dismiss).toHaveBeenCalledTimes(2);expect(dismiss).toHaveBeenLastCalledWith("");
+  await act(async()=>{escape();});
+  expect(dismiss).toHaveBeenCalledTimes(1);expect(cancel).toHaveBeenCalledOnce();expect(notify.error).toHaveBeenCalledTimes(1);
+});
+const clickOutside=()=>act(async()=>{document.body.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,button:0}));});
+it("closes without a second notification when a failed Add is followed by outside clicks",async()=>{
+  const add=vi.fn().mockRejectedValue(new Error("来源链接格式无效")),cancel=vi.fn();
+  const host=await mount({title:"原文",mode:"create",onDismiss:vi.fn(),onSave:add,onCancel:cancel});
+  await type(host,"评论");
+  await act(async()=>host.querySelector<HTMLButtonElement>('[aria-label="添加批注"]')!.click());
+  expect(add).toHaveBeenCalledTimes(1);expect(notify.error).toHaveBeenCalledTimes(1);
+  for(let attempt=0;attempt<3;attempt++)await clickOutside();
+  expect(add).toHaveBeenCalledTimes(1);expect(cancel).toHaveBeenCalledOnce();expect(notify.error).toHaveBeenCalledTimes(1);
+});
+it("retries through each explicit Add after a failure and keeps the editor open",async()=>{
+  const add=vi.fn().mockRejectedValue(new Error("来源链接格式无效")),cancel=vi.fn();
+  const host=await mount({title:"原文",mode:"create",onDismiss:vi.fn(),onSave:add,onCancel:cancel});
+  await type(host,"评论");
+  for(let attempt=1;attempt<=2;attempt++){
+    await act(async()=>host.querySelector<HTMLButtonElement>('[aria-label="添加批注"]')!.click());
+    expect(add).toHaveBeenCalledTimes(attempt);expect(notify.error).toHaveBeenCalledTimes(attempt);
+  }
+  expect(host.querySelector("textarea")?.value).toBe("评论");expect(cancel).not.toHaveBeenCalled();
+});
+it("captures silently again on exit after the comment changes following a failure",async()=>{
+  const dismiss=vi.fn().mockRejectedValue(new Error("保存失败")),cancel=vi.fn();
+  const host=await mount({title:"原文",mode:"create",onDismiss:dismiss,onSave:vi.fn(),onCancel:cancel});
+  await clickOutside();expect(dismiss).toHaveBeenCalledTimes(1);expect(notify.error).toHaveBeenCalledTimes(1);
+  await type(host,"改一下");await clickOutside();
+  expect(dismiss).toHaveBeenCalledTimes(2);expect(dismiss).toHaveBeenLastCalledWith("改一下");
+  expect(notify.error).toHaveBeenCalledTimes(2);expect(cancel).not.toHaveBeenCalled();
+  await clickOutside();expect(dismiss).toHaveBeenCalledTimes(2);expect(cancel).toHaveBeenCalledOnce();expect(notify.error).toHaveBeenCalledTimes(2);
 });
