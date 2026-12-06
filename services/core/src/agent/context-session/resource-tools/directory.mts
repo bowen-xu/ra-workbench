@@ -13,9 +13,10 @@ import {paperNotePages} from '../catalog.mts';
 import {accessCatalog} from '../structured.mts';
 import {encode, type ResourceTools, type Entry} from '../resource-tools.mts';
 import type {LabelAnswers} from '../label-questions.mts';
+import type {InventoryAnswers} from '../inventory-questions.mts';
 function anchor(source: ContextText): Record<string, JsonValue> {try {if (source.anchor === null) throw new Error('InvalidInput'); const value = decodeJsonValue(Buffer.from(source.anchor)); if (!isJsonObject(value)) throw new Error('InvalidInput'); return {...value};} catch {throw new Error('InvalidInput');}}
 function first<T>(values: readonly T[]): T {for (const value of values) return value; throw new Error('SourceUnavailable');}
-export async function entries(this: ResourceTools, db: Connection, labels?: LabelAnswers): Promise<Entry[]> {
+export async function entries(this: ResourceTools, db: Connection, labels?: LabelAnswers, inventories?: InventoryAnswers): Promise<Entry[]> {
   const entries: Entry[] = [];
   for (const source of this.record.input.context) {
     const start = entries.length; let saved; try {saved = anchor(source);} catch {saved = null;}
@@ -23,16 +24,16 @@ export async function entries(this: ResourceTools, db: Connection, labels?: Labe
     if (resource(source) === null && saved !== null && contextOwner !== undefined && isJsonObject(contextOwner) && contextOwner.kind === 'manuscript' && this.record.input.context.some(grant => {const selected = resource(grant); return selected?.kind === 'manuscript' && selected.newMemberAccess !== null && saved.manuscriptId === selected.resourceId;})) {
       if (typeof saved.manuscriptId !== 'string') throw new Error('InvalidInput'); let selected: Resource; try {selected = {kind: 'manuscriptFile', resourceId: normalizeUuid(saved.manuscriptId), path: source.resourceId};} catch {throw new Error('InvalidInput');} let identity; try {identity = first(await grantsWithScope(db, [selected], this.writingScope()));} catch (cause) {if (cause instanceof Error && cause.kind === 'SourceUnavailable') continue; throw cause;} const current = anchor(identity); current.contextAccess = saved.contextAccess ?? null; entries.push({identity: {...identity, sourceId: source.sourceId, anchor: encode(current)}, resource: selected, owner: typeof saved.manuscriptId === 'string' ? saved.manuscriptId : null}); continue;
     }
-    await this.append(db, source, entries, labels); const scope = resource(source); let owner: string | null = null;
+    await this.append(db, source, entries, labels, inventories); const scope = resource(source); let owner: string | null = null;
     if (scope?.kind === 'structuredObject') {try {const header = await getHeader(db, scope.resourceId); owner = header.paperId ?? scope.resourceId;} catch {owner = null;}} else owner = scope?.resourceId ?? null;
     for (const entry of entries.slice(start)) entry.owner = owner;
   }
   const seen = new Set<string>(), result = entries.filter(entry => {let key; try {key = entry.resource === null ? entry.identity.sourceId : Buffer.from(ResourceSerde.encode(entry.resource)).toString();} catch {key = entry.identity.sourceId;} if (seen.has(key)) return false; seen.add(key); return true;}); if (result.length > 100_000) throw new Error('Budget'); return result;
 }
-export async function append(this: ResourceTools, db: Connection, source: ContextText, entries: Entry[], labels?: LabelAnswers): Promise<void> {
+export async function append(this: ResourceTools, db: Connection, source: ContextText, entries: Entry[], labels?: LabelAnswers, inventories?: InventoryAnswers): Promise<void> {
   const selected = resource(source);
   if (selected !== null && isDynamic(selected)) {
-    for (const part of (await partsWithScope(db, selected, this.writingScope())).filter(part => part.selected)) for (const raw of await grantsWithScope(db, [part.resource], this.writingScope())) {const value = anchor(raw); value.contextAccess = part.access; await this.append(db, {...raw, anchor: encode(value)}, entries); if (part.resource.kind === 'note') for (const entry of entries) if (entry.resource !== null && Buffer.from(ResourceSerde.encode(entry.resource)).equals(Buffer.from(ResourceSerde.encode(part.resource)))) {const value = anchor(entry.identity); value.contextAccess = part.access; entry.identity = {...entry.identity, anchor: encode(value)};}}
+    for (const part of (await partsWithScope(db, selected, this.writingScope(), inventories)).filter(part => part.selected)) for (const raw of await grantsWithScope(db, [part.resource], this.writingScope())) {const value = anchor(raw); value.contextAccess = part.access; await this.append(db, {...raw, anchor: encode(value)}, entries); if (part.resource.kind === 'note') for (const entry of entries) if (entry.resource !== null && Buffer.from(ResourceSerde.encode(entry.resource)).equals(Buffer.from(ResourceSerde.encode(part.resource)))) {const value = anchor(entry.identity); value.contextAccess = part.access; entry.identity = {...entry.identity, anchor: encode(value)};}}
     return;
   }
   if (selected?.kind === 'paperNotes') {await labelWithScope(db, selected, this.writingScope()); for (const [id] of await paperNotePages(db, selected.resourceId)) if (!selected.excludedNoteIds.includes(id)) {let note: Resource; try {note = {kind: 'note', resourceId: normalizeUuid(id)};} catch {throw new Error('Unavailable');} const identity = first(await grantsWithScope(db, [note], this.writingScope())), parent = anchor(source), value = anchor(identity); value.contextAccess = parent.contextAccess ?? null; entries.push({identity: {...identity, anchor: encode(value)}, resource: note, owner: null});} return;}

@@ -29,8 +29,8 @@ export interface ContextSourceRead {
  * machinery. */
 export type ContextSourceRunner = (read: ContextSourceRead) => Promise<unknown>;
 /** The questions an entry of `agent.contextSources` may declare beside the content
- * read (plan 6.5): directory, search candidates and current resource label. */
-export type ContextQuestion = 'directory' | 'search' | 'label';
+ * read (plan 6.5): directory, search, label and inventory. */
+export type ContextQuestion = 'directory' | 'search' | 'label' | 'inventory';
 
 export class ContextSourceProviders {
   private constructor(private readonly providers: ReadonlyMap<string, ContextSourceProvider>, private readonly run: ContextSourceRunner) {}

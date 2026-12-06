@@ -212,6 +212,10 @@ test('the context sources are checked with the package data: each names a kind o
     [{kind: 'note', label: 'read_it', labelCapability: CAPABILITY}]);
   assert.deepEqual(['write_it', 'unknown', 3, null].map(label => field([{kind: 'note', label}])),
     Array(4).fill('agent.contextSources[0].label'));
+  assert.deepEqual(decodeContextSources([{kind: 'note', inventory: 'read_it'}], operations, true, () => assert.fail('valid inventory')),
+    [{kind: 'note', inventory: 'read_it', inventoryCapability: CAPABILITY}]);
+  assert.deepEqual(['write_it', 'unknown', 3, null].map(inventory => field([{kind: 'note', inventory}])),
+    Array(4).fill('agent.contextSources[0].inventory'));
   // The search, too, is an operation that reads; an entry with no read and no question answers nothing.
   assert.deepEqual([field([{kind: 'paper'}]), field(source({operation: undefined})), field([{kind: 'paper', search: 'write_it'}]), field([{kind: 'paper', search: 'unknown'}]),
     field([{kind: 'paper', search: 3}]), field([{kind: 'paper', search: 'read_it', extra: 1}])],
