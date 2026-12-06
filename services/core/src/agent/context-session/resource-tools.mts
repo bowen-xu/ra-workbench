@@ -90,8 +90,8 @@ export class ResourceTools extends ToolExecutor {
     checkModelSignal(signal);
     const labels = await this.labelsFor(call, signal);
     const resources = this.record.input.context.map(resource);
-    const inventories = (call.name === 'research_list_sources' || call.name === 'research_find_sources') && resources.every(value => value !== null)
-      ? await observeInventory(this.store, resources, signal).catch(cause => {checkModelSignal(signal); throw cause;}) : undefined;
+    const inventories = (call.name === 'research_list_sources' || call.name === 'research_find_sources') && resources.length <= 32
+      ? await observeInventory(this.store, resources.filter((value): value is Resource => value !== null), signal).catch(cause => {checkModelSignal(signal); throw cause;}) : undefined;
     checkModelSignal(signal);
     const guard = await this.store.connection(); try {checkModelSignal(signal);const result=await this.evaluateWith(guard.raw, call, async (db, entry) => {checkModelSignal(signal);const value=await this.read(db,entry);checkModelSignal(signal);return value;}, labels, inventories);checkModelSignal(signal);return result;} finally {await guard.close();}
   }
