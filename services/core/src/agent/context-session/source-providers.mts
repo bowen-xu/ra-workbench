@@ -29,9 +29,8 @@ export interface ContextSourceRead {
  * machinery. */
 export type ContextSourceRunner = (read: ContextSourceRead) => Promise<unknown>;
 /** The questions an entry of `agent.contextSources` may declare beside the content
- * read (plan 6.5): the directory of a kind, and the candidates of a kind that
- * match a query. */
-export type ContextQuestion = 'directory' | 'search';
+ * read (plan 6.5): directory, search candidates and current resource label. */
+export type ContextQuestion = 'directory' | 'search' | 'label';
 
 export class ContextSourceProviders {
   private constructor(private readonly providers: ReadonlyMap<string, ContextSourceProvider>, private readonly run: ContextSourceRunner) {}
@@ -70,8 +69,8 @@ export class ContextSourceProviders {
     const provider = this.provider(kind);
     if (provider === null) throw new Error('SourceUnavailable');
     // The entry carries one operation per question; the content read is not asked.
-    const operation = name === 'directory' ? provider.directory : provider.search;
-    const capability = name === 'directory' ? provider.directoryCapability : provider.searchCapability;
+    const operation = provider[name];
+    const capability = provider[`${name}Capability`];
     if (operation === undefined || capability === undefined) throw new Error('SourceUnavailable');
     const asked: ContextSourceProvider = {...provider, operation, capability};
     // A placeholder resource: the question's payload replaces it in the dispatch.

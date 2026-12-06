@@ -1,0 +1,32 @@
+/** Request-local label observations (plan 6.5). Ask before the caller takes a
+ * connection: the provider's operation needs that same SQL owner. Absence of a
+ * declaration is different from a provider confirming that the resource is gone. */
+import {decodeJsonValue, encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import type {AppStore} from '../../storage/index.mts';
+import {Error} from './error.mts';
+import {ResourceSerde, type Resource} from './sources/contracts.mts';
+
+export type LabelAnswers = ReadonlyMap<string, string | null>;
+export function labelIdentity(resource: Resource): string {return Buffer.from(ResourceSerde.encode(resource)).toString();}
+
+export async function askLabels(store: AppStore, resources: readonly Resource[], signal?: AbortSignal): Promise<LabelAnswers> {
+  const answers = new Map<string, string | null>(), providers = store.contextSourceProviders();
+  if (providers === null) return answers;
+  for (const resource of resources) {
+    signal?.throwIfAborted();
+    if (providers.provider(resource.kind)?.label === undefined) continue;
+    const key = labelIdentity(resource);
+    if (answers.has(key)) continue;
+    let answer: unknown;
+    try {answer = await providers.question(resource.kind, 'label', {question: 'label', resource: decodeJsonValue(ResourceSerde.encode(resource))}, signal);}
+    catch (cause) {signal?.throwIfAborted(); throw new Error('Unavailable', {cause});}
+    if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) throw new Error('Unavailable');
+    const row = answer as Record<string, unknown>;
+    let identity: string;
+    try {identity = labelIdentity(ResourceSerde.decode(encodeCanonicalJsonValue(row.resource as JsonValue)));}
+    catch (cause) {throw new Error('Unavailable', {cause});}
+    if (identity !== key || row.label !== null && typeof row.label !== 'string') throw new Error('Unavailable');
+    answers.set(key, row.label as string | null);
+  }
+  return answers;
+}

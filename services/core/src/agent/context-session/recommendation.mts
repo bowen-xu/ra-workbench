@@ -1,10 +1,45 @@
-// Original context_session/recommendation.rs: visible identities only; no title/body read or authority grant.
+// Original context_session/recommendation.rs: visible identities only; no body read or authority grant.
 import type {Connection} from '../../storage/connection.mts';
 import type {AppStore} from '../../storage/index.mts';
 import type {WritingResourceSource} from '../writing-resources.mts';
 import {Error} from './error.mts';
 import type {Selection, Resource} from './sources.mts';
 import {label} from './resource-grants.mts';
+import {askLabels, labelIdentity, type LabelAnswers} from './label-questions.mts';
 import {recommendNote} from './catalog.mts';
-export async function resolve(db: Connection, candidate: Selection, writing: WritingResourceSource | null): Promise<Selection> {if (Buffer.byteLength(candidate.label) > 4096) throw new Error('InvalidInput'); const selected = candidate.resource; if (selected.kind === 'note') {await label(db, selected, writing); return recommendNote(db, candidate);} if (selected.kind !== 'paper' && selected.kind !== 'manuscriptFile' && selected.kind !== 'manuscript') throw new Error('InvalidInput'); await label(db, selected, writing); const resource: Resource = {kind: selected.kind === 'paper' ? 'paperGroup' : 'manuscript', resourceId: selected.resourceId, parts: [], groupAccess: 'readWrite', newMemberAccess: 'readWrite'}; return {label: await label(db, resource, writing), resource};}
-export async function recommend(store: AppStore, candidate: Selection): Promise<Selection> {const guard = await store.connection(); try {return await resolve(guard.raw, candidate, store.writingResourceSource());} finally {await guard.close();}}
+
+function validate(candidate: Selection): void {
+  if (Buffer.byteLength(candidate.label) > 4096) throw new Error('InvalidInput');
+  const selected = candidate.resource;
+  if (!['note', 'paper', 'manuscriptFile', 'manuscript'].includes(selected.kind)) throw new Error('InvalidInput');
+  if ('path' in selected && (selected.path.startsWith('/') || selected.path.includes('\\') || selected.path.split('/').some(part => part === '' || part === '.' || part === '..'))) throw new Error('InvalidInput');
+}
+function owner(selected: Resource): Resource {
+  return {kind: selected.kind === 'paper' ? 'paperGroup' : 'manuscript', resourceId: selected.resourceId, parts: [], groupAccess: 'readWrite', newMemberAccess: 'readWrite'};
+}
+export async function resolve(db: Connection, candidate: Selection, writing: WritingResourceSource | null, answers?: LabelAnswers): Promise<Selection> {
+  validate(candidate);
+  const selected = candidate.resource;
+  await label(db, selected, writing, answers);
+  if (selected.kind === 'note') return recommendNote(db, candidate);
+  const resource = owner(selected);
+  return {label: await label(db, resource, writing, answers), resource};
+}
+export async function recommend(store: AppStore, candidate: Selection): Promise<Selection> {
+  validate(candidate);
+  const selected = candidate.resource;
+  const providers = store.contextSourceProviders(), source = store.writingResourceSource();
+  // A partially upgraded package retains the original route and its error order.
+  if (selected.kind === 'note' || providers?.provider(selected.kind)?.label === undefined || providers.provider(owner(selected).kind)?.label === undefined) {
+    const guard = await store.connection();
+    try {return await resolve(guard.raw, candidate, source);}
+    finally {await guard.close();}
+  }
+  const answers = new Map(await askLabels(store, [selected]));
+  // Preserve the first resource's refusal before asking for the enclosing group.
+  if (answers.get(labelIdentity(selected)) === null) throw new Error('SourceUnavailable');
+  for (const [key, value] of await askLabels(store, [owner(selected)])) answers.set(key, value);
+  const guard = await store.connection();
+  try {return await resolve(guard.raw, candidate, source, answers);}
+  finally {await guard.close();}
+}

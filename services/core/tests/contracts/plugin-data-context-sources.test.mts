@@ -26,6 +26,7 @@ import {ContextSourceProviders} from '../../src/agent/context-session/source-pro
 import {searchResources} from '../../src/agent/context-session/index.mts';
 import {Error as ContextSessionError} from '../../src/agent/context-session/error.mts';
 import {grants} from '../../src/agent/context-session/resource-grants.mts';
+import {askLabels, labelIdentity} from '../../src/agent/context-session/label-questions.mts';
 import {ResourceTools, registration as resourceRegistration} from '../../src/agent/context-session/resource-tools.mts';
 import {insertIn, read as readSubmission, SqliteSubmissionStore} from '../../src/agent/repository/submissions.mts';
 import {SqliteSteeringStore} from '../../src/agent/repository/steering.mts';
@@ -206,10 +207,37 @@ test('the context sources are checked with the package data: each names a kind o
   // A search question is declared like the content read (plan 6.5, second slice): a read operation of the package, kept with its capability. One entry may carry both.
   assert.deepEqual(decodeContextSources([{kind: 'paper', operation: 'read_it', search: 'read_it'}, {kind: 'manuscriptFile', search: 'read_it'}], operations, true, () => assert.fail('valid')),
     [{kind: 'paper', operation: 'read_it', capability: CAPABILITY, search: 'read_it', searchCapability: CAPABILITY}, {kind: 'manuscriptFile', search: 'read_it', searchCapability: CAPABILITY}]);
+  // Labels use their own declared read operation and do not require a content reader.
+  assert.deepEqual(decodeContextSources([{kind: 'note', label: 'read_it'}], operations, true, () => assert.fail('valid label')),
+    [{kind: 'note', label: 'read_it', labelCapability: CAPABILITY}]);
+  assert.deepEqual(['write_it', 'unknown', 3, null].map(label => field([{kind: 'note', label}])),
+    Array(4).fill('agent.contextSources[0].label'));
   // The search, too, is an operation that reads; an entry with no read and no question answers nothing.
   assert.deepEqual([field([{kind: 'paper'}]), field(source({operation: undefined})), field([{kind: 'paper', search: 'write_it'}]), field([{kind: 'paper', search: 'unknown'}]),
     field([{kind: 'paper', search: 3}]), field([{kind: 'paper', search: 'read_it', extra: 1}])],
   ['agent.contextSources[0].operation', 'agent.contextSources[0].operation', 'agent.contextSources[0].search', 'agent.contextSources[0].search', 'agent.contextSources[0].search', 'agent.contextSources[0]']);
+});
+
+test('label observations use a backend read and reject malformed or foreign identities', {timeout: 15000}, async t => {
+  const f = await fixture(t);
+  const backend = `#!/usr/bin/env node
+import {serveBackend} from ${JSON.stringify(sdk)};
+await serveBackend({async label_source({payload, read}) {
+  await read('get', [{kind: 'text', value: 'probe'}]);
+  const resource = payload.request.resource, last = resource.resourceId.slice(-1);
+  if (last === '3') return {resource, label: 3};
+  if (last === '4') return {resource: {...resource, resourceId: ${JSON.stringify(PAGE(5))}}, label: 'Wrong'};
+  return {resource, label: last === '2' ? null : 'from package'};
+}}, {input: process.stdin, write: bytes => process.stdout.write(bytes)});`;
+  await writePackage(join(f.packages, ID), ID, [MIGRATION], {backend, statements: STATEMENTS, operations: [['label_source', 'read']], capability: CAPABILITY,
+    agent: {contextSources: [{kind: 'note', label: 'label_source'}]}});
+  pluginDirectory(t, f);
+  const h = await launch(f);
+  const answers = await askLabels(h.store, [page(1), page(2)]);
+  assert.equal(answers.get(labelIdentity(page(1))), 'from package');
+  assert.equal(answers.get(labelIdentity(page(2))), null);
+  for (const digit of [3, 4]) await assert.rejects(askLabels(h.store, [page(digit)]),
+    cause => cause instanceof ContextSessionError && cause.kind === 'Unavailable');
 });
 
 test('one application start offers each package for the kinds it alone claims; a kind two packages claim stays with Core and is reported', async t => {

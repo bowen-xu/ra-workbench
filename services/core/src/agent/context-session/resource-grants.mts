@@ -11,6 +11,7 @@ import * as catalog from './catalog.mts';
 import * as group from './group-scope.mts';
 import * as structured from './structured.mts';
 import {ResourceSerde, AccessSerde, type Resource} from './sources.mts';
+import {labelIdentity, type LabelAnswers} from './label-questions.mts';
 const encode = (value: JsonValue): string => Buffer.from(encodeCanonicalJsonValue(value)).toString();
 function parse(text: string | null): Record<string, JsonValue> {if (text === null) throw new Error('InvalidInput'); try {const value = decodeJsonValue(Buffer.from(text)); if (!isJsonObject(value)) throw new Error('InvalidInput'); return {...value};} catch {throw new Error('InvalidInput');}}
 export function grants(db: Connection, resources: readonly Resource[], source: WritingResourceSource | null): Promise<ContextText[]> {return grantsWithScope(db, resources, source === null ? null : WritingScope.Static(source));}
@@ -36,12 +37,14 @@ export async function grantsWithScope(db: Connection, resources: readonly Resour
   }
   const seen = new Set<string>(); return output.filter(row => {if (seen.has(row.sourceId)) return false; seen.add(row.sourceId); return true;});
 }
-export function label(db: Connection, selected: Resource, source: WritingResourceSource | null): Promise<string> {return labelWithScope(db, selected, source === null ? null : WritingScope.Static(source));}
-export async function labelWithScope(db: Connection, selected: Resource, source: WritingScope | null): Promise<string> {
+export function label(db: Connection, selected: Resource, source: WritingResourceSource | null, answers?: LabelAnswers): Promise<string> {return labelWithScope(db, selected, source === null ? null : WritingScope.Static(source), answers);}
+export async function labelWithScope(db: Connection, selected: Resource, source: WritingScope | null, answers?: LabelAnswers): Promise<string> {
   if (selected.kind === 'structuredObject') return structured.label(db, selected.resourceId); if (selected.kind === 'templateCatalog') {if (selected.resourceId !== structured.TEMPLATE_CATALOG_ID) throw new Error('InvalidInput'); return '全局阅读模板（新建草稿）';}
   let row: Record<string, unknown> | undefined;
+  const observed = answers?.has(labelIdentity(selected)) ?? false;
+  if (observed) {const value = answers!.get(labelIdentity(selected)); row = value === null ? undefined : {label: value};}
   try {
-    switch (selected.kind) {
+    if (!observed) switch (selected.kind) {
       case 'paper': row = await db.get("select a.display_name as label from attachments a join bibliographic_items i on i.id=a.item_id where i.id=?1 and i.trashed_at is null and a.attachment_kind='pdf' and (?2 is null or a.id=?2) order by a.created_at,a.id limit 1", [selected.resourceId, selected.attachmentId]); break;
       case 'paperGroup': case 'paperMetadata': case 'paperPortrait': case 'paperNotes': row = await db.get('select title as label from bibliographic_items where id=?1 and trashed_at is null', [selected.resourceId]); break;
       case 'note': case 'noteGroup': row = await db.get("select title as label from note_pages where id=?1 and status='active'", [selected.resourceId]); break;
