@@ -1,5 +1,6 @@
 // Structured ports recover original effect receipts before starting another raw-draft write.
 import {createHash} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
 import type {StructuredBackend} from '../structured.mts';
 import {targetResult} from '../structured.mts';
 import type {TextChange,TargetResult} from '@research-assistant/agent-core/text-patch/backend';
@@ -14,7 +15,26 @@ import {field,jsonText,errorText} from '../json.mts';
 import {TEXT_SQL} from '../original-sql.mts';
 export async function read(self:StructuredBackend,path:string,saved:boolean,remember:boolean){const db=await self.store.connection();try{const snapshot=await self.snapshot(db.raw,path,saved);if(remember)await journal.remember(db.raw,self.record,snapshot);return snapshot;}finally{await db.close();}}
 export async function preflight(self:StructuredBackend,changes:readonly TextChange[]){const db=await self.store.connection();try{await self.preflightIn(db.raw,changes);}finally{await db.close();}}
-export async function commit(self:StructuredBackend,requestId:string,changes:TextChange[]):Promise<TargetResult[]>{try{const prior=await self.query(requestId);if(prior!==null)return prior;}catch(cause){return patchJournal.unknownChanges(changes,patchJournal.unavailableReceipt(self.record,requestId,errorText(cause)));}const binding=self.store.nativeNoteTrace();if(binding!==null)return self.commitNative(requestId,changes,binding);let db;try{db=await self.store.connection();}catch(cause){return patchJournal.unknownChanges(changes,patchJournal.queryOwnerDiagnostic(self.record,requestId,cause));}try{const prior=await self.beginCommit(db.raw,requestId,changes);if(prior!==null)return prior;const results:TargetResult[]=[];for(const change of changes){const prepared=await self.prepareWrite(db.raw,requestId,change,results,null);if(prepared===null)break;let outcome;try{outcome=await resources.write(self.store.requireGenerationPolicySource(),self.store.requirePaperReadingSource(),db.raw,prepared.draft);}catch(cause){receipt.appendUnknown(results,prepared.target.path,receipt.uncertain(self.record,requestId,'structured-write',cause));break;}if(!await self.publishWrite(db.raw,requestId,prepared.target,outcome,results))break;}return self.finishCommit(db.raw,requestId,results);}finally{await db.close();}}
+export async function commit(self:StructuredBackend,requestId:string,changes:TextChange[]):Promise<TargetResult[]>{
+ changes=structuredClone(changes);
+ try{const prior=await self.query(requestId);if(prior!==null)return prior;}catch(cause){return patchJournal.unknownChanges(changes,patchJournal.unavailableReceipt(self.record,requestId,errorText(cause)));}
+ const binding=self.store.nativeNoteTrace();if(binding!==null)return self.commitNative(requestId,changes,binding);
+ let observed=changes.some(change=>change.before===null)?await configuration.observeCreated(self.store,self.record.conversation_id):undefined;
+ let db;try{db=await self.store.connection();}catch(cause){return patchJournal.unknownChanges(changes,patchJournal.queryOwnerDiagnostic(self.record,requestId,cause));}
+ try{
+  const prior=await self.beginCommit(db.raw,requestId,changes);if(prior!==null)return prior;
+  const results:TargetResult[]=[];
+  for(const change of changes){
+   const prepared=await self.prepareWrite(db.raw,requestId,change,results,null);if(prepared===null)break;
+   let outcome;try{outcome=await resources.write(self.store.requireGenerationPolicySource(),self.store.requirePaperReadingSource(),db.raw,prepared.draft);}catch(cause){receipt.appendUnknown(results,prepared.target.path,receipt.uncertain(self.record,requestId,'structured-write',cause));break;}
+   let refresh=false;
+   if(prepared.target.created&&observed!==undefined&&!('failure'in observed))try{refresh=isDeepStrictEqual(await configuration.readIn(db.raw,self.record.conversation_id),observed.configuration);}catch{}
+   if(!await self.publishWrite(db.raw,requestId,prepared.target,outcome,results,observed))break;
+   if(refresh&&observed!==undefined&&!('failure'in observed))try{observed={...observed,configuration:await configuration.readIn(db.raw,self.record.conversation_id)};}catch(failure){observed={failure};}
+  }
+  return self.finishCommit(db.raw,requestId,results);
+ }finally{await db.close();}
+}
 export async function query(self:StructuredBackend,requestId:string):Promise<TargetResult[]|null>{
  let observed:configuration.CreatedObservation|undefined,needsObservation=self.store.contextSourceProviders()!==null;
  for(;;){
