@@ -19,7 +19,8 @@ import {contextOutput, type Entry, type ResourceTools} from '../resource-tools.m
 export type ProvidedEntry = readonly [entry: Entry, provider: ContextSourceProvider];
 const MACHINERY = '读取这个来源的插件后台没有完成读取。';
 
-/** The entries this call selects whose kind a selected package provides. */
+/** The entries this call selects whose kind a selected package reads: a provider
+ * that declares only questions (plan 6.5) leaves the content read to Core. */
 export async function providedEntries(tools: ResourceTools, call: ToolCall): Promise<readonly ProvidedEntry[]> {
   const providers = tools.store.contextSourceProviders();
   if (providers === null) return [];
@@ -29,7 +30,7 @@ export async function providedEntries(tools: ResourceTools, call: ToolCall): Pro
     return selected.flatMap(entry => {
       if (entry.resource === null) return [];
       const provider = providers.provider(entry.resource.kind);
-      if (provider === null) return [];
+      if (provider === null || provider.operation === undefined) return [];
       const pair: ProvidedEntry = [entry, provider];
       return [pair];
     });

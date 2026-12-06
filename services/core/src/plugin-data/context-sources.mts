@@ -16,15 +16,19 @@ export interface PluginContextSource {
    * read operation. */
   readonly directory?: string;
   readonly directoryCapability?: string;
+  /** The search question of the kind (plan 6.5, second slice): the candidates of
+   * the kind that match a query, each with its label. A declared read operation. */
+  readonly search?: string;
+  readonly searchCapability?: string;
 }
 
 const object = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const exact = (value: Readonly<Record<string, unknown>>, fields: readonly string[]) => Object.keys(value).every(key => fields.includes(key));
 
-/** The `contextSources` of the manifest's `agent` section. A source is read by one
- * declared read operation of the package's backend; `fail` reports the first
- * invalid field. A kind appears once, and a package without a backend has nothing
- * to read with. */
+/** The `contextSources` of the manifest's `agent` section. A source is read, and
+ * its questions are asked, by declared read operations of the package's backend;
+ * `fail` reports the first invalid field. A kind appears once, and a package
+ * without a backend has nothing to read with. */
 export function decodeContextSources(value: unknown, operations: readonly PluginDataOperation[], hasBackend: boolean, fail: (field: string) => never): readonly PluginContextSource[] {
   if (value === undefined) return [];
   // There are as many entries at most as there are kinds, one for each.
@@ -32,23 +36,24 @@ export function decodeContextSources(value: unknown, operations: readonly Plugin
   const kinds = new Set<string>();
   return value.map((item, index) => {
     const field = `agent.contextSources[${index}]`;
-    if (!object(item) || !exact(item, ['kind', 'operation', 'directory'])) return fail(field);
+    if (!object(item) || !exact(item, ['kind', 'operation', 'directory', 'search'])) return fail(field);
     if (typeof item.kind !== 'string' || !RESOURCE_KINDS.includes(item.kind as ResourceKind) || kinds.has(item.kind)) return fail(`${field}.kind`);
-    // At least one question must be present: a bare kind answers nothing.
-    if (item.operation === undefined && item.directory === undefined) return fail(`${field}.operation`);
+    // The content read or a question must be present: a bare kind answers nothing.
+    if (item.operation === undefined && item.directory === undefined && item.search === undefined) return fail(`${field}.operation`);
     kinds.add(item.kind);
-    // An operation the package does not declare, or a write one, cannot read a source.
-    const named = (value: unknown, name: string): {name: string; capability: string} | undefined => {
+    // An operation the package does not declare, or a write one, cannot read.
+    const named = (value: unknown): {name: string; capability: string} | undefined => {
       if (value === undefined) return undefined;
       const operation = typeof value === 'string' ? operations.find(candidate => candidate.name === value) : undefined;
       if (operation === undefined || operation.access !== 'read') return undefined;
       return {name: operation.name, capability: operation.capability};
     };
-    const content = named(item.operation, `${field}.operation`);
+    const content = named(item.operation), directory = named(item.directory), search = named(item.search);
     if (item.operation !== undefined && content === undefined) return fail(`${field}.operation`);
-    const directory = named(item.directory, `${field}.directory`);
     if (item.directory !== undefined && directory === undefined) return fail(`${field}.directory`);
+    if (item.search !== undefined && search === undefined) return fail(`${field}.search`);
     return {kind: item.kind as ResourceKind, ...(content === undefined ? {} : {operation: content.name, capability: content.capability}),
-      ...(directory === undefined ? {} : {directory: directory.name, directoryCapability: directory.capability})};
+      ...(directory === undefined ? {} : {directory: directory.name, directoryCapability: directory.capability}),
+      ...(search === undefined ? {} : {search: search.name, searchCapability: search.capability})};
   });
 }

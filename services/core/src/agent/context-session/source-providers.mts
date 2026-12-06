@@ -28,6 +28,10 @@ export interface ContextSourceRead {
  * this boundary as `PluginDeclaredError`; anything else is a failure of the plugin
  * machinery. */
 export type ContextSourceRunner = (read: ContextSourceRead) => Promise<unknown>;
+/** The questions an entry of `agent.contextSources` may declare beside the content
+ * read (plan 6.5): the directory of a kind, and the candidates of a kind that
+ * match a query. */
+export type ContextQuestion = 'directory' | 'search';
 
 export class ContextSourceProviders {
   private constructor(private readonly providers: ReadonlyMap<string, ContextSourceProvider>, private readonly run: ContextSourceRunner) {}
@@ -62,11 +66,14 @@ export class ContextSourceProviders {
 
   /** A named question of the kind, answered by the declared operation on the
    * package's own connection. Refused when the kind's provider declares none. */
-  async question(kind: string, name: 'directory', payload: JsonValue, signal?: AbortSignal): Promise<unknown> {
+  async question(kind: string, name: ContextQuestion, payload: JsonValue, signal?: AbortSignal): Promise<unknown> {
     const provider = this.provider(kind);
     if (provider === null) throw new Error('SourceUnavailable');
-    if (name === 'directory' && (provider.directory === undefined || provider.directoryCapability === undefined)) throw new Error('SourceUnavailable');
-    const asked: ContextSourceProvider = name === 'directory' ? {...provider, operation: provider.directory!, capability: provider.directoryCapability!} : provider;
+    // The entry carries one operation per question; the content read is not asked.
+    const operation = name === 'directory' ? provider.directory : provider.search;
+    const capability = name === 'directory' ? provider.directoryCapability : provider.searchCapability;
+    if (operation === undefined || capability === undefined) throw new Error('SourceUnavailable');
+    const asked: ContextSourceProvider = {...provider, operation, capability};
     // A placeholder resource: the question's payload replaces it in the dispatch.
     const resource = {kind: provider.kind, resourceId: ''} as unknown as Resource;
     return await this.run({provider: asked, resource, question: payload, ...(signal === undefined ? {} : {signal})});

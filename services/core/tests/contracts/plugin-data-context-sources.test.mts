@@ -23,6 +23,8 @@ import {PluginDataService} from '../../src/plugin-data/service.mts';
 import {decodeContextSources, type PluginContextSource} from '../../src/plugin-data/context-sources.mts';
 import {RESOURCE_KINDS, type Resource, type ResourceKind} from '../../src/agent/context-session/sources/contracts.mts';
 import {ContextSourceProviders} from '../../src/agent/context-session/source-providers.mts';
+import {searchResources} from '../../src/agent/context-session/index.mts';
+import {Error as ContextSessionError} from '../../src/agent/context-session/error.mts';
 import {grants} from '../../src/agent/context-session/resource-grants.mts';
 import {ResourceTools, registration as resourceRegistration} from '../../src/agent/context-session/resource-tools.mts';
 import {insertIn, read as readSubmission, SqliteSubmissionStore} from '../../src/agent/repository/submissions.mts';
@@ -45,6 +47,23 @@ const PAGE = (digit: number) => `10000000-0000-4000-8000-00000000000${digit}`;
 const TITLES = ['Page one', 'Page two', 'Page refusing', 'Page losing', 'Page misshapen'] as const;
 const BODIES = ['The first page mentions zephyr.', 'The second page mentions zephyr too.', '', '', ''] as const;
 const MIGRATION = 'create table sample_pages__pages (id text primary key, body text not null, revision integer not null);';
+const SHELVES = 'sample-shelves', INDEX = 'sample-index', SEARCH = 'search_shelves';
+/** The same page table, under each package's own prefix: a package's tables are the ones that carry it. */
+const tableOf = (id: string) => `${id.replaceAll('-', '_')}__pages`;
+const migrationOf = (id: string) => `create table ${tableOf(id)} (id text primary key, body text not null, revision integer not null);`;
+const statementsOf = (id: string): Record<string, Statement> => ({get: ['read', `select body, revision from ${tableOf(id)} where id = ?1`, [['text', false]], [['text', false], ['integer', false]]]});
+/** A search question answered with one candidate whose label names the operation asked, the kind it was asked for and the query, so a test can see what the package received. */
+const SEARCH_HANDLER = `  async ${SEARCH}({payload, operation}) {
+    const request = payload.request;
+    if (request.question !== 'search') throw new BackendFailure('unavailable', '这个包只回答搜索问询。');
+    if (request.query === 'crash') process.exit(3);
+    if (request.query === 'misshapen') return {not: 'a search'};
+    const resource = request.kind === 'paper' ? {kind: 'paper', resourceId: 'served-item', attachmentId: 'served-att', pageIndex: null}
+      : request.kind === 'manuscriptFile' ? {kind: 'manuscriptFile', resourceId: ${JSON.stringify(PAGE(2))}, path: 'served.tex'}
+      : {kind: request.kind, resourceId: ${JSON.stringify(PAGE(3))}};
+    return {candidates: [{resource, label: [operation, request.kind, request.query].join(' ')}]};
+  },
+`;
 const STATEMENTS: Record<string, Statement> = {
   get: ['read', 'select body, revision from sample_pages__pages where id = ?1', [['text', false]], [['text', false], ['integer', false]]],
 };
@@ -52,7 +71,7 @@ const BACKEND = `#!/usr/bin/env node
 import {serveBackend, BackendFailure} from ${JSON.stringify(sdk)};
 const text = value => ({kind: 'text', value});
 await serveBackend({
-  async ${OPERATION}({payload, read}) {
+${SEARCH_HANDLER}  async ${OPERATION}({payload, read}) {
     const request = payload.request, last = request.resourceId.slice(-1);
     if (request.kind !== 'note') throw new BackendFailure('unavailable', '这个包不提供这类上下文来源。');
     if (last === '3') throw new BackendFailure('conflict', '这一页在读取时已改变。', {page: request.resourceId});
@@ -113,17 +132,23 @@ async function sql<T>(store: AppStore, operation: (db: Awaited<ReturnType<AppSto
   const guard = await store.connection();
   try {return await operation(guard.raw);} finally {await guard.close();}
 }
-/** The pages the sessions name in Core's records, and the bodies the package keeps. */
-async function seed(store: AppStore): Promise<void> {
+/** The pages the sessions name in Core's records. The page's own text is what
+ * Core reads when no package provides the kind. */
+async function seedPages(store: AppStore): Promise<void> {
   await sql(store, async db => {
     for (const [index, title] of TITLES.entries()) {
       const digit = index + 1;
       await db.run("insert into note_pages(id,title,created_at,updated_at) values (?1,?2,'now','now')", [PAGE(digit), title]);
-      // The page's own text, which is what Core reads when no package provides the kind.
       await db.run("insert into note_blocks(id,scope_kind,page_id,block_type,content_json,plain_text,created_at,updated_at) values (?1,'page',?2,'paragraph',?3,?4,'now','now')",
         [PAGE(digit), PAGE(digit), JSON.stringify({kind: 'inline', items: [{type: 'text', text: BODIES[index], styles: []}]}), BODIES[index]]);
-      await db.run("insert into sample_pages__pages (id, body, revision) values (?1, ?2, ?3)", [PAGE(digit), BODIES[index], digit]);
     }
+  });
+}
+/** The pages, and the bodies the `sample-pages` package keeps in its own table. */
+async function seed(store: AppStore): Promise<void> {
+  await seedPages(store);
+  await sql(store, async db => {
+    for (const [index] of TITLES.entries()) {const digit = index + 1; await db.run("insert into sample_pages__pages (id, body, revision) values (?1, ?2, ?3)", [PAGE(digit), BODIES[index], digit]);}
   });
 }
 /** A saved submission whose context names these pages. A source on its own is a
@@ -178,6 +203,13 @@ test('the context sources are checked with the package data: each names a kind o
     field([...source({kind: 'note'}), ...source({kind: 'note'})]), field(source({operation: 'unknown'})), field(source({operation: 'write_it'})), field(source({operation: 3})),
   ], ['agent.contextSources[0]', 'agent.contextSources[0]', 'agent.contextSources[0].kind', 'agent.contextSources[0].kind', 'agent.contextSources[1].kind',
     'agent.contextSources[0].operation', 'agent.contextSources[0].operation', 'agent.contextSources[0].operation']);
+  // A search question is declared like the content read (plan 6.5, second slice): a read operation of the package, kept with its capability. One entry may carry both.
+  assert.deepEqual(decodeContextSources([{kind: 'paper', operation: 'read_it', search: 'read_it'}, {kind: 'manuscriptFile', search: 'read_it'}], operations, true, () => assert.fail('valid')),
+    [{kind: 'paper', operation: 'read_it', capability: CAPABILITY, search: 'read_it', searchCapability: CAPABILITY}, {kind: 'manuscriptFile', search: 'read_it', searchCapability: CAPABILITY}]);
+  // The search, too, is an operation that reads; an entry with no read and no question answers nothing.
+  assert.deepEqual([field([{kind: 'paper'}]), field(source({operation: undefined})), field([{kind: 'paper', search: 'write_it'}]), field([{kind: 'paper', search: 'unknown'}]),
+    field([{kind: 'paper', search: 3}]), field([{kind: 'paper', search: 'read_it', extra: 1}])],
+  ['agent.contextSources[0].operation', 'agent.contextSources[0].operation', 'agent.contextSources[0].search', 'agent.contextSources[0].search', 'agent.contextSources[0].search', 'agent.contextSources[0]']);
 });
 
 test('one application start offers each package for the kinds it alone claims; a kind two packages claim stays with Core and is reported', async t => {
@@ -291,4 +323,49 @@ test('after a restart the session is read by its original bytes, and its read co
   const changed = output(await reopened.authorizeAndExecute(request));
   assert.equal(changed.isError, false, JSON.stringify(changed.value));
   assert.equal((changed.value.text as string).includes('Changed while the application was closed.'), true, String(changed.value.text));
+});
+
+const searchRefused = (kind: string) => (cause: unknown) => cause instanceof ContextSessionError && cause.kind === kind && cause.toWire() === kind.slice(0, 1).toLowerCase() + kind.slice(1);
+test('the resource search asks a package through its backend for the kinds it declares a search for, under the search operation', async t => {
+  const f = await fixture(t);
+  await writePackage(join(f.packages, SHELVES), SHELVES, [migrationOf(SHELVES)], {backend: BACKEND, statements: statementsOf(SHELVES), operations: [[OPERATION, 'read'], [SEARCH, 'read']], capability: CAPABILITY,
+    agent: {contextSources: [{kind: 'paper', operation: OPERATION, search: SEARCH}, {kind: 'manuscriptFile', search: SEARCH}, {kind: 'structuredObject', operation: OPERATION}]}});
+  pluginDirectory(t, f);
+  const h = await launch(f);
+  await seedPages(h.store);
+  const providers = h.store.contextSourceProviders();
+  assert.ok(providers !== null);
+  // The entry keeps its content read and its question apart.
+  const paper = providers.provider('paper'), file = providers.provider('manuscriptFile');
+  assert.deepEqual([paper?.pluginId, paper?.operation, paper?.search, paper?.searchCapability, file?.operation, file?.search, file?.searchCapability],
+    [SHELVES, OPERATION, SEARCH, CAPABILITY, undefined, SEARCH, CAPABILITY]);
+  // Papers, then the notes Core reads itself, then files. A kind that has a content read is still asked under the search operation.
+  const plain = await searchResources(h.store.withContextSourceProviders(undefined), 'page');
+  assert.equal(plain.length, 5, JSON.stringify(plain)); assert.ok(plain.every(row => row.resource.kind === 'note'));
+  const served = (kind: 'paper' | 'manuscriptFile') => ({resource: kind === 'paper' ? {kind, resourceId: 'served-item', attachmentId: 'served-att', pageIndex: null}
+    : {kind, resourceId: PAGE(2), path: 'served.tex'}, label: `${SEARCH} ${kind} page`}) as const;
+  assert.deepEqual(await searchResources(h.store, 'page'), [served('paper'), ...plain, served('manuscriptFile')]);
+  // The backend left during the ask, or answered something that is not the kind's candidates: the search's storage failure, as every caller maps it.
+  for (const query of ['crash', 'misshapen']) await assert.rejects(searchResources(h.store, query), searchRefused('Unavailable'));
+  // The next search starts a backend afresh.
+  assert.deepEqual(await searchResources(h.store, 'page'), [served('paper'), ...plain, served('manuscriptFile')]);
+});
+
+test('a kind whose provider declares only a question is read by Core as it always was', async t => {
+  const f = await fixture(t);
+  await writePackage(join(f.packages, INDEX), INDEX, [migrationOf(INDEX)], {backend: BACKEND, statements: statementsOf(INDEX), operations: [[OPERATION, 'read'], [SEARCH, 'read']], capability: CAPABILITY,
+    agent: {contextSources: [{kind: 'note', search: SEARCH}]}});
+  pluginDirectory(t, f);
+  const h = await launch(f);
+  await seedPages(h.store);
+  // The kind has a provider, but one with no content read: nothing of the content is the package's.
+  const provider = h.store.contextSourceProviders()?.provider('note');
+  assert.deepEqual([provider?.pluginId, provider?.operation, provider?.search], [INDEX, undefined, SEARCH]);
+  const record = await session(h.store, [page(1), page(2)]), owner = new ResourceTools(h.store, record, null), one = await sourceId(h.store, record, TITLES[0]);
+  // The page's own current text, as Core reads it — not the text the package's content operation would state.
+  const read = output(await owner.authorizeAndExecute(call('research_read_source', {sourceId: one})));
+  assert.equal(read.isError, false, JSON.stringify(read.value));
+  assert.equal((read.value.text as string).includes(BODIES[0]), true, String(read.value.text)); assert.equal((read.value.text as string).includes('[note]'), false, String(read.value.text));
+  const found = output(await owner.authorizeAndExecute(call('research_search_sources', {query: 'zephyr'})));
+  assert.equal(found.isError, false, JSON.stringify(found.value)); assert.equal(found.value.total, 2);
 });

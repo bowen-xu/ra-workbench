@@ -14,6 +14,7 @@ import * as sources from './sources.mts';
 import * as queue from './queue.mts';
 import * as recommendation from './recommendation.mts';
 import {materializeIn, materializeWithContext} from './preparation.mts';
+import {askSearch} from './sources/search-questions.mts';
 export {materializeIn, materializeWithContext};
 export * as configuration from './configuration.mts'; export * as groupScope from './group-scope.mts'; export * as permissions from './permissions.mts'; export * as prepareStatus from './prepare-status.mts'; export * as queue from './queue.mts'; export * as recommendation from './recommendation.mts'; export * as references from './references.mts'; export * as resourceGrants from './resource-grants.mts'; export * as resourceTools from './resource-tools.mts'; export * as sources from './sources.mts'; export * as start from './start.mts'; export * as steering from './steering.mts'; export * as structured from './structured.mts'; export * as workspace from './workspace.mts';
 import {Error} from './error.mts';
@@ -24,7 +25,8 @@ export interface Preview {schemaVersion: number; conversationId: string; request
 export function preview(record: SubmissionRecord): Preview {return {schemaVersion: 1, conversationId: record.conversation_id, requestId: record.request_id, turnId: record.turn_id, contextSnapshotId: record.context_snapshot_id, input: record.input, queue: null};}
 export async function checkConversation(db: Connection, id: string): Promise<void> {let row; try {row = await db.get("select exists(select 1 from agent_conversations c where c.id=?1 and c.archived=0 and not exists(select 1 from agent_conversation_bindings b where b.conversation_id=c.id and b.resource_kind='manuscript')) as allowed", [id]);} catch {throw new Error('Unavailable');} if (isNilUuid(id) || !Boolean(row?.allowed)) throw new Error('ConversationUnavailable');}
 export const agentSearchContextResources = (store: AppStore, query: string): Promise<sources.Selection[]> => searchResources(store, query);
-export async function searchResources(store: AppStore, query: string): Promise<sources.Selection[]> {const guard = await store.connection(); try {return await sources.search(guard.raw, query);} finally {await guard.close();}}
+/** The kinds a package declares a search for are asked before the connection; the rest is Core's own read. */
+export async function searchResources(store: AppStore, query: string): Promise<sources.Selection[]> {const answered = await askSearch(store, query); const guard = await store.connection(); try {return await sources.search(guard.raw, query, answered);} finally {await guard.close();}}
 export const agentSearchContextCatalog = (store: AppStore, query: string): Promise<sources.Selection[]> => searchCatalog(store, query);
 export async function searchCatalog(store: AppStore, query: string): Promise<sources.Selection[]> {
   try{
