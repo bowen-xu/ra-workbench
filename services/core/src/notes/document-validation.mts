@@ -77,7 +77,8 @@ const INLINE_BLOCKS = ['paragraph', 'heading', 'bulletListItem', 'numberedListIt
 function expectedKind(type: string): string | null {
   if (INLINE_BLOCKS.includes(type)) return 'inline';
   switch (type) {case 'divider': return 'none'; case 'table': return 'table'; case 'image': case 'file': return 'asset'; case 'formulaBlock': return 'formula';
-    case 'childPage': case 'readingNoteReference': case 'researchObjectReference': return 'reference'; case 'unsupported': return 'unsupported'; default: return null;}
+    case 'childPage': case 'readingNoteReference': case 'researchObjectReference': return 'reference'; case 'unsupported': return 'unsupported';
+    case 'embed': return 'embed'; default: return null;}
 }
 function validateContent(block: NoteDocumentBlock, budget: ValidationBudget): void {
   const content = object(block.content, '块内容'), kind = content.kind;
@@ -113,6 +114,13 @@ function validateContent(block: NoteDocumentBlock, budget: ValidationBudget): vo
       return;
     }
     case 'unsupported': text(content, 'originalType', '原始块类型', 256n, budget); text(content, 'rawJson', '原始块数据', 2_000_000n, budget); return;
+    // The kind is a provider's own id. Its shape is the one the shared note
+    // decoder accepts; the content itself stays with the provider.
+    case 'embed': {
+      const kind = text(content, 'embedKind', '嵌入内容类型', 64n, budget);
+      if (!/^[a-z][a-z0-9_.-]{0,63}$/u.test(kind)) invalid('嵌入内容类型无效');
+      text(content, 'targetId', '嵌入目标', 128n, budget); text(content, 'labelSnapshot', '嵌入标签', 1000n, budget); return;
+    }
     default: invalid('不支持的块内容');
   }
 }

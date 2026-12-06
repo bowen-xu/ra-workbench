@@ -36,7 +36,8 @@ function blockText(value: JsonValue): string {
     case 'asset': return [string(value, 'displayName'), string(value, 'caption')].filter(part => part !== '').join(' ');
     case 'reference': return [string(value, 'labelSnapshot'), string(value, 'quoteSnapshot')].filter(part => part !== '').join(' ');
     case 'table': return array(jsonField(value, 'rows')).map(row => array(row).map(inlineText).join('\t')).filter(row => row !== '').join('\n');
-    case 'unsupported': return `[不支持的块：${string(value, 'originalType')}]`; default: return '';
+    case 'unsupported': return `[不支持的块：${string(value, 'originalType')}]`;
+    case 'embed': return string(value, 'labelSnapshot'); default: return '';
   }
 }
 /** The caller validates the canonical tree once; this projection reads no candidate or file. */

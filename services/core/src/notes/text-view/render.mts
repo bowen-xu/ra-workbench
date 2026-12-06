@@ -127,6 +127,9 @@ export function renderBlock(block: NoteDocumentBlock): string {
     case 'unsupported': {
       const handle = get(block.props, 'opaqueHandle'); text = `<file src="opaque://${typeof handle === 'string' ? handle : sha256(encodeCanonicalJsonValue(content))}" name="${escape(string(content, 'originalType'))}"/>`; break;
     }
+    // A plugin owns the target and Core cannot check it, so the authoring view
+    // shows the reference as an opaque block: keep, move or remove it, never invent one.
+    case 'embed': text = `<file src="opaque://${sha256(NoteDocumentBlockSerde.encode(block))}" name="embed"/>`; break;
     default: throw new Error('unknown block content');
   }
   let attributes = '';

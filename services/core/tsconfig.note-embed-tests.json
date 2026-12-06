@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.runtime-tests.json",
+  "include": [
+    "src/**/*.mts",
+    "src/**/*.ts",
+    "tests/contracts/note-embed-block.test.mts",
+    "tests/original/notes/document-save-fixture.mts"
+  ],
+  "exclude": []
+}
