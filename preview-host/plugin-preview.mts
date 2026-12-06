@@ -26,6 +26,28 @@ interface ResolveContext {resolve(id: string, importer?: string, options?: {skip
 const sha = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 const ignored = new Set(["node_modules", ".dependencies", ".cache", "artifacts", "build", "dist"]);
 const asset = /\.(?:css|json|svg|png|jpe?g|gif|webp|md|woff2?|ttf|otf|wasm)$/u;
+/** The packages that have to be one copy for a plugin's sources and the
+ * Workbench they run on: the editors, their state and what the SDK holds. */
+export const SHARED_WITH_HOST: readonly string[] = ["react", "react-dom", "@research-assistant/core", "@research-assistant/data", "@research-assistant/writing", "@research-assistant/workbench-sdk",
+  "@tiptap/pm", "@blocknote/core", "@blocknote/react", "@ariakit/react", "sonner", "@codemirror/state", "@codemirror/view", "@codemirror/autocomplete", "@codemirror/language",
+  "@codemirror/merge", "@codemirror/commands", "@codemirror/search", "@tiptap/core", "pdfjs-dist"];
+
+const DEFAULT_PREVIEW_PORT = 5173;
+const REACT_ENTRIES = /^react(?:-dom)?\//u;
+// Vite does not tell a configuration what its command line asked for.
+const portRequested = (): boolean => process.argv.slice(2).some(argument => /^(?:--port(?:=|$)|--strictPort$)/u.test(argument));
+/** Says so when the preview could not take its usual port and took another.
+ * The banner Vite prints next carries the address. */
+const portNotice = {
+  name: "plugin-preview-port",
+  configureServer(server: {readonly httpServer?: {once(event: "listening", listener: () => void): unknown; address(): string | {readonly port: number} | null}}): void {
+    server.httpServer?.once("listening", () => {
+      const address = server.httpServer?.address();
+      const port = address !== null && typeof address === "object" ? address.port : undefined;
+      if (!portRequested() && port !== undefined && port !== DEFAULT_PREVIEW_PORT) console.log(`[preview] port ${DEFAULT_PREVIEW_PORT} is in use; using port ${port}`);
+    });
+  },
+};
 
 async function files(directory: string): Promise<string[]> {
   const entries = await fs.readdir(directory, {withFileTypes: true});
@@ -63,7 +85,9 @@ export async function emitPreviewModules({root, config, sourceRoots, output, wor
       throw new Error("preview_private_source_dependency: " + file);
     }
   }
-  for (const file of sources.filter((file: string) => (asset.test(file) || file.endsWith(".d.ts") || file.includes("/.generated/") && file.endsWith(".js"))
+  // Assets, declarations and the generated scripts: a dev server resolves the
+  // generated files by name, and the note query engine's module wrapper is `.mjs`.
+  for (const file of sources.filter((file: string) => (asset.test(file) || file.endsWith(".d.ts") || file.includes("/.generated/") && /\.m?js$/u.test(file))
     && !/^(?:package|tsconfig[^/]*|public-modules)\.json$/u.test(path.basename(file)))) {
     const target = path.join(output, path.relative(root, file));
     await fs.mkdir(path.dirname(target), {recursive: true});
@@ -285,7 +309,10 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
   return {
     root: preview, publicDir: path.join(host, "public"), clearScreen: false,
     define: {__APP_VERSION__: JSON.stringify(metadata.version), __RUNTIME_PLUGINS__: false},
-    plugins: [react(), {name: "dependency-preview-bindings", enforce: "pre", resolveId(id: string) {
+    plugins: [react(), portNotice, {name: "dependency-preview-bindings", enforce: "pre", resolveId(id: string) {
+      // React ships CommonJS. Bound to its file, a named import has nothing to
+      // bind to and the page stays blank; the dependency optimizer wraps it.
+      if (REACT_ENTRIES.test(id)) return undefined;
       for (const [name, packageDirectory] of Object.entries(dependencyDirectories)) {
         if (!id.startsWith(name + "/")) continue;
         const subpath = id.slice(name.length + 1);
@@ -299,17 +326,18 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
       }
       return undefined;
     }}, {name: "public-workbench-preview-bindings", enforce: "pre", resolveId: resolvePublic}],
-    optimizeDeps: {include: ["daff"], exclude: ["@research-assistant/workbench-preview", "@research-assistant/workbench-sdk",
+    optimizeDeps: {exclude: ["@research-assistant/workbench-preview", "@research-assistant/workbench-sdk",
       ...Object.keys(own.dependencies ?? {}).filter((name: string) => name.endsWith("-preview"))]},
     ssr: {noExternal: [/^@research-assistant\//u]},
-    resolve: {dedupe: ["react", "react-dom", "@research-assistant/core", "@research-assistant/data", "@research-assistant/writing", "@research-assistant/workbench-sdk",
-      "@tiptap/pm", "@blocknote/core", "@blocknote/react", "@ariakit/react", "sonner", "@codemirror/state", "@codemirror/view", "@codemirror/autocomplete", "@codemirror/language",
-      "@codemirror/merge", "@codemirror/commands", "@codemirror/search", "@tiptap/core", "pdfjs-dist"],
+    resolve: {dedupe: [...SHARED_WITH_HOST],
       alias: {...dependencyAliases,
         "decode-named-character-reference": dependency("decode-named-character-reference"),
         "hast-util-from-html-isomorphic": dependency("hast-util-from-html-isomorphic"),
         "node-fetch": path.join(host, "modules/apps/web/src/shims/citationFetch.js"),
         "sync-fetch": path.join(host, "modules/apps/web/src/shims/citationSyncFetch.js")}},
-    server: {port: 5173, strictPort: true, fs: {allow: [root, host, await fs.realpath(path.join(host, "public")), ...hostDependencies(host)]}},
+    // The usual port is a preference: while another preview holds it, this one
+    // takes the next free port and says so. A port asked for on the command
+    // line is held strictly.
+    server: {port: DEFAULT_PREVIEW_PORT, strictPort: portRequested(), fs: {allow: [root, host, await fs.realpath(path.join(host, "public")), ...hostDependencies(host)]}},
   };
 }
