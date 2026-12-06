@@ -2,6 +2,7 @@ import {constants} from 'node:fs';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {mkdir, open, readFile, realpath, rm, type FileHandle} from 'node:fs/promises';
+import {createServer as createNetServer} from 'node:net';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {createServer} from 'vite';
@@ -9,6 +10,49 @@ import {lockDescriptor} from '../packages/node-runtime/src/file-lock.mts';
 import {buildDesktopDevelopmentGeneration} from './desktop-development-generation.mts';
 import {desktopDevelopmentLauncher} from './desktop-development-launcher.mts';
 import {DesktopDevelopmentSupervisor, type DevelopmentApplication} from './desktop-development-supervisor.mts';
+
+const DEFAULT_DEVELOPMENT_PORT = 5173;
+const PORT_PROBE_ATTEMPTS = 100;
+const AUTO_PORT_LISTEN_RETRIES = 5;
+
+async function tryBindDevelopmentPort(port: number): Promise<number | undefined> {
+  const probe = createNetServer();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      probe.once('error', reject);
+      probe.listen(port, '127.0.0.1', resolve);
+    });
+    const address = probe.address();
+    return address !== null && typeof address !== 'string' ? address.port : undefined;
+  } catch (cause) {
+    if (cause && typeof cause === 'object' && 'code' in cause && (cause.code === 'EADDRINUSE' || cause.code === 'EACCES')) return undefined;
+    throw cause;
+  } finally {
+    await new Promise<void>(resolve => {
+      if (!probe.listening) resolve();
+      else probe.close(() => resolve());
+    });
+  }
+}
+
+/** Pick the first free loopback port starting from `preferred`, falling back
+ * to an OS-assigned ephemeral port if the sequential range is occupied. */
+export async function selectDevelopmentPort(preferred = DEFAULT_DEVELOPMENT_PORT, attempts = PORT_PROBE_ATTEMPTS): Promise<number> {
+  for (let offset = 0; offset < attempts; offset += 1) {
+    const candidate = preferred + offset;
+    if (candidate > 65535) break;
+    const bound = await tryBindDevelopmentPort(candidate);
+    if (bound !== undefined) return bound;
+  }
+  const ephemeral = await tryBindDevelopmentPort(0);
+  if (ephemeral === undefined) throw new Error('DESKTOP_DEV_PORT_UNAVAILABLE');
+  return ephemeral;
+}
+
+function isPortInUseError(cause: unknown): boolean {
+  if (cause && typeof cause === 'object' && 'code' in cause && cause.code === 'EADDRINUSE') return true;
+  return cause instanceof Error && /Port \d+ is already in use/u.test(cause.message);
+}
 
 export interface DevelopmentEvent {readonly kind: 'ready' | 'build-error'; readonly generation?: string; readonly processId?: number; readonly coreProcessId?: number; readonly launchStartedAtMs?: number; readonly coreReadyAtMs?: number; readonly message?: string}
 export interface ElectronDevelopmentOptions {
@@ -30,26 +74,50 @@ export async function acquireDevelopmentProfileLock(profile: string): Promise<Fi
 
 export async function startElectronDevelopment(options: ElectronDevelopmentOptions = {}) {
   const root = await realpath(options.root ?? fileURLToPath(new URL('../', import.meta.url)));
-  const port = options.port ?? 5173;
-  if (!Number.isSafeInteger(port) || port < 1024 || port > 65535) throw new Error('DESKTOP_DEV_PORT_INVALID');
+  const explicitPort = options.port;
+  if (explicitPort !== undefined && (!Number.isSafeInteger(explicitPort) || explicitPort < 1024 || explicitPort > 65535)) {
+    throw new Error('DESKTOP_DEV_PORT_INVALID');
+  }
   const profile = path.resolve(options.profile ?? path.join(root, '.tmp/desktop-development/profile'));
   await mkdir(profile, {recursive: true});
   if (!(await realpath(profile)).startsWith(await realpath(path.join(root, '.tmp')) + path.sep)) throw new Error('DESKTOP_DEV_PROFILE_DENIED');
   const profileLock = await acquireDevelopmentProfileLock(profile);
-  const renderer = `http://127.0.0.1:${port}`;
   let metadata: {version: string};
   try {metadata = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')) as {version: string};}
   catch (cause) {await profileLock.close(); throw cause;}
-  let server: Awaited<ReturnType<typeof createServer>>;
-  try {
-    server = await createServer({root: path.join(root, 'apps/web'), configFile: path.join(root, 'apps/web/vite.config.ts'),
-      mode: 'desktop-development', envDir: false, clearScreen: false, cacheDir: path.join(root, '.cache/vite-desktop-development'),
-      define: {__APP_VERSION__: JSON.stringify(metadata.version)}, server: {host: '127.0.0.1', port, strictPort: true,
-        cors: {origin: renderer}, ws: {host: '127.0.0.1', clientPort: port, protocol: 'ws'},
-        fs: {deny: ['**/confidential/**', '**/.git/**', '**/.env*', '**/*.{crt,pem}', '**/id_rsa*']},
-        watch: {ignored: ['**/.tmp/**', '**/.cache/**']},
-      }});
-  } catch (cause) {await profileLock.close(); throw cause;}
+  let port = explicitPort ?? await selectDevelopmentPort();
+  let renderer = `http://127.0.0.1:${port}`;
+  let server: Awaited<ReturnType<typeof createServer>> | undefined;
+  const maxAttempts = explicitPort === undefined ? AUTO_PORT_LISTEN_RETRIES : 1;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    renderer = `http://127.0.0.1:${port}`;
+    let candidate: Awaited<ReturnType<typeof createServer>> | undefined;
+    try {
+      candidate = await createServer({root: path.join(root, 'apps/web'), configFile: path.join(root, 'apps/web/vite.config.ts'),
+        mode: 'desktop-development', envDir: false, clearScreen: false, cacheDir: path.join(root, '.cache/vite-desktop-development'),
+        define: {__APP_VERSION__: JSON.stringify(metadata.version)}, server: {host: '127.0.0.1', port, strictPort: true,
+          cors: {origin: renderer}, ws: {host: '127.0.0.1', clientPort: port, protocol: 'ws'},
+          fs: {deny: ['**/confidential/**', '**/.git/**', '**/.env*', '**/*.{crt,pem}', '**/id_rsa*']},
+          watch: {ignored: ['**/.tmp/**', '**/.cache/**']},
+        }});
+      await candidate.listen();
+      server = candidate;
+      break;
+    } catch (cause) {
+      await candidate?.close();
+      if (explicitPort === undefined && attempt + 1 < maxAttempts && isPortInUseError(cause)) {
+        port = await selectDevelopmentPort(port + 1);
+        continue;
+      }
+      await profileLock.close();
+      throw cause;
+    }
+  }
+  if (server === undefined) {await profileLock.close(); throw new Error('DESKTOP_DEV_PORT_UNAVAILABLE');}
+  if (explicitPort === undefined && port !== DEFAULT_DEVELOPMENT_PORT) {
+    console.log(`[desktop-development] port ${DEFAULT_DEVELOPMENT_PORT} in use; using ${renderer}`);
+  }
+  const activeServer = server;
   const finished = Promise.withResolvers<number>();
   let check: ((action: string, pageId?: string, payload?: Record<string, unknown>) => Promise<unknown>) | undefined;
   let closing: Promise<void> | undefined, timer: ReturnType<typeof setTimeout> | undefined, stopRequested = false;
@@ -134,22 +202,22 @@ export async function startElectronDevelopment(options: ElectronDevelopmentOptio
     if (timer !== undefined) clearTimeout(timer);
     timer = setTimeout(() => {timer = undefined; supervisor.rebuild();}, 120);
   };
-  server.watcher.add(selected); server.watcher.on('all', (_event, file) => changed(path.resolve(file)));
+  activeServer.watcher.add(selected); activeServer.watcher.on('all', (_event, file) => changed(path.resolve(file)));
   async function close(): Promise<void> {
     stopRequested = true;
     if (closing !== undefined) return closing;
     const operation = (async () => {
       if (timer !== undefined) clearTimeout(timer);
-      try {await supervisor.close(); await server.close(); finished.resolve(0);}
+      try {await supervisor.close(); await activeServer.close(); finished.resolve(0);}
       finally {await profileLock.close();}
     })();
     closing = operation;
     void operation.catch(() => {if (closing === operation) closing = undefined;});
     return operation;
   }
-  try {await server.listen(); supervisor.rebuild();}
-  catch (cause) {await server.close(); await profileLock.close(); throw cause;}
-  return {finished: finished.promise, close, server, profile,
+  try {supervisor.rebuild();}
+  catch (cause) {await activeServer.close(); await profileLock.close(); throw cause;}
+  return {finished: finished.promise, close, server: activeServer, profile, port, renderer,
     verify: (action: string, pageId?: string, payload?: Record<string, unknown>) => check?.(action, pageId, payload) ?? Promise.reject(new Error('DESKTOP_DEV_CHECK_NOT_READY'))};
 }
 

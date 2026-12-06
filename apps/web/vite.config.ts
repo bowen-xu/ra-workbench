@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath, URL } from "node:url";
 import path from "node:path";
@@ -6,6 +6,21 @@ import { createRequire } from "node:module";
 import {workbenchCompositionPlugin} from "./workbenchCompositionPlugin.ts";
 import {runtimeSdkPlugin, workbenchSdkSourcePlugin} from "./runtimeSdkPlugin.ts";
 
+const DEFAULT_PREVIEW_PORT = 5173;
+// Vite does not tell a configuration what its command line asked for.
+const portRequested = process.argv.slice(2).some(argument => /^(?:--port(?:=|$)|--strictPort$)/u.test(argument));
+
+/** Says so when the preview could not take its usual port and took another.
+ * The banner Vite prints next carries the address. */
+function portNotice(): Plugin {
+  return {name: "workbench-preview-port", configureServer(server) {
+    server.httpServer?.once("listening", () => {
+      const address = server.httpServer?.address();
+      const port = address !== null && typeof address === "object" ? address.port : undefined;
+      if (!portRequested && port !== undefined && port !== DEFAULT_PREVIEW_PORT) console.log(`[preview] port ${DEFAULT_PREVIEW_PORT} is in use; using port ${port}`);
+    });
+  }};
+}
 
 export default defineConfig(({command, mode}) => {
   const selection = "none";
@@ -16,7 +31,7 @@ export default defineConfig(({command, mode}) => {
       __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? "0.0.0"),
       __RUNTIME_PLUGINS__: runtime === "1",
     },
-    plugins: [react(), workbenchCompositionPlugin(selection), workbenchSdkSourcePlugin(), runtimeSdkPlugin(runtime, selection)],
+    plugins: [react(), workbenchCompositionPlugin(selection), workbenchSdkSourcePlugin(), runtimeSdkPlugin(runtime, selection), portNotice()],
     resolve: {
       // Runtime plugin bundles import the public React facade from the Core
       // resource protocol. Dedupe the linked workspace copies so that facade
@@ -50,8 +65,11 @@ export default defineConfig(({command, mode}) => {
       ],
     },
     server: {
-      port: 5173,
-      strictPort: true,
+      port: DEFAULT_PREVIEW_PORT,
+      // The usual port is a preference: while another preview holds it, this
+      // one takes the next free port and says so. A port asked for on the
+      // command line is held strictly, as the desktop launcher holds its own.
+      strictPort: portRequested,
     },
   };
 });

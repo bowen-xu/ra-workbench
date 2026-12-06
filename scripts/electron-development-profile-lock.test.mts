@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {spawn} from 'node:child_process';
 import {mkdtemp, mkdir, rm} from 'node:fs/promises';
+import {createServer as createNetServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import path from 'node:path';
 import {test} from 'node:test';
+import {selectDevelopmentPort} from './electron-development.mts';
 
 const helper = pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), 'electron-development.mts')).href;
 function childCode(hold: boolean): string {
@@ -23,3 +25,18 @@ test('independent desktop development supervisors cannot share one profile', asy
   assert.match(Buffer.concat(errors).toString(), /DESKTOP_DEV_PROFILE_BUSY/u);
   first.stdin.end(); await once(first, 'exit');
 });
+
+test('selectDevelopmentPort skips occupied ports and selects the next free port', async t => {
+  const occupied = createNetServer();
+  await new Promise<void>((resolve, reject) => {
+    occupied.once('error', reject);
+    occupied.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(() => new Promise<void>(resolve => occupied.close(() => resolve())));
+  const address = occupied.address();
+  assert.ok(address !== null && typeof address !== 'string');
+  const chosen = await selectDevelopmentPort(address.port);
+  assert.notEqual(chosen, address.port);
+  assert.ok(chosen >= 1024 && chosen <= 65535);
+});
+

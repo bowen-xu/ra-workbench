@@ -188,7 +188,8 @@ identifier `com.bowenxu.research-assistant` 进行 ad-hoc 签名和 DMG 校验�
   不自动重建临时 App。默认开发资料位于 `.tmp/desktop-development/profile`，当前启动器
   限 macOS arm64。前端更新交给 Vite；Core／main／preload 修改先严格增量构建并冻结本次
   自有产物，成功后经过原界面保存／退出门控，等待实际退出才替换整套应用。编译失败保留
-  原窗口；保存未放行时继续等待，终端中断也请求同一退出流程。
+  原窗口；保存未放行时继续等待，终端中断也请求同一退出流程。渲染开发服务默认使用 5173
+  端口；该端口被占用时自动改用下一个可用端口，并在终端提示实际地址。
 - `pnpm dev:web`：只启动 `apps/web` 的 Vite renderer 开发服务，不启动 Electron、preload
   或 Node Core。
 - `pnpm check:desktop-development-contracts`：严格检查桌面／开发脚本，执行调度、代理
