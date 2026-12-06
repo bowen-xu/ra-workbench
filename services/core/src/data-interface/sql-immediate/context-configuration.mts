@@ -7,6 +7,7 @@ import {ContextSessionError} from '../../agent/context-session/error.mts';
 import * as configuration from '../../agent/context-session/configuration.mts';
 import type {Configuration} from '../../agent/context-session/configuration.mts';
 import type {LabelAnswers} from '../../agent/context-session/label-questions.mts';
+import type {InventoryAnswers} from '../../agent/context-session/inventory-questions.mts';
 import {seedExistingStructuredContext} from '../../ai/index.mts';
 import {WritingScope, type WritingResourceSource} from '../../agent/writing-resources.mts';
 import {AiError} from '../../ai/error.mts';
@@ -150,10 +151,10 @@ export async function contextConfigurationEnvironment(database: Database, reques
     if (entered) throw cause; throw new ContextConfigurationFailure('Storage', admissionError(operation, cause));
   }
 }
-export function saveContextConfiguration(database: Database, intent: ContextConfigurationIntent, writing: WritingResourceSource | null = null, answers?: LabelAnswers): Promise<SqlImmediateReceipt> {
-  return saveContextConfigurationWithScope(database, intent, writing ? WritingScope.Static(writing) : null, answers);
+export function saveContextConfiguration(database: Database, intent: ContextConfigurationIntent, writing: WritingResourceSource | null = null, answers?: LabelAnswers, inventories?: InventoryAnswers): Promise<SqlImmediateReceipt> {
+  return saveContextConfigurationWithScope(database, intent, writing ? WritingScope.Static(writing) : null, answers, inventories);
 }
-export async function saveContextConfigurationWithScope(database: Database, intent: ContextConfigurationIntent, writing: WritingScope | null = null, answers?: LabelAnswers): Promise<SqlImmediateReceipt> {
+export async function saveContextConfigurationWithScope(database: Database, intent: ContextConfigurationIntent, writing: WritingScope | null = null, answers?: LabelAnswers, inventories?: InventoryAnswers): Promise<SqlImmediateReceipt> {
   intent = intent.clone();
   let identity: ReceiptIdentity;
   try {identity = intent.identity();} catch (cause) {if (!(cause instanceof SqlImmediateFailure)) throw cause; throw new ContextConfigurationFailure('Storage', cause);}
@@ -162,7 +163,7 @@ export async function saveContextConfigurationWithScope(database: Database, inte
     const operation = intent.operationId;
     if (intent.expectedEpoch !== fence.epoch) throw new SqlImmediateFailure('Conflict', diagnostic(operation, fence, 'context-configuration-save', 'data_epoch_changed'));
     await receipts.checkState(transaction, operation, fence, 'context-configuration-save'); await receipts.checkCrossKind(transaction, operation, fence, 'context-configuration-save');
-    try {await configuration.check(transaction, intent.conversationId, true); await configuration.validateWithScope(transaction, intent.state, writing ?? null, answers);}
+    try {await configuration.check(transaction, intent.conversationId, true); await configuration.validateWithScope(transaction, intent.state, writing ?? null, answers, inventories);}
     catch (cause) {throw business(cause, operation, fence, signal, 'context-configuration-validate');}
     const saved = await receipts.lookup(transaction, identity, fence, 'context-configuration-save'); if (saved) return saved;
     let current: Configuration | null;
