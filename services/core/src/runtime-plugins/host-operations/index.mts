@@ -5,6 +5,8 @@ import {ApplicationHandleError} from '../../runtime/app-handle.mts';
 import {RuntimePluginError, type RuntimePluginPackage} from '../index.mts';
 import {hasCapability, hasNativeOperation} from '../native/package.mts';
 import {PluginDataError} from '../../plugin-data/errors.mts';
+import {PluginCacheError} from '../cache/errors.mts';
+import {CORE_CACHE_CAPABILITY} from '../cache/service.mts';
 import type {PluginNativeOperationService} from './service.mts';
 
 /** The single wire command behind the SDK's plugin transport. */
@@ -41,6 +43,15 @@ export async function dispatchPluginOperation(context: CommandContext, requestId
   let request: PluginOperationRequest;
   try {
     request = decode(bytes);
+    // Core's own cache of a package (ADR 0018). It is selected before any
+    // operation a package declares, so no package can stand in for it.
+    if (request.capability === CORE_CACHE_CAPABILITY) {
+      const cache = context.application.tryState('PluginCacheService');
+      if (cache === null)
+        throw new PluginOperationError('plugin_operation_unavailable', '当前能力没有提供此操作。', {capability: request.capability, operation: request.operation});
+      const result = await cache.run(request.packageKey, request.operation, request.payload);
+      return {...identity, ok: true, result: {kind: 'json', bytes: encodeJsonValue(result)}};
+    }
     // Operations a package declares itself run in its own backend.
     const data = context.application.tryState('PluginDataService');
     if (data !== null && await data.serves(request.packageKey, request.capability, request.operation)) {
@@ -63,7 +74,8 @@ export async function dispatchPluginOperation(context: CommandContext, requestId
     }
     throw new PluginOperationError('plugin_operation_unavailable', '插件原生操作拥有者不可用。', diagnostic);
   } catch (cause) {
-    if (cause instanceof PluginOperationError || cause instanceof RuntimePluginError || cause instanceof PluginDataError) return declared(cause.toJSON());
+    if (cause instanceof PluginOperationError || cause instanceof RuntimePluginError || cause instanceof PluginDataError
+      || cause instanceof PluginCacheError) return declared(cause.toJSON());
     if (cause instanceof ApplicationHandleError) return {...identity, ok: false, error: {kind: 'runtime', failure: {code: cause.code, message: cause.message, phase: 'execute'}}};
     return {...identity, ok: false, error: {kind: 'runtime', failure: {code: 'CORE_PLUGIN_OPERATION_FAILED', message: 'Core plugin operation failed', phase: 'execute'}}};
   }

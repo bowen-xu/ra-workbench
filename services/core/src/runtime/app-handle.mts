@@ -32,6 +32,7 @@ import type {NativePreviewService} from '../runtime-plugins/native/index.mts';
 import type {LiteratureTraceService} from '../runtime-plugins/literature-trace/service.mts';
 import type {BrowserConnector} from '../browser-connector/index.mts';
 import type {PluginNativeOperationService} from '../runtime-plugins/host-operations/service.mts';
+import type {PluginCacheService} from '../runtime-plugins/cache/service.mts';
 
 /** Same unique owners registered by the original bootstrap; no renderer-controlled registry. */
 export interface ApplicationServices {
@@ -44,7 +45,7 @@ export interface ApplicationServices {
   SemanticIndexManager:SemanticIndexManager;ConceptRetrievalManager:ConceptRetrievalManager;ResearchExportManager:ResearchExportManager;
   ContentGcManager:ContentGcManager;CompileManager:CompileManager;NoteExportAssetReader:NoteExportAssetReader;
   NoteIndexManager:NoteIndexManager;NoteTransferManager:NoteTransferManager;NoteAssetManager:NoteAssetManager;NoteExportJobs:NoteExportJobs;
-  RuntimePluginCatalog:RuntimePluginCatalog;PluginDataService:PluginDataService;PluginNativeOperationService:PluginNativeOperationService;NativePreviewService:NativePreviewService;LiteratureTraceService:LiteratureTraceService;BrowserConnector:BrowserConnector;
+  RuntimePluginCatalog:RuntimePluginCatalog;PluginDataService:PluginDataService;PluginNativeOperationService:PluginNativeOperationService;NativePreviewService:NativePreviewService;LiteratureTraceService:LiteratureTraceService;PluginCacheService:PluginCacheService;BrowserConnector:BrowserConnector;
 }
 export interface AppHandle extends AppStoreApplication {
   appDataDirectory():string;appConfigurationDirectory():string;appConfigDirectory():string;appCacheDirectory():string;
