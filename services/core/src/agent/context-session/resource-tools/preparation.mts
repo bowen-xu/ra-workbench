@@ -1,5 +1,4 @@
 // Original resource_tools/preparation.rs: resolve authorized PDFs before body reads; discovery stays cheap.
-import {isJsonObject} from '@research-assistant/agent-core/primitives';
 import {checkModelSignal,type ToolCall} from '@research-assistant/agent-core/model';
 import {encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {Connection} from '../../../storage/connection.mts';
@@ -16,12 +15,12 @@ export async function selectedEntries(this: ResourceTools, db: Connection, call:
 }
 export async function prepareContent(this: ResourceTools, call: ToolCall,signal?:AbortSignal): Promise<void> {
   checkModelSignal(signal);
-  if (!['research_read_source', 'research_search_sources'].includes(call.name)) return; const pdfs: [string, string][] = []; const observe = () => call.name === 'research_read_source' && isJsonObject(call.arguments) && call.arguments.view === 'structured' ? undefined : this.inventoriesFor(signal); const labels = await this.labelsFor(call, signal); const inventories = await observe(); const guard = await this.store.connection();
+  if (!['research_read_source', 'research_search_sources'].includes(call.name)) return; const pdfs: [string, string][] = []; const labels = await this.labelsFor(call, signal); const inventories = await this.inventoriesFor(signal); const guard = await this.store.connection();
   try {for (const entry of await this.selectedEntries(guard.raw, call, labels, inventories)) if (entry.resource?.kind === 'paper') {const selected = entry.resource; let row; try {row = await guard.raw.get("select a.id from attachments a join bibliographic_items i on i.id=a.item_id where i.id=?1 and i.trashed_at is null and a.attachment_kind='pdf' and (?2 is null or a.id=?2) order by a.created_at,a.id limit 1", [selected.resourceId, selected.attachmentId]); if (row === undefined || typeof row.id !== 'string') throw new Error('SourceUnavailable');} catch {throw new Error('SourceUnavailable');} if (!pdfs.some(([id, file]) => id === selected.resourceId && file === row.id)) pdfs.push([selected.resourceId, row.id]);}} finally {await guard.close();}
   for (const [item, attachment] of pdfs) {
     checkModelSignal(signal);
     const labels = await this.labelsFor(call, signal);
-    const inventories = await observe();
+    const inventories = await this.inventoriesFor(signal);
     const guard = await this.store.connection(); try {if (!(await this.selectedEntries(guard.raw, call, labels, inventories)).some(entry => entry.resource?.kind === 'paper' && entry.resource.resourceId === item && (entry.resource.attachmentId === null || entry.resource.attachmentId === attachment))) throw new Error('SourceUnavailable');} finally {await guard.close();}
     const preparation = this.store.doclingPreparation(); if (preparation === undefined) continue; let run; try {run = await preparation.ensure(this.store, item, attachment,signal);checkModelSignal(signal);} catch {checkModelSignal(signal);throw new Error('PaperParseFailed');} if (!['success', 'partial_success'].includes(run.parseStatus) || run.jsonContent == null) throw new Error('PaperParseFailed');
   }
