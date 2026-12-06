@@ -25,9 +25,10 @@ export async function providedEntries(tools: ResourceTools, call: ToolCall, sign
   const providers = tools.store.contextSourceProviders();
   if (providers === null) return [];
   const labels = await tools.labelsFor(call, signal);
+  const inventories = await tools.inventoriesFor(signal);
   const guard = await tools.store.connection();
   try {
-    const selected = await tools.selectedEntries(guard.raw, call, labels);
+    const selected = await tools.selectedEntries(guard.raw, call, labels, inventories);
     return selected.flatMap(entry => {
       if (entry.resource === null) return [];
       const provider = providers.provider(entry.resource.kind);
@@ -78,9 +79,15 @@ export async function runtimeSourceRead(this: ResourceTools, call: ToolCall, sig
   catch (cause) {const output = stoppedOutput(cause); if (output !== null) return output; throw cause;}
   checkModelSignal(signal);
   const labels = await this.labelsFor(call, signal);
+  const inventories = await this.inventoriesFor(signal);
   const guard = await this.store.connection();
   try {
-    const value = await this.evaluateWith(guard.raw, call, async (db, entry) => texts.get(entry.identity.sourceId) ?? this.read(db, entry), labels);
+    const value = await this.evaluateWith(guard.raw, call, async (db, entry) => {
+      const text = texts.get(entry.identity.sourceId);
+      if (text !== undefined) return text;
+      if (entry.resource !== null && this.store.contextSourceProviders()?.provider(entry.resource.kind)?.operation !== undefined) throw new Error('SourceUnavailable');
+      return this.read(db, entry);
+    }, labels, inventories);
     checkModelSignal(signal);
     return contextOutput({ok: true, value});
   } catch (cause) {

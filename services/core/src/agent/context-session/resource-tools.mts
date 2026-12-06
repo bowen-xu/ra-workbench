@@ -94,9 +94,10 @@ export class ResourceTools extends ToolExecutor {
   async evaluate(call: ToolCall,signal?:AbortSignal): Promise<JsonValue> {
     checkModelSignal(signal);
     const labels = await this.labelsFor(call, signal);
-    const inventories = call.name === 'research_list_sources' || call.name === 'research_find_sources' ? await this.inventoriesFor(signal) : undefined;
+    const rawContent = call.name === 'research_search_sources' || call.name === 'research_read_source' && !(isJsonObject(call.arguments) && call.arguments.view === 'structured');
+    const inventories = call.name === 'research_list_sources' || call.name === 'research_find_sources' || rawContent ? await this.inventoriesFor(signal) : undefined;
     checkModelSignal(signal);
-    const guard = await this.store.connection(); try {checkModelSignal(signal);const result=await this.evaluateWith(guard.raw, call, async (db, entry) => {checkModelSignal(signal);const value=await this.read(db,entry);checkModelSignal(signal);return value;}, labels, inventories);checkModelSignal(signal);return result;} finally {await guard.close();}
+    const guard = await this.store.connection(); try {checkModelSignal(signal);const result=await this.evaluateWith(guard.raw, call, async (db, entry) => {checkModelSignal(signal);if (rawContent && entry.resource !== null && this.store.contextSourceProviders()?.provider(entry.resource.kind)?.operation !== undefined) throw new Error('SourceUnavailable');const value=await this.read(db,entry);checkModelSignal(signal);return value;}, labels, inventories);checkModelSignal(signal);return result;} finally {await guard.close();}
   }
   async evaluateWith(db: Connection, call: ToolCall, read: (db: Connection, entry: Entry) => Promise<ContextText>, labels?: LabelAnswers, inventories?: InventoryAnswers): Promise<JsonValue> {
     const entries = await this.selectedEntries(db, call, labels, inventories);
