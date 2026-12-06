@@ -12,17 +12,36 @@
 // (`writing-submission-original/prepare-contract-original.test.mts`, five cases) runs through
 // the same stand-in. These contracts run no package: the real operation and its refusals run
 // in the writing plugin's `test:acceptance:session-scope`.
+//
+// The two families of the queue — the preview of a queued message and a queued compaction —
+// are prepared in the package the same way (plan 5.18, fourth step, eighth slice): Core states
+// the request with the identity of the family's receipt and the queue's part of the request,
+// and the participant admits the request before the record and books the queue's records
+// after it. A refusal the package declares is the family's own failure for the same refusal,
+// as the family's transaction stated it while Core prepared it itself: the queue preview kept
+// the steps of its materialization and the queue's domain answers, the queued compaction
+// stated every refusal of the materialization as the domain's answer. The participant's own
+// contracts are in `plugin-data-agent-sessions-preparation.test.mts`; the real operation
+// runs in the writing plugin's `test:acceptance:preparation`.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import type {AppStore} from '../../src/storage/app-store.mts';
-import type {SqlImmediateFailure} from '../../src/data-interface/sql-immediate/types.mts';
+import {SqlImmediateFailure} from '../../src/data-interface/sql-immediate/types.mts';
+import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {PluginDataError, PluginDeclaredError} from '../../src/plugin-data/errors.mts';
-import {WritingSubmissionError, WritingSubmissionService, count, db, fixture, request, v4, type Fixture} from '../original/agent/writing-submission-original/preparation-original-fixture.mts';
+import {WritingSubmissionError, WritingSubmissionService, count, db, fixture, request, v4, wireRequest, type Fixture} from '../original/agent/writing-submission-original/preparation-original-fixture.mts';
 import {sql} from '../original/agent/writing-submission-original/preparation-original-sql.mts';
 import {borrowMutable, must} from '../original/agent/model-contracts-original/fixture.mts';
 import type {WritingSubmissionRequest} from '../../src/agent/writing-submission.mts';
 import {KIND, kindsWith, scopeKinds} from './package-kind-fixture.mts';
+import {ownQueueFailure, queueFailure, type QueueFamily} from '../../src/agent/writing-submission/queue-failure.mts';
+import {InstructionReadError} from '../../src/agent/instructions.mts';
+import {CatalogError} from '@research-assistant/agent-core/conversation';
+import {SubmissionError} from '@research-assistant/agent-core/submission';
+import * as preview from '../../src/agent/writing-queue-preview.mts';
+import {QueuePreviewError} from '../../src/agent/writing-queue-preview.mts';
+import * as writingQueue from '../../src/agent/writing-queue.mts';
 
 /** A refusal as the caller receives it: the storage failure's class and its diagnostic —
  * the operation it names and the fields it carries beside its class, phase and cause. */
@@ -170,4 +189,172 @@ test('the stand-in declares the materialization\'s refusals as the writing packa
   assert.deepEqual([changed.kind, changed.safeCause], ['Conflict', 'writing_context_changed']);
   assert.deepEqual([archived.kind, archived.safeCause], ['Invalid', 'writing_binding_unavailable']);
   assert.equal(await count(f), before, 'a refused preparation left a record behind');
+});
+
+/** A failure of a queue family as its command states it: the domain's code alone, or the
+ * class with the fields of its diagnostic. */
+const stated = (failure: SqlImmediateFailure): unknown => {
+  const detail = failure.diagnostic();
+  return detail === undefined ? {domain: String((failure.reason as {code: unknown}).code)} : {kind: failure.kind, ...detail.toJSON()};
+};
+const domain = (code: string): unknown => ({domain: code});
+const diagnostic = (operationId: string, kind: string, phase: string, safeCause: string, rest: Readonly<Record<string, unknown>> = {}): unknown =>
+  ({kind, operationId, epoch: null, sqlFence: null, phase, sqliteCode: null, sqliteExtendedCode: null, safeCause, ...rest});
+const FAMILIES: readonly QueueFamily[] = ['preview', 'compaction'];
+const corruptCause = (family: QueueFamily): string => family === 'preview' ? 'queue_prepare_state_corrupt' : 'queued_compaction_state_corrupt';
+
+test("the refusal of a queue family's preparation that the package declares is the family's own failure for the same refusal", async t => {
+  const f = await fixture(t, true), before = await count(f), operation = v4(), epoch = randomUUID();
+  const declared = (code: string, details: Readonly<Record<string, JsonValue>>) => new PluginDeclaredError(code, 'the package refused the preparation', details);
+  const fence = {epoch, sqlFence: '7'};
+  for (const family of FAMILIES) {
+    // The queue's own records refused, as its transactions gave them: the domain's code and nothing beside it.
+    for (const code of ['InvalidInput', 'NotFound', 'Conflict', 'Busy', 'TooLarge', 'Unavailable']) {
+      assert.deepEqual(stated(queueFailure(family, operation, declared('conflict', {phase: 'queue-prepare', safeCause: 'queue_refused', domainCode: code, ...fence}))), domain(code), `${family}: ${code}`);
+    }
+    // A scope the package does not confirm and a request it refuses are the queue's own answers.
+    assert.deepEqual(stated(queueFailure(family, operation, declared('unbound', {}))), domain('NotFound'));
+    assert.deepEqual(stated(queueFailure(family, operation, declared('invalid_input', {}))), domain('InvalidInput'));
+    // Corrupt records are the failure that blocks the data owner, as the family's transaction stated it at its step.
+    assert.deepEqual(stated(queueFailure(family, operation, declared('corrupt', {phase: 'queue-prepare', safeCause: 'queue_refused', domainCode: 'Corrupt', ...fence}))), diagnostic(operation, 'Corrupt', 'queue-prepare', corruptCause(family)));
+    assert.deepEqual(stated(queueFailure(family, operation, declared('corrupt', {phase: 'queue-prepare', safeCause: corruptCause(family), ...fence}))), diagnostic(operation, 'Corrupt', 'queue-prepare', corruptCause(family), fence));
+    // A failure of the queue's SQL layer keeps the step and the codes SQLite gave.
+    assert.deepEqual(stated(queueFailure(family, operation, declared('unavailable', {phase: 'queue-prepare-previous', safeCause: 'sql_registration_failed', ...fence, sqliteCode: 'ConstraintViolation', sqliteExtendedCode: 1811}))),
+      diagnostic(operation, 'Unavailable', 'queue-prepare-previous', 'sql_registration_failed', {...fence, sqliteCode: 'ConstraintViolation', sqliteExtendedCode: 1811}));
+    // A code Core cannot read as one of these is not kept, and a class it does not know is a preparation that is unavailable.
+    assert.deepEqual(stated(queueFailure(family, operation, declared('conflict', {phase: 'queue-prepare', safeCause: 'queue_refused', domainCode: 'RetryLater'}))), domain('Unavailable'));
+    assert.deepEqual(stated(queueFailure(family, operation, declared('unavailable', {phase: 'queue-prepare', safeCause: 'sql_registration_failed', ...fence, sqliteCode: 'select secret from credentials', sqliteExtendedCode: 1.5}))),
+      diagnostic(operation, 'Unavailable', 'queue-prepare', 'sql_registration_failed', fence));
+    assert.deepEqual(stated(queueFailure(family, operation, declared('budget', {phase: 'queue-prepare', safeCause: 'over'}))), diagnostic(operation, 'Unavailable', 'queue-prepare', 'writing_preparation_unavailable'));
+  }
+  // The queue preview keeps the steps of its materialization, each with the cause the application documents for its class.
+  const materialization: readonly [string, string, string, string][] = [
+    ['conflict', 'writing_context_changed', 'Conflict', 'queue-prepare-context'],
+    ['invalid', 'writing_context_budget_exceeded', 'Invalid', 'queue-prepare-context'],
+    ['unavailable', 'writing_context_source_unavailable', 'Unavailable', 'queue-prepare-context'],
+    ['conflict', 'writing_instructions_unauthorized', 'Conflict', 'queue-prepare-instructions'],
+    ['invalid', 'writing_instructions_scope_invalid', 'Invalid', 'queue-prepare-instructions'],
+    ['invalid', 'writing_instructions_budget_exceeded', 'Invalid', 'queue-prepare-instructions'],
+    ['invalid', 'writing_instructions_encoding_invalid', 'Invalid', 'queue-prepare-instructions'],
+    ['unavailable', 'writing_instructions_platform_unsupported', 'Unavailable', 'queue-prepare-instructions'],
+    ['unavailable', 'writing_instructions_unavailable', 'Unavailable', 'queue-prepare-instructions'],
+    ['invalid', 'writing_input_invalid', 'Invalid', 'queue-prepare-input'],
+    ['conflict', 'writing_input_changed', 'Conflict', 'queue-prepare-input'],
+    ['unavailable', 'writing_input_unavailable', 'Unavailable', 'queue-prepare-input'],
+    ['unavailable', 'writing_grants_unavailable', 'Unavailable', 'queue-prepare-grants'],
+    ['unavailable', 'writing_model_preparation_unavailable', 'Unavailable', 'queue-prepare-model'],
+    ['unavailable', 'writing_preparation_unavailable', 'Unavailable', 'queue-prepare-materialize'],
+  ];
+  for (const [code, cause_, kind, phase] of materialization) {
+    assert.deepEqual(stated(queueFailure('preview', operation, declared(code, {phase: 'writing-prepare-materialize', safeCause: cause_, ...fence}))), diagnostic(operation, kind, phase, cause_, fence), `${code}: ${cause_}`);
+    // The queued compaction stated every refusal of the materialization as the domain's answer, a changed or invalid input apart.
+    const answer = kind === 'Conflict' && cause_ === 'writing_input_changed' ? 'Conflict' : kind === 'Invalid' && cause_ === 'writing_input_invalid' ? 'InvalidInput' : 'Unavailable';
+    assert.deepEqual(stated(queueFailure('compaction', operation, declared(code, {phase: 'writing-prepare-materialize', safeCause: cause_, ...fence}))), domain(answer), `${code}: ${cause_}`);
+  }
+  // The participant's own names for a refusal of the record's content are stated for the preview as its materialization stated the same refusal; a queued compaction answered the domain.
+  const neutral: readonly [string, string, string, string, string][] = [
+    ['invalid', 'submission_empty', 'Conflict', 'queue-prepare-context', 'writing_context_changed'],
+    ['invalid', 'submission_context_invalid', 'Unavailable', 'queue-prepare-materialize', 'writing_preparation_unavailable'],
+    ['unavailable', 'submission_grants_unavailable', 'Unavailable', 'queue-prepare-grants', 'writing_grants_unavailable'],
+  ];
+  for (const [code, reported, kind, phase, cause_] of neutral) {
+    assert.deepEqual(stated(queueFailure('preview', operation, declared(code, {phase: 'writing-prepare-materialize', safeCause: reported, ...fence}))), diagnostic(operation, kind, phase, cause_, fence), `${code}: ${reported}`);
+    assert.deepEqual(stated(queueFailure('compaction', operation, declared(code, {phase: 'writing-prepare-materialize', safeCause: reported, ...fence}))), domain('Unavailable'), `${code}: ${reported}`);
+  }
+  // A corrupt input was the corruption of the queue's records in both families.
+  assert.deepEqual(stated(queueFailure('preview', operation, declared('corrupt', {phase: 'writing-prepare-materialize', safeCause: 'writing_input_corrupt', ...fence}))), diagnostic(operation, 'Corrupt', 'queue-prepare-input', 'writing_input_corrupt', fence));
+  assert.deepEqual(stated(queueFailure('compaction', operation, declared('corrupt', {phase: 'writing-prepare-materialize', safeCause: 'writing_input_corrupt', ...fence}))), diagnostic(operation, 'Corrupt', 'queue-prepare', corruptCause('compaction')));
+  // A record the package reports corrupt is the family's corrupt state.
+  assert.deepEqual(stated(queueFailure('preview', operation, declared('corrupt', {phase: 'writing-prepare', safeCause: 'writing_prepare_orphaned_data', ...fence}))), diagnostic(operation, 'Corrupt', 'queue-prepare-materialize', 'writing_prepare_orphaned_data', fence));
+  assert.deepEqual(stated(queueFailure('compaction', operation, declared('corrupt', {phase: 'writing-prepare', safeCause: 'writing_prepare_orphaned_data', ...fence}))), diagnostic(operation, 'Corrupt', 'queue-prepare', corruptCause('compaction')));
+  // A failure of the SQL layer inside the package's materialization keeps the evidence: the preview stated it at its materialization's step, the queued compaction where the package named it.
+  const record = {phase: 'writing-prepare-record', safeCause: 'sql_registration_failed', ...fence, sqliteCode: 'ConstraintViolation', sqliteExtendedCode: 1811};
+  assert.deepEqual(stated(queueFailure('preview', operation, declared('unavailable', record))), diagnostic(operation, 'Unavailable', 'queue-prepare-materialize', 'sql_registration_failed', {...fence, sqliteCode: 'ConstraintViolation', sqliteExtendedCode: 1811}));
+  assert.deepEqual(stated(queueFailure('compaction', operation, declared('unavailable', record))), diagnostic(operation, 'Unavailable', 'writing-prepare-record', 'sql_registration_failed', {...fence, sqliteCode: 'ConstraintViolation', sqliteExtendedCode: 1811}));
+  assert.equal(await count(f), before);
+});
+
+test('a failure of the plugin machinery around the preparation of a queue family is unknown or unavailable, as a worker that failed was', async t => {
+  const f = await fixture(t, true), before = await count(f), operation = v4();
+  const cases: readonly [Error, 'Unknown' | 'Unavailable', string][] = [
+    [new PluginDataError('plugin_operation_outcome_unknown', 'the commit is not confirmed', 'unknown'), 'Unknown', 'plugin_operation_outcome_unknown'],
+    [new PluginDataError('plugin_backend_exited', 'the backend is gone', 'notStarted'), 'Unavailable', 'plugin_operation_unavailable'],
+    [new PluginDataError('plugin_operation_refused', 'the operation was refused', 'rolledBack'), 'Unavailable', 'plugin_operation_unavailable'],
+    // A failure of Core itself around the operation says nothing about what was written.
+    [new Error('a failure of Core itself'), 'Unknown', 'plugin_operation_outcome_unknown'],
+  ];
+  for (const family of FAMILIES) for (const [failed, kind, cause_] of cases) {
+    const phase = family === 'preview' ? 'queue-prepare-package' : 'queued-compact-prepare-package';
+    assert.deepEqual(stated(queueFailure(family, operation, failed)), diagnostic(operation, kind, phase, cause_), `${family}: ${String(failed)}`);
+  }
+  assert.equal(await count(f), before);
+});
+
+test("a failure of Core's own steps of a routed preparation of a queue family is stated as the family stated the same failure inside its materialization", async t => {
+  const f = await fixture(t, true), operation = v4();
+  const cases: readonly [unknown, unknown, unknown][] = [
+    // An instruction source that is not authorized, over its budget, or that cannot be read.
+    [new InstructionReadError('Unauthorized'), diagnostic(operation, 'Conflict', 'queue-prepare-instructions', 'writing_instructions_unauthorized'), domain('Unavailable')],
+    [new InstructionReadError('Budget'), diagnostic(operation, 'Invalid', 'queue-prepare-instructions', 'writing_instructions_budget_exceeded'), domain('Unavailable')],
+    [new InstructionReadError('Unavailable'), diagnostic(operation, 'Unavailable', 'queue-prepare-instructions', 'writing_instructions_unavailable'), domain('Unavailable')],
+    // A context that changed or is invalid, a request the records cannot carry.
+    [new WritingSubmissionError('Context', 'conflict'), diagnostic(operation, 'Conflict', 'queue-prepare-context', 'writing_context_changed'), domain('Unavailable')],
+    [new WritingSubmissionError('Context', 'budget'), diagnostic(operation, 'Invalid', 'queue-prepare-context', 'writing_context_budget_exceeded'), domain('Unavailable')],
+    [new WritingSubmissionError('Input', new SubmissionError('InvalidInput')), diagnostic(operation, 'Invalid', 'queue-prepare-input', 'writing_input_invalid'), domain('InvalidInput')],
+    [new WritingSubmissionError('Input', new SubmissionError('Conflict')), diagnostic(operation, 'Conflict', 'queue-prepare-input', 'writing_input_changed'), domain('Conflict')],
+    // A scope the package does not confirm, and anything else: a preparation that is unavailable.
+    [new WritingSubmissionError('Unbound'), domain('NotFound'), domain('NotFound')],
+    [new WritingSubmissionError('Unavailable'), diagnostic(operation, 'Unavailable', 'queue-prepare-materialize', 'writing_preparation_unavailable'), domain('Unavailable')],
+    [new Error('the application skills cannot be frozen'), diagnostic(operation, 'Unavailable', 'queue-prepare-materialize', 'writing_preparation_unavailable'), domain('Unavailable')],
+    // A failure Core already stated is stated as it was.
+    [new SqlImmediateFailure('Domain', new CatalogError('Busy')), domain('Busy'), domain('Busy')],
+  ];
+  for (const [cause_, preview_, compaction] of cases) {
+    assert.deepEqual(stated(ownQueueFailure('preview', operation, cause_)), preview_, `preview: ${String(cause_)}`);
+    assert.deepEqual(stated(ownQueueFailure('compaction', operation, cause_)), compaction, `compaction: ${String(cause_)}`);
+  }
+});
+
+/** A message queued for a conversation of the fixture, as the application queues one. */
+async function enqueue(f: Fixture, conversation: string, text: string): Promise<{inputId: string; revision: bigint}> {
+  const service = () => WritingSubmissionService.fromAppStore(f.store);
+  const before = (await writingQueue.agentReadWritingInputQueue(service(), {conversationId: conversation, manuscriptId: f.manuscript})).queue;
+  const inputId = v4();
+  const edited = await writingQueue.edit(service(), new writingQueue.EditRequest(conversation, f.manuscript, v4(), before.revision, null, {type: 'add', inputId, text, userInput: []}));
+  return {inputId, revision: edited.queue.revision};
+}
+/** The SQL failure a queue preview command's storage error carries. */
+const carried = (cause: unknown): SqlImmediateFailure => {
+  assert.ok(cause instanceof QueuePreviewError && cause.kind === 'Storage', `the refusal is not the preview's own: ${String(cause)}`);
+  return (cause.original as {cause: SqlImmediateFailure}).cause;
+};
+
+test("the refusal the package declares reaches the queue preview's caller as the preview's own failure, and corrupt records block the data owner", async t => {
+  const f = await fixture(t, true), before = await count(f);
+  const conversation = f.conversation, {inputId, revision} = await enqueue(f, conversation, 'Explain later');
+  const submission = wireRequest(request(f, v4())), command = {inputId, expectedRevision: revision, submission};
+  const models = f.models;
+  // The queue's own answer: the storage failure of the domain's code, with the preview's identities.
+  const busy = refusing(f.store, 'prepare', () => new PluginDeclaredError('conflict', 'the input is claimed', {phase: 'queue-prepare', safeCause: 'queue_refused', domainCode: 'Busy'}));
+  await assert.rejects(preview.prepare(WritingSubmissionService.fromAppStore(busy), models, structuredClone(command)), (cause: unknown) => {
+    const failure = carried(cause);
+    assert.equal(failure.kind, 'Domain'); assert.equal((failure.reason as {code: unknown}).code, 'Busy');
+    const value = cause as unknown as {original: {conversationId: string; manuscriptId: string; inputId: string; previewRequestId: string; operationId: string}};
+    assert.deepEqual([value.original.conversationId, value.original.manuscriptId, value.original.inputId, value.original.previewRequestId, value.original.operationId], [conversation, f.manuscript, inputId, submission.requestId, submission.requestId]);
+    return true;
+  });
+  // A materialization the package refuses is the preview's materialization failure, at its step and with its cause.
+  const changed = refusing(f.store, 'prepare', () => new PluginDeclaredError('conflict', 'the file changed', {phase: 'writing-prepare-materialize', safeCause: 'writing_context_changed'}));
+  await assert.rejects(preview.prepare(WritingSubmissionService.fromAppStore(changed), models, structuredClone(command)), (cause: unknown) => {
+    const failure = carried(cause), detail = failure.diagnostic();
+    assert.equal(failure.kind, 'Conflict'); assert.equal(detail?.phase, 'queue-prepare-context'); assert.equal(detail?.safeCause, 'writing_context_changed'); assert.equal(detail?.operationId, submission.requestId);
+    return true;
+  });
+  assert.equal(await count(f), before, 'a refused preview left a record behind');
+  // Corrupt records block the data owner.
+  const corrupt = refusing(f.store, 'prepare', () => new PluginDeclaredError('corrupt', 'the records hold a submission without its receipt', {phase: 'queue-prepare', safeCause: 'queue_prepare_state_corrupt'}));
+  await assert.rejects(preview.prepare(WritingSubmissionService.fromAppStore(corrupt), models, structuredClone(command)), (cause: unknown) => {
+    assert.equal(carried(cause).kind, 'Corrupt'); return true;
+  });
+  await assert.rejects(f.store.connection(), recoveryRequired);
 });

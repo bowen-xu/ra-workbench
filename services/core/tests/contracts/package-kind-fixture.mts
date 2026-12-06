@@ -80,7 +80,8 @@ const isObject = (value: unknown): value is {[key: string]: JsonValue0} => value
 
 /** What Core states for a preparation of the kind, as the package reads it: the receipt
  * identity Core computed, the request as the flow states it, and — when it asks for a
- * preparation — the host's frozen application facts. */
+ * preparation — the host's frozen application facts, the revision a manual compaction is
+ * prepared against, or the queue's part of a preparation of one of the queue's families. */
 interface Stated {
   readonly conversationId: string;
   readonly requestId: string;
@@ -91,7 +92,12 @@ interface Stated {
     readonly resources: readonly unknown[]; readonly retrieval: {readonly traceId: string; readonly query: string} | null; readonly sessionConfig: JsonValue0; readonly turnConfig: JsonValue0};
   readonly host?: JsonValue0;
   readonly userLayer?: JsonValue0;
-  readonly compactRevision?: string;
+  readonly compactRevision?: string | null;
+  readonly inputId?: string;
+  readonly expectedQueueRevision?: string;
+  readonly queueCommand?: string;
+  readonly expectedRevision?: string;
+  readonly previousRequestId?: string | null;
 }
 
 /** The record's step, as the package names it to Core's participant; the participant names its own steps after it. */
@@ -113,15 +119,16 @@ function declared(failure: SqlImmediateFailure): PluginDeclaredError {
 }
 /** A failure of Core's participant as the writing package's operation reports it: a
  * class-coded failure keeps its class, and one at the record's step is restated in the
- * preparation's own names, at the materialization's step or the grants'; a conversation that
- * is gone, or not this package's to read, is out of scope; anything else about the records
- * leaves the preparation unavailable. */
-function refusal(cause: unknown, fence: {readonly epoch: string; readonly position: bigint} | undefined): unknown {
+ * preparation's own names, at the materialization's step or the grants' — unless the
+ * preparation is one of the queue's families, which Core states for the family itself; a
+ * conversation that is gone, or not this package's to read, is out of scope; anything else
+ * about the records leaves the preparation unavailable. */
+function refusal(cause: unknown, fence: {readonly epoch: string; readonly position: bigint} | undefined, queue = false): unknown {
   if (!(cause instanceof ParticipantError)) return cause;
   const details: Record<string, unknown> = isObject(cause.details) ? {...(cause.details as Record<string, unknown>)} : {};
   const own = (code: string, details_: object) => new PluginDeclaredError(code, cause.message, details_ as never);
   if (RECORD_CLASSES.has(cause.code)) {
-    if (details.phase !== RECORD) return own(cause.code, details);
+    if (queue || details.phase !== RECORD) return own(cause.code, details);
     const named = RECORD_REFUSALS.get(String(details.safeCause));
     const phase = details.safeCause === 'submission_grants_unavailable' ? RECORD + '-grants' : RECORD + '-materialize';
     return own(cause.code, {...details, phase, ...(named === undefined ? {} : {safeCause: named})});
@@ -174,23 +181,17 @@ async function prepareWriting(db: Connection, context: ParticipantContext, store
   if (input.context.length === 0) throw new PluginDeclaredError('invalid', 'the context is empty', {safeCause: 'writing_context_invalid', phase: 'writing-prepare-materialize'});
   const hostJson = JSON.parse(JSON.stringify({remoteCompactionV2: null, userInput: writingRequest.userInput, skillInstructions: [], text: writingRequest.text,
     model: frozen.identity, reasoningEffort: frozen.reasoningEffort, serviceTier: frozen.serviceTier, context: [], instructions: [], instructionConfigs: [], skills: []}));
+  // The stated purpose, as the writing package relays it: the revision of a manual compaction, or the queue's part of a preparation of one of the queue's families — the family with the identity of the receipt Core computed, Core's frozen command of the request, the input it claims and the revisions it expects. The participant admits the queue's request before the record and books its records after it, as the host's own flow did around its materialization.
+  const queue = stated.inputId === undefined ? null : {inputId: stated.inputId, expectedQueueRevision: stated.expectedQueueRevision, command: stated.queueCommand,
+    ...(stated.expectedRevision === undefined ? {} : {expectedRevision: stated.expectedRevision, previousRequestId: stated.previousRequestId ?? null})};
+  const purpose = queue === null ? (stated.compactRevision === undefined || stated.compactRevision === null ? {} : {compaction: {expectedRevision: stated.compactRevision}})
+    : {family: stated.receipt.kind, version: stated.receipt.version, fingerprint: stated.receipt.fingerprint, queue};
   const inserted = await participants.invoke({...context, operationAccess: 'write'}, PARTICIPANT, 'insertSubmission', {conversationId: stated.conversationId, requestId: stated.requestId, host: hostJson,
     context: JSON.parse(JSON.stringify(input.context)), images: [],
     identity: {scope: 'writing', resourceId: manuscript, revision: contextIdentityRevision(input.context)}, phase: RECORD,
     instructions: JSON.parse(JSON.stringify(input.instructions)), instructionConfigs: JSON.parse(JSON.stringify(input.instructionConfigs)),
-    skills: JSON.parse(JSON.stringify(input.skills)), skillInstructions: JSON.parse(JSON.stringify(input.skillInstructions)),
-    ...(stated.compactRevision === undefined ? {} : {compaction: {expectedRevision: stated.compactRevision}})} as never) as {readonly turnId: string};
+    skills: JSON.parse(JSON.stringify(input.skills)), skillInstructions: JSON.parse(JSON.stringify(input.skillInstructions)), ...purpose} as never) as {readonly turnId: string};
   void inserted;
-  // The queue bookkeeping the package settles through the participants, the same way the
-  // host's own flow settled it after its materialization.
-  if ('inputId' in stated && 'expectedQueueRevision' in stated) {
-    const queueFields = stated as {inputId: string; expectedQueueRevision: string; expectedRevision?: string | null};
-    const settleAction = queueFields.expectedRevision !== undefined ? 'settleQueuedCompaction' : 'settleQueuePreview';
-    await participants.invoke({...context, operationAccess: 'write'}, PARTICIPANT, settleAction, {conversationId: stated.conversationId, requestId: stated.requestId, inputId: queueFields.inputId,
-      expectedQueueRevision: queueFields.expectedQueueRevision, phase: 'writing-prepare',
-      input: JSON.parse(JSON.stringify({context: input.context, instructions: [], instructionConfigs: [], skills: [], skillInstructions: []})),
-      queuedUserInput: [], ...(queueFields.expectedRevision !== undefined ? {expectedRevision: queueFields.expectedRevision} : {})} as never) as unknown;
-  }
   const receipt = await participants.invoke({...context, operationAccess: 'write'}, PARTICIPANT, 'recordReceipt', {operationId: stated.requestId, family: stated.receipt.kind, version: stated.receipt.version, fingerprint: stated.receipt.fingerprint, phase: 'writing-prepare'}) as {readonly epoch: string; readonly sqlFence: string};
   return {...receipt, receipt: true};
 }
@@ -230,7 +231,7 @@ function preparationRunner(store: AppStore, read: <T>(operation: (db: Connection
       }
       await db.exec('BEGIN IMMEDIATE');
       try {asked(call.payload); const settled = await prepareWriting(db, context, store, participants, stated); await db.exec('COMMIT'); return settled;}
-      catch (cause) {await db.exec('ROLLBACK'); throw refusal(cause, context.fence);}
+      catch (cause) {await db.exec('ROLLBACK'); throw refusal(cause, context.fence, stated.inputId !== undefined);}
     } finally {await guard.close();}
   };
 }

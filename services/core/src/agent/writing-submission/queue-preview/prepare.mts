@@ -7,10 +7,9 @@ import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../../data-interfa
 import {WritingQueuePreviewError} from '../queue-preview.mts';
 import {confirmScope, queueRefusal, type ConfirmedScope, type Service} from '../scope.mts';
 import {identity as queueIdentity} from '../../../data-interface/sql-immediate/preview-prepare.mts';
-import {readUserLayer} from '../../config.mts';
-import {freezeApplication} from '../../skills/injection.mts';
-import {decodeJsonValue, encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {PrepareRequestSerde} from '../../writing-commands.mts';
+import {command} from '../../repository/input-queue/preview-prepare/types.mts';
+import {hostFacts, statedPreparation} from '../prepare-owned.mts';
+import {askQueue, ownQueueFailure} from '../queue-failure.mts';
 export async function prepareQueuePreview(self: WritingSubmissionService, models: AgentModelResolver,
   intent: QueuePreviewPrepareIntent, request: WritingSubmissionRequest) {
   intent = structuredClone(intent); request = structuredClone(request);
@@ -27,14 +26,21 @@ export async function prepareQueuePreview(self: WritingSubmissionService, models
     identity: structuredClone(prepared.identity()), reasoningEffort: prepared.reasoningEffort(), serviceTier: prepared.serviceTier()}};
   const kindProvider = self.store.sessionKinds()?.provider('manuscript') ?? null;
   if (kindProvider !== null && kindProvider.prepare !== undefined) {
-    const queueId = queueIdentity(intent);
-    const userLayer = await readUserLayer(self.store.agentConfigurationDirectory());
-    const appFacts = await freezeApplication(self.store.agentConfigurationDirectory(), request.text, structuredClone(request.userInput)) as never as {[key: string]: unknown};
-    const host = decodeJsonValue(encodeJsonValue({remoteCompactionV2: null, userInput: request.userInput, skillInstructions: (appFacts as {skillInstructions?: unknown}).skillInstructions ?? [], text: request.text, model: structuredClone(prepared.identity()), reasoningEffort: prepared.reasoningEffort(), serviceTier: prepared.serviceTier(), context: [], instructions: [], instructionConfigs: [], skills: (appFacts as {skills?: unknown}).skills ?? []} as never));
-    const stated = {conversationId: intent.conversationId, requestId: intent.requestId, receipt: {kind: queueId.kind, version: queueId.version, fingerprint: Buffer.from(queueId.fingerprint).toString('hex')}, expectedEpoch: null, request: decodeJsonValue(PrepareRequestSerde.encode(request as never)), userLayer: userLayer === null ? null : decodeJsonValue(encodeJsonValue(userLayer as never)), inputId: intent.inputId, expectedQueueRevision: intent.expectedQueueRevision.toString()};
-    try {await retention.spawn(async () => self.store.sessionKinds()!.prepare('manuscript', {...stated, host} as never));}
-    catch (cause) {throw new WritingQueuePreviewError('Storage', queueRefusal(cause));}
-    const saved = await retention.spawn(() => database.replayQueuePreviewPrepare(intent));
+    // The kind's package prepares the preview in its own transaction (plan 5.18, fourth step): Core states the request as the wire carries it, with the identity of the queue's receipt and the queue's part of the request — Core's frozen command, the input it claims and the revision it expects — and the host's part of the record; the package materializes the submission and settles it through the participant, which runs the queue's admission before the record and books the queue's records after it, as the queue's own preparation did; Core then reads what the queue keeps, as after its own preparation. Every refusal on the way is the preview's own failure, as it was when Core prepared the preview itself.
+    let receipt, queueCommand;
+    try {receipt = queueIdentity(intent); queueCommand = command(intent);}
+    catch (cause) {throw new WritingQueuePreviewError('Storage', cause instanceof SqlImmediateFailure ? cause : workerFailure(operation, false));}
+    let stated, host;
+    try {
+      const own = (cause: unknown) => ownQueueFailure('preview', operation, cause);
+      stated = await statedPreparation(self, {conversation: intent.conversationId, request: intent.requestId, receipt, value: request,
+        purpose: {compactRevision: null, inputId: intent.inputId, expectedQueueRevision: intent.expectedQueueRevision.toString(), queueCommand}}, own);
+      host = await hostFacts(self, request, prepared, own);
+    } catch (cause) {throw new WritingQueuePreviewError('Storage', cause instanceof SqlImmediateFailure ? cause : workerFailure(operation, false));}
+    try {await askQueue(self, 'preview', operation, job => retention.spawn(job), () => self.store.sessionKinds()!.prepare('manuscript', {...stated, host} as never));}
+    catch (cause) {throw new WritingQueuePreviewError('Storage', cause instanceof SqlImmediateFailure ? cause : workerFailure(operation, true));}
+    try {saved = await retention.spawn(() => database.replayQueuePreviewPrepare(intent));}
+    catch (cause) {throw new WritingQueuePreviewError('Storage', cause instanceof SqlImmediateFailure ? cause : workerFailure(operation, true));}
     if (saved !== null && saved !== undefined) return saved;
     throw new WritingQueuePreviewError('Storage', workerFailure(operation, true));
   }

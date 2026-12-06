@@ -1,10 +1,17 @@
+import {createHash} from 'node:crypto';
 import {decodeJsonValue, encodeCanonicalJsonValue, encodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {UserInputSerde} from '@research-assistant/workbench-backend-sdk/agent-shapes';
-import {SubmissionInputSerde, type SubmissionImage} from '@research-assistant/agent-core/submission';
+import {SubmissionInputSerde, type SubmissionImage, type SubmissionInput} from '@research-assistant/agent-core/submission';
 import {assembleContextText, ContextIdentity} from '@research-assistant/agent-core/context';
+import {CatalogError} from '@research-assistant/agent-core/conversation';
+import {QueueError, type InputQueue} from '@research-assistant/agent-core/input-queue';
 import type {ReadFence} from '@research-assistant/data-runtime';
 import * as receipts from '../../data-interface/sql-immediate/receipts.mts';
-import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../data-interface/sql-immediate/types.mts';
+import {SqlImmediateDiagnostic, SqlImmediateFailure, SqlMutationError} from '../../data-interface/sql-immediate/types.mts';
+import {prepareError} from '../../data-interface/sql-immediate/preview-prepare.mts';
+import {failure as queuedCompactionFailure} from '../../data-interface/sql-immediate/queued-compaction.mts';
+import {readRetirementIn} from '../../data-interface/sql-immediate/preview-cancel/retirement.mts';
+import type {QueuePreviewRetirement} from '../../data-interface/sql-immediate/preview-cancel/types.mts';
 import {PaperReadingImages} from '../../ai/reading-support.mts';
 import * as submissions from '../../agent/repository/submissions.mts';
 import {SqlRepositoryError} from '../../agent/repository/sql-error.mts';
@@ -13,10 +20,13 @@ import {validateMentions} from '../../agent/skills/injection.mts';
 import * as instructionTrust from '../../agent/repository/instruction-trust.mts';
 import {checkPrepareIn as checkCompactionPrepareIn, freezeIn as freezeCompactionIn} from '../../agent/writing-submission/compaction.mts';
 import {WritingSubmissionError} from '../../agent/writing-submission.mts';
-import {requireUnclaimed} from '../../agent/repository/input-queue/handoff-guard.mts';
-import {Snapshot, load as loadQueue} from '../../agent/repository/input-queue.mts';
-import type {InputQueue} from '@research-assistant/agent-core/input-queue';
-import {prepareResolvedPreviewIn} from '../../agent/repository/input-queue/preview.mts';
+import {QueueStorageError, Snapshot, requireOpen} from '../../agent/repository/input-queue.mts';
+import {claimableHeadIn, claimPreviewIn} from '../../agent/repository/input-queue/preview.mts';
+import {requireFresh, type QueuePreviewPrepareIntent} from '../../agent/repository/input-queue/preview-prepare.mts';
+import {commandFingerprint, FrozenPrepareCommand} from '../../agent/repository/input-queue/preview-prepare/types.mts';
+import {admitIn, bookIn, domain as queueDomain, readIn as readQueuedCompactionIn} from '../../agent/repository/input-queue/queued-compaction.mts';
+import type {AdmissionIntent} from '../../agent/repository/input-queue/queued-compaction/prepare.mts';
+import {PrepareRecordSerde} from '../../agent/repository/input-queue/queued-compaction/types.mts';
 import {ResourceSerde} from '../../agent/context-session/sources.mts';
 import * as grants from '../../agent/context-session/resource-grants.mts';
 import {Error as SourcesError} from '../../agent/context-session/error.mts';
@@ -41,12 +51,30 @@ import {ParticipantError, requirePayloadObject, requirePayloadString, optionalPa
  * materialization — with `sql_registration_failed` and the codes SQLite gave, as the
  * host's own admission SQL reported them. The refusals of a record's content keep the
  * participant's names (`submission_*`) at the caller's step; the names a kind's
- * preparation gave the same refusals are its package's to state. */
+ * preparation gave the same refusals are its package's to state.
+ *
+ * A preparation of one of the queue's families states the family with the identity of the
+ * receipt it is settled under and the queue's part of the request (`queue`): Core's frozen
+ * command of the request, the input it claims and the revisions it expects. The queue's own
+ * preparation ran its admission before anything was materialized and booked its records after
+ * the submission was written; the participant runs the same steps, through the repository, in
+ * the same order around the record. A refusal of the queue is reported as Core's own SQL
+ * operation reported it — the class, the phase of the step and, for a refusal of the domain
+ * (which has no report of its own), `domainCode`, the code the operation raised. */
 
 const CODES = {invalid: 'DATA_SQL_INVALID', conflict: 'DATA_SQL_OPERATION_CONFLICT', corrupt: 'DATA_SQL_CORRUPT', unavailable: 'DATA_SQL_UNAVAILABLE'} as const;
 type SqlClass = keyof typeof CODES;
 type Field = {readonly [key: string]: JsonValue};
 
+/** A part of the record the backend sent, as the records encode it. The backend's wire is
+ * plain JSON, whose integers are numbers; the records' own integers are exact, and every
+ * integral number of these parts — the byte bound of a configuration layer — is one. */
+function exact(value: JsonValue): JsonValue {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? BigInt(value) : value;
+  if (Array.isArray(value)) return value.map(exact) as JsonValue;
+  if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, exact(item)])) as JsonValue;
+  return value;
+}
 const invalidInput = (message: string): ParticipantError => new ParticipantError('invalid_input', message);
 const object = (value: JsonValue | undefined, message: string): Field => {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) throw invalidInput(message);
@@ -61,9 +89,9 @@ const list = (record: Field, field: string, message: string): readonly JsonValue
   if (!Array.isArray(value)) throw invalidInput(message);
   return value;
 };
-function failure(kind: SqlClass, context: ParticipantContext, operationId: string, phase: string, safeCause: string, sqlite: {code: string | null; extended: number | null} = {code: null, extended: null}): ParticipantError {
+function failure(kind: SqlClass, context: ParticipantContext, operationId: string, phase: string, safeCause: string, sqlite: {code: string | null; extended: number | null} = {code: null, extended: null}, domainCode?: CatalogError['code']): ParticipantError {
   return new ParticipantError(kind, '提交准备的记录未能结算。', {code: CODES[kind], operationId, epoch: context.fence?.epoch ?? null,
-    sqlFence: context.fence?.position.toString() ?? null, phase, safeCause, sqliteCode: sqlite.code, sqliteExtendedCode: sqlite.extended});
+    sqlFence: context.fence?.position.toString() ?? null, phase, safeCause, sqliteCode: sqlite.code, sqliteExtendedCode: sqlite.extended, ...(domainCode === undefined ? {} : {domainCode})});
 }
 /** The compaction part of a writing preparation, as the package relays it: Core's own
  * queue check before the record is written, and the revision frozen after it. Absent
@@ -83,11 +111,11 @@ function storage(context: ParticipantContext, operationId: string, phase: string
   const evidence = SqlImmediateDiagnostic.forOperation(operationId, context.fence, phase, 'sql_registration_failed').sqlite(cause);
   return failure('unavailable', context, operationId, phase, evidence.safeCause, {code: evidence.sqliteCode, extended: evidence.sqliteExtendedCode});
 }
-/** The refusal of the compaction check, as the writing session's own classification stated
- * it while the host materialized the submission itself: at the materialization step of the
- * caller's (`<phase>-materialize`) — a changed or refused request with the cause that
- * classification named, anything else a failure to prepare, a failure of the records one of
- * the SQL layer. */
+/** The refusal of the compaction check or of the revision frozen after the record, as the
+ * writing session's own classification stated it while the host materialized the submission
+ * itself: at the materialization step of the caller's (`<phase>-materialize`) — a changed or
+ * refused request with the cause that classification named, anything else a failure to
+ * prepare, a failure of the records one of the SQL layer. */
 function fromCompaction(context: ParticipantContext, requestId: string, phase: string, cause: unknown): unknown {
   if (!(cause instanceof WritingSubmissionError)) return cause;
   const original = cause.original, code = original !== null && typeof original === 'object' && 'code' in original ? String((original as Field).code) : '';
@@ -106,13 +134,126 @@ function selectionsOf(record: Field): readonly JsonValue[] {
   if (!Array.isArray(value) || value.length > 32) throw invalidInput('上下文选择无效。');
   return value;
 }
-/** The SQL layer's own failure, in the shape a package reports back. */
-function fromSql(context: ParticipantContext, cause: unknown): unknown {
+/** A failure of Core's SQL operations, in the shape a package reports back: the class, the
+ * fields of the operation's report, and — for a refusal of the domain, which has no report of
+ * its own — the phase of the step that was refused and `domainCode`, the code Core's own
+ * operation raised. A failure Core cannot read as one of these is not a failure of the records. */
+function fromSql(context: ParticipantContext, cause: unknown, refused?: {readonly operationId: string; readonly phase: string}): unknown {
   if (!(cause instanceof SqlImmediateFailure)) return cause;
   const detail = cause.diagnostic();
-  if (detail === undefined) return invalidInput('提交准备标识无效。');
-  const kind = cause.kind === 'Invalid' || cause.kind === 'Domain' ? 'invalid' : cause.kind === 'Conflict' ? 'conflict' : cause.kind === 'Corrupt' ? 'corrupt' : 'unavailable';
-  return failure(kind, context, detail.operationId, detail.phase, detail.safeCause, {code: detail.sqliteCode, extended: detail.sqliteExtendedCode});
+  if (detail !== undefined) {
+    const kind = cause.kind === 'Invalid' ? 'invalid' : cause.kind === 'Conflict' ? 'conflict' : cause.kind === 'Corrupt' ? 'corrupt' : 'unavailable';
+    return failure(kind, context, detail.operationId, detail.phase, detail.safeCause, {code: detail.sqliteCode, extended: detail.sqliteExtendedCode});
+  }
+  if (refused === undefined || !(cause.reason instanceof CatalogError)) return invalidInput('提交准备标识无效。');
+  const code = cause.reason.code;
+  return failure(code === 'InvalidInput' ? 'invalid' : code === 'Conflict' ? 'conflict' : 'unavailable', context, refused.operationId, refused.phase, 'queue_refused', undefined, code);
+}
+/** The refusal of one of the queue's steps, as the queue's own preparation reported it. */
+const declined = (context: ParticipantContext, operationId: string, cause: SqlImmediateFailure, phase: string): unknown => fromSql(context, cause, {operationId, phase});
+/** The queue's bare answer to a request its records refused, at the step of the preparation. */
+const domainRefusal = (context: ParticipantContext, operationId: string, code: CatalogError['code']): unknown => declined(context, operationId, new SqlImmediateFailure('Domain', new CatalogError(code)), 'queue-prepare');
+/** What a step of the queue threw, as the mutation error the queue's own preparation handed
+ * on: its own, the domain's answer to a queue error, or a failure of the SQL layer. */
+function mutation(cause: unknown): SqlMutationError {
+  if (cause instanceof SqlMutationError) return cause;
+  if (cause instanceof QueueError) return queueDomain(QueueStorageError.fromQueue(cause));
+  if (cause instanceof QueueStorageError) return queueDomain(cause);
+  return new SqlMutationError('Sql', cause);
+}
+/** The queue family a preparation serves, as its record states it: what the queue's own
+ * preparation read of its intent, and Core's frozen command of the request, which the queue's
+ * receipt row keeps. */
+type QueuePart =
+  | {readonly family: 'preview'; readonly intent: QueuePreviewPrepareIntent; readonly command: string}
+  | {readonly family: 'compaction'; readonly intent: AdmissionIntent; readonly command: string};
+type PreviewPart = Extract<QueuePart, {readonly family: 'preview'}>;
+const PREVIEW_FAMILY = 'agent.queue.preview.prepare', COMPACTION_FAMILY = 'agent.queue.compaction.prepare';
+/** A revision as the wire states it: the decimal text of an integer SQLite keeps. */
+function revisionOf(value: JsonValue | undefined, message: string): bigint {
+  if (typeof value !== 'string' || !/^(?:0|[1-9][0-9]*)$/u.test(value)) throw invalidInput(message);
+  const revision = BigInt(value);
+  if (revision > 9007199254740991n) throw invalidInput(message);
+  return revision;
+}
+/** The queue's part of a preparation, or null for a submission of the ordinary family. The
+ * receipt's identity the package relays names the family and binds the command — the queue's
+ * receipt row is written under no command but the one its SQL receipt fingerprints — and the
+ * command must be Core's encoding of what the record states. */
+function queueOf(record: Field, conversationId: string, requestId: string, manuscriptId: string): QueuePart | null {
+  if (record.queue === undefined) return null;
+  const queue = object(record.queue, '队列准备请求无效。'), inputId = text(queue.inputId, '输入项标识无效。'), command = text(queue.command, '队列命令无效。');
+  const expectedQueueRevision = revisionOf(queue.expectedQueueRevision, '队列期望修订无效。'), family = text(record.family, '准备种类无效。'), fingerprint = record.fingerprint;
+  if (typeof record.version !== 'number' || !Number.isInteger(record.version) || record.version <= 0 || typeof fingerprint !== 'string' || !/^[0-9a-f]{64}$/u.test(fingerprint)) throw invalidInput('准备标识无效。');
+  if (family === PREVIEW_FAMILY) {
+    if (queue.expectedRevision !== undefined || queue.previousRequestId !== undefined) throw invalidInput('队列准备请求无效。');
+    let frozen; try {frozen = FrozenPrepareCommand.decode(command);} catch {throw invalidInput('队列命令无效。');}
+    if (frozen.conversation_id !== conversationId || frozen.manuscript_id !== manuscriptId || frozen.input_id !== inputId || frozen.request_id !== requestId || frozen.expected_queue_revision !== expectedQueueRevision
+      || Buffer.from(commandFingerprint(command)).toString('hex') !== fingerprint) throw invalidInput('队列命令无效。');
+    return {family: 'preview', intent: {conversationId, manuscriptId, inputId, requestId, expectedQueueRevision, requestJson: null}, command};
+  }
+  if (family === COMPACTION_FAMILY) {
+    const expectedRevision = revisionOf(queue.expectedRevision, '压缩期望修订无效。'), previousRequestId = queue.previousRequestId;
+    if (previousRequestId !== null && typeof previousRequestId !== 'string') throw invalidInput('队列准备请求无效。');
+    let frozen; try {frozen = PrepareRecordSerde.decode(Buffer.from(command, 'utf8'));} catch {throw invalidInput('队列命令无效。');}
+    if (frozen.kind !== 'queuedCompactionPrepare:v1' || frozen.conversation_id !== conversationId || frozen.manuscript_id !== manuscriptId || frozen.input_id !== inputId || frozen.request_id !== requestId
+      || frozen.expected_queue_revision !== expectedQueueRevision || frozen.expected_revision !== expectedRevision || frozen.previous_request_id !== previousRequestId
+      || createHash('sha256').update(`${COMPACTION_FAMILY}:1:${command}`).digest('hex') !== fingerprint) throw invalidInput('队列命令无效。');
+    return {family: 'compaction', intent: {conversationId, manuscriptId, inputId, requestId, expectedQueueRevision, expectedRevision, previousRequestId}, command};
+  }
+  throw invalidInput('队列准备请求无效。');
+}
+/** The queue's admission of a preparation, as the queue's own preparation ran it before
+ * anything was materialized: a preview must still be eligible — its input unclaimed and the
+ * queue's head, no preview claimed for it; a queued compaction is admitted with the previous
+ * preparation of its input, and answers the queue at its prepared head. A preview's queue is
+ * claimed once its submission is materialized (`claimPreview`). */
+async function admitQueue(context: ParticipantContext, queue: QueuePart, input: SubmissionInput): Promise<{readonly next: InputQueue | null; readonly previousRetirement: QueuePreviewRetirement | null}> {
+  const db = context.db, requestId = queue.intent.requestId, fence = fenceOf(context);
+  if (queue.family === 'preview') {
+    const intent = queue.intent;
+    try {await requireOpen(db, intent.conversationId); await requireFresh(db, intent);}
+    catch (cause) {throw declined(context, requestId, prepareError(intent, fence, 'queue-prepare', mutation(cause)), 'queue-prepare');}
+    return {next: null, previousRetirement: null};
+  }
+  const intent = queue.intent;
+  let previousRetirement: QueuePreviewRetirement | null = null;
+  // The previous preparation of the input is named: its retirement, where it ended in one.
+  if (intent.previousRequestId !== null) {
+    const read = {conversationId: intent.conversationId, manuscriptId: intent.manuscriptId, inputId: intent.inputId, requestId: intent.previousRequestId};
+    let prior;
+    try {prior = await readQueuedCompactionIn(db, read);} catch (cause) {throw declined(context, requestId, queuedCompactionFailure(requestId, fence, 'queue-prepare-previous', mutation(cause)), 'queue-prepare-previous');}
+    if (prior?.kind === 'Compact') try {previousRetirement = await readRetirementIn(db, read, prior.value, fence);} catch (cause) {throw fromSql(context, cause);}
+  }
+  try {
+    const next = await admitIn(db, intent, {conversationId: intent.conversationId, requestId: intent.requestId, context: {manuscriptId: intent.manuscriptId, files: []}, text: input.text, userInput: [...input.userInput]}, previousRetirement);
+    return {next, previousRetirement};
+  } catch (cause) {throw declined(context, requestId, queuedCompactionFailure(requestId, fence, 'queue-prepare', mutation(cause)), 'queue-prepare');}
+}
+/** The queue's claim of a preview, as the queue's own preparation rechecked it once its
+ * submission was materialized and before the record was written: the conversation is open,
+ * the input is unclaimed, no submission holds the request, and the input is the queue's head
+ * with the request's text and input. Answers the queue at its prepared head. */
+async function claimPreview(context: ParticipantContext, queue: PreviewPart, input: SubmissionInput): Promise<InputQueue> {
+  const db = context.db, intent = queue.intent, fence = fenceOf(context);
+  try {await requireOpen(db, intent.conversationId); return await claimableHeadIn(db, intent.conversationId, intent.requestId, intent.inputId, input, input.userInput, intent.expectedQueueRevision);}
+  catch (cause) {throw declined(context, intent.requestId, prepareError(intent, fence, 'queue-prepare', mutation(cause)), 'queue-prepare');}
+}
+/** The queue's records of a written submission: a preview's claim — the origin of the
+ * submission, the queue at its prepared head and the preview row — and the queue's receipt of
+ * the request with Core's frozen command; a queued compaction's booking of the same records
+ * with the revision of its compaction. */
+async function bookQueue(context: ParticipantContext, queue: QueuePart, next: InputQueue): Promise<void> {
+  const db = context.db, intent = queue.intent, requestId = intent.requestId, fence = fenceOf(context), preview = queue.family === 'preview';
+  try {
+    if (queue.family === 'preview') {
+      await claimPreviewIn(db, intent.conversationId, requestId, intent.expectedQueueRevision, intent.inputId, next);
+      await db.run('insert into agent_input_queue_receipts(request_id,conversation_id,command_json,result_json) values(?1,?2,?3,?4)', [requestId, intent.conversationId, queue.command, Snapshot.encode(next)]);
+    } else await bookIn(db, queue.intent, queue.command, next);
+  } catch (cause) {
+    const refused = mutation(cause);
+    throw declined(context, requestId, queue.family === 'preview' ? prepareError(queue.intent, fence, 'queue-prepare', refused) : queuedCompactionFailure(requestId, fence, 'queue-prepare', refused), 'queue-prepare');
+  }
 }
 /** The identity of a preparation's receipt, as Core computed it and the package relays. */
 function receiptIdentity(record: Field) {
@@ -192,7 +333,13 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
      * part of the record (`host`, a submission input whose sources are empty) with the
      * sources the package selected (`context`), the image manifest of the content
      * objects they name (`images`), and the turn's grants. `identity` is the identity
-     * of the assembled context. Answers the turn and the context snapshot of the record. */
+     * of the assembled context. `compaction` states the revision of the conversation a
+     * manual compaction is prepared against: Core checks it before the record is written
+     * and freezes it after. A preparation of one of the queue's families states the family
+     * with the identity of the receipt it is settled under (`family`, `version`,
+     * `fingerprint`) and the queue's part of the request (`queue`, see the module): Core
+     * admits the request before the record, and books the queue's records after it, as the
+     * queue's own preparation did. Answers the turn and the context snapshot of the record. */
     insertSubmission: {
       access: 'write',
       async handle(context, payload) {
@@ -213,19 +360,27 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
           if (value === undefined) continue;
           if (!Array.isArray(value)) throw invalidInput('提交的包侧记录无效。');
           const current = host[field];
-          declared[field] = [...(Array.isArray(current) ? current : []), ...value];
+          declared[field] = [...(Array.isArray(current) ? current : []), ...value.map(exact)];
         }
         const scope = object(record.identity, '上下文标识无效。');
         const identity = {scope: text(scope.scope, '上下文范围无效。'), resourceId: text(scope.resourceId, '上下文资源无效。'), revision: text(scope.revision, '上下文版本无效。')};
         const phase = text(record.phase, '阶段名称无效。');
         const db = context.db, compaction = compactionOf(record);
+        // The queue family the preparation serves, if it is one; a compaction of the ordinary family and a queue family are not stated together.
+        const queue = queueOf(record, conversationId, requestId, identity.resourceId);
+        if (queue !== null && compaction !== null) throw invalidInput('压缩准备无效。');
+        // At the steps the participant runs for one of the queue's families, it states its failure as the family's own transaction stated the same failure there: a refusal of the queue's records is the domain's answer with its code, a corrupt record the failure that blocks the owner. The record's content keeps the participant's own names in every family: the caller states such a refusal for the family it serves.
+        const preview = queue?.family === 'preview';
         await conversation(context, conversationId);
         let input;
         try {input = SubmissionInputSerde.decode(encodeJsonValue({...host, ...declared, context: sources}));}
-        catch {throw failure('invalid', context, requestId, phase, 'submission_input_invalid');}
+        catch {throw preview ? domainRefusal(context, requestId, 'InvalidInput') : failure('invalid', context, requestId, phase, 'submission_input_invalid');}
         if (input.context.length === 0 && images.length === 0) throw failure('invalid', context, requestId, phase, 'submission_empty');
-        // A writing preparation that continues queued compaction: Core's own queue check, before the record is written.
-        if (compaction !== null) try {await checkCompactionPrepareIn(db, conversationId, requestId, input.text, compaction);}
+        // The queue's admission, as the queue's own preparation ran it before anything was materialized; a queued compaction's answers the queue at its prepared head.
+        const admitted = queue === null ? null : await admitQueue(context, queue, input);
+        // A preparation that is a compaction continues one: Core's own queue check, before the record is written.
+        const revision = queue?.family === 'compaction' ? queue.intent.expectedRevision : compaction;
+        if (revision !== null) try {await checkCompactionPrepareIn(db, conversationId, requestId, input.text, revision);}
         catch (cause) {throw fromCompaction(context, requestId, phase, cause);}
         try {assembleContextText(ContextIdentity.new(identity.scope, identity.resourceId, identity.revision), requestId, input.context);}
         catch {throw failure('invalid', context, requestId, phase, 'submission_context_invalid');}
@@ -241,6 +396,8 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
           const objects = new PaperReadingImages(db, context.store);
           for (const image of images) {const stored = await objects.read(image.contentSha256); bytes.push({source_id: image.sourceId, media_type: stored.mimeType, sha256: image.contentSha256, bytes: stored.bytes});}
         } catch {throw failure('unavailable', context, requestId, phase, 'submission_images_unavailable');}
+        // A preview's claim, as the queue's own preparation rechecked it once its submission was materialized and before the record was written.
+        const next = queue?.family === 'preview' ? await claimPreview(context, queue, input) : admitted?.next ?? null;
         let saved;
         try {saved = await submissions.insertWithImagesSql(db, conversationId, requestId, input, bytes);}
         catch (cause) {
@@ -248,11 +405,22 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
           if (cause instanceof SqlRepositoryError && cause.kind === 'Sql') throw storage(context, requestId, phase + '-record', cause.original);
           const refused = cause instanceof SqlRepositoryError ? cause.original : cause;
           const code = refused instanceof SubmissionError ? refused.code : '';
+          if (queue !== null) {
+            // The queue's own preparation handed the record's refusal to its family: a corrupt record is the failure that blocks the owner, any other the domain's answer.
+            if (code === 'Corrupt') throw failure('corrupt', context, requestId, 'queue-prepare', preview ? 'queue_prepare_state_corrupt' : 'queued_compaction_state_corrupt');
+            throw domainRefusal(context, requestId, code === 'InvalidInput' ? 'InvalidInput' : code === 'Conflict' ? 'Conflict' : 'Unavailable');
+          }
           throw failure(code === 'InvalidInput' ? 'invalid' : code === 'Conflict' ? 'conflict' : 'unavailable', context, requestId, phase, code === 'InvalidInput' ? 'submission_input_invalid' : code === 'Conflict' ? 'submission_conflict' : 'submission_unavailable');
         }
-        try {await freezeGrants(db, context.store, saved);} catch {throw failure('unavailable', context, requestId, phase, 'submission_grants_unavailable');}
+        // A queued compaction freezes its revision before the grants, as the queue's own preparation froze it; a manual compaction after them, as the ordinary preparation did.
+        if (queue?.family === 'compaction') try {await freezeCompactionIn(db, saved, queue.intent.expectedRevision);}
+        catch (cause) {throw fromCompaction(context, requestId, phase, cause);}
+        try {await freezeGrants(db, context.store, saved);}
+        catch {throw failure('unavailable', context, requestId, phase, 'submission_grants_unavailable');}
         if (compaction !== null) try {await freezeCompactionIn(db, saved, compaction);}
         catch (cause) {throw fromCompaction(context, requestId, phase, cause);}
+        // The queue's records of the written submission: a preview's claim and the queue's receipt of the request, or a queued compaction's booking.
+        if (queue !== null && next !== null) await bookQueue(context, queue, next);
         return {turnId: saved.turn_id, contextSnapshotId: saved.context_snapshot_id};
       },
     },
@@ -298,89 +466,6 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
           throw failure('unavailable', context, resource, phase, 'context_selection_unavailable');
         }
         return {sources: rows};
-      },
-    },
-    /** The queue bookkeeping of a preview preparation the package materialized: the fresh
-     * check of the queue, the submission and its queue records, the grants, and the queue
-     * receipt row. The input arrives from the package; the identity bytes of the queue's
-     * own receipt family are Core's to compute and Core alone writes them. */
-    settleQueuePreview: {
-      access: 'write',
-      async handle(context, payload) {
-        const record = requirePayloadObject(payload, '队列预览结算请求无效。');
-        const conversationId = requirePayloadString(record, 'conversationId', '会话标识无效。');
-        const requestId = requirePayloadString(record, 'requestId', '提交标识无效。');
-        const inputId = requirePayloadString(record, 'inputId', '输入项标识无效。');
-        const phase = requirePayloadString(record, 'phase', '阶段名称无效。');
-        const revisionText = requirePayloadString(record, 'expectedQueueRevision', '队列期望修订无效。');
-        const revision = BigInt(revisionText);
-        const queuedUserInput = Array.isArray(record.queuedUserInput) ? record.queuedUserInput : [];
-        let input;
-        try {input = SubmissionInputSerde.decode(encodeJsonValue(record.input as never));}
-        catch {throw new ParticipantError('invalid_input', '提交输入无效。');}
-        const db = context.db;
-        try {
-          await requireUnclaimed(db, conversationId, inputId);
-          const load = await db.get('select result_json from agent_input_queues where conversation_id=?1', [conversationId]);
-          void load;
-          const queue = await loadQueue(db, conversationId);
-          const next = queue.apply(revision, {kind: 'prepare', id: inputId});
-          const [savedRecord, nextQueue] = await prepareResolvedPreviewIn(db, conversationId, requestId, revision, inputId, input, queuedUserInput as never);
-          try {await import('../../agent/skills/steering.mts').then(async steering => {await steering.freezeGrants(db, context.store, savedRecord);});}
-          catch {throw new ParticipantError('storage_error', '授权冻结失败。');}
-          const json = Buffer.from(Snapshot.encode(nextQueue)).toString('utf8');
-          await db.run('insert into agent_input_queue_receipts(request_id,conversation_id,command_json,result_json) values(?1,?2,?3,?4)', [requestId, conversationId, '{}', json]);
-          void next;
-          return {queueJson: json, turnId: savedRecord.turn_id};
-        } catch (cause) {
-          if (cause instanceof ParticipantError) throw cause;
-          throw new ParticipantError('unavailable', '队列预览结算失败。');
-        }
-      },
-    },
-    /** The queue bookkeeping of a queued compaction the package materialized: the fresh
-     * check of the queue, the compaction revision check, the submission's queue records,
-     * the compaction freeze, the grants, and the queue receipt rows. The input arrives from
-     * the package; the identity bytes of the queue's receipt families are Core's to compute. */
-    settleQueuedCompaction: {
-      access: 'write',
-      async handle(context, payload) {
-        const record = requirePayloadObject(payload, '排队压缩结算请求无效。');
-        const conversationId = requirePayloadString(record, 'conversationId', '会话标识无效。');
-        const requestId = requirePayloadString(record, 'requestId', '提交标识无效。');
-        const inputId = requirePayloadString(record, 'inputId', '输入项标识无效。');
-        const phase = requirePayloadString(record, 'phase', '阶段名称无效。');
-        const revisionText = requirePayloadString(record, 'expectedQueueRevision', '队列期望修订无效。');
-        const revision = BigInt(revisionText);
-        const expectedRevisionText = optionalPayloadString(record, 'expectedRevision', '压缩期望修订无效。');
-        const expectedRevision = expectedRevisionText === null ? null : BigInt(expectedRevisionText);
-        let input;
-        try {input = SubmissionInputSerde.decode(encodeJsonValue(record.input as never));}
-        catch {throw new ParticipantError('invalid_input', '提交输入无效。');}
-        const db = context.db;
-        try {
-          await requireUnclaimed(db, conversationId, inputId);
-          const queue = await loadQueue(db, conversationId);
-          const head = queue.nextInput();
-          if (queue.revision() !== revision || head === null || head.id !== inputId) throw new ParticipantError('conflict', '队列状态不匹配。');
-          if (await db.get('select request_id from agent_queue_submission_origins where conversation_id=?1 and input_id=?2 and request_id=?3', [conversationId, inputId, requestId]) !== undefined) throw new ParticipantError('conflict', '输入项已被占用。');
-          const actual = BigInt(String((await db.get('select durable_count from agent_conversations where id=?1', [conversationId]))?.durable_count ?? 0n));
-          if (actual !== revision) throw new ParticipantError('conflict', '队列修订不匹配。');
-          const next = queue.apply(revision, {kind: 'prepare', id: inputId});
-          let savedRecord;
-          try {savedRecord = await (await import('../../agent/repository/submissions.mts')).read(db, conversationId, requestId);} catch {throw new ParticipantError('storage_error', '提交记录读取失败。');}
-          if (savedRecord === null) throw new ParticipantError('conflict', '提交记录不存在。');
-          if (expectedRevision !== null) {try {const {freezeIn} = await import('../../agent/writing-submission/compaction.mts'); await freezeIn(db, savedRecord, expectedRevision);} catch {throw new ParticipantError('conflict', '压缩修订冻结失败。');}}
-          try {const {freezeGrants} = await import('../../agent/skills/steering.mts'); await freezeGrants(db, context.store, savedRecord);} catch {throw new ParticipantError('storage_error', '授权冻结失败。');}
-          await db.run('insert into agent_queue_submission_origins(conversation_id,request_id,input_id) values(?1,?2,?3)', [conversationId, requestId, inputId]);
-          const json = Buffer.from(Snapshot.encode(next)).toString('utf8');
-          await db.run('insert into agent_input_queue_previews(input_id,conversation_id,request_id,expected_revision,result_json) values(?1,?2,?3,?4,?5)', [inputId, conversationId, requestId, revision, json]);
-          await db.run('insert into agent_input_queue_receipts(request_id,conversation_id,command_json,result_json) values(?1,?2,?3,?4)', [requestId, conversationId, '{}', json]);
-          return {queueJson: json, turnId: savedRecord.turn_id, contextSnapshotId: savedRecord.context_snapshot_id};
-        } catch (cause) {
-          if (cause instanceof ParticipantError) throw cause;
-          throw new ParticipantError('unavailable', '排队压缩结算失败。');
-        }
       },
     },
     /** Settles the preparation: the receipt of its identity at the current epoch and fence. */

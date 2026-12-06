@@ -21,6 +21,7 @@ import {identity as identityOf} from '../../data-interface/sql-immediate/writing
 import {freezeApplication} from '../skills/injection.mts';
 import {read as readSubmissionRecord} from '../repository/submissions.mts';
 import {validateScope} from '../writing-submission.mts';
+import type {ReceiptIdentity} from '../../data-interface/sql-immediate/types.mts';
 export function wireRequest(request:WritingSubmissionRequest):PrepareRequest{return{conversationId:request.conversationId,requestId:request.requestId,text:request.text,userInput:structuredClone(request.userInput),context:structuredClone(request.context),resources:structuredClone(request.resources),retrieval:structuredClone(request.retrieval),model:request.model===null?null:{provider_id:request.model.providerId,model_id:request.model.modelId,reasoning_effort:request.model.reasoningEffort,service_tier:request.model.serviceTier},sessionConfig:request.sessionConfig===null?null:{maxBytes:request.sessionConfig.max_bytes,fallbackFilenames:structuredClone(request.sessionConfig.fallback_filenames)},turnConfig:request.turnConfig===null?null:{maxBytes:request.turnConfig.max_bytes,fallbackFilenames:structuredClone(request.turnConfig.fallback_filenames)}};}
 export async function preparePreview(self:WritingSubmissionService,models:AgentModelResolver,request:WritingSubmissionRequest,compactRevision:bigint|null){return(await prepareOwned(self,models,request,compactRevision))[0];}
 export async function readPrepareStatus(self:WritingSubmissionService,intent:WritingPrepareIntent):Promise<WritingPrepareStatus>{const operation=intent.operation(),database=self.store.sharedAgentConnection();try{return await self.workerRetention().spawn(()=>database.writingPrepareStatus(intent));}catch(cause){if(cause instanceof SqlImmediateFailure)throw cause;throw workerFailure(operation,false);}}
@@ -97,6 +98,38 @@ async function preparedRecord(self:WritingSubmissionService,intent:WritingPrepar
     return saved as SubmissionRecord;
   }finally{await guard.close();}
 }
+/** What Core states to the package for a preparation besides the host's part of the record:
+ * the conversation and the request, the identity of the receipt Core computed, the request
+ * as the wire carries it, the user layer of the configuration directory, and what the purpose
+ * of the preparation states. */
+export type Stated = {readonly [field: string]: unknown};
+/** Core's own statement of a preparation a package prepares: read in Core's own steps before
+ * the package is asked, for the ordinary submission and for the two families of the queue
+ * alike. A directory that cannot be read, or a document that does not decode, is the
+ * instruction layer's failure, and a request the wire cannot carry the request's own, as both
+ * were inside the materialization; `own` states the failure for the preparation's family. The
+ * user layer rides the statement as `{origin, instructions}`, the two fields of the layer the
+ * instruction materialization resolves. */
+export async function statedPreparation(self:WritingSubmissionService,stated:{readonly conversation:string;readonly request:string;readonly receipt:ReceiptIdentity;readonly value:WritingSubmissionRequest;readonly purpose:Readonly<Record<string,string|null>>},own:(cause:unknown)=>unknown):Promise<Stated>{
+  let userLayer:Awaited<ReturnType<typeof readUserLayer>>;
+  try{userLayer=await readUserLayer(self.store.agentConfigurationDirectory());}
+  catch(cause){throw own(cause instanceof ConfigReadError?configRefusal(cause):cause);}
+  try{
+    return {conversationId:stated.conversation,requestId:stated.request,receipt:{kind:stated.receipt.kind,version:stated.receipt.version,fingerprint:Buffer.from(stated.receipt.fingerprint).toString('hex')},expectedEpoch:null,
+      request:decodeJsonValue(PrepareRequestSerde.encode(wireRequest(stated.value))) as unknown,
+      userLayer:userLayer===null?null:decodeJsonValue(encodeJsonValue({origin:userLayer.origin,instructions:userLayer.instructions} as never)),...stated.purpose};
+  }catch{throw own(new WritingSubmissionError('Input',new SubmissionError('InvalidInput')));}
+}
+/** The host's part of the record a package prepares: the frozen application facts — the
+ * application skills and their prompts, the user input, the text and the prepared model — with
+ * the parts the package materializes empty. A directory whose application skills cannot be
+ * frozen leaves the preparation unavailable, as it did inside the materialization. */
+export async function hostFacts(self:WritingSubmissionService,request:WritingSubmissionRequest,model:PreparedAgentModel,own:(cause:unknown)=>unknown):Promise<unknown>{
+  let applicationSkills:unknown;
+  try{applicationSkills=await freezeApplication(self.store.agentConfigurationDirectory(),request.text,structuredClone(request.userInput));}
+  catch(cause){throw own(cause);}
+  return decodeJsonValue(encodeJsonValue({remoteCompactionV2:null,userInput:request.userInput,skillInstructions:(applicationSkills as {skillInstructions?:unknown}).skillInstructions??[],text:request.text,model:structuredClone(model.identity()),reasoningEffort:model.reasoningEffort(),serviceTier:model.serviceTier(),context:[],instructions:[],instructionConfigs:[],skills:(applicationSkills as {skills?:unknown}).skills??[]} as never));
+}
 export function workerFailure(operation:string,writing:boolean){const detail=SqlImmediateDiagnostic.forOperation(operation,undefined,'writing-prepare-worker','worker_join_failed');return new SqlImmediateFailure(writing?'Unknown':'Unavailable',detail);}
 function modelMatches(model:PreparedAgentModel,record:SubmissionRecord){return Buffer.from(ModelIdentitySerde.encode(model.identity())).equals(Buffer.from(ModelIdentitySerde.encode(record.input.model)))&&model.reasoningEffort()===record.input.reasoningEffort&&model.serviceTier()===record.input.serviceTier;}
 export async function prepareOwned(self:WritingSubmissionService,models:AgentModelResolver,request:WritingSubmissionRequest,compactRevision:bigint|null):Promise<[SubmissionRecord,PreparedAgentModel|null]>{if(request.retrieval!==null)try{request.retrieval.validate();}catch{throw new WritingSubmissionError('Input',new SubmissionError('InvalidInput'));}const intent=new WritingPrepareIntent(wireRequest(request),compactRevision),operation=intent.operation(),database=self.store.sharedAgentConnection();let replay;try{replay=await self.workerRetention().spawn(()=>database.replayWritingPrepare(intent));}catch(cause){throw WritingSubmissionError.fromSqlImmediate(cause instanceof SqlImmediateFailure?cause:workerFailure(operation,false));}if(replay!==null&&replay!==undefined)return[replay,null];
@@ -104,18 +137,11 @@ let model:PreparedAgentModel;try{model=await models.prepareRetained('Writing',re
 // A kind a package prepares is prepared in the package's own transaction (plan 5.18, fourth step, seventh slice): the frozen application facts and the user layer of the resolution chain ride the preparation payload, the package materializes the parts of its own kind and settles the receipt of the request through the participant — with the same identity bytes the static path computed — and Core then reads the record it keeps. Every refusal on the way is the preparation's own failure (`WritingSubmissionError`), as each was when Core materialized the submission itself.
 const provider=self.store.sessionKinds()?.provider('manuscript')??null;
 if(provider!==null&&provider.prepare!==undefined){
-  // The user layer of the configuration directory: a directory that cannot be read, or a document that does not decode, is the instruction layer's failure, as it was inside the materialization.
-  let userLayer:Awaited<ReturnType<typeof readUserLayer>>;
-  try{userLayer=await readUserLayer(self.store.agentConfigurationDirectory());}
-  catch(cause){throw ownFailure(intent,cause instanceof ConfigReadError?configRefusal(cause):cause);}
-  let stated:{conversationId:string;requestId:string;receipt:{kind:string;version:number;fingerprint:string};expectedEpoch:string|null;request:unknown;userLayer:unknown;compactRevision?:string};
-  try{stated={conversationId:intent.conversation(),requestId:intent.operation(),receipt:{kind:identityOf(intent).kind,version:identityOf(intent).version,fingerprint:Buffer.from(identityOf(intent).fingerprint).toString('hex')},expectedEpoch:null,request:decodeJsonValue(PrepareRequestSerde.encode({...intent.request})) as unknown,userLayer:userLayer===null?null:decodeJsonValue(encodeJsonValue({origin:userLayer.origin,instructions:userLayer.instructions} as never)),...(intent.compactRevision===null?{}:{compactRevision:intent.compactRevision.toString()})};}
-  catch{throw ownFailure(intent,new WritingSubmissionError('Input',new SubmissionError('InvalidInput')));}
+  // Core's own statement of the request, then the package's two steps: whether its records already hold the settled preparation, and the preparation itself with the host's part of the record. Core's own replay answered first, so the package's answer to the first step is not read again here: its second step repeats the lookup inside its own transaction, which is the one that settles a replay.
+  const own=(cause:unknown):WritingSubmissionError=>ownFailure(intent,cause);
+  const stated=await statedPreparation(self,{conversation:intent.conversation(),request:intent.operation(),receipt:identityOf(intent),value:request,purpose:{compactRevision:intent.compactRevision===null?null:intent.compactRevision.toString()}},own);
   await askPackage(self,operation,()=>self.store.sessionKinds()!.lookup('manuscript',stated as never));
-  let applicationSkills:unknown;
-  try{applicationSkills=await freezeApplication(self.store.agentConfigurationDirectory(),request.text,structuredClone(request.userInput));}
-  catch(cause){throw ownFailure(intent,cause);}
-  const host=decodeJsonValue(encodeJsonValue({remoteCompactionV2:null,userInput:request.userInput,skillInstructions:(applicationSkills as {skillInstructions?:unknown}).skillInstructions??[],text:request.text,model:structuredClone(model.identity()),reasoningEffort:model.reasoningEffort(),serviceTier:model.serviceTier(),context:[],instructions:[],instructionConfigs:[],skills:(applicationSkills as {skills?:unknown}).skills??[]} as never));
+  const host=await hostFacts(self,request,model,own);
   await askPackage(self,operation,()=>self.store.sessionKinds()!.prepare('manuscript',{...stated,host} as never));
   const record=await self.workerRetention().spawn(()=>preparedRecord(self,intent)) as SubmissionRecord;
   return[record,modelMatches(model,record)?model:null];

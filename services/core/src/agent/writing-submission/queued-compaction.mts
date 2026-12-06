@@ -7,12 +7,12 @@ import {rustTrim} from '@research-assistant/agent-core/primitives';
 import {Error as E} from '../writing-queued-compaction.mts';
 import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../data-interface/sql-immediate/types.mts';
 import {confirmScope, queueRefusal, type ConfirmedScope, type Service} from './scope.mts';
-import {WritingPrepareIntent, identity as writingIdentity} from '../../data-interface/sql-immediate/writing-prepare/types.mts';
-import {wireRequest} from './prepare-owned.mts';
-import {readUserLayer} from '../config.mts';
-import {freezeApplication} from '../skills/injection.mts';
-import {decodeJsonValue, encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {PrepareRequestSerde} from '../writing-commands.mts';
+import {hostFacts, statedPreparation} from './prepare-owned.mts';
+import {askQueue, ownQueueFailure} from './queue-failure.mts';
+import {prepareReceiptIdentity} from '../../data-interface/sql-immediate/queued-compaction.mts';
+import {CatalogError} from '@research-assistant/agent-core/conversation';
+import {SqlMutationError} from '../../data-interface/sql-immediate/types.mts';
+import {prepareCommand} from '../repository/input-queue/queued-compaction/types.mts';
 export async function prepareQueuedCompaction(self: WritingSubmissionService, models: AgentModelResolver,
   intent: PrepareIntent, request: WritingSubmissionRequest) {
   intent = structuredClone(intent); request = structuredClone(request);
@@ -31,17 +31,30 @@ export async function prepareQueuedCompaction(self: WritingSubmissionService, mo
     reasoningEffort: prepared.reasoningEffort(), serviceTier: prepared.serviceTier()}};
   const kindProvider = self.store.sessionKinds()?.provider('manuscript') ?? null;
   if (kindProvider !== null && kindProvider.prepare !== undefined) {
-    const writingIntent = new WritingPrepareIntent(wireRequest(request), intent.expectedRevision);
-    const compactionId = writingIdentity(writingIntent);
-    const userLayer = await readUserLayer(self.store.agentConfigurationDirectory());
-    const appFacts = await freezeApplication(self.store.agentConfigurationDirectory(), request.text, structuredClone(request.userInput)) as never as {[key: string]: unknown};
-    const host = decodeJsonValue(encodeJsonValue({remoteCompactionV2: null, userInput: request.userInput, skillInstructions: (appFacts as {skillInstructions?: unknown}).skillInstructions ?? [], text: request.text, model: structuredClone(prepared.identity()), reasoningEffort: prepared.reasoningEffort(), serviceTier: prepared.serviceTier(), context: [], instructions: [], instructionConfigs: [], skills: (appFacts as {skills?: unknown}).skills ?? []} as never));
-    const stated = {conversationId: intent.conversationId, requestId: intent.requestId, receipt: {kind: compactionId.kind, version: compactionId.version, fingerprint: Buffer.from(compactionId.fingerprint).toString('hex')}, expectedEpoch: null, request: decodeJsonValue(PrepareRequestSerde.encode(wireRequest(request) as never)), userLayer: userLayer === null ? null : decodeJsonValue(encodeJsonValue(userLayer as never)), inputId: intent.inputId, expectedQueueRevision: intent.expectedQueueRevision.toString(), expectedRevision: intent.expectedRevision === null ? null : intent.expectedRevision.toString(), previousRequestId: intent.previousRequestId};
-    try {await retention.spawn(async () => self.store.sessionKinds()!.prepare('manuscript', {...stated, host} as never));}
-    catch (cause) {throw E.source(new WritingSubmissionError('Unavailable', cause) as never, intent);}
-    const saved = await retention.spawn(async () => database.replayWritingPrepare(writingIntent));
-    if (saved !== null && saved !== undefined) return saved as never;
-    throw E.data(workerFailure(conversation, intent.requestId, operation, true, 'queued-compact-prepare') as never, conversation, intent.requestId, operation);
+    // The kind's package prepares the queued compaction in its own transaction (plan 5.18, fourth step): Core states the request as the wire carries it, with the identity of the compaction's receipt — the family's own, over Core's frozen command of the request — and the queue's part of the request, and the host's part of the record; the package materializes the submission and settles it through the participant, which admits the request before the record, freezes the compaction's revision after it and books the queue's records last, as the queue's own preparation did; Core then replays what the queue keeps, as after its own preparation. Every refusal on the way is the compaction's own failure, as it was when Core prepared it itself.
+    let frozen: string;
+    try {frozen = prepareCommand(intent);}
+    catch (cause) {
+      if (cause instanceof SqlMutationError && cause.kind === 'Domain' && cause.original instanceof CatalogError) throw E.data(new SqlImmediateFailure('Domain', cause.original), conversation, operation, operation);
+      throw workerFailure(conversation, operation, operation, false, 'queued-compact-replay');
+    }
+    let stated, host;
+    try {
+      const own = (cause: unknown) => ownQueueFailure('compaction', operation, cause);
+      stated = await statedPreparation(self, {conversation: intent.conversationId, request: intent.requestId, receipt: prepareReceiptIdentity(intent.requestId, frozen), value: request,
+        purpose: {compactRevision: null, inputId: intent.inputId, expectedQueueRevision: intent.expectedQueueRevision.toString(), queueCommand: frozen,
+          expectedRevision: intent.expectedRevision.toString(), previousRequestId: intent.previousRequestId}}, own);
+      host = await hostFacts(self, request, prepared, own);
+    } catch (cause) {
+      if (cause instanceof SqlImmediateFailure) throw E.data(cause, conversation, operation, operation);
+      throw workerFailure(conversation, operation, operation, false, 'queued-compact-prepare');
+    }
+    try {await askQueue(self, 'compaction', operation, job => retention.spawn(job), () => self.store.sessionKinds()!.prepare('manuscript', {...stated, host} as never));}
+    catch (cause) {throw cause instanceof SqlImmediateFailure ? E.data(cause, conversation, operation, operation) : workerFailure(conversation, operation, operation, true, 'queued-compact-prepare');}
+    try {saved = await retention.spawn(() => database.replayQueuedCompactionPrepare(intent));}
+    catch (cause) {throw cause instanceof SqlImmediateFailure ? E.data(cause, conversation, operation, operation) : workerFailure(conversation, operation, operation, true, 'queued-compact-prepare');}
+    if (saved !== null && saved !== undefined) return saved;
+    throw workerFailure(conversation, operation, operation, true, 'queued-compact-prepare');
   }
   if (self.runtimeContext !== null) {
     try {return await self.runtimeContext.compact(database, structuredClone(intent), {...source, confirmed: await confirmed(self, intent, conversation, operation, operation)}, retention);}
