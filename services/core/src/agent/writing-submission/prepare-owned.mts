@@ -11,30 +11,114 @@ import {decodeJsonValue, encodeJsonValue} from '@research-assistant/workbench-ba
 import type {PrepareRequest} from '../writing-commands.mts';
 import {PrepareRequestSerde} from '../writing-commands.mts';
 import {materializationError} from '../../data-interface/sql-immediate/writing-prepare/mutation.mts';
+import type {SqlFailureKind} from '../../data-interface/sql-immediate/types.mts';
+import {PluginDataError,PluginDeclaredError} from '../../plugin-data/errors.mts';
+import {isJsonObject} from '@research-assistant/agent-core/primitives';
+import {InstructionReadError} from '../instructions.mts';
+import {ConfigReadError, readUserLayer} from '../config.mts';
+import {blockOwner} from '../kind-submission.mts';
 import {identity as identityOf} from '../../data-interface/sql-immediate/writing-prepare/types.mts';
-import {readUserLayer} from '../config.mts';
 import {freezeApplication} from '../skills/injection.mts';
 import {read as readSubmissionRecord} from '../repository/submissions.mts';
 import {validateScope} from '../writing-submission.mts';
 export function wireRequest(request:WritingSubmissionRequest):PrepareRequest{return{conversationId:request.conversationId,requestId:request.requestId,text:request.text,userInput:structuredClone(request.userInput),context:structuredClone(request.context),resources:structuredClone(request.resources),retrieval:structuredClone(request.retrieval),model:request.model===null?null:{provider_id:request.model.providerId,model_id:request.model.modelId,reasoning_effort:request.model.reasoningEffort,service_tier:request.model.serviceTier},sessionConfig:request.sessionConfig===null?null:{maxBytes:request.sessionConfig.max_bytes,fallbackFilenames:structuredClone(request.sessionConfig.fallback_filenames)},turnConfig:request.turnConfig===null?null:{maxBytes:request.turnConfig.max_bytes,fallbackFilenames:structuredClone(request.turnConfig.fallback_filenames)}};}
 export async function preparePreview(self:WritingSubmissionService,models:AgentModelResolver,request:WritingSubmissionRequest,compactRevision:bigint|null){return(await prepareOwned(self,models,request,compactRevision))[0];}
 export async function readPrepareStatus(self:WritingSubmissionService,intent:WritingPrepareIntent):Promise<WritingPrepareStatus>{const operation=intent.operation(),database=self.store.sharedAgentConnection();try{return await self.workerRetention().spawn(()=>database.writingPrepareStatus(intent));}catch(cause){if(cause instanceof SqlImmediateFailure)throw cause;throw workerFailure(operation,false);}}
-/** The kind a package provides has no preparation of its own here: Core keeps no static
- * writing prepare (plan 5.18, fourth step, seventh slice). */
-function unprepared(intent:WritingPrepareIntent):WritingSubmissionError{return WritingSubmissionError.fromSqlImmediate(materializationError(intent,undefined,new Error('writing prepare has no package provider')));}
+/** The kind has no package that prepares it, and Core keeps no static writing prepare
+ * (plan 5.18, fourth step, seventh slice): the preparation is unavailable. */
+function unprepared(intent:WritingPrepareIntent):WritingSubmissionError{return WritingSubmissionError.fromSqlImmediate(materializationError(intent,undefined,new WritingSubmissionError('Unavailable')));}
+/** A configuration directory Core cannot read, as the instruction layer's failure: the
+ * read's own reason, or a document that is not a valid instruction source. */
+function configRefusal(cause:ConfigReadError):InstructionReadError{return cause.kind==='Read'&&cause.original!==undefined?cause.original:new InstructionReadError('InvalidScope');}
+/** A failure of Core's own steps of the routed preparation — the configuration directory's
+ * user layer and application skills, the statement of the request, the record read back —
+ * as the materialization classified the same failure inside it: the preparation's own
+ * error as it was, a submission the request cannot carry as `Input`, an instruction source
+ * as `Instructions`; anything else leaves the preparation unavailable, as a worker that
+ * failed before anything was written did. */
+function ownFailure(intent:WritingPrepareIntent,cause:unknown):WritingSubmissionError{
+  if(cause instanceof SqlImmediateFailure)return WritingSubmissionError.fromSqlImmediate(cause);
+  const classified=cause instanceof WritingSubmissionError?cause:cause instanceof SubmissionError?new WritingSubmissionError('Input',cause)
+    :cause instanceof InstructionReadError?new WritingSubmissionError('Instructions',cause):new WritingSubmissionError('Unavailable');
+  return WritingSubmissionError.fromSqlImmediate(materializationError(intent,undefined,classified));
+}
+/** The failure of the preparation a package performs, as the preparation's failure. The
+ * class is the one the package declared — the class Core's own transaction gave the same
+ * refusal when it materialized the submission itself: a scope the package does not confirm
+ * and a request it refuses are `Invalid`, a changed record `Conflict`, corrupt records
+ * `Corrupt`, anything else `Unavailable` — and the phase and the cause are the ones the
+ * package reports, with the epoch and the fence of its transaction and, for a failure of
+ * the SQL layer, the codes SQLite gave as the package read them from Core's participant.
+ * A field Core cannot read as one of these is not kept. A failure of the plugin machinery
+ * around the operation is `Unknown` when its outcome is not known and `Unavailable`
+ * otherwise; anything else is `Unknown`, as a worker that failed while writing was. */
+export function packageFailure(operation:string,cause:unknown):SqlImmediateFailure{
+  const own=(kind:SqlFailureKind,reason:string)=>new SqlImmediateFailure(kind,SqlImmediateDiagnostic.forOperation(operation,undefined,'writing-prepare-materialize',reason));
+  if(cause instanceof PluginDeclaredError){
+    if(cause.code==='unbound')return own('Invalid','writing_binding_unavailable');
+    if(cause.code==='invalid_input')return own('Invalid','writing_input_invalid');
+    const details=isJsonObject(cause.details)?cause.details:{};
+    const text=(field:string):string|undefined=>typeof details[field]==='string'?details[field] as string:undefined;
+    const epoch=text('epoch'),fence=text('sqlFence');
+    const kind=cause.code==='corrupt'?'Corrupt':cause.code==='conflict'?'Conflict':cause.code==='invalid'?'Invalid':'Unavailable';
+    const detail=new SqlImmediateDiagnostic(operation,epoch!==undefined&&UUID.test(epoch)?epoch:null,fence!==undefined&&/^[0-9]+$/u.test(fence)?fence:null,
+      text('phase')??'writing-prepare-materialize',text('safeCause')??'writing_preparation_unavailable');
+    const sqliteCode=text('sqliteCode');
+    if(sqliteCode!==undefined&&/^(?:[A-Z][A-Za-z]*|SQLITE_[A-Z_]+)$/u.test(sqliteCode))detail.sqliteCode=sqliteCode;
+    const extended=details.sqliteExtendedCode;
+    if(typeof extended==='number'&&Number.isInteger(extended)&&extended>=-2147483648&&extended<=2147483647)detail.sqliteExtendedCode=extended;
+    return new SqlImmediateFailure(kind,detail);
+  }
+  const unknown=!(cause instanceof PluginDataError)||cause.outcome==='unknown';
+  return new SqlImmediateFailure(unknown?'Unknown':'Unavailable',SqlImmediateDiagnostic.forOperation(operation,undefined,'writing-prepare-package',
+    unknown?'plugin_operation_outcome_unknown':'plugin_operation_unavailable'));
+}
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+/** Asks the package for one step of the preparation through the retained workers. Its
+ * refusal is the preparation's failure; a corrupt record blocks the data owner, as Core's
+ * own SQL operations do when they find their records corrupt. */
+async function askPackage(self:WritingSubmissionService,operation:string,ask:()=>Promise<unknown>):Promise<void>{
+  try{await self.workerRetention().spawn(ask);}
+  catch(cause){const failure=packageFailure(operation,cause);if(failure.kind==='Corrupt')await blockOwner(self.store);throw WritingSubmissionError.fromSqlImmediate(failure);}
+}
+/** Core's record of the preparation the package settled, read in Core's own connection:
+ * the record is there and its context is the request's manuscript, as the static
+ * transaction checked what it had written. */
+async function preparedRecord(self:WritingSubmissionService,intent:WritingPrepareIntent):Promise<SubmissionRecord>{
+  const operation=intent.operation();
+  let guard;try{guard=await self.store.connection();}catch{throw ownFailure(intent,undefined);}
+  try{
+    let saved:Awaited<ReturnType<typeof readSubmissionRecord>>;
+    try{saved=await readSubmissionRecord(guard.raw,intent.conversation(),operation);}
+    catch(cause){throw ownFailure(intent,cause instanceof SubmissionError?new WritingSubmissionError('Input',cause):new WritingSubmissionError('Unavailable'));}
+    if(saved===null)throw WritingSubmissionError.fromSqlImmediate(new SqlImmediateFailure('Corrupt',SqlImmediateDiagnostic.forOperation(operation,undefined,'writing-prepare-record','submission_record_missing')));
+    try{validateScope(saved as SubmissionRecord,intent.manuscript());}
+    catch{throw WritingSubmissionError.fromSqlImmediate(new SqlImmediateFailure('Invalid',SqlImmediateDiagnostic.forOperation(operation,undefined,'writing-prepare-scope','writing_context_scope_invalid')));}
+    return saved as SubmissionRecord;
+  }finally{await guard.close();}
+}
 export function workerFailure(operation:string,writing:boolean){const detail=SqlImmediateDiagnostic.forOperation(operation,undefined,'writing-prepare-worker','worker_join_failed');return new SqlImmediateFailure(writing?'Unknown':'Unavailable',detail);}
 function modelMatches(model:PreparedAgentModel,record:SubmissionRecord){return Buffer.from(ModelIdentitySerde.encode(model.identity())).equals(Buffer.from(ModelIdentitySerde.encode(record.input.model)))&&model.reasoningEffort()===record.input.reasoningEffort&&model.serviceTier()===record.input.serviceTier;}
 export async function prepareOwned(self:WritingSubmissionService,models:AgentModelResolver,request:WritingSubmissionRequest,compactRevision:bigint|null):Promise<[SubmissionRecord,PreparedAgentModel|null]>{if(request.retrieval!==null)try{request.retrieval.validate();}catch{throw new WritingSubmissionError('Input',new SubmissionError('InvalidInput'));}const intent=new WritingPrepareIntent(wireRequest(request),compactRevision),operation=intent.operation(),database=self.store.sharedAgentConnection();let replay;try{replay=await self.workerRetention().spawn(()=>database.replayWritingPrepare(intent));}catch(cause){throw WritingSubmissionError.fromSqlImmediate(cause instanceof SqlImmediateFailure?cause:workerFailure(operation,false));}if(replay!==null&&replay!==undefined)return[replay,null];
 let model:PreparedAgentModel;try{model=await models.prepareRetained('Writing',request.model,self.workerRetention());}catch(cause){throw new WritingSubmissionError('Model',cause);}
-// A kind a package prepares is prepared in the package's own transaction (plan 5.18, fourth step, seventh slice): the frozen application facts and the user layer of the resolution chain ride the preparation payload, the package materializes the parts of its own kind and settles the receipt of the request through the participant — with the same identity bytes the static path computed — and Core then reads the record it keeps.
+// A kind a package prepares is prepared in the package's own transaction (plan 5.18, fourth step, seventh slice): the frozen application facts and the user layer of the resolution chain ride the preparation payload, the package materializes the parts of its own kind and settles the receipt of the request through the participant — with the same identity bytes the static path computed — and Core then reads the record it keeps. Every refusal on the way is the preparation's own failure (`WritingSubmissionError`), as each was when Core materialized the submission itself.
 const provider=self.store.sessionKinds()?.provider('manuscript')??null;
-if(provider!==null&&provider.prepare!==undefined){const kindProvider=provider;const request_={...intent.request};const identity=identityOf(intent);let stated:{conversationId:string;requestId:string;receipt:{kind:string;version:number;fingerprint:string};expectedEpoch:string|null;request:unknown;userLayer:unknown;compactRevision?:string};try{const userLayer=await readUserLayer(self.store.agentConfigurationDirectory());stated={conversationId:intent.conversation(),requestId:intent.operation(),receipt:{kind:identity.kind,version:identity.version,fingerprint:Buffer.from(identity.fingerprint).toString('hex')},expectedEpoch:null,request:decodeJsonValue(PrepareRequestSerde.encode(request_)) as unknown,userLayer:userLayer===null?null:decodeJsonValue(encodeJsonValue({origin:userLayer.origin,instructions:userLayer.instructions} as never)),...(intent.compactRevision===null?{}:{compactRevision:intent.compactRevision.toString()})};}catch(cause){if(cause instanceof SqlImmediateFailure)throw WritingSubmissionError.fromSqlImmediate(cause);throw WritingSubmissionError.fromSqlImmediate(materializationError(intent,undefined,cause));}
-try{await self.workerRetention().spawn(async()=>self.store.sessionKinds()!.lookup('manuscript',stated as never));}catch(cause){throw WritingSubmissionError.fromSqlImmediate(materializationError(intent,undefined,cause));}
-const applicationSkills=(await freezeApplication(self.store.agentConfigurationDirectory(),request.text,structuredClone(request.userInput))) as unknown;
-const host=decodeJsonValue(encodeJsonValue({remoteCompactionV2:null,userInput:request.userInput,skillInstructions:(applicationSkills as {skillInstructions?:unknown}).skillInstructions??[],text:request.text,model:structuredClone(model.identity()),reasoningEffort:model.reasoningEffort(),serviceTier:model.serviceTier(),context:[],instructions:[],instructionConfigs:[],skills:(applicationSkills as {skills?:unknown}).skills??[]} as never));
-const frozen={identity:structuredClone(model.identity()),reasoningEffort:model.reasoningEffort(),serviceTier:model.serviceTier()};
-let record:SubmissionRecord;try{await self.workerRetention().spawn(async()=>self.store.sessionKinds()!.prepare('manuscript',{...stated,host} as never));}catch(cause){throw WritingSubmissionError.fromSqlImmediate(materializationError(intent,undefined,cause));}
-record=await self.workerRetention().spawn(async()=>{const guard=await self.store.connection();try{const saved=await readSubmissionRecord(guard.raw,intent.conversation(),intent.operation());if(saved===null)throw WritingSubmissionError.fromSqlImmediate(materializationError(intent,undefined,new Error('record missing')));try{validateScope(saved,intent.manuscript());}catch{return saved as SubmissionRecord;}return saved as SubmissionRecord;}finally{await guard.close();}}) as SubmissionRecord;
-return[record,modelMatches(model,record)?model:null];}
+if(provider!==null&&provider.prepare!==undefined){
+  // The user layer of the configuration directory: a directory that cannot be read, or a document that does not decode, is the instruction layer's failure, as it was inside the materialization.
+  let userLayer:Awaited<ReturnType<typeof readUserLayer>>;
+  try{userLayer=await readUserLayer(self.store.agentConfigurationDirectory());}
+  catch(cause){throw ownFailure(intent,cause instanceof ConfigReadError?configRefusal(cause):cause);}
+  let stated:{conversationId:string;requestId:string;receipt:{kind:string;version:number;fingerprint:string};expectedEpoch:string|null;request:unknown;userLayer:unknown;compactRevision?:string};
+  try{stated={conversationId:intent.conversation(),requestId:intent.operation(),receipt:{kind:identityOf(intent).kind,version:identityOf(intent).version,fingerprint:Buffer.from(identityOf(intent).fingerprint).toString('hex')},expectedEpoch:null,request:decodeJsonValue(PrepareRequestSerde.encode({...intent.request})) as unknown,userLayer:userLayer===null?null:decodeJsonValue(encodeJsonValue({origin:userLayer.origin,instructions:userLayer.instructions} as never)),...(intent.compactRevision===null?{}:{compactRevision:intent.compactRevision.toString()})};}
+  catch{throw ownFailure(intent,new WritingSubmissionError('Input',new SubmissionError('InvalidInput')));}
+  await askPackage(self,operation,()=>self.store.sessionKinds()!.lookup('manuscript',stated as never));
+  let applicationSkills:unknown;
+  try{applicationSkills=await freezeApplication(self.store.agentConfigurationDirectory(),request.text,structuredClone(request.userInput));}
+  catch(cause){throw ownFailure(intent,cause);}
+  const host=decodeJsonValue(encodeJsonValue({remoteCompactionV2:null,userInput:request.userInput,skillInstructions:(applicationSkills as {skillInstructions?:unknown}).skillInstructions??[],text:request.text,model:structuredClone(model.identity()),reasoningEffort:model.reasoningEffort(),serviceTier:model.serviceTier(),context:[],instructions:[],instructionConfigs:[],skills:(applicationSkills as {skills?:unknown}).skills??[]} as never));
+  await askPackage(self,operation,()=>self.store.sessionKinds()!.prepare('manuscript',{...stated,host} as never));
+  const record=await self.workerRetention().spawn(()=>preparedRecord(self,intent)) as SubmissionRecord;
+  return[record,modelMatches(model,record)?model:null];
+}
 throw unprepared(intent);}
 export async function modelForRecord(self:WritingSubmissionService,models:AgentModelResolver,record:SubmissionRecord){let model:PreparedAgentModel;try{model=await models.prepareRetained('Writing',{providerId:record.input.model.providerId,modelId:record.input.model.modelId,reasoningEffort:record.input.reasoningEffort,serviceTier:record.input.serviceTier},self.workerRetention());}catch(cause){throw new WritingSubmissionError('Model',cause);}if(!modelMatches(model,record))throw new WritingSubmissionError('Input',new SubmissionError('Conflict'));return model;}

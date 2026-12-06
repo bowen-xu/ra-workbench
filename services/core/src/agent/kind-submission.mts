@@ -151,7 +151,7 @@ export function preparationFailure(request: PrepareRequest, cause: unknown): Err
 }
 /** Blocks the data owner until the application restarts, as Core does when its own SQL
  * operations find their records corrupt. */
-async function blockOwner(store: AppStore): Promise<void> {
+export async function blockOwner(store: AppStore): Promise<void> {
   try {const guard = await store.connection(); try {guard.requireRecovery();} finally {await guard.close();}} catch {/* The owner is already unavailable. */}
 }
 /** Asks the provider of the conversation's kind, through the retained operation owner.
