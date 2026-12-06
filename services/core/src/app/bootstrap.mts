@@ -81,6 +81,9 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   let sessions; try {sessions = await AgentSessionService.fromAppStore(store);} catch (cause) {throw String(cause);}
   startupMark('sessions-opened');
   let credentials; try {credentials = await JsonCredentialStore.fromApp(app);} catch (cause) {throw String(cause);}
+  // A package backend resolves its MCP credential the same way an approved
+  // MCP server does, under its own handle (`mcp:plugin-backend/<plugin id>`).
+  runtime.pluginData.setBackendCredentialResolver(credentials);
   startupMark('credentials-opened');
   let codex; try {codex = await CodexAppServerManager.fromApp(app);} catch (cause) {throw String(cause);}
   startupMark('codex-manager-opened');

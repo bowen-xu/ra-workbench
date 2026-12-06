@@ -21,6 +21,8 @@
     "tests/contracts/plugin-data-cross-plugin.test.mts",
     "tests/contracts/plugin-data-cte.test.mts",
     "tests/contracts/plugin-data.test.mts",
+    "tests/contracts/plugin-data-backend-environment.test.mts",
+    "tests/contracts/plugin-operation-backend-roundtrip.test.mts",
     "tests/contracts/plugin-data-ownership.test.mts",
     "tests/contracts/plugin-data-participants.test.mts",
     "tests/contracts/map-upgrade.test.mts",

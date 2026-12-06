@@ -31,6 +31,9 @@ test('authorization keeps a plugin to its own objects', () => {
   assert.equal(at(migration, 1, 'sqlite_autoindex_sample_notes__notes_1', 'sample_notes__notes'), 'allow');
   assert.equal(at(migration, 1, 'sqlite_autoindex_note_pages_1', 'note_pages'), 'deny');
   assert.equal(at(op, 31, null, 'json_extract'), 'allow');
+  assert.equal(at(op, 20, 'json_each', 'value'), 'allow', 'built-in JSON1 table-valued read');
+  assert.equal(at(op, 18, 'json_each'), 'deny', 'json_each is read-only');
+  assert.equal(at(op, 20, 'pragma_table_info', 'name'), 'deny', 'pragma table-valued functions stay denied');
   assert.equal(at(op, 31, null, 'ra_note_sort_key_v1'), 'deny');
   // SQLite names a common table expression, or the plugin's own object, where it
   // names a trigger or view. That SQL is the plugin's own: it reaches the
@@ -187,5 +190,21 @@ test('two plugins asking for the same table in one start both go without', async
   }
   assert.deepEqual(await app.store.query(sql => sql.all('select table_name from plugin_data_adoptions')), []);
 });
+
+test('a node plugin backend starts even when PATH lacks node (packaged macOS GUI launch)', async t => {
+  const f = await fixture(t);
+  await writePackage(join(f.packages, 'sample-notes'), 'sample-notes', MIGRATIONS);
+  const app = await start(t, f);
+  const previousPath = process.env.PATH;
+  process.env.PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
+  try {
+    assert.deepEqual(json(await app.run('put_note', {id: 'gui', body: 'Finder', expectedRevision: 0}, 'gui-1')), {id: 'gui', revision: 1});
+    assert.deepEqual(json(await app.run('list_notes')), {notes: [{id: 'gui', body: 'Finder', revision: 1}]});
+  } finally {
+    if (previousPath === undefined) delete process.env.PATH;
+    else process.env.PATH = previousPath;
+  }
+});
+
 
 

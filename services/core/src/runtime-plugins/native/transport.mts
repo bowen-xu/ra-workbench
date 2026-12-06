@@ -38,13 +38,21 @@ export class NativeHost implements AsyncDisposable {
   static spawn(staged: StagedHost, key: string): NativeHost {return this.spawnFor(staged, key, NativeProfile.Preview);}
   static spawnFor(staged: StagedHost, key: string, profile: NativeProfile): NativeHost {
     if (staged.profile !== profile) throw NativeHostError.forProfile(profile, 'plugin_host_profile_unsupported', '原生插件资源不属于所选执行协议。').package(key);
-    // Migrated Node host bundles use a portable `/usr/bin/env node` shebang.
-    // Keep the child environment otherwise empty, but retain PATH so the
-    // controlled Node executable can be resolved; Rust/native binaries do not
-    // consume the variable.
-    const environment = process.env.PATH === undefined ? new Map<string, string>() : new Map([['PATH', process.env.PATH]]);
-    const spec: ProcessSpec = {program: staged.executable, arguments: profile === NativeProfile.ProjectFiles ? ['--project-files-v2'] : [],
-      directory: (staged.inputDirectory ?? staged.directory).path(), environment};
+    // Migrated Node host bundles use a portable `#!/usr/bin/env node` shebang.
+    // Run them with Core's own runtime (`ELECTRON_RUN_AS_NODE=1` under Electron)
+    // so GUI-launched `.app` bundles work without `node` on PATH, while keeping
+    // the child environment otherwise empty. Native binaries keep direct exec.
+    const nodeScript = staged.nodeScript === true;
+    const environment = new Map<string, string>();
+    if (process.env.PATH !== undefined) environment.set('PATH', process.env.PATH);
+    if (nodeScript && 'electron' in process.versions) environment.set('ELECTRON_RUN_AS_NODE', '1');
+    const hostArguments = profile === NativeProfile.ProjectFiles ? ['--project-files-v2'] : [];
+    const spec: ProcessSpec = {
+      program: nodeScript ? process.execPath : staged.executable,
+      arguments: nodeScript ? [staged.executable, ...hostArguments] : hostArguments,
+      directory: (staged.inputDirectory ?? staged.directory).path(),
+      environment,
+    };
     try {const [process, input] = PipeProcess.spawn(spec); return new this(process, input, staged, key, profile);}
     catch (cause) {throw NativeHostError.forProfile(profile, 'plugin_host_spawn_failed', String(cause)).package(key);}
   }

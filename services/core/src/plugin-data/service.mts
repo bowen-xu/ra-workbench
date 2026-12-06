@@ -30,6 +30,12 @@ export interface PluginOperationRequest {
   readonly signal?: AbortSignal;
 }
 
+/** Resolves the MCP credential document of one plugin's backend, the same kind
+ * of store the Agent's configured MCP servers use. */
+export interface BackendCredentialResolver {
+  resolveMcp(handle: string): Promise<{expose(): string}>;
+}
+
 /** Runs the operations plugins declare. Core opens the transaction, installs
  * the plugin's authorization and executes the statements its backend asks
  * for; the plugin process never holds the connection. */
@@ -44,8 +50,31 @@ export class PluginDataService implements AsyncDisposable {
       readonly deadlineMs?: number;
       readonly participants?: PluginParticipantRegistry;
       readonly revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>;
+      /** The environment one package's backend starts with, such as its
+       * workspace directory. Plugin ids stay data; nothing is hard-coded here. */
+      readonly backendEnvironment?: (pluginId: string, store: AppStore) => Promise<Record<string, string>> | Record<string, string>;
     } = {}) {
     this.participants = options.participants ?? createDefaultParticipantRegistry();
+  }
+
+  /** Resolves the backend credential after the credential store is opened; a
+   * backend whose credential is missing starts without it. */
+  setBackendCredentialResolver(resolver: BackendCredentialResolver | undefined): void {this.backendCredentials = resolver;}
+  private backendCredentials: BackendCredentialResolver | undefined;
+
+  /** The environment one backend starts with: what the assembly declared, plus
+   * the MCP secret under the backend's own handle, if the store has one. */
+  private async backendEnvironment(pluginId: string): Promise<ReadonlyMap<string, string>> {
+    const entries = new Map<string, string>();
+    const store = this.store;
+    if (store !== undefined && this.options.backendEnvironment !== undefined) {
+      for (const [key, value] of Object.entries(await this.options.backendEnvironment(pluginId, store))) entries.set(key, value);
+    }
+    if (this.backendCredentials !== undefined) {
+      try {entries.set('RESEARCH_ASSISTANT_MCP_SECRET', (await this.backendCredentials.resolveMcp(`mcp:plugin-backend/${pluginId}`)).expose());}
+      catch {/* No credential is registered for this backend; its channel reports what is missing. */}
+    }
+    return entries;
   }
 
   /** The store opened with these packages' schemas. */
@@ -87,7 +116,7 @@ export class PluginDataService implements AsyncDisposable {
       if (backend === undefined || !backend.usable) {
         slot.backend = undefined;
         await backend?.[Symbol.asyncDispose]().catch(() => undefined);
-        backend = slot.backend = await PluginBackend.start(this.catalog, data);
+        backend = slot.backend = await PluginBackend.start(this.catalog, data, await this.backendEnvironment(data.pluginId));
       }
       const guard = await store.connection();
       try {

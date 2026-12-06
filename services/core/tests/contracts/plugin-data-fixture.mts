@@ -124,9 +124,9 @@ export async function fixture(t: TestContext): Promise<Fixture> {
   return {root, packages: join(root, 'packages'), data: join(root, 'data'), closers};
 }
 /** One application run: the selected packages, migrated, then served. */
-export async function start(t: TestContext, f: Fixture, deadlineMs = 5_000) {
+export async function start(t: TestContext, f: Fixture, deadlineMs = 5_000, options: ConstructorParameters<typeof PluginDataService>[1] = {}) {
   const runtime = await openNoteProjectionRuntime();
-  const catalog = new RuntimePluginCatalog(f.packages), service = new PluginDataService(catalog, {deadlineMs});
+  const catalog = new RuntimePluginCatalog(f.packages), service = new PluginDataService(catalog, {deadlineMs, ...options});
   const listing = await catalog.discover();
   const pluginData = (await Promise.all(listing.packages.map(item => service.declaration(item.packageKey)))).filter(item => item !== undefined);
   const store = await AppStore.openWithPaths({dataDirectory: f.data, agentConfigurationDirectory: join(f.root, 'configuration')},

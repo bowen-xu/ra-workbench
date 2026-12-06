@@ -10,6 +10,14 @@ import type {PluginData} from './declaration.mts';
 import {PluginDataError} from './errors.mts';
 
 const START_MS = 10_000, SHUTDOWN_MS = 2_000, MAX_DIAGNOSTIC_BYTES = 16 * 1024;
+const NODE_SHEBANG = /^#!\/usr\/bin\/env[ \t]+node[ \t]*$/u;
+
+function isNodeShebang(bytes: Uint8Array): boolean {
+  const newline = bytes.indexOf(0x0a);
+  const limit = newline === -1 ? Math.min(bytes.length, 128) : Math.min(newline, 128);
+  const firstLine = Buffer.from(bytes.subarray(0, limit)).toString('utf8').replace(/\r$/u, '');
+  return NODE_SHEBANG.test(firstLine);
+}
 
 /** The process of one package. It runs one operation at a time; any protocol
  * error, timeout or exit ends it, and a later operation starts a new one. */
@@ -21,8 +29,10 @@ export class PluginBackend implements AsyncDisposable {
   private constructor(readonly data: PluginData, private readonly process: PipeProcess, private readonly input: PipeInput,
     private readonly directory: TemporaryDirectory, private readonly session: StagingSession) {}
 
-  /** Copies the verified entry into a private directory before running it. */
-  static async start(catalog: RuntimePluginCatalog, data: PluginData): Promise<PluginBackend> {
+  /** Copies the verified entry into a private directory before running it.
+   * `environment` carries what the package's backend declared it needs, such
+   * as its workspace directory and its credential secret. */
+  static async start(catalog: RuntimePluginCatalog, data: PluginData, environment: ReadonlyMap<string, string> = new Map()): Promise<PluginBackend> {
     if (data.backend === undefined) throw new PluginDataError('plugin_backend_missing', '插件包没有声明后台进程。', 'notStarted', {pluginId: data.pluginId});
     if (process.platform === 'win32') throw new PluginDataError('plugin_backend_platform_unsupported', '此平台尚未支持插件后台进程。', 'notStarted');
     const bytes = (await catalog.resource(data.packageKey, data.backend)).bytes;
@@ -34,9 +44,20 @@ export class PluginBackend implements AsyncDisposable {
       const executable = path.join(directory.path(), 'plugin-backend'), file = await open(executable, 'wx', 0o600);
       try {await file.writeFile(bytes); await file.sync(); await file.chmod(0o500);} finally {await file.close();}
       if (digest(await readFile(executable)) !== digest(bytes)) throw new PluginDataError('plugin_backend_resource_changed', '插件后台程序的私有副本与已验证字节不一致。', 'notStarted');
-      // Only PATH is passed, so a script can find the Node executable.
-      const environment = process.env.PATH === undefined ? new Map<string, string>() : new Map([['PATH', process.env.PATH]]);
-      const [child, input] = PipeProcess.spawn({program: executable, arguments: [], directory: directory.path(), environment});
+      // Run `#!/usr/bin/env node` plugin backends with Core's own runtime so
+      // packaged macOS `.app` launches (whose Finder PATH lacks `node`) do not
+      // depend on an external Node installation.
+      const nodeScript = isNodeShebang(bytes);
+      const childEnvironment = new Map<string, string>();
+      if (process.env.PATH !== undefined) childEnvironment.set('PATH', process.env.PATH);
+      if (nodeScript && 'electron' in process.versions) childEnvironment.set('ELECTRON_RUN_AS_NODE', '1');
+      for (const [key, value] of environment) childEnvironment.set(key, value);
+      const [child, input] = PipeProcess.spawn({
+        program: nodeScript ? process.execPath : executable,
+        arguments: nodeScript ? [executable] : [],
+        directory: directory.path(),
+        environment: childEnvironment,
+      });
       backend = new PluginBackend(data, child, input, directory, session);
       try {
         await backend.send({type: 'hello', protocolVersion: PLUGIN_BACKEND_PROTOCOL, pluginId: data.pluginId, packageKey: data.packageKey});
