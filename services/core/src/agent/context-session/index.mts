@@ -15,6 +15,7 @@ import * as queue from './queue.mts';
 import * as recommendation from './recommendation.mts';
 import {materializeIn, materializeWithContext} from './preparation.mts';
 import {askSearch} from './sources/search-questions.mts';
+import {observePreparationLabels} from './label-questions.mts';
 export {materializeIn, materializeWithContext};
 export * as configuration from './configuration.mts'; export * as groupScope from './group-scope.mts'; export * as permissions from './permissions.mts'; export * as prepareStatus from './prepare-status.mts'; export * as queue from './queue.mts'; export * as recommendation from './recommendation.mts'; export * as references from './references.mts'; export * as resourceGrants from './resource-grants.mts'; export * as resourceTools from './resource-tools.mts'; export * as sources from './sources.mts'; export * as start from './start.mts'; export * as steering from './steering.mts'; export * as structured from './structured.mts'; export * as workspace from './workspace.mts';
 import {Error} from './error.mts';
@@ -41,7 +42,20 @@ export const agentRecommendContext = (store: AppStore, candidate: sources.Select
 export const agentListContextConversations = (store: AppStore): Promise<Conversation[]> => listConversations(store);
 export async function listConversations(store: AppStore): Promise<Conversation[]> {const guard = await store.connection(); try {const rows = await guard.raw.all("select id,title from agent_conversations c where archived=0 and not exists(select 1 from agent_paper_analysis_bindings internal where internal.conversation_id=c.id) and not exists(select 1 from agent_legacy_ai_run_bindings internal where internal.conversation_id=c.id) and not exists(select 1 from agent_conversation_bindings b where b.conversation_id=c.id) order by updated_at desc,id limit 500"); return rows.map(row => ({conversationId: String(row.id), title: String(row.title)}));} catch {throw new Error('Unavailable');} finally {await guard.close();}}
 export const agentPrepareContextSubmission = (store: AppStore, models: AgentModelResolver, request: PrepareRequest): Promise<Preview> => prepareContext(store, models, request);
-export async function prepareContext(store: AppStore, models: AgentModelResolver, request: PrepareRequest): Promise<Preview> {if (isNilUuid(request.requestId) || rustTrim(request.text) === '' || Buffer.byteLength(request.text) > 1_048_576 || request.resources.length > 32) throw new Error('InvalidInput'); let model; try {model = await models.prepare('General', request.model === null ? null : toAgentModelSelection(request.model));} catch {throw new Error('ModelUnavailable');} const identity = model.identity(), reasoning = model.reasoningEffort(), tier = model.serviceTier(), guard = await store.connection(); try {const db = guard.raw; await db.exec('BEGIN IMMEDIATE'); try {const result = await materializeIn(db, store, request, [identity, reasoning, tier]); await db.exec('COMMIT'); return result;} finally {if (db.inTransaction) await db.exec('ROLLBACK');}} finally {await guard.close();}}
+export async function prepareContext(store: AppStore, models: AgentModelResolver, request: PrepareRequest): Promise<Preview> {
+  if (isNilUuid(request.requestId) || rustTrim(request.text) === '' || Buffer.byteLength(request.text) > 1_048_576 || request.resources.length > 32) throw new Error('InvalidInput');
+  let captured = true;
+  try {request = PrepareRequestSerde.decode(PrepareRequestSerde.encode(request));} catch {captured = false;}
+  let model; try {model = await models.prepare('General', request.model === null ? null : toAgentModelSelection(request.model));} catch {throw new Error('ModelUnavailable');}
+  const identity = model.identity(), reasoning = model.reasoningEffort(), tier = model.serviceTier();
+  const labels = captured ? await observePreparationLabels(store, request.resources) : undefined;
+  const guard = await store.connection();
+  try {
+    const db = guard.raw; await db.exec('BEGIN IMMEDIATE');
+    try {const result = await materializeIn(db, store, request, [identity, reasoning, tier], labels); await db.exec('COMMIT'); return result;}
+    finally {if (db.inTransaction) await db.exec('ROLLBACK');}
+  } finally {await guard.close();}
+}
 export async function restore(store: AppStore, receipt: Receipt): Promise<SubmissionRecord> {const guard = await store.connection(); try {await checkConversation(guard.raw, receipt.conversationId); let saved; try {saved = await readSubmission(guard.raw, receipt.conversationId, receipt.requestId);} catch {throw new Error('Unavailable');} if (saved === null) throw new Error('Unavailable'); return saved;} finally {await guard.close();}}
 export const agentRestoreContextSubmission = (store: AppStore, request: Receipt): Promise<Preview> => restoreContext(store, request);
 export async function restoreContext(store: AppStore, request: Receipt): Promise<Preview> {const record = await restore(store, request), guard = await store.connection(); try {return await queue.restorePreview(guard.raw, record);} finally {await guard.close();}}

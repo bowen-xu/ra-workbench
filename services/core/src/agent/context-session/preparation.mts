@@ -15,7 +15,7 @@ import {MaterializationError} from './sources.mts';
 import {grantsWithScope} from './resource-grants.mts';
 import type {LabelAnswers} from './label-questions.mts';
 import {resolveWithContext} from './references.mts';
-export async function materializeIn(tx: Connection, store: AppStore, request: PrepareRequest, model: readonly [ModelIdentity, string | null, string | null]): Promise<Preview> {try {return await materializeWithContext(tx, store, request, model, null);} catch (cause) {if (cause instanceof MaterializationError) throw cause.kind === 'Source' ? cause.original : new Error('SourceUnavailable'); throw cause;}}
+export async function materializeIn(tx: Connection, store: AppStore, request: PrepareRequest, model: readonly [ModelIdentity, string | null, string | null], labels?: LabelAnswers): Promise<Preview> {try {return await materializeWithContext(tx, store, request, model, null, labels);} catch (cause) {if (cause instanceof MaterializationError) throw cause.kind === 'Source' ? cause.original : new Error('SourceUnavailable'); throw cause;}}
 export async function materializeWithContext(tx: Connection, store: AppStore, request: PrepareRequest, model: readonly [ModelIdentity, string | null, string | null], writing: WritingContextReader | null, labels?: LabelAnswers): Promise<Preview> {
   try {
     await checkConversation(tx, request.conversationId); const context = await grantsWithScope(tx, request.resources, contextScope(store.writingResourceSource(), writing), labels);
