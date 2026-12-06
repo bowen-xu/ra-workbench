@@ -78,7 +78,7 @@ export class ResourceTools extends ToolExecutor {
     const content = call.name === 'research_search_sources' || call.name === 'research_read_source' && !(isJsonObject(call.arguments) && call.arguments.view === 'structured');
     if (!discovery && !content) return undefined;
     const selected = this.record.input.context.map(resource);
-    if (!selected.every(value => value !== null)) return undefined;
+    if (!selected.every(value => value !== null) || selected.some(value => 'parts' in value)) return undefined;
     if (content) {
       const providers = this.store.contextSourceProviders();
       if (selected.length === 0 || providers === null || selected.some(value => providers.provider(value.kind)?.operation === undefined)) return undefined;

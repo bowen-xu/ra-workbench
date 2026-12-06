@@ -41,9 +41,9 @@ export function label(db: Connection, selected: Resource, source: WritingResourc
 export async function labelWithScope(db: Connection, selected: Resource, source: WritingScope | null, answers?: LabelAnswers): Promise<string> {
   if (selected.kind === 'structuredObject') return structured.label(db, selected.resourceId); if (selected.kind === 'templateCatalog') {if (selected.resourceId !== structured.TEMPLATE_CATALOG_ID) throw new Error('InvalidInput'); return '全局阅读模板（新建草稿）';}
   if ('path' in selected && (selected.path.startsWith('/') || selected.path.includes('\\') || selected.path.split('/').some(part => part === '' || part === '.' || part === '..'))) throw new Error('InvalidInput');
-  let row: Record<string, unknown> | undefined;
+  let row: Record<string, unknown> | undefined, observationFailure: Error | undefined;
   const observed = answers?.has(labelIdentity(selected)) ?? false;
-  if (observed) {const value = answers!.get(labelIdentity(selected)); if (value instanceof Error) throw value; row = value === null ? undefined : {label: value};}
+  if (observed) {const value = answers!.get(labelIdentity(selected)); if (value instanceof Error) observationFailure = value; else row = value === null ? undefined : {label: value};}
   try {
     if (!observed) switch (selected.kind) {
       case 'paper': row = await db.get("select a.display_name as label from attachments a join bibliographic_items i on i.id=a.item_id where i.id=?1 and i.trashed_at is null and a.attachment_kind='pdf' and (?2 is null or a.id=?2) order by a.created_at,a.id limit 1", [selected.resourceId, selected.attachmentId]); break;
@@ -54,6 +54,7 @@ export async function labelWithScope(db: Connection, selected: Resource, source:
     }
   } catch (cause) {if (cause instanceof Error && cause.kind === 'InvalidInput') throw cause; row = undefined;}
   if (group.isDynamic(selected) && (selected.kind === 'paperGroup' || selected.kind === 'manuscript' || selected.kind === 'noteGroup')) await catalog.validatePartsWithScope(db, selected, selected.resourceId, selected.parts, source);
+  if (observationFailure !== undefined) throw observationFailure;
   if (row === undefined || typeof row.label !== 'string') throw new Error('SourceUnavailable'); if (selected.kind === 'paperNotes' && !await catalog.validExclusions(db, selected.resourceId, selected.excludedNoteIds)) throw new Error('InvalidInput'); return row.label;
 }
 export function resource(source: ContextText): Resource | null {try {const anchor = parse(source.anchor); if (anchor.content !== 'resourceGrant') return null; return ResourceSerde.decode(encodeCanonicalJsonValue(anchor.resource??null));} catch {return null;}}

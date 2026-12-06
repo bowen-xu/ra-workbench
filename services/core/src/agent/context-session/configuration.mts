@@ -15,7 +15,7 @@ import {seedExistingStructuredContext} from '../../ai/index.mts';
 import {Error} from './error.mts';
 import {ResourceSerde, type Resource} from './sources.mts';
 import {grantsWithScope, label} from './resource-grants.mts';
-import {askLabels, labelIdentity, type LabelAnswer, type LabelAnswers} from './label-questions.mts';
+import {observePreparationLabels, type LabelAnswers} from './label-questions.mts';
 export interface Configuration {revision: bigint; state: JsonValue}
 export interface SaveRequest {conversationId: string; expectedRevision: bigint; state: JsonValue}
 export interface ConfigurationEnvironment {schemaVersion: number; operationId: string; conversationId: string; epoch: string; sqlFence: string; configuration: Configuration | null}
@@ -70,19 +70,11 @@ function decodeResources(state: JsonValue): Resource[] {
 export async function validateWithScope(db: Connection, state: JsonValue, source: WritingScope | null, answers?: LabelAnswers): Promise<void> {
   await grantsWithScope(db, decodeResources(state), source, answers);
 }
-// Defer provider failures to their original validation point; groups keep their transaction-bound path.
+// Defer provider failures to their original validation point.
 async function observeConfigurationLabels(store: AppStore, state: JsonValue): Promise<LabelAnswers> {
   let resources: Resource[];
   try {resources = decodeResources(state);} catch {return new Map();}
-  if (resources.length > 32 || resources.some(resource => 'parts' in resource)) return new Map();
-  const answers = new Map<string, LabelAnswer>();
-  for (const resource of resources) {
-    if (!('attachmentId' in resource) && !('path' in resource)) continue;
-    if ('path' in resource && (resource.path.startsWith('/') || resource.path.includes('\\') || resource.path.split('/').some(part => part === '' || part === '.' || part === '..'))) continue;
-    try {for (const [key, value] of await askLabels(store, [resource])) answers.set(key, value);}
-    catch (cause) {answers.set(labelIdentity(resource), cause instanceof Error ? cause : new Error('Unavailable'));}
-  }
-  return answers;
+  return observePreparationLabels(store, resources);
 }
 export async function readIn(db: Connection, conversation: string): Promise<Configuration | null> {await check(db, conversation, false); try {const row = await db.get('select revision,state_json from agent_context_configurations where conversation_id=?1', [conversation]); if (row === undefined) return null; const revision = row.revision; if (typeof revision !== 'bigint' && typeof revision !== 'number' || typeof row.state_json !== 'string') throw new Error('Unavailable'); return {revision: toI64(revision), state: decodeJsonValue(Buffer.from(row.state_json))};} catch {throw new Error('Unavailable');}}
 export async function resourcesIn(db: Connection, conversation: string): Promise<Resource[]> {

@@ -35,10 +35,13 @@ export async function askLabels(store: AppStore, resources: readonly Resource[],
 export async function observePreparationLabels(store: AppStore, resources: readonly Resource[], signal?: AbortSignal): Promise<LabelAnswers> {
   const answers = new Map<string, LabelAnswer>();
   if (resources.length > 32) return answers;
-  const leaves = resources.filter(resource => 'attachmentId' in resource || 'path' in resource);
-  const identities = leaves.map(labelIdentity);
-  if (new Set(identities).size !== identities.length || resources.some(resource => 'parts' in resource)) return answers;
-  for (const resource of leaves) {
+  const only = resources.length === 1 ? resources[0] : undefined;
+  const singleDynamicGroup = only !== undefined && 'parts' in only && only.kind !== 'noteGroup' && only.newMemberAccess !== null && only.parts.length === 0;
+  if (!singleDynamicGroup && resources.some(resource => 'parts' in resource)) return answers;
+  const selected = resources.filter(resource => 'attachmentId' in resource || 'path' in resource || singleDynamicGroup && resource === only);
+  const identities = selected.map(labelIdentity);
+  if (new Set(identities).size !== identities.length) return answers;
+  for (const resource of selected) {
     signal?.throwIfAborted();
     if ('path' in resource && (resource.path.startsWith('/') || resource.path.includes('\\') || resource.path.split('/').some(part => part === '' || part === '.' || part === '..'))) continue;
     try {for (const [key, value] of await askLabels(store, [resource], signal)) answers.set(key, value);}
