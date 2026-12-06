@@ -15,22 +15,47 @@ export interface ManagedPluginView {
   readonly runtime: "active" | "disabled" | "blocked" | "restart" | "loading";
   readonly pendingRemoval?: boolean;
   readonly origin?: "installed" | "bundled";
+  /** Required plugins it lacks, directly or through the plugins it requires:
+   * never installed, or scheduled for removal. */
+  readonly missingDependencies?: readonly string[];
+  /** Required plugins that are installed but not selected for the next start. */
+  readonly disabledDependencies?: readonly string[];
   readonly dependencies: readonly string[];
   readonly capabilities: readonly string[];
   readonly diagnostic?: string;
 }
 
+/** A change that brought other plugins along: required dependencies it
+ * installed from the plugin market, and already installed ones an enabling
+ * turned on with the plugin. */
+export interface PluginChangeView {
+  readonly plugin: ManagedPluginView;
+  readonly installed: readonly ManagedPluginView[];
+  readonly enabled: readonly ManagedPluginView[];
+}
 /** UI port. Installation and runtime authority remain with the eventual Core backend. */
 export interface PluginManagementViewGateway {
   list(): Promise<readonly ManagedPluginView[]>;
-  importPackage(): Promise<ManagedPluginView | null>;
-  setEnabled(id: string, enabled: boolean): Promise<void>;
+  importPackage(): Promise<PluginChangeView | null>;
+  /** Enabling installs what the target requires and this machine lacks from
+   * the plugin market, then turns on the target and its installed dependencies. */
+  setEnabled(id: string, enabled: boolean): Promise<PluginChangeView>;
+  /** The same for a plugin that is already enabled. */
+  installDependencies(id: string): Promise<PluginChangeView>;
   uninstall(id: string): Promise<void>;
   subscribe?(listener: () => void): () => void;
   readonly market?: PluginMarketViewGateway;
 }
 
 const statuses = {active: "运行中", disabled: "已禁用", blocked: "加载受阻", restart: "待重启生效", loading: "正在加载"};
+const names = (plugin: ManagedPluginView): string => plugin.name;
+/** The dependencies an enabling brought along, each with how it came. */
+function brought(installed: readonly ManagedPluginView[], enabled: readonly ManagedPluginView[], adverb: string): string {
+  return [
+    ...(installed.length > 0 ? [`${adverb}从插件市场安装并启用了依赖：${installed.map(item => `${item.name} ${item.version}`).join("、")}`] : []),
+    ...(enabled.length > 0 ? [`${adverb}启用了依赖：${enabled.map(names).join("、")}`] : []),
+  ].join("；");
+}
 
 export function PluginManagementSettings({gateway, active = true, preview = false}: {
   readonly gateway?: PluginManagementViewGateway;
@@ -41,13 +66,14 @@ export function PluginManagementSettings({gateway, active = true, preview = fals
   const [selectedId, select] = useState<string>();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<{readonly kind: "toggle" | "dependencies" | "uninstall" | "import" | "refresh"; readonly id?: string; readonly label: string}>();
   const [loading, setLoading] = useState(Boolean(gateway));
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [page, setPage] = useState<"installed" | "market">("installed");
   const [removing, setRemoving] = useState<ManagedPluginView>();
   const readGeneration = useRef(0);
+  const busy = pending !== undefined;
 
   useEffect(() => {
     if (!active || !gateway) return;
@@ -78,9 +104,12 @@ export function PluginManagementSettings({gateway, active = true, preview = fals
     && (filter === "all" || (filter === "enabled" ? plugin.enabled : !plugin.enabled)));
   const selected = visible.find(plugin => plugin.id === selectedId) ?? visible[0];
 
-  async function run(operation: (service: PluginManagementViewGateway) => Promise<void>): Promise<void> {
+  async function run(
+    task: {readonly kind: "toggle" | "dependencies" | "uninstall" | "import" | "refresh"; readonly id?: string; readonly label: string},
+    operation: (service: PluginManagementViewGateway) => Promise<void>,
+  ): Promise<void> {
     if (!gateway || busy) return;
-    setBusy(true);
+    setPending(task);
     setError(undefined);
     setNotice(undefined);
     try {
@@ -91,19 +120,20 @@ export function PluginManagementSettings({gateway, active = true, preview = fals
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
-      setBusy(false);
+      setPending(undefined);
       setLoading(false);
     }
   }
 
   function importPackage(): void {
-    void run(async service => {
-      const plugin = await service.importPackage();
-      if (!plugin) return;
+    void run({kind: "import", label: "正在导入…"}, async service => {
+      const change = await service.importPackage();
+      if (!change) return;
+      const {plugin, installed} = change;
       select(plugin.id);
       setQuery("");
       setFilter("all");
-      setNotice(`${plugin.name} 已安装。${plugin.enabled ? "" : "启用后将在下次启动时加载。"}`);
+      setNotice(`${plugin.name} 已安装。${installed.length ? `同时安装了依赖：${installed.map(names).join("、")}。` : ""}${plugin.enabled ? "" : "启用后将在下次启动时加载。"}`);
     });
   }
 
@@ -141,25 +171,39 @@ export function PluginManagementSettings({gateway, active = true, preview = fals
         </select>
       </label>
       <button type="button" aria-label="刷新插件列表" disabled={!gateway || busy || loading}
-        onClick={() => void run(async () => {setNotice("插件列表已刷新。");})}>
+        onClick={() => void run({kind: "refresh", label: "正在刷新…"}, async () => {setNotice("插件列表已刷新。");})}>
         <RefreshCw size={15} aria-hidden="true"/>
       </button>
     </div>
     {loading ? <p role="status" className="settings-empty">正在读取插件…</p> :
       <PluginListDetail label="已安装插件" busy={busy} selected={selected} onSelect={select}
-        items={visible.map(plugin => ({id: plugin.id, name: plugin.name, note: `${plugin.version} · ${statuses[plugin.runtime]}`}))}
+        items={visible.map(plugin => ({id: plugin.id, name: plugin.name,
+          note: pending?.id === plugin.id ? pending.label : `${plugin.version} · ${statuses[plugin.runtime]}`}))}
         empty={!gateway ? "接入安装服务后显示已安装插件" : plugins.length ? "没有匹配的插件" : "尚未安装插件"}>
         {selected && <>
           <div className="plugin-settings-actions">
-            <button type="button" disabled={!gateway || busy || loading || selected.pendingRemoval} onClick={() => void run(async service => {
-              await service.setEnabled(selected.id, !selected.enabled);
-              setNotice(`${selected.name} 的启用设置已保存。`);
-            })}>{selected.enabled ? "禁用" : "启用"}</button>
+            {/* An enabled plugin whose required dependency is missing or disabled cannot start; this brings or turns on what it needs. */}
+            {selected.enabled && (selected.missingDependencies?.length || selected.disabledDependencies?.length) ? <button type="button" disabled={!gateway || busy || loading || selected.pendingRemoval} onClick={() => void run(
+              {kind: "dependencies", id: selected.id, label: selected.missingDependencies?.length ? "正在安装依赖…" : "正在启用依赖…"},
+              async service => {
+                const {installed, enabled} = await service.installDependencies(selected.id);
+                const along = brought(installed, enabled, "");
+                setNotice(along ? `已为 ${selected.name} ${along}。重启工作台后生效。` : `${selected.name} 的依赖已就绪。`);
+              },
+            )}>{selected.missingDependencies?.length ? "安装依赖" : "启用依赖"}</button> : null}
+            <button type="button" disabled={!gateway || busy || loading || selected.pendingRemoval} onClick={() => void run(
+              {kind: "toggle", id: selected.id, label: selected.enabled ? "正在禁用…" : "正在启用…"},
+              async service => {
+                const {installed, enabled} = await service.setEnabled(selected.id, !selected.enabled);
+                const along = brought(installed, enabled, "同时");
+                setNotice(`${selected.name} 的启用设置已保存。${along ? `${along}。` : ""}`);
+              },
+            )}>{selected.enabled ? "禁用" : "启用"}</button>
             <button type="button" disabled={!gateway || busy || loading || selected.pendingRemoval} onClick={() => {
               setError(undefined);
               setRemoving(selected);
             }}>卸载</button>
-            {busy && <span role="status">正在处理…</span>}
+            {pending?.id === selected.id && <span role="status">{pending.label}</span>}
           </div>
           <dl>
             <div><dt>版本</dt><dd>{selected.version}</dd></div>
@@ -182,11 +226,14 @@ export function PluginManagementSettings({gateway, active = true, preview = fals
       {error && <p role="alert">{error}</p>}
       <footer>
         <button type="button" disabled={busy} onClick={() => setRemoving(undefined)}>取消</button>
-        <button type="button" disabled={busy} onClick={() => void run(async service => {
-          await service.uninstall(removing.id);
-          setRemoving(undefined);
-          setNotice(`${removing.name} 已安排卸载，重启后生效。`);
-        })}>{busy ? "正在卸载…" : "确认卸载"}</button>
+        <button type="button" disabled={busy} onClick={() => void run(
+          {kind: "uninstall", id: removing.id, label: "正在卸载…"},
+          async service => {
+            await service.uninstall(removing.id);
+            setRemoving(undefined);
+            setNotice(`${removing.name} 已安排卸载，重启后生效。`);
+          },
+        )}>{pending?.kind === "uninstall" ? "正在卸载…" : "确认卸载"}</button>
       </footer>
     </Dialog>}
   </>;
