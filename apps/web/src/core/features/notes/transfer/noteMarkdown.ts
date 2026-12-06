@@ -59,6 +59,9 @@ function blockMarkdown(block: NoteBlockV1, depth: number, assetPaths: ReadonlyMa
     line = block.type === "image" ? `![${escapeMarkdown(content.caption || "图片")}](${target})` : `[${escapeMarkdown(content.displayName)}](${target})`;
   } else if (content.kind === "reference") {
     line = `> [!research-reference] ${escapeMarkdown(content.labelSnapshot)}\n> ${escapeMarkdown(content.quoteSnapshot)}\n> ${referenceSourcePath(content.targetKind, content.targetId)}`;
+  } else if (content.kind === "embed") {
+    // The content stays with its plugin; Markdown keeps the reference address.
+    line = `> [!embed] ${escapeMarkdown(content.labelSnapshot)}\n> ${escapeMarkdown(`embed://${content.embedKind}/${content.targetId}`)}`;
   } else if (content.kind === "table") {
     const rows = content.rows.map((row) => row.map((cell) => inlineMarkdown(cell.items)));
     const width = Math.max(1, ...rows.map((row) => row.length));

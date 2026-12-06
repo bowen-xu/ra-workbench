@@ -20,13 +20,15 @@ interface Gesture {
 
 /** One quantized gesture for every note host. Native pointer capture owns mouse,
  * touch and cancellation; only release/keyboard commits to the owner's history. */
-export function ImageBlockResize({source, width, availableWidth, scale, alignment, onPreview, children}: {
+export function ImageBlockResize({source, width, availableWidth, scale, alignment, onPreview, subject = "图片", children}: {
   readonly source: ImageResizeSource;
   readonly width?: number | undefined;
   readonly availableWidth: number;
   readonly scale?: number | undefined;
   readonly alignment: ImageAlignment;
   readonly onPreview: (scale: number | undefined) => void;
+  /** What is narrowed; the handles are named after it. */
+  readonly subject?: string | undefined;
   readonly children: ReactNode;
 }): React.JSX.Element {
   const readOnly = useEditorReadOnly();
@@ -53,7 +55,7 @@ export function ImageBlockResize({source, width, availableWidth, scale, alignmen
   return <div ref={frame} className="note-image-resizable" data-resizing={dragging} style={{width: width ?? naturalStartWidth ?? "fit-content"}}>
     {children}
     {(["left", "right"] as const).map(side => <div key={side} className="note-image-resize-handle" data-side={side}
-      role="slider" tabIndex={0} aria-label={`调整图片宽度（${side === "left" ? "左侧" : "右侧"}）`}
+      role="slider" tabIndex={0} aria-label={`调整${subject}宽度（${side === "left" ? "左侧" : "右侧"}）`}
       aria-valuemin={5} aria-valuemax={100} aria-valuenow={value} aria-valuetext={`${value}%`} aria-orientation="horizontal"
       onPointerDown={event => {
         if (!permitted() || availableWidth <= 0 || event.button !== 0 || !event.isPrimary) return;

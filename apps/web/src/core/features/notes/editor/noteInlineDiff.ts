@@ -1,5 +1,5 @@
 import { ChangeSet, type TokenEncoder } from "@tiptap/pm/changeset";
-import type { Node } from "@tiptap/pm/model";
+import type { Mark, Node } from "@tiptap/pm/model";
 import { StepMap } from "@tiptap/pm/transform";
 import { diff } from "@codemirror/merge";
 
@@ -7,7 +7,7 @@ import { diff } from "@codemirror/merge";
  * their complete attributes, rather than all looking like the same U+FFFC. */
 const encoder: TokenEncoder<string | number> = {
   encodeCharacter: char => char,
-  encodeNodeStart: node => JSON.stringify(["node", node.type.name, node.attrs, node.marks.map(mark => mark.toJSON())]),
+  encodeNodeStart: node => JSON.stringify(["node", node.type.name, node.attrs, node.marks.map((mark: Mark) => mark.toJSON())]),
   encodeNodeEnd: node => JSON.stringify(["end", node.type.name]),
   compareTokens: (a, b) => a === b,
 };

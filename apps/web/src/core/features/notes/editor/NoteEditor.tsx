@@ -303,7 +303,7 @@ function NoteEditorInstanceView({
       onChange={publishDocument} movePolicy={noteBlockMovePolicy}
       onOpenSourceLink={openSourceLink}
       onCompositionChange={(composing) => { composingRef.current = composing; }}
-      additionalSlashItems={slashItems} defaultFormattingToolbar={false} defaultLinkToolbar={false} ariaLabel="笔记正文"
+      additionalSlashItems={slashItems} defaultFormattingToolbar={false} defaultLinkToolbar={false} ariaLabel="笔记正文" embeds
       beforeEditor={<>{pageLinkBlockId && !isReadOnly && !conflictLocked && !textHeld && <NotePageLinkPicker
         pages={pageTargets.filter(page => page.id !== document.pageId)} onClose={() => { setPageLinkBlockId(undefined); editor.focus(); }}
         queryTargets={queryNoteTargets} excludePageId={document.pageId}

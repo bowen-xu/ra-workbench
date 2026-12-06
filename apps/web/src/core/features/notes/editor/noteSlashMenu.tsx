@@ -13,6 +13,7 @@ import type { DefaultReactSuggestionItem } from "@blocknote/react";
 
 import type { ResearchObjectTarget } from "../links/useResearchObjectTargets";
 import type { NoteEditorInstance } from "./noteEditorSchema";
+import { NOTE_MENU_PRIORITIES, type NoteSlashItem } from "../../../components/block-editor/noteEditingCommands";
 
 interface NoteSlashMenuOptions {
   readonly editor: NoteEditorInstance;
@@ -21,22 +22,25 @@ interface NoteSlashMenuOptions {
   readonly onChoosePageLink?: () => void;
 }
 
-export function buildNoteDomainSlashItems(options: NoteSlashMenuOptions): DefaultReactSuggestionItem[] {
-  const customItems: DefaultReactSuggestionItem[] = [
+/** The note's own commands, each standing where `NOTE_MENU_PRIORITIES` puts it,
+ * so that a kind's entry is placed among them by the priority its provider chose. */
+export function buildNoteDomainSlashItems(options: NoteSlashMenuOptions): NoteSlashItem[] {
+  const customItems: NoteSlashItem[] = [
     {
       title: "图片或附件",
       subtext: "导入并由笔记库管理本地文件",
       aliases: ["image", "file", "attachment", "上传", "附件"],
       group: "研究内容",
       icon: <ImagePlus size={18} />,
+      priority: NOTE_MENU_PRIORITIES.media,
       onItemClick: options.onChooseAsset,
     },
   ];
-  if (options.onChoosePageLink) customItems.push({ title: "链接到笔记", subtext: "将已有笔记作为一个链接块插入", aliases: ["link", "link to page", "page link", "链接", "笔记链接"], group: "研究内容", icon: <FileSymlink size={18} />, onItemClick: options.onChoosePageLink });
+  if (options.onChoosePageLink) customItems.push({ title: "链接到笔记", subtext: "将已有笔记作为一个链接块插入", aliases: ["link", "link to page", "page link", "链接", "笔记链接"], group: "研究内容", icon: <FileSymlink size={18} />, priority: NOTE_MENU_PRIORITIES.references, onItemClick: options.onChoosePageLink });
 
   if (options.onCreatePage) customItems.push({
     title: "新页面", subtext: "创建独立笔记，并在当前位置插入链接", aliases: ["new page", "新页面", "新笔记"],
-    group: "研究内容", icon: <FilePlus2 size={18} />, onItemClick: options.onCreatePage,
+    group: "研究内容", icon: <FilePlus2 size={18} />, priority: NOTE_MENU_PRIORITIES.references, onItemClick: options.onCreatePage,
   });
 
   return customItems;

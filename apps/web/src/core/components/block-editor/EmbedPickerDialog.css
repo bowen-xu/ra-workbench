@@ -1,0 +1,21 @@
+/* The chooser is a shared-layer dialog: it brings its own look instead of relying
+   on a host's stylesheet. Tokens stay optional because each host brings its own. */
+.note-embed-picker { position: fixed; inset: 12vh auto auto 50%; transform: translateX(-50%); width: min(460px, calc(100vw - 32px)); max-height: 70vh; overflow: auto; box-sizing: border-box; padding: 16px; border: 1px solid var(--border, #ddd8cf); border-radius: 10px; background: #fff; box-shadow: 0 16px 48px #0002; color: var(--note-ink, #2f2c27); font-size: var(--ui-font-body); }
+.note-embed-picker header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.note-embed-picker h2 { margin: 0; font-size: var(--ui-font-heading); }
+.note-embed-picker header button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
+.note-embed-picker header button:hover { background: #ddd8cf66; }
+.note-embed-picker input { width: 100%; box-sizing: border-box; padding: 8px; margin-bottom: 8px; border: 1px solid var(--border, #ddd8cf); border-radius: 5px; font: inherit; color: inherit; background: #fff; }
+.note-embed-picker-list { display: grid; gap: 4px; margin: 0 0 8px; padding: 0; list-style: none; }
+.note-embed-picker-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.note-embed-picker-item:hover, .note-embed-picker-item:focus-visible { background: var(--note-warm-100, #f2f0eb); }
+.note-embed-picker-item:focus-visible { outline: 2px solid var(--note-green, #315f45); outline-offset: -2px; }
+.note-embed-picker-picture { display: grid; place-items: center; flex: none; width: 48px; height: 30px; border-radius: 4px; background: var(--note-warm-100, #f2f0eb); overflow: hidden; }
+.note-embed-picker-picture img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+.note-embed-picker-text { display: grid; min-width: 0; }
+.note-embed-picker-text strong { font-size: var(--ui-font-body); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-embed-picker-text small { font-size: var(--ui-font-caption); color: var(--note-warm-500, #777169); }
+.note-embed-picker p { margin: 8px 0; font-size: var(--ui-font-meta); }
+.note-embed-picker > button, .note-embed-picker p button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--border, #ddd8cf); border-radius: 6px; background: #fff; color: inherit; font: inherit; cursor: pointer; }
+.note-embed-picker > button:disabled { opacity: .55; cursor: default; }
+.note-embed-picker-create { margin-top: 4px; }

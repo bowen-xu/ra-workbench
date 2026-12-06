@@ -13,6 +13,7 @@ import { quoteBlockSpec } from "./quoteBlockSpec";
 import { captionedTableSpec } from "./captionedTableSpec";
 import {captionBlockSpec} from "./captionBlock";
 import {noteHeadingSpec} from "./noteHeading";
+import {noteEmbedBlock} from "./noteEmbedBlock";
 
 function FormulaPreview({ source, displayMode }: { readonly source: string; readonly displayMode: boolean }): React.JSX.Element {
   const targetRef = useRef<HTMLSpanElement>(null);
@@ -91,7 +92,7 @@ const inlineFormula = createReactInlineContentSpec(
   },
 );
 
-/** Standard blocks and formulas only. Hosts extend with resource/reference specs. */
+/** Standard blocks, formulas and the plugin embed reference. Hosts extend with resource/reference specs. */
 export const baseBlockEditorSchema = BlockNoteSchema.create().extend({
   styleSpecs: {
     textColor: { ...defaultStyleSpecs.textColor, implementation: { ...defaultStyleSpecs.textColor.implementation,
@@ -99,6 +100,6 @@ export const baseBlockEditorSchema = BlockNoteSchema.create().extend({
       runsBefore: ["link", "underline", "strike"],
     } },
   },
-  blockSpecs: { heading: noteHeadingSpec, formulaBlock: formulaBlock(), codeBlock: blockCodeSpec, quote: quoteBlockSpec, table: captionedTableSpec, blockCaption: captionBlockSpec },
+  blockSpecs: { heading: noteHeadingSpec, formulaBlock: formulaBlock(), codeBlock: blockCodeSpec, quote: quoteBlockSpec, table: captionedTableSpec, blockCaption: captionBlockSpec, embed: noteEmbedBlock() },
   inlineContentSpecs: { inlineFormula },
 });

@@ -7,3 +7,4 @@ export { blockEditorDefaults } from "./defaults";
 export { NoteEditorSurface } from "./NoteEditorSurface";
 export { EditorSuggestionMenu } from "./EditorSuggestionMenu";
 export { buildNoteEditingItems } from "./noteEditingCommands";
+export { loadNoteEmbedSources, type NoteEmbedSource } from "./noteEmbeds";

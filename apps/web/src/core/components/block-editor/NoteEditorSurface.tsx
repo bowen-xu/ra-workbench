@@ -1,10 +1,10 @@
 import type { DefaultReactSuggestionItem } from "@blocknote/react";
+import { useState } from "react";
 import { BlockEditor, type BlockEditorProps, type BlockEditorInstance } from "./BlockEditor";
 import type { BlockTreeNode } from "./blockSelectionRoots";
 import { SlashSuggestionMenu } from "./SynchronizedSuggestionMenu";
 import { EditorSuggestionMenu } from "./EditorSuggestionMenu";
-import { buildNoteEditingItems, type NoteEditingSource } from "./noteEditingCommands";
-import { filterSuggestionItems } from "@blocknote/core/extensions";
+import type { NoteEditingSource } from "./noteEditingCommands";
 import "./NoteEditorSurface.css";
 import { EquationSuggestionMenu } from "./EquationSuggestionMenu";
 import {TableMediaControls, type TableMediaEditor} from "./TableMediaControls";
@@ -16,10 +16,14 @@ import {CaptionBlockLayout} from "./CaptionBlockLayout";
 import {ImageClipboard} from "./ImageClipboard";
 import {PlainTextPaste} from "./PlainTextPaste";
 import {noteToggleEditing} from "./noteToggleEditing";
+import { insertNoteEmbed, noteSurfaceSlashItems, type NoteEmbedEditor, type NoteEmbedInsertion } from "./noteEmbedCommands";
+import { EmbedPickerDialog } from "./EmbedPickerDialog";
 
 interface Props<Block extends BlockTreeNode> extends Omit<BlockEditorProps<Block>, "defaultSlashMenu" | "editor"> {
   readonly editor: BlockEditorInstance<Block> & NoteEditingSource;
   readonly additionalSlashItems?: readonly DefaultReactSuggestionItem[];
+  /** Lists the embed content that plugins offer, each kind as one `/` menu entry. */
+  readonly embeds?: boolean;
   readonly blockSourcePath?: readonly string[];
   readonly sourceNavigation?: BlockSourceNavigation | undefined;
   readonly onOpenSourceLink?: (href: string) => void;
@@ -27,7 +31,8 @@ interface Props<Block extends BlockTreeNode> extends Omit<BlockEditorProps<Block
 
 /** Shared note editing UI. Hosts inject their schema/session, persistence,
  * resource commands and optional review/navigation controls. */
-export function NoteEditorSurface<Block extends BlockTreeNode>({ additionalSlashItems = [], blockSourcePath, sourceNavigation, onOpenSourceLink, onClickCapture, onAuxClickCapture, children, className, ...props }: Props<Block>): React.JSX.Element {
+export function NoteEditorSurface<Block extends BlockTreeNode>({ additionalSlashItems = [], embeds = false, blockSourcePath, sourceNavigation, onOpenSourceLink, onClickCapture, onAuxClickCapture, children, className, ...props }: Props<Block>): React.JSX.Element {
+  const [embedInsertion, setEmbedInsertion] = useState<NoteEmbedInsertion>();
   useLayoutEffect(() => {
     const extension = notePasteFormatting();
     const toggleEditing = noteToggleEditing();
@@ -56,8 +61,15 @@ export function NoteEditorSurface<Block extends BlockTreeNode>({ additionalSlash
     {!props.readOnly && <>
       <EquationSuggestionMenu />
       <EditorSuggestionMenu suggestionMenuComponent={SlashSuggestionMenu}
-        getItems={async query => filterSuggestionItems([...buildNoteEditingItems(props.editor), ...additionalSlashItems], query)} triggerCharacter="/"
+        getItems={async query => noteSurfaceSlashItems({ editor: props.editor, query, embeds, additional: additionalSlashItems,
+          onChooseEmbed: (source, blockId) => setEmbedInsertion({source, blockId}) })} triggerCharacter="/"
         floatingUIOptions={{ elementProps: { className: "note-slash-menu-popover" } }} />
+      {embedInsertion && <EmbedPickerDialog source={embedInsertion.source}
+        onClose={() => { setEmbedInsertion(undefined); props.editor.focus(); }}
+        onSelect={item => {
+          insertNoteEmbed(props.editor as unknown as NoteEmbedEditor, embedInsertion.source, item, embedInsertion.blockId);
+          setEmbedInsertion(undefined); props.editor.focus();
+        }} />}
     </>}
   </BlockEditor></NoteBlockActionsContext.Provider>;
 }

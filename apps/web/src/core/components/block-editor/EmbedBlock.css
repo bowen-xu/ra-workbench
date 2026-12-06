@@ -1,0 +1,26 @@
+/* One block for every embed provider. A provider chooses what it shows: the
+   content itself as a picture, or a compact card of its name and status.
+   Tokens stay optional because each host brings its own. */
+.note-embed { --note-embed-width: 680px; display: flex; flex-direction: column; align-items: stretch; width: 100%; max-width: var(--note-embed-width); margin: 4px 0; box-sizing: border-box; border: 1px solid var(--border, #dedbd4); border-radius: 8px; background: var(--note-warm-50, #fbfaf8); color: inherit; font: inherit; text-align: left; overflow: hidden; }
+/* A card: one small picture beside the name and its lines. */
+.note-embed:not(.note-embed--preview) { flex-direction: row; align-items: center; gap: 12px; padding: 10px 12px; }
+button.note-embed { cursor: pointer; }
+.note-embed--static { cursor: default; }
+button.note-embed:hover { border-color: #c5bcae; }
+.note-embed:focus-visible { outline: 2px solid var(--note-green, #315f45); outline-offset: 2px; }
+/* The content itself is the whole block: as wide as the block, in the
+   proportions the provider gave, never taller than a paragraph of the page,
+   and with no frame, backdrop, name or status around it. */
+.note-embed--preview { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.note-embed--preview .note-embed-figure { display: block; width: 100%; max-height: 560px; }
+.note-embed--preview .note-embed-figure img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 4px; }
+/* A picture the provider lets be narrowed stands in the frame images use. */
+.note-embed-host { width: 100%; }
+.note-embed-picture { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 6px; color: var(--note-warm-500, #777169); background: var(--note-warm-100, #f2f0eb); }
+.note-embed-picture img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; border-radius: inherit; }
+.note-embed-text { display: grid; gap: 2px; min-width: 0; }
+.note-embed-title { font-size: var(--ui-font-body); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-embed-summary { font-size: var(--ui-font-meta); color: #55504a; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.note-embed-meta { font-size: var(--ui-font-caption); color: var(--note-warm-500, #777169); overflow-wrap: anywhere; }
+.note-embed--unavailable { border-style: dashed; }
+.note-embed--unavailable .note-embed-title { text-decoration: line-through; }

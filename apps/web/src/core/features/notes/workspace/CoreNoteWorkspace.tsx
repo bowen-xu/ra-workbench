@@ -97,19 +97,19 @@ function CoreNoteWorkspaceContent({initialPageId, initialSnapshot, openRequestKe
         else if (session.getSnapshot()?.page.id === page.id) void session.refreshAfterStructure(page.id).catch(report);
       }
       const page = receipt.pages.find(value => value.id === session.getSelectedPageId());
-      if (page?.status === "trashed") dismiss(page.id);
+      if (page?.status === "trashed") dismiss(page.id, {permanent: false});
     };
     const deleted = (event: Event) => {
       const id = session.getSelectedPageId();
-      if (id && (event as CustomEvent<readonly string[]>).detail.includes(id)) dismiss(id);
+      if (id && (event as CustomEvent<readonly string[]>).detail.includes(id)) dismiss(id, {permanent: true});
     };
-    function dismiss(id: NotePageId) {
-      session.disposeSession(id);
+    function dismiss(id: NotePageId, removal: {readonly permanent: boolean}) {
+      session.discardDeleted(id, removal);
       window.dispatchEvent(new CustomEvent(source?.pageId === id ? "research-assistant:reading-note-deleted" : "research-assistant:literature-note-deleted", {detail: source?.pageId === id ? source.id : id}));
     }
     window.addEventListener(NOTE_METADATA_CHANGED, changed); window.addEventListener(NOTE_PAGES_DELETED, deleted);
     return () => {window.removeEventListener(NOTE_METADATA_CHANGED, changed); window.removeEventListener(NOTE_PAGES_DELETED, deleted);};
-  }, [source, session.observePages, session.updateMetadata, session.refreshAfterStructure, session.disposeSession, session.getSelectedPageId, session.getSnapshot, report]);
+  }, [source, session.observePages, session.updateMetadata, session.refreshAfterStructure, session.discardDeleted, session.getSelectedPageId, session.getSnapshot, report]);
   useEffect(() => {
     if (!embedded || !snapshot) return;
     const frame = requestAnimationFrame(() => content.current?.querySelector<HTMLElement>(".bn-editor[contenteditable='true'], .bn-editor [contenteditable='true']")?.focus({preventScroll: true}));
@@ -142,7 +142,7 @@ function CoreNoteWorkspaceContent({initialPageId, initialSnapshot, openRequestKe
     if (!snapshot || !window.confirm(`确定永久删除“${snapshot.page.title}”吗？\n\n正文、历史和项目引用将无法恢复；引用它的其他笔记会保留为断链。子页面会移动到顶层。`) || !await session.ensureDurable(true)) return;
     const current = await client.gateway.loadDocument(snapshot.page.id);
     const result = await client.mutate(gateway => gateway.permanentlyDeletePage({id: current.page.id, expectedRevision: current.page.revision}));
-    session.disposeSession(current.page.id); window.dispatchEvent(new CustomEvent(NOTE_PAGES_DELETED, {detail: [current.page.id]}));
+    session.discardDeleted(current.page.id, {permanent: true}); window.dispatchEvent(new CustomEvent(NOTE_PAGES_DELETED, {detail: [current.page.id]}));
     if (result.cleanupWarnings.length) message(result.cleanupWarnings.join("；"));
   }
   async function duplicate() {if (snapshot && await session.ensureDurable(true)) {const copy = await client.mutate(gateway => gateway.duplicatePage(snapshot.page.id)); openPage(copy.page.id);}}

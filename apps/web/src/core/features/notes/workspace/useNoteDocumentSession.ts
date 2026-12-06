@@ -12,6 +12,7 @@ import { sameNoteProjection } from "../editor/noteReviewProjection";
 import type { RetainedNoteSession } from "./retainedNoteSession";
 import type { AppHbsDocumentGateway } from "../../../services/hbsDocumentGateway";
 import { noteOpenFailure, type NoteOpenFailure } from "./noteOpenFailure";
+import { notifyNoteEmbeds } from "../editor/noteEmbedLifecycle";
 
 interface SuspendedNoteSessions {
   readonly owners: readonly RetainedNoteSession[];
@@ -54,6 +55,8 @@ export function useNoteDocumentSession(options: {
   const recoveryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const suspended = useRef<SuspendedNoteSessions | undefined>(undefined);
   const resumeSessions = useRef<() => Promise<void>>(async () => {});
+  // A session that is replaced by its reloaded copy is not a release.
+  const replacingSession = useRef(false);
   const disposeSession = useCallback((id = snapshotRef.current?.page.id, cancelLoad = true) => {
     if (!id) return;
     // Closing this target cancels its pending open even before an owner exists.
@@ -68,12 +71,21 @@ export function useNoteDocumentSession(options: {
     sessions.current.delete(id);
     clearTimeout(session.recoveryTimer);
     session.unregisterText?.(); session.controller.dispose();
+    if (!replacingSession.current) void notifyNoteEmbeds("closed", session.snapshot.document);
     if (saveControllerRef.current === session.controller) {
       recoveryTimer.current = undefined;
       textSessionRef.current = undefined; saveControllerRef.current = undefined;
     }
     if (alive.current) updateSessions(value => value + 1);
   }, []);
+  // Deletion is reported before the release that follows it. A page without an
+  // open session has nothing live to tell: its blocks are read on the next open.
+  const discardDeleted = useCallback((id: NotePageId, removal: { readonly permanent: boolean }) => {
+    const document = sessions.current.get(id)?.snapshot.document;
+    replacingSession.current = true;
+    try { disposeSession(id); } finally { replacingSession.current = false; }
+    if (document) void notifyNoteEmbeds("deleted", document, removal).then(() => notifyNoteEmbeds("closed", document));
+  }, [disposeSession]);
   useEffect(() => { alive.current = true; void resumeSessions.current(); return () => {
     alive.current = false; generation.current++; loadRequest.current = undefined; pendingLoad.current = undefined;
     const owners = [...sessions.current.values()];
@@ -110,6 +122,8 @@ export function useNoteDocumentSession(options: {
         if (next.page.revision > publishedRevision && !live.current.client.creation?.isDraft(next.page.id)) {
           publishedRevision = next.page.revision;
           live.current.client.notifyChanged({kind: "document", pageId: next.page.id, revision: next.page.revision});
+          // The saved content S, not the input typed since, is what the note now holds.
+          void notifyNoteEmbeds("saved", controller.session.getSnapshot().observed.saved);
         }
       },
       onDurable: next => {
@@ -129,7 +143,8 @@ export function useNoteDocumentSession(options: {
       } },
     });
     if (!alive.current || generation.current !== installation) { controller.dispose(); return undefined; }
-    disposeSession(loaded.page.id, false);
+    replacingSession.current = true;
+    try { disposeSession(loaded.page.id, false); } finally { replacingSession.current = false; }
     const state = controller.session.getSnapshot();
     session = {snapshot: { ...loaded, page: { ...loaded.page, revision: state.observed.version }, document: state.content },
       editorSessionId: ++nextEditorSession.current, saveStatus: "saved", saveMessage: undefined,
@@ -388,7 +403,7 @@ export function useNoteDocumentSession(options: {
   }, []);
   return { snapshot, setSnapshot, loadState, saveStatus: showReview ? reviewSave.status : saveStatus,
     saveMessage: showReview ? reviewSave.message : saveMessage, retrySave, saveExplicitly,
-    editorSessionId, setEditorSessionId, saveControllerRef, installSaveController, disposeSession,
+    editorSessionId, setEditorSessionId, saveControllerRef, installSaveController, disposeSession, discardDeleted,
     ensureDurable, loadPage, onDocumentChange, getSnapshot, getSelectedPageId, refreshAfterStructure, deactivate,
     retainedSessions: [...sessions.current.values()], retain, onRetainedDocumentChange, ensureAllDurable, updateMetadata, observePages, rememberLinks };
 }

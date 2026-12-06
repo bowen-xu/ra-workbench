@@ -63,3 +63,27 @@ it("inserts native toggles and toggle headings through the slash commands", asyn
       ? {type: "toggleListItem"} : {type: "heading", props: {level: 2, isToggleable: true}});
   }
 });
+
+it("gives the note's own commands the priorities a kind's entry is placed among", async () => {
+  const { BlockNoteEditor } = await import("@blocknote/core");
+  const { noteEditorSchema } = await import("./noteEditorSchema");
+  const { buildNoteDomainSlashItems } = await import("./noteSlashMenu");
+  const { buildNoteEditingItems, NOTE_MENU_PRIORITIES } = await import("../../../components/block-editor/noteEditingCommands");
+  const { noteSlashItemsByPriority } = await import("../../../components/block-editor/noteEmbedCommands");
+  const editor = BlockNoteEditor.create({ schema: noteEditorSchema }) as unknown as NoteEditorInstance;
+  const own = buildNoteDomainSlashItems({ editor, onChooseAsset: () => undefined, onCreatePage: () => undefined, onChoosePageLink: () => undefined });
+  expect(own.map(item => [item.title, item.priority])).toEqual([
+    ["图片或附件", NOTE_MENU_PRIORITIES.media],
+    ["链接到笔记", NOTE_MENU_PRIORITIES.references],
+    ["新页面", NOTE_MENU_PRIORITIES.references],
+  ]);
+  // The portable blocks come before the formulas, and both before the note's own.
+  const editing = buildNoteEditingItems(editor);
+  expect([...new Set(editing.map(item => item.priority))]).toEqual([NOTE_MENU_PRIORITIES.blocks, NOTE_MENU_PRIORITIES.formulas]);
+  expect(NOTE_MENU_PRIORITIES.blocks).toBeGreaterThan(NOTE_MENU_PRIORITIES.formulas);
+  expect(NOTE_MENU_PRIORITIES.formulas).toBeGreaterThan(NOTE_MENU_PRIORITIES.media);
+  expect(NOTE_MENU_PRIORITIES.media).toBeGreaterThan(NOTE_MENU_PRIORITIES.references);
+  // With nothing placed among them, the commands keep the order they were built in.
+  const byPriority = noteSlashItemsByPriority([editing, own]);
+  expect(byPriority.map(item => item.title)).toEqual([...editing, ...own].map(item => item.title));
+});

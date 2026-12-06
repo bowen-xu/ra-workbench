@@ -5,6 +5,20 @@ import type { DefaultReactSuggestionItem } from "@blocknote/react";
 import type { baseBlockEditorSchema } from "./baseSchema";
 import { buildEquationSuggestionItems } from "./equationSuggestionItems";
 
+/** Where the note's own `/` commands stand, higher first. These four numbers
+ * are part of the `note.embeds` contract: a kind's `menu.priority` is read
+ * among them, as `NoteEmbedMenuEntry` says, so they do not change once published. */
+export const NOTE_MENU_PRIORITIES = {
+  /** Headings, paragraphs, quotes, lists, code blocks, dividers and tables. */
+  blocks: 400,
+  /** Formulas. */
+  formulas: 300,
+  /** Pictures and attachments. */
+  media: 200,
+  /** Links to notes and new pages. */
+  references: 100,
+} as const;
+
 export const SAFE_DEFAULT_SLASH_KEYS = [
   "heading", "heading_2", "heading_3", "heading_4", "quote", "numbered_list", "bullet_list",
   "check_list", "toggle_list", "toggle_heading", "toggle_heading_2", "toggle_heading_3", "paragraph", "code_block", "divider", "table",
@@ -31,6 +45,10 @@ export function filterLosslessDefaultSlashItems(items: readonly DefaultSuggestio
 }
 
 type NoteCommands = typeof baseBlockEditorSchema.BlockNoteEditor;
+/** One `/` entry with the priority it stands at. The note's own commands carry
+ * one of `NOTE_MENU_PRIORITIES`; a kind's entry carries the one its provider
+ * declared, and comes last without one. */
+export type NoteSlashItem = DefaultReactSuggestionItem & { readonly priority?: number | undefined };
 /** A note preset requires the common formula schema; extended host schemas fit
  * structurally without widening their document or persistence types. */
 export interface NoteEditingSource {
@@ -54,8 +72,13 @@ export function createEquationItems(instance: NoteEditingSource): ReturnType<typ
   });
 }
 
-/** Portable blocks and formulas. Hosts append domain commands without copying
- * the common registry or importing another host's schema or storage. */
-export function buildNoteEditingItems(editor: NoteEditingSource): DefaultReactSuggestionItem[] {
-  return [...filterLosslessDefaultSlashItems(defaultItems(editor)), ...createEquationItems(editor)];
+/** Portable blocks and formulas, each standing where `NOTE_MENU_PRIORITIES` puts
+ * it. Hosts append domain commands without copying the common registry or
+ * importing another host's schema or storage. */
+export function buildNoteEditingItems(editor: NoteEditingSource): NoteSlashItem[] {
+  const at = (priority: number, items: readonly DefaultReactSuggestionItem[]): NoteSlashItem[] => items.map(item => ({ ...item, priority }));
+  return [
+    ...at(NOTE_MENU_PRIORITIES.blocks, filterLosslessDefaultSlashItems(defaultItems(editor))),
+    ...at(NOTE_MENU_PRIORITIES.formulas, createEquationItems(editor)),
+  ];
 }
