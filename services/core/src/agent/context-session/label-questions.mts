@@ -31,3 +31,17 @@ export async function askLabels(store: AppStore, resources: readonly Resource[],
   }
   return answers;
 }
+
+export async function observePreparationLabels(store: AppStore, resources: readonly Resource[]): Promise<LabelAnswers> {
+  const answers = new Map<string, LabelAnswer>();
+  if (resources.length > 32) return answers;
+  const leaves = resources.filter(resource => 'attachmentId' in resource || 'path' in resource);
+  const identities = leaves.map(labelIdentity);
+  if (new Set(identities).size !== identities.length || resources.some(resource => 'parts' in resource)) return answers;
+  for (const resource of leaves) {
+    if ('path' in resource && (resource.path.startsWith('/') || resource.path.includes('\\') || resource.path.split('/').some(part => part === '' || part === '.' || part === '..'))) continue;
+    try {for (const [key, value] of await askLabels(store, [resource])) answers.set(key, value);}
+    catch (cause) {answers.set(labelIdentity(resource), cause instanceof Error ? cause : new Error('Unavailable'));}
+  }
+  return answers;
+}

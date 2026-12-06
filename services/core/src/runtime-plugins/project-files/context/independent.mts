@@ -7,12 +7,16 @@ import {WritingSubmissionError} from '../../../agent/writing-submission.mts';
 import {ContextPrepareScopeFailure} from '../../../data-interface/sql-immediate/context-prepare/mutation.mts';
 import {PrepareRequestSerde} from '../../../agent/context-session.mts';
 import {Error as PrepareError} from '../../../agent/context-session/prepare-status.mts';
+import {observePreparationLabels} from '../../../agent/context-session/label-questions.mts';
 export async function prepareIndependent(binding:Binding,database:SharedDatabase,command:ContextPrepareIntent,source:ContextPrepareSource){
   command={...command,request:PrepareRequestSerde.decode(PrepareRequestSerde.encode(command.request))};
   source={store:source.store.clone(),model:structuredClone(source.model)};
   const conversation=command.request.conversationId,operation=command.request.requestId,scopeRequired=command.request.resources.some(resource=>resource.kind==='manuscript');
   await using retention=new WorkerRetention();
-  let result;try{result=await binding.run(database,operation,retention,scopeRequired,(db,reader)=>db.prepareContextWithReader(command,source,reader));}
+  let result;try{result=await binding.run(database,operation,retention,scopeRequired,async(db,reader)=>{
+    const labels=await observePreparationLabels(source.store,command.request.resources);
+    return db.prepareContextWithReader(command,{...source,labels},reader);
+  });}
   catch(cause){if(!(cause instanceof WritingSubmissionError))throw cause;throw PrepareError.runtime(cause,conversation,operation);}
   if(result instanceof ContextPrepareScopeFailure)throw PrepareError.scope(result,conversation,operation);
   return result;
