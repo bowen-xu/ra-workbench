@@ -5,7 +5,7 @@ import type {ContextPrepareIntent,ContextPrepareSource} from '../../../data-inte
 import {WorkerRetention} from '../../../agent/repository/index.mts';
 import {WritingSubmissionError} from '../../../agent/writing-submission.mts';
 import {ContextPrepareScopeFailure} from '../../../data-interface/sql-immediate/context-prepare/mutation.mts';
-import {PrepareRequestSerde} from '../../../agent/context-session.mts';
+import {PrepareRequestSerde,observePreparationInventory} from '../../../agent/context-session.mts';
 import {Error as PrepareError} from '../../../agent/context-session/prepare-status.mts';
 import {observePreparationLabels} from '../../../agent/context-session/label-questions.mts';
 export async function prepareIndependent(binding:Binding,database:SharedDatabase,command:ContextPrepareIntent,source:ContextPrepareSource){
@@ -15,7 +15,8 @@ export async function prepareIndependent(binding:Binding,database:SharedDatabase
   await using retention=new WorkerRetention();
   let result;try{result=await binding.run(database,operation,retention,scopeRequired,async(db,reader)=>{
     const labels=await observePreparationLabels(source.store,command.request.resources);
-    return db.prepareContextWithReader(command,{...source,labels},reader);
+    const inventories=await observePreparationInventory(source.store,command.request);
+    return db.prepareContextWithReader(command,{...source,labels,...(inventories===undefined?{}:{inventories})},reader);
   });}
   catch(cause){if(!(cause instanceof WritingSubmissionError))throw cause;throw PrepareError.runtime(cause,conversation,operation);}
   if(result instanceof ContextPrepareScopeFailure)throw PrepareError.scope(result,conversation,operation);

@@ -16,12 +16,17 @@ import * as recommendation from './recommendation.mts';
 import {materializeIn, materializeWithContext} from './preparation.mts';
 import {askSearch} from './sources/search-questions.mts';
 import {observePreparationLabels} from './label-questions.mts';
-import {observeInventory} from './inventory-questions.mts';
+import {observeInventory, type InventoryAnswers} from './inventory-questions.mts';
+import {supportsNoteAccess} from './group-scope.mts';
 export {materializeIn, materializeWithContext};
 export * as configuration from './configuration.mts'; export * as groupScope from './group-scope.mts'; export * as permissions from './permissions.mts'; export * as prepareStatus from './prepare-status.mts'; export * as queue from './queue.mts'; export * as recommendation from './recommendation.mts'; export * as references from './references.mts'; export * as resourceGrants from './resource-grants.mts'; export * as resourceTools from './resource-tools.mts'; export * as sources from './sources.mts'; export * as start from './start.mts'; export * as steering from './steering.mts'; export * as structured from './structured.mts'; export * as workspace from './workspace.mts';
 import {Error} from './error.mts';
 export {Error} from './error.mts';
 export interface PrepareRequest {conversationId: string; requestId: string; text: string; userInput: readonly import('@research-assistant/agent-api').UserInput[]; resources: sources.Resource[]; retrieval: RetrievalSelection | null; model: ModelSelection | null; queue: Confirmation | null}
+export async function observePreparationInventory(store: AppStore, request: Pick<PrepareRequest, 'resources' | 'userInput'>): Promise<InventoryAnswers | undefined> {
+  if (request.resources.length > 32 || !request.resources.some(resource => resource.kind === 'note') && !request.userInput.some(item => item.type === 'mention' && item.target.kind === 'file')) return undefined;
+  return observeInventory(store, request.resources.filter(supportsNoteAccess));
+}
 export interface Receipt {conversationId: string; requestId: string}
 export interface Preview {schemaVersion: number; conversationId: string; requestId: string; turnId: string; contextSnapshotId: string; input: SubmissionInput; queue: Confirmation | null}
 export function preview(record: SubmissionRecord): Preview {return {schemaVersion: 1, conversationId: record.conversation_id, requestId: record.request_id, turnId: record.turn_id, contextSnapshotId: record.context_snapshot_id, input: record.input, queue: null};}
@@ -50,8 +55,7 @@ export async function prepareContext(store: AppStore, models: AgentModelResolver
   let model; try {model = await models.prepare('General', request.model === null ? null : toAgentModelSelection(request.model));} catch {throw new Error('ModelUnavailable');}
   const identity = model.identity(), reasoning = model.reasoningEffort(), tier = model.serviceTier();
   const labels = captured ? await observePreparationLabels(store, request.resources) : undefined;
-  const needsNoteAccess = request.resources.some(resource => resource.kind === 'note') || request.userInput.some(item => item.type === 'mention' && item.target.kind === 'file');
-  const inventories = captured && needsNoteAccess ? await observeInventory(store, request.resources.filter(resource => resource.kind === 'paperGroup')) : undefined;
+  const inventories = captured ? await observePreparationInventory(store, request) : undefined;
   const guard = await store.connection();
   try {
     const db = guard.raw; await db.exec('BEGIN IMMEDIATE');

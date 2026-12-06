@@ -38,7 +38,7 @@ async function prepareContextAttempt(database: Database, command: ContextPrepare
     const prior = await receipts.lookupWithResult(tx, id, fence, 'context-prepare', false);
     const replay = await replayIn(tx, command, fence, prior);
     if (replay) {preview = replay; return prior![0];}
-    const prepared = contextSession.materializeWithContext(tx, source.store, command.request, source.model, writing ?? null, source.labels).catch((cause: unknown) => {
+    const prepared = contextSession.materializeWithContext(tx, source.store, command.request, source.model, writing ?? null, source.labels, source.inventories).catch((cause: unknown) => {
       if (!(cause instanceof MaterializationError)) throw cause;
       if (cause.kind === 'Source') {
         if (!(cause.original instanceof contextSession.Error)) throw cause.original;
