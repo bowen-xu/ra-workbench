@@ -30,3 +30,19 @@ export function awaitRuntimePluginWork(work: RuntimePluginWork, deadline: number
     });
   });
 }
+
+/** One plugin that failed without affecting unrelated plugins. */
+export interface RuntimePluginFailure {
+  readonly pluginId: string;
+  readonly error: Error;
+}
+
+/** The per-plugin failures of one isolated activation round. Unlike a
+ * workbench-level failure (restart required, disposed), the healthy plugins of
+ * the same round are already active and keep running. */
+export class RuntimePluginFailures extends AggregateError {
+  constructor(readonly failures: readonly RuntimePluginFailure[]) {
+    super(failures.map(failure => failure.error), "Runtime plugins failed to activate");
+    this.name = "RuntimePluginFailures";
+  }
+}

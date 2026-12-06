@@ -11,6 +11,7 @@ import {ApplicationScrollbars} from "./core/components/scroll/ApplicationScrollb
 import {notify} from "./core/services/notifications";
 import {coreCapabilities} from "./app/coreCapabilities";
 import {createRuntimePluginWorkbench} from "./app/runtime/plugins/runtimePluginWorkbench";
+import {pluginFailureText} from "./core/runtime/plugins/pluginFailureText";
 import {getAppStorage} from "./core/runtime/appStorage";
 import "./core/styles.css";
 
@@ -29,8 +30,10 @@ async function bootstrap() {
     runtimePluginLoading?.dispose();
   }};
   selectAppRuntime(runtime); composition.configureRuntime(runtime);
+  // One broken package fails alone: unrelated plugins still start, and only
+  // its required dependents are reported as blocked.
   const runtimePlugins = __RUNTIME_PLUGINS__ && hasElectronBridge()
-    ? createRuntimePluginWorkbench({storage: getAppStorage()}) : undefined;
+    ? createRuntimePluginWorkbench({storage: getAppStorage(), isolateActivationFailures: true}) : undefined;
   addEventListener("pagehide", () => runtime.dispose(), {once: true});
   addEventListener("pageshow", event => {if (event.persisted) location.reload();});
   createRoot(target).render(<><ApplicationScrollbars/><AppRuntimeProvider runtime={runtime}>
@@ -39,26 +42,14 @@ async function bootstrap() {
     </ProductionWorkbenchRoot></DeveloperModeProvider></StructuredResourceStartupGate>
   </AppRuntimeProvider></>);
   if (__RUNTIME_PLUGINS__ && hasElectronBridge()) {
-    const report = (reason: unknown) => {
+    const report = (reason: unknown): void => {
       if (runtimeDisposed) return;
-      const error = reason instanceof Error ? reason : new Error(String(reason));
-      const cause = error.cause;
-      const diagnostic = "diagnostic" in error && error.diagnostic && typeof error.diagnostic === "object"
-        ? error.diagnostic : undefined;
-      const version = (key: string): string | number | undefined => {
-        const value: unknown = diagnostic && key in diagnostic ? Reflect.get(diagnostic, key) : undefined;
-        return typeof value === "string" || typeof value === "number" ? value : undefined;
-      };
-      const expected = version("expectedVersion") ?? version("expected");
-      const actual = version("actualVersion") ?? version("actual");
-      const compatibility = expected === undefined && actual === undefined ? ""
-        : `（需要 ${expected ?? "未提供"}，实际 ${actual ?? "未提供"}）`;
-      const native = cause && typeof cause === "object" && "code" in cause && "message" in cause
-        && typeof cause.code === "string" && /^runtime_plugin_[a-z_]+$/u.test(cause.code)
-        && typeof cause.message === "string" ? ` / ${cause.code}: ${cause.message}` : "";
-      const activation = cause instanceof Error && "code" in cause && typeof cause.code === "string"
-        && /^(?:configuration|plugin)_[a-z_]+$/u.test(cause.code) ? ` / ${cause.message}` : "";
-      notify.error(error.message + compatibility + native + activation);
+      // Each aggregated plugin failure keeps its own actionable report.
+      if (reason instanceof AggregateError) {
+        for (const item of reason.errors) report(item);
+        return;
+      }
+      notify.error(pluginFailureText(reason));
     };
     try {
       const [{createRuntimePluginLoader}, {installRuntimePluginLoading}] = await Promise.all([
@@ -66,7 +57,12 @@ async function bootstrap() {
       ]);
       if (runtimeDisposed) return;
       const loading = installRuntimePluginLoading({
-        loader: createRuntimePluginLoader({gateway: {discover: () => invoke("list_runtime_plugin_packages")}, coreCapabilities}),
+        loader: createRuntimePluginLoader({
+          gateway: {discover: () => invoke("list_runtime_plugin_packages")},
+          coreCapabilities,
+          isolateFailures: true,
+        }),
+        isolateFailures: true,
         onLoaded: result => runtimePlugins?.activate(result),
         onDeactivate: pluginId => runtimePlugins?.deactivate(pluginId)
           ?? Promise.reject(new Error(`plugin_workbench_unavailable: ${pluginId}`)),

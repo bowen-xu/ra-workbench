@@ -3,7 +3,8 @@ import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import type {GlobalWindow} from "happy-dom";
 import {decodePluginManifest, WORKBENCH_UI_RUNTIME} from "@research-assistant/workbench-sdk";
 import type {LoadedRuntimePlugin, RuntimePluginLoadResult} from "../../../core/runtime/plugins/loader";
-import {installRuntimePluginLoading} from "./installRuntimePluginLoading";
+import {installRuntimePluginLoading, RuntimePluginLoadingError} from "./installRuntimePluginLoading";
+import {RuntimePluginFailures} from "./runtimePluginLifecycle";
 import type {InstalledRuntimePluginLoading, RuntimePluginLoadingSummary, RuntimePluginLoadingOptions} from "./installRuntimePluginLoading";
 
 const cleanups: (() => void)[] = [];
@@ -495,4 +496,114 @@ it("can stop a partially activated owner after a failed scan and retains a share
   await Promise.resolve(); links()[0]?.dispatchEvent(new Event("load")); await rejected;
   expect(links()).toHaveLength(1);
   await state.installed.deactivate("second"); expect(links()).toEqual([]);
+});
+
+function isolated(value = result(plugin()), options: Pick<RuntimePluginLoadingOptions, "retainPluginStyles" | "onDeactivate"> = {}) {
+  const loader = {load: vi.fn(async (): Promise<RuntimePluginLoadResult> => value)};
+  const onError = vi.fn(), onLoaded = vi.fn();
+  const installed = installRuntimePluginLoading({loader, onError, onLoaded, target: window, document, isolateFailures: true, ...options});
+  cleanups.push(() => installed.dispose());
+  return {loader, onError, onLoaded, installed};
+}
+function depending(id: string, index: number, provider: string): LoadedRuntimePlugin {
+  const base = plugin(id, index);
+  return {...base, manifest: {...base.manifest, dependencies: {required: [{id: provider, apiVersion: 1}], optional: []}}};
+}
+const failureReports = (loaded: RuntimePluginLoadResult) => (loaded.failures ?? []).map(failure => {
+  const error = failure.error as RuntimePluginLoadingError;
+  return [failure.pluginId, error.code, error.diagnostic?.dependencyId];
+});
+const broadcastIds = (received: ReturnType<typeof broadcasts>) => {
+  const event = received.mock.calls[0]?.[0] as CustomEvent<RuntimePluginLoadingSummary> | undefined;
+  return event?.detail.plugins.map(plugin => plugin.id);
+}
+
+it("isolates a failed stylesheet, releases its dependent's CSS and still mounts healthy peers", async () => {
+  const healthy = plugin("healthy", 1), broken = plugin("broken", 2), dependent = depending("dependent", 3, "broken");
+  const active = new Set([healthy.entryUrl]);
+  const state = isolated(result(healthy, broken, dependent), {retainPluginStyles: entry => active.has(entry)}), received = broadcasts();
+  const pending = state.installed.load();
+  await Promise.resolve();
+  const [healthyLink, brokenLink, dependentLink] = links();
+  expect([healthyLink, brokenLink, dependentLink].map(link => link?.getAttribute("href")))
+    .toEqual([...healthy.styles, ...broken.styles, ...dependent.styles]);
+  brokenLink?.dispatchEvent(new Event("error"));
+  healthyLink?.dispatchEvent(new Event("load")); dependentLink?.dispatchEvent(new Event("load"));
+  const loaded = await pending;
+  expect(loaded.plugins.map(plugin => plugin.manifest.id)).toEqual(["healthy"]);
+  expect(failureReports(loaded)).toEqual([["broken", "plugin_stylesheet_failed", undefined], ["dependent", "plugin_dependency_failed", "broken"]]);
+  expect(loaded.failures?.[1]?.error.cause).toBe(loaded.failures?.[0]?.error);
+  expect(links().map(link => link.getAttribute("href"))).toEqual(healthy.styles);
+  expect(state.onLoaded).toHaveBeenCalledOnce();
+  expect(state.onLoaded.mock.calls[0]?.[0].plugins.map((plugin: LoadedRuntimePlugin) => plugin.manifest.id)).toEqual(["healthy"]);
+  expect(state.onError.mock.calls.map(([error]) => (error as RuntimePluginLoadingError).diagnostic.pluginId)).toEqual(["broken", "dependent"]);
+  expect(broadcastIds(received)).toEqual(["healthy"]);
+});
+
+it("commits healthy peers when App isolates an activation failure and reports only the failed package", async () => {
+  const healthy = plugin("healthy", 1), failing = plugin("failing", 2), failure = new Error("plugin_activation_failed: failing");
+  const active = new Set<string>();
+  const state = isolated(result(healthy, failing), {retainPluginStyles: entry => active.has(entry)}), received = broadcasts();
+  state.onLoaded.mockImplementationOnce(async () => {
+    active.add(healthy.entryUrl);
+    throw new RuntimePluginFailures([{pluginId: "failing", error: failure}]);
+  });
+  const pending = state.installed.load();
+  await Promise.resolve();
+  for (const link of links()) link.dispatchEvent(new Event("load"));
+  const loaded = await pending;
+  expect(loaded.plugins.map(plugin => plugin.manifest.id)).toEqual(["healthy"]);
+  expect(loaded.failures).toEqual([{pluginId: "failing", error: failure}]);
+  expect(links().map(link => link.getAttribute("href"))).toEqual(healthy.styles);
+  expect(broadcastIds(received)).toEqual(["healthy"]);
+  expect(state.onError).toHaveBeenCalledExactlyOnceWith(failure);
+  // The failed package owns neither CSS nor a stop target any more.
+  await expect(state.installed.deactivate("failing")).rejects.toMatchObject({code: "plugin_unknown_instance"});
+});
+
+it("keeps the CSS of a package that still owns unresolved work after an isolated failure", async () => {
+  const healthy = plugin("healthy", 1), stuck = plugin("stuck", 2), failure = new Error("plugin_lifecycle_timeout: stuck");
+  const active = new Set<string>();
+  const state = isolated(result(healthy, stuck), {retainPluginStyles: entry => active.has(entry)}), received = broadcasts();
+  state.onLoaded.mockImplementationOnce(async () => {
+    active.add(healthy.entryUrl); active.add(stuck.entryUrl);
+    throw new RuntimePluginFailures([{pluginId: "stuck", error: failure}]);
+  });
+  const pending = state.installed.load();
+  await Promise.resolve();
+  for (const link of links()) link.dispatchEvent(new Event("load"));
+  const loaded = await pending;
+  expect(loaded.plugins.map(plugin => plugin.manifest.id)).toEqual(["healthy", "stuck"]);
+  expect(links()).toHaveLength(2);
+  expect(state.onError).toHaveBeenCalledExactlyOnceWith(failure);
+  expect(broadcastIds(received)).toEqual(["healthy", "stuck"]);
+});
+
+it.each([
+  ["a workbench-level rejection", new Error("plugin_restart_required: notes_fixture")],
+  ["a legacy aggregate", new AggregateError([new Error("plugin_activation_failed: notes_fixture")], "Multiple runtime plugins failed to activate")],
+] as const)("still rejects the whole replacement for %s", async (_label, cause) => {
+  const state = isolated(result(plugin("healthy", 1), plugin("failing", 2)), {retainPluginStyles: () => false}), received = broadcasts();
+  state.onLoaded.mockRejectedValueOnce(cause);
+  const pending = state.installed.load(), rejected = expect(pending).rejects.toBe(cause);
+  await Promise.resolve();
+  for (const link of links()) link.dispatchEvent(new Event("load"));
+  await rejected;
+  expect(links()).toEqual([]);
+  expect(state.onError).not.toHaveBeenCalled();
+  expect(received).not.toHaveBeenCalled();
+});
+
+it("reports loader-level failures once and resolves an event receipt with only the mounted plugins", async () => {
+  const healthy = plugin("healthy", 1), failure = new Error("plugin_import_failed: broken");
+  const state = isolated({...result(healthy), failures: [{pluginId: "broken", error: failure}]});
+  const resolve = vi.fn(), reject = vi.fn();
+  window.dispatchEvent(new CustomEvent("research-assistant:load-runtime-plugins", {detail: {resolve, reject}}));
+  await finishStyles(state.installed);
+  await Promise.resolve();
+  expect(resolve).toHaveBeenCalledExactlyOnceWith({plugins: [{id: "healthy", version: "1.0.0", entryUrl: healthy.entryUrl, styles: healthy.styles}],
+    bindings: [], unavailableOptional: []});
+  expect(reject).not.toHaveBeenCalled();
+  expect(state.onError).toHaveBeenCalledExactlyOnceWith(failure);
+  expect(links()).toHaveLength(1);
 });

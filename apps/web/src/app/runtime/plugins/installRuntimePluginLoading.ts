@@ -1,6 +1,7 @@
 import type {
-  RuntimePluginLoader, RuntimePluginLoadResult,
+  LoadedRuntimePlugin, RuntimePluginLoader, RuntimePluginLoadFailure, RuntimePluginLoadResult,
 } from "../../../core/runtime/plugins/loader";
+import {RuntimePluginFailures} from "./runtimePluginLifecycle";
 
 export interface RuntimePluginLoadingSummary {
   readonly plugins: readonly {
@@ -24,6 +25,9 @@ export interface RuntimePluginLoadingOptions {
   /** A partially successful activation keeps only the exact active package's
    * ready styles. This is App ownership, not a plugin-callable capability. */
   readonly retainPluginStyles?: (entryUrl: string) => boolean;
+  /** Isolate per-plugin stylesheet and loader failures so independent healthy
+   * plugins still mount and activate. */
+  readonly isolateFailures?: boolean;
   readonly target?: Window;
   readonly document?: Document;
 }
@@ -37,16 +41,19 @@ export interface InstalledRuntimePluginLoading {
 interface LoadingDiagnostic {
   readonly code: "plugin_stylesheet_failed" | "plugin_stylesheet_timeout" | "plugin_loading_disposed"
     | "plugin_deactivation_invalid" | "plugin_deactivation_unavailable"
-    | "plugin_unknown_instance" | "plugin_deactivation_incomplete";
+    | "plugin_unknown_instance" | "plugin_deactivation_incomplete" | "plugin_dependency_failed";
   readonly pluginId?: string;
   readonly href?: string;
+  /** A required provider that failed before this plugin could activate. */
+  readonly dependencyId?: string;
   readonly timeoutMs?: number;
 }
 
 export class RuntimePluginLoadingError extends Error {
   readonly code: LoadingDiagnostic["code"];
   constructor(readonly diagnostic: LoadingDiagnostic, options?: ErrorOptions) {
-    super(`${diagnostic.code}${diagnostic.pluginId ? `: ${diagnostic.pluginId}` : ""}`, options);
+    super(`${diagnostic.code}${diagnostic.pluginId ? `: ${diagnostic.pluginId}` : ""}`
+      + (diagnostic.dependencyId ? `（依赖 ${diagnostic.dependencyId}）` : ""), options);
     this.name = "RuntimePluginLoadingError";
     this.code = diagnostic.code;
   }
@@ -149,28 +156,114 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
     const added = new Map<string, OwnedStylesheet>();
     const addedOwners = new Map<string, Set<string>>();
     let attempted: RuntimePluginLoadResult["plugins"] = [];
+    const isolate = options.isolateFailures === true;
+    // Every plugin this scan dropped: at discovery, import, stylesheet or activation.
+    const isolatedFailures = new Map<string, RuntimePluginLoadFailure>();
     try {
-      const result = await options.loader.load();
+      const loaded = await options.loader.load();
       if (disposed) throw disposedError();
-      attempted = result.plugins;
-      const ready: Promise<void>[] = [];
-      const currentHrefs = new Set<string>();
-      for (const plugin of result.plugins) {
-        for (const href of plugin.styles) {
-          currentHrefs.add(href);
-          let style = styles.get(href);
-          if (!style) {
-            style = installStylesheet(document, target, plugin.manifest.id, href);
-            styles.set(href, style); added.set(href, style);
+      for (const failure of loaded.failures ?? []) isolatedFailures.set(failure.pluginId, failure);
+      let result: RuntimePluginLoadResult = loaded;
+      let currentHrefs = new Set<string>();
+      if (!isolate) {
+        attempted = loaded.plugins;
+        const ready: Promise<void>[] = [];
+        for (const plugin of loaded.plugins) {
+          for (const href of plugin.styles) {
+            currentHrefs.add(href);
+            let style = styles.get(href);
+            if (!style) {
+              style = installStylesheet(document, target, plugin.manifest.id, href);
+              styles.set(href, style); added.set(href, style);
+            }
+            const owningEntries = addedOwners.get(href) ?? new Set<string>();
+            owningEntries.add(plugin.entryUrl); addedOwners.set(href, owningEntries);
+            ready.push(style.ready);
           }
-          const owningEntries = addedOwners.get(href) ?? new Set<string>();
-          owningEntries.add(plugin.entryUrl); addedOwners.set(href, owningEntries);
-          ready.push(style.ready);
         }
+        await Promise.all(ready);
+      } else {
+        const failedIds = new Set<string>(isolatedFailures.keys());
+        const styleErrors = new Map<string, Error>([...isolatedFailures].map(([id, failure]) => [id, failure.error]));
+        const pluginPromises = loaded.plugins.map(async (plugin): Promise<{readonly plugin: LoadedRuntimePlugin; readonly error?: Error}> => {
+          const perPlugin: Promise<void>[] = [];
+          for (const href of plugin.styles) {
+            let style = styles.get(href);
+            if (!style) {
+              style = installStylesheet(document, target, plugin.manifest.id, href);
+              styles.set(href, style); added.set(href, style);
+            }
+            const owningEntries = addedOwners.get(href) ?? new Set<string>();
+            owningEntries.add(plugin.entryUrl); addedOwners.set(href, owningEntries);
+            perPlugin.push(style.ready);
+          }
+          const settled = await Promise.allSettled(perPlugin);
+          const rejected = settled.find((item): item is PromiseRejectedResult => item.status === "rejected");
+          if (rejected) return {plugin, error: rejected.reason instanceof Error ? rejected.reason : new Error(String(rejected.reason))};
+          return {plugin};
+        });
+        const checked = await Promise.all(pluginPromises);
+        if (disposed) throw disposedError();
+        const runnable: LoadedRuntimePlugin[] = [];
+        for (const entry of checked) {
+          const id = entry.plugin.manifest.id;
+          if (entry.error) {
+            failedIds.add(id);
+            styleErrors.set(id, entry.error);
+            isolatedFailures.set(id, {pluginId: id, ...(entry.plugin.packageKey ? {packageKey: entry.plugin.packageKey} : {}), error: entry.error});
+            continue;
+          }
+          const requiredDeps = new Set(entry.plugin.manifest.dependencies.required.map(dep => dep.id));
+          for (const binding of loaded.bindings) {
+            if (binding.pluginId !== id || binding.provider === "core" || binding.provider === id) continue;
+            const optional = entry.plugin.manifest.consumes.optional.some(req => req.id === binding.capabilityId
+              && (req.provider === undefined || req.provider === binding.provider));
+            if (!optional) requiredDeps.add(binding.provider);
+          }
+          const blockedDep = [...requiredDeps].find(dep => failedIds.has(dep));
+          if (blockedDep !== undefined) {
+            const depError = new RuntimePluginLoadingError({code: "plugin_dependency_failed", pluginId: id, dependencyId: blockedDep},
+              {cause: styleErrors.get(blockedDep)});
+            failedIds.add(id);
+            styleErrors.set(id, depError);
+            isolatedFailures.set(id, {pluginId: id, ...(entry.plugin.packageKey ? {packageKey: entry.plugin.packageKey} : {}), error: depError});
+            continue;
+          }
+          runnable.push(entry.plugin);
+          for (const href of entry.plugin.styles) currentHrefs.add(href);
+        }
+        // Release stylesheets belonging solely to plugins dropped before activation.
+        for (const [href, style] of added) {
+          if (currentHrefs.has(href)) continue;
+          if (styles.get(href) === style) styles.delete(href);
+          style.dispose();
+          added.delete(href);
+        }
+        const runnableIds = new Set(runnable.map(plugin => plugin.manifest.id));
+        const runnableBindings = loaded.bindings.filter(binding => runnableIds.has(binding.pluginId)
+          && (binding.provider === "core" || runnableIds.has(binding.provider)));
+        result = {...loaded, plugins: runnable, bindings: runnableBindings,
+          ...(isolatedFailures.size > 0 ? {failures: [...isolatedFailures.values()]} : {})};
+        attempted = runnable;
       }
-      await Promise.all(ready);
-      if (disposed) throw disposedError();
-      await options.onLoaded?.(result);
+      try {
+        await options.onLoaded?.(result);
+      } catch (activationCause) {
+        // Any other rejection, including a legacy aggregate, is a failed
+        // replacement and takes the rollback path below.
+        if (!isolate || !(activationCause instanceof RuntimePluginFailures)) throw activationCause;
+        for (const failure of activationCause.failures) isolatedFailures.set(failure.pluginId, failure);
+        // App retains active plugins and the ones still owning unresolved work.
+        // A plugin that failed before owning work releases its CSS, so a later
+        // scan may import and activate it again.
+        const retained = new Set(result.plugins.filter(plugin => options.retainPluginStyles?.(plugin.entryUrl) === true)
+          .map(plugin => plugin.manifest.id));
+        result = {...result, plugins: result.plugins.filter(plugin => retained.has(plugin.manifest.id)),
+          bindings: result.bindings.filter(binding => retained.has(binding.pluginId)
+            && (binding.provider === "core" || retained.has(binding.provider))),
+          failures: [...isolatedFailures.values()]};
+        currentHrefs = new Set(result.plugins.flatMap(plugin => plugin.styles));
+      }
       if (disposed) throw disposedError();
       // Commit only after the entire replacement is ready. Failed replacements
       // leave the prior catalog intact; removed/replaced packages cannot leave
@@ -184,6 +277,8 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
         owners.set(plugin.entryUrl, {pluginId: plugin.manifest.id, hrefs: [...plugin.styles]});
       const Event = document.defaultView?.CustomEvent ?? CustomEvent;
       target.dispatchEvent(new Event(LOADED_EVENT, {detail: summarize(result)}));
+      // The healthy peers are mounted; each dropped plugin keeps its own report.
+      for (const failure of isolatedFailures.values()) options.onError(failure.error);
       return result;
     } catch (reason) {
       // Previously successful styles stay. If one new plugin activated before

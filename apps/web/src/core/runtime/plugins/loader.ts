@@ -23,16 +23,24 @@ export interface LoadedRuntimePlugin {
   readonly styles: readonly string[];
 }
 
+export interface RuntimePluginLoadFailure {
+  readonly pluginId: string;
+  readonly packageKey?: string;
+  readonly error: Error;
+}
+
 export interface RuntimePluginLoadResult {
   /** Dependency order, independent from the discovery/catalog order. */
   readonly plugins: readonly LoadedRuntimePlugin[];
   readonly bindings: readonly BuiltinCapabilityBinding[];
   readonly unavailableOptional: readonly BuiltinCompositionDiagnostic[];
+  /** Per-plugin failures isolated when `isolateFailures` is enabled. */
+  readonly failures?: readonly RuntimePluginLoadFailure[];
 }
 
 export type RuntimePluginLoadErrorCode =
   | "plugin_discovery_failed" | "plugin_discovery_invalid"
-  | "plugin_import_failed" | "plugin_module_invalid";
+  | "plugin_import_failed" | "plugin_module_invalid" | "plugin_dependency_failed";
 
 export interface RuntimePluginLoadDiagnostic {
   readonly code: RuntimePluginLoadErrorCode;
@@ -70,6 +78,9 @@ export interface RuntimePluginLoaderOptions {
   /** Tests may substitute this effect; production always imports the validated
    * same-origin package URL with the browser's standard ESM loader. */
   readonly importModule?: (entryUrl: string) => Promise<unknown>;
+  /** Isolate per-plugin manifest, compatibility, dependency and import errors
+   * so independent healthy plugins still load. */
+  readonly isolateFailures?: boolean;
 }
 
 export interface RuntimePluginLoader {
@@ -133,6 +144,125 @@ export function resolveRuntimePluginDiscovery(
   };
 }
 
+interface IsolatedDiscoveryResolution extends RuntimePluginDiscoveryResolution {
+  readonly failures: readonly RuntimePluginLoadFailure[];
+}
+
+function asError(cause: unknown): Error {
+  return cause instanceof Error ? cause : new Error(String(cause));
+}
+
+function diagnosticPluginId(cause: unknown): string | undefined {
+  if (!cause || typeof cause !== "object" || !("diagnostic" in cause)) return undefined;
+  const diagnostic = (cause as {diagnostic?: unknown}).diagnostic;
+  if (!diagnostic || typeof diagnostic !== "object" || !("pluginId" in diagnostic)) return undefined;
+  const pluginId = (diagnostic as {pluginId?: unknown}).pluginId;
+  return typeof pluginId === "string" && pluginId.length > 0 ? pluginId : undefined;
+}
+
+function resolveRuntimePluginDiscoveryIsolated(
+  discovered: unknown, coreCapabilities: readonly BuiltinCapabilityContract[],
+): IsolatedDiscoveryResolution {
+  const envelope = record(discovered, "discovery");
+  if (!Array.isArray(envelope.packages)) discoveryInvalid("packages", "array", valueType(envelope.packages));
+  const failures: RuntimePluginLoadFailure[] = [];
+  const valid: ResolvedRuntimePluginPackage[] = [];
+  const seenKeys = new Set<string>();
+  const idCounts = new Map<string, number>();
+
+  for (const [index, rawItem] of envelope.packages.entries()) {
+    const field = `packages[${index}]`;
+    let item: Record<string, unknown>;
+    try { item = record(rawItem, field); }
+    catch (cause) { failures.push({pluginId: field, error: asError(cause)}); continue; }
+    const rawKey = typeof item.packageKey === "string" ? item.packageKey : undefined;
+    const rawId = item.manifest && typeof item.manifest === "object" && !Array.isArray(item.manifest)
+      && typeof (item.manifest as {id?: unknown}).id === "string" ? (item.manifest as {id: string}).id : rawKey ?? field;
+    if (typeof item.packageKey !== "string" || !/^[a-f0-9]{64}$/u.test(item.packageKey)) {
+      failures.push({pluginId: rawId, error: new RuntimePluginLoadError({
+        code: "plugin_discovery_invalid", pluginId: rawId, field: `${field}.packageKey`,
+        expected: "64 lowercase hexadecimal characters", actual: valueType(item.packageKey),
+      })});
+      continue;
+    }
+    try {
+      const manifest = decodePluginManifest(item.manifest);
+      assertPluginCompatibility(manifest);
+      if (seenKeys.has(item.packageKey)) {
+        failures.push({pluginId: manifest.id, packageKey: item.packageKey, error: new RuntimePluginLoadError({
+          code: "plugin_discovery_invalid", pluginId: manifest.id, packageKey: item.packageKey,
+          field: `${field}.packageKey`, expected: "unique package key", actual: "duplicate",
+        })});
+        continue;
+      }
+      seenKeys.add(item.packageKey);
+      idCounts.set(manifest.id, (idCounts.get(manifest.id) ?? 0) + 1);
+      valid.push({packageKey: item.packageKey, manifest});
+    } catch (cause) {
+      failures.push({pluginId: diagnosticPluginId(cause) ?? rawId, packageKey: item.packageKey, error: asError(cause)});
+    }
+  }
+
+  // Isolate duplicate IDs without rejecting unrelated healthy plugins.
+  let remaining = valid.filter(pkg => {
+    if ((idCounts.get(pkg.manifest.id) ?? 0) <= 1) return true;
+    failures.push({pluginId: pkg.manifest.id, packageKey: pkg.packageKey, error: new RuntimePluginLoadError({
+      code: "plugin_discovery_invalid", pluginId: pkg.manifest.id, packageKey: pkg.packageKey,
+      field: "id", expected: "unique plugin id", actual: "duplicate",
+    })});
+    return false;
+  });
+
+  // Iteratively prune any plugin that fails composition (missing/incompatible
+  // required dependency, cycle, or capability conflict) so healthy independent
+  // plugins still resolve cleanly. Each failed pass removes exactly one plugin.
+  const resolved = (packages: readonly ResolvedRuntimePluginPackage[]): IsolatedDiscoveryResolution => {
+    const composition = resolveBuiltinPlugins(
+      packages.map(pkg => pkg.manifest), packages.map(pkg => pkg.manifest.id), coreCapabilities,
+    );
+    const byManifest = new Map(packages.map(pkg => [pkg.manifest, pkg]));
+    return {
+      packages: composition.activationOrder.map(manifest => {
+        const pkg = byManifest.get(manifest);
+        if (!pkg) throw new Error("Resolved manifest is absent from its decoded package catalog");
+        return pkg;
+      }),
+      bindings: composition.bindings,
+      unavailableOptional: composition.unavailableOptional,
+      failures,
+    };
+  };
+  const maxPasses = remaining.length;
+  for (let pass = 0; pass <= maxPasses; pass++) {
+    try {return resolved(remaining);}
+    catch (cause) {
+      const offendingId = diagnosticPluginId(cause);
+      const offending = remaining.find(pkg => pkg.manifest.id === offendingId);
+      // An unattributable composition failure leaves no safe plugin to keep.
+      if (!offending) {
+        for (const pkg of remaining) failures.push({pluginId: pkg.manifest.id, packageKey: pkg.packageKey, error: asError(cause)});
+        return resolved([]);
+      }
+      failures.push({pluginId: offending.manifest.id, packageKey: offending.packageKey, error: asError(cause)});
+      remaining = remaining.filter(pkg => pkg !== offending);
+    }
+  }
+  throw new Error("Plugin composition pruning did not converge");
+}
+
+function requiredProvidersOf(
+  manifest: RuntimePluginManifest, bindings: readonly BuiltinCapabilityBinding[],
+): readonly string[] {
+  const required = new Set<string>(manifest.dependencies.required.map(dep => dep.id));
+  for (const binding of bindings) {
+    if (binding.pluginId !== manifest.id || binding.provider === "core" || binding.provider === manifest.id) continue;
+    const optional = manifest.consumes.optional.some(req => req.id === binding.capabilityId
+      && (req.provider === undefined || req.provider === binding.provider));
+    if (!optional) required.add(binding.provider);
+  }
+  return [...required];
+}
+
 function resourceUrl(pkg: ResolvedRuntimePluginPackage, path: string): string {
   // The renderer document and plugin modules share one origin. The main
   // process routes this controlled path to Core's authenticated package
@@ -174,8 +304,13 @@ export function createRuntimePluginLoader(options: RuntimePluginLoaderOptions): 
     catch (cause) {
       throw new RuntimePluginLoadError({code: "plugin_discovery_failed", pluginId: "<discovery>"}, {cause});
     }
-    const resolution = resolveRuntimePluginDiscovery(discovered, options.coreCapabilities);
-    // The complete catalog must pass before the first executable import.
+    const isolate = options.isolateFailures === true;
+    const isolated = isolate ? resolveRuntimePluginDiscoveryIsolated(discovered, options.coreCapabilities) : undefined;
+    const resolution: RuntimePluginDiscoveryResolution = isolated ?? resolveRuntimePluginDiscovery(discovered, options.coreCapabilities);
+    const failures: RuntimePluginLoadFailure[] = isolated ? [...isolated.failures] : [];
+    const failedErrors = new Map<string, Error>();
+    for (const failure of failures) failedErrors.set(failure.pluginId, failure.error);
+    // In strict mode, the complete catalog must pass before the first executable import.
     const activeUrls = new Set(resolution.packages.flatMap(pkg =>
       hasPluginFrontend(pkg.manifest) ? [resourceUrl(pkg, pkg.manifest.entry)] : []));
     for (const url of modules.keys()) if (!activeUrls.has(url)) modules.delete(url);
@@ -183,6 +318,17 @@ export function createRuntimePluginLoader(options: RuntimePluginLoaderOptions): 
     for (const pkg of resolution.packages) {
       const {manifest} = pkg;
       if (!hasPluginFrontend(manifest)) continue;
+      if (isolate) {
+        const failedDependency = requiredProvidersOf(manifest, resolution.bindings).find(depId => failedErrors.has(depId));
+        if (failedDependency !== undefined) {
+          const error = new RuntimePluginLoadError({
+            code: "plugin_dependency_failed", pluginId: manifest.id, packageKey: pkg.packageKey, field: failedDependency,
+          }, {cause: failedErrors.get(failedDependency)});
+          failedErrors.set(manifest.id, error);
+          failures.push({pluginId: manifest.id, packageKey: pkg.packageKey, error});
+          continue;
+        }
+      }
       const entryUrl = resourceUrl(pkg, manifest.entry);
       let loaded = modules.get(entryUrl);
       if (!loaded) {
@@ -198,10 +344,25 @@ export function createRuntimePluginLoader(options: RuntimePluginLoaderOptions): 
       }
       let module: RuntimePluginModule;
       try { module = await loaded; }
-      catch (error) { modules.delete(entryUrl); throw error; }
+      catch (error) {
+        modules.delete(entryUrl);
+        if (!isolate) throw error;
+        const normalized = asError(error);
+        failedErrors.set(manifest.id, normalized);
+        failures.push({pluginId: manifest.id, packageKey: pkg.packageKey, error: normalized});
+        continue;
+      }
       plugins.push({packageKey: pkg.packageKey, manifest, module, entryUrl, styles: manifest.styles.map(path => resourceUrl(pkg, path))});
     }
-    return {plugins, bindings: resolution.bindings, unavailableOptional: resolution.unavailableOptional};
+    const survivedIds = new Set(plugins.map(plugin => plugin.manifest.id));
+    const bindings = isolate ? resolution.bindings.filter(binding => survivedIds.has(binding.pluginId)
+      && (binding.provider === "core" || survivedIds.has(binding.provider))) : resolution.bindings;
+    return {
+      plugins,
+      bindings,
+      unavailableOptional: resolution.unavailableOptional,
+      ...(failures.length > 0 ? {failures} : {}),
+    };
   };
   return {
     load() {

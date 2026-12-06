@@ -5,7 +5,7 @@ import {invoke} from "../platformCore";
 
 /** The single Core command behind every plugin operation. Core checks the
  * package, its capability and the operation again before anything runs. */
-const PLUGIN_OPERATION_COMMAND = "request_plugin_operation";
+export const PLUGIN_OPERATION_COMMAND = "request_plugin_operation";
 
 export interface HostPluginTransport extends PluginTransport {
   close(): void;

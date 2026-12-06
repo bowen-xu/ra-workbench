@@ -291,3 +291,117 @@ it.each([
   await expect(state.loader.load()).rejects.toMatchObject({code, diagnostic: {pluginId: "project_fixture"}});
   expect(state.importModule).not.toHaveBeenCalled();
 });
+
+describe("isolateFailures", () => {
+  function isolated(input: unknown) {
+    const state = setup(input);
+    return {...state, loader: createRuntimePluginLoader({
+      gateway: state.gateway, importModule: state.importModule, coreCapabilities: [], isolateFailures: true,
+    })};
+  }
+  const requiring = (id: string, provider: string) => manifest(id, {
+    dependencies: {required: [{id: provider, apiVersion: 1}], optional: []},
+  });
+  const imported = (state: ReturnType<typeof setup>) => state.importModule.mock.calls.map(([url]) => url as string);
+  const reports = (result: Awaited<ReturnType<ReturnType<typeof isolated>["loader"]["load"]>>) =>
+    (result.failures ?? []).map(failure => [failure.pluginId, (failure.error as RuntimePluginLoadError).code]);
+
+  it("loads healthy plugins when another manifest is invalid and names only that plugin", async () => {
+    const state = isolated(catalog(manifest("healthy"), manifest("broken", {apiVersion: 2})));
+    const result = await state.loader.load();
+    expect(result.plugins.map(plugin => plugin.manifest.id)).toEqual(["healthy"]);
+    expect(reports(result)).toEqual([["broken", "plugin_api_incompatible"]]);
+    expect(result.failures?.[0]).toMatchObject({pluginId: "broken", packageKey: key(2)});
+    expect(result.failures?.[0]?.error).toMatchObject({diagnostic: {pluginId: "broken", expectedVersion: 1, actualVersion: 2}});
+    expect(imported(state)).toEqual([`ra-workbench://app/plugins/${key(1)}/assets/entry.js`]);
+    expect(state.activate).not.toHaveBeenCalled();
+  });
+
+  it("isolates an import failure and blocks its required dependents without touching independent plugins", async () => {
+    const state = isolated(catalog(manifest("healthy"), requiring("consumer", "provider"), manifest("provider")));
+    const cause = new TypeError("provider module evaluation failed");
+    state.importModule.mockImplementation(async (url: string) => {
+      if (url.includes(key(3))) throw cause;
+      return state.module;
+    });
+    const result = await state.loader.load();
+    expect(result.plugins.map(plugin => plugin.manifest.id)).toEqual(["healthy"]);
+    expect(reports(result)).toEqual([["provider", "plugin_import_failed"], ["consumer", "plugin_dependency_failed"]]);
+    expect(result.failures?.[0]?.error).toMatchObject({diagnostic: {pluginId: "provider", packageKey: key(3)}, cause});
+    expect(result.failures?.[1]?.error).toMatchObject({code: "plugin_dependency_failed",
+      diagnostic: {pluginId: "consumer", packageKey: key(2), field: "provider"}, cause: result.failures?.[0]?.error});
+    expect(imported(state)).toHaveLength(2);
+    expect(imported(state)).toEqual(expect.arrayContaining([
+      `ra-workbench://app/plugins/${key(1)}/assets/entry.js`, `ra-workbench://app/plugins/${key(3)}/assets/entry.js`,
+    ]));
+  });
+
+  it("prunes composition failures one plugin at a time and keeps unrelated plugins", async () => {
+    const state = isolated(catalog(
+      manifest("cycle_a", {dependencies: {required: [{id: "cycle_b", apiVersion: 1}], optional: []}}),
+      manifest("cycle_b", {dependencies: {required: [{id: "cycle_a", apiVersion: 1}], optional: []}}),
+      manifest("orphan", {dependencies: {required: [{id: "absent", apiVersion: 1}], optional: []}}),
+      manifest("healthy"),
+    ));
+    const result = await state.loader.load();
+    expect(result.plugins.map(plugin => plugin.manifest.id)).toEqual(["healthy"]);
+    expect((result.failures ?? []).map(failure => failure.pluginId).sort()).toEqual(["cycle_a", "cycle_b", "orphan"]);
+    expect((result.failures ?? []).map(failure => (failure.error as RuntimePluginLoadError).code).sort()).toEqual([
+      "plugin_dependency_cycle", "plugin_dependency_missing", "plugin_dependency_missing",
+    ]);
+    expect(imported(state)).toEqual([`ra-workbench://app/plugins/${key(4)}/assets/entry.js`]);
+  });
+
+  it("isolates duplicate ids and a duplicated package key while loading each distinct healthy package once", async () => {
+    const state = isolated({packages: [
+      {packageKey: key(1), manifest: manifest("healthy")},
+      {packageKey: key(2), manifest: manifest("twin")}, {packageKey: key(3), manifest: manifest("twin")},
+      {packageKey: key(4), manifest: manifest("copied")}, {packageKey: key(4), manifest: manifest("copied")},
+    ]});
+    const result = await state.loader.load();
+    expect(result.plugins.map(plugin => [plugin.manifest.id, plugin.packageKey])).toEqual([["healthy", key(1)], ["copied", key(4)]]);
+    const fields = (result.failures ?? []).map(failure => {
+      const {code, pluginId, field, actual} = (failure.error as RuntimePluginLoadError).diagnostic;
+      return [pluginId, code, field, actual];
+    });
+    expect(fields).toEqual([["copied", "plugin_discovery_invalid", "packages[4].packageKey", "duplicate"],
+      ["twin", "plugin_discovery_invalid", "id", "duplicate"], ["twin", "plugin_discovery_invalid", "id", "duplicate"]]);
+    expect(imported(state)).toHaveLength(2);
+    expect(imported(state)).toEqual(expect.arrayContaining([
+      `ra-workbench://app/plugins/${key(1)}/assets/entry.js`, `ra-workbench://app/plugins/${key(4)}/assets/entry.js`,
+    ]));
+  });
+
+  it("isolates one malformed discovery entry and keeps only bindings whose provider and consumer survived", async () => {
+    const state = isolated({packages: [null, {packageKey: key(1), manifest: manifest("healthy_consumer", {
+      consumes: {required: [{id: "catalog", version: 1}], optional: []}})}, {packageKey: key(2), manifest: manifest("catalog_provider", {
+      provides: [{id: "catalog", version: 1}]})}, {packageKey: key(3), manifest: manifest("broken", {apiVersion: 2})}]});
+    const result = await state.loader.load();
+    expect(result.plugins.map(plugin => plugin.manifest.id).sort()).toEqual(["catalog_provider", "healthy_consumer"]);
+    expect(result.bindings).toEqual([{pluginId: "healthy_consumer", capabilityId: "catalog", version: 1, provider: "catalog_provider"}]);
+    expect(reports(result)).toEqual([["packages[0]", "plugin_discovery_invalid"], ["broken", "plugin_api_incompatible"]]);
+  });
+
+  it("still fails the whole scan when the discovery envelope itself is unusable", async () => {
+    const state = isolated(catalog(manifest()));
+    state.gateway.discover.mockRejectedValueOnce(new Error("transport detail"));
+    await expect(state.loader.load()).rejects.toMatchObject({code: "plugin_discovery_failed"});
+    state.gateway.discover.mockResolvedValueOnce({packages: {}});
+    await expect(state.loader.load()).rejects.toMatchObject({code: "plugin_discovery_invalid"});
+    expect(state.importModule).not.toHaveBeenCalled();
+  });
+
+  it("retries an isolated import failure on a later scan and clears its report", async () => {
+    const state = isolated(catalog(manifest("flaky"), manifest("healthy")));
+    state.importModule.mockImplementation(async (url: string) => {
+      if (url.includes(key(1))) throw new Error("temporary");
+      return state.module;
+    });
+    expect(reports(await state.loader.load())).toEqual([["flaky", "plugin_import_failed"]]);
+    state.importModule.mockImplementation(async () => state.module);
+    const retried = await state.loader.load();
+    expect(retried.failures).toBeUndefined();
+    expect(retried.plugins.map(plugin => plugin.manifest.id).sort()).toEqual(["flaky", "healthy"]);
+    expect(imported(state)).toEqual([key(1), key(2), key(1)].map(index => `ra-workbench://app/plugins/${index}/assets/entry.js`));
+  });
+});

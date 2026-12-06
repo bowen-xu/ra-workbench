@@ -3,9 +3,10 @@ import {afterEach, expect, it, vi} from "vitest";
 import {decodePluginManifest, WORKBENCH_UI_RUNTIME} from "@research-assistant/workbench-sdk";
 import {resolveBuiltinPlugins} from "@research-assistant/workbench-sdk/composition";
 import type {PluginActivationContext, PluginViewRegistration, RuntimePluginModule} from "@research-assistant/workbench-sdk/activation";
-import type {LoadedRuntimePlugin, RuntimePluginLoadResult} from "../../../core/runtime/plugins/loader";
+import {RuntimePluginLoadError, type LoadedRuntimePlugin, type RuntimePluginLoadResult} from "../../../core/runtime/plugins/loader";
 import type {RegisteredPluginView} from "../../../core/runtime/plugins/viewRegistry";
 import {createRuntimePluginWorkbench, type RuntimePluginState} from "./runtimePluginWorkbench";
+import {RuntimePluginFailures} from "./runtimePluginLifecycle";
 
 afterEach(() => { vi.useRealTimers(); localStorage.clear(); });
 function deferred<T>() {
@@ -382,4 +383,122 @@ it("keeps a compatible optional capability consumer mounted when its provider st
   expect(consumerStop).not.toHaveBeenCalled();
   expect(workbench.getSnapshot().find(status => status.pluginId === "consumer")?.state).toBe("ready");
   expect(workbench.views.getSnapshot().map(view => view.id)).toEqual(["consumer"]);
+});
+
+function isolated(lifecycleTimeoutMs = 100) {
+  const workbench = createRuntimePluginWorkbench({storage: localStorage, lifecycleTimeoutMs, isolateActivationFailures: true});
+  const open = vi.fn(async (_view: RegisteredPluginView, _signal?: AbortSignal) => undefined);
+  const prepareClose = vi.fn(async (_view: RegisteredPluginView, _signal?: AbortSignal): Promise<boolean> => true);
+  workbench.attachNavigation({open, prepareClose});
+  return {workbench, open, prepareClose};
+}
+const requiring = (dependent: LoadedRuntimePlugin, id: string): LoadedRuntimePlugin =>
+  ({...dependent, manifest: {...dependent.manifest, dependencies: {required: [{id, apiVersion: 1}], optional: []}}});
+const registering = (id: string, index: number, order: string[] = []): LoadedRuntimePlugin =>
+  plugin(id, {activate(context) {order.push(id); context.registerView(contribution(id));}}, index);
+const states = (workbench: ReturnType<typeof isolated>["workbench"]) =>
+  workbench.getSnapshot().map(status => [status.pluginId, status.state]);
+async function isolatedRound(workbench: ReturnType<typeof isolated>["workbench"], result: RuntimePluginLoadResult): Promise<RuntimePluginFailures> {
+  const reported = await workbench.activate(result).then(() => undefined, (reason: unknown) => reason);
+  expect(reported).toBeInstanceOf(RuntimePluginFailures);
+  return reported as RuntimePluginFailures;
+}
+
+it("keeps the strict default: one activation failure rejects the round before any later plugin starts", async () => {
+  const {workbench} = setup(), order: string[] = [];
+  const failing = plugin("failing", {activate() {order.push("failing"); throw new TypeError("ACTIVATE_FIXTURE_FAILURE");}}, 1);
+  const independent = registering("independent", 2, order);
+  await expect(workbench.activate(catalog(failing, independent))).rejects.toMatchObject({
+    code: "plugin_activation_failed", pluginId: "failing",
+  });
+  expect(order).toEqual(["failing"]);
+  expect(states(workbench)).toEqual([["failing", "failed"], ["independent", "discovered"]]);
+});
+
+it("activates later independent plugins when one package fails and blocks only its required dependents", async () => {
+  const {workbench} = isolated(), cause = new TypeError("ACTIVATE_FIXTURE_FAILURE"), order: string[] = [], deactivated = vi.fn();
+  const failing = plugin("failing", {activate() {order.push("failing"); throw cause;}}, 1);
+  const dependent = requiring(registering("dependent", 2, order), "failing");
+  const independent = registering("independent", 3, order);
+  independent.module.deactivate = deactivated;
+  const reported = await isolatedRound(workbench, catalog(failing, dependent, independent));
+  expect(reported.failures.map(failure => failure.pluginId)).toEqual(["failing", "dependent"]);
+  expect(order).toEqual(["failing", "independent"]);
+  expect(states(workbench)).toEqual([["failing", "failed"], ["dependent", "failed"], ["independent", "ready"]]);
+  const statuses = workbench.getSnapshot();
+  expect(statuses[0]?.error).toMatchObject({code: "plugin_activation_failed", pluginId: "failing", cause});
+  expect(statuses[1]?.error).toMatchObject({code: "plugin_dependency_failed", pluginId: "dependent", phase: "failing", cause: statuses[0]?.error});
+  expect(workbench.views.getSnapshot().map(view => view.id)).toEqual(["independent"]);
+  expect([failing, dependent, independent].map(plugin => workbench.retainPluginStyles(plugin.entryUrl))).toEqual([false, false, true]);
+  expect(workbench.isInitialLoadComplete()).toBe(true);
+  await workbench.dispose();
+  expect(deactivated).toHaveBeenCalledOnce();
+  expect(states(workbench)).toEqual([["failing", "failed"], ["dependent", "failed"], ["independent", "disabled"]]);
+});
+
+it("fails only the package whose view id conflicts with an already registered plugin", async () => {
+  const {workbench} = isolated(), order: string[] = [];
+  const conflicting = plugin("conflicting", {activate(context) {order.push("conflicting"); context.registerView(contribution("first"));}}, 2);
+  const reported = await isolatedRound(workbench, catalog(registering("first", 1, order), conflicting, registering("later", 3, order)));
+  expect(reported.failures.map(failure => failure.pluginId)).toEqual(["conflicting"]);
+  expect(order).toEqual(["first", "conflicting", "later"]);
+  expect(states(workbench)).toEqual([["first", "ready"], ["conflicting", "failed"], ["later", "ready"]]);
+  expect(workbench.getSnapshot()[1]?.error).toMatchObject({code: "plugin_activation_failed",
+    cause: {code: "plugin_view_route_conflict", viewId: "first"}});
+});
+
+it("retries an isolated activation failure on a later round and unblocks its dependents once it recovers", async () => {
+  const {workbench} = isolated(); let broken = true;
+  const provider = plugin("provider", {activate(context) {
+    if (broken) throw new Error("PROVIDER_FIXTURE_FAILURE"); context.registerView(contribution("provider"));
+  }}, 1);
+  const dependent = requiring(registering("dependent", 2), "provider");
+  await isolatedRound(workbench, catalog(provider, dependent));
+  broken = false;
+  await workbench.activate(catalog(provider, dependent));
+  expect(states(workbench)).toEqual([["provider", "ready"], ["dependent", "ready"]]);
+  expect(workbench.getSnapshot().every(status => status.error === undefined)).toBe(true);
+});
+
+it("publishes loader-level failures as blocked statuses and never activates their dependents", async () => {
+  const {workbench} = isolated(), order: string[] = [], key = "a".repeat(64);
+  const failure = new RuntimePluginLoadError({code: "plugin_import_failed", pluginId: "missing", packageKey: key});
+  const dependent = requiring(registering("dependent", 2, order), "missing"), healthy = registering("healthy", 3, order);
+  const reported = await isolatedRound(workbench, {...catalog(dependent, healthy), failures: [{pluginId: "missing", packageKey: key, error: failure}]});
+  expect(reported.failures.map(item => item.pluginId)).toEqual(["missing", "dependent"]);
+  expect(order).toEqual(["healthy"]);
+  expect(states(workbench)).toEqual([["dependent", "failed"], ["healthy", "ready"], ["missing", "failed"]]);
+  const statuses = workbench.getSnapshot();
+  expect(statuses[0]?.error).toMatchObject({code: "plugin_dependency_failed", phase: "missing", cause: failure});
+  expect(statuses[2]).toMatchObject({entryUrl: `ra-workbench://app/plugins/${key}`, version: "", provides: [], error: failure});
+  await workbench.activate(catalog(dependent, healthy, plugin("missing", {activate() {}}, 4)));
+  expect(states(workbench)).toEqual([["dependent", "ready"], ["healthy", "ready"], ["missing", "ready"]]);
+  expect(workbench.getSnapshot().every(status => status.error === undefined)).toBe(true);
+});
+
+it("reports a retained failure on later rounds without replaying it and still activates new independent plugins", async () => {
+  vi.useFakeTimers();
+  const {workbench} = isolated(20), gate = deferred<void>(), activate = vi.fn(() => gate.promise);
+  const stuck = plugin("stuck", {activate}, 1);
+  const rejected = expect(workbench.activate(catalog(stuck))).rejects.toBeInstanceOf(RuntimePluginFailures);
+  await vi.advanceTimersByTimeAsync(21); await rejected;
+  const status = workbench.getSnapshot()[0];
+  expect(status).toMatchObject({state: "failed", error: {code: "plugin_lifecycle_timeout", phase: "activate"}});
+  expect(workbench.retainPluginStyles(stuck.entryUrl)).toBe(true);
+  const reported = await isolatedRound(workbench, catalog(stuck, registering("healthy", 2)));
+  expect(reported.failures).toEqual([{pluginId: "stuck", error: status?.error}]);
+  expect(activate).toHaveBeenCalledOnce();
+  expect(states(workbench)).toEqual([["stuck", "failed"], ["healthy", "ready"]]);
+  gate.resolve(); await vi.advanceTimersByTimeAsync(0);
+  expect(states(workbench)).toEqual([["stuck", "failed"], ["healthy", "ready"]]);
+});
+
+it("still rejects the whole isolated round for a changed retained package or after disposal", async () => {
+  const {workbench} = isolated();
+  const first = registering("first", 1);
+  await workbench.activate(catalog(first));
+  await expect(workbench.activate(catalog(registering("first", 9)))).rejects.toMatchObject({code: "plugin_restart_required"});
+  expect(states(workbench)).toEqual([["first", "ready"]]);
+  await workbench.dispose();
+  await expect(workbench.activate(catalog(first))).rejects.toMatchObject({code: "plugin_workbench_disposed"});
 });

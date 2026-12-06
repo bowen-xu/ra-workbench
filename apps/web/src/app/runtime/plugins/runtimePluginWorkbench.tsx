@@ -5,13 +5,16 @@ import type {PluginConfiguration} from "../../../core/contracts/configuration";
 import type {AgentExtensionFacets} from "../../../core/contracts/agentExtensions";
 import {PluginConfigurationProvider} from "../../../core/configuration/ConfigurationProvider";
 import {AgentExtensionProvider} from "../../../core/extensions/AgentExtensionProvider";
-import type {LoadedRuntimePlugin, RuntimePluginLoadResult} from "../../../core/runtime/plugins/loader";
+import type {LoadedRuntimePlugin, RuntimePluginLoadFailure, RuntimePluginLoadResult} from "../../../core/runtime/plugins/loader";
 import {createPluginViewRegistry, type PluginViewRegistry, type PluginViewRegistryEffects} from "../../../core/runtime/plugins/viewRegistry";
 import {bindBuiltinAgentExtensions} from "../../builtinAgentExtensions";
 import {bindRuntimePluginConfigurations} from "./runtimePluginConfiguration";
-import {awaitRuntimePluginWork, invokeRuntimePluginWork, type RuntimePluginWork} from "./runtimePluginLifecycle";
+import {awaitRuntimePluginWork, invokeRuntimePluginWork, RuntimePluginFailures, type RuntimePluginFailure, type RuntimePluginWork} from "./runtimePluginLifecycle";
 import {createPluginTransport} from "../../../core/runtime/plugins/pluginTransport";
+import {createPluginCache} from "../../../core/runtime/plugins/pluginCache";
+import {createReferenceNotifier} from "../../../core/runtime/plugins/referenceLinks";
 import {provideCapabilityService} from "../../../core/runtime/plugins/capabilityServices";
+import {registerCoreReferenceHolders} from "./coreReferenceHolders";
 import {providesCapability} from "./sourceWorkspaceContribution";
 
 export type RuntimePluginState = "discovered" | "activating" | "ready" | "failed" | "deactivating" | "disabled";
@@ -22,7 +25,7 @@ export interface RuntimePluginStatus {
   /** Declared by the package. Core routes by these, never by the plugin id. */
   readonly provides: readonly {readonly id: string; readonly version: number}[];
   readonly state: RuntimePluginState;
-  readonly error?: RuntimePluginWorkbenchError;
+  readonly error?: Error;
 }
 export interface RuntimePluginWorkbench {
   readonly views: PluginViewRegistry;
@@ -46,7 +49,8 @@ export type RuntimePluginWorkbenchErrorCode =
   | "plugin_activation_context_closed" | "plugin_activation_failed"
   | "plugin_activation_cleanup_failed" | "plugin_deactivation_failed"
   | "plugin_lifecycle_timeout" | "plugin_workbench_disposed" | "plugin_unknown_instance"
-  | "plugin_deactivation_dependency_cycle" | "plugin_capability_undeclared";
+  | "plugin_deactivation_dependency_cycle" | "plugin_capability_undeclared"
+  | "plugin_dependency_failed";
 
 export class RuntimePluginWorkbenchError extends Error {
   constructor(readonly code: RuntimePluginWorkbenchErrorCode, readonly pluginId: string,
@@ -120,13 +124,16 @@ function scopedContribution(view: PluginViewContribution, facets: AgentExtension
 }
 
 /** Internal App assembly, not an SDK service. Core save owners and shared
- * runtimes outlive each package. No timeout authorizes forced disposal. */
-export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_000}: {
-  readonly storage: Storage; readonly lifecycleTimeoutMs?: number;
+ * runtimes outlive each package. No timeout authorizes forced disposal.
+ * `isolateActivationFailures` keeps unrelated plugins starting when one
+ * package fails to activate; its required dependents are reported as blocked. */
+export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_000, isolateActivationFailures = false}: {
+  readonly storage: Storage; readonly lifecycleTimeoutMs?: number; readonly isolateActivationFailures?: boolean;
 }): RuntimePluginWorkbench {
   if (!Number.isSafeInteger(lifecycleTimeoutMs) || lifecycleTimeoutMs <= 0 || lifecycleTimeoutMs > 2_147_483_647)
     throw new Error("plugin_lifecycle_timeout_invalid");
   const instances = new Map<string, RuntimePluginInstance>();
+  const loadFailures = new Map<string, RuntimePluginLoadFailure>();
   const listeners = new Set<() => void>();
   const initialLoadListeners = new Set<() => void>();
   const stopping = new Map<string, Promise<void>>();
@@ -136,12 +143,27 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
   let tail: Promise<void> = Promise.resolve();
   let disposed = false;
   let disposing: Promise<void> | undefined;
+  // Core's own objects answer the handshakes of the reference notices for as
+  // long as this workbench has plugins to tell them.
+  const releaseReferenceHolders = registerCoreReferenceHolders();
   const publish = (): void => {
-    snapshot = Object.freeze([...instances.values()].map(instance => Object.freeze({
+    const activeEntries: RuntimePluginStatus[] = [...instances.values()].map(instance => Object.freeze({
       pluginId: instance.plugin.manifest.id, entryUrl: instance.plugin.entryUrl,
       version: instance.plugin.manifest.version, provides: instance.plugin.manifest.provides, state: instance.state,
       ...(instance.error === undefined ? {} : {error: instance.error}),
-    })));
+    }));
+    for (const [pluginId, failure] of loadFailures) {
+      if (instances.has(pluginId)) continue;
+      activeEntries.push(Object.freeze({
+        pluginId,
+        entryUrl: failure.packageKey ? `ra-workbench://app/plugins/${failure.packageKey}` : "<load>",
+        version: "",
+        provides: [],
+        state: "failed",
+        error: failure.error,
+      }));
+    }
+    snapshot = Object.freeze(activeEntries);
     for (const listener of [...listeners]) listener();
   };
   const subscribe = (listener: () => void) => {
@@ -210,7 +232,17 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
       },
       isActive: () => !disposed && instance.acceptsContext && instances.get(pluginId) === instance});
     instance.cleanups.push({run: () => transport.close()});
-    const context: PluginActivationContext = Object.freeze({pluginId, apiVersion: 1, transport,
+    // The cache belongs to the same instance and namespace; it ends with it.
+    const cache = createPluginCache({pluginId, packageKey: plugin.packageKey,
+      admit: () => {
+        if (!instance.retained || instances.get(pluginId) !== instance) throw error(instance, "plugin_activation_context_closed");
+      }});
+    instance.cleanups.push({run: () => cache.close()});
+    // Reference notices belong to the same instance and end with it.
+    const references = createReferenceNotifier({admit: () => {
+      if (!instance.retained || instances.get(pluginId) !== instance) throw error(instance, "plugin_activation_context_closed");
+    }});
+    const context: PluginActivationContext = Object.freeze({pluginId, apiVersion: 1, transport, cache, references,
       provideCapability(contribution: PluginCapabilityContribution): PluginCapabilityRegistration {
         requireContext(instance);
         if (!contribution || typeof contribution !== "object" || typeof contribution.service !== "object" || contribution.service === null
@@ -303,8 +335,27 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
   };
   const apply = async (result: RuntimePluginLoadResult): Promise<void> => {
     if (disposed) throw new RuntimePluginWorkbenchError("plugin_workbench_disposed", "<workbench>", "<workbench>");
+    const isolate = isolateActivationFailures;
+    const failures: RuntimePluginFailure[] = [];
+    const failedIds = new Set<string>();
+    const failedErrors = new Map<string, Error>();
+    const record = (failure: RuntimePluginFailure): void => {
+      failedIds.add(failure.pluginId);
+      failedErrors.set(failure.pluginId, failure.error);
+      failures.push(failure);
+    };
+    loadFailures.clear();
+    if (isolate) for (const failure of result.failures ?? []) {
+      loadFailures.set(failure.pluginId, failure);
+      record(failure);
+    }
     for (const [pluginId, instance] of instances) {
-      if (instance.state === "failed" && instance.retained) throw instance.error;
+      if (instance.state === "failed" && instance.retained) {
+        // A retained failure still owns unresolved work and is never replayed.
+        if (!isolate) throw instance.error;
+        record({pluginId, error: instance.error ?? error(instance, "plugin_activation_failed")});
+        continue;
+      }
       const next = result.plugins.find(plugin => plugin.manifest.id === pluginId);
       if ((instance.retained && !next) || (next && (next.entryUrl !== instance.plugin.entryUrl
         || next.manifest.version !== instance.plugin.manifest.version)))
@@ -315,15 +366,17 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
     const configurations = bindRuntimePluginConfigurations(storage, result.plugins);
     for (const plugin of result.plugins) {
       const existing = instances.get(plugin.manifest.id);
-      if (existing?.state === "ready") continue;
+      if (existing?.state === "ready" || (existing?.state === "failed" && existing.retained)) continue;
       // Optional providers are capability fallbacks. Their removal must leave
       // the consumer mounted so it can surface an explicit unavailable
       // diagnostic while preserving Core-owned records. Only required
       // manifest dependencies, plus bindings declared as required, make a
       // consumer a teardown dependent. An undeclared binding remains required
-      // for compatibility with the narrow internal test/catalog contract.
+      // for compatibility with the narrow internal test/catalog contract. A
+      // provider that failed before activation counts for isolated rounds too.
       const dependencies = new Set(plugin.manifest.dependencies.required
-        .filter(dependency => result.plugins.some(candidate => candidate.manifest.id === dependency.id))
+        .filter(dependency => (isolate && failedIds.has(dependency.id))
+          || result.plugins.some(candidate => candidate.manifest.id === dependency.id))
         .map(dependency => dependency.id));
       for (const binding of result.bindings) {
         if (binding.pluginId !== plugin.manifest.id || binding.provider === "core" || binding.provider === plugin.manifest.id) continue;
@@ -337,12 +390,38 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
     publish();
     for (const plugin of result.plugins) {
       if (disposed) throw new RuntimePluginWorkbenchError("plugin_workbench_disposed", "<workbench>", "<workbench>");
-      const instance = instances.get(plugin.manifest.id);
+      const pluginId = plugin.manifest.id;
+      const instance = instances.get(pluginId);
       if (!instance || instance.state === "ready") continue;
-      const extensions = facets.get(plugin.manifest.id);
-      if (!extensions) throw new Error("agent_extension_consumer_unavailable: " + plugin.manifest.id);
-      await activatePlugin(instance, extensions, configurations.get(plugin.manifest.id));
+      if (!isolate) {
+        const extensions = facets.get(pluginId);
+        if (!extensions) throw new Error("agent_extension_consumer_unavailable: " + pluginId);
+        await activatePlugin(instance, extensions, configurations.get(pluginId));
+        continue;
+      }
+      // A retained failure was recorded above and is never replayed.
+      if (instance.state === "failed") continue;
+      // A failed package takes only its required dependents with it. They are
+      // never activated, so nothing of theirs needs a later rollback.
+      const failedDep = [...instance.dependencies].find(depId => failedIds.has(depId));
+      if (failedDep !== undefined) {
+        const failure = error(instance, "plugin_dependency_failed", {cause: failedErrors.get(failedDep)}, failedDep);
+        transition(instance, "failed", failure);
+        record({pluginId, error: failure});
+        continue;
+      }
+      try {
+        const extensions = facets.get(pluginId);
+        if (!extensions) throw new Error("agent_extension_consumer_unavailable: " + pluginId);
+        await activatePlugin(instance, extensions, configurations.get(pluginId));
+      } catch (cause) {
+        record({pluginId, error: cause instanceof RuntimePluginWorkbenchError ? cause
+          : error(instance, "plugin_activation_failed", {cause})});
+      }
     }
+    // Workbench-level failures above still reject apply() directly. Only this
+    // class reports isolated plugin failures after their healthy peers activated.
+    if (isolate && failures.length > 0) throw new RuntimePluginFailures(failures);
   };
   const stopInstance = async (instance: RuntimePluginInstance): Promise<void> => {
     if (!instance.retained) { transition(instance, "disabled"); return; }
@@ -438,6 +517,7 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
           if (!instance.retained) continue;
           try { await stopWithDependents(instance.plugin.manifest.id, new Set(), attempts); } catch (cause) { failures.push(cause); }
         }
+        releaseReferenceHolders();
         if (failures.length) throw new AggregateError(failures, "Plugin workbench disposal incomplete");
       });
       return disposing;
