@@ -16,7 +16,7 @@ import type {InventoryAnswers} from './inventory-questions.mts';
 const encode = (value: JsonValue): string => Buffer.from(encodeCanonicalJsonValue(value)).toString();
 function parse(text: string | null): Record<string, JsonValue> {if (text === null) throw new Error('InvalidInput'); try {const value = decodeJsonValue(Buffer.from(text)); if (!isJsonObject(value)) throw new Error('InvalidInput'); return {...value};} catch {throw new Error('InvalidInput');}}
 export function grants(db: Connection, resources: readonly Resource[], source: WritingResourceSource | null): Promise<ContextText[]> {return grantsWithScope(db, resources, source === null ? null : WritingScope.Static(source));}
-export async function grantsWithScope(db: Connection, resources: readonly Resource[], source: WritingScope | null, answers?: LabelAnswers, inventories?: InventoryAnswers): Promise<ContextText[]> {
+export async function grantsWithScope(db: Connection, resources: readonly Resource[], source: WritingScope | null, answers?: LabelAnswers, inventories?: InventoryAnswers, origins?: Map<string, string>): Promise<ContextText[]> {
   if (resources.length > 32) throw new Error('InvalidInput'); const output: ContextText[] = [];
   for (const selected of resources) {
     if (selected.kind === 'note') {let covered = false; for (const owner of resources) if (await group.noteAccess(db, owner, selected.resourceId, inventories) !== null) {covered = true; break;} if (covered) continue;}
@@ -32,7 +32,9 @@ export async function grantsWithScope(db: Connection, resources: readonly Resour
       if (compact.kind === 'structuredObject') {let header; try {header = await getHeader(db, compact.resourceId);} catch {throw new Error('SourceUnavailable');} anchor.sourceUrl = header.sourceUri; anchor.resourceKind = header.kind;}
       if (compact.kind === 'templateCatalog') anchor.sourceUrl = 'source://agents/skills/edit-structured-resources/assets/reading';
       if (compact.kind === 'manuscript' || compact.kind === 'manuscriptFile') anchor.manuscriptId = compact.resourceId; if (compact.kind === 'manuscriptFile') anchor.path = compact.path;
-      output.push({sourceId: 'resource:' + hash, kind, resourceId: id, revision: 'grant:' + hash, anchor: encode(anchor), text: encode({label: display, readWith: 'research_find_sources, research_list_sources, research_read_source, research_search_sources', content: 'Available current resource; body not loaded.'})});
+      const sourceId = 'resource:' + hash;
+      if (origins !== undefined && !output.some(row => row.sourceId === sourceId)) origins.set(sourceId, labelIdentity(selected));
+      output.push({sourceId, kind, resourceId: id, revision: 'grant:' + hash, anchor: encode(anchor), text: encode({label: display, readWith: 'research_find_sources, research_list_sources, research_read_source, research_search_sources', content: 'Available current resource; body not loaded.'})});
     }
     if (output.length > 256) throw new Error('Budget');
   }
@@ -59,9 +61,11 @@ export async function labelWithScope(db: Connection, selected: Resource, source:
   if (row === undefined || typeof row.label !== 'string') throw new Error('SourceUnavailable'); if (selected.kind === 'paperNotes' && !await catalog.validExclusions(db, selected.resourceId, selected.excludedNoteIds)) throw new Error('InvalidInput'); return row.label;
 }
 export function resource(source: ContextText): Resource | null {try {const anchor = parse(source.anchor); if (anchor.content !== 'resourceGrant') return null; return ResourceSerde.decode(encodeCanonicalJsonValue(anchor.resource??null));} catch {return null;}}
-export async function noteReference(db: Connection, context: readonly ContextText[], page: string, inventories?: InventoryAnswers): Promise<ContextText | null> {
+export async function noteReference(db: Connection, context: readonly ContextText[], page: string, inventories?: InventoryAnswers, origins?: ReadonlyMap<string, string>): Promise<ContextText | null> {
   for (const source of context) {const selected = resource(source); if (selected === null) continue; let access;
-    if (selected.kind === 'paperNotes' && !selected.excludedNoteIds.includes(page) && (await catalog.paperNotePages(db, selected.resourceId)).some(([id]) => id === page)) {try {access = AccessSerde.decode(encodeCanonicalJsonValue(parse(source.anchor).contextAccess??null));} catch {throw new Error('InvalidInput');}} else access = await group.noteAccess(db, selected, page, inventories);
+    const original = origins?.get(source.sourceId), observed = original === undefined ? undefined : inventories?.get(original);
+    const current = origins === undefined ? inventories : observed === undefined ? undefined : new Map([[labelIdentity(selected), observed]]);
+    if (selected.kind === 'paperNotes' && !selected.excludedNoteIds.includes(page) && (await catalog.paperNotePages(db, selected.resourceId)).some(([id]) => id === page)) {try {access = AccessSerde.decode(encodeCanonicalJsonValue(parse(source.anchor).contextAccess??null));} catch {throw new Error('InvalidInput');}} else access = await group.noteAccess(db, selected, page, current);
     if (access === null) continue; const identity = (await grants(db, [{kind: 'note', resourceId: page}], null))[0]; if (identity === undefined) throw new Error('SourceUnavailable'); const anchor = parse(identity.anchor); anchor.contextAccess = access; return {...identity, anchor: encode(anchor)};
   } return null;
 }
