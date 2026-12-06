@@ -8,9 +8,10 @@ import * as yauzl from 'yauzl';
  * erasable types. */
 export const MARKET_FORMAT_VERSION = 1;
 export const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
-const MAX_PLUGINS = 64, MAX_VERSIONS = 64, MAX_ENTRIES = 4096, MAX_PACKAGE_BYTES = 256 * 1024 * 1024;
+const MAX_PLUGINS = 64, MAX_VERSIONS = 64, MAX_ENTRIES = 4096, MAX_PACKAGE_BYTES = 256 * 1024 * 1024, MAX_SIDECAR_BYTES = 2 * 1024 * 1024;
 const PLUGIN_ID = /^[a-z][a-z0-9_-]{0,127}$/u;
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
+const SHA256_HEX = /^[a-f0-9]{64}$/u;
 
 export interface MarketVersion {
   readonly version: string;
@@ -147,6 +148,34 @@ export async function readMarketArchive(root: string, id: string, version: strin
   } finally {await handle.close();}
 }
 
+/** Reads a sibling `<id>/<version>.rax.json` sidecar if present and matching
+ * the verified archive bytes, avoiding ZIP decompression on every market scan. */
+async function readVerifiedSidecar(root: string, id: string, version: string, archiveBytes: Uint8Array): Promise<MarketVersion | undefined> {
+  const base = await realpath(root), file = path.join(base, id, `${version}.rax.json`);
+  try {
+    if ((await lstat(file)).isSymbolicLink()) return undefined;
+    const handle = await open(file, 'r');
+    let raw: Buffer;
+    try {
+      const info = await handle.stat();
+      if (!info.isFile() || info.size <= 0 || info.size > MAX_SIDECAR_BYTES) return undefined;
+      raw = await handle.readFile();
+    } finally {await handle.close();}
+    const parsed = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(raw)) as unknown;
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+    const row = parsed as Record<string, unknown>;
+    if (row.formatVersion !== MARKET_FORMAT_VERSION || row.version !== version || row.file !== marketFile(id, version)
+      || row.bytes !== archiveBytes.length || typeof row.sha256 !== 'string' || !SHA256_HEX.test(row.sha256)
+      || typeof row.packageKey !== 'string' || !SHA256_HEX.test(row.packageKey)) return undefined;
+    const manifest = row.manifest;
+    if (manifest === null || typeof manifest !== 'object' || Array.isArray(manifest)) return undefined;
+    const declared = manifest as {id?: unknown; version?: unknown};
+    if (declared.id !== id || declared.version !== version) return undefined;
+    if (createHash('sha256').update(archiveBytes).digest('hex') !== row.sha256) return undefined;
+    return {version, file: row.file, bytes: row.bytes, sha256: row.sha256, packageKey: row.packageKey, manifest};
+  } catch {return undefined;}
+}
+
 /** A missing directory is an empty market. Unrelated files are ignored. */
 export async function scanMarket(root: string): Promise<MarketIndex> {
   let entries;
@@ -155,26 +184,31 @@ export async function scanMarket(root: string): Promise<MarketIndex> {
     if (codeOf(cause) === 'ENOENT') return {formatVersion: MARKET_FORMAT_VERSION, plugins: [], issues: []};
     throw marketError('plugin_market_unavailable', `插件市场目录无法读取（${codeOf(cause)}）。`);
   }
-  const plugins: MarketPlugin[] = [], issues: MarketIssue[] = [];
   const directories = entries.filter(entry => entry.isDirectory() && !entry.name.startsWith('.')).sort((a, b) => a.name < b.name ? -1 : 1);
   if (directories.length > MAX_PLUGINS) throw marketError('plugin_market_limit', `插件市场最多包含 ${MAX_PLUGINS} 个插件。`);
-  for (const {name: id} of directories) {
+  const scanned = await Promise.all(directories.map(async ({name: id}) => {
     const names = (await readdir(path.join(root, id), {withFileTypes: true})).filter(entry => entry.name.endsWith('.rax') && !entry.name.startsWith('.'));
-    if (names.length === 0) continue;
-    if (!validMarketId(id)) {issues.push({file: id, code: 'plugin_market_identity_invalid', message: '目录名不是有效的插件 ID。'}); continue;}
-    if (names.length > MAX_VERSIONS) {issues.push({file: id, code: 'plugin_market_limit', message: `每个插件最多 ${MAX_VERSIONS} 个版本。`}); continue;}
-    const versions: MarketVersion[] = [];
-    for (const entry of names) {
+    if (names.length === 0) return {plugin: undefined as MarketPlugin | undefined, issues: [] as MarketIssue[]};
+    if (!validMarketId(id)) return {plugin: undefined, issues: [{file: id, code: 'plugin_market_identity_invalid', message: '目录名不是有效的插件 ID。'}]};
+    if (names.length > MAX_VERSIONS) return {plugin: undefined, issues: [{file: id, code: 'plugin_market_limit', message: `每个插件最多 ${MAX_VERSIONS} 个版本。`}]};
+    const results = await Promise.all(names.map(async entry => {
       const version = entry.name.slice(0, -'.rax'.length), file = `${id}/${entry.name}`;
       try {
         if (!validMarketVersion(version)) throw marketError('plugin_market_version_invalid', '文件名不是有效的版本号。');
-        versions.push(await inspectArchive(await readMarketArchive(root, id, version), id, version));
+        const bytes = await readMarketArchive(root, id, version);
+        const fast = await readVerifiedSidecar(root, id, version, bytes);
+        return {version: fast ?? await inspectArchive(bytes, id, version), issue: undefined as MarketIssue | undefined};
       } catch (cause) {
-        issues.push({file, code: codeOf(cause), message: cause instanceof Error && !('errno' in cause) ? cause.message : '插件包无法读取。'});
+        return {version: undefined as MarketVersion | undefined,
+          issue: {file, code: codeOf(cause), message: cause instanceof Error && !('errno' in cause) ? cause.message : '插件包无法读取。'}};
       }
-    }
-    if (versions.length > 0) plugins.push({id, versions: versions.sort((a, b) => compareVersions(b.version, a.version))});
-  }
+    }));
+    const versions = results.flatMap(r => r.version === undefined ? [] : [r.version]);
+    const localIssues = results.flatMap(r => r.issue === undefined ? [] : [r.issue]);
+    return {plugin: versions.length > 0 ? {id, versions: versions.sort((a, b) => compareVersions(b.version, a.version))} : undefined, issues: localIssues};
+  }));
+  const plugins = scanned.flatMap(item => item.plugin === undefined ? [] : [item.plugin]);
+  const issues = scanned.flatMap(item => item.issues);
   return {formatVersion: MARKET_FORMAT_VERSION, plugins, issues};
 }
 

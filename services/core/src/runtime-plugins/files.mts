@@ -50,7 +50,7 @@ export async function read(directory: string, realDirectory: string, relative: s
   const real = await checkedFile(directory, realDirectory, relative), file = await openFile(realDirectory, relative); const chunks: Buffer[] = []; let length = 0;
   try {
     while (length < MAX_RESOURCE_BYTES + 1) {
-      const buffer = Buffer.allocUnsafe(Math.min(8192, MAX_RESOURCE_BYTES + 1 - length)); let bytesRead: number;
+      const buffer = Buffer.allocUnsafe(Math.min(256 * 1024, MAX_RESOURCE_BYTES + 1 - length)); let bytesRead: number;
       try {({bytesRead} = await file.read(buffer, 0, buffer.length, null));} catch (cause) {throw io('资源读取', cause).resource(relative);}
       if (bytesRead === 0) break; chunks.push(buffer.subarray(0, bytesRead)); length += bytesRead;
     }

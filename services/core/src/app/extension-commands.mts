@@ -2,7 +2,7 @@ import {decodeJsonValue, encodeJsonValue, type JsonValue} from '@research-assist
 import {ApplicationHandleError} from '../runtime/app-handle.mts';
 import {OwnedTask} from '../runtime-plugins/native/owned-task.mts';
 import {RuntimePluginError} from '../runtime-plugins/index.mts';
-import {decodeMarketInstallation, installMarketPlugin, listPluginMarket} from '../runtime-plugins/market/index.mts';
+import {decodeDependencyInstallation, decodeMarketInstallation, installMarketPlugin, installMissingDependencies, listPluginMarket} from '../runtime-plugins/market/index.mts';
 import type {CommandContext} from './command-context.mts';
 import type {CommandReply} from './command-protocol.mts';
 
@@ -12,8 +12,17 @@ const commands: ReadonlyMap<string, (context: CommandContext, payload: JsonValue
   ['list_plugin_market', async (context: CommandContext): Promise<JsonValue> => listPluginMarket(context.application.state('RuntimePluginCatalog'))],
   ['install_market_plugin', async (context: CommandContext, payload: JsonValue): Promise<JsonValue> => {
     const request = decodeMarketInstallation(payload), catalog = context.application.state('RuntimePluginCatalog');
-    const {packageKey, manifest} = await installMarketPlugin(catalog, request);
-    return {packageKey, manifest};
+    const {package: installed, dependencies} = await installMarketPlugin(catalog, request);
+    // Dependencies were added first because the chosen package requires them.
+    return {packageKey: installed.packageKey, manifest: installed.manifest,
+      dependencies: dependencies.map(package_ => ({packageKey: package_.packageKey, manifest: package_.manifest}))};
+  }],
+  // What an installed plugin requires and this machine lacks, so that it can be
+  // enabled; Settings turns the result on with the plugin.
+  ['install_plugin_dependencies', async (context: CommandContext, payload: JsonValue): Promise<JsonValue> => {
+    const request = decodeDependencyInstallation(payload), catalog = context.application.state('RuntimePluginCatalog');
+    const dependencies = await installMissingDependencies(catalog, request.pluginId, undefined, request.expectedRevision);
+    return {pluginId: request.pluginId, dependencies: dependencies.map(package_ => ({packageKey: package_.packageKey, manifest: package_.manifest}))};
   }],
 ]);
 export const isExtensionCommand = (command: string): boolean => commands.has(command);

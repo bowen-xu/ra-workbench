@@ -2,7 +2,9 @@
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import {rename, stat, open, type FileHandle} from 'node:fs/promises';
+import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {RuntimePluginCatalog, RuntimePluginError, type RuntimePluginPackage, type Discovered} from './index.mts';
+import {requiredRequirements} from './requirements.mts';
 import * as files from './files.mts';
 import * as scan from './scan.mts';
 import * as store from './management/store.mts';
@@ -34,7 +36,14 @@ export class ManagedPlugins implements AsyncDisposable {
       const id = (package_.manifest as Record<string, unknown>)?.id, row = typeof id === 'string' ? registry.plugins.get(id) : undefined;
       return row === undefined || !row.removed && row.enabled && row.packageKey === null;
     });
-    for (const [id, row] of [...registry.plugins].sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b)))) if (!row.removed && row.enabled && row.packageKey !== null) selected.push(await this.read(id, row.packageKey));
+    for (const [id, row] of [...registry.plugins].sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b)))) {
+      if (row.removed || !row.enabled || row.packageKey === null) continue;
+      try {selected.push(await this.read(id, row.packageKey));}
+      catch (cause) {
+        const failure = cause as RuntimePluginError;
+        console.error(`已安装插件 ${id} 无法加载 [${failure.code ?? 'runtime_plugin_unavailable'}]：${failure.message ?? String(cause)}`);
+      }
+    }
     return selected;
   }
   async read(id: string, key: string): Promise<Discovered[number]> {
@@ -56,15 +65,24 @@ export async function managedPlugins(catalog: RuntimePluginCatalog): Promise<Man
       if (byId.has(id)) throw store.error('plugin_package_ambiguous', '配置目录中存在重复插件 ID，请先整理构建目录。');
       byId.set(id, package_);
     }
+    const activeByKey = new Map<string, RuntimePluginPackage>();
+    for (const package_ of active) activeByKey.set(package_.packageKey, package_);
+    const toVerify: [string, store.Selection][] = [];
     for (const [id, row] of guard.state.plugins) {
       if (row.removed) {
         byId.delete(id); const running = active.find(package_ => (package_.manifest as Record<string, unknown>)?.id === id);
         if (running !== undefined) byId.set(id, running);
       } else if (row.packageKey !== null) {
-        try {byId.set(id, (await manager.read(id, row.packageKey))[0]);}
-        catch (cause) {failures.set(id, cause as RuntimePluginError); byId.set(id, {packageKey: row.packageKey, manifest: row.manifest ?? {id, version: '未知'}});}
+        const verified = activeByKey.get(row.packageKey);
+        if (verified !== undefined && install.identity(verified) === id) byId.set(id, verified);
+        else toVerify.push([id, row]);
       }
     }
+    await Promise.all(toVerify.map(async ([id, row]) => {
+      const key = row.packageKey!;
+      try {byId.set(id, (await manager.read(id, key))[0]);}
+      catch (cause) {failures.set(id, cause as RuntimePluginError); byId.set(id, {packageKey: key, manifest: row.manifest ?? {id, version: '未知'}});}
+    }));
     const plugins: ManagedPluginRow[] = [];
     for (const [id, package_] of [...byId].sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b)))) {
       const row = guard.state.plugins.get(id), enabled = row?.enabled ?? true;
@@ -76,39 +94,99 @@ export async function managedPlugins(catalog: RuntimePluginCatalog): Promise<Man
     return {revision: guard.revision, plugins};
   } finally {await guard[Symbol.asyncDispose]();}
 }
+/** Places one verified package and its registry row under the caller's guard.
+ * Each package keeps the original upgrade journal, so an interruption between
+ * several packages recovers exactly like a single interrupted installation. */
+async function commitStaged(catalog: RuntimePluginCatalog, staged: install.StagedPackage, guard: store.RegistryGuard, enableNew = false): Promise<void> {
+  const manager = catalog.manager(), id = install.identity(staged.package_);
+  if (!guard.state.plugins.has(id) && guard.state.plugins.size >= 128) throw store.error('runtime_plugin_catalog_limit', '本地安装记录已达到128项限制。');
+  const packages = await store.directory(join(manager.root, 'packages')), target = join(packages, staged.package_.packageKey);
+  let exists: boolean; try {await stat(target); exists = true;} catch (cause) {if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') throw files.io('插件目标定位', cause); exists = false;}
+  const previous = guard.state.plugins.get(id);
+  const enabled = previous !== undefined ? !previous.removed && previous.enabled && previous.packageKey === staged.package_.packageKey
+    : enableNew || (await catalog.bundledPackages()).some(([package_]) => package_.packageKey === staged.package_.packageKey);
+  let journal: store.UpgradeJournal | undefined;
+  if (exists) await manager.read(id, staged.package_.packageKey);
+  else {
+    journal = store.journalFor(manager.root, randomUUID(), id, staged.package_.packageKey, staged.temporary, target, 'staged');
+    await store.writeUpgradeJournal(manager.root, journal);
+    store.interruptUpgradeForTests('staged');
+    try {await rename(staged.snapshot.directory, target);} catch (cause) {throw files.io('插件安装提交', cause);}
+    if (process.platform !== 'win32') {let directory: FileHandle | undefined; try {directory = await open(packages, 'r'); await directory.sync();} catch (cause) {throw files.io('插件目录落盘', cause);} finally {await directory?.close();}}
+    await store.writeUpgradeJournal(manager.root, {...journal, phase: 'renamed'});
+    store.interruptUpgradeForTests('renamed');
+  }
+  guard.state.plugins.set(id, {packageKey: staged.package_.packageKey, enabled, removed: false, manifest: structuredClone(staged.package_.manifest)});
+  await guard.save();
+  if (journal !== undefined) {
+    await store.writeUpgradeJournal(manager.root, {...journal, phase: 'registry-committed'});
+    store.interruptUpgradeForTests('registry-committed');
+    await store.clearUpgradeJournal(manager.root);
+  }
+}
+/** Places verified packages under one registry revision, in the given order.
+ * `enableNew` starts packages without a record enabled: a dependency installed
+ * for a plugin that is already enabled takes that plugin's selection. */
+export async function installStagedPackages(catalog: RuntimePluginCatalog, packages_: readonly install.StagedPackage[], expectedRevision: string, enableNew = false): Promise<RuntimePluginPackage[]> {
+  if (packages_.length === 0) return [];
+  const guard = await store.registry(catalog.manager().root);
+  try {
+    guard.expect(expectedRevision);
+    // The catalog limit refuses the whole set before the first package is placed.
+    const fresh = new Set(packages_.map(staged => install.identity(staged.package_)).filter(id => !guard.state.plugins.has(id)));
+    if (guard.state.plugins.size + fresh.size > 128) throw store.error('runtime_plugin_catalog_limit', '本地安装记录已达到128项限制。');
+    for (const staged of packages_) await commitStaged(catalog, staged, guard, enableNew);
+    return packages_.map(staged => staged.package_);
+  } finally {await guard[Symbol.asyncDispose]();}
+}
 export async function installManagedPlugin(catalog: RuntimePluginCatalog, source: string, expectedRevision: string, accept?: (package_: RuntimePluginPackage) => void): Promise<RuntimePluginPackage> {
   const manager = catalog.manager(), staged = await install.stage(source, manager.root);
   try {
     accept?.(staged.package_);
-    const id = install.identity(staged.package_), guard = await store.registry(manager.root);
-    try {
-      guard.expect(expectedRevision);
-      if (!guard.state.plugins.has(id) && guard.state.plugins.size >= 128) throw store.error('runtime_plugin_catalog_limit', '本地安装记录已达到128项限制。');
-      const packages = await store.directory(join(manager.root, 'packages')), target = join(packages, staged.package_.packageKey);
-      let exists: boolean; try {await stat(target); exists = true;} catch (cause) {if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') throw files.io('插件目标定位', cause); exists = false;}
-      const previous = guard.state.plugins.get(id);
-      const enabled = previous !== undefined ? !previous.removed && previous.enabled && previous.packageKey === staged.package_.packageKey : (await catalog.bundledPackages()).some(([package_]) => package_.packageKey === staged.package_.packageKey);
-      let journal: store.UpgradeJournal | undefined;
-      if (exists) await manager.read(id, staged.package_.packageKey);
-      else {
-        journal = store.journalFor(manager.root, randomUUID(), id, staged.package_.packageKey, staged.temporary, target, 'staged');
-        await store.writeUpgradeJournal(manager.root, journal);
-        store.interruptUpgradeForTests('staged');
-        try {await rename(staged.snapshot.directory, target);} catch (cause) {throw files.io('插件安装提交', cause);}
-        if (process.platform !== 'win32') {let directory: FileHandle | undefined; try {directory = await open(packages, 'r'); await directory.sync();} catch (cause) {throw files.io('插件目录落盘', cause);} finally {await directory?.close();}}
-        await store.writeUpgradeJournal(manager.root, {...journal, phase: 'renamed'});
-        store.interruptUpgradeForTests('renamed');
-      }
-      guard.state.plugins.set(id, {packageKey: staged.package_.packageKey, enabled, removed: false, manifest: structuredClone(staged.package_.manifest)});
-      await guard.save();
-      if (journal !== undefined) {
-        await store.writeUpgradeJournal(manager.root, {...journal, phase: 'registry-committed'});
-        store.interruptUpgradeForTests('registry-committed');
-        await store.clearUpgradeJournal(manager.root);
-      }
-      return staged.package_;
-    } finally {await guard[Symbol.asyncDispose]();}
+    install.identity(staged.package_);
+    const guard = await store.registry(manager.root);
+    try {guard.expect(expectedRevision); await commitStaged(catalog, staged, guard);}
+    finally {await guard[Symbol.asyncDispose]();}
+    return staged.package_;
   } finally {await staged[Symbol.asyncDispose]();}
+}
+/** Whether an installed or bundled plugin is selected for the next startup. */
+export async function isSelected(catalog: RuntimePluginCatalog, id: string): Promise<boolean> {
+  const guard = await store.registry(catalog.manager().root);
+  try {
+    const row = guard.state.plugins.get(id);
+    return row !== undefined ? !row.removed && row.enabled : (await catalog.bundledPackages()).some(([package_]) => install.identity(package_) === id);
+  } finally {await guard[Symbol.asyncDispose]();}
+}
+/** Enables a plugin together with the installed plugins it cannot start
+ * without. One registry revision covers the whole set, so a restart never
+ * finds the target enabled while a dependency it needs is still disabled. */
+export async function enableManagedPlugin(catalog: RuntimePluginCatalog, id: string, expectedRevision: string): Promise<void> {
+  const manager = catalog.manager(); if (!store.validId(id)) throw store.error('plugin_identity_invalid', '插件 ID 无效。');
+  const bundled = new Map<string, JsonValue>();
+  for (const [package_] of await catalog.bundledPackages()) bundled.set(install.identity(package_), package_.manifest);
+  const guard = await store.registry(manager.root);
+  try {
+    guard.expect(expectedRevision); const previous = guard.state.plugins.get(id);
+    if (previous !== undefined) {if (previous.removed) throw store.error('plugin_not_installed', '插件已安排卸载，请刷新列表。');}
+    else if (!bundled.has(id)) throw store.error('plugin_not_installed', '插件尚未安装。');
+    guard.state.plugins.set(id, {packageKey: previous?.packageKey ?? null, enabled: true, removed: false, manifest: previous?.manifest ?? null});
+    // A dependency that is absent or scheduled for removal is left as it is;
+    // Settings names it before this write.
+    const visited = new Set<string>([id]);
+    const enable = (manifest: JsonValue | null | undefined): void => {
+      for (const requirement of requiredRequirements(manifest)) {
+        const target = requirement.kind === 'plugin' ? requirement.id : requirement.provider;
+        if (visited.has(target)) continue;
+        visited.add(target);
+        const row = guard.state.plugins.get(target);
+        if (row !== undefined && !row.removed && !row.enabled) guard.state.plugins.set(target, {...row, enabled: true});
+        enable(row?.manifest ?? bundled.get(target));
+      }
+    };
+    enable(previous?.manifest ?? bundled.get(id));
+    await guard.save();
+  } finally {await guard[Symbol.asyncDispose]();}
 }
 export async function setManagedPlugin(catalog: RuntimePluginCatalog, id: string, enabled: boolean, removed: boolean, expectedRevision: string): Promise<void> {
   const manager = catalog.manager(); if (!store.validId(id)) throw store.error('plugin_identity_invalid', '插件 ID 无效。');
