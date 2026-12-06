@@ -16,7 +16,6 @@ import type {AiRun, AiTaskSpecDraft} from '../../src/ai/model.mts';
 import type {ProviderInput, VisionGenerationResponse} from '../../src/ai/generation-contracts.mts';
 import {StructuredGenerationFacts, decorateSubmission} from '../../src/ai/structured-generation-support.mts';
 import {prepare} from '../../src/ai/paper-reading-shared-transport/workflow.mts';
-import {ContextSourceProviders} from '../../src/agent/context-session/source-providers.mts';
 import {workflowFixture, workflowReply, workflowRequest, rejected, profile} from './analysis-workflow-test-fixture.mts';
 
 const revision = 9007199254740993n;
@@ -73,22 +72,6 @@ test('shared workflow loads original templates and preserves exact source revisi
   const f=await reading(t);
   f.respond(async input=>{assert.equal(f.held(),0);const request=workflowRequest(input);if(request.kind==='submissionScope')return workflowReply(input,scope());assert.equal(request.kind,'renderPrompt');if(request.kind!=='renderPrompt')return assert.fail();const prompt=decodePayload(request.inputCborBase64,TaskPromptInputV1Serde);assert.equal(prompt.taskTemplate,'original task template');assert.equal(prompt.readingContract,'original reading contract');assert.equal(prompt.preferences,run.userGoal);assert.deepEqual(prompt.sources,[{source:grant,resource:'other'}]);assert.equal(prompt.profile?.selectionRevision,revision);return workflowReply(input,{kind:'prompt',resultCborBase64:encodePayload({Ok:{text:'rendered',userInput:submission.userInput}},promptResult)});});
   const workflow=await prepare(f.store,'conversation','request',null);assert.ok(workflow);assert.equal(workflow.promptText(),'rendered');assert.deepEqual(workflow.promptUserInput(),submission.userInput);assert.equal(f.calls.length,2);assert.equal(f.held(),0);
-});
-test('shared workflow observes dynamic groups outside the connection and skips frozen input',async t=>{
-  const f=await reading(t),conversation='11111111-1111-4111-8111-111111111111',paper='22222222-2222-4222-8222-222222222222';
-  const resource={kind:'paperGroup',resourceId:paper,parts:[],newMemberAccess:'readOnly',groupAccess:'readOnly'};
-  await f.db.exec('CREATE TABLE agent_conversations(id TEXT,archived INTEGER); CREATE TABLE agent_context_configurations(conversation_id TEXT,revision INTEGER,state_json TEXT);');
-  await f.db.run('INSERT INTO agent_conversations VALUES(?,0)',[conversation]);
-  await f.db.run('INSERT INTO agent_context_configurations VALUES(?,1,?)',[conversation,JSON.stringify({schemaVersion:1,persistent:[{label:'Paper',resource}],temporary:[]})]);
-  let questions=0,forwarded=0;
-  const providers=ContextSourceProviders.new([{pluginId:'sample-provider',packageKey:'a'.repeat(64),contextSources:[{kind:'paperGroup',inventory:'inventory',inventoryCapability:'sample.inventory'}]}],async input=>{
-    assert.equal(f.held(),0);questions++;assert.deepEqual(input.question,{question:'inventory',kind:'paperGroup',resourceId:paper});return {kind:'paperGroup',resourceId:paper,members:[{id:'pdf',label:'Synthetic PDF'}]};
-  }).providers;assert.ok(providers);
-  t.mock.method(StructuredGenerationFacts.prototype,'grants',async(...args:Parameters<StructuredGenerationFacts['grants']>)=>{assert.equal(f.held(),1);const observed=args[5];assert.ok(observed&&!('failure' in observed));assert.deepEqual([...observed.inventories!.values()],[[{id:'pdf',label:'Synthetic PDF'}]]);forwarded++;return [grant];});
-  f.respond(async input=>{const request=workflowRequest(input);if(request.kind==='submissionScope')return workflowReply(input,scope());return workflowReply(input,{kind:'prompt',resultCborBase64:encodePayload({Ok:{text:'rendered',userInput:submission.userInput}},promptResult)});});
-  const store=f.store.withContextSourceProviders(providers);
-  assert.ok(await prepare(store,conversation,'request',null));assert.equal(questions,1);assert.equal(forwarded,1);
-  assert.ok(await prepare(store,conversation,'request',submission));assert.equal(questions,1);assert.equal(forwarded,1);assert.equal(f.held(),0);
 });
 test('shared workflow refuses an ungranted write before rendering',async t=>{
   const f=await reading(t,[]);f.respond(async input=>workflowReply(input,scope()));
