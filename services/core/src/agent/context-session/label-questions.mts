@@ -6,7 +6,8 @@ import type {AppStore} from '../../storage/index.mts';
 import {Error} from './error.mts';
 import {ResourceSerde, type Resource} from './sources/contracts.mts';
 
-export type LabelAnswers = ReadonlyMap<string, string | null>;
+export type LabelAnswer = string | null | Error;
+export type LabelAnswers = ReadonlyMap<string, LabelAnswer>;
 export function labelIdentity(resource: Resource): string {return Buffer.from(ResourceSerde.encode(resource)).toString();}
 
 export async function askLabels(store: AppStore, resources: readonly Resource[], signal?: AbortSignal): Promise<LabelAnswers> {

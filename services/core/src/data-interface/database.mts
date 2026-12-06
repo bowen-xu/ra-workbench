@@ -179,11 +179,11 @@ export class Database implements AsyncDisposable {
   }
   contextConfigurationSeedStatus(intent: contextConfiguration.ContextConfigurationSeedIntent) {return contextConfiguration.contextConfigurationSeedStatus(this, intent);}
   contextConfigurationEnvironment(request: contextConfiguration.ContextConfigurationEnvironmentRequest) {return contextConfiguration.contextConfigurationEnvironment(this, request);}
-  saveContextConfiguration(intent: contextConfiguration.ContextConfigurationIntent, writing?: Parameters<typeof contextConfiguration.saveContextConfiguration>[2]) {
-    return contextConfiguration.saveContextConfiguration(this, intent, writing);
+  saveContextConfiguration(intent: contextConfiguration.ContextConfigurationIntent, writing?: Parameters<typeof contextConfiguration.saveContextConfiguration>[2], answers?: Parameters<typeof contextConfiguration.saveContextConfiguration>[3]) {
+    return contextConfiguration.saveContextConfiguration(this, intent, writing, answers);
   }
-  saveContextConfigurationWithScope(intent: contextConfiguration.ContextConfigurationIntent, writing?: Parameters<typeof contextConfiguration.saveContextConfigurationWithScope>[2]) {
-    return contextConfiguration.saveContextConfigurationWithScope(this, intent, writing);
+  saveContextConfigurationWithScope(intent: contextConfiguration.ContextConfigurationIntent, writing?: Parameters<typeof contextConfiguration.saveContextConfigurationWithScope>[2], answers?: Parameters<typeof contextConfiguration.saveContextConfigurationWithScope>[3]) {
+    return contextConfiguration.saveContextConfigurationWithScope(this, intent, writing, answers);
   }
   contextConfigurationStatus(intent: contextConfiguration.ContextConfigurationIntent) {return contextConfiguration.contextConfigurationStatus(this, intent);}
   prepareChildCleanup(...args: Tail<Parameters<typeof migrationOperation0.prepareChildCleanup>>) {return migrationOperation0.prepareChildCleanup(this, ...args);}

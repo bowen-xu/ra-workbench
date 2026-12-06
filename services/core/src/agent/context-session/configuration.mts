@@ -15,6 +15,7 @@ import {seedExistingStructuredContext} from '../../ai/index.mts';
 import {Error} from './error.mts';
 import {ResourceSerde, type Resource} from './sources.mts';
 import {grantsWithScope, label} from './resource-grants.mts';
+import {askLabels, labelIdentity, type LabelAnswer, type LabelAnswers} from './label-questions.mts';
 export interface Configuration {revision: bigint; state: JsonValue}
 export interface SaveRequest {conversationId: string; expectedRevision: bigint; state: JsonValue}
 export interface ConfigurationEnvironment {schemaVersion: number; operationId: string; conversationId: string; epoch: string; sqlFence: string; configuration: Configuration | null}
@@ -35,18 +36,23 @@ export const agentReadContextConfigurationSeedStatus = (store: AppStore, request
 export async function readConfigurationSeedStatus(store: AppStore, request: ContextConfigurationSeedIntent): Promise<SaveStatus> {let status; try {status = await store.sharedAgentConnection().contextConfigurationSeedStatus(request);} catch (cause) {throw cause instanceof SqlImmediateFailure ? cause : workerError(request.operationId, 'context-configuration-seed-status', false);} return statusDto(request.conversationId, status, seedProof);}
 export const agentSaveContextConfigurationProven = (store: AppStore, request: ContextConfigurationIntent) => saveConfigurationProven(store, request);
 export async function saveConfigurationProven(store: AppStore, request: ContextConfigurationIntent): Promise<CatalogMutationProofDto> {
+  request = request.clone();
+  // Capture the intent before package I/O; SQL retains invalid-intent diagnostics.
+  let validIntent = true;
+  try {request.identity();} catch {validIntent = false;}
+  const answers: LabelAnswers = validIntent ? await observeConfigurationLabels(store, request.state) : new Map();
   const state = request.state; const needsWriting = isJsonObject(state) && ['persistent', 'temporary'].some(key => jsonArray(state[key])?.some(selection => isJsonObject(selection) && selection.resource !== undefined && isJsonObject(selection.resource) && selection.resource.kind === 'manuscript')), binding = store.nativeWritingContext();
   // Preserve a failed Native admission until original SQL validation actually needs that reader.
   let native: ScopeResourceResult | null = null;
   if (binding !== null && needsWriting) try {native = new ScopeResourceResult({ok: true, value: await binding.scopeResources()});} catch (cause) {if (!(cause instanceof ContextCatalogReadError)) throw cause; native = new ScopeResourceResult({ok: false, error: cause});}
-  let receipt; try {receipt = native === null ? await store.sharedAgentConnection().saveContextConfiguration(request, store.writingResourceSource()) : await store.sharedAgentConnection().saveContextConfigurationWithScope(request, WritingScope.Native(native));} catch (cause) {if (cause instanceof ContextConfigurationFailure) throw cause; throw new ContextConfigurationFailure('Storage', workerError(request.operationId, 'context-configuration-save', true));} return saveProof(request.conversationId, receipt);
+  let receipt; try {receipt = native === null ? await store.sharedAgentConnection().saveContextConfiguration(request, store.writingResourceSource(), answers) : await store.sharedAgentConnection().saveContextConfigurationWithScope(request, WritingScope.Native(native), answers);} catch (cause) {if (cause instanceof ContextConfigurationFailure) throw cause; throw new ContextConfigurationFailure('Storage', workerError(request.operationId, 'context-configuration-save', true));} return saveProof(request.conversationId, receipt);
 }
 export const agentReadContextConfigurationSaveStatus = (store: AppStore, request: ContextConfigurationIntent) => readConfigurationSaveStatus(store, request);
 export async function readConfigurationSaveStatus(store: AppStore, request: ContextConfigurationIntent): Promise<SaveStatus> {let status; try {status = await store.sharedAgentConnection().contextConfigurationStatus(request);} catch (cause) {throw cause instanceof SqlImmediateFailure ? cause : workerError(request.operationId, 'context-configuration-status', false);} return statusDto(request.conversationId, status, saveProof);}
 export async function check(db: Connection, conversation: string, write: boolean): Promise<void> {let row; try {row = await db.get('select exists(select 1 from agent_conversations where id=?1 and (?2=0 or archived=0)) as present', [conversation, write ? 1 : 0]);} catch {throw new Error('Unavailable');} if (isNilUuid(conversation) || !Boolean(row?.present)) throw new Error('ConversationUnavailable');}
 export function validate(db: Connection, state: JsonValue, source: WritingResourceSource | null): Promise<void> {return validateWithScope(db, state, source === null ? null : WritingScope.Static(source));}
 function jsonArray(value: JsonValue | undefined): readonly JsonValue[] | null {return Array.isArray(value) ? value : null;}
-export async function validateWithScope(db: Connection, state: JsonValue, source: WritingScope | null): Promise<void> {
+function decodeResources(state: JsonValue): Resource[] {
   if (!isJsonObject(state) || state.schemaVersion !== 1 && state.schemaVersion !== 1n || Object.keys(state).some(key => !['schemaVersion', 'persistent', 'temporary'].includes(key))) throw new Error('InvalidInput');
   const resources: Resource[] = [], identities = new Set<string>();
   for (const key of ['persistent', 'temporary']) {
@@ -59,7 +65,24 @@ export async function validateWithScope(db: Connection, state: JsonValue, source
       const encoded = json(identity); if (identities.has(encoded)) throw new Error('InvalidInput'); identities.add(encoded); resources.push(resource);
     }
   }
-  await grantsWithScope(db, resources, source);
+  return resources;
+}
+export async function validateWithScope(db: Connection, state: JsonValue, source: WritingScope | null, answers?: LabelAnswers): Promise<void> {
+  await grantsWithScope(db, decodeResources(state), source, answers);
+}
+// Defer provider failures to their original validation point; groups keep their transaction-bound path.
+async function observeConfigurationLabels(store: AppStore, state: JsonValue): Promise<LabelAnswers> {
+  let resources: Resource[];
+  try {resources = decodeResources(state);} catch {return new Map();}
+  if (resources.length > 32 || resources.some(resource => 'parts' in resource)) return new Map();
+  const answers = new Map<string, LabelAnswer>();
+  for (const resource of resources) {
+    if (!('attachmentId' in resource) && !('path' in resource)) continue;
+    if ('path' in resource && (resource.path.startsWith('/') || resource.path.includes('\\') || resource.path.split('/').some(part => part === '' || part === '.' || part === '..'))) continue;
+    try {for (const [key, value] of await askLabels(store, [resource])) answers.set(key, value);}
+    catch (cause) {answers.set(labelIdentity(resource), cause instanceof Error ? cause : new Error('Unavailable'));}
+  }
+  return answers;
 }
 export async function readIn(db: Connection, conversation: string): Promise<Configuration | null> {await check(db, conversation, false); try {const row = await db.get('select revision,state_json from agent_context_configurations where conversation_id=?1', [conversation]); if (row === undefined) return null; const revision = row.revision; if (typeof revision !== 'bigint' && typeof revision !== 'number' || typeof row.state_json !== 'string') throw new Error('Unavailable'); return {revision: toI64(revision), state: decodeJsonValue(Buffer.from(row.state_json))};} catch {throw new Error('Unavailable');}}
 export async function resourcesIn(db: Connection, conversation: string): Promise<Resource[]> {
