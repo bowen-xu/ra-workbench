@@ -10,6 +10,7 @@ import type {SubmissionSkill} from '@research-assistant/agent-core/skills';
 import type {SkillInstructions} from '@research-assistant/agent-core/skills/instructions';
 import type {UserInput} from '@research-assistant/agent-core/user-input';
 import type {WritingResourceSource} from '../agent/writing-resources.mts';
+import type {ConfigurationObservation} from '../agent/context-session/configuration.mts';
 import type {DoclingPaperOverviewDraft} from './paper-analysis-contracts.mts';
 import {normalizeUuid} from '@research-assistant/agent-core/conversation';
 import {readTurnOutcome} from '../agent/repository/projection.mts';
@@ -39,7 +40,7 @@ export type FrozenResources=readonly[readonly SubmissionSkill[],readonly SkillIn
 export interface CandidateOutcome{candidateId:string;inputHash:string;outputHash:string;inputTokens:bigint|null;outputTokens:bigint|null}
 export class AnalysisJournal {
   constructor(private readonly db:Connection){}
-  grants(paper:string,attachments:readonly string[],conversation:string,kind:string,snapshot:string,writing:WritingResourceSource|null):Promise<ContextText[]>{return paperGrants(this.db,paper,attachments,conversation,kind,snapshot,writing);}
+  grants(paper:string,attachments:readonly string[],conversation:string,kind:string,snapshot:string,writing:WritingResourceSource|null,observed?:ConfigurationObservation):Promise<ContextText[]>{return paperGrants(this.db,paper,attachments,conversation,kind,snapshot,writing,observed);}
   async managedTemplates():Promise<boolean>{const row=await this.db.get("select exists(select 1 from sqlite_master where type='table' and name='structured_paper_template_owners') as present") as SqlRow;return integer(row,'present')!==0n;}
   async ensureCompleted(attempt:string):Promise<void>{const row=await this.db.get('select conversation_id, turn_id from agent_paper_analysis_submissions where attempt_id = ?1',[attempt]) as SqlRow|undefined;if(!row)return;let conversation:string,turn:string;try{conversation=normalizeUuid(text(row,'conversation_id'));turn=normalizeUuid(text(row,'turn_id'));}catch{throw new AnalysisSupportError(new AiError('TemporaryUnavailable'));}if(await readTurnOutcome(this.db,conversation,turn)!=='completed')throw new AnalysisSupportError(new AiError('TemporaryUnavailable'));}
   async candidateMatches(run:string,candidate:string):Promise<boolean>{const row=await this.db.get('select exists(select 1 from ai_candidates where id = ?1 and run_id = ?2) as present',[candidate,run]) as SqlRow;return integer(row,'present')!==0n;}
