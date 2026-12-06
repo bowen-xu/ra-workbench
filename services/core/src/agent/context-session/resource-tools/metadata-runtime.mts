@@ -70,7 +70,7 @@ async function evaluate(tools: ResourceTools, db: Connection, call: ToolCall, re
     // A source a package provides was read by it before Core took the connection.
     const provided = texts.get(entry.identity.sourceId); if (provided !== undefined) return provided;
     if (entry.resource !== null && tools.store.contextSourceProviders()?.provider(entry.resource.kind)?.operation !== undefined) throw new Halt({kind: 'Context', error: new Error('SourceUnavailable')});
-    if (entry.resource?.kind !== 'paperMetadata') {try {return await tools.read(db, entry);} catch (cause) {if (!(cause instanceof Error)) throw cause; throw new Halt({kind: 'Context', error: cause});}}
+    if (entry.resource?.kind !== 'paperMetadata') {try {return await tools.read(db, entry, inventories);} catch (cause) {if (!(cause instanceof Error)) throw cause; throw new Halt({kind: 'Context', error: cause});}}
     if (resources === null) throw new Halt({kind: 'Resources'}); let capture; try {capture = await resources.capture(db, entry.resource.resourceId);} catch (cause) {if (!(cause instanceof Failure) || !(cause.error instanceof PaperMetadataError)) throw cause; throw new Halt({kind: 'Data', failure: new Failure(cause.error, cause.cause)});}
     const index = cursor++, saved = cache.rows[index]; if (saved === undefined || !isDeepStrictEqual(saved[0], capture)) {cache.rows.length = index; throw new Halt({kind: 'Project', capture});} return {...source(entry.resource.resourceId, 'metadata', saved[1]), sourceId: entry.identity.sourceId};
   }, labels, inventories); return {ok: true, step: {kind: 'Complete', value}};}

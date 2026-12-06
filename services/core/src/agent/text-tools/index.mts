@@ -23,6 +23,7 @@ import * as backends from './backends.mts';
 import * as apply from './apply.mts';
 import * as delivery from './delivery.mts';
 import type {FileWorkspaceHandle} from './file-workspace.mts';
+import type {InventoryAnswers} from '../context-session/inventory-questions.mts';
 export type {FileWorkspaceHandle} from './file-workspace.mts';
 import {field,object,jsonText,errorText} from './json.mts';
 import {TEXT_SQL} from './original-sql.mts';
@@ -65,7 +66,7 @@ export class TextTools extends ToolExecutor{
  deliverFiles(callId:string){return delivery.deliverFiles(this,callId);}
  deliveryResultCommitted(call:ToolCall){return delivery.deliveryResultCommitted(this,call);}
 }
-export async function readNoteView(store:AppStore,record:SubmissionRecord,db:Connection,page:string,scope:writingResources.OwnedWritingScope|null):Promise<TextSnapshot>{const saved=await note.load(db,page),path=note.canonical(saved),snapshot=await new note.NoteBackend(store,record,scope).snapshot(db,path,false);await journal.remember(db,record,snapshot);return snapshot;}
+export async function readNoteView(store:AppStore,record:SubmissionRecord,db:Connection,page:string,scope:writingResources.OwnedWritingScope|null,inventories?:InventoryAnswers):Promise<TextSnapshot>{const saved=await note.load(db,page),path=note.canonical(saved),snapshot=await new note.NoteBackend(store,record,scope,inventories).snapshot(db,path,false);await journal.remember(db,record,snapshot);return snapshot;}
 export async function currentContract(db:Connection,record:SubmissionRecord){try{const row=await db.get(TEXT_SQL['mod.rs:current_contract'][0],[record.conversation_id,record.request_id]);return row!==undefined&&BigInt(Object.values(row)[0] as bigint)===2n;}catch{return false;}}
 export function modelSource(source:ContextText):JsonValue{let value:JsonValue=null;try{value=decodeJsonValue(ContextTextSerde.encode(source));}catch{}return publicOutput(value);}
 export function publicOutput(value:JsonValue):JsonValue{

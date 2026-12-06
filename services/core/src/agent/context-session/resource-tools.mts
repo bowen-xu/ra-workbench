@@ -69,9 +69,9 @@ export class ResourceTools extends ToolExecutor {
     }
     definitions.push(discovery.definition(true)); return definitions;
   }
-  async read(db: Connection, entry: Entry): Promise<ContextText> {
+  async read(db: Connection, entry: Entry, inventories?: InventoryAnswers): Promise<ContextText> {
     if (entry.resource?.kind === 'structuredObject') {let snapshot; try {snapshot = await textTools.readStructuredView(this.store, this.record, db, entry.resource.resourceId);} catch {throw new Error('SourceUnavailable');} return {...entry.identity, text: snapshot.text, revision: snapshot.version};}
-    if (await textTools.currentContract(db, this.record) && entry.resource?.kind === 'note') {let snapshot; try {snapshot = await textTools.readNoteView(this.store, this.record, db, entry.resource.resourceId, this.scope);} catch (cause) {throw noteReadError(String(cause), entry.resource.resourceId, this.record.request_id);} return {...entry.identity, text: snapshot.text, revision: snapshot.version};}
+    if (await textTools.currentContract(db, this.record) && entry.resource?.kind === 'note') {let snapshot; try {snapshot = await textTools.readNoteView(this.store, this.record, db, entry.resource.resourceId, this.scope, inventories);} catch (cause) {throw noteReadError(String(cause), entry.resource.resourceId, this.record.request_id);} return {...entry.identity, text: snapshot.text, revision: snapshot.version};}
     if (entry.resource !== null) {const sources = await materialize(db, this.store, [entry.resource]); if (sources.length !== 1) throw new Error('SourceUnavailable'); return {...sources[0]!, sourceId: entry.identity.sourceId};} return {...entry.identity};
   }
   async labelsFor(call: ToolCall, signal?: AbortSignal): Promise<LabelAnswers | undefined> {
@@ -97,7 +97,7 @@ export class ResourceTools extends ToolExecutor {
     const rawContent = call.name === 'research_search_sources' || call.name === 'research_read_source' && !(isJsonObject(call.arguments) && call.arguments.view === 'structured');
     const inventories = ['research_list_sources', 'research_find_sources', 'research_read_source', 'research_search_sources'].includes(call.name) ? await this.inventoriesFor(signal) : undefined;
     checkModelSignal(signal);
-    const guard = await this.store.connection(); try {checkModelSignal(signal);const result=await this.evaluateWith(guard.raw, call, async (db, entry) => {checkModelSignal(signal);if (rawContent && entry.resource !== null && this.store.contextSourceProviders()?.provider(entry.resource.kind)?.operation !== undefined) throw new Error('SourceUnavailable');const value=await this.read(db,entry);checkModelSignal(signal);return value;}, labels, inventories);checkModelSignal(signal);return result;} finally {await guard.close();}
+    const guard = await this.store.connection(); try {checkModelSignal(signal);const result=await this.evaluateWith(guard.raw, call, async (db, entry) => {checkModelSignal(signal);if (rawContent && entry.resource !== null && this.store.contextSourceProviders()?.provider(entry.resource.kind)?.operation !== undefined) throw new Error('SourceUnavailable');const value=await this.read(db,entry,inventories);checkModelSignal(signal);return value;}, labels, inventories);checkModelSignal(signal);return result;} finally {await guard.close();}
   }
   async evaluateWith(db: Connection, call: ToolCall, read: (db: Connection, entry: Entry) => Promise<ContextText>, labels?: LabelAnswers, inventories?: InventoryAnswers): Promise<JsonValue> {
     const entries = await this.selectedEntries(db, call, labels, inventories);

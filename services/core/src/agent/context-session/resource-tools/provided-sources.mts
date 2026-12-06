@@ -86,7 +86,7 @@ export async function runtimeSourceRead(this: ResourceTools, call: ToolCall, sig
       const text = texts.get(entry.identity.sourceId);
       if (text !== undefined) return text;
       if (entry.resource !== null && this.store.contextSourceProviders()?.provider(entry.resource.kind)?.operation !== undefined) throw new Error('SourceUnavailable');
-      return this.read(db, entry);
+      return this.read(db, entry, inventories);
     }, labels, inventories);
     checkModelSignal(signal);
     return contextOutput({ok: true, value});
