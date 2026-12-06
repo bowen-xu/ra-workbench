@@ -34,6 +34,9 @@ export interface PluginData {
   readonly backend: string | undefined;
   /** Agent tools over the package's own read operations (manifest `agent.tools`). */
   readonly agentTools: readonly PluginAgentTool[];
+  /** The package's stdio MCP server entry (manifest `agent.mcp.entry`), which
+   * Core registers for the Agent while the package is installed and enabled. */
+  readonly mcpEntry: string | undefined;
   /** Kinds of context source the package reads on demand (manifest `agent.contextSources`). */
   readonly contextSources: readonly PluginContextSource[];
   /** Kinds of submission the package provides sessions of, with their instructions and scope checks (manifest `agent.submissionKinds`). */
@@ -54,6 +57,19 @@ function relativePath(value: unknown, fail: (field: string) => never, field: str
 }
 function invalid(package_: RuntimePluginPackage, field: string): never {
   throw RuntimePluginError.new('plugin_data_declaration_invalid', `插件数据声明无效：${field}。`).package(package_.packageKey);
+}
+
+/** The manifest's `agent.mcp.entry`: the package's stdio MCP server. It runs
+ * from the package like the backend does, so it requires one. */
+function decodeMcpEntry(agent: unknown, hasBackend: boolean, fail: (field: string) => never): string | undefined {
+  if (agent === undefined) return undefined;
+  if (typeof agent !== 'object' || agent === null || Array.isArray(agent)) return fail('agent');
+  const section = (agent as Readonly<Record<string, unknown>>).mcp;
+  if (section === undefined) return undefined;
+  if (typeof section !== 'object' || section === null || Array.isArray(section)
+    || Object.keys(section).some(key => key !== 'entry')) return fail('agent.mcp');
+  if (!hasBackend) return fail('agent.mcp');
+  return relativePath((section as Readonly<Record<string, unknown>>).entry, fail, 'agent.mcp.entry');
 }
 
 /** Undefined for a package without data. */
@@ -85,10 +101,11 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
     statements.set(statement.id, await AcceptedDataResource.load(catalog, package_, pluginId, statement.path, grant));
   }
   const agentTools = decodeAgentTools(manifest.agent, declaration.operations, backend !== undefined, fail);
+  const mcpEntry = decodeMcpEntry(manifest.agent, backend !== undefined, fail);
   const contextSources = decodeContextSources(manifest.agent === undefined ? undefined : (manifest.agent as Record<string, unknown>).contextSources,
     declaration.operations, backend !== undefined, fail);
   const submissionKinds = decodeSubmissionKinds(manifest.agent === undefined ? undefined : (manifest.agent as Record<string, unknown>).submissionKinds,
     declaration.operations, backend !== undefined, fail);
   return {pluginId, packageKey: package_.packageKey, prefix: pluginTablePrefix(pluginId), ...declaration, migrations, statements,
-    operations: new Map(declaration.operations.map(operation => [operation.name, operation])), backend, agentTools, contextSources, submissionKinds};
+    operations: new Map(declaration.operations.map(operation => [operation.name, operation])), backend, agentTools, mcpEntry, contextSources, submissionKinds};
 }

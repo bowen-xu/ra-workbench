@@ -16,6 +16,7 @@ import {markMissingOnStartup} from '../agent/repository/git-workspaces/startup.m
 import {recoverOnStartup} from '../agent/repository/subtasks.mts';
 import {cleanupExpiredAgentCompileResults} from '../agent/compile-result-commands.mts';
 import {AgentSessionService} from '../agent/service.mts';
+import {syncPluginMcpServers} from '../agent/plugin-mcp-sync.mts';
 import {SqliteConversationCatalog} from '../agent/repository/catalog.mts';
 import {WritingSubmissionService} from '../agent/writing-submission.mts';
 import {AgentChatGptAuthentication} from '../agent/authentication/index.mts';
@@ -85,6 +86,13 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   // MCP server does, under its own handle (`mcp:plugin-backend/<plugin id>`).
   runtime.pluginData.setBackendCredentialResolver(credentials);
   startupMark('credentials-opened');
+  // Installed and enabled packages that declare an Agent MCP server join the
+  // same `agent/mcp.toml` document and approval regime as user-declared ones.
+  try {
+    await syncPluginMcpServers({catalog: runtime.catalog, store, sessions, credentials,
+      pluginData: runtime.pluginData, report: message => app.report(message)});
+    startupMark('plugin-mcp-synced');
+  } catch (cause) {app.report(`插件 MCP 服务器同步失败：${cause instanceof Error ? cause.message : String(cause)}`);}
   let codex; try {codex = await CodexAppServerManager.fromApp(app);} catch (cause) {throw String(cause);}
   startupMark('codex-manager-opened');
   const chatgpt = AgentChatGptAuthentication.new(codex);

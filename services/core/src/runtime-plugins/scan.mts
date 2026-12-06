@@ -6,7 +6,7 @@ import {isJsonObject} from '@research-assistant/agent-core/primitives';
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {RuntimePluginError, type RuntimePluginPackage, type PackageSnapshot, type Discovered} from './index.mts';
 import * as files from './files.mts';
-const MAX_PACKAGE_ENTRIES = 4096, MAX_PACKAGE_BYTES = 256n * 1024n * 1024n, MAX_DIRECTORY_DEPTH = 32, MAX_MANIFEST_BYTES = 1024 * 1024, MAX_PACKAGE_DIRECTORIES = 64;
+const MAX_PACKAGE_ENTRIES = 4096, MAX_PACKAGE_BYTES = 256n * 1024n * 1024n, MAX_DIRECTORY_DEPTH = 32, MAX_MANIFEST_BYTES = 1024 * 1024, MAX_PACKAGE_DIRECTORIES = 64, READ_CONCURRENCY = 16;
 function field(value: JsonValue, name: string): JsonValue | undefined {return isJsonObject(value) ? value[name] : undefined;}
 export async function discover(root: string): Promise<Discovered> {
   const controlledRoot = await files.controlledRoot(root), entries: {name: Buffer; directory: string}[] = [];
@@ -33,7 +33,20 @@ export async function readPackage(directory: string, controlledRoot: string, con
   if (typeof entry === 'string') declaredResource(snapshot, entry);
   else if (!((formatVersion === 2n || formatVersion === 3n) && native !== undefined) && !(formatVersion === 3n && backend !== undefined))
     throw RuntimePluginError.new('runtime_plugin_entry_missing', '插件包manifest缺少构建入口路径。');
-  if (formatVersion === 3n) declaredDataResources(snapshot, backend, field(manifest, 'data'));
+  if (formatVersion === 3n) {
+    declaredDataResources(snapshot, backend, field(manifest, 'data'));
+    // A declared Agent MCP server is a package resource like the backend entry.
+    const agent = field(manifest, 'agent');
+    if (isJsonObject(agent)) {
+      const mcp = agent.mcp;
+      if (mcp !== undefined) {
+        if (!isJsonObject(mcp)) throw RuntimePluginError.new('runtime_plugin_path_invalid', '插件包 agent.mcp 声明必须是对象。');
+        const entry = mcp.entry;
+        if (typeof entry !== 'string') throw RuntimePluginError.new('runtime_plugin_path_invalid', '插件包 agent.mcp.entry 必须是资源路径。');
+        declaredResource(snapshot, entry);
+      }
+    }
+  }
   if ((formatVersion === 2n || formatVersion === 3n) && native !== undefined) {const entry = field(native, 'entry'); if (typeof entry !== 'string') throw RuntimePluginError.new('runtime_plugin_entry_missing', '原生插件缺少构建入口路径。'); declaredResource(snapshot, entry);}
   const styles = field(manifest, 'styles');
   if (styles !== undefined) {
@@ -63,17 +76,30 @@ function declaredDataResources(snapshot: PackageSnapshot, backend: JsonValue | u
 function declaredResource(snapshot: PackageSnapshot, relative: string): void {files.relativePath(relative); if (!snapshot.files.has(relative)) throw RuntimePluginError.new('runtime_plugin_resource_missing', '插件包声明的构建资源不存在或不是常规文件。').resource(relative);}
 async function collect(snapshot: PackageSnapshot, relative: string, depth: number, budget: {total: bigint; remaining: number}): Promise<void> {
   if (depth > MAX_DIRECTORY_DEPTH) throw limit();
+  const subdirectories: string[] = [], regularFiles: string[] = [];
   try {
     for await (const entry of bufferDirectory(path.join(snapshot.directory, relative))) {
       if (--budget.remaining < 0) throw limit(); let name: string;
       try {name = new TextDecoder('utf-8', {fatal: true}).decode(entry.name);} catch {throw RuntimePluginError.new('runtime_plugin_path_invalid', '插件包资源名必须是UTF-8路径。');}
       const child = relative === '' ? name : `${relative}/${name}`; files.relativePath(child);
       if (entry.isSymbolicLink()) throw files.unsupported().resource(child);
-      if (entry.isDirectory()) await collect(snapshot, child, depth + 1, budget);
-      else if (entry.isFile()) {const [realPath, bytes] = await files.read(snapshot.directory, snapshot.realDirectory, child); budget.total += BigInt(bytes.length);
-        if (budget.total > MAX_PACKAGE_BYTES) throw limit(); snapshot.files.set(child, {realPath, sha256: files.digest(bytes)});}
+      if (entry.isDirectory()) subdirectories.push(child);
+      else if (entry.isFile()) regularFiles.push(child);
       else throw files.unsupported().resource(child);
     }
+    for (let index = 0; index < regularFiles.length; index += READ_CONCURRENCY) {
+      const batch = regularFiles.slice(index, index + READ_CONCURRENCY);
+      const readBatch = await Promise.all(batch.map(async child => {
+        const [realPath, bytes] = await files.read(snapshot.directory, snapshot.realDirectory, child);
+        return {child, realPath, length: BigInt(bytes.length), sha256: files.digest(bytes)};
+      }));
+      for (const item of readBatch) {
+        budget.total += item.length;
+        if (budget.total > MAX_PACKAGE_BYTES) throw limit();
+        snapshot.files.set(item.child, {realPath: item.realPath, sha256: item.sha256});
+      }
+    }
+    for (const child of subdirectories) await collect(snapshot, child, depth + 1, budget);
   } catch (cause) {if (cause instanceof RuntimePluginError) throw cause; throw files.io('资源目录枚举', cause);}
 }
 function limit(): RuntimePluginError {return RuntimePluginError.new('runtime_plugin_package_limit', '插件包超过4096个资源条目、256 MiB总量或32层目录限制。');}
