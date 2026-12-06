@@ -79,7 +79,7 @@ async function observeConfigurationLabels(store: AppStore, state: JsonValue): Pr
   try {resources = decodeResources(state);} catch {return new Map();}
   return observePreparationLabels(store, resources);
 }
-async function observeConfigurationInventory(store: AppStore, state: JsonValue): Promise<InventoryAnswers | undefined> {
+export async function observeConfigurationInventory(store: AppStore, state: JsonValue): Promise<InventoryAnswers | undefined> {
   let resources: Resource[];
   try {resources = decodeResources(state);} catch {return undefined;}
   if (resources.length > 32 || !resources.some(resource => resource.kind === 'note')) return undefined;
@@ -93,7 +93,7 @@ export async function resourcesIn(db: Connection, conversation: string): Promise
   return resources;
 }
 const INSERT = "insert into agent_context_configurations(conversation_id,revision,state_json,updated_at) values(?1,1,?2,strftime('%Y-%m-%dT%H:%M:%fZ','now')) on conflict(conversation_id) do nothing";
-export async function importLegacyIn(db: Connection, conversation: string, state: JsonValue, writing: WritingResourceSource | null): Promise<void> {if (isNilUuid(conversation)) throw new Error('InvalidInput'); let row; try {row = await db.get('select exists(select 1 from agent_conversations where id=?1) as present', [conversation]);} catch {throw new Error('Unavailable');} if (!Boolean(row?.present) || await readIn(db, conversation) !== null) return; if (Buffer.byteLength(json(state)) > 1_048_576) throw new Error('InvalidInput'); await validate(db, state, writing); try {await db.run(INSERT, [conversation, json(state)]);} catch {throw new Error('Unavailable');}}
+export async function importLegacyIn(db: Connection, conversation: string, state: JsonValue, writing: WritingResourceSource | null, inventories?: InventoryAnswers): Promise<void> {if (isNilUuid(conversation)) throw new Error('InvalidInput'); let row; try {row = await db.get('select exists(select 1 from agent_conversations where id=?1) as present', [conversation]);} catch {throw new Error('Unavailable');} if (!Boolean(row?.present) || await readIn(db, conversation) !== null) return; if (Buffer.byteLength(json(state)) > 1_048_576) throw new Error('InvalidInput'); await validate(db, state, writing, undefined, inventories); try {await db.run(INSERT, [conversation, json(state)]);} catch {throw new Error('Unavailable');}}
 export async function seedIn(db: Connection, conversation: string, resources: readonly Resource[], writing: WritingResourceSource | null): Promise<void> {await check(db, conversation, true); const selections = []; for (const resource of resources) selections.push({resource: decodeJsonValue(ResourceSerde.encode(resource)), label: await label(db, resource, writing)}); const state = {schemaVersion: 1n, persistent: selections, temporary: []}; await validate(db, state, writing); try {await db.run(INSERT, [conversation, json(state)]);} catch {throw new Error('Unavailable');}}
 export async function addCreatedIn(db: Connection, conversation: string, resource: Resource, writing: WritingResourceSource | null): Promise<void> {
   await check(db, conversation, true); const saved = await readIn(db, conversation); if (saved === null) return seedIn(db, conversation, [resource], writing);

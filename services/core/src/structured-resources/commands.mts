@@ -2,6 +2,7 @@
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {Connection} from '../storage/connection.mts';
 import type {AppStore} from '../storage/app-store.mts';
+import {observeConfigurationInventory} from '../agent/context-session/configuration.mts';
 import {StorageError} from '../storage/error.mts';
 import {AiError, AiCommandError, type AiFailureDetails} from '../ai/error.mts';
 import type {PaperReadingSource} from '../ai/paper-reading-source.mts';
@@ -37,7 +38,7 @@ export class CommandError extends globalThis.Error {
   toJSON(): JsonValue {if (this.value.kind === 'Native') return this.value.error.toJSON(); if (this.value.kind === 'Resource') return decodeJsonValue(ResourceOperationErrorSerde.encode(this.value.error)); return {code: this.value.code, message: this.value.message};}
 }
 export async function structuredResourceImportStartup(store: AppStore, service: LiteratureTraceService, draft: StartupImportDraft): Promise<StartupImportResult> {
-  try {const source = store.paperReadingSource(); if (source != null) {const db = await store.connection(); try {return await startup.importStartup(source, db.raw, draft, store.writingResourceSource() ?? null);} finally {await db.close();}} return await service.structuredStartup(store.sharedAgentConnection(), explicitKey(store), draft, store.writingResourceSource() ?? null);} catch (cause) {throw CommandError.from(cause);}
+  try {draft = structuredClone(draft); const inventories = []; for (const context of draft.contexts) inventories.push(await observeConfigurationInventory(store, context.state)); const source = store.paperReadingSource(); if (source != null) {const db = await store.connection(); try {return await startup.importStartup(source, db.raw, draft, store.writingResourceSource() ?? null, inventories);} finally {await db.close();}} return await service.structuredStartup(store.sharedAgentConnection(), explicitKey(store), draft, store.writingResourceSource() ?? null, inventories);} catch (cause) {throw CommandError.from(cause);}
 }
 export async function structuredListResources(store: AppStore, paperId: string | null): Promise<Resource[]> {
   try {return await store.query(async db => {if (paperId !== null) await repository.ensurePaperResources(db, paperId); const resources = await repository.list(db, paperId); for (const resource of resources) await attachLatestDraft(db, resource); return resources;});} catch (cause) {throw CommandError.from(cause);}

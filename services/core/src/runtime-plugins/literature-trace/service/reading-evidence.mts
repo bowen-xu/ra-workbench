@@ -6,6 +6,7 @@ import {traceError} from '../service-error.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {SerdeResult} from '@research-assistant/workbench-backend-sdk/serde';
 import type {WritingResourceSource} from '../../../agent/writing-resources.mts';
+import type {InventoryAnswers} from '../../../agent/context-session/inventory-questions.mts';
 import {AiCommandError, AiError} from '../../../ai/error.mts';
 import type {SharedDatabase} from '../../../data-interface/database.mts';
 import {runMut} from '../../../data-interface/guarded-transaction.mts';
@@ -18,7 +19,7 @@ import * as package_ from '../../native/package.mts';
 import {ReadingEvidenceResources} from '../../reading-evidence.mts';
 import type {LiteratureTraceService} from '../service.mts';
 
-type Operation = {kind: 'Startup'; draft: StartupImportDraft; writing: WritingResourceSource | null}
+type Operation = {kind: 'Startup'; draft: StartupImportDraft; writing: WritingResourceSource | null; inventories?: readonly (InventoryAnswers | undefined)[]}
   | {kind: 'Legacy'; draft: LegacyImportDraft}
   | {kind: 'Sources'; id: string};
 type Output = {kind: 'Startup'; value: StartupImportResult}
@@ -26,8 +27,8 @@ type Output = {kind: 'Startup'; value: StartupImportResult}
   | {kind: 'Sources'; value: JsonValue};
 
 export async function structuredStartup(owner: LiteratureTraceService, database: SharedDatabase, key: string | null,
-  draft: StartupImportDraft, writing: WritingResourceSource | null): Promise<StartupImportResult> {
-  const output = await readingOperation(owner, database, key, {kind: 'Startup', draft, writing});
+  draft: StartupImportDraft, writing: WritingResourceSource | null, inventories?: readonly (InventoryAnswers | undefined)[]): Promise<StartupImportResult> {
+  const output = await readingOperation(owner, database, key, {kind: 'Startup', draft, writing, ...(inventories === undefined ? {} : {inventories})});
   if (output.kind === 'Startup') return output.value;
   throw traceError('plugin_host_response_mismatch', '启动导入结果种类不匹配。');
 }
@@ -161,7 +162,7 @@ async function worker(database: SharedDatabase, resources: ReadingEvidenceResour
         try {
           let output: Output;
           switch (operation.kind) {
-            case 'Startup': output = {kind: 'Startup', value: await structuredResources.importStartupWithEvidence(source, db, operation.draft, operation.writing)}; break;
+            case 'Startup': output = {kind: 'Startup', value: await structuredResources.importStartupWithEvidence(source, db, operation.draft, operation.writing, operation.inventories)}; break;
             case 'Legacy':
               if (source === null) throw new structuredResources.Error('Invalid', '来源提供者不可用');
               output = {kind: 'Resources', value: await structuredResources.importLegacyWithEvidence(source, db, operation.draft)}; break;
