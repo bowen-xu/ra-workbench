@@ -84,6 +84,7 @@ export async function runtimeSourceRead(this: ResourceTools, call: ToolCall, sig
     checkModelSignal(signal);
     return contextOutput({ok: true, value});
   } catch (cause) {
+    checkModelSignal(signal);
     if (cause instanceof Error) return contextOutput({ok: false, error: cause});
     throw new RunError('ToolUnavailable');
   } finally {await guard.close();}
