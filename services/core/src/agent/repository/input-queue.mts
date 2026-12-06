@@ -9,7 +9,7 @@ import {SqlRepositoryError} from './sql-error.mts'; import * as editBody from '.
 export {pauseOnStartup} from './input-queue/startup.mts'; export {pauseForTurnChecked} from './input-queue/stop.mts';
 export {pauseIn as pauseForHistoryRewriteIn, requireStartableIn} from './input-queue/history-rewrite.mts';
 export {admitAndResumeChecked, admitChecked, admitCheckedWithImages, admitInTx} from './input-queue/admission.mts';
-export {preparePreviewChecked, preparePreviewIn, prepareResolvedPreviewIn} from './input-queue/preview.mts';
+export {preparePreviewChecked, preparePreviewIn, prepareResolvedPreviewIn, preparedHeadIn, claimableHeadIn, claimPreviewIn} from './input-queue/preview.mts';
 export {type UnstartedQueueAdmission, listUnstartedChecked} from './input-queue/unstarted.mts';
 export * as startInspection from './input-queue/start-inspection.mts'; export {readPendingPreviewChecked} from './input-queue/recovery.mts';
 export {cancelPreviewChecked, cancelPreviewIn, readCancelPreviewReceipt} from './input-queue/cancel-preview.mts';

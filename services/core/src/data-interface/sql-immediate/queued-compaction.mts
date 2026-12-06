@@ -16,7 +16,8 @@ export function prepareReceiptIdentity(operation: string, command: string): Rece
 function identity(operationId: string, kind: string, command: string): ReceiptIdentity {
   return {operationId, kind, version: 1, fingerprint: createHash('sha256').update(`${kind}:1:${command}`).digest()};
 }
-function failure(operation: string, fence: ReadFence, phase: string, error: unknown): SqlImmediateFailure {
+/** The failure of a queued compaction's preparation as Core's own operation reported it; the participant that settles a preparation a package materializes reports the same (as `queuedCompactionFailure`). */
+export function failure(operation: string, fence: ReadFence, phase: string, error: unknown): SqlImmediateFailure {
   if (!(error instanceof SqlMutationError)) throw error;
   if (error.kind === 'Sql') return receipts.storage(operation, fence, phase, error.original);
   if (!(error.original instanceof CatalogError)) throw error.original;
