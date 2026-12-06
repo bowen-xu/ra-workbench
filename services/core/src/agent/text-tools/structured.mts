@@ -37,7 +37,7 @@ export class StructuredBackend implements TextBackend{
  commitNative(request:string,changes:TextChange[],binding:native.NoteTraceBinding){return native.commitNative(this,request,changes,binding);}
  beginCommit(db:Connection,requestId:string,changes:readonly TextChange[]){return write.beginCommit(this,db,requestId,changes);}
  prepareWrite(db:Connection,requestId:string,change:TextChange,results:TargetResult[],reading:resourceTools.FrozenReadingEvidence|null){return write.prepareWrite(this,db,requestId,change,results,reading);}
- publishWrite(db:Connection,requestId:string,prepared:write.PreparedTarget,outcome:resources.WriteResult,results:TargetResult[],observed?:configuration.CreatedObservation){return write.publishWrite(this,db,requestId,prepared,outcome,results,observed);}
+ publishWrite(db:Connection,requestId:string,prepared:write.PreparedTarget,outcome:resources.WriteResult,results:TargetResult[],observed?:configuration.ConfigurationObservation){return write.publishWrite(this,db,requestId,prepared,outcome,results,observed);}
  finishCommit(db:Connection,requestId:string,results:TargetResult[]){return write.finishCommit(this,db,requestId,results);}
  unsettled(request:string,changes:readonly TextChange[],phase:string){return native.unsettled(this,request,changes,phase);}
 }

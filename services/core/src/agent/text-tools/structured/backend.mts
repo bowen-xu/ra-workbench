@@ -19,7 +19,7 @@ export async function commit(self:StructuredBackend,requestId:string,changes:Tex
  changes=structuredClone(changes);
  try{const prior=await self.query(requestId);if(prior!==null)return prior;}catch(cause){return patchJournal.unknownChanges(changes,patchJournal.unavailableReceipt(self.record,requestId,errorText(cause)));}
  const binding=self.store.nativeNoteTrace();if(binding!==null)return self.commitNative(requestId,changes,binding);
- let observed=changes.some(change=>change.before===null)?await configuration.observeCreated(self.store,self.record.conversation_id):undefined;
+ let observed=changes.some(change=>change.before===null)?await configuration.observeStoredConfiguration(self.store,self.record.conversation_id):undefined;
  let db;try{db=await self.store.connection();}catch(cause){return patchJournal.unknownChanges(changes,patchJournal.queryOwnerDiagnostic(self.record,requestId,cause));}
  try{
   const prior=await self.beginCommit(db.raw,requestId,changes);if(prior!==null)return prior;
@@ -36,7 +36,7 @@ export async function commit(self:StructuredBackend,requestId:string,changes:Tex
  }finally{await db.close();}
 }
 export async function query(self:StructuredBackend,requestId:string):Promise<TargetResult[]|null>{
- let observed:configuration.CreatedObservation|undefined,needsObservation=self.store.contextSourceProviders()!==null;
+ let observed:configuration.ConfigurationObservation|undefined,needsObservation=self.store.contextSourceProviders()!==null;
  for(;;){
   let db;try{db=await self.store.connection();}catch(cause){throw new Error(jsonText(patchJournal.queryOwnerDiagnostic(self.record,requestId,cause)));}
   try{
@@ -54,6 +54,6 @@ export async function query(self:StructuredBackend,requestId:string):Promise<Tar
     await self.store.notifyStructuredResourceChanged(outcome.resource.id,outcome.resource.paperId);return[await targetResult(db.raw,outcome,path)];
    }
   }finally{await db.close();}
-  observed=await configuration.observeCreated(self.store,self.record.conversation_id);
+  observed=await configuration.observeStoredConfiguration(self.store,self.record.conversation_id);
  }
 }

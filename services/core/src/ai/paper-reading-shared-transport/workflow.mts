@@ -9,6 +9,7 @@ import type {AiOverviewProfileContext} from '../candidate-contracts.mts';
 import type {NoteTraceBinding} from '../../runtime-plugins/literature-trace/binding.mts';
 import {NativeHostError,NativeProfile} from '../../runtime-plugins/native/index.mts';
 import {encodePayload} from '@research-assistant/workbench-backend-sdk/paper-context-wire';
+import {observeStoredConfiguration} from '../../agent/context-session/configuration.mts';
 import {AiError} from '../error.mts';
 import type {DecisionOrigin} from '../structured-resource-validation.mts';
 import type {PreparedPaperWorkflow,PaperTaskPrompt} from '../generation-hooks.mts';
@@ -25,10 +26,11 @@ export async function prepare(store:AppStore,conversation:string,request:string,
   if(decision.kind!=='submissionScope')throw mismatch(origin);
   if('Err' in decision.result)throw rejected(decision.result.Err,origin);
   const scope=decision.result.Ok;
+  const observed=frozen===null?await observeStoredConfiguration(store,conversation,true):undefined;
   const prepared=await store.clone().blocking(async local=>{
     await using db=await local.connection();const facts=new StructuredGenerationFacts(db.raw,local);
     if(!isDeepStrictEqual(await captureIn(facts,conversation,request),selection))throw changed(origin);
-    const grants=frozen?[...frozen.context]:await facts.grants(scope.paperId,scope.attachmentIds,conversation,scope.kind,selection.bundleId),target=await facts.target(scope.paperId,scope.kind),template=scope.kind==='portrait'?await facts.writableTemplate(scope.paperId,grants):null;
+    const grants=frozen?[...frozen.context]:await facts.grants(scope.paperId,scope.attachmentIds,conversation,scope.kind,selection.bundleId,observed),target=await facts.target(scope.paperId,scope.kind),template=scope.kind==='portrait'?await facts.writableTemplate(scope.paperId,grants):null;
     let prompt:PendingPrompt;
     if(frozen)prompt={kind:'frozen',value:{text:frozen.text,userInput:frozen.userInput}};
     else{

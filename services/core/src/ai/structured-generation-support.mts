@@ -4,6 +4,7 @@ import type {AppStore} from '../storage/app-store.mts';
 import type {ContextText,SubmissionInput} from '@research-assistant/agent-core/submission';
 import type {PromptResourceV1} from '@research-assistant/workbench-backend-sdk/analysis-workflow/prompt';
 import type {CompletionTemplateV1} from '@research-assistant/workbench-backend-sdk/analysis-workflow/submission';
+import type {ConfigurationObservation} from '../agent/context-session/configuration.mts';
 import {resource} from '../agent/context-session/resource-grants.mts';
 import {initial} from '../agent/execution/resource-context.mts';
 import * as resources from '../structured-resources/index.mts';
@@ -26,7 +27,7 @@ export class StructuredGenerationFacts {
   async present():Promise<boolean>{const row=await this.db.get("select exists(select 1 from sqlite_master where type='table' and name='structured_resources') as present") as SqlRow;return integer(row,'present')!==0n;}
   async run(conversation:string,request:string,kinds:readonly[string,string]){const row=await this.db.get('select r.id from ai_runs r join agent_legacy_ai_run_bindings b on b.ai_run_id=r.id where b.conversation_id=?1 and b.request_id=?2 and r.task_kind in (?3,?4)',[conversation,request,...kinds]) as SqlRow|undefined;return row?getRun(this.db,text(row,'id')):null;}
   async bundle(run:string){const row=await this.db.get('select id from ai_evidence_bundles where run_id=?1',[run]) as SqlRow;const id=text(row,'id');return [id,await loadBundle(this.db,id)] as const;}
-  grants(paper:string,attachments:readonly string[],conversation:string,kind:string,snapshot:string){return paperGrants(this.db,paper,attachments,conversation,kind,snapshot,this.store.writingResourceSource());}
+  grants(paper:string,attachments:readonly string[],conversation:string,kind:string,snapshot:string,observed?:ConfigurationObservation){return paperGrants(this.db,paper,attachments,conversation,kind,snapshot,this.store.writingResourceSource(),observed);}
   async target(paper:string,kind:string):Promise<StructuredTarget>{try{const value=await resources.findByPaper(this.db,paper,kind);return {id:value.id,sourceUri:value.sourceUri};}catch(cause){throw resourceError(cause);}}
   async promptTemplates():Promise<readonly[string,string]>{const root=this.store.agentConfigurationDirectory();try{return [await prompt(root,'structured-task'),await prompt(root,'structured-reading-contract')];}catch(cause){throw new AiError('InvalidInput',String(cause));}}
   async writableTemplate(paper:string,grants:readonly ContextText[]):Promise<readonly[string,string]|null>{const template=await this.target(paper,'readingTemplate');try{checkTarget(grants,template.id);return [template.id,template.sourceUri];}catch{return null;}}
