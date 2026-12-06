@@ -24,7 +24,7 @@ export const DIRECTORY_VARIABLE='RESEARCH_ASSISTANT_RUNTIME_PLUGIN_DIRECTORY';
 export interface CoreAsset{bytes:Uint8Array;mimeType:string;cspHeader:string|null}
 export interface RuntimePluginPlatform{protocol:Pick<Protocol,'handle'>;resourceDirectory():Promise<string>;appDataDirectory():Promise<string>;resolveAsset(path:string,https:boolean):Promise<CoreAsset|null>;configuredHeaders:HeadersInit|undefined;report(message:string):void}
 export interface RuntimeComposition{platform:RuntimePluginPlatform;catalog:RuntimePluginCatalog;nativePreview:NativePreviewService;literatureTrace:LiteratureTraceService;pluginData:PluginDataService}
-export function configure(platform:RuntimePluginPlatform):RuntimeComposition{const catalog=new RuntimePluginCatalog(process.env[DIRECTORY_VARIABLE]??null).withNativeWritingPreview(process.env.RESEARCH_ASSISTANT_NATIVE_WRITING_PREVIEW==='1'),nativePreview=new NativePreviewService(catalog),literatureTrace=new LiteratureTraceService(catalog),pluginData=new PluginDataService(catalog),composition={platform,catalog,nativePreview,literatureTrace,pluginData};platform.protocol.handle('ra-workbench-core',request=>response(platform,catalog,request));return composition;}
+export function configure(platform:RuntimePluginPlatform):RuntimeComposition{const catalog=new RuntimePluginCatalog(process.env[DIRECTORY_VARIABLE]??null).withNativeWritingPreview(process.env.RESEARCH_ASSISTANT_NATIVE_WRITING_PREVIEW==='1'),nativePreview=new NativePreviewService(catalog),literatureTrace=new LiteratureTraceService(catalog),pluginData=new PluginDataService(catalog,{backendEnvironment:async(pluginId,store)=>({'RESEARCH_ASSISTANT_PLUGIN_DATA':join(store.pluginWorkspacesDirectory(),pluginId)})}),composition={platform,catalog,nativePreview,literatureTrace,pluginData};platform.protocol.handle('ra-workbench-core',request=>response(platform,catalog,request));return composition;}
 export async function attachBundledPackages(app:RuntimeComposition){if(process.env[DIRECTORY_VARIABLE]===undefined){const directory=join(await app.platform.resourceDirectory(),'plugins');let exists=false;try{await access(directory);exists=true;}catch{}if(exists)app.catalog.attachBundledRoot(directory);}const dataDirectory=DEVELOPMENT_DATA?developmentDataDirectoryOverride()??await app.platform.appDataDirectory():await app.platform.appDataDirectory();await app.catalog.attachManagedRoot(join(dataDirectory,'plugins'));}
 export async function attachNoteTrace(app:RuntimeComposition,sources:AppStoreSources):Promise<AppStoreSources>{const packageKey=await bindingPackageKey(app,'RESEARCH_ASSISTANT_NATIVE_NOTE_TRACE_PACKAGE_KEY',NativeProfile.SourceTrace);if(packageKey===null)return sources;return{...sources,nativeNoteTrace:{service:app.literatureTrace,packageKey}};}
 /** Data of the packages selected for this run. A package whose declaration is
@@ -39,9 +39,13 @@ export async function attachPluginData(app:Pick<RuntimeComposition,'platform'|'c
   // The same packages' Agent tools and context sources reach sessions through the store.
   if(pluginData.length===0)return sources;
   const run:PluginToolRunner=call=>app.pluginData.run(call);
-  // The package receives the source as the session's context names it.
-  const provided=ContextSourceProviders.new(pluginData,read=>run({packageKey:read.provider.packageKey,capability:read.provider.capability,operation:read.provider.operation,
-    payload:{request:decodeJsonValue(ResourceSerde.encode(read.resource))},...(read.signal===undefined?{}:{signal:read.signal})}));
+  // The package receives the source as the session's context names it; a named
+  // question rides `request` instead of the resource (plan 6.5). Both branches
+  // carry the operation they were resolved with: `question` rewrites the
+  // provider to the declared question operation, and a content read without one
+  // is refused in `read`.
+  const provided=ContextSourceProviders.new(pluginData,read=>run({packageKey:read.provider.packageKey,capability:read.provider.capability!,operation:read.provider.operation!,
+    payload:read.question===undefined?{request:decodeJsonValue(ResourceSerde.encode(read.resource))}:{request:read.question},...(read.signal===undefined?{}:{signal:read.signal})}));
   // A kind two packages both claim stays with Core; neither package is asked against the other.
   if(provided.conflicts.length>0)app.platform.report(`上下文来源有多个提供方，改由工作台读取：${provided.conflicts.join('、')}`);
   // A kind of submission two packages both claim has no provider; neither is asked for its instructions.

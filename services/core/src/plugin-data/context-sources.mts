@@ -7,8 +7,15 @@ import {RESOURCE_KINDS, type ResourceKind} from '../agent/context-session/source
 
 export interface PluginContextSource {
   readonly kind: ResourceKind;
-  readonly operation: string;
-  readonly capability: string;
+  /** The content read of the source, outside Core's connection. Absent when the
+   * entry carries only questions (plan 6.5: the resource engine's named reads). */
+  readonly operation?: string;
+  readonly capability?: string;
+  /** The directory question of the kind (plan 6.5, first slice): the active
+   * manuscripts' identities and titles, or one manuscript's title. A declared
+   * read operation. */
+  readonly directory?: string;
+  readonly directoryCapability?: string;
 }
 
 const object = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -25,12 +32,23 @@ export function decodeContextSources(value: unknown, operations: readonly Plugin
   const kinds = new Set<string>();
   return value.map((item, index) => {
     const field = `agent.contextSources[${index}]`;
-    if (!object(item) || !exact(item, ['kind', 'operation'])) return fail(field);
+    if (!object(item) || !exact(item, ['kind', 'operation', 'directory'])) return fail(field);
     if (typeof item.kind !== 'string' || !RESOURCE_KINDS.includes(item.kind as ResourceKind) || kinds.has(item.kind)) return fail(`${field}.kind`);
+    // At least one question must be present: a bare kind answers nothing.
+    if (item.operation === undefined && item.directory === undefined) return fail(`${field}.operation`);
     kinds.add(item.kind);
     // An operation the package does not declare, or a write one, cannot read a source.
-    const operation = typeof item.operation === 'string' ? operations.find(candidate => candidate.name === item.operation) : undefined;
-    if (operation === undefined || operation.access !== 'read') return fail(`${field}.operation`);
-    return {kind: item.kind as ResourceKind, operation: operation.name, capability: operation.capability};
+    const named = (value: unknown, name: string): {name: string; capability: string} | undefined => {
+      if (value === undefined) return undefined;
+      const operation = typeof value === 'string' ? operations.find(candidate => candidate.name === value) : undefined;
+      if (operation === undefined || operation.access !== 'read') return undefined;
+      return {name: operation.name, capability: operation.capability};
+    };
+    const content = named(item.operation, `${field}.operation`);
+    if (item.operation !== undefined && content === undefined) return fail(`${field}.operation`);
+    const directory = named(item.directory, `${field}.directory`);
+    if (item.directory !== undefined && directory === undefined) return fail(`${field}.directory`);
+    return {kind: item.kind as ResourceKind, ...(content === undefined ? {} : {operation: content.name, capability: content.capability}),
+      ...(directory === undefined ? {} : {directory: directory.name, directoryCapability: directory.capability})};
   });
 }

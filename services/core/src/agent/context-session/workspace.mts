@@ -1,6 +1,7 @@
 // Original context_session/workspace.rs: editable directory is configuration on the same conversation identity.
 import {join} from 'node:path';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
+import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {Connection} from '../../storage/connection.mts';
 import type {AppStore} from '../../storage/index.mts';
 import {CatalogCommandError} from '../catalog-commands.mts';
@@ -11,21 +12,59 @@ export interface Change {conversationId: string; expectedDirectoryId: string | n
 export const DirectorySerde = defineSerde<Directory>({kind: 'struct', denyUnknown: false, fields: {manuscriptId: {shape: {kind: 'string'}}, title: {shape: {kind: 'string'}}, path: {shape: {kind: 'string'}}}});
 export const ChangeSerde = defineSerde<Change>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, expectedDirectoryId: {shape: {kind: 'option', item: {kind: 'uuid'}}}, directoryId: {shape: {kind: 'option', item: {kind: 'uuid'}}}}});
 function directory(id: string, title: string, root: string): Directory {return {manuscriptId: id, title, path: join(root, id, 'source')};}
+/** The plan-6.5 ask: the manuscript kind's directory question, answered by the
+ * providing package on its own connection. `null` when no package declares it. */
+type DirectoryAsk = (question: JsonValue) => Promise<unknown>;
+function directoryAsk(store: AppStore): DirectoryAsk | null {
+  const providers = store.contextSourceProviders();
+  if (providers === null || providers.provider('manuscript') === null) return null;
+  const provider = providers.provider('manuscript')!;
+  if (provider.directory === undefined) return null;
+  return question => providers.question('manuscript', 'directory', question);
+}
+/** The answer's only sanctioned shape: identities and titles the package serves. */
+function rowsOf(answer: unknown): ReadonlyArray<{readonly id: string; readonly title: string}> {
+  if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) throw new CatalogCommandError('Unavailable');
+  const list = (answer as {manuscripts?: unknown}).manuscripts;
+  if (!Array.isArray(list) || list.some(row => typeof row !== 'object' || row === null || typeof (row as {id?: unknown}).id !== 'string' || typeof (row as {title?: unknown}).title !== 'string')) throw new CatalogCommandError('Unavailable');
+  return list as ReadonlyArray<{readonly id: string; readonly title: string}>;
+}
+/** The conversation's bound manuscript: Core's own binding table, no join. */
+async function boundManuscript(db: Connection, conversation: string): Promise<string | null> {
+  try {const row = await db.get("select resource_id from agent_conversation_bindings where conversation_id=?1 and resource_kind='manuscript' order by resource_id limit 1", [conversation]); return row === undefined ? null : String(row.resource_id);} catch {throw new CatalogCommandError('Unavailable');}
+}
+/** The title by id: the package's ask when it declares the question, else Core's join. */
+async function titleBy(db: Connection, ask: DirectoryAsk | null, id: string, root: string): Promise<Directory | null> {
+  if (ask !== null) {const rows = rowsOf(await ask({question: 'title', id})); const row = rows[0]; return row === undefined ? null : directory(row.id, row.title, root);}
+  try {const row = await db.get('select id,title from manuscripts where id=?1 and status=\'active\'', [id]); return row === undefined ? null : directory(String(row.id), String(row.title), root);} catch {throw new CatalogCommandError('Unavailable');}
+}
 export async function read(db: Connection, id: string, root: string): Promise<Directory | null> {try {const row = await db.get("select m.id,m.title from agent_conversation_bindings b join manuscripts m on m.id=b.resource_id\n         where b.conversation_id=?1 and b.resource_kind='manuscript' order by b.resource_id limit 1", [id]); return row === undefined ? null : directory(String(row.id), String(row.title), root);} catch {throw new CatalogCommandError('Unavailable');}}
 export const agentReadContextDirectory = (store: AppStore, conversation: string) => readDirectory(store, conversation);
-export async function readDirectory(store: AppStore, conversation: string): Promise<Directory | null> {const guard = await store.connection(); try {return await read(guard.raw, conversation, store.manuscriptDirectory());} finally {await guard.close();}}
+export async function readDirectory(store: AppStore, conversation: string): Promise<Directory | null> {
+  const ask = directoryAsk(store);
+  if (ask !== null) {const guard = await store.connection(); let bound: string | null; try {bound = await boundManuscript(guard.raw, conversation);} finally {await guard.close();}
+    if (bound === null) return null;
+    const rows = rowsOf(await ask({question: 'title', id: bound})); const row = rows[0]; return row === undefined ? null : directory(row.id, row.title, store.manuscriptDirectory());}
+  const guard = await store.connection(); try {return await read(guard.raw, conversation, store.manuscriptDirectory());} finally {await guard.close();}
+}
 export const agentListContextDirectories = (store: AppStore) => listDirectories(store);
-export async function listDirectories(store: AppStore): Promise<Directory[]> {const guard = await store.connection(); try {const rows = await guard.raw.all("select id,title from manuscripts where status='active' order by title,id"); return rows.map(row => directory(String(row.id), String(row.title), store.manuscriptDirectory()));} catch {throw new CatalogCommandError('Unavailable');} finally {await guard.close();}}
-export async function changeIn(db: Connection, request: Change, watermark: bigint, root: string): Promise<Directory | null> {
+export async function listDirectories(store: AppStore): Promise<Directory[]> {
+  const ask = directoryAsk(store);
+  if (ask !== null) {const rows = rowsOf(await ask({question: 'list'})); return rows.map(row => directory(row.id, row.title, store.manuscriptDirectory()));}
+  const guard = await store.connection(); try {const rows = await guard.raw.all("select id,title from manuscripts where status='active' order by title,id"); return rows.map(row => directory(String(row.id), String(row.title), store.manuscriptDirectory()));} catch {throw new CatalogCommandError('Unavailable');} finally {await guard.close();}
+}
+export async function changeIn(db: Connection, request: Change, watermark: bigint, root: string, ask: DirectoryAsk | null = null): Promise<Directory | null> {
+  // The package answers before Core takes the transaction; the swap stays Core's.
+  if (request.directoryId !== null && ask !== null) {const rows = rowsOf(await ask({question: 'title', id: request.directoryId})); if (rows.length === 0) throw new CatalogCommandError('NotFound');}
   try {await db.exec('BEGIN IMMEDIATE');} catch {throw new CatalogCommandError('Unavailable');}
-  try {let valid; try {valid = Boolean((await db.get('select exists(select 1 from agent_conversations where id=?1 and archived=0 and durable_count=?2) as valid', [request.conversationId, watermark]))?.valid);} catch {throw new CatalogCommandError('Unavailable');} const current = await read(db, request.conversationId, root); if (!valid || (current?.manuscriptId ?? null) !== request.expectedDirectoryId) throw new CatalogCommandError('Conflict');
-    if (request.directoryId !== null) {let active; try {active = Boolean((await db.get("select exists(select 1 from manuscripts where id=?1 and status='active') as active", [request.directoryId]))?.active);} catch {throw new CatalogCommandError('Unavailable');} if (!active) throw new CatalogCommandError('NotFound');}
+  try {let valid; try {valid = Boolean((await db.get('select exists(select 1 from agent_conversations where id=?1 and archived=0 and durable_count=?2) as valid', [request.conversationId, watermark]))?.valid);} catch {throw new CatalogCommandError('Unavailable');} const current = ask !== null ? await boundManuscript(db, request.conversationId) : (await read(db, request.conversationId, root))?.manuscriptId ?? null; if (!valid || current !== request.expectedDirectoryId) throw new CatalogCommandError('Conflict');
+    if (request.directoryId !== null && ask === null) {let active; try {active = Boolean((await db.get("select exists(select 1 from manuscripts where id=?1 and status='active') as active", [request.directoryId]))?.active);} catch {throw new CatalogCommandError('Unavailable');} if (!active) throw new CatalogCommandError('NotFound');}
     try {await db.run("delete from agent_conversation_bindings where conversation_id=?1 and resource_kind='manuscript'", [request.conversationId]); if (request.directoryId !== null) await db.run("insert into agent_conversation_bindings(conversation_id,resource_kind,resource_id) values (?1,'manuscript',?2)", [request.conversationId, request.directoryId]);} catch {throw new CatalogCommandError('Unavailable');}
-    const result = await read(db, request.conversationId, root); try {await db.exec('COMMIT');} catch {throw new CatalogCommandError('Unavailable');} return result;
+    const result = ask !== null ? (request.directoryId === null ? null : await titleBy(db, ask, request.directoryId, root)) : await read(db, request.conversationId, root); try {await db.exec('COMMIT');} catch {throw new CatalogCommandError('Unavailable');} return result;
   } finally {if (db.inTransaction) await db.exec('ROLLBACK');}
 }
 export const agentSetContextDirectory = (store: AppStore, catalog: SqliteConversationCatalog, sessions: AgentSessionService, request: Change) => setDirectory(store, catalog, sessions, request);
 export async function setDirectory(store: AppStore, catalog: SqliteConversationCatalog, sessions: AgentSessionService, request: Change): Promise<Directory | null> {
   // Eager owned job keeps the same admission reservation until SQL actually settles.
-  const worker = (async () => {let reserved; try {reserved = sessions.tasks().reserveIdle(request.conversationId);} catch {throw new CatalogCommandError('Busy');} using reservation = reserved; if ((await catalog.read(request.conversationId, null)).archived) throw new CatalogCommandError('Conflict'); let snapshot; try {snapshot = await catalog.exportSnapshot(request.conversationId);} catch {throw new CatalogCommandError('Unavailable');} if (snapshot.turns.some(turn => turn.outcome === null)) throw new CatalogCommandError('Busy'); const guard = await store.connection(); try {return await changeIn(guard.raw, request, snapshot.watermark, store.manuscriptDirectory());} finally {await guard.close();}})(); return worker;
+  const worker = (async () => {let reserved; try {reserved = sessions.tasks().reserveIdle(request.conversationId);} catch {throw new CatalogCommandError('Busy');} using reservation = reserved; if ((await catalog.read(request.conversationId, null)).archived) throw new CatalogCommandError('Conflict'); let snapshot; try {snapshot = await catalog.exportSnapshot(request.conversationId);} catch {throw new CatalogCommandError('Unavailable');} const guard = await store.connection(); try {return await changeIn(guard.raw, request, snapshot.watermark, store.manuscriptDirectory(), directoryAsk(store));} finally {await guard.close();}})(); return worker;
 }

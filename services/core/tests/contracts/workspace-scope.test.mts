@@ -36,6 +36,9 @@ import {confirmAdmitted, confirmBoundWorkspace} from '../../src/agent/workspace-
 import {KIND, kindsWith, scopeKinds, confirmedScope} from './package-kind-fixture.mts';
 import {prepared, executionWorkspaces, WorkspaceError, fixtureWithObjects, existing, discovery, undoDiscovery, CommandError, sqlCount, Scope} from '../original/agent/writing-submission-original/workspace-original-fixture.mts';
 import {sql} from '../original/runtime-plugins/project-role/workspace-original-sql.mts';
+import {ContextSourceProviders} from '../../src/agent/context-session/source-providers.mts';
+import {listDirectories, readDirectory, changeIn} from '../../src/agent/context-session/workspace.mts';
+import {CatalogCommandError} from '../../src/agent/catalog-commands.mts';
 import {mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import * as trust from '../../src/agent/instruction-trust-commands.mts';
@@ -291,4 +294,43 @@ test('the Git version listing asks once about the resource alone; a resource the
   assert.deepEqual(asks.splice(0), [admitted(unknown)]);
   // A check no package can answer is not "not found".
   await assert.rejects(git.listVersions(f.store.withSessionKinds(undefined), {manuscriptId: unknown, limit: null}), gitRefused('GitUnavailable'));
+});
+
+test('the context directory asks the manuscript package its declared question; a kind no package declares reads as before', async t => {
+  const f = await fixtureWithObjects(t), other = randomUUID(), marker = 'Served by the package';
+  const asked: unknown[] = [];
+  const {providers} = ContextSourceProviders.new([{pluginId: 'synthetic', packageKey: 'c'.repeat(64),
+    contextSources: [{kind: 'manuscript', directory: 'list_context_manuscripts', directoryCapability: 'writing.project-files'}]}],
+  async read => {asked.push(read.question); const question = (read.question as {question?: string} | undefined)?.question;
+    if (question === 'list') return {manuscripts: [{id: other, title: marker}]};
+    const id = (read.question as {id?: string}).id;
+    return id === f.manuscript || id === other ? {manuscripts: [{id, title: marker}]} : {manuscripts: []};});
+  const store = f.store.withContextSourceProviders(providers!);
+  // The ask replaces the read: the package's list is all Core serves, and the bound
+  // manuscript's title is the package's answer, not the joined row.
+  assert.deepEqual((await listDirectories(store)).map(row => [row.manuscriptId, row.title]), [[other, marker]]);
+  const bound = await readDirectory(store, f.conversation);
+  assert.equal(bound?.manuscriptId, f.manuscript); assert.equal(bound?.title, marker);
+  // A change asks before the transaction: present, it swaps and returns the ask's title.
+  const guard = await f.store.connection();
+  try {const watermark = BigInt((await guard.raw.get('select durable_count from agent_conversations where id=?1', [f.conversation]) as {durable_count: bigint | number}).durable_count);
+    const change = await changeIn(guard.raw, {conversationId: f.conversation, expectedDirectoryId: f.manuscript, directoryId: other}, watermark, f.root, question => providers!.question('manuscript', 'directory', question));
+    assert.equal(change?.manuscriptId, other); assert.equal(change?.title, marker);
+    const bindings = await guard.raw.all("select resource_id from agent_conversation_bindings where conversation_id=?1 and resource_kind='manuscript'", [f.conversation]);
+    assert.deepEqual(bindings.map(row => String(row.resource_id)), [other]);
+    // Gone by the package's answer: not found, and nothing bound.
+    await assert.rejects(changeIn(guard.raw, {conversationId: f.conversation, expectedDirectoryId: other, directoryId: randomUUID()}, watermark, f.root,
+      question => providers!.question('manuscript', 'directory', question)), error => error instanceof CatalogCommandError && error.kind === 'NotFound');
+    assert.deepEqual((await guard.raw.all("select resource_id from agent_conversation_bindings where conversation_id=?1 and resource_kind='manuscript'", [f.conversation])).map(row => String(row.resource_id)), [other]);
+  } finally {await guard.close();}
+  // The questions were exactly the directory ones: the list, the bound read,
+  // the change's pre-transaction check and its result, and the refused change.
+  assert.deepEqual(asked.map(question => (question as {question?: string}).question), ['list', 'title', 'title', 'title', 'title']);
+  // Without a provider the kind reads as before: Core's own active rows.
+  const plain = await listDirectories(f.store);
+  assert.deepEqual(plain.map(row => row.manuscriptId), [f.manuscript]);
+  // A kind whose provider declares no question still reads as before.
+  const silent = ContextSourceProviders.new([{pluginId: 'synthetic', packageKey: 'c'.repeat(64),
+    contextSources: [{kind: 'manuscriptFile', operation: 'read_context_source', capability: 'writing.project-files'}]}], async () => null).providers;
+  assert.deepEqual((await listDirectories(f.store.withContextSourceProviders(silent!))).map(row => row.manuscriptId), [f.manuscript]);
 });

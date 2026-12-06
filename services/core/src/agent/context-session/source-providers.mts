@@ -19,6 +19,9 @@ export interface ContextSourceProvider extends PluginContextSource {
 export interface ContextSourceRead {
   readonly provider: ContextSourceProvider;
   readonly resource: Resource;
+  /** A named question of the kind (plan 6.5): the payload rides `request` instead
+   * of the resource, and the operation is the declared one for the question. */
+  readonly question?: JsonValue;
   readonly signal?: AbortSignal;
 }
 /** Runs the provider's operation. A failure the package declared for it reaches
@@ -52,8 +55,20 @@ export class ContextSourceProviders {
    * the shape of a context source, or the provider's machinery has failed. */
   async read(resource: Resource, signal?: AbortSignal): Promise<ContextText> {
     const provider = this.provider(resource.kind);
-    if (provider === null) throw new Error('SourceUnavailable');
+    if (provider === null || provider.operation === undefined || provider.capability === undefined) throw new Error('SourceUnavailable');
     const value = await this.run({provider, resource, ...(signal === undefined ? {} : {signal})});
     return ContextTextSerde.decode(encodeCanonicalJsonValue(value as JsonValue));
+  }
+
+  /** A named question of the kind, answered by the declared operation on the
+   * package's own connection. Refused when the kind's provider declares none. */
+  async question(kind: string, name: 'directory', payload: JsonValue, signal?: AbortSignal): Promise<unknown> {
+    const provider = this.provider(kind);
+    if (provider === null) throw new Error('SourceUnavailable');
+    if (name === 'directory' && (provider.directory === undefined || provider.directoryCapability === undefined)) throw new Error('SourceUnavailable');
+    const asked: ContextSourceProvider = name === 'directory' ? {...provider, operation: provider.directory!, capability: provider.directoryCapability!} : provider;
+    // A placeholder resource: the question's payload replaces it in the dispatch.
+    const resource = {kind: provider.kind, resourceId: ''} as unknown as Resource;
+    return await this.run({provider: asked, resource, question: payload, ...(signal === undefined ? {} : {signal})});
   }
 }
