@@ -20,7 +20,7 @@ export async function materializeWithContext(tx: Connection, store: AppStore, re
   try {
     await checkConversation(tx, request.conversationId); const context = await grantsWithScope(tx, request.resources, contextScope(store.writingResourceSource(), writing), labels);
     if (request.retrieval !== null) {const source = store.retrievalTraceSource(); if (source === null) throw new Error('SourceUnavailable'); try {context.push(await consumeIn(source, tx, request.retrieval, RetrievalScope.Conversation(request.conversationId)));} catch {throw new Error('SourceUnavailable');}}
-    const queuedInput = structuredClone(request.userInput), userInput = [...request.userInput]; await resolveWithContext(tx, store, userInput, context, writing); let skills, instructions;
+    const queuedInput = structuredClone(request.userInput), userInput = [...request.userInput]; await resolveWithContext(tx, store, userInput, context, writing, labels); let skills, instructions;
     try {[skills, instructions] = await freezeApplication(store.agentConfigurationDirectory(), request.text, userInput); await validateMentions(store, tx, userInput, context);} catch {throw new Error('InvalidInput');}
     let remote; try {remote = await freezeRemoteCompaction(store.agentConfigurationDirectory(), model[0]);} catch {throw new Error('Unavailable');}
     const input:SubmissionInput = {remoteCompactionV2: remote, text: request.text, userInput, skillInstructions: instructions, model: model[0], reasoningEffort: model[1], serviceTier: model[2], context, instructions: [], instructionConfigs: [], skills};
