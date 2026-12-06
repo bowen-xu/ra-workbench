@@ -162,6 +162,9 @@
   "test:updater-signature": "node --experimental-transform-types --test scripts/minisign-verify.test.mts",
   "test:updater-manifest": "node --experimental-transform-types --test scripts/updater-manifest.test.mts",
   "test:release-artifacts": "node --experimental-transform-types --test scripts/release-artifacts.test.mts",
-  "test:release-staging": "node --experimental-transform-types --test scripts/release-staging.test.mts"
+  "test:release-staging": "node --experimental-transform-types --test scripts/release-staging.test.mts",
+    "check:core-plugin-cache": "node scripts/build-core-runtime.mts --with-bootstrap-tests && node --no-experimental-strip-types --test services/core/lib/tests/contracts/plugin-cache.test.mjs services/core/lib/tests/contracts/plugin-operations.test.mjs",
+    "check:note-embed-block": "node scripts/build-core-runtime.mts --with-note-embed-tests && node --no-experimental-strip-types --test services/core/lib/tests/contracts/note-embed-block.test.mjs",
+    "check:plugin-preview": "tsc -p scripts/tsconfig.plugin-preview.json --pretty false && node --experimental-transform-types --test scripts/plugin-combined-preview.test.mts && node --experimental-transform-types scripts/check-plugin-combined-preview.mts"
   }
 }
