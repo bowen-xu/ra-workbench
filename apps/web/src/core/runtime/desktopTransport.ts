@@ -1,4 +1,5 @@
 import type {DesktopBridge, DesktopPlatform, DesktopRuntimeFailure} from '../../../../desktop/src/shared/desktop-protocol';
+import {decodeJsonValue, encodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 
 function object(value: unknown): value is Record<string, unknown> {return value !== null && typeof value === 'object' && !Array.isArray(value);}
 function functionAt(value: Record<string, unknown>, key: string): boolean {return typeof value[key] === 'function';}
@@ -43,4 +44,20 @@ export async function invokeDesktop<T>(command: string, args?: Record<string, un
   }
   if (reply.result.kind === 'bytes') return reply.result.bytes as T;
   const value: unknown = JSON.parse(reply.result.json); return value as T;
+}
+
+/** Exact plugin JSON uses the existing string bridge without changing other commands. */
+export async function invokeDesktopExact<T extends JsonValue>(command: string, args: JsonValue): Promise<T> {
+  const bridge = desktopBridge(); if (!bridge) throw Object.assign(new Error('Desktop bridge is unavailable'), {code: 'DESKTOP_BRIDGE_UNAVAILABLE'});
+  let json: string;
+  try {json = new TextDecoder().decode(encodeJsonValue(args));}
+  catch (cause) {throw Object.assign(new Error('插件请求不是有效的精确 JSON', {cause}), {code: 'plugin_transport_payload_invalid'});}
+  const reply = await bridge.invoke(command, json);
+  if (reply.command !== command) throw Object.assign(new Error('Desktop command reply does not match the request'), {code: 'DESKTOP_COMMAND_REPLY_INVALID'});
+  if (!reply.ok) {
+    if (reply.error.kind === 'declared') throw decodeJsonValue(new TextEncoder().encode(reply.error.json));
+    throw runtimeError(command, reply.requestId, reply.error.failure);
+  }
+  if (reply.result.kind !== 'json') throw Object.assign(new Error('Desktop command did not return JSON'), {code: 'DESKTOP_COMMAND_REPLY_INVALID'});
+  return decodeJsonValue(new TextEncoder().encode(reply.result.json)) as T;
 }

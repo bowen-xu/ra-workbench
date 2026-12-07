@@ -1,7 +1,7 @@
-import type {PluginTransport, PluginTransportErrorCode, PluginTransportRequest, PluginTransportSettlement} from "@research-assistant/workbench-sdk/transport";
+import type {PluginTransport, PluginTransportErrorCode, PluginTransportRequest, PluginTransportExactRequest, PluginExactJsonValue, PluginTransportSettlement} from "@research-assistant/workbench-sdk/transport";
 import type {BuiltinCapabilityContract} from "@research-assistant/workbench-sdk";
 import {getAppRuntime} from "../appRuntime";
-import {invoke} from "../platformCore";
+import {invoke, invokeExact} from "../platformCore";
 
 /** The single Core command behind every plugin operation. Core checks the
  * package, its capability and the operation again before anything runs. */
@@ -46,6 +46,15 @@ export function createPluginTransport({pluginId, packageKey, capabilities, admit
       throw failure("plugin_transport_unavailable", "当前工作台未接入插件数据服务。", {capability, operation});
     return await dispatch(PLUGIN_OPERATION_COMMAND, {packageKey, capability, operation, payload: {...payload}, ...(requestId === undefined ? {} : {requestId})}) as TResponse;
   }
+  async function sendExact<TResponse extends PluginExactJsonValue>(capability: string, operation: string,
+    payload: Readonly<Record<string, PluginExactJsonValue>> | undefined, requestId?: string): Promise<TResponse> {
+    if (getAppRuntime() !== runtime)
+      throw failure("plugin_transport_runtime_replaced", "原工作台运行时已替换，未向新数据源重放操作。", {capability, operation});
+    if (runtime.mode !== "desktop" || packageKey === undefined)
+      throw failure("plugin_transport_unavailable", "当前工作台未接入精确 JSON 传输。", {capability, operation});
+    return invokeExact<TResponse>(PLUGIN_OPERATION_COMMAND, {packageKey, capability, operation, payload: {...payload},
+      valueFormat: "exact-json", ...(requestId === undefined ? {} : {requestId})});
+  }
   function observe<TResponse>(work: Promise<TResponse>, signal: AbortSignal | undefined, aborted: () => Error): Promise<TResponse> {
     if (!signal) return work;
     return new Promise<TResponse>((resolve, reject) => {
@@ -72,6 +81,15 @@ export function createPluginTransport({pluginId, packageKey, capabilities, admit
       const aborted = () => failure("plugin_transport_aborted", "调用方已停止等待；已接受的操作不会撤销。", {capability, operation});
       if (signal?.aborted) throw aborted();
       return observe(send<TResponse>(capability, operation, payload, requestId), signal, aborted);
+    },
+    async requestExact<TResponse extends PluginExactJsonValue>({capability, operation, payload, requestId, signal}: PluginTransportExactRequest): Promise<TResponse> {
+      requireOpen(capability, operation);
+      requireCapability(capability, operation);
+      requirePayload(payload);
+      requireRequestId(requestId, capability, operation);
+      const aborted = () => failure("plugin_transport_aborted", "调用方已停止等待；已接受的操作不会撤销。", {capability, operation});
+      if (signal?.aborted) throw aborted();
+      return observe(sendExact<TResponse>(capability, operation, payload, requestId), signal, aborted);
     },
     prepareSettlement({capability, operation, requestId}: {readonly capability: string; readonly operation: string; readonly requestId?: string}): PluginTransportSettlement {
       requireOpen(capability, operation);

@@ -38,6 +38,17 @@ it("rejects a new guarded-note consumer before import on an old host, while acce
   expect(importModule).toHaveBeenCalledTimes(2);
 });
 
+it("rejects an exact transport consumer before evaluating it on an old host", async () => {
+  const required = {id: "core.plugin-transport.exact-json", version: 1, provider: "core"};
+  const candidate = manifest("exact_fixture", {consumes: {required: [required], optional: []}});
+  const oldHost = setup(catalog(candidate));
+  await expect(oldHost.loader.load()).rejects.toMatchObject({code: "plugin_capability_missing", diagnostic: {capabilityId: required.id}});
+  expect(oldHost.importModule).not.toHaveBeenCalled();
+  const importModule = vi.fn(async () => ({activate() {}}));
+  const newHost = createRuntimePluginLoader({gateway: {discover: async () => catalog(candidate)}, importModule, coreCapabilities: [required]});
+  expect((await newHost.load()).plugins).toHaveLength(1); expect(importModule).toHaveBeenCalledOnce();
+});
+
 it("accepts an empty catalog without importing or activating code", async () => {
   const state = setup(catalog());
   expect(await state.loader.load()).toEqual({plugins: [], bindings: [], unavailableOptional: []});

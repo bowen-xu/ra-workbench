@@ -18,7 +18,7 @@ import { WorkspacePresentationProvider, type WorkspacePresentation } from "../co
 import { useNoteDocumentTabHost } from "../core/features/notes/workspace/useNoteDocumentTabHost";
 import { useTextDocuments } from "../core/components/text-editor/useTextDocuments";
 import {createPluginManagementGateway} from "../core/services/pluginManagementGateway";
-import {coreCapabilities} from "./coreCapabilities";
+import {desktopCoreCapabilities} from "./coreCapabilities";
 import { notify } from "../core/public/feedback";
 import { AppWindowToolbar } from "../core/public/workbench";
 import { useWorkspaceNavigation, type WorkspaceView, type WorkspaceLocation } from "../core/useWorkspaceNavigation";
@@ -72,8 +72,9 @@ const emptyPluginStatuses = () => EMPTY_PLUGIN_STATUSES;
 const initialLoadComplete = () => true;
 
 function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpen = false, initialLocation}: {readonly composition: WorkbenchComposition; readonly runtimeWriting: RuntimeWritingRole; readonly runtimePlugins?: RuntimePluginWorkbench; readonly initialChatOpen?: boolean; readonly initialLocation?: WorkspaceLocation}): React.JSX.Element {
+  // Browser and preview never construct the desktop-only package manager.
   const pluginManagement = useMemo(() => isDesktopRuntime() ? createPluginManagementGateway({
-    coreCapabilities, readRuntime: runtimePlugins?.getSnapshot ?? emptyPluginStatuses,
+    coreCapabilities: desktopCoreCapabilities, readRuntime: runtimePlugins?.getSnapshot ?? emptyPluginStatuses,
     isInitialLoadComplete: runtimePlugins?.isInitialLoadComplete ?? initialLoadComplete,
     ...(runtimePlugins ? {subscribe: (listener: () => void) => {
       const runtime = runtimePlugins.subscribe(listener);

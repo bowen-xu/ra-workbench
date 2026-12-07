@@ -2,9 +2,10 @@
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import type {DesktopBridge, DesktopEvent} from '../../../../desktop/src/shared/desktop-protocol';
 import {getAppRuntime, selectAppRuntime} from './appRuntime';
-import {desktopBridge, hasElectronBridge} from './desktopTransport';
+import {desktopBridge, hasElectronBridge, invokeDesktopExact} from './desktopTransport';
 import {invoke} from './platformCore';
 import {listen} from './platformEvents';
+import {createPluginTransport} from './plugins/pluginTransport';
 
 const previous = getAppRuntime();
 const nativeInvoke = vi.fn<DesktopBridge['invoke']>();
@@ -48,6 +49,36 @@ it('keeps binary replies as their original ArrayBuffer', async () => {
   const bytes = new Uint8Array([0, 255, 128]).buffer;
   nativeInvoke.mockResolvedValue({command: 'read_note', requestId: 'request-1', ok: true, result: {kind: 'bytes', bytes}});
   await expect(invoke('read_note')).resolves.toBe(bytes);
+});
+
+it('uses exact JSON for an opted-in command and leaves ordinary commands unchanged', async () => {
+  nativeInvoke.mockResolvedValueOnce({command: 'request_plugin_operation', requestId: 'r', ok: true,
+    result: {kind: 'json', json: '{"large":9007199254740993,"negativeZero":-0.0,"wholeReal":1.0}'}});
+  const result = await invokeDesktopExact('request_plugin_operation', {payload: {large: 9007199254740993n, negativeZero: -0, wholeReal: 1}});
+  expect(result).toEqual({large: 9007199254740993n, negativeZero: -0, wholeReal: 1});
+  const [command, wire] = nativeInvoke.mock.calls[0]!;
+  expect(command).toBe('request_plugin_operation');
+  expect(wire).toContain('9007199254740993'); expect(wire).toContain('-0.0'); expect(wire).toContain('1.0');
+});
+
+it('keeps exact declared errors and rejects invalid values before dispatch', async () => {
+  nativeInvoke.mockResolvedValueOnce({command: 'x', requestId: 'r', ok: false,
+    error: {kind: 'declared', json: '{"code":"conflict","revision":9007199254740993,"zero":-0.0}'}});
+  await expect(invokeDesktopExact('x', {})).rejects.toEqual({code: 'conflict', revision: 9007199254740993n, zero: -0});
+  await expect(invokeDesktopExact('x', {bad: Infinity})).rejects.toMatchObject({code: 'plugin_transport_payload_invalid'});
+  expect(nativeInvoke).toHaveBeenCalledTimes(1);
+});
+
+it('routes exact plugin values through the actual renderer transport and desktop bridge', async () => {
+  nativeInvoke.mockResolvedValueOnce({command: 'request_plugin_operation', requestId: 'r', ok: true,
+    result: {kind: 'json', json: '{"nested":[9007199254740993,-0.0]}'}});
+  const transport = createPluginTransport({pluginId: 'fixture', packageKey: 'a'.repeat(64),
+    capabilities: [{id: 'fixture.data', version: 1}], admit() {}, isActive: () => true});
+  await expect(transport.requestExact!({capability: 'fixture.data', operation: 'read',
+    payload: {nested: [9007199254740993n, -0]}})).resolves.toEqual({nested: [9007199254740993n, -0]});
+  const wire = nativeInvoke.mock.calls[0]![1];
+  expect(wire).toContain('"valueFormat":"exact-json"'); expect(wire).toContain('9007199254740993'); expect(wire).toContain('-0.0');
+  transport.close();
 });
 it('rejects a reply for another command', async () => {
   nativeInvoke.mockResolvedValue({command: 'other', requestId: 'request-1', ok: true, result: {kind: 'json', json: 'null'}});

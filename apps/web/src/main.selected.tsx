@@ -9,7 +9,7 @@ import {StructuredResourceStartupGate} from "./core/runtime/StructuredResourceSt
 import {DeveloperModeProvider} from "./core/features/settings/DeveloperMode";
 import {ApplicationScrollbars} from "./core/components/scroll/ApplicationScrollbars";
 import {notify} from "./core/services/notifications";
-import {coreCapabilities} from "./app/coreCapabilities";
+import {desktopCoreCapabilities} from "./app/coreCapabilities";
 import {createRuntimePluginWorkbench} from "./app/runtime/plugins/runtimePluginWorkbench";
 import {pluginFailureText} from "./core/runtime/plugins/pluginFailureText";
 import {getAppStorage} from "./core/runtime/appStorage";
@@ -59,7 +59,7 @@ async function bootstrap() {
       const loading = installRuntimePluginLoading({
         loader: createRuntimePluginLoader({
           gateway: {discover: () => invoke("list_runtime_plugin_packages")},
-          coreCapabilities,
+          coreCapabilities: desktopCoreCapabilities,
           isolateFailures: true,
         }),
         isolateFailures: true,

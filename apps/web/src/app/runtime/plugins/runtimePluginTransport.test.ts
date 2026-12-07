@@ -10,14 +10,14 @@ import {getOptionalCapability} from "../../../core/public/domainCapabilities";
 import {resolveHostPort} from "../../../core/public/hostPorts";
 import {createRuntimePluginWorkbench, type RuntimePluginWorkbench} from "./runtimePluginWorkbench";
 
-const native = vi.hoisted(() => ({invoke: vi.fn()}));
-vi.mock("../../../core/runtime/platformCore", () => ({invoke: native.invoke}));
+const native = vi.hoisted(() => ({invoke: vi.fn(), invokeExact: vi.fn()}));
+vi.mock("../../../core/runtime/platformCore", () => ({invoke: native.invoke, invokeExact: native.invokeExact}));
 const workbenches: RuntimePluginWorkbench[] = [];
 const browser = (): AppRuntime => ({mode: "browser", storage: window.localStorage, gateways: {}, dispose() {}});
 const desktop = (): AppRuntime => {const runtime: AppRuntime = {...browser(), mode: "desktop"}; selectAppRuntime(runtime); return runtime;};
 afterEach(async () => {
   for (const workbench of workbenches.splice(0)) await workbench.dispose();
-  native.invoke.mockReset(); selectAppRuntime(browser());
+  native.invoke.mockReset(); native.invokeExact.mockReset(); selectAppRuntime(browser());
 });
 const key = "b".repeat(64);
 function plugin(id: string, provides: readonly string[], module: RuntimePluginModule, packageKey: string | undefined = key): LoadedRuntimePlugin {
@@ -48,6 +48,47 @@ it("sends one Core command with the discovered key, whatever the plugin id", asy
   for (const payload of [{packageKey: "d".repeat(64)}, [], null, "text"])
     await expect(contexts[0]!.transport.request({capability: "example.read", operation: "list", payload: payload as never})).rejects.toMatchObject({code: "plugin_transport_payload_invalid"});
   expect(native.invoke).toHaveBeenCalledTimes(2);
+});
+
+it("routes opted-in exact requests with the same identity and capability checks", async () => {
+  desktop(); let context!: PluginActivationContext;
+  await activate(plugin("any_plugin", ["example.read"], {activate(value) {context = value;}}));
+  native.invokeExact.mockResolvedValueOnce({large: 9007199254740993n, zero: -0});
+  const request = context.transport.requestExact!;
+  await expect(request({capability: "example.read", operation: "list", payload: {large: 9007199254740993n, zero: -0}, requestId: "read-1"}))
+    .resolves.toEqual({large: 9007199254740993n, zero: -0});
+  expect(native.invokeExact).toHaveBeenCalledExactlyOnceWith("request_plugin_operation", {
+    packageKey: key, capability: "example.read", operation: "list", payload: {large: 9007199254740993n, zero: -0},
+    requestId: "read-1", valueFormat: "exact-json",
+  });
+  await expect(request({capability: "other.read", operation: "list"})).rejects.toMatchObject({code: "plugin_capability_unavailable"});
+  await expect(request({capability: "example.read", operation: "list", payload: {packageKey: "other"}})).rejects.toMatchObject({code: "plugin_transport_payload_invalid"});
+  expect(native.invokeExact).toHaveBeenCalledOnce(); expect(native.invoke).not.toHaveBeenCalled();
+});
+
+it("does not send exact requests to preview or a replaced runtime", async () => {
+  const preview = {...browser(), mode: "preview" as const, nativeAgentPreview: {} as NonNullable<AppRuntime["nativeAgentPreview"]>, invoke: vi.fn()};
+  selectAppRuntime(preview); let context!: PluginActivationContext;
+  await activate(plugin("example", ["example.read"], {activate(value) {context = value;}}));
+  await expect(context.transport.requestExact!({capability: "example.read", operation: "list"})).rejects.toMatchObject({code: "plugin_transport_unavailable"});
+  expect(preview.invoke).not.toHaveBeenCalled();
+  desktop();
+  await expect(context.transport.requestExact!({capability: "example.read", operation: "list"})).rejects.toMatchObject({code: "plugin_transport_runtime_replaced"});
+  expect(native.invokeExact).not.toHaveBeenCalled();
+});
+
+it("drops only the exact caller observation on cancellation and refuses requests after close", async () => {
+  desktop(); let context!: PluginActivationContext, finish!: (value: unknown) => void;
+  const workbench = await activate(plugin("example", ["example.read"], {activate(value) {context = value;}}));
+  native.invokeExact.mockReturnValueOnce(new Promise(resolve => {finish = resolve;}));
+  const controller = new AbortController();
+  const pending = context.transport.requestExact!({capability: "example.read", operation: "save", requestId: "r", signal: controller.signal});
+  controller.abort(); await expect(pending).rejects.toMatchObject({code: "plugin_transport_aborted"});
+  finish({revision: 9007199254740993n});
+  await expect(context.transport.requestExact!({capability: "example.read", operation: "save", signal: controller.signal})).rejects.toMatchObject({code: "plugin_transport_aborted"});
+  await workbench.deactivate("example");
+  await expect(context.transport.requestExact!({capability: "example.read", operation: "save"})).rejects.toMatchObject({code: "plugin_transport_closed"});
+  expect(native.invokeExact).toHaveBeenCalledOnce();
 });
 
 it("passes domain failures through unchanged", async () => {

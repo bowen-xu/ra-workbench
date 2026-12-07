@@ -1,4 +1,5 @@
-import {hasElectronBridge, invokeDesktop} from './desktopTransport';
+import {hasElectronBridge, invokeDesktop, invokeDesktopExact} from './desktopTransport';
+import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import { getAppRuntime, isAppPreview } from "./appRuntime";
 import {nativeCommandDiagnostics} from "./NativeCommandDiagnostics";
 export {hasElectronBridge};
@@ -16,4 +17,13 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
   const runtime = getAppRuntime();
   if (!runtime.invoke) throw new Error(`预览未覆盖平台调用：${command}`);
   return await runtime.invoke(command, args) as T;
+}
+
+/** Only desktop has a lossless JSON bridge; previews must opt in separately. */
+export async function invokeExact<T extends JsonValue>(command: string, args: JsonValue): Promise<T> {
+  if (getAppRuntime().mode !== "desktop" || !hasElectronBridge())
+    throw Object.assign(new Error("当前工作台未接入精确 JSON 传输。"), {code: "plugin_transport_unavailable"});
+  return nativeCommandDiagnostics
+    ? nativeCommandDiagnostics.observe(command, () => invokeDesktopExact<T>(command, args))
+    : invokeDesktopExact<T>(command, args);
 }
