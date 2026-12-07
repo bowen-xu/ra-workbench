@@ -293,6 +293,26 @@ describe("workspace visit history", () => {
     return { get navigation() { return navigation; }, root };
   }
 
+  it("retains a registered reader view's tabs and history across a cold remount", async () => {
+    const restore = {viewId: "foreign_reader", homeTabId: "home", readActiveTabId: () => "pdf:restored"};
+    const h = await harness(restore);
+    try {
+      await act(async () => h.navigation.navigate("foreign_reader"));
+      await act(async () => h.navigation.visitLibraryTab("pdf:a"));
+      await act(async () => h.navigation.reconcileLibrary(["pdf:a"], "pdf:a"));
+      await act(async () => h.navigation.navigate("settings"));
+      await act(async () => h.navigation.back());
+      expect(h.navigation.location).toEqual({view: "foreign_reader", tabId: "pdf:a"});
+      await act(async () => h.navigation.forward());
+      await act(async () => h.navigation.navigate("foreign_reader"));
+      expect(h.navigation.location).toEqual({view: "foreign_reader", tabId: "pdf:a"});
+      await act(async () => h.root.unmount());
+      const reopened = await harness(restore);
+      try {expect(reopened.navigation.location).toEqual({view: "foreign_reader", tabId: "pdf:a"});}
+      finally {await act(async () => reopened.root.unmount());}
+    } catch (error) {await act(async () => h.root.unmount()); throw error;}
+  });
+
   it("traverses list, PDF visits and workspaces without duplicating visits or retaining a new forward branch", async () => {
     const h = await harness();
     try {

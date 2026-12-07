@@ -29,7 +29,7 @@ export type { WritingSourceNavigation, NoteSourceNavigation } from "../../core/c
 interface Options {
   readonly composition: WorkbenchComposition;
   /** Actual selected/activated owner identity, not an arbitrary route string. */
-  readonly domainProvider?: (role: SourceRole) => object | undefined;
+  readonly domainProvider?: (role: SourceRole) => {readonly id: WorkspaceView} | undefined;
   readonly reading?: PluginReadingContributions;
   readonly chooseView: (view: WorkspaceView, destination?: string, ready?: () => void, presentation?: "workspace" | "document", cancelled?: () => void) => boolean;
   readonly research: (target: NoteLinkTarget) => void;
@@ -58,7 +58,7 @@ export function useSourceNavigationHost(options: Options) {
       pending = request;
       setWriting(undefined);
       const token = ++sequence;
-       let owner: {readonly role: SourceRole; readonly provider: object} | undefined;
+       let owner: {readonly role: SourceRole; readonly provider: {readonly id: WorkspaceView}} | undefined;
        const provider = (role: SourceRole) => current.current.domainProvider
          ? current.current.domainProvider(role) : undefined;
        const unavailable = (role: string) => new Error(`plugin_unavailable：${role} 未装配；来源与原资源已保留。`);
@@ -71,6 +71,12 @@ export function useSourceNavigationHost(options: Options) {
          if (!selected) throw unavailable(role);
          owner = {role, provider: selected};
         assertCurrent();
+      };
+      const readerView = (): WorkspaceView => {
+        if (!owner || owner.role !== "reader") requireOwner("reader");
+        assertCurrent();
+        if (!owner) throw unavailable("reader");
+        return owner.provider.id;
       };
       // This is the original single pending request, not a replay queue. Owner
       // withdrawal must finish it even if its editor never acknowledges it.
@@ -143,7 +149,7 @@ export function useSourceNavigationHost(options: Options) {
           return;
         }
         if (object.kind === "directory" || object.kind === "root") {
-          const view = request.link.path[0] === "library" ? "library" : request.link.path[0] === "notes" ? "notes" : request.link.path[0] === "writings" ? "writing" : undefined;
+          const view = request.link.path[0] === "library" ? readerView() : request.link.path[0] === "notes" ? "notes" : request.link.path[0] === "writings" ? "writing" : undefined;
           if (view) await visitWorkspace(view);
           request.resolve(); return;
         }
@@ -173,7 +179,7 @@ export function useSourceNavigationHost(options: Options) {
           if(locator) throw new Error("结构化资源不支持此定位符");
           const paperId=object.resource.paperId;if(!paperId)throw new Error("资源缺少所属文献");
            requireOwner("reader");
-          await visitWorkspace("library");
+          await visitWorkspace(readerView());
           const paper=await getLiteratureGateway().get(paperId);
           assertCurrent();
           current.current.research({kind:"paper",id:paperId,labelSnapshot:paper.title});
@@ -190,7 +196,7 @@ export function useSourceNavigationHost(options: Options) {
         } else if (object.kind === "pdf" || object.kind === "highlight") {
           if (locator && locator.kind !== "line") throw new Error("PDF 定位需要带实际页码的 line 定位符");
           if (locator?.kind === "line" && locator.pageNumber === undefined) throw new Error("PDF 行列定位缺少实际页码（从 1 开始）");
-          await visitWorkspace("library");
+          await visitWorkspace(readerView());
           const source: ReaderSourceNavigation = object.kind === "highlight" ? object.note.source : {
             paperId: object.item.id, paperTitle: object.item.title, attachmentId: object.attachment.id,
             contentSha256: object.attachment.contentSha256, pageIndex: (locator?.kind === "line" ? locator.pageNumber! : 1) - 1,
@@ -221,7 +227,7 @@ export function useSourceNavigationHost(options: Options) {
           if (object.kind === "manuscriptFile" && locator && object.file.kind === "image") throw new Error("图片文件不支持正文行列定位");
           if (object.kind === "manuscriptFile" && object.file.kind === "image" && request.options?.locate) throw new Error("当前写作图片没有可显示的批注编辑位置");
           if (textProject) { await openTextProject(object as ProjectSourceObject, request, located); return; }
-          await visitWorkspace(project ? "writing" : "library");
+          await visitWorkspace(project ? "writing" : readerView());
           if (object.kind === "paper") current.current.research({ kind: "paper", id: object.item.id, labelSnapshot: object.item.title });
           else if (project) {
             current.current.research({ kind: "manuscript", id: object.manuscript.id, labelSnapshot: object.manuscript.title });

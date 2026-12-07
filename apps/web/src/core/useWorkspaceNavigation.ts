@@ -10,7 +10,13 @@ export type { WorkspaceLocation, WorkspaceView } from "./contracts/workbench";
 const sameLocation = (left: WorkspaceLocation | undefined, right: WorkspaceLocation): boolean =>
   left?.presentation === right.presentation && left?.workspaceView === right.workspaceView && left?.view === right.view && left.tabId === right.tabId && left.notePageId === right.notePageId;
 
-export interface WorkspaceNavigationRestore { readonly homeTabId: string; readonly readActiveTabId: () => string; }
+export interface WorkspaceNavigationRestore {
+  readonly homeTabId: string;
+  readonly readActiveTabId: () => string;
+  /** The selected reader's view and owner; old callers retain the library default. */
+  readonly viewId?: WorkspaceView;
+  readonly ownerKey?: string;
+}
 export interface WorkspaceNavigationSelection {
   readonly availableViews: readonly WorkspaceView[];
   /** A selected workspace set retains the full product's recovery preference. */
@@ -27,12 +33,13 @@ interface RestoredWorkspaceLocation {
 }
 
 function readWorkspaceLocation(restore: WorkspaceNavigationRestore, selection?: WorkspaceNavigationSelection): RestoredWorkspaceLocation {
-  const first = selection?.availableViews[0] ?? "library";
-  const fallback: WorkspaceLocation = first === "library" ? {view:first,tabId:restore.readActiveTabId()} : {view:first};
+  const readerView = restore.viewId ?? "library";
+  const first = selection?.availableViews[0] ?? readerView;
+  const fallback: WorkspaceLocation = first === readerView ? {view:first,tabId:restore.readActiveTabId()} : {view:first};
   const fallbackResult = {location: fallback, unavailable: false};
   const decode = (value: unknown): RestoredWorkspaceLocation => {
     if (!value || typeof value !== "object") return fallbackResult;
-    const row = value as Record<string,unknown>, views = ["library","notes","writing","settings", ...(selection?.availableViews ?? [])];
+    const row = value as Record<string,unknown>, views = ["library","notes","writing","settings", readerView, ...(selection?.availableViews ?? [])];
     if (typeof row.view !== "string") return fallbackResult;
     if (!views.includes(row.view)) return {location: fallback, unavailable: selection !== undefined};
     if(row.view === "notes" && typeof row.notePageId === "string" && isAbandonedEmptyNoteDraft(row.notePageId,loadNoteTabs().map(tab=>tab.id))) return {location: {view:"notes"}, unavailable: false};
@@ -69,7 +76,10 @@ export function useWorkspaceNavigation(initialLocation?: WorkspaceLocation, rest
   const [history, setHistory] = useState<{ entries: WorkspaceLocation[]; index: number }>(() => ({
     entries: [initialRestore.location], index: 0,
   }));
-  const lastLibraryTab = useRef(history.entries[0]?.tabId ?? restore.homeTabId);
+  const readerKey = (value: WorkspaceNavigationRestore): string => value.ownerKey ?? value.viewId ?? "library";
+  const readerView = (value: WorkspaceNavigationRestore): WorkspaceView => value.viewId ?? "library";
+  const lastReaderTabs = useRef(new Map<string, string>([[readerKey(restore),
+    history.entries[0]?.view === readerView(restore) ? history.entries[0]?.tabId ?? restore.homeTabId : restore.homeTabId]]));
   const availableViewKey = selection ? JSON.stringify(selection.availableViews) : undefined;
   useLayoutEffect(() => {
     if ((!deferredRestore.current && !unavailableRestore.current) || selection?.deferredRestore) return;
@@ -77,7 +87,8 @@ export function useWorkspaceNavigation(initialLocation?: WorkspaceLocation, rest
     deferredRestore.current = false;
     unavailableRestore.current = restored.unavailable;
     setRestorationPending(restored.unavailable);
-    lastLibraryTab.current = restored.location.tabId ?? restore.readActiveTabId();
+    lastReaderTabs.current.set(readerKey(restore), restored.location.view === readerView(restore)
+      ? restored.location.tabId ?? restore.readActiveTabId() : restore.readActiveTabId());
     setHistory({entries: [restored.location], index: 0});
   }, [restore, selection?.deferredRestore, selection?.persistenceKey, availableViewKey]);
   const savedLastNote=readWorkspaceState("last-note","",workspaceString);
@@ -86,7 +97,8 @@ export function useWorkspaceNavigation(initialLocation?: WorkspaceLocation, rest
   const navigate = useCallback((view: WorkspaceView, tabId?: string, presentation: WorkspacePresentation = "workspace") => {
     cancelDeferredRestore();
     setHistory(current => {
-    const destination: WorkspaceLocation = view === "library" ? { view, tabId: tabId ?? lastLibraryTab.current }
+    const reader = restoreRef.current;
+    const destination: WorkspaceLocation = view === readerView(reader) ? { view, tabId: tabId ?? lastReaderTabs.current.get(readerKey(reader)) ?? reader.readActiveTabId() }
       : view === "notes" && (tabId ?? lastNotePage.current) ? { view, notePageId: tabId ?? lastNotePage.current! } : { view };
     const origin = current.entries[current.index]!;
     const location: WorkspaceLocation = presentation === "document"
@@ -112,17 +124,18 @@ export function useWorkspaceNavigation(initialLocation?: WorkspaceLocation, rest
       return {entries,index:entries.length-1};
     });
   }, []);
-  const visitLibraryTab = useCallback((tabId: string) => navigate("library", tabId), [navigate]);
+  const visitLibraryTab = useCallback((tabId: string) => navigate(readerView(restoreRef.current), tabId), [navigate]);
   const reconcileLibrary = useCallback((tabIds: readonly string[], activeTabId: string) => {
-    lastLibraryTab.current = activeTabId;
+    const reader = restoreRef.current, view = readerView(reader);
+    lastReaderTabs.current.set(readerKey(reader), activeTabId);
     setHistory(current => {
-      const open = new Set([restoreRef.current.homeTabId, ...tabIds]);
+      const open = new Set([reader.homeTabId, ...tabIds]);
       const entries: WorkspaceLocation[] = [];
       let index = 0;
       current.entries.forEach((entry, entryIndex) => {
-        const invalid = entry.view === "library" && !open.has(entry.tabId ?? restoreRef.current.homeTabId);
+        const invalid = entry.view === view && !open.has(entry.tabId ?? reader.homeTabId);
         if (invalid && entryIndex !== current.index) return;
-        const next = invalid ? { view: "library" as const, tabId: activeTabId } : entry;
+        const next = invalid ? { view, tabId: activeTabId } : entry;
         if (!sameLocation(entries.at(-1), next)) entries.push(next);
         if (entryIndex <= current.index) index = entries.length - 1;
       });
@@ -172,7 +185,8 @@ export function useWorkspaceNavigation(initialLocation?: WorkspaceLocation, rest
         if (invalid && entryIndex !== current.index) return;
         const context = entry.workspaceView ?? "notes";
         const reconciled: WorkspaceLocation = invalid && !activePageId && entry.presentation === "document"
-          ? {view: context, ...(context === "library" ? {tabId: lastLibraryTab.current} : {})}
+          ? {view: context, ...(context === readerView(restoreRef.current)
+            ? {tabId: lastReaderTabs.current.get(readerKey(restoreRef.current)) ?? restoreRef.current.homeTabId} : {})}
           : invalid ? { view: "notes", ...(activePageId ? { notePageId: activePageId, ...(entry.presentation ? {presentation: entry.presentation, ...(entry.workspaceView ? {workspaceView: entry.workspaceView} : {})} : {}) } : {}) } : entry;
         const next: WorkspaceLocation = entryIndex === current.index && reconciled.view === "notes" && presentation
           ? { view: "notes", ...(activePageId ? {notePageId: activePageId} : {}), ...(presentation === "document" && activePageId ? {presentation, ...(entry.workspaceView ? {workspaceView: entry.workspaceView} : {})} : {}) } : reconciled;

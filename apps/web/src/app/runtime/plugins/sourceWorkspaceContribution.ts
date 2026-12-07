@@ -21,7 +21,7 @@ export function sourceWorkspaceContribution(views: readonly RegisteredPluginView
 /** Assembly availability only. Resource resolution and access still use Core. */
 export function sourceRoleProvider(_composition: WorkbenchComposition,
   views: readonly RegisteredPluginView[], statuses: readonly RuntimePluginStatus[],
-  role: SourceRole, editorReady?: RegisteredPluginView): object | undefined {
+  role: SourceRole, editorReady?: RegisteredPluginView): RegisteredPluginView | undefined {
   const registered = roleView(views, statuses, role);
   if (!registered) return undefined;
   return (role !== "editor" || registered === editorReady)

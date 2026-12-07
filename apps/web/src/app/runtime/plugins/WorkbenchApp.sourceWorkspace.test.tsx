@@ -57,7 +57,7 @@ afterEach(async () => {
 
 // As icon libraries make them, an object rather than a function.
 const LibraryIcon = forwardRef<SVGSVGElement, {readonly size: number; readonly strokeWidth: number}>(({size}, ref) => <svg ref={ref} data-library-icon={size}/>);
-async function setup(priority?: number) {
+async function setup(priority?: number, readerView = "library") {
   const workbench = createRuntimePluginWorkbench({storage: localStorage});
   const manifest = decodePluginManifest({formatVersion: 1, id: "source_fixture", version: "1.0.0", apiVersion: 1,
     entry: "assets/index.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME,
@@ -66,7 +66,7 @@ async function setup(priority?: number) {
   const ReadingActions = () => null;
   const readActiveTabId = vi.fn(() => "pdf:restored");
   const activate: RuntimePluginModule["activate"] = context => {
-    context.registerView({id: "library", title: "Literature", icon: LibraryIcon, sourceRole: "reader", ...(priority === undefined ? {} : {priority}), restore: {homeTabId: "library", readActiveTabId},
+    context.registerView({id: readerView, title: "Literature", icon: LibraryIcon, sourceRole: "reader", ...(priority === undefined ? {} : {priority}), restore: {homeTabId: "library", readActiveTabId},
       reading: {ReadingActions}, render: props => {host = props.workspace; return null;}});
   };
   const node = document.createElement("div"); document.body.append(node);
@@ -83,6 +83,47 @@ const source: ReadingNoteSource = {paperId: "synthetic-paper", paperTitle: "Synt
   contentSha256: "a".repeat(64), pageIndex: 0, rects: [], quoteExact: "", quotePrefix: "", quoteSuffix: "", state: "page_only"};
 const inspect = (detail: {source: ReadingNoteSource; resolve: () => void; reject: (reason: Error) => void}) =>
   window.dispatchEvent(new CustomEvent("research-assistant:inspect-reading-source", {detail}));
+
+it("routes source inspection and retained tabs through the actual reader view, including restart and withdrawal", async () => {
+  const {workbench, read, node, remount, start} = await setup(undefined, "foreign_reader");
+  expect(read().navigationTabId).toBe("pdf:restored");
+  await act(async () => read().onNavigateTab("pdf:next"));
+  expect(read().navigationTabId).toBe("pdf:next");
+  await act(async () => read().onSessionsChanged(["pdf:next"], "pdf:next"));
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="设置"]')!.click());
+  const request = {source, resolve: vi.fn(), reject: vi.fn()};
+  await act(async () => inspect(request));
+  expect(read().openSource).toBe(source);
+  expect(read().navigationTabId).toBe("pdf:next");
+  await act(async () => read().onSourceOpened(true));
+  expect(request.resolve).toHaveBeenCalledOnce(); expect(request.reject).not.toHaveBeenCalled();
+  await remount();
+  expect(read().navigationTabId).toBe("pdf:next");
+  const pending = {source, resolve: vi.fn(), reject: vi.fn()};
+  await act(async () => inspect(pending));
+  const oldAck = read().onSourceOpened;
+  await act(async () => workbench.deactivate("source_fixture"));
+  expect(pending.reject).toHaveBeenCalledOnce();
+  await act(async () => oldAck(true));
+  expect(pending.resolve).not.toHaveBeenCalled();
+  await act(start);
+  expect(read().openSource).toBeUndefined();
+});
+
+it("does not open an inspected source before a saved workspace permits navigation", async () => {
+  const {workbench, read, node} = await setup(undefined, "foreign_reader"), coordinator = getReaderCloseCoordinator();
+  await act(async () => {workbench.views.register("other_fixture", {id: "other_view", title: "Other", render: () => null});});
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="Other"]')!.click());
+  let finish!: (value: boolean) => void;
+  unregister.push(coordinator.register("synthetic-unsaved", {isActive: () => true,
+    prepare: () => new Promise(resolve => {finish = resolve;}), commit: vi.fn()}));
+  const request = {source, resolve: vi.fn(), reject: vi.fn()};
+  await act(async () => inspect(request));
+  expect(read().openSource).toBeUndefined();
+  await act(async () => finish(false));
+  expect(request.reject).toHaveBeenCalledOnce();
+  expect(read().openSource).toBeUndefined();
+});
 
 it("shows Core capture status for the ready runtime library and follows its withdrawal and reactivation", async () => {
   const {workbench, node, start} = await setup();

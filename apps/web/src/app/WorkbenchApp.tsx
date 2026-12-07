@@ -104,7 +104,13 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   }, [registeredViews]);
   useEffect(() => installDesktopZoom({onError: notify.error}), []);
   const libraryReady = pluginStatuses.some(status => status.pluginId === libraryContribution?.pluginId && status.state === "ready");
-  const restore = libraryReady ? libraryContribution?.restore : undefined;
+  const restore = useMemo(() => {
+    if (!libraryContribution) return undefined;
+    const homeTabId = libraryContribution.restore?.homeTabId ?? libraryContribution.id;
+    const readerRestore = libraryReady ? libraryContribution.restore : undefined;
+    return {viewId: libraryContribution.id, ownerKey: libraryContribution.key, homeTabId,
+      readActiveTabId: () => readerRestore ? readerRestore.readActiveTabId() : homeTabId};
+  }, [libraryContribution, libraryReady]);
   const navigationPluginIds = [...new Set(pluginStatuses.map(status => status.pluginId))].sort();
   const navigation = useWorkspaceNavigation(initialLocation, restore, {availableViews,
     ...(runtimePlugins ? {deferredRestore: !runtimeLoaded} : {}),
@@ -209,6 +215,9 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   const [readingSource, setReadingSource] = useState<ReadingNoteSource>();
   const readingSourceSequence = useRef(0);
   const readingSourceOwner = useRef<object | undefined>(undefined);
+  const pendingEvidencePreparation = useRef<{
+    readonly owner: RegisteredPluginView; readonly reject: (reason: Error) => void;
+  } | undefined>(undefined);
   const pendingEvidenceNavigation = useRef<{
     readonly resolve: () => void; readonly reject: (reason: Error) => void;
     readonly token: number;
@@ -221,6 +230,11 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   }
   const librarySourceOwner = sourceRoleProvider(composition, registeredViews, pluginStatuses, "reader");
   useEffect(() => {
+    const preparing = pendingEvidencePreparation.current;
+    if (preparing && preparing.owner !== librarySourceOwner) {
+      pendingEvidencePreparation.current = undefined;
+      preparing.reject(new Error("plugin_unavailable：文献管理插件已停止；来源与原资源已保留。"));
+    }
     const pending = pendingEvidenceNavigation.current;
     if (!readingSourceOwner.current || readingSourceOwner.current === librarySourceOwner) return;
     pendingEvidenceNavigation.current = undefined; readingSourceSequence.current++;
@@ -228,7 +242,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
     readingSourceOwner.current = undefined;
     setReadingSource(undefined);
   }, [librarySourceOwner]);
-  useEffect(() => () => {pendingEvidenceNavigation.current?.reject(new Error("来源导航界面已关闭")); readingSourceSequence.current++;}, []);
+  useEffect(() => () => {pendingEvidencePreparation.current?.reject(new Error("来源导航界面已关闭")); pendingEvidencePreparation.current = undefined; pendingEvidenceNavigation.current?.reject(new Error("来源导航界面已关闭")); readingSourceSequence.current++;}, []);
   const noteNavigationSequence = useRef(0);
   const [openNoteRequestKey, setOpenNoteRequestKey] = useState(0);
   const [pinnedNotePageId, setPinnedNotePageId] = useState<string>();
@@ -272,19 +286,35 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   }, []);
 
   useEffect(() => {
+    const currentOwner = () => sourceRoleProvider(composition, runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader");
     const inspectReadingSource = (event: Event): void => {
       const request = (event as CustomEvent<AiSourceInspectionRequest>).detail;
       event.preventDefault();
-       const owner = sourceRoleProvider(composition, runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader");
+      pendingEvidencePreparation.current?.reject(new Error("已由新的来源定位请求取代"));
+      pendingEvidencePreparation.current = undefined;
+      const owner = currentOwner();
       if (!owner) {request.reject(new Error("plugin_unavailable：文献管理插件未就绪；来源与原资源已保留。")); return;}
-      if (!chooseView("library")) { request.reject(new Error("当前操作尚未结束，无法打开来源")); return; }
-      showReadingSource(request.source);
-      pendingEvidenceNavigation.current = {...request, token: readingSourceSequence.current};
+      const preparing = {owner, reject: request.reject};
+      pendingEvidencePreparation.current = preparing;
+      const cancelled = () => {
+        if (pendingEvidencePreparation.current !== preparing) return;
+        pendingEvidencePreparation.current = undefined;
+        request.reject(new Error("当前操作尚未结束，无法打开来源"));
+      };
+      const ready = () => {
+        if (pendingEvidencePreparation.current !== preparing) return;
+        pendingEvidencePreparation.current = undefined;
+        if (currentOwner() !== owner) {request.reject(new Error("plugin_unavailable：文献管理插件已停止；来源与原资源已保留。")); return;}
+        showReadingSource(request.source);
+        pendingEvidenceNavigation.current = {...request, token: readingSourceSequence.current};
+      };
+      if (!chooseView(owner.id, undefined, ready, "workspace", cancelled)) cancelled();
     };
     const openReadingSource = (event: Event): void => {
       const source = (event as CustomEvent<ReadingNoteSource>).detail;
-      if (!chooseView("library")) return;
-      showReadingSource(source);
+      const owner = currentOwner();
+      if (!owner) {notify.error("文献管理插件未就绪，无法打开来源"); return;}
+      chooseView(owner.id, undefined, () => {if (currentOwner() === owner) showReadingSource(source);});
     };
     window.addEventListener("research-assistant:open-reading-source", openReadingSource);
     window.addEventListener("research-assistant:inspect-reading-source", inspectReadingSource);
@@ -292,18 +322,25 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
       window.removeEventListener("research-assistant:open-reading-source", openReadingSource);
       window.removeEventListener("research-assistant:inspect-reading-source", inspectReadingSource);
     };
-  }, [chooseView]);
+  }, [chooseView, composition, runtimePlugins]);
 
   useEffect(() => {
     const openTarget = (event: Event): void => {
       const target = (event as CustomEvent<NoteLinkTarget>).detail;
       if (!(["paper", "manuscript"] as const).includes(target.kind as "paper" | "manuscript")) return;
-      if (!chooseView(target.kind === "paper" ? "library" : "writing")) return;
-      setOpenResearchTarget(target);
+      if (target.kind === "paper") {
+        const currentOwner = () => sourceRoleProvider(composition, runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader");
+        const owner = currentOwner();
+        if (!owner) {notify.error("文献管理插件未就绪，无法打开来源"); return;}
+        chooseView(owner.id, undefined, () => {if (currentOwner() === owner) setOpenResearchTarget(target);});
+      } else {
+        if (!chooseView("writing")) return;
+        setOpenResearchTarget(target);
+      }
     };
     window.addEventListener("research-assistant:open-research-target", openTarget);
     return () => window.removeEventListener("research-assistant:open-research-target", openTarget);
-  }, [chooseView]);
+  }, [chooseView, composition, runtimePlugins]);
 
   useEffect(() => {
     const openNotes = (): void => {chooseView("notes");};
@@ -348,7 +385,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
     historyOperation.current = true;
     const sequence = ++navigationRequest.current, origin = currentLocation.current;
     try {
-      if ((view === "notes" || view === "writing") && !await getReaderCloseCoordinator().prepareAll()) return;
+      if ((view === "notes" || view === "writing" || runtimePlugins?.views.getSnapshot().some(registered => registered.id === view)) && !await getReaderCloseCoordinator().prepareAll()) return;
       if (sequence !== navigationRequest.current || currentLocation.current !== origin || (writingOperation.current && next !== "writing")) return;
       if (next === "notes") setHasVisitedNotes(true);
       if (next === "settings") setHasVisitedSettings(true);
@@ -377,8 +414,13 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   const readingSourceToken = readingSourceSequence.current;
   const finishReadingSource = (opened: boolean) => finishReadingSourceNavigation(opened, readingSourceToken);
   const libraryHost: PluginWorkspaceHostProps = {
-    navigationTabId: navigation.location.view === "library" ? navigation.location.tabId : undefined,
-    onNavigateTab: navigation.visitLibraryTab, onSessionsChanged: navigation.reconcileLibrary,
+    navigationTabId: navigation.location.view === libraryContribution?.id ? navigation.location.tabId : undefined,
+    onNavigateTab: id => {
+      if (libraryContribution && sourceRoleProvider(composition, runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader") === libraryContribution) navigation.visitLibraryTab(id);
+    },
+    onSessionsChanged: (ids, active) => {
+      if (libraryContribution && sourceWorkspaceContribution(runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader") === libraryContribution) navigation.reconcileLibrary(ids, active);
+    },
     tabHost: windowTabHost, project: undefined, openSource: readingSource, onSourceOpened: finishReadingSource,
     openItemId: openResearchTarget?.kind === "paper" ? openResearchTarget.id : undefined,
     onItemOpened: () => setOpenResearchTarget(undefined),
