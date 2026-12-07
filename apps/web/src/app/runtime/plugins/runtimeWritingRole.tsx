@@ -3,8 +3,9 @@ import type {AgentDomainSessionProps} from "@research-assistant/workbench-sdk/ag
 import type {PluginWritingRuntimeBinding} from "@research-assistant/workbench-sdk/activation";
 import type {RegisteredPluginView} from "../../../core/runtime/plugins/viewRegistry";
 import {getReaderCloseCoordinator} from "../../../core/public/workbench";
-import type {RuntimePluginWorkbench} from "./runtimePluginWorkbench";
+import type {RuntimePluginStatus, RuntimePluginWorkbench} from "./runtimePluginWorkbench";
 import {RuntimePluginViewBoundary} from "./RuntimePluginViewBoundary";
+import {sourceWorkspaceContribution} from "./sourceWorkspaceContribution";
 
 interface Publication {
   readonly registration: RegisteredPluginView;
@@ -23,8 +24,11 @@ const ignoreFailure = () => undefined;
 /** One presentation binding for the original writing registration. The file
  * owner remains private to the mounted Runtime and outlives either UI role. */
 export function useRuntimeWritingRole(workbench: RuntimePluginWorkbench | undefined,
-  views: readonly RegisteredPluginView[]): RuntimeWritingRole {
-  const registration = views.find(view => view.id === "writing" && view.writing);
+  views: readonly RegisteredPluginView[], statuses: readonly RuntimePluginStatus[]): RuntimeWritingRole {
+  // Use the same first role owner as source navigation, even when it does not
+  // contribute a runtime. Skipping it would bind a different plugin's owner.
+  const selected = sourceWorkspaceContribution(views, statuses, "editor");
+  const registration = selected?.writing ? selected : undefined;
   const [publication, setPublication] = useState<Publication>();
   const current = useRef<Publication | undefined>(undefined);
   const latest = useRef(registration); latest.current = registration;

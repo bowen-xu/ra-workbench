@@ -55,15 +55,18 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await act(async () => root.unmount());
   unregister.splice(0).forEach(dispose => dispose()); document.body.replaceChildren(); vi.clearAllMocks(); vi.unstubAllGlobals();
 });
-async function setup({ready = true, failRuntime = false, composition = assembleWorkbench([])}: {
+async function setup({ready = true, failRuntime = false, composition = assembleWorkbench([]), viewId = "writing", secondEditor = false}: {
   readonly ready?: boolean; readonly failRuntime?: boolean; readonly composition?: WorkbenchComposition;
+  readonly viewId?: string; readonly secondEditor?: boolean;
 } = {}) {
   const workbench = createRuntimePluginWorkbench({storage: localStorage});
   let runtimeFails = failRuntime;
   const seen = {owners: [] as object[], workspaces: [] as object[], sessions: [] as object[], canvas: [] as string[],
     props: [] as PluginWritingWorkspaceHostProps[], runtime: [] as PluginWritingRuntimeProps[],
-    bindings: [] as PluginWritingRuntimeBinding[], releases: [] as (() => void)[], abandoned: [] as PluginWritingRuntimeProps[], unmounted: 0};
+    bindings: [] as PluginWritingRuntimeBinding[], releases: [] as (() => void)[], abandoned: [] as PluginWritingRuntimeProps[], unmounted: 0,
+    secondaryMounts: 0, secondaryUnmounts: 0, secondarySessions: [] as object[]};
   const prepareClose = vi.fn(async () => true);
+  const secondaryPrepareClose = vi.fn(async () => true);
   function Runtime(props: PluginWritingRuntimeProps) {
     if (runtimeFails) {
       seen.abandoned.push(props);
@@ -83,22 +86,88 @@ async function setup({ready = true, failRuntime = false, composition = assembleW
     const owner = useContext(FileContext); if (!owner) throw new Error("Missing original file owner");
     seen.sessions.push(owner); seen.canvas.push(useContext(CanvasContext)); return <span>Bound writing session</span>;
   }
+  function SecondaryRuntime(props: PluginWritingRuntimeProps) {
+    const [owner] = useState(() => ({}));
+    const binding = useMemo<PluginWritingRuntimeBinding>(() => ({Scope: ({children}) => <FileContext value={owner}>{children}</FileContext>, prepareClose: secondaryPrepareClose}), [owner]);
+    useEffect(() => {seen.secondaryMounts++; return () => {seen.secondaryUnmounts++;};}, []);
+    useEffect(() => props.onReady(binding), [props.onReady, binding]);
+    return null;
+  }
+  function SecondarySession() {
+    const owner = useContext(FileContext); if (!owner) throw new Error("Missing secondary owner");
+    seen.secondarySessions.push(owner); return <span>Secondary session</span>;
+  }
   const manifest = decodePluginManifest({formatVersion: 1, id: "project_fixture", version: "1.0.0", apiVersion: 1,
     entry: "assets/index.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME,
     dependencies: {required: [], optional: []}, provides: [{id: "project.sources", version: 1}], consumes: {required: [], optional: []}});
   const module = {activate(context: import("@research-assistant/workbench-sdk/activation").PluginActivationContext) {
-    context.registerView({id: "writing", title: "Writing", sourceRole: "editor", writing: {Runtime, Session}, render(props) {
+    context.registerView({id: viewId, title: "Writing", sourceRole: "editor", writing: {Runtime, Session}, render(props) {
       const owner = useContext(FileContext); if (!owner) throw new Error("Workspace fallback must not create another owner");
       seen.workspaces.push(owner); seen.props.push(props.writingWorkspace!); return <textarea defaultValue="Retained writing draft"/>;
     }});
   }};
-  const catalog = {plugins: [{manifest, module, entryUrl: "/synthetic/entry.js", styles: []}], bindings: [], unavailableOptional: []};
+  const secondaryManifest = decodePluginManifest({formatVersion: 1, id: "other_fixture", version: "1.0.0", apiVersion: 1,
+    entry: "assets/index.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME,
+    dependencies: {required: [], optional: []}, provides: [{id: "project.sources", version: 1}], consumes: {required: [], optional: []}});
+  const secondaryModule = {activate(context: import("@research-assistant/workbench-sdk/activation").PluginActivationContext) {
+    context.registerView({id: "writing", title: "Second editor", sourceRole: "editor",
+      writing: {Runtime: SecondaryRuntime, Session: SecondarySession}, render: () => null});
+  }};
+  const catalog = {plugins: [{manifest, module, entryUrl: "/synthetic/entry.js", styles: []},
+    ...(secondEditor ? [{manifest: secondaryManifest, module: secondaryModule, entryUrl: "/synthetic/other.js", styles: []}] : [])],
+    bindings: [], unavailableOptional: []};
   const node = document.createElement("div"); document.body.append(node);
   const root = createRoot(node, {onCaughtError: vi.fn()}); roots.push(root);
   await act(async () => root.render(<WorkbenchApp composition={composition} runtimePlugins={workbench} initialLocation={{view: "settings"}}/>));
   const activate = () => act(async () => {await workbench.activate(catalog);});
-  return {workbench, node, seen, prepareClose, activate, setRuntimeFailure: (value: boolean) => {runtimeFails = value;}};
+  return {workbench, node, seen, prepareClose, secondaryPrepareClose, activate, setRuntimeFailure: (value: boolean) => {runtimeFails = value;}};
 }
+
+it("mounts an editor role under an unfamiliar view ID and keeps its owner through refused close", async () => {
+  const f = await setup({viewId: "external_editor"}); await f.activate();
+  expect(f.seen.owners).toHaveLength(1);
+  expect(f.seen.workspaces.length).toBeGreaterThan(0);
+  expect(f.seen.sessions.length).toBeGreaterThan(0);
+  expect([...f.seen.workspaces, ...f.seen.sessions].every(owner => owner === f.seen.owners[0])).toBe(true);
+  const draft = f.node.querySelector("textarea")!;
+  f.prepareClose.mockResolvedValueOnce(false);
+  await act(async () => {await expect(f.workbench.deactivate("project_fixture")).rejects.toMatchObject({code: "plugin_deactivation_failed"});});
+  expect(f.node.querySelector("textarea")).toBe(draft);
+  expect(f.seen.unmounted).toBe(0);
+  await act(async () => {await f.workbench.deactivate("project_fixture");});
+  expect(f.prepareClose).toHaveBeenCalledTimes(2);
+  expect(f.seen.unmounted).toBe(1);
+  expect(f.node.querySelector("textarea")).toBeNull();
+  expect(probes.coreMounts).toBe(1); expect(probes.coreUnmounts).toBe(0);
+});
+
+it("binds the first registered editor role and can safely remove its unmounted peer", async () => {
+  const f = await setup({viewId: "external_editor", secondEditor: true}); await f.activate();
+  expect(f.seen.owners).toHaveLength(1);
+  expect(f.seen.secondaryMounts).toBe(0);
+  expect(f.seen.sessions.at(-1)).toBe(f.seen.owners[0]);
+  await act(async () => {await f.workbench.deactivate("other_fixture");});
+  expect(f.secondaryPrepareClose).not.toHaveBeenCalled();
+  expect(f.seen.secondaryMounts).toBe(0);
+  expect(f.seen.owners).toHaveLength(1);
+  await act(async () => {await f.workbench.deactivate("project_fixture");});
+  expect(f.prepareClose).toHaveBeenCalledOnce();
+  expect(f.seen.unmounted).toBe(1);
+  expect(f.workbench.views.getSnapshot()).toEqual([]);
+});
+
+it("selects the next editor only after the original owner has safely closed", async () => {
+  const f = await setup({viewId: "external_editor", secondEditor: true}); await f.activate();
+  f.prepareClose.mockResolvedValueOnce(false);
+  await act(async () => {await expect(f.workbench.deactivate("project_fixture")).rejects.toMatchObject({code: "plugin_deactivation_failed"});});
+  expect(f.seen.secondaryMounts).toBe(0); expect(f.seen.unmounted).toBe(0);
+  await act(async () => {await f.workbench.deactivate("project_fixture");});
+  expect(f.seen.unmounted).toBe(1); expect(f.seen.secondaryMounts).toBe(1);
+  expect(f.seen.secondarySessions.length).toBeGreaterThan(0);
+  await act(async () => {await f.workbench.deactivate("other_fixture");});
+  expect(f.secondaryPrepareClose).toHaveBeenCalledOnce();
+  expect(f.seen.secondaryUnmounts).toBe(1);
+});
 
 it("mounts one Runtime after Core and shares its Scope at the original workspace and session positions", async () => {
   const f = await setup();

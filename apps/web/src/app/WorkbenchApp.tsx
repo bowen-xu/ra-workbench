@@ -173,7 +173,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
     prepareClose: async (registered, signal) => {
       const current = () => !signal?.aborted && runtimePlugins?.views.getSnapshot().includes(registered) === true;
       if (!current()) return false;
-      if (registered.writing) {
+      if (registered.writing && registered === runtimeWriting.registration) {
         const binding = runtimeWriting.readBinding(registered);
         if (!binding || !await binding.prepareClose() || !current()) return false;
       }
@@ -186,7 +186,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
       // publishes final removal; existing navigation reconciliation handles it.
       return current();
     },
-  }), [runtimePlugins, chooseView, runtimeWriting.readBinding]);
+  }), [runtimePlugins, chooseView, runtimeWriting.readBinding, runtimeWriting.registration]);
   const failedView = useCallback((registered: RegisteredPluginView) => {
     if (!runtimePlugins?.views.getSnapshot().includes(registered)) return;
     setFailedViews(previous => previous.has(registered) ? previous : new Set([...previous, registered]));
@@ -475,7 +475,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
 export function WorkbenchApp({composition, ...props}: {readonly composition: WorkbenchComposition; readonly runtimePlugins?: RuntimePluginWorkbench; readonly initialChatOpen?: boolean; readonly initialLocation?: WorkspaceLocation}): React.JSX.Element {
   const views = useSyncExternalStore(props.runtimePlugins?.views.subscribe ?? noViewSubscription, props.runtimePlugins?.views.getSnapshot ?? emptyViews);
   const statuses = useSyncExternalStore(props.runtimePlugins?.subscribe ?? noViewSubscription, props.runtimePlugins?.getSnapshot ?? emptyPluginStatuses);
-  const runtimeWriting = useRuntimeWritingRole(props.runtimePlugins, views);
+  const runtimeWriting = useRuntimeWritingRole(props.runtimePlugins, views, statuses);
   const WritingSession = runtimeWriting.Session;
   const ReadingActions = sourceWorkspaceContribution(views, statuses, "reader")?.reading?.ReadingActions;
   return <AgentConversationAdaptersProvider {...(WritingSession ? {WritingSession} : {})}><ReadingNotePresentationProvider {...(ReadingActions ? {ResearchActions: ReadingActions} : {})}><WorkspaceTabsProvider><AppContent composition={composition} runtimeWriting={runtimeWriting} {...props}/>{runtimeWriting.host}</WorkspaceTabsProvider></ReadingNotePresentationProvider></AgentConversationAdaptersProvider>;

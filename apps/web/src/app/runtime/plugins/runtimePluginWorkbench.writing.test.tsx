@@ -21,7 +21,7 @@ afterEach(async () => {
 });
 
 function contribution(): PluginViewContribution {
-  return {id: "writing", title: "Writing", render: () => "Workspace",
+  return {id: "writing", title: "Writing", sourceRole: "editor", render: () => "Workspace",
     writing: {Runtime: () => null, Session: () => null}};
 }
 function plugin(id: string, activate: RuntimePluginModule["activate"]): LoadedRuntimePlugin {
@@ -72,12 +72,11 @@ it.each([
 it.each([
   {owner: "notes_fixture", view: "writing"},
   {owner: "project_fixture", view: "other"},
-])("rejects writing roles for $owner/$view", async ({owner, view}) => {
+])("accepts an editor role regardless of owner or view ID: $owner/$view", async ({owner, view}) => {
   const {workbench} = setup();
   const loaded = plugin(owner, context => {context.registerView({...contribution(), id: view});});
-  await expect(workbench.activate(catalog(loaded))).rejects.toMatchObject({
-    cause: expect.objectContaining({code: "plugin_view_invalid"})});
-  expect(workbench.views.getSnapshot()).toEqual([]);
+  await workbench.activate(catalog(loaded));
+  expect(workbench.views.getSnapshot()).toMatchObject([{pluginId: owner, id: view, sourceRole: "editor"}]);
 });
 
 it("scopes all three roles to the same configuration and facets and retains the Runtime callbacks through stopping", async () => {
