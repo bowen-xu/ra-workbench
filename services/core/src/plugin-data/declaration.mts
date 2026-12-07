@@ -93,6 +93,9 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
   const declaration = manifest.data === undefined
     ? {adopts: [], foreignKeyTargets: [], triggers: [], views: [], reads: [], migrations: [], statements: [], operations: [], onDelete: [], participants: []}
     : decodePluginData(manifest.data, fail, (value, field) => relativePath(value, fail, field), provides, backend !== undefined);
+  for (const [index, operation] of declaration.operations.entries()) {
+    if (operation.encoding === 'exact-json' && backendProtocol !== 2) fail(`data.operations[${index}].encoding`);
+  }
   const migrations: PluginMigration[] = [];
   for (const migration of declaration.migrations) {
     const sql = await loadText(catalog, package_, pluginId, migration.path, migration.sha256);

@@ -33,8 +33,8 @@ export interface ParticipantContext {
   readonly signal?: AbortSignal;
   readonly preparationObservations?: PreparationObservations;
   readonly revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>;
-  readonly invokePluginRead?: (capability: string, operation: string, payload: JsonValue) => Promise<JsonValue>;
-  readonly probePluginRead?: (capability: string, operation: string) => Promise<boolean>;
+  readonly invokePluginRead?: (capability: string, operation: string, payload: JsonValue, valueFormat?: 'exact-json') => Promise<JsonValue>;
+  readonly probePluginRead?: (capability: string, operation: string, valueFormat?: 'exact-json') => Promise<boolean>;
 }
 
 export interface ParticipantAction {

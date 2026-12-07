@@ -20,18 +20,23 @@ class PluginOperationError extends Error {
 interface PluginOperationRequest {
   readonly packageKey: string; readonly capability: string; readonly operation: string; readonly payload: {readonly [key: string]: JsonValue};
   readonly requestId?: string;
+  readonly valueFormat?: 'exact-json';
 }
 function decode(bytes: Uint8Array): PluginOperationRequest {
   let value: JsonValue;
   try {value = decodeJsonValue(bytes);} catch {throw new PluginOperationError('plugin_transport_payload_invalid', '插件请求不是有效的 JSON。');}
-  if (!isJsonObject(value) || Object.keys(value).some(key => !['packageKey', 'capability', 'operation', 'payload', 'requestId'].includes(key)))
+  if (!isJsonObject(value) || Object.keys(value).some(key => !['packageKey', 'capability', 'operation', 'payload', 'requestId', 'valueFormat'].includes(key)))
     throw new PluginOperationError('plugin_transport_payload_invalid', '插件请求包含未知字段。');
   const {packageKey, capability, operation, requestId} = value, payload = value.payload ?? {};
+  const valueFormat = value.valueFormat;
+  if (valueFormat !== undefined && valueFormat !== 'exact-json')
+    throw new PluginOperationError('plugin_transport_payload_invalid', '插件请求编码无效。');
   if (requestId !== undefined && (typeof requestId !== 'string' || requestId.length === 0 || requestId.length > 128))
     throw new PluginOperationError('plugin_transport_payload_invalid', '插件请求标识无效。');
   if (typeof packageKey !== 'string' || typeof capability !== 'string' || typeof operation !== 'string' || !isJsonObject(payload)
     || Object.hasOwn(payload, 'packageKey')) throw new PluginOperationError('plugin_transport_payload_invalid', '插件请求的身份或内容无效。');
-  return {packageKey, capability, operation, payload, ...(requestId === undefined ? {} : {requestId: requestId as string})};
+  return {packageKey, capability, operation, payload, ...(requestId === undefined ? {} : {requestId: requestId as string}),
+    ...(valueFormat === undefined ? {} : {valueFormat})};
 }
 
 /** Selects the operation by capability, then checks the discovered package's
@@ -46,6 +51,8 @@ export async function dispatchPluginOperation(context: CommandContext, requestId
     // Core's own cache of a package (ADR 0018). It is selected before any
     // operation a package declares, so no package can stand in for it.
     if (request.capability === CORE_CACHE_CAPABILITY) {
+      if (request.valueFormat !== undefined)
+        throw new PluginOperationError('plugin_transport_payload_invalid', '缓存操作不支持精确编码。');
       const cache = context.application.tryState('PluginCacheService');
       if (cache === null)
         throw new PluginOperationError('plugin_operation_unavailable', '当前能力没有提供此操作。', {capability: request.capability, operation: request.operation});
@@ -56,9 +63,12 @@ export async function dispatchPluginOperation(context: CommandContext, requestId
     const data = context.application.tryState('PluginDataService');
     if (data !== null && await data.serves(request.packageKey, request.capability, request.operation)) {
       const result = await data.run({packageKey: request.packageKey, capability: request.capability, operation: request.operation,
-        payload: request.payload, ...(request.requestId === undefined ? {} : {requestId: request.requestId})});
+        payload: request.payload, ...(request.requestId === undefined ? {} : {requestId: request.requestId}),
+        ...(request.valueFormat === undefined ? {} : {valueFormat: request.valueFormat})});
       return {...identity, ok: true, result: {kind: 'json', bytes: encodeJsonValue(result)}};
     }
+    if (request.valueFormat !== undefined)
+      throw new PluginOperationError('plugin_operation_unavailable', '原生兼容操作不支持精确编码。');
     const package_: RuntimePluginPackage = await context.application.state('RuntimePluginCatalog').package(request.packageKey);
     const diagnostic = {capability: request.capability, operation: request.operation, packageKey: request.packageKey};
     if (!hasCapability(package_, request.capability, 1))

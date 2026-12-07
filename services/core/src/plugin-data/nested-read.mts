@@ -42,13 +42,14 @@ export async function findReadProvider(
   chain: readonly string[],
   capability: string,
   operationName: string,
+  valueFormat?: 'exact-json',
 ): Promise<PluginData | undefined> {
   const listing = await host.catalog.discover();
   for (const pkg of listing.packages) {
     const candidate = await host.declaration(pkg.packageKey);
     if (candidate === undefined || chain.includes(candidate.pluginId)) continue;
     const operation = candidate.operations.get(operationName);
-    if (operation !== undefined && operation.capability === capability && operation.access === 'read') return candidate;
+    if (operation !== undefined && operation.capability === capability && operation.access === 'read' && operation.encoding === valueFormat) return candidate;
   }
   return undefined;
 }
@@ -80,9 +81,11 @@ export async function invokeNestedRead(
   payload: JsonValue,
   signal: AbortSignal | undefined,
   depth: number,
+  valueFormat?: 'exact-json',
 ): Promise<JsonValue> {
   if (depth > 2) throw new ParticipantError('plugin_call_depth_exceeded', '跨插件调用深度超过上限。');
-  const target = await findReadProvider(host, chain, capability, operationName);
+  if (valueFormat === undefined) transportJson(payload, 1);
+  const target = await findReadProvider(host, chain, capability, operationName, valueFormat);
   if (target === undefined) {
     throw new ParticipantError('capability_unavailable', `未找到提供只读能力 ${capability}/${operationName} 的已启用插件。`);
   }
@@ -121,7 +124,7 @@ export async function invokeNestedRead(
     // that reported its own failure may serve a later call.
     let reported = false;
     try {
-      return await serve(host, chain, db, store, provider, backend, operationName, payload, signal, depth, deadline,
+      return await serve(host, chain, db, store, provider, backend, operationName, payload, signal, depth, deadline, valueFormat,
         () => {reported = true;});
     } catch (cause) {
       if (!(cause instanceof ParticipantError) || !reported) {slot.backend?.end(); slot.backend = undefined;}
@@ -145,6 +148,7 @@ async function serve(
   signal: AbortSignal | undefined,
   depth: number,
   deadline: number,
+  valueFormat: 'exact-json' | undefined,
   reported: () => void,
 ): Promise<JsonValue> {
   const {target, schema} = provider;
@@ -162,8 +166,13 @@ async function serve(
       const message = await backend.receive(deadline, signal);
       if (message.type === 'fail' || message.type === 'complete') {
         if (message.id !== id) throw new ParticipantError('plugin_backend_protocol_invalid', '目标插件后台响应协议无效。');
-        if (message.type === 'complete') return message.result;
+        if (message.type === 'complete') {
+          reported();
+          if (valueFormat === undefined) transportJson(message.result, 1);
+          return message.result;
+        }
         reported();
+        if (message.error.details !== undefined && valueFormat === undefined) transportJson(message.error.details, 1);
         throw new ParticipantError(message.error.code, message.error.message, message.error.details);
       }
       if (message.type === 'ready' || message.id !== id || message.sequence !== executed) {
@@ -205,13 +214,21 @@ async function serve(
       await db.pluginPolicy!(null);
       let output: JsonValue;
       try {
+        if (valueFormat === undefined) transportJson(message.payload, 1);
         output = await host.participants.invoke({
           pluginId: target.pluginId, packageKey: target.packageKey, operationAccess: 'read', submissionKinds: target.submissionKinds.map(kind => kind.kind), db, store,
           ...(signal === undefined ? {} : {signal}),
           ...(host.revealFiles === undefined ? {} : {revealFiles: host.revealFiles}),
-          invokePluginRead: (capability, operation, nested) => invokeNestedRead(host, nextChain, db, store, capability, operation, nested, signal, depth + 1),
-          probePluginRead: (capability, operation) => findReadProvider(host, nextChain, capability, operation).then(found => found !== undefined),
+          invokePluginRead: (capability, operation, nested, valueFormat) => {
+            if (valueFormat !== undefined && (target.backendProtocol !== 2 || target.operations.get(operationName)?.encoding !== 'exact-json')) throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
+            return invokeNestedRead(host, nextChain, db, store, capability, operation, nested, signal, depth + 1, valueFormat);
+          },
+          probePluginRead: (capability, operation, valueFormat) => {
+            if (valueFormat !== undefined && (target.backendProtocol !== 2 || target.operations.get(operationName)?.encoding !== 'exact-json')) throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
+            return findReadProvider(host, nextChain, capability, operation, valueFormat).then(found => found !== undefined);
+          },
         }, message.participant, message.action, message.payload);
+        if (valueFormat === undefined) transportJson(output, 1);
         output = transportJson(output, target.backendProtocol!);
       } catch (cause) {
         await db.pluginPolicy!(policy);

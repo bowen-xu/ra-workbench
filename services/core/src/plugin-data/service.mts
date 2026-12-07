@@ -15,7 +15,7 @@ import {notifyDeleteListeners} from './delete-notifications.mts';
 import type {PluginSchemaStatus} from './migrations.mts';
 import {PluginDataError, PluginDeclaredError} from './errors.mts';
 import type {PreparationObservations} from '../agent/context-session/label-questions.mts';
-import {createDefaultParticipantRegistry, ParticipantError, type PluginParticipantRegistry} from './participants/index.mts';
+import {createDefaultParticipantRegistry, ParticipantError, type ParticipantContext, type PluginParticipantRegistry} from './participants/index.mts';
 import {BackendSlot, findReadProvider, invokeNestedRead, transportJson, type NestedReadHost} from './nested-read.mts';
 /** Limits of one plugin transaction. Other writes wait while it runs. */
 import {OPERATION_DEADLINE_MS, RECEIPT_LIMIT, STATEMENT_LIMIT} from './limits.mts';
@@ -26,6 +26,8 @@ export interface PluginOperationRequest {
   readonly capability: string;
   readonly operation: string;
   readonly payload: JsonValue;
+  /** Required only for an operation that declares exact JSON values. */
+  readonly valueFormat?: 'exact-json';
   /** Required for a write; a retry with the same id returns the first result. */
   readonly requestId?: string;
   readonly signal?: AbortSignal;
@@ -108,6 +110,14 @@ export class PluginDataService implements AsyncDisposable {
     if (data === undefined || operation === undefined || operation.capability !== request.capability)
       throw new PluginDataError('plugin_operation_unavailable', '插件包没有声明此操作。', 'notStarted',
         {packageKey: request.packageKey, capability: request.capability, operation: request.operation});
+    if (operation.encoding !== request.valueFormat)
+      throw new PluginDataError('plugin_transport_encoding_mismatch', '操作声明的编码与请求不匹配。', 'notStarted', {operation: request.operation});
+    if (request.valueFormat === undefined && data.backendProtocol === 2) {
+      try {transportJson(request.payload, 1);} catch (cause) {
+        if (cause instanceof ParticipantError) throw new PluginDataError(cause.code, cause.message, 'notStarted');
+        throw cause;
+      }
+    }
     const schema = store.pluginSchema(data.pluginId);
     if (schema === undefined) throw new PluginDataError('plugin_data_not_migrated', '插件数据未在本次启动时准备，请重启应用。', 'notStarted', {pluginId: data.pluginId});
     if (schema.kind === 'refused') throw schema.error;
@@ -123,10 +133,14 @@ export class PluginDataService implements AsyncDisposable {
       const guard = await store.connection();
       try {
         const host = this.host, chain = [data.pluginId];
-        const invokePluginRead = (capability: string, opName: string, nestedPayload: JsonValue): Promise<JsonValue> =>
-          invokeNestedRead(host, chain, guard.raw, store, capability, opName, nestedPayload, request.signal, 1);
-        const probePluginRead = (capability: string, opName: string): Promise<boolean> =>
-          findReadProvider(host, chain, capability, opName).then(target => target !== undefined);
+        const invokePluginRead: NonNullable<ParticipantContext['invokePluginRead']> = (capability, opName, nestedPayload, valueFormat) => {
+          if (valueFormat !== undefined && (data.backendProtocol !== 2 || request.valueFormat !== 'exact-json')) throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
+          return invokeNestedRead(host, chain, guard.raw, store, capability, opName, nestedPayload, request.signal, 1, valueFormat);
+        };
+        const probePluginRead: NonNullable<ParticipantContext['probePluginRead']> = (capability, opName, valueFormat) => {
+          if (valueFormat !== undefined && (data.backendProtocol !== 2 || request.valueFormat !== 'exact-json')) throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
+          return findReadProvider(host, chain, capability, opName, valueFormat).then(target => target !== undefined);
+        };
         return await transact(guard, store, this.participants, backend, data, schema, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS, this.options.revealFiles, invokePluginRead, probePluginRead);
       }
       finally {await guard.close();}
@@ -167,8 +181,16 @@ function storageFailure(code: string, phase: string, cause: unknown, outcome: 'n
   return new PluginDataError(code, outcome === 'unknown' ? '插件数据的提交结果未确认，请重新载入后核对。' : '插件数据操作失败。', outcome,
     {phase, databaseError: SafeDatabaseError.sql(phase, cause).toJSON()}, {cause});
 }
+/** Validate ordinary results without changing safe JSON number categories. */
+function responseValue(value: JsonValue, valueFormat: PluginOperationRequest['valueFormat']): JsonValue {
+  if (valueFormat === undefined) try {transportJson(value, 1);} catch (cause) {
+    if (cause instanceof ParticipantError) throw new PluginDataError(cause.code, cause.message, 'rolledBack');
+    throw cause;
+  }
+  return value;
+}
 
-async function transact(guard: DatabaseGuard, store: AppStore, participants: PluginParticipantRegistry, backend: PluginBackend, data: PluginData, schema: Extract<PluginSchemaStatus, {kind: 'ready'}>, access: 'read' | 'write', request: PluginOperationRequest, deadlineMs: number, revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>, invokePluginRead?: (capability: string, operation: string, payload: JsonValue) => Promise<JsonValue>, probePluginRead?: (capability: string, operation: string) => Promise<boolean>): Promise<JsonValue> {
+async function transact(guard: DatabaseGuard, store: AppStore, participants: PluginParticipantRegistry, backend: PluginBackend, data: PluginData, schema: Extract<PluginSchemaStatus, {kind: 'ready'}>, access: 'read' | 'write', request: PluginOperationRequest, deadlineMs: number, revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>, invokePluginRead?: ParticipantContext['invokePluginRead'], probePluginRead?: ParticipantContext['probePluginRead']): Promise<JsonValue> {
   const db = guard.raw;
   if (db.pluginPolicy === undefined) throw new PluginDataError('plugin_data_policy_unavailable', '当前数据库连接不能限制插件语句。', 'notStarted');
   const digest = payloadDigest(request.operation, request.payload);
@@ -188,7 +210,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
         await rollback();
         if (receipt.operation !== request.operation || receipt.payload_sha256 !== digest)
           throw new PluginDataError('plugin_operation_request_reused', '同一请求标识已用于其他内容。', 'notStarted', {requestId: request.requestId!});
-        return decodeJsonValue(new TextEncoder().encode(String(receipt.result_json)));
+        return responseValue(decodeJsonValue(new TextEncoder().encode(String(receipt.result_json))), request.valueFormat);
       }
     }
     // Host names include Core's own common table expressions for every statement;
@@ -205,20 +227,21 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
       if (message.type === 'fail' && message.id === id) {
         await rollback();
         // The plugin's own diagnostic fields stay at the top level of its error.
-        const details = message.error.details;
+        const details = message.error.details === undefined ? undefined : responseValue(message.error.details, request.valueFormat);
         throw new PluginDeclaredError(message.error.code, message.error.message,
           details !== undefined && isJsonObject(details) ? Object.fromEntries(Object.entries(details).filter(([key]) => !['code', 'message', 'outcome'].includes(key)))
             : details === undefined ? {} : {details});
       }
       if (message.type === 'complete' && message.id === id) {
+        const result = responseValue(message.result, request.valueFormat);
         await db.pluginPolicy(null); policy = false;
-        if (access === 'write') await recordReceipt(db, data.pluginId, request, digest, message.result);
+        if (access === 'write') await recordReceipt(db, data.pluginId, request, digest, result);
         try {await db.exec('commit');}
         catch (cause) {
           if (db.inTransaction) {await db.exec('rollback'); throw storageFailure('plugin_data_storage_error', 'commit', cause, 'rolledBack');}
           guard.requireRecovery(); throw storageFailure('plugin_data_storage_error', 'commit', cause, 'unknown');
         }
-        return message.result;
+        return result;
       }
       if (message.type === 'notifyDelete') {
         if (message.id !== id || message.sequence !== executed) {
@@ -255,6 +278,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
         try {
           // The fence of this transaction's admission, for the actions that settle receipts.
           const fence = guard.fence();
+          responseValue(message.payload, request.valueFormat);
           participantOutput = await participants.invoke({
             pluginId: data.pluginId, packageKey: data.packageKey, operationAccess: access, submissionKinds: data.submissionKinds.map(kind => kind.kind), db, store,
             ...(fence === undefined ? {} : {fence}),
@@ -266,6 +290,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
           }, message.participant, message.action, message.payload);
           // Conversion belongs to the participant reply: a v1 caller may not
           // represent an exact v2 result, so return its declared failure.
+          responseValue(participantOutput, request.valueFormat);
           participantOutput = transportJson(participantOutput, data.backendProtocol!);
         } catch (cause) {
           if (cause instanceof ParticipantError) {
@@ -275,7 +300,10 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
             await db.pluginPolicy(activePolicy); policy = true;
             let failure = cause;
             let details: JsonValue | undefined;
-            try {details = cause.details === undefined ? undefined : transportJson(cause.details, data.backendProtocol!);}
+            try {
+              if (cause.details !== undefined && request.valueFormat === undefined) transportJson(cause.details, 1);
+              details = cause.details === undefined ? undefined : transportJson(cause.details, data.backendProtocol!);
+            }
             catch (conversion) {if (!(conversion instanceof ParticipantError)) throw conversion; failure = conversion;}
             await backend.send({type: 'error', id, sequence: message.sequence, error: {
               code: failure.code, message: failure.message,

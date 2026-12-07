@@ -86,7 +86,7 @@ export interface PackageOptions {
   /** The manifest's `agent` section, copied as declared. */
   readonly agent?: Readonly<Record<string, unknown>>;
   /** Replaces the sample backend with its statements and operations. */
-  readonly backend?: string; readonly statements?: Readonly<Record<string, Statement>>; readonly operations?: readonly (readonly [string, 'read' | 'write'])[];
+  readonly backend?: string; readonly statements?: Readonly<Record<string, Statement>>; readonly operations?: readonly (readonly [string, 'read' | 'write', 'exact-json'?])[];
   readonly backendProtocolVersion?: 1 | 2;
   /** The capability this package provides; operations are declared under it. */
   readonly capability?: string;
@@ -109,7 +109,7 @@ export async function writePackage(directory: string, id: string, migrations: re
       migrations: migrations.map((sql, index) => ({version: index + 1, path: `data/${String(index + 1).padStart(4, '0')}.sql`, sha256: sha(sql)})),
       statements: Object.entries(statements).map(([name, [access, sql, parameters, columns]]) =>
         ({id: name, path: `data/${name}.sql`, sha256: sha(sql), access, parameters: fields(parameters), columns: fields(columns)})),
-      operations: operations.map(([name, access]) => ({name, capability: options.capability ?? 'sample.storage', access})),
+      operations: operations.map(([name, access, encoding]) => ({name, capability: options.capability ?? 'sample.storage', access, ...(encoding === undefined ? {} : {encoding})})),
     }};
   files['manifest.json'] = JSON.stringify(manifest);
   for (const [name, text] of Object.entries(files)) {await mkdir(join(directory, dirname(name)), {recursive: true}); await writeFile(join(directory, name), text);}
@@ -137,8 +137,8 @@ export async function start(t: TestContext, f: Fixture, deadlineMs = 5_000, opti
   const close = async () => {if (closed) return; closed = true; await service.shutdown(); await store.sharedAgentConnection().close(); await catalog[Symbol.asyncDispose](); runtime.close();};
   f.closers.push(close);
   const key = (id: string) => listing.packages.find(item => (item.manifest as {id: string}).id === id)!.packageKey;
-  const run = (operation: string, payload: JsonValue = {}, requestId?: string, id = 'sample-notes', capability = 'sample.storage') =>
-    service.run({packageKey: key(id), capability, operation, payload, ...(requestId === undefined ? {} : {requestId})});
+  const run = (operation: string, payload: JsonValue = {}, requestId?: string, id = 'sample-notes', capability = 'sample.storage', valueFormat?: 'exact-json') =>
+    service.run({packageKey: key(id), capability, operation, payload, ...(requestId === undefined ? {} : {requestId}), ...(valueFormat === undefined ? {} : {valueFormat})});
   /** SQL of Core itself, outside any plugin's turn. */
   const core = (sql: string) => store.query(query => query.exec(sql));
   return {store, service, run, core, close, catalog, packages: listing.packages};

@@ -402,10 +402,12 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
         const record = requirePayloadObject(payload, '跨插件只读探测请求无效。');
         const capability = requirePayloadString(record, 'capability', '目标能力名称无效。').trim();
         const operation = requirePayloadString(record, 'operation', '目标操作名称无效。').trim();
+        const valueFormat = record.valueFormat;
+        if (valueFormat !== undefined && valueFormat !== 'exact-json') throw new ParticipantError('invalid_input', '跨插件请求编码无效。');
         if (capability.length === 0 || operation.length === 0) {
           throw new ParticipantError('invalid_input', '目标能力或操作不能为空。');
         }
-        return {available: await context.probePluginRead(capability, operation)};
+        return {available: await context.probePluginRead(capability, operation, valueFormat)};
       },
     },
     invokeRead: {
@@ -417,11 +419,13 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
         const record = requirePayloadObject(payload, '跨插件只读调用请求无效。');
         const capability = requirePayloadString(record, 'capability', '目标能力名称无效。').trim();
         const operation = requirePayloadString(record, 'operation', '目标操作名称无效。').trim();
+        const valueFormat = record.valueFormat;
+        if (valueFormat !== undefined && valueFormat !== 'exact-json') throw new ParticipantError('invalid_input', '跨插件请求编码无效。');
         const nestedPayload = record.payload ?? {};
         if (capability.length === 0 || operation.length === 0) {
           throw new ParticipantError('invalid_input', '目标能力或操作不能为空。');
         }
-        return context.invokePluginRead(capability, operation, nestedPayload);
+        return context.invokePluginRead(capability, operation, nestedPayload, valueFormat);
       },
     },
   });
