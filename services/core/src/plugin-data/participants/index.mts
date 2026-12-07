@@ -2,6 +2,7 @@ import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wir
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {AppStore} from '../../storage/app-store.mts';
 import type {Connection} from '../../storage/connection.mts';
+import type {PreparationObservations} from '../../agent/context-session/label-questions.mts';
 import {registerCoreAgentSessionsParticipant} from './core-agent-sessions.mts';
 import {registerCoreRecordsParticipants} from './core-records.mts';
 import {registerCoreContentParticipants} from './core-content.mts';
@@ -30,6 +31,7 @@ export interface ParticipantContext {
   readonly db: Connection;
   readonly store: AppStore;
   readonly signal?: AbortSignal;
+  readonly preparationObservations?: PreparationObservations;
   readonly revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>;
   readonly invokePluginRead?: (capability: string, operation: string, payload: JsonValue) => Promise<JsonValue>;
   readonly probePluginRead?: (capability: string, operation: string) => Promise<boolean>;

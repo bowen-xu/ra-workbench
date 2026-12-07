@@ -8,6 +8,11 @@ import {ResourceSerde, type Resource} from './sources/contracts.mts';
 
 export type LabelAnswer = string | null | Error;
 export type LabelAnswers = ReadonlyMap<string, LabelAnswer>;
+export interface PreparationObservations {
+  readonly resourceId: string;
+  readonly selections: readonly string[];
+  readonly labels: LabelAnswers;
+}
 export function labelIdentity(resource: Resource): string {return Buffer.from(ResourceSerde.encode(resource)).toString();}
 
 export async function askLabels(store: AppStore, resources: readonly Resource[], signal?: AbortSignal): Promise<LabelAnswers> {

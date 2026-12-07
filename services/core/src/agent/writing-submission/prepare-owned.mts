@@ -22,6 +22,9 @@ import {freezeApplication} from '../skills/injection.mts';
 import {read as readSubmissionRecord} from '../repository/submissions.mts';
 import {validateScope} from '../writing-submission.mts';
 import type {ReceiptIdentity} from '../../data-interface/sql-immediate/types.mts';
+import {labelIdentity, observePreparationLabels} from '../context-session/label-questions.mts';
+import type {SessionKindProvider} from '../session-kinds.mts';
+type Service = WritingSubmissionService;
 export function wireRequest(request:WritingSubmissionRequest):PrepareRequest{return{conversationId:request.conversationId,requestId:request.requestId,text:request.text,userInput:structuredClone(request.userInput),context:structuredClone(request.context),resources:structuredClone(request.resources),retrieval:structuredClone(request.retrieval),model:request.model===null?null:{provider_id:request.model.providerId,model_id:request.model.modelId,reasoning_effort:request.model.reasoningEffort,service_tier:request.model.serviceTier},sessionConfig:request.sessionConfig===null?null:{maxBytes:request.sessionConfig.max_bytes,fallbackFilenames:structuredClone(request.sessionConfig.fallback_filenames)},turnConfig:request.turnConfig===null?null:{maxBytes:request.turnConfig.max_bytes,fallbackFilenames:structuredClone(request.turnConfig.fallback_filenames)}};}
 export async function preparePreview(self:WritingSubmissionService,models:AgentModelResolver,request:WritingSubmissionRequest,compactRevision:bigint|null){return(await prepareOwned(self,models,request,compactRevision))[0];}
 export async function readPrepareStatus(self:WritingSubmissionService,intent:WritingPrepareIntent):Promise<WritingPrepareStatus>{const operation=intent.operation(),database=self.store.sharedAgentConnection();try{return await self.workerRetention().spawn(()=>database.writingPrepareStatus(intent));}catch(cause){if(cause instanceof SqlImmediateFailure)throw cause;throw workerFailure(operation,false);}}
@@ -124,11 +127,18 @@ export async function statedPreparation(self:WritingSubmissionService,stated:{re
  * application skills and their prompts, the user input, the text and the prepared model — with
  * the parts the package materializes empty. A directory whose application skills cannot be
  * frozen leaves the preparation unavailable, as it did inside the materialization. */
-export async function hostFacts(self:WritingSubmissionService,request:WritingSubmissionRequest,model:PreparedAgentModel,own:(cause:unknown)=>unknown):Promise<unknown>{
+export async function hostFacts(self:Service,request:WritingSubmissionRequest,model:PreparedAgentModel,own:(cause:unknown)=>unknown):Promise<unknown>{
   let applicationSkills:unknown;
   try{applicationSkills=await freezeApplication(self.store.agentConfigurationDirectory(),request.text,structuredClone(request.userInput));}
   catch(cause){throw own(cause);}
   return decodeJsonValue(encodeJsonValue({remoteCompactionV2:null,userInput:request.userInput,skillInstructions:(applicationSkills as {skillInstructions?:unknown}).skillInstructions??[],text:request.text,model:structuredClone(model.identity()),reasoningEffort:model.reasoningEffort(),serviceTier:model.serviceTier(),context:[],instructions:[],instructionConfigs:[],skills:(applicationSkills as {skills?:unknown}).skills??[]} as never));
+}
+export async function preparePackage(self:Service,stated:Stated,host:unknown,provider:SessionKindProvider):Promise<unknown>{
+  const request=PrepareRequestSerde.decode(encodeJsonValue(stated.request as never));
+  const kinds=self.store.sessionKinds()!,sources=self.store.contextSourceProviders();
+  const external=request.resources.filter(resource=>sources?.provider(resource.kind)?.packageKey!==provider.packageKey);
+  const labels=await observePreparationLabels(self.store,external);
+  return kinds.prepare(provider.kind,{...stated,host} as never,{resourceId:request.context.manuscriptId,selections:request.resources.map(labelIdentity),labels});
 }
 export function workerFailure(operation:string,writing:boolean){const detail=SqlImmediateDiagnostic.forOperation(operation,undefined,'writing-prepare-worker','worker_join_failed');return new SqlImmediateFailure(writing?'Unknown':'Unavailable',detail);}
 function modelMatches(model:PreparedAgentModel,record:SubmissionRecord){return Buffer.from(ModelIdentitySerde.encode(model.identity())).equals(Buffer.from(ModelIdentitySerde.encode(record.input.model)))&&model.reasoningEffort()===record.input.reasoningEffort&&model.serviceTier()===record.input.serviceTier;}
@@ -142,7 +152,7 @@ if(provider!==null&&provider.prepare!==undefined){
   const stated=await statedPreparation(self,{conversation:intent.conversation(),request:intent.operation(),receipt:identityOf(intent),value:request,purpose:{compactRevision:intent.compactRevision===null?null:intent.compactRevision.toString()}},own);
   await askPackage(self,operation,()=>self.store.sessionKinds()!.lookup('manuscript',stated as never));
   const host=await hostFacts(self,request,model,own);
-  await askPackage(self,operation,()=>self.store.sessionKinds()!.prepare('manuscript',{...stated,host} as never));
+  await askPackage(self,operation,()=>preparePackage(self,stated,host,provider));
   const record=await self.workerRetention().spawn(()=>preparedRecord(self,intent)) as SubmissionRecord;
   return[record,modelMatches(model,record)?model:null];
 }

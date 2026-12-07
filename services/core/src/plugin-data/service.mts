@@ -14,6 +14,7 @@ import {loadPluginData, type PluginData} from './declaration.mts';
 import {notifyDeleteListeners} from './delete-notifications.mts';
 import type {PluginSchemaStatus} from './migrations.mts';
 import {PluginDataError, PluginDeclaredError} from './errors.mts';
+import type {PreparationObservations} from '../agent/context-session/label-questions.mts';
 import {createDefaultParticipantRegistry, ParticipantError, type PluginParticipantRegistry} from './participants/index.mts';
 import {BackendSlot, findReadProvider, invokeNestedRead, plainJson, type NestedReadHost} from './nested-read.mts';
 /** Limits of one plugin transaction. Other writes wait while it runs. */
@@ -28,6 +29,7 @@ export interface PluginOperationRequest {
   /** Required for a write; a retry with the same id returns the first result. */
   readonly requestId?: string;
   readonly signal?: AbortSignal;
+  readonly preparationObservations?: PreparationObservations;
 }
 
 /** Resolves the MCP credential document of one plugin's backend, the same kind
@@ -257,6 +259,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
             pluginId: data.pluginId, packageKey: data.packageKey, operationAccess: access, submissionKinds: data.submissionKinds.map(kind => kind.kind), db, store,
             ...(fence === undefined ? {} : {fence}),
             ...(request.signal === undefined ? {} : {signal: request.signal}),
+            ...(request.preparationObservations === undefined ? {} : {preparationObservations: request.preparationObservations}),
             ...(revealFiles === undefined ? {} : {revealFiles}),
             ...(invokePluginRead === undefined ? {} : {invokePluginRead}),
             ...(probePluginRead === undefined ? {} : {probePluginRead}),

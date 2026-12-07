@@ -8,7 +8,7 @@ import {WritingQueuePreviewError} from '../queue-preview.mts';
 import {confirmScope, queueRefusal, type ConfirmedScope, type Service} from '../scope.mts';
 import {identity as queueIdentity} from '../../../data-interface/sql-immediate/preview-prepare.mts';
 import {command} from '../../repository/input-queue/preview-prepare/types.mts';
-import {hostFacts, statedPreparation} from '../prepare-owned.mts';
+import {hostFacts, statedPreparation, preparePackage} from '../prepare-owned.mts';
 import {askQueue, ownQueueFailure} from '../queue-failure.mts';
 export async function prepareQueuePreview(self: WritingSubmissionService, models: AgentModelResolver,
   intent: QueuePreviewPrepareIntent, request: WritingSubmissionRequest) {
@@ -37,7 +37,7 @@ export async function prepareQueuePreview(self: WritingSubmissionService, models
         purpose: {compactRevision: null, inputId: intent.inputId, expectedQueueRevision: intent.expectedQueueRevision.toString(), queueCommand}}, own);
       host = await hostFacts(self, request, prepared, own);
     } catch (cause) {throw new WritingQueuePreviewError('Storage', cause instanceof SqlImmediateFailure ? cause : workerFailure(operation, false));}
-    try {await askQueue(self, 'preview', operation, job => retention.spawn(job), () => self.store.sessionKinds()!.prepare('manuscript', {...stated, host} as never));}
+    try {await askQueue(self, 'preview', operation, job => retention.spawn(job), () => preparePackage(self, stated, host, kindProvider));}
     catch (cause) {throw new WritingQueuePreviewError('Storage', cause instanceof SqlImmediateFailure ? cause : workerFailure(operation, true));}
     try {saved = await retention.spawn(() => database.replayQueuePreviewPrepare(intent));}
     catch (cause) {throw new WritingQueuePreviewError('Storage', cause instanceof SqlImmediateFailure ? cause : workerFailure(operation, true));}

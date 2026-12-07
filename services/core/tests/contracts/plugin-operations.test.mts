@@ -80,6 +80,7 @@ test('requests route by capability and the package declaration, never by plugin 
   // The host identity cannot be replaced from inside a payload.
   assert.equal((await request({...load, packageKey: key('renamed-literature'), payload: {packageKey: key('other-plugin')}})).error!.code, 'plugin_transport_payload_invalid');
   assert.equal((await request({...load, packageKey: key('renamed-literature'), command: 'list_projects'})).error!.code, 'plugin_transport_payload_invalid');
+  assert.equal((await request({...load, packageKey: key('other-plugin'), preparationObservations: {resourceId: 'forged', selections: [], labels: {}}})).error!.code, 'plugin_transport_payload_invalid');
   assert.equal((await request({...load, packageKey: key('renamed-literature'), payload: []})).error!.code, 'plugin_transport_payload_invalid');
 });
 

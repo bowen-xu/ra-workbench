@@ -18,6 +18,7 @@ import {prepareCommand} from '../../src/agent/repository/input-queue/queued-comp
 import {prepareReceiptIdentity} from '../../src/data-interface/sql-immediate/queued-compaction.mts';
 import {Snapshot} from '../../src/agent/repository/input-queue.mts';
 import {SessionKindProviders} from '../../src/agent/session-kinds.mts';
+import {labelIdentity} from '../../src/agent/context-session/label-questions.mts';
 
 const BACKEND = `#!/usr/bin/env node
 import {serveBackend} from ${JSON.stringify(sdk)};
@@ -243,6 +244,17 @@ test('a package settles the submission, its grants and the receipt of a preparat
     assert.deepEqual(json(await read('materializeContext', {resourceId: resource, phase: 'sample-context',
       resources: [{kind: 'paper', resourceId: '10000000-0000-4000-8000-000000000cf0', attachmentId: null, pageIndex: null}]})), {sources: []});
     await assert.rejects(() => read('materializeContext', {resourceId: resource, resources: 'everything'}), code('invalid_input'));
+    await app.core(`insert into note_pages(id,title,created_at,updated_at) values ('${OWNED}','Original','now','now');`);
+    const selected = {kind: 'note' as const, resourceId: OWNED}, identity = labelIdentity(selected);
+    const observations = {resourceId: resource, selections: [identity], labels: new Map([[identity, 'Observed']])};
+    const packageKey = app.packages.find(item => (item.manifest as {id: string}).id === PROVIDER)!.packageKey;
+    const materialize = (resources: JsonValue[], resourceId = resource) => app.service.run({packageKey, capability: 'sample.storage', operation: 'read_action',
+      payload: {action: 'materializeContext', args: {resourceId, resources}}, preparationObservations: observations});
+    const observed = json(await materialize([selected]));
+    assert.equal(JSON.parse(observed.sources[0].text).label, 'Observed');
+    await assert.rejects(() => materialize([{...selected, resourceId: OTHER}]), code('invalid_input'));
+    await assert.rejects(() => materialize([selected, selected]), code('invalid_input'));
+    await assert.rejects(() => materialize([selected], OTHER), code('invalid_input'));
   });
 
   // The queue's part of a writing preparation (plan 5.18, fourth step, eighth slice): the preview of a

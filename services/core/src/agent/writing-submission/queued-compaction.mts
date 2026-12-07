@@ -7,7 +7,7 @@ import {rustTrim} from '@research-assistant/agent-core/primitives';
 import {Error as E} from '../writing-queued-compaction.mts';
 import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../data-interface/sql-immediate/types.mts';
 import {confirmScope, queueRefusal, type ConfirmedScope, type Service} from './scope.mts';
-import {hostFacts, statedPreparation} from './prepare-owned.mts';
+import {hostFacts, statedPreparation, preparePackage} from './prepare-owned.mts';
 import {askQueue, ownQueueFailure} from './queue-failure.mts';
 import {prepareReceiptIdentity} from '../../data-interface/sql-immediate/queued-compaction.mts';
 import {CatalogError} from '@research-assistant/agent-core/conversation';
@@ -49,7 +49,7 @@ export async function prepareQueuedCompaction(self: WritingSubmissionService, mo
       if (cause instanceof SqlImmediateFailure) throw E.data(cause, conversation, operation, operation);
       throw workerFailure(conversation, operation, operation, false, 'queued-compact-prepare');
     }
-    try {await askQueue(self, 'compaction', operation, job => retention.spawn(job), () => self.store.sessionKinds()!.prepare('manuscript', {...stated, host} as never));}
+    try {await askQueue(self, 'compaction', operation, job => retention.spawn(job), () => preparePackage(self, stated, host, kindProvider));}
     catch (cause) {throw cause instanceof SqlImmediateFailure ? E.data(cause, conversation, operation, operation) : workerFailure(conversation, operation, operation, true, 'queued-compact-prepare');}
     try {saved = await retention.spawn(() => database.replayQueuedCompactionPrepare(intent));}
     catch (cause) {throw cause instanceof SqlImmediateFailure ? E.data(cause, conversation, operation, operation) : workerFailure(conversation, operation, operation, true, 'queued-compact-prepare');}

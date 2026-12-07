@@ -28,6 +28,7 @@ import {admitIn, bookIn, domain as queueDomain, readIn as readQueuedCompactionIn
 import type {AdmissionIntent} from '../../agent/repository/input-queue/queued-compaction/prepare.mts';
 import {PrepareRecordSerde} from '../../agent/repository/input-queue/queued-compaction/types.mts';
 import {ResourceSerde} from '../../agent/context-session/sources.mts';
+import {labelIdentity} from '../../agent/context-session/label-questions.mts';
 import * as grants from '../../agent/context-session/resource-grants.mts';
 import {Error as SourcesError} from '../../agent/context-session/error.mts';
 import {contextScope} from '../../agent/writing-resources.mts';
@@ -453,11 +454,19 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
         const resource = requirePayloadString(record, 'resourceId', '资源标识无效。');
         const phase = optionalPayloadString(record, 'phase', '阶段名称无效。') ?? 'context';
         const rows: JsonValue[] = [];
+        const observed = context.preparationObservations;
+        if (observed !== undefined && observed.resourceId !== resource) throw invalidInput('上下文选择无效。');
+        const remaining = observed === undefined ? undefined : [...observed.selections];
         try {
           for (const selection of selectionsOf(record)) {
             const decoded = ResourceSerde.decode(encodeJsonValue(selection));
+            if (remaining !== undefined) {
+              const index = remaining.indexOf(labelIdentity(decoded));
+              if (index < 0) throw invalidInput('上下文选择无效。');
+              remaining.splice(index, 1);
+            }
             if ((decoded.kind === 'manuscript' || decoded.kind === 'manuscriptFile') && decoded.resourceId === resource) throw invalidInput('上下文选择无效。');
-            try {for (const row of await grants.grantsWithScope(context.db, [decoded], contextScope(context.store.writingResourceSource() ?? null, null))) rows.push(decodeJsonValue(ContextTextSerde.encode(row)));}
+            try {for (const row of await grants.grantsWithScope(context.db, [decoded], contextScope(context.store.writingResourceSource() ?? null, null), observed?.labels)) rows.push(decodeJsonValue(ContextTextSerde.encode(row)));}
             catch (cause) {if (cause instanceof SourcesError && cause.kind === 'SourceUnavailable') continue; throw cause;}
           }
         } catch (cause) {

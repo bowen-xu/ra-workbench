@@ -15,6 +15,7 @@ import type {AppStore} from '../storage/index.mts';
 import {hostInstructions} from './host-instructions.mts';
 import {coreBindingTargetQuery} from './binding-kinds.mts';
 import type {Scope} from './kind-submission/scope.mts';
+import type {PreparationObservations} from './context-session/label-questions.mts';
 
 export interface SessionKindProvider extends PluginSubmissionKind {
   readonly pluginId: string;
@@ -56,7 +57,7 @@ export interface SessionAdmittedTarget {
 /** Runs the provider's operation. A failure the package declared for it reaches this
  * boundary as `PluginDeclaredError`; anything else is a failure of the plugin
  * machinery around the operation. */
-export type SessionKindRunner = (call: {readonly packageKey: string; readonly capability: string; readonly operation: string; readonly payload: JsonValue; readonly requestId?: string}) => Promise<unknown>;
+export type SessionKindRunner = (call: {readonly packageKey: string; readonly capability: string; readonly operation: string; readonly payload: JsonValue; readonly requestId?: string; readonly preparationObservations?: PreparationObservations}) => Promise<unknown>;
 /** What Core states when it asks the provider of a kind to prepare a submission, or to
  * tell whether one is prepared. `request` is Core's request as the package reads it;
  * `receipt` is the identity of the preparation's receipt as Core computed it, which the
@@ -143,10 +144,10 @@ export class SessionKindProviders {
    * The request identity identifies the operation, so a retry of a request whose outcome
    * is unknown settles once. Failures reach the caller as the package declared them
    * (`PluginDeclaredError`) or as failures of the plugin machinery. */
-  prepare(kind: string, preparation: SessionPreparation): Promise<SettledPreparation> {
+  prepare(kind: string, preparation: SessionPreparation, observations?: PreparationObservations): Promise<SettledPreparation> {
     const {provider, prepare} = this.preparation(kind);
     return this.run({packageKey: provider.packageKey, capability: prepare.operation.capability, operation: prepare.operation.name,
-      payload: preparation as unknown as JsonValue, requestId: preparation.requestId}) as Promise<SettledPreparation>;
+      payload: preparation as unknown as JsonValue, requestId: preparation.requestId, ...(observations === undefined ? {} : {preparationObservations: observations})}) as Promise<SettledPreparation>;
   }
 }
 
