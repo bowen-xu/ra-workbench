@@ -144,7 +144,8 @@ export class PluginDataService implements AsyncDisposable {
         return await transact(guard, store, this.participants, backend, data, schema, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS, this.options.revealFiles, invokePluginRead, probePluginRead);
       }
       finally {await guard.close();}
-    });
+    }, request.signal === undefined ? undefined : {signal: request.signal,
+      cancelled: () => new PluginDataError('plugin_backend_cancelled', '插件操作已取消。', 'notStarted')});
   }
 
   private slot(packageKey: string): BackendSlot {

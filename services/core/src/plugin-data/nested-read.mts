@@ -17,10 +17,28 @@ type ReadySchema = Extract<PluginSchemaStatus, {kind: 'ready'}>;
 export class BackendSlot {
   backend: PluginBackend | undefined;
   private tail: Promise<void> = Promise.resolve();
-  run<Value>(action: (slot: BackendSlot) => Promise<Value>): Promise<Value> {
-    const next = this.tail.then(() => action(this));
+  run<Value>(action: (slot: BackendSlot) => Promise<Value>, waiting?: {readonly signal: AbortSignal; readonly cancelled: () => Error}): Promise<Value> {
+    if (waiting === undefined) {
+      const next = this.tail.then(() => action(this));
+      this.tail = next.then(() => undefined, () => undefined);
+      return next;
+    }
+    const {signal, cancelled: failure} = waiting;
+    if (signal.aborted) return Promise.reject(failure());
+    let started = false, cancelled = false;
+    let rejectWaiting!: (cause: Error) => void;
+    const interrupted = new Promise<never>((_resolve, reject) => {rejectWaiting = reject;});
+    const onAbort = (): void => {if (!started) {cancelled = true; rejectWaiting(failure());}};
+    signal.addEventListener('abort', onAbort, {once: true});
+    const next = this.tail.then(() => {
+      if (cancelled) throw failure();
+      started = true;
+      signal.removeEventListener('abort', onAbort);
+      return action(this);
+    });
+    // Retain the cancelled position until prior work ends, but never run it.
     this.tail = next.then(() => undefined, () => undefined);
-    return next;
+    return Promise.race([next, interrupted]).finally(() => signal.removeEventListener('abort', onAbort));
   }
 }
 
