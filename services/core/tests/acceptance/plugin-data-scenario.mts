@@ -19,6 +19,7 @@ import {dispatchPluginOperation} from '../../src/runtime-plugins/host-operations
 import {RuntimePluginCatalog} from '../../src/runtime-plugins/index.mts';
 import {AppStore} from '../../src/storage/app-store.mts';
 import {AppStorePorts} from '../../src/storage/ports.mts';
+import {assertLegacyHistory, createLegacyScenario, validateLegacyScenario, type LegacyScenario} from './plugin-data-scenario-legacy.mts';
 
 type Json = null | boolean | number | string | readonly Json[] | {readonly [key: string]: Json};
 type FileExpectation = {readonly name: string; readonly contains?: readonly string[]; readonly excludes?: readonly string[];
@@ -32,7 +33,7 @@ type Step = {readonly name: string; readonly reopen?: boolean; readonly capabili
   readonly fixtureWrite?: FixtureCell; readonly fixtureExpect?: FixtureCell;
   readonly fixtureReject?: {readonly cell: FixtureCell; readonly message: string};
   readonly inspectOutput?: {readonly capture: string; readonly directoryField: string; readonly files: readonly FileExpectation[]}};
-type Scenario = {readonly schemaVersion: 1; readonly expectedMigration: number; readonly steps: readonly Step[]};
+type Scenario = {readonly schemaVersion: 1; readonly expectedMigration: number; readonly legacy?: LegacyScenario; readonly steps: readonly Step[]};
 const builtPackage = process.env.RA_PLUGIN_PACKAGE, scenarioPath = process.env.RA_PLUGIN_SCENARIO;
 if (!builtPackage || !path.isAbsolute(builtPackage) || !scenarioPath || !path.isAbsolute(scenarioPath))
   throw new Error('Set RA_PLUGIN_PACKAGE and RA_PLUGIN_SCENARIO to absolute paths');
@@ -71,7 +72,11 @@ let service = new PluginDataService(catalog);
 const declaration = await service.declaration(selected.packageKey);
 if (declaration === undefined) throw new Error('built package must declare its data');
 const adoptedTables = declaration.adopts;
+if (scenario.legacy !== undefined) validateLegacyScenario(scenario.legacy, adoptedTables);
 const runtime = await openNoteProjectionRuntime();
+let legacyHistory;
+try {legacyHistory = scenario.legacy === undefined ? undefined : await createLegacyScenario(path.join(root, 'data'), scenario.legacy, adoptedTables, runtime);}
+catch (cause) {runtime.close(); await catalog[Symbol.asyncDispose](); throw cause;}
 let store = await AppStore.openWithPaths({dataDirectory: path.join(root, 'data'), agentConfigurationDirectory: path.join(root, 'configuration')},
   AppStorePorts.withEvents(new RuntimeEvents(() => undefined), {...sources(), noteProjectionRuntime: runtime, pluginData: [declaration]}));
 service.attach(store);
@@ -172,12 +177,13 @@ async function inspectOutput(step: NonNullable<Step['inspectOutput']>): Promise<
   }
 }
 try {
-  const checkSchema = (): void => {
+  const checkSchema = async (): Promise<void> => {
     const schema = store.pluginSchema(pluginId);
     assert.ok(schema?.kind === 'ready', 'package schema is ready');
     assert.equal(schema.version, scenario.expectedMigration);
+    if (legacyHistory !== undefined) await store.query(db => assertLegacyHistory(db, legacyHistory));
   };
-  checkSchema();
+  await checkSchema();
   for (const step of scenario.steps) {
     if (step.fixtureReject !== undefined) {
       await assert.rejects(fixtureCell(step.fixtureReject.cell, true), {message: step.fixtureReject.message}, step.name);
@@ -209,7 +215,7 @@ try {
       application = newApplication();
       application.manage('RuntimePluginCatalog', catalog); application.manage('PluginDataService', service);
       context = {...context, application};
-      checkSchema();
+      await checkSchema();
       continue;
     }
     if (typeof step.name !== 'string' || typeof step.capability !== 'string' || typeof step.operation !== 'string')
