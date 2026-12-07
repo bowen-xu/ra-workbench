@@ -41,14 +41,15 @@ export async function observePreparationLabels(store: AppStore, resources: reado
   const providers = store.contextSourceProviders(), selected: Resource[] = [];
   for (const resource of resources) {
     if ('parts' in resource && resource.kind !== 'noteGroup' && resource.newMemberAccess === null) {
-      const parent = providers?.provider(resource.kind);
-      if (parent == null || resource.parts.length === 0 || selected.length + resource.parts.length > 32 || !resource.parts.every(part => {
+      if (resource.parts.length === 0 || resource.parts.length > 256) return answers;
+      const parent = providers?.provider(resource.kind), chosen = resource.parts.filter(part => part.selected);
+      if (selected.length + chosen.length > 32 || chosen.length > 0 && (parent == null || !chosen.every(part => {
         const member = providers?.provider(part.resource.kind);
-        return part.selected && part.access === 'readOnly' && part.resource.resourceId === resource.resourceId &&
+        return part.resource.resourceId === resource.resourceId &&
           ('path' in part.resource || 'attachmentId' in part.resource && part.resource.attachmentId !== null && part.resource.pageIndex === null) &&
           member != null && parent.pluginId === member.pluginId && parent.packageKey === member.packageKey;
-      })) return answers;
-      selected.push(...resource.parts.map(part => part.resource));
+      }))) return answers;
+      selected.push(...chosen.map(part => part.resource));
     } else if ('attachmentId' in resource || 'path' in resource || eligibleGroup(resource)) selected.push(resource);
     else if (hasGroups && resource.kind !== 'note' && resource.kind !== 'noteGroup') return answers;
   }
