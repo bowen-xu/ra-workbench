@@ -138,7 +138,9 @@ export function createPluginViewRegistry(effects: PluginViewRegistryEffects,
          ...(contribution.sourceRole === undefined ? {} : {sourceRole: contribution.sourceRole}),
          ...(contribution.restore ? {restore: Object.freeze({...contribution.restore})} : {}),
         ...(contribution.reading ? {reading: Object.freeze({...contribution.reading})} : {}),
-        ...(contribution.writing ? {writing: Object.freeze({...contribution.writing})} : {})});
+        ...(contribution.writing ? {writing: Object.freeze({...contribution.writing})} : {}),
+        ...(contribution.sessionOwner ? {sessionOwner: Object.freeze({...contribution.sessionOwner})} : {}),
+        ...(contribution.sessions ? {sessions: Object.freeze(contribution.sessions.map(session => Object.freeze({...session})))} : {})});
       let disposed = false;
       let opening: {readonly promise: Promise<void>; readonly controller: AbortController} | undefined;
       let closing: Promise<void> | undefined;

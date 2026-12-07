@@ -1,4 +1,4 @@
-import type {PluginActivationContext, PluginCapabilityContribution, PluginCapabilityRegistration, PluginViewContribution, PluginViewProps, PluginViewRegistration, PluginReadingContributions, PluginReadingActionsProps, PluginReadingTemplateProps, PluginWritingContributions, PluginWritingRuntimeProps} from "@research-assistant/workbench-sdk/activation";
+import {validatePluginSessionContributions, type PluginActivationContext, type PluginCapabilityContribution, type PluginCapabilityRegistration, type PluginViewContribution, type PluginViewProps, type PluginViewRegistration, type PluginReadingContributions, type PluginReadingActionsProps, type PluginReadingTemplateProps, type PluginWritingContributions, type PluginWritingRuntimeProps, type PluginSessionOwnerProps, type PluginBoundSessionProps} from "@research-assistant/workbench-sdk/activation";
 import type {AgentDomainSessionProps} from "@research-assistant/workbench-sdk/agent-presentation";
 import {useSyncExternalStore, type ReactNode} from "react";
 import type {PluginConfiguration} from "../../../core/contracts/configuration";
@@ -92,7 +92,7 @@ function RuntimePluginView({render, viewProps, subscribe, readPlugins}: {readonl
 function scopedContribution(view: PluginViewContribution, facets: AgentExtensionFacets,
   configuration: PluginConfiguration | undefined, current: () => void,
   subscribe: (listener: () => void) => () => void, isDisabled: () => boolean,
-  readPlugins: () => readonly RuntimePluginStatus[]): PluginViewContribution {
+  readPlugins: () => readonly RuntimePluginStatus[], includeSessions: boolean): PluginViewContribution {
   const render = view.render;
   const scopedFacets = view.agent === undefined ? facets : Object.freeze({...facets, domain: view.agent});
   const scoped = (content: ReactNode) => <AgentExtensionProvider value={scopedFacets}>{configuration
@@ -101,10 +101,17 @@ function scopedContribution(view: PluginViewContribution, facets: AgentExtension
   const requestPortraitDetail = view.reading?.requestPortraitDetail;
   const restore = view.restore, readActiveTabId = restore?.readActiveTabId;
   const Runtime = view.writing?.Runtime, Session = view.writing?.Session;
-  const writing: PluginWritingContributions | undefined = Runtime && Session ? {
-    Runtime: (props: PluginWritingRuntimeProps) => scoped(<Runtime {...props} isDisabled={isDisabled} subscribe={subscribe}/>),
+  const OwnerRuntime = includeSessions ? view.sessionOwner?.Runtime : undefined;
+  const scopedRuntime = Runtime ? (props: PluginWritingRuntimeProps) =>
+    scoped(<Runtime {...props} isDisabled={isDisabled} subscribe={subscribe}/>) : undefined;
+  const writing: PluginWritingContributions | undefined = scopedRuntime && Session ? {
+    Runtime: scopedRuntime,
     Session: (props: AgentDomainSessionProps) => scoped(<Session {...props}/>),
   } : undefined;
+  const sessionOwner = OwnerRuntime ? {Runtime: OwnerRuntime === Runtime && scopedRuntime ? scopedRuntime :
+    (props: PluginSessionOwnerProps) => scoped(<OwnerRuntime {...props} isDisabled={isDisabled} subscribe={subscribe}/>)} : undefined;
+  const sessions = includeSessions ? view.sessions?.map(({kind, Session: SessionComponent}) => ({kind,
+    Session: (props: PluginBoundSessionProps) => scoped(<SessionComponent {...props}/>)})) : undefined;
   const reading: PluginReadingContributions | undefined = view.reading && {
     ...(Actions ? {ReadingActions: (props: PluginReadingActionsProps) => {
       const disabled = useSyncExternalStore(subscribe, isDisabled);
@@ -123,6 +130,8 @@ function scopedContribution(view: PluginViewContribution, facets: AgentExtension
       readActiveTabId: () => {current(); return readActiveTabId.call(restore);}}} : {}),
     ...(reading ? {reading} : {}),
     ...(writing ? {writing} : {}),
+    ...(sessionOwner ? {sessionOwner} : {}),
+    ...(sessions ? {sessions} : {}),
     render: props => scoped(<RuntimePluginView render={render} viewProps={props} subscribe={subscribe} readPlugins={readPlugins}/>)};
 }
 
@@ -226,6 +235,24 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
   };
   const activatePlugin = async (instance: RuntimePluginInstance, facets: AgentExtensionFacets, configuration?: PluginConfiguration): Promise<void> => {
     const {plugin} = instance, pluginId = plugin.manifest.id;
+    // Preview and older package formats have no package-backed declaration.
+    // This structural check is not provider authority; routing must still ask Core.
+    const includeSessions = plugin.packageKey !== undefined && plugin.manifest.formatVersion === 3;
+    const validateSessions = (candidate?: PluginViewContribution): void => {
+      if (!includeSessions) return;
+      const registered = views.getSnapshot().filter(view => view.pluginId === pluginId);
+      const contributions = candidate ? [...registered, candidate] : registered;
+      if (!contributions.some(view => view.sessions !== undefined || view.sessionOwner !== undefined)) return;
+      const raw = plugin.manifest.formatVersion === 3 ? plugin.manifest.agent?.submissionKinds : undefined;
+      let kinds: string[];
+      if (raw === undefined) kinds = [];
+      else if (Array.isArray(raw) && raw.every(value => value !== null && typeof value === "object"
+        && !Array.isArray(value) && typeof (value as {kind?: unknown}).kind === "string"))
+        kinds = raw.map(value => (value as {kind: string}).kind);
+      else throw error(instance, "plugin_view_invalid");
+      try {validatePluginSessionContributions(contributions, kinds);}
+      catch (cause) {throw error(instance, "plugin_view_invalid", {cause});}
+    };
     instance.acceptsContext = true; instance.retained = true;
     transition(instance, "activating");
     // Saves run while this view prepares to close and while it cleans up, so
@@ -286,8 +313,9 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
            || view.sourceRole !== "editor"
           || typeof view.writing.Runtime !== "function" || typeof view.writing.Session !== "function"))
           throw error(instance, "plugin_view_invalid");
+        validateSessions(view);
         const registration = views.register(pluginId, scopedContribution(view, facets, configuration, () => requireContext(instance), subscribe,
-          () => disposed || instance.state !== "ready" || !instance.acceptsContext || instances.get(pluginId) !== instance, () => snapshot));
+          () => disposed || instance.state !== "ready" || !instance.acceptsContext || instances.get(pluginId) !== instance, () => snapshot, includeSessions));
         let cleanupDisposal: RuntimePluginWork | undefined;
         const owned: PluginViewRegistration = {
           open() {
@@ -315,6 +343,7 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
     instance.activation = invokeRuntimePluginWork(() => plugin.module.activate(context));
     try {
       await wait(instance, instance.activation, Date.now() + lifecycleTimeoutMs, "activate");
+      validateSessions();
       transition(instance, "ready");
     } catch (cause) {
       instance.acceptsContext = false;
