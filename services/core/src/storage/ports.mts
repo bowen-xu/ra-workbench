@@ -30,6 +30,8 @@ export type {ContextSourceProviders} from '../agent/context-session/source-provi
 export type {SessionKindProviders} from '../agent/session-kinds.mts';
 
 export interface AppStorePaths {readonly dataDirectory: string; readonly agentConfigurationDirectory: string;}
+/** Evidence from the same startup package selection as sessionKinds. */
+export interface SessionKindInventory {readonly complete: boolean; readonly conflicts: readonly string[]}
 /** Original App-selected typed providers. No resolver or runtime owner lives here. */
 export interface AppStoreSources {
   /** App-owned physical library/runtime selection; never a plugin capability. */
@@ -57,6 +59,7 @@ export interface AppStoreSources {
   contextSourceProviders?: ContextSourceProviders;
   /** Kinds of submission the selected packages provide, with their instructions. */
   sessionKinds?: SessionKindProviders;
+  sessionKindInventory?: SessionKindInventory;
   /** Agent tools declared by the packages selected for this run. */
   agentToolSource?: PluginToolSource;
   /** Data of the packages selected for this run, migrated after Core's schema. */

@@ -6,6 +6,7 @@ import {BINDING_KIND, coreBindingTargetQuery} from './binding-kinds.mts';
 import {CatalogCommandError} from './catalog-commands.mts';
 
 export const READ_CONVERSATION_BINDINGS = 'agent_read_conversation_bindings';
+export const READ_CONVERSATION_BINDING_RESOLUTIONS = 'agent_read_conversation_binding_resolutions';
 
 /** This command accepts one existing conversation identity, not a query or arbitrary SQL. */
 export function decodeConversationBindingsRequest(value: JsonValue): string {
@@ -18,7 +19,7 @@ export function decodeConversationBindingsRequest(value: JsonValue): string {
 
 /** Return the persisted identities and this Core snapshot's unique provider, if any.
  * It observes only: it does not confirm scope, start a plugin or change the binding. */
-export async function readConversationBindings(store: AppStore, conversationId: string): Promise<JsonValue> {
+async function readBindings(store: AppStore, conversationId: string, detailed: boolean): Promise<JsonValue> {
   const guard = await store.connection();
   try {
     const rows = await guard.raw.all(`select b.resource_kind, b.resource_id from agent_conversations c
@@ -31,8 +32,16 @@ export async function readConversationBindings(store: AppStore, conversationId: 
       if (typeof kind !== 'string' || !BINDING_KIND.test(kind) || typeof resourceId !== 'string'
         || rustTrim(resourceId) === '' || [...resourceId].length > 256 || resourceId.includes('\0'))
         throw new Error('conversation_bindings_corrupt');
-      const provider = coreBindingTargetQuery(kind) === undefined ? providers?.provider(kind) ?? null : null;
-      return {kind, resourceId, provider: provider === null ? null : {pluginId: provider.pluginId, packageKey: provider.packageKey}};
+      const core = coreBindingTargetQuery(kind) !== undefined;
+      const provider = core ? null : providers?.provider(kind) ?? null;
+      const identity = provider === null ? null : {pluginId: provider.pluginId, packageKey: provider.packageKey};
+      if (!detailed) return {kind, resourceId, provider:identity};
+      const inventory = store.sessionKindInventory();
+      const status = core ? 'core' : inventory?.conflicts.includes(kind) ? 'conflict'
+        : !inventory?.complete ? 'unknown' : identity === null ? 'missing' : 'provider';
+      return {kind, resourceId, status, provider:status === 'provider' ? identity : null};
     })};
   } finally {await guard.close();}
 }
+export const readConversationBindings = (store: AppStore, id: string): Promise<JsonValue> => readBindings(store, id, false);
+export const readConversationBindingResolutions = (store: AppStore, id: string): Promise<JsonValue> => readBindings(store, id, true);

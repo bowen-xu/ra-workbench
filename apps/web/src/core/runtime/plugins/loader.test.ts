@@ -443,3 +443,14 @@ it("refuses a conversation bindings consumer on older and preview hosts before i
   expect((await newHost.load()).plugins.map(plugin => plugin.manifest.id)).toEqual(["old_fixture", "binding_fixture"]);
   expect(imported).toHaveBeenCalledTimes(2);
 });
+
+it("requires the resolution capability before loading a plugin that uses the new query", async () => {
+  const required = {id:"core.agent.conversation-binding-resolutions",version:1,provider:"core"};
+  const candidate = manifest("resolution_fixture",{consumes:{required:[required],optional:[]}});
+  const older = setup(catalog(candidate));
+  await expect(older.loader.load()).rejects.toMatchObject({code:"plugin_capability_missing",diagnostic:{capabilityId:required.id}});
+  expect(older.importModule).not.toHaveBeenCalled();
+  const imported = vi.fn(async()=>({activate() {}}));
+  const current = createRuntimePluginLoader({gateway:{discover:async()=>catalog(manifest("old_fixture"),candidate)},importModule:imported,coreCapabilities:[required]});
+  expect((await current.load()).plugins.map(plugin=>plugin.manifest.id)).toEqual(["old_fixture","resolution_fixture"]);
+});

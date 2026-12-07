@@ -6,7 +6,16 @@ const exact = "core.plugin-transport.exact-json";
 it("advertises exact transport only to the desktop loader and keeps preview's shared capabilities", () => {
   expect(coreCapabilities.some(value => value.id === exact)).toBe(false);
   expect(desktopCoreCapabilities.filter(value => value.id === exact)).toEqual([{id: exact, version: 1}]);
-  expect(desktopCoreCapabilities.filter(value => value.id !== exact && value.id !== "core.agent.conversation-bindings")).toEqual(coreCapabilities);
+  expect(desktopCoreCapabilities.filter(value => value.id !== exact && value.id !== "core.agent.conversation-bindings" && value.id !== "core.agent.conversation-binding-resolutions")).toEqual(coreCapabilities);
+});
+
+it("requires the separate resolution capability before admitting a consumer", () => {
+  const id = "core.agent.conversation-binding-resolutions";
+  const plugin = {id:"fixture",apiVersion:1,dependencies:{required:[],optional:[]},provides:[],
+    consumes:{required:[{id,version:1,provider:"core"}],optional:[]}} as const;
+  expect(coreCapabilities.some(value=>value.id===id)).toBe(false);
+  expect(()=>resolveBuiltinPlugins([plugin],[plugin.id],desktopCoreCapabilities.filter(value=>value.id!==id))).toThrow();
+  expect(resolveBuiltinPlugins([plugin],[plugin.id],desktopCoreCapabilities).activationOrder).toEqual([plugin]);
 });
 it("rejects an exact-required plugin in preview but admits it on desktop", () => {
   const plugin = {id: "fixture", apiVersion: 1, dependencies: {required: [], optional: []}, provides: [],

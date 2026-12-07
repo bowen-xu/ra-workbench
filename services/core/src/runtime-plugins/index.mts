@@ -37,6 +37,7 @@ export type Discovered = readonly [RuntimePluginPackage, PackageSnapshot][];
 interface SharedCatalog {
   references: number;
   discoveryCount: bigint;
+  selectionIncomplete: boolean;
   bundledRoot: string | null; readonly snapshots: AsyncMutex<Map<string, PackageSnapshot>>; readonly discovery: AsyncMutex<void>;
   management: ManagedPlugins | null; readonly nativeStaging: AsyncMutex<{session: StagingSession | null}>;
 }
@@ -45,25 +46,29 @@ export class RuntimePluginCatalog implements AsyncDisposable {
   private disposed = false;
   nativeWritingPreview = false;
   readonly shared: SharedCatalog;
-  constructor(readonly root: string | null, shared?: SharedCatalog) {this.shared = shared ?? {references: 0, discoveryCount: 0n, bundledRoot: null, snapshots: new AsyncMutex(new Map()), discovery: new AsyncMutex(undefined), management: null, nativeStaging: new AsyncMutex({session: null})}; this.shared.references++;}
+  constructor(readonly root: string | null, shared?: SharedCatalog) {this.shared = shared ?? {references: 0, discoveryCount: 0n, selectionIncomplete:false, bundledRoot: null, snapshots: new AsyncMutex(new Map()), discovery: new AsyncMutex(undefined), management: null, nativeStaging: new AsyncMutex({session: null})}; this.shared.references++;}
   /** Original cfg(test) count: actual discovery attempts, shared across clones. */
   get discoveryCount(): bigint {return this.shared.discoveryCount;}
   get nativeStaging() {return this.shared.nativeStaging;}
   clone(): RuntimePluginCatalog {const value = new RuntimePluginCatalog(this.root, this.shared); value.nativeWritingPreview = this.nativeWritingPreview; return value;}
   withNativeWritingPreview(enabled: boolean): this {this.nativeWritingPreview = enabled; return this;}
   attachBundledRoot(root: string): void {if (this.shared.bundledRoot === null) this.shared.bundledRoot = root;}
+  markSelectionIncomplete(): void {this.shared.selectionIncomplete = true;}
   async attachManagedRoot(root: string): Promise<void> {if (this.shared.management === null) this.shared.management = await ManagedPlugins.open(root);}
   manager(): ManagedPlugins {if (this.shared.management === null) throw RuntimePluginError.new('plugin_management_unavailable', '本地插件管理目录尚未初始化。'); return this.shared.management;}
   bundledPackages(): Promise<Discovered> {const root = this.root ?? this.shared.bundledRoot; return root === null ? Promise.resolve([]) : discover(root);}
-  discover(): Promise<RuntimePluginListing> {return this.shared.discovery.run(() => this.discoverLocked());}
-  private async discoverLocked(): Promise<RuntimePluginListing> {
+  discover(): Promise<RuntimePluginListing> {return this.shared.discovery.run(async () => (await this.discoverLocked()).listing);}
+  /** The selection and its completeness are observed under one discovery lock. */
+  discoverSelection(): Promise<{readonly listing: RuntimePluginListing; readonly complete: boolean}> {return this.shared.discovery.run(() => this.discoverLocked());}
+  private async discoverLocked(): Promise<{readonly listing: RuntimePluginListing; readonly complete: boolean}> {
     this.shared.discoveryCount++;
-    let discovered = await this.bundledPackages(); if (this.shared.management !== null) discovered = await this.shared.management.select(discovered);
+    let discovered = await this.bundledPackages(), complete = !this.shared.selectionIncomplete;
+    if (this.shared.management !== null) {const selected = await this.shared.management.selectWithCompleteness(discovered); discovered = selected.packages; complete = complete && selected.complete;}
     return this.shared.snapshots.run(async snapshots => {
       const additional = new Set(discovered.map(([package_]) => package_.packageKey).filter(key => !snapshots.has(key))).size;
       if (snapshots.size + additional > MAX_CATALOG_SNAPSHOTS) throw RuntimePluginError.new('runtime_plugin_catalog_limit', 'Core插件包目录最多保留128个内容快照；本次发现未接纳，已有快照保留。');
       const packages: RuntimePluginPackage[] = []; for (const [package_, snapshot] of discovered) {snapshots.set(package_.packageKey, snapshot); packages.push(package_);}
-      return {packages, nativeWritingPreview: this.nativeWritingPreview};
+      return {listing: {packages, nativeWritingPreview: this.nativeWritingPreview}, complete};
     });
   }
   async package(packageKey: string): Promise<RuntimePluginPackage> {

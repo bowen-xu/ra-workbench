@@ -16,4 +16,4 @@ export type {AgentConversationSnapshot} from "./agentConversations/conversationC
 export type {ConversationTitleRenameAccess} from "./agentConversations/ConversationHeaderTitle";
 export type {AgentMessageSearchTarget} from "./agentPresentation/useMessageSearchTarget";
 
-export {readConversationBindings} from "./agentConversations/readConversationBindings";
+export {readConversationBindings, readConversationBindingResolutions} from "./agentConversations/readConversationBindings";

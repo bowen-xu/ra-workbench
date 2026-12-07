@@ -2,7 +2,7 @@
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import {rename, stat, open, type FileHandle} from 'node:fs/promises';
-import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {RuntimePluginCatalog, RuntimePluginError, type RuntimePluginPackage, type Discovered} from './index.mts';
 import {requiredRequirements} from './requirements.mts';
 import * as files from './files.mts';
@@ -29,22 +29,30 @@ export class ManagedPlugins implements AsyncDisposable {
     } catch (cause) {return new ManagedPlugins(root, {Err: cause as RuntimePluginError}, leases);}
     finally {await guard?.[Symbol.asyncDispose]();}
   }
-  async select(base: Discovered): Promise<Discovered> {
+  async select(base: Discovered): Promise<Discovered> {return (await this.selectWithCompleteness(base)).packages;}
+  /** A failed selected package is not evidence that it declared no kinds. */
+  async selectWithCompleteness(base: Discovered): Promise<{readonly packages: Discovered; readonly complete: boolean}> {
     if ('Err' in this.startup) throw this.startup.Err.clone();
     const registry = this.startup.Ok;
     const selected = base.filter(([package_]) => {
       const id = (package_.manifest as Record<string, unknown>)?.id, row = typeof id === 'string' ? registry.plugins.get(id) : undefined;
       return row === undefined || !row.removed && row.enabled && row.packageKey === null;
     });
+    let complete = true;
     for (const [id, row] of [...registry.plugins].sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b)))) {
-      if (row.removed || !row.enabled || row.packageKey === null) continue;
+      if (row.removed || !row.enabled) continue;
+      if (row.packageKey === null) {
+        if (!base.some(([package_]) => isJsonObject(package_.manifest) && package_.manifest.id === id)) complete = false;
+        continue;
+      }
       try {selected.push(await this.read(id, row.packageKey));}
       catch (cause) {
+        complete = false;
         const failure = cause as RuntimePluginError;
         console.error(`已安装插件 ${id} 无法加载 [${failure.code ?? 'runtime_plugin_unavailable'}]：${failure.message ?? String(cause)}`);
       }
     }
-    return selected;
+    return {packages:selected, complete};
   }
   async read(id: string, key: string): Promise<Discovered[number]> {
     const root = await files.controlledRoot(join(this.root, 'packages')); let discovered: Discovered[number];

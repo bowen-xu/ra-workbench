@@ -99,6 +99,7 @@ test('one application start gives a kind to the package that alone provides it; 
   await packageWithKinds(f, 'sample-twins', [{kind: KINDS[0]!.kind}, {kind: 'templateCatalog'}]);
   pluginDirectory(t, f);
   const h = await launch(f);
+  assert.deepEqual(h.store.sessionKindInventory(), {complete:true, conflicts:['note']});
   const kinds = h.store.sessionKinds();
   assert.ok(kinds !== null);
   // Both claim the note, so neither provides it; the object has one claimant.

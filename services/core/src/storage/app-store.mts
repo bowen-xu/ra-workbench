@@ -260,6 +260,10 @@ export class AppStore {
   contextSourceProviders(): ContextSourceProviders | null {return this.ports.contextSourceProviders ?? null;}
   withContextSourceProviders(providers: ContextSourceProviders | undefined): AppStore {const store = this.clone(); if (providers === undefined) delete store.ports.contextSourceProviders; else store.ports.contextSourceProviders = providers; return store;}
   sessionKinds(): SessionKindProviders | null {return this.ports.sessionKinds ?? null;}
+  sessionKindInventory() {return this.ports.sessionKindInventory ?? null;}
+  withSessionKindInventory(inventory: import('./ports.mts').SessionKindInventory): AppStore {
+    const store = this.clone(); store.ports.sessionKindInventory = Object.freeze({complete:inventory.complete,conflicts:Object.freeze([...inventory.conflicts])}); return store;
+  }
   withSessionKinds(providers: SessionKindProviders | undefined): AppStore {const store = this.clone(); if (providers === undefined) delete store.ports.sessionKinds; else store.ports.sessionKinds = providers; return store;}
   agentToolSource(): PluginToolSource | null {return this.ports.agentToolSource ?? null;}
   withAgentToolSource(source: PluginToolSource | undefined): AppStore {const store = this.clone(); if (source === undefined) delete store.ports.agentToolSource; else store.ports.agentToolSource = source; return store;}
