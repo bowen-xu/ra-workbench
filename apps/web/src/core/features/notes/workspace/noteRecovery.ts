@@ -92,16 +92,33 @@ function loadLegacyAnnotationDocument(pageId: NotePageId): NoteRecoveryDraft | u
   return { document, baseRevision: envelope.baseRevision, updatedAt: envelope.updatedAt };
 }
 
-/** Decoder-only bridge from old PDF envelopes; store an ordinary document,
- * never overwrite the active editor's primary recovery slot. */
-export function stageLegacyAnnotationDocument(pageId: NotePageId, baseRevision: number, body: string): void {
+/** Stage a recovered document without overwriting the live editor's draft. */
+export function stageRecoveredNoteDocument(pageId: NotePageId, baseRevision: number, input: NoteDocumentV1): void {
+  const document = decodeNoteDocument(input);
+  if (document.pageId !== pageId) throw new Error("恢复文档身份不匹配，原记录已保留");
   const existing = loadLegacyAnnotationDocument(pageId);
-  const document = createNoteDocumentFromText(pageId, body, () => noteBlockId(crypto.randomUUID()));
   if (existing) {
-    if (existing.baseRevision === baseRevision && JSON.stringify(existing.document.blocks.map(block => block.content)) === JSON.stringify(document.blocks.map(block => block.content))) return;
-    throw new Error("已有另一份旧批注恢复文档，原 PDF 草稿已保留");
+    const content = (blocks: readonly NoteBlockV1[]): unknown => blocks.map(({id: _id, children, ...block}) => ({...block, children: content(children)}));
+    if (existing.baseRevision === baseRevision && existing.document.title === document.title
+      && JSON.stringify(content(existing.document.blocks)) === JSON.stringify(content(document.blocks))) return;
+    const conflict = new Error("已有另一份恢复文档，原草稿已保留");
+    conflict.name = "NoteRecoveryConflictError";
+    throw conflict;
   }
   saveRecoveryDraft(createRecoveryDraft(legacyAnnotationIdentity(pageId), document, { revision: baseRevision }));
+}
+
+/** Compatibility with old PDF packages: conversion stays at the old entry. */
+export function stageLegacyAnnotationDocument(pageId: NotePageId, baseRevision: number, body: string): void {
+  const document = createNoteDocumentFromText(pageId, body, () => noteBlockId(crypto.randomUUID()));
+  const existing = loadLegacyAnnotationDocument(pageId);
+  // Preserve the old package's original idempotence rule for already staged drafts.
+  if (existing) {
+    if (existing.baseRevision === baseRevision
+      && JSON.stringify(existing.document.blocks.map(block => block.content)) === JSON.stringify(document.blocks.map(block => block.content))) return;
+    throw new Error("已有另一份旧批注恢复文档，原 PDF 草稿已保留");
+  }
+  stageRecoveredNoteDocument(pageId, baseRevision, document);
 }
 
 export function hasLegacyReadingRecoveryDraft(id: NoteBlockId, pageId: NotePageId): boolean {

@@ -1,7 +1,10 @@
+import type {NotePageId} from "@research-assistant/core/notes";
+
 export interface ReaderCloseBoundary {
   readonly isActive: () => boolean;
   readonly prepare: () => Promise<boolean>;
   readonly prepareClose?: () => Promise<boolean>;
+  readonly preparePage?: (pageId: NotePageId) => Promise<boolean>;
   readonly commit: () => void;
 }
 
@@ -45,6 +48,14 @@ export class ReaderCloseCoordinator {
     const boundaries = [...this.#boundaries.values()];
     for (const boundary of boundaries) {
       if (!(await boundary.prepare())) return false;
+    }
+    return true;
+  }
+
+  /** Ask every document owner for this page, including hidden retained tabs. */
+  async preparePage(pageId: NotePageId): Promise<boolean> {
+    for (const boundary of [...this.#boundaries.values()]) {
+      if (boundary.preparePage && !await boundary.preparePage(pageId)) return false;
     }
     return true;
   }

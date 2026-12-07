@@ -131,7 +131,8 @@ export function OwnedCoreNoteWorkspaceHost({children, ...props}: CoreNoteWorkspa
   }, [bridge]);
   useImperativeHandle(props.ref, () => ({prepareClose: (saved = false) => liveSession.current.ensureAllDurable(saved)}), []);
   useEffect(() => getReaderCloseCoordinator().register(`notes-workspace:${hostId}`, {
-    isActive: () => false, prepare: () => liveSession.current.ensureAllDurable(), commit: () => undefined,
+    isActive: () => false, prepare: () => liveSession.current.ensureAllDurable(),
+    preparePage: pageId => liveSession.current.ensureDurable(true, pageId), commit: () => undefined,
   }), [hostId]);
   const context: NoteWorkspaceHostContextValue = {props, session, tabs, ...methods};
   const mountedEditor = [...bridge.editorProjections.values()].filter(value => value.ref.current.activeId !== undefined).at(-1)

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { noteBlockId, notePageId, type NoteDocumentV1, createNoteDocumentFromText } from "@research-assistant/core/notes";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   clearNoteRecoveryDraft,
@@ -10,6 +10,7 @@ import {
   saveNoteRecoveryDraft,
   migrateReadingNoteRecoveryDraft,
   stageLegacyAnnotationDocument,
+  stageRecoveredNoteDocument,
   hasLegacyReadingRecoveryDraft,
 } from "./noteRecovery";
 
@@ -75,6 +76,36 @@ describe("note recovery drafts", () => {
     expect(loadNoteRecoveryDraft(pageId)?.baseRevision).toBe(3);
     expect(loadNoteRecoveryDraft(pageId)?.document.blocks[0]?.content).toEqual({ kind: "inline", items: [{ type: "text", text: "# old PDF input", styles: [] }] });
     expect(hasLegacyReadingRecoveryDraft(id, pageId)).toBe(false);
+  });
+  it("stages a recovered document idempotently and protects both slots across a cold module load", async () => {
+    const id = noteBlockId("reading-cold"), pageId = notePageId("page-cold");
+    const document = () => createNoteDocumentFromText(pageId, "old content", () => noteBlockId(crypto.randomUUID()));
+    saveNoteRecoveryDraft(pageId, 9, createNoteDocumentFromText(pageId, "active", () => noteBlockId("active")));
+    stageRecoveredNoteDocument(pageId, 3, document());
+    stageRecoveredNoteDocument(pageId, 3, document());
+    const changed = document();
+    expect(() => stageRecoveredNoteDocument(pageId, 3, {...changed, title: "changed"})).toThrow("原草稿已保留");
+    expect(() => stageRecoveredNoteDocument(pageId, 3, {...changed, blocks: [{...changed.blocks[0]!, props: {color: "red"}}]})).toThrow("原草稿已保留");
+    expect(() => stageRecoveredNoteDocument(pageId, 4, document())).toThrow("原草稿已保留");
+    expect(() => stageRecoveredNoteDocument(pageId, 3, createNoteDocumentFromText(notePageId("other"), "old content", () => noteBlockId("other")))).toThrow("身份不匹配");
+    vi.resetModules();
+    const cold = await import("./noteRecovery");
+    expect(cold.migrateReadingNoteRecoveryDraft(id, pageId)).toBe("collision");
+    expect(cold.loadNoteRecoveryDraft(pageId)?.baseRevision).toBe(9);
+    cold.clearNoteRecoveryDraft(pageId);
+    expect(cold.migrateReadingNoteRecoveryDraft(id, pageId)).toBe("migrated");
+    expect(cold.loadNoteRecoveryDraft(pageId)?.baseRevision).toBe(3);
+    expect(cold.hasLegacyReadingRecoveryDraft(id, pageId)).toBe(false);
+  });
+  it("keeps a staged recovered document when writing the primary draft fails", () => {
+    const id = noteBlockId("reading-failure"), pageId = notePageId("page-failure");
+    stageRecoveredNoteDocument(pageId, 2, createNoteDocumentFromText(pageId, "保留", () => noteBlockId("body")));
+    const set = vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {throw new Error("storage_unavailable");});
+    try {expect(() => migrateReadingNoteRecoveryDraft(id, pageId)).toThrow();}
+    finally {set.mockRestore();}
+    expect(loadNoteRecoveryDraft(pageId)).toBeUndefined();
+    expect(hasLegacyReadingRecoveryDraft(id, pageId)).toBe(true);
+    expect(migrateReadingNoteRecoveryDraft(id, pageId)).toBe("migrated");
   });
 });
 

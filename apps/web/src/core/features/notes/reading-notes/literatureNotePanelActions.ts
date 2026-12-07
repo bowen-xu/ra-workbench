@@ -8,9 +8,12 @@ export interface LiteratureNoteTrashRequest {
 }
 
 /** The app-owned editing host protects any open draft before moving a page to trash. */
-export function requestLiteratureNoteTrash(pageId: NotePageId): Promise<void> {
+export function requestNotePageTrash(pageId: NotePageId): Promise<void> {
   return new Promise((resolve, reject) => {
     const event = new CustomEvent<LiteratureNoteTrashRequest>(LITERATURE_NOTE_TRASH_EVENT, { cancelable: true, detail: { pageId, resolve, reject } });
     if (window.dispatchEvent(event)) reject(new Error("笔记编辑器尚未就绪，请重试删除。"));
   });
 }
+
+/** Compatibility for installed packages that import the original URL. */
+export const requestLiteratureNoteTrash = requestNotePageTrash;

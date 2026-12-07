@@ -25,6 +25,19 @@ function setup(input: unknown) {
     loader: createRuntimePluginLoader({gateway, importModule, coreCapabilities: []})};
 }
 
+it("rejects a new guarded-note consumer before import on an old host, while accepting an old package", async () => {
+  const required = {id: "core.notes.guarded-page-actions", version: 1, provider: "core"};
+  const current = manifest("new_reader", {consumes: {required: [required], optional: []}});
+  const oldHost = setup(catalog(current));
+  await expect(oldHost.loader.load()).rejects.toMatchObject({code: "plugin_capability_missing", diagnostic: {capabilityId: required.id}});
+  expect(oldHost.importModule).not.toHaveBeenCalled();
+  const importModule = vi.fn(async () => ({activate() {}}));
+  const newHost = createRuntimePluginLoader({gateway: {discover: async () => catalog(manifest("old_reader"), current)},
+    importModule, coreCapabilities: [required]});
+  expect((await newHost.load()).plugins.map(plugin => plugin.manifest.id)).toEqual(["old_reader", "new_reader"]);
+  expect(importModule).toHaveBeenCalledTimes(2);
+});
+
 it("accepts an empty catalog without importing or activating code", async () => {
   const state = setup(catalog());
   expect(await state.loader.load()).toEqual({plugins: [], bindings: [], unavailableOptional: []});

@@ -11,6 +11,7 @@ import { openNoteDocumentTab } from "../../core/features/notes/workspace/openNot
 import { LITERATURE_NOTE_TRASH_EVENT, type LiteratureNoteTrashRequest } from "../../core/features/notes/reading-notes/literatureNotePanelActions";
 import { notify } from "../../core/services/notifications";
 import { READING_NOTE_PANEL_TRANSFER, type ReadingNotePanelTransferRequest } from "../../core/features/notes/reading-notes/readingNotePanelTransfer";
+import {getReaderCloseCoordinator} from "../../core/workspace/DocumentCloseCoordinator";
 
 /** App-owned non-modal host; route changes do not own the document session. */
 export function ReadingNoteFloatingPanel(): React.JSX.Element | null {
@@ -95,11 +96,12 @@ export function ReadingNoteFloatingPanel(): React.JSX.Element | null {
       pending.current = true;
       void (async () => {
         try {
-          const isOpen = literaturePageRef.current?.id === request.pageId;
+          const isOpen = literaturePageRef.current?.id === request.pageId || noteRef.current?.pageId === request.pageId;
           if (isOpen && workspace.current && !await workspace.current.prepareClose(true)) throw new Error("请先保存或解决当前笔记草稿的冲突，再删除。草稿已保留。");
+          if (!await getReaderCloseCoordinator().preparePage(request.pageId)) throw new Error("请先保存或解决当前笔记草稿的冲突，再删除。草稿已保留。");
           const current = await client.gateway.loadDocument(request.pageId);
           await client.mutate(gateway => gateway.setPageStatus({ id: request.pageId, status: "trashed", expectedRevision: current.page.revision }));
-          if (isOpen && alive.current) { setLiteratureDocument(undefined); setError(undefined); }
+          if (isOpen && alive.current) { setLiteratureDocument(undefined); setNote(undefined); setError(undefined); }
           request.resolve();
         } catch (reason) { request.reject(reason); }
         finally { pending.current = false; }

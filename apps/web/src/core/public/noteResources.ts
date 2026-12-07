@@ -15,3 +15,5 @@ export function useNoteResourceVersion(): number {
 
 /** Shared document/list lifecycle transaction, receipts, and undo ownership. */
 export {applyNotePageStatus, commitNoteMetadata, publishNoteMetadataReceipt} from "../features/notes/noteMetadataActions";
+export {requestNotePageTrash} from "../features/notes/reading-notes/literatureNotePanelActions";
+export {stageRecoveredNoteDocument} from "../features/notes/workspace/noteRecovery";

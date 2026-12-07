@@ -39,12 +39,12 @@ interface Facade {
 // metadata actions/events also cross re-export declarations in that consumer.
 const reexports: Readonly<Record<string, readonly string[]>> = {
   "note-documents": ["NOTE_METADATA_CHANGED", "NOTE_PAGES_DELETED"],
-  "note-resources": ["applyNotePageStatus", "publishNoteMetadataReceipt"],
+  "note-resources": ["applyNotePageStatus", "publishNoteMetadataReceipt", "requestNotePageTrash", "stageRecoveredNoteDocument"],
 };
 // C02's finite literature consumers extend six existing facades. Keep these
 // separate from the historical A00 values and A04/A05 note increments.
 const literatureRuntimeExtensions: Readonly<Record<string, readonly string[]>> = {
-  "core-notes": ["isPositionReadingNote", "readingNoteSourceAt"],
+  "core-notes": ["isPositionReadingNote", "readingNoteSourceAt", "createNoteDocumentFromText"],
   "feedback": ["useNotificationState"],
   "note-resources": ["useNoteAnnotations", "useLiteratureNotes"],
   "overlay": ["OverlayPortal", "Popover", "Dialog", "useOverlayTarget"],

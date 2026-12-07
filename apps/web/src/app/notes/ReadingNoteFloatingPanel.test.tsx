@@ -6,7 +6,8 @@ import { noteBlockId, notePageId, type ReadingNoteBlock, type NotePageId } from 
 import { ReadingNoteFloatingPanel } from "./ReadingNoteFloatingPanel";
 import type {WorkspaceClosePort as NoteWorkspacePort} from "../../core/contracts/workbench";
 import { clampReadingNoteGeometry, resizeReadingNoteGeometry } from "../../core/features/notes/reading-notes/useReadingNotePanelGeometry";
-import { requestLiteratureNoteTrash } from "../../core/features/notes/reading-notes/literatureNotePanelActions";
+import { requestLiteratureNoteTrash, requestNotePageTrash } from "../../core/features/notes/reading-notes/literatureNotePanelActions";
+import {getReaderCloseCoordinator} from "../../core/workspace/DocumentCloseCoordinator";
 import { requestReadingNotePanelTransfer } from "../../core/features/notes/reading-notes/readingNotePanelTransfer";
 import { OPEN_NOTE_DOCUMENT_TAB, type OpenNoteDocumentTabRequest } from "../../core/features/notes/workspace/openNoteDocumentTab";
 import {notify} from "../../core/services/notifications";
@@ -81,6 +82,44 @@ it("protects an open literature draft before trash and closes only after persist
   expect(state.prepare).toHaveBeenLastCalledWith(true);
   expect(state.setStatus).toHaveBeenCalledExactlyOnceWith({ id, status: "trashed", expectedRevision: 5 });
   expect(document.querySelector("textarea")).toBeNull();
+});
+it("waits for every owner of the requested page and does not write on conflict", async () => {
+  const id = notePageId("shared-page"), other = notePageId("unrelated-page"), calls: string[] = [];
+  state.load.mockResolvedValue({page: {id, revision: 7}}); state.setStatus.mockResolvedValue({id, status: "trashed"});
+  let accept!: (value: boolean) => void;
+  const coordinator = getReaderCloseCoordinator();
+  const first = coordinator.register("test-owner-first", {isActive: () => false, prepare: async () => true, commit() {},
+    preparePage: async page => {calls.push(`first:${page}`); return true;}});
+  const second = coordinator.register("test-owner-second", {isActive: () => false, prepare: async () => true, commit() {},
+    preparePage: async page => {calls.push(`second:${page}`); return new Promise(resolve => {accept = resolve;});}});
+  try {
+    let pending!: Promise<void>;
+    await act(async () => {pending = requestNotePageTrash(id);});
+    const rejected = expect(pending).rejects.toThrow("草稿已保留");
+    expect(calls).toEqual([`first:${id}`, `second:${id}`]); expect(state.load).not.toHaveBeenCalled();
+    await act(async () => {accept(false); await rejected;});
+    expect(state.setStatus).not.toHaveBeenCalled();
+    second();
+    await act(async () => requestNotePageTrash(other));
+    expect(calls.at(-1)).toBe(`first:${other}`);
+    expect(state.setStatus).toHaveBeenCalledExactlyOnceWith({id: other, status: "trashed", expectedRevision: 7});
+  } finally {first(); second();}
+});
+it("retains the open editor when the page revision changes during trash", async () => {
+  const id = notePageId("revision-conflict");
+  state.load.mockResolvedValue({page: {id, revision: 7, title: "Note"}});
+  state.setStatus.mockRejectedValue(new Error("revision_conflict"));
+  await act(async () => window.dispatchEvent(new CustomEvent("research-assistant:open-literature-note", {detail: id})));
+  const editor = document.querySelector("textarea")!; editor.value = "保留正文";
+  await act(async () => {await expect(requestNotePageTrash(id)).rejects.toThrow("revision_conflict");});
+  expect(state.setStatus).toHaveBeenCalledExactlyOnceWith({id, status: "trashed", expectedRevision: 7});
+  expect(document.querySelector("textarea")).toBe(editor); expect(editor.value).toBe("保留正文");
+});
+it("keeps the original failure when no note host is mounted", async () => {
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await expect(requestLiteratureNoteTrash(notePageId("unavailable"))).rejects.toThrow("笔记编辑器尚未就绪，请重试删除。");
+  expect(state.setStatus).not.toHaveBeenCalled();
 });
 it("opens annotations in the existing host and preserves the same editor when opened again", async () => {
   state.load.mockResolvedValue({page:{id:notePageId("annotation"),title:"AI领域 → 领域"}});
