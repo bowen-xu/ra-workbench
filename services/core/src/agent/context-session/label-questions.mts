@@ -35,10 +35,12 @@ export async function askLabels(store: AppStore, resources: readonly Resource[],
 export async function observePreparationLabels(store: AppStore, resources: readonly Resource[], signal?: AbortSignal): Promise<LabelAnswers> {
   const answers = new Map<string, LabelAnswer>();
   if (resources.length > 32) return answers;
+  const eligibleGroup = (resource: Resource): boolean => 'parts' in resource && resource.kind !== 'noteGroup' && resource.newMemberAccess !== null && resource.parts.length === 0;
   const only = resources.length === 1 ? resources[0] : undefined;
-  const singleDynamicGroup = only !== undefined && 'parts' in only && only.kind !== 'noteGroup' && only.newMemberAccess !== null && only.parts.length === 0;
-  if (!singleDynamicGroup && resources.some(resource => 'parts' in resource)) return answers;
-  const selected = resources.filter(resource => 'attachmentId' in resource || 'path' in resource || singleDynamicGroup && resource === only);
+  const singleDynamicGroup = only !== undefined && eligibleGroup(only);
+  const dynamicGroups = resources.length > 1 && resources.every(eligibleGroup);
+  if (!singleDynamicGroup && !dynamicGroups && resources.some(resource => 'parts' in resource)) return answers;
+  const selected = resources.filter(resource => 'attachmentId' in resource || 'path' in resource || (singleDynamicGroup || dynamicGroups) && eligibleGroup(resource));
   const identities = selected.map(labelIdentity);
   if (new Set(identities).size !== identities.length) return answers;
   for (const resource of selected) {
