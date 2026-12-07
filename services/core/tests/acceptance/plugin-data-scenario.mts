@@ -5,7 +5,7 @@ import {cp, lstat, mkdir, mkdtemp, readFile, readdir, rm} from 'node:fs/promises
 import path from 'node:path';
 import {tmpdir} from 'node:os';
 import type {PluginTransport, PluginTransportRequest} from '@research-assistant/workbench-sdk/transport';
-import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {decodeJsonValue, encodeJsonValue, isJsonObject, type JsonValue as ExactJson} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {CommandContext} from '../../src/app/command-context.mts';
 import {sources} from '../../src/app/core-sources.mts';
 import {PluginDataService} from '../../src/plugin-data/service.mts';
@@ -20,6 +20,7 @@ import {RuntimePluginCatalog} from '../../src/runtime-plugins/index.mts';
 import {AppStore} from '../../src/storage/app-store.mts';
 import {AppStorePorts} from '../../src/storage/ports.mts';
 import {assertLegacyHistory, createLegacyScenario, validateLegacyScenario, type LegacyScenario} from './plugin-data-scenario-legacy.mts';
+import {exactScenarioValue as exact} from './plugin-data-scenario-exact.mts';
 
 type Json = null | boolean | number | string | readonly Json[] | {readonly [key: string]: Json};
 type FileExpectation = {readonly name: string; readonly contains?: readonly string[]; readonly excludes?: readonly string[];
@@ -28,6 +29,7 @@ type FixtureCell = {readonly table: string; readonly keyColumn: string; readonly
   readonly column: string; readonly value: string | number | null | {readonly bytes: readonly number[]}};
 type Step = {readonly name: string; readonly reopen?: boolean; readonly capability?: string; readonly operation?: string;
   readonly payload?: Readonly<Record<string, Json>>; readonly requestId?: string; readonly expect?: Json;
+  readonly valueFormat?: 'exact-json'; readonly errorExpect?: Json;
   readonly errorCode?: string; readonly capture?: string; readonly equalTo?: string;
   readonly retiredCommand?: string;
   readonly fixtureWrite?: FixtureCell; readonly fixtureExpect?: FixtureCell;
@@ -100,8 +102,20 @@ const transport: PluginTransport = {
   },
   prepareSettlement: () => {throw new Error('UNEXPECTED_SETTLEMENT');}, isActive: () => true, onClose: () => () => undefined,
 };
+async function requestExact({capability, operation, payload, requestId}: {
+  readonly capability: string; readonly operation: string; readonly payload?: Readonly<Record<string, ExactJson>>; readonly requestId?: string;
+}): Promise<ExactJson> {
+    const wire = {packageKey: selected!.packageKey, capability, operation, payload: payload ?? {}, valueFormat: 'exact-json', ...(requestId === undefined ? {} : {requestId})};
+    const reply = await dispatchPluginOperation(context, `test-${operation}`, encodeJsonValue(wire));
+    if (!reply.ok) {
+      if (reply.error.kind === 'declared') throw Object.assign(new Error('operation rejected'), decodeJsonValue(reply.error.bytes));
+      throw new Error(`runtime failure: ${JSON.stringify(reply.error)}`);
+    }
+    assert.equal(reply.result.kind, 'json');
+    return decodeJsonValue(reply.result.bytes);
+}
 /** Object expectations are subsets; arrays require the exact length and order. */
-function assertSubset(actual: unknown, expected: Json, location: string): void {
+function assertSubset(actual: unknown, expected: ExactJson, location: string): void {
   if (Array.isArray(expected)) {
     assert.ok(Array.isArray(actual), `${location}: expected array`);
     assert.equal(actual.length, expected.length, `${location}: array length`);
@@ -222,12 +236,20 @@ try {
       throw new Error('Invalid scenario operation');
     const request = {capability: step.capability, operation: step.operation, ...(step.payload === undefined ? {} : {payload: expand(step.payload) as Readonly<Record<string, Json>>}),
       ...(step.requestId === undefined ? {} : {requestId: step.requestId})};
+    if (step.valueFormat !== undefined && step.valueFormat !== 'exact-json') throw new Error('Invalid scenario value format');
+    const call = step.valueFormat === 'exact-json'
+      ? () => requestExact({...request, payload: exact(request.payload ?? {}) as Readonly<Record<string, ExactJson>>})
+      : () => transport.request(request);
     if (step.errorCode !== undefined) {
-      await assert.rejects(transport.request(request), (error: unknown) => (error as {code?: string}).code === step.errorCode, step.name);
+      await assert.rejects(call(), (error: unknown) => {
+        if ((error as {code?: string}).code !== step.errorCode) return false;
+        if (step.errorExpect !== undefined) assertSubset(error, step.valueFormat === 'exact-json' ? exact(step.errorExpect) : step.errorExpect, step.name);
+        return true;
+      }, step.name);
       continue;
     }
-    const result: unknown = await transport.request(request);
-    if (step.expect !== undefined) assertSubset(result, step.expect, step.name);
+    const result: unknown = await call();
+    if (step.expect !== undefined) assertSubset(result, step.valueFormat === 'exact-json' ? exact(step.expect) : step.expect, step.name);
     if (step.equalTo !== undefined) {
       assert.ok(captured.has(step.equalTo), `${step.name}: missing capture`);
       assert.deepEqual(result, captured.get(step.equalTo), step.name);
