@@ -105,11 +105,11 @@ it("counts a holder that failed to take a notice as told, keeps its link, and re
 it("keeps the link of a holder kind without a handler, and one whose handshake failed", async () => {
   const other = kept();
   other.confirm.mockImplementationOnce(async () => { throw new Error("transport_closed"); });
-  const release = registerReferenceHolder("paper", other);
+  const release = registerReferenceHolder("archive", other);
   try {
-    const paper = {holder: "paper", holderId: "p-1", placementId: "b-1", targetId: "d-1"} as const;
-    const delivery = await createReferenceNotifier({admit: () => undefined}).notify(change, [link("nobody", "b-1"), paper]);
-    expect(delivery).toEqual({delivered: [], gone: [], unavailable: [link("nobody", "b-1"), paper]});
+    const archived = {holder: "archive", holderId: "a-1", placementId: "b-1", targetId: "d-1"} as const;
+    const delivery = await createReferenceNotifier({admit: () => undefined}).notify(change, [link("nobody", "b-1"), archived]);
+    expect(delivery).toEqual({delivered: [], gone: [], unavailable: [link("nobody", "b-1"), archived]});
     expect(other.receive).not.toHaveBeenCalled();
     expect(notifications.error).not.toHaveBeenCalled();
   } finally { release(); }
