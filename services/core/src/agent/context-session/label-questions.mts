@@ -37,9 +37,9 @@ export async function observePreparationLabels(store: AppStore, resources: reado
   if (resources.length > 32) return answers;
   const eligibleGroup = (resource: Resource): boolean => 'parts' in resource && resource.kind !== 'noteGroup' && resource.newMemberAccess !== null && resource.parts.length === 0;
   const hasGroups = resources.some(resource => 'parts' in resource);
-  if (hasGroups && !resources.every(resource => eligibleGroup(resource) || 'attachmentId' in resource || 'path' in resource)) return answers;
+  if (hasGroups && !resources.every(resource => eligibleGroup(resource) || 'attachmentId' in resource || 'path' in resource || resource.kind === 'note')) return answers;
   const selected = resources.filter(resource => 'attachmentId' in resource || 'path' in resource || eligibleGroup(resource));
-  const identities = selected.map(labelIdentity);
+  const identities = (hasGroups ? resources : selected).map(labelIdentity);
   if (new Set(identities).size !== identities.length) return answers;
   for (const resource of selected) {
     signal?.throwIfAborted();
