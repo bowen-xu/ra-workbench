@@ -7,6 +7,26 @@ import { TextDocumentPreview } from "./TextDocumentPreview";
 import { SOURCE_NAVIGATION_EVENT, type SourceNavigationRequest } from "../../features/agent/sourceNavigation";
 import { notify } from "../../services/notifications";
 import { allowsAppTextSelection, APP_SELECTABLE_TEXT_SELECTOR } from "../../uiSelectionPolicy";
+import type { MarkdownWorkerPort } from "../../features/agent/markdown/MarkdownRenderQueue";
+
+vi.mock("../../features/agent/markdown/createMarkdownWorker", async () => {
+  const { MarkdownCompiler } = await import("../../features/agent/markdown/compileMarkdown");
+  return { createMarkdownWorker: () => {
+    const compilers = new Map<number, InstanceType<typeof MarkdownCompiler>>();
+    const port: MarkdownWorkerPort = {
+      onmessage: null, onerror: null, onmessageerror: null,
+      terminate() { compilers.clear(); },
+      postMessage(request) {
+        if (request.kind === "release") { compilers.delete(request.owner); return; }
+        const compiler = compilers.get(request.owner) ?? new MarkdownCompiler();
+        compilers.set(request.owner, compiler);
+        const blocks = compiler.render(request.input);
+        queueMicrotask(() => port.onmessage?.({data: {kind: "rendered", owner: request.owner, revision: request.revision, blocks}} as MessageEvent));
+      },
+    };
+    return port;
+  }};
+});
 
 const sendMock = vi.fn();
 vi.mock("../../features/agent/AgentCanvasShell", () => ({ useAgentCanvasMessage: () => sendMock }));
@@ -90,14 +110,14 @@ it("opens source links through application navigation and other links outside th
   const clickListener = (event: Event) => clicks.push(event.defaultPrevented);
   window.addEventListener(SOURCE_NAVIGATION_EVENT, listener); window.addEventListener("click", clickListener);
   try {
-    await render("[文献](source://notes/paper.md#line{2-1:2-5}) [外链](https://example.org/a) [坏链](javascript:alert(1))");
+    await render("[来源](source://notes/report.md#line{2-1:2-5}) [外链](https://example.org/a) [坏链](javascript:alert(1))");
     const link = (text: string) => [...container.querySelectorAll<HTMLAnchorElement>("a")].find(anchor => anchor.textContent === text)!;
     // The Markdown parser percent-encodes the braces of a locator; the shared parser decodes them again.
-    expect(link("文献").getAttribute("href")).toBe("source://notes/paper.md#line%7B2-1:2-5%7D");
-    await act(async () => link("文献").click());
+    expect(link("来源").getAttribute("href")).toBe("source://notes/report.md#line%7B2-1:2-5%7D");
+    await act(async () => link("来源").click());
     // The click itself never follows the custom scheme.
     expect(requests).toHaveLength(1); expect(clicks).toEqual([true]);
-    expect(requests[0]!.link).toEqual({ path: ["notes", "paper.md"], locator: { kind: "line", range: { startLine: 2, startColumn: 1, endLine: 2, endColumn: 5 } } });
+    expect(requests[0]!.link).toEqual({ path: ["notes", "report.md"], locator: { kind: "line", range: { startLine: 2, startColumn: 1, endLine: 2, endColumn: 5 } } });
     expect(link("外链").target).toBe("_blank"); expect(link("外链").rel).toBe("noreferrer");
     // A destination the shared sanitizer removed stays an inert link.
     expect(link("坏链").hasAttribute("href")).toBe(false);
