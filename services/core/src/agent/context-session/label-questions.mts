@@ -37,18 +37,23 @@ export async function observePreparationLabels(store: AppStore, resources: reado
   if (resources.length > 32) return answers;
   const eligibleGroup = (resource: Resource): boolean => 'parts' in resource && resource.kind !== 'noteGroup' && resource.newMemberAccess !== null;
   const hasGroups = resources.some(resource => 'parts' in resource);
-  const only = resources.length === 1 ? resources[0] : undefined;
-  const fixed = only !== undefined && 'parts' in only && only.kind !== 'noteGroup' && only.newMemberAccess === null && only.parts.length > 0 && only.parts.length <= 32 ? only : undefined;
-  const providers = store.contextSourceProviders(), parentProvider = fixed === undefined ? null : providers?.provider(fixed.kind);
-  const fixedMembers = fixed !== undefined && parentProvider != null && fixed.parts.every(part => {
-    const memberProvider = providers?.provider(part.resource.kind);
-    return part.selected && part.access === 'readOnly' && part.resource.resourceId === fixed.resourceId &&
-      ('path' in part.resource || 'attachmentId' in part.resource && part.resource.attachmentId !== null && part.resource.pageIndex === null) &&
-      memberProvider != null && parentProvider.pluginId === memberProvider.pluginId && parentProvider.packageKey === memberProvider.packageKey;
-  }) ? fixed.parts.map(part => part.resource) : undefined;
-  if (hasGroups && fixedMembers === undefined && !resources.every(resource => eligibleGroup(resource) || 'attachmentId' in resource || 'path' in resource || resource.kind === 'note' || resource.kind === 'noteGroup')) return answers;
-  const selected = fixedMembers ?? resources.filter(resource => 'attachmentId' in resource || 'path' in resource || eligibleGroup(resource));
-  const identities = (fixedMembers ?? (hasGroups ? resources : selected)).map(labelIdentity);
+  if (hasGroups && new Set(resources.map(labelIdentity)).size !== resources.length) return answers;
+  const providers = store.contextSourceProviders(), selected: Resource[] = [];
+  for (const resource of resources) {
+    if ('parts' in resource && resource.kind !== 'noteGroup' && resource.newMemberAccess === null) {
+      const parent = providers?.provider(resource.kind);
+      if (parent == null || resource.parts.length === 0 || selected.length + resource.parts.length > 32 || !resource.parts.every(part => {
+        const member = providers?.provider(part.resource.kind);
+        return part.selected && part.access === 'readOnly' && part.resource.resourceId === resource.resourceId &&
+          ('path' in part.resource || 'attachmentId' in part.resource && part.resource.attachmentId !== null && part.resource.pageIndex === null) &&
+          member != null && parent.pluginId === member.pluginId && parent.packageKey === member.packageKey;
+      })) return answers;
+      selected.push(...resource.parts.map(part => part.resource));
+    } else if ('attachmentId' in resource || 'path' in resource || eligibleGroup(resource)) selected.push(resource);
+    else if (hasGroups && resource.kind !== 'note' && resource.kind !== 'noteGroup') return answers;
+  }
+  if (selected.length > 32) return answers;
+  const identities = selected.map(labelIdentity);
   if (new Set(identities).size !== identities.length) return answers;
   for (const resource of selected) {
     signal?.throwIfAborted();
