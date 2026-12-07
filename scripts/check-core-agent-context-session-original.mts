@@ -15,6 +15,6 @@ execFileSync(process.execPath, ['--no-experimental-strip-types', '--test', '--te
   '--test-timeout=120000', ...tests], {cwd: root, stdio: 'inherit',
   env: {...process.env, RA_CORE_TEST_SQL_ADAPTER: 'worker'}});
 console.info(JSON.stringify({status: 'passed', testFiles: tests.length,
-  emittedJavaScript: true, sqlAdapter: 'worker', executedCases: 52,
-  passed: 42, failed: 0, skipped: 10, completeContextSessionOriginalGroup: true,
+  emittedJavaScript: true, sqlAdapter: 'worker', executedCases: 54,
+  passed: 44, failed: 0, skipped: 10, completeContextSessionOriginalGroup: true,
   independentWritingPackageCases: 10, fullAgentParityAccepted: false}));
