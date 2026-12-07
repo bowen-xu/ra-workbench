@@ -3187,12 +3187,9 @@
       "name": "domain-capabilities",
       "source": "apps/web/src/core/public/domainCapabilities.ts",
       "exports": [
-        "getOptionalLiteratureGateway",
         "getOptionalCapability"
       ],
-      "types": [
-        "LiteratureInteroperability"
-      ]
+      "types": []
     },
     {
       "name": "feedback",

@@ -1,7 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import type {WritingNoteCatalogGateway} from "@research-assistant/data/notes";
 import type {AppRuntime} from "../runtime/appRuntime";
-import {getOptionalCapability, getOptionalLiteratureGateway} from "./domainCapabilities";
+import {getOptionalCapability} from "./domainCapabilities";
 import {provideCapabilityService} from "../runtime/plugins/capabilityServices";
 
 const state = vi.hoisted(() => ({runtime: undefined as AppRuntime | undefined}));
@@ -125,10 +125,10 @@ describe("optional writing note catalog lookup", () => {
   it("does not change the existing literature host-port and provider lookup", () => {
     const service = {list: vi.fn(async () => []), get: vi.fn(async () => undefined)};
     state.runtime = {...runtime(), hostPorts: {"source.citations": service}};
-    expect(getOptionalLiteratureGateway()).toBe(service);
+    expect(getOptionalCapability("source.citations", 1)).toBe(service);
     state.runtime = runtime();
     provide(service, () => true, "source.citations");
-    expect(getOptionalLiteratureGateway()).toMatchObject({list: expect.any(Function), get: expect.any(Function)});
+    expect(getOptionalCapability("source.citations", 1)).toMatchObject({list: expect.any(Function), get: expect.any(Function)});
     expect(getOptionalCapability(capability, 1)).toBeUndefined();
   });
 });

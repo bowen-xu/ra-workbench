@@ -1,5 +1,5 @@
 import type { LiteratureItem } from "@research-assistant/core/literature";
-import { getOptionalCapability, getOptionalCapabilityProviders, getOptionalLiteratureGateway } from "../public/domainCapabilities";
+import { getOptionalCapability, getOptionalCapabilityProviders } from "../public/domainCapabilities";
 import type {ProjectSourceAccess} from "@research-assistant/workbench-sdk/domain-capabilities";
 
 /** Domain access is supplied by application assembly through the existing runtime.
@@ -11,8 +11,8 @@ export interface LiteratureSourceAccess {
 }
 const missing = (name: string): Error => Object.assign(new Error(`source_domain_unavailable：${name}尚未接入当前工作台。`), {code:"source_domain_unavailable"});
 const literature: LiteratureSourceAccess = {
-  get: id => getOptionalLiteratureGateway()?.get(id) ?? Promise.reject(missing("文献能力")),
-  list: () => getOptionalLiteratureGateway()?.list() ?? Promise.resolve([]),
+  get: id => getOptionalCapability<LiteratureSourceAccess>("source.citations", 1)?.get(id) ?? Promise.reject(missing("文献能力")),
+  list: () => getOptionalCapability<LiteratureSourceAccess>("source.citations", 1)?.list() ?? Promise.resolve([]),
 };
 /** One inventory for every plugin that owns projects. A project belongs to the
  * provider that lists it; no provider answers for another provider's project. */

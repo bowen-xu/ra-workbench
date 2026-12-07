@@ -6,7 +6,7 @@ import type {LoadedRuntimePlugin} from "../../../core/runtime/plugins/loader";
 import type {AppRuntime} from "../../../core/runtime/appRuntime";
 import {selectAppRuntime} from "../../../core/runtime/appRuntime";
 import {getCapabilityService} from "../../../core/runtime/plugins/capabilityServices";
-import {getOptionalLiteratureGateway} from "../../../core/public/domainCapabilities";
+import {getOptionalCapability} from "../../../core/public/domainCapabilities";
 import {resolveHostPort} from "../../../core/public/hostPorts";
 import {createRuntimePluginWorkbench, type RuntimePluginWorkbench} from "./runtimePluginWorkbench";
 
@@ -121,18 +121,18 @@ it("offers declared capabilities only while their provider is ready and never re
   desktop(); const contexts: PluginActivationContext[] = [], get = vi.fn(async (id: string) => ({id}));
   const module: RuntimePluginModule = {activate(value) {
     contexts.push(value); value.provideCapability({id: "source.citations", version: 1, service: {get, secret: "not callable"}});
-    expect(getOptionalLiteratureGateway()).toBeUndefined();
+    expect(getOptionalCapability<{get(id: string): Promise<{id: string}>}>("source.citations", 1)).toBeUndefined();
   }};
   const provider = plugin("renamed-library", ["source.citations"], module);
   const workbench = await activate(provider);
-  const selected = getOptionalLiteratureGateway()!;
+  const selected = getOptionalCapability<{get(id: string): Promise<{id: string}>}>("source.citations", 1)!;
   expect(Object.keys(selected)).toEqual(["get"]);
   await expect(selected.get("paper")).resolves.toEqual({id: "paper"});
   await workbench.deactivate("renamed-library");
-  expect(getOptionalLiteratureGateway()).toBeUndefined();
+  expect(getOptionalCapability<{get(id: string): Promise<{id: string}>}>("source.citations", 1)).toBeUndefined();
   await expect(selected.get("later")).rejects.toMatchObject({code: "plugin_capability_ended", capability: "source.citations", pluginId: "renamed-library", packageKey: key});
   await workbench.activate({plugins: [provider], bindings: [], unavailableOptional: []});
-  expect(getOptionalLiteratureGateway()).not.toBe(selected);
+  expect(getOptionalCapability<{get(id: string): Promise<{id: string}>}>("source.citations", 1)).not.toBe(selected);
   await expect(selected.get("later")).rejects.toMatchObject({code: "plugin_capability_ended"});
   expect(() => contexts[0]!.provideCapability({id: "source.citations", version: 1, service: {get}})).toThrow("plugin_activation_context_closed");
   expect(get).toHaveBeenCalledOnce();

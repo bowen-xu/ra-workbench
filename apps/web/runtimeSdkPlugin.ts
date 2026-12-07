@@ -60,7 +60,6 @@ const canonicalWritingExtensions: Readonly<Record<string, readonly string[]>> = 
   "platform": ["downloadDir", "join"],
   "source-navigation": ["openSourceLink"],
   "workspace-state": ["workspaceBoolean"],
-  "domain-capabilities": ["getOptionalLiteratureGateway"],
 };
 const facades: readonly Facade[] = [
   ...surface.modules.filter(value => value.runtime.length).map(value => {
