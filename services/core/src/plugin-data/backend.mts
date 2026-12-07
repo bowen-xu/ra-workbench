@@ -19,6 +19,18 @@ function isNodeShebang(bytes: Uint8Array): boolean {
   return NODE_SHEBANG.test(firstLine);
 }
 
+/** Refuse v2 if an older installed SDK silently ignores the version argument. */
+function requireExactProtocol(): void {
+  try {
+    const encoded = encodeFrame({type: 'complete', id: 'probe', result: {integer: 9007199254740993n, zero: -0}}, 2);
+    const decoded = decodeBackendMessage(encoded.subarray(0, -1), 2);
+    if (decoded.type === 'complete' && typeof decoded.result === 'object' && decoded.result !== null
+      && !Array.isArray(decoded.result) && 'integer' in decoded.result && decoded.result.integer === 9007199254740993n
+      && 'zero' in decoded.result && Object.is(decoded.result.zero, -0)) return;
+  } catch {/* A v1 SDK cannot encode this probe. */}
+  throw new PluginDataError('plugin_backend_protocol_incompatible', '已安装的 SDK 不支持插件后台协议版本 2。', 'notStarted');
+}
+
 /** The process of one package. It runs one operation at a time; any protocol
  * error, timeout or exit ends it, and a later operation starts a new one. */
 export class PluginBackend implements AsyncDisposable {
@@ -34,6 +46,7 @@ export class PluginBackend implements AsyncDisposable {
    * as its workspace directory and its credential secret. */
   static async start(catalog: RuntimePluginCatalog, data: PluginData, environment: ReadonlyMap<string, string> = new Map()): Promise<PluginBackend> {
     if (data.backend === undefined) throw new PluginDataError('plugin_backend_missing', '插件包没有声明后台进程。', 'notStarted', {pluginId: data.pluginId});
+    if (data.backendProtocol === 2) requireExactProtocol();
     if (process.platform === 'win32') throw new PluginDataError('plugin_backend_platform_unsupported', '此平台尚未支持插件后台进程。', 'notStarted');
     const bytes = (await catalog.resource(data.packageKey, data.backend)).bytes;
     const session = await forCatalog(catalog);
