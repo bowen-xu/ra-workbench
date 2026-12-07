@@ -37,8 +37,17 @@ export async function observePreparationLabels(store: AppStore, resources: reado
   if (resources.length > 32) return answers;
   const eligibleGroup = (resource: Resource): boolean => 'parts' in resource && resource.kind !== 'noteGroup' && resource.newMemberAccess !== null;
   const hasGroups = resources.some(resource => 'parts' in resource);
-  if (hasGroups && !resources.every(resource => eligibleGroup(resource) || 'attachmentId' in resource || 'path' in resource || resource.kind === 'note' || resource.kind === 'noteGroup')) return answers;
-  const selected = resources.filter(resource => 'attachmentId' in resource || 'path' in resource || eligibleGroup(resource));
+  const only = resources.length === 1 ? resources[0] : undefined;
+  const fixed = only !== undefined && 'parts' in only && only.kind !== 'noteGroup' && only.newMemberAccess === null && only.parts.length === 1 ? only : undefined;
+  const part = fixed?.parts[0], providers = store.contextSourceProviders();
+  const parentProvider = fixed === undefined ? null : providers?.provider(fixed.kind);
+  const memberProvider = part === undefined ? null : providers?.provider(part.resource.kind);
+  const fixedMember = fixed !== undefined && part?.selected && part.access === 'readOnly' && part.resource.resourceId === fixed.resourceId &&
+    ('path' in part.resource || 'attachmentId' in part.resource && part.resource.attachmentId !== null && part.resource.pageIndex === null) &&
+    parentProvider != null && memberProvider != null && parentProvider.pluginId === memberProvider.pluginId && parentProvider.packageKey === memberProvider.packageKey
+    ? part.resource : undefined;
+  if (hasGroups && fixedMember === undefined && !resources.every(resource => eligibleGroup(resource) || 'attachmentId' in resource || 'path' in resource || resource.kind === 'note' || resource.kind === 'noteGroup')) return answers;
+  const selected = fixedMember === undefined ? resources.filter(resource => 'attachmentId' in resource || 'path' in resource || eligibleGroup(resource)) : [fixedMember];
   const identities = (hasGroups ? resources : selected).map(labelIdentity);
   if (new Set(identities).size !== identities.length) return answers;
   for (const resource of selected) {
