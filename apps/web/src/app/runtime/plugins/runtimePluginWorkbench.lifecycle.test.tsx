@@ -3,7 +3,7 @@ import {afterEach, expect, it, vi} from "vitest";
 import {decodePluginManifest, WORKBENCH_UI_RUNTIME} from "@research-assistant/workbench-sdk";
 import {resolveBuiltinPlugins} from "@research-assistant/workbench-sdk/composition";
 import type {PluginActivationContext, PluginViewRegistration, RuntimePluginModule} from "@research-assistant/workbench-sdk/activation";
-import {RuntimePluginLoadError, type LoadedRuntimePlugin, type RuntimePluginLoadResult} from "../../../core/runtime/plugins/loader";
+import {createRuntimePluginLoader, RuntimePluginLoadError, type LoadedRuntimePlugin, type RuntimePluginLoadResult} from "../../../core/runtime/plugins/loader";
 import type {RegisteredPluginView} from "../../../core/runtime/plugins/viewRegistry";
 import {createRuntimePluginWorkbench, type RuntimePluginState} from "./runtimePluginWorkbench";
 import {RuntimePluginFailures} from "./runtimePluginLifecycle";
@@ -501,4 +501,58 @@ it("still rejects the whole isolated round for a changed retained package or aft
   expect(states(workbench)).toEqual([["first", "ready"]]);
   await workbench.dispose();
   await expect(workbench.activate(catalog(first))).rejects.toMatchObject({code: "plugin_workbench_disposed"});
+});
+
+it("keeps the loaded content key through stopping and only publishes a replacement after withdrawal", async () => {
+  const {workbench, prepareClose} = setup(), gate = deferred<boolean>();
+  const key = "a".repeat(64), replacementKey = "b".repeat(64);
+  const old = {...plugin("owner_fixture", {activate(context) {context.registerView(contribution());}}), packageKey: key};
+  // Deliberately keep the entry URL and version equal: identity comes from the
+  // loader's verified key, not from a string reconstructed from the URL.
+  const replacement = {...old, packageKey: replacementKey};
+  await workbench.activate(catalog(old));
+  const ready = workbench.getSnapshot();
+  expect(ready[0]).toMatchObject({pluginId: "owner_fixture", packageKey: key, state: "ready"});
+  await expect(workbench.activate(catalog(replacement))).rejects.toMatchObject({code: "plugin_restart_required"});
+  expect(workbench.getSnapshot()).toBe(ready);
+  prepareClose.mockReturnValueOnce(gate.promise);
+  const stopping = workbench.deactivate("owner_fixture");
+  await vi.waitFor(() => expect(workbench.getSnapshot()[0]?.state).toBe("deactivating"));
+  expect(workbench.getSnapshot()[0]?.packageKey).toBe(key);
+  gate.resolve(true); await stopping;
+  expect(workbench.getSnapshot()[0]).toMatchObject({packageKey: key, state: "disabled"});
+  await workbench.activate(catalog(old));
+  expect(workbench.getSnapshot()[0]).toMatchObject({packageKey: key, state: "ready"});
+  await workbench.deactivate("owner_fixture");
+  await workbench.activate(catalog());
+  expect(workbench.getSnapshot()).toEqual([]);
+  await workbench.activate(catalog(replacement));
+  expect(workbench.getSnapshot()[0]).toMatchObject({packageKey: replacementKey, state: "ready"});
+  expect(ready[0]).toMatchObject({packageKey: key, state: "ready"});
+  expect(Object.isFrozen(ready[0])).toBe(true);
+});
+
+it("does not invent a content key for Preview or loader-only failures", async () => {
+  const {workbench} = isolated();
+  const preview = plugin("preview_fixture", {activate(context) {context.registerView(contribution("preview"));}});
+  await workbench.activate(catalog(preview));
+  expect(workbench.getSnapshot()[0]).toMatchObject({pluginId: "preview_fixture", state: "ready"});
+  expect(Object.hasOwn(workbench.getSnapshot()[0]!, "packageKey")).toBe(false);
+  const key = "c".repeat(64), failure = new RuntimePluginLoadError({code: "plugin_import_failed", pluginId: "failed_fixture", packageKey: key});
+  await isolatedRound(workbench, {...catalog(preview), failures: [{pluginId: "failed_fixture", packageKey: key, error: failure}]});
+  const failed = workbench.getSnapshot().find(status => status.pluginId === "failed_fixture")!;
+  expect(failed).toMatchObject({state: "failed", error: failure});
+  expect(Object.hasOwn(failed, "packageKey")).toBe(false);
+});
+
+
+it("publishes the package key produced by the actual runtime loader", async () => {
+  const {workbench} = setup(), key = "d".repeat(64);
+  const candidate = plugin("loaded_fixture", {activate(context) {context.registerView(contribution("loaded"));}});
+  const loader = createRuntimePluginLoader({
+    gateway: {discover: async () => ({packages: [{packageKey: key, manifest: candidate.manifest}]})},
+    importModule: async () => candidate.module, coreCapabilities: [],
+  });
+  await workbench.activate(await loader.load());
+  expect(workbench.getSnapshot()[0]).toMatchObject({pluginId: "loaded_fixture", packageKey: key, state: "ready"});
 });

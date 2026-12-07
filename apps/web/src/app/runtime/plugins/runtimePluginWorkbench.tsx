@@ -20,6 +20,9 @@ import {providesCapability} from "./sourceWorkspaceContribution";
 export type RuntimePluginState = "discovered" | "activating" | "ready" | "failed" | "deactivating" | "disabled";
 export interface RuntimePluginStatus {
   readonly pluginId: string;
+  /** Content key supplied by the loader; absent for loader-only failures and
+   * Preview inputs without a package. State must be ready before using it. */
+  readonly packageKey?: string;
   readonly entryUrl: string;
   readonly version: string;
   /** Declared by the package. Core routes by these, never by the plugin id. */
@@ -149,6 +152,7 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
   const publish = (): void => {
     const activeEntries: RuntimePluginStatus[] = [...instances.values()].map(instance => Object.freeze({
       pluginId: instance.plugin.manifest.id, entryUrl: instance.plugin.entryUrl,
+      ...(instance.plugin.packageKey === undefined ? {} : {packageKey: instance.plugin.packageKey}),
       version: instance.plugin.manifest.version, provides: instance.plugin.manifest.provides, state: instance.state,
       ...(instance.error === undefined ? {} : {error: instance.error}),
     }));
@@ -358,7 +362,7 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
       }
       const next = result.plugins.find(plugin => plugin.manifest.id === pluginId);
       if ((instance.retained && !next) || (next && (next.entryUrl !== instance.plugin.entryUrl
-        || next.manifest.version !== instance.plugin.manifest.version)))
+        || next.packageKey !== instance.plugin.packageKey || next.manifest.version !== instance.plugin.manifest.version)))
         throw error(instance, "plugin_restart_required");
       if (!next && !instance.retained) instances.delete(pluginId);
     }
