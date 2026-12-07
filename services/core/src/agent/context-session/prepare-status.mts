@@ -33,9 +33,8 @@ export async function prepare(store: AppStore, models: AgentModelResolver, reque
   if (replay !== null) return committed(request, expectedEpoch, replay[0], replay[1]); let model;
   try {model = await models.prepare('General', request.model === null ? null : toAgentModelSelection(request.model));} catch {throw new Error('ModelUnavailable');} const selection = [model.identity(), model.reasoningEffort(), model.serviceTier()] as const;
   const binding = store.nativeWritingContext();
-  const independentWriting = binding !== null && request.resources.some(resource => 'path' in resource);
-  const labels = independentWriting ? undefined : await observePreparationLabels(store, request.resources);
   const independentlyPrepared = binding !== null && request.resources.some(resource => resource.kind === 'manuscript' || resource.kind === 'manuscriptFile');
+  const labels = independentlyPrepared ? undefined : await observePreparationLabels(store, request.resources);
   const inventories = captured && !independentlyPrepared ? await observePreparationInventory(store, request) : undefined;
   const source: ContextPrepareSource = {store, model: selection, ...(labels === undefined ? {} : {labels}), ...(inventories === undefined ? {} : {inventories})}; let preview, receipt;
   if (binding !== null && independentlyPrepared) [preview, receipt] = await binding.prepareIndependent(database, command, source);
