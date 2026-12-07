@@ -16,7 +16,7 @@ import type {PluginSchemaStatus} from './migrations.mts';
 import {PluginDataError, PluginDeclaredError} from './errors.mts';
 import type {PreparationObservations} from '../agent/context-session/label-questions.mts';
 import {createDefaultParticipantRegistry, ParticipantError, type PluginParticipantRegistry} from './participants/index.mts';
-import {BackendSlot, findReadProvider, invokeNestedRead, plainJson, type NestedReadHost} from './nested-read.mts';
+import {BackendSlot, findReadProvider, invokeNestedRead, transportJson, type NestedReadHost} from './nested-read.mts';
 /** Limits of one plugin transaction. Other writes wait while it runs. */
 import {OPERATION_DEADLINE_MS, RECEIPT_LIMIT, STATEMENT_LIMIT} from './limits.mts';
 export {OPERATION_DEADLINE_MS, RECEIPT_LIMIT, STATEMENT_LIMIT};
@@ -199,7 +199,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
     const maxDeadline = Date.now() + deadlineMs + 125_000;
     let deadline = Date.now() + deadlineMs;
     const id = request.requestId ?? 'read';
-    await backend.send({type: 'operation', id, operation: request.operation, access, payload: plainJson(request.payload)}, request.signal);
+    await backend.send({type: 'operation', id, operation: request.operation, access, payload: transportJson(request.payload, data.backendProtocol!)}, request.signal);
     for (let executed = 0; ; ) {
       const message = await backend.receive(deadline, request.signal);
       if (message.type === 'fail' && message.id === id) {
@@ -264,15 +264,22 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
             ...(invokePluginRead === undefined ? {} : {invokePluginRead}),
             ...(probePluginRead === undefined ? {} : {probePluginRead}),
           }, message.participant, message.action, message.payload);
+          // Conversion belongs to the participant reply: a v1 caller may not
+          // represent an exact v2 result, so return its declared failure.
+          participantOutput = transportJson(participantOutput, data.backendProtocol!);
         } catch (cause) {
           if (cause instanceof ParticipantError) {
             // The backend cannot reply while Core runs the participant, so that
             // time is not counted against its deadline.
             deadline = Math.min(maxDeadline, deadline + (Date.now() - participantStart));
             await db.pluginPolicy(activePolicy); policy = true;
+            let failure = cause;
+            let details: JsonValue | undefined;
+            try {details = cause.details === undefined ? undefined : transportJson(cause.details, data.backendProtocol!);}
+            catch (conversion) {if (!(conversion instanceof ParticipantError)) throw conversion; failure = conversion;}
             await backend.send({type: 'error', id, sequence: message.sequence, error: {
-              code: cause.code, message: cause.message,
-              ...(cause.details === undefined ? {} : {details: plainJson(cause.details)}),
+              code: failure.code, message: failure.message,
+              ...(details === undefined ? {} : {details}),
             }}, request.signal);
             continue;
           }
@@ -281,7 +288,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
         }
         deadline = Math.min(maxDeadline, deadline + (Date.now() - participantStart));
         await db.pluginPolicy(activePolicy); policy = true;
-        await backend.send({type: 'participantResult', id, sequence: message.sequence, result: plainJson(participantOutput)}, request.signal);
+        await backend.send({type: 'participantResult', id, sequence: message.sequence, result: participantOutput}, request.signal);
         continue;
       }
       if (message.type !== 'execute' || message.id !== id || message.sequence !== executed) {
@@ -304,7 +311,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
         // SQLITE_AUTH: the plugin's authorization refused the statement.
         const denied = cause.sqliteExtendedCode !== undefined && (cause.sqliteExtendedCode & 0xff) === 23;
         await backend.send({type: 'error', id, sequence: message.sequence, error: {code: denied ? 'plugin_data_denied' : cause.code,
-          message: denied ? '插件只能访问自己的数据。' : cause.message, details: plainJson(cause.toJSON() as JsonValue)}}, request.signal);
+          message: denied ? '插件只能访问自己的数据。' : cause.message, details: transportJson(cause.toJSON() as JsonValue, data.backendProtocol!)}}, request.signal);
         continue;
       }
       await backend.send({type: 'result', id, sequence: message.sequence, result}, request.signal);
@@ -321,6 +328,9 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
     // fit one frame. The backend is still waiting for that reply and would answer the next
     // operation with it; the next operation starts a new process instead.
     backend.end();
+    if (cause instanceof ParticipantError && cause.code === 'plugin_backend_value_unsafe') {
+      throw new PluginDataError(cause.code, cause.message, access === 'write' ? 'rolledBack' : 'notStarted', {}, {cause});
+    }
     if (cause instanceof PluginBackendProtocolError && cause.message === 'plugin_backend_frame_too_large') {
       throw new PluginDataError('plugin_backend_frame_too_large', `语句结果超过后台传输的单帧上限（${MAX_PLUGIN_BACKEND_FRAME_BYTES / (1024 * 1024)} MiB）。`, 'rolledBack',
         {pluginId: data.pluginId, packageKey: data.packageKey, frameLimitBytes: MAX_PLUGIN_BACKEND_FRAME_BYTES, ...(executing === undefined ? {} : {statement: executing})}, {cause});

@@ -32,6 +32,8 @@ export interface PluginData {
   readonly onDelete: readonly PluginDataDeleteHandler[];
   readonly participants: readonly string[];
   readonly backend: string | undefined;
+  /** Explicit protocol selected by the verified package manifest. */
+  readonly backendProtocol: 1 | 2 | undefined;
   /** Agent tools over the package's own read operations (manifest `agent.tools`). */
   readonly agentTools: readonly PluginAgentTool[];
   /** The package's stdio MCP server entry (manifest `agent.mcp.entry`), which
@@ -86,6 +88,8 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
     .filter((id): id is string => typeof id === 'string') : [];
   const backendValue = manifest.backend as Record<string, unknown> | undefined;
   const backend = backendValue === undefined ? undefined : relativePath(backendValue.entry, fail, 'backend.entry');
+  const backendProtocol = backendValue === undefined ? undefined
+    : backendValue.protocolVersion === 1 || backendValue.protocolVersion === 2 ? backendValue.protocolVersion : fail('backend.protocolVersion');
   const declaration = manifest.data === undefined
     ? {adopts: [], foreignKeyTargets: [], triggers: [], views: [], reads: [], migrations: [], statements: [], operations: [], onDelete: [], participants: []}
     : decodePluginData(manifest.data, fail, (value, field) => relativePath(value, fail, field), provides, backend !== undefined);
@@ -107,5 +111,5 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
   const submissionKinds = decodeSubmissionKinds(manifest.agent === undefined ? undefined : (manifest.agent as Record<string, unknown>).submissionKinds,
     declaration.operations, backend !== undefined, fail);
   return {pluginId, packageKey: package_.packageKey, prefix: pluginTablePrefix(pluginId), ...declaration, migrations, statements,
-    operations: new Map(declaration.operations.map(operation => [operation.name, operation])), backend, agentTools, mcpEntry, contextSources, submissionKinds};
+    operations: new Map(declaration.operations.map(operation => [operation.name, operation])), backend, backendProtocol, agentTools, mcpEntry, contextSources, submissionKinds};
 }

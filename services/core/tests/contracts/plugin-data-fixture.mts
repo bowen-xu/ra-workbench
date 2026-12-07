@@ -87,6 +87,7 @@ export interface PackageOptions {
   readonly agent?: Readonly<Record<string, unknown>>;
   /** Replaces the sample backend with its statements and operations. */
   readonly backend?: string; readonly statements?: Readonly<Record<string, Statement>>; readonly operations?: readonly (readonly [string, 'read' | 'write'])[];
+  readonly backendProtocolVersion?: 1 | 2;
   /** The capability this package provides; operations are declared under it. */
   readonly capability?: string;
 }
@@ -99,7 +100,7 @@ export async function writePackage(directory: string, id: string, migrations: re
   for (const [name, [, sql]] of Object.entries(statements)) files[`data/${name}.sql`] = sql;
   const manifest = {formatVersion: 3, id, version: '1.0.0', apiVersion: 1, dependencies: {required: [], optional: []},
     provides: [{id: options.capability ?? 'sample.storage', version: 1}], consumes: {required: [], optional: []},
-    backend: {protocolVersion: 1, entry: 'backend/main.mjs'},
+    backend: {protocolVersion: options.backendProtocolVersion ?? 1, entry: 'backend/main.mjs'},
     ...(options.agent === undefined ? {} : {agent: options.agent}),
     data: {
       adopts: options.adopts ?? [], foreignKeyTargets: options.foreignKeyTargets ?? [], triggers: options.triggers ?? [], views: options.views ?? [], reads: options.reads ?? [],

@@ -157,7 +157,7 @@ async function serve(
   const id = `nested-${depth}`;
   await db.pluginPolicy!(policy);
   try {
-    await backend.send({type: 'operation', id, operation: operationName, access: 'read', payload: plainJson(payload)}, signal);
+    await backend.send({type: 'operation', id, operation: operationName, access: 'read', payload: transportJson(payload, target.backendProtocol!)}, signal);
     for (let executed = 0; ; ) {
       const message = await backend.receive(deadline, signal);
       if (message.type === 'fail' || message.type === 'complete') {
@@ -190,7 +190,7 @@ async function serve(
           await backend.send({type: 'error', id, sequence: message.sequence, error: {
             code: denied ? 'plugin_data_denied' : cause.code,
             message: denied ? '插件只能访问自己的数据。' : cause.message,
-            details: plainJson(cause.toJSON() as JsonValue),
+            details: transportJson(cause.toJSON() as JsonValue, target.backendProtocol!),
           }}, signal);
         }
         continue;
@@ -212,6 +212,7 @@ async function serve(
           invokePluginRead: (capability, operation, nested) => invokeNestedRead(host, nextChain, db, store, capability, operation, nested, signal, depth + 1),
           probePluginRead: (capability, operation) => findReadProvider(host, nextChain, capability, operation).then(found => found !== undefined),
         }, message.participant, message.action, message.payload);
+        output = transportJson(output, target.backendProtocol!);
       } catch (cause) {
         await db.pluginPolicy!(policy);
         if (!(cause instanceof ParticipantError)) throw cause;
@@ -219,13 +220,21 @@ async function serve(
         continue;
       }
       await db.pluginPolicy!(policy);
-      await backend.send({type: 'participantResult', id, sequence: message.sequence, result: plainJson(output)}, signal);
+      await backend.send({type: 'participantResult', id, sequence: message.sequence, result: output}, signal);
     }
   } finally {await db.pluginPolicy!(null);}
 }
 
 /** The backend protocol carries plain JSON numbers. */
+export function transportJson(value: JsonValue, version: 1 | 2): JsonValue {
+  return version === 2 ? value : plainJson(value);
+}
+
+/** Protocol 1 only supports JSON numbers that can be represented safely. */
 export function plainJson(value: JsonValue): BackendJson {
+  // JSON.stringify would silently turn negative zero into positive zero.
+  if (typeof value === 'number' && Object.is(value, -0))
+    throw new ParticipantError('plugin_backend_value_unsafe', '插件协议无法无损传输负零。');
   if (typeof value === 'bigint') {
     if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER))
       throw new ParticipantError('plugin_backend_value_unsafe', '插件请求中的整数超出安全范围。');

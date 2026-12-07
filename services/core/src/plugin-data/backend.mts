@@ -1,6 +1,6 @@
 import {chmod, open, readFile} from 'node:fs/promises';
 import path from 'node:path';
-import {decodeBackendMessage, encodeFrame, FrameReader, PLUGIN_BACKEND_PROTOCOL, type BackendMessage, type HostMessage}
+import {decodeBackendMessage, encodeFrame, FrameReader, type BackendMessage, type ExactJsonValue, type HostMessage}
   from '@research-assistant/workbench-backend-sdk/plugin-backend';
 import {OutputStream, PipeProcess, type PipeInput} from '../agent/process.mts';
 import type {RuntimePluginCatalog} from '../runtime-plugins/index.mts';
@@ -23,7 +23,7 @@ function isNodeShebang(bytes: Uint8Array): boolean {
  * error, timeout or exit ends it, and a later operation starts a new one. */
 export class PluginBackend implements AsyncDisposable {
   private readonly reader = new FrameReader();
-  private readonly frames: BackendMessage[] = [];
+  private readonly frames: BackendMessage<ExactJsonValue>[] = [];
   private stderr = Buffer.alloc(0);
   private ended = false;
   private constructor(readonly data: PluginData, private readonly process: PipeProcess, private readonly input: PipeInput,
@@ -60,9 +60,9 @@ export class PluginBackend implements AsyncDisposable {
       });
       backend = new PluginBackend(data, child, input, directory, session);
       try {
-        await backend.send({type: 'hello', protocolVersion: PLUGIN_BACKEND_PROTOCOL, pluginId: data.pluginId, packageKey: data.packageKey});
+        await backend.send({type: 'hello', protocolVersion: data.backendProtocol!, pluginId: data.pluginId, packageKey: data.packageKey});
         const ready = await backend.receive(Date.now() + START_MS);
-        if (ready.type !== 'ready' || ready.protocolVersion !== PLUGIN_BACKEND_PROTOCOL) throw backend.failure('plugin_backend_protocol_invalid', '插件后台进程没有按协议启动。');
+        if (ready.type !== 'ready' || ready.protocolVersion !== data.backendProtocol) throw backend.failure('plugin_backend_protocol_invalid', '插件后台进程没有按协议启动。');
         return backend;
       } catch (cause) {await backend[Symbol.asyncDispose](); throw cause;}
     } catch (cause) {
@@ -84,14 +84,14 @@ export class PluginBackend implements AsyncDisposable {
       ...(this.stderr.length === 0 ? {} : {diagnostic: this.stderr.toString('utf8')})});
   }
 
-  async send(message: HostMessage, signal?: AbortSignal): Promise<void> {
-    const bytes = encodeFrame(message);
+  async send(message: HostMessage<ExactJsonValue>, signal?: AbortSignal): Promise<void> {
+    const bytes = encodeFrame(message, this.data.backendProtocol!);
     try {for (let written = 0; written < bytes.length;) written += await this.input.write(bytes.subarray(written), signal);}
     catch (cause) {this.end(); throw this.failure('plugin_backend_exited', '插件后台进程已结束。');}
   }
 
   /** The next frame, or a failure once `deadline` passes or the process ends. */
-  async receive(deadline: number, signal?: AbortSignal): Promise<BackendMessage> {
+  async receive(deadline: number, signal?: AbortSignal): Promise<BackendMessage<ExactJsonValue>> {
     while (this.frames.length === 0) {
       if (Date.now() > deadline) {this.end(); throw this.failure('plugin_backend_timeout', '插件后台进程未在期限内回复。');}
       const timeout = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
@@ -107,7 +107,7 @@ export class PluginBackend implements AsyncDisposable {
         this.stderr = Buffer.concat([this.stderr, chunk.bytes]).subarray(-MAX_DIAGNOSTIC_BYTES);
         continue;
       }
-      try {for (const frame of this.reader.push(chunk.bytes)) this.frames.push(decodeBackendMessage(frame));}
+      try {for (const frame of this.reader.push(chunk.bytes)) this.frames.push(decodeBackendMessage(frame, this.data.backendProtocol!));}
       catch (cause) {this.end(); throw this.failure('plugin_backend_protocol_invalid', cause instanceof Error ? cause.message : '插件后台进程的回复不符合协议。');}
     }
     return this.frames.shift()!;
