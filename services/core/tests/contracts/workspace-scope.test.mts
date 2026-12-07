@@ -17,6 +17,7 @@
 // operation does: work Core admits to needs the resource still usable. No file is applied to disk
 // here: the original tests that apply one need the package.
 import {test, type TestContext} from 'node:test';
+import './workspace-directory.test.mts';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {PluginDataError, PluginDeclaredError} from '../../src/plugin-data/errors.mts';

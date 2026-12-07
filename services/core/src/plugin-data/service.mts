@@ -16,7 +16,8 @@ import type {PluginSchemaStatus} from './migrations.mts';
 import {PluginDataError, PluginDeclaredError} from './errors.mts';
 import type {PreparationObservations} from '../agent/context-session/label-questions.mts';
 import {createDefaultParticipantRegistry, ParticipantError, type ParticipantContext, type PluginParticipantRegistry} from './participants/index.mts';
-import {BackendSlot, findReadProvider, invokeNestedRead, transportJson, type NestedReadHost} from './nested-read.mts';
+import {BackendSlot, findReadProvider, invokeNestedRead, serveRead, transportJson, type NestedReadHost} from './nested-read.mts';
+import type {PluginReadSelection, PluginReadScope} from './read-scope.mts';
 /** Limits of one plugin transaction. Other writes wait while it runs. */
 import {OPERATION_DEADLINE_MS, RECEIPT_LIMIT, STATEMENT_LIMIT} from './limits.mts';
 export {OPERATION_DEADLINE_MS, RECEIPT_LIMIT, STATEMENT_LIMIT};
@@ -145,6 +146,90 @@ export class PluginDataService implements AsyncDisposable {
       }
       finally {await guard.close();}
     }, request.signal === undefined ? undefined : {signal: request.signal,
+      cancelled: () => new PluginDataError('plugin_backend_cancelled', '插件操作已取消。', 'notStarted')});
+  }
+
+  /** Reserve the exact selected provider before taking SQL. A Core caller may
+   * perform a standalone read, then read again inside its own transaction. */
+  async withReadScope<Value>(selection: PluginReadSelection, use: (scope: PluginReadScope) => Promise<Value>): Promise<Value> {
+    if (this.stopped) throw new PluginDataError('plugin_data_stopping', '应用正在关闭，插件操作未执行。', 'notStarted');
+    const store = this.store;
+    if (store === undefined) throw new PluginDataError('plugin_data_unavailable', '数据库尚未就绪。', 'notStarted');
+    return this.slot(selection.packageKey).run(async slot => {
+      const data = await this.declaration(selection.packageKey), operation = data?.operations.get(selection.operation);
+      if (data === undefined || operation === undefined || operation.access !== 'read' || operation.capability !== selection.capability)
+        throw new PluginDataError('plugin_operation_unavailable', '插件包没有声明此只读操作。', 'notStarted');
+      if (operation.encoding !== selection.valueFormat)
+        throw new PluginDataError('plugin_transport_encoding_mismatch', '操作声明的编码与请求不匹配。', 'notStarted');
+      const schema = store.pluginSchema(data.pluginId);
+      if (schema === undefined) throw new PluginDataError('plugin_data_not_migrated', '插件数据未在本次启动时准备，请重启应用。', 'notStarted');
+      if (schema.kind === 'refused') throw schema.error;
+      let backend = slot.backend;
+      if (backend === undefined || !backend.usable) {
+        slot.backend = undefined;
+        await backend?.[Symbol.asyncDispose]().catch(() => undefined);
+        backend = slot.backend = await PluginBackend.start(this.catalog, data, await this.backendEnvironment(data.pluginId));
+      }
+      // Environment resolution may itself borrow SQL. Keep the original
+      // slot -> backend preparation -> SQL order, and one backend per scope.
+      const scopedBackend = backend;
+      const guard = await store.connection();
+      let active = true, pending: Promise<JsonValue> | undefined;
+      try {
+        const exchange = (payload: JsonValue, inside: boolean): Promise<JsonValue> => {
+          if (!active || pending !== undefined || guard.raw.inTransaction !== inside)
+            return Promise.reject(new PluginDataError('plugin_read_scope_invalid', '只读作用域已关闭、正忙或事务状态不符。', 'notStarted'));
+          const task = (async () => {
+            if (selection.valueFormat === undefined && data.backendProtocol === 2) {
+              try {transportJson(payload, 1);} catch (cause) {
+                if (cause instanceof ParticipantError) throw new PluginDataError(cause.code, cause.message, 'notStarted');
+                throw cause;
+              }
+            }
+            const backend = scopedBackend;
+            const host = this.host, chain = [data.pluginId];
+            const invoke: NonNullable<ParticipantContext['invokePluginRead']> = (capability, op, nested, format) => {
+              if (format !== undefined && (data.backendProtocol !== 2 || selection.valueFormat !== 'exact-json'))
+                throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
+              return invokeNestedRead(host, chain, guard.raw, store, capability, op, nested, selection.signal, 1, format);
+            };
+            const probe: NonNullable<ParticipantContext['probePluginRead']> = (capability, op, format) => {
+              if (format !== undefined && (data.backendProtocol !== 2 || selection.valueFormat !== 'exact-json'))
+                throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
+              return findReadProvider(host, chain, capability, op, format).then(target => target !== undefined);
+            };
+            if (!inside) return transact(guard, store, this.participants, backend, data, schema, 'read', {...selection, payload},
+              this.options.deadlineMs ?? OPERATION_DEADLINE_MS, this.options.revealFiles, invoke, probe);
+            let executing: string | undefined;
+            try {
+              const fence = guard.fence();
+              const value = await serveRead(host, [], guard.raw, store, {target: data, schema}, backend,
+                selection.operation, payload, selection.signal, 0, Date.now() + (this.options.deadlineMs ?? OPERATION_DEADLINE_MS),
+                selection.valueFormat, () => {}, {...(fence === undefined ? {} : {fence}), policyFailed: () => guard.requireRecovery(), declaredFailure: error => new PluginDeclaredError(error.code, error.message,
+                  error.details !== undefined && isJsonObject(error.details) ? Object.fromEntries(Object.entries(error.details).filter(([key]) => !['code', 'message', 'outcome'].includes(key)))
+                    : error.details === undefined ? {} : {details: error.details}), executing: statement => {executing = statement;},
+                  machineFailure: code => {backend.end(); return backend.failure(code, code === 'plugin_backend_statement_limit' ? '插件操作执行的语句超过上限。' : '插件后台进程的请求不符合协议。');},
+                  participantFailure: error => participantFailure(error, selection.valueFormat, data.backendProtocol!), extendParticipantDeadline: true});
+              return responseValue(value, selection.valueFormat);
+            } catch (cause) {
+              if (cause instanceof PluginDataError) throw cause;
+              throw operationFailure(cause, backend, data, 'read', executing);
+            }
+          })();
+          pending = task;
+          void task.finally(() => {if (pending === task) pending = undefined;}).catch(() => undefined);
+          return task;
+        };
+        return await use({db: guard.raw, read: payload => exchange(payload, false), readIn: payload => exchange(payload, true),
+          requireRecovery: () => guard.requireRecovery()});
+      } finally {
+        active = false;
+        await pending?.catch(() => undefined);
+        try {if (guard.raw.inTransaction) await guard.raw.exec('rollback');}
+        catch (cause) {guard.requireRecovery(); throw storageFailure('plugin_data_storage_error', 'rollback', cause, 'unknown');}
+        finally {await guard.close();}
+      }
+    }, selection.signal === undefined ? undefined : {signal: selection.signal,
       cancelled: () => new PluginDataError('plugin_backend_cancelled', '插件操作已取消。', 'notStarted')});
   }
 
@@ -299,16 +384,8 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
             // time is not counted against its deadline.
             deadline = Math.min(maxDeadline, deadline + (Date.now() - participantStart));
             await db.pluginPolicy(activePolicy); policy = true;
-            let failure = cause;
-            let details: JsonValue | undefined;
-            try {
-              if (cause.details !== undefined && request.valueFormat === undefined) transportJson(cause.details, 1);
-              details = cause.details === undefined ? undefined : transportJson(cause.details, data.backendProtocol!);
-            }
-            catch (conversion) {if (!(conversion instanceof ParticipantError)) throw conversion; failure = conversion;}
             await backend.send({type: 'error', id, sequence: message.sequence, error: {
-              code: failure.code, message: failure.message,
-              ...(details === undefined ? {} : {details}),
+              ...participantFailure(cause, request.valueFormat, data.backendProtocol!),
             }}, request.signal);
             continue;
           }
@@ -353,19 +430,32 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
       if (cause.outcome === 'notStarted' && access === 'write') return Promise.reject(new PluginDataError(cause.code, cause.message, 'rolledBack', cause.details, {cause}));
       throw cause;
     }
+    throw operationFailure(cause, backend, data, access, executing);
+  }
+}
+
+function operationFailure(cause: unknown, backend: PluginBackend, data: PluginData, access: 'read' | 'write', executing?: string): Error {
     // Core could not finish its own side of the exchange, for example a result that does not
     // fit one frame. The backend is still waiting for that reply and would answer the next
     // operation with it; the next operation starts a new process instead.
     backend.end();
     if (cause instanceof ParticipantError && cause.code === 'plugin_backend_value_unsafe') {
-      throw new PluginDataError(cause.code, cause.message, access === 'write' ? 'rolledBack' : 'notStarted', {}, {cause});
+      return new PluginDataError(cause.code, cause.message, access === 'write' ? 'rolledBack' : 'notStarted', {}, {cause});
     }
     if (cause instanceof PluginBackendProtocolError && cause.message === 'plugin_backend_frame_too_large') {
-      throw new PluginDataError('plugin_backend_frame_too_large', `语句结果超过后台传输的单帧上限（${MAX_PLUGIN_BACKEND_FRAME_BYTES / (1024 * 1024)} MiB）。`, 'rolledBack',
+      return new PluginDataError('plugin_backend_frame_too_large', `语句结果超过后台传输的单帧上限（${MAX_PLUGIN_BACKEND_FRAME_BYTES / (1024 * 1024)} MiB）。`, 'rolledBack',
         {pluginId: data.pluginId, packageKey: data.packageKey, frameLimitBytes: MAX_PLUGIN_BACKEND_FRAME_BYTES, ...(executing === undefined ? {} : {statement: executing})}, {cause});
     }
-    throw storageFailure('plugin_data_storage_error', 'execute', cause, 'rolledBack');
-  }
+    return storageFailure('plugin_data_storage_error', 'execute', cause, 'rolledBack');
+}
+
+function participantFailure(cause: ParticipantError, valueFormat: PluginOperationRequest['valueFormat'], protocol: 1 | 2): {code: string; message: string; details?: JsonValue} {
+  let failure = cause, details: JsonValue | undefined;
+  try {
+    if (cause.details !== undefined && valueFormat === undefined) transportJson(cause.details, 1);
+    details = cause.details === undefined ? undefined : transportJson(cause.details, protocol);
+  } catch (conversion) {if (!(conversion instanceof ParticipantError)) throw conversion; failure = conversion;}
+  return {code: failure.code, message: failure.message, ...(details === undefined ? {} : {details})};
 }
 
 async function recordReceipt(db: Connection, pluginId: string, request: PluginOperationRequest, digest: string, result: JsonValue): Promise<void> {

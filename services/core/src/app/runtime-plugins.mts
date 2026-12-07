@@ -45,7 +45,9 @@ export async function attachPluginData(app:Pick<RuntimeComposition,'platform'|'c
   // provider to the declared question operation, and a content read without one
   // is refused in `read`.
   const provided=ContextSourceProviders.new(pluginData,read=>run({packageKey:read.provider.packageKey,capability:read.provider.capability!,operation:read.provider.operation!,
-    payload:read.question===undefined?{request:decodeJsonValue(ResourceSerde.encode(read.resource))}:{request:read.question},...(read.signal===undefined?{}:{signal:read.signal})}));
+    payload:read.question===undefined?{request:decodeJsonValue(ResourceSerde.encode(read.resource))}:{request:read.question},...(read.signal===undefined?{}:{signal:read.signal})}),
+    (provider,use)=>app.pluginData.withReadScope({packageKey:provider.packageKey,capability:provider.capability!,operation:provider.operation!},
+      scope=>use({db:scope.db,read:question=>scope.read({request:question}),readIn:question=>scope.readIn({request:question}),requireRecovery:()=>scope.requireRecovery()})));
   // A kind two packages both claim stays with Core; neither package is asked against the other.
   if(provided.conflicts.length>0)app.platform.report(`上下文来源有多个提供方，改由工作台读取：${provided.conflicts.join('、')}`);
   // A kind of submission two packages both claim has no provider; neither is asked for its instructions.

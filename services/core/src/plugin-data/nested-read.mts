@@ -9,7 +9,7 @@ import {PluginBackend} from './backend.mts';
 import type {PluginData} from './declaration.mts';
 import {OPERATION_DEADLINE_MS, STATEMENT_LIMIT} from './limits.mts';
 import type {PluginSchemaStatus} from './migrations.mts';
-import {ParticipantError, type PluginParticipantRegistry} from './participants/index.mts';
+import {ParticipantError, type ParticipantContext, type PluginParticipantRegistry} from './participants/index.mts';
 
 type ReadySchema = Extract<PluginSchemaStatus, {kind: 'ready'}>;
 
@@ -75,6 +75,15 @@ export async function findReadProvider(
 interface Provider {
   readonly target: PluginData;
   readonly schema: ReadySchema;
+}
+interface ReadExchangeOptions {
+  readonly fence?: NonNullable<ParticipantContext['fence']>;
+  readonly policyFailed?: () => void;
+  readonly declaredFailure?: (error: ParticipantError) => Error;
+  readonly executing?: (statement: string | undefined) => void;
+  readonly machineFailure?: (code: string, message: string) => Error;
+  readonly participantFailure?: (error: ParticipantError) => {readonly code: string; readonly message: string; readonly details?: JsonValue};
+  readonly extendParticipantDeadline?: boolean;
 }
 
 async function readyProvider(store: AppStore, target: PluginData): Promise<Provider> {
@@ -142,7 +151,7 @@ export async function invokeNestedRead(
     // that reported its own failure may serve a later call.
     let reported = false;
     try {
-      return await serve(host, chain, db, store, provider, backend, operationName, payload, signal, depth, deadline, valueFormat,
+      return await serveRead(host, chain, db, store, provider, backend, operationName, payload, signal, depth, deadline, valueFormat,
         () => {reported = true;});
     } catch (cause) {
       if (!(cause instanceof ParticipantError) || !reported) {slot.backend?.end(); slot.backend = undefined;}
@@ -154,7 +163,9 @@ export async function invokeNestedRead(
   finally {settled();}
 }
 
-async function serve(
+/** Transaction-neutral read exchange, shared by nested calls and a Core-owned
+ * read scope whose backend slot has already been acquired. */
+export async function serveRead(
   host: NestedReadHost,
   chain: readonly string[],
   db: Connection,
@@ -168,6 +179,7 @@ async function serve(
   deadline: number,
   valueFormat: 'exact-json' | undefined,
   reported: () => void,
+  options: ReadExchangeOptions = {},
 ): Promise<JsonValue> {
   const {target, schema} = provider;
   const policy: PluginDataPolicy = {
@@ -176,14 +188,18 @@ async function serve(
     reads: target.reads, references: schema.references,
   };
   const nextChain = [...chain, target.pluginId];
-  const id = `nested-${depth}`;
-  await db.pluginPolicy!(policy);
+  const id = depth === 0 ? 'read' : `nested-${depth}`;
+  const maxDeadline = deadline + 125_000;
+  const setPolicy = async (value: PluginDataPolicy | null): Promise<void> => {
+    try {await db.pluginPolicy!(value);} catch (cause) {options.policyFailed?.(); throw cause;}
+  };
+  await setPolicy(policy);
   try {
     await backend.send({type: 'operation', id, operation: operationName, access: 'read', payload: transportJson(payload, target.backendProtocol!)}, signal);
     for (let executed = 0; ; ) {
       const message = await backend.receive(deadline, signal);
       if (message.type === 'fail' || message.type === 'complete') {
-        if (message.id !== id) throw new ParticipantError('plugin_backend_protocol_invalid', '目标插件后台响应协议无效。');
+        if (message.id !== id) throw options.machineFailure?.('plugin_backend_protocol_invalid', '目标插件后台响应协议无效。') ?? new ParticipantError('plugin_backend_protocol_invalid', '目标插件后台响应协议无效。');
         if (message.type === 'complete') {
           reported();
           if (valueFormat === undefined) transportJson(message.result, 1);
@@ -191,25 +207,28 @@ async function serve(
         }
         reported();
         if (message.error.details !== undefined && valueFormat === undefined) transportJson(message.error.details, 1);
-        throw new ParticipantError(message.error.code, message.error.message, message.error.details);
+        const failure = new ParticipantError(message.error.code, message.error.message, message.error.details);
+        throw options.declaredFailure?.(failure) ?? failure;
       }
       if (message.type === 'ready' || message.id !== id || message.sequence !== executed) {
-        throw new ParticipantError('plugin_backend_protocol_invalid', '目标插件后台响应协议无效。');
+        throw options.machineFailure?.('plugin_backend_protocol_invalid', '目标插件后台响应协议无效。') ?? new ParticipantError('plugin_backend_protocol_invalid', '目标插件后台响应协议无效。');
       }
-      if (++executed > STATEMENT_LIMIT) throw new ParticipantError('plugin_backend_statement_limit', '跨插件操作语句超限。');
+      if (++executed > STATEMENT_LIMIT) throw options.machineFailure?.('plugin_backend_statement_limit', '跨插件操作语句超限。') ?? new ParticipantError('plugin_backend_statement_limit', '跨插件操作语句超限。');
       if (message.type === 'notifyDelete') {
-        await backend.send({type: 'error', id, sequence: message.sequence, error: {code: 'plugin_data_statement_unavailable', message: '只读调用不能发送删除通知。'}}, signal);
+        await backend.send({type: 'error', id, sequence: message.sequence, error: {code: 'plugin_data_statement_unavailable', message: depth === 0 ? '只读操作不能发送删除通知。' : '只读调用不能发送删除通知。'}}, signal);
         continue;
       }
       if (message.type === 'execute') {
         const statement = target.statements.get(message.statement);
         if (statement === undefined || statement.grant().access === 'write') {
-          await backend.send({type: 'error', id, sequence: message.sequence, error: {code: 'plugin_data_statement_unavailable', message: '语句未声明，或只读调用请求了写入语句。'}}, signal);
+          await backend.send({type: 'error', id, sequence: message.sequence, error: {code: 'plugin_data_statement_unavailable', message: depth === 0 ? '语句未声明，或只读操作请求了写入语句。' : '语句未声明，或只读调用请求了写入语句。'}}, signal);
           continue;
         }
         try {
+          options.executing?.(message.statement);
           const result = await executeOnConnection(db, statement, {id: statement.grant().id, version: statement.grant().version, arguments: message.arguments}, 'read', true);
           await backend.send({type: 'result', id, sequence: message.sequence, result}, signal);
+          options.executing?.(undefined);
         } catch (cause) {
           // Reported like the caller's own statements; the provider decides how to fail.
           if (!(cause instanceof StatementError)) throw cause;
@@ -219,22 +238,25 @@ async function serve(
             message: denied ? '插件只能访问自己的数据。' : cause.message,
             details: transportJson(cause.toJSON() as JsonValue, target.backendProtocol!),
           }}, signal);
+          options.executing?.(undefined);
         }
         continue;
       }
       if (message.type !== 'participant') {
-        throw new ParticipantError('plugin_backend_protocol_invalid', '目标插件后台响应协议无效。');
+        throw options.machineFailure?.('plugin_backend_protocol_invalid', '目标插件后台响应协议无效。') ?? new ParticipantError('plugin_backend_protocol_invalid', '目标插件后台响应协议无效。');
       }
       if (!target.participants.includes(message.participant)) {
         await backend.send({type: 'error', id, sequence: message.sequence, error: {code: 'plugin_participant_denied', message: `插件未声明 Core 参与者：${message.participant}。`}}, signal);
         continue;
       }
-      await db.pluginPolicy!(null);
+      await setPolicy(null);
+      const participantStart = Date.now();
       let output: JsonValue;
       try {
         if (valueFormat === undefined) transportJson(message.payload, 1);
         output = await host.participants.invoke({
           pluginId: target.pluginId, packageKey: target.packageKey, operationAccess: 'read', submissionKinds: target.submissionKinds.map(kind => kind.kind), db, store,
+          ...(options.fence === undefined ? {} : {fence: options.fence}),
           ...(signal === undefined ? {} : {signal}),
           ...(host.revealFiles === undefined ? {} : {revealFiles: host.revealFiles}),
           invokePluginRead: (capability, operation, nested, valueFormat) => {
@@ -249,15 +271,17 @@ async function serve(
         if (valueFormat === undefined) transportJson(output, 1);
         output = transportJson(output, target.backendProtocol!);
       } catch (cause) {
-        await db.pluginPolicy!(policy);
+        await setPolicy(policy);
         if (!(cause instanceof ParticipantError)) throw cause;
-        await backend.send({type: 'error', id, sequence: message.sequence, error: {code: cause.code, message: cause.message}}, signal);
+        if (options.extendParticipantDeadline) deadline = Math.min(maxDeadline, deadline + Date.now() - participantStart);
+        await backend.send({type: 'error', id, sequence: message.sequence, error: options.participantFailure?.(cause) ?? {code: cause.code, message: cause.message}}, signal);
         continue;
       }
-      await db.pluginPolicy!(policy);
+      await setPolicy(policy);
+      if (options.extendParticipantDeadline) deadline = Math.min(maxDeadline, deadline + Date.now() - participantStart);
       await backend.send({type: 'participantResult', id, sequence: message.sequence, result: output}, signal);
     }
-  } finally {await db.pluginPolicy!(null);}
+  } finally {await setPolicy(null);}
 }
 
 /** The backend protocol carries plain JSON numbers. */
