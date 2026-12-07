@@ -429,3 +429,17 @@ describe("isolateFailures", () => {
     expect(imported(state)).toEqual([key(1), key(2), key(1)].map(index => `ra-workbench://app/plugins/${index}/assets/entry.js`));
   });
 });
+
+
+it("refuses a conversation bindings consumer on older and preview hosts before import", async () => {
+  const required = {id: "core.agent.conversation-bindings", version: 1, provider: "core"};
+  const candidate = manifest("binding_fixture", {consumes: {required: [required], optional: []}});
+  const oldHost = setup(catalog(candidate));
+  await expect(oldHost.loader.load()).rejects.toMatchObject({code: "plugin_capability_missing", diagnostic: {capabilityId: required.id}});
+  expect(oldHost.importModule).not.toHaveBeenCalled();
+  const imported = vi.fn(async () => ({activate() {}}));
+  const newHost = createRuntimePluginLoader({gateway: {discover: async () => catalog(manifest("old_fixture"), candidate)},
+    importModule: imported, coreCapabilities: [required]});
+  expect((await newHost.load()).plugins.map(plugin => plugin.manifest.id)).toEqual(["old_fixture", "binding_fixture"]);
+  expect(imported).toHaveBeenCalledTimes(2);
+});

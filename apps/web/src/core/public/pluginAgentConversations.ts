@@ -15,3 +15,5 @@ export type {AgentConversationAccess} from "./agentConversations/useAgentConvers
 export type {AgentConversationSnapshot} from "./agentConversations/conversationController";
 export type {ConversationTitleRenameAccess} from "./agentConversations/ConversationHeaderTitle";
 export type {AgentMessageSearchTarget} from "./agentPresentation/useMessageSearchTarget";
+
+export {readConversationBindings} from "./agentConversations/readConversationBindings";
