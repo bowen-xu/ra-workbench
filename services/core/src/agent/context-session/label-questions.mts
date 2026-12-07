@@ -35,7 +35,7 @@ export async function askLabels(store: AppStore, resources: readonly Resource[],
 export async function observePreparationLabels(store: AppStore, resources: readonly Resource[], signal?: AbortSignal): Promise<LabelAnswers> {
   const answers = new Map<string, LabelAnswer>();
   if (resources.length > 32) return answers;
-  const eligibleGroup = (resource: Resource): boolean => 'parts' in resource && resource.kind !== 'noteGroup' && resource.newMemberAccess !== null && resource.parts.length === 0;
+  const eligibleGroup = (resource: Resource): boolean => 'parts' in resource && resource.kind !== 'noteGroup' && resource.newMemberAccess !== null;
   const hasGroups = resources.some(resource => 'parts' in resource);
   if (hasGroups && !resources.every(resource => eligibleGroup(resource) || 'attachmentId' in resource || 'path' in resource || resource.kind === 'note')) return answers;
   const selected = resources.filter(resource => 'attachmentId' in resource || 'path' in resource || eligibleGroup(resource));
@@ -44,7 +44,11 @@ export async function observePreparationLabels(store: AppStore, resources: reado
   for (const resource of selected) {
     signal?.throwIfAborted();
     if ('path' in resource && (resource.path.startsWith('/') || resource.path.includes('\\') || resource.path.split('/').some(part => part === '' || part === '.' || part === '..'))) continue;
-    try {for (const [key, value] of await askLabels(store, [resource], signal)) answers.set(key, value);}
+    const question = 'parts' in resource ? {...resource, parts: []} : resource;
+    try {
+      const value = (await askLabels(store, [question], signal)).get(labelIdentity(question));
+      if (value !== undefined) answers.set(labelIdentity(resource), value);
+    }
     catch (cause) {signal?.throwIfAborted(); answers.set(labelIdentity(resource), cause instanceof Error ? cause : new Error('Unavailable'));}
   }
   return answers;
