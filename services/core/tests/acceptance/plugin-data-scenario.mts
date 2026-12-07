@@ -23,10 +23,14 @@ import {AppStorePorts} from '../../src/storage/ports.mts';
 type Json = null | boolean | number | string | readonly Json[] | {readonly [key: string]: Json};
 type FileExpectation = {readonly name: string; readonly contains?: readonly string[]; readonly excludes?: readonly string[];
   readonly json?: Json; readonly arrayLengths?: Readonly<Record<string, number>>};
+type FixtureCell = {readonly table: string; readonly keyColumn: string; readonly key: string | number;
+  readonly column: string; readonly value: string | number | null | {readonly bytes: readonly number[]}};
 type Step = {readonly name: string; readonly reopen?: boolean; readonly capability?: string; readonly operation?: string;
   readonly payload?: Readonly<Record<string, Json>>; readonly requestId?: string; readonly expect?: Json;
   readonly errorCode?: string; readonly capture?: string; readonly equalTo?: string;
   readonly retiredCommand?: string;
+  readonly fixtureWrite?: FixtureCell; readonly fixtureExpect?: FixtureCell;
+  readonly fixtureReject?: {readonly cell: FixtureCell; readonly message: string};
   readonly inspectOutput?: {readonly capture: string; readonly directoryField: string; readonly files: readonly FileExpectation[]}};
 type Scenario = {readonly schemaVersion: 1; readonly expectedMigration: number; readonly steps: readonly Step[]};
 const builtPackage = process.env.RA_PLUGIN_PACKAGE, scenarioPath = process.env.RA_PLUGIN_SCENARIO;
@@ -65,7 +69,8 @@ assert.ok(isJsonObject(selected.manifest) && typeof selected.manifest.id === 'st
 const pluginId = selected.manifest.id;
 let service = new PluginDataService(catalog);
 const declaration = await service.declaration(selected.packageKey);
-assert.ok(declaration, 'built package declares its data');
+if (declaration === undefined) throw new Error('built package must declare its data');
+const adoptedTables = declaration.adopts;
 const runtime = await openNoteProjectionRuntime();
 let store = await AppStore.openWithPaths({dataDirectory: path.join(root, 'data'), agentConfigurationDirectory: path.join(root, 'configuration')},
   AppStorePorts.withEvents(new RuntimeEvents(() => undefined), {...sources(), noteProjectionRuntime: runtime, pluginData: [declaration]}));
@@ -102,6 +107,31 @@ function assertSubset(actual: unknown, expected: Json, location: string): void {
   } else assert.deepEqual(actual, expected, location);
 }
 const captured = new Map<string, unknown>();
+/** Test-only seeding of a single cell in an adopted table of the disposable profile.
+ * Names are validated, values are bound, and no arbitrary SQL or external path is accepted. */
+async function fixtureCell(cell: FixtureCell, write: boolean): Promise<void> {
+  const identifier = (value: unknown): value is string => typeof value === 'string' && /^[a-z][a-z0-9_]{0,127}$/u.test(value);
+  const scalar = (value: unknown): value is string | number | null => value === null || typeof value === 'string'
+    || typeof value === 'number' && Number.isSafeInteger(value);
+  const blob = (value: unknown): value is {readonly bytes: readonly number[]} => typeof value === 'object' && value !== null
+    && Object.keys(value).length === 1 && 'bytes' in value && Array.isArray(value.bytes) && value.bytes.length <= 1024 * 1024
+    && value.bytes.every(byte => Number.isInteger(byte) && byte >= 0 && byte <= 255);
+  assert.ok(identifier(cell.table) && adoptedTables.includes(cell.table), 'fixture table must be adopted by the package');
+  assert.ok(identifier(cell.column) && identifier(cell.keyColumn) && cell.column !== cell.keyColumn, 'invalid fixture columns');
+  assert.ok(scalar(cell.key) && cell.key !== null && (scalar(cell.value) || blob(cell.value)), 'invalid fixture values');
+  const expected = blob(cell.value) ? Buffer.from(cell.value.bytes) : cell.value;
+  await store.query(async db => {
+    if (write) {
+      const result = await db.run(`update "${cell.table}" set "${cell.column}"=?1 where "${cell.keyColumn}"=?2`, [expected, cell.key]);
+      assert.equal(result.changes, 1, 'fixture write must update exactly one row');
+    } else {
+      const row = await db.get(`select "${cell.column}" as fixture_value from "${cell.table}" where "${cell.keyColumn}"=?1`, [cell.key]);
+      assert.ok(row && Object.hasOwn(row, 'fixture_value'), 'fixture row must exist');
+      const actual = row.fixture_value instanceof Uint8Array ? Buffer.from(row.fixture_value) : row.fixture_value;
+      assert.deepEqual(actual, expected, 'fixture cell must match');
+    }
+  });
+}
 /** Expand the validated temporary directory placeholders. */
 function expand(value: Json): Json {
   if (value === '$OUTPUT') return outputDirectory;
@@ -149,6 +179,12 @@ try {
   };
   checkSchema();
   for (const step of scenario.steps) {
+    if (step.fixtureReject !== undefined) {
+      await assert.rejects(fixtureCell(step.fixtureReject.cell, true), {message: step.fixtureReject.message}, step.name);
+      continue;
+    }
+    if (step.fixtureWrite !== undefined) {await fixtureCell(step.fixtureWrite, true); continue;}
+    if (step.fixtureExpect !== undefined) {await fixtureCell(step.fixtureExpect, false); continue;}
     if (step.inspectOutput !== undefined) {await inspectOutput(step.inspectOutput); continue;}
     if (step.retiredCommand !== undefined) {
       // This application has no catalog, data service or plugins attached.
