@@ -180,14 +180,19 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
     prepareClose: async (registered, signal) => {
       const current = () => !signal?.aborted && runtimePlugins?.views.getSnapshot().includes(registered) === true;
       if (!current()) return false;
-      if (registered.writing && registered === runtimeWriting.registration) {
+      if (registered.sessionOwner || (registered.writing && registered === runtimeWriting.registration)) {
         const binding = runtimeWriting.readBinding(registered);
-        if (!binding || !await binding.prepareClose() || !current()) return false;
+        // An explicit owner is not mounted until activation is ready. If the
+        // activation itself fails, there is no owner or document to prepare.
+        const neverMounted = registered.sessionOwner && !binding && runtimePlugins?.getSnapshot()
+          .some(status => status.pluginId === registered.pluginId && status.state === "activating");
+        if (!binding && !neverMounted) return false;
+        if (binding && (!await binding.prepareClose() || !current())) return false;
       }
       const port = registeredPorts.current.get(registered)?.current;
       if (port && !await port.prepareClose(true)) return false;
       if (!current()) return false;
-       if ((registered.writing || registered === sourceWorkspaceContribution(runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader")
+       if ((registered.writing || registered.sessionOwner || registered === sourceWorkspaceContribution(runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader")
         || currentLocation.current.view === registered.id) && !await getReaderCloseCoordinator().prepareAll()) return false;
       // Preparation never changes navigation or drops a ref. The registry
       // publishes final removal; existing navigation reconciliation handles it.
@@ -481,7 +486,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
 
         {registeredViews.map(registered => {
           const active = view === registered.id && textDocuments.activeId === undefined && !presentationBlocked(registered);
-          const Scope = registered === runtimeWriting.registration ? runtimeWriting.binding?.Scope : undefined;
+          const Scope = runtimeWriting.readBinding(registered)?.Scope;
           const content = <RuntimePluginViewBoundary registration={registered}
             viewProps={{active, ...(registered === libraryContribution ? {workspace: libraryHost} : {}),
               ...(registered.writing ? {writingWorkspace: {...writingHost, tabsActive: active}} : {}),
@@ -489,7 +494,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
           return <div className="registered-workspace-host" key={registered.key}
             data-view-failed={failedViews.has(registered) || undefined}
             hidden={view !== registered.id || textDocuments.activeId !== undefined || presentationBlocked(registered)} inert={presentationBlocked(registered)}>
-            {registered.writing ? Scope ? <Scope>{content}</Scope> : <p role="status">正在准备写作文件拥有者…</p> : content}
+            {registered.writing || registered.sessionOwner ? Scope ? <Scope>{content}</Scope> : <p role="status">{registered.writing ? "正在准备写作文件拥有者…" : "正在准备插件运行时…"}</p> : content}
           </div>;
         })}
 
