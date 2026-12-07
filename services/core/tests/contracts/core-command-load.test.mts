@@ -13,9 +13,9 @@ for (const entry of ['agent/writing-discard-commands.mts', 'agent/writing-discar
       await import(${JSON.stringify(new URL('../../src/' + entry, import.meta.url).href)});
       const {originalCommandBindings: bindings} = await import('./services/core/src/app/command-bindings.mts');
       const {run} = await import('./services/core/src/app/bootstrap.mts');
-      // Workbench c54f796's frozen generate_handler inventory contains 528 commands.
-      assert.equal(bindings.length, 528);
-      assert.equal(new Set(bindings.map(binding => binding.name)).size, 528);
+      // Bindings exclude the retired runtime operations and legacy export commands.
+      assert.equal(bindings.length, 420);
+      assert.equal(new Set(bindings.map(binding => binding.name)).size, 420);
       assert.ok(bindings.every(binding => typeof binding.handler === 'function'));
       assert.equal(typeof run, 'function');
       const resource = await import('./services/core/src/agent/resource-management.mts');

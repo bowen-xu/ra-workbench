@@ -32,7 +32,6 @@ import {CompileManager} from '../compile-activity.mts';
 import {PaperAnalysisWorkflowManager} from '../runtime-plugins/literature-analysis/manager.mts';
 import {SemanticIndexManager} from '../runtime-plugins/literature-index/manager.mts';
 import {ConceptRetrievalManager} from '../runtime-plugins/literature-retrieval/manager.mts';
-import {ResearchExportManager} from '../runtime-plugins/literature-export/manager.mts';
 const STARTUP_TIMINGS = process.env.RESEARCH_ASSISTANT_STARTUP_TIMINGS === '1';
 const startupStarted = performance.now();
 function startupMark(name: string): void {if (STARTUP_TIMINGS) console.error(`[core-startup] ${name} ${(performance.now() - startupStarted).toFixed(1)}ms`);}
@@ -119,7 +118,6 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   app.manage('ContentGcManager', content); app.manage('CompileManager', new CompileManager());
   app.manage('NoteIndexManager', new NoteIndexManager()); app.manage('NoteTransferManager', new NoteTransferManager());
   app.manage('NoteAssetManager', new NoteAssetManager()); app.manage('NoteExportJobs', new NoteExportJobs());
-  app.manage('ResearchExportManager', new ResearchExportManager());
   scheduleStartupService(startupStore, startupDocling);
   startupMark('setup-complete');
   if (DEBUG_ASSERTIONS && DEVELOPMENT_DATA) await platform.startDevelopmentApiHost(app);

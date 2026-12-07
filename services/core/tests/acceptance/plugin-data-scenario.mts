@@ -1,7 +1,7 @@
 /** Execute a plugin-owned JSON scenario against Core's public operation wire.
  * The built package and scenario paths are explicitly supplied by the caller. */
 import assert from 'node:assert/strict';
-import {cp, mkdtemp, readFile, rm} from 'node:fs/promises';
+import {cp, lstat, mkdir, mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
 import type {PluginTransport, PluginTransportRequest} from '@research-assistant/workbench-sdk/transport';
@@ -9,6 +9,9 @@ import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire'
 import type {CommandContext} from '../../src/app/command-context.mts';
 import {sources} from '../../src/app/core-sources.mts';
 import {PluginDataService} from '../../src/plugin-data/service.mts';
+import {dispatchCoreCommand} from '../../src/app/command-dispatch.mts';
+import {executeCoreCommand} from '../../src/app/command-execution.mts';
+import {UnknownCommandError} from '../../src/app/command-arguments.mts';
 import {openNoteProjectionRuntime} from '../../src/notes/catalog/node-runtime.mts';
 import {RuntimeEvents} from '../../src/runtime-events.mts';
 import {NodeApplicationHandle} from '../../src/runtime/app-handle.mts';
@@ -18,9 +21,13 @@ import {AppStore} from '../../src/storage/app-store.mts';
 import {AppStorePorts} from '../../src/storage/ports.mts';
 
 type Json = null | boolean | number | string | readonly Json[] | {readonly [key: string]: Json};
+type FileExpectation = {readonly name: string; readonly contains?: readonly string[]; readonly excludes?: readonly string[];
+  readonly json?: Json; readonly arrayLengths?: Readonly<Record<string, number>>};
 type Step = {readonly name: string; readonly reopen?: boolean; readonly capability?: string; readonly operation?: string;
   readonly payload?: Readonly<Record<string, Json>>; readonly requestId?: string; readonly expect?: Json;
-  readonly errorCode?: string; readonly capture?: string; readonly equalTo?: string};
+  readonly errorCode?: string; readonly capture?: string; readonly equalTo?: string;
+  readonly retiredCommand?: string;
+  readonly inspectOutput?: {readonly capture: string; readonly directoryField: string; readonly files: readonly FileExpectation[]}};
 type Scenario = {readonly schemaVersion: 1; readonly expectedMigration: number; readonly steps: readonly Step[]};
 const builtPackage = process.env.RA_PLUGIN_PACKAGE, scenarioPath = process.env.RA_PLUGIN_SCENARIO;
 if (!builtPackage || !path.isAbsolute(builtPackage) || !scenarioPath || !path.isAbsolute(scenarioPath))
@@ -28,8 +35,26 @@ if (!builtPackage || !path.isAbsolute(builtPackage) || !scenarioPath || !path.is
 const scenario = JSON.parse(await readFile(scenarioPath, 'utf8')) as Scenario;
 if (scenario.schemaVersion !== 1 || !Number.isInteger(scenario.expectedMigration) || !Array.isArray(scenario.steps))
   throw new Error('Invalid plugin data scenario');
+/** Only scenario payload placeholders may name paths outside their content.
+ * This harness runs trusted plugin packages; it is not a plugin sandbox. */
+function validatePayload(value: Json): void {
+  if (typeof value === 'string') {
+    if (value === '$OUTPUT' || value === '$MISSING_OUTPUT') return;
+    if (path.posix.isAbsolute(value) || path.win32.isAbsolute(value) || /^[A-Za-z]:/u.test(value)
+      || /^~(?:[\\/]|$)/u.test(value) || value.split(/[\\/]/u).includes('..') || value.includes('\0')) {
+      throw new Error('Plugin scenario payload must use a temporary path placeholder');
+    }
+  } else if (Array.isArray(value)) {
+    for (const item of value) validatePayload(item);
+  } else if (value !== null && typeof value === 'object') {
+    for (const item of Object.values(value)) validatePayload(item);
+  }
+}
+for (const step of scenario.steps) if (step.payload !== undefined) validatePayload(step.payload);
 const root = await mkdtemp(path.join(tmpdir(), 'ra-plugin-data-scenario-'));
 try {
+const outputDirectory = path.join(root, 'output');
+await mkdir(outputDirectory);
 const packages = path.join(root, 'packages');
 await cp(builtPackage, path.join(packages, 'package'), {recursive: true});
 const catalog = new RuntimePluginCatalog(packages);
@@ -77,6 +102,45 @@ function assertSubset(actual: unknown, expected: Json, location: string): void {
   } else assert.deepEqual(actual, expected, location);
 }
 const captured = new Map<string, unknown>();
+/** Expand the validated temporary directory placeholders. */
+function expand(value: Json): Json {
+  if (value === '$OUTPUT') return outputDirectory;
+  if (value === '$MISSING_OUTPUT') return path.join(root, 'missing-output');
+  if (Array.isArray(value)) return value.map(expand);
+  if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, expand(item)]));
+  return value;
+}
+function leaf(value: unknown): value is string {
+  return typeof value === 'string' && value !== '' && value !== '.' && value !== '..' && !/[\\/\0]/u.test(value);
+}
+async function inspectOutput(step: NonNullable<Step['inspectOutput']>): Promise<void> {
+  const report = captured.get(step.capture);
+  assert.ok(report !== null && typeof report === 'object' && !Array.isArray(report), 'output report must be an object');
+  const directory = (report as Record<string, unknown>)[step.directoryField];
+  assert.ok(leaf(directory), 'output directory must be a single path segment');
+  assert.deepEqual(await readdir(outputDirectory), [directory], 'exactly the published directory remains');
+  const folder = path.join(outputDirectory, directory);
+  assert.ok((await lstat(folder)).isDirectory(), 'published directory must not be a symlink');
+  for (const file of step.files) assert.ok(leaf(file.name), 'output file must be a single path segment');
+  assert.deepEqual((await readdir(folder)).sort(), step.files.map(file => file.name).sort(), 'published files match exactly');
+  for (const file of step.files) {
+    const filePath = path.join(folder, file.name);
+    assert.ok((await lstat(filePath)).isFile(), 'published file must not be a symlink');
+    const text = await readFile(filePath, 'utf8');
+    for (const part of file.contains ?? []) assert.ok(text.includes(part), `${file.name}: missing expected text`);
+    for (const part of file.excludes ?? []) assert.ok(!text.includes(part), `${file.name}: unexpected text`);
+    if (file.json !== undefined || file.arrayLengths !== undefined) {
+      const value: unknown = JSON.parse(text);
+      if (file.json !== undefined) assertSubset(value, file.json, file.name);
+      for (const [key, expected] of Object.entries(file.arrayLengths ?? {})) {
+        assert.ok(value !== null && typeof value === 'object' && !Array.isArray(value));
+        const list = (value as Record<string, unknown>)[key];
+        assert.ok(Array.isArray(list), `${file.name}.${key}: expected array`);
+        assert.equal(list.length, expected, `${file.name}.${key}: array length`);
+      }
+    }
+  }
+}
 try {
   const checkSchema = (): void => {
     const schema = store.pluginSchema(pluginId);
@@ -85,6 +149,19 @@ try {
   };
   checkSchema();
   for (const step of scenario.steps) {
+    if (step.inspectOutput !== undefined) {await inspectOutput(step.inspectOutput); continue;}
+    if (step.retiredCommand !== undefined) {
+      // This application has no catalog, data service or plugins attached.
+      const emptyContext = {...context, application: newApplication()};
+      const reply = await dispatchCoreCommand(emptyContext, 'retired', step.retiredCommand, Buffer.from('{}'));
+      assert.equal(reply.ok, false, step.name);
+      if (!reply.ok) {
+        assert.equal(reply.error.kind, 'runtime', step.name);
+        if (reply.error.kind === 'runtime') assert.equal(reply.error.failure.code, 'CORE_COMMAND_UNKNOWN', step.name);
+      }
+      await assert.rejects(executeCoreCommand(emptyContext, step.retiredCommand, Buffer.from('{}'), process.platform, true), UnknownCommandError, step.name);
+      continue;
+    }
     if (step.reopen === true) {
       // Close the physical SQLite owner and package backend before reopening.
       await service.shutdown();
@@ -101,7 +178,7 @@ try {
     }
     if (typeof step.name !== 'string' || typeof step.capability !== 'string' || typeof step.operation !== 'string')
       throw new Error('Invalid scenario operation');
-    const request = {capability: step.capability, operation: step.operation, ...(step.payload === undefined ? {} : {payload: step.payload}),
+    const request = {capability: step.capability, operation: step.operation, ...(step.payload === undefined ? {} : {payload: expand(step.payload) as Readonly<Record<string, Json>>}),
       ...(step.requestId === undefined ? {} : {requestId: step.requestId})};
     if (step.errorCode !== undefined) {
       await assert.rejects(transport.request(request), (error: unknown) => (error as {code?: string}).code === step.errorCode, step.name);

@@ -11,13 +11,13 @@ import {ListRequest} from '../../src/agent/catalog-commands.mts';
 const bytes = (text: string): Uint8Array => Buffer.from(text);
 const id = '20000000-0000-4000-8000-000000000001';
 
-test('all 528 original command names and wire parameter names retain their frozen source order', async () => {
+test('all 524 retained command names and wire parameter names retain their frozen source order', async () => {
   const inventory = JSON.parse(await readFile(new URL('../../src/app/commands/arguments.sources.json', import.meta.url), 'utf8')) as {
     sourceCommit: string; commands: {name: string; source: {file: string; line: number; sha256: string; params: {name: string; type: string}[]}}[];
   };
   assert.equal(inventory.sourceCommit, 'c54f79601cc6bd5fb778b939535a4ef95dd32d70');
   const names = Object.keys(commandArgumentCodecs);
-  assert.equal(names.length, 528);
+  assert.equal(names.length, 524);
   // The runtime plugin operations left the renderer bindings; they stay in the
   // frozen argument table and are reached only through `request_plugin_operation`.
   const bound: readonly string[] = originalCommandBindings.map(binding => binding.name);

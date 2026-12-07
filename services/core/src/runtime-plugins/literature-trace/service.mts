@@ -36,7 +36,6 @@ import {attachments as attachmentsImpl} from './service/attachments.mts';
 import {applyImportJobs as applyImportJobsImpl} from './service/import-jobs.mts';
 import {startPdfImport as startPdfImportImpl} from './service/pdf-import.mts';
 import {analysisWorkflowDecision as analysisWorkflowDecisionImpl} from './service/analysis-workflow.mts';
-import {cancelResearchExport as cancelResearchExportImpl} from './service/research-export.mts';
 import {captureConcept as captureConceptImpl} from './service/concept-capture.mts';
 import {conceptAlgorithmRun as conceptAlgorithmRunImpl} from './service/concept-algorithms.mts';
 import {conceptEvolution as conceptEvolutionImpl} from './service/concept-algorithms.mts';
@@ -65,7 +64,6 @@ import {readNalBootstrap as readNalBootstrapImpl} from './service/nal-bootstrap.
 import {readStructuredSource as readStructuredSourceImpl} from './service/structured-source.mts';
 import {readingUnits as readingUnitsImpl} from './service/reading-units.mts';
 import {recoverStartupCandidates as recoverStartupCandidatesImpl} from './service/analysis-workflow/recovery.mts';
-import {researchExport as researchExportImpl} from './service/research-export.mts';
 import {researchMessages as researchMessagesImpl} from './service/analysis-workflow/research.mts';
 import {reviewDuplicates as reviewDuplicatesImpl} from './service/duplicate-review.mts';
 import {saveAnalysisCandidate as saveAnalysisCandidateImpl} from './service/analysis-workflow/candidate.mts';
@@ -254,9 +252,6 @@ export class LiteratureTraceService {
   analysisWorkflowDecision(...args: WithoutOwner<Parameters<typeof analysisWorkflowDecisionImpl>>): ReturnType<typeof analysisWorkflowDecisionImpl> {
     return analysisWorkflowDecisionImpl(this, ...args);
   }
-  cancelResearchExport(...args: WithoutOwner<Parameters<typeof cancelResearchExportImpl>>): ReturnType<typeof cancelResearchExportImpl> {
-    return cancelResearchExportImpl(this, ...args);
-  }
   captureConcept(...args: WithoutOwner<Parameters<typeof captureConceptImpl>>): ReturnType<typeof captureConceptImpl> {
     return captureConceptImpl(this, ...args);
   }
@@ -340,9 +335,6 @@ export class LiteratureTraceService {
   }
   recoverStartupCandidates(...args: WithoutOwner<Parameters<typeof recoverStartupCandidatesImpl>>): ReturnType<typeof recoverStartupCandidatesImpl> {
     return recoverStartupCandidatesImpl(this, ...args);
-  }
-  researchExport(...args: WithoutOwner<Parameters<typeof researchExportImpl>>): ReturnType<typeof researchExportImpl> {
-    return researchExportImpl(this, ...args);
   }
   researchMessages(...args: WithoutOwner<Parameters<typeof researchMessagesImpl>>): ReturnType<typeof researchMessagesImpl> {
     return researchMessagesImpl(this, ...args);

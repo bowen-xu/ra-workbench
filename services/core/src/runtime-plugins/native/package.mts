@@ -133,6 +133,5 @@ export {acceptReadingEvidence, acceptHbsValidation, acceptUnreviewedSelection, a
 export {acceptReadingHistory} from './package/reading-history.mts';
 export {acceptReadingUnits} from './package/reading-units.mts';
 export {acceptReferenceRecords} from './package/reference-records.mts';
-export {acceptResearchExport} from './package/research-export.mts';
 export {acceptTrashCleanup} from './package/trash-cleanup.mts';
 export {acceptImportJobs, acceptBibtex} from './package/import-jobs.mts';

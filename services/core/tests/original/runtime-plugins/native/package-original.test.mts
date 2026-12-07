@@ -1,8 +1,8 @@
 import {stagePackage as stage, stagePackageFor as stageFor} from './package-staging-original-node.mts';
 import {must} from '../../agent/model-contracts-original/fixture.mts';
-/** All ten original native/package/tests.rs cases; no plugin private implementation. */
+/** Native package tests for the retained profiles; no plugin private implementation. */
 import assert from'node:assert/strict';import test from'node:test';import fs from'node:fs/promises';import path from'node:path';import{decodeJsonValue}from'@research-assistant/workbench-backend-sdk/json-wire';
-import{RuntimePluginCatalog,RuntimePluginListingSerde}from'../../../../src/runtime-plugins/index.mts';import{accept,acceptResearchExport,acceptBrowserCapture}from'../../../../src/runtime-plugins/native/package.mts';import{NativeProfile}from'../../../../src/runtime-plugins/native/profile.mts';
+import{RuntimePluginCatalog,RuntimePluginListingSerde}from'../../../../src/runtime-plugins/index.mts';import{accept,acceptBrowserCapture}from'../../../../src/runtime-plugins/native/package.mts';import{NativeProfile}from'../../../../src/runtime-plugins/native/profile.mts';
 import{NativeHostError}from'../../../../src/runtime-plugins/native/diagnostics.mts';
 import{fixture,literatureFixture,readManifest,writeManifest,object,array,combinedManifest,writeCombinedFiles,discoverKey,failure}from'./package-original-fixture.mts';
 import{CAPABILITY_ID as READ}from'@research-assistant/workbench-backend-sdk/catalog';import{CAPABILITY_ID as SAVE}from'@research-assistant/workbench-backend-sdk/catalog-save';
@@ -32,11 +32,6 @@ test('changed_package_is_rejected_but_cannot_change_an_already_staged_instance',
 });
 test('unsupported_profile_and_process_options_are_not_execution_authority',async t=>{
  const{root,catalog}=await fixture(t,Buffer.from('host')),file=path.join(root.path,'writing/manifest.json'),original=await readManifest(file),argumentsValue=structuredClone(original),capabilityValue=structuredClone(original),dependencyValue=structuredClone(original);object(argumentsValue.native).args=['--anything'];array(capabilityValue.provides).push({id:'project.sources',version:1n});object(dependencyValue.dependencies).required=[{id:'other',apiVersion:1n}];for(const value of[argumentsValue,capabilityValue,dependencyValue]){await writeManifest(file,value);const key=await discoverKey(catalog);assert.equal((await failure(()=>stage(t,catalog,key))).code,'plugin_host_profile_unsupported');}
-});
-test('research_export_requires_the_exact_workflow_capability_in_native_and_combined_packages',async t=>{
- for(const combined of[false,true]){const{root,catalog}=await literatureFixture(t,Buffer.from('never executed')),file=path.join(root.path,'writing/manifest.json');let manifest=await readManifest(file);if(combined){manifest=combinedManifest(manifest);await writeCombinedFiles(root);}array(manifest.provides).push({id:'literature.research-export',version:1n});await writeManifest(file,manifest);let key=await discoverKey(catalog);await assert.rejects(async()=>acceptResearchExport(catalog,key));array(manifest.provides).push({id:'literature.analysis-workflow',version:1n});await writeManifest(file,manifest);key=await discoverKey(catalog);await acceptResearchExport(catalog,key);
-  for(let variant=0;variant<3;variant++){const value=structuredClone(manifest),capabilities=array(value.provides),index=capabilities.findIndex(entry=>object(entry).id==='literature.research-export');assert.ok(index>=0);const declared=object(capabilities[index]);switch(variant){case 0:declared.version=2n;break;case 1:declared.id='literature.research-export.execute-sql';break;default:capabilities.push(structuredClone(declared));}await writeManifest(file,value);const selected=await discoverKey(catalog);await assert.rejects(async()=>acceptResearchExport(catalog,selected));}
- }
 });
 test('browser_capture_requires_its_original_catalog_and_attachment_capabilities',async t=>{
  for(const combined of[false,true]){const{root,catalog}=await literatureFixture(t,Buffer.from('never executed')),file=path.join(root.path,'writing/manifest.json');let manifest=await readManifest(file);if(combined){manifest=combinedManifest(manifest);await writeCombinedFiles(root);}

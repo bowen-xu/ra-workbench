@@ -11,7 +11,6 @@ import * as commandSource8 from "../../system-documents/commands.mts";
 import * as commandSource9 from "../../note-recovery-export.mts";
 import * as commandSource10 from "../../note-export/index.mts";
 import * as commandSource11 from "../../project.mts";
-import * as commandSource12 from "../research-export.mts";
 import * as commandSource13 from "../../content/index.mts";
 import * as commandSource14 from "../../docling/index.mts";
 import * as commandSource15 from "../../ai/index.mts";
@@ -80,10 +79,6 @@ export const applicationCommands = [
   {order: 209, name: "system_documents_pending", guard: null, handler: commandSource8.systemDocumentsPending},
   {order: 210, name: "system_documents_decide", guard: null, handler: commandSource8.systemDocumentsDecide},
   {order: 327, name: "list_projects", guard: null, handler: commandSource11.listProjects},
-  {order: 328, name: "export_research_knowledge", guard: null, handler: commandSource12.exportResearchKnowledge},
-  {order: 329, name: "export_runtime_research_knowledge", guard: null, handler: commandSource12.exportRuntimeResearchKnowledge},
-  {order: 330, name: "cancel_runtime_research_export", guard: null, handler: commandSource12.cancelRuntimeResearchExport},
-  {order: 331, name: "cancel_research_export", guard: null, handler: commandSource12.cancelResearchExport},
   {order: 332, name: "get_content_storage_report", guard: null, handler: commandSource13.getContentStorageReport},
   {order: 333, name: "get_content_gc_status", guard: null, handler: commandSource13.getContentGcStatus},
   {order: 334, name: "scan_content_storage", guard: null, handler: commandSource13.scanContentStorage},

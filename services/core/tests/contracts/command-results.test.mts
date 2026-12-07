@@ -14,9 +14,9 @@ import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 const id = '20000000-0000-4000-8000-000000000001';
 const text = (value: Uint8Array): string => Buffer.from(value).toString();
 
-test('all 528 original results have a wire binding in original order, with the original binary exception', () => {
+test('all 524 retained results have a wire binding in original order, with the original binary exception', () => {
   assert.deepEqual(Object.keys(commandResultCodecs), Object.keys(commandArgumentCodecs));
-  assert.equal(Object.keys(commandResultCodecs).length, 528);
+  assert.equal(Object.keys(commandResultCodecs).length, 524);
   assert.deepEqual(Object.entries(commandResultCodecs).filter(([, value]) => value.kind === 'bytes').map(([name]) => name), ['read_runtime_attachment']);
   assert.throws(() => encodeCoreCommandResult('toString', null), UnknownCommandError);
 });

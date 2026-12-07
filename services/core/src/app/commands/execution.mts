@@ -133,7 +133,6 @@ import * as source128 from "../../agent/rollback-commands.mts";
 import * as source129 from "../../agent/fork-origin-commands.mts";
 import * as source130 from "../../agent/deletion-commands.mts";
 import * as source131 from "../../project.mts";
-import * as source132 from "../research-export.mts";
 import * as source133 from "../../content/index.mts";
 import * as source134 from "../../docling/index.mts";
 import * as source135 from "../../ai/index.mts";
@@ -511,10 +510,6 @@ export const commandExecutors = {
   "agent_delete_conversations_batch": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_delete_conversations_batch", payload); return source130.agentDeleteConversationsBatch(context.application.state("AgentSessionService"), context.application.state("SqliteConversationCatalog"), args.requests);},
   "agent_read_conversation_deletion_status": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_read_conversation_deletion_status", payload); return source130.agentReadConversationDeletionStatus(context.application.state("SqliteConversationCatalog"), args.request);},
   "list_projects": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_projects", payload); return source131.listProjects(context.application.state("AppStore"));},
-  "export_research_knowledge": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("export_research_knowledge", payload); return source132.exportResearchKnowledge(context.application.state("AppStore"), context.application.state("ResearchExportManager"), args.request);},
-  "export_runtime_research_knowledge": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("export_runtime_research_knowledge", payload); return source132.exportRuntimeResearchKnowledge(context.application.state("AppStore"), context.application.state("LiteratureTraceService"), context.application.state("ResearchExportManager"), args.packageKey, args.request);},
-  "cancel_runtime_research_export": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("cancel_runtime_research_export", payload); return source132.cancelRuntimeResearchExport(context.application.state("LiteratureTraceService"), context.application.state("ResearchExportManager"), args.packageKey);},
-  "cancel_research_export": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("cancel_research_export", payload); return source132.cancelResearchExport(context.application.state("ResearchExportManager"));},
   "get_content_storage_report": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("get_content_storage_report", payload); return source133.getContentStorageReport(context.application.state("AppStore"), context.application.state("ContentGcManager"));},
   "get_content_gc_status": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("get_content_gc_status", payload); return source133.getContentGcStatus(context.application.state("ContentGcManager"));},
   "scan_content_storage": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("scan_content_storage", payload); return source133.scanContentStorage(context.application.state("AppStore"), context.application.state("ContentGcManager"));},

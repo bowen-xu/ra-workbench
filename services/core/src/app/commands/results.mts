@@ -159,7 +159,6 @@ import {OriginResponseSerde as codec152} from "../../agent/fork-origin-commands.
 import {DeleteResponseSerde as codec153} from "../../agent/deletion-commands.mts";
 import {BatchDeleteResponseSerde as codec154} from "../../agent/deletion-commands.mts";
 import {ResearchProjectSerde as codec155} from "../../project.mts";
-import {ResearchExportReportSerde as codec156} from "../../runtime-plugins/literature-export/index.wire.mts";
 import {ContentStorageReportSerde as codec157} from "../../content/model.mts";
 import {ContentGcStatusSerde as codec158} from "../../content/model.mts";
 import {ContentGcRunReportSerde as codec159} from "../../content/model.mts";
@@ -572,10 +571,6 @@ export const commandResultCodecs = {
   "agent_delete_conversations_batch": {kind: 'json', codec: defineSerde<CommandResult<"agent_delete_conversations_batch">>({kind: 'ref', resolve: () => codec154.shape})},
   "agent_read_conversation_deletion_status": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_conversation_deletion_status">>({kind: 'ref', resolve: () => codec65.shape})},
   "list_projects": {kind: 'json', codec: defineSerde<CommandResult<"list_projects">>({kind: 'array', item: {kind: 'ref', resolve: () => codec155.shape}})},
-  "export_research_knowledge": {kind: 'json', codec: defineSerde<CommandResult<"export_research_knowledge">>({kind: 'ref', resolve: () => codec156.shape})},
-  "export_runtime_research_knowledge": {kind: 'json', codec: defineSerde<CommandResult<"export_runtime_research_knowledge">>({kind: 'ref', resolve: () => codec156.shape})},
-  "cancel_runtime_research_export": {kind: 'json', codec: defineSerde<CommandResult<"cancel_runtime_research_export">>({kind: 'bool'})},
-  "cancel_research_export": {kind: 'json', codec: defineSerde<CommandResult<"cancel_research_export">>({kind: 'bool'})},
   "get_content_storage_report": {kind: 'json', codec: defineSerde<CommandResult<"get_content_storage_report">>({kind: 'ref', resolve: () => codec157.shape})},
   "get_content_gc_status": {kind: 'json', codec: defineSerde<CommandResult<"get_content_gc_status">>({kind: 'ref', resolve: () => codec158.shape})},
   "scan_content_storage": {kind: 'json', codec: defineSerde<CommandResult<"scan_content_storage">>({kind: 'usize'})},

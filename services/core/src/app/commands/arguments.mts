@@ -148,7 +148,6 @@ import {RollbackRequestSerde as codec143} from "../../agent/rollback-commands.mt
 import {AuthorizationStatusRequestSerde as codec144} from "../../agent/rollback-commands.mts";
 import {OriginRequestSerde as codec145} from "../../agent/fork-origin-commands.mts";
 import {DeleteRequestSerde as codec146} from "../../agent/deletion-commands.mts";
-import {ResearchExportRequestSerde as codec147} from "../../runtime-plugins/literature-export/index.wire.mts";
 import {DoclingSettingsDraftSerde as codec148} from "../../docling/model.mts";
 import {LlmProviderConfigDraftSerde as codec149} from "../../ai/model.wire.mts";
 import {LlmModelRouteDraftSerde as codec150} from "../../ai/model.wire.mts";
@@ -359,7 +358,6 @@ import type * as source128 from "../../agent/rollback-commands.mts";
 import type * as source129 from "../../agent/fork-origin-commands.mts";
 import type * as source130 from "../../agent/deletion-commands.mts";
 import type * as source131 from "../../project.mts";
-import type * as source132 from "../research-export.mts";
 import type * as source133 from "../../content/index.mts";
 import type * as source134 from "../../docling/index.mts";
 import type * as source135 from "../../ai/index.mts";
@@ -734,10 +732,6 @@ export const commandArgumentCodecs = {
   "agent_delete_conversations_batch": defineSerde<{readonly "requests": Parameters<typeof source130.agentDeleteConversationsBatch>[2]}>({kind: 'struct', denyUnknown: false, fields: {"requests": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => codec146.shape}}}}}),
   "agent_read_conversation_deletion_status": defineSerde<{readonly "request": Parameters<typeof source130.agentReadConversationDeletionStatus>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec146.shape}}}}),
   "list_projects": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
-  "export_research_knowledge": defineSerde<{readonly "request": Parameters<typeof source132.exportResearchKnowledge>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec147.shape}}}}),
-  "export_runtime_research_knowledge": defineSerde<{readonly "packageKey": Parameters<typeof source132.exportRuntimeResearchKnowledge>[3]; readonly "request": Parameters<typeof source132.exportRuntimeResearchKnowledge>[4]}>({kind: 'struct', denyUnknown: false, fields: {"packageKey": {shape: {kind: 'string'}}, "request": {shape: {kind: 'ref', resolve: () => codec147.shape}}}}),
-  "cancel_runtime_research_export": defineSerde<{readonly "packageKey": Parameters<typeof source132.cancelRuntimeResearchExport>[2]}>({kind: 'struct', denyUnknown: false, fields: {"packageKey": {shape: {kind: 'string'}}}}),
-  "cancel_research_export": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "get_content_storage_report": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "get_content_gc_status": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "scan_content_storage": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),

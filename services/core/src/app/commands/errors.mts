@@ -81,7 +81,6 @@ import {RollbackCommandErrorSerde as source76} from "../../agent/rollback-comman
 import {DeleteError as source77} from "../../agent/deletion-commands.mts";
 import {DeleteErrorSerde as source78} from "../../agent/deletion-commands.mts";
 import {CommandError as source79} from "../../project.mts";
-import {ResearchExportRouteError as source80} from "../research-export.mts";
 import {ContentCommandError as source81} from "../../content/error.mts";
 import {DoclingCommandError as source82} from "../../docling/error.mts";
 import {DoclingCommandErrorSerde as source83} from "../../docling/command-results.mts";
@@ -148,7 +147,6 @@ export const errorOwners = {
   error45: classErrorOwner(source75, value => writeShape(source76.shape, value)),
   error46: classErrorOwner(source77, value => writeShape(source78.shape, value)),
   error47: classErrorOwner(source79, value => projectOwnedError(value.toJSON())),
-  error48: classErrorOwner(source80, value => projectOwnedError(value.toJSON())),
   error49: classErrorOwner(source81, value => projectOwnedError(value.toJSON())),
   error50: classErrorOwner(source82, value => writeShape(source83.shape, value)),
   error51: classErrorOwner(source84, value => projectOwnedError(value.toJSON())),
@@ -489,10 +487,6 @@ export const commandErrorEncoders = {
   "agent_delete_conversations_batch": [errorOwners.error46],
   "agent_read_conversation_deletion_status": [errorOwners.error12],
   "list_projects": [errorOwners.error47],
-  "export_research_knowledge": [errorOwners.error48],
-  "export_runtime_research_knowledge": [errorOwners.error1],
-  "cancel_runtime_research_export": [errorOwners.error1],
-  "cancel_research_export": [],
   "get_content_storage_report": [errorOwners.error49],
   "get_content_gc_status": [],
   "scan_content_storage": [errorOwners.error49],

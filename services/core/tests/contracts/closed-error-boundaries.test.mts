@@ -6,7 +6,6 @@ import {NativeProfile} from '../../src/runtime-plugins/native/profile.mts';
 import {PluginDataError} from '../../src/data-interface/plugin-resources.mts';
 import {DataError} from '../../src/data-interface/error.mts';
 import {KnowledgeRouteError} from '../../src/ai/knowledge-contracts.mts';
-import {ResearchExportRouteError} from '../../src/app/research-export.mts';
 import {Error as IndexError} from '../../src/runtime-plugins/literature-index/failure.mts';
 import {native as workflowNative} from '../../src/runtime-plugins/literature-analysis/workflow-failure.mts';
 import {technical} from '../../src/runtime-plugins/literature-trace/service/concept-capture.mts';
@@ -35,7 +34,7 @@ function dataError() {
   error.safeCause = 'SQLITE_CONSTRAINT'; error.sqliteCode = 'SQLITE_CONSTRAINT'; error.sqliteExtendedCode = 2067; return error;
 }
 const nativeConversions: readonly ((cause: unknown) => unknown)[] = [
-  cause => KnowledgeRouteError.from(cause), cause => ResearchExportRouteError.fromNative(cause),
+  cause => KnowledgeRouteError.from(cause),
   cause => IndexError.fromNative(cause, 'rolledBack'), cause => workflowNative(cause, 'validation', 'rolledBack'),
   cause => technical(cause), cause => new ImportJobsProgress('read').bind(cause), cause => host(receipt, packageKey, cause),
 ];
@@ -59,7 +58,6 @@ function rejectsUnrecognized(conversions: readonly ((cause: unknown) => unknown)
 test('Native conversion entries retain original identity, phase and diagnostic fields', () => {
   const cause = nativeError(), before = new TextDecoder().decode(NativeHostErrorSerde.encode(cause));
   assert.equal(KnowledgeRouteError.from(cause), cause);
-  assert.equal(ResearchExportRouteError.fromNative(cause).detail, cause);
   assert.deepEqual(IndexError.fromNative(cause, 'rolledBack').detail, {error: cause, outcome: 'rolledBack'});
   const workflow = workflowNative(cause, 'validation', 'rolledBack'); assert.equal(workflow.code, cause.code); assert.equal(workflow.message, cause.message);
   assert.ok(workflow.nativeFailure); assert.equal(requireJsonObject(workflow.nativeFailure).phase, 'validation'); assert.equal(requireJsonObject(workflow.nativeFailure).outcome, 'rolledBack');
