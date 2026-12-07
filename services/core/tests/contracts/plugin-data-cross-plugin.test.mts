@@ -72,7 +72,7 @@ await serveBackend({
   async own_rows({read}) {return (await read('own_list')).map(([id]) => id.value);},
   async cross_after({payload, write, read, callParticipant}) {
     await write('own_insert', [text(payload.id), text('body')]);
-    const label = await nested(callParticipant, 'read_label', {id: payload.itemId});
+    const label = await nested(callParticipant, payload.refuse ? 'peek_reader' : 'read_label', {id: payload.itemId});
     return {label, own: (await read('own_list')).map(([id]) => id.value)};
   },
   async cross_busy({callParticipant}) {
@@ -166,6 +166,39 @@ test('a plugin reads another plugin only through its declared read operation, on
   assert.equal(full.ctimeNsec, (actual.ctimeNs % 1_000_000_000n).toString());
   const plain = json(await app.run('cross_stat', {scope: 'stat-scope', content: 'identity body', identity: false}, 'stat-2'));
   assert.deepEqual(Object.keys(plain).sort(), ['byteSize', 'exists', 'kind', 'modifiedAt']);
+});
+
+test('a refused nested read rolls back the caller write and receipt through cold retry', async t => {
+  const f = await fixture(t);
+  await writePair(f);
+  const app = await start(t, f, 15_000);
+  await providerRun(app, 'put_item', {id: 'item', label: 'provider value'}, 'provider-before-rollback');
+  const requestId = 'nested-rollback';
+  const payload = {id: 'caller-note', itemId: 'item'};
+  const receiptCount = (owner: App) => owner.store.query(async db =>
+    (await db.get<{count: number}>(
+      'select count(*) as count from plugin_operation_receipts where plugin_id = ?1 and request_id = ?2',
+      'sample-notes', requestId))?.count);
+
+  await assert.rejects(() => app.run('cross_after', {...payload, refuse: true}, requestId),
+    code('plugin_data_denied', 'rolledBack'));
+  assert.deepEqual(json(await app.run('own_rows')), []);
+  assert.equal(await receiptCount(app), 0);
+  assert.equal(json(await providerRun(app, 'read_label', {id: 'item'})), 'provider value');
+  await app.close();
+
+  const reopened = await start(t, f, 15_000);
+  assert.deepEqual(json(await reopened.run('own_rows')), []);
+  assert.equal(await receiptCount(reopened), 0);
+  const expected = {label: 'provider value', own: ['caller-note']};
+  assert.deepEqual(json(await reopened.run('cross_after', payload, requestId)), expected);
+  assert.equal(await receiptCount(reopened), 1);
+  await reopened.close();
+
+  const replayed = await start(t, f, 15_000);
+  assert.deepEqual(json(await replayed.run('cross_after', payload, requestId)), expected);
+  assert.deepEqual(json(await replayed.run('own_rows')), ['caller-note']);
+  assert.equal(await receiptCount(replayed), 1);
 });
 
 test('a provider queued behind the caller times out the nested read instead of deadlocking', async t => {
