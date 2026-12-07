@@ -8,7 +8,7 @@ import type {WorkspaceClosePort as NoteWorkspacePort} from "../../core/contracts
 import { hasLegacyReadingRecoveryDraft, migrateReadingNoteRecoveryDraft } from "../../core/features/notes/workspace/noteRecovery";
 import "../../core/features/notes/reading-notes/ReadingNoteFloatingPanel.css";
 import { openNoteDocumentTab } from "../../core/features/notes/workspace/openNoteDocumentTab";
-import { LITERATURE_NOTE_TRASH_EVENT, type LiteratureNoteTrashRequest } from "../../core/features/notes/reading-notes/literatureNotePanelActions";
+import { NOTE_PAGE_TRASH_EVENT, type NotePageTrashRequest } from "../../core/features/notes/workspace/notePageTrash";
 import { notify } from "../../core/services/notifications";
 import { READING_NOTE_PANEL_TRANSFER, type ReadingNotePanelTransferRequest } from "../../core/features/notes/reading-notes/readingNotePanelTransfer";
 import {getReaderCloseCoordinator} from "../../core/workspace/DocumentCloseCoordinator";
@@ -89,7 +89,7 @@ export function ReadingNoteFloatingPanel(): React.JSX.Element | null {
   }, [open]);
   useEffect(() => {
     const listener = (event: Event): void => {
-      const request = (event as CustomEvent<LiteratureNoteTrashRequest>).detail;
+      const request = (event as CustomEvent<NotePageTrashRequest>).detail;
       if (!request || typeof request.pageId !== "string" || typeof request.resolve !== "function" || typeof request.reject !== "function") return;
       event.preventDefault();
       if (pending.current) { request.reject(new Error("笔记操作尚未完成，请稍后重试。")); return; }
@@ -107,8 +107,8 @@ export function ReadingNoteFloatingPanel(): React.JSX.Element | null {
         finally { pending.current = false; }
       })();
     };
-    window.addEventListener(LITERATURE_NOTE_TRASH_EVENT, listener);
-    return () => window.removeEventListener(LITERATURE_NOTE_TRASH_EVENT, listener);
+    window.addEventListener(NOTE_PAGE_TRASH_EVENT, listener);
+    return () => window.removeEventListener(NOTE_PAGE_TRASH_EVENT, listener);
   }, [client]);
   useEffect(() => {
     const id = noteRef.current?.id;

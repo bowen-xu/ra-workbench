@@ -22,7 +22,7 @@ function Shell() {
 }
 beforeEach(async () => {
   owner = {id: "foreign_reader"}; ready = undefined;
-  resolved.value = {kind: "pdf", item: {id: "paper", title: "Paper"}, attachment: {id: "pdf", contentSha256: "a".repeat(64)}};
+  resolved.value = {kind: "pdf", item: {id: "record-7", title: "Document"}, attachment: {id: "pdf", contentSha256: "a".repeat(64)}};
   node = document.createElement("div"); document.body.append(node); root = createRoot(node);
   await act(async () => root.render(<Shell/>));
 });
@@ -30,17 +30,17 @@ afterEach(async () => {await act(async () => root.unmount()); node.remove(); vi.
 
 it("opens a PDF in the registered reader only after navigation has completed", async () => {
   let result!: Promise<unknown>;
-  await act(async () => {result = navigateSource("source://library/paper/pdf");});
+  await act(async () => {result = navigateSource("source://library/record-7/pdf");});
   expect(chooseView).toHaveBeenCalledWith("foreign_reader", undefined, expect.any(Function), undefined, expect.any(Function));
   expect(pdf).not.toHaveBeenCalled();
   await act(async () => {ready!(); await result;});
   expect(pdf).toHaveBeenCalledOnce();
-  expect(pdf).toHaveBeenCalledWith(expect.objectContaining({paperId: "paper", attachmentId: "pdf", pageIndex: 0}));
+  expect(pdf).toHaveBeenCalledWith(expect.objectContaining({paperId: "record-7", attachmentId: "pdf", pageIndex: 0}));
 });
 
 it("rejects an in-flight PDF when its actual reader owner is withdrawn", async () => {
   let result!: Promise<unknown>;
-  await act(async () => {result = navigateSource("source://library/paper/pdf");});
+  await act(async () => {result = navigateSource("source://library/record-7/pdf");});
   const rejected = expect(result).rejects.toThrow("plugin_unavailable");
   owner = undefined;
   await act(async () => {root.render(<Shell/>);});
