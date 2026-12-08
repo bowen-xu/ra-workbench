@@ -11,10 +11,11 @@ import type {ReceiptIdentity, SqlImmediateReceipt} from './types.mts';
 import {executeSql} from './kernel.mts';
 import {currentSqlFault} from './testing-faults.mts';
 import * as receipts from './receipts.mts';
-import {authorize} from './queue-edit/authorization.mts';
+import {authorize, type QueueScopeTargetObservation} from './queue-edit/authorization.mts';
 import {QueueEditFailure} from './queue-edit/types.mts';
 import type {QueueEditIntent, QueueEditOutcome} from './queue-edit/types.mts';
 export * from './queue-edit/types.mts';
+export type {QueueScopeTargetObservation};
 export {inputQueueEditStatus} from './queue-edit/status.mts';
 export interface EditState {queue?: InputQueue; control?: {kind: 'domain'; cause: unknown} | {kind: 'legacy'; queue: InputQueue};}
 function signal(state: EditState, control: NonNullable<EditState['control']>): SqlImmediateFailure {
@@ -45,12 +46,12 @@ export async function frozen(database: Connection, intent: QueueEditIntent, fenc
     throw new SqlImmediateFailure('Corrupt', diagnostic(intent.requestId, fence, 'queue-edit-replay', 'queue_edit_frozen_receipt_invalid'));
   }
 }
-export async function register(transaction: Connection, intent: QueueEditIntent, identity: ReceiptIdentity, fence: ReadFence, state: EditState): Promise<SqlImmediateReceipt> {
+export async function register(transaction: Connection, intent: QueueEditIntent, identity: ReceiptIdentity, fence: ReadFence, state: EditState, observedTarget?: QueueScopeTargetObservation): Promise<SqlImmediateReceipt> {
   if (intent.expectedEpoch !== null && intent.expectedEpoch !== fence.epoch) throw new SqlImmediateFailure('Conflict', diagnostic(intent.requestId, fence, 'queue-edit-epoch', 'data_epoch_changed'));
   await receipts.checkState(transaction, intent.requestId, fence, 'queue-edit');
   await receipts.checkCrossKind(transaction, intent.requestId, fence, 'queue-edit');
   const receipt = await receipts.lookup(transaction, identity, fence, 'queue-edit');
-  await raw(authorize(transaction, intent), intent, fence, 'queue-edit-authorize', state);
+  await raw(authorize(transaction, intent, observedTarget), intent, fence, 'queue-edit-authorize', state);
   if (receipt) {
     const queue = await frozen(transaction, intent, fence);
     if (!queue) throw new SqlImmediateFailure('Corrupt', diagnostic(intent.requestId, fence, 'queue-edit-replay', 'queue_edit_business_receipt_missing'));
@@ -62,13 +63,13 @@ export async function register(transaction: Connection, intent: QueueEditIntent,
   if (legacy !== null) throw signal(state, {kind: 'legacy', queue});
   state.queue = queue; return receipts.insert(transaction, identity, fence);
 }
-export async function editInputQueue(database: Database, intent: QueueEditIntent): Promise<QueueEditOutcome> {
+export async function editInputQueue(database: Database, intent: QueueEditIntent, observedTarget?: QueueScopeTargetObservation): Promise<QueueEditOutcome> {
   let identity: ReceiptIdentity;
   try {identity = intent.identity();} catch (cause) {if (!(cause instanceof SqlImmediateFailure)) throw cause; throw new QueueEditFailure('Storage', cause);}
   const state: EditState = {};
   try {
     const receipt = await executeSql(database, intent.requestId, async (transaction, fence) => {
-      try {return await register(transaction, intent, identity, fence, state);}
+      try {return await register(transaction, intent, identity, fence, state, observedTarget);}
       catch (cause) {
         // Original cfg(test) rollback fault proves that control results cannot mask failed cleanup.
         if (state.control && currentSqlFault().kind === 'rollback') await transaction.exec('rollback');

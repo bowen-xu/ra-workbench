@@ -5,7 +5,7 @@ import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {InventoryAnswers} from '../../context-session/inventory-questions.mts';
 import type {LabelAnswers} from '../../context-session/label-questions.mts';
 import type {OwnershipAnswers} from '../../context-session/ownership-questions.mts';
-import {observeNoteTargets,type NoteTargetObservations} from '../../context-session/note-target-questions.mts';
+import {extractContextBindingTargets,observeNoteTargets,type NoteTargetObservations} from '../../context-session/note-target-questions.mts';
 import {ResourceTools} from '../../context-session/resource-tools.mts';
 import type {Connection} from '../../../storage/connection.mts';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
@@ -33,8 +33,8 @@ export async function observe(store:AppStore,conversation:string,notes:readonly 
    }
   }finally{await guard.close();}
   const answers=new Map<string,ObservedRecord>();
-  const pendingTargets=collectNoteTargetsFromNotes(notes);
-  const noteTargets=await observeNoteTargets(store,pendingTargets.blockIds,pendingTargets.memberIds);
+  const pendingTargets=collectNoteTargetsFromNotes(notes),contextTargets=extractContextBindingTargets(records);
+  const noteTargets=await observeNoteTargets(store,[...pendingTargets.blockIds,...contextTargets.blockIds],pendingTargets.memberIds,undefined,[],contextTargets.pageIds);
   for(const record of records){
    const tools=new ResourceTools(store,record);
    answers.set(record.request_id,{

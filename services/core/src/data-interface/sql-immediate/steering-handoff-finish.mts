@@ -13,7 +13,7 @@ import type {ReceiptIdentity, SqlImmediateReceipt} from './types.mts';
 import {executeSql} from './kernel.mts';
 import * as receipts from './receipts.mts';
 import {QueueEditIntent} from './queue-edit/types.mts';
-import {authorize} from './queue-edit/authorization.mts';
+import {authorize, type QueueScopeTargetObservation} from './queue-edit/authorization.mts';
 import {SteeringHandoffIntent, SteeringHandoffIntentSerde, history, equalValue, queueFailure} from './steering-handoff.mts';
 import {identity as releaseIdentity} from './steering-handoff-release.mts';
 import {identity as cancelIdentity} from './steering-handoff-cancel.mts';
@@ -47,25 +47,25 @@ export function resolutionIdentity(request: FinishSteeringHandoff, family: strin
   return {operationId, kind: family, version: 1, fingerprint: createHash('sha256').update(bytes).digest()};
 }
 export async function authorizeResolution(tx: Connection, fence: ReadFence, request: FinishSteeringHandoff, operation: string,
-  edit: 'pause' | 'remove', phase: string): Promise<void> {
+  edit: 'pause' | 'remove', phase: string, observedTarget?: QueueScopeTargetObservation): Promise<void> {
   const intent = request.intent;
   try {await authorize(tx, new QueueEditIntent(intent.conversationId, operation, intent.expectedRevision, request.expectedEpoch, intent.scope,
-    edit === 'remove' ? {kind: 'remove', id: intent.queueInputId} : {kind: 'pause'}));}
+    edit === 'remove' ? {kind: 'remove', id: intent.queueInputId} : {kind: 'pause'}), observedTarget);}
   catch (cause) {
     if (!(cause instanceof SqlRepositoryError)) throw cause;
     if (cause.kind === 'Sql') throw receipts.storage(operation, fence, phase, cause.original);
     throw new SqlImmediateFailure('Conflict', diagnostic(operation, fence, phase, 'handoff_scope_unavailable'));
   }
 }
-export async function finishSteeringHandoff(database: Database, request: FinishSteeringHandoff): Promise<SqlImmediateReceipt> {
-  const id = request.identity(); return executeSql(database, id.operationId, (tx, fence) => finish(tx, fence, request, id));
+export async function finishSteeringHandoff(database: Database, request: FinishSteeringHandoff, observedTarget?: QueueScopeTargetObservation): Promise<SqlImmediateReceipt> {
+  const id = request.identity(); return executeSql(database, id.operationId, (tx, fence) => finish(tx, fence, request, id, observedTarget));
 }
-async function finish(tx: Connection, fence: ReadFence, request: FinishSteeringHandoff, id: ReceiptIdentity): Promise<SqlImmediateReceipt> {
+async function finish(tx: Connection, fence: ReadFence, request: FinishSteeringHandoff, id: ReceiptIdentity, observedTarget?: QueueScopeTargetObservation): Promise<SqlImmediateReceipt> {
   const operation = id.operationId; const intent = request.intent;
   const conflict = (reason: string) => new SqlImmediateFailure('Conflict', diagnostic(operation, fence, 'steering-handoff-finish', reason));
   if (request.expectedEpoch !== fence.epoch) throw conflict('data_epoch_changed');
   await receipts.checkState(tx, operation, fence, 'steering-handoff-finish'); await receipts.checkCrossKind(tx, operation, fence, 'steering-handoff-finish');
-  await authorizeResolution(tx, fence, request, operation, 'remove', 'steering-handoff-authorize');
+  await authorizeResolution(tx, fence, request, operation, 'remove', 'steering-handoff-authorize', observedTarget);
   const prior = await receipts.lookup(tx, id, fence, 'steering-handoff-finish'); if (prior) return prior;
   const original = intent.identity(); await receipts.checkCrossKind(tx, original.operationId, fence, 'steering-handoff-finish');
   if (!await receipts.lookup(tx, original, fence, 'steering-handoff-finish')) throw conflict('handoff_prepare_unconfirmed');

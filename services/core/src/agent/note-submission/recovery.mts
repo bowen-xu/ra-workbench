@@ -3,6 +3,7 @@ import {defineSerde, normalizeUuid} from '@research-assistant/workbench-backend-
 import {toU64} from '@research-assistant/workbench-backend-sdk/integers';
 import {isNilUuid} from '@research-assistant/agent-core/primitives';
 import type {AppStore} from '../../storage/index.mts';
+import {observeNoteSessionTargetFromStore} from '../../notes/reading-source-questions.mts';
 import {ConfirmationSerde, type Confirmation} from '../queue-contract.mts';
 import {Error, readTransaction} from '../note-submission.mts';
 import {Resource} from './source.mts';
@@ -19,8 +20,11 @@ export const listSelected = (store: AppStore, request: SelectedRequest): Promise
 export const listQueueSelected = (store: AppStore, request: SelectedRequest): Promise<Candidates> => listSelectedKind(store, request, true);
 async function listSelectedKind(store: AppStore, request: SelectedRequest, queued: boolean): Promise<Candidates> {
   if (isNilUuid(request.conversationId) || isNilUuid(request.resource.id()) || request.after !== null && isNilUuid(request.after) || request.limit < 1 || request.limit > 64) throw new Error('InvalidInput');
+  let observed;
+  try {observed = await observeNoteSessionTargetFromStore(store, {kind: request.resource.kind, id: request.resource.id()});}
+  catch {throw new Error('Unavailable');}
   return readTransaction(store, async tx => {
-    await request.resource.checkBinding(tx, request.conversationId); let rows;
+    await request.resource.checkBinding(tx, request.conversationId, observed); let rows;
     try {rows = await tx.all(SQL_DISCOVERY, [request.conversationId, request.resource.id(), request.after, request.limit, '$.' + request.resource.anchorKey(), request.resource.kind === 'reading' ? 'reading-note:' + request.resource.id() : null, queued ? 1 : 0]);} catch {throw new Error('Unavailable');}
     const items: Candidate[] = [];
     for (const row of rows) {

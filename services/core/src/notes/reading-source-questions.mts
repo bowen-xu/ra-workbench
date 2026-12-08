@@ -26,6 +26,24 @@ export type NoteSessionTargetObservation =
   | {readonly kind: 'page'; readonly isSourced: boolean}
   | {readonly kind: 'reading'; readonly record: ObservedReadingRecord | null};
 
+export type QueueScopeTargetObservation =
+  | {readonly kind: 'page'; readonly isSourced: boolean}
+  | {readonly kind: 'reading'; readonly pageId: string | null};
+
+export async function observeQueueScopeTargetFromStore(
+  store: AppStore,
+  target: {readonly kind: 'note' | 'readingNote'; readonly resourceId: string},
+): Promise<QueueScopeTargetObservation | undefined> {
+  const providers = store.contextSourceProviders();
+  if (findNoteOwnersKind(providers) === undefined) return undefined;
+  if (target.kind === 'note') {
+    const isSourced = await observeNotePageSourced(providers, target.resourceId);
+    return isSourced === undefined ? undefined : {kind: 'page', isSourced};
+  }
+  const observed = await observeReadingBlockPage(providers, target.resourceId);
+  return observed === undefined ? undefined : {kind: 'reading', pageId: observed.pageId};
+}
+
 export async function observeNotePageSourced(
   providers: ContextSourceProviders | null,
   pageId: string,

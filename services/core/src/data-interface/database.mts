@@ -160,7 +160,7 @@ export class Database implements AsyncDisposable {
   forkConversation(prepared: Parameters<typeof fork.forkConversation>[1], targetConfirmed = false) {return fork.forkConversation(this, prepared, targetConfirmed);}
   forkStatus(command: Parameters<typeof fork.forkStatus>[1]) {return fork.forkStatus(this, command);}
   inspectChildSubmission(parent: string, child: string, request: string, binding: Parameters<typeof childSubmission.inspectChildSubmission>[4]) {return childSubmission.inspectChildSubmission(this, parent, child, request, binding);}
-  editInputQueue(intent: QueueEditIntent) {return editInputQueue(this, intent);}
+  editInputQueue(...args: Tail<Parameters<typeof editInputQueue>>) {return editInputQueue(this, ...args);}
   inputQueueEditStatus(intent: QueueEditIntent) {return inputQueueEditStatus(this, intent);}
   inspectQueueStart(intent: Parameters<typeof inspectQueueStart>[1]) {return inspectQueueStart(this, intent);}
   inspectWritingStart(intent: Parameters<typeof inspectWritingStart>[1]) {return inspectWritingStart(this, intent);}

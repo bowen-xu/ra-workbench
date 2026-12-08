@@ -6,7 +6,7 @@ import type {InputQueue} from '@research-assistant/agent-core/input-queue';
 import type {AppStore} from '../storage/index.mts';
 import type {AgentModelResolver} from './model.mts';
 import {Scope, ScopeSerde} from './note-scope.mts';
-import {ResponseSerde as QueueResponseSerde, validateScope, authorizeScope, type ReadRequest, type Response as QueueResponse} from './note-queue.mts';
+import {ResponseSerde as QueueResponseSerde, validateScope, authorizeScope, observeScopeTarget, type ReadRequest, type Response as QueueResponse} from './note-queue.mts';
 import {authorizeRecord} from './note-queue-admission.mts';
 import * as submission from './note-submission.mts';
 import {Selection} from './note-submission/source.mts';
@@ -41,11 +41,15 @@ export async function prepare(store: AppStore, models: AgentModelResolver, reque
 }
 export const agentReadPendingNoteQueuePreview = (store: AppStore, request: ReadRequest): Promise<Preview | null> => readPending(store, request);
 export async function readPending(store: AppStore, request: ReadRequest): Promise<Preview | null> {
-  try {validateScope(request.scope, request.conversationId);} catch (cause) {throw Error.from(cause);} let guard; try {guard = await store.connection();} catch {throw new Error('Queue', new contract.CommandError('Unavailable'));}
-  try {let pending; try {pending = await inputQueue.readPendingPreviewChecked(guard.raw, request.conversationId, db => authorizeScope(request.scope, db, request.conversationId));} catch (cause) {throw Error.from(cause);} return pending === null ? null : response(pending[0], pending[1], request.scope);} finally {await guard.close();}
+  try {validateScope(request.scope, request.conversationId);} catch (cause) {throw Error.from(cause);}
+  let observed; try {observed = await observeScopeTarget(store, request.scope);} catch {throw new Error('Queue', new contract.CommandError('Unavailable'));}
+  let guard; try {guard = await store.connection();} catch {throw new Error('Queue', new contract.CommandError('Unavailable'));}
+  try {let pending; try {pending = await inputQueue.readPendingPreviewChecked(guard.raw, request.conversationId, db => authorizeScope(request.scope, db, request.conversationId, observed));} catch (cause) {throw Error.from(cause);} return pending === null ? null : response(pending[0], pending[1], request.scope);} finally {await guard.close();}
 }
 export const agentCancelNoteQueuePreview = (store: AppStore, request: CancelRequest): Promise<QueueResponse> => cancel(store, request);
 export async function cancel(store: AppStore, request: CancelRequest): Promise<QueueResponse> {
-  try {validateScope(request.scope, request.conversationId);} catch (cause) {throw Error.from(cause);} if (request.expectedRevision >= 9_007_199_254_740_991n) throw new Error('Invalid'); let guard; try {guard = await store.connection();} catch {throw new Error('Queue', new contract.CommandError('Unavailable'));}
-  try {let queue; try {queue = await inputQueue.cancelPreviewChecked(guard.raw, request.conversationId, request.requestId, request.expectedRevision, request.inputId, request.previewRequestId, async db => {await authorizeRecord(db, {conversationId: request.conversationId, requestId: request.previewRequestId, resource: Scope.resource(request.scope)});});} catch (cause) {throw Error.from(cause);} let state; try {state = contract.state(queue);} catch (cause) {throw Error.from(cause);} return {scope: request.scope, queue: state};} finally {await guard.close();}
+  try {validateScope(request.scope, request.conversationId);} catch (cause) {throw Error.from(cause);} if (request.expectedRevision >= 9_007_199_254_740_991n) throw new Error('Invalid');
+  let observed; try {observed = await observeScopeTarget(store, request.scope);} catch {throw new Error('Queue', new contract.CommandError('Unavailable'));}
+  let guard; try {guard = await store.connection();} catch {throw new Error('Queue', new contract.CommandError('Unavailable'));}
+  try {let queue; try {queue = await inputQueue.cancelPreviewChecked(guard.raw, request.conversationId, request.requestId, request.expectedRevision, request.inputId, request.previewRequestId, async db => {await authorizeRecord(db, {conversationId: request.conversationId, requestId: request.previewRequestId, resource: Scope.resource(request.scope)}, observed);});} catch (cause) {throw Error.from(cause);} let state; try {state = contract.state(queue);} catch (cause) {throw Error.from(cause);} return {scope: request.scope, queue: state};} finally {await guard.close();}
 }
