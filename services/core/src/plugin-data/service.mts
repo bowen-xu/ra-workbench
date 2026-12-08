@@ -154,9 +154,10 @@ export class PluginDataService implements AsyncDisposable {
     return this.slot(request.packageKey).run(async slot => {
       let backend = slot.backend;
       if (backend === undefined || !backend.usable) {
+        await backend?.[Symbol.asyncDispose]();
         slot.backend = undefined;
-        await backend?.[Symbol.asyncDispose]().catch(() => undefined);
-        backend = slot.backend = await PluginBackend.start(this.catalog, data, await this.backendEnvironment(data.pluginId));
+        backend = slot.backend = await PluginBackend.start(this.catalog, data, await this.backendEnvironment(data.pluginId), undefined,
+          owner => {slot.backend = owner;});
       }
       const guard = await store.connection();
       try {
@@ -198,9 +199,10 @@ export class PluginDataService implements AsyncDisposable {
       if (schema.kind === 'refused') throw schema.error;
       let backend = slot.backend;
       if (backend === undefined || !backend.usable) {
+        await backend?.[Symbol.asyncDispose]();
         slot.backend = undefined;
-        await backend?.[Symbol.asyncDispose]().catch(() => undefined);
-        backend = slot.backend = await PluginBackend.start(this.catalog, data, await this.backendEnvironment(data.pluginId));
+        backend = slot.backend = await PluginBackend.start(this.catalog, data, await this.backendEnvironment(data.pluginId), undefined,
+          owner => {slot.backend = owner;});
       }
       // Environment resolution may itself borrow SQL. Keep the original
       // slot -> backend preparation -> SQL order, and one backend per scope.
@@ -289,7 +291,7 @@ export class PluginDataService implements AsyncDisposable {
     this.stopped = true;
     const failures: unknown[] = [];
     for (const slot of this.backends.values()) {
-      try {await slot.run(async current => {const backend = current.backend; current.backend = undefined; await backend?.shutdown();});} catch (cause) {failures.push(cause);}
+      try {await slot.run(async current => {const backend = current.backend; await backend?.shutdown(); current.backend = undefined;});} catch (cause) {failures.push(cause);}
     }
     if (failures.length > 0) throw new AggregateError(failures, 'plugin_data_shutdown_failed');
   }

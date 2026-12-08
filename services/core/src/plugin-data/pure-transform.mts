@@ -43,11 +43,12 @@ export async function runPureTransform(host: Host, request: ModelTransformCall):
       if (!selected.complete || !selected.listing.packages.some(value => value.packageKey === data.packageKey))
         throw failure('plugin_model_transform_unavailable', '本次模型变换不属于已确认的启动提供方。');
       if (backend === undefined || !backend.usable) {
-        slot.backend = undefined;
         await backend?.[Symbol.asyncDispose]();
+        slot.backend = undefined;
         const environment = await host.environment(data.pluginId);
         if (signal.aborted) throw cancelled();
-        backend = await PluginBackend.start(host.catalog, data, environment, signal);
+        backend = await PluginBackend.start(host.catalog, data, environment, signal,
+          owner => {backend = owner; slot.backend = owner;});
         slot.backend = backend;
       }
       if (signal.aborted) throw cancelled();
@@ -63,15 +64,20 @@ export async function runPureTransform(host: Host, request: ModelTransformCall):
         throw failure('plugin_model_transform_failed', '插件模型变换未完成。');
       throw failure('plugin_model_transform_protocol_invalid', '纯模型变换不得请求数据、参与者或其他调用身份。');
     } catch (cause) {
+      let cleanupFailure: unknown;
       if (backend !== undefined) {
         backend.end();
-        if (slot.backend === backend) slot.backend = undefined;
-        await backend[Symbol.asyncDispose]().catch(() => undefined);
+        try {
+          await backend[Symbol.asyncDispose]();
+          if (slot.backend === backend) slot.backend = undefined;
+        } catch (cleanup) {cleanupFailure = cleanup;}
       }
-      if (signal.aborted) throw cancelled();
-      if (cause instanceof ModelTransformError) throw cause;
-      if (cause instanceof PluginDataError) throw failure(cause.code, cause.message, cause);
-      throw failure('plugin_model_transform_failed', '插件模型变换无法完成。', cause);
+      const original = signal.aborted ? cancelled() : cause instanceof ModelTransformError ? cause
+        : cause instanceof PluginDataError ? failure(cause.code, cause.message, cause)
+        : failure('plugin_model_transform_failed', '插件模型变换无法完成。', cause);
+      if (cleanupFailure !== undefined) throw new ModelTransformError(original.code, original.message,
+        {...original.details, backendCleanupUnconfirmed: true}, {cause: new AggregateError([original, cleanupFailure], 'plugin backend cleanup unconfirmed')});
+      throw original;
     }
   }, {signal, cancelled});
 }

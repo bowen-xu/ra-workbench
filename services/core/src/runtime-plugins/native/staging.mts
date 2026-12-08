@@ -8,6 +8,7 @@ import {bufferDirectory} from '../../runtime/buffer-directory.mts';
 import {lockDescriptor} from '../../runtime/file-lock.mts';
 import {readShape} from '@research-assistant/workbench-backend-sdk/serde';
 import type {RuntimePluginCatalog} from '../index.mts';
+import {BACKEND_DIRECTORY_PREFIX, backendDirectoryMayBeInUse} from './staging-backend.mts';
 const NAMESPACE = 'research-assistant-native-v1', OWNER = 'owner.lock', REGISTRY = 'registry.lock', ENTRY_LIMIT = 4096;
 function invalid(): Error {return Object.assign(new Error('native staging ownership changed'), {code: 'EINVAL', ioKind: 'InvalidData'});}
 function locked(file: FileHandle, operation: 'ex' | 'exnb' | 'un'): Promise<void> {return lockDescriptor(file.fd, operation === 'un' ? 'unlock' : 'exclusive', operation === 'exnb');}
@@ -37,7 +38,7 @@ export async function validateContents(directory: string): Promise<void> {
   const device = (await lstat(directory, {bigint: true})).dev; let count = 0;
   for (const entry of await entries(directory)) {
     if (entry.filename === OWNER) continue;
-    if (entry.filename === null || !entry.filename.startsWith('research-native-host-') && !entry.filename.startsWith('research-native-input-')) throw invalid();
+    if (entry.filename === null || !entry.filename.startsWith('research-native-host-') && !entry.filename.startsWith('research-native-input-') && !entry.filename.startsWith(BACKEND_DIRECTORY_PREFIX)) throw invalid();
     if (!entry.isDirectory) continue;
     const child = path.join(directory, entry.filename); await privateDirectory(child);
     if ((await lstat(child, {bigint: true})).dev !== device) throw invalid();
@@ -58,6 +59,12 @@ async function collectAbandoned(root: string): Promise<void> {
     catch (cause) {if (code(cause) === 'ENOENT') {await rmdir(directory); continue;} throw cause;}
     try {
       try {await locked(lock, 'exnb');} catch (cause) {if (code(cause) === 'EWOULDBLOCK' || code(cause) === 'EAGAIN') continue; throw cause;}
+      let liveBackend = false;
+      for (const child of await entries(directory)) {
+        if (child.isDirectory && child.filename?.startsWith(BACKEND_DIRECTORY_PREFIX)
+          && await backendDirectoryMayBeInUse(path.join(directory, child.filename))) {liveBackend = true; break;}
+      }
+      if (liveBackend) continue;
       await validateContents(directory); await removeAbandoned(directory);
     } finally {await lock.close();}
   }

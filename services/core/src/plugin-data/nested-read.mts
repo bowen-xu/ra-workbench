@@ -147,9 +147,10 @@ export async function invokeNestedRead(
     settled();
     let backend = slot.backend;
     if (backend === undefined || !backend.usable) {
+      await backend?.[Symbol.asyncDispose]();
       slot.backend = undefined;
-      await backend?.[Symbol.asyncDispose]().catch(() => undefined);
-      backend = slot.backend = await PluginBackend.start(host.catalog, provider.target);
+      backend = slot.backend = await PluginBackend.start(host.catalog, provider.target, undefined, undefined,
+        owner => {slot.backend = owner;});
     }
     // An unclean failure leaves the provider between frames, so only a provider
     // that reported its own failure may serve a later call.
@@ -158,7 +159,7 @@ export async function invokeNestedRead(
       return await serveRead(host, chain, db, store, provider, backend, operationName, payload, signal, depth, deadline, valueFormat,
         () => {reported = true;}, {...(transactionLost === undefined ? {} : {transactionLost})});
     } catch (cause) {
-      if (!(cause instanceof ParticipantError) || !reported) {slot.backend?.end(); slot.backend = undefined;}
+      if (!(cause instanceof ParticipantError) || !reported) slot.backend?.end();
       throw cause;
     }
   });

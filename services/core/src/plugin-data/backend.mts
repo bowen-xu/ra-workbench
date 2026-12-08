@@ -8,6 +8,7 @@ import {digest} from '../runtime-plugins/files.mts';
 import {forCatalog, TemporaryDirectory, type StagingSession} from '../runtime-plugins/native/staging.mts';
 import type {PluginData} from './declaration.mts';
 import {PluginDataError} from './errors.mts';
+import {BACKEND_DIRECTORY_PREFIX, BackendStagingOwner} from '../runtime-plugins/native/staging-backend.mts';
 
 const START_MS = 10_000, SHUTDOWN_MS = 2_000, MAX_DIAGNOSTIC_BYTES = 16 * 1024;
 const NODE_SHEBANG = /^#!\/usr\/bin\/env[ \t]+node[ \t]*$/u;
@@ -31,20 +32,27 @@ function requireExactProtocol(): void {
   throw new PluginDataError('plugin_backend_protocol_incompatible', '已安装的 SDK 不支持插件后台协议版本 2。', 'notStarted');
 }
 
-/** The process of one package. It runs one operation at a time; any protocol
- * error, timeout or exit ends it, and a later operation starts a new one. */
+/** The process of one package. It runs one operation at a time; a protocol
+ * error, timeout or exit ends it. Replacement requires confirmed closure. */
 export class PluginBackend implements AsyncDisposable {
   private readonly reader = new FrameReader();
   private readonly frames: BackendMessage<ExactJsonValue>[] = [];
   private stderr = Buffer.alloc(0);
   private ended = false;
-  private constructor(readonly data: PluginData, private readonly process: PipeProcess, private readonly input: PipeInput,
-    private readonly directory: TemporaryDirectory, private readonly session: StagingSession) {}
+  private ready = false;
+  private spawnAttempted = false;
+  private process: PipeProcess | undefined;
+  private input: PipeInput | undefined;
+  private disposed = false;
+  private disposing: Promise<void> | undefined;
+  private constructor(readonly data: PluginData, private readonly directory: TemporaryDirectory,
+    private readonly session: StagingSession, private readonly stagingOwner: BackendStagingOwner) {}
 
   /** Copies the verified entry into a private directory before running it.
    * `environment` carries what the package's backend declared it needs, such
    * as its workspace directory and its credential secret. */
-  static async start(catalog: RuntimePluginCatalog, data: PluginData, environment: ReadonlyMap<string, string> = new Map(), signal?: AbortSignal): Promise<PluginBackend> {
+  static async start(catalog: RuntimePluginCatalog, data: PluginData, environment: ReadonlyMap<string, string> = new Map(), signal?: AbortSignal,
+    onCreated?: (owner: PluginBackend) => void): Promise<PluginBackend> {
     const check = () => {if (signal?.aborted) throw new PluginDataError('plugin_backend_cancelled', '插件后台启动已取消。', 'notStarted');};
     check();
     if (data.backend === undefined) throw new PluginDataError('plugin_backend_missing', '插件包没有声明后台进程。', 'notStarted', {pluginId: data.pluginId});
@@ -52,10 +60,10 @@ export class PluginBackend implements AsyncDisposable {
     if (process.platform === 'win32') throw new PluginDataError('plugin_backend_platform_unsupported', '此平台尚未支持插件后台进程。', 'notStarted');
     const bytes = (await catalog.resource(data.packageKey, data.backend)).bytes;
     const session = await forCatalog(catalog);
-    let directory: TemporaryDirectory | undefined, backend: PluginBackend | undefined;
+    let directory: TemporaryDirectory | undefined, backend: PluginBackend | undefined, stagingOwner: BackendStagingOwner | undefined;
     try {
       check();
-      directory = await TemporaryDirectory.create(session.path(), 'research-native-host-');
+      directory = await TemporaryDirectory.create(session.path(), BACKEND_DIRECTORY_PREFIX);
       await chmod(directory.path(), 0o700);
       const executable = path.join(directory.path(), 'plugin-backend'), file = await open(executable, 'wx', 0o600);
       try {await file.writeFile(bytes); await file.sync(); await file.chmod(0o500);} finally {await file.close();}
@@ -69,22 +77,32 @@ export class PluginBackend implements AsyncDisposable {
       if (process.env.PATH !== undefined) childEnvironment.set('PATH', process.env.PATH);
       if (nodeScript && 'electron' in process.versions) childEnvironment.set('ELECTRON_RUN_AS_NODE', '1');
       for (const [key, value] of environment) childEnvironment.set(key, value);
-      const [child, input] = PipeProcess.spawn({
-        program: nodeScript ? process.execPath : executable,
-        arguments: nodeScript ? [executable] : [],
-        directory: directory.path(),
-        environment: childEnvironment,
-      });
-      backend = new PluginBackend(data, child, input, directory, session);
+      stagingOwner = await BackendStagingOwner.create(directory.path());
+      check();
+      backend = new PluginBackend(data, directory, session, stagingOwner);
       try {
+        // The existing slot owns startup cleanup even before hello/ready. A
+        // rejected start must not lose a child whose close also failed.
+        onCreated?.(backend); check(); backend.spawnAttempted = true;
+        const [child, input] = PipeProcess.spawn({
+          program: nodeScript ? process.execPath : executable,
+          arguments: nodeScript ? [executable] : [],
+          directory: directory.path(),
+          environment: childEnvironment,
+        });
+        backend.process = child; backend.input = input;
+        await stagingOwner.markRunning(child.processId());
         await backend.send({type: 'hello', protocolVersion: data.backendProtocol!, pluginId: data.pluginId, packageKey: data.packageKey}, signal);
         const ready = await backend.receive(Date.now() + START_MS, signal);
         if (ready.type !== 'ready' || ready.protocolVersion !== data.backendProtocol) throw backend.failure('plugin_backend_protocol_invalid', '插件后台进程没有按协议启动。');
+        backend.ready = true;
         return backend;
       } catch (cause) {await backend[Symbol.asyncDispose](); throw cause;}
     } catch (cause) {
-      // A started backend released its directory and session itself.
+      // Once constructed, the backend retains ownership until close confirms
+      // release. This branch only cleans up failures before possible spawn.
       if (backend === undefined) {
+        await stagingOwner?.detach().catch(() => undefined);
         try {await directory?.[Symbol.asyncDispose]();} finally {await session[Symbol.asyncDispose]();}
       }
       if (cause instanceof PluginDataError) throw cause;
@@ -92,28 +110,32 @@ export class PluginBackend implements AsyncDisposable {
     }
   }
 
-  get usable(): boolean {return !this.ended && this.process.exit() === null;}
+  get usable(): boolean {return this.ready && !this.ended && this.disposing === undefined && this.process?.exit() === null;}
 
   failure(code: string, message: string): PluginDataError {
-    const exit = this.process.exit();
+    const exit = this.process?.exit() ?? null;
     return new PluginDataError(code, message, 'notStarted', {pluginId: this.data.pluginId, packageKey: this.data.packageKey,
       ...(exit === null ? {} : {exitCode: exit.code ?? null, signal: exit.signal ?? null}),
       ...(this.stderr.length === 0 ? {} : {diagnostic: this.stderr.toString('utf8')})});
   }
 
   async send(message: HostMessage<ExactJsonValue>, signal?: AbortSignal): Promise<void> {
+    const input = this.input;
+    if (input === undefined) throw this.unsettledSpawn();
     const bytes = encodeFrame(message, this.data.backendProtocol!);
-    try {for (let written = 0; written < bytes.length;) written += await this.input.write(bytes.subarray(written), signal);}
+    try {for (let written = 0; written < bytes.length;) written += await input.write(bytes.subarray(written), signal);}
     catch (cause) {this.end(); throw this.failure('plugin_backend_exited', '插件后台进程已结束。');}
   }
 
   /** The next frame, or a failure once `deadline` passes or the process ends. */
   async receive(deadline: number, signal?: AbortSignal): Promise<BackendMessage<ExactJsonValue>> {
+    const process = this.process;
+    if (process === undefined) throw this.unsettledSpawn();
     while (this.frames.length === 0) {
       if (Date.now() > deadline) {this.end(); throw this.failure('plugin_backend_timeout', '插件后台进程未在期限内回复。');}
       const timeout = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
       let chunk;
-      try {chunk = await this.process.nextOutput(signal === undefined ? timeout : AbortSignal.any([signal, timeout]));}
+      try {chunk = await process.nextOutput(signal === undefined ? timeout : AbortSignal.any([signal, timeout]));}
       catch (cause) {
         if (signal?.aborted) {this.end(); throw this.failure('plugin_backend_cancelled', '插件操作已取消。');}
         if (timeout.aborted) continue;
@@ -130,19 +152,19 @@ export class PluginBackend implements AsyncDisposable {
     return this.frames.shift()!;
   }
 
-  /** Stops the process; the next operation starts a new one. */
+  /** Requests termination; replacement still requires confirmed closure. */
   end(): void {
     if (this.ended) return;
-    this.ended = true; this.input.close();
-    try {this.process.terminate();} catch {/* Already gone. */}
+    this.ended = true; this.input?.close();
+    try {this.process?.terminate();} catch {/* Closure must still be confirmed by dispose. */}
   }
 
   async shutdown(): Promise<void> {
     if (!this.ended) {
       try {await this.send({type: 'shutdown'});} catch {/* Ended below. */}
-      this.input.close();
+      this.input?.close();
       const deadline = Date.now() + SHUTDOWN_MS;
-      while (this.process.exit() === null && Date.now() < deadline) {
+      while (this.process?.exit() === null && Date.now() < deadline) {
         try {if (await this.process.nextOutput(AbortSignal.timeout(Math.max(1, deadline - Date.now()))) === null) break;} catch {break;}
       }
       this.end();
@@ -150,11 +172,28 @@ export class PluginBackend implements AsyncDisposable {
     await this[Symbol.asyncDispose]();
   }
 
-  async [Symbol.asyncDispose](): Promise<void> {
+  [Symbol.asyncDispose](): Promise<void> {
+    if (this.disposed) return Promise.resolve();
+    if (this.disposing !== undefined) return this.disposing;
+    const closing = Promise.resolve().then(() => this.dispose()); this.disposing = closing;
+    void closing.catch(() => {if (this.disposing === closing) this.disposing = undefined;});
+    return closing;
+  }
+
+  private async dispose(): Promise<void> {
     this.end();
-    try {await this.process[Symbol.asyncDispose]();}
-    finally {
-      try {await this.directory[Symbol.asyncDispose]();} finally {await this.session[Symbol.asyncDispose]();}
-    }
+    // A failed close is not proof that the child or its group has stopped.
+    // Keep the directory and retained session lock. Lower owners cache close
+    // failures, so another close may still fail and require manual handling.
+    if (this.process === undefined && this.spawnAttempted) throw this.unsettledSpawn();
+    await this.process?.[Symbol.asyncDispose]();
+    await this.stagingOwner.markClosed();
+    try {await this.directory[Symbol.asyncDispose]();} finally {await this.session[Symbol.asyncDispose]();}
+    this.disposed = true;
+  }
+
+  private unsettledSpawn(): PluginDataError {
+    return new PluginDataError('plugin_backend_start_unsettled', '插件后台启动结果未确认，暂存目录和所有权已保留。', 'notStarted',
+      {pluginId: this.data.pluginId, packageKey: this.data.packageKey, phase: 'spawn'});
   }
 }
