@@ -21,6 +21,7 @@ import * as docling from '../docling-source.mts';
 import * as group from '../group-scope.mts';
 import {TEMPLATE_CATALOG_ID} from '../structured.mts';
 import type {DescriptorAnswers} from '../descriptor-questions.mts';
+import type {OwnershipAnswers} from '../ownership-questions.mts';
 export class MaterializationError extends globalThis.Error {constructor(readonly kind: 'Source' | 'Writing', readonly original: Error | Flow<WritingContextError, ContextNeed>) {super(String(original));}}
 function writingFlow(value: unknown): value is Flow<WritingContextError, ContextNeed> {
   if (!(value instanceof Flow)) return false;
@@ -30,16 +31,16 @@ function writingFlow(value: unknown): value is Flow<WritingContextError, Context
 }
 /** Classify the actual thrown Rust Result/Flow boundary without replacing its owner. */
 export function writingMaterializationError(cause: unknown): MaterializationError {if (!writingFlow(cause)) throw cause; return new MaterializationError('Writing', cause);}
-export async function materialize(db: Connection, store: AppStore, resources: readonly Resource[], descriptors?: DescriptorAnswers): Promise<ContextText[]> {try {return await materializeWithContext(db, store, resources, null, descriptors);} catch (cause) {if (cause instanceof MaterializationError) throw cause.kind === 'Source' ? cause.original : new Error('SourceUnavailable'); throw cause;}}
-export async function materializeWithContext(db: Connection, store: AppStore, resources: readonly Resource[], writing: WritingContextReader | null, descriptors?: DescriptorAnswers): Promise<ContextText[]> {
+export async function materialize(db: Connection, store: AppStore, resources: readonly Resource[], descriptors?: DescriptorAnswers, ownership?: OwnershipAnswers): Promise<ContextText[]> {try {return await materializeWithContext(db, store, resources, null, descriptors, ownership);} catch (cause) {if (cause instanceof MaterializationError) throw cause.kind === 'Source' ? cause.original : new Error('SourceUnavailable'); throw cause;}}
+export async function materializeWithContext(db: Connection, store: AppStore, resources: readonly Resource[], writing: WritingContextReader | null, descriptors?: DescriptorAnswers, ownership?: OwnershipAnswers): Promise<ContextText[]> {
   try {if (resources.length > 32) throw new Error('InvalidInput'); const selected = new Set<string>(), context: ContextText[] = [];
     for (const resource of resources) {
       let key; try {key = Buffer.from(ResourceSerde.encode(resource)).toString();} catch {throw new Error('InvalidInput');} if (selected.has(key)) throw new Error('InvalidInput'); selected.add(key);
       switch (resource.kind) {
         case 'paperGroup': case 'manuscript': case 'noteGroup': {const scope = contextScope(store.writingResourceSource(), writing); await catalog.validatePartsWithScope(db, resource, resource.resourceId, resource.parts, scope); const current = await group.partsWithScope(db, resource, scope);
-          for (const part of current.filter(part => part.selected)) {const pieces = await materializeWithContext(db, store, [part.resource], writing, descriptors); for (const source of pieces) {let value: JsonValue; try {value = source.anchor === null ? {} : decodeJsonValue(Buffer.from(source.anchor));} catch {value = {};} if (value !== null && !isJsonObject(value)) throw new TypeError('cannot index a non-object source anchor'); const anchor = {...value, contextAccess: part.access, contextOwner: {kind: resource.kind === 'paperGroup' ? 'paper' : resource.kind === 'manuscript' ? 'manuscript' : 'note', resourceId: resource.resourceId}}; context.push({...source, anchor: Buffer.from(encodeCanonicalJsonValue(anchor)).toString()});}} break;
+          for (const part of current.filter(part => part.selected)) {const pieces = await materializeWithContext(db, store, [part.resource], writing, descriptors, ownership); for (const source of pieces) {let value: JsonValue; try {value = source.anchor === null ? {} : decodeJsonValue(Buffer.from(source.anchor));} catch {value = {};} if (value !== null && !isJsonObject(value)) throw new TypeError('cannot index a non-object source anchor'); const anchor = {...value, contextAccess: part.access, contextOwner: {kind: resource.kind === 'paperGroup' ? 'paper' : resource.kind === 'manuscript' ? 'manuscript' : 'note', resourceId: resource.resourceId}}; context.push({...source, anchor: Buffer.from(encodeCanonicalJsonValue(anchor)).toString()});}} break;
         }
-        case 'paperNotes': context.push(...await catalog.readingNotes(db, store, resource.resourceId, resource.excludedNoteIds)); break;
+        case 'paperNotes': context.push(...await catalog.readingNotes(db, store, resource.resourceId, resource.excludedNoteIds, ownership)); break;
         case 'paperMetadata': {const source = store.paperMetadataSource(); if (source === null) throw new Error('SourceUnavailable'); context.push(await catalog.metadata(db, resource.resourceId, source)); break;}
         case 'paperPortrait': {const metadata = store.paperMetadataSource(), portrait = store.paperPortraitSource(); if (metadata === null || portrait === null) throw new Error('SourceUnavailable'); context.push(await catalog.portrait(db, resource.resourceId, metadata, portrait)); break;}
         case 'structuredObject': {let value; try {value = await readText(db, resource.resourceId, null, true);} catch {throw new Error('SourceUnavailable');} context.push(catalog.source(resource.resourceId, 'structuredObject', value.text)); break;}

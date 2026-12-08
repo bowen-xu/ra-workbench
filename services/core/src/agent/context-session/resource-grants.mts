@@ -68,7 +68,7 @@ export async function noteReference(db: Connection, context: readonly ContextTex
     const current = origins === undefined ? inventories : observed === undefined ? undefined : new Map([[labelIdentity(selected), observed]]);
     const observedLabel = original === undefined ? undefined : answers?.get(original);
     const currentLabels = origins === undefined ? answers : observedLabel === undefined ? undefined : new Map([[labelIdentity(selected), observedLabel]]);
-    if (selected.kind === 'paperNotes' && !selected.excludedNoteIds.includes(page) && (await catalog.paperNotePages(db, selected.resourceId)).some(([id]) => id === page)) {try {access = AccessSerde.decode(encodeCanonicalJsonValue(parse(source.anchor).contextAccess??null));} catch {throw new Error('InvalidInput');}} else access = await group.noteAccess(db, selected, page, current, currentLabels, ownership);
+    if (selected.kind === 'paperNotes' && !selected.excludedNoteIds.includes(page) && (await catalog.paperNotePages(db, selected.resourceId, ownership)).some(([id]) => id === page)) {try {access = AccessSerde.decode(encodeCanonicalJsonValue(parse(source.anchor).contextAccess??null));} catch {throw new Error('InvalidInput');}} else access = await group.noteAccess(db, selected, page, current, currentLabels, ownership);
     if (access === null) continue; const identity = (await grants(db, [{kind: 'note', resourceId: page}], null))[0]; if (identity === undefined) throw new Error('SourceUnavailable'); const anchor = parse(identity.anchor); anchor.contextAccess = access; return {...identity, anchor: encode(anchor)};
   } return null;
 }

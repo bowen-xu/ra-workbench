@@ -8,9 +8,11 @@ import {RESOURCE_KINDS, type Resource} from './sources/contracts.mts';
 
 export type MemberOwnerAnswers = ReadonlyMap<string, boolean | Error>;
 export type NoteOwnerAnswers = ReadonlyMap<string, readonly string[] | Error>;
+export type OwnerNotesAnswers = ReadonlyMap<string, readonly string[] | Error>;
 export interface OwnershipAnswers {
   readonly memberOwners?: MemberOwnerAnswers;
   readonly noteOwners?: NoteOwnerAnswers;
+  readonly ownerNotes?: OwnerNotesAnswers;
   readonly providedKinds?: ReadonlySet<string>;
 }
 
@@ -19,6 +21,9 @@ export function memberOwnerKey(kind: string, resourceId: string, memberId: strin
 }
 export function noteOwnerKey(kind: string, noteId: string): string {
   return `${kind}:${noteId}`;
+}
+export function ownerNotesKey(kind: string, resourceId: string): string {
+  return `${kind}:${resourceId}`;
 }
 
 export async function observeNoteSourced(store: AppStore, noteId: string, signal?: AbortSignal): Promise<boolean | undefined> {
@@ -55,12 +60,14 @@ export async function observeOwnership(
   if (providers === null || resources.length > 32) return {};
   const memberOwners = new Map<string, boolean | Error>();
   const noteOwners = new Map<string, readonly string[] | Error>();
+  const ownerNotes = new Map<string, readonly string[] | Error>();
   const providedKinds = new Set<string>();
   const topNoteIds = new Set<string>(extraNoteIds);
   for (const resource of resources) {
     if (resource.kind === 'note') topNoteIds.add(resource.resourceId);
   }
   const fallbackNoteKind = RESOURCE_KINDS.find(kind => providers.provider(kind)?.noteOwners !== undefined);
+  const fallbackOwnerNotesKind = RESOURCE_KINDS.find(kind => providers.provider(kind)?.ownerNotes !== undefined);
   const askNote = async (kind: string, noteId: string): Promise<void> => {
     const key = noteOwnerKey(kind, noteId);
     if (noteOwners.has(key)) return;
@@ -78,10 +85,33 @@ export async function observeOwnership(
       noteOwners.set(key, cause instanceof Error ? cause : new Error('Unavailable', {cause}));
     }
   };
+  const askOwnerNotes = async (kind: string, resourceId: string): Promise<void> => {
+    const key = ownerNotesKey(kind, resourceId);
+    if (ownerNotes.has(key)) return;
+    try {
+      signal?.throwIfAborted();
+      const answer = await providers.question(kind, 'ownerNotes', {question: 'ownerNotes', kind, resourceId}, signal);
+      if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) throw new Error('Unavailable');
+      const row = answer as Record<string, unknown>;
+      if (row.kind !== kind || row.resourceId !== resourceId || !Array.isArray(row.noteIds) || !row.noteIds.every(item => typeof item === 'string')) {
+        throw new Error('Unavailable');
+      }
+      ownerNotes.set(key, [...row.noteIds]);
+    } catch (cause) {
+      signal?.throwIfAborted();
+      ownerNotes.set(key, cause instanceof Error ? cause : new Error('Unavailable', {cause}));
+    }
+  };
   for (const resource of resources) {
-    if ('excludedNoteIds' in resource && fallbackNoteKind !== undefined) {
-      const targetKind = providers.provider(resource.kind)?.noteOwners !== undefined ? resource.kind : fallbackNoteKind;
-      for (const noteId of [...topNoteIds, ...resource.excludedNoteIds]) await askNote(targetKind, noteId);
+    if ('excludedNoteIds' in resource) {
+      if (fallbackNoteKind !== undefined) {
+        const targetKind = providers.provider(resource.kind)?.noteOwners !== undefined ? resource.kind : fallbackNoteKind;
+        for (const noteId of [...topNoteIds, ...resource.excludedNoteIds]) await askNote(targetKind, noteId);
+      }
+      if (fallbackOwnerNotesKind !== undefined) {
+        const targetOwnerKind = providers.provider(resource.kind)?.ownerNotes !== undefined ? resource.kind : fallbackOwnerNotesKind;
+        await askOwnerNotes(targetOwnerKind, resource.resourceId);
+      }
       continue;
     }
     if (!('parts' in resource) || resource.kind === 'noteGroup') continue;
@@ -123,10 +153,14 @@ export async function observeOwnership(
       }
       for (const noteId of noteIds) await askNote(resource.kind, noteId);
     }
+    if (provider.ownerNotes !== undefined) {
+      await askOwnerNotes(resource.kind, resource.resourceId);
+    }
   }
   return {
     ...(memberOwners.size > 0 ? {memberOwners} : {}),
     ...(noteOwners.size > 0 ? {noteOwners} : {}),
+    ...(ownerNotes.size > 0 ? {ownerNotes} : {}),
     ...(providedKinds.size > 0 ? {providedKinds} : {}),
   };
 }
