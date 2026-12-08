@@ -40,7 +40,7 @@ export async function directoryFixture(t: TestContext, mode = 'normal') {
   await writePackage(join(f.packages, 'sample-directories'), 'sample-directories', [
     'create table sample_directories__items(id text primary key,label text not null);',
   ], {capability: 'sample.directories', participants: ['core.directory-probe'], operations: [['list_directories', 'read']],
-    agent: {contextSources: [{kind: 'manuscript', directory: 'list_directories'}]},
+    agent: {contextSources: [{kind: 'noteGroup', directory: 'list_directories'}]},
     statements: {item: ['read', 'select label from sample_directories__items where id=?1', [['text', false]], [['text', false]]]},
     backend: `#!/usr/bin/env node
 import {serveBackend,BackendFailure,encodeFrame} from ${JSON.stringify(sdk)};
@@ -51,16 +51,16 @@ await serveBackend({async list_directories({payload,read,callParticipant}) {
  if(n===2&&${JSON.stringify(mode)}==='fail')throw new BackendFailure('synthetic_directory_refused','synthetic refusal',{marker:'second'});
  if(n===2&&${JSON.stringify(mode)}==='crash')process.exit(3);
  if(n===2&&${JSON.stringify(mode)}==='protocol')process.stdout.write(encodeFrame({type:'ready',protocolVersion:1}));
- if(n===2&&${JSON.stringify(mode)}==='missing')return {manuscripts:[]};
+ if(n===2&&${JSON.stringify(mode)}==='missing')return {directories:[]};
  const row=(await read('item',[{kind:'text',value:id}]))[0];
- return {manuscripts:row?[{id,title:n===2&&${JSON.stringify(mode)}==='rename'?'Final title':row[0].value}]:[]};
+ return {directories:row?[{id,title:n===2&&${JSON.stringify(mode)}==='rename'?'Final title':row[0].value}]:[]};
 }}, {input:process.stdin,write:bytes=>process.stdout.write(bytes)});
 `});
   if (mode === 'rival') await writePackage(join(f.packages, 'a-rival'), 'a-rival', [], {
     capability: 'sample.directories', operations: [['list_directories', 'read']], statements: {},
     backend: `#!/usr/bin/env node
 import {serveBackend} from ${JSON.stringify(sdk)};
-await serveBackend({async list_directories(){return {manuscripts:[{id:${JSON.stringify(target)},title:'Wrong provider'}]};}},
+await serveBackend({async list_directories(){return {directories:[{id:${JSON.stringify(target)},title:'Wrong provider'}]};}},
  {input:process.stdin,write:bytes=>process.stdout.write(bytes)});
 `});
   const app = await start(t, f, 2_000, {participants, backendEnvironment: async (_id, store) => {

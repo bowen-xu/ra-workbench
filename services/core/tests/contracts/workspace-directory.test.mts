@@ -113,8 +113,8 @@ test('ordinary injected providers keep reads; directory changes require the expl
   const f = await directoryFixture(t);
   let asked = 0;
   const {providers} = ContextSourceProviders.new([{pluginId: 'sample-injection', packageKey: 'a'.repeat(64),
-    contextSources: [{kind: 'manuscript', directory: 'list_directories', directoryCapability: 'sample.directories'}]}], async () => {
-    asked++; return {manuscripts: [{id: f.target, title: 'Injected title'}]};
+    contextSources: [{kind: 'noteGroup', directory: 'list_directories', directoryCapability: 'sample.directories'}]}], async () => {
+    asked++; return {directories: [{id: f.target, title: 'Injected title'}]};
   });
   assert.ok(providers);
   assert.equal(providers.withQuestionScope, undefined);
