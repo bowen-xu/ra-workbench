@@ -1,4 +1,5 @@
 import type { AppStore } from '../storage/app-store.mts';
+import { observeActivePdfHash } from './attachment-questions.mts';
 import { DoclingError } from './error.mts';
 import type { DoclingServiceManager } from './manager.mts';
 import type { DoclingParseRunDetail, JsonValue } from './model.mts';
@@ -115,6 +116,8 @@ function field(value: JsonValue | undefined, name: string): JsonValue | undefine
     ? (value as Readonly<Record<string, JsonValue>>)[name] : undefined;
 }
 async function currentHash(store: AppStore, item: string, attachment: string): Promise<string> {
+  const observed = await observeActivePdfHash(store, item, attachment);
+  if (observed !== undefined) return observed;
   const guard = await store.connection();
   try {
     const row = await guard.raw.get<{ content_sha256: string }>(`select a.content_sha256 from attachments a
