@@ -23,7 +23,7 @@ import {PluginDataService} from '../../src/plugin-data/service.mts';
 import {decodeContextSources, type PluginContextSource} from '../../src/plugin-data/context-sources.mts';
 import {RESOURCE_KINDS, type Resource, type ResourceKind} from '../../src/agent/context-session/sources/contracts.mts';
 import {ContextSourceProviders} from '../../src/agent/context-session/source-providers.mts';
-import {searchResources} from '../../src/agent/context-session/index.mts';
+import {searchCatalog, searchResources} from '../../src/agent/context-session/index.mts';
 import {Error as ContextSessionError} from '../../src/agent/context-session/error.mts';
 import {grants} from '../../src/agent/context-session/resource-grants.mts';
 import {askLabels, labelIdentity} from '../../src/agent/context-session/label-questions.mts';
@@ -61,7 +61,9 @@ const SEARCH_HANDLER = `  async ${SEARCH}({payload, operation}) {
     if (request.query === 'misshapen') return {not: 'a search'};
     const resource = request.kind === 'paper' ? {kind: 'paper', resourceId: 'served-item', attachmentId: 'served-att', pageIndex: null}
       : request.kind === 'manuscriptFile' ? {kind: 'manuscriptFile', resourceId: ${JSON.stringify(PAGE(2))}, path: 'served.tex'}
-      : {kind: request.kind, resourceId: ${JSON.stringify(PAGE(3))}};
+      : request.kind === ${JSON.stringify(RESOURCE_KINDS[0])} || request.kind === ${JSON.stringify(RESOURCE_KINDS[1])}
+        ? {kind: request.kind, resourceId: ${JSON.stringify(PAGE(3))}, parts: [], newMemberAccess: 'readWrite', groupAccess: 'readWrite'}
+        : {kind: request.kind, resourceId: ${JSON.stringify(PAGE(3))}};
     return {candidates: [{resource, label: [operation, request.kind, request.query].join(' ')}]};
   },
 `;
@@ -408,4 +410,24 @@ test('a kind whose provider declares only a question is read by Core as it alway
   assert.equal((read.value.text as string).includes(BODIES[0]), true, String(read.value.text)); assert.equal((read.value.text as string).includes('[note]'), false, String(read.value.text));
   const found = output(await owner.authorizeAndExecute(call('research_search_sources', {query: 'zephyr'})));
   assert.equal(found.isError, false, JSON.stringify(found.value)); assert.equal(found.value.total, 2);
+});
+
+test('catalog search asks group kinds declaring search through their backend and appends Core template catalog entries', async t => {
+  const f = await fixture(t);
+  const firstGroup = RESOURCE_KINDS[0]!, secondGroup = RESOURCE_KINDS[1]!;
+  await writePackage(join(f.packages, SHELVES), SHELVES, [migrationOf(SHELVES)], {backend: BACKEND, statements: statementsOf(SHELVES), operations: [[OPERATION, 'read'], [SEARCH, 'read']], capability: CAPABILITY,
+    agent: {contextSources: [{kind: firstGroup, search: SEARCH}, {kind: secondGroup, search: SEARCH}]}});
+  pluginDirectory(t, f);
+  const h = await launch(f);
+  await seedPages(h.store);
+  const results = await searchCatalog(h.store, 'Page');
+  assert.equal(results[0]?.resource.kind, firstGroup);
+  assert.equal(results[0]?.label, `${SEARCH} ${firstGroup} Page`);
+  assert.equal(results.filter(row => row.resource.kind === 'noteGroup').length, 5);
+  assert.equal(results.at(-1)?.resource.kind, secondGroup);
+  assert.equal(results.at(-1)?.label, `${SEARCH} ${secondGroup} Page`);
+  const all = await searchCatalog(h.store, '');
+  assert.equal(all.at(-1)?.resource.kind, 'templateCatalog');
+  await assert.rejects(searchCatalog(h.store, 'x'.repeat(513)), searchRefused('InvalidInput'));
+  for (const query of ['crash', 'misshapen']) await assert.rejects(searchCatalog(h.store, query), searchRefused('Unavailable'));
 });

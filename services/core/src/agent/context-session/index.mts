@@ -15,6 +15,7 @@ import * as queue from './queue.mts';
 import * as recommendation from './recommendation.mts';
 import {materializeIn, materializeWithContext} from './preparation.mts';
 import {askSearch} from './sources/search-questions.mts';
+import {askCatalogSearch} from './catalog-questions.mts';
 import {observePreparationLabels} from './label-questions.mts';
 import {observeInventory, type InventoryAnswers} from './inventory-questions.mts';
 import {observeOwnership, type OwnershipAnswers} from './ownership-questions.mts';
@@ -48,9 +49,10 @@ export async function searchResources(store: AppStore, query: string): Promise<s
 export const agentSearchContextCatalog = (store: AppStore, query: string): Promise<sources.Selection[]> => searchCatalog(store, query);
 export async function searchCatalog(store: AppStore, query: string): Promise<sources.Selection[]> {
   try{
-  const note = store.nativeNoteTrace(), writing = store.nativeWritingContext(); if ((note !== null || writing !== null) && Buffer.byteLength(query) > 512) throw new Error('InvalidInput');
+  const answered = await askCatalogSearch(store, query);
+  const note = answered?.primaryGroups !== undefined ? null : store.nativeNoteTrace(), writing = answered?.directoryGroups !== undefined ? null : store.nativeWritingContext(); if ((note !== null || writing !== null) && Buffer.byteLength(query) > 512) throw new Error('InvalidInput');
   const papers = note === null ? null : await note.service.contextCatalogResources(note.packageKey), manuscripts = writing === null ? null : await writing.contextCatalogResources();
-  const guard = await store.connection(); try {const source = store.contextCatalogSource(); if (manuscripts !== null) return await catalog.searchWithReaders(guard.raw, query, papers ?? (source.searchPapers === null ? null : paperCatalogReader(source)), manuscripts); return await (papers === null ? catalog.search(source, guard.raw, query, store.writingResourceSource()) : catalog.searchWithPapers(source, guard.raw, query, store.writingResourceSource(), papers));} finally {await guard.close();}
+  const guard = await store.connection(); try {const source = store.contextCatalogSource(); if (manuscripts !== null) return await catalog.searchWithReaders(guard.raw, query, papers ?? (source.searchPapers === null ? null : paperCatalogReader(source)), manuscripts, answered); return await (papers === null ? catalog.search(source, guard.raw, query, store.writingResourceSource(), answered) : catalog.searchWithPapers(source, guard.raw, query, store.writingResourceSource(), papers, answered));} finally {await guard.close();}
 
   }catch(cause){if(cause instanceof ContextCatalogReadError)throw Error.fromCatalog(cause);throw cause;}
 }
