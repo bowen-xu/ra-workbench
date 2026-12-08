@@ -21,3 +21,15 @@ export function coreBindingTargetQuery(kind: string): string | undefined {
     default: return undefined;
   }
 }
+
+export function bindingTargetSql(kind: string, targetConfirmed: boolean): string | null | undefined {
+  if (kind === 'note') {
+    return targetConfirmed
+      ? 'select exists(select 1 from note_pages p where p.id=?1) as present'
+      : coreBindingTargetQuery(kind);
+  }
+  if (kind === 'readingNote') {
+    return targetConfirmed ? null : coreBindingTargetQuery(kind);
+  }
+  return undefined;
+}

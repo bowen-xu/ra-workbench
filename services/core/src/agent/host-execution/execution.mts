@@ -18,7 +18,7 @@ import {freeze as freezeSkills} from '../skills/packages.mts';
 import {HookWorkspace, type HookWorkspaceSource} from '../compaction-hook-config/native/workspace.mts';
 import {HookCommandError} from '../compaction-hook-process.mts';
 import {ComposedToolExecutor} from '../composed-tools.mts';
-import {grant, type HostTools} from '../host-execution.mts';
+import {grantForStore, type HostTools} from '../host-execution.mts';
 class Host extends ShellHost implements HookWorkspaceSource {
   private initialized: WorkspaceShellHost | null = null;
   private preparing: Promise<WorkspaceShellHost> | null = null;
@@ -33,13 +33,12 @@ class Host extends ShellHost implements HookWorkspaceSource {
   }
   private async initialize(): Promise<WorkspaceShellHost> {
     const {store, record, manifest, revision, registry} = this;
-    let guard; try {guard = await store.connection();} catch {throw new RunError('EventSink');}
-    try {if (await grant(guard.raw, record) !== revision) throw new RunError('ToolRejected');} finally {await guard.close();}
+    if (await grantForStore(store, record) !== revision) throw new RunError('ToolRejected');
     let root = store.agentWorkspaceDirectory();
     try {await mkdir(root, {recursive: true}); root = await realpath(root);} catch {throw new RunError('ToolRejected');}
     let workspaces; try {workspaces = await WorkspaceStore.open(root, async () => {});} catch {throw new RunError('ToolRejected');}
     let saved: {manifest_json: string} | undefined;
-    try {guard = await store.connection();} catch {throw new RunError('EventSink');}
+    let guard; try {guard = await store.connection();} catch {throw new RunError('EventSink');}
     try {try {saved = await guard.raw.get('select manifest_json from agent_host_execution_workspaces where turn_id=?1', [record.turn_id]);} catch {throw new RunError('EventSink');}} finally {await guard.close();}
     let lease;
     if (saved !== undefined) {
@@ -58,8 +57,7 @@ class Host extends ShellHost implements HookWorkspaceSource {
     const readOnly = await freezeSkills(store, record, work), protectedPaths = await sandbox.protectedPaths(store, work), expected = structuredClone(manifest.identity);
     const authorize = async (scope: WorkspaceIdentity, _request: ShellRequest): Promise<void> => {
       if (!sameScope(scope, expected)) throw new RunError('ToolRejected');
-      let current; try {current = await store.connection();} catch {throw new RunError('EventSink');}
-      try {if (await grant(current.raw, record) !== revision) throw new RunError('ToolRejected');} finally {await current.close();}
+      if (await grantForStore(store, record) !== revision) throw new RunError('ToolRejected');
     };
     return (await WorkspaceShellHost.new(lease, registry, protectedPaths, authorize)).withReadOnly(readOnly);
   }
@@ -67,8 +65,9 @@ class Host extends ShellHost implements HookWorkspaceSource {
   async launch(registry: ProcessRegistry, scope: WorkspaceIdentity, request: ExecRequest): Promise<string> {return (await this.get()).launch(registry, scope, request);}
   async authorizeArtifactRead(record: SubmissionRecord): Promise<void> {
     if (!ownedValueEqual(record, this.record)) throw new compaction_hooks.HookContextError();
-    let guard; try {guard = await this.store.connection();} catch {throw new compaction_hooks.HookContextError();}
-    try {let revision; try {revision = await grant(guard.raw, record);} catch {throw new compaction_hooks.HookContextError();} if (revision !== this.revision) throw new compaction_hooks.HookContextError();} finally {await guard.close();}
+    let revision: string | null;
+    try {revision = await grantForStore(this.store, record);} catch {throw new compaction_hooks.HookContextError();}
+    if (revision !== this.revision) throw new compaction_hooks.HookContextError();
   }
   async prepare(record: SubmissionRecord): Promise<HookWorkspace> {
     if (!ownedValueEqual(record, this.record)) throw new ModelError('Unavailable');
@@ -76,22 +75,19 @@ class Host extends ShellHost implements HookWorkspaceSource {
     const expected = structuredClone(this.manifest.identity), {store, revision} = this;
     return HookWorkspace.fromShellHost(host, async scope => {
       if (!sameScope(scope, expected)) throw new HookCommandError();
-      let guard; try {guard = await store.connection();} catch {throw new HookCommandError();}
-      try {let actual; try {actual = await grant(guard.raw, record);} catch {throw new HookCommandError();} if (actual !== revision) throw new HookCommandError();} finally {await guard.close();}
+      let actual: string | null;
+      try {actual = await grantForStore(store, record);} catch {throw new HookCommandError();}
+      if (actual !== revision) throw new HookCommandError();
     });
   }
 }
 export async function registration(store: AppStore, record: SubmissionRecord, sessions: AgentSessionService, existing: OwnedToolRegistration): Promise<OwnedToolRegistration> {return (await registrationWithHooks(store, record, sessions, existing)).tools;}
 export async function registrationWithHooks(store: AppStore, record: SubmissionRecord, sessions: AgentSessionService, existing: OwnedToolRegistration): Promise<HostTools> {
   const frozen = structuredClone(record);
-  let guard; try {guard = await store.connection();} catch {throw new RunError('EventSink');}
-  let revision: string | null, manifest: WorkspaceManifest;
-  try {
-    revision = await grant(guard.raw, frozen);
-    if (revision === null) return {tools: existing, workspace: null};
-    const files = frozen.input.context.map((context, index) => ({file: {path: `context/${index}.txt`, version: fileVersion(Buffer.from(context.text), false)}, source: {resource_id: context.sourceId, revision: context.revision, editor: null}}));
-    manifest = {schema_version: 1, identity: {lease_id: frozen.turn_id, conversation_id: frozen.conversation_id, turn_id: frozen.turn_id, environment_id: `host:${frozen.conversation_id}`}, files};
-  } finally {await guard.close();}
+  const revision = await grantForStore(store, frozen);
+  if (revision === null) return {tools: existing, workspace: null};
+  const files = frozen.input.context.map((context, index) => ({file: {path: `context/${index}.txt`, version: fileVersion(Buffer.from(context.text), false)}, source: {resource_id: context.sourceId, revision: context.revision, editor: null}}));
+  const manifest: WorkspaceManifest = {schema_version: 1, identity: {lease_id: frozen.turn_id, conversation_id: frozen.conversation_id, turn_id: frozen.turn_id, environment_id: `host:${frozen.conversation_id}`}, files};
   const registry = sessions.processes(), scope = structuredClone(manifest.identity);
   let mapping = record.input.context.map((context, index) => `\n- ${context.sourceId}: context/${index}.txt`).join('');
   const host = new Host(store, record, manifest, revision, registry), shell = new ShellTools(registry, scope, host);

@@ -18,6 +18,7 @@ import {RetrievalSelectionSerde, RetrievalScope, RetrievalContextError, consumeI
 import {freezeApplication, validateMentions} from './skills/injection.mts';
 import {freezeGrants} from './skills/steering.mts';
 import {Resource, Selection, SourceReceipt, materializeContexts} from './note-submission/source.mts';
+import {observeNoteSessionTargetFromStore, type NoteSessionTargetObservation} from '../notes/reading-source-questions.mts';
 import * as profile from './note-submission/profile.mts';
 import * as nativeTrace from './note-submission/native-trace.mts';
 import {NativeDiagnostic} from './note-submission/native-diagnostic.mts';
@@ -46,15 +47,20 @@ async function transaction<T>(store: AppStore, behavior: 'IMMEDIATE' | 'DEFERRED
 }
 /** Used by the original preflight/capture phases; all guards end before a Native wait. */
 export const readTransaction = <T,>(store: AppStore, operation: (tx: Connection) => Promise<T>): Promise<T> => owned(() => transaction(store, 'DEFERRED', true, operation));
+async function observeNoteTarget(store: AppStore, resource: Resource): Promise<NoteSessionTargetObservation | undefined> {
+  try {return await observeNoteSessionTargetFromStore(store, {kind: resource.kind, id: resource.id()});}
+  catch {throw new Error('Unavailable');}
+}
 async function prepareSelectedWithRoute<T>(store: AppStore, models: AgentModelResolver, request: SelectedRequest, route: 'existing' | 'nativePage', persist: Persist<T>): Promise<T> {
   const receipt: SourceReceipt = {conversationId: request.conversationId, requestId: request.requestId, resource: request.context.resource()}; SourceReceipt.validate(receipt);
   try {request.context.validate();} catch (cause) {throw contextError(cause);} if (rustTrim(request.text) === '' || Buffer.byteLength(request.text) > 1_048_576) throw new Error('InvalidInput');
-  await owned(async () => {let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');} try {await SourceReceipt.checkBinding(receipt, guard.raw);} finally {await guard.close();}});
+  const observed = await observeNoteTarget(store, receipt.resource);
+  await owned(async () => {let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');} try {await SourceReceipt.checkBinding(receipt, guard.raw, observed);} finally {await guard.close();}});
   let model; try {model = await models.prepare('Notes', request.model === null ? null : toAgentModelSelection(request.model));} catch {throw new Error('ModelUnavailable');}
   const identity = model.identity(), reasoningEffort = model.reasoningEffort(), serviceTier = model.serviceTier();
   const preparedTrace = route === 'existing' ? null : await nativeTrace.prepare(store, request, receipt);
   return owned(() => transaction(store, 'IMMEDIATE', true, async tx => {
-    await SourceReceipt.checkBinding(receipt, tx); const contexts = await materializeContexts(tx, request.context, request.userInput);
+    await SourceReceipt.checkBinding(receipt, tx, observed); const contexts = await materializeContexts(tx, request.context, request.userInput, observed);
     if (request.retrieval !== null) {
       let retrieved;
       if (preparedTrace !== null) {try {request.retrieval.validate();} catch {throw new Error('InvalidInput');} retrieved = await preparedTrace.consumeIn(tx);}
@@ -73,7 +79,7 @@ async function prepareSelectedWithRoute<T>(store: AppStore, models: AgentModelRe
 }
 export function validateReceipt(receipt: Receipt): void {if ([receipt.conversationId, receipt.requestId, receipt.pageId].some(isNilUuid)) throw new Error('InvalidInput');}
 export async function restore(store: AppStore, receipt: Receipt): Promise<SubmissionRecord> {validateReceipt(receipt); return restoreSelected(store, {conversationId: receipt.conversationId, requestId: receipt.requestId, resource: Resource.Page(receipt.pageId)});}
-export async function restoreSelected(store: AppStore, receipt: SourceReceipt): Promise<SubmissionRecord> {SourceReceipt.validate(receipt); return owned(() => transaction(store, 'DEFERRED', false, async tx => {await SourceReceipt.checkBinding(receipt, tx); let record; try {record = await read(tx, receipt.conversationId, receipt.requestId);} catch (cause) {throw submissionError(cause);} if (record === null) throw new Error('Unavailable'); validateRecord(record, receipt.resource); return record;}));}
+export async function restoreSelected(store: AppStore, receipt: SourceReceipt): Promise<SubmissionRecord> {SourceReceipt.validate(receipt); const observed = await observeNoteTarget(store, receipt.resource); return owned(() => transaction(store, 'DEFERRED', false, async tx => {await SourceReceipt.checkBinding(receipt, tx, observed); let record; try {record = await read(tx, receipt.conversationId, receipt.requestId);} catch (cause) {throw submissionError(cause);} if (record === null) throw new Error('Unavailable'); validateRecord(record, receipt.resource); return record;}));}
 export function validateRecord(record: SubmissionRecord, resource: Resource): void {
   const contexts = record.input.context; if (contexts.some(source => source.kind !== 'note' && source.kind !== 'retrieval') || contexts.filter(source => source.kind === 'note').length !== 1 || contexts.filter(source => source.kind === 'retrieval').length > 1) throw new Error('Unbound');
   const source = contexts.find(source => source.kind === 'note')!; let anchor;
@@ -86,6 +92,15 @@ export function validateRecord(record: SubmissionRecord, resource: Resource): vo
   }
   profile.validate(record.input, resource);
 }
-export async function checkBinding(db: Connection, conversation: string, page: string): Promise<void> {let allowed; try {allowed = (await db.get("select exists(select 1 from agent_conversation_bindings b\n         join agent_conversations c on c.id=b.conversation_id join note_pages n on n.id=b.resource_id\n         where b.conversation_id=?1 and b.resource_kind='note' and b.resource_id=?2\n         and c.archived=0 and n.status='active'\n         and not exists(select 1 from reading_note_sources s where s.page_id=n.id)) as allowed", [conversation, page]))?.allowed;} catch {throw new Error('Unavailable');} if (!Boolean(allowed)) throw new Error('Unbound');}
+export async function checkBinding(db: Connection, conversation: string, page: string, isSourced?: boolean): Promise<void> {
+  if (isSourced === true) throw new Error('Unbound');
+  let allowed;
+  try {
+    allowed = isSourced === false
+      ? (await db.get("select exists(select 1 from agent_conversation_bindings b\n         join agent_conversations c on c.id=b.conversation_id join note_pages n on n.id=b.resource_id\n         where b.conversation_id=?1 and b.resource_kind='note' and b.resource_id=?2\n         and c.archived=0 and n.status='active') as allowed", [conversation, page]))?.allowed
+      : (await db.get("select exists(select 1 from agent_conversation_bindings b\n         join agent_conversations c on c.id=b.conversation_id join note_pages n on n.id=b.resource_id\n         where b.conversation_id=?1 and b.resource_kind='note' and b.resource_id=?2\n         and c.archived=0 and n.status='active'\n         and not exists(select 1 from reading_note_sources s where s.page_id=n.id)) as allowed", [conversation, page]))?.allowed;
+  } catch {throw new Error('Unavailable');}
+  if (!Boolean(allowed)) throw new Error('Unbound');
+}
 export function contextError(cause: unknown): Error {if (!(cause instanceof NoteContextError)) throw cause; return new Error(cause.kind);}
 export function submissionError(cause: unknown): Error {const code = cause !== null && typeof cause === 'object' && 'code' in cause ? cause.code : ''; return new Error(code === 'InvalidInput' ? 'InvalidInput' : code === 'Conflict' ? 'Conflict' : 'Unavailable');}

@@ -14,6 +14,8 @@ import type {PluginSubmissionKind} from '../plugin-data/submission-kinds.mts';
 import type {AppStore} from '../storage/index.mts';
 import {hostInstructions} from './host-instructions.mts';
 import {coreBindingTargetQuery} from './binding-kinds.mts';
+import type {ContextSourceProviders} from './context-session/source-providers.mts';
+import {findNoteOwnersKind, observeNotePageSourced, observeReadingBlockPage} from '../notes/reading-source-questions.mts';
 import type {Scope} from './kind-submission/scope.mts';
 import type {PreparationObservations} from './context-session/label-questions.mts';
 
@@ -155,8 +157,32 @@ export class SessionKindProviders {
  * package's answer, asked before Core takes its own connection, as the scope of a session
  * is. Core's own kinds are looked up in their tables inside Core's transaction instead,
  * and answer false. A kind that no selected package provides cannot be bound. */
-export async function confirmBindingTarget(providers: SessionKindProviders | null, binding: {readonly kind: string; readonly resourceId: string}): Promise<boolean> {
-  if (coreBindingTargetQuery(binding.kind) !== undefined) return false;
+export async function confirmBindingTarget(
+  providers: SessionKindProviders | null,
+  binding: {readonly kind: string; readonly resourceId: string},
+  contextSources?: ContextSourceProviders | null,
+): Promise<boolean> {
+  if (coreBindingTargetQuery(binding.kind) !== undefined) {
+    const sources = contextSources ?? null;
+    if (findNoteOwnersKind(sources) === undefined) return false;
+    if (binding.kind === 'note') {
+      let isSourced: boolean | undefined;
+      try {isSourced = await observeNotePageSourced(sources, binding.resourceId);}
+      catch {throw new SessionKindFailure('unavailable');}
+      if (isSourced === undefined) return false;
+      if (isSourced) throw new SessionKindFailure('unbound');
+      return true;
+    }
+    if (binding.kind === 'readingNote') {
+      let observed: {readonly pageId: string | null} | undefined;
+      try {observed = await observeReadingBlockPage(sources, binding.resourceId);}
+      catch {throw new SessionKindFailure('unavailable');}
+      if (observed === undefined) return false;
+      if (observed.pageId === null) throw new SessionKindFailure('unbound');
+      return true;
+    }
+    return false;
+  }
   if (providers === null || providers.provider(binding.kind) === null) throw new SessionKindFailure('unavailable');
   await providers.check(binding.kind, {conversationId: null, resourceId: binding.resourceId, submission: null});
   return true;
