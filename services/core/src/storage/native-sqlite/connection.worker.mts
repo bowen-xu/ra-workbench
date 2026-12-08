@@ -42,6 +42,7 @@ function backup(token: number): NativeBackup {
 }
 async function execute(request: Command): Promise<unknown> {
   switch (request.op) {
+    case 'streamTextColumn': return statement(request.token).streamTextColumn(request.descriptor, request.signal);
     case 'exec': await db.exec(request.sql); return;
     case 'get': return db.get(request.sql, ...request.values);
     case 'all': return db.all(request.sql, ...request.values);

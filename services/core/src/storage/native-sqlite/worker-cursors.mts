@@ -1,6 +1,6 @@
-import type {TypedSqlRow, MutationResult, Statement} from '../connection.mts';
+import type {TypedSqlRow, MutationResult, Statement, TextColumnStreamResult} from '../connection.mts';
 import type {WorkerConnection} from './worker-connection.mts';
-import {number} from './worker-protocol.mts';
+import {number, record} from './worker-protocol.mts';
 import {row, rows, mutation, typedRow} from './worker-values.mts';
 import {NativeSqliteError} from './types.mts';
 import {statementCounter, statementCount} from './statement-status.mts';
@@ -15,6 +15,20 @@ export class WorkerStatement implements Statement, AsyncDisposable {
   }
   async bind(...values: unknown[]): Promise<this> {await this.execute('bind', values); return this;}
   async getTyped(): Promise<TypedSqlRow | undefined> {return typedRow(await this.execute('getTyped'));}
+  async streamTextColumn(descriptor: number, signal?: AbortSignal): Promise<TextColumnStreamResult> {
+    if (this.finalizing !== undefined) throw new NativeSqliteError(21, 'statement_finalized');
+    const shared = new SharedArrayBuffer(4), state = new Int32Array(shared);
+    const cancel = (): void => {Atomics.store(state, 0, 1);};
+    signal?.addEventListener('abort', cancel, {once: true}); if (signal?.aborted) cancel();
+    try {
+      const result = await this.owner.executeColumnStream({op: 'streamTextColumn', token: this.token, descriptor, signal: shared});
+      if (signal?.aborted) throw new Error('SQLITE_COLUMN_STREAM_CANCELLED');
+      if (!record(result) || typeof result.rows !== 'number' || !Number.isSafeInteger(result.rows) || result.rows < 0
+        || typeof result.byteSize !== 'number' || !Number.isSafeInteger(result.byteSize) || result.byteSize < 0
+        || typeof result.sha256 !== 'string' || !/^[0-9a-f]{64}$/u.test(result.sha256)) throw new Error('SQLITE_COLUMN_STREAM_RESULT_INVALID');
+      return {rows: result.rows, byteSize: result.byteSize, sha256: result.sha256};
+    } finally {signal?.removeEventListener('abort', cancel);}
+  }
   async status(counter: number, reset = false): Promise<number> {
     if (this.finalizing !== undefined) throw new NativeSqliteError(21, 'statement_finalized');
     statementCounter(counter);

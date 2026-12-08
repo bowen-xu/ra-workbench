@@ -181,6 +181,17 @@ export class WorkerConnection implements Connection, AsyncDisposable {
     finally {await sharedReservation?.close(); reservation?.close();}
   });}
   release(command: Command): Promise<void> {return this.closing ?? this.execute(command).then(() => undefined);}
+  /** A file descriptor cannot be released while a failed worker might still
+   * write it. A protocol fault can leave a live worker: this deliberately
+   * remains pending until real exit, potentially indefinitely. Original close
+   * may reject meanwhile; that rejection is not physical cleanup evidence. */
+  async executeColumnStream(command: Extract<Command, {op: 'streamTextColumn'}>): Promise<unknown> {
+    try {return await this.execute(command);}
+    catch (cause) {
+      if (this.fault !== undefined) await this.exited;
+      throw cause;
+    }
+  }
   private configureCommand(command: Command): void {
     if (this.callbackContext.getStore()?.active) throw new NativeSqliteError(21, 'callback_reentry');
     if (!this.open || this.closing !== undefined) throw new NativeSqliteError(21, 'closed');

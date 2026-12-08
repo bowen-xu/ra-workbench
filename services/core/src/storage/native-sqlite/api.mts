@@ -49,10 +49,10 @@ export function asynchronous(fn: ForeignFunction, args: readonly unknown[]): Pro
     else resolve(value);
   }));
 }
-export function copyBytes(pointer: unknown, length: number): Buffer {
+export function copyBytes(pointer: unknown, length: number, offset = 0): Buffer {
   if (length === 0) return Buffer.alloc(0);
-  if (!Number.isSafeInteger(length) || length < 0 || pointer == null) throw new NativeSqliteError(20, 'column_bytes');
-  const value: unknown = koffi.decode(pointer, koffi.array('uint8_t', length));
+  if (!Number.isSafeInteger(length) || length < 0 || !Number.isSafeInteger(offset) || offset < 0 || pointer == null) throw new NativeSqliteError(20, 'column_bytes');
+  const value: unknown = koffi.decode(pointer, offset, koffi.array('uint8_t', length));
   if (value instanceof Uint8Array) return Buffer.from(value);
   if (Array.isArray(value) && value.every(byte => typeof byte === 'number' && Number.isInteger(byte) && byte >= 0 && byte <= 255)) return Buffer.from(value);
   throw new NativeSqliteError(20, 'column_bytes');

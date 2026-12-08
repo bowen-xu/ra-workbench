@@ -1,4 +1,5 @@
-import type {TypedSqlRow} from '../connection.mts';
+import type {TypedSqlRow, TextColumnStreamResult} from '../connection.mts';
+import {streamTextColumn} from './column-stream.mts';
 import type {SqlStorageType} from '../sql-values.mts';
 import {statementCounter, statementCount} from './statement-status.mts';
 import {AsyncLocalStorage} from 'node:async_hooks';
@@ -307,12 +308,14 @@ export class NativeStatement {
   readonly parameterCount: number;
   private done=false;
   private stepFailed=false;
+  private bound=false;
+  private stepped=false;
   private finalizing:Promise<void>|undefined;
   constructor(private readonly owner:NativeConnection,private readonly handle:unknown, private readonly integerMode?: IntegerMode){this.columns=Array.from({length:owner.api.count(handle)},(_,index)=>({name:String(owner.api.columnName(handle,index))}));this.readonly=owner.api.readonly(handle)!==0;this.parameterCount=owner.api.parameterCount(handle);}
   private active():void{if(this.finalizing!==undefined)throw new NativeSqliteError(21,'statement_finalized');}
-  bind(...args:unknown[]):Promise<this>{return this.owner.exclusive(async()=>{this.active();const api=this.owner.api;api.reset(this.handle);this.owner.check(api.clearBindings(this.handle),'clear_bindings');this.done=false;this.stepFailed=false;const values=parameters(args),count:number=api.parameterCount(this.handle);
+  bind(...args:unknown[]):Promise<this>{return this.owner.exclusive(async()=>{this.active();this.bound=false;const api=this.owner.api;api.reset(this.handle);this.owner.check(api.clearBindings(this.handle),'clear_bindings');this.done=false;this.stepFailed=false;this.stepped=false;const values=parameters(args),count:number=api.parameterCount(this.handle);
     if(Array.isArray(values)){if(values.length!==count)throw new NativeSqliteError(25,'parameter_count_mismatch');for(let i=0;i<count;i++)this.bindValue(i+1,values[i]);}
-    else{for(let i=1;i<=count;i++){const key:unknown=api.parameterName(this.handle,i);if(typeof key!=='string')throw new NativeSqliteError(25,'invalid_parameter_name');const short=key.slice(1),record=values as Record<string,unknown>;if(!Object.hasOwn(record,key)&&!Object.hasOwn(record,short))throw new NativeSqliteError(25,'parameter_count_mismatch');this.bindValue(i,Object.hasOwn(record,key)?record[key]:record[short]);}}return this;});}
+    else{for(let i=1;i<=count;i++){const key:unknown=api.parameterName(this.handle,i);if(typeof key!=='string')throw new NativeSqliteError(25,'invalid_parameter_name');const short=key.slice(1),record=values as Record<string,unknown>;if(!Object.hasOwn(record,key)&&!Object.hasOwn(record,short))throw new NativeSqliteError(25,'parameter_count_mismatch');this.bindValue(i,Object.hasOwn(record,key)?record[key]:record[short]);}}this.bound=true;return this;});}
   private bindValue(index:number,value:unknown):void{const api=this.owner.api;let code:number;
     if(value===undefined||value===null)code=api.bindNull(this.handle,index);
     else if(typeof value==='bigint')code=api.bindInteger(this.handle,index,integer(value));
@@ -328,11 +331,8 @@ export class NativeStatement {
   private next(rawTyped: true): Promise<TypedSqlRow | undefined>;
   private next(rawTyped?: false): Promise<SqlValue[] | undefined>;
   private async next(rawTyped=false): Promise<SqlValue[] | TypedSqlRow | undefined> {
-    this.active(); if (this.done) return;
-    const api=this.owner.api, code=await asynchronous(api.step,[this.handle]);
-    if(code===101){this.done=true;this.owner.check(0,'step');return;}
-    if(code!==100){this.stepFailed=true;this.owner.check(code,'step');throw new NativeSqliteError(21,'step_result');}
-    this.owner.check(0,'step');
+    if (!await this.step()) return;
+    const api=this.owner.api;
     const row:SqlValue[]=[], columns: {name: string; type: SqlStorageType}[] | undefined=rawTyped?[]:undefined;
     for (const [index, column] of this.columns.entries()) {
       // Observe the initial type before any API can convert a column's value.
@@ -354,6 +354,27 @@ export class NativeStatement {
     return columns===undefined?row:{values:row,columns};
   }
   getTyped():Promise<TypedSqlRow|undefined>{return this.owner.exclusive(()=>this.next(true));}
+  private async step(): Promise<boolean> {
+    this.active(); if (this.done) return false;
+    this.stepped=true;
+    const code=await asynchronous(this.owner.api.step,[this.handle]);
+    if(code===101){this.done=true;this.owner.check(0,'step');return false;}
+    if(code!==100){this.stepFailed=true;this.owner.check(code,'step');throw new NativeSqliteError(21,'step_result');}
+    this.owner.check(0,'step'); return true;
+  }
+  streamTextColumn(descriptor: number, signal?: AbortSignal | SharedArrayBuffer): Promise<TextColumnStreamResult> {
+    return this.owner.exclusive(async () => {
+      this.active();
+      if (!this.readonly || this.columns.length !== 1 || !this.bound || this.stepped || this.done)
+        throw new NativeSqliteError(21, 'column_stream_statement');
+      if (signal instanceof SharedArrayBuffer && signal.byteLength !== 4) throw new TypeError('SQLITE_COLUMN_STREAM_SIGNAL_INVALID');
+      const shared = signal instanceof SharedArrayBuffer ? new Int32Array(signal) : undefined;
+      const cancelled = () => shared === undefined ? signal instanceof AbortSignal && signal.aborted : Atomics.load(shared, 0) !== 0;
+      // Even cancellation before the first step consumes this one-shot stream.
+      this.stepped=true;
+      return streamTextColumn({api: this.owner.api, handle: this.handle, next: () => this.step()}, descriptor, cancelled);
+    });
+  }
   status(counter: number, reset = false): Promise<number> {
     return this.owner.exclusive(async () => {
       this.active(); statementCounter(counter);
@@ -370,7 +391,7 @@ export class NativeStatement {
     try {await this.bind(...values); for (;;) {const row = await this.get(); if (row === undefined) return; yield row;}}
     finally {await this.reset();}
   }
-  reset():Promise<this>{return this.owner.exclusive(async()=>{this.active();this.owner.check(this.owner.api.reset(this.handle),'reset');this.done=false;this.stepFailed=false;return this;});}
+  reset():Promise<this>{return this.owner.exclusive(async()=>{this.active();this.owner.check(this.owner.api.reset(this.handle),'reset');this.done=false;this.stepFailed=false;this.bound=false;this.stepped=false;return this;});}
   finish():Promise<void>{return this.finalizing??=this.physicalFinalize();}
   private async physicalFinalize():Promise<void>{const code=await asynchronous(this.owner.api.finalize,[this.handle]);this.owner.statements.delete(this);if(!this.stepFailed)this.owner.check(code,'finalize');}
   finalize():Promise<void>{return this.finalizing??this.owner.finalized(()=>this.finish());}

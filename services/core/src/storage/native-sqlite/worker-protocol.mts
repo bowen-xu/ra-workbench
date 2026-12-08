@@ -8,6 +8,7 @@ import {sqlErrorMessages, sqlTriggerMessage} from '../sql-error-messages.mts';
 import {statementCounter} from './statement-status.mts';
 
 export type Command =
+  | {readonly op: 'streamTextColumn'; readonly token: number; readonly descriptor: number; readonly signal: SharedArrayBuffer}
   | {readonly op: 'statementStatus'; readonly token: number; readonly counter: number; readonly reset: boolean}
   | {readonly op: 'exec'; readonly sql: string}
   | {readonly op: 'prepare'; readonly sql: string; readonly integerMode?: IntegerMode}
@@ -48,6 +49,10 @@ export function options(value: unknown): SqlFunctionOptions {
 export function command(value: unknown): Command {
   if (!record(value)) throw new TypeError('SQLITE_WORKER_COMMAND_INVALID');
   switch (value.op) {
+    case 'streamTextColumn': {
+      if (!(value.signal instanceof SharedArrayBuffer) || value.signal.byteLength !== 4) throw new TypeError('SQLITE_COLUMN_STREAM_SIGNAL_INVALID');
+      return {op: 'streamTextColumn', token: number(value.token), descriptor: number(value.descriptor), signal: value.signal};
+    }
     case 'statementStatus': {
       if (typeof value.reset !== 'boolean') throw new TypeError('SQLITE_STATEMENT_RESET_INVALID');
       return {op: 'statementStatus', token: number(value.token), counter: statementCounter(value.counter), reset: value.reset};

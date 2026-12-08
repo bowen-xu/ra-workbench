@@ -18,6 +18,16 @@ export interface TypedSqlRow {
   readonly values: readonly unknown[];
   readonly columns: readonly {readonly name: string; readonly type: SqlStorageType}[];
 }
+/** Private physical spool: each row is SQLite type (one byte), UTF-8 length
+ * (eight-byte unsigned big endian), then TEXT bytes. Non-TEXT keeps its type
+ * with length zero; its value is deliberately not projected as TEXT.
+ * Only a complete successful result may be published. Caller owns/syncs the
+ * empty regular-file descriptor and retains it until the operation settles. */
+export interface TextColumnStreamResult {
+  readonly rows: number;
+  readonly byteSize: number;
+  readonly sha256: string;
+}
 export interface Statement {
   readonly columns: readonly {readonly name: string}[] | undefined;
   readonly readonly: boolean | undefined;
@@ -25,6 +35,11 @@ export interface Statement {
   bind(...values: unknown[]): Promise<unknown>;
   /** Actual runtime column types, captured by the physical owner with the row. */
   getTyped?(): Promise<TypedSqlRow | undefined>;
+  /** An already-bound, unstepped readonly statement with exactly one column.
+   * Cancellation waits for the actual worker operation to settle. A worker
+   * fault without confirmed exit retains this operation and fd ownership;
+   * even a rejected connection close does not establish release. */
+  streamTextColumn?(descriptor: number, signal?: AbortSignal): Promise<TextColumnStreamResult>;
   /** Original physical statement counters; reset returns the pre-reset value. */
   status?(counter: number, reset?: boolean): number | Promise<number>;
   get(): Promise<SqlRow | undefined>;
