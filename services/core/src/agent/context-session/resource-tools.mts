@@ -78,7 +78,10 @@ export class ResourceTools extends ToolExecutor {
   }
   async labelsFor(call: ToolCall, signal?: AbortSignal): Promise<LabelAnswers | undefined> {
     if (!['research_list_sources', 'research_find_sources', 'research_read_source', 'research_search_sources'].includes(call.name) || this.record.input.context.length > 32) return undefined;
-    const resources = this.record.input.context.map(resource).filter((value): value is Resource => value !== null);
+    const selected = this.record.input.context.map(resource);
+    const providers = this.store.contextSourceProviders();
+    if (providers === null || selected.some(value => value !== null && 'parts' in value && value.kind !== 'noteGroup' && value.newMemberAccess !== null && providers.provider(value.kind)?.inventory === undefined)) return undefined;
+    const resources = selected.filter((value): value is Resource => value !== null);
     if (resources.length === 0) return undefined;
     try {return await observePreparationLabels(this.store, resources, signal);} catch (cause) {checkModelSignal(signal); throw cause;}
   }
