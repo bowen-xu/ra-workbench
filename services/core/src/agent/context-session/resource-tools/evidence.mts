@@ -13,7 +13,9 @@ import {SafeDatabaseError} from '../../../runtime-plugins/native/safe-database-e
 import {Error} from '../error.mts';
 import {resource} from '../resource-grants.mts';
 import type {ResourceTools, Entry} from '../resource-tools.mts';
+import type {LabelAnswers} from '../label-questions.mts';
 import type {InventoryAnswers} from '../inventory-questions.mts';
+import type {OwnershipAnswers} from '../ownership-questions.mts';
 export interface FrozenReadingEvidence extends ExplicitReadingEvidence {frozenBelongs(db: Connection, snapshot: string, paper: string): Promise<boolean>; itemGeometry(db: Connection, snapshot: string, item: string): Promise<SnapshotItemGeometry | null>}
 export class StaticFrozenReadingEvidence implements FrozenReadingEvidence {
   constructor(readonly source: PaperReadingSource) {}
@@ -40,8 +42,8 @@ export async function frozenViewWith(reading: FrozenReadingEvidence, db: Connect
     items.push({evidenceItemId: item.citationKey, attachmentId: item.attachmentId, attachmentSha256: item.contentSha256, parseRunId: metadata?.[0] ?? null, rawRef: metadata?.[1] ?? null, pageIndex: item.pageIndex, regions, kind: metadata?.[2] ?? 'text', quoteExact: item.quoteExact});
   } return {kind: 'frozen_structured_evidence_v1', snapshotId: snapshot, items};
 }
-export async function structuredPdfSource(this: ResourceTools, db: Connection, entry: Entry, inventories?: InventoryAnswers): Promise<ContextText> {
-  const selected = entry.resource; if (selected?.kind !== 'paper' || selected.attachmentId === null) throw new Error('InvalidInput'); const paper = selected.resourceId, file = selected.attachmentId, page = selected.pageIndex, scopes = (await this.entries(db, undefined, inventories)).flatMap(entry => entry.resource?.kind === 'paper' && entry.resource.resourceId === paper && entry.resource.attachmentId !== null ? [[entry.resource.attachmentId, entry.resource.pageIndex] as [string, number | null]] : []);
+export async function structuredPdfSource(this: ResourceTools, db: Connection, entry: Entry, inventories?: InventoryAnswers, labels?: LabelAnswers, ownership?: OwnershipAnswers): Promise<ContextText> {
+  const selected = entry.resource; if (selected?.kind !== 'paper' || selected.attachmentId === null) throw new Error('InvalidInput'); const paper = selected.resourceId, file = selected.attachmentId, page = selected.pageIndex, scopes = (await this.entries(db, labels, inventories, ownership)).flatMap(entry => entry.resource?.kind === 'paper' && entry.resource.resourceId === paper && entry.resource.attachmentId !== null ? [[entry.resource.attachmentId, entry.resource.pageIndex] as [string, number | null]] : []);
   scopes.sort(([a, x], [b, y]) => Buffer.compare(Buffer.from(a), Buffer.from(b)) || (x === null ? y === null ? 0 : -1 : y === null ? 1 : x - y)); const unique = scopes.filter((scope, i) => i === 0 || scope[0] !== scopes[i - 1]![0] || scope[1] !== scopes[i - 1]![1]);
   let source; try {source = this.store.requirePaperReadingSource();} catch {throw new Error('SourceUnavailable');} let snapshot = await frozenSourceSnapshot(source, db, this.record, paper), value: JsonValue;
   if (snapshot !== null) value = await frozenView(source, db, paper, snapshot, file, page, unique);

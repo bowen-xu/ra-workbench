@@ -30,7 +30,24 @@ export async function partsWithScope(db: Connection, resource: Resource, source:
       for (const part of saved.filter(part => part.resource.kind === 'note')) {try {await labelWithScope(db, part.resource, source); current.push(structuredClone(part));} catch {/* Original legacy leaves whose source disappeared are omitted. */}} break;
     }
     case 'manuscript': {
-      let row; try {row = await db.get("select exists(select 1 from manuscripts where id=?1 and status='active') as active", [id]);} catch {throw new Error('Unavailable');} if (!Boolean(row?.active)) throw new Error('SourceUnavailable'); let owner; try {owner = normalizeUuid(id);} catch {throw new Error('InvalidInput');} if (source === null) throw new Error('Unavailable'); const observed = inventories?.get(labelIdentity(resource)); if (observed instanceof Error) throw observed; let paths: readonly string[]; if (observed === undefined) paths = await source.listTextPaths(db, id); else {paths = observed.map(member => {try {validatePath(member.id);} catch {throw new Error('Unavailable');} if (member.id !== member.label) throw new Error('Unavailable'); return member.id;});} for (const path of paths) current.push(member({kind: 'manuscriptFile', resourceId: owner, path}, path, access)); break;
+      const groupLabel = answers?.get(labelIdentity(resource));
+      if (groupLabel !== undefined) {
+        if (groupLabel instanceof Error) throw groupLabel;
+        if (groupLabel === null) throw new Error('SourceUnavailable');
+      } else {
+        let row; try {row = await db.get("select exists(select 1 from manuscripts where id=?1 and status='active') as active", [id]);} catch {throw new Error('Unavailable');} if (!Boolean(row?.active)) throw new Error('SourceUnavailable');
+      }
+      let owner; try {owner = normalizeUuid(id);} catch {throw new Error('InvalidInput');}
+      const observed = inventories?.get(labelIdentity(resource));
+      if (observed instanceof Error) throw observed;
+      let paths: readonly string[];
+      if (observed === undefined) {
+        if (source === null) throw new Error('Unavailable');
+        paths = await source.listTextPaths(db, id);
+      } else {
+        paths = observed.map(member => {try {validatePath(member.id);} catch {throw new Error('Unavailable');} if (member.id !== member.label) throw new Error('Unavailable'); return member.id;});
+      }
+      for (const path of paths) current.push(member({kind: 'manuscriptFile', resourceId: owner, path}, path, access)); break;
     }
     case 'noteGroup': {let owner; try {owner = normalizeUuid(id);} catch {throw new Error('InvalidInput');} current.push(member({kind: 'note', resourceId: owner}, '正文', access)); break;}
   }

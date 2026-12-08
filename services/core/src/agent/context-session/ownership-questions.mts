@@ -11,6 +11,7 @@ export type NoteOwnerAnswers = ReadonlyMap<string, readonly string[] | Error>;
 export interface OwnershipAnswers {
   readonly memberOwners?: MemberOwnerAnswers;
   readonly noteOwners?: NoteOwnerAnswers;
+  readonly providedKinds?: ReadonlySet<string>;
 }
 
 export function memberOwnerKey(kind: string, resourceId: string, memberId: string): string {
@@ -54,6 +55,7 @@ export async function observeOwnership(
   if (providers === null || resources.length > 32) return {};
   const memberOwners = new Map<string, boolean | Error>();
   const noteOwners = new Map<string, readonly string[] | Error>();
+  const providedKinds = new Set<string>();
   const topNoteIds = new Set<string>(extraNoteIds);
   for (const resource of resources) {
     if (resource.kind === 'note') topNoteIds.add(resource.resourceId);
@@ -86,9 +88,12 @@ export async function observeOwnership(
     const provider = providers.provider(resource.kind);
     if (provider === null) continue;
     if (provider.memberOwner !== undefined) {
+      providedKinds.add(resource.kind);
       for (const part of resource.parts) {
-        if (!('attachmentId' in part.resource) || part.resource.attachmentId === null || part.resource.pageIndex !== null) continue;
-        const memberId = part.resource.attachmentId;
+        const memberId = 'attachmentId' in part.resource && part.resource.attachmentId !== null && part.resource.pageIndex === null
+          ? part.resource.attachmentId
+          : 'path' in part.resource ? part.resource.path : null;
+        if (memberId === null) continue;
         const key = memberOwnerKey(resource.kind, resource.resourceId, memberId);
         if (memberOwners.has(key)) continue;
         try {
@@ -122,5 +127,6 @@ export async function observeOwnership(
   return {
     ...(memberOwners.size > 0 ? {memberOwners} : {}),
     ...(noteOwners.size > 0 ? {noteOwners} : {}),
+    ...(providedKinds.size > 0 ? {providedKinds} : {}),
   };
 }
