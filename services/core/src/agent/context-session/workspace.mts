@@ -12,15 +12,15 @@ export interface Change {conversationId: string; expectedDirectoryId: string | n
 export const DirectorySerde = defineSerde<Directory>({kind: 'struct', denyUnknown: false, fields: {manuscriptId: {shape: {kind: 'string'}}, title: {shape: {kind: 'string'}}, path: {shape: {kind: 'string'}}}});
 export const ChangeSerde = defineSerde<Change>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, expectedDirectoryId: {shape: {kind: 'option', item: {kind: 'uuid'}}}, directoryId: {shape: {kind: 'option', item: {kind: 'uuid'}}}}});
 function directory(id: string, title: string, root: string): Directory {return {manuscriptId: id, title, path: join(root, id, 'source')};}
-/** The plan-6.5 ask: the manuscript kind's directory question, answered by the
- * providing package on its own connection. `null` when no package declares it. */
+const DIRECTORY_KIND = 'manuscript';
+/** The plan-6.5 ask: the directory question answered by the providing package on
+ * its own connection. `null` when no package declares it. */
 type DirectoryAsk = (question: JsonValue) => Promise<unknown>;
 function directoryAsk(store: AppStore): DirectoryAsk | null {
   const providers = store.contextSourceProviders();
-  if (providers === null || providers.provider('manuscript') === null) return null;
-  const provider = providers.provider('manuscript')!;
-  if (provider.directory === undefined) return null;
-  return question => providers.question('manuscript', 'directory', question);
+  const provider = providers?.provider(DIRECTORY_KIND) ?? null;
+  if (providers === null || provider === null || provider.directory === undefined) return null;
+  return question => providers.question(DIRECTORY_KIND, 'directory', question);
 }
 /** The answer's only sanctioned shape: identities and titles the package serves. */
 function rowsOf(answer: unknown): ReadonlyArray<{readonly id: string; readonly title: string}> {
@@ -75,7 +75,7 @@ export async function setDirectory(store: AppStore, catalog: SqliteConversationC
     if (ask !== null && request.directoryId !== null) {
       const scoped = store.contextSourceProviders()!.withQuestionScope;
       if (scoped === undefined) throw new CatalogCommandError('Unavailable');
-      return await scoped('manuscript', 'directory', async scope => {
+      return await scoped(DIRECTORY_KIND, 'directory', async scope => {
         let first = true;
         return changeIn(scope.db, request, snapshot.watermark, store.manuscriptDirectory(), question => {
           if (first) {first = false; return scope.read(question);}
