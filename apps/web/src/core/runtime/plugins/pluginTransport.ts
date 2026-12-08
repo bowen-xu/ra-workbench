@@ -1,4 +1,4 @@
-import type {PluginTransport, PluginTransportErrorCode, PluginTransportRequest, PluginTransportExactRequest, PluginExactJsonValue, PluginTransportSettlement} from "@research-assistant/workbench-sdk/transport";
+import type {PluginTransport, PluginTransportErrorCode, PluginTransportRequest, PluginTransportExactRequest, PluginExactJsonValue, PluginTransportSettlement, PluginBackgroundWorkStartRequest, PluginBackgroundWorkWaitRequest, PluginBackgroundWorkTicket} from "@research-assistant/workbench-sdk/transport";
 import type {BuiltinCapabilityContract} from "@research-assistant/workbench-sdk";
 import {getAppRuntime} from "../appRuntime";
 import {invoke, invokeExact} from "../platformCore";
@@ -9,18 +9,22 @@ export const PLUGIN_OPERATION_COMMAND = "request_plugin_operation";
 
 export interface HostPluginTransport extends PluginTransport {
   close(): void;
+  closeBackgroundWork(): Promise<void>;
+  openBackgroundWork(): Promise<void>;
 }
 export interface PluginTransportOptions {
   readonly pluginId: string;
   /** Absent in previews and static activation: the transport then has no host. */
   readonly packageKey: string | undefined;
+  /** Host-owned lifecycle generation. It is not a plugin permission token. */
+  readonly backgroundInstanceId?: string;
   readonly capabilities: readonly BuiltinCapabilityContract[];
   /** Throws once the owning instance no longer admits work. */
   readonly admit: () => void;
   readonly isActive: () => boolean;
 }
 
-export function createPluginTransport({pluginId, packageKey, capabilities, admit, isActive}: PluginTransportOptions): HostPluginTransport {
+export function createPluginTransport({pluginId, packageKey, backgroundInstanceId, capabilities, admit, isActive}: PluginTransportOptions): HostPluginTransport {
   const runtime = getAppRuntime();
   const dispatch = runtime.mode === "desktop" ? invoke : runtime.nativeAgentPreview ? runtime.invoke : undefined;
   let open = true;
@@ -54,6 +58,11 @@ export function createPluginTransport({pluginId, packageKey, capabilities, admit
       throw failure("plugin_transport_unavailable", "当前工作台未接入精确 JSON 传输。", {capability, operation});
     return invokeExact<TResponse>(PLUGIN_OPERATION_COMMAND, {packageKey, capability, operation, payload: {...payload},
       valueFormat: "exact-json", ...(requestId === undefined ? {} : {requestId})});
+  }
+  async function sendBackground<TResponse>(command: string, payload: Readonly<Record<string, unknown>>): Promise<TResponse> {
+    if (getAppRuntime() !== runtime) throw failure("plugin_transport_runtime_replaced", "原工作台运行时已替换。");
+    if (!dispatch || packageKey === undefined) throw failure("plugin_transport_unavailable", "当前工作台未接入插件后台工作。");
+    return await dispatch(command, {packageKey, ...payload}) as TResponse;
   }
   function observe<TResponse>(work: Promise<TResponse>, signal: AbortSignal | undefined, aborted: () => Error): Promise<TResponse> {
     if (!signal) return work;
@@ -91,6 +100,25 @@ export function createPluginTransport({pluginId, packageKey, capabilities, admit
       if (signal?.aborted) throw aborted();
       return observe(sendExact<TResponse>(capability, operation, payload, requestId), signal, aborted);
     },
+    async startBackground({capability, name, requestId, input, signal}: PluginBackgroundWorkStartRequest): Promise<PluginBackgroundWorkTicket> {
+      requireOpen(capability, name);
+      if (!isActive()) throw failure("plugin_transport_closed", "插件实例正在停用。", {capability, operation: name});
+      if (backgroundInstanceId === undefined) throw failure("plugin_transport_unavailable", "当前插件实例未接入后台工作。");
+      requireCapability(capability, name);
+      requirePayload(input);
+      requireRequestId(requestId, capability, name);
+      const aborted = () => failure("plugin_transport_aborted", "调用方已停止等待；已接受的操作不会撤销。", {capability, operation: name});
+      if (signal?.aborted) throw aborted();
+      return observe(sendBackground<PluginBackgroundWorkTicket>("start_plugin_background_work", {instanceId:backgroundInstanceId, capability, name, requestId, input}), signal, aborted);
+    },
+    async waitBackground<TResponse>({capability, name, workId, signal}: PluginBackgroundWorkWaitRequest): Promise<TResponse> {
+      requireOpen(capability, name);
+      requireCapability(capability, name);
+      requireRequestId(workId, capability, name);
+      const aborted = () => failure("plugin_transport_aborted", "调用方已停止等待；已接受的操作不会撤销。", {capability, operation: name});
+      if (signal?.aborted) throw aborted();
+      return observe(sendBackground<TResponse>("wait_plugin_background_work", {capability, name, workId}), signal, aborted);
+    },
     prepareSettlement({capability, operation, requestId}: {readonly capability: string; readonly operation: string; readonly requestId?: string}): PluginTransportSettlement {
       requireOpen(capability, operation);
       requireCapability(capability, operation);
@@ -107,6 +135,8 @@ export function createPluginTransport({pluginId, packageKey, capabilities, admit
       });
     },
     isActive: () => open && isActive(),
+    async closeBackgroundWork() {await sendBackground("close_plugin_background_work", {instanceId:backgroundInstanceId});},
+    async openBackgroundWork() {await sendBackground("open_plugin_background_work", {instanceId:backgroundInstanceId});},
     onClose(listener: () => void) {
       if (!open) {listener(); return () => undefined;}
       const owned = () => listener();

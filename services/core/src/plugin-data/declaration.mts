@@ -29,6 +29,7 @@ export interface PluginData {
   readonly migrations: readonly PluginMigration[];
   readonly statements: ReadonlyMap<string, AcceptedDataResource>;
   readonly operations: ReadonlyMap<string, PluginDataOperation>;
+  readonly backgroundWork?: readonly {readonly name:string; readonly capability:string; readonly start:string; readonly advance:string; readonly inspect:string}[];
   readonly onDelete: readonly PluginDataDeleteHandler[];
   readonly participants: readonly string[];
   readonly backend: string | undefined;
@@ -93,6 +94,21 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
   const declaration = manifest.data === undefined
     ? {adopts: [], foreignKeyTargets: [], triggers: [], views: [], reads: [], migrations: [], statements: [], operations: [], onDelete: [], participants: []}
     : decodePluginData(manifest.data, fail, (value, field) => relativePath(value, fail, field), provides, backend !== undefined);
+  // Core also admits packages without a renderer; do not rely on the web
+  // manifest decoder to enforce the versioned background-work capability.
+  if ('backgroundWork' in declaration && Array.isArray(declaration.backgroundWork) && declaration.backgroundWork.length > 0) {
+    for (const work of declaration.backgroundWork) for (const name of [work.start, work.advance, work.inspect]) {
+      if (declaration.operations.some(operation => operation.name === name && operation.encoding !== undefined))
+        fail('data.backgroundWork');
+    }
+    const consumes = manifest.consumes;
+    const required = typeof consumes === 'object' && consumes !== null && !Array.isArray(consumes)
+      ? (consumes as Record<string, unknown>).required : undefined;
+    if (!Array.isArray(required) || !required.some(item => typeof item === 'object' && item !== null && !Array.isArray(item)
+      && (item as Record<string, unknown>).id === 'core.plugin-background-work'
+      && (item as Record<string, unknown>).version === 1 && (item as Record<string, unknown>).provider === 'core'))
+      fail('consumes.required');
+  }
   for (const [index, operation] of declaration.operations.entries()) {
     if (operation.encoding === 'exact-json' && backendProtocol !== 2) fail(`data.operations[${index}].encoding`);
   }

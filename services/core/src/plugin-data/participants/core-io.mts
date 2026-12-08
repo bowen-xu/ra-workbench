@@ -126,6 +126,22 @@ function validateMetadataUrl(rawUrl: string): URL {
   throw new ParticipantError('invalid_input', '元数据请求只允许 HTTPS 或无认证回环 HTTP 地址。');
 }
 
+/** The same bounded HTTP participant can be used between SQL transactions. */
+export async function getMetadata(payload: JsonValue, signal?: AbortSignal): Promise<JsonValue> {
+  const record = requirePayloadObject(payload, '元数据 HTTP 请求无效。');
+  const url = validateMetadataUrl(requirePayloadString(record, 'url', '请求地址无效。'));
+  const accept = requirePayloadString(record, 'accept', 'Accept 请求头无效。');
+  if (accept.length === 0 || accept.length > 256 || !/^[\t\x20-\x7e]+$/u.test(accept))
+    throw new ParticipantError('invalid_input', 'Accept 请求头格式无效。');
+  const rawMax = record.maxBytes;
+  const maxBytes = rawMax === undefined ? 2 * 1024 * 1024
+    : typeof rawMax === 'number' && Number.isSafeInteger(rawMax) && rawMax >= 1 && rawMax <= MAX_HTTP_BYTES
+      ? rawMax : (() => {throw new ParticipantError('invalid_input', 'HTTP 响应大小上限无效。');})();
+  await using client = MetadataHttp.new();
+  const res = await client.get(url, accept, maxBytes, signal);
+  return 'Ok' in res ? {ok: true, ...res.Ok} : {ok: false, error: res.Err as unknown as JsonValue};
+}
+
 /** Generic Core OS reveal (`core.os`), safe metadata HTTP (`core.http`),
  * and external user-path workspace import and export (`core.external-files`,
  * which also publishes files a plugin generated) participants. An import that is refused removes what it had written. */
@@ -176,22 +192,7 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
   registry.register('core.http', {
     getMetadata: {
       access: 'read',
-      async handle(context, payload) {
-        const record = requirePayloadObject(payload, '元数据 HTTP 请求无效。');
-        const url = validateMetadataUrl(requirePayloadString(record, 'url', '请求地址无效。'));
-        const accept = requirePayloadString(record, 'accept', 'Accept 请求头无效。');
-        if (accept.length === 0 || accept.length > 256 || !/^[\t\x20-\x7e]+$/u.test(accept)) {
-          throw new ParticipantError('invalid_input', 'Accept 请求头格式无效。');
-        }
-        const rawMax = record.maxBytes;
-        const maxBytes = rawMax === undefined ? 2 * 1024 * 1024
-          : typeof rawMax === 'number' && Number.isSafeInteger(rawMax) && rawMax >= 1 && rawMax <= MAX_HTTP_BYTES
-            ? rawMax : (() => {throw new ParticipantError('invalid_input', 'HTTP 响应大小上限无效。');})();
-        await using client = MetadataHttp.new();
-        const res = await client.get(url, accept, maxBytes, context.signal);
-        if ('Ok' in res) return {ok: true, ...res.Ok};
-        return {ok: false, error: res.Err as unknown as JsonValue};
-      },
+      handle(context, payload) {return getMetadata(payload, context.signal);},
     },
   });
 

@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {cp, lstat, mkdir, mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
+import {createServer, type Server} from 'node:http';
+import {randomUUID} from 'node:crypto';
 import type {PluginTransport, PluginTransportRequest} from '@research-assistant/workbench-sdk/transport';
 import {decodeJsonValue, encodeJsonValue, isJsonObject, type JsonValue as ExactJson} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {CommandContext} from '../../src/app/command-context.mts';
@@ -34,8 +36,10 @@ type Step = {readonly name: string; readonly reopen?: boolean; readonly capabili
   readonly retiredCommand?: string;
   readonly fixtureWrite?: FixtureCell; readonly fixtureExpect?: FixtureCell;
   readonly fixtureReject?: {readonly cell: FixtureCell; readonly message: string};
+  readonly background?: {readonly kind: 'start' | 'wait'; readonly name: string; readonly ticket?: string};
   readonly inspectOutput?: {readonly capture: string; readonly directoryField: string; readonly files: readonly FileExpectation[]}};
-type Scenario = {readonly schemaVersion: 1; readonly expectedMigration: number; readonly legacy?: LegacyScenario; readonly steps: readonly Step[]};
+type Scenario = {readonly schemaVersion: 1; readonly expectedMigration: number; readonly legacy?: LegacyScenario; readonly steps: readonly Step[];
+  readonly http?: {readonly expectedRequests: number; readonly routes: readonly {readonly path: string; readonly status: number; readonly contentType?: string; readonly body?: string}[]}};
 const builtPackage = process.env.RA_PLUGIN_PACKAGE, scenarioPath = process.env.RA_PLUGIN_SCENARIO;
 if (!builtPackage || !path.isAbsolute(builtPackage) || !scenarioPath || !path.isAbsolute(scenarioPath))
   throw new Error('Set RA_PLUGIN_PACKAGE and RA_PLUGIN_SCENARIO to absolute paths');
@@ -59,7 +63,29 @@ function validatePayload(value: Json): void {
 }
 for (const step of scenario.steps) if (step.payload !== undefined) validatePayload(step.payload);
 const root = await mkdtemp(path.join(tmpdir(), 'ra-plugin-data-scenario-'));
+let server: Server | undefined, httpBase: string | undefined, httpRequests = 0, unexpectedHttp = false;
 try {
+if (scenario.http !== undefined) {
+  const {routes, expectedRequests} = scenario.http;
+  if (!Array.isArray(routes) || routes.length > 32 || !Number.isSafeInteger(expectedRequests) || expectedRequests < 0 || expectedRequests > 100
+    || routes.some(route => typeof route.path !== 'string' || !route.path.startsWith('/') || route.path.includes('..')
+      || /[?#\u0000-\u001f\u007f]/u.test(route.path) || !Number.isInteger(route.status) || route.status < 200 || route.status > 599
+      || (route.contentType !== undefined && (typeof route.contentType !== 'string' || /[\r\n]/u.test(route.contentType)))
+      || (route.body !== undefined && (typeof route.body !== 'string' || Buffer.byteLength(route.body) > 1024 * 1024)))
+    || new Set(routes.map(route => route.path)).size !== routes.length) throw new Error('Invalid synthetic HTTP scenario');
+  server = createServer((request, response) => {
+    const route = request.method === 'GET' ? routes.find(item => item.path === request.url) : undefined;
+    httpRequests++;
+    if (route === undefined) {unexpectedHttp = true; response.writeHead(404).end(); return;}
+    response.statusCode = route.status;
+    if (route.contentType !== undefined) response.setHeader('content-type', route.contentType);
+    response.end(route.body ?? '');
+  });
+  await new Promise<void>((resolve, reject) => {server!.once('error', reject); server!.listen(0, '127.0.0.1', resolve);});
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new Error('Synthetic HTTP server failed to bind');
+  httpBase = `http://127.0.0.1:${address.port}`;
+}
 const outputDirectory = path.join(root, 'output');
 await mkdir(outputDirectory);
 const packages = path.join(root, 'packages');
@@ -88,6 +114,12 @@ let application = newApplication();
 application.manage('RuntimePluginCatalog', catalog); application.manage('PluginDataService', service);
 const unavailable = (): never => {throw new Error('UNEXPECTED_PHYSICAL_PORT');};
 let context = {application, webview: {resources: {entries: () => new Map().entries(), add: unavailable, get: unavailable, take: unavailable}, windowResources: {entries: () => new Map().entries(), add: unavailable, get: unavailable, take: unavailable}} as unknown as CommandContext['webview'], attachments: {revealItemsInDirectory: unavailable}, updates: {check: unavailable, emit: unavailable, restart: unavailable}, dictionary: {get: unavailable}, download: {downloadDirectory: unavailable}, noteExport: {assetResolver: unavailable}, compile: {agentCompileSynctex: unavailable}, confirmQuit: unavailable};
+let backgroundInstanceId = randomUUID();
+async function openBackground(): Promise<void> {
+  if (!scenario.steps.some(step => step.background !== undefined)) return;
+  const reply = await dispatchCoreCommand(context,'scenario-open','open_plugin_background_work',encodeJsonValue({packageKey:selected.packageKey,instanceId:backgroundInstanceId}));
+  assert.ok(reply.ok,'background instance opens');
+}
 const transport: PluginTransport = {
   packageKey: selected.packageKey,
   async request<T>({capability, operation, payload, requestId}: PluginTransportRequest): Promise<T> {
@@ -155,6 +187,7 @@ async function fixtureCell(cell: FixtureCell, write: boolean): Promise<void> {
 function expand(value: Json): Json {
   if (value === '$OUTPUT') return outputDirectory;
   if (value === '$MISSING_OUTPUT') return path.join(root, 'missing-output');
+  if (value === '$HTTP') {if (httpBase === undefined) throw new Error('Synthetic HTTP was not declared'); return httpBase;}
   if (Array.isArray(value)) return value.map(expand);
   if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, expand(item)]));
   return value;
@@ -198,6 +231,7 @@ try {
     if (legacyHistory !== undefined) await store.query(db => assertLegacyHistory(db, legacyHistory));
   };
   await checkSchema();
+  await openBackground();
   for (const step of scenario.steps) {
     if (step.fixtureReject !== undefined) {
       await assert.rejects(fixtureCell(step.fixtureReject.cell, true), {message: step.fixtureReject.message}, step.name);
@@ -229,15 +263,31 @@ try {
       application = newApplication();
       application.manage('RuntimePluginCatalog', catalog); application.manage('PluginDataService', service);
       context = {...context, application};
+      backgroundInstanceId = randomUUID(); await openBackground();
       await checkSchema();
       continue;
     }
-    if (typeof step.name !== 'string' || typeof step.capability !== 'string' || typeof step.operation !== 'string')
+    if (typeof step.name !== 'string' || typeof step.capability !== 'string' || (step.background === undefined && typeof step.operation !== 'string'))
       throw new Error('Invalid scenario operation');
-    const request = {capability: step.capability, operation: step.operation, ...(step.payload === undefined ? {} : {payload: expand(step.payload) as Readonly<Record<string, Json>>}),
+    const request = {capability: step.capability, operation: step.operation ?? '', ...(step.payload === undefined ? {} : {payload: expand(step.payload) as Readonly<Record<string, Json>>}),
       ...(step.requestId === undefined ? {} : {requestId: step.requestId})};
     if (step.valueFormat !== undefined && step.valueFormat !== 'exact-json') throw new Error('Invalid scenario value format');
-    const call = step.valueFormat === 'exact-json'
+    const call = step.background !== undefined ? async () => {
+      const background = step.background!;
+      if (!background.name || (background.kind !== 'start' && background.kind !== 'wait') || step.valueFormat !== undefined) throw new Error('Invalid background scenario');
+      const ticket = background.kind === 'wait' && background.ticket !== undefined ? captured.get(background.ticket) : undefined;
+      if (background.kind === 'wait' && (ticket === null || typeof ticket !== 'object' || !('workId' in ticket) || typeof ticket.workId !== 'string'))
+        throw new Error('Background ticket capture missing');
+      const payload = background.kind === 'start'
+        ? {packageKey:selected.packageKey,instanceId:backgroundInstanceId,capability:step.capability!,name:background.name,requestId:step.requestId,input:request.payload ?? {}}
+        : {packageKey:selected.packageKey,capability:step.capability!,name:background.name,workId:(ticket as {workId:string}).workId};
+      const reply = await dispatchCoreCommand(context, 'background-scenario', `${background.kind}_plugin_background_work`, encodeJsonValue(payload));
+      if (!reply.ok) {
+        if (reply.error.kind === 'declared') throw Object.assign(new Error('background work rejected'), JSON.parse(Buffer.from(reply.error.bytes).toString()));
+        throw new Error(`runtime failure: ${JSON.stringify(reply.error)}`);
+      }
+      assert.equal(reply.result.kind,'json'); return JSON.parse(Buffer.from(reply.result.bytes).toString()) as unknown;
+    } : step.valueFormat === 'exact-json'
       ? () => requestExact({...request, payload: exact(request.payload ?? {}) as Readonly<Record<string, ExactJson>>})
       : () => transport.request(request);
     if (step.errorCode !== undefined) {
@@ -256,6 +306,7 @@ try {
     }
     if (step.capture !== undefined) captured.set(step.capture, result);
   }
+  if (scenario.http !== undefined) {assert.equal(unexpectedHttp,false,'no unexpected HTTP requests'); assert.equal(httpRequests,scenario.http.expectedRequests,'HTTP request count');}
   console.log(JSON.stringify({status: 'passed', steps: scenario.steps.length, migration: scenario.expectedMigration}));
 } finally {
   await service.shutdown();
@@ -264,5 +315,6 @@ try {
   runtime.close();
 }
 } finally {
+  if (server !== undefined) await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()));
   await rm(root, {recursive: true, force: true});
 }

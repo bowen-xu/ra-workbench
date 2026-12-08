@@ -17,6 +17,7 @@ import {PluginDataError, PluginDeclaredError} from './errors.mts';
 import type {PreparationObservations} from '../agent/context-session/label-questions.mts';
 import {createDefaultParticipantRegistry, ParticipantError, type ParticipantContext, type PluginParticipantRegistry} from './participants/index.mts';
 import {BackendSlot, findReadProvider, invokeNestedRead, serveRead, transportJson, type NestedReadHost} from './nested-read.mts';
+import {PluginBackgroundWork} from './background-work.mts';
 import type {PluginReadSelection, PluginReadScope} from './read-scope.mts';
 /** Limits of one plugin transaction. Other writes wait while it runs. */
 import {OPERATION_DEADLINE_MS, RECEIPT_LIMIT, STATEMENT_LIMIT} from './limits.mts';
@@ -45,10 +46,12 @@ export interface BackendCredentialResolver {
  * the plugin's authorization and executes the statements its backend asks
  * for; the plugin process never holds the connection. */
 export class PluginDataService implements AsyncDisposable {
+  readonly backgroundWork = new PluginBackgroundWork(this);
   private store: AppStore | undefined;
   private readonly declarations = new Map<string, Promise<PluginData | undefined>>();
   private readonly backends = new Map<string, BackendSlot>();
   private readonly participants: PluginParticipantRegistry;
+  private stopping = false;
   private stopped = false;
   constructor(private readonly catalog: RuntimePluginCatalog,
     private readonly options: {
@@ -103,7 +106,14 @@ export class PluginDataService implements AsyncDisposable {
   }
 
   async run(request: PluginOperationRequest): Promise<JsonValue> {
-    if (this.stopped) throw new PluginDataError('plugin_data_stopping', '应用正在关闭，插件操作未执行。', 'notStarted');
+    return this.runOperation(request, false);
+  }
+  /** Only the background owner may invoke its registered phase operations. */
+  async runBackgroundPhase(request: PluginOperationRequest): Promise<JsonValue> {
+    return this.runOperation(request, true);
+  }
+  private async runOperation(request: PluginOperationRequest, background: boolean): Promise<JsonValue> {
+    if (this.stopped || (this.stopping && !background)) throw new PluginDataError('plugin_data_stopping', '应用正在关闭，插件操作未执行。', 'notStarted');
     const store = this.store;
     if (store === undefined) throw new PluginDataError('plugin_data_unavailable', '数据库尚未就绪。', 'notStarted');
     const data = await this.declaration(request.packageKey);
@@ -111,6 +121,8 @@ export class PluginDataService implements AsyncDisposable {
     if (data === undefined || operation === undefined || operation.capability !== request.capability)
       throw new PluginDataError('plugin_operation_unavailable', '插件包没有声明此操作。', 'notStarted',
         {packageKey: request.packageKey, capability: request.capability, operation: request.operation});
+    const phase = data.backgroundWork?.some(item => [item.start,item.advance,item.inspect].includes(request.operation)) ?? false;
+    if (phase !== background) throw new PluginDataError('plugin_operation_unavailable', '当前入口不能调用此操作。', 'notStarted');
     if (operation.encoding !== request.valueFormat)
       throw new PluginDataError('plugin_transport_encoding_mismatch', '操作声明的编码与请求不匹配。', 'notStarted', {operation: request.operation});
     if (request.valueFormat === undefined && data.backendProtocol === 2) {
@@ -152,13 +164,15 @@ export class PluginDataService implements AsyncDisposable {
   /** Reserve the exact selected provider before taking SQL. A Core caller may
    * perform a standalone read, then read again inside its own transaction. */
   async withReadScope<Value>(selection: PluginReadSelection, use: (scope: PluginReadScope) => Promise<Value>): Promise<Value> {
-    if (this.stopped) throw new PluginDataError('plugin_data_stopping', '应用正在关闭，插件操作未执行。', 'notStarted');
+    if (this.stopped || this.stopping) throw new PluginDataError('plugin_data_stopping', '应用正在关闭，插件操作未执行。', 'notStarted');
     const store = this.store;
     if (store === undefined) throw new PluginDataError('plugin_data_unavailable', '数据库尚未就绪。', 'notStarted');
     return this.slot(selection.packageKey).run(async slot => {
       const data = await this.declaration(selection.packageKey), operation = data?.operations.get(selection.operation);
       if (data === undefined || operation === undefined || operation.access !== 'read' || operation.capability !== selection.capability)
         throw new PluginDataError('plugin_operation_unavailable', '插件包没有声明此只读操作。', 'notStarted');
+      if (data.backgroundWork?.some(item => [item.start,item.advance,item.inspect].includes(selection.operation)))
+        throw new PluginDataError('plugin_operation_unavailable', '后台工作阶段不能作为普通只读操作调用。', 'notStarted');
       if (operation.encoding !== selection.valueFormat)
         throw new PluginDataError('plugin_transport_encoding_mismatch', '操作声明的编码与请求不匹配。', 'notStarted');
       const schema = store.pluginSchema(data.pluginId);
@@ -250,6 +264,8 @@ export class PluginDataService implements AsyncDisposable {
 
   /** Waits for running operations, then ends every backend. */
   async shutdown(): Promise<void> {
+    this.stopping = true;
+    await this.backgroundWork.shutdown();
     this.stopped = true;
     const failures: unknown[] = [];
     for (const slot of this.backends.values()) {

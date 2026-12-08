@@ -10,7 +10,8 @@ import {createPluginViewRegistry, type PluginViewRegistry, type PluginViewRegist
 import {bindBuiltinAgentExtensions} from "../../builtinAgentExtensions";
 import {bindRuntimePluginConfigurations} from "./runtimePluginConfiguration";
 import {awaitRuntimePluginWork, invokeRuntimePluginWork, RuntimePluginFailures, type RuntimePluginFailure, type RuntimePluginWork} from "./runtimePluginLifecycle";
-import {createPluginTransport} from "../../../core/runtime/plugins/pluginTransport";
+import {createPluginTransport, type HostPluginTransport} from "../../../core/runtime/plugins/pluginTransport";
+import type {PluginTransport} from "@research-assistant/workbench-sdk/transport";
 import {createPluginCache} from "../../../core/runtime/plugins/pluginCache";
 import {createReferenceNotifier} from "../../../core/runtime/plugins/referenceLinks";
 import {provideCapabilityService} from "../../../core/runtime/plugins/capabilityServices";
@@ -80,6 +81,8 @@ interface RuntimePluginInstance {
   cleaning: boolean;
   activation?: RuntimePluginWork;
   deactivation?: RuntimePluginWork;
+  backgroundTransport?: HostPluginTransport;
+  backgroundClose?: RuntimePluginWork;
 }
 
 /** Invoke contribution hooks inside the original Core-owned providers. */
@@ -257,11 +260,14 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
     transition(instance, "activating");
     // Saves run while this view prepares to close and while it cleans up, so
     // the transport stays open until the plugin's own cleanups have finished.
-    const transport = createPluginTransport({pluginId, packageKey: plugin.packageKey, capabilities: plugin.manifest.provides,
+    const background = plugin.packageKey !== undefined && plugin.manifest.formatVersion === 3
+      && Array.isArray(plugin.manifest.data?.backgroundWork) && plugin.manifest.data.backgroundWork.length > 0;
+    const transport = createPluginTransport({pluginId, packageKey: plugin.packageKey, ...(background ? {backgroundInstanceId:crypto.randomUUID()} : {}), capabilities: plugin.manifest.provides,
       admit: () => {
         if (!instance.retained || instances.get(pluginId) !== instance) throw error(instance, "plugin_activation_context_closed");
       },
       isActive: () => !disposed && instance.acceptsContext && instances.get(pluginId) === instance});
+    if (background) instance.backgroundTransport = transport;
     instance.cleanups.push({run: () => transport.close()});
     // The cache belongs to the same instance and namespace; it ends with it.
     const cache = createPluginCache({pluginId, packageKey: plugin.packageKey,
@@ -273,7 +279,14 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
     const references = createReferenceNotifier({admit: () => {
       if (!instance.retained || instances.get(pluginId) !== instance) throw error(instance, "plugin_activation_context_closed");
     }});
-    const context: PluginActivationContext = Object.freeze({pluginId, apiVersion: 1, transport, cache, references,
+    // Lifecycle control stays with the host. This is a correctness boundary,
+    // not a sandbox for code running in the same renderer.
+    const pluginTransport: PluginTransport = Object.freeze({packageKey:transport.packageKey,request:transport.request,
+      ...(transport.requestExact === undefined ? {} : {requestExact:transport.requestExact}),
+      ...(transport.startBackground === undefined ? {} : {startBackground:transport.startBackground}),
+      ...(transport.waitBackground === undefined ? {} : {waitBackground:transport.waitBackground}),
+      prepareSettlement:transport.prepareSettlement,isActive:transport.isActive,onClose:transport.onClose});
+    const context: PluginActivationContext = Object.freeze({pluginId, apiVersion: 1, transport:pluginTransport, cache, references,
       provideCapability(contribution: PluginCapabilityContribution): PluginCapabilityRegistration {
         requireContext(instance);
         if (!contribution || typeof contribution !== "object" || typeof contribution.service !== "object" || contribution.service === null
@@ -340,7 +353,10 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
         instance.cleanups.push({run: dispose});
       },
     });
-    instance.activation = invokeRuntimePluginWork(() => plugin.module.activate(context));
+    instance.activation = invokeRuntimePluginWork(async () => {
+      if (background) await transport.openBackgroundWork();
+      await plugin.module.activate(context);
+    });
     try {
       await wait(instance, instance.activation, Date.now() + lifecycleTimeoutMs, "activate");
       validateSessions();
@@ -353,7 +369,13 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
         const failure = error(instance, "plugin_lifecycle_timeout", {cause}, "activate");
         transition(instance, "failed", failure); throw failure;
       }
-      try { await runCleanups(instance, Date.now() + lifecycleTimeoutMs, true); }
+      try {
+        if (instance.backgroundTransport) {
+          instance.backgroundClose ??= invokeRuntimePluginWork(() => instance.backgroundTransport!.closeBackgroundWork());
+          await wait(instance, instance.backgroundClose, Date.now() + lifecycleTimeoutMs, "background.settlement");
+        }
+        await runCleanups(instance, Date.now() + lifecycleTimeoutMs, true);
+      }
       catch (cleanupCause) {
         const failures = cleanupCause instanceof AggregateError ? cleanupCause.errors : [cleanupCause];
         const failure = error(instance, "plugin_activation_cleanup_failed", {
@@ -461,7 +483,8 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
     // Repeated requests cannot accumulate waits on an unresolved old operation.
     // Once it settles, an explicit request may join that receipt without replay.
     if (instance.state === "failed" && instance.error && (instance.activation?.state === "pending"
-      || instance.deactivation?.state === "pending" || instance.cleanups.some(cleanup => cleanup.work?.state === "pending")))
+      || instance.deactivation?.state === "pending" || instance.backgroundClose?.state === "pending"
+      || instance.cleanups.some(cleanup => cleanup.work?.state === "pending")))
       throw instance.error;
     instance.acceptsContext = false;
     transition(instance, "deactivating");
@@ -475,6 +498,10 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
       if (instance.activation?.state === "pending") await wait(instance, instance.activation, deadline, "activate.settlement");
       if (Date.now() >= deadline) throw error(instance, "plugin_lifecycle_timeout", undefined, "prepareClose");
       await wait(instance, invokeRuntimePluginWork(() => close.prepare()), deadline, "prepareClose");
+      if (instance.backgroundTransport) {
+        instance.backgroundClose ??= invokeRuntimePluginWork(() => instance.backgroundTransport!.closeBackgroundWork());
+        await wait(instance, instance.backgroundClose, deadline, "background.settlement");
+      }
       // The existing module may release its own handles as part of deactivate.
       // Only this prepared attempt permits that release; timeout closes the
       // window before cancelling it, so a late continuation cannot withdraw UI.

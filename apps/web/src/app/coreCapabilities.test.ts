@@ -3,10 +3,20 @@ import {resolveBuiltinPlugins} from "@research-assistant/workbench-sdk/compositi
 import {coreCapabilities, desktopCoreCapabilities} from "./coreCapabilities";
 
 const exact = "core.plugin-transport.exact-json";
+const background = "core.plugin-background-work";
 it("advertises exact transport only to the desktop loader and keeps preview's shared capabilities", () => {
   expect(coreCapabilities.some(value => value.id === exact)).toBe(false);
   expect(desktopCoreCapabilities.filter(value => value.id === exact)).toEqual([{id: exact, version: 1}]);
-  expect(desktopCoreCapabilities.filter(value => value.id !== exact && value.id !== "core.agent.conversation-bindings" && value.id !== "core.agent.conversation-binding-resolutions")).toEqual(coreCapabilities);
+  expect(desktopCoreCapabilities.filter(value => value.id !== exact && value.id !== background && value.id !== "core.agent.conversation-bindings" && value.id !== "core.agent.conversation-binding-resolutions")).toEqual(coreCapabilities);
+});
+
+it("admits background-work consumers only when the desktop capability is present", () => {
+  const plugin = {id:"fixture",apiVersion:1,dependencies:{required:[],optional:[]},provides:[],
+    consumes:{required:[{id:background,version:1,provider:"core"}],optional:[]}} as const;
+  expect(coreCapabilities.some(value => value.id === background)).toBe(false);
+  expect(desktopCoreCapabilities.filter(value => value.id === background)).toEqual([{id:background,version:1}]);
+  expect(() => resolveBuiltinPlugins([plugin],[plugin.id],coreCapabilities)).toThrow();
+  expect(resolveBuiltinPlugins([plugin],[plugin.id],desktopCoreCapabilities).activationOrder).toEqual([plugin]);
 });
 
 it("requires the separate resolution capability before admitting a consumer", () => {
