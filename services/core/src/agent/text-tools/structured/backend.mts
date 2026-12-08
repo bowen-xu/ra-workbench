@@ -10,14 +10,16 @@ import * as patchJournal from '../patch-journal.mts';
 import * as receipt from './receipt.mts';
 import * as resources from '../../../structured-resources.mts';
 import * as configuration from '../../context-session/configuration.mts';
+import {observeAddressRoots} from '../../context-session/note-target-questions.mts';
 import {TargetsSerde} from '../note/receipt.mts';
 import {field,jsonText,errorText} from '../json.mts';
 import {TEXT_SQL} from '../original-sql.mts';
-export async function read(self:StructuredBackend,path:string,saved:boolean,remember:boolean){const db=await self.store.connection();try{const snapshot=await self.snapshot(db.raw,path,saved);if(remember)await journal.remember(db.raw,self.record,snapshot);return snapshot;}finally{await db.close();}}
-export async function preflight(self:StructuredBackend,changes:readonly TextChange[]){const db=await self.store.connection();try{await self.preflightIn(db.raw,changes);}finally{await db.close();}}
+export async function read(self:StructuredBackend,path:string,saved:boolean,remember:boolean){self=self.withAddressRoots(self.addressRoots??await observeAddressRoots(self.store,[path]));const db=await self.store.connection();try{const snapshot=await self.snapshot(db.raw,path,saved);if(remember)await journal.remember(db.raw,self.record,snapshot);return snapshot;}finally{await db.close();}}
+export async function preflight(self:StructuredBackend,changes:readonly TextChange[]){self=self.withAddressRoots(self.addressRoots??await observeAddressRoots(self.store,changes.map(change=>change.path)));const db=await self.store.connection();try{await self.preflightIn(db.raw,changes);}finally{await db.close();}}
 export async function commit(self:StructuredBackend,requestId:string,changes:TextChange[]):Promise<TargetResult[]>{
  changes=structuredClone(changes);
  try{const prior=await self.query(requestId);if(prior!==null)return prior;}catch(cause){return patchJournal.unknownChanges(changes,patchJournal.unavailableReceipt(self.record,requestId,errorText(cause)));}
+ self=self.withAddressRoots(self.addressRoots??await observeAddressRoots(self.store,changes.map(change=>change.path)));
  const binding=self.store.nativeNoteTrace();if(binding!==null)return self.commitNative(requestId,changes,binding);
  let observed=changes.some(change=>change.before===null)?await configuration.observeStoredConfiguration(self.store,self.record.conversation_id):undefined;
  let db;try{db=await self.store.connection();}catch(cause){return patchJournal.unknownChanges(changes,patchJournal.queryOwnerDiagnostic(self.record,requestId,cause));}

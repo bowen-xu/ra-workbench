@@ -4,6 +4,7 @@
  * Absence of a declaration leaves Core's original SQL fallback intact. */
 import * as sourceAddress from '@research-assistant/agent-core/text-patch/address';
 import type {AppStore} from '../../storage/index.mts';
+import {confirmBindingTarget, SessionKindFailure} from '../session-kinds.mts';
 import {Error} from './error.mts';
 import {RESOURCE_KINDS} from './sources/contracts.mts';
 
@@ -15,10 +16,12 @@ export interface ImportedMemberDescriptor {
 
 export type BlockPageAnswers = ReadonlyMap<string, string | null | Error>;
 export type ImportedMemberAnswers = ReadonlyMap<string, ImportedMemberDescriptor | null | Error>;
+export type AddressRootAnswers = ReadonlyMap<string, boolean | Error>;
 
 export interface NoteTargetObservations {
   readonly blockPages?: BlockPageAnswers | undefined;
   readonly importedMembers?: ImportedMemberAnswers | undefined;
+  readonly addressRoots?: AddressRootAnswers | undefined;
 }
 
 export function extractNoteAddressIds(paths: readonly string[]): string[] {
@@ -31,6 +34,74 @@ export function extractNoteAddressIds(paths: readonly string[]): string[] {
     } catch {}
   }
   return ids;
+}
+
+export function extractAddressRoots(paths: readonly string[]): readonly (readonly ['writings' | 'library', string])[] {
+  const seen = new Set<string>();
+  const roots: (readonly ['writings' | 'library', string])[] = [];
+  for (const candidate of paths) {
+    if (!candidate.startsWith('source://')) continue;
+    try {
+      const parts = sourceAddress.parse(candidate);
+      const root = parts[0], id = parts[1];
+      if ((root === 'writings' || root === 'library') && id !== undefined) {
+        const key = `${root}:${id}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          roots.push([root, id]);
+        }
+      }
+    } catch {}
+  }
+  return roots;
+}
+
+export async function observeAddressRoots(
+  store: AppStore,
+  paths: readonly string[],
+  signal?: AbortSignal,
+): Promise<AddressRootAnswers | undefined> {
+  const providers = store.contextSourceProviders();
+  if (providers === null) return undefined;
+  const roots = extractAddressRoots(paths);
+  if (roots.length === 0) return undefined;
+  const writingsKind = RESOURCE_KINDS.find(kind => providers.provider(kind)?.directory !== undefined);
+  const libraryKind = RESOURCE_KINDS.find(
+    kind => providers.provider(kind)?.ownerNotes !== undefined && providers.provider(kind)?.label !== undefined,
+  );
+  const answers = new Map<string, boolean | Error>();
+  for (const [root, id] of roots) {
+    const key = `${root}:${id}`;
+    if (root === 'writings') {
+      const sessionKinds = store.sessionKinds();
+      if (writingsKind === undefined || sessionKinds?.provider(writingsKind) === null || sessionKinds === null) continue;
+      try {
+        signal?.throwIfAborted();
+        await confirmBindingTarget(sessionKinds, {kind: writingsKind, resourceId: id});
+        answers.set(key, true);
+      } catch (cause) {
+        signal?.throwIfAborted();
+        if (cause instanceof SessionKindFailure && cause.kind === 'unbound') answers.set(key, false);
+        else answers.set(key, cause instanceof Error ? cause : new Error('Unavailable', {cause}));
+      }
+    } else if (libraryKind !== undefined) {
+      try {
+        signal?.throwIfAborted();
+        const answer = await providers.question(libraryKind, 'label', {
+          question: 'label',
+          resource: {kind: libraryKind, resourceId: id},
+        }, signal);
+        if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) throw new Error('Unavailable');
+        const row = answer as Record<string, unknown>;
+        if (row.label !== null && typeof row.label !== 'string') throw new Error('Unavailable');
+        answers.set(key, typeof row.label === 'string');
+      } catch (cause) {
+        signal?.throwIfAborted();
+        answers.set(key, cause instanceof Error ? cause : new Error('Unavailable', {cause}));
+      }
+    }
+  }
+  return answers.size === 0 ? undefined : answers;
 }
 
 export function hasNoteTargetProviders(store: AppStore): boolean {
@@ -127,10 +198,12 @@ export async function observeNoteTargets(
   blockIds: readonly string[],
   memberIds: readonly string[],
   signal?: AbortSignal,
+  paths: readonly string[] = [],
 ): Promise<NoteTargetObservations | undefined> {
-  if (!hasNoteTargetProviders(store)) return undefined;
+  if (!hasNoteTargetProviders(store) && store.contextSourceProviders() === null) return undefined;
   const blockPages = await observeBlockPages(store, blockIds, signal);
   const importedMembers = await observeImportedMembers(store, memberIds, signal);
-  if (blockPages === undefined && importedMembers === undefined) return undefined;
-  return {blockPages, importedMembers};
+  const addressRoots = await observeAddressRoots(store, paths, signal);
+  if (blockPages === undefined && importedMembers === undefined && addressRoots === undefined) return undefined;
+  return {blockPages, importedMembers, addressRoots};
 }
