@@ -179,11 +179,11 @@ export class Database implements AsyncDisposable {
   }
   contextConfigurationSeedStatus(intent: contextConfiguration.ContextConfigurationSeedIntent) {return contextConfiguration.contextConfigurationSeedStatus(this, intent);}
   contextConfigurationEnvironment(request: contextConfiguration.ContextConfigurationEnvironmentRequest) {return contextConfiguration.contextConfigurationEnvironment(this, request);}
-  saveContextConfiguration(intent: contextConfiguration.ContextConfigurationIntent, writing?: Parameters<typeof contextConfiguration.saveContextConfiguration>[2], answers?: Parameters<typeof contextConfiguration.saveContextConfiguration>[3], inventories?: Parameters<typeof contextConfiguration.saveContextConfiguration>[4]) {
-    return contextConfiguration.saveContextConfiguration(this, intent, writing, answers, inventories);
+  saveContextConfiguration(...args: Tail<Parameters<typeof contextConfiguration.saveContextConfiguration>>) {
+    return contextConfiguration.saveContextConfiguration(this, ...args);
   }
-  saveContextConfigurationWithScope(intent: contextConfiguration.ContextConfigurationIntent, writing?: Parameters<typeof contextConfiguration.saveContextConfigurationWithScope>[2], answers?: Parameters<typeof contextConfiguration.saveContextConfigurationWithScope>[3], inventories?: Parameters<typeof contextConfiguration.saveContextConfigurationWithScope>[4]) {
-    return contextConfiguration.saveContextConfigurationWithScope(this, intent, writing, answers, inventories);
+  saveContextConfigurationWithScope(...args: Tail<Parameters<typeof contextConfiguration.saveContextConfigurationWithScope>>) {
+    return contextConfiguration.saveContextConfigurationWithScope(this, ...args);
   }
   contextConfigurationStatus(intent: contextConfiguration.ContextConfigurationIntent) {return contextConfiguration.contextConfigurationStatus(this, intent);}
   prepareChildCleanup(...args: Tail<Parameters<typeof migrationOperation0.prepareChildCleanup>>) {return migrationOperation0.prepareChildCleanup(this, ...args);}

@@ -11,6 +11,7 @@ import type {Connection} from '../../storage/connection.mts';
 import type {AppStore} from '../../storage/app-store.mts';
 import type {LabelAnswers} from '../../agent/context-session/label-questions.mts';
 import type {InventoryAnswers} from '../../agent/context-session/inventory-questions.mts';
+import type {OwnershipAnswers} from '../../agent/context-session/ownership-questions.mts';
 import * as contextSession from '../../agent/context-session.mts';
 import * as submissions from '../../agent/repository/submissions.mts';
 import * as inputQueue from '../../agent/repository/input-queue.mts';
@@ -21,7 +22,7 @@ import {SqlImmediateDiagnostic, SqlImmediateFailure, diagnostic} from './types.m
 import * as receipts from './receipts.mts';
 export const CONTEXT_PREPARE_FAMILY = 'agent.context.submission.prepare';
 export interface ContextPrepareIntent {readonly request: contextSession.PrepareRequest; readonly expectedEpoch: string | null;}
-export interface ContextPrepareSource {readonly store: AppStore; readonly model: readonly [ModelIdentity, string | null, string | null]; readonly labels?: LabelAnswers; readonly inventories?: InventoryAnswers;}
+export interface ContextPrepareSource {readonly store: AppStore; readonly model: readonly [ModelIdentity, string | null, string | null]; readonly labels?: LabelAnswers; readonly inventories?: InventoryAnswers; readonly ownership?: OwnershipAnswers;}
 export type ContextPrepareStatus = {readonly kind: 'committed'; readonly preview: contextSession.Preview; readonly receipt: SqlImmediateReceipt}
   | {readonly kind: 'unconfirmed'; readonly detail: SqlImmediateDiagnostic};
 export function identity(command: ContextPrepareIntent): ReceiptIdentity {

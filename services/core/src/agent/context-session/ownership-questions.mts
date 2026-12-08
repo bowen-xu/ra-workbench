@@ -1,10 +1,10 @@
 /** Request-local ownership observations (plan 6.5): answers member-owner and
  * note-owner questions through declared `agent.contextSources` read operations
- * before Core enters the preparation transaction. Absence of a declaration
- * leaves Core's fallback intact. */
+ * before Core enters the preparation or configuration transaction. Absence of a
+ * declaration leaves Core's fallback intact. */
 import type {AppStore} from '../../storage/index.mts';
 import {Error} from './error.mts';
-import type {Resource} from './sources/contracts.mts';
+import {RESOURCE_KINDS, type Resource} from './sources/contracts.mts';
 
 export type MemberOwnerAnswers = ReadonlyMap<string, boolean | Error>;
 export type NoteOwnerAnswers = ReadonlyMap<string, readonly string[] | Error>;
@@ -18,6 +18,30 @@ export function memberOwnerKey(kind: string, resourceId: string, memberId: strin
 }
 export function noteOwnerKey(kind: string, noteId: string): string {
   return `${kind}:${noteId}`;
+}
+
+export async function observeNoteSourced(store: AppStore, noteId: string, signal?: AbortSignal): Promise<boolean | undefined> {
+  const providers = store.contextSourceProviders();
+  if (providers === null) return undefined;
+  const declaring = RESOURCE_KINDS.filter(kind => providers.provider(kind)?.noteOwners !== undefined);
+  if (declaring.length === 0) return undefined;
+  for (const kind of declaring) {
+    signal?.throwIfAborted();
+    let answer: unknown;
+    try {
+      answer = await providers.question(kind, 'noteOwners', {question: 'noteOwners', kind, noteId}, signal);
+    } catch (cause) {
+      signal?.throwIfAborted();
+      throw new Error('Unavailable', {cause});
+    }
+    if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) throw new Error('Unavailable');
+    const row = answer as Record<string, unknown>;
+    if (row.kind !== kind || row.noteId !== noteId || !Array.isArray(row.ownerIds) || !row.ownerIds.every(item => typeof item === 'string')) {
+      throw new Error('Unavailable');
+    }
+    if (row.ownerIds.length > 0) return true;
+  }
+  return false;
 }
 
 export async function observeOwnership(
@@ -34,7 +58,30 @@ export async function observeOwnership(
   for (const resource of resources) {
     if (resource.kind === 'note') topNoteIds.add(resource.resourceId);
   }
+  const fallbackNoteKind = RESOURCE_KINDS.find(kind => providers.provider(kind)?.noteOwners !== undefined);
+  const askNote = async (kind: string, noteId: string): Promise<void> => {
+    const key = noteOwnerKey(kind, noteId);
+    if (noteOwners.has(key)) return;
+    try {
+      signal?.throwIfAborted();
+      const answer = await providers.question(kind, 'noteOwners', {question: 'noteOwners', kind, noteId}, signal);
+      if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) throw new Error('Unavailable');
+      const row = answer as Record<string, unknown>;
+      if (row.kind !== kind || row.noteId !== noteId || !Array.isArray(row.ownerIds) || !row.ownerIds.every(item => typeof item === 'string')) {
+        throw new Error('Unavailable');
+      }
+      noteOwners.set(key, [...row.ownerIds]);
+    } catch (cause) {
+      signal?.throwIfAborted();
+      noteOwners.set(key, cause instanceof Error ? cause : new Error('Unavailable', {cause}));
+    }
+  };
   for (const resource of resources) {
+    if ('excludedNoteIds' in resource && fallbackNoteKind !== undefined) {
+      const targetKind = providers.provider(resource.kind)?.noteOwners !== undefined ? resource.kind : fallbackNoteKind;
+      for (const noteId of [...topNoteIds, ...resource.excludedNoteIds]) await askNote(targetKind, noteId);
+      continue;
+    }
     if (!('parts' in resource) || resource.kind === 'noteGroup') continue;
     const provider = providers.provider(resource.kind);
     if (provider === null) continue;
@@ -69,25 +116,7 @@ export async function observeOwnership(
           for (const excluded of part.resource.excludedNoteIds) noteIds.add(excluded);
         }
       }
-      for (const noteId of noteIds) {
-        const key = noteOwnerKey(resource.kind, noteId);
-        if (noteOwners.has(key)) continue;
-        try {
-          signal?.throwIfAborted();
-          const answer = await providers.question(resource.kind, 'noteOwners', {
-            question: 'noteOwners', kind: resource.kind, noteId,
-          }, signal);
-          if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) throw new Error('Unavailable');
-          const row = answer as Record<string, unknown>;
-          if (row.kind !== resource.kind || row.noteId !== noteId || !Array.isArray(row.ownerIds) || !row.ownerIds.every(item => typeof item === 'string')) {
-            throw new Error('Unavailable');
-          }
-          noteOwners.set(key, [...row.ownerIds]);
-        } catch (cause) {
-          signal?.throwIfAborted();
-          noteOwners.set(key, cause instanceof Error ? cause : new Error('Unavailable', {cause}));
-        }
-      }
+      for (const noteId of noteIds) await askNote(resource.kind, noteId);
     }
   }
   return {

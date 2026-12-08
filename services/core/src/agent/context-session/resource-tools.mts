@@ -18,6 +18,7 @@ import {materialize, type Resource} from './sources.mts';
 import {resource} from './resource-grants.mts';
 import {observePreparationLabels, type LabelAnswers} from './label-questions.mts';
 import {observeInventory, type InventoryAnswers} from './inventory-questions.mts';
+import {observeOwnership, type OwnershipAnswers} from './ownership-questions.mts';
 import * as directory from './resource-tools/directory.mts';
 import * as discovery from './resource-tools/discovery.mts';
 import * as file from './resource-tools/file-handle.mts';
@@ -77,30 +78,38 @@ export class ResourceTools extends ToolExecutor {
   async labelsFor(call: ToolCall, signal?: AbortSignal): Promise<LabelAnswers | undefined> {
     const discovery = call.name === 'research_list_sources' || call.name === 'research_find_sources';
     const content = call.name === 'research_search_sources' || call.name === 'research_read_source' && !(isJsonObject(call.arguments) && call.arguments.view === 'structured');
-    if (!discovery && !content) return undefined;
+    if ((!discovery && !content) || this.record.input.context.length > 32) return undefined;
     const selected = this.record.input.context.map(resource);
-    if (!selected.every(value => value !== null) || selected.some(value => 'parts' in value)) return undefined;
     if (content) {
+      if (!selected.every(value => value !== null) || selected.some(value => 'parts' in value)) return undefined;
       const providers = this.store.contextSourceProviders();
       if (selected.length === 0 || providers === null || selected.some(value => providers.provider(value.kind)?.operation === undefined)) return undefined;
     }
-    try {return await observePreparationLabels(this.store, selected, signal);} catch (cause) {checkModelSignal(signal); throw cause;}
+    const resources = selected.filter((value): value is Resource => value !== null);
+    if (resources.length === 0) return undefined;
+    try {return await observePreparationLabels(this.store, resources, signal);} catch (cause) {checkModelSignal(signal); throw cause;}
   }
   async inventoriesFor(signal?: AbortSignal): Promise<InventoryAnswers | undefined> {
     const resources = this.record.input.context.map(resource);
     if (resources.length > 32) return undefined;
     try {return await observeInventory(this.store, resources.filter((value): value is Resource => value !== null), signal);} catch (cause) {checkModelSignal(signal); throw cause;}
   }
+  async ownershipFor(signal?: AbortSignal): Promise<OwnershipAnswers | undefined> {
+    const resources = this.record.input.context.map(resource);
+    if (resources.length > 32) return undefined;
+    try {return await observeOwnership(this.store, resources.filter((value): value is Resource => value !== null), [], signal);} catch (cause) {checkModelSignal(signal); throw cause;}
+  }
   async evaluate(call: ToolCall,signal?:AbortSignal): Promise<JsonValue> {
     checkModelSignal(signal);
     const labels = await this.labelsFor(call, signal);
     const rawContent = call.name === 'research_search_sources' || call.name === 'research_read_source' && !(isJsonObject(call.arguments) && call.arguments.view === 'structured');
     const inventories = ['research_list_sources', 'research_find_sources', 'research_read_source', 'research_search_sources'].includes(call.name) ? await this.inventoriesFor(signal) : undefined;
+    const ownership = ['research_list_sources', 'research_find_sources', 'research_read_source', 'research_search_sources'].includes(call.name) ? await this.ownershipFor(signal) : undefined;
     checkModelSignal(signal);
-    const guard = await this.store.connection(); try {checkModelSignal(signal);const result=await this.evaluateWith(guard.raw, call, async (db, entry) => {checkModelSignal(signal);if (rawContent && entry.resource !== null && this.store.contextSourceProviders()?.provider(entry.resource.kind)?.operation !== undefined) throw new Error('SourceUnavailable');const value=await this.read(db,entry,inventories);checkModelSignal(signal);return value;}, labels, inventories);checkModelSignal(signal);return result;} finally {await guard.close();}
+    const guard = await this.store.connection(); try {checkModelSignal(signal);const result=await this.evaluateWith(guard.raw, call, async (db, entry) => {checkModelSignal(signal);if (rawContent && entry.resource !== null && this.store.contextSourceProviders()?.provider(entry.resource.kind)?.operation !== undefined) throw new Error('SourceUnavailable');const value=await this.read(db,entry,inventories);checkModelSignal(signal);return value;}, labels, inventories, ownership);checkModelSignal(signal);return result;} finally {await guard.close();}
   }
-  async evaluateWith(db: Connection, call: ToolCall, read: (db: Connection, entry: Entry) => Promise<ContextText>, labels?: LabelAnswers, inventories?: InventoryAnswers): Promise<JsonValue> {
-    const entries = await this.selectedEntries(db, call, labels, inventories);
+  async evaluateWith(db: Connection, call: ToolCall, read: (db: Connection, entry: Entry) => Promise<ContextText>, labels?: LabelAnswers, inventories?: InventoryAnswers, ownership?: OwnershipAnswers): Promise<JsonValue> {
+    const entries = await this.selectedEntries(db, call, labels, inventories, ownership);
     if (call.name === 'research_list_sources' || call.name === 'research_find_sources') return discovery.evaluate(this, db, entries, call);
     if (call.name === 'research_read_source') {let args; try {args = ReadSerde.decode(encodeCanonicalJsonValue(call.arguments));} catch {throw new Error('InvalidInput');} const entry = file.find(entries, args.sourceId, args.fileId), source = args.view === 'structured' ? await this.structuredPdfSource(db, entry, inventories) : await read(db, entry), record = {...this.record, input: {...this.record.input, context: [source]}}, request = {...call, arguments: {sourceId: entry.identity.sourceId, startChar: args.startChar, maxChars: args.maxChars}}; let result; try {result = withoutVersions(sourceTools.evaluate(record, request));} catch {throw new Error('InvalidInput');} result.name = discovery.name(entry); const address = links.address(entry), id = file.id(entry); if (address !== null) result.sourceUrl = address; if (id !== null) result.fileId = id; return result;}
     if (call.name === 'research_search_sources') {let args; try {args = SearchSerde.decode(encodeCanonicalJsonValue(call.arguments));} catch {throw new Error('InvalidInput');} if (args.query === '' || Buffer.byteLength(args.query) > 512) throw new Error('InvalidInput'); const sourceId = args.sourceId !== null || args.fileId !== null ? entries[0]?.identity.sourceId : null; if (sourceId === undefined) throw new Error('SourceUnavailable'); const context: ContextText[] = []; let bytes = 0; for (const entry of entries) {const source = await read(db, entry); bytes += Buffer.byteLength(source.text); if (bytes > 8 * 1024 * 1024) throw new Error('Budget'); context.push(source);} if (sourceId !== null && context.length === 0) throw new Error('SourceUnavailable'); const entry = sourceId === null ? undefined : entries[0], scope = entry === undefined ? null : {name: discovery.name(entry), sourceUrl: links.address(entry)}; let result; try {result = withoutVersions(sourceTools.evaluate({...this.record, input: {...this.record.input, context}}, {...call, arguments: {query: args.query, sourceId, offset: args.offset}}));} catch {throw new Error('InvalidInput');} if (scope !== null) result.scope = scope; if(Array.isArray(result.matches))result.matches=result.matches.map(match=>{if(!isJsonObject(match))return match;const entry=entries.find(entry=>match.sourceId===entry.identity.sourceId);if(entry===undefined)return match;const address=links.address(entry);return address===null?match:{...match,sourceUrl:address};}); return discovery.boundMatches(result, args.offset);}

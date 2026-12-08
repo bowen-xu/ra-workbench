@@ -21,7 +21,18 @@ import {noteOwnerKey, type OwnershipAnswers} from './ownership-questions.mts';
 const part = (resource: Resource, label: string): Part => ({resource, label, selected: true, access: resource.kind === 'paper' ? 'readOnly' : 'readWrite'});
 async function pairs(db: Connection, sql: string, key: string): Promise<[string, string][]> {try {const rows = await db.all(sql, [key]); return rows.map(row => {const values = Object.values(row); if (typeof values[0] !== 'string' || typeof values[1] !== 'string') throw new Error('Unavailable'); return [values[0], values[1]];});} catch {throw new Error('Unavailable');}}
 export function paperNotePages(db: Connection, paper: string): Promise<[string, string][]> {return pairs(db, "select n.id,n.title from note_pages n where n.status='active' and (\n        exists(select 1 from reading_note_sources s where s.page_id=n.id and s.paper_id_snapshot=?1)\n        or exists(select 1 from note_links l where l.source_page_id=n.id and l.source_block_id is null\n            and l.target_kind='paper' and l.target_id=?1 and l.relation_type='derived_from'))\n        order by n.created_at,n.id", paper);}
-export async function recommendNote(db: Connection, candidate: Selection): Promise<Selection> {if (candidate.resource.kind !== 'note') throw new Error('InvalidInput'); const id = candidate.resource.resourceId; let row; try {row = await db.get("select title,exists(select 1 from reading_note_sources where page_id=n.id) as reading from note_pages n where id=?1 and status='active'", [id]);} catch {throw new Error('Unavailable');} if (row === undefined || Boolean(row.reading)) return candidate; return {label: `笔记 · ${row.title}`, resource: {kind: 'noteGroup', resourceId: id, newMemberAccess: 'readWrite', groupAccess: 'readWrite', parts: [part(candidate.resource, '正文')]}};}
+export async function recommendNote(db: Connection, candidate: Selection, reading?: boolean): Promise<Selection> {
+  if (candidate.resource.kind !== 'note') throw new Error('InvalidInput');
+  const id = candidate.resource.resourceId;
+  let row;
+  try {
+    row = reading !== undefined
+      ? await db.get("select title from note_pages where id=?1 and status='active'", [id])
+      : await db.get("select title,exists(select 1 from reading_note_sources where page_id=n.id) as reading from note_pages n where id=?1 and status='active'", [id]);
+  } catch {throw new Error('Unavailable');}
+  if (row === undefined || (reading ?? Boolean(row.reading))) return candidate;
+  return {label: `笔记 · ${row.title}`, resource: {kind: 'noteGroup', resourceId: id, newMemberAccess: 'readWrite', groupAccess: 'readWrite', parts: [part(candidate.resource, '正文')]}};
+}
 export function search(source: ContextCatalogSource, db: Connection, query: string, writing: WritingResourceSource | null): Promise<Selection[]> {return searchWithPapers(source, db, query, writing, source.searchPapers === null ? null : paperCatalogReader(source));}
 export function searchWithPapers(source: ContextCatalogSource, db: Connection, query: string, writing: WritingResourceSource | null, papers: PaperCatalogReader | null): Promise<Selection[]> {const manuscripts = new StaticManuscriptCatalog(source, writing); return searchWithReaders(db, query, papers, source.searchManuscripts === null ? null : manuscripts);}
 export async function searchWithReaders(db: Connection, query: string, papers: PaperCatalogReader | null, manuscripts: ManuscriptCatalogReader | null): Promise<Selection[]> {
@@ -65,8 +76,14 @@ export async function metadata(db: Connection, id: string, producer: PaperMetada
 export async function portrait(db: Connection, id: string, metadataSource: PaperMetadataSource, producer: PaperPortraitSource): Promise<ContextText> {await metadata(db, id, metadataSource); try {return source(id, 'portrait', await producer(db, id));} catch (cause) {if (!(cause instanceof PaperPortraitError)) throw cause; throw new Error(cause.kind === 'SourceUnavailable' ? 'SourceUnavailable' : 'Unavailable');}}
 export async function validExclusions(db: Connection, ownerId: string, ids: readonly string[], ownership?: OwnershipAnswers, ownerKind?: string): Promise<boolean> {if (ids.length > 256 || new Set(ids).size !== ids.length) return false; for (const id of ids) try {normalizeUuid(id);} catch {return false;}
   const otherLink = "not exists(select 1 from note_links where source_page_id=?1 and source_block_id is null and target_kind='paper' and target_id<>?2 and relation_type='derived_from')";
+  const lookupNoteOwners = (id: string) => {
+    if (ownerKind !== undefined) return ownership?.noteOwners?.get(noteOwnerKey(ownerKind, id));
+    if (ownership?.noteOwners === undefined) return undefined;
+    for (const [key, value] of ownership.noteOwners) if (key.endsWith(`:${id}`)) return value;
+    return undefined;
+  };
   for (const id of ids) {
-    const observed = ownerKind === undefined ? undefined : ownership?.noteOwners?.get(noteOwnerKey(ownerKind, id));
+    const observed = lookupNoteOwners(id);
     if (observed instanceof Error) throw observed;
     if (observed !== undefined) {
       if (observed.some(owner => owner !== ownerId)) return false;

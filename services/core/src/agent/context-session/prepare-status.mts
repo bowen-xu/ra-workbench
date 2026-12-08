@@ -5,7 +5,7 @@ import type {AgentModelResolver} from '../../ai/agent-configuration.mts';
 import type {ContextPrepareIntent, ContextPrepareSource} from '../../data-interface/sql-immediate/context-prepare.mts';
 import {SqlImmediateFailure, SqlImmediateDiagnostic, type SqlImmediateReceipt} from '../../data-interface/sql-immediate/types.mts';
 import {CatalogMutationProofDto} from '../catalog-commands.mts';
-import {PrepareRequestSerde, observePreparationInventory, type PrepareRequest, type Preview} from './index.mts';
+import {PrepareRequestSerde, observePreparationInventory, observePreparationOwnership, type PrepareRequest, type Preview} from './index.mts';
 import {observePreparationLabels} from './label-questions.mts';
 import {runtime, scope, withSource, type ContextSourceFailure} from './prepare-status/source-error.mts';
 export const FAMILY = 'agent.context.submission.prepare';
@@ -36,7 +36,8 @@ export async function prepare(store: AppStore, models: AgentModelResolver, reque
   const independentlyPrepared = binding !== null && request.resources.some(resource => resource.kind === 'manuscript' || resource.kind === 'manuscriptFile');
   const labels = independentlyPrepared ? undefined : await observePreparationLabels(store, request.resources);
   const inventories = captured && !independentlyPrepared ? await observePreparationInventory(store, request) : undefined;
-  const source: ContextPrepareSource = {store, model: selection, ...(labels === undefined ? {} : {labels}), ...(inventories === undefined ? {} : {inventories})}; let preview, receipt;
+  const ownership = captured && !independentlyPrepared ? await observePreparationOwnership(store, request) : undefined;
+  const source: ContextPrepareSource = {store, model: selection, ...(labels === undefined ? {} : {labels}), ...(inventories === undefined ? {} : {inventories}), ...(ownership === undefined ? {} : {ownership})}; let preview, receipt;
   if (binding !== null && independentlyPrepared) [preview, receipt] = await binding.prepareIndependent(database, command, source);
   else try {[preview, receipt] = await database.prepareContextOwned(command, source);} catch (cause) {if (cause instanceof SqlImmediateFailure) throw new Error('Storage', cause); throw workerFailure(operation, true);}
   return committed(request, expectedEpoch, preview, receipt);

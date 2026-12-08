@@ -6,6 +6,7 @@ import {Error} from './error.mts';
 import type {Selection, Resource} from './sources.mts';
 import {label} from './resource-grants.mts';
 import {askLabels, labelIdentity, type LabelAnswers} from './label-questions.mts';
+import {observeNoteSourced} from './ownership-questions.mts';
 import {recommendNote} from './catalog.mts';
 
 function validate(candidate: Selection): void {
@@ -17,11 +18,11 @@ function validate(candidate: Selection): void {
 function owner(selected: Resource): Resource {
   return {kind: selected.kind === 'paper' ? 'paperGroup' : 'manuscript', resourceId: selected.resourceId, parts: [], groupAccess: 'readWrite', newMemberAccess: 'readWrite'};
 }
-export async function resolve(db: Connection, candidate: Selection, writing: WritingResourceSource | null, answers?: LabelAnswers): Promise<Selection> {
+export async function resolve(db: Connection, candidate: Selection, writing: WritingResourceSource | null, answers?: LabelAnswers, reading?: boolean): Promise<Selection> {
   validate(candidate);
   const selected = candidate.resource;
   await label(db, selected, writing, answers);
-  if (selected.kind === 'note') return recommendNote(db, candidate);
+  if (selected.kind === 'note') return recommendNote(db, candidate, reading);
   const resource = owner(selected);
   return {label: await label(db, resource, writing, answers), resource};
 }
@@ -29,8 +30,14 @@ export async function recommend(store: AppStore, candidate: Selection): Promise<
   validate(candidate);
   const selected = candidate.resource;
   const providers = store.contextSourceProviders(), source = store.writingResourceSource();
+  if (selected.kind === 'note') {
+    const reading = await observeNoteSourced(store, selected.resourceId);
+    const guard = await store.connection();
+    try {return await resolve(guard.raw, candidate, source, undefined, reading);}
+    finally {await guard.close();}
+  }
   // A partially upgraded package retains the original route and its error order.
-  if (selected.kind === 'note' || providers?.provider(selected.kind)?.label === undefined || providers.provider(owner(selected).kind)?.label === undefined) {
+  if (providers?.provider(selected.kind)?.label === undefined || providers.provider(owner(selected).kind)?.label === undefined) {
     const guard = await store.connection();
     try {return await resolve(guard.raw, candidate, source);}
     finally {await guard.close();}
