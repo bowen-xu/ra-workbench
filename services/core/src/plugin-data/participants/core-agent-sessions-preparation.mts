@@ -31,7 +31,6 @@ import {ResourceSerde} from '../../agent/context-session/sources.mts';
 import {resolveWithContext} from '../../agent/context-session/references.mts';
 import {labelIdentity} from '../../agent/context-session/label-questions.mts';
 import * as grants from '../../agent/context-session/resource-grants.mts';
-import {Error as SourcesError} from '../../agent/context-session/error.mts';
 import {contextScope} from '../../agent/writing-resources.mts';
 import {consumeScopedInSql, RetrievalContextError, RetrievalSelection} from '../../agent/retrieval-context.mts';
 import {ContextTextSerde, SubmissionError, type ContextText} from '@research-assistant/agent-core/submission';
@@ -482,6 +481,7 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
         const observed = context.preparationObservations;
         if (observed !== undefined && observed.resourceId !== resource) throw invalidInput('上下文选择无效。');
         const remaining = observed === undefined ? undefined : [...observed.selections];
+        const decodedList = [];
         try {
           for (const selection of selectionsOf(record)) {
             const decoded = ResourceSerde.decode(encodeJsonValue(selection));
@@ -491,8 +491,12 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
               remaining.splice(index, 1);
             }
             if ((decoded.kind === 'manuscript' || decoded.kind === 'manuscriptFile') && decoded.resourceId === resource) throw invalidInput('上下文选择无效。');
-            try {for (const row of await grants.grantsWithScope(context.db, [decoded], contextScope(context.store.writingResourceSource() ?? null, null), observed?.labels)) rows.push(decodeJsonValue(ContextTextSerde.encode(row)));}
-            catch (cause) {if (cause instanceof SourcesError && cause.kind === 'SourceUnavailable') continue; throw cause;}
+            decodedList.push(decoded);
+          }
+          if (decodedList.length > 0) {
+            for (const row of await grants.grantsWithScope(context.db, decodedList, contextScope(context.store.writingResourceSource() ?? null, null), observed?.labels, observed?.inventories, observed?.origins)) {
+              rows.push(decodeJsonValue(ContextTextSerde.encode(row)));
+            }
           }
         } catch (cause) {
           if (cause instanceof SubmissionError) throw failure('invalid', context, resource, phase, 'context_selection_invalid');
@@ -522,7 +526,7 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
         const observed = context.preparationObservations;
         if (observed !== undefined && observed.resourceId !== resource) throw invalidInput('提及解析参数无效。');
         try {
-          await resolveWithContext(context.db, context.store, decodedInput, decodedContext, null, observed?.labels);
+          await resolveWithContext(context.db, context.store, decodedInput, decodedContext, null, observed?.labels, observed?.inventories, observed?.origins);
         } catch (cause) {
           if (cause instanceof ParticipantError) throw cause;
           throw failure('invalid', context, resource, phase, 'submission_input_invalid');

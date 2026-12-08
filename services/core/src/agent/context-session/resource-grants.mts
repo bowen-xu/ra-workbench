@@ -19,7 +19,7 @@ export function grants(db: Connection, resources: readonly Resource[], source: W
 export async function grantsWithScope(db: Connection, resources: readonly Resource[], source: WritingScope | null, answers?: LabelAnswers, inventories?: InventoryAnswers, origins?: Map<string, string>): Promise<ContextText[]> {
   if (resources.length > 32) throw new Error('InvalidInput'); const output: ContextText[] = [];
   for (const selected of resources) {
-    if (selected.kind === 'note') {let covered = false; for (const owner of resources) if (await group.noteAccess(db, owner, selected.resourceId, inventories) !== null) {covered = true; break;} if (covered) continue;}
+    if (selected.kind === 'note') {let covered = false; for (const owner of resources) if (await group.noteAccess(db, owner, selected.resourceId, inventories, answers) !== null) {covered = true; break;} if (covered) continue;}
     if ((selected.kind === 'paperGroup' || selected.kind === 'noteGroup' || selected.kind === 'manuscript') && !group.isDynamic(selected)) {
       await catalog.validatePartsWithScope(db, selected, selected.resourceId, selected.parts, source); const effective = await group.partsWithScope(db, selected, source);
       for (const part of effective.filter(part => part.selected)) {const rows = await grantsWithScope(db, [part.resource], source, answers); output.push(...rows.map(row=>{const anchor=parse(row.anchor);anchor.contextAccess=part.access;anchor.contextOwner={kind:selected.kind==='paperGroup'?'paper':selected.kind==='manuscript'?'manuscript':'note',resourceId:selected.resourceId};return {...row,anchor:encode(anchor)};}));}
@@ -61,11 +61,13 @@ export async function labelWithScope(db: Connection, selected: Resource, source:
   if (row === undefined || typeof row.label !== 'string') throw new Error('SourceUnavailable'); if (selected.kind === 'paperNotes' && !await catalog.validExclusions(db, selected.resourceId, selected.excludedNoteIds)) throw new Error('InvalidInput'); return row.label;
 }
 export function resource(source: ContextText): Resource | null {try {const anchor = parse(source.anchor); if (anchor.content !== 'resourceGrant') return null; return ResourceSerde.decode(encodeCanonicalJsonValue(anchor.resource??null));} catch {return null;}}
-export async function noteReference(db: Connection, context: readonly ContextText[], page: string, inventories?: InventoryAnswers, origins?: ReadonlyMap<string, string>): Promise<ContextText | null> {
+export async function noteReference(db: Connection, context: readonly ContextText[], page: string, inventories?: InventoryAnswers, origins?: ReadonlyMap<string, string>, answers?: LabelAnswers): Promise<ContextText | null> {
   for (const source of context) {const selected = resource(source); if (selected === null) continue; let access;
     const original = origins?.get(source.sourceId), observed = original === undefined ? undefined : inventories?.get(original);
     const current = origins === undefined ? inventories : observed === undefined ? undefined : new Map([[labelIdentity(selected), observed]]);
-    if (selected.kind === 'paperNotes' && !selected.excludedNoteIds.includes(page) && (await catalog.paperNotePages(db, selected.resourceId)).some(([id]) => id === page)) {try {access = AccessSerde.decode(encodeCanonicalJsonValue(parse(source.anchor).contextAccess??null));} catch {throw new Error('InvalidInput');}} else access = await group.noteAccess(db, selected, page, current);
+    const observedLabel = original === undefined ? undefined : answers?.get(original);
+    const currentLabels = origins === undefined ? answers : observedLabel === undefined ? undefined : new Map([[labelIdentity(selected), observedLabel]]);
+    if (selected.kind === 'paperNotes' && !selected.excludedNoteIds.includes(page) && (await catalog.paperNotePages(db, selected.resourceId)).some(([id]) => id === page)) {try {access = AccessSerde.decode(encodeCanonicalJsonValue(parse(source.anchor).contextAccess??null));} catch {throw new Error('InvalidInput');}} else access = await group.noteAccess(db, selected, page, current, currentLabels);
     if (access === null) continue; const identity = (await grants(db, [{kind: 'note', resourceId: page}], null))[0]; if (identity === undefined) throw new Error('SourceUnavailable'); const anchor = parse(identity.anchor); anchor.contextAccess = access; return {...identity, anchor: encode(anchor)};
   } return null;
 }

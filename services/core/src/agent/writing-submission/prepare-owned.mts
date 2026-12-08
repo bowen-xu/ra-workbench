@@ -23,6 +23,8 @@ import {read as readSubmissionRecord} from '../repository/submissions.mts';
 import {validateScope} from '../writing-submission.mts';
 import type {ReceiptIdentity} from '../../data-interface/sql-immediate/types.mts';
 import {labelIdentity, observePreparationLabels} from '../context-session/label-questions.mts';
+import {observeInventory} from '../context-session/inventory-questions.mts';
+import {supportsNoteAccess} from '../context-session/group-scope.mts';
 import type {SessionKindProvider} from '../session-kinds.mts';
 type Service = WritingSubmissionService;
 export function wireRequest(request:WritingSubmissionRequest):PrepareRequest{return{conversationId:request.conversationId,requestId:request.requestId,text:request.text,userInput:structuredClone(request.userInput),context:structuredClone(request.context),resources:structuredClone(request.resources),retrieval:structuredClone(request.retrieval),model:request.model===null?null:{provider_id:request.model.providerId,model_id:request.model.modelId,reasoning_effort:request.model.reasoningEffort,service_tier:request.model.serviceTier},sessionConfig:request.sessionConfig===null?null:{maxBytes:request.sessionConfig.max_bytes,fallbackFilenames:structuredClone(request.sessionConfig.fallback_filenames)},turnConfig:request.turnConfig===null?null:{maxBytes:request.turnConfig.max_bytes,fallbackFilenames:structuredClone(request.turnConfig.fallback_filenames)}};}
@@ -138,7 +140,8 @@ export async function preparePackage(self:Service,stated:Stated,host:unknown,pro
   const kinds=self.store.sessionKinds()!,sources=self.store.contextSourceProviders();
   const external=request.resources.filter(resource=>sources?.provider(resource.kind)?.packageKey!==provider.packageKey);
   const labels=await observePreparationLabels(self.store,external);
-  return kinds.prepare(provider.kind,{...stated,host} as never,{resourceId:request.context.manuscriptId,selections:request.resources.map(labelIdentity),labels});
+  const inventories=await observeInventory(self.store,external.filter(supportsNoteAccess));
+  return kinds.prepare(provider.kind,{...stated,host} as never,{resourceId:request.context.manuscriptId,selections:request.resources.map(labelIdentity),labels,inventories,origins:new Map()});
 }
 export function workerFailure(operation:string,writing:boolean){const detail=SqlImmediateDiagnostic.forOperation(operation,undefined,'writing-prepare-worker','worker_join_failed');return new SqlImmediateFailure(writing?'Unknown':'Unavailable',detail);}
 function modelMatches(model:PreparedAgentModel,record:SubmissionRecord){return Buffer.from(ModelIdentitySerde.encode(model.identity())).equals(Buffer.from(ModelIdentitySerde.encode(record.input.model)))&&model.reasoningEffort()===record.input.reasoningEffort&&model.serviceTier()===record.input.serviceTier;}

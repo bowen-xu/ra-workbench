@@ -10,17 +10,21 @@ import {ResourceSerde, type Resource, type Part, type Access} from './sources.mt
 import * as catalog from './catalog.mts';
 import {labelWithScope} from './resource-grants.mts';
 import {paperParts} from './structured.mts';
-import {labelIdentity} from './label-questions.mts';
+import {labelIdentity, type LabelAnswers} from './label-questions.mts';
 import type {InventoryAnswers} from './inventory-questions.mts';
 export function isDynamic(resource: Resource): boolean {return (resource.kind === 'paperGroup' || resource.kind === 'manuscript') && resource.newMemberAccess !== null || resource.kind === 'noteGroup' && resource.newMemberAccess !== null && resource.groupAccess !== null;}
 export function compact(resource: Resource): Resource {const result = structuredClone(resource); if ((result.kind!=='paperGroup'&&result.kind!=='manuscript'&&result.kind!=='noteGroup') || result.newMemberAccess === null) return result; const paper = result.kind === 'paperGroup'; result.parts = result.parts.filter(part => {if (paper && part.resource.kind === 'note' && !part.selected) return false; const inherited = part.resource.kind === 'paper' ? 'readOnly' : result.newMemberAccess; return !part.selected || part.access !== inherited || paper && part.resource.kind === 'note' || part.resource.kind === 'paperNotes' && part.resource.excludedNoteIds.length !== 0;}).map(part => ({...part, label: '权限覆盖'})); return result;}
-export function parts(db: Connection, resource: Resource, source: WritingResourceSource | null, inventories?: InventoryAnswers): Promise<Part[]> {return partsWithScope(db, resource, source === null ? null : WritingScope.Static(source), inventories);}
-export async function partsWithScope(db: Connection, resource: Resource, source: WritingScope | null, inventories?: InventoryAnswers): Promise<Part[]> {
+export function parts(db: Connection, resource: Resource, source: WritingResourceSource | null, inventories?: InventoryAnswers, answers?: LabelAnswers): Promise<Part[]> {return partsWithScope(db, resource, source === null ? null : WritingScope.Static(source), inventories, answers);}
+export async function partsWithScope(db: Connection, resource: Resource, source: WritingScope | null, inventories?: InventoryAnswers, answers?: LabelAnswers): Promise<Part[]> {
   if (resource.kind !== 'paperGroup' && resource.kind !== 'manuscript' && resource.kind !== 'noteGroup') throw new Error('InvalidInput'); const id = resource.resourceId, saved = resource.parts, access = resource.newMemberAccess;
   await catalog.validatePartsWithScope(db, resource, id, saved, source); if (access === null) {const copied = structuredClone(saved); applyCeiling(resource, copied); return copied;} const current: Part[] = [];
   switch (resource.kind) {
     case 'paperGroup': {
-      await labelWithScope(db, {kind: 'paperMetadata', resourceId: id}, source); current.push(member({kind: 'paperMetadata', resourceId: id}, '元数据', access)); let rows; const observed = inventories?.get(labelIdentity(resource)); if (observed instanceof Error) throw observed; if (observed !== undefined) rows = observed.map(row => ({id: row.id, display_name: row.label})); else try {rows = await db.all("select id,display_name from attachments where item_id=?1 and attachment_kind='pdf' order by created_at,id", [id]);} catch {throw new Error('Unavailable');}
+      const groupLabel = answers?.get(labelIdentity(resource));
+      if (groupLabel === undefined) await labelWithScope(db, {kind: 'paperMetadata', resourceId: id}, source, answers);
+      else if (groupLabel instanceof Error) throw groupLabel;
+      else if (groupLabel === null) throw new Error('SourceUnavailable');
+      current.push(member({kind: 'paperMetadata', resourceId: id}, '元数据', access)); let rows; const observed = inventories?.get(labelIdentity(resource)); if (observed instanceof Error) throw observed; if (observed !== undefined) rows = observed.map(row => ({id: row.id, display_name: row.label})); else try {rows = await db.all("select id,display_name from attachments where item_id=?1 and attachment_kind='pdf' order by created_at,id", [id]);} catch {throw new Error('Unavailable');}
       for (const row of rows) current.push(member({kind: 'paper', resourceId: id, attachmentId: String(row.id), pageIndex: null}, String(row.display_name), 'readOnly')); current.push(member({kind: 'paperNotes', resourceId: id, excludedNoteIds: []}, '阅读笔记', access)); current.push(...(await paperParts(db, id)).map(part => ({...part, access})));
       for (const part of saved.filter(part => part.resource.kind === 'note')) {try {await labelWithScope(db, part.resource, source); current.push(structuredClone(part));} catch {/* Original legacy leaves whose source disappeared are omitted. */}} break;
     }
@@ -38,8 +42,8 @@ export async function partsWithScope(db: Connection, resource: Resource, source:
 export function groupAccess(resource: Resource): Access | null {return resource.kind === 'paperGroup' || resource.kind === 'manuscript' || resource.kind === 'noteGroup' ? resource.groupAccess : null;}
 function applyCeiling(resource: Resource, values: Part[]): void {if (groupAccess(resource) === 'readOnly') for (const part of values) part.access = 'readOnly';}
 export function supportsNoteAccess(group: Resource): boolean {return group.kind === 'paperGroup' || group.kind === 'noteGroup';}
-export async function noteAccess(db: Connection, group: Resource, page: string, inventories?: InventoryAnswers): Promise<Access | null> {
-  if (!supportsNoteAccess(group)) return null; const current = await partsWithScope(db, group, null, inventories), direct = current.find(part => part.selected && part.resource.kind === 'note' && part.resource.resourceId === page); if (direct) return direct.access;
+export async function noteAccess(db: Connection, group: Resource, page: string, inventories?: InventoryAnswers, answers?: LabelAnswers): Promise<Access | null> {
+  if (!supportsNoteAccess(group)) return null; const current = await partsWithScope(db, group, null, inventories, answers), direct = current.find(part => part.selected && part.resource.kind === 'note' && part.resource.resourceId === page); if (direct) return direct.access;
   for (const part of current.filter(part => part.selected)) if (part.resource.kind === 'paperNotes' && !part.resource.excludedNoteIds.includes(page)) {let row; try {row = await db.get("select exists(select 1 from note_pages n where n.id=?1 and n.status='active' and (exists(select 1 from reading_note_sources s where s.page_id=n.id and s.paper_id_snapshot=?2) or exists(select 1 from note_links l where l.source_page_id=n.id and l.source_block_id is null and l.target_kind='paper' and l.target_id=?2 and l.relation_type='derived_from'))) as owned", [page, part.resource.resourceId]);} catch {throw new Error('Unavailable');} if (Boolean(row?.owned)) return part.access;}
   return null;
 }

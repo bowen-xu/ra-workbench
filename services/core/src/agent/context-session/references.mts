@@ -17,7 +17,7 @@ export async function resolveWithContext(db: Connection, store: AppStore, input:
     try {
       const grants = await grantsWithScope(db, [selected], contextScope(store.writingResourceSource(), writing), labels), first = grants[0], saved = first === undefined ? undefined : context.find(source => source.sourceId === first.sourceId);
       if (saved !== undefined) frozen = saved;
-      else if (selected.kind === 'note') {const reference = await noteReference(db, context, selected.resourceId, inventories, origins); if (reference === null) throw new Error('SourceUnavailable'); frozen = reference;}
+      else if (selected.kind === 'note') {const reference = await noteReference(db, context, selected.resourceId, inventories, origins, labels); if (reference === null) throw new Error('SourceUnavailable'); frozen = reference;}
       else {const pieces = await materializeWithContext(db, store, [selected], writing), first = pieces[0]; if (first === undefined) throw new Error('SourceUnavailable'); const saved = context.find(source => source.sourceId === first.sourceId); if (saved === undefined) throw new Error('ConfirmationMismatch'); frozen = saved;}
     } catch (cause) {
       const error = cause instanceof Error ? new MaterializationError('Source', cause) : cause;
