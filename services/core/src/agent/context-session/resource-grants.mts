@@ -16,7 +16,7 @@ import type {InventoryAnswers} from './inventory-questions.mts';
 import type {OwnershipAnswers} from './ownership-questions.mts';
 const encode = (value: JsonValue): string => Buffer.from(encodeCanonicalJsonValue(value)).toString();
 function parse(text: string | null): Record<string, JsonValue> {if (text === null) throw new Error('InvalidInput'); try {const value = decodeJsonValue(Buffer.from(text)); if (!isJsonObject(value)) throw new Error('InvalidInput'); return {...value};} catch {throw new Error('InvalidInput');}}
-export function grants(db: Connection, resources: readonly Resource[], source: WritingResourceSource | null, inventories?: InventoryAnswers): Promise<ContextText[]> {return grantsWithScope(db, resources, source === null ? null : WritingScope.Static(source), undefined, inventories);}
+export function grants(db: Connection, resources: readonly Resource[], source: WritingResourceSource | null, inventories?: InventoryAnswers, answers?: LabelAnswers, ownership?: OwnershipAnswers): Promise<ContextText[]> {return grantsWithScope(db, resources, source === null ? null : WritingScope.Static(source), answers, inventories, undefined, ownership);}
 export async function grantsWithScope(db: Connection, resources: readonly Resource[], source: WritingScope | null, answers?: LabelAnswers, inventories?: InventoryAnswers, origins?: Map<string, string>, ownership?: OwnershipAnswers): Promise<ContextText[]> {
   if (resources.length > 32) throw new Error('InvalidInput'); const output: ContextText[] = [];
   for (const selected of resources) {

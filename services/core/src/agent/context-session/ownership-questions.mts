@@ -62,6 +62,9 @@ export async function observeOwnership(
   const noteOwners = new Map<string, readonly string[] | Error>();
   const ownerNotes = new Map<string, readonly string[] | Error>();
   const providedKinds = new Set<string>();
+  for (const kind of RESOURCE_KINDS) {
+    if (providers.provider(kind)?.memberOwner !== undefined) providedKinds.add(kind);
+  }
   const topNoteIds = new Set<string>(extraNoteIds);
   for (const resource of resources) {
     if (resource.kind === 'note') topNoteIds.add(resource.resourceId);

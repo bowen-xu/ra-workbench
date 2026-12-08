@@ -56,7 +56,8 @@ export async function observePreparationLabels(store: AppStore, resources: reado
   for (const resource of resources) {
     if ('parts' in resource && resource.kind !== 'noteGroup' && resource.newMemberAccess === null) {
       if (resource.parts.length === 0 || resource.parts.length > 256) return answers;
-      const parent = providers?.provider(resource.kind), chosen = resource.parts.filter(part => part.selected);
+      const parent = providers?.provider(resource.kind);
+      const chosen = resource.parts.filter(part => part.selected && !('access' in part.resource && providers?.provider(part.resource.kind) === null));
       if (selected.length + chosen.length > 32 || chosen.length > 0 && (parent == null || !chosen.every(part => {
         const member = providers?.provider(part.resource.kind);
         return part.resource.resourceId === resource.resourceId &&
@@ -65,7 +66,7 @@ export async function observePreparationLabels(store: AppStore, resources: reado
       }))) return answers;
       selected.push(...chosen.map(part => part.resource));
     } else if ('attachmentId' in resource || 'path' in resource || eligibleGroup(resource)) selected.push(resource);
-    else if (hasGroups && resource.kind !== 'note' && resource.kind !== 'noteGroup') return answers;
+    else if (hasGroups && resource.kind !== 'note' && resource.kind !== 'noteGroup' && !('access' in resource && providers?.provider(resource.kind) === null)) return answers;
   }
   if (selected.length > 32) return answers;
   const identities = selected.map(labelIdentity);

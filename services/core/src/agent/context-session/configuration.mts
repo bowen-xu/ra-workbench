@@ -101,32 +101,50 @@ export async function resourcesIn(db: Connection, conversation: string): Promise
   for (const key of ['persistent', 'temporary']) {const values = jsonArray(saved.state[key]); if (values === null) throw new Error('InvalidInput'); for (const selection of values) try {resources.push(ResourceSerde.decode(encodeCanonicalJsonValue(isJsonObject(selection) ? selection.resource ?? null : null)));} catch {throw new Error('InvalidInput');}}
   return resources;
 }
+export interface ConfigurationStateObservation {
+  readonly labels?: LabelAnswers | undefined;
+  readonly inventories?: InventoryAnswers | undefined;
+  readonly ownership?: OwnershipAnswers | undefined;
+}
+export async function observeConfigurationState(store: AppStore, state: JsonValue, includeGroups = false): Promise<ConfigurationStateObservation> {
+  return {
+    labels: await observeConfigurationLabels(store, state),
+    inventories: await observeConfigurationInventory(store, state, includeGroups),
+    ownership: await observeConfigurationOwnership(store, state),
+  };
+}
 const INSERT = "insert into agent_context_configurations(conversation_id,revision,state_json,updated_at) values(?1,1,?2,strftime('%Y-%m-%dT%H:%M:%fZ','now')) on conflict(conversation_id) do nothing";
-export async function importLegacyIn(db: Connection, conversation: string, state: JsonValue, writing: WritingResourceSource | null, inventories?: InventoryAnswers): Promise<void> {if (isNilUuid(conversation)) throw new Error('InvalidInput'); let row; try {row = await db.get('select exists(select 1 from agent_conversations where id=?1) as present', [conversation]);} catch {throw new Error('Unavailable');} if (!Boolean(row?.present) || await readIn(db, conversation) !== null) return; if (Buffer.byteLength(json(state)) > 1_048_576) throw new Error('InvalidInput'); await validate(db, state, writing, undefined, inventories); try {await db.run(INSERT, [conversation, json(state)]);} catch {throw new Error('Unavailable');}}
+export async function importLegacyIn(db: Connection, conversation: string, state: JsonValue, writing: WritingResourceSource | null, inventories?: InventoryAnswers, observation?: ConfigurationStateObservation): Promise<void> {if (isNilUuid(conversation)) throw new Error('InvalidInput'); let row; try {row = await db.get('select exists(select 1 from agent_conversations where id=?1) as present', [conversation]);} catch {throw new Error('Unavailable');} if (!Boolean(row?.present) || await readIn(db, conversation) !== null) return; if (Buffer.byteLength(json(state)) > 1_048_576) throw new Error('InvalidInput'); await validate(db, state, writing, observation?.labels, observation?.inventories ?? inventories, observation?.ownership); try {await db.run(INSERT, [conversation, json(state)]);} catch {throw new Error('Unavailable');}}
 export async function seedIn(db: Connection, conversation: string, resources: readonly Resource[], writing: WritingResourceSource | null): Promise<void> {await check(db, conversation, true); const selections = []; for (const resource of resources) selections.push({resource: decodeJsonValue(ResourceSerde.encode(resource)), label: await label(db, resource, writing)}); const state = {schemaVersion: 1n, persistent: selections, temporary: []}; await validate(db, state, writing); try {await db.run(INSERT, [conversation, json(state)]);} catch {throw new Error('Unavailable');}}
-export type ConfigurationObservation = {configuration: Configuration | null; inventories: InventoryAnswers | undefined} | {failure: unknown};
+export type ConfigurationObservation = ({configuration: Configuration | null} & ConfigurationStateObservation) | {failure: unknown};
 export async function observeStoredConfiguration(store: AppStore, conversation: string, includeGroups = false): Promise<ConfigurationObservation | undefined> {
   if (store.contextSourceProviders() === null) return undefined;
   try {
     const guard = await store.connection(); let configuration: Configuration | null;
     try {configuration = await readIn(guard.raw, conversation);} finally {await guard.close();}
-    return {configuration, inventories: configuration === null ? undefined : await observeConfigurationInventory(store, configuration.state, includeGroups)};
+    return configuration === null
+      ? {configuration, inventories: undefined}
+      : {configuration, ...await observeConfigurationState(store, configuration.state, includeGroups)};
   } catch (failure) {return {failure};}
 }
-export function configurationInventories(saved: Configuration | null, observed?: ConfigurationObservation): InventoryAnswers | undefined {
+export function configurationState(saved: Configuration | null, observed?: ConfigurationObservation): ConfigurationStateObservation | undefined {
   if (observed === undefined) return undefined;
   if ('failure' in observed) throw observed.failure;
   if (!isDeepStrictEqual(saved, observed.configuration)) throw new Error('ConfirmationMismatch');
-  return observed.inventories;
+  return {labels: observed.labels, inventories: observed.inventories, ownership: observed.ownership};
+}
+export function configurationInventories(saved: Configuration | null, observed?: ConfigurationObservation): InventoryAnswers | undefined {
+  return configurationState(saved, observed)?.inventories;
 }
 export async function addCreatedIn(db: Connection, conversation: string, resource: Resource, writing: WritingResourceSource | null, observed?: ConfigurationObservation): Promise<void> {
-  await check(db, conversation, true); const saved = await readIn(db, conversation); if (saved === null) {configurationInventories(saved, observed); return seedIn(db, conversation, [resource], writing);}
+  await check(db, conversation, true); const saved = await readIn(db, conversation); if (saved === null) {configurationState(saved, observed); return seedIn(db, conversation, [resource], writing);}
   const id = decodeJsonValue(ResourceSerde.encode(resource)); if (!isJsonObject(id)) throw new Error('InvalidInput');
   const state = isJsonObject(saved.state) ? saved.state : null;
   if (state !== null && ['persistent', 'temporary'].some(key => jsonArray(state[key])?.some(selection => {const selected = isJsonObject(selection) ? selection.resource : null; return selected !== undefined && isJsonObject(selected) && selected.kind === id.kind && selected.resourceId === id.resourceId;}))) return;
   const persistent = state === null ? null : jsonArray(state.persistent); if (state === null || persistent === null) throw new Error('Unavailable');
   const ownedState = {...state, persistent: [...persistent, {resource: id, label: await label(db, resource, writing)}]};
-  await validate(db, ownedState, writing, undefined, configurationInventories(saved, observed)); let changed;
+  const observedState = configurationState(saved, observed);
+  await validate(db, ownedState, writing, observedState?.labels, observedState?.inventories, observedState?.ownership); let changed;
   try {changed = await db.run("update agent_context_configurations set state_json=?2,revision=revision+1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') where conversation_id=?1 and revision=?3", [conversation, json(ownedState), saved.revision]);} catch {throw new Error('Unavailable');}
   if (changed.changes !== 1) throw new Error('ConfirmationMismatch');
 }
