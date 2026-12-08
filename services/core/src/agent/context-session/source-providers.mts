@@ -32,7 +32,7 @@ export type ContextSourceRunner = (read: ContextSourceRead) => Promise<unknown>;
 export type ContextQuestionScopeRunner = <Value>(provider: ContextSourceProvider, use: (scope: PluginReadScope) => Promise<Value>) => Promise<Value>;
 /** The questions an entry of `agent.contextSources` may declare beside the content
  * read (plan 6.5): directory, search, label and inventory. */
-export type ContextQuestion = 'directory' | 'search' | 'label' | 'inventory';
+export type ContextQuestion = 'directory' | 'search' | 'label' | 'inventory' | 'memberOwner' | 'noteOwners';
 
 export class ContextSourceProviders {
   /** Optional internal capability: ordinary injected read runners need not

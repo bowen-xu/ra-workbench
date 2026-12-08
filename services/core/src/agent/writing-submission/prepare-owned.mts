@@ -24,6 +24,8 @@ import {validateScope} from '../writing-submission.mts';
 import type {ReceiptIdentity} from '../../data-interface/sql-immediate/types.mts';
 import {labelIdentity, observePreparationLabels} from '../context-session/label-questions.mts';
 import {observeInventory} from '../context-session/inventory-questions.mts';
+import {observeOwnership} from '../context-session/ownership-questions.mts';
+import {ResourceSerde} from '../context-session/sources/contracts.mts';
 import {supportsNoteAccess} from '../context-session/group-scope.mts';
 import type {SessionKindProvider} from '../session-kinds.mts';
 type Service = WritingSubmissionService;
@@ -141,7 +143,14 @@ export async function preparePackage(self:Service,stated:Stated,host:unknown,pro
   const external=request.resources.filter(resource=>sources?.provider(resource.kind)?.packageKey!==provider.packageKey);
   const labels=await observePreparationLabels(self.store,external);
   const inventories=await observeInventory(self.store,external.filter(supportsNoteAccess));
-  return kinds.prepare(provider.kind,{...stated,host} as never,{resourceId:request.context.manuscriptId,selections:request.resources.map(labelIdentity),labels,inventories,origins:new Map()});
+  const extraNoteIds:string[]=[];
+  for(const item of request.userInput){
+    if(item.type==='mention'&&item.target.kind==='file'&&item.target.sourceId.startsWith('context:')){
+      try{const decoded=ResourceSerde.decode(Buffer.from(item.target.sourceId.slice(8)));if(decoded.kind==='note')extraNoteIds.push(decoded.resourceId);}catch{}
+    }
+  }
+  const ownership=await observeOwnership(self.store,external,extraNoteIds);
+  return kinds.prepare(provider.kind,{...stated,host} as never,{resourceId:request.context.manuscriptId,selections:request.resources.map(labelIdentity),labels,inventories,origins:new Map(),ownership});
 }
 export function workerFailure(operation:string,writing:boolean){const detail=SqlImmediateDiagnostic.forOperation(operation,undefined,'writing-prepare-worker','worker_join_failed');return new SqlImmediateFailure(writing?'Unknown':'Unavailable',detail);}
 function modelMatches(model:PreparedAgentModel,record:SubmissionRecord){return Buffer.from(ModelIdentitySerde.encode(model.identity())).equals(Buffer.from(ModelIdentitySerde.encode(record.input.model)))&&model.reasoningEffort()===record.input.reasoningEffort&&model.serviceTier()===record.input.serviceTier;}

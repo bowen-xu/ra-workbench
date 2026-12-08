@@ -12,12 +12,13 @@ import {labelWithScope} from './resource-grants.mts';
 import {paperParts} from './structured.mts';
 import {labelIdentity, type LabelAnswers} from './label-questions.mts';
 import type {InventoryAnswers} from './inventory-questions.mts';
+import {memberOwnerKey, noteOwnerKey, type OwnershipAnswers} from './ownership-questions.mts';
 export function isDynamic(resource: Resource): boolean {return (resource.kind === 'paperGroup' || resource.kind === 'manuscript') && resource.newMemberAccess !== null || resource.kind === 'noteGroup' && resource.newMemberAccess !== null && resource.groupAccess !== null;}
 export function compact(resource: Resource): Resource {const result = structuredClone(resource); if ((result.kind!=='paperGroup'&&result.kind!=='manuscript'&&result.kind!=='noteGroup') || result.newMemberAccess === null) return result; const paper = result.kind === 'paperGroup'; result.parts = result.parts.filter(part => {if (paper && part.resource.kind === 'note' && !part.selected) return false; const inherited = part.resource.kind === 'paper' ? 'readOnly' : result.newMemberAccess; return !part.selected || part.access !== inherited || paper && part.resource.kind === 'note' || part.resource.kind === 'paperNotes' && part.resource.excludedNoteIds.length !== 0;}).map(part => ({...part, label: '权限覆盖'})); return result;}
-export function parts(db: Connection, resource: Resource, source: WritingResourceSource | null, inventories?: InventoryAnswers, answers?: LabelAnswers): Promise<Part[]> {return partsWithScope(db, resource, source === null ? null : WritingScope.Static(source), inventories, answers);}
-export async function partsWithScope(db: Connection, resource: Resource, source: WritingScope | null, inventories?: InventoryAnswers, answers?: LabelAnswers): Promise<Part[]> {
+export function parts(db: Connection, resource: Resource, source: WritingResourceSource | null, inventories?: InventoryAnswers, answers?: LabelAnswers, ownership?: OwnershipAnswers): Promise<Part[]> {return partsWithScope(db, resource, source === null ? null : WritingScope.Static(source), inventories, answers, ownership);}
+export async function partsWithScope(db: Connection, resource: Resource, source: WritingScope | null, inventories?: InventoryAnswers, answers?: LabelAnswers, ownership?: OwnershipAnswers): Promise<Part[]> {
   if (resource.kind !== 'paperGroup' && resource.kind !== 'manuscript' && resource.kind !== 'noteGroup') throw new Error('InvalidInput'); const id = resource.resourceId, saved = resource.parts, access = resource.newMemberAccess;
-  await catalog.validatePartsWithScope(db, resource, id, saved, source); if (access === null) {const copied = structuredClone(saved); applyCeiling(resource, copied); return copied;} const current: Part[] = [];
+  await catalog.validatePartsWithScope(db, resource, id, saved, source, ownership); if (access === null) {const copied = structuredClone(saved); applyCeiling(resource, copied); return copied;} const current: Part[] = [];
   switch (resource.kind) {
     case 'paperGroup': {
       const groupLabel = answers?.get(labelIdentity(resource));
@@ -42,14 +43,32 @@ export async function partsWithScope(db: Connection, resource: Resource, source:
 export function groupAccess(resource: Resource): Access | null {return resource.kind === 'paperGroup' || resource.kind === 'manuscript' || resource.kind === 'noteGroup' ? resource.groupAccess : null;}
 function applyCeiling(resource: Resource, values: Part[]): void {if (groupAccess(resource) === 'readOnly') for (const part of values) part.access = 'readOnly';}
 export function supportsNoteAccess(group: Resource): boolean {return group.kind === 'paperGroup' || group.kind === 'noteGroup';}
-export async function noteAccess(db: Connection, group: Resource, page: string, inventories?: InventoryAnswers, answers?: LabelAnswers): Promise<Access | null> {
-  if (!supportsNoteAccess(group)) return null; const current = await partsWithScope(db, group, null, inventories, answers), direct = current.find(part => part.selected && part.resource.kind === 'note' && part.resource.resourceId === page); if (direct) return direct.access;
-  for (const part of current.filter(part => part.selected)) if (part.resource.kind === 'paperNotes' && !part.resource.excludedNoteIds.includes(page)) {let row; try {row = await db.get("select exists(select 1 from note_pages n where n.id=?1 and n.status='active' and (exists(select 1 from reading_note_sources s where s.page_id=n.id and s.paper_id_snapshot=?2) or exists(select 1 from note_links l where l.source_page_id=n.id and l.source_block_id is null and l.target_kind='paper' and l.target_id=?2 and l.relation_type='derived_from'))) as owned", [page, part.resource.resourceId]);} catch {throw new Error('Unavailable');} if (Boolean(row?.owned)) return part.access;}
+export async function noteAccess(db: Connection, group: Resource, page: string, inventories?: InventoryAnswers, answers?: LabelAnswers, ownership?: OwnershipAnswers): Promise<Access | null> {
+  if (!supportsNoteAccess(group)) return null; const current = await partsWithScope(db, group, null, inventories, answers, ownership), direct = current.find(part => part.selected && part.resource.kind === 'note' && part.resource.resourceId === page); if (direct) return direct.access;
+  const linkCheck = "exists(select 1 from note_links l where l.source_page_id=n.id and l.source_block_id is null and l.target_kind='paper' and l.target_id=?2 and l.relation_type='derived_from')";
+  for (const part of current.filter(part => part.selected)) if (part.resource.kind === 'paperNotes' && !part.resource.excludedNoteIds.includes(page)) {
+    const observed = ownership?.noteOwners?.get(noteOwnerKey(group.kind, page));
+    if (observed instanceof Error) throw observed;
+    let row;
+    try {
+      row = observed !== undefined
+        ? await db.get(`select exists(select 1 from note_pages n where n.id=?1 and n.status='active' and (?3 or ${linkCheck})) as owned`, [page, part.resource.resourceId, observed.includes(part.resource.resourceId) ? 1 : 0])
+        : await db.get(`select exists(select 1 from note_pages n where n.id=?1 and n.status='active' and (exists(select 1 from reading_note_sources s where s.page_id=n.id and s.paper_id_snapshot=?2) or ${linkCheck})) as owned`, [page, part.resource.resourceId]);
+    } catch {throw new Error('Unavailable');}
+    if (Boolean(row?.owned)) return part.access;
+  }
   return null;
 }
 function member(resource: Resource, label: string, access: Access): Part {return {resource, label, access, selected: true};}
 function key(resource: Resource): string {switch (resource.kind) {case 'paperNotes': return 'notes:' + resource.resourceId; case 'structuredObject': return 'structured:' + resource.resourceId; case 'templateCatalog': return 'template-catalog:' + resource.resourceId; default: try {return Buffer.from(ResourceSerde.encode(resource)).toString();} catch {return '';}}}
-export async function attachmentOverride(db: Connection, id: string, attachment: string): Promise<boolean> {let row; try {row = await db.get('select item_id from attachments where id=?1', [attachment]);} catch {throw new Error('Unavailable');} return row === undefined || row.item_id === id;}
+export async function attachmentOverride(db: Connection, id: string, attachment: string, ownership?: OwnershipAnswers, ownerKind?: string): Promise<boolean> {
+  if (ownerKind !== undefined) {
+    const observed = ownership?.memberOwners?.get(memberOwnerKey(ownerKind, id, attachment));
+    if (observed instanceof Error) throw observed;
+    if (observed !== undefined) return observed;
+  }
+  let row; try {row = await db.get('select item_id from attachments where id=?1', [attachment]);} catch {throw new Error('Unavailable');} return row === undefined || row.item_id === id;
+}
 export async function pathAccess(resource: Resource, path: string, write: boolean, source: WritingResourceSource | null): Promise<boolean> {try {return await pathAccessWithScope(resource, path, write, source === null ? null : WritingScope.Static(source));} catch {return false;}}
 export async function pathAccessWithScope(resource: Resource, path: string, write: boolean, source: WritingScope | null): Promise<boolean> {if (write && groupAccess(resource) === 'readOnly' || resource.kind !== 'manuscript') return false; try {validatePath(path);} catch {return false;} const part = resource.parts.find(part => part.resource.kind === 'manuscriptFile' && part.resource.path === path); if (part) return part.selected && (!write || part.access === 'readWrite'); const supported = source === null ? false : await source.isTextPath(path); return supported && resource.newMemberAccess !== null && (!write || resource.newMemberAccess === 'readWrite');}
 

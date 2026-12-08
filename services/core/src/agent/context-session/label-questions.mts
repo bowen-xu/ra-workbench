@@ -6,6 +6,7 @@ import type {AppStore} from '../../storage/index.mts';
 import {Error} from './error.mts';
 import {ResourceSerde, type Resource} from './sources/contracts.mts';
 import type {InventoryAnswers} from './inventory-questions.mts';
+import type {OwnershipAnswers} from './ownership-questions.mts';
 
 export type LabelAnswer = string | null | Error;
 export type LabelAnswers = ReadonlyMap<string, LabelAnswer>;
@@ -15,6 +16,7 @@ export interface PreparationObservations {
   readonly labels: LabelAnswers;
   readonly inventories?: InventoryAnswers;
   readonly origins?: Map<string, string>;
+  readonly ownership?: OwnershipAnswers;
 }
 export function labelIdentity(resource: Resource): string {return Buffer.from(ResourceSerde.encode(resource)).toString();}
 

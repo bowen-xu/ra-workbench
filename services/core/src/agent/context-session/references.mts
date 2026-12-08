@@ -11,13 +11,14 @@ import {resource, grantsWithScope, noteReference} from './resource-grants.mts';
 import {addressFor} from './resource-tools/source-link.mts';
 import type {LabelAnswers} from './label-questions.mts';
 import type {InventoryAnswers} from './inventory-questions.mts';
-export async function resolveWithContext(db: Connection, store: AppStore, input: UserInput[], context: readonly ContextText[], writing: WritingContextReader | null, labels?: LabelAnswers, inventories?: InventoryAnswers, origins?: ReadonlyMap<string, string>): Promise<void> {
+import type {OwnershipAnswers} from './ownership-questions.mts';
+export async function resolveWithContext(db: Connection, store: AppStore, input: UserInput[], context: readonly ContextText[], writing: WritingContextReader | null, labels?: LabelAnswers, inventories?: InventoryAnswers, origins?: ReadonlyMap<string, string>, ownership?: OwnershipAnswers): Promise<void> {
   for (const [index, item] of input.entries()) {if (item.type !== 'mention' || item.target.kind !== 'file' || !item.target.sourceId.startsWith('context:')) continue; let selected; try {selected = ResourceSerde.decode(Buffer.from(item.target.sourceId.slice(8)));} catch {continue;}
     let frozen: ContextText;
     try {
-      const grants = await grantsWithScope(db, [selected], contextScope(store.writingResourceSource(), writing), labels), first = grants[0], saved = first === undefined ? undefined : context.find(source => source.sourceId === first.sourceId);
+      const grants = await grantsWithScope(db, [selected], contextScope(store.writingResourceSource(), writing), labels, inventories, undefined, ownership), first = grants[0], saved = first === undefined ? undefined : context.find(source => source.sourceId === first.sourceId);
       if (saved !== undefined) frozen = saved;
-      else if (selected.kind === 'note') {const reference = await noteReference(db, context, selected.resourceId, inventories, origins, labels); if (reference === null) throw new Error('SourceUnavailable'); frozen = reference;}
+      else if (selected.kind === 'note') {const reference = await noteReference(db, context, selected.resourceId, inventories, origins, labels, ownership); if (reference === null) throw new Error('SourceUnavailable'); frozen = reference;}
       else {const pieces = await materializeWithContext(db, store, [selected], writing), first = pieces[0]; if (first === undefined) throw new Error('SourceUnavailable'); const saved = context.find(source => source.sourceId === first.sourceId); if (saved === undefined) throw new Error('ConfirmationMismatch'); frozen = saved;}
     } catch (cause) {
       const error = cause instanceof Error ? new MaterializationError('Source', cause) : cause;

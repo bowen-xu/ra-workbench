@@ -494,7 +494,7 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
             decodedList.push(decoded);
           }
           if (decodedList.length > 0) {
-            for (const row of await grants.grantsWithScope(context.db, decodedList, contextScope(context.store.writingResourceSource() ?? null, null), observed?.labels, observed?.inventories, observed?.origins)) {
+            for (const row of await grants.grantsWithScope(context.db, decodedList, contextScope(context.store.writingResourceSource() ?? null, null), observed?.labels, observed?.inventories, observed?.origins, observed?.ownership)) {
               rows.push(decodeJsonValue(ContextTextSerde.encode(row)));
             }
           }
@@ -526,7 +526,7 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
         const observed = context.preparationObservations;
         if (observed !== undefined && observed.resourceId !== resource) throw invalidInput('提及解析参数无效。');
         try {
-          await resolveWithContext(context.db, context.store, decodedInput, decodedContext, null, observed?.labels, observed?.inventories, observed?.origins);
+          await resolveWithContext(context.db, context.store, decodedInput, decodedContext, null, observed?.labels, observed?.inventories, observed?.origins, observed?.ownership);
         } catch (cause) {
           if (cause instanceof ParticipantError) throw cause;
           throw failure('invalid', context, resource, phase, 'submission_input_invalid');
