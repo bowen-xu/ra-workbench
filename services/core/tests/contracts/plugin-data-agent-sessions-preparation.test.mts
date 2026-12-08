@@ -429,3 +429,72 @@ test('a package settles the submission, its grants and the receipt of a preparat
     assert.deepEqual(json(await reads(again)('lookupPreparation', lookup({operationId: stated.requestId, conversationId: conversation, requestId: stated.requestId, family: stated.family, fingerprint: stated.fingerprint, text: 'Explain later'}))), {epoch, sqlFence: '0', receipt: true});
     assert.deepEqual(json(await reads(again)('lookupPreparation', lookup({operationId: compacted.requestId, conversationId: later, requestId: compacted.requestId, family: compacted.family, fingerprint: compacted.fingerprint, text: '/compact'}))), {epoch, sqlFence: '0', receipt: true});
   });
+
+  test('a preparation resolves context mentions, accepts resolved mentions on lookup, and enforces retrieval access rules', async t => {
+    const f = await fixture(t);
+    await writePackage(join(f.packages, PROVIDER), PROVIDER, [], {
+      agent: {submissionKinds: [{kind: 'note', instructions: 'Synthetic page assistant.\n\n', check: 'read_action', prepare: 'write_action', lookup: 'read_action'}]},
+      participants: ['core.agent-sessions'], backend: BACKEND, statements: {}, operations: OPERATIONS,
+    });
+    const app = await start(t, f, 15_000), read = reads(app), write = writes(app);
+    const resource = '10000000-0000-4000-8000-000000000c09';
+    await app.core(`insert into agent_conversations (id, title) values ('${OWNED}', 'Synthetic conversation'), ('${OTHER}', 'Other conversation');`);
+    await app.core(`insert into agent_conversation_bindings (conversation_id, resource_kind, resource_id) values ('${OWNED}', 'note', '${resource}'), ('${OTHER}', 'readingNote', 'item-2');`);
+    await app.core(`insert into note_pages(id,title,created_at,updated_at) values ('${OWNED}','Synthetic note','now','now');`);
+
+    const selectedNote = {kind: 'note' as const, resourceId: OWNED};
+    const materialized = json(await read('materializeContext', {resourceId: resource, resources: [selectedNote], phase: 'sample-context'}));
+    assert.equal(materialized.sources.length, 1);
+    const rawMention = {
+      type: 'mention',
+      name: 'Synthetic note',
+      target: {kind: 'file', sourceId: `context:${JSON.stringify(selectedNote)}`, resourceId: OWNED, sourceUrl: null},
+    };
+    const rawUserInput = [{type: 'text', text: TEXT, textElements: []}, rawMention];
+    const resolved = json(await read('resolveMentions', {
+      conversationId: OWNED, resourceId: resource, userInput: rawUserInput, context: materialized.sources, phase: 'sample-mentions',
+    }));
+    assert.equal(resolved.userInput.length, 2);
+    assert.equal(resolved.userInput[1].target.sourceId, materialized.sources[0].sourceId);
+    assert.equal(resolved.userInput[1].target.sourceUrl, `source://notes/${OWNED}`);
+
+    // Cross-scope conversation and malformed payloads are rejected.
+    await assert.rejects(() => read('resolveMentions', {
+      conversationId: OTHER, resourceId: resource, userInput: rawUserInput, context: materialized.sources,
+    }), code('plugin_participant_scope_denied'));
+    await assert.rejects(() => read('resolveMentions', {
+      conversationId: OWNED, resourceId: resource, userInput: 'bad', context: [],
+    }), code('invalid_input'));
+
+    // Settling the submission with resolved userInput and looking it up with the original `context:` mention succeeds.
+    const reqId = randomUUID();
+    const hostWithMention = decodeJsonValue(SubmissionInputSerde.encode({
+      remoteCompactionV2: null, userInput: [], skillInstructions: [], text: TEXT,
+      model: {providerId: 'sample', modelId: 'synthetic', revision: null}, reasoningEffort: null, serviceTier: null,
+      context: [], instructions: [], instructionConfigs: [], skills: [],
+    } as SubmissionInput));
+    await write('insertSubmission', {
+      conversationId: OWNED, requestId: reqId, host: hostWithMention, userInput: resolved.userInput,
+      context: materialized.sources, images: [], identity: {...IDENTITY, resourceId: resource}, phase: 'sample-prepare',
+    }, reqId);
+    const mentionReceipt = {operationId: reqId, family: FAMILY, version: 1, fingerprint: 'c'.repeat(64)};
+    await write('recordReceipt', {...mentionReceipt, phase: 'sample-prepare'}, randomUUID());
+    const looked = json(await read('lookupPreparation', {
+      ...mentionReceipt, conversationId: OWNED, requestId: reqId, expectedEpoch: null, text: TEXT, userInput: rawUserInput, phase: 'sample-lookup',
+    }));
+    assert.equal(looked.receipt, true);
+
+    // `consumeRetrieval` is write-only, validates anchorKey, checks conversation scope, and conflicts without a trace source.
+    await assert.rejects(() => read('consumeRetrieval', {
+      conversationId: OWNED, resourceId: resource, anchorKey: 'scopeId', traceId: 'trace-1', query: 'find evidence',
+    }), code('plugin_participant_read_only'));
+    await assert.rejects(() => write('consumeRetrieval', {
+      conversationId: OWNED, resourceId: resource, anchorKey: 'bad-key!', traceId: 'trace-1', query: 'find evidence',
+    }, randomUUID()), code('invalid_input'));
+    await assert.rejects(() => write('consumeRetrieval', {
+      conversationId: OTHER, resourceId: resource, anchorKey: 'scopeId', traceId: 'trace-1', query: 'find evidence',
+    }, randomUUID()), code('plugin_participant_scope_denied'));
+    await assert.rejects(() => write('consumeRetrieval', {
+      conversationId: OWNED, resourceId: resource, anchorKey: 'scopeId', traceId: 'trace-1', query: 'find evidence',
+    }, randomUUID()), code('conflict'));
+  });

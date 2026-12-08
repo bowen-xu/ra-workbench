@@ -26,17 +26,22 @@ export async function consumeIn(source: RetrievalTraceSource, connection: Connec
   try {return await consumeInSql(source, connection, selection, scope);} catch (cause) {throw (cause as SqlRepositoryError<RetrievalContextError>).domainOr(new RetrievalContextError('Conflict'));}
 }
 export async function consumeInSql(source: RetrievalTraceSource, connection: Connection, selection: RetrievalSelection, scope: RetrievalScope): Promise<ContextText> {
-  try {selection.validate();} catch (cause) {throw SqlRepositoryError.domain(cause);}
-  let scopeId: string | null, resourceId: string, anchor: JsonValue;
+  let scopeId: string | null, resourceId: string, anchor: Record<string, string>;
   switch (scope.kind) {
-    case 'conversation': scopeId = null; resourceId = 'global-research'; anchor = {conversationId: scope.conversationId, traceId: selection.traceId, query: selection.query}; break;
-    case 'paper': scopeId = scope.paperId; resourceId = scope.paperId; anchor = {paperId: scope.paperId, snapshotId: scope.snapshotId, traceId: selection.traceId, query: selection.query}; break;
-    case 'manuscript': scopeId = null; resourceId = 'global-research'; anchor = {manuscriptId: scope.manuscriptId, traceId: selection.traceId, query: selection.query}; break;
-    case 'note': scopeId = null; resourceId = scope.resourceId; anchor = {[scope.anchorKey]: scope.resourceId, traceId: selection.traceId, query: selection.query}; break;
+    case 'conversation': scopeId = null; resourceId = 'global-research'; anchor = {conversationId: scope.conversationId}; break;
+    case 'paper': scopeId = scope.paperId; resourceId = scope.paperId; anchor = {paperId: scope.paperId, snapshotId: scope.snapshotId}; break;
+    case 'manuscript': scopeId = null; resourceId = 'global-research'; anchor = {manuscriptId: scope.manuscriptId}; break;
+    case 'note': scopeId = null; resourceId = scope.resourceId; anchor = {[scope.anchorKey]: scope.resourceId}; break;
   }
-  const loaded = await source.loadForScope(connection, selection.traceId, scopeId, selection.query);
+  return consumeScopedInSql(source, connection, selection, {scopeId, resourceId, anchor});
+}
+export async function consumeScopedInSql(source: RetrievalTraceSource, connection: Connection, selection: RetrievalSelection,
+  scope: {readonly scopeId: string | null; readonly resourceId: string; readonly anchor: Readonly<Record<string, string>>}): Promise<ContextText> {
+  try {selection.validate();} catch (cause) {throw SqlRepositoryError.domain(cause);}
+  const anchor: JsonValue = {...scope.anchor, traceId: selection.traceId, query: selection.query};
+  const loaded = await source.loadForScope(connection, selection.traceId, scope.scopeId, selection.query);
   let context: ContextText;
-  try {context = retrievalContext(loaded.traceId, resourceId, 'trace:' + loaded.traceId, selection.query, loaded.contextText, Buffer.from(encodeCanonicalJsonValue(anchor)).toString('utf8'));} catch {throw SqlRepositoryError.domain(new RetrievalContextError('Invalid'));}
+  try {context = retrievalContext(loaded.traceId, scope.resourceId, 'trace:' + loaded.traceId, selection.query, loaded.contextText, Buffer.from(encodeCanonicalJsonValue(anchor)).toString('utf8'));} catch {throw SqlRepositoryError.domain(new RetrievalContextError('Invalid'));}
   await source.markSent(connection, selection.traceId);
   return context;
 }

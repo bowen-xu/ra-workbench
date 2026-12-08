@@ -28,11 +28,13 @@ import {admitIn, bookIn, domain as queueDomain, readIn as readQueuedCompactionIn
 import type {AdmissionIntent} from '../../agent/repository/input-queue/queued-compaction/prepare.mts';
 import {PrepareRecordSerde} from '../../agent/repository/input-queue/queued-compaction/types.mts';
 import {ResourceSerde} from '../../agent/context-session/sources.mts';
+import {resolveWithContext} from '../../agent/context-session/references.mts';
 import {labelIdentity} from '../../agent/context-session/label-questions.mts';
 import * as grants from '../../agent/context-session/resource-grants.mts';
 import {Error as SourcesError} from '../../agent/context-session/error.mts';
 import {contextScope} from '../../agent/writing-resources.mts';
-import {ContextTextSerde, SubmissionError} from '@research-assistant/agent-core/submission';
+import {consumeScopedInSql, RetrievalContextError, RetrievalSelection} from '../../agent/retrieval-context.mts';
+import {ContextTextSerde, SubmissionError, type ContextText} from '@research-assistant/agent-core/submission';
 import {ParticipantError, requirePayloadObject, requirePayloadString, optionalPayloadString, type ParticipantContext, type ParticipantAction} from './index.mts';
 
 /** How a package that provides a kind of session prepares a submission of that
@@ -278,6 +280,25 @@ async function savedSubmission(context: ParticipantContext, conversationId: stri
   }
 }
 
+function userInputMatches(saved: readonly JsonValue[], requested: readonly JsonValue[]): boolean {
+  if (saved.length !== requested.length) return false;
+  for (let index = 0; index < saved.length; index++) {
+    const left = saved[index]!, right = requested[index]!;
+    if (Buffer.from(encodeCanonicalJsonValue(left)).equals(Buffer.from(encodeCanonicalJsonValue(right)))) continue;
+    if (left === null || typeof left !== 'object' || Array.isArray(left) || right === null || typeof right !== 'object' || Array.isArray(right)) return false;
+    const leftRecord = left as Field, rightRecord = right as Field;
+    if (leftRecord.type !== 'mention' || rightRecord.type !== 'mention') return false;
+    const leftTarget = leftRecord.target, rightTarget = rightRecord.target;
+    if (leftTarget === null || typeof leftTarget !== 'object' || Array.isArray(leftTarget)
+      || rightTarget === null || typeof rightTarget !== 'object' || Array.isArray(rightTarget)) return false;
+    const lt = leftTarget as Field, rt = rightTarget as Field;
+    if (lt.kind !== 'file' || rt.kind !== 'file' || typeof rt.sourceId !== 'string' || !rt.sourceId.startsWith('context:')) return false;
+    const normalize = (record: Field, target: Field): JsonValue => ({...record, target: {...target, sourceId: '', resourceId: '', sourceUrl: null}});
+    if (!Buffer.from(encodeCanonicalJsonValue(normalize(leftRecord, lt))).equals(Buffer.from(encodeCanonicalJsonValue(normalize(rightRecord, rt))))) return false;
+  }
+  return true;
+}
+
 type Conversation = (context: ParticipantContext, conversationId: string) => Promise<unknown>;
 /** The image manifest Core stored for a request; it fails when the manifest does not read as one. */
 type Images = (context: ParticipantContext, conversationId: string, requestId: string) => Promise<unknown>;
@@ -323,7 +344,7 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
           let present: unknown;
           try {present = (await db.get('select exists(select 1 from agent_turn_resource_grants where turn_id=?1) as present', saved.turn_id))?.present;}
           catch {throw failure('unavailable', context, operationId, phase + '-grants', 'sql_registration_failed');}
-          if (saved.input.text !== requestText || !Buffer.from(encodeCanonicalJsonValue(input)).equals(Buffer.from(encodeCanonicalJsonValue(userInput))) || !Boolean(present)) {
+          if (saved.input.text !== requestText || !userInputMatches(input, userInput) || !Boolean(present)) {
             throw failure('corrupt', context, operationId, phase, 'submission_result_invalid');
           }
           return {epoch: receipt.epoch, sqlFence: receipt.sqlFence.position.toString(), receipt: true};
@@ -362,6 +383,10 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
           if (!Array.isArray(value)) throw invalidInput('提交的包侧记录无效。');
           const current = host[field];
           declared[field] = [...(Array.isArray(current) ? current : []), ...value.map(exact)];
+        }
+        if (record.userInput !== undefined) {
+          if (!Array.isArray(record.userInput)) throw invalidInput('提交输入无效。');
+          declared.userInput = record.userInput.map(exact) as JsonValue;
         }
         const scope = object(record.identity, '上下文标识无效。');
         const identity = {scope: text(scope.scope, '上下文范围无效。'), resourceId: text(scope.resourceId, '上下文资源无效。'), revision: text(scope.revision, '上下文版本无效。')};
@@ -475,6 +500,66 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
           throw failure('unavailable', context, resource, phase, 'context_selection_unavailable');
         }
         return {sources: rows};
+      },
+    },
+    /** Resolves remaining `context:` file mentions against the assembled context sources
+     * in the caller's transaction, reusing any request-bound observations. */
+    resolveMentions: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '提及解析请求无效。');
+        const conversationId = text(record.conversationId, '会话标识无效。');
+        const resource = requirePayloadString(record, 'resourceId', '资源标识无效。');
+        const phase = optionalPayloadString(record, 'phase', '阶段名称无效。') ?? 'mentions';
+        await conversation(context, conversationId);
+        const rawInput = list(record, 'userInput', '提交输入无效。');
+        const rawContext = list(record, 'context', '提交的来源无效。');
+        let decodedInput, decodedContext: ContextText[];
+        try {
+          decodedInput = rawInput.map(item => UserInputSerde.decode(encodeJsonValue(exact(item))));
+          decodedContext = rawContext.map(item => ContextTextSerde.decode(encodeJsonValue(exact(item))));
+        } catch {throw invalidInput('提及解析参数无效。');}
+        const observed = context.preparationObservations;
+        if (observed !== undefined && observed.resourceId !== resource) throw invalidInput('提及解析参数无效。');
+        try {
+          await resolveWithContext(context.db, context.store, decodedInput, decodedContext, null, observed?.labels);
+        } catch (cause) {
+          if (cause instanceof ParticipantError) throw cause;
+          throw failure('invalid', context, resource, phase, 'submission_input_invalid');
+        }
+        return {userInput: decodedInput.map(item => decodeJsonValue(UserInputSerde.encode(item)))};
+      },
+    },
+    /** Consumes an existing retrieval preview trace in the caller's transaction, binding
+     * its anchor to the caller-declared resource identity. */
+    consumeRetrieval: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '检索消费请求无效。');
+        const conversationId = text(record.conversationId, '会话标识无效。');
+        const resource = requirePayloadString(record, 'resourceId', '资源标识无效。');
+        const anchorKey = requirePayloadString(record, 'anchorKey', '检索锚点字段无效。');
+        const traceId = requirePayloadString(record, 'traceId', '检索标识无效。');
+        const query = requirePayloadString(record, 'query', '检索问题无效。');
+        const phase = optionalPayloadString(record, 'phase', '阶段名称无效。') ?? 'retrieval';
+        if (!/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/u.test(anchorKey)) throw invalidInput('检索锚点字段无效。');
+        await conversation(context, conversationId);
+        const trace = context.store.retrievalTraceSource();
+        if (trace === null || trace === undefined) throw failure('conflict', context, resource, phase, 'submission_conflict');
+        try {
+          const source = await consumeScopedInSql(trace, context.db, new RetrievalSelection(traceId, query),
+            {scopeId: null, resourceId: 'global-research', anchor: {[anchorKey]: resource}});
+          return {source: decodeJsonValue(ContextTextSerde.encode(source))};
+        } catch (cause) {
+          if (cause instanceof SqlRepositoryError) {
+            if (cause.kind === 'Sql') throw storage(context, resource, phase, cause.original);
+            if (cause.kind === 'Domain' && cause.original instanceof RetrievalContextError) {
+              throw failure(cause.original.kind === 'Invalid' ? 'invalid' : 'conflict', context, resource, phase,
+                cause.original.kind === 'Invalid' ? 'submission_input_invalid' : 'submission_conflict');
+            }
+          }
+          throw failure('unavailable', context, resource, phase, 'submission_unavailable');
+        }
       },
     },
     /** Settles the preparation: the receipt of its identity at the current epoch and fence. */
