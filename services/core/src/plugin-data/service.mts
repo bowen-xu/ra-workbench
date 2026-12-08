@@ -148,7 +148,8 @@ export class PluginDataService implements AsyncDisposable {
         const host = this.host, chain = [data.pluginId];
         const invokePluginRead: NonNullable<ParticipantContext['invokePluginRead']> = (capability, opName, nestedPayload, valueFormat) => {
           if (valueFormat !== undefined && (data.backendProtocol !== 2 || request.valueFormat !== 'exact-json')) throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
-          return invokeNestedRead(host, chain, guard.raw, store, capability, opName, nestedPayload, request.signal, 1, valueFormat);
+          return invokeNestedRead(host, chain, guard.raw, store, capability, opName, nestedPayload, request.signal, 1, valueFormat,
+            () => transactionLost(guard,backend));
         };
         const probePluginRead: NonNullable<ParticipantContext['probePluginRead']> = (capability, opName, valueFormat) => {
           if (valueFormat !== undefined && (data.backendProtocol !== 2 || request.valueFormat !== 'exact-json')) throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
@@ -205,7 +206,8 @@ export class PluginDataService implements AsyncDisposable {
             const invoke: NonNullable<ParticipantContext['invokePluginRead']> = (capability, op, nested, format) => {
               if (format !== undefined && (data.backendProtocol !== 2 || selection.valueFormat !== 'exact-json'))
                 throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
-              return invokeNestedRead(host, chain, guard.raw, store, capability, op, nested, selection.signal, 1, format);
+              return invokeNestedRead(host, chain, guard.raw, store, capability, op, nested, selection.signal, 1, format,
+                () => transactionLost(guard,backend));
             };
             const probe: NonNullable<ParticipantContext['probePluginRead']> = (capability, op, format) => {
               if (format !== undefined && (data.backendProtocol !== 2 || selection.valueFormat !== 'exact-json'))
@@ -219,7 +221,8 @@ export class PluginDataService implements AsyncDisposable {
               const fence = guard.fence();
               const value = await serveRead(host, [], guard.raw, store, {target: data, schema}, backend,
                 selection.operation, payload, selection.signal, 0, Date.now() + (this.options.deadlineMs ?? OPERATION_DEADLINE_MS),
-                selection.valueFormat, () => {}, {...(fence === undefined ? {} : {fence}), policyFailed: () => guard.requireRecovery(), declaredFailure: error => new PluginDeclaredError(error.code, error.message,
+                selection.valueFormat, () => {}, {...(fence === undefined ? {} : {fence}), policyFailed: () => guard.requireRecovery(),
+                  transactionLost: () => transactionLost(guard,backend), declaredFailure: error => new PluginDeclaredError(error.code, error.message,
                   error.details !== undefined && isJsonObject(error.details) ? Object.fromEntries(Object.entries(error.details).filter(([key]) => !['code', 'message', 'outcome'].includes(key)))
                     : error.details === undefined ? {} : {details: error.details}), executing: statement => {executing = statement;},
                   machineFailure: code => {backend.end(); return backend.failure(code, code === 'plugin_backend_statement_limit' ? '插件操作执行的语句超过上限。' : '插件后台进程的请求不符合协议。');},
@@ -283,6 +286,10 @@ function storageFailure(code: string, phase: string, cause: unknown, outcome: 'n
   return new PluginDataError(code, outcome === 'unknown' ? '插件数据的提交结果未确认，请重新载入后核对。' : '插件数据操作失败。', outcome,
     {phase, databaseError: SafeDatabaseError.sql(phase, cause).toJSON()}, {cause});
 }
+function transactionLost(guard: DatabaseGuard, backend: PluginBackend): never {
+  guard.requireRecovery(); backend.end();
+  throw new PluginDataError('plugin_data_storage_error', '插件数据事务已意外结束，结果未确认。', 'unknown', {phase: 'transaction'});
+}
 /** Validate ordinary results without changing safe JSON number categories. */
 function responseValue(value: JsonValue, valueFormat: PluginOperationRequest['valueFormat']): JsonValue {
   if (valueFormat === undefined) try {transportJson(value, 1);} catch (cause) {
@@ -299,11 +306,21 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
   try {await db.exec(access === 'write' ? 'begin immediate' : 'begin deferred');}
   catch (cause) {throw storageFailure('plugin_data_storage_error', 'begin', cause, 'notStarted');}
   let policy = false;
+  let transactionExpected = true;
+  // SQLite can end a transaction itself (for example RAISE(ROLLBACK)). Once
+  // that happens neither another plugin statement nor a receipt may run in
+  // autocommit. The owner must recover before it can admit more work.
+  const requireTransaction = (): void => {
+    if (transactionExpected && !db.inTransaction) {
+      transactionExpected = false;
+      transactionLost(guard,backend);
+    }
+  };
   // The statement whose result Core is sending when its own side of the exchange fails.
   let executing: string | undefined;
   const rollback = async (): Promise<void> => {
     if (policy) {await db.pluginPolicy!(null); policy = false;}
-    if (db.inTransaction) await db.exec('rollback');
+    if (transactionExpected) {requireTransaction(); await db.exec('rollback'); transactionExpected = false;}
   };
   try {
     if (access === 'write') {
@@ -326,6 +343,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
     await backend.send({type: 'operation', id, operation: request.operation, access, payload: transportJson(request.payload, data.backendProtocol!)}, request.signal);
     for (let executed = 0; ; ) {
       const message = await backend.receive(deadline, request.signal);
+      requireTransaction();
       if (message.type === 'fail' && message.id === id) {
         await rollback();
         // The plugin's own diagnostic fields stay at the top level of its error.
@@ -337,11 +355,12 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
       if (message.type === 'complete' && message.id === id) {
         const result = responseValue(message.result, request.valueFormat);
         await db.pluginPolicy(null); policy = false;
+        requireTransaction();
         if (access === 'write') await recordReceipt(db, data.pluginId, request, digest, result);
-        try {await db.exec('commit');}
+        try {await db.exec('commit'); transactionExpected = false;}
         catch (cause) {
-          if (db.inTransaction) {await db.exec('rollback'); throw storageFailure('plugin_data_storage_error', 'commit', cause, 'rolledBack');}
-          guard.requireRecovery(); throw storageFailure('plugin_data_storage_error', 'commit', cause, 'unknown');
+          if (db.inTransaction) {await db.exec('rollback'); transactionExpected = false; throw storageFailure('plugin_data_storage_error', 'commit', cause, 'rolledBack');}
+          transactionExpected = false; guard.requireRecovery(); throw storageFailure('plugin_data_storage_error', 'commit', cause, 'unknown');
         }
         return result;
       }
@@ -357,7 +376,8 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
         }
         let affected: bigint;
         try {affected = await notifyDeleteListeners(db, message.entity, message.recordId, activePolicy);}
-        catch (cause) {backend.end(); throw cause;}
+        catch (cause) {requireTransaction(); backend.end(); throw cause;}
+        requireTransaction();
         await backend.send({type: 'result', id, sequence: message.sequence, result: {kind: 'affected', value: affected}}, request.signal);
         continue;
       }
@@ -395,6 +415,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
           responseValue(participantOutput, request.valueFormat);
           participantOutput = transportJson(participantOutput, data.backendProtocol!);
         } catch (cause) {
+          requireTransaction();
           if (cause instanceof ParticipantError) {
             // The backend cannot reply while Core runs the participant, so that
             // time is not counted against its deadline.
@@ -408,6 +429,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
           backend.end();
           throw cause;
         }
+        requireTransaction();
         deadline = Math.min(maxDeadline, deadline + (Date.now() - participantStart));
         await db.pluginPolicy(activePolicy); policy = true;
         await backend.send({type: 'participantResult', id, sequence: message.sequence, result: participantOutput}, request.signal);
@@ -429,6 +451,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
         result = await executeOnConnection(db, statement, {id: statement.grant().id, version: statement.grant().version, arguments: message.arguments},
           statement.grant().access, true);
       } catch (cause) {
+        requireTransaction();
         if (!(cause instanceof StatementError)) throw cause;
         // SQLITE_AUTH: the plugin's authorization refused the statement.
         const denied = cause.sqliteExtendedCode !== undefined && (cause.sqliteExtendedCode & 0xff) === 23;
@@ -436,6 +459,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
           message: denied ? '插件只能访问自己的数据。' : cause.message, details: transportJson(cause.toJSON() as JsonValue, data.backendProtocol!)}}, request.signal);
         continue;
       }
+      requireTransaction();
       await backend.send({type: 'result', id, sequence: message.sequence, result}, request.signal);
       executing = undefined;
     }

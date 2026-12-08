@@ -85,6 +85,7 @@ interface ReadExchangeOptions {
   readonly machineFailure?: (code: string, message: string) => Error;
   readonly participantFailure?: (error: ParticipantError) => {readonly code: string; readonly message: string; readonly details?: JsonValue};
   readonly extendParticipantDeadline?: boolean;
+  readonly transactionLost?: () => never;
 }
 
 async function readyProvider(store: AppStore, target: PluginData): Promise<Provider> {
@@ -110,6 +111,7 @@ export async function invokeNestedRead(
   signal: AbortSignal | undefined,
   depth: number,
   valueFormat?: 'exact-json',
+  transactionLost?: () => never,
 ): Promise<JsonValue> {
   if (depth > 2) throw new ParticipantError('plugin_call_depth_exceeded', '跨插件调用深度超过上限。');
   if (valueFormat === undefined) transportJson(payload, 1);
@@ -153,7 +155,7 @@ export async function invokeNestedRead(
     let reported = false;
     try {
       return await serveRead(host, chain, db, store, provider, backend, operationName, payload, signal, depth, deadline, valueFormat,
-        () => {reported = true;});
+        () => {reported = true;}, {...(transactionLost === undefined ? {} : {transactionLost})});
     } catch (cause) {
       if (!(cause instanceof ParticipantError) || !reported) {slot.backend?.end(); slot.backend = undefined;}
       throw cause;
@@ -194,11 +196,20 @@ export async function serveRead(
   const setPolicy = async (value: PluginDataPolicy | null): Promise<void> => {
     try {await db.pluginPolicy!(value);} catch (cause) {options.policyFailed?.(); throw cause;}
   };
+  const requireTransaction = (): void => {
+    if (!db.inTransaction) {
+      backend.end();
+      if (options.transactionLost !== undefined) options.transactionLost();
+      throw new ParticipantError('plugin_data_transaction_lost', '插件只读调用的事务已意外结束。');
+    }
+  };
+  requireTransaction();
   await setPolicy(policy);
   try {
     await backend.send({type: 'operation', id, operation: operationName, access: 'read', payload: transportJson(payload, target.backendProtocol!)}, signal);
     for (let executed = 0; ; ) {
       const message = await backend.receive(deadline, signal);
+      requireTransaction();
       if (message.type === 'fail' || message.type === 'complete') {
         if (message.id !== id) throw options.machineFailure?.('plugin_backend_protocol_invalid', '目标插件后台响应协议无效。') ?? new ParticipantError('plugin_backend_protocol_invalid', '目标插件后台响应协议无效。');
         if (message.type === 'complete') {
@@ -228,9 +239,11 @@ export async function serveRead(
         try {
           options.executing?.(message.statement);
           const result = await executeOnConnection(db, statement, {id: statement.grant().id, version: statement.grant().version, arguments: message.arguments}, 'read', true);
+          requireTransaction();
           await backend.send({type: 'result', id, sequence: message.sequence, result}, signal);
           options.executing?.(undefined);
         } catch (cause) {
+          requireTransaction();
           // Reported like the caller's own statements; the provider decides how to fail.
           if (!(cause instanceof StatementError)) throw cause;
           const denied = cause.sqliteExtendedCode !== undefined && (cause.sqliteExtendedCode & 0xff) === 23;
@@ -262,7 +275,7 @@ export async function serveRead(
           ...(host.revealFiles === undefined ? {} : {revealFiles: host.revealFiles}),
           invokePluginRead: (capability, operation, nested, valueFormat) => {
             if (valueFormat !== undefined && (target.backendProtocol !== 2 || target.operations.get(operationName)?.encoding !== 'exact-json')) throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
-            return invokeNestedRead(host, nextChain, db, store, capability, operation, nested, signal, depth + 1, valueFormat);
+            return invokeNestedRead(host, nextChain, db, store, capability, operation, nested, signal, depth + 1, valueFormat, options.transactionLost);
           },
           probePluginRead: (capability, operation, valueFormat) => {
             if (valueFormat !== undefined && (target.backendProtocol !== 2 || target.operations.get(operationName)?.encoding !== 'exact-json')) throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
@@ -272,12 +285,14 @@ export async function serveRead(
         if (valueFormat === undefined) transportJson(output, 1);
         output = transportJson(output, target.backendProtocol!);
       } catch (cause) {
+        requireTransaction();
         await setPolicy(policy);
         if (!(cause instanceof ParticipantError)) throw cause;
         if (options.extendParticipantDeadline) deadline = Math.min(maxDeadline, deadline + Date.now() - participantStart);
         await backend.send({type: 'error', id, sequence: message.sequence, error: options.participantFailure?.(cause) ?? {code: cause.code, message: cause.message}}, signal);
         continue;
       }
+      requireTransaction();
       await setPolicy(policy);
       if (options.extendParticipantDeadline) deadline = Math.min(maxDeadline, deadline + Date.now() - participantStart);
       await backend.send({type: 'participantResult', id, sequence: message.sequence, result: output}, signal);
