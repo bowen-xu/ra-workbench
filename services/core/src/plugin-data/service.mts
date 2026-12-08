@@ -20,10 +20,14 @@ import {BackendSlot, findReadProvider, invokeNestedRead, serveRead, transportJso
 import {PluginBackgroundWork} from './background-work.mts';
 import type {PluginReadSelection, PluginReadScope} from './read-scope.mts';
 import {runPureTransform} from './pure-transform.mts';
+import {exchangeFileResult} from './file-results/exchange.mts';
 import {ModelTransformError, type ModelTransformCall} from './model-transforms.mts';
 /** Limits of one plugin transaction. Other writes wait while it runs. */
 import {OPERATION_DEADLINE_MS, RECEIPT_LIMIT, STATEMENT_LIMIT} from './limits.mts';
 export {OPERATION_DEADLINE_MS, RECEIPT_LIMIT, STATEMENT_LIMIT};
+// Internal, provisional limits only. File-result admission remains closed;
+// these limits do not establish parity with an unbounded legacy operation.
+const FILE_RESULT_LIMITS = Object.freeze({inputBytes: 64 * 1024 * 1024, outputBytes: 64 * 1024 * 1024, deadlineMs: OPERATION_DEADLINE_MS});
 
 export interface PluginOperationRequest {
   readonly packageKey: string;
@@ -135,6 +139,7 @@ export class PluginDataService implements AsyncDisposable {
       throw new PluginDataError('plugin_operation_unavailable', '插件包没有声明此操作。', 'notStarted',
         {packageKey: request.packageKey, capability: request.capability, operation: request.operation});
     const phase = data.backgroundWork?.some(item => [item.start,item.advance,item.inspect].includes(request.operation)) ?? false;
+    const fileResult = data.fileResults?.find(item => item.operation === request.operation && item.capability === request.capability);
     if (data.modelTransforms?.some(item => [item.prepare, item.parse].includes(request.operation)))
       throw new PluginDataError('plugin_operation_unavailable', '模型变换阶段不能作为数据操作调用。', 'notStarted');
     if (phase !== background) throw new PluginDataError('plugin_operation_unavailable', '当前入口不能调用此操作。', 'notStarted');
@@ -149,9 +154,13 @@ export class PluginDataService implements AsyncDisposable {
     const schema = store.pluginSchema(data.pluginId);
     if (schema === undefined) throw new PluginDataError('plugin_data_not_migrated', '插件数据未在本次启动时准备，请重启应用。', 'notStarted', {pluginId: data.pluginId});
     if (schema.kind === 'refused') throw schema.error;
+    if (fileResult !== undefined && store.pluginDataPackageKey(data.pluginId) !== data.packageKey)
+      throw new PluginDataError('plugin_file_operation_unavailable', '文件结果不属于本次启动中唯一确认的插件包。', 'notStarted', {packageKey: data.packageKey});
     if (operation.access === 'write' && (typeof request.requestId !== 'string' || request.requestId.length === 0 || request.requestId.length > 128))
       throw new PluginDataError('plugin_operation_request_id_required', '写入操作需要请求标识。', 'notStarted', {operation: request.operation});
     return this.slot(request.packageKey).run(async slot => {
+      if (fileResult !== undefined && slot.fileLease !== undefined)
+        throw new PluginDataError('plugin_file_cleanup_unconfirmed', '旧请求文件尚未确认清理。', 'notStarted');
       let backend = slot.backend;
       if (backend === undefined || !backend.usable) {
         await backend?.[Symbol.asyncDispose]();
@@ -159,6 +168,7 @@ export class PluginDataService implements AsyncDisposable {
         backend = slot.backend = await PluginBackend.start(this.catalog, data, await this.backendEnvironment(data.pluginId), undefined,
           owner => {slot.backend = owner;});
       }
+      if (fileResult !== undefined) return exchangeFileResult(this.catalog, slot, store, data, schema, fileResult, request, FILE_RESULT_LIMITS);
       const guard = await store.connection();
       try {
         const host = this.host, chain = [data.pluginId];
@@ -192,6 +202,8 @@ export class PluginDataService implements AsyncDisposable {
         throw new PluginDataError('plugin_operation_unavailable', '后台工作阶段不能作为普通只读操作调用。', 'notStarted');
       if (data.modelTransforms?.some(item => [item.prepare,item.parse].includes(selection.operation)))
         throw new PluginDataError('plugin_operation_unavailable', '模型变换阶段不能作为普通只读操作调用。', 'notStarted');
+      if (data.fileResults?.some(item => item.operation === selection.operation))
+        throw new PluginDataError('plugin_operation_unavailable', '文件结果操作不能用于普通只读作用域。', 'notStarted');
       if (operation.encoding !== selection.valueFormat)
         throw new PluginDataError('plugin_transport_encoding_mismatch', '操作声明的编码与请求不匹配。', 'notStarted');
       const schema = store.pluginSchema(data.pluginId);

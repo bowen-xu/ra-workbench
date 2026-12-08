@@ -45,7 +45,7 @@ await serveBackend({
  }
 },{input:process.stdin,write:bytes=>process.stdout.write(bytes)},{protocolVersion:2});
 `;
-export async function fileFixture(t: TestContext, backendSource = FILE_BACKEND) {
+export async function fileFixture(t: TestContext, backendSource = FILE_BACKEND, selectionComplete = true) {
   const f = await fixture(t);
   await writePackage(join(f.packages, 'sample_file'), 'sample_file', [
     'create table sample_file__items(id text primary key, scope text not null, body text not null);',
@@ -55,7 +55,7 @@ export async function fileFixture(t: TestContext, backendSource = FILE_BACKEND) 
   const runtime = await openNoteProjectionRuntime(), catalog = new RuntimePluginCatalog(f.packages), service = new PluginDataService(catalog);
   const listing = await catalog.discover(), pluginData = (await Promise.all(listing.packages.map(item => service.declaration(item.packageKey)))).filter(item => item !== undefined);
   const store = await AppStore.openWithPaths({dataDirectory: f.data, agentConfigurationDirectory: join(f.root, 'configuration')},
-    AppStorePorts.withEvents(new RuntimeEvents(() => {}), {...sources(), noteProjectionRuntime: runtime, pluginData})); service.attach(store);
+    AppStorePorts.withEvents(new RuntimeEvents(() => {}), {...sources(), noteProjectionRuntime: runtime, pluginData, pluginDataSelectionComplete: selectionComplete})); service.attach(store);
   const app = {store, catalog, service, packages: listing.packages}; let expectedRecoveryClose = false;
   f.closers.push(async () => {
     await service.shutdown(); const database = store.sharedAgentConnection();
@@ -91,5 +91,5 @@ export async function fileFixture(t: TestContext, backendSource = FILE_BACKEND) 
     const response = await backend.receive(Date.now() + 5000); assert.equal(response.type, 'complete');
     assert.ok(response.type === 'complete'); assert.equal(response.id, id); return response.result;
   };
-  return {f, app, slot, data, run, insert, ping, expectRecoveryClose() {expectedRecoveryClose = true;}};
+  return {f, app, slot, data, pluginData, run, insert, ping, expectRecoveryClose() {expectedRecoveryClose = true;}};
 }

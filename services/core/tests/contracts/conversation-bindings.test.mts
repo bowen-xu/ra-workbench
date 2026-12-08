@@ -168,6 +168,7 @@ test('actual discovery and declaration failure keep missing providers unknown', 
   const platform={report() {}} as unknown as RuntimePluginPlatform;
   const service=new PluginDataService(catalog);
   const attached=await attachPluginData({catalog,platform,pluginData:service},sources());
+  assert.equal(attached.pluginDataSelectionComplete,false);
   assert.deepEqual(attached.sessionKindInventory,{complete:false,conflicts:[]});
   const store=raw.withSessionKindInventory(attached.sessionKindInventory!);
   assert.deepEqual(value(await dispatchResolutions(store,{conversationId:id})),{bindings:[{kind:'example.kind',resourceId:'one',status:'unknown',provider:null}]});
@@ -186,6 +187,7 @@ test('actual managed startup selection detects an enabled package that can no lo
   assert.equal((await catalog.discoverSelection()).complete,false);
   const platform={report() {}} as unknown as RuntimePluginPlatform;
   const attached=await attachPluginData({catalog,platform,pluginData:new PluginDataService(catalog)},sources());
+  assert.equal(attached.pluginDataSelectionComplete,false);
   const store=raw.withSessionKindInventory(attached.sessionKindInventory!);
   assert.deepEqual(value(await dispatchResolutions(store,{conversationId:id})),{bindings:[{kind:'example.kind',resourceId:'one',status:'unknown',provider:null}]});
 });

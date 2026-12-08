@@ -66,6 +66,10 @@ export interface AppStoreSources {
   agentToolSource?: PluginToolSource;
   /** Data of the packages selected for this run, migrated after Core's schema. */
   readonly pluginData?: readonly PluginData[];
+  /** Whether this run's selected package discovery and data decoding completed. */
+  readonly pluginDataSelectionComplete?: boolean;
+  /** Selected manifest IDs that were not unique in the same discovery. */
+  readonly pluginDataSelectionConflicts?: readonly string[];
 }
 export interface AppStorePorts extends AppStoreSources {
   readonly events: RuntimeEvents;

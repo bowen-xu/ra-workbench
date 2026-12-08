@@ -53,6 +53,8 @@ interface SharedStoreState {
   docling?: DoclingPreparation;
   /** Fixed at startup with the selected packages. */
   readonly pluginSchemas: ReadonlyMap<string, PluginSchemaStatus>;
+  /** Immutable identity values from the same plugin list used for migration. */
+  readonly pluginDataSelection: {readonly complete: boolean; readonly keys: ReadonlyMap<string, string | null>};
 }
 
 /** Original AppStore factory and shared owners; plugin source selection remains App-owned. */
@@ -84,6 +86,12 @@ export class AppStore {
     catch (cause) {try {await environment?.close();} catch {} throw cause;}
   }
   static async openWithPaths(paths: AppStorePaths, ports: AppStorePorts, dataEnvironment?: DataEnvironmentLease): Promise<AppStore> {
+    // Capture identity values together, before any asynchronous startup work.
+    const plugins = (ports.pluginData ?? []).map(plugin => Object.freeze({...plugin}));
+    const keys = new Map<string, string | null>();
+    for (const plugin of plugins) keys.set(plugin.pluginId, keys.has(plugin.pluginId) ? null : plugin.packageKey);
+    for (const id of ports.pluginDataSelectionConflicts ?? []) keys.set(id, null);
+    const pluginDataSelection = {complete: ports.pluginDataSelectionComplete === true, keys};
     const projectionRuntime = ports.noteProjectionRuntime;
     if (projectionRuntime === undefined) throw new Error('note_catalog_projection_runtime_missing');
     const directories = [path.join(paths.dataDirectory, 'objects'), path.join(paths.dataDirectory, 'manuscripts'),
@@ -117,13 +125,12 @@ export class AppStore {
         ...(ports.nativeNoteTrace === undefined ? {} : {native: ports.nativeNoteTrace}),
       });
       // Plugin schemas follow Core's, under the same backup and before serving.
-      const plugins = ports.pluginData ?? [];
       if (databaseExisted && coreBackup === undefined && await hasPendingPluginMigrations(prepared.connection, plugins))
         await backupBeforePluginMigrationsLocked(prepared.connection, path.join(paths.dataDirectory, 'backups'), startupLog, 'plugins');
       const pluginSchemas = await migratePluginData(prepared.connection, plugins);
       registerDeleteListeners(prepared.connection, plugins, pluginSchemas);
       database = await Database.open(prepared.connection, logPath, prepared.log, undefined, extentAccount);
-      return new AppStore(paths, ports, {connection: database, pluginSchemas, contentIo: new AsyncRwLock(), retained: new Set(),
+      return new AppStore(paths, ports, {connection: database, pluginSchemas, pluginDataSelection, contentIo: new AsyncRwLock(), retained: new Set(),
         bibliographyIo: new AsyncMutex(undefined), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), dataEnvironment});
     } catch (cause) {
       const errors: unknown[] = [cause];
@@ -153,7 +160,7 @@ export class AppStore {
       {...selected, writingContextSource: testWritingContextSource(), writingResourceSource: testWritingResourceSource(), writingWorkspaceSource: testWritingWorkspaceSource(),
         textEditors: new EditorBarrier(), writingDeliveryTools: new DeliveryTools()},
       {connection, contentIo: new AsyncRwLock(), retained: new Set(), bibliographyIo: new AsyncMutex(undefined),
-        pluginSchemas: new Map(), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), dataEnvironment: undefined});
+        pluginSchemas: new Map(), pluginDataSelection: {complete: false, keys: new Map()}, proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), dataEnvironment: undefined});
     // The test may supply objects outside the conventional path, as before.
     store.testContentDirectory = contentDirectory;
     const {withScope} = await import('../../tests/contracts/package-kind-fixture.mts');
@@ -184,6 +191,10 @@ export class AppStore {
   sharedAgentConnection(): SharedDatabase {return this.shared.connection;}
   /** Whether each selected plugin's data may be used in this run. */
   pluginSchema(pluginId: string): PluginSchemaStatus | undefined {return this.shared.pluginSchemas.get(pluginId);}
+  /** Only a uniquely selected package from a complete startup data discovery. */
+  pluginDataPackageKey(pluginId: string): string | null {
+    return this.shared.pluginDataSelection.complete ? this.shared.pluginDataSelection.keys.get(pluginId) ?? null : null;
+  }
   /** Release the published-environment lease after the paired SQL/log owner closes. */
   async releaseDataEnvironment(): Promise<void> {
     const environment = this.shared.dataEnvironment;

@@ -1,4 +1,4 @@
-import {decodePluginData, pluginTablePrefix, type PluginDataAccess, type PluginDataDeleteHandler, type PluginDataOperation} from '@research-assistant/workbench-backend-sdk/plugin-data';
+import {decodePluginData, pluginTablePrefix, type PluginDataAccess, type PluginDataDeleteHandler, type PluginDataOperation, type PluginFileResultDeclaration} from '@research-assistant/workbench-backend-sdk/plugin-data';
 import type {DataResourceGrant} from '@research-assistant/workbench-backend-sdk/data';
 import {isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {AcceptedDataResource, loadText} from '../runtime-plugins/data.mts';
@@ -31,6 +31,7 @@ export interface PluginData {
   readonly operations: ReadonlyMap<string, PluginDataOperation>;
   readonly backgroundWork?: readonly {readonly name:string; readonly capability:string; readonly start:string; readonly advance:string; readonly inspect:string}[];
   readonly modelTransforms?: readonly {readonly name:string; readonly capability:string; readonly prepare:string; readonly parse:string}[];
+  readonly fileResults?: readonly PluginFileResultDeclaration[];
   readonly onDelete: readonly PluginDataDeleteHandler[];
   readonly participants: readonly string[];
   readonly backend: string | undefined;
@@ -149,6 +150,7 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
     statements.set(statement.id, await AcceptedDataResource.load(catalog, package_, pluginId, statement.path, grant));
   }
   const reserved = new Set(('modelTransforms' in declaration ? declaration.modelTransforms ?? [] : []).flatMap(value => [value.prepare, value.parse]));
+  for (const item of 'fileResults' in declaration ? declaration.fileResults ?? [] : []) reserved.add(item.operation);
   const agentOperations = declaration.operations.filter(operation => !reserved.has(operation.name));
   const agentTools = decodeAgentTools(manifest.agent, agentOperations, backend !== undefined, fail);
   const mcpEntry = decodeMcpEntry(manifest.agent, backend !== undefined, fail);

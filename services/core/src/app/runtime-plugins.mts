@@ -32,14 +32,20 @@ export async function attachNoteTrace(app:RuntimeComposition,sources:AppStoreSou
  * invalid is reported and left without data; Core still starts. */
 export async function attachPluginData(app:Pick<RuntimeComposition,'platform'|'catalog'|'pluginData'>,sources:AppStoreSources):Promise<AppStoreSources>{
   let packages:readonly RuntimePluginPackage[], complete:boolean;
-  try{const selected=await app.catalog.discoverSelection();packages=selected.listing.packages;complete=selected.complete;}catch(cause){app.platform.report(`插件数据未准备：${String(cause)}`);return {...sources,modelTransforms:modelTransformSource([],false,request=>app.pluginData.runModelTransform(request)),sessionKindInventory:Object.freeze({complete:false,conflicts:Object.freeze([])})};}
+  try{const selected=await app.catalog.discoverSelection();packages=selected.listing.packages;complete=selected.complete;}catch(cause){app.platform.report(`插件数据未准备：${String(cause)}`);return {...sources,pluginDataSelectionComplete:false,pluginDataSelectionConflicts:[],modelTransforms:modelTransformSource([],false,request=>app.pluginData.runModelTransform(request)),sessionKindInventory:Object.freeze({complete:false,conflicts:Object.freeze([])})};}
+  const identities=new Set<string>(),identityConflicts=new Set<string>();let identitiesComplete=true;
+  for(const package_ of packages){const id=isJsonObject(package_.manifest)?package_.manifest.id:undefined;
+    if(typeof id!=='string'||!/^[a-z][a-z0-9_-]*$/u.test(id)){identitiesComplete=false;continue;}
+    if(identities.has(id))identityConflicts.add(id);else identities.add(id);}
   const pluginData=[];
   for(const package_ of packages){if(!declaresPluginData(package_)){if(isJsonObject(package_.manifest)&&package_.manifest.agent!==undefined)complete=false;continue;}
     try{const data=await app.pluginData.declaration(package_.packageKey);if(data!==undefined)pluginData.push(data);else complete=false;}
     catch(cause){complete=false;app.platform.report(`插件数据声明无效 [${package_.packageKey}]：${cause instanceof Error?cause.message:String(cause)}`);}}
   // The same packages' Agent tools and context sources reach sessions through the store.
   const modelTransforms=modelTransformSource(pluginData,complete,request=>app.pluginData.runModelTransform(request));
-  if(pluginData.length===0)return {...sources,modelTransforms,sessionKindInventory:Object.freeze({complete,conflicts:Object.freeze([])})};
+  // Preserve existing source behavior, but never attest an inherited list as
+  // the result of this discovery when no package data was discovered here.
+  if(pluginData.length===0)return {...sources,pluginDataSelectionComplete:complete&&identitiesComplete&&(sources.pluginData?.length??0)===0,pluginDataSelectionConflicts:[...identityConflicts],modelTransforms,sessionKindInventory:Object.freeze({complete,conflicts:Object.freeze([])})};
   const run:PluginToolRunner=call=>app.pluginData.run(call);
   // The package receives the source as the session's context names it; a named
   // question rides `request` instead of the resource (plan 6.5). Both branches
@@ -56,7 +62,7 @@ export async function attachPluginData(app:Pick<RuntimeComposition,'platform'|'c
   // The same runner asks a provider whether a session of its kind is within its scope.
   const kinds=SessionKindProviders.new(pluginData,run);
   if(kinds.conflicts.length>0)app.platform.report(`提交类型有多个提供方，这些类型没有提供方：${kinds.conflicts.join('、')}`);
-  return {...sources,pluginData,modelTransforms,sessionKindInventory:Object.freeze({complete,conflicts:Object.freeze([...kinds.conflicts])}),agentToolSource:pluginToolSource(pluginData,run),...(provided.providers===null?{}:{contextSourceProviders:provided.providers}),...(kinds.providers===null?{}:{sessionKinds:kinds.providers})};
+  return {...sources,pluginData,pluginDataSelectionComplete:complete&&identitiesComplete,pluginDataSelectionConflicts:[...identityConflicts],modelTransforms,sessionKindInventory:Object.freeze({complete,conflicts:Object.freeze([...kinds.conflicts])}),agentToolSource:pluginToolSource(pluginData,run),...(provided.providers===null?{}:{contextSourceProviders:provided.providers}),...(kinds.providers===null?{}:{sessionKinds:kinds.providers})};
 }
 export async function attachWritingContext(app:RuntimeComposition,store:AppStore){const packageKey=await bindingPackageKey(app,'RESEARCH_ASSISTANT_NATIVE_WRITING_PACKAGE_KEY',NativeProfile.ProjectFiles);if(packageKey===null)return store;return store.withNativeWritingContext(new WritingContextBinding(app.nativePreview,app.catalog,packageKey));}
 async function bindingPackageKey(app:RuntimeComposition,variable:string,profile:NativeProfile):Promise<string|null>{const override=process.env[variable];if(override!==undefined)return Buffer.byteLength(override)===64&&/^[0-9a-f]{64}$/u.test(override)?override:'';try{let listing;try{listing=await app.catalog.discover();}catch(cause){if(!(cause instanceof RuntimePluginError))throw cause;const error=cause,diagnostic=NativeHostError.forProfile(profile,error.code,error.message);throw error.packageKey===null?diagnostic:diagnostic.package(error.packageKey);}return selectNativePackage(listing.packages,profile);}catch(cause){if(!(cause instanceof NativeHostError))throw cause;app.platform.report(`原生插件绑定不可用 [${cause.code}]：${cause.message}`);return null;}}
