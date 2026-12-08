@@ -24,6 +24,7 @@ import type {ContextText} from '@research-assistant/agent-core/submission';
 import type {LabelAnswers} from '../label-questions.mts';
 import type {InventoryAnswers} from '../inventory-questions.mts';
 import type {OwnershipAnswers} from '../ownership-questions.mts';
+import type {DescriptorAnswers} from '../descriptor-questions.mts';
 export class Cache {
   rows: [ContextMetadataCapture, string][] = []; scope: OwnedWritingScope | null = null;
   resolved(capture: ContextMetadataCapture, body: string): void {this.rows.push([capture, body]);}
@@ -56,23 +57,24 @@ export async function attempt(store: AppStore, record: SubmissionRecord, call: T
   const labels = await tools.labelsFor(call, signal);
   const inventories = await tools.inventoriesFor(signal);
   const ownership = await tools.ownershipFor(signal);
+  const descriptors = await tools.descriptorsFor(call, labels, inventories, ownership, signal);
   checkModelSignal(signal);
   let guard; try {guard = await store.connection();} catch {throw contextError(new Error('Unavailable'));}
   try {
     const result = await runMut<StepResult>(guard, async db => {
       if (db.inTransaction) return {value: {ok: false, error: workerUnsettled()}, unknown: true}; let result: StepResult;
-      try {result = await evaluate(tools, db, call, resources, cache, texts, labels, inventories, ownership);} catch {result = {ok: false, error: workerUnsettled()};}
+      try {result = await evaluate(tools, db, call, resources, cache, texts, labels, inventories, ownership, descriptors);} catch {result = {ok: false, error: workerUnsettled()};}
       const unknown = db.inTransaction; return {value: unknown ? {ok: false, error: workerUnsettled()} : result, unknown};
     }); return [cache, result];
   } catch (cause) {if (cause instanceof SourceReadError) throw cause; throw workerUnsettled();} finally {await guard.close();}
 }
-async function evaluate(tools: ResourceTools, db: Connection, call: ToolCall, resources: ContextMetadataResources | null, cache: Cache, texts: ReadonlyMap<string, ContextText>, labels?: LabelAnswers, inventories?: InventoryAnswers, ownership?: OwnershipAnswers): Promise<StepResult> {
+async function evaluate(tools: ResourceTools, db: Connection, call: ToolCall, resources: ContextMetadataResources | null, cache: Cache, texts: ReadonlyMap<string, ContextText>, labels?: LabelAnswers, inventories?: InventoryAnswers, ownership?: OwnershipAnswers, descriptors?: DescriptorAnswers): Promise<StepResult> {
   let cursor = 0;
   try {const value = await tools.evaluateWith(db, call, async (db, entry) => {
     // A source a package provides was read by it before Core took the connection.
     const provided = texts.get(entry.identity.sourceId); if (provided !== undefined) return provided;
     if (entry.resource !== null && tools.store.contextSourceProviders()?.provider(entry.resource.kind)?.operation !== undefined) throw new Halt({kind: 'Context', error: new Error('SourceUnavailable')});
-    if (entry.resource?.kind !== 'paperMetadata') {try {return await tools.read(db, entry, inventories);} catch (cause) {if (!(cause instanceof Error)) throw cause; throw new Halt({kind: 'Context', error: cause});}}
+    if (entry.resource?.kind !== 'paperMetadata') {try {return await tools.read(db, entry, inventories, descriptors, labels, ownership);} catch (cause) {if (!(cause instanceof Error)) throw cause; throw new Halt({kind: 'Context', error: cause});}}
     if (resources === null) throw new Halt({kind: 'Resources'}); let capture; try {capture = await resources.capture(db, entry.resource.resourceId);} catch (cause) {if (!(cause instanceof Failure) || !(cause.error instanceof PaperMetadataError)) throw cause; throw new Halt({kind: 'Data', failure: new Failure(cause.error, cause.cause)});}
     const index = cursor++, saved = cache.rows[index]; if (saved === undefined || !isDeepStrictEqual(saved[0], capture)) {cache.rows.length = index; throw new Halt({kind: 'Project', capture});} return {...source(entry.resource.resourceId, 'metadata', saved[1]), sourceId: entry.identity.sourceId};
   }, labels, inventories, ownership); return {ok: true, step: {kind: 'Complete', value}};}

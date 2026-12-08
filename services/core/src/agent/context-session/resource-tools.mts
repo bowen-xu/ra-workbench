@@ -19,6 +19,7 @@ import {resource} from './resource-grants.mts';
 import {observePreparationLabels, type LabelAnswers} from './label-questions.mts';
 import {observeInventory, type InventoryAnswers} from './inventory-questions.mts';
 import {observeOwnership, type OwnershipAnswers} from './ownership-questions.mts';
+import {hasDescriptorProvider, observeDescriptors, type DescriptorAnswers} from './descriptor-questions.mts';
 import * as directory from './resource-tools/directory.mts';
 import * as discovery from './resource-tools/discovery.mts';
 import * as file from './resource-tools/file-handle.mts';
@@ -42,7 +43,7 @@ export function registration(store: AppStore, record: SubmissionRecord, existing
 export function registrationWithWorkspace(store: AppStore, record: SubmissionRecord, existing: OwnedToolRegistration, workspace: textTools.FileWorkspaceHandle): Promise<OwnedToolRegistration> {return registrationInner(store, record, existing, workspace);}
 function registrationInner(store: AppStore, record: SubmissionRecord, existing: OwnedToolRegistration, workspace: textTools.FileWorkspaceHandle): Promise<OwnedToolRegistration> {if (!record.input.context.some(source => resource(source) !== null)) return textRegistration(store, record, existing, workspace); const tools = new ResourceTools(store, record, null), [previous, executor] = existing.intoParts(), own = tools.definitions(), retained = previous.filter(definition => !own.some(tool => tool.name === definition.name && tool.namespace === definition.namespace)); return textRegistration(store, record, OwnedToolRegistration.new([...retained, ...own], new ComposedToolExecutor(tools, own, executor, retained)), workspace);}
 function textRegistration(store: AppStore, record: SubmissionRecord, existing: OwnedToolRegistration, workspace: textTools.FileWorkspaceHandle): Promise<OwnedToolRegistration> {return process.platform === 'darwin' && workspace !== null ? textTools.registrationWithWorkspace(store, record, existing, workspace) : textTools.registration(store, record, existing);}
-export async function noteAccess(store: AppStore, record: SubmissionRecord, db: Connection, page: string, write: boolean, scope: OwnedWritingScope | null, inventories?: InventoryAnswers): Promise<boolean> {const tools = new ResourceTools(store, record, scope), entries = await tools.entries(db, undefined, inventories); return entries.some(entry => {if (entry.resource?.kind !== 'note' || entry.resource.resourceId !== page) return false; if (!write) return true; try {if (entry.identity.anchor === null) return false; const anchor = decodeJsonValue(Buffer.from(entry.identity.anchor)); return isJsonObject(anchor) && anchor.contextAccess === 'readWrite';} catch {return false;}});}
+export async function noteAccess(store: AppStore, record: SubmissionRecord, db: Connection, page: string, write: boolean, scope: OwnedWritingScope | null, inventories?: InventoryAnswers, labels?: LabelAnswers, ownership?: OwnershipAnswers): Promise<boolean> {const tools = new ResourceTools(store, record, scope), entries = await tools.entries(db, labels, inventories, ownership); return entries.some(entry => {if (entry.resource?.kind !== 'note' || entry.resource.resourceId !== page) return false; if (!write) return true; try {if (entry.identity.anchor === null) return false; const anchor = decodeJsonValue(Buffer.from(entry.identity.anchor)); return isJsonObject(anchor) && anchor.contextAccess === 'readWrite';} catch {return false;}});}
 export class ResourceTools extends ToolExecutor {
   constructor(readonly store: AppStore, readonly record: SubmissionRecord, public scope: OwnedWritingScope | null = null) {super();}
   clone(): ResourceTools {return new ResourceTools(this.store, this.record, this.scope);}
@@ -70,10 +71,10 @@ export class ResourceTools extends ToolExecutor {
     }
     definitions.push(discovery.definition(true)); return definitions;
   }
-  async read(db: Connection, entry: Entry, inventories?: InventoryAnswers): Promise<ContextText> {
-    if (entry.resource?.kind === 'structuredObject') {let snapshot; try {snapshot = await textTools.readStructuredView(this.store, this.record, db, entry.resource.resourceId);} catch {throw new Error('SourceUnavailable');} return {...entry.identity, text: snapshot.text, revision: snapshot.version};}
-    if (await textTools.currentContract(db, this.record) && entry.resource?.kind === 'note') {let snapshot; try {snapshot = await textTools.readNoteView(this.store, this.record, db, entry.resource.resourceId, this.scope, inventories);} catch (cause) {throw noteReadError(String(cause), entry.resource.resourceId, this.record.request_id);} return {...entry.identity, text: snapshot.text, revision: snapshot.version};}
-    if (entry.resource !== null) {const sources = await materialize(db, this.store, [entry.resource]); if (sources.length !== 1) throw new Error('SourceUnavailable'); return {...sources[0]!, sourceId: entry.identity.sourceId};} return {...entry.identity};
+  async read(db: Connection, entry: Entry, inventories?: InventoryAnswers, descriptors?: DescriptorAnswers, labels?: LabelAnswers, ownership?: OwnershipAnswers): Promise<ContextText> {
+    if (entry.resource?.kind === 'structuredObject') {let snapshot; try {snapshot = await textTools.readStructuredView(this.store, this.record, db, entry.resource.resourceId, inventories, labels, ownership);} catch {throw new Error('SourceUnavailable');} return {...entry.identity, text: snapshot.text, revision: snapshot.version};}
+    if (await textTools.currentContract(db, this.record) && entry.resource?.kind === 'note') {let snapshot; try {snapshot = await textTools.readNoteView(this.store, this.record, db, entry.resource.resourceId, this.scope, inventories, labels, ownership);} catch (cause) {throw noteReadError(String(cause), entry.resource.resourceId, this.record.request_id);} return {...entry.identity, text: snapshot.text, revision: snapshot.version};}
+    if (entry.resource !== null) {const sources = await materialize(db, this.store, [entry.resource], descriptors); if (sources.length !== 1) throw new Error('SourceUnavailable'); return {...sources[0]!, sourceId: entry.identity.sourceId};} return {...entry.identity};
   }
   async labelsFor(call: ToolCall, signal?: AbortSignal): Promise<LabelAnswers | undefined> {
     if (!['research_list_sources', 'research_find_sources', 'research_read_source', 'research_search_sources'].includes(call.name) || this.record.input.context.length > 32) return undefined;
@@ -91,14 +92,27 @@ export class ResourceTools extends ToolExecutor {
     if (resources.length > 32) return undefined;
     try {return await observeOwnership(this.store, resources.filter((value): value is Resource => value !== null), [], signal);} catch (cause) {checkModelSignal(signal); throw cause;}
   }
+  async descriptorsFor(call: ToolCall, labels?: LabelAnswers, inventories?: InventoryAnswers, ownership?: OwnershipAnswers, signal?: AbortSignal): Promise<DescriptorAnswers | undefined> {
+    const rawContent = call.name === 'research_search_sources' || call.name === 'research_read_source' && !(isJsonObject(call.arguments) && call.arguments.view === 'structured');
+    if (!rawContent || !hasDescriptorProvider(this.store)) return undefined;
+    let selected: Entry[];
+    const guard = await this.store.connection();
+    try {selected = await this.selectedEntries(guard.raw, call, labels, inventories, ownership);}
+    catch {checkModelSignal(signal); return undefined;}
+    finally {await guard.close();}
+    const resources = selected.flatMap(entry => entry.resource !== null ? [entry.resource] : []);
+    if (resources.length === 0) return undefined;
+    try {return await observeDescriptors(this.store, resources, signal);} catch (cause) {checkModelSignal(signal); throw cause;}
+  }
   async evaluate(call: ToolCall,signal?:AbortSignal): Promise<JsonValue> {
     checkModelSignal(signal);
     const labels = await this.labelsFor(call, signal);
     const rawContent = call.name === 'research_search_sources' || call.name === 'research_read_source' && !(isJsonObject(call.arguments) && call.arguments.view === 'structured');
     const inventories = ['research_list_sources', 'research_find_sources', 'research_read_source', 'research_search_sources'].includes(call.name) ? await this.inventoriesFor(signal) : undefined;
     const ownership = ['research_list_sources', 'research_find_sources', 'research_read_source', 'research_search_sources'].includes(call.name) ? await this.ownershipFor(signal) : undefined;
+    const descriptors = await this.descriptorsFor(call, labels, inventories, ownership, signal);
     checkModelSignal(signal);
-    const guard = await this.store.connection(); try {checkModelSignal(signal);const result=await this.evaluateWith(guard.raw, call, async (db, entry) => {checkModelSignal(signal);if (rawContent && entry.resource !== null && this.store.contextSourceProviders()?.provider(entry.resource.kind)?.operation !== undefined) throw new Error('SourceUnavailable');const value=await this.read(db,entry,inventories);checkModelSignal(signal);return value;}, labels, inventories, ownership);checkModelSignal(signal);return result;} finally {await guard.close();}
+    const guard = await this.store.connection(); try {checkModelSignal(signal);const result=await this.evaluateWith(guard.raw, call, async (db, entry) => {checkModelSignal(signal);if (rawContent && entry.resource !== null && this.store.contextSourceProviders()?.provider(entry.resource.kind)?.operation !== undefined) throw new Error('SourceUnavailable');const value=await this.read(db,entry,inventories,descriptors,labels,ownership);checkModelSignal(signal);return value;}, labels, inventories, ownership);checkModelSignal(signal);return result;} finally {await guard.close();}
   }
   async evaluateWith(db: Connection, call: ToolCall, read: (db: Connection, entry: Entry) => Promise<ContextText>, labels?: LabelAnswers, inventories?: InventoryAnswers, ownership?: OwnershipAnswers): Promise<JsonValue> {
     const entries = await this.selectedEntries(db, call, labels, inventories, ownership);
