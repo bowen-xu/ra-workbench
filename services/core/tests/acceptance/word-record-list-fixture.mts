@@ -37,7 +37,7 @@ export async function createWordProfile(candidate: string, scenarioFile: string,
   assert.equal(scenario.fileResult.capability, scenario.capability);
   assert.equal(scenario.fileResult.operation, scenario.operation);
   const root = await mkdtemp(path.join(tmpdir(), 'ra-word-record-list-')), packages = path.join(root, 'packages');
-  await mkdir(packages); await cp(source, path.join(packages, 'literature'), {recursive: true, dereference: false});
+  await mkdir(packages); await cp(source, path.join(packages, 'selected'), {recursive: true, dereference: false});
   return {root, packages, encoding, pluginId: manifest.id, recordTemplate, capability, operation, paths: {dataDirectory: path.join(root, 'data'), agentConfigurationDirectory: path.join(root, 'configuration')}};
 }
 export type WordProfile = Awaited<ReturnType<typeof createWordProfile>>;

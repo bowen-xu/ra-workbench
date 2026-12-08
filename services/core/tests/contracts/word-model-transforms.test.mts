@@ -13,7 +13,7 @@ function followPayload(request: WordFollowUpRequest): JsonValue {
     messages: request.messages.map(message => ({role: message.role, text: message.text}))};
 }
 
-test('actual literature package prepares/parses the original bounded request without SQL receipts or an Agent session',
+test('actual selected package prepares/parses the original bounded request without SQL receipts or an Agent session',
   {skip: actualPackage === undefined, timeout: 60_000}, async t => {
     const f = await actual(t), source = f.store.modelTransforms()!;
     const receiptCount = () => f.store.query(async db => BigInt(String((await db.get('select count(*) as n from plugin_operation_receipts'))?.n)));
@@ -153,7 +153,7 @@ test('actual fixed inventory treats incomplete/conflicting transforms as refusal
       cause => cause instanceof ModelTransformError && cause.code === 'plugin_model_transform_unavailable');
   });
 
-test('the frozen old literature package attaches without a transform declaration and uses the original prompt/model path',
+test('the frozen old selected package attaches without a transform declaration and uses the original prompt/model path',
   {skip: legacyPackage === undefined, timeout: 60_000}, async t => {
     const f = await actual(t, legacyPackage, true), source = f.store.modelTransforms(); assert.ok(source);
     assert.equal(source.select(capability, 'dictionary_explain'), null); assert.equal(source.select(capability, 'dictionary_follow_up'), null);
