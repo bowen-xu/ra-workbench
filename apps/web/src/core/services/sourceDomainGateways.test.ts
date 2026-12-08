@@ -74,9 +74,14 @@ it("merges the project listings of several providers and answers file reads from
 });
 
 it("rejects a project that two providers claim instead of choosing one", async () => {
-  provide("archive_owner", {listProjects: async () => [{id: "same", title: "甲"}], listFiles: async () => []});
-  provide("publisher", {listProjects: async () => [{id: "same", title: "乙"}], listFiles: async () => []});
+  const archiveFiles = vi.fn(async () => []), publisherFiles = vi.fn(async () => []);
+  provide("archive_owner", {listProjects: async () => [{id: "same", title: "甲"}], listFiles: archiveFiles});
+  provide("publisher", {listProjects: async () => [{id: "same", title: "乙"}], listFiles: publisherFiles});
   await expect(getProjectSourceGateway().listProjects()).rejects.toMatchObject({code: "source_project_duplicate"});
+  await expect(projectSourceOwner("same")).rejects.toMatchObject({code: "source_project_duplicate"});
+  await expect(getProjectSourceGateway().listFiles("same")).rejects.toMatchObject({code: "source_project_duplicate"});
+  expect(archiveFiles).not.toHaveBeenCalled();
+  expect(publisherFiles).not.toHaveBeenCalled();
 });
 
 it("answers a single provider's file read directly, without a second listing", async () => {

@@ -10,6 +10,7 @@ export interface LiteratureSourceAccess {
   list(): Promise<readonly LiteratureItem[]>;
 }
 const missing = (name: string): Error => Object.assign(new Error(`source_domain_unavailable：${name}尚未接入当前工作台。`), {code:"source_domain_unavailable"});
+const duplicateProject = (): Error => Object.assign(new Error("source_project_duplicate：同一个项目由多个来源提供。"), {code:"source_project_duplicate"});
 const literature: LiteratureSourceAccess = {
   get: id => getOptionalCapability<LiteratureSourceAccess>("source.citations", 1)?.get(id) ?? Promise.reject(missing("文献能力")),
   list: () => getOptionalCapability<LiteratureSourceAccess>("source.citations", 1)?.list() ?? Promise.resolve([]),
@@ -28,7 +29,9 @@ export async function projectSourceOwners(): Promise<readonly ProjectSourceOwner
 export async function projectSourceOwner(projectId: string): Promise<ProjectSourceOwner | undefined> {
   const owners = await projectSourceOwners();
   const listed = await Promise.all(owners.map(async owner => (await owner.access.listProjects()).some(project => project.id === projectId) ? owner : undefined));
-  return listed.find((owner): owner is ProjectSourceOwner => owner !== undefined);
+  const matches = listed.filter((owner): owner is ProjectSourceOwner => owner !== undefined);
+  if (matches.length > 1) throw duplicateProject();
+  return matches[0];
 }
 const projects: ProjectSourceAccess = {
   listProjects: async () => {
@@ -37,7 +40,7 @@ const projects: ProjectSourceAccess = {
     const seen = new Set<string>();
     // A rejected listing rejects the directory; a partial inventory is never shown as complete.
     return (await Promise.all(owners.map(owner => owner.access.listProjects()))).flat().filter(project => {
-      if (seen.has(project.id)) throw Object.assign(new Error("source_project_duplicate：同一个项目由多个来源提供。"), {code:"source_project_duplicate"});
+      if (seen.has(project.id)) throw duplicateProject();
       seen.add(project.id); return true;
     });
   },
