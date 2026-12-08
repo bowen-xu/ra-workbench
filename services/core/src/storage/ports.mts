@@ -1,4 +1,5 @@
 import type {AppStoreApplication} from './application.mts';
+import type {ModelTransformSource} from '../plugin-data/model-transforms.mts';
 import type {WritingContextSource} from '../agent/writing-context.mts';
 import type {WritingResourceSource} from '../agent/writing-resources.mts';
 import type {PaperMetadataSource} from '../agent/paper-metadata.mts';
@@ -34,6 +35,7 @@ export interface AppStorePaths {readonly dataDirectory: string; readonly agentCo
 export interface SessionKindInventory {readonly complete: boolean; readonly conflicts: readonly string[]}
 /** Original App-selected typed providers. No resolver or runtime owner lives here. */
 export interface AppStoreSources {
+  readonly modelTransforms?: ModelTransformSource;
   /** App-owned physical library/runtime selection; never a plugin capability. */
   readonly sqlConnectionFactory?: ConnectionFactory;
   /** Borrowed App owner; it must outlive every connection and projection callback. */

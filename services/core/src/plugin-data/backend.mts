@@ -44,7 +44,9 @@ export class PluginBackend implements AsyncDisposable {
   /** Copies the verified entry into a private directory before running it.
    * `environment` carries what the package's backend declared it needs, such
    * as its workspace directory and its credential secret. */
-  static async start(catalog: RuntimePluginCatalog, data: PluginData, environment: ReadonlyMap<string, string> = new Map()): Promise<PluginBackend> {
+  static async start(catalog: RuntimePluginCatalog, data: PluginData, environment: ReadonlyMap<string, string> = new Map(), signal?: AbortSignal): Promise<PluginBackend> {
+    const check = () => {if (signal?.aborted) throw new PluginDataError('plugin_backend_cancelled', '插件后台启动已取消。', 'notStarted');};
+    check();
     if (data.backend === undefined) throw new PluginDataError('plugin_backend_missing', '插件包没有声明后台进程。', 'notStarted', {pluginId: data.pluginId});
     if (data.backendProtocol === 2) requireExactProtocol();
     if (process.platform === 'win32') throw new PluginDataError('plugin_backend_platform_unsupported', '此平台尚未支持插件后台进程。', 'notStarted');
@@ -52,11 +54,13 @@ export class PluginBackend implements AsyncDisposable {
     const session = await forCatalog(catalog);
     let directory: TemporaryDirectory | undefined, backend: PluginBackend | undefined;
     try {
+      check();
       directory = await TemporaryDirectory.create(session.path(), 'research-native-host-');
       await chmod(directory.path(), 0o700);
       const executable = path.join(directory.path(), 'plugin-backend'), file = await open(executable, 'wx', 0o600);
       try {await file.writeFile(bytes); await file.sync(); await file.chmod(0o500);} finally {await file.close();}
       if (digest(await readFile(executable)) !== digest(bytes)) throw new PluginDataError('plugin_backend_resource_changed', '插件后台程序的私有副本与已验证字节不一致。', 'notStarted');
+      check();
       // Run `#!/usr/bin/env node` plugin backends with Core's own runtime so
       // packaged macOS `.app` launches (whose Finder PATH lacks `node`) do not
       // depend on an external Node installation.
@@ -73,8 +77,8 @@ export class PluginBackend implements AsyncDisposable {
       });
       backend = new PluginBackend(data, child, input, directory, session);
       try {
-        await backend.send({type: 'hello', protocolVersion: data.backendProtocol!, pluginId: data.pluginId, packageKey: data.packageKey});
-        const ready = await backend.receive(Date.now() + START_MS);
+        await backend.send({type: 'hello', protocolVersion: data.backendProtocol!, pluginId: data.pluginId, packageKey: data.packageKey}, signal);
+        const ready = await backend.receive(Date.now() + START_MS, signal);
         if (ready.type !== 'ready' || ready.protocolVersion !== data.backendProtocol) throw backend.failure('plugin_backend_protocol_invalid', '插件后台进程没有按协议启动。');
         return backend;
       } catch (cause) {await backend[Symbol.asyncDispose](); throw cause;}

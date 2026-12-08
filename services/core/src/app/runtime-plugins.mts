@@ -8,6 +8,7 @@ import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wi
 import {RuntimePluginCatalog,RuntimePluginError,type RuntimePluginPackage} from '../runtime-plugins/index.mts';
 import {LiteratureTraceService} from '../runtime-plugins/literature-trace/service.mts';
 import {PluginDataService} from '../plugin-data/service.mts';
+import {modelTransformSource} from '../plugin-data/model-transforms.mts';
 import {pluginToolSource, type PluginToolRunner} from '../agent/plugin-tools.mts';
 import {ContextSourceProviders} from '../agent/context-session/source-providers.mts';
 import {SessionKindProviders} from '../agent/session-kinds.mts';
@@ -31,13 +32,14 @@ export async function attachNoteTrace(app:RuntimeComposition,sources:AppStoreSou
  * invalid is reported and left without data; Core still starts. */
 export async function attachPluginData(app:Pick<RuntimeComposition,'platform'|'catalog'|'pluginData'>,sources:AppStoreSources):Promise<AppStoreSources>{
   let packages:readonly RuntimePluginPackage[], complete:boolean;
-  try{const selected=await app.catalog.discoverSelection();packages=selected.listing.packages;complete=selected.complete;}catch(cause){app.platform.report(`插件数据未准备：${String(cause)}`);return {...sources,sessionKindInventory:Object.freeze({complete:false,conflicts:Object.freeze([])})};}
+  try{const selected=await app.catalog.discoverSelection();packages=selected.listing.packages;complete=selected.complete;}catch(cause){app.platform.report(`插件数据未准备：${String(cause)}`);return {...sources,modelTransforms:modelTransformSource([],false,request=>app.pluginData.runModelTransform(request)),sessionKindInventory:Object.freeze({complete:false,conflicts:Object.freeze([])})};}
   const pluginData=[];
   for(const package_ of packages){if(!declaresPluginData(package_)){if(isJsonObject(package_.manifest)&&package_.manifest.agent!==undefined)complete=false;continue;}
     try{const data=await app.pluginData.declaration(package_.packageKey);if(data!==undefined)pluginData.push(data);else complete=false;}
     catch(cause){complete=false;app.platform.report(`插件数据声明无效 [${package_.packageKey}]：${cause instanceof Error?cause.message:String(cause)}`);}}
   // The same packages' Agent tools and context sources reach sessions through the store.
-  if(pluginData.length===0)return {...sources,sessionKindInventory:Object.freeze({complete,conflicts:Object.freeze([])})};
+  const modelTransforms=modelTransformSource(pluginData,complete,request=>app.pluginData.runModelTransform(request));
+  if(pluginData.length===0)return {...sources,modelTransforms,sessionKindInventory:Object.freeze({complete,conflicts:Object.freeze([])})};
   const run:PluginToolRunner=call=>app.pluginData.run(call);
   // The package receives the source as the session's context names it; a named
   // question rides `request` instead of the resource (plan 6.5). Both branches
@@ -54,7 +56,7 @@ export async function attachPluginData(app:Pick<RuntimeComposition,'platform'|'c
   // The same runner asks a provider whether a session of its kind is within its scope.
   const kinds=SessionKindProviders.new(pluginData,run);
   if(kinds.conflicts.length>0)app.platform.report(`提交类型有多个提供方，这些类型没有提供方：${kinds.conflicts.join('、')}`);
-  return {...sources,pluginData,sessionKindInventory:Object.freeze({complete,conflicts:Object.freeze([...kinds.conflicts])}),agentToolSource:pluginToolSource(pluginData,run),...(provided.providers===null?{}:{contextSourceProviders:provided.providers}),...(kinds.providers===null?{}:{sessionKinds:kinds.providers})};
+  return {...sources,pluginData,modelTransforms,sessionKindInventory:Object.freeze({complete,conflicts:Object.freeze([...kinds.conflicts])}),agentToolSource:pluginToolSource(pluginData,run),...(provided.providers===null?{}:{contextSourceProviders:provided.providers}),...(kinds.providers===null?{}:{sessionKinds:kinds.providers})};
 }
 export async function attachWritingContext(app:RuntimeComposition,store:AppStore){const packageKey=await bindingPackageKey(app,'RESEARCH_ASSISTANT_NATIVE_WRITING_PACKAGE_KEY',NativeProfile.ProjectFiles);if(packageKey===null)return store;return store.withNativeWritingContext(new WritingContextBinding(app.nativePreview,app.catalog,packageKey));}
 async function bindingPackageKey(app:RuntimeComposition,variable:string,profile:NativeProfile):Promise<string|null>{const override=process.env[variable];if(override!==undefined)return Buffer.byteLength(override)===64&&/^[0-9a-f]{64}$/u.test(override)?override:'';try{let listing;try{listing=await app.catalog.discover();}catch(cause){if(!(cause instanceof RuntimePluginError))throw cause;const error=cause,diagnostic=NativeHostError.forProfile(profile,error.code,error.message);throw error.packageKey===null?diagnostic:diagnostic.package(error.packageKey);}return selectNativePackage(listing.packages,profile);}catch(cause){if(!(cause instanceof NativeHostError))throw cause;app.platform.report(`原生插件绑定不可用 [${cause.code}]：${cause.message}`);return null;}}

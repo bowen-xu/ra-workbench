@@ -67,6 +67,7 @@ export async function findReadProvider(
     const candidate = await host.declaration(pkg.packageKey);
     if (candidate === undefined || chain.includes(candidate.pluginId)) continue;
     if (candidate.backgroundWork?.some(item => [item.start,item.advance,item.inspect].includes(operationName))) continue;
+    if (candidate.modelTransforms?.some(item => [item.prepare,item.parse].includes(operationName))) continue;
     const operation = candidate.operations.get(operationName);
     if (operation !== undefined && operation.capability === capability && operation.access === 'read' && operation.encoding === valueFormat) return candidate;
   }

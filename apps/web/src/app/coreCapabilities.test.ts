@@ -4,10 +4,21 @@ import {coreCapabilities, desktopCoreCapabilities} from "./coreCapabilities";
 
 const exact = "core.plugin-transport.exact-json";
 const background = "core.plugin-background-work";
+const transforms = "core.plugin-model-transforms";
 it("advertises exact transport only to the desktop loader and keeps preview's shared capabilities", () => {
   expect(coreCapabilities.some(value => value.id === exact)).toBe(false);
   expect(desktopCoreCapabilities.filter(value => value.id === exact)).toEqual([{id: exact, version: 1}]);
-  expect(desktopCoreCapabilities.filter(value => value.id !== exact && value.id !== background && value.id !== "core.agent.conversation-bindings" && value.id !== "core.agent.conversation-binding-resolutions")).toEqual(coreCapabilities);
+  expect(desktopCoreCapabilities.filter(value => value.id !== exact && value.id !== background && value.id !== transforms && value.id !== "core.agent.conversation-bindings" && value.id !== "core.agent.conversation-binding-resolutions")).toEqual(coreCapabilities);
+});
+
+it("admits model-transform consumers only with the verified desktop host contract", () => {
+  const plugin = {id:"fixture",apiVersion:1,dependencies:{required:[],optional:[]},provides:[],
+    consumes:{required:[{id:transforms,version:1,provider:"core"}],optional:[]}} as const;
+  expect(coreCapabilities.some(value=>value.id===transforms)).toBe(false);
+  expect(desktopCoreCapabilities.filter(value=>value.id===transforms)).toEqual([{id:transforms,version:1}]);
+  expect(()=>resolveBuiltinPlugins([plugin],[plugin.id],coreCapabilities)).toThrow();
+  expect(()=>resolveBuiltinPlugins([plugin],[plugin.id],desktopCoreCapabilities.filter(value=>value.id!==transforms))).toThrow();
+  expect(resolveBuiltinPlugins([plugin],[plugin.id],desktopCoreCapabilities).activationOrder).toEqual([plugin]);
 });
 
 it("admits background-work consumers only when the desktop capability is present", () => {

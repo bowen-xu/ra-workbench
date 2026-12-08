@@ -30,6 +30,7 @@ export interface PluginData {
   readonly statements: ReadonlyMap<string, AcceptedDataResource>;
   readonly operations: ReadonlyMap<string, PluginDataOperation>;
   readonly backgroundWork?: readonly {readonly name:string; readonly capability:string; readonly start:string; readonly advance:string; readonly inspect:string}[];
+  readonly modelTransforms?: readonly {readonly name:string; readonly capability:string; readonly prepare:string; readonly parse:string}[];
   readonly onDelete: readonly PluginDataDeleteHandler[];
   readonly participants: readonly string[];
   readonly backend: string | undefined;
@@ -112,6 +113,15 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
   for (const [index, operation] of declaration.operations.entries()) {
     if (operation.encoding === 'exact-json' && backendProtocol !== 2) fail(`data.operations[${index}].encoding`);
   }
+  if ('modelTransforms' in declaration && Array.isArray(declaration.modelTransforms) && declaration.modelTransforms.length > 0) {
+    const consumes = manifest.consumes;
+    const required = typeof consumes === 'object' && consumes !== null && !Array.isArray(consumes)
+      ? (consumes as Record<string, unknown>).required : undefined;
+    if (!Array.isArray(required) || !required.some(item => typeof item === 'object' && item !== null && !Array.isArray(item)
+      && (item as Record<string, unknown>).id === 'core.plugin-model-transforms'
+      && (item as Record<string, unknown>).version === 1 && (item as Record<string, unknown>).provider === 'core'))
+      fail('consumes.required');
+  }
   const migrations: PluginMigration[] = [];
   for (const migration of declaration.migrations) {
     const sql = await loadText(catalog, package_, pluginId, migration.path, migration.sha256);
@@ -123,12 +133,14 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
       parameters: statement.parameters, columns: statement.columns};
     statements.set(statement.id, await AcceptedDataResource.load(catalog, package_, pluginId, statement.path, grant));
   }
-  const agentTools = decodeAgentTools(manifest.agent, declaration.operations, backend !== undefined, fail);
+  const reserved = new Set(('modelTransforms' in declaration ? declaration.modelTransforms ?? [] : []).flatMap(value => [value.prepare, value.parse]));
+  const agentOperations = declaration.operations.filter(operation => !reserved.has(operation.name));
+  const agentTools = decodeAgentTools(manifest.agent, agentOperations, backend !== undefined, fail);
   const mcpEntry = decodeMcpEntry(manifest.agent, backend !== undefined, fail);
   const contextSources = decodeContextSources(manifest.agent === undefined ? undefined : (manifest.agent as Record<string, unknown>).contextSources,
-    declaration.operations, backend !== undefined, fail);
+    agentOperations, backend !== undefined, fail);
   const submissionKinds = decodeSubmissionKinds(manifest.agent === undefined ? undefined : (manifest.agent as Record<string, unknown>).submissionKinds,
-    declaration.operations, backend !== undefined, fail);
+    agentOperations, backend !== undefined, fail);
   return {pluginId, packageKey: package_.packageKey, prefix: pluginTablePrefix(pluginId), ...declaration, migrations, statements,
     operations: new Map(declaration.operations.map(operation => [operation.name, operation])), backend, backendProtocol, agentTools, mcpEntry, contextSources, submissionKinds};
 }

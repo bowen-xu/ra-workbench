@@ -19,6 +19,8 @@ import {createDefaultParticipantRegistry, ParticipantError, type ParticipantCont
 import {BackendSlot, findReadProvider, invokeNestedRead, serveRead, transportJson, type NestedReadHost} from './nested-read.mts';
 import {PluginBackgroundWork} from './background-work.mts';
 import type {PluginReadSelection, PluginReadScope} from './read-scope.mts';
+import {runPureTransform} from './pure-transform.mts';
+import {ModelTransformError, type ModelTransformCall} from './model-transforms.mts';
 /** Limits of one plugin transaction. Other writes wait while it runs. */
 import {OPERATION_DEADLINE_MS, RECEIPT_LIMIT, STATEMENT_LIMIT} from './limits.mts';
 export {OPERATION_DEADLINE_MS, RECEIPT_LIMIT, STATEMENT_LIMIT};
@@ -105,6 +107,17 @@ export class PluginDataService implements AsyncDisposable {
     return declared !== undefined && declared.capability === capability;
   }
 
+  /** Host-only prompt/parse phases; no connection, policy or receipt is opened. */
+  runModelTransform(request: ModelTransformCall): Promise<JsonValue> {
+    return runPureTransform({catalog: this.catalog, deadlineMs: this.options.deadlineMs ?? OPERATION_DEADLINE_MS,
+      declaration: key => this.declaration(key), slot: key => this.slot(key), environment: id => this.backendEnvironment(id),
+      available: data => {
+        if (this.stopping || this.stopped) throw new ModelTransformError('plugin_model_transform_stopping', '应用正在关闭，模型变换未执行。');
+        const schema = this.store?.pluginSchema(data.pluginId);
+        if (schema?.kind !== 'ready') throw new ModelTransformError('plugin_model_transform_unavailable', '插件尚未在本次启动中准备就绪。', {packageKey: data.packageKey});
+      }}, request);
+  }
+
   async run(request: PluginOperationRequest): Promise<JsonValue> {
     return this.runOperation(request, false);
   }
@@ -122,6 +135,8 @@ export class PluginDataService implements AsyncDisposable {
       throw new PluginDataError('plugin_operation_unavailable', '插件包没有声明此操作。', 'notStarted',
         {packageKey: request.packageKey, capability: request.capability, operation: request.operation});
     const phase = data.backgroundWork?.some(item => [item.start,item.advance,item.inspect].includes(request.operation)) ?? false;
+    if (data.modelTransforms?.some(item => [item.prepare, item.parse].includes(request.operation)))
+      throw new PluginDataError('plugin_operation_unavailable', '模型变换阶段不能作为数据操作调用。', 'notStarted');
     if (phase !== background) throw new PluginDataError('plugin_operation_unavailable', '当前入口不能调用此操作。', 'notStarted');
     if (operation.encoding !== request.valueFormat)
       throw new PluginDataError('plugin_transport_encoding_mismatch', '操作声明的编码与请求不匹配。', 'notStarted', {operation: request.operation});
@@ -174,6 +189,8 @@ export class PluginDataService implements AsyncDisposable {
         throw new PluginDataError('plugin_operation_unavailable', '插件包没有声明此只读操作。', 'notStarted');
       if (data.backgroundWork?.some(item => [item.start,item.advance,item.inspect].includes(selection.operation)))
         throw new PluginDataError('plugin_operation_unavailable', '后台工作阶段不能作为普通只读操作调用。', 'notStarted');
+      if (data.modelTransforms?.some(item => [item.prepare,item.parse].includes(selection.operation)))
+        throw new PluginDataError('plugin_operation_unavailable', '模型变换阶段不能作为普通只读操作调用。', 'notStarted');
       if (operation.encoding !== selection.valueFormat)
         throw new PluginDataError('plugin_transport_encoding_mismatch', '操作声明的编码与请求不匹配。', 'notStarted');
       const schema = store.pluginSchema(data.pluginId);

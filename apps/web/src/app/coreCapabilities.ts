@@ -4,4 +4,4 @@ export const coreCapabilities = ["core.workbench", "core.workbench.source-worksp
   "core.agent.skills", "core.agent.tools", "core.agent.mcp", "core.agent.writing-dispatch-admission", "core.agent.writing-compaction-retirement"].map(id => ({id, version: 1}));
 
 /** Preview uses the shared list above; desktop-only capabilities require the desktop bridge. */
-export const desktopCoreCapabilities = [...coreCapabilities, {id: "core.plugin-transport.exact-json", version: 1}, {id: "core.plugin-background-work", version: 1}, {id: "core.agent.conversation-bindings", version: 1}, {id: "core.agent.conversation-binding-resolutions", version: 1}];
+export const desktopCoreCapabilities = [...coreCapabilities, {id: "core.plugin-transport.exact-json", version: 1}, {id: "core.plugin-background-work", version: 1}, {id: "core.plugin-model-transforms", version: 1}, {id: "core.agent.conversation-bindings", version: 1}, {id: "core.agent.conversation-binding-resolutions", version: 1}];

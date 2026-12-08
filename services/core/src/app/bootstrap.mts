@@ -96,7 +96,7 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   startupMark('codex-manager-opened');
   const chatgpt = AgentChatGptAuthentication.new(codex);
   let models = AgentModelResolver.fromAppStore(store, credentials).withChatgpt(chatgpt).withContextMetadata(app);
-  app.manage('WordExplanationManager', new WordExplanationManager());
+  app.manage('WordExplanationManager', new WordExplanationManager(store.modelTransforms()));
   if (process.platform !== 'win32') {const hookSettings = HookConsentService.fromAppStore(store); if (process.platform === 'darwin') models = models.withNativeCompactionHooks(hookSettings); app.manage('HookConsentService', hookSettings);}
   let docling; try {docling = await DoclingServiceManager.fromApp(app);} catch (cause) {throw String(cause);}
   startupMark('docling-manager-opened');
