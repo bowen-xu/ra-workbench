@@ -9,6 +9,7 @@ import { hasLegacyReadingRecoveryDraft, migrateReadingNoteRecoveryDraft } from "
 import "../../core/features/notes/reading-notes/ReadingNoteFloatingPanel.css";
 import { openNoteDocumentTab } from "../../core/features/notes/workspace/openNoteDocumentTab";
 import { NOTE_PAGE_TRASH_EVENT, type NotePageTrashRequest } from "../../core/features/notes/workspace/notePageTrash";
+import { LITERATURE_NOTE_TRASH_EVENT } from "../../core/features/notes/reading-notes/literatureNotePanelActions";
 import { notify } from "../../core/services/notifications";
 import { READING_NOTE_PANEL_TRANSFER, type ReadingNotePanelTransferRequest } from "../../core/features/notes/reading-notes/readingNotePanelTransfer";
 import {getReaderCloseCoordinator} from "../../core/workspace/DocumentCloseCoordinator";
@@ -108,7 +109,11 @@ export function ReadingNoteFloatingPanel(): React.JSX.Element | null {
       })();
     };
     window.addEventListener(NOTE_PAGE_TRASH_EVENT, listener);
-    return () => window.removeEventListener(NOTE_PAGE_TRASH_EVENT, listener);
+    window.addEventListener(LITERATURE_NOTE_TRASH_EVENT, listener);
+    return () => {
+      window.removeEventListener(NOTE_PAGE_TRASH_EVENT, listener);
+      window.removeEventListener(LITERATURE_NOTE_TRASH_EVENT, listener);
+    };
   }, [client]);
   useEffect(() => {
     const id = noteRef.current?.id;

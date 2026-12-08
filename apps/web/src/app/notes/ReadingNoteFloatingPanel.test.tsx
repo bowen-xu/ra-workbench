@@ -84,6 +84,37 @@ it("protects an open literature draft before trash and closes only after persist
   expect(state.setStatus).toHaveBeenCalledExactlyOnceWith({ id, status: "trashed", expectedRevision: 5 });
   expect(document.querySelector("textarea")).toBeNull();
 });
+it("routes generic and legacy trash requests through the same host exactly once", async () => {
+  const generic = vi.fn(), legacy = vi.fn();
+  window.addEventListener("research-assistant:trash-note-page", generic);
+  window.addEventListener("research-assistant:trash-literature-note", legacy);
+  state.load.mockImplementation(async (id: NotePageId) => ({page: {id, revision: 5}}));
+  state.setStatus.mockResolvedValue({status: "trashed"});
+  try {
+    await act(async () => requestNotePageTrash(notePageId("ordinary")));
+    expect(generic).toHaveBeenCalledOnce(); expect(legacy).not.toHaveBeenCalled();
+    expect(state.setStatus).toHaveBeenCalledExactlyOnceWith({id: "ordinary", status: "trashed", expectedRevision: 5});
+    await act(async () => requestLiteratureNoteTrash(notePageId("old-plugin")));
+    expect(generic).toHaveBeenCalledOnce(); expect(legacy).toHaveBeenCalledOnce();
+    expect(state.setStatus).toHaveBeenCalledTimes(2);
+    expect(state.setStatus).toHaveBeenLastCalledWith({id: "old-plugin", status: "trashed", expectedRevision: 5});
+  } finally {
+    window.removeEventListener("research-assistant:trash-note-page", generic);
+    window.removeEventListener("research-assistant:trash-literature-note", legacy);
+  }
+});
+it("shares the busy gate between generic and legacy trash requests", async () => {
+  const id = notePageId("pending-page");
+  let finish!: (value: {page: {id: NotePageId; revision: number}}) => void;
+  state.load.mockImplementationOnce(() => new Promise(resolve => {finish = resolve;}));
+  state.setStatus.mockResolvedValue({id, status: "trashed"});
+  let pending!: Promise<void>;
+  await act(async () => {pending = requestNotePageTrash(id);});
+  await act(async () => {await expect(requestLiteratureNoteTrash(notePageId("old-plugin"))).rejects.toThrow("笔记操作尚未完成");});
+  expect(state.load).toHaveBeenCalledOnce(); expect(state.setStatus).not.toHaveBeenCalled();
+  await act(async () => {finish({page: {id, revision: 8}}); await pending;});
+  expect(state.setStatus).toHaveBeenCalledExactlyOnceWith({id, status: "trashed", expectedRevision: 8});
+});
 it("waits for every owner of the requested page and does not write on conflict", async () => {
   const id = notePageId("shared-page"), other = notePageId("unrelated-page"), calls: string[] = [];
   state.load.mockResolvedValue({page: {id, revision: 7}}); state.setStatus.mockResolvedValue({id, status: "trashed"});
@@ -120,6 +151,7 @@ it("keeps the original failure when no note host is mounted", async () => {
   await act(async () => root.unmount());
   root = createRoot(container);
   await expect(requestLiteratureNoteTrash(notePageId("unavailable"))).rejects.toThrow("笔记编辑器尚未就绪，请重试删除。");
+  await expect(requestNotePageTrash(notePageId("unavailable"))).rejects.toThrow("笔记编辑器尚未就绪，请重试删除。");
   expect(state.setStatus).not.toHaveBeenCalled();
 });
 it("opens annotations in the existing host and preserves the same editor when opened again", async () => {
