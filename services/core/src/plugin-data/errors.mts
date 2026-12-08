@@ -13,8 +13,8 @@ export class PluginDataError extends Error {
 /** A failure the plugin itself declared for this operation, as opposed to a failure of the
  * plugin machinery around it (a process that exited, a deadline, a refused statement). */
 export class PluginDeclaredError extends PluginDataError {
-  constructor(code: string, message: string, details: Readonly<Record<string, JsonValue>>) {
-    super(code, message, 'rolledBack', details);
+  constructor(code: string, message: string, details: Readonly<Record<string, JsonValue>>, options?: ErrorOptions) {
+    super(code, message, 'rolledBack', details, options);
     this.name = 'PluginDeclaredError';
   }
 }

@@ -15,13 +15,14 @@ export class WorkerStatement implements Statement, AsyncDisposable {
   }
   async bind(...values: unknown[]): Promise<this> {await this.execute('bind', values); return this;}
   async getTyped(): Promise<TypedSqlRow | undefined> {return typedRow(await this.execute('getTyped'));}
-  async streamTextColumn(descriptor: number, signal?: AbortSignal): Promise<TextColumnStreamResult> {
+  async streamTextColumn(descriptor: number, signal?: AbortSignal, maxBytes?: number): Promise<TextColumnStreamResult> {
     if (this.finalizing !== undefined) throw new NativeSqliteError(21, 'statement_finalized');
     const shared = new SharedArrayBuffer(4), state = new Int32Array(shared);
     const cancel = (): void => {Atomics.store(state, 0, 1);};
     signal?.addEventListener('abort', cancel, {once: true}); if (signal?.aborted) cancel();
     try {
-      const result = await this.owner.executeColumnStream({op: 'streamTextColumn', token: this.token, descriptor, signal: shared});
+      const result = await this.owner.executeColumnStream({op: 'streamTextColumn', token: this.token, descriptor, signal: shared,
+        ...(maxBytes === undefined ? {} : {maxBytes})});
       if (signal?.aborted) throw new Error('SQLITE_COLUMN_STREAM_CANCELLED');
       if (!record(result) || typeof result.rows !== 'number' || !Number.isSafeInteger(result.rows) || result.rows < 0
         || typeof result.byteSize !== 'number' || !Number.isSafeInteger(result.byteSize) || result.byteSize < 0

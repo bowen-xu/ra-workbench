@@ -13,9 +13,10 @@ interface Source {
 
 /** Called only while the physical statement's exclusive owner is held. No
  * pointer survives its row, and no whole TEXT value crosses the worker port. */
-export async function streamTextColumn(source: Source, descriptor: number, cancelled: () => boolean): Promise<TextColumnStreamResult> {
+export async function streamTextColumn(source: Source, descriptor: number, cancelled: () => boolean, maxBytes = Number.MAX_SAFE_INTEGER): Promise<TextColumnStreamResult> {
   const check = (): void => {if (cancelled()) throw new Error('SQLITE_COLUMN_STREAM_CANCELLED');};
   check();
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new RangeError('SQLITE_COLUMN_STREAM_LIMIT_INVALID');
   if (!Number.isSafeInteger(descriptor) || descriptor < 0) throw new TypeError('SQLITE_COLUMN_STREAM_DESCRIPTOR_INVALID');
   const file = fstatSync(descriptor, {bigint: true});
   if (!file.isFile() || file.size !== 0n) throw new TypeError('SQLITE_COLUMN_STREAM_DESCRIPTOR_INVALID');
@@ -25,6 +26,7 @@ export async function streamTextColumn(source: Source, descriptor: number, cance
     for (let offset = 0; offset < bytes.length;) {
       check();
       if (!Number.isSafeInteger(byteSize + bytes.length - offset)) throw new RangeError('SQLITE_COLUMN_STREAM_RANGE');
+      if (byteSize + bytes.length - offset > maxBytes) throw new RangeError('SQLITE_COLUMN_STREAM_LIMIT');
       let count: number;
       try {count = writeSync(descriptor, bytes, offset, bytes.length - offset, byteSize);}
       catch (cause) {throw new NativeSqliteError(10, 'column_stream_write', {cause});}

@@ -362,7 +362,7 @@ export class NativeStatement {
     if(code!==100){this.stepFailed=true;this.owner.check(code,'step');throw new NativeSqliteError(21,'step_result');}
     this.owner.check(0,'step'); return true;
   }
-  streamTextColumn(descriptor: number, signal?: AbortSignal | SharedArrayBuffer): Promise<TextColumnStreamResult> {
+  streamTextColumn(descriptor: number, signal?: AbortSignal | SharedArrayBuffer, maxBytes?: number): Promise<TextColumnStreamResult> {
     return this.owner.exclusive(async () => {
       this.active();
       if (!this.readonly || this.columns.length !== 1 || !this.bound || this.stepped || this.done)
@@ -372,7 +372,7 @@ export class NativeStatement {
       const cancelled = () => shared === undefined ? signal instanceof AbortSignal && signal.aborted : Atomics.load(shared, 0) !== 0;
       // Even cancellation before the first step consumes this one-shot stream.
       this.stepped=true;
-      return streamTextColumn({api: this.owner.api, handle: this.handle, next: () => this.step()}, descriptor, cancelled);
+      return streamTextColumn({api: this.owner.api, handle: this.handle, next: () => this.step()}, descriptor, cancelled, maxBytes);
     });
   }
   status(counter: number, reset = false): Promise<number> {

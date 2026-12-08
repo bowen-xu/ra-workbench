@@ -10,12 +10,15 @@ import type {PluginData} from './declaration.mts';
 import {OPERATION_DEADLINE_MS, STATEMENT_LIMIT} from './limits.mts';
 import type {PluginSchemaStatus} from './migrations.mts';
 import {ParticipantError, type ParticipantContext, type PluginParticipantRegistry} from './participants/index.mts';
+import type {RequestFileLease} from './file-results/lease.mts';
 
 type ReadySchema = Extract<PluginSchemaStatus, {kind: 'ready'}>;
 
 /** One package's backend, used by one operation at a time. */
 export class BackendSlot {
   backend: PluginBackend | undefined;
+  /** Core-only file I/O remains owned here after an unconfirmed cleanup. */
+  fileLease: RequestFileLease | undefined;
   private tail: Promise<void> = Promise.resolve();
   run<Value>(action: (slot: BackendSlot) => Promise<Value>, waiting?: {readonly signal: AbortSignal; readonly cancelled: () => Error}): Promise<Value> {
     if (waiting === undefined) {

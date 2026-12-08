@@ -39,7 +39,7 @@ export interface Statement {
    * Cancellation waits for the actual worker operation to settle. A worker
    * fault without confirmed exit retains this operation and fd ownership;
    * even a rejected connection close does not establish release. */
-  streamTextColumn?(descriptor: number, signal?: AbortSignal): Promise<TextColumnStreamResult>;
+  streamTextColumn?(descriptor: number, signal?: AbortSignal, maxBytes?: number): Promise<TextColumnStreamResult>;
   /** Original physical statement counters; reset returns the pre-reset value. */
   status?(counter: number, reset?: boolean): number | Promise<number>;
   get(): Promise<SqlRow | undefined>;

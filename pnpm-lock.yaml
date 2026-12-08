@@ -1004,7 +1004,7 @@ packages:
     version: 0.1.0
 
   '@research-assistant/workbench-backend-sdk@file:.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz':
-    resolution: {integrity: sha512-eETlb050OvzlU6d92Pz7ub2bg2f59N8jByAcRo/cwCui7xlvmjQbBWGLK5hBqoQAREUW7KBKfrMPRlsCbcAvJg==, tarball: file:.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz}
+    resolution: {integrity: sha512-CmawbDrenR3+1J0UBNc0FoG6wy2IAMOw0P/8qLQoV8KulEPzGexexXU/Gv4dPmznmnbJzxrkY7gI8j/+3e49CA==, tarball: file:.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz}
     version: 0.1.0
 
   '@research-assistant/workbench-sdk@file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz':

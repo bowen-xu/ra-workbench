@@ -291,7 +291,10 @@ export class PluginDataService implements AsyncDisposable {
     this.stopped = true;
     const failures: unknown[] = [];
     for (const slot of this.backends.values()) {
-      try {await slot.run(async current => {const backend = current.backend; await backend?.shutdown(); current.backend = undefined;});} catch (cause) {failures.push(cause);}
+      try {await slot.run(async current => {
+        await current.fileLease?.close(); current.fileLease = undefined;
+        const backend = current.backend; await backend?.shutdown(); current.backend = undefined;
+      });} catch (cause) {failures.push(cause);}
     }
     if (failures.length > 0) throw new AggregateError(failures, 'plugin_data_shutdown_failed');
   }

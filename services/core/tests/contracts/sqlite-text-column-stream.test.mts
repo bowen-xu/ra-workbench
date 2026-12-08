@@ -101,3 +101,27 @@ for (const closing of [false, true]) test(`worker ${closing ? 'normal close drai
     await statement.finalize(); assert.equal((await db.get<{n: number}>('SELECT count(*) AS n FROM data'))?.n, 1);
   }
 });
+
+for (const worker of [false, true]) test(`${worker ? 'worker' : 'native'} optional spool maxBytes counts headers and changes only explicit-limit precedence`, async t => {
+  const {db, lease} = await fixture(t, worker);
+  const statement = await db.prepare("select 'abc' union all select cast(x'FF' as text)");
+  try {
+    assert.ok(statement.streamTextColumn); await statement.bind([]);
+    const limited = await lease();
+    // The first text row is 9 header + 3 text bytes. Limit 11 refuses it
+    // before reaching later malformed UTF-8; this is an explicit new bound.
+    await assert.rejects(statement.streamTextColumn(limited.fd, undefined, 11), /SQLITE_COLUMN_STREAM_LIMIT/u);
+    assert.equal((await limited.stat()).size, 9);
+    await statement.reset(); await statement.bind([]);
+    const original = await lease();
+    await assert.rejects(statement.streamTextColumn(original.fd), {code: 'SQLITE_MISMATCH', operation: 'invalid_column_type'});
+  } finally {await statement.finalize();}
+  const exact = await db.prepare("select 'abc'");
+  try {
+    assert.ok(exact.streamTextColumn); await exact.bind([]);
+    const output = await lease(); assert.equal((await exact.streamTextColumn(output.fd, undefined, 12)).byteSize, 12);
+    await exact.reset(); await exact.bind([]);
+    const zero = await lease(); await assert.rejects(exact.streamTextColumn(zero.fd, undefined, 0), /SQLITE_COLUMN_STREAM_LIMIT/u);
+    assert.equal((await zero.stat()).size, 0);
+  } finally {await exact.finalize();}
+});
