@@ -9,7 +9,8 @@ import type {NoteDocument, NoteDocumentBlock, NoteDocumentSaveRequest, NoteDocum
   NoteRevisionSummary, NoteSearchPage, NoteSearchQuery, NoteStatusUpdate, ReadingNoteBlock, ReadingNoteDraft, ReadingNoteListQuery, ReadingNoteUpdate} from './model.mts';
 import {listRevisionsFrom, loadDocumentFrom, saveDocumentFrom, saveDocumentIn, setRevisionPinnedFrom} from './document-repository.mts';
 import {permanentlyDeletePageFrom, permanentlyDeleteReadingNoteFrom} from './lifecycle.mts';
-import {listBacklinksFrom, listOutgoingFrom, removeLinkFrom, upsertLinkFrom} from './link-repository.mts';
+import {externalOutgoingTargetsFrom, listBacklinksFrom, listOutgoingFrom, removeLinkFrom, upsertLinkFrom, validLinkTarget} from './link-repository.mts';
+import {hasExternalTargetProviders, observeNoteLinkTargets, observeNoteOwnerTitle} from './target-questions.mts';
 import {createPageFrom, createPageWithPaperFrom, listPagesFrom, movePageFrom, setPageStatusFrom, updatePageFrom} from './page-repository.mts';
 import {createReadingNoteFrom, listReadingNotesFrom, readingNoteFrom, setReadingNoteStatusFrom, updateReadingNoteFrom} from './reading-note-repository.mts';
 import {NoteIndexManager, indexStateFrom, rebuildNoteIndexFrom, searchNotesFrom} from './search.mts';
@@ -58,10 +59,32 @@ export function setReadingNoteStatus(store: AppStore, request: NoteStatusUpdate)
 export function permanentlyDeleteReadingNote(store: AppStore, request: NotePermanentDeleteRequest): Promise<NotePermanentDeleteReport> {
   return command(() => store.query(db => permanentlyDeleteReadingNoteFrom(db, store.contentDirectory(), request)));
 }
-export function upsertNoteLink(store: AppStore, draft: NoteLinkDraft): Promise<NoteLink> {return command(() => store.query(db => upsertLinkFrom(db, draft)));}
+export function upsertNoteLink(store: AppStore, draft: NoteLinkDraft): Promise<NoteLink> {
+  return command(async () => {
+    const trimmed = draft.target.id.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
+    const observed = validLinkTarget(draft.target.kind) && trimmed !== ''
+      ? await observeNoteLinkTargets(store, [[draft.target.kind, draft.target.id]])
+      : undefined;
+    return store.query(db => upsertLinkFrom(db, draft, observed));
+  });
+}
 export function removeNoteLink(store: AppStore, id: string): Promise<void> {return command(() => store.query(db => removeLinkFrom(db, id)));}
-export function listNoteLinks(store: AppStore, pageId: string): Promise<NoteLink[]> {return command(() => store.query(db => listOutgoingFrom(db, pageId)));}
-export function listNoteBacklinks(store: AppStore, targetKind: string, targetId: string): Promise<NoteLink[]> {return command(() => store.query(db => listBacklinksFrom(db, targetKind, targetId)));}
+export function listNoteLinks(store: AppStore, pageId: string): Promise<NoteLink[]> {
+  return command(async () => {
+    if (!hasExternalTargetProviders(store)) return store.query(db => listOutgoingFrom(db, pageId));
+    const targets = await store.query(db => externalOutgoingTargetsFrom(db, pageId));
+    const observed = await observeNoteLinkTargets(store, targets);
+    return store.query(db => listOutgoingFrom(db, pageId, observed));
+  });
+}
+export function listNoteBacklinks(store: AppStore, targetKind: string, targetId: string): Promise<NoteLink[]> {
+  return command(async () => {
+    const observed = validLinkTarget(targetKind)
+      ? await observeNoteLinkTargets(store, [[targetKind, targetId]])
+      : undefined;
+    return store.query(db => listBacklinksFrom(db, targetKind, targetId, observed));
+  });
+}
 export function rebuildNoteIndex(store: AppStore, manager: NoteIndexManager): Promise<void> {
   return command(async () => {
     const interrupt = await store.query(async db => ({interrupt: () => db.interrupt()})); manager.begin(interrupt);
@@ -78,7 +101,11 @@ export function searchNotes(store: AppStore, query: NoteSearchQuery): Promise<No
     catch (cause) {if (cause instanceof StorageError && cause.kind === 'QueryWorker') throw new NotesError('IndexFailed', cause.message); throw cause;}
   });
 }
-export function createLiteratureNote(store: AppStore, paperId: string): Promise<NoteDocumentSnapshot> {
-  return command(() => store.query(db => createPageWithPaperFrom(db, {title: '文献笔记', parentPageId: null, parentBlockPosition: null}, paperId)));
+export function createLiteratureNote(store: AppStore, itemId: string): Promise<NoteDocumentSnapshot> {
+  return command(async () => {
+    const observed = await observeNoteOwnerTitle(store, itemId);
+    if (observed !== null && observed.title === null) throw new NotesError('NotFound');
+    return store.query(db => createPageWithPaperFrom(db, {title: '文献笔记', parentPageId: null, parentBlockPosition: null}, itemId, observed?.title ?? undefined));
+  });
 }
-export function listLiteratureNotes(store: AppStore, paperId: string): Promise<LiteratureNoteSummary[]> {return command(() => store.query(db => listLiteratureFrom(db, paperId)));}
+export function listLiteratureNotes(store: AppStore, itemId: string): Promise<LiteratureNoteSummary[]> {return command(() => store.query(db => listLiteratureFrom(db, itemId)));}

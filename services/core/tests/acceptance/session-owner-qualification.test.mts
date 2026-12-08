@@ -55,8 +55,8 @@ test('the same real v3 package migrates, confirms its actual session scope, and 
   assert.deepEqual(actual, {kind, resourceId: identities.resourceId, status: 'provider',
     provider: {pluginId: owner.pluginId, packageKey: owner.packageKey}});
 
-  // The operation really judges the resource: a missing manuscript is unbound.
-  await assert.rejects(providers.check(kind, {...scope, resourceId: 'missing-synthetic-manuscript'}),
+  // The operation really judges the resource: a missing resource is unbound.
+  await assert.rejects(providers.check(kind, {...scope, resourceId: 'missing-synthetic-resource'}),
     cause => cause instanceof SessionKindFailure && cause.kind === 'unbound');
 
   const reportPath = process.env.RA_SESSION_QUALIFICATION_REPORT;
@@ -102,13 +102,12 @@ test('actual duplicate package discovery removes the conflicted session owner', 
   assert.equal(h.selection.listing.packages.length, 2);
   const owner = h.data[0];
   assert.ok(owner !== undefined);
-  const declared = owner.submissionKinds.find(item => item.kind === 'manuscript') ?? owner.submissionKinds[0];
-  assert.ok(declared !== undefined);
-  assert.ok(h.kinds.conflicts.includes(declared.kind));
-  assert.equal(h.store.sessionKinds()?.provider(declared.kind) ?? null, null);
-  const identities = await seed(h.store, declared.kind);
+  const {kind: declaredKind} = soleKind([owner]);
+  assert.ok(h.kinds.conflicts.includes(declaredKind));
+  assert.equal(h.store.sessionKinds()?.provider(declaredKind) ?? null, null);
+  const identities = await seed(h.store, declaredKind);
   assert.deepEqual(await resolution(h.store, identities.conversationId), {
-    kind: declared.kind, resourceId: identities.resourceId, status: 'conflict', provider: null,
+    kind: declaredKind, resourceId: identities.resourceId, status: 'conflict', provider: null,
   });
 });
 

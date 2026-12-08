@@ -40,12 +40,20 @@ export type CatalogRead<T> = {kind: 'Ready'; value: T} | {kind: 'Need'; input: I
 const uuid = defineSerde<string>({kind: 'uuid'});
 const parseUuid = (value: string): string => readShape(uuid.shape, value) as string;
 export const agentListHostResources = (store: AppStore, request: Request): Promise<Resource[]> => listCurrent(store, request);
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+const DIRECTORY_HOST = 'manuscript', SOURCE_HOST = 'paper';
 export async function listCurrent(store: AppStore, request: Request): Promise<Resource[]> {
-  const binding = store.nativeWritingContext(); if (request.kind === 'manuscript' && binding !== null) return [...await listNative(binding, store, request)];
+  const binding = store.nativeWritingContext(); if (request.kind === DIRECTORY_HOST && binding !== null) return [...await listNative(binding, store, request)];
   return commandWorker(() => list(store, request), () => new Error('Unavailable'));
 }
-function hostKind(value: string): value is BindingKind {return ['manuscript', 'paper', 'note', 'readingNote'].includes(value);}
-function validateRequest(request: Request): void {if (isNilUuid(request.conversationId) || rustTrim(request.resourceId) === '' || Buffer.byteLength(request.resourceId) > 1024 || !hostKind(request.kind)) throw new Error('Invalid');}
+function hostKind(store: AppStore, value: string): value is BindingKind {
+  return [DIRECTORY_HOST, SOURCE_HOST, 'note', 'readingNote'].includes(value)
+    || store.sessionKinds()?.provider(value) != null
+    || store.contextSourceProviders()?.provider(value) != null;
+}
+function validateRequest(store: AppStore, request: Request): void {if (isNilUuid(request.conversationId) || rustTrim(request.resourceId) === '' || Buffer.byteLength(request.resourceId) > 1024 || !hostKind(store, request.kind)) throw new Error('Invalid');}
 async function scalarInteger(db: Connection, sql: string, params: readonly string[]): Promise<bigint> {
   const row = await db.get(sql, [...params]);
   if (row === undefined) throw new globalThis.Error('QueryReturnedNoRows');
@@ -53,12 +61,12 @@ async function scalarInteger(db: Connection, sql: string, params: readonly strin
   if (typeof value !== 'number' && typeof value !== 'bigint') throw new globalThis.Error('InvalidSqlInteger');
   return toI64(value);
 }
-async function validateScope(db: Connection, request: Request, targetConfirmed: boolean): Promise<void> {
+async function validateScope(store: AppStore, db: Connection, request: Request, targetConfirmed: boolean): Promise<void> {
   let bound: boolean; try {bound = await scalarInteger(db, 'select exists(select 1 from agent_conversation_bindings b join agent_conversations c on c.id=b.conversation_id where b.conversation_id=?1 and b.resource_kind=?2 and b.resource_id=?3 and c.archived=0)', [request.conversationId, request.kind, request.resourceId]) !== 0n;} catch {throw new Error('Unavailable');}
   if (bound) return;
   let exists: boolean; try {exists = await scalarInteger(db, 'select exists(select 1 from agent_conversations where id=?1)', [request.conversationId]) !== 0n;} catch {throw new Error('Unavailable');}
   if (exists) throw new Error('Unbound');
-  if (!hostKind(request.kind)) throw new Error('Invalid');
+  if (!hostKind(store, request.kind)) throw new Error('Invalid');
   // A kind a package provides is the package's answer, given before Core took its connection.
   const target = bindingTargetQuery(request.kind);
   try {exists = target === undefined ? targetConfirmed : await scalarInteger(db, target, [request.resourceId]) !== 0n;} catch {throw new Error('Unavailable');}
@@ -66,26 +74,66 @@ async function validateScope(db: Connection, request: Request, targetConfirmed: 
 }
 /** A kind a package provides is the package's answer, asked before Core takes its connection; a resource it does not have is unbound. */
 /** A request over the resource kind a package provides. */
-const ofResourceKind = (request: Request): boolean => request.kind === 'manuscript';
+const ofResourceKind = (store: AppStore, request: Request): boolean => {
+  const provider = store.contextSourceProviders()?.provider(request.kind);
+  return provider != null ? provider.directory !== undefined : request.kind === DIRECTORY_HOST;
+};
 async function confirmedTarget(store: AppStore, request: Request): Promise<boolean> {
   try {return await confirmBindingTarget(store.sessionKinds(), request);}
   catch (cause) {if (!(cause instanceof SessionKindFailure)) throw cause; throw new Error(cause.kind === 'unbound' ? 'Unbound' : 'Unavailable');}
 }
 export async function authorize(store: AppStore, request: Request): Promise<void> {
-  validateRequest(request);
+  validateRequest(store, request);
   const targetConfirmed = await confirmedTarget(store, request);
   let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');}
-  try {await validateScope(guard.raw, request, targetConfirmed); if (ofResourceKind(request)) try {parseUuid(request.resourceId);} catch {throw new Error('Invalid');}} finally {await guard.close();}
+  try {await validateScope(store, guard.raw, request, targetConfirmed); if (ofResourceKind(store, request)) try {parseUuid(request.resourceId);} catch {throw new Error('Invalid');}} finally {await guard.close();}
 }
 export async function list(store: AppStore, request: Request): Promise<Resource[]> {
-  const read = await listWithFiles(store, request, async (db, id) => {const source = store.writingResourceSource(); if (source === null) throw new Error('Unavailable'); try {return {kind: 'Ready', value: await source.listHostFiles(db, id)};} catch {throw new Error('Unavailable');}});
+  const providers = store.contextSourceProviders();
+  const provider = providers?.provider(request.kind);
+  const fallbackFiles = store.writingResourceSource();
+  if (ofResourceKind(store, request) && fallbackFiles === null && providers !== null && provider != null && provider.inventory !== undefined) {
+    await authorize(store, request);
+    let observedFiles: readonly WritingResourceFile[];
+    try {
+      const answer = await providers.question(request.kind, 'inventory', {question: 'inventory', kind: request.kind, resourceId: request.resourceId, hostFiles: true});
+      if (!isRecord(answer) || !Array.isArray(answer.files)) throw new Error('Unavailable');
+      observedFiles = answer.files.map(entry => {
+        if (!isRecord(entry) || typeof entry.relativePath !== 'string' || typeof entry.kind !== 'string' || typeof entry.sha256 !== 'string') throw new Error('Unavailable');
+        return {relativePath: entry.relativePath, kind: entry.kind, sha256: entry.sha256};
+      });
+    } catch (cause) {if (cause instanceof Error) throw cause; throw new Error('Unavailable');}
+    const read = await listWithFiles(store, request, async () => ({kind: 'Ready', value: observedFiles}));
+    if (read.kind === 'Need') throw new Error('Unavailable'); return read.value;
+  }
+  let observedContexts: readonly ContextText[] | null = null;
+  if (!ofResourceKind(store, request) && request.kind !== 'note' && request.kind !== 'readingNote'
+    && providers !== null && provider != null && provider.descriptor !== undefined) {
+    let hasFallbackSource = false;
+    try {store.requirePaperReadingSource(); hasFallbackSource = true;} catch {hasFallbackSource = false;}
+    if (!hasFallbackSource) {
+      await authorize(store, request);
+      try {
+        const answer = await providers.question(request.kind, 'descriptor', {question: 'descriptor', kind: request.kind, resourceId: request.resourceId, hostResources: true});
+        if (!isRecord(answer) || !Array.isArray(answer.contexts)) throw new Error('Unavailable');
+        observedContexts = answer.contexts.map(entry => {
+          if (!isRecord(entry) || typeof entry.sourceId !== 'string' || typeof entry.kind !== 'string'
+            || typeof entry.resourceId !== 'string' || typeof entry.revision !== 'string' || typeof entry.text !== 'string'
+            || (entry.anchor !== null && entry.anchor !== undefined && typeof entry.anchor !== 'string')) throw new Error('Unavailable');
+          return {sourceId: entry.sourceId, kind: entry.kind as ContextText['kind'], resourceId: entry.resourceId,
+            revision: entry.revision, anchor: typeof entry.anchor === 'string' ? entry.anchor : null, text: entry.text};
+        });
+      } catch (cause) {if (cause instanceof Error) throw cause; throw new Error('Unavailable');}
+    }
+  }
+  const read = await listWithFiles(store, request, async (db, id) => {if (fallbackFiles === null) throw new Error('Unavailable'); try {return {kind: 'Ready', value: await fallbackFiles.listHostFiles(db, id)};} catch {throw new Error('Unavailable');}}, observedContexts);
   if (read.kind === 'Need') throw new Error('Unavailable'); return read.value;
 }
-export async function listWithFiles(store: AppStore, request: Request, files: (db: Connection, id: string) => Promise<CatalogRead<readonly WritingResourceFile[]>>): Promise<CatalogRead<Resource[]>> {
-  validateRequest(request); const targetConfirmed = await confirmedTarget(store, request), admitted = ofResourceKind(request) ? await confirmedTrust(store, request.resourceId).catch(() => null) : null; let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');}
+export async function listWithFiles(store: AppStore, request: Request, files: (db: Connection, id: string) => Promise<CatalogRead<readonly WritingResourceFile[]>>, observedContexts: readonly ContextText[] | null = null): Promise<CatalogRead<Resource[]>> {
+  validateRequest(store, request); const targetConfirmed = await confirmedTarget(store, request), admitted = ofResourceKind(store, request) ? await confirmedTrust(store, request.resourceId).catch(() => null) : null; let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');}
   try {
-    const db = guard.raw; await validateScope(db, request, targetConfirmed); const resources: Resource[] = [];
-    if (ofResourceKind(request)) {
+    const db = guard.raw; await validateScope(store, db, request, targetConfirmed); const resources: Resource[] = [];
+    if (ofResourceKind(store, request)) {
       let id: string; try {id = parseUuid(request.resourceId);} catch {throw new Error('Invalid');}
       const selected = await files(db, request.resourceId); if (selected.kind === 'Need') return selected;
       if (selected.value.length > 256) throw new Error('Invalid');
@@ -93,14 +141,13 @@ export async function listWithFiles(store: AppStore, request: Request, files: (d
       let root = join(store.manuscriptDirectory(), id, 'source'), exists = false; try {exists = (await stat(root)).isDirectory();} catch {/* Original Path::is_dir returns false on metadata error. */}
       if (exists && admitted !== null) {
         try {root = await realpath(root);} catch {throw new Error('Unavailable');}
-        let catalog; try {catalog = await discoverUnder(root, '.agents/skills', `manuscript:${id}`, 8, async opened => {let trusted: boolean; try {trusted = await isTrusted(db, id, opened, admitted);} catch {throw new InstructionReadError('Unavailable');} if (!trusted) throw new InstructionReadError('Unauthorized');});} catch {/* Untrusted workspaces are not skill search roots. */}
+        let catalog; try {catalog = await discoverUnder(root, '.agents/skills', `${DIRECTORY_HOST}:${id}`, 8, async opened => {let trusted: boolean; try {trusted = await isTrusted(db, id, opened, admitted);} catch {throw new InstructionReadError('Unavailable');} if (!trusted) throw new InstructionReadError('Unauthorized');});} catch {/* Untrusted workspaces are not skill search roots. */}
         if (catalog !== undefined) for (const skill of catalog.skills) resources.push({group: 'skills', label: skill.name, source: '当前稿件', input: {type: 'skill', name: skill.name, identity: skill.identity}});
       }
     } else {
-      let source; try {source = store.requirePaperReadingSource();} catch {throw new Error('Unavailable');}
-      for (const context of await contexts(source, db, request)) {
+      for (const context of observedContexts ?? await contexts(store, db, request)) {
         let path: string;
-        if (request.kind === 'paper') {let anchor: JsonValue = null; if (context.anchor !== null) try {anchor = decodeJsonValue(Buffer.from(context.anchor));} catch {/* Original optional JSON parse defaults to null. */} const parts = [request.resourceId]; if (isJsonObject(anchor) && typeof anchor.attachmentId === 'string') parts.push(anchor.attachmentId); path = object('library', parts);}
+        if (request.kind === SOURCE_HOST) {let anchor: JsonValue = null; if (context.anchor !== null) try {anchor = decodeJsonValue(Buffer.from(context.anchor));} catch {/* Original optional JSON parse defaults to null. */} const parts = [request.resourceId]; if (isJsonObject(anchor) && typeof anchor.attachmentId === 'string') parts.push(anchor.attachmentId); path = object('library', parts);}
         else path = object('notes', [request.resourceId]);
         resources.push({group: 'files', label: context.resourceId, source: '当前宿主', input: {type: 'mention', name: context.resourceId, target: {kind: 'file', sourceId: context.sourceId, resourceId: context.resourceId, sourceUrl: path, revision: context.revision}}});
       }
@@ -108,8 +155,8 @@ export async function listWithFiles(store: AppStore, request: Request, files: (d
     return {kind: 'Ready', value: resources};
   } finally {await guard.close();}
 }
-async function contexts(source: PaperReadingSource, db: Connection, request: Request): Promise<ContextText[]> {
-  if (request.kind === 'paper') {let snapshot; try {snapshot = await source.latest(db, request.resourceId);} catch {throw new Error('Unavailable');} if (snapshot === null) return []; try {return await materializeSubmissionContext(source, db, request.resourceId, snapshot[0], snapshot[1]);} catch {throw new Error('Unavailable');}}
+async function contexts(store: AppStore, db: Connection, request: Request): Promise<ContextText[]> {
+  if (request.kind === SOURCE_HOST) {let source: PaperReadingSource; try {source = store.requirePaperReadingSource();} catch {throw new Error('Unavailable');} let snapshot; try {snapshot = await source.latest(db, request.resourceId);} catch {throw new Error('Unavailable');} if (snapshot === null) return []; try {return await materializeSubmissionContext(source, db, request.resourceId, snapshot[0], snapshot[1]);} catch {throw new Error('Unavailable');}}
   if (request.kind !== 'note' && request.kind !== 'readingNote') throw new Error('Invalid');
   let id: string; try {id = parseUuid(request.resourceId);} catch {throw new Error('Invalid');}
   const table = request.kind === 'note' ? 'note_pages' : 'note_blocks'; let revision: bigint;

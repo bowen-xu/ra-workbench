@@ -128,6 +128,7 @@ test('ordinary note selection keeps exact SQL revision and original context mate
   const store = f.store.withTestPaperReadingSource(reading(unused)), resources = await list(store, {conversationId: conversation, kind: 'note', resourceId: id});
   assert.equal(resources.length, 1); assert.equal(resources[0]?.input.type, 'mention');
   if (resources[0]?.input.type === 'mention' && resources[0].input.target.kind === 'file') assert.match(resources[0].input.target.revision ?? '', /^revision:9007199254740993:/);
+  assert.deepEqual(await list(f.store, {conversationId: conversation, kind: 'note', resourceId: id}), resources);
 });
 
 test('manuscript callback preserves original pending input, file limit and text-only identities', async t => {

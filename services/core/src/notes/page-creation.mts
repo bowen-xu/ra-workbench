@@ -10,10 +10,10 @@ import {readBoolean, readText, requiredRow, type SqlRow} from './sql-values.mts'
 import {deferredTransaction} from './transaction.mts';
 import {upsertLinkFrom} from './link-repository.mts';
 export function createPageFrom(connection: Connection, draft: NotePageDraft): Promise<NoteDocumentSnapshot> {return createPageWithPaperFrom(connection, draft, null);}
-export async function createPageWithPaperFrom(connection: Connection, draft: NotePageDraft, paperId: string | null): Promise<NoteDocumentSnapshot> {
-  const id = await deferredTransaction(connection, tx => createPageWithPaperIn(tx, draft, paperId, null)); return loadDocumentFrom(connection, id);
+export async function createPageWithPaperFrom(connection: Connection, draft: NotePageDraft, itemId: string | null, observedTitle?: string): Promise<NoteDocumentSnapshot> {
+  const id = await deferredTransaction(connection, tx => createPageWithPaperIn(tx, draft, itemId, null, observedTitle)); return loadDocumentFrom(connection, id);
 }
-export async function createPageWithPaperIn(transaction: Connection, draft: NotePageDraft, paperId: string | null, assignedId: string | null): Promise<string> {
+export async function createPageWithPaperIn(transaction: Connection, draft: NotePageDraft, itemId: string | null, assignedId: string | null, observedTitle?: string): Promise<string> {
   try {
   const title = validateTitle(draft.title); if (title === null) throw new NotesError('InvalidInput', '笔记标题过长');
   if (draft.parentPageId === null && draft.parentBlockPosition !== null) throw new NotesError('InvalidInput', '顶层页面不能指定父页面块位置');
@@ -37,10 +37,19 @@ export async function createPageWithPaperIn(transaction: Connection, draft: Note
     if (draft.parentBlockPosition !== null) await positionChildPageBlock(transaction, draft.parentPageId, id, draft.parentBlockPosition);
     await touchParents(transaction, affected);
   }
-  if (paperId !== null) {
-    const paper = await transaction.get('select title from bibliographic_items where id = ?1 and trashed_at is null', [paperId]) as SqlRow | undefined;
-    if (paper === undefined) throw new NotesError('NotFound');
-    await upsertLinkFrom(transaction, {sourcePageId: id, sourceBlockId: null, target: {kind: 'paper', id: paperId, labelSnapshot: readText(paper, 'title'), quoteSnapshot: null}, relation: 'derived_from'});
+  if (itemId !== null) {
+    const targetKind = 'paper';
+    let labelSnapshot: string;
+    let observedTargets: ReadonlyMap<string, boolean> | undefined;
+    if (observedTitle !== undefined) {
+      labelSnapshot = observedTitle;
+      observedTargets = new Map([[`${targetKind}:${itemId}`, true]]);
+    } else {
+      const row = await transaction.get('select title from bibliographic_items where id = ?1 and trashed_at is null', [itemId]) as SqlRow | undefined;
+      if (row === undefined) throw new NotesError('NotFound');
+      labelSnapshot = readText(row, 'title');
+    }
+    await upsertLinkFrom(transaction, {sourcePageId: id, sourceBlockId: null, target: {kind: targetKind, id: itemId, labelSnapshot, quoteSnapshot: null}, relation: 'derived_from'}, observedTargets);
   }
   return id;
   } catch (cause) {

@@ -38,7 +38,7 @@ test('directory_result_question_failure_rolls_back_the_binding_swap', async t =>
       assert.equal((await db.get(SQL['workspace.rs'][0]!, [chat]))?.id, folder);
       throw failure;
     }
-    return {manuscripts: [{id: folder, title: 'Before swap'}]};
+    return {directories: [{id: folder, title: 'Before swap'}]};
   }), cause => cause === failure);
   assert.deepEqual(phases, [false, true]);
   assert.equal(db.inTransaction, false);
@@ -58,10 +58,14 @@ test('directory_result_question_keeps_the_latest_title_or_null_without_undoing_t
       calls++;
       assert.equal(db.inTransaction, calls === 2);
       const title = calls === 1 ? 'Before swap' : latest;
-      return {manuscripts: title === null ? [] : [{id: folder, title}]};
+      return {directories: title === null ? [] : [{id: folder, title}]};
     });
     assert.equal(calls, 2);
-    assert.deepEqual(result, latest === null ? null : {manuscriptId: folder, title: latest, path: path.join('managed', folder, 'source')});
+    if (latest === null) assert.equal(result, null);
+    else {
+      assert.ok(result !== null);
+      assert.deepEqual(Object.values(result), [folder, latest, path.join('managed', folder, 'source')]);
+    }
     assert.equal(db.inTransaction, false);
     assert.equal((await db.get(SQL['workspace.rs'][0]!, [chat]))?.id, folder);
     assert.equal(await changeIn(db, {conversationId: chat, expectedDirectoryId: folder, directoryId: null}, 3n, 'managed'), null);

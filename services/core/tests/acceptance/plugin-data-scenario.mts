@@ -113,7 +113,7 @@ const newApplication = () => new NodeApplicationHandle({identifier: 'com.bowenxu
 let application = newApplication();
 application.manage('RuntimePluginCatalog', catalog); application.manage('PluginDataService', service);
 const unavailable = (): never => {throw new Error('UNEXPECTED_PHYSICAL_PORT');};
-let context = {application, webview: {resources: {entries: () => new Map().entries(), add: unavailable, get: unavailable, take: unavailable}, windowResources: {entries: () => new Map().entries(), add: unavailable, get: unavailable, take: unavailable}} as unknown as CommandContext['webview'], attachments: {revealItemsInDirectory: unavailable}, updates: {check: unavailable, emit: unavailable, restart: unavailable}, dictionary: {get: unavailable}, download: {downloadDirectory: unavailable}, noteExport: {assetResolver: unavailable}, compile: {agentCompileSynctex: unavailable}, confirmQuit: unavailable};
+let context = {application, webview: {resources: {entries: () => new Map().entries(), add: unavailable, get: unavailable, take: unavailable}, windowResources: {entries: () => new Map().entries(), add: unavailable, get: unavailable, take: unavailable}} as unknown as CommandContext['webview'], attachments: {revealItemsInDirectory: unavailable}, updates: {check: unavailable, emit: unavailable, restart: unavailable}, dictionary: {get: unavailable}, download: {downloadDirectory: unavailable}, noteExport: {assetResolver: unavailable}, compile: new Proxy({}, {get: unavailable}) as CommandContext['compile'], confirmQuit: unavailable};
 let backgroundInstanceId = randomUUID();
 async function openBackground(): Promise<void> {
   if (!scenario.steps.some(step => step.background !== undefined)) return;
