@@ -122,6 +122,21 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
       && (item as Record<string, unknown>).version === 1 && (item as Record<string, unknown>).provider === 'core'))
       fail('consumes.required');
   }
+  // This host cannot yet execute file-result frames. Validate the stated
+  // versioned requirement independently for headless packages, then refuse
+  // even a correctly declared capability before loading resources or starting
+  // the backend. A later implementation must explicitly remove this gate.
+  if ('fileResults' in declaration && Array.isArray(declaration.fileResults) && declaration.fileResults.length > 0) {
+    if (backendProtocol !== 2) fail('backend.protocolVersion');
+    const consumes = manifest.consumes;
+    const required = typeof consumes === 'object' && consumes !== null && !Array.isArray(consumes)
+      ? (consumes as Record<string, unknown>).required : undefined;
+    if (!Array.isArray(required) || !required.some(item => typeof item === 'object' && item !== null && !Array.isArray(item)
+      && (item as Record<string, unknown>).id === 'core.plugin-file-results'
+      && (item as Record<string, unknown>).version === 1 && (item as Record<string, unknown>).provider === 'core'))
+      fail('consumes.required');
+    throw RuntimePluginError.new('plugin_file_results_unsupported', '当前工作台尚不支持插件文件结果。').package(package_.packageKey);
+  }
   const migrations: PluginMigration[] = [];
   for (const migration of declaration.migrations) {
     const sql = await loadText(catalog, package_, pluginId, migration.path, migration.sha256);
