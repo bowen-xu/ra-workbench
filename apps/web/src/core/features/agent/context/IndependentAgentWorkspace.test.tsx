@@ -3,7 +3,7 @@ import { act, useEffect, type ReactNode, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { IndependentAgentWorkspace as CoreIndependentAgentWorkspace } from "./IndependentAgentWorkspace";
-import { WritingDiffDemoHistory } from "../../../../app/previews/agent/WritingDiffDemoHistory";
+import { DemoAgentHistory } from "../../../../app/previews/agent/DemoAgentHistory";
 import { selectAppStorage } from "../../../runtime/appStorage";
 import type { AgentContextGateway } from "../../../services/agentContextGateway";
 import { notify } from "../../../services/notifications";
@@ -47,7 +47,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await cleanup?.(); cleanup = undefined; localStorage.clear(); vi.restoreAllMocks(); });
 async function mount(open = true, workspaceActive = false, showList = false) {
-  const history = new WritingDiffDemoHistory();
+  const history = new DemoAgentHistory();
   const create = vi.spyOn(history.gateway, "create");
   const gateway: AgentContextGateway = {
     sessions: history.gateway, list: async () => [], search: async () => [],
@@ -73,7 +73,7 @@ it("unlocks the list when a writing selection supersedes a pending independent r
   let finish!: (value: {id: string; title: string; archived: boolean}) => void;
   ports.metadata.mockImplementation(({id}: {id: string}) => id === oldId
     ? new Promise(resolve => {finish = resolve;}) : Promise.resolve({id, title: "Writing", archived: false}));
-  const history = new WritingDiffDemoHistory();
+  const history = new DemoAgentHistory();
   const gateway: AgentContextGateway = {sessions: history.gateway, list: async () => [], search: async () => [],
     prepare: async () => {throw new Error("unused");}, restore: async () => {throw new Error("unused");},
     start: async () => {throw new Error("unused");}, interrupt: async () => undefined};
@@ -89,7 +89,7 @@ it("does not restore or create an independent conversation over pending manuscri
   localStorage.setItem(selectedKey, oldId);
   let finish!: (value: {id: string; title: string; archived: boolean}) => void;
   ports.metadata.mockReturnValue(new Promise(resolve => {finish = resolve;}));
-  const history = new WritingDiffDemoHistory();
+  const history = new DemoAgentHistory();
   const gateway: AgentContextGateway = {sessions: history.gateway, list: async () => [], search: async () => [],
     prepare: async () => {throw new Error("unused");}, restore: async () => {throw new Error("unused");},
     start: async () => {throw new Error("unused");}, interrupt: async () => undefined};
@@ -111,7 +111,7 @@ it("keeps the latest list selection when an earlier manuscript navigation ends",
   ports.metadata.mockImplementation(({id}: {id: string}) => id === second
     ? new Promise(resolve => {finish = resolve;})
     : Promise.resolve({id, title: "Old", archived: false}));
-  const history = new WritingDiffDemoHistory();
+  const history = new DemoAgentHistory();
   const gateway: AgentContextGateway = {sessions: history.gateway, list: async () => [], search: async () => [],
     prepare: async () => {throw new Error("unused");}, restore: async () => {throw new Error("unused");},
     start: async () => {throw new Error("unused");}, interrupt: async () => undefined};
@@ -169,7 +169,7 @@ it("keeps an explicit selection in flight when the active manuscript gateway cha
   ports.metadata.mockImplementation(async ({id}: {id:string}) => ({id, title:"Saved", archived:false}));
   ports.directory.mockImplementation((id:string) => id === first
     ? new Promise(resolve => {resolveDirectory = resolve;}) : Promise.resolve(null));
-  const history = new WritingDiffDemoHistory();
+  const history = new DemoAgentHistory();
   const gateway: AgentContextGateway = {sessions:history.gateway, list:async()=>[], search:async()=>[],
     prepare:async()=>{throw new Error("unused");}, restore:async()=>{throw new Error("unused");},
     start:async()=>{throw new Error("unused");}, interrupt:async()=>undefined};
@@ -191,7 +191,7 @@ it("uses the current navigation callbacks after an asynchronous selection", asyn
   let resolveDirectory!: (value: {manuscriptId:string; title:string; path:string}) => void;
   ports.metadata.mockImplementation(async ({id}: {id:string}) => ({id,title:"Saved",archived:false}));
   ports.directory.mockReturnValue(new Promise(resolve => {resolveDirectory = resolve;}));
-  const history = new WritingDiffDemoHistory();
+  const history = new DemoAgentHistory();
   const gateway: AgentContextGateway = {sessions:history.gateway, list:async()=>[], search:async()=>[],
     prepare:async()=>{throw new Error("unused");}, restore:async()=>{throw new Error("unused");},
     start:async()=>{throw new Error("unused");}, interrupt:async()=>undefined};
@@ -303,7 +303,7 @@ it("selects the writing adapter immediately without waiting for a project page",
   const writingId = "22222222-2222-4222-8222-222222222222";
   const directory = {manuscriptId: "manuscript", title: "稿件", path: "main.tex"};
   ports.directory.mockImplementation(async (id: string) => id === writingId ? directory : null);
-  const history = new WritingDiffDemoHistory();
+  const history = new DemoAgentHistory();
   const gateway: AgentContextGateway = {sessions: history.gateway, list: async () => [], search: async () => [],
     prepare: async () => {throw new Error("unused");}, restore: async () => {throw new Error("unused");},
     start: async () => {throw new Error("unused");}, interrupt: async () => undefined};
@@ -324,7 +324,7 @@ it("retains the selected domain identity and rejects a send when no writing exec
   localStorage.setItem(selectedKey, oldId);
   ports.metadata.mockResolvedValue({id:oldId, title:"保留的稿件会话", archived:false});
   ports.directory.mockResolvedValue({manuscriptId:"manuscript", title:"稿件", path:"main.tex"});
-  const history = new WritingDiffDemoHistory();
+  const history = new DemoAgentHistory();
   const create = vi.spyOn(history.gateway,"create");
   const gateway: AgentContextGateway = {sessions:history.gateway,list:async()=>[],search:async()=>[],
     prepare:async()=>{throw new Error("unused");},restore:async()=>{throw new Error("unused");},

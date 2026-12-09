@@ -38,7 +38,6 @@
     "MockDeletionReceipts",
     "MockForkReceipts",
     "MockRenameReceipts",
-    "MockWritingCompactionGateway",
     "NATIVE_CANVAS_DELETION_FAULTS_CAPABILITY",
     "NativeCanvasResourceFixtureControl",
     "NativeCanvasScenarioAdapter",
@@ -59,12 +58,6 @@
     "WorkbenchApp",
     "WorkspaceTabBar",
     "WorkspaceTabsProvider",
-    "WritingDemoDeliveryTools",
-    "WritingDemoFeedback",
-    "WritingDemoResponseSequence",
-    "WritingDemoSingleText",
-    "WritingDiffDemoHistory",
-    "WritingDiffDemoQueue",
     "agentCanvasPreviewError",
     "agentContextGateway",
     "agentMetadataBlocked",
@@ -135,11 +128,6 @@
     "liveAgentTurnIds",
     "localConversationDraftPersistence",
     "mockConversationDeletionBatch",
-    "mockWritingPreparationReceipt",
-    "mockWritingPreparationStatus",
-    "mockWritingPreparationUnconfirmed",
-    "mockWritingStartHasHistoricalManuscript",
-    "mockWritingStartUnconfirmed",
     "nativeCanvasMcpSamples",
     "nativeCanvasNoteReadSamples",
     "nativeCanvasSamples",
@@ -155,7 +143,6 @@
     "noteReviewRecovery",
     "notify",
     "notifyTextPatchesChanged",
-    "observeMockWritingStart",
     "openAppPreviewDatabase",
     "openIndexedDatabase",
     "previewSkillSources",
@@ -175,12 +162,10 @@
     "registerAppStoragePrefix",
     "registerWritingRecords",
     "releaseAgentMetadata",
-    "requireMockWritingPreparation",
     "resolveNoteReviewDocument",
     "runDoclingParse",
     "sameNoteProjection",
     "saveNoteRecoveryDraft",
-    "seedDemoToolHistory",
     "selectAppRuntime",
     "selectAppStorage",
     "selectLauncherOpenAiModel",
@@ -205,7 +190,6 @@
     "writingDemoContextCatalog",
     "writingDemoListMathExample",
     "writingDemoMarkdownMessages",
-    "writingDemoPatch",
     "writingDemoSingleMessage",
     "writingDemoSpeechAdapter",
     "writingFileKey",
@@ -357,14 +341,6 @@
       "types": []
     },
     {
-      "name": "mock-writing-compaction-gateway",
-      "source": "apps/web/src/app/previews/agent/MockWritingCompactionGateway.ts",
-      "exports": [
-        "MockWritingCompactionGateway"
-      ],
-      "types": []
-    },
-    {
       "name": "native-canvas-resource-fixture-control",
       "source": "apps/web/src/app/previews/agent/NativeCanvasResourceFixtureControl.tsx",
       "exports": [
@@ -385,22 +361,6 @@
       "source": "apps/web/src/app/previews/agent/WritingDemoContextGateway.ts",
       "exports": [
         "createWritingDemoContextGateway"
-      ],
-      "types": []
-    },
-    {
-      "name": "writing-demo-delivery-tools",
-      "source": "apps/web/src/app/previews/agent/WritingDemoDeliveryTools.ts",
-      "exports": [
-        "WritingDemoDeliveryTools"
-      ],
-      "types": []
-    },
-    {
-      "name": "writing-demo-feedback",
-      "source": "apps/web/src/app/previews/agent/WritingDemoFeedback.ts",
-      "exports": [
-        "WritingDemoFeedback"
       ],
       "types": []
     },
@@ -433,33 +393,6 @@
       ]
     },
     {
-      "name": "writing-demo-patch-contract",
-      "source": "apps/web/src/app/previews/agent/WritingDemoPatchContract.ts",
-      "exports": [
-        "writingDemoPatch"
-      ],
-      "types": []
-    },
-    {
-      "name": "writing-demo-response-sequence",
-      "source": "apps/web/src/app/previews/agent/WritingDemoResponseSequence.ts",
-      "exports": [
-        "WritingDemoResponseSequence"
-      ],
-      "types": [
-        "WritingDemoPatchFailure",
-        "WritingDemoResponseTexts"
-      ]
-    },
-    {
-      "name": "writing-demo-single-text",
-      "source": "apps/web/src/app/previews/agent/WritingDemoSingleText.ts",
-      "exports": [
-        "WritingDemoSingleText"
-      ],
-      "types": []
-    },
-    {
       "name": "writing-demo-speech-adapter",
       "source": "apps/web/src/app/previews/agent/WritingDemoSpeechAdapter.ts",
       "exports": [
@@ -476,34 +409,6 @@
       ],
       "types": [
         "WritingDemoTextPacing"
-      ]
-    },
-    {
-      "name": "writing-demo-tool-history",
-      "source": "apps/web/src/app/previews/agent/WritingDemoToolHistory.ts",
-      "exports": [
-        "seedDemoToolHistory"
-      ],
-      "types": []
-    },
-    {
-      "name": "writing-diff-demo-history",
-      "source": "apps/web/src/app/previews/agent/WritingDiffDemoHistory.ts",
-      "exports": [
-        "WritingDiffDemoHistory"
-      ],
-      "types": []
-    },
-    {
-      "name": "writing-diff-demo-queue",
-      "source": "apps/web/src/app/previews/agent/WritingDiffDemoQueue.ts",
-      "exports": [
-        "WritingDiffDemoQueue"
-      ],
-      "types": [
-        "WritingDemoQueueFailure",
-        "WritingDemoQueueMaterializer",
-        "WritingDemoStartFailure"
       ]
     },
     {
@@ -1333,31 +1238,6 @@
       ]
     },
     {
-      "name": "mock-writing-preparation",
-      "source": "apps/web/src/core/features/agent/MockWritingPreparation.ts",
-      "exports": [
-        "mockWritingPreparationReceipt",
-        "mockWritingPreparationStatus",
-        "mockWritingPreparationUnconfirmed",
-        "requireMockWritingPreparation"
-      ],
-      "types": [
-        "MockWritingPreparationPurpose",
-        "MockWritingPreparationReceipt",
-        "MockWritingPreparationSources"
-      ]
-    },
-    {
-      "name": "mock-writing-start-observation",
-      "source": "apps/web/src/core/features/agent/MockWritingStartObservation.ts",
-      "exports": [
-        "mockWritingStartHasHistoricalManuscript",
-        "mockWritingStartUnconfirmed",
-        "observeMockWritingStart"
-      ],
-      "types": []
-    },
-    {
       "name": "source-hint-gateways",
       "source": "apps/web/src/core/features/agent/SourceHintGateways.tsx",
       "exports": [
@@ -1365,19 +1245,6 @@
         "useSourceHintGateways"
       ],
       "types": []
-    },
-    {
-      "name": "writing-diff-fixtures",
-      "source": "apps/web/src/core/features/agent/WritingDiffFixtures.ts",
-      "exports": [
-        "binaryFileChanges",
-        "initialChanges",
-        "mixedFileChanges"
-      ],
-      "types": [
-        "ChangeStatus",
-        "DemoChange"
-      ]
     },
     {
       "name": "agent-canvas-preview-error",
@@ -2052,93 +1919,6 @@
         "useConversationMetadata"
       ],
       "types": []
-    },
-    {
-      "name": "writing-draft-acknowledgment",
-      "source": "apps/web/src/core/features/agent/writingDraftAcknowledgment.ts",
-      "exports": [
-        "captureWritingDraftReceipt",
-        "decodeWritingDraftAcknowledgment",
-        "unownedWritingDraftReceipt",
-        "writingDraftAcknowledgments"
-      ],
-      "types": [
-        "WritingDraftAcknowledgmentPort",
-        "WritingDraftReceipt"
-      ]
-    },
-    {
-      "name": "writing-preparation",
-      "source": "apps/web/src/core/features/agent/writingPreparation.ts",
-      "exports": [
-        "WritingPreparation"
-      ],
-      "types": [
-        "WritingPreparationSnapshot",
-        "WritingPreparedStart"
-      ]
-    },
-    {
-      "name": "writing-preparation-message",
-      "source": "apps/web/src/core/features/agent/writingPreparationMessage.ts",
-      "exports": [
-        "writingPreparationDomainFields",
-        "writingPreparationMessage"
-      ],
-      "types": []
-    },
-    {
-      "name": "writing-queue-cancellation-message",
-      "source": "apps/web/src/core/features/agent/writingQueueCancellationMessage.ts",
-      "exports": [
-        "writingQueueCancellationMessage"
-      ],
-      "types": []
-    },
-    {
-      "name": "writing-queue-preparation",
-      "source": "apps/web/src/core/features/agent/writingQueuePreparation.ts",
-      "exports": [
-        "WritingQueuePreparation"
-      ],
-      "types": [
-        "WritingQueuePreparationSnapshot"
-      ]
-    },
-    {
-      "name": "writing-queue-preparation-message",
-      "source": "apps/web/src/core/features/agent/writingQueuePreparationMessage.ts",
-      "exports": [
-        "writingQueuePreparationMessage"
-      ],
-      "types": []
-    },
-    {
-      "name": "writing-queued-start-queue",
-      "source": "apps/web/src/core/features/agent/writingQueuedStartQueue.ts",
-      "exports": [
-        "writingQueuedStartQueue"
-      ],
-      "types": [
-        "WritingQueuedStartQueuePort",
-        "WritingQueuedStartResumeResult"
-      ]
-    },
-    {
-      "name": "writing-submission-controller",
-      "source": "apps/web/src/core/features/agent/writingSubmissionController.ts",
-      "exports": [
-        "WritingSubmissionController",
-        "acquireWritingSubmissionController",
-        "forgetWritingSubmissionController",
-        "hasPendingWritingSubmissions",
-        "releaseWritingSubmissionController",
-        "resetWritingSubmissionControllersForTests"
-      ],
-      "types": [
-        "WritingSubmissionAdmission",
-        "WritingSubmissionSnapshot"
-      ]
     },
     {
       "name": "llm-route-picker",

@@ -7,7 +7,6 @@ export type {CanvasTextSettings} from "../apps/web/src/app/previews/agent/AgentC
 export {DEFAULT_CANVAS_TEXT_SETTINGS} from "../apps/web/src/app/previews/agent/AgentCanvasTextSettings";
 export {failHeldLauncherPreparation, holdLauncherPreparation, launcherPreparationReached, refreshLauncherActivity, selectLauncherOpenAiModel, setLauncherInternalActivity} from "../apps/web/src/app/previews/agent/LauncherPreviewFixture";
 export {agentMetadataBlocked, configureAgentPreview, configureBrowserOpenFailure, configureFailedAgentHistory, configureLiveAgentResponse, createBrowserLinkNote, createPreviewNote, holdAgentMetadata, holdLiveAgentOutput, installAgentStartFailure, installLiveContextCatalog, liveAgentTurnIds, readBrowserOpenings, readIndependentSubmissionTexts, recordBrowserOpenings, releaseAgentMetadata} from "../apps/web/src/app/previews/agent/LiveAgentFixture";
-export {MockWritingCompactionGateway} from "../apps/web/src/app/previews/agent/MockWritingCompactionGateway";
 export {NativeCanvasResourceFixtureControl} from "../apps/web/src/app/previews/agent/NativeCanvasResourceFixtureControl";
 export {NativeCanvasScenarioAdapter} from "../apps/web/src/app/previews/agent/nativeCanvasScenarioAdapter";
 export {isNativeCanvasChoice} from "../apps/web/src/app/previews/agent/nativeCanvasScenarioManifest";
@@ -16,22 +15,13 @@ export {NATIVE_CANVAS_DELETION_FAULTS_CAPABILITY, nativeCanvasSettings} from "..
 export type {NativeCanvasChoice, NativeCanvasFixture} from "../apps/web/src/app/previews/agent/nativeCanvasScenarioTypes";
 export {writingDemoContextCatalog} from "../apps/web/src/app/previews/agent/WritingDemoContextCatalog";
 export {createWritingDemoContextGateway} from "../apps/web/src/app/previews/agent/WritingDemoContextGateway";
-export {WritingDemoDeliveryTools} from "../apps/web/src/app/previews/agent/WritingDemoDeliveryTools";
-export {WritingDemoFeedback} from "../apps/web/src/app/previews/agent/WritingDemoFeedback";
 export {writingDemoListMathExample, writingDemoMarkdownMessages} from "../apps/web/src/app/previews/agent/WritingDemoMarkdownMessages";
 export {writingDemoSingleMessage} from "../apps/web/src/app/previews/agent/WritingDemoMessages";
 export {createWritingDemoModelGateway} from "../apps/web/src/app/previews/agent/WritingDemoModelGateway";
 export type {WritingDemoModelMode} from "../apps/web/src/app/previews/agent/WritingDemoModelGateway";
-export {writingDemoPatch} from "../apps/web/src/app/previews/agent/WritingDemoPatchContract";
-export type {WritingDemoPatchFailure, WritingDemoResponseTexts} from "../apps/web/src/app/previews/agent/WritingDemoResponseSequence";
-export {WritingDemoResponseSequence} from "../apps/web/src/app/previews/agent/WritingDemoResponseSequence";
-export {WritingDemoSingleText} from "../apps/web/src/app/previews/agent/WritingDemoSingleText";
 export {writingDemoSpeechAdapter} from "../apps/web/src/app/previews/agent/WritingDemoSpeechAdapter";
 export {DEFAULT_DEMO_TEXT_PACING} from "../apps/web/src/app/previews/agent/WritingDemoTextStream";
 export type {WritingDemoTextPacing} from "../apps/web/src/app/previews/agent/WritingDemoTextStream";
-export {seedDemoToolHistory} from "../apps/web/src/app/previews/agent/WritingDemoToolHistory";
-export {WritingDiffDemoHistory} from "../apps/web/src/app/previews/agent/WritingDiffDemoHistory";
-export {WritingDiffDemoQueue} from "../apps/web/src/app/previews/agent/WritingDiffDemoQueue";
 export {ShimmerTextDemo} from "../apps/web/src/app/previews/components/ShimmerTextDemo";
 export {HbsAdaptersPreview} from "../apps/web/src/app/previews/hbs-adapters/HbsAdaptersPreview";
 export {noteRendererGateway} from "../apps/web/src/app/previews/hbs-adapters/noteGateway";
@@ -79,9 +69,6 @@ export {MockForkReceipts} from "../apps/web/src/core/features/agent/MockForkRece
 export type {MockForkSnapshot} from "../apps/web/src/core/features/agent/MockForkReceipts";
 export {MockRenameReceipts} from "../apps/web/src/core/features/agent/MockRenameReceipts";
 export type {MockRenameSnapshot} from "../apps/web/src/core/features/agent/MockRenameReceipts";
-export type {MockWritingPreparationPurpose, MockWritingPreparationReceipt, MockWritingPreparationSources} from "../apps/web/src/core/features/agent/MockWritingPreparation";
-export {mockWritingPreparationReceipt, mockWritingPreparationStatus, mockWritingPreparationUnconfirmed, requireMockWritingPreparation} from "../apps/web/src/core/features/agent/MockWritingPreparation";
-export {mockWritingStartHasHistoricalManuscript, mockWritingStartUnconfirmed, observeMockWritingStart} from "../apps/web/src/core/features/agent/MockWritingStartObservation";
 export {nativeContextLegacyQueueFault} from "../apps/web/src/core/features/agent/nativeContextLegacyQueueFault";
 export {nativeContextQueueFault} from "../apps/web/src/core/features/agent/nativeContextQueueFault";
 export {nativeContextStartObservationFault} from "../apps/web/src/core/features/agent/nativeContextStartObservationFault";
@@ -91,7 +78,6 @@ export type {SourceDirectoryGateways} from "../apps/web/src/core/features/agent/
 export {SourceHintGatewayProvider} from "../apps/web/src/core/features/agent/SourceHintGateways";
 export {notifyTextPatchesChanged} from "../apps/web/src/core/features/agent/textPatchGateway";
 export type {TextPatchBlockChange, TextPatchDecision, TextPatchGateway, TextPatchResolution, TextPatchResolutionReceipt, TextPatchReview} from "../apps/web/src/core/features/agent/textPatchGateway";
-export type {WritingSubmissionAdmission} from "../apps/web/src/core/features/agent/writingSubmissionController";
 export {LLM_CONFIGURATION_CHANGED_EVENT} from "../apps/web/src/core/features/models/llmConfigurationEvents";
 export {NoteEditor} from "../apps/web/src/core/features/notes/editor/NoteEditor";
 export type {NoteEditorInstallPort} from "../apps/web/src/core/features/notes/editor/noteEditorInstallPort";

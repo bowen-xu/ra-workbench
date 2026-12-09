@@ -2,7 +2,7 @@
 import {act, type ReactNode} from "react";
 import {createRoot} from "react-dom/client";
 import {afterEach, expect, it, vi} from "vitest";
-import {WritingDiffDemoHistory} from "../../../../app/previews/agent/WritingDiffDemoHistory";
+import {DemoAgentHistory} from "../../../../app/previews/agent/DemoAgentHistory";
 import {IndependentAgentSession} from "./IndependentAgentSession";
 import {agentContextGateway,type AgentContextGateway,type AgentContextSteerRequest} from "../../../services/agentContextGateway";
 import {AgentSteeringProvider} from "../AgentSteeringProvider";
@@ -24,7 +24,7 @@ afterEach(async()=>{await close?.();close=undefined;vi.restoreAllMocks();resetAg
 async function setup(steer:NonNullable<AgentContextGateway["steer"]>, queued=false, owned=false,durable=true,
   queuedContent?:{text:string;userInput:readonly AgentUserInput[]}){
   selectAppStorage(localStorage);
-  const history=new WritingDiffDemoHistory();
+  const history=new DemoAgentHistory();
   const admission={scope:{manuscriptId:"independent",conversationId,requestId:crypto.randomUUID(),contextSnapshotId:crypto.randomUUID()},turnId};
   history.start(admission,"Original question");
   const queuedId=crypto.randomUUID();

@@ -3,7 +3,7 @@ import {act} from "react";
 import {createRoot} from "react-dom/client";
 import {afterEach,expect,it,vi} from "vitest";
 import type {AgentContextQueueEditRequest,AgentQueueState} from "@research-assistant/core/agent";
-import {WritingDiffDemoHistory} from "../../../../app/previews/agent/WritingDiffDemoHistory";
+import {DemoAgentHistory} from "../../../../app/previews/agent/DemoAgentHistory";
 import {IndependentAgentSession} from "./IndependentAgentSession";
 import type {AgentContextGateway,AgentContextSteerRequest} from "../../../services/agentContextGateway";
 import {selectAppStorage} from "../../../runtime/appStorage";
@@ -19,7 +19,7 @@ afterEach(async()=>{await close?.();close=undefined;resetAgentConversationProjec
 
 it("routes Enter to the queue and Ctrl+Enter to the active turn in the production composer",async()=>{
   selectAppStorage(localStorage);
-  const history=new WritingDiffDemoHistory();
+  const history=new DemoAgentHistory();
   history.start({scope:{manuscriptId:"independent",conversationId,requestId:crypto.randomUUID(),contextSnapshotId:crypto.randomUUID()},turnId},"First question");
   let queue:AgentQueueState={schemaVersion:1,conversationId,revision:0,paused:false,preparingInputId:null,inputs:[]};
   const edit=vi.fn(async(request:AgentContextQueueEditRequest)=>{if(request.edit.type==="add")queue={...queue,revision:queue.revision+1,inputs:[...queue.inputs,{inputId:request.edit.inputId,text:request.edit.text}]};return queue;});
@@ -45,7 +45,7 @@ it("routes Enter to the queue and Ctrl+Enter to the active turn in the productio
 
 it("does not turn an ordinary queued Enter into a steer when handoff recovery is unavailable",async()=>{
   selectAppStorage(localStorage);
-  const history=new WritingDiffDemoHistory();
+  const history=new DemoAgentHistory();
   history.start({scope:{manuscriptId:"independent",conversationId,requestId:crypto.randomUUID(),contextSnapshotId:crypto.randomUUID()},turnId},"First question");
   const queue:AgentQueueState={schemaVersion:1,conversationId,revision:0,paused:false,preparingInputId:null,inputs:[]};
   const edit=vi.fn(async()=>queue),steer=vi.fn(async(request:AgentContextSteerRequest)=>({schemaVersion:1 as const,conversationId,turnId,inputId:request.inputId}));

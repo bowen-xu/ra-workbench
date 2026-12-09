@@ -5,7 +5,7 @@ import {afterEach, expect, it, vi} from "vitest";
 import type {AgentQueueState} from "@research-assistant/core/agent";
 import type {AgentContextGateway} from "../../../services/agentContextGateway";
 import {selectAppStorage} from "../../../runtime/appStorage";
-import {WritingDiffDemoHistory} from "../../../../app/previews/agent/WritingDiffDemoHistory";
+import {DemoAgentHistory} from "../../../../app/previews/agent/DemoAgentHistory";
 import {resetAgentConversationProjectionCacheForTests} from "../useAgentConversation";
 import {IndependentAgentSession} from "./IndependentAgentSession";
 
@@ -28,7 +28,7 @@ it.each(["sending", "recovery"] as const)("presents queue %s inside the producti
   presentation.status = status;
   selectAppStorage(localStorage);
   localStorage.setItem(`research-assistant:independent-draft:${conversationId}`, "草稿保留");
-  const history = new WritingDiffDemoHistory();
+  const history = new DemoAgentHistory();
   const queue: AgentQueueState = {schemaVersion:1, conversationId, revision:1, paused:false, preparingInputId:inputId,
     inputs:[{inputId, text:"排队消息"}]};
   const read=vi.fn(async()=>queue), recoverQueue=vi.fn(async()=>{throw Error("队首暂时不可用");});
