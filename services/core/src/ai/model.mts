@@ -7,6 +7,5 @@ export type {AiEvidencePreview} from '@research-assistant/workbench-backend-sdk/
 export type {AiSuggestionItemDecisionDraft, AiSuggestionResolutionDraft} from '@research-assistant/workbench-backend-sdk/candidate-review/items';
 export type {PaperAiReadingContextItem, PaperAiReadingPrepareResult, PaperAiReadingTurn, PaperAiReadingAttachmentStatus, PaperAiReadingImageRequest,
   PaperAiReadingMessage, PaperAiReadingRect, PaperAiReadingRegion} from './paper-reading-contracts.mts';
-export type {DoclingPaperOverviewDraft} from './paper-analysis-contracts.mts';
 export type {AiAttentionFeedback, AiCandidate, AiCandidateRevision, AiCandidateRevisionDraft, AiCandidateSummaryVersion, AiCitationAssessment,
   AiCitationAssessmentDraft, AiOverviewFieldConfirmation, AiReviewDecision, AiReviewDecisionDraft, AiSuggestionItemDecision} from '@research-assistant/workbench-backend-sdk/candidate-review/contracts';

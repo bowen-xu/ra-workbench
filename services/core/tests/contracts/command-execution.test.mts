@@ -32,7 +32,7 @@ function context(application: NodeApplicationHandle, webview: HistoryWaitWebview
   return {application, webview,
     updates: {check: unavailable, emit: unavailable, restart: unavailable}, dictionary: {get: unavailable},
     download: {downloadDirectory: unavailable}, noteExport: {assetResolver: unavailable},
-    compile: {agentCompileSynctex: unavailable}, confirmQuit: unavailable};
+    confirmQuit: unavailable};
 }
 function application(root = resolve('.tmp/stages-3/command-execution/synthetic')): NodeApplicationHandle {
   return new NodeApplicationHandle({identifier: 'com.bowenxu.research-assistant', version: '0.8.0', isDebugBuild: false, usesDevelopmentData: false,
@@ -44,8 +44,8 @@ async function isolated(t: TestContext): Promise<string> {
   const root = await mkdtemp(join(parent, 'app-')); t.after(() => rm(root, {recursive: true, force: true})); return root;
 }
 
-test('execution covers the 316 retained commands in source order', () => {
-  assert.equal(Object.keys(commandExecutors).length, 316);
+test('execution covers the 313 retained commands in source order', () => {
+  assert.equal(Object.keys(commandExecutors).length, 313);
   assert.deepEqual(Object.keys(commandExecutors), Object.keys(commandArgumentCodecs));
 });
 

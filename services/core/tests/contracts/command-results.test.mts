@@ -14,9 +14,9 @@ import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 const id = '20000000-0000-4000-8000-000000000001';
 const text = (value: Uint8Array): string => Buffer.from(value).toString();
 
-test('all 316 retained results have a wire binding in original order', () => {
+test('all 313 retained results have a wire binding in original order', () => {
   assert.deepEqual(Object.keys(commandResultCodecs), Object.keys(commandArgumentCodecs));
-  assert.equal(Object.keys(commandResultCodecs).length, 316);
+  assert.equal(Object.keys(commandResultCodecs).length, 313);
   assert.deepEqual(Object.entries(commandResultCodecs).filter(([, value]) => (value.kind as string) === 'bytes'), []);
   assert.throws(() => encodeCoreCommandResult('toString', null), UnknownCommandError);
   assert.throws(() => encodeCoreCommandResult('read_runtime_attachment', new Uint8Array([1])), UnknownCommandError);
@@ -69,7 +69,5 @@ test('configuration states retain tagged variants, nullable observations and BTr
 test('existing finite output codecs are selected for optional unions and inline runtime types', () => {
   assert.equal(text(encodeCoreCommandResult('agent_find_writing_proposal_application', null).bytes), 'null');
   assert.equal(text(encodeCoreCommandResult('agent_read_writing_queued_compaction', null).bytes), 'null');
-  const value = encodeCoreCommandResult('forward_agent_compile_synctex', [{page: 1, x: 1, y: -0, width: 2, height: 3}]);
-  assert.equal(text(value.bytes), '[{"page":1,"x":1.0,"y":-0.0,"width":2.0,"height":3.0}]');
   assert.equal(text(encodeCoreCommandResult('system_documents_pending', [{id: 'request', conversationId: 'conversation', documentId: 'document', name: 'name', path: 'path', before: 'before', after: 'after'}]).bytes), '[{"id":"request","conversationId":"conversation","documentId":"document","name":"name","path":"path","before":"before","after":"after"}]');
 });

@@ -27,14 +27,13 @@ function context(root: string): CommandContext {
   return {application, webview: {resources: {entries: () => new Map<number, object>().entries(), add: unavailable, get: unavailable, take: unavailable},
     windowResources: {entries: () => new Map<number, object>().entries(), add: unavailable, get: unavailable, take: unavailable}} as unknown as CommandContext['webview'],
     updates: {check: unavailable, emit: unavailable, restart: unavailable}, dictionary: {get: unavailable},
-    download: {downloadDirectory: unavailable}, noteExport: {assetResolver: unavailable}, compile: new Proxy({} as CommandContext['compile'], {get: unavailable}), confirmQuit: unavailable};
+    download: {downloadDirectory: unavailable}, noteExport: {assetResolver: unavailable}, confirmQuit: unavailable};
 }
 
 test('a renderer operation request runs in the package backend and returns its result', async t => {
   const f = await fixture(t);
   await writePackage(join(f.packages, 'sample-notes'), 'sample-notes', MIGRATIONS, {operations: [['list_notes', 'read']]});
   const ctx = context(f.root);
-  assert.throws(() => Reflect.get(ctx.compile, 'unexpected'), /TEST_UNEXPECTED_PHYSICAL_PORT/);
   const catalog = new RuntimePluginCatalog(f.packages);
   ctx.application.manage('RuntimePluginCatalog', catalog);
   const listing = await catalog.discover();

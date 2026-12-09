@@ -6,7 +6,7 @@ import {PROFILE_OWNER, developmentBridge, timeout} from './fixture.mts';
 import {runSharedAgent} from './writing-source.mts';
 import {runRealChangesetAgent, runRealMultiStepChangesets} from './changesets.mts';
 import {runRealNoteChildAgent, runRealNoteRewriteAgent, runRealReadingNoteChildAgent, runRealReadingNoteAgent} from './notes.mts';
-import {runRealPaperReadingAgent, runRealStructuredPaperOverview} from './paper.mts';
+import {runRealPaperReadingAgent} from './paper.mts';
 import {runRealCompileAgent} from './compile.mts';
 const modelTools = 'real model/tool calls; requires explicit opt-in, app-owned login, and closed development application';
 const modelOnly = 'real model call; requires explicit opt-in, app-owned login, and closed development application';
@@ -33,5 +33,4 @@ test('authenticated_chatgpt_agent_execution_spawns_note_child', {skip: modelOnly
 test('authenticated_chatgpt_persists_pending_note_rewrite_review', {skip: modelFixture}, () => runSmoke(180, (bridge, work, fixture) => {assert.ok(fixture); return runRealNoteRewriteAgent(bridge, work, fixture);}, 'RESEARCH_AGENT_NATIVE_NOTE_REVIEW_FIXTURE_DIRECTORY'));
 test('authenticated_chatgpt_agent_execution_spawns_reading_note_child', {skip: modelOnly}, () => runSmoke(180, runRealReadingNoteChildAgent));
 test('authenticated_chatgpt_persists_scoped_reading_note_conversation', {skip: 'real model call; requires explicit opt-in, app-owned login, a fixture directory, and closed development application'}, () => runSmoke(180, (bridge, work, fixture) => {assert.ok(fixture); return runRealReadingNoteAgent(bridge, work, fixture);}, 'RESEARCH_AGENT_NATIVE_READING_NOTE_FIXTURE_DIRECTORY'));
-test('authenticated_chatgpt_persists_structured_paper_overview_candidate', {skip: 'real structured model call; requires explicit opt-in, app-owned login, and closed development application'}, () => runSmoke(180, runRealStructuredPaperOverview));
 test('authenticated_chatgpt_agent_execution_compiles_approved_copy', {skip: modelTools}, () => runSmoke(180, runRealCompileAgent));

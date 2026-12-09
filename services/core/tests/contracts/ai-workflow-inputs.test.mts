@@ -6,51 +6,15 @@ import {decodePayload, encodePayload} from '@research-assistant/workbench-backen
 import {TaskPromptInputV1Serde, PaperTaskPromptSerde, type PaperTaskPrompt} from '@research-assistant/workbench-backend-sdk/analysis-workflow/prompt';
 import {CompletionProjectionV1Serde} from '@research-assistant/workbench-backend-sdk/analysis-workflow/submission';
 import {AnalysisWorkflowErrorSerde, type AnalysisWorkflowError} from '@research-assistant/workbench-backend-sdk/analysis-workflow';
-import {AiError, AiCommandError} from '../../src/ai/error.mts';
-import {JsonCredentialStore} from '../../src/ai/credential.mts';
-import {DoclingExecution} from '../../src/ai/docling-execution.mts';
-import {NativeDoclingHost} from '../../src/ai/docling-execution/native.mts';
-import type {DoclingPaperOverviewDraft} from '../../src/ai/paper-analysis-contracts.mts';
-import type {StoredImageAsset} from '../../src/ai/reading-contracts.mts';
-import type {AiRun, AiTaskSpecDraft} from '../../src/ai/model.mts';
+import {AiError} from '../../src/ai/error.mts';
+import type {AiRun} from '../../src/ai/model.mts';
 import type {ProviderInput, VisionGenerationResponse} from '../../src/ai/generation-contracts.mts';
 import {StructuredGenerationFacts, decorateSubmission} from '../../src/ai/structured-generation-support.mts';
 import {prepare} from '../../src/ai/paper-reading-shared-transport/workflow.mts';
 import {workflowFixture, workflowReply, workflowRequest, rejected, profile} from './analysis-workflow-test-fixture.mts';
 
 const revision = 9007199254740993n;
-const draft: DoclingPaperOverviewDraft = {paperId:'paper',attachmentIds:[],contextSnapshotId:null,overviewProfileSelectionRevision:revision,paperTemplateRef:null,modelSelection:null,imageAssets:[],sharedConversationId:null,sharedRequestId:null};
 const promptResult = defineSerde<SerdeResult<PaperTaskPrompt,AnalysisWorkflowError>>({kind:'enum',variants:[{name:'Ok',shape:{kind:'ref',resolve:()=>PaperTaskPromptSerde.shape}},{name:'Err',shape:{kind:'ref',resolve:()=>AnalysisWorkflowErrorSerde.shape}}]});
-function docling(f: Awaited<ReturnType<typeof workflowFixture>>) {
-  // Model execution is unreachable in these preparation rejections; no model or credential is loaded.
-  const execution:unknown=Object.create(DoclingExecution.prototype);assert.ok(execution instanceof DoclingExecution);
-  return new NativeDoclingHost(f.store,JsonCredentialStore.fromPath(f.directory+'/never-read.json'),execution,f.owner,f.key);
-}
-for(const mode of ['rejected','allowed','transport'] as const)test(`Docling start uses the SDK validation decision: ${mode}`,async t=>{
-  const f=await workflowFixture(t),stop=new AiError('InvalidInput','synthetic context source unavailable');let reads=0;
-  t.mock.method(f.owner,'prepareDoclingContext',async()=>{reads++;throw stop;});
-  f.respond(async input=>{assert.equal(f.held(),0);assert.deepEqual(workflowRequest(input),{kind:'validateDoclingStart',revision,hasTemplate:false});if(mode==='transport')throw f.host.error('synthetic_transport','safe transport failure');return workflowReply(input,{kind:'validated',rejection:mode==='allowed'?null:{kind:'invalidInput',message:'synthetic original rejection'}});});
-  const error=await rejected(()=>docling(f).prepare(draft));assert.ok(error instanceof AiCommandError);
-  assert.equal(reads,mode==='allowed'?1:0);assert.equal(f.calls.length,1);
-  if(mode==='rejected'){assert.equal(error.code(),'invalid_input');assert.match(error.message,/synthetic original rejection/u);assert.match(error.message,/request=1/u);}
-  if(mode==='transport'){assert.equal(error.code(),'synthetic_transport');assert.match(error.message,/synthetic_transport/u);assert.match(error.message,/request=1/u);}
-});
-
-test('Docling source validation preserves exact picture counts and rejects before task admission',async t=>{
-  const f=await workflowFixture(t);
-  t.mock.method(f.owner,'loadDoclingSnapshot',async()=>[{session:null,attachmentStatuses:[],contextItems:[],imageRequests:[],textItemCount:0n,tableItemCount:0n,pictureItemCount:revision,model:null},{schemaVersion:1,paperId:'paper',snapshotId:'snapshot',contextHash:'hash'},new Map<string,StoredImageAsset>()] as const);
-  f.respond(async input=>{assert.equal(f.held(),0);const request=workflowRequest(input);if(request.kind==='validateDoclingStart')return workflowReply(input,{kind:'validated',rejection:null});assert.deepEqual(request,{kind:'validateDoclingSources',statuses:[],pictureCount:revision});return workflowReply(input,{kind:'validated',rejection:{kind:'invalidInput',message:'synthetic source rejection'}});});
-  const error=await rejected(()=>docling(f).prepare({...draft,contextSnapshotId:'snapshot'}));assert.ok(error instanceof AiCommandError);assert.equal(error.code(),'invalid_input');assert.match(error.message,/synthetic source rejection/u);assert.match(error.message,/request=2/u);assert.equal(f.calls.length,2);
-});
-
-for(const requiresCloudConsent of [false,true])test(`Docling confirms the preview on an owned task copy, cloud=${requiresCloudConsent}`,async t=>{
-  const f=await workflowFixture(t),task:AiTaskSpecDraft=Object.freeze({taskKind:'paper_overview',providerId:'synthetic',modelSelection:null,userGoal:'',pipelineVersion:'',promptVersion:'',outputSchemaVersion:1n,maxInputTokens:1n,maxOutputTokens:1n,timeoutMs:1n,scopeItems:[],overviewFields:[],overviewProfileSelectionRevision:revision,paperTemplateRef:null,suggestionCandidateKind:null,matrixSynthesisContext:null,baseCandidateId:null,baseCandidateRevision:null,confirmedScopeHash:null,cloudConsentVersion:'prior-consent'});
-  t.mock.method(f.owner,'loadDoclingSnapshot',async()=>[{session:null,attachmentStatuses:[],contextItems:[],imageRequests:[],textItemCount:0n,tableItemCount:0n,pictureItemCount:0n,model:null},{schemaVersion:1,paperId:'paper',snapshotId:'snapshot',contextHash:'hash'},new Map<string,StoredImageAsset>()] as const);
-  f.respond(async input=>workflowReply(input,{kind:'validated',rejection:null}));t.mock.method(f.owner,'buildAnalysisOverviewTask',async()=>task);
-  t.mock.method(f.owner,'previewAnalysisOverview',async(...[_store,_credentials,key,input]:Parameters<typeof f.owner.previewAnalysisOverview>)=>{assert.equal(key,f.key);assert.equal(input,task);return {taskKind:task.taskKind,providerId:'synthetic',modelId:'synthetic',reasoningEffort:null,isCloud:requiresCloudConsent,scopeHash:'preview-scope',inputItemCount:0n,scopeItems:[],requiresCloudConsent,evidencePreview:[],overviewProfile:null,suggestionCandidateKind:null,matrixSynthesisContext:null};});
-  let admissions=0;t.mock.method(f.owner,'admitAnalysisOverview',async(...[_store,_credentials,key,input,shared]:Parameters<typeof f.owner.admitAnalysisOverview>)=>{admissions++;assert.equal(key,f.key);assert.equal(shared,null);assert.notEqual(input,task);assert.deepEqual(input,{...task,confirmedScopeHash:'preview-scope',cloudConsentVersion:requiresCloudConsent?'ai-cloud-consent-v1':'prior-consent'});throw new AiError('InvalidInput','synthetic stop before run insert');});
-  const error=await rejected(()=>docling(f).prepare({...draft,contextSnapshotId:'snapshot'}));assert.ok(error instanceof AiCommandError);assert.equal(error.code(),'invalid_input');assert.equal(admissions,1);assert.equal(task.confirmedScopeHash,null);assert.equal(task.cloudConsentVersion,'prior-consent');assert.equal(f.calls.length,2);
-});
 
 const grant:ContextText={sourceId:'target-grant',kind:'userResource',resourceId:'target',revision:'grant:v1',anchor:JSON.stringify({content:'resourceGrant',resource:{kind:'structuredObject',resourceId:'target',access:'readWrite'},contextAccess:'readWrite'}),text:'synthetic current grant'};
 const submission:SubmissionInput={text:'frozen prompt',userInput:[{type:'text',text:'frozen user input',textElements:[]}],model:{providerId:'synthetic',modelId:'synthetic',revision:null},reasoningEffort:null,serviceTier:null,context:[grant],instructions:[],instructionConfigs:[],skills:[],skillInstructions:[],remoteCompactionV2:null};

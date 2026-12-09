@@ -1,9 +1,0 @@
-// Original core/ai/analysis_support/runner.rs, Workbench c54f796.
-import type {PaperAnalysisStartDraft,PaperAnalysisWorkflow,DoclingPaperOverviewDraft} from '../paper-analysis-contracts.mts';
-import type {CancellationSignal} from '../provider/cancellation.mts';
-import {OwnedCall} from '../owned-call.mts';
-import {AnalysisSupportError} from '../analysis-support.mts';
-import {AiCommandError} from '../error.mts';
-export interface PreparedWorkflow{workflow:PaperAnalysisWorkflow;overviewDraft:DoclingPaperOverviewDraft}
-export interface AnalysisHost{prepareSources(draft:PaperAnalysisStartDraft):Promise<void>;prepare(draft:PaperAnalysisStartDraft):Promise<PreparedWorkflow>;overview(draft:DoclingPaperOverviewDraft,cancellation:CancellationSignal):Promise<string>;complete(workflow:string,run:string):Promise<PaperAnalysisWorkflow>;failure(workflow:string,code:string,message:string):Promise<PaperAnalysisWorkflow>}
-export async function startWorkflow(host:AnalysisHost,draft:PaperAnalysisStartDraft,cancellation:CancellationSignal):Promise<PaperAnalysisWorkflow>{try{const prepared=await cancellation.race(new OwnedCall(()=>host.prepareSources(draft)));if(!prepared.ok)throw AnalysisSupportError.canceled().intoCommandError();}catch(cause){if(cancellation.isCancelled())throw AnalysisSupportError.canceled().intoCommandError();throw cause;}const prepared=await host.prepare(draft);if(cancellation.isCancelled()){const error=AnalysisSupportError.canceled().intoCommandError();return host.failure(prepared.workflow.id,error.code(),error.message);}const id=prepared.workflow.id;let run:string;try{run=await host.overview(prepared.overviewDraft,cancellation);}catch(cause){if(!(cause instanceof AiCommandError))throw cause;const error=cause;if(['data_operation_outcome_unknown','ai_run_terminal_outcome_unknown'].includes(error.code()))throw cause;return host.failure(id,error.code(),error.message);}return host.complete(id,run);}

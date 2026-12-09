@@ -34,7 +34,7 @@ function context(root: string): CommandContext {
     windowResources: {entries: () => new Map<number, object>().entries(), add: unavailable, get: unavailable, take: unavailable}} as unknown as CommandContext['webview'],
     updates: {check: unavailable, emit: unavailable, restart: unavailable}, dictionary: {get: unavailable},
     download: {downloadDirectory: unavailable}, noteExport: {assetResolver: unavailable}, // No command here compiles; the port is present only for the context's shape.
-    compile: {} as CommandContext['compile'], confirmQuit: unavailable};
+    confirmQuit: unavailable};
 }
 async function plugin(root: string, id: string, capabilities: readonly string[]): Promise<void> {
   const directory = join(root, 'packages', id); await mkdir(directory, {recursive: true});

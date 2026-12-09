@@ -1,11 +1,27 @@
 // Original core/runtime_plugins/metadata_http.rs. Resolver and publisher share one environment-proxy client.
 import {EnvHttpProxyAgent, fetch} from 'undici';
-import type {DoiHttpBodyV1, DoiHttpErrorV1} from '@research-assistant/workbench-backend-sdk/doi-metadata';
 import type {SerdeResult} from '@research-assistant/workbench-backend-sdk/serde';
+
+export interface MetadataHttpBody {
+  readonly contentType: string;
+  readonly body: string;
+  readonly finalHttps: boolean;
+}
+
+export type MetadataHttpError =
+  | {readonly kind: 'invalidResolver'; readonly cause: string}
+  | {readonly kind: 'client'; readonly cause: string}
+  | {readonly kind: 'send'; readonly cause: string}
+  | {readonly kind: 'notFound'}
+  | {readonly kind: 'status'; readonly status: number; readonly cause: string}
+  | {readonly kind: 'tooLarge'; readonly status: number}
+  | {readonly kind: 'read'; readonly status: number; readonly cause: string}
+  | {readonly kind: 'utf8'; readonly status: number; readonly cause: string};
+
 export class MetadataHttp implements AsyncDisposable {
   private readonly client = new EnvHttpProxyAgent({proxyTunnel: false});
   static new(): MetadataHttp {return new MetadataHttp();}
-  async get(resolver: URL, accept: string, limit: number, signal?: AbortSignal): Promise<SerdeResult<DoiHttpBodyV1, DoiHttpErrorV1>> {
+  async get(resolver: URL, accept: string, limit: number, signal?: AbortSignal): Promise<SerdeResult<MetadataHttpBody, MetadataHttpError>> {
     const abort = new AbortController(), timer = setTimeout(() => abort.abort(new Error('request timed out')), 20_000);
     const cancel = () => abort.abort(signal?.reason);
     signal?.addEventListener('abort', cancel, {once: true});

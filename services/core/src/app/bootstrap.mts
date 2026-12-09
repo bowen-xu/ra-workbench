@@ -13,7 +13,6 @@ import {ApplicationUpdate} from '../application-update.mts';
 import {installDefaults} from '../agent/skills/bundled.mts';
 import {SqliteSteeringStore} from '../agent/repository/steering.mts';
 import {recoverOnStartup} from '../agent/repository/subtasks.mts';
-import {cleanupExpiredAgentCompileResults} from '../agent/compile-result-commands.mts';
 import {AgentSessionService} from '../agent/service.mts';
 import {syncPluginMcpServers} from '../agent/plugin-mcp-sync.mts';
 import {SqliteConversationCatalog} from '../agent/repository/catalog.mts';
@@ -27,7 +26,6 @@ import {DoclingServiceManager, DoclingPreparation, scheduleStartupService} from 
 import {ContentGcManager, scheduleStartupMaintenance} from '../content/index.mts';
 import {NoteExportAssetReader, NoteIndexManager, NoteTransferManager, NoteAssetManager} from '../notes/index.mts';
 import {NoteExportJobs} from '../note-export/index.mts';
-import {CompileManager} from '../compile-activity.mts';
 const STARTUP_TIMINGS = process.env.RESEARCH_ASSISTANT_STARTUP_TIMINGS === '1';
 const startupStarted = performance.now();
 function startupMark(name: string): void {if (STARTUP_TIMINGS) console.error(`[core-startup] ${name} ${(performance.now() - startupStarted).toFixed(1)}ms`);}
@@ -69,7 +67,6 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   let guard; try {guard = await store.connection();} catch {/* Original optional connection. */}
   if (guard !== undefined) try {try {await recoverOnStartup(guard.raw);} catch (cause) {app.report(`Agent child-task startup reconciliation failed: ${cause}`);}} finally {await guard.close();}
   startupMark('startup-reconciliation-finished');
-  try {await cleanupExpiredAgentCompileResults(store);} catch {/* Original best-effort cleanup. */}
   startupMark('compile-cleanup-finished');
   let sessions; try {sessions = await AgentSessionService.fromAppStore(store);} catch (cause) {throw String(cause);}
   startupMark('sessions-opened');
@@ -107,7 +104,7 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   app.manage('EmbeddingAccess', embedding); app.manage('JsonCredentialStore', credentials);
   app.manage('CodexAppServerManager', codex); app.manage('DoclingServiceManager', docling);
   app.manage('AiRunManager', new AiRunManager());
-  app.manage('ContentGcManager', content); app.manage('CompileManager', new CompileManager());
+  app.manage('ContentGcManager', content);
   app.manage('NoteIndexManager', new NoteIndexManager()); app.manage('NoteTransferManager', new NoteTransferManager());
   app.manage('NoteAssetManager', new NoteAssetManager()); app.manage('NoteExportJobs', new NoteExportJobs());
   scheduleStartupService(startupStore, startupDocling);

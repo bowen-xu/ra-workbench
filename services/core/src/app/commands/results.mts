@@ -6,8 +6,6 @@ import {CommandByteVectorSerde} from './byte-vector.mts';
 import {RuntimePluginListingSerde as codec0} from "../../runtime-plugins/index.mts";
 import {ManagedPluginListingSerde as codec1} from "../../runtime-plugins/management.mts";
 import {RuntimePluginPackageSerde as codec2} from "../../runtime-plugins/index.mts";
-import {SynctexPdfLocationSerde as codec23} from "@research-assistant/workbench-backend-sdk/writing-compile";
-import {SynctexSourceLocationSerde as codec24} from "@research-assistant/workbench-backend-sdk/writing-compile";
 import {UpdateStatusSerde as codec49} from "../../application-update.mts";
 import {ResourceSerde as codec50} from "../../structured-resources/index.mts";
 import {WriteResultSerde as codec51} from "../../structured-resources/index.mts";
@@ -278,9 +276,6 @@ export const commandResultCodecs = {
   "agent_install_mcp_runtime": {kind: 'json', codec: defineSerde<CommandResult<"agent_install_mcp_runtime">>({kind: 'ref', resolve: () => codec97.shape})},
   "agent_list_mcp_servers": {kind: 'json', codec: defineSerde<CommandResult<"agent_list_mcp_servers">>({kind: 'array', item: {kind: 'ref', resolve: () => codec98.shape}})},
   "agent_revoke_mcp_server": {kind: 'json', codec: defineSerde<CommandResult<"agent_revoke_mcp_server">>(unitResultShape)},
-  "read_agent_compile_pdf": {kind: 'json', codec: defineSerde<CommandResult<"read_agent_compile_pdf">>({kind: 'ref', resolve: () => CommandByteVectorSerde.shape})},
-  "forward_agent_compile_synctex": {kind: 'json', codec: defineSerde<CommandResult<"forward_agent_compile_synctex">>({kind: 'array', item: {kind: 'ref', resolve: () => codec23.shape}})},
-  "inverse_agent_compile_synctex": {kind: 'json', codec: defineSerde<CommandResult<"inverse_agent_compile_synctex">>({kind: 'array', item: {kind: 'ref', resolve: () => codec24.shape}})},
   "agent_read_manuscript_instruction_trust": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_manuscript_instruction_trust">>({kind: 'ref', resolve: () => codec108.shape})},
   "agent_update_manuscript_instruction_trust": {kind: 'json', codec: defineSerde<CommandResult<"agent_update_manuscript_instruction_trust">>({kind: 'ref', resolve: () => codec108.shape})},
   "agent_review_compaction_hooks": {kind: 'json', codec: defineSerde<CommandResult<"agent_review_compaction_hooks">>({kind: 'ref', resolve: () => codec109.shape})},

@@ -4,9 +4,6 @@ import assert from 'node:assert/strict';
 import {openFixtureConnection} from '../original/agent/sqlite-fixture-owner.mts';
 import {WorkerConnection} from '../../src/storage/native-sqlite/worker-connection.mts';
 import {sqliteLibraryResource} from '../../src/app/sqlite-library-resource.mts';
-import {capture} from '../../src/runtime-plugins/literature-analysis/capture.mts';
-import {AiError} from '../../src/ai/error.mts';
-import {FromSqlConversionFailure} from '../../src/storage/sql-values.mts';
 
 test('physical typed rows keep duplicate names, raw text and exact integers across steps and reset', async () => {
   const db = await openFixtureConnection(); db.configure('integerMode', 'number');
@@ -24,24 +21,6 @@ test('physical typed rows keep duplicate names, raw text and exact integers acro
     await statement.reset(); await statement.bind([]);
     assert.deepEqual(await statement.getTyped(), first);
   } finally {await statement.finalize(); await db.close();}
-});
-
-test('original analysis JSON failure precedes invalid identifier and later invalid UTF8 text', async () => {
-  const db = await openFixtureConnection();
-  try {
-    const sql = {
-      workflow: "select 'workflow','paper','snapshot','failed','provider','model',null,'v1',null,1,null,'old','now',null,null where ?1 is not null",
-      latest: "select 'workflow' where ?1 is not null",
-      turns: "select 'turn','workflow',0,'paper_overview','interrupted',null,'old',null where ?1 is not null",
-      attempts: "select x'ff','turn',1,'interrupted','broken','provider','model',null,null,null,null,null,null,null,null,null,'old',null,null,null,null,null,null,null,null,null,null,cast(x'ff' as text) where ?1 is not null",
-    };
-    await assert.rejects(capture(db, {kind: 'get', workflowId: 'workflow'}, sql), error => {
-      assert.ok(error instanceof AiError && error.kind === 'Database');
-      assert.ok(error.databaseError instanceof FromSqlConversionFailure);
-      assert.equal(error.databaseError.column, 4); assert.equal(error.databaseError.sqlType, 'Text'); return true;
-    });
-    assert.equal(db.inTransaction, false);
-  } finally {await db.close();}
 });
 
 test('native binding preserves negative zero as REAL before SQL evaluates the parameter', async () => {

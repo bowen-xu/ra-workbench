@@ -13,9 +13,15 @@ import {AiError} from '../../../../../src/ai/error.mts';
 import type {LlmModelSelection} from '../../../../../src/ai/reading-contracts.mts';
 import type {OverviewHost} from '../../../../../src/ai/overview-execution.mts';
 import {hashText,validateEvidenceBundle,type AiRun,type GenerationMessage,type GenerationResponse,type ProviderUsage} from '../../../../../src/ai/generation-support.mts';
-import {providerMessagesInput} from '../../../../../src/ai/shared-responses.mts';
+import {providerMessagesInput,callPreparedText,callPreparedTextSubmission,callPreparedVision,callPreparedVisionSubmission} from '../../../../../src/ai/shared-responses.mts';
 import {failTaskStage} from '../../../../../src/ai/run-tasks.mts';
-import {DoclingExecution} from '../../../../../src/ai/docling-execution.mts';
+import type {AgentModelResolver, PreparedAgentModel} from '../../../../../src/agent/model.mts';
+import type {ProviderInput} from '../../../../../src/ai/generation-contracts.mts';
+class ModelExecution {
+  constructor(private readonly store: AppStore, private readonly models: AgentModelResolver, private readonly sessions: AgentSessionService | null) {}
+  async prepareModel(selection: LlmModelSelection): Promise<PreparedAgentModel> {try {return await this.models.prepare('Review', {providerId: selection.providerId, modelId: selection.modelId, reasoningEffort: selection.reasoningEffort, serviceTier: null});} catch {throw new AiError('Provider', 'invalid_request');}}
+  async execute(model: PreparedAgentModel, input: ProviderInput, shared: readonly [string, string] | null, cancellation: CancellationSignal | null) {const hasImages = input.messages.some(message => message.images.length > 0); let response; if (this.sessions && shared) response = await (hasImages ? callPreparedVisionSubmission : callPreparedTextSubmission)(this.store.clone(), this.sessions, model, input, shared[0], shared[1], cancellation ?? new CancellationSignal()); else if (hasImages) response = await callPreparedVision(model, input, true, null, cancellation); else response = await callPreparedText(model, input, true, 8000, cancellation); return {content: response.content, inputTokens: response.inputTokens, outputTokens: response.outputTokens};}
+}
 import {resolverForPreview,preparedForPreview} from '../../../../../src/ai/agent-configuration/preview.mts';
 import {AgentSessionService} from '../../../../../src/agent/service.mts';
 import type {PreviewResponsesWire} from '../../../../../src/agent/model/responses-transport.mts';
@@ -39,10 +45,10 @@ export class Wire implements PreviewResponsesWire {
 }
 export class Host implements OverviewHost<LlmModelSelection> {
   pageCommitUnknown=false;
-  private constructor(readonly run:AiRun,private readonly store:AppStore,private readonly execution:DoclingExecution,private readonly signal:CancellationSignal,private readonly sessions:AgentSessionService){}
+  private constructor(readonly run:AiRun,private readonly store:AppStore,private readonly execution:ModelExecution,private readonly signal:CancellationSignal,private readonly sessions:AgentSessionService){}
   static async create(f:Fixture,_credentials:JsonCredentialStore,run:AiRun,signal:CancellationSignal,payload:JsonValue){
     const wire=new Wire(payload),models=resolverForPreview(f.store,async(host,selection)=>{assert.equal(host,'Review');const selected=must(selection);assert.deepEqual([selected.providerId,selected.modelId],['openai','gpt-5.6-terra']);const identity:ModelIdentity={providerId:selected.providerId,modelId:selected.modelId,revision:null},capabilities:ModelCapabilities={vision:false,tools:false,parallelTools:false,reasoningEfforts:[]};return preparedForPreview(identity,null,null,capabilities,wire,'00000000-0000-0000-0000-000000000517');});
-    const sessions=await AgentSessionService.fromAppStore(f.store),execution=new DoclingExecution(f.store.clone(),models,sessions);return[new Host(run,f.store.clone(),execution,signal,sessions),wire]as const;
+    const sessions=await AgentSessionService.fromAppStore(f.store),execution=new ModelExecution(f.store.clone(),models,sessions);return[new Host(run,f.store.clone(),execution,signal,sessions),wire]as const;
   }
   async [Symbol.asyncDispose]():Promise<void>{await this.sessions.shutdown();}
   private data<T>(call:(access:GenerationAccess)=>Promise<T>):Promise<T>{return this.store.clone().blocking(async store=>{await using db=await store.connection();return call(new GenerationAccess(db));});}

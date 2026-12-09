@@ -19,7 +19,7 @@ import type {Connection} from '../../src/storage/connection.mts';
 function unused(): never {throw new Error('Synthetic fixture callback must not be invoked');}
 function generation(overrides: Pick<GenerationPolicySource, 'editableTemplate' | 'structured' | 'unreviewedFields'>): GenerationPolicySource {
   return {executeSuggestions: unused, executeResearchTask: unused, taskShape: unused, taskScope: unused, matrixContext: unused,
-    evidencePreview: unused, evidencePersist: unused, executeOverview: unused, runDocling: unused, prepareSubmission: unused,
+    evidencePreview: unused, evidencePersist: unused, executeOverview: unused, prepareSubmission: unused,
     generated: unused, revised: unused, decodeValue: unused, templateResolve: unused, ...overrides};
 }
 function reading(overrides: Pick<PaperReadingSource, 'validationLatestSnapshot' | 'snapshotHash' | 'snapshotEvidenceRows'>): PaperReadingSource {

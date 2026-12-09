@@ -1,12 +1,9 @@
 import type {CommandContext} from './command-context.mts';
 import {decodeAsset, type HostOperation} from './electron-protocol.mts';
 
-/** Physical inputs of the original commands; business algorithms stay in Core.
- * The production build has dynamic writing activation, so the optional static
- * SyncTeX owner is absent and Query.select retains its original runtime path.
- */
+/** Physical inputs of the original commands; business algorithms stay in Core. */
 export function electronCommandPorts(host: (operation: HostOperation) => Promise<unknown>): Pick<CommandContext,
-  'dictionary' | 'download' | 'noteExport' | 'compile'> {
+  'dictionary' | 'download' | 'noteExport'> {
   const assets = {async get(relative: string) {
     const asset = decodeAsset(await host({name: 'resolve-asset', path: '/' + relative, https: false}));
     return asset === null ? null : {bytes: asset.bytes};
@@ -19,6 +16,5 @@ export function electronCommandPorts(host: (operation: HostOperation) => Promise
       return value;
     }},
     noteExport: {assetResolver: () => assets},
-    compile: {agentCompileSynctex: () => null},
   };
 }

@@ -38,17 +38,13 @@ import {validateResearchEvidence as validateResearchEvidenceImpl} from './servic
 import {writeTextResource as writeTextResourceImpl} from './service/structured-hbs.mts';
 import {admitAnalysisOverview as admitAnalysisOverviewImpl} from './service/analysis-workflow/overview/admission.mts';
 import {buildAnalysisOverviewTask as buildAnalysisOverviewTaskImpl} from './service/analysis-workflow/overview.mts';
-import {loadDoclingSnapshot as loadDoclingSnapshotImpl} from './service/analysis-workflow/docling/context.mts';
 import {persistAnalysisDoclingEvidence as persistAnalysisDoclingEvidenceImpl} from './service/analysis-workflow/docling/evidence.mts';
 import {prepareDoclingContext as prepareDoclingContextImpl} from './service/paper-prepare.mts';
 import {preparePaperContext as preparePaperContextImpl} from './service/paper-prepare.mts';
-import {preparePaperReadingContext as preparePaperReadingContextImpl} from './service/paper-prepare.mts';
 import {previewAnalysisOverview as previewAnalysisOverviewImpl} from './service/analysis-workflow/overview.mts';
 import {previewPaperContext as previewPaperContextImpl} from './service/paper-preview.mts';
 import {renderAnalysisTaskPrompt as renderAnalysisTaskPromptImpl} from './service/analysis-workflow/prompt.mts';
-import {renderDoclingOverviewPrompt as renderDoclingOverviewPromptImpl} from './service/analysis-workflow/docling.mts';
 export {SourceReadError} from './service/structured-source.mts';
-export type {AttemptFailure} from './service/analysis-workflow/failure.mts';
 type WithoutOwner<Args extends readonly unknown[]> = Args extends readonly [unknown, ...infer Rest] ? Rest : never;
 
 export interface DecidedTrace {readonly decision: TraceDecision; readonly instanceId: string; readonly requestId: string}
@@ -139,9 +135,6 @@ export class LiteratureTraceService {
   buildAnalysisOverviewTask(...args: WithoutOwner<Parameters<typeof buildAnalysisOverviewTaskImpl>>): ReturnType<typeof buildAnalysisOverviewTaskImpl> {
     return buildAnalysisOverviewTaskImpl(this, ...args);
   }
-  loadDoclingSnapshot(...args: WithoutOwner<Parameters<typeof loadDoclingSnapshotImpl>>): ReturnType<typeof loadDoclingSnapshotImpl> {
-    return loadDoclingSnapshotImpl(this, ...args);
-  }
   persistAnalysisDoclingEvidence(...args: WithoutOwner<Parameters<typeof persistAnalysisDoclingEvidenceImpl>>): ReturnType<typeof persistAnalysisDoclingEvidenceImpl> {
     return persistAnalysisDoclingEvidenceImpl(this, ...args);
   }
@@ -151,9 +144,6 @@ export class LiteratureTraceService {
   preparePaperContext(...args: WithoutOwner<Parameters<typeof preparePaperContextImpl>>): ReturnType<typeof preparePaperContextImpl> {
     return preparePaperContextImpl(this, ...args);
   }
-  preparePaperReadingContext(...args: WithoutOwner<Parameters<typeof preparePaperReadingContextImpl>>): ReturnType<typeof preparePaperReadingContextImpl> {
-    return preparePaperReadingContextImpl(this, ...args);
-  }
   previewAnalysisOverview(...args: WithoutOwner<Parameters<typeof previewAnalysisOverviewImpl>>): ReturnType<typeof previewAnalysisOverviewImpl> {
     return previewAnalysisOverviewImpl(this, ...args);
   }
@@ -162,9 +152,6 @@ export class LiteratureTraceService {
   }
   renderAnalysisTaskPrompt(...args: WithoutOwner<Parameters<typeof renderAnalysisTaskPromptImpl>>): ReturnType<typeof renderAnalysisTaskPromptImpl> {
     return renderAnalysisTaskPromptImpl(this, ...args);
-  }
-  renderDoclingOverviewPrompt(...args: WithoutOwner<Parameters<typeof renderDoclingOverviewPromptImpl>>): ReturnType<typeof renderDoclingOverviewPromptImpl> {
-    return renderDoclingOverviewPromptImpl(this, ...args);
   }
   static error(code: string, message: string): NativeHostError {return traceError(code, message);}
   available(): void {

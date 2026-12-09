@@ -5,10 +5,9 @@ import {createServer} from 'node:net';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
-import {MetadataHttp} from '../../../../src/runtime-plugins/metadata-http.mts';
+import {MetadataHttp, type MetadataHttpBody, type MetadataHttpError} from '../../../../src/runtime-plugins/metadata-http.mts';
 import {timeout} from '../../ai/provider-original/fixture.mts';
 import type {SerdeResult} from '@research-assistant/workbench-backend-sdk/serde';
-import type {DoiHttpBodyV1,DoiHttpErrorV1} from '@research-assistant/workbench-backend-sdk/doi-metadata';
 const WAIT = 15000;
 /** Future execution must place both listener and every client/child outside the
  * sandbox in the same network namespace, as required by AGENTS.md. */
@@ -30,11 +29,11 @@ async function server(response: Buffer) {
   await new Promise<void>((resolve, reject) => {listener.once('error', reject); listener.listen(0, '127.0.0.1', resolve);});
   const address = listener.address(); assert.ok(address !== null && typeof address === 'object'); return {url:new URL(`http://127.0.0.1:${address.port}/fixture`), task:timeout(WAIT, received.promise), listener};
 }
-async function read(response: string, limit: number): Promise<SerdeResult<DoiHttpBodyV1,DoiHttpErrorV1>> {
+async function read(response: string, limit: number): Promise<SerdeResult<MetadataHttpBody,MetadataHttpError>> {
   const fixture = await server(Buffer.from(response,'latin1')); await using http = MetadataHttp.new(); const result = await timeout(WAIT,http.get(fixture.url,'application/json',limit)); await fixture.task; return result;
 }
-function ok(result: SerdeResult<DoiHttpBodyV1,DoiHttpErrorV1>): DoiHttpBodyV1 {assert.ok('Ok' in result); return result.Ok;}
-function error(result: SerdeResult<DoiHttpBodyV1,DoiHttpErrorV1>): DoiHttpErrorV1 {assert.ok('Err' in result); return result.Err;}
+function ok(result: SerdeResult<MetadataHttpBody,MetadataHttpError>): MetadataHttpBody {assert.ok('Ok' in result); return result.Ok;}
+function error(result: SerdeResult<MetadataHttpBody,MetadataHttpError>): MetadataHttpError {assert.ok('Err' in result); return result.Err;}
 test('retains_original_get_headers_content_type_and_body', async () => {
   const f = await server(Buffer.from('HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=UTF-8\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}')); await using http = MetadataHttp.new(); const result = ok(await http.get(f.url,'application/json',2)), request = await f.task;
   assert.ok(request.startsWith('GET /fixture HTTP/1.1\r\n')); const headers = request.toLowerCase(); assert.ok(headers.includes('accept: application/json\r\n')); assert.ok(headers.includes('user-agent: researchassistant/0.1 (local desktop research tool)\r\n'));

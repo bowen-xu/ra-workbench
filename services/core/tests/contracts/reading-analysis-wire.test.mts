@@ -5,7 +5,6 @@ import type {PaperAiReadingContextItem, PaperAiReadingRegion} from '@research-as
 import type {AiOverviewProfileContext} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import type {AiMatrixSynthesisContext} from '@research-assistant/workbench-backend-sdk/generation';
 import {PaperAiReadingPrepareResultSerde, PaperContextSnapshotSerde, SourceLocationSerde} from '../../src/ai/paper-reading-contracts.wire.mts';
-import {PaperAnalysisStartDraftSerde, DoclingPaperOverviewDraftSerde, type PaperAnalysisStartDraft} from '../../src/ai/paper-analysis-contracts.wire.mts';
 import {AiTaskPreviewSerde, LlmModelRouteDraftSerde, type AiTaskPreview} from '../../src/ai/model.wire.mts';
 import {TaskScopeFingerprintSerde} from '../../src/ai/run-repository/preview.wire.mts';
 
@@ -49,37 +48,6 @@ test('snapshot, source location and reading handoff retain nested regions and or
     attachments: [{attachmentId: 'attachment', contentSha256: 'a'.repeat(64), parseRunId: 'parse', ordinal: revision}],
     items: [{...snapshotItem, imageContentSha256: null}], createdAt: 'created'});
   roundTrip(SourceLocationSerde, {sourceId: 'source', id: 'item', attachmentId: 'attachment', regions});
-});
-
-function analysisDraft(): PaperAnalysisStartDraft {
-  return {regenerate: false, clientRequestId: 'request', paperId: 'paper', attachmentIds: ['attachment'],
-    overviewProfileSelectionRevision: revision, paperTemplateRef: {templateResourceId: 'template', templateResourceRevision: revision},
-    modelSelection, imageAssets: [{contextItemId: 'item', dataUrl: 'data:image/png;base64,AA=='}], skillSourceIds: ['skill'],
-    resourceInputs: [{type: 'text', text: '🧪 来源', textElements: [{startUtf16: 0n, endUtf16: 2n, itemIndex: 1n}]},
-      {type: 'skill', name: '阅读', identity: {environment_id: 'environment', source_id: 'skill', revision: 'revision'}}]};
-}
-
-test('reading and analysis drafts consume the original shared model, template and user-input owners', () => {
-  const draft = analysisDraft();
-  roundTrip(PaperAnalysisStartDraftSerde, draft);
-  roundTrip(PaperAnalysisStartDraftSerde, {...draft, paperTemplateRef: {portraitCandidateId: 'portrait', portraitRevision: revision}});
-  roundTrip(DoclingPaperOverviewDraftSerde, {paperId: 'paper', attachmentIds: ['attachment'], contextSnapshotId: 'snapshot',
-    overviewProfileSelectionRevision: revision, paperTemplateRef: draft.paperTemplateRef, modelSelection,
-    imageAssets: draft.imageAssets, sharedConversationId: '00000000-0000-0000-0000-000000000001', sharedRequestId: '00000000-0000-0000-0000-000000000002'});
-});
-
-test('analysis input keeps original missing defaults and strict nested rejection', () => {
-  const decoded = PaperAnalysisStartDraftSerde.decode(Buffer.from('{"clientRequestId":"request","paperId":"paper","attachmentIds":[],"overviewProfileSelectionRevision":9007199254740993,"imageAssets":[]}'));
-  assert.deepEqual(decoded, {regenerate: false, clientRequestId: 'request', paperId: 'paper', attachmentIds: [],
-    overviewProfileSelectionRevision: revision, paperTemplateRef: null, modelSelection: null, imageAssets: [], skillSourceIds: [], resourceInputs: []});
-  const text = Buffer.from(PaperAnalysisStartDraftSerde.encode(analysisDraft())).toString();
-  for (const malformed of [
-    text.replace('"modelSelection":{', '"modelSelection":{"unknown":true,'),
-    text.replace('"templateResourceRevision":9007199254740993', '"templateResourceRevision":1.0'),
-    text.replace('"type":"skill"', '"type":"unknown"'),
-    text.replace('"regenerate":false', '"regenerate":false,"regenerate":true'),
-    text.replace('"clientRequestId":"request"', '"clientRequestId":"request","unknown":true'),
-  ]) assert.throws(() => PaperAnalysisStartDraftSerde.decode(Buffer.from(malformed)), SerdeError);
 });
 
 test('task preview and scope fingerprint preserve SDK template flattening, matrix inputs and evidence identity', () => {

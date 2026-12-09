@@ -11,13 +11,13 @@ import {ListRequest} from '../../src/agent/catalog-commands.mts';
 const bytes = (text: string): Uint8Array => Buffer.from(text);
 const id = '20000000-0000-4000-8000-000000000001';
 
-test('all 316 retained command names and wire parameter names retain their frozen source order', async () => {
+test('all 313 retained command names and wire parameter names retain their frozen source order', async () => {
   const inventory = JSON.parse(await readFile(new URL('../../src/app/commands/arguments.sources.json', import.meta.url), 'utf8')) as {
     sourceCommit: string; commands: {name: string; source: {file: string; line: number; sha256: string; params: {name: string; type: string}[]}}[];
   };
   assert.equal(inventory.sourceCommit, 'c54f79601cc6bd5fb778b939535a4ef95dd32d70');
   const names = Object.keys(commandArgumentCodecs);
-  assert.equal(names.length, 316);
+  assert.equal(names.length, 313);
   // Retired runtime plugin operations are completely removed from Core command tables
   // after PluginNativeOperationService retirement; they run only through `request_plugin_operation`.
   const bound: readonly string[] = originalCommandBindings.map(binding => binding.name);
@@ -98,10 +98,6 @@ test('nullable u16 limits retain their upper bound', () => {
 test('signed integers and float arguments preserve original JSON number categories', () => {
   assert.equal(decodeCommandArguments('structured_get_resource_version', bytes('{"resourceId":"resource","revision":9223372036854775807}')).revision, 9223372036854775807n);
   assert.throws(() => decodeCommandArguments('structured_get_resource_version', bytes('{"resourceId":"resource","revision":1.0}')));
-  const synctexHead = '"resultId":"res","conversationId":"conv","requestId":"req","turnId":"turn","contextSnapshotId":"snap","manuscriptId":"ms","leaseId":"lease","manifestHash":"hash"';
-  const result = decodeCommandArguments('inverse_agent_compile_synctex', bytes(`{${synctexHead},"page":1,"x":1,"y":-0.0}`));
-  assert.equal(result.x, 1);
-  assert.ok(Object.is(result.y, -0));
 });
 
 test('byte-vector codec reconstructs Uint8Array without accepting float bytes', () => {

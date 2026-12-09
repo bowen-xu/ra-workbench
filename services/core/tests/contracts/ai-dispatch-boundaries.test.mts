@@ -16,14 +16,11 @@ import {AiRunManager} from '../../src/ai/run-manager.mts';
 import {executeOverview} from '../../src/ai/overview-task.mts';
 import {executeResearchTask} from '../../src/ai/research-task.mts';
 import {executeSuggestions, start} from '../../src/ai/suggestion-task.mts';
-import {runDoclingPaperOverview} from '../../src/ai/paper-overview-docling.mts';
-import {NativeDoclingHost, DoclingExecution} from '../../src/ai/docling-execution.mts';
 import {previewContext} from '../../src/ai/paper-context/preview.mts';
 import {prepareSources} from '../../src/ai/paper-generation.mts';
 import {CancellationSignal} from '../../src/ai/provider/cancellation.mts';
 import {DoclingPreparation} from '../../src/docling/preparation.mts';
 import type {DoclingParseRunDetail} from '../../src/docling/model.mts';
-import type {DoclingPaperOverviewDraft} from '../../src/ai/paper-analysis-contracts.mts';
 import {LiteratureTraceService} from '../../src/runtime-plugins/literature-trace/service.mts';
 import {RuntimePluginCatalog} from '../../src/runtime-plugins/index.mts';
 import {temporaryDirectory} from '../original/platform/service-original-fixture.mts';
@@ -38,13 +35,11 @@ async function fixture(t: TestContext) {
   const models = AgentModelResolver.fromAppStore(store, credentials);
   const app = new NodeApplicationHandle({identifier: 'synthetic.app', version: '0.0.0', isDebugBuild: true, usesDevelopmentData: true,
     paths: {data: root, configuration: root, cache: root, home: root, resources: root, development: root}, runtimeEvents: new RuntimeEvents(() => undefined)});
-  const draft: DoclingPaperOverviewDraft = {paperId: randomUUID(), attachmentIds: [randomUUID()], contextSnapshotId: null,
-    overviewProfileSelectionRevision: 1n, paperTemplateRef: null, modelSelection: null, imageAssets: [], sharedConversationId: null, sharedRequestId: null};
-  return {root, store, credentials, models, app, draft};
+  return {root, store, credentials, models, app};
 }
 
 test('absent Native binding follows the original policy boundary for all dispatchers', async t => {
-  const {store, app, credentials, models, draft} = await fixture(t), sentinel = new AiError('CapabilityUnavailable', 'synthetic policy');
+  const {store, app, credentials} = await fixture(t), sentinel = new AiError('CapabilityUnavailable', 'synthetic policy');
   assert.equal(store.nativeNoteTrace(), null);
   const policy = t.mock.method(store, 'requireGenerationPolicySource', () => {throw sentinel;});
   const signal = new CancellationSignal(), sequence = {load: () => 0n, fetchAdd: (_value: bigint) => 0n};
@@ -52,23 +47,8 @@ test('absent Native binding follows the original policy boundary for all dispatc
   for (const [execute, taskKind] of [[executeOverview, 'paper_profile_classification'], [executeResearchTask, 'reference_extraction'], [executeSuggestions, 'paper_suggestions']] as const) {
     await assert.rejects(execute(app, store, credentials, {...run, taskKind}, signal, sequence), cause => cause === sentinel);
   }
-  await assert.rejects(runDoclingPaperOverview(store, credentials, models, draft, null, null), cause => cause === sentinel);
-  assert.equal(policy.mock.callCount(), 4);
+  assert.equal(policy.mock.callCount(), 3);
   await assert.rejects(start(app, store, credentials, new AiRunManager(), diagnosticDraft('synthetic')), cause => cause instanceof AiError && cause.code() === 'capability_unavailable');
-});
-
-test('Native Docling dispatch retains the selected service, package and Core execution owner', async t => {
-  const {store, credentials, models, draft} = await fixture(t), service = new LiteratureTraceService(new RuntimePluginCatalog(null));
-  const key = 'a'.repeat(64), sentinel = new Error('synthetic preparation stopped');
-  const bound = store.withNativeNoteTrace({service, packageKey: key});
-  let prepared = false;
-  t.mock.method(NativeDoclingHost.prototype, 'prepare', async function (this: NativeDoclingHost, received: DoclingPaperOverviewDraft) {
-    prepared = true; assert.equal(received, draft); assert.equal(this.store, bound); assert.equal(this.credentials, credentials);
-    assert.equal(this.service, service); assert.equal(this.key, key); assert.ok(this.execution instanceof DoclingExecution);
-    throw sentinel;
-  });
-  await assert.rejects(runDoclingPaperOverview(bound, credentials, models, draft, null, null), cause => cause === sentinel);
-  assert.equal(prepared, true);
 });
 
 test('paper preview unwraps Native success and preserves the exact wire refusal', async t => {

@@ -20,7 +20,7 @@ export async function fixture(t: TestContext, additionalCapabilities: readonly s
   const directory = path.join(p.root.path, 'writing'), source = path.resolve('tests/fixtures/native-resources-v1/literature');
   for (const name of await readdir(source)) if (name.endsWith('.sql')) await copyFile(path.join(source, name), path.join(directory, 'data', name));
   const manifest = await readManifest(path.join(directory, 'manifest.json'));
-  for (const id of [ATTACHMENTS_CAPABILITY, sdk.catalog.CAPABILITY_ID, sdk.catalog_save.CAPABILITY_ID, ...additionalCapabilities]) array(manifest.provides ?? null).push({id, version: 1n});
+  for (const id of [ATTACHMENTS_CAPABILITY, sdk.catalog.CAPABILITY_ID, ...additionalCapabilities]) array(manifest.provides ?? null).push({id, version: 1n});
   const key = await writeManifest(p.root, p.catalog, manifest), owner = new LiteratureTraceService(p.catalog);
   const database = f.store.sharedAgentConnection(), originalLock = database.lock.bind(database);
   let held = 0, recoveries = 0, starts = 0, request = 0, disposed = 0;

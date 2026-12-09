@@ -51,7 +51,6 @@ export interface AppGateways {
   agentSteeringRecoveryGateway: typeof Agent.agentSteeringRecoveryGateway;
   agentInputQueueGateway: AgentInputQueueGateway & Partial<AgentQueueEditInspection<AgentWritingQueueEditRequest>>;
   agentInputQueuePreviewGateway: typeof Agent.agentInputQueuePreviewGateway;
-  agentCompileResultGateway: typeof Agent.agentCompileResultGateway;
   agentSubtaskGateway: typeof Agent.agentSubtaskGateway;
   agentChildSpawnGateway: typeof Agent.agentChildSpawnGateway;
   agentChildCreationStatusGateway: typeof Agent.agentChildCreationStatusGateway;

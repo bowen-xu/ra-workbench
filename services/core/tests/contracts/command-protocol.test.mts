@@ -53,6 +53,5 @@ test('original physical command ports consume fixed assets and finite host effec
   const resolver = ports.noteExport.assetResolver(); assert.equal(resolver, ports.dictionary);
   await resolver.get('resources/note-pdf-fonts/KaTeX_Main-Regular.ttf');
   assert.deepEqual(operations.at(-1), {name: 'resolve-asset', path: '/resources/note-pdf-fonts/KaTeX_Main-Regular.ttf', https: false});
-  assert.equal(ports.compile.agentCompileSynctex(), null);
   assert.throws(() => decodeHostOperation({name: 'reveal-items', paths: ['valid', 1]}));
 });

@@ -14,7 +14,6 @@ import {AnalysisSupportError} from '../../src/ai/analysis-support.mts';
 import {VectorError} from '../../src/semantic-engine/error.mts';
 import {StorageError} from '../../src/storage/error.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
-import {Error as HistoryError} from '../../src/runtime-plugins/literature-analysis/failure.mts';
 import {AnalysisError, originalError} from '../../src/runtime-plugins/literature-analysis/error.mts';
 import {QueueStorageError} from '../../src/agent/repository/input-queue.mts';
 import {submissionError} from '../../src/agent/repository/input-queue/admission.mts';
@@ -67,17 +66,6 @@ test('semantic conversion retains all original vector categories and the owned k
   }
 });
 
-test('history conversion retains actual AI, Native and storage error owners', () => {
-  const ai = new AiError('TemporaryUnavailable'), native = NativeHostError.new('source_unavailable', 'safe');
-  native.packageKey = 'package'; native.requestId = 'native-request'; native.instanceId = 'instance';
-  assert.deepEqual(HistoryError.from(ai).value, {kind: 'Original', error: ai});
-  const history = HistoryError.from(native); assert.deepEqual(history.value, {kind: 'Native', error: native});
-  assert.equal(history.intoAi('package').kind, 'NativeWorkflow'); assert.equal(native.requestId, 'native-request');
-  const storage = new StorageError('Database'), wrapped = HistoryError.from(storage).value;
-  assert.equal(wrapped.kind, 'Original'); if (wrapped.kind !== 'Original') throw new Error('wrong history owner');
-  assert.equal(wrapped.error.kind, 'Storage'); assert.equal(wrapped.error.detail, storage);
-});
-
 test('analysis conversion retains the original database, validation and Core AI causes', () => {
   const db = new Error('synthetic database failure'), ai = new AiError('Canceled'), support = new AnalysisSupportError(ai);
   assert.equal(originalError(new AnalysisError('Database', db)).databaseError, db);
@@ -87,8 +75,8 @@ test('analysis conversion retains the original database, validation and Core AI 
   for (const [context, expected] of [['invalidInput', 'InvalidInput'], ['conflict', 'InvalidInput'], ['budget', 'InvalidInput'], ['unavailable', 'TemporaryUnavailable'], ['corrupt', 'TemporaryUnavailable']] as const) assert.equal(AnalysisSupportError.paperContext(context).intoAiError().kind, expected);
 });
 
-test('semantic, history and analysis entries leave foreign exceptions with the original owner', () => {
-  const entries = [SemanticIndexError.fromVector, KnowledgeError.fromSemanticIndex, HistoryError.from, originalError, AnalysisSupportError.paperContext];
+test('semantic and analysis entries leave foreign exceptions with the original owner', () => {
+  const entries = [SemanticIndexError.fromVector, KnowledgeError.fromSemanticIndex, originalError, AnalysisSupportError.paperContext];
   for (const error of foreign()) for (const convert of entries) assert.throws(() => convert(error), value => Object.is(value, error));
   assert.throws(() => AnalysisSupportError.paperContext('not-a-paper-context-error'), value => value === 'not-a-paper-context-error');
 });

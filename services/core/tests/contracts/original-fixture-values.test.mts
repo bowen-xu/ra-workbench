@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, rm} from 'node:fs/promises';
 import path from 'node:path';
 import {setImmediate} from 'node:timers/promises';
-import {DuplicateCandidateBitsV1Serde, F64BitsV1, type DuplicateCandidateBitsV1} from '@research-assistant/workbench-backend-sdk/duplicate-review';
 import {EvidenceMatrixDraftSerde} from '@research-assistant/workbench-backend-sdk/evidence-matrix';
+import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
 import {PluginDataError} from '../../src/data-interface/plugin-resources.mts';
 import {OriginalSqlFailure} from '../../src/data-interface/original-sql-failure.mts';
@@ -31,9 +31,9 @@ function gate() {
 }
 
 test('required original fixture values preserve false, zero, empty text and opaque identity', () => {
-  const opaque = F64BitsV1.fromF64(-0);
+  const opaque = {raw: -0, label: 'signed-zero'};
   for (const value of [false, 0, 0n, '', opaque] as const) assert.equal(requiredValue(value), value);
-  assert.equal(requiredValue(opaque).toF64(), -0);
+  assert.ok(Object.is(requiredValue(opaque).raw, -0));
   assert.throws(() => requiredValue(null), /original fixture value required/);
   assert.throws(() => requiredValue(undefined), /original fixture value required/);
 });
@@ -93,12 +93,17 @@ test('owned matrix fixture DTOs retain separate arrays, exact revisions and thei
   assert.deepEqual(populated.statements[0]?.evidenceAnchorIds, ['matrix-first-anchor']);
 });
 
-test('owned codec copies preserve opaque SDK constructors and exact floating point bits', () => {
-  const original: DuplicateCandidateBitsV1 = {id: 'candidate', leftItemId: 'left', leftTitle: 'Original', rightItemId: 'right', rightTitle: 'Synthetic', reason: 'doi', confidenceBits: F64BitsV1.fromF64(-0)};
-  const changed = copyDto(original, DuplicateCandidateBitsV1Serde);
-  changed.leftTitle = 'Edited'; assert.equal(original.leftTitle, 'Original');
-  assert.ok(changed.confidenceBits instanceof F64BitsV1); assert.notEqual(changed.confidenceBits, original.confidenceBits);
-  assert.equal(changed.confidenceBits.asString(), original.confidenceBits.asString()); assert.ok(Object.is(changed.confidenceBits.toF64(), -0));
+test('owned codec copies preserve exact serde structure without mutating source', () => {
+  interface SampleDto {readonly id: string; readonly title: string; readonly count: bigint}
+  const SampleSerde = defineSerde<SampleDto>({kind: 'struct', denyUnknown: true, fields: {
+    id: {shape: {kind: 'string'}},
+    title: {shape: {kind: 'string'}},
+    count: {shape: {kind: 'i64'}},
+  }});
+  const original: SampleDto = {id: 'candidate', title: 'Original', count: 9007199254740993n};
+  const changed = copyDto(original, SampleSerde);
+  changed.title = 'Edited'; assert.equal(original.title, 'Original');
+  assert.equal(changed.count, 9007199254740993n);
 });
 
 

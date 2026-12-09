@@ -6,7 +6,6 @@ import {NativeProfile} from '../../src/runtime-plugins/native/profile.mts';
 import {PluginDataError} from '../../src/data-interface/plugin-resources.mts';
 import {DataError} from '../../src/data-interface/error.mts';
 import {KnowledgeRouteError} from '../../src/ai/knowledge-contracts.mts';
-import {native as workflowNative} from '../../src/runtime-plugins/literature-analysis/workflow-failure.mts';
 import {host, consumption} from '../../src/agent/note-submission/native-diagnostic.mts';
 import {Resource} from '../../src/agent/note-submission/source.mts';
 
@@ -23,7 +22,6 @@ function dataError() {
 }
 const nativeConversions: readonly ((cause: unknown) => unknown)[] = [
   cause => KnowledgeRouteError.from(cause),
-  cause => workflowNative(cause, 'validation', 'rolledBack'),
   cause => host(receipt, packageKey, cause),
 ];
 function rejectsUnrecognized(conversions: readonly ((cause: unknown) => unknown)[], values: readonly unknown[]) {
@@ -37,8 +35,6 @@ function rejectsUnrecognized(conversions: readonly ((cause: unknown) => unknown)
 test('Native conversion entries retain original identity, phase and diagnostic fields', () => {
   const cause = nativeError(), before = new TextDecoder().decode(NativeHostErrorSerde.encode(cause));
   assert.equal(KnowledgeRouteError.from(cause), cause);
-  const workflow = workflowNative(cause, 'validation', 'rolledBack'); assert.equal(workflow.code, cause.code); assert.equal(workflow.message, cause.message);
-  assert.ok(workflow.nativeFailure); assert.equal(requireJsonObject(workflow.nativeFailure).phase, 'validation'); assert.equal(requireJsonObject(workflow.nativeFailure).outcome, 'rolledBack');
   const note = host(receipt, 'fallback', cause); assert.equal(note.kind, 'Native'); assert.ok(note.diagnostic);
   assert.equal(note.diagnostic.nativeRequestId, cause.requestId); assert.equal(note.diagnostic.requestId, receipt.requestId);
   assert.equal(note.diagnostic.packageKey, packageKey); assert.equal(note.diagnostic.instanceId, cause.instanceId); assert.equal(note.diagnostic.exitCode, 7);

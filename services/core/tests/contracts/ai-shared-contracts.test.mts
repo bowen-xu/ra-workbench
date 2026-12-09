@@ -1,9 +1,5 @@
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
 import {test} from 'node:test';
-import sqlite3 from '@appthreat/sqlite3';
-import {AgentEvent, encodeAgentEvent} from '@research-assistant/agent-core/protocol';
-import {AnalysisJournal, AnalysisSupportError} from '../../src/ai/analysis-support.mts';
 import {AiError} from '../../src/ai/error.mts';
 import {HttpCatalogTransport} from '../../src/ai/codex-model-catalog/transport.mts';
 import {CLIENT_VERSION} from '../../src/ai/codex-model-catalog/index.mts';
@@ -31,20 +27,4 @@ test('catalog GET retains the authorized request and disposes revocation waits a
       assert.equal(wire.mock.callCount(), 1); assert.ok(revocationSignal?.aborted); assert.equal(settled, true);
     } finally {wire.mock.restore(); epoch.close();}
   }
-});
-
-test('analysis completion checks the original projected turn outcome before accepting a candidate', async () => {
-  const db = await sqlite3.open(':memory:');
-  try {
-    await db.exec('create table agent_paper_analysis_submissions(attempt_id text, conversation_id text, turn_id text); create table agent_items(conversation_id text, ordinal integer, payload_json text);');
-    const conversation = randomUUID(), turn = randomUUID(), request = randomUUID(), context = randomUUID(), attempt = randomUUID(), journal = new AnalysisJournal(db);
-    await journal.ensureCompleted(attempt);
-    await db.run('insert into agent_paper_analysis_submissions values(?1,?2,?3)', [attempt, conversation, turn]);
-    const started = AgentEvent.new(conversation, 1n, 0n, request, {type: 'turnStarted', taskKind: 'regular', turnId: turn, contextSnapshotId: context, model: {providerId: 'fixture', modelId: 'fixture', revision: null}});
-    await db.run('insert into agent_items values(?1,0,?2)', [conversation, Buffer.from(encodeAgentEvent(started)).toString()]);
-    await assert.rejects(journal.ensureCompleted(attempt), cause => cause instanceof AnalysisSupportError && cause.error.code() === 'temporary_unavailable');
-    const finished = AgentEvent.new(conversation, 2n, 0n, request, {type: 'turnFinished', turnId: turn, outcome: 'completed'});
-    await db.run('insert into agent_items values(?1,1,?2)', [conversation, Buffer.from(encodeAgentEvent(finished)).toString()]);
-    await journal.ensureCompleted(attempt);
-  } finally {await db.close();}
 });

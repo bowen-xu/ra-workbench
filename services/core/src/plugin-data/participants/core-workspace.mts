@@ -16,6 +16,7 @@ const SCOPE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const ADOPTED_ROOT_RE = /^[a-z][a-z0-9_]{0,63}$/u;
 const MAX_TEXT_BYTES = 8 * 1024 * 1024;
 const MAX_BINARY_BYTES = 16 * 1024 * 1024;
+const MAX_READ_BINARY_BYTES = 256 * 1024 * 1024;
 
 export function validateRelative(raw: string, allowEmpty = false): string {
   if (raw === '' && allowEmpty) return '';
@@ -231,7 +232,11 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
         const full = await assertNoSymlinks(root, relativePath);
         const info = await stat(full).catch(() => undefined);
         if (info === undefined || !info.isFile()) throw new ParticipantError('not_found', '工作区文件不存在。');
-        if (info.size > MAX_BINARY_BYTES) throw new ParticipantError('file_too_large', '文件超过 12 MiB 单帧读取上限。');
+        const requestedMax = record.maxBytes;
+        const limit = typeof requestedMax === 'number' && Number.isSafeInteger(requestedMax) && requestedMax > 0
+          ? Math.min(requestedMax, MAX_READ_BINARY_BYTES)
+          : MAX_BINARY_BYTES;
+        if (info.size > limit) throw new ParticipantError('file_too_large', '文件超过单帧读取上限。');
         const bytes = await readFile(full);
         return {
           relativePath,

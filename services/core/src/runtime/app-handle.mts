@@ -21,7 +21,6 @@ import type {ApplicationUpdate} from '../application-update.mts';
 import type {ContentGcManager} from '../content/gc-manager.mts';
 import type {NoteExportAssetReader,NoteIndexManager,NoteTransferManager,NoteAssetManager} from '../notes/index.mts';
 import type {NoteExportJobs} from '../note-export/index.mts';
-import type {CompileManager} from '../compile-activity.mts';
 import type {RuntimePluginCatalog} from '../runtime-plugins/index.mts';
 import type {PluginDataService} from '../plugin-data/service.mts';
 import type {NativePreviewService} from '../runtime-plugins/native/index.mts';
@@ -37,7 +36,7 @@ export interface ApplicationServices {
   HookConsentService:HookConsentService;EmbeddingAccess:EmbeddingAccess;JsonCredentialStore:JsonCredentialStore;
   CodexAppServerManager:CodexAppServerManager;DoclingServiceManager:DoclingServiceManager;WordExplanationManager:WordExplanationManager;
   ApplicationUpdate:ApplicationUpdate;AiRunManager:AiRunManager;
-  ContentGcManager:ContentGcManager;CompileManager:CompileManager;NoteExportAssetReader:NoteExportAssetReader;
+  ContentGcManager:ContentGcManager;NoteExportAssetReader:NoteExportAssetReader;
   NoteIndexManager:NoteIndexManager;NoteTransferManager:NoteTransferManager;NoteAssetManager:NoteAssetManager;NoteExportJobs:NoteExportJobs;
   RuntimePluginCatalog:RuntimePluginCatalog;PluginDataService:PluginDataService;NativePreviewService:NativePreviewService;LiteratureTraceService:LiteratureTraceService;PluginCacheService:PluginCacheService;BrowserConnector:BrowserConnector;
 }

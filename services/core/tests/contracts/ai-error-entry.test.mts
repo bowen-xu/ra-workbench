@@ -6,7 +6,6 @@ import {StorageError} from '../../src/storage/error.mts';
 import {KnowledgeError, SemanticIndexError, KnowledgeCommandError, CaptureCommandError, CaptureTechnicalError} from '../../src/ai/knowledge-contracts.mts';
 import {SqlRepositoryError} from '../../src/agent/repository/sql-error.mts';
 import {providerError} from '../../src/ai/shared-responses.mts';
-import {original} from '../../src/runtime-plugins/literature-analysis/workflow-failure.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
 
 function rejectsSame(convert: (cause: unknown) => unknown, values: readonly unknown[]) {
@@ -56,15 +55,7 @@ test('shared provider conversion preserves original model status and its closed 
   assert.equal(converted.kind, 'RateLimited'); assert.equal(converted.modelError, cause); assert.equal(converted.modelError?.status, 429);
 });
 
-test('analysis workflow conversion keeps the original SQL outcome and safe diagnostic', () => {
-  const cause = Object.assign(new Error('PRIVATE_SYNTHETIC_SQL'), {errno: 5}), wire = original(AiError.fromDatabase(cause), 'source-read', 'rolledBack');
-  assert.equal(wire.code, 'storage_error'); const diagnostic = wire.nativeFailure;
-  assert.ok(diagnostic !== null && typeof diagnostic === 'object' && 'phase' in diagnostic && 'outcome' in diagnostic);
-  assert.equal(diagnostic.phase, 'source-read'); assert.equal(diagnostic.outcome, 'rolledBack');
-  assert.equal(JSON.stringify(wire).includes('PRIVATE_SYNTHETIC_SQL'), false);
-});
-
 test('AI entry conversions propagate unexpected thrown values without replacing their identities', () => {
   const values = [...malformed, new Error('synthetic internal failure'), NativeHostError.new('fixture', 'safe')];
-  for (const convert of [AiCommandError.from, KnowledgeCommandError.from, CaptureCommandError.from, CaptureTechnicalError.from, providerError, (cause: unknown) => original(cause, 'source-read', 'notStarted')]) rejectsSame(convert, values);
+  for (const convert of [AiCommandError.from, KnowledgeCommandError.from, CaptureCommandError.from, CaptureTechnicalError.from, providerError]) rejectsSame(convert, values);
 });

@@ -18,7 +18,7 @@ import { createAgentWorkspaceDiscardGateway } from "@research-assistant/data/age
 import { createAgentNoteContextGateway, createAgentNoteSubmissionGateway, createAgentNoteRecoveryGateway, createAgentNoteReviewGateway } from "@research-assistant/data/agent";
 import { createAgentArchiveGateway, createAgentConversationExportGateway, createAgentMetadataGateway, createAgentCreationGateway, createAgentSearchGateway } from "@research-assistant/data/agent";
 import { createAgentApplicationGateway, createAgentEditorRestorationGateway, createAgentUndoEditorRestorationGateway, createAgentUndoGateway } from "@research-assistant/data/agent";
-import { createAgentQueueAdmissionsGateway, createAgentInputQueueGateway, createAgentInputQueuePreviewGateway, createAgentCompileResultGateway, createAgentSubtaskGateway } from "@research-assistant/data/agent";
+import { createAgentQueueAdmissionsGateway, createAgentInputQueueGateway, createAgentInputQueuePreviewGateway, createAgentSubtaskGateway } from "@research-assistant/data/agent";
 import { createAgentChildSpawnGateway } from "@research-assistant/data/agent";
 import { createAgentChildCreationStatusGateway } from "@research-assistant/data/agent";
 import { createAgentTaskObservationGateway } from "@research-assistant/data/agent";
@@ -87,7 +87,6 @@ export const agentSteeringGateway = runtimeAgentGateway("agentSteeringGateway", 
 export const agentSteeringRecoveryGateway = runtimeAgentGateway("agentSteeringRecoveryGateway", createAgentSteeringRecoveryGateway(invokeAgent));
 export const agentInputQueueGateway = runtimeAgentGateway("agentInputQueueGateway", createAgentInputQueueGateway(invokeAgent));
 export const agentInputQueuePreviewGateway = runtimeAgentGateway("agentInputQueuePreviewGateway", createAgentInputQueuePreviewGateway(invokeAgent));
-export const agentCompileResultGateway = runtimeAgentGateway("agentCompileResultGateway", createAgentCompileResultGateway(invokeAgent));
 export const agentSubtaskGateway: AgentSubtaskGateway = runtimeAgentGateway("agentSubtaskGateway", {
   ...createAgentSubtaskGateway(invokeAgent),
   subscribe: async (parentConversationId: string, changed: () => void) => hasPlatformCapabilities()

@@ -17,7 +17,6 @@ import * as readingSubmission from '../../../../src/agent/reading-submission.mts
 import * as readingStart from '../../../../src/agent/reading-start.mts';
 import {JsonCredentialStore} from '../../../../src/ai/credential.mts';
 import {CancellationSignal} from '../../../../src/ai/provider/cancellation.mts';
-import {runDoclingPaperOverview} from '../../../../src/ai/paper-overview-docling.mts';
 import {RuntimePluginCatalog} from '../../../../src/runtime-plugins/index.mts';
 import {submissionContextFromPreview} from '../../../../src/ai/paper-context/agent-preview.mts';
 import type {PaperAiReadingContextItem, PaperAiReadingImageRequest} from '../../../../src/ai/paper-reading-contracts.mts';
@@ -28,33 +27,6 @@ import {rowValues, scalar} from '../repository-original/fixture.mts';
 import {json, object} from '../provider-original/fixture.mts';
 import {check, step, sha256Hex, selection, AcceptanceError} from './agent-fixture.mts';
 async function absent(path: string) {try {await access(path); return false;} catch {return true;}}
-export async function runRealStructuredPaperOverview(bridge: CodexAppServerManager, work: string): Promise<void> {
-  const persisted = process.env.RESEARCH_AGENT_NATIVE_REVIEW_FIXTURE_DIRECTORY;
-  if (persisted !== undefined) {check(isAbsolute(persisted) && await absent(join(persisted, 'research-assistant.sqlite3')), 'Setup'); await step('Setup', mkdir(persisted, {recursive: true}));}
-  const db = await step('Setup', sqlite3.open(persisted === undefined ? ':memory:' : join(persisted, 'research-assistant.sqlite3'))); await step('Setup', migrate(db));
-  const store = await AppStore.forTest(db, persisted === undefined ? join(work, 'paper-overview-objects') : join(persisted, 'objects')); await step('Setup', mkdir(store.contentDirectory(), {recursive: true}));
-  const paper = `overview-paper-${randomUUID()}`, attachment = `overview-attachment-${randomUUID()}`, parse = `overview-parse-${randomUUID()}`, contentHash = 'd'.repeat(64), code = randomUUID().replaceAll('-', '');
-  const docling = {pages: {'1': {page_no: 1n, size: {width: 600.0, height: 800.0}}}, texts: [{self_ref: '#/texts/0', label: 'paragraph',
-    text: `This paper asks whether durable research goals can survive changing conditions. It proposes a longitudinal comparison and reports verification code ${code}. The main limitation is that the evidence comes from one synthetic observation.`,
-    prov: [{page_no: 1n, bbox: {l: 40.0, t: 60.0, r: 560.0, b: 180.0, coord_origin: 'TOPLEFT'}, charspan: [0n, 220n]}]}]};
-  {await using guard = await store.connection(); const connection = guard.raw;
-    await step('Setup', connection.run("insert into bibliographic_items(id,item_type,title,created_at,updated_at) values(?1,'journalArticle','Structured overview smoke','now','now')", [paper]));
-    await step('Setup', connection.run("insert into content_objects(sha256,relative_path,mime_type,byte_size,created_at) values(?1,?2,'application/pdf',1,'now')", [contentHash, `${paper}.pdf`]));
-    await step('Setup', connection.run("insert into attachments(id,item_id,content_sha256,display_name,attachment_kind,created_at) values(?1,?2,?3,'structured.pdf','pdf','now')", [attachment, paper, contentHash]));
-    await step('Setup', connection.run("insert into docling_parse_runs(id,item_id,attachment_id,content_sha256,service_base_url,docling_status,parse_status,json_content,raw_response,created_at,finished_at) values(?1,?2,?3,?4,'fixture','success','success',?5,'{}','now','now')", [parse, paper, attachment, contentHash, json(docling)]));
-    await step('Setup', connection.run("insert into full_text_index_jobs(attachment_id,state,page_count,updated_at) values(?1,'completed',1,'index-v1')", [attachment]));
-    await step('Setup', connection.run("insert into attachment_page_texts(attachment_id,page_index,page_text,indexed_at) values(?1,0,?2,'index-v1')", [attachment, `Indexed page for verification code ${code}`]));
-    await step('Setup', connection.run("insert into paper_reading_profile_selections(paper_id,profile_refs_json,revision,created_at,updated_at) values(?1,'[{\"profileId\":\"generic_overview\",\"profileVersion\":1}]',1,'now','now')", [paper]));
-    await step('Setup', connection.run("insert into llm_provider_configs(provider_id,enabled,base_url,timeout_ms,updated_at) values('openai',1,'',120000,'now') on conflict(provider_id) do update set enabled=1,base_url='',timeout_ms=120000"));
-  }
-  const credentials = JsonCredentialStore.fromPath(join(work, 'credentials.json')), sessions = await step('Setup', AgentSessionService.fromAppStore(store)), models = AgentModelResolver.fromAppStore(store, credentials).withChatgpt(new AgentChatGptAuthentication(bridge));
-  const run = await step('PaperOverview', runDoclingPaperOverview(store, credentials, models, {paperId: paper, attachmentIds: [attachment], contextSnapshotId: null, overviewProfileSelectionRevision: 1n,
-    paperTemplateRef: null, modelSelection: {providerId: 'openai', modelId: 'gpt-5.6-terra', reasoningEffort: null}, imageAssets: [], sharedConversationId: null, sharedRequestId: null}, new CancellationSignal(), sessions));
-  check(run.status === 'needs_review' && run.providerId === 'openai', 'PaperOverview'); await using guard = await store.connection();
-  const [kind, state, payload] = await step('PaperCandidate', rowValues(guard.raw, 'select candidate_kind,review_state,(select payload_json from ai_candidate_revisions where candidate_id=ai_candidates.id and revision=ai_candidates.current_revision) from ai_candidates where run_id=?1', [run.id]));
-  check(kind === 'paper_overview_unit_v1' && state === 'unreviewed' && typeof payload === 'string' && payload.includes('research_question') && payload.includes('P1-T1'), 'PaperCandidate');
-  check(await step('PaperCandidate', scalar(guard.raw, "select count(*) from ai_evidence_items item join ai_evidence_bundles bundle on bundle.id=item.bundle_id where bundle.run_id=?1 and item.citation_key='P1-T1'", [run.id])) === 1n, 'PaperCandidate');
-}
 export async function runRealPaperReadingAgent(bridge: CodexAppServerManager, work: string, withImage: boolean, continueConversation: boolean, reopenBetweenTurns: boolean, includeChild: boolean): Promise<void> {
   const databasePath = join(work, 'agent.sqlite'), objectsPath = join(work, 'objects'), db = await step('Setup', sqlite3.open(databasePath)); await step('Setup', migrate(db));
   let store = await AppStore.forTest(db, objectsPath); const selected = process.env.RESEARCH_ASSISTANT_TEST_LITERATURE_PACKAGE; check(selected, 'Setup');
