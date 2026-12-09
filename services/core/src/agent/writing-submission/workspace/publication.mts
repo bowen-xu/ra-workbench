@@ -1,18 +1,20 @@
 // Staging precedes ChangeSet publication; the original content writer excludes GC through every byte and SQL phase.
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {realpath} from 'node:fs/promises';
 import {PeriodicTask} from '../../../runtime/periodic-task.mts';
 import type {AppStore} from '../../../storage/index.mts';
-import {WritingSubmissionService} from '../../writing-submission.mts';
+import type {Connection} from '../../../storage/connection.mts';
+import {checkBinding,WritingSubmissionService} from '../../writing-submission.mts';
 import type {Binding} from '../../repository/execution-workspaces.mts';
 import * as executionWorkspaces from '../../repository/execution-workspaces.mts';
 import * as changeSets from '../../repository/change-sets.mts';
 import {ProposalObjects,LeaseError} from '../../workspace.mts';
-import {FileChangeSerde,type FileChange} from '@research-assistant/agent-core/workspace';
+import {FileChangeSerde,type FileChange,type FileVersion} from '@research-assistant/agent-core/workspace';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
+import {revisionChanges,type GitRevisionFile} from '../../git.mts';
 import {Error as E,worker,bindingEqual,type PreparedWorkspace} from '../workspace.mts';
 import * as review from './review.mts';
-import {confirmBinding} from '../scope.mts';
+import {confirmBinding,type ConfirmedScope} from '../scope.mts';
 import {confirmBoundWorkspace} from '../../workspace-scope.mts';
 import * as staging from './object-staging.mts';
 const ChangesSerde=defineSerde<readonly FileChange[]>({kind:'array',item:FileChangeSerde.shape});
@@ -24,3 +26,64 @@ export function publishExternalChanges(self:WritingSubmissionService,binding:Bin
 export function recoverProposalObjects(self:WritingSubmissionService){return worker(()=>staging.recover(self.store));}
 export async function publishStagedChanges(store:AppStore,binding:Binding,expected:readonly FileChange[]){const scope=await confirmBoundWorkspace({store},binding);const db=await store.connection().catch(()=>{throw new E('Storage');});try{try{await db.raw.exec('begin immediate');}catch{throw new E('Storage');}let id:string;try{id=await changeSets.publishIn(db.raw,randomUUID(),binding,expected,scope);}catch(cause){let confirmed=true;try{await db.raw.exec('rollback');confirmed=!db.raw.inTransaction;}catch{confirmed=false;}if(confirmed)throw E.from(cause);db.requireRecovery();throw new E('RecoveryRequired');}let confirmed=true;try{await db.raw.exec('commit');confirmed=!db.raw.inTransaction;}catch{confirmed=false;}if(confirmed)return id;if(db.raw.inTransaction)try{await db.raw.exec('rollback');}catch{}db.requireRecovery();throw new E('RecoveryRequired');}finally{await db.close();}}
 export function scheduleObjectRecovery(store:AppStore){const service=WritingSubmissionService.fromAppStore(store);return new PeriodicTask(async()=>{try{const[,unresolved]=await recoverProposalObjects(service);if(unresolved>0n)console.error(`Agent proposal objects require recovery: ${unresolved}`);}catch{console.error('Agent proposal object recovery unavailable');}},60*60*1000);}
+
+async function stageObjectInTransaction(db:Connection,objects:ProposalObjects,version:FileVersion,data:Uint8Array):Promise<void>{
+  const existing=await db.get('select relative_path,byte_size from content_objects where sha256=?1',[version.sha256]);
+  if(existing!==undefined){
+    if(BigInt(existing.byte_size as bigint)!==version.byte_size)throw new LeaseError('Conflict');
+    await objects.verifyRegistered(version,String(existing.relative_path));
+    return;
+  }
+  const relPath=await objects.stage(version,data);
+  await objects.verifyRegistered(version,relPath);
+  await db.run("insert into content_objects(sha256,relative_path,mime_type,byte_size,created_at) values(?1,?2,'application/octet-stream',?3,strftime('%Y-%m-%dT%H:%M:%fZ','now')) on conflict(sha256) do nothing",[version.sha256,relPath,version.byte_size]);
+  const saved=await db.get('select relative_path,byte_size from content_objects where sha256=?1',[version.sha256]);
+  if(saved===undefined)throw new E('Storage');
+  if(BigInt(saved.byte_size as bigint)!==version.byte_size)throw new LeaseError('Conflict');
+  await objects.verifyRegistered(version,String(saved.relative_path));
+  await db.run("insert into content_object_gc_candidates(content_sha256,unreferenced_since,not_before,reason) select ?1,strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now','+30 days'),'live_reference_removed' where not exists(select 1 from content_object_references where content_sha256=?1) on conflict(content_sha256) do nothing",[version.sha256]);
+}
+
+/** Publishes an external revision snapshot as a reviewed ChangeSet inside an active plugin write transaction. */
+export async function publishRevisionInTransaction(
+  store:AppStore,
+  db:Connection,
+  input:{readonly conversationId:string;readonly requestId:string;readonly resourceId:string;readonly contextSnapshotId:string;readonly files:readonly GitRevisionFile[]},
+):Promise<{readonly proposalId:string;readonly changeCount:number}>{
+  const scope:ConfirmedScope={resource:input.resourceId,checkBinding:conn=>checkBinding(conn,input.conversationId,input.resourceId)};
+  const content=await store.contentWrite().catch(()=>{throw new E('Storage');});
+  let workspace:PreparedWorkspace|null=null,objects:ProposalObjects|null=null;
+  try{
+    workspace=await review.restoreReview(scope,store,db,{conversation_id:input.conversationId,request_id:input.requestId,manuscript_id:input.resourceId},input.contextSnapshotId);
+    const baselineFiles=workspace.lease.manifest().files;
+    const sources=new Map(baselineFiles.map(entry=>[entry.file.path,entry.source]));
+    const changes=revisionChanges(baselineFiles.map(entry=>entry.file),input.files).map(change=>({...change,source:sources.get(change.path)??null}));
+    if(changes.length===0)return{proposalId:'',changeCount:0};
+    changeSets.validateInventory(workspace.lease.manifest(),changes);
+    await capacity(store,bytes(changes));
+    let root:string;
+    try{root=await realpath(store.contentDirectory());}catch{throw new E('Storage');}
+    objects=await ProposalObjects.open(root);
+    let failure:E|null=null;
+    try{
+      await workspace.lease.visitBaselineChangeBytes(changes,async(change,raw)=>{
+        if(change.before===null)throw new LeaseError('Conflict');
+        try{await stageObjectInTransaction(db,objects!,change.before,raw);}catch(cause){failure=E.from(cause);throw new LeaseError('Unavailable');}
+      });
+    }catch(cause){throw failure??new E('Lease',cause);}
+    const payloads=new Map(input.files.map(file=>[createHash('sha256').update(file.bytes).digest('hex'),file.bytes]));
+    for(const change of changes){
+      const version=change.after;
+      if(version===null)continue;
+      const payload=payloads.get(version.sha256);
+      if(payload===undefined)throw new LeaseError('Conflict');
+      await stageObjectInTransaction(db,objects,version,payload);
+    }
+    const proposalId=await changeSets.publishIn(db,randomUUID(),workspace.binding,changes,scope);
+    return{proposalId,changeCount:changes.length};
+  }finally{
+    await objects?.[Symbol.asyncDispose]();
+    await workspace?.lease[Symbol.asyncDispose]();
+    content.release();
+  }
+}

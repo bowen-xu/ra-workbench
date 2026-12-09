@@ -16,7 +16,7 @@ const PATH_VAR_KEY_RE = /^[A-Z][A-Z0-9_]{0,31}$/u;
 const VERSION_FLAGS = new Set(['-v', '-V', '--version', '-version']);
 const MAX_TIMEOUT_MS = 120_000;
 const DEFAULT_TIMEOUT_MS = 30_000;
-const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
+const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 const DEFAULT_OUTPUT_BYTES = 1024 * 1024;
 
 async function systemSearchDirs(): Promise<readonly string[]> {
@@ -55,8 +55,9 @@ function runBoundedProcess(options: {
   readonly offline: boolean;
   readonly envPath?: string | undefined;
   readonly isolatedTempDir?: string | undefined;
+  readonly binaryStdout?: boolean | undefined;
   readonly signal?: AbortSignal | undefined;
-}): Promise<{readonly exitCode: number | null; readonly timedOut: boolean; readonly cancelled: boolean; readonly stdout: string; readonly stderr: string; readonly truncated: boolean}> {
+}): Promise<{readonly exitCode: number | null; readonly timedOut: boolean; readonly cancelled: boolean; readonly stdout: string; readonly stdoutBase64?: string; readonly stderr: string; readonly truncated: boolean}> {
   return new Promise((resolve, reject) => {
     const useSandbox = options.offline && process.platform === 'darwin';
     const command = useSandbox ? '/usr/bin/sandbox-exec' : options.program;
@@ -123,14 +124,18 @@ function runBoundedProcess(options: {
       const code = (cause as NodeJS.ErrnoException).code === 'ENOENT' ? 'program_not_found' : 'process_error';
       reject(new ParticipantError(code, `受约束子进程启动失败：${cause.message}`));
     }));
-    child.on('close', code => finish(() => resolve({
-      exitCode: code,
-      timedOut,
-      cancelled,
-      stdout: Buffer.concat(outChunks).toString('utf8'),
-      stderr: Buffer.concat(errChunks).toString('utf8'),
-      truncated,
-    })));
+    child.on('close', code => finish(() => {
+      const stdoutBuffer = Buffer.concat(outChunks);
+      resolve({
+        exitCode: code,
+        timedOut,
+        cancelled,
+        stdout: options.binaryStdout ? '' : stdoutBuffer.toString('utf8'),
+        ...(options.binaryStdout ? {stdoutBase64: stdoutBuffer.toString('base64')} : {}),
+        stderr: Buffer.concat(errChunks).toString('utf8'),
+        truncated,
+      });
+    }));
   });
 }
 
@@ -192,21 +197,38 @@ export function registerCoreProcessParticipants(registry: PluginParticipantRegis
         if (!Array.isArray(rawArgs) || rawArgs.length > 128 || rawArgs.some(item => typeof item !== 'string' || item.includes('\0'))) {
           throw new ParticipantError('invalid_input', '进程参数无效。');
         }
-        const cwdRelative = validateRelative(optionalPayloadString(record, 'cwdRelative', '工作目录路径无效。') ?? '', true);
-        const root = await resolveWorkspaceScope(context, record, true);
+        const cwdRelative = validateRelative(optionalPayloadString(record, 'cwdRelative', '工作区路径无效。') ?? '', true);
+        const mustExistCwd = record.mustExistCwd === true;
+        const root = await resolveWorkspaceScope(context, record, !mustExistCwd);
         const cwd = await assertNoSymlinks(root, cwdRelative);
-        await mkdir(cwd, {recursive: true});
+        if (mustExistCwd) {
+          const info = await stat(cwd).catch(() => undefined);
+          if (info === undefined || !info.isDirectory()) throw new ParticipantError('not_found', '工作区目录不存在。');
+        } else {
+          await mkdir(cwd, {recursive: true});
+        }
         const resolvedVars = new Map<string, string>();
         if (record.pathVars !== undefined && record.pathVars !== null) {
           if (typeof record.pathVars !== 'object' || Array.isArray(record.pathVars)) {
             throw new ParticipantError('invalid_input', '路径变量映射无效。');
           }
           for (const [key, val] of Object.entries(record.pathVars as Record<string, unknown>)) {
-            if (!PATH_VAR_KEY_RE.test(key) || typeof val !== 'string') {
+            if (!PATH_VAR_KEY_RE.test(key)) {
               throw new ParticipantError('invalid_input', '路径变量键值无效。');
             }
-            const rel = validateRelative(val, true);
-            resolvedVars.set(key, await assertNoSymlinks(root, rel));
+            if (typeof val === 'string') {
+              const rel = validateRelative(val, true);
+              resolvedVars.set(key, await assertNoSymlinks(root, rel));
+            } else if (val !== null && typeof val === 'object' && !Array.isArray(val)) {
+              const spec = val as {readonly [k: string]: JsonValue};
+              const targetRoot = await resolveWorkspaceScope(context, spec, spec.createScope === true);
+              const rel = validateRelative(optionalPayloadString(spec, 'relativePath', '路径变量相对路径无效。') ?? '', true);
+              const resolvedPath = await assertNoSymlinks(targetRoot, rel);
+              if (spec.createParent === true) await mkdir(path.dirname(resolvedPath), {recursive: true});
+              resolvedVars.set(key, resolvedPath);
+            } else {
+              throw new ParticipantError('invalid_input', '路径变量键值无效。');
+            }
           }
         }
         const expandedArgs = (rawArgs as readonly string[]).map(arg => arg.replace(/\$\{pathVar:([A-Z][A-Z0-9_]{0,31})\}/gu, (_m, key: string) => {
@@ -226,15 +248,19 @@ export function registerCoreProcessParticipants(registry: PluginParticipantRegis
         const rawMaxBytes = record.maxOutputBytes;
         const maxOutputBytes = rawMaxBytes === undefined ? DEFAULT_OUTPUT_BYTES
           : typeof rawMaxBytes === 'number' && Number.isSafeInteger(rawMaxBytes) && rawMaxBytes >= 256 && rawMaxBytes <= MAX_OUTPUT_BYTES
-            ? rawMaxBytes : (() => {throw new ParticipantError('invalid_input', '输出上限必须在 256B 到 4MiB 之间。');})();
+            ? rawMaxBytes : (() => {throw new ParticipantError('invalid_input', '输出上限必须在 256B 到 16MiB 之间。');})();
         const offline = record.offline === undefined ? true : typeof record.offline === 'boolean'
           ? record.offline : (() => {throw new ParticipantError('invalid_input', 'offline 标志必须为布尔值。');})();
+        const binaryStdout = record.binaryStdout === true;
         const dirs = await systemSearchDirs();
         const resolved = (await resolveExecutable(program, dirs)) ?? program;
-        return runBoundedProcess({
+        const outcome = await runBoundedProcess({
           program: resolved, args: expandedArgs, cwd, timeoutMs, maxOutputBytes, offline,
-          envPath: dirs.join(path.delimiter), isolatedTempDir, signal: context.signal,
+          envPath: dirs.join(path.delimiter), isolatedTempDir, binaryStdout, signal: context.signal,
         });
+        return record.returnPathVars === true
+          ? {...outcome, resolvedPathVars: Object.fromEntries(resolvedVars)}
+          : outcome;
       },
     },
   });

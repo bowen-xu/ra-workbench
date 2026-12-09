@@ -42,9 +42,6 @@ import {InterruptErrorSerde as source43} from "../../agent/turn-commands.mts";
 import {TaskObservationError as source44} from "../../agent/turn-commands.mts";
 import {TaskObservationErrorSerde as source45} from "../../agent/turn-commands.mts";
 import {McpCommandError as source46} from "../../agent/mcp-commands.mts";
-import {GitVersionError as source47} from "../../agent/git-commands.mts";
-import {WorktreeError as source48} from "../../agent/git-workspace-commands.mts";
-import {HistoricalFileError as source49} from "../../agent/git-version-commands.mts";
 import {TrustCommandError as source50} from "../../agent/instruction-trust-commands.mts";
 import {TrustCommandErrorSerde as source51} from "../../agent/instruction-trust-commands.mts";
 import {HookConsentError as source52} from "../../agent/compaction-hook-commands.mts";
@@ -111,9 +108,6 @@ export const errorOwners = {
   error26: classErrorOwner(source42, value => writeShape(source43.shape, value)),
   error27: classErrorOwner(source44, value => writeShape(source45.shape, value)),
   error28: classErrorOwner(source46, value => projectOwnedError(value.toJSON())),
-  error29: classErrorOwner(source47, value => projectOwnedError(value.toJSON())),
-  error30: classErrorOwner(source48, value => projectOwnedError(value.toJSON())),
-  error31: classErrorOwner(source49, value => projectOwnedError(value.toJSON())),
   error32: classErrorOwner(source50, value => writeShape(source51.shape, value)),
   error33: classErrorOwner(source52, value => writeShape(source53.shape, value)),
   error34: classErrorOwner(source54, value => writeShape(source55.shape, value)),
@@ -263,19 +257,6 @@ export const commandErrorEncoders = {
   "read_agent_compile_synctex": 'string',
   "forward_agent_compile_synctex": 'string',
   "inverse_agent_compile_synctex": 'string',
-  "agent_create_manuscript_git_version": [errorOwners.error29],
-  "agent_list_manuscript_git_versions": [errorOwners.error29],
-  "agent_initialize_manuscript_git_repository": [errorOwners.error29],
-  "agent_list_manuscript_git_branches": [errorOwners.error29],
-  "agent_create_manuscript_git_branch": [errorOwners.error29],
-  "agent_delete_manuscript_git_branch": [errorOwners.error29],
-  "agent_diff_manuscript_git_versions": [errorOwners.error29],
-  "agent_restore_manuscript_git_version": [errorOwners.error29],
-  "agent_latest_manuscript_git_restore_scope": [errorOwners.error29],
-  "agent_create_git_worktree": [errorOwners.error30],
-  "agent_list_git_worktrees": [errorOwners.error30],
-  "agent_remove_git_worktree": [errorOwners.error30],
-  "agent_read_manuscript_git_version_file": [errorOwners.error31],
   "agent_read_manuscript_instruction_trust": [errorOwners.error32],
   "agent_update_manuscript_instruction_trust": [errorOwners.error32],
   "agent_review_compaction_hooks": [errorOwners.error33],

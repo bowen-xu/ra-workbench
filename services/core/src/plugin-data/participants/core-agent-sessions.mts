@@ -1,4 +1,6 @@
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {latestPreparedScopeIn} from '../../agent/repository/execution-workspaces.mts';
+import {publishRevisionInTransaction} from '../../agent/writing-submission/workspace/publication.mts';
 import {ParticipantError, requirePayloadObject, requirePayloadString, type ParticipantContext, type PluginParticipantRegistry} from './index.mts';
 import {coreAgentSessionsPreparationActions} from './core-agent-sessions-preparation.mts';
 
@@ -94,6 +96,50 @@ export function registerCoreAgentSessionsParticipant(registry: PluginParticipant
         if (row === undefined) return null;
         if (typeof row.turn_id !== 'string' || typeof row.context_snapshot_id !== 'string' || typeof row.input_json !== 'string') throw new ParticipantError('storage_error', '提交记录无效。');
         return {turnId: row.turn_id, contextSnapshotId: row.context_snapshot_id, sources: sources(input(row.input_json)), images: await submissionImages(context, conversationId, requestId)};
+      },
+    },
+    latestPreparedScope: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '恢复范围查询请求无效。');
+        const conversationId = requirePayloadString(record, 'conversationId', '会话标识无效。');
+        const resourceId = requirePayloadString(record, 'resourceId', '资源标识无效。');
+        await conversation(context, conversationId);
+        let found: readonly [string, string] | null;
+        try {found = await latestPreparedScopeIn(context.db, conversationId, resourceId);}
+        catch {throw new ParticipantError('storage_error', '工作区范围读取失败。');}
+        return found === null ? null : {conversationId, resourceId, requestId: found[0], contextSnapshotId: found[1]};
+      },
+    },
+    publishWorkspaceRevision: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '外部修订发布请求无效。');
+        const conversationId = requirePayloadString(record, 'conversationId', '会话标识无效。');
+        const requestId = requirePayloadString(record, 'requestId', '提交标识无效。');
+        const resourceId = requirePayloadString(record, 'resourceId', '资源标识无效。');
+        const contextSnapshotId = requirePayloadString(record, 'contextSnapshotId', '上下文快照标识无效。');
+        const rawFiles = record.files;
+        if (!Array.isArray(rawFiles)) throw new ParticipantError('invalid_input', '修订文件列表无效。');
+        const files = rawFiles.map(item => {
+          if (item === null || typeof item !== 'object' || Array.isArray(item)) throw new ParticipantError('invalid_input', '修订文件项无效。');
+          const entry = item as {readonly [key: string]: JsonValue};
+          const relPath = requirePayloadString(entry, 'path', '修订文件路径无效。');
+          const bytesBase64 = requirePayloadString(entry, 'bytesBase64', '修订文件内容无效。');
+          const executable = entry.executable === true;
+          return {path: relPath, bytes: Buffer.from(bytesBase64, 'base64'), executable};
+        });
+        await conversation(context, conversationId);
+        let published: {readonly proposalId: string; readonly changeCount: number};
+        try {
+          published = await publishRevisionInTransaction(context.store, context.db, {
+            conversationId, requestId, resourceId, contextSnapshotId, files,
+          });
+        } catch {
+          throw new ParticipantError('storage_error', '修订变更集发布失败。');
+        }
+        if (published.changeCount === 0) throw new ParticipantError('invalid_input', '目标版本与当前工作区没有差异。');
+        return {proposalId: published.proposalId, changeCount: published.changeCount};
       },
     },
     ...coreAgentSessionsPreparationActions(conversation, submissionImages),

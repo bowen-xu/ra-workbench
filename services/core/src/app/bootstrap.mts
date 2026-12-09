@@ -12,7 +12,6 @@ import {validateRequiredEngine} from '../semantic-engine/index.mts';
 import {ApplicationUpdate} from '../application-update.mts';
 import {installDefaults} from '../agent/skills/bundled.mts';
 import {SqliteSteeringStore} from '../agent/repository/steering.mts';
-import {markMissingOnStartup} from '../agent/repository/git-workspaces/startup.mts';
 import {recoverOnStartup} from '../agent/repository/subtasks.mts';
 import {cleanupExpiredAgentCompileResults} from '../agent/compile-result-commands.mts';
 import {AgentSessionService} from '../agent/service.mts';
@@ -69,10 +68,7 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   startupMark('defaults-installed');
   try {await SqliteSteeringStore.reconcileStartup(store);} catch (cause) {throw `Agent steering startup reconciliation failed: ${cause}`;}
   startupMark('steering-reconciled');
-  // Connection acquisition failure is ignored as in the original two independent if-let branches.
   let guard; try {guard = await store.connection();} catch {/* Original optional connection. */}
-  if (guard !== undefined) try {try {await markMissingOnStartup(guard.raw);} catch (cause) {app.report(`Git worktree startup reconciliation failed: ${cause}`);}} finally {await guard.close();}
-  guard = undefined; try {guard = await store.connection();} catch {/* Original optional connection. */}
   if (guard !== undefined) try {try {await recoverOnStartup(guard.raw);} catch (cause) {app.report(`Agent child-task startup reconciliation failed: ${cause}`);}} finally {await guard.close();}
   startupMark('startup-reconciliation-finished');
   try {await cleanupExpiredAgentCompileResults(store);} catch {/* Original best-effort cleanup. */}

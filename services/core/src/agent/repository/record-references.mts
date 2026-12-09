@@ -4,7 +4,6 @@
 // exist only for it go with it.
 import type {Connection} from '../../storage/connection.mts';
 import * as changeSets from './change-sets.mts';
-import * as gitWorkspaces from './git-workspaces.mts';
 import * as instructionTrust from './instruction-trust.mts';
 
 /** A Core owner of rows that refer to a record another owner deletes. Both calls
@@ -24,6 +23,5 @@ const never = async (): Promise<boolean> => false;
  * when a record is deleted, not when this module is loaded. */
 export const coreReferenceKeepers: readonly ReferenceKeeper[] = [
   {reason: 'Agent 变更集', refersTo: (db, id) => changeSets.refersTo(db, id), removeFor: nothing},
-  {reason: 'Git 工作区', refersTo: (db, id) => gitWorkspaces.refersTo(db, id), removeFor: nothing},
   {reason: 'Agent 指令信任', refersTo: never, removeFor: (db, id) => instructionTrust.removeIn(db, id)},
 ];

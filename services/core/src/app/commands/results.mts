@@ -58,15 +58,6 @@ import {InterruptResponseSerde as codec95} from "../../agent/turn-commands.mts";
 import {TaskObservationResponseSerde as codec96} from "../../agent/turn-commands.mts";
 import {InstallResponseSerde as codec97} from "../../agent/mcp-commands.mts";
 import {ServerSummarySerde as codec98} from "../../agent/mcp-commands.mts";
-import {ManuscriptVersionSerde as codec99} from "../../agent/git-commands.mts";
-import {ManuscriptVersionHistorySerde as codec100} from "../../agent/git-commands.mts";
-import {GitRepositoryViewSerde as codec101} from "../../agent/git-commands.mts";
-import {ManuscriptGitBranchesSerde as codec102} from "../../agent/git-commands.mts";
-import {ManuscriptVersionDiffSerde as codec103} from "../../agent/git-commands.mts";
-import {ManuscriptGitRestoreProposalSerde as codec104} from "../../agent/git-commands.mts";
-import {ManuscriptGitRestoreScopeSerde as codec105} from "../../agent/git-commands.mts";
-import {WorktreeViewSerde as codec106} from "../../agent/git-workspace-commands.mts";
-import {HistoricalFileSerde as codec107} from "../../agent/git-version-commands.mts";
 import {TrustResponseSerde as codec108} from "../../agent/instruction-trust-commands.mts";
 import {ReviewSerde as codec109} from "../../agent/compaction-hook-commands.mts";
 import {DecisionSerde as codec110} from "../../agent/compaction-hook-commands.mts";
@@ -295,19 +286,6 @@ export const commandResultCodecs = {
   "read_agent_compile_synctex": {kind: 'json', codec: defineSerde<CommandResult<"read_agent_compile_synctex">>({kind: 'ref', resolve: () => CommandByteVectorSerde.shape})},
   "forward_agent_compile_synctex": {kind: 'json', codec: defineSerde<CommandResult<"forward_agent_compile_synctex">>({kind: 'array', item: {kind: 'ref', resolve: () => codec23.shape}})},
   "inverse_agent_compile_synctex": {kind: 'json', codec: defineSerde<CommandResult<"inverse_agent_compile_synctex">>({kind: 'array', item: {kind: 'ref', resolve: () => codec24.shape}})},
-  "agent_create_manuscript_git_version": {kind: 'json', codec: defineSerde<CommandResult<"agent_create_manuscript_git_version">>({kind: 'ref', resolve: () => codec99.shape})},
-  "agent_list_manuscript_git_versions": {kind: 'json', codec: defineSerde<CommandResult<"agent_list_manuscript_git_versions">>({kind: 'ref', resolve: () => codec100.shape})},
-  "agent_initialize_manuscript_git_repository": {kind: 'json', codec: defineSerde<CommandResult<"agent_initialize_manuscript_git_repository">>({kind: 'ref', resolve: () => codec101.shape})},
-  "agent_list_manuscript_git_branches": {kind: 'json', codec: defineSerde<CommandResult<"agent_list_manuscript_git_branches">>({kind: 'ref', resolve: () => codec102.shape})},
-  "agent_create_manuscript_git_branch": {kind: 'json', codec: defineSerde<CommandResult<"agent_create_manuscript_git_branch">>({kind: 'ref', resolve: () => codec102.shape})},
-  "agent_delete_manuscript_git_branch": {kind: 'json', codec: defineSerde<CommandResult<"agent_delete_manuscript_git_branch">>({kind: 'ref', resolve: () => codec102.shape})},
-  "agent_diff_manuscript_git_versions": {kind: 'json', codec: defineSerde<CommandResult<"agent_diff_manuscript_git_versions">>({kind: 'ref', resolve: () => codec103.shape})},
-  "agent_restore_manuscript_git_version": {kind: 'json', codec: defineSerde<CommandResult<"agent_restore_manuscript_git_version">>({kind: 'ref', resolve: () => codec104.shape})},
-  "agent_latest_manuscript_git_restore_scope": {kind: 'json', codec: defineSerde<CommandResult<"agent_latest_manuscript_git_restore_scope">>({kind: 'option', item: {kind: 'ref', resolve: () => codec105.shape}})},
-  "agent_create_git_worktree": {kind: 'json', codec: defineSerde<CommandResult<"agent_create_git_worktree">>({kind: 'ref', resolve: () => codec106.shape})},
-  "agent_list_git_worktrees": {kind: 'json', codec: defineSerde<CommandResult<"agent_list_git_worktrees">>({kind: 'array', item: {kind: 'ref', resolve: () => codec106.shape}})},
-  "agent_remove_git_worktree": {kind: 'json', codec: defineSerde<CommandResult<"agent_remove_git_worktree">>(unitResultShape)},
-  "agent_read_manuscript_git_version_file": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_manuscript_git_version_file">>({kind: 'ref', resolve: () => codec107.shape})},
   "agent_read_manuscript_instruction_trust": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_manuscript_instruction_trust">>({kind: 'ref', resolve: () => codec108.shape})},
   "agent_update_manuscript_instruction_trust": {kind: 'json', codec: defineSerde<CommandResult<"agent_update_manuscript_instruction_trust">>({kind: 'ref', resolve: () => codec108.shape})},
   "agent_review_compaction_hooks": {kind: 'json', codec: defineSerde<CommandResult<"agent_review_compaction_hooks">>({kind: 'ref', resolve: () => codec109.shape})},

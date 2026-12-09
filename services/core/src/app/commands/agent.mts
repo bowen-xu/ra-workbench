@@ -26,9 +26,6 @@ import * as commandSource23 from "../../agent/writing-child-commands.mts";
 import * as commandSource24 from "../../agent/turn-commands.mts";
 import * as commandSource25 from "../../agent/mcp-commands.mts";
 import * as commandSource26 from "../../agent/compile-result-commands.mts";
-import * as commandSource27 from "../../agent/git-commands.mts";
-import * as commandSource28 from "../../agent/git-workspace-commands.mts";
-import * as commandSource29 from "../../agent/git-version-commands.mts";
 import * as commandSource30 from "../../agent/instruction-trust-commands.mts";
 import * as commandSource31 from "../../agent/compaction-hook-commands.mts";
 import * as commandSource32 from "../../agent/writing-commands.mts";
@@ -158,19 +155,6 @@ export const agentCommands = [
   {order: 231, name: "read_agent_compile_synctex", guard: null, handler: commandSource26.readAgentCompileSynctex},
   {order: 232, name: "forward_agent_compile_synctex", guard: null, handler: commandSource26.forwardAgentCompileSynctex},
   {order: 233, name: "inverse_agent_compile_synctex", guard: null, handler: commandSource26.inverseAgentCompileSynctex},
-  {order: 234, name: "agent_create_manuscript_git_version", guard: null, handler: commandSource27.agentCreateManuscriptGitVersion},
-  {order: 235, name: "agent_list_manuscript_git_versions", guard: null, handler: commandSource27.agentListManuscriptGitVersions},
-  {order: 236, name: "agent_initialize_manuscript_git_repository", guard: null, handler: commandSource27.agentInitializeManuscriptGitRepository},
-  {order: 237, name: "agent_list_manuscript_git_branches", guard: null, handler: commandSource27.agentListManuscriptGitBranches},
-  {order: 238, name: "agent_create_manuscript_git_branch", guard: null, handler: commandSource27.agentCreateManuscriptGitBranch},
-  {order: 239, name: "agent_delete_manuscript_git_branch", guard: null, handler: commandSource27.agentDeleteManuscriptGitBranch},
-  {order: 240, name: "agent_diff_manuscript_git_versions", guard: null, handler: commandSource27.agentDiffManuscriptGitVersions},
-  {order: 241, name: "agent_restore_manuscript_git_version", guard: null, handler: commandSource27.agentRestoreManuscriptGitVersion},
-  {order: 242, name: "agent_latest_manuscript_git_restore_scope", guard: null, handler: commandSource27.agentLatestManuscriptGitRestoreScope},
-  {order: 243, name: "agent_create_git_worktree", guard: null, handler: commandSource28.agentCreateGitWorktree},
-  {order: 244, name: "agent_list_git_worktrees", guard: null, handler: commandSource28.agentListGitWorktrees},
-  {order: 245, name: "agent_remove_git_worktree", guard: null, handler: commandSource28.agentRemoveGitWorktree},
-  {order: 246, name: "agent_read_manuscript_git_version_file", guard: null, handler: commandSource29.agentReadManuscriptGitVersionFile},
   {order: 247, name: "agent_read_manuscript_instruction_trust", guard: null, handler: commandSource30.agentReadManuscriptInstructionTrust},
   {order: 248, name: "agent_update_manuscript_instruction_trust", guard: null, handler: commandSource30.agentUpdateManuscriptInstructionTrust},
   {order: 249, name: "agent_review_compaction_hooks", guard: "unix", handler: commandSource31.agentReviewCompactionHooks},

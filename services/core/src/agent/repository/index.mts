@@ -17,7 +17,6 @@ export * as contextUsage from './context-usage.mts';
 export * as contextWindowStore from './context-window-store.mts';
 export * as contextWindows from './context-windows.mts';
 export * as executionWorkspaces from './execution-workspaces.mts';
-export * as gitWorkspaces from './git-workspaces.mts';
 export * as hookSpills from './hook-spills.mts';
 export * as inputQueue from './input-queue.mts';
 export * as instructionTrust from './instruction-trust.mts';

@@ -44,7 +44,6 @@ import {mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import * as trust from '../../src/agent/instruction-trust-commands.mts';
 import * as trustRepository from '../../src/agent/repository/instruction-trust.mts';
-import * as git from '../../src/agent/git-commands.mts';
 import {searchResources} from '../../src/agent/context-session/index.mts';
 import {Error as ContextSessionError} from '../../src/agent/context-session/error.mts';
 import * as contextSources from '../../src/agent/context-session/sources.mts';
@@ -132,8 +131,6 @@ const unconfirmed = (cause: unknown) => cause instanceof WorkspaceError && cause
 const refused = (kind: string) => (cause: unknown) => cause instanceof CommandError && cause.kind === kind;
 /** The trust settings' own refusal of a scope the package does not confirm, as the command maps it. */
 const trustUnavailable = (cause: unknown) => cause instanceof trust.TrustCommandError && cause.kind === 'Unavailable';
-/** A Git command's refusal, by its own kind. */
-const gitRefused = (kind: git.GitVersionError['kind']) => (cause: unknown) => cause instanceof git.GitVersionError && cause.kind === kind;
 
 test('work already admitted continues once its conversation is archived and unbound; a new admission is refused by Core\'s records', async t => {
   const {f, asks, original, resource, service, request} = await begun(t);
@@ -278,26 +275,6 @@ test('instruction trust asks once about the resource alone; archived, it is unav
   assert.equal((await over(f.store, connection => trustRepository.read(connection, resource, confirmedScope(resource))))?.granted, true);
   // A check no package can answer is not the answer about the scope.
   await assert.rejects(trust.read(f.store.withSessionKinds(undefined), resource), trustUnavailable);
-});
-
-test('the Git version listing asks once about the resource alone; a resource the package does not confirm is not found, with no connection', async t => {
-  const setup = await prepared(t), {f} = setup, {store, asks, connections} = watched(f), resource = resourceOf(f);
-  // The source has no repository; the entry stops where it always did, after the one ask (the
-  // service's classification of a synthetic path is its own, and not what this contract pins).
-  await assert.rejects(git.listVersions(store, {manuscriptId: resource, limit: null}), (cause: unknown) => cause instanceof git.GitVersionError);
-  assert.deepEqual(asks.splice(0), [admitted(resource)]);
-  // Archived or unknown: the package's own answer refuses the entry before any connection.
-  await archive(f);
-  const before = connections();
-  await assert.rejects(git.listVersions(store, {manuscriptId: resource, limit: null}), gitRefused('ManuscriptNotFound'));
-  await assert.rejects(git.listBranches(store, resource), gitRefused('ManuscriptNotFound'));
-  assert.equal(connections(), before);
-  assert.deepEqual(asks.splice(0), [admitted(resource), admitted(resource)]);
-  const unknown = randomUUID();
-  await assert.rejects(git.listVersions(store, {manuscriptId: unknown, limit: null}), gitRefused('ManuscriptNotFound'));
-  assert.deepEqual(asks.splice(0), [admitted(unknown)]);
-  // A check no package can answer is not "not found".
-  await assert.rejects(git.listVersions(f.store.withSessionKinds(undefined), {manuscriptId: unknown, limit: null}), gitRefused('GitUnavailable'));
 });
 
 test('the context directory asks the manuscript package its declared question; a kind no package declares reads as before', async t => {

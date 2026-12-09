@@ -3,8 +3,6 @@ import type { getContentStorageGateway } from "../services/contentStorageGateway
 import type { getDoclingGateway } from "../services/doclingGateway";
 import type { getAiAssistanceGateway } from "../services/aiAssistanceGateway";
 import type { getNotesGateway } from "../features/notes/gateways/index";
-import type { ManuscriptVersionGateway } from "@research-assistant/data/writing";
-import type { GitWorktreeGateway } from "@research-assistant/data/writing";
 import type * as Agent from "../services/agentGateway";
 import type { AgentCommandGateway } from "../features/agent/agentCommandGateway";
 import type { AgentWritingQueueEditRequest, AgentNoteQueueEditRequest } from "@research-assistant/core/agent";
@@ -27,8 +25,6 @@ export interface AppGateways {
   getDoclingGateway: ReturnType<typeof getDoclingGateway>;
   getAiAssistanceGateway: ReturnType<typeof getAiAssistanceGateway>;
   getNotesGateway: ReturnType<typeof getNotesGateway>;
-  getManuscriptVersionGateway: ManuscriptVersionGateway;
-  getGitWorktreeGateway: GitWorktreeGateway;
   agentMcpGateway: typeof Agent.agentMcpGateway;
   agentSkillCatalogGateway: typeof Agent.agentSkillCatalogGateway;
   agentCatalogGateway: typeof Agent.agentCatalogGateway;
