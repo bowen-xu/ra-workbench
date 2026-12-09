@@ -4,7 +4,6 @@ import {decodeJsonValue, isJsonObject} from '@research-assistant/workbench-backe
 import {isJsonObject as agentObject} from '@research-assistant/agent-core/primitives';
 import {field, parseJson} from '../../src/ai/sql-values.mts';
 import {jsonField, jsonParse} from '../../src/notes/sql-values.mts';
-import {CaptureRequest} from '../../src/browser-connector/request.mts';
 import {replaceSemanticLinks} from '../../src/notes/document-repository/links.mts';
 import {createPageFrom} from '../../src/notes/page-repository.mts';
 import {saveDocumentFrom} from '../../src/notes/document-repository.mts';
@@ -22,20 +21,6 @@ test('Core and Agent share decoded object access without changing missing-field 
       assert.equal(field(scalar, 'revision'), undefined);
       assert.equal(jsonField(scalar, 'revision'), undefined);
     }
-  }
-});
-
-test('browser observations retain owned payload and original absent session boundary', () => {
-  const payload = parseJson('{"sessionID":"synthetic-session","future":18446744073709551615}');
-  const bytes = Buffer.from('synthetic');
-  const [snapshot, retained] = new CaptureRequest('saveSnapshot', payload, null, null, bytes).intoInput('receiver');
-  assert.equal(snapshot.kind, 'snapshot');
-  if (snapshot.kind !== 'snapshot') throw new Error('snapshot observation expected');
-  assert.equal(snapshot.payload, payload);
-  assert.equal(retained, bytes);
-  for (const value of [payload, [], null, {sessionID: 1n}]) {
-    const [observation] = new CaptureRequest('sessionStatus', value, null, null, bytes).intoInput('receiver');
-    assert.deepEqual(observation, {kind: 'sessionStatus', scope: 'receiver', sessionId: value === payload ? 'synthetic-session' : ''});
   }
 });
 

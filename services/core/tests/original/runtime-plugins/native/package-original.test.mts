@@ -2,10 +2,8 @@ import {stagePackage as stage, stagePackageFor as stageFor} from './package-stag
 import {must} from '../../agent/model-contracts-original/fixture.mts';
 /** Native package tests for the retained profiles; no plugin private implementation. */
 import assert from'node:assert/strict';import test from'node:test';import fs from'node:fs/promises';import path from'node:path';import{decodeJsonValue}from'@research-assistant/workbench-backend-sdk/json-wire';
-import{RuntimePluginCatalog,RuntimePluginListingSerde}from'../../../../src/runtime-plugins/index.mts';import{accept,acceptBrowserCapture}from'../../../../src/runtime-plugins/native/package.mts';import{NativeProfile}from'../../../../src/runtime-plugins/native/profile.mts';
-import{NativeHostError}from'../../../../src/runtime-plugins/native/diagnostics.mts';
+import{RuntimePluginCatalog,RuntimePluginListingSerde}from'../../../../src/runtime-plugins/index.mts';import{accept}from'../../../../src/runtime-plugins/native/package.mts';import{NativeProfile}from'../../../../src/runtime-plugins/native/profile.mts';
 import{fixture,literatureFixture,readManifest,writeManifest,object,array,combinedManifest,writeCombinedFiles,discoverKey,failure}from'./package-original-fixture.mts';
-import{CAPABILITY_ID as READ}from'@research-assistant/workbench-backend-sdk/catalog';import{CAPABILITY_ID as SAVE}from'@research-assistant/workbench-backend-sdk/catalog-save';
 test('literature_profile_has_separate_input_cwd_and_cannot_widen_writing_eligibility',async t=>{
  const{catalog,key}=await literatureFixture(t,Buffer.from('#!/bin/sh\nexit 0\n'));assert.equal((await failure(()=>stage(t,catalog,key))).code,'plugin_host_profile_unsupported');const staged=await stageFor(t,catalog,key,NativeProfile.SourceTrace);assert.equal(staged.profile,NativeProfile.SourceTrace);assert.ok(staged.inputDirectory);assert.notEqual(staged.directory.path(),staged.inputDirectory.path());assert.equal(path.basename(staged.executable),NativeProfile.executableName(NativeProfile.SourceTrace));const writing=await fixture(t,Buffer.from('host'));assert.equal((await failure(()=>stageFor(t,writing.catalog,writing.key,NativeProfile.SourceTrace))).pluginId,'native.source');
 });
@@ -32,10 +30,4 @@ test('changed_package_is_rejected_but_cannot_change_an_already_staged_instance',
 });
 test('unsupported_profile_and_process_options_are_not_execution_authority',async t=>{
  const{root,catalog}=await fixture(t,Buffer.from('host')),file=path.join(root.path,'writing/manifest.json'),original=await readManifest(file),argumentsValue=structuredClone(original),capabilityValue=structuredClone(original),dependencyValue=structuredClone(original);object(argumentsValue.native).args=['--anything'];array(capabilityValue.provides).push({id:'project.sources',version:1n});object(dependencyValue.dependencies).required=[{id:'other',apiVersion:1n}];for(const value of[argumentsValue,capabilityValue,dependencyValue]){await writeManifest(file,value);const key=await discoverKey(catalog);assert.equal((await failure(()=>stage(t,catalog,key))).code,'plugin_host_profile_unsupported');}
-});
-test('browser_capture_requires_its_original_catalog_and_attachment_capabilities',async t=>{
- for(const combined of[false,true]){const{root,catalog}=await literatureFixture(t,Buffer.from('never executed')),file=path.join(root.path,'writing/manifest.json');let manifest=await readManifest(file);if(combined){manifest=combinedManifest(manifest);await writeCombinedFiles(root);}
-  for(const capability of['literature.browser-capture',READ,SAVE,'literature.attachments']){array(manifest.provides).push({id:capability,version:1n});await writeManifest(file,manifest);const key=await discoverKey(catalog);let ok=true;try{await acceptBrowserCapture(catalog,key);}catch(cause){if(!(cause instanceof NativeHostError))throw cause;ok=false;}assert.equal(ok,capability==='literature.attachments');}
-  for(let variant=0;variant<4;variant++){const value=structuredClone(manifest),capabilities=array(value.provides),index=capabilities.findIndex(entry=>object(entry).id==='literature.browser-capture');assert.ok(index>=0);const declared=object(capabilities[index]);switch(variant){case 0:declared.version=2n;break;case 1:declared.id='literature.browser-capture.execute-sql';break;case 2:capabilities.push(structuredClone(declared));break;default:value.provides=capabilities.filter(capability=>object(capability).id!==SAVE);}await writeManifest(file,value);const key=await discoverKey(catalog);await assert.rejects(async()=>acceptBrowserCapture(catalog,key));}
- }
 });

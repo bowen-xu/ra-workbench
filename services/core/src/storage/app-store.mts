@@ -195,6 +195,10 @@ export class AppStore {
   pluginDataPackageKey(pluginId: string): string | null {
     return this.shared.pluginDataSelection.complete ? this.shared.pluginDataSelection.keys.get(pluginId) ?? null : null;
   }
+  /** Verified plugin data declarations attached for this run. */
+  pluginDataDeclarations(): NonNullable<AppStoreSources['pluginData']> {
+    return this.ports.pluginData ?? [];
+  }
   /** Release the published-environment lease after the paired SQL/log owner closes. */
   async releaseDataEnvironment(): Promise<void> {
     const environment = this.shared.dataEnvironment;

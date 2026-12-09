@@ -40,8 +40,6 @@ import {validatePortraitEvidence as validatePortraitEvidenceImpl} from './servic
 import {validateResearchEvidence as validateResearchEvidenceImpl} from './service/analysis-workflow/research.mts';
 import {writeTextResource as writeTextResourceImpl} from './service/structured-hbs.mts';
 import {admitAnalysisOverview as admitAnalysisOverviewImpl} from './service/analysis-workflow/overview/admission.mts';
-import {browserCapture as browserCaptureImpl} from './service/browser-capture.mts';
-import {browserCaptureDeclared as browserCaptureDeclaredImpl} from './service/browser-capture.mts';
 import {buildAnalysisOverviewTask as buildAnalysisOverviewTaskImpl} from './service/analysis-workflow/overview.mts';
 import {latestPortraitRun as latestPortraitRunImpl} from './service/analysis-workflow/portrait.mts';
 import {loadDoclingSnapshot as loadDoclingSnapshotImpl} from './service/analysis-workflow/docling/context.mts';
@@ -168,12 +166,6 @@ export class LiteratureTraceService {
   }
   admitAnalysisOverview(...args: WithoutOwner<Parameters<typeof admitAnalysisOverviewImpl>>): ReturnType<typeof admitAnalysisOverviewImpl> {
     return admitAnalysisOverviewImpl(this, ...args);
-  }
-  browserCapture(...args: WithoutOwner<Parameters<typeof browserCaptureImpl>>): ReturnType<typeof browserCaptureImpl> {
-    return browserCaptureImpl(this, ...args);
-  }
-  browserCaptureDeclared(...args: WithoutOwner<Parameters<typeof browserCaptureDeclaredImpl>>): ReturnType<typeof browserCaptureDeclaredImpl> {
-    return browserCaptureDeclaredImpl(this, ...args);
   }
   buildAnalysisOverviewTask(...args: WithoutOwner<Parameters<typeof buildAnalysisOverviewTaskImpl>>): ReturnType<typeof buildAnalysisOverviewTaskImpl> {
     return buildAnalysisOverviewTaskImpl(this, ...args);

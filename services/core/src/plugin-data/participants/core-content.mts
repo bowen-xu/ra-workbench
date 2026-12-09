@@ -18,6 +18,33 @@ const MAX_INLINE_OBJECT_BYTES = 12 * 1024 * 1024;
 const MAX_WORKSPACE_IMPORT_BYTES = 256 * 1024 * 1024;
 const MAX_HBS_TEXT_BYTES = 8 * 1024 * 1024;
 
+interface StagedPayloadEntry {
+  readonly packageKey: string;
+  readonly bytes: Buffer;
+}
+
+const STAGED_PAYLOADS = new Map<string, StagedPayloadEntry>();
+
+/** Registers an in-memory binary payload bound to a single package key so a
+ * backend operation can commit it into Core's content store without crossing
+ * the 16 MiB JSON frame limit or exposing host filesystem paths. */
+export function registerStagedPayload(
+  packageKey: string,
+  bytes: Buffer,
+): {readonly token: string; readonly release: () => void} {
+  const token = randomUUID();
+  STAGED_PAYLOADS.set(token, {packageKey, bytes});
+  let released = false;
+  return {
+    token,
+    release() {
+      if (released) return;
+      released = true;
+      STAGED_PAYLOADS.delete(token);
+    },
+  };
+}
+
 /** Core content-addressed object store (`core.content-objects`) and HBS text
  * document synchronization (`core.hbs`) participants. */
 export function registerCoreContentParticipants(registry: PluginParticipantRegistry): void {
@@ -93,6 +120,48 @@ export function registerCoreContentParticipants(registry: PluginParticipantRegis
         const relativePath = `${sha256.slice(0, 2)}/${sha256}`;
         const contentDir = context.store.contentDirectory();
         const target = path.join(contentDir, relativePath);
+        await mkdir(path.dirname(target), {recursive: true});
+        const exists = await stat(target).then(info => info.isFile(), () => false);
+        if (!exists) {
+          const temp = `${target}.tmp-${randomUUID()}`;
+          try {
+            await writeFile(temp, bytes, {mode: 0o600});
+            await rename(temp, target);
+          } catch (cause) {
+            await unlink(temp).catch(() => undefined);
+            throw new ParticipantError('storage_error', `内容对象落盘失败：${cause instanceof Error ? cause.message : String(cause)}`);
+          }
+        }
+        await context.db.run(
+          "insert or ignore into content_objects (sha256, relative_path, mime_type, byte_size, created_at) values (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+          [sha256, relativePath, mimeType, bytes.byteLength],
+        );
+        await context.db.run('delete from content_object_gc_candidates where content_sha256 = ?1', [sha256]);
+        return {sha256, mimeType, byteSize: bytes.byteLength};
+      },
+    },
+    commitStagedPayload: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '暂存内容提交请求无效。');
+        const stagingToken = requirePayloadString(record, 'stagingToken', '暂存令牌无效。').trim();
+        const mimeType = requirePayloadString(record, 'mimeType', '媒体类型无效。').trim();
+        if (stagingToken.length === 0 || mimeType.length === 0 || mimeType.length > 128) {
+          throw new ParticipantError('invalid_input', '暂存提交参数无效。');
+        }
+        const entry = STAGED_PAYLOADS.get(stagingToken);
+        if (entry === undefined || entry.packageKey !== context.packageKey) {
+          throw new ParticipantError('not_found', '找不到对应的暂存内容载荷。');
+        }
+        const bytes = entry.bytes;
+        try {
+          await context.store.ensureContentImportCapacity(BigInt(bytes.byteLength));
+        } catch (cause) {
+          throw new ParticipantError('storage_error', `存储容量校验失败：${cause instanceof Error ? cause.message : String(cause)}`);
+        }
+        const sha256 = createHash('sha256').update(bytes).digest('hex');
+        const relativePath = `${sha256.slice(0, 2)}/${sha256}`;
+        const target = path.join(context.store.contentDirectory(), relativePath);
         await mkdir(path.dirname(target), {recursive: true});
         const exists = await stat(target).then(info => info.isFile(), () => false);
         if (!exists) {

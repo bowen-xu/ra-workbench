@@ -1,11 +1,13 @@
-import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
-// Original owned request-to-finite-Native observation conversion; no catalog rules are moved here.
-import {createHash} from 'node:crypto';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import type {browser_capture,catalog_save} from '@research-assistant/workbench-backend-sdk';
-import {cleanDoi,normalizedDoi} from '../doi.mts';
-function field(value:JsonValue,key:string){return isJsonObject(value)?value[key]:undefined;}
-export class CaptureRequest{
- constructor(readonly route:string,readonly payload:JsonValue,readonly sessionId:string|null,readonly metadata:JsonValue|null,readonly bytes:Buffer){}
- intoInput(scope:string):readonly[browser_capture.BrowserCaptureInputV1,Buffer]{let input:browser_capture.BrowserCaptureInputV1;switch(this.route){case'saveItems':{const items=field(this.payload,'items'),doi:catalog_save.PreparedDoi[]=[];for(const raw of Array.isArray(items)?items:[]){const value=field(raw,'DOI'),rawDoi=typeof value==='string'?value:'',display=cleanDoi(rawDoi)??rawDoi.replace(/^\p{White_Space}+|\p{White_Space}+$/gu,'');doi.push({normalized:normalizedDoi(display),display});}input={kind:'items',scope,payload:this.payload,doi};break;}case'saveSnapshot':input={kind:'snapshot',scope,payload:this.payload};break;case'saveAttachment':case'saveStandaloneAttachment':{const pdf={byteSize:BigInt(this.bytes.length),startsWithPdf:this.bytes.subarray(0,5).equals(Buffer.from('%PDF-')),sha256:createHash('sha256').update(this.bytes).digest('hex')};input={kind:this.route==='saveAttachment'?'attachment':'standalone',scope,sessionId:this.sessionId??'',metadata:this.metadata??null,pdf};break;}case'sessionStatus':{const id=field(this.payload,'sessionID');input={kind:'sessionStatus',scope,sessionId:typeof id==='string'?id:''};break;}case'updateSession':input={kind:'updateSession',scope,payload:this.payload};break;case'getRecognizedItem':input={kind:'recognizedItem',scope,payload:this.payload};break;case'getSelectedCollection':input={kind:'selectedLibrary'};break;case'getClientHostnames':case'proxies':input={kind:'clientHostnames'};break;case'delaySync':input={kind:'delaySync'};break;case'hasAttachmentResolvers':input={kind:'attachmentResolvers'};break;default:input={kind:'unsupported'};}return [input,this.bytes];}
+
+/** Opaque HTTP capture request forwarded from Core's loopback receiver to the
+ * plugin package providing `connector.capture`. */
+export class CaptureRequest {
+  constructor(
+    readonly route: string,
+    readonly payload: JsonValue,
+    readonly sessionId: string | null,
+    readonly metadata: JsonValue | null,
+    readonly bytes: Buffer,
+  ) {}
 }

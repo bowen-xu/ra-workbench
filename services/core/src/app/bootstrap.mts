@@ -64,7 +64,7 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   startupMark('store-opened');
   store = await runtimePlugins.attachWritingContext(runtime, store);
   startupMark('writing-context-attached');
-  app.manage('BrowserConnector', await startBrowserCapture(app, store.clone()));
+  app.manage('BrowserConnector', await startBrowserCapture(app, store.clone(), runtime.pluginData));
   startupMark('browser-capture-started');
   try {await installDefaults(store.agentConfigurationDirectory());} catch (cause) {throw `无法初始化应用内置技能：${cause}`;}
   startupMark('defaults-installed');
