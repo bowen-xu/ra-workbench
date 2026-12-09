@@ -5,6 +5,10 @@ import {coreCapabilities, desktopCoreCapabilities} from "./coreCapabilities";
 const exact = "core.plugin-transport.exact-json";
 const background = "core.plugin-background-work";
 const transforms = "core.plugin-model-transforms";
+it("does not advertise the not-yet-open file result capability", () => {
+  expect(coreCapabilities.some(value => value.id === "core.plugin-file-results")).toBe(false);
+  expect(desktopCoreCapabilities.some(value => value.id === "core.plugin-file-results")).toBe(false);
+});
 it("advertises exact transport only to the desktop loader and keeps preview's shared capabilities", () => {
   expect(coreCapabilities.some(value => value.id === exact)).toBe(false);
   expect(desktopCoreCapabilities.filter(value => value.id === exact)).toEqual([{id: exact, version: 1}]);

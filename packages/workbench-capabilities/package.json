@@ -1,0 +1,10 @@
+{
+  "name": "@research-assistant/workbench-capabilities",
+  "version": "0.8.0",
+  "private": true,
+  "type": "module",
+  "files": ["capabilities.json"],
+  "exports": {
+    "./capabilities.json": "./capabilities.json"
+  }
+}

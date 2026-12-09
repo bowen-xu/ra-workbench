@@ -165,6 +165,9 @@ importers:
       '@research-assistant/workbench-backend-sdk':
         specifier: file:../../.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz
         version: file:.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz
+      '@research-assistant/workbench-capabilities':
+        specifier: workspace:*
+        version: link:../../packages/workbench-capabilities
       '@research-assistant/workbench-sdk':
         specifier: file:../../.dependencies/sdk/web/workbench-sdk-0.1.0.tgz
         version: file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz(@ariakit/react@0.4.35(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@blocknote/core@0.52.1(patch_hash=8a1c1699a31c03e7a9b07d13fe4ab51f0b3c9347787f70b7d8757a160e2d2154)(@lezer/common@1.5.5)(@lezer/highlight@1.2.3)(@types/hast@3.0.5))(@blocknote/react@0.52.1(patch_hash=6ceac9ef8db57e9f61d18b12f6b7080247cdb4a63e57c9f538fb048b689cf368)(@floating-ui/dom@1.8.0)(@lezer/common@1.5.5)(@lezer/highlight@1.2.3)(@types/hast@3.0.5)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@codemirror/autocomplete@6.20.3(patch_hash=e2cfd114bf04d6cec8c5399b64b205eadaf80753bdc02b344965bcc56ae318cd))(@codemirror/commands@6.10.4)(@codemirror/language@6.12.4)(@codemirror/legacy-modes@6.5.3)(@codemirror/merge@6.12.2)(@codemirror/search@6.7.1)(@codemirror/state@6.7.1)(@codemirror/view@6.43.7)(@tiptap/pm@3.29.2)(@types/react@19.2.14)(react@19.2.8)(sonner@2.0.7(react-dom@19.2.8(react@19.2.8))(react@19.2.8))
@@ -319,6 +322,8 @@ importers:
 
   packages/ui: {}
 
+  packages/workbench-capabilities: {}
+
   services/core:
     dependencies:
       '@duckdb/duckdb-wasm':
@@ -351,6 +356,12 @@ importers:
       '@research-assistant/workbench-backend-sdk':
         specifier: file:../../.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz
         version: file:.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz
+      '@research-assistant/workbench-capabilities':
+        specifier: workspace:*
+        version: link:../../packages/workbench-capabilities
+      '@research-assistant/workbench-sdk':
+        specifier: file:../../.dependencies/sdk/web/workbench-sdk-0.1.0.tgz
+        version: file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz(@ariakit/react@0.4.35(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@blocknote/core@0.52.1(patch_hash=8a1c1699a31c03e7a9b07d13fe4ab51f0b3c9347787f70b7d8757a160e2d2154)(@lezer/common@1.5.5)(@lezer/highlight@1.2.3)(@types/hast@3.0.5))(@blocknote/react@0.52.1(patch_hash=6ceac9ef8db57e9f61d18b12f6b7080247cdb4a63e57c9f538fb048b689cf368)(@floating-ui/dom@1.8.0)(@lezer/common@1.5.5)(@lezer/highlight@1.2.3)(@types/hast@3.0.5)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@codemirror/autocomplete@6.20.3(patch_hash=e2cfd114bf04d6cec8c5399b64b205eadaf80753bdc02b344965bcc56ae318cd))(@codemirror/commands@6.10.4)(@codemirror/language@6.12.4)(@codemirror/legacy-modes@6.5.3)(@codemirror/merge@6.12.2)(@codemirror/search@6.7.1)(@codemirror/state@6.7.1)(@codemirror/view@6.43.7)(@tiptap/pm@3.29.2)(@types/react@19.2.14)(react@19.2.8)(sonner@2.0.7(react-dom@19.2.8(react@19.2.8))(react@19.2.8))
       '@research-assistant/writing':
         specifier: file:../../.dependencies/sdk/web/writing-0.1.0.tgz
         version: file:.dependencies/sdk/web/writing-0.1.0.tgz
@@ -1008,7 +1019,7 @@ packages:
     version: 0.1.0
 
   '@research-assistant/workbench-sdk@file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz':
-    resolution: {integrity: sha512-w2YNEi+Lpe3sPuMbGPV580CFg7QV456FmYdF1Y75yXUS1GfqNEkorLKZUWPx070wlXB7zmHWb33HpahfaGeiDw==, tarball: file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz}
+    resolution: {integrity: sha512-8IcwuK01g8GtMyTPbKOpFZ20mWe/XQIPeloasSqCFW+MXGzkFkKxn3LpZGOXnG7u1s4ukrx+lS+TFXLZ1iMWIw==, tarball: file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz}
     version: 0.1.0
     peerDependencies:
       '@ariakit/react': 0.4.35

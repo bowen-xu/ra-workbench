@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.node.json",
   "compilerOptions": {
     "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
     "lib": [
       "ES2024",
       "DOM"

@@ -195,7 +195,8 @@ export async function startElectronDevelopment(options: ElectronDevelopmentOptio
   });
   const roots = ['services/core/src', 'services/core/package.json', 'services/core/tsconfig.json', 'services/core/tsconfig.build.json',
     'apps/desktop/src', 'apps/desktop/tsconfig.json', 'tsconfig.node.json', 'tsconfig.base.json',
-    ...['packages/node-runtime', 'packages/agent-core', 'packages/data-runtime', 'packages/tiny-skia'].flatMap(directory => [directory + '/src', directory + '/package.json', directory + '/tsconfig.json', directory + '/tsconfig.build.json'])];
+    ...['packages/node-runtime', 'packages/agent-core', 'packages/data-runtime', 'packages/tiny-skia'].flatMap(directory => [directory + '/src', directory + '/package.json', directory + '/tsconfig.json', directory + '/tsconfig.build.json']),
+    'packages/workbench-capabilities'];
   const selected = roots.map(file => path.join(root, file));
   const changed = (file: string) => {
     if (closing !== undefined || !selected.some(root => file === root || file.startsWith(root + path.sep))) return;

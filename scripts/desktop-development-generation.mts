@@ -10,6 +10,7 @@ const owned = new Map([
   ['@research-assistant/node-runtime', 'packages/node-runtime'],
   ['@research-assistant/agent-core', 'packages/agent-core'],
   ['@research-assistant/data-runtime', 'packages/data-runtime'],
+  ['@research-assistant/workbench-capabilities', 'packages/workbench-capabilities'],
 ]);
 interface Metadata {name: string; version?: string; dependencies?: Record<string, string>; devDependencies?: Record<string, string>}
 async function metadata(file: string): Promise<Metadata> {return JSON.parse(await readFile(file, 'utf8')) as Metadata;}
@@ -67,7 +68,9 @@ export async function buildDesktopDevelopmentGeneration(root: string): Promise<s
     for (const [name, directory] of owned) {
       const destination = path.join(modules, name); await mkdir(destination, {recursive: true});
       await cp(path.join(root, directory, 'package.json'), path.join(destination, 'package.json'));
-      await cp(path.join(root, directory, 'lib'), path.join(destination, 'lib'), {recursive: true});
+      if (name === '@research-assistant/workbench-capabilities')
+        await cp(path.join(root, directory, 'capabilities.json'), path.join(destination, 'capabilities.json'));
+      else await cp(path.join(root, directory, 'lib'), path.join(destination, 'lib'), {recursive: true});
     }
     const names = new Set([...Object.keys(workbench.devDependencies ?? {}), ...Object.keys(core.dependencies ?? {})]);
     for (const name of names) {

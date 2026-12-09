@@ -9,6 +9,7 @@ import * as files from './files.mts';
 import * as scan from './scan.mts';
 import * as store from './management/store.mts';
 import * as install from './management/install.mts';
+import {requireCoreCapabilities} from './management/capabilities.mts';
 import type {ManagedPluginListing, ManagedPluginRow} from './management.wire.mts';
 export type {ManagedPluginListing, ManagedPluginRow} from './management.wire.mts';
 export {ManagedPluginListingSerde, ManagedPluginRowSerde} from './management.wire.mts';
@@ -143,6 +144,9 @@ export async function installStagedPackages(catalog: RuntimePluginCatalog, packa
     // The catalog limit refuses the whole set before the first package is placed.
     const fresh = new Set(packages_.map(staged => install.identity(staged.package_)).filter(id => !guard.state.plugins.has(id)));
     if (guard.state.plugins.size + fresh.size > 128) throw store.error('runtime_plugin_catalog_limit', '本地安装记录已达到128项限制。');
+    // A market batch is all staged already; refuse the entire set before the
+    // first package or registry row is committed.
+    for (const staged of packages_) requireCoreCapabilities(staged.package_);
     for (const staged of packages_) await commitStaged(catalog, staged, guard, enableNew);
     return packages_.map(staged => staged.package_);
   } finally {await guard[Symbol.asyncDispose]();}
@@ -153,7 +157,7 @@ export async function installManagedPlugin(catalog: RuntimePluginCatalog, source
     accept?.(staged.package_);
     install.identity(staged.package_);
     const guard = await store.registry(manager.root);
-    try {guard.expect(expectedRevision); await commitStaged(catalog, staged, guard);}
+    try {guard.expect(expectedRevision); requireCoreCapabilities(staged.package_); await commitStaged(catalog, staged, guard);}
     finally {await guard[Symbol.asyncDispose]();}
     return staged.package_;
   } finally {await staged[Symbol.asyncDispose]();}

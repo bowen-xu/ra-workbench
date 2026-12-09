@@ -23,7 +23,7 @@ export async function buildWorkbenchWeb({checkBoundaries = false, planOnly = fal
   const receipt = await withCachedBuild({
     root, kind: "workbench-web",
     exclude: ["apps/web/public/dictionary"],
-    inputs: ["apps/web", "packages/ui", "scripts", "docs/architecture", "package.json",
+    inputs: ["apps/web", "packages/ui", "packages/workbench-capabilities", "scripts", "docs/architecture", "package.json",
       "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.base.json"],
   }, async context => {
     const output = context.output;

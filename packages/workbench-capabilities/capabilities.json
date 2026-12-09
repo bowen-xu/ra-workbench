@@ -1,0 +1,130 @@
+{
+  "common": [
+    {
+      "id": "core.workbench",
+      "version": 1
+    },
+    {
+      "id": "core.workbench.source-workspace-host",
+      "version": 1
+    },
+    {
+      "id": "core.workbench.writing-frontend",
+      "version": 1
+    },
+    {
+      "id": "core.workbench.writing-runtime",
+      "version": 1
+    },
+    {
+      "id": "core.sdk.literature-shared",
+      "version": 1
+    },
+    {
+      "id": "core.structured-resources.write-diagnostics",
+      "version": 1
+    },
+    {
+      "id": "core.notes",
+      "version": 1
+    },
+    {
+      "id": "core.notes.workspace-host",
+      "version": 1
+    },
+    {
+      "id": "core.notes.guarded-page-actions",
+      "version": 1
+    },
+    {
+      "id": "core.editor",
+      "version": 1
+    },
+    {
+      "id": "core.hbs",
+      "version": 1
+    },
+    {
+      "id": "core.agent",
+      "version": 1
+    },
+    {
+      "id": "core.resources",
+      "version": 1
+    },
+    {
+      "id": "core.pdf",
+      "version": 1
+    },
+    {
+      "id": "core.models",
+      "version": 1
+    },
+    {
+      "id": "core.docling",
+      "version": 1
+    },
+    {
+      "id": "core.git",
+      "version": 1
+    },
+    {
+      "id": "core.platform",
+      "version": 1
+    },
+    {
+      "id": "core.platform.confirmation",
+      "version": 1
+    },
+    {
+      "id": "core.cache",
+      "version": 1
+    },
+    {
+      "id": "core.references",
+      "version": 1
+    },
+    {
+      "id": "core.agent.skills",
+      "version": 1
+    },
+    {
+      "id": "core.agent.tools",
+      "version": 1
+    },
+    {
+      "id": "core.agent.mcp",
+      "version": 1
+    },
+    {
+      "id": "core.agent.writing-dispatch-admission",
+      "version": 1
+    },
+    {
+      "id": "core.agent.writing-compaction-retirement",
+      "version": 1
+    }
+  ],
+  "desktopOnly": [
+    {
+      "id": "core.plugin-transport.exact-json",
+      "version": 1
+    },
+    {
+      "id": "core.plugin-background-work",
+      "version": 1
+    },
+    {
+      "id": "core.plugin-model-transforms",
+      "version": 1
+    },
+    {
+      "id": "core.agent.conversation-bindings",
+      "version": 1
+    },
+    {
+      "id": "core.agent.conversation-binding-resolutions",
+      "version": 1
+    }
+  ]
+}
