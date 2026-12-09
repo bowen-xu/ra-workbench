@@ -16,34 +16,18 @@ import {deadline, NativeWaitTimeout, OwnedTask} from '../native/owned-task.mts';
 import {writeResource as writeResourceImpl} from './service/structured-hbs.mts';
 import {TraceResources} from './data.mts';
 import {traceError} from './service-error.mts';
-import {analysisWorkflowDecision as analysisWorkflowDecisionImpl} from './service/analysis-workflow.mts';
 import {contextCatalogResources as contextCatalogResourcesImpl} from './service/context-catalog.mts';
 import {doclingAttachmentPath as doclingAttachmentPathImpl} from './service/attachments.mts';
 import {paperContextReadResources as paperContextReadResourcesImpl} from './service/structured-source.mts';
-import {persistMatrixTaskEvidence as persistMatrixTaskEvidenceImpl} from './service/analysis-workflow/overview/pages/matrix.mts';
-import {persistPageTaskEvidence as persistPageTaskEvidenceImpl} from './service/analysis-workflow/overview/pages.mts';
-import {persistSelectionTaskEvidence as persistSelectionTaskEvidenceImpl} from './service/analysis-workflow/overview/pages.mts';
-import {portraitEvidence as portraitEvidenceImpl} from './service/analysis-workflow/portrait.mts';
 import {readContextMetadata as readContextMetadataImpl} from './service/context-metadata.mts';
 import {readStructuredSource as readStructuredSourceImpl} from './service/structured-source.mts';
-import {recoverStartupCandidates as recoverStartupCandidatesImpl} from './service/analysis-workflow/recovery.mts';
-import {researchMessages as researchMessagesImpl} from './service/analysis-workflow/research.mts';
-import {saveAnalysisCandidate as saveAnalysisCandidateImpl} from './service/analysis-workflow/candidate.mts';
 import {structuredLegacy as structuredLegacyImpl} from './service/reading-evidence.mts';
 import {structuredSources as structuredSourcesImpl} from './service/reading-evidence.mts';
 import {structuredStartup as structuredStartupImpl} from './service/reading-evidence.mts';
-import {suggestionMessages as suggestionMessagesImpl} from './service/analysis-workflow/suggestion.mts';
-import {validatePortraitEvidence as validatePortraitEvidenceImpl} from './service/analysis-workflow/portrait.mts';
-import {validateResearchEvidence as validateResearchEvidenceImpl} from './service/analysis-workflow/research.mts';
 import {writeTextResource as writeTextResourceImpl} from './service/structured-hbs.mts';
-import {admitAnalysisOverview as admitAnalysisOverviewImpl} from './service/analysis-workflow/overview/admission.mts';
-import {buildAnalysisOverviewTask as buildAnalysisOverviewTaskImpl} from './service/analysis-workflow/overview.mts';
-import {persistAnalysisDoclingEvidence as persistAnalysisDoclingEvidenceImpl} from './service/analysis-workflow/docling/evidence.mts';
 import {prepareDoclingContext as prepareDoclingContextImpl} from './service/paper-prepare.mts';
 import {preparePaperContext as preparePaperContextImpl} from './service/paper-prepare.mts';
-import {previewAnalysisOverview as previewAnalysisOverviewImpl} from './service/analysis-workflow/overview.mts';
 import {previewPaperContext as previewPaperContextImpl} from './service/paper-preview.mts';
-import {renderAnalysisTaskPrompt as renderAnalysisTaskPromptImpl} from './service/analysis-workflow/prompt.mts';
 export {SourceReadError} from './service/structured-source.mts';
 type WithoutOwner<Args extends readonly unknown[]> = Args extends readonly [unknown, ...infer Rest] ? Rest : never;
 
@@ -69,9 +53,6 @@ export class LiteratureTraceService {
   readonly doiOperations = new AsyncRwLock();
   constructor(readonly catalog: RuntimePluginCatalog) {}
   // Rust allows the catalog field and method to share a name; Node uses an explicit read entry.
-  analysisWorkflowDecision(...args: WithoutOwner<Parameters<typeof analysisWorkflowDecisionImpl>>): ReturnType<typeof analysisWorkflowDecisionImpl> {
-    return analysisWorkflowDecisionImpl(this, ...args);
-  }
   contextCatalogResources(...args: WithoutOwner<Parameters<typeof contextCatalogResourcesImpl>>): ReturnType<typeof contextCatalogResourcesImpl> {
     return contextCatalogResourcesImpl(this, ...args);
   }
@@ -81,32 +62,11 @@ export class LiteratureTraceService {
   paperContextReadResources(...args: WithoutOwner<Parameters<typeof paperContextReadResourcesImpl>>): ReturnType<typeof paperContextReadResourcesImpl> {
     return paperContextReadResourcesImpl(this, ...args);
   }
-  persistMatrixTaskEvidence(...args: WithoutOwner<Parameters<typeof persistMatrixTaskEvidenceImpl>>): ReturnType<typeof persistMatrixTaskEvidenceImpl> {
-    return persistMatrixTaskEvidenceImpl(this, ...args);
-  }
-  persistPageTaskEvidence(...args: WithoutOwner<Parameters<typeof persistPageTaskEvidenceImpl>>): ReturnType<typeof persistPageTaskEvidenceImpl> {
-    return persistPageTaskEvidenceImpl(this, ...args);
-  }
-  persistSelectionTaskEvidence(...args: WithoutOwner<Parameters<typeof persistSelectionTaskEvidenceImpl>>): ReturnType<typeof persistSelectionTaskEvidenceImpl> {
-    return persistSelectionTaskEvidenceImpl(this, ...args);
-  }
-  portraitEvidence(...args: WithoutOwner<Parameters<typeof portraitEvidenceImpl>>): ReturnType<typeof portraitEvidenceImpl> {
-    return portraitEvidenceImpl(this, ...args);
-  }
   readContextMetadata(...args: WithoutOwner<Parameters<typeof readContextMetadataImpl>>): ReturnType<typeof readContextMetadataImpl> {
     return readContextMetadataImpl(this, ...args);
   }
   readStructuredSource(...args: WithoutOwner<Parameters<typeof readStructuredSourceImpl>>): ReturnType<typeof readStructuredSourceImpl> {
     return readStructuredSourceImpl(this, ...args);
-  }
-  recoverStartupCandidates(...args: WithoutOwner<Parameters<typeof recoverStartupCandidatesImpl>>): ReturnType<typeof recoverStartupCandidatesImpl> {
-    return recoverStartupCandidatesImpl(this, ...args);
-  }
-  researchMessages(...args: WithoutOwner<Parameters<typeof researchMessagesImpl>>): ReturnType<typeof researchMessagesImpl> {
-    return researchMessagesImpl(this, ...args);
-  }
-  saveAnalysisCandidate(...args: WithoutOwner<Parameters<typeof saveAnalysisCandidateImpl>>): ReturnType<typeof saveAnalysisCandidateImpl> {
-    return saveAnalysisCandidateImpl(this, ...args);
   }
   structuredLegacy(...args: WithoutOwner<Parameters<typeof structuredLegacyImpl>>): ReturnType<typeof structuredLegacyImpl> {
     return structuredLegacyImpl(this, ...args);
@@ -117,26 +77,8 @@ export class LiteratureTraceService {
   structuredStartup(...args: WithoutOwner<Parameters<typeof structuredStartupImpl>>): ReturnType<typeof structuredStartupImpl> {
     return structuredStartupImpl(this, ...args);
   }
-  suggestionMessages(...args: WithoutOwner<Parameters<typeof suggestionMessagesImpl>>): ReturnType<typeof suggestionMessagesImpl> {
-    return suggestionMessagesImpl(this, ...args);
-  }
-  validatePortraitEvidence(...args: WithoutOwner<Parameters<typeof validatePortraitEvidenceImpl>>): ReturnType<typeof validatePortraitEvidenceImpl> {
-    return validatePortraitEvidenceImpl(this, ...args);
-  }
-  validateResearchEvidence(...args: WithoutOwner<Parameters<typeof validateResearchEvidenceImpl>>): ReturnType<typeof validateResearchEvidenceImpl> {
-    return validateResearchEvidenceImpl(this, ...args);
-  }
   writeTextResource(...args: WithoutOwner<Parameters<typeof writeTextResourceImpl>>): ReturnType<typeof writeTextResourceImpl> {
     return writeTextResourceImpl(this, ...args);
-  }
-  admitAnalysisOverview(...args: WithoutOwner<Parameters<typeof admitAnalysisOverviewImpl>>): ReturnType<typeof admitAnalysisOverviewImpl> {
-    return admitAnalysisOverviewImpl(this, ...args);
-  }
-  buildAnalysisOverviewTask(...args: WithoutOwner<Parameters<typeof buildAnalysisOverviewTaskImpl>>): ReturnType<typeof buildAnalysisOverviewTaskImpl> {
-    return buildAnalysisOverviewTaskImpl(this, ...args);
-  }
-  persistAnalysisDoclingEvidence(...args: WithoutOwner<Parameters<typeof persistAnalysisDoclingEvidenceImpl>>): ReturnType<typeof persistAnalysisDoclingEvidenceImpl> {
-    return persistAnalysisDoclingEvidenceImpl(this, ...args);
   }
   prepareDoclingContext(...args: WithoutOwner<Parameters<typeof prepareDoclingContextImpl>>): ReturnType<typeof prepareDoclingContextImpl> {
     return prepareDoclingContextImpl(this, ...args);
@@ -144,14 +86,8 @@ export class LiteratureTraceService {
   preparePaperContext(...args: WithoutOwner<Parameters<typeof preparePaperContextImpl>>): ReturnType<typeof preparePaperContextImpl> {
     return preparePaperContextImpl(this, ...args);
   }
-  previewAnalysisOverview(...args: WithoutOwner<Parameters<typeof previewAnalysisOverviewImpl>>): ReturnType<typeof previewAnalysisOverviewImpl> {
-    return previewAnalysisOverviewImpl(this, ...args);
-  }
   previewPaperContext(...args: WithoutOwner<Parameters<typeof previewPaperContextImpl>>): ReturnType<typeof previewPaperContextImpl> {
     return previewPaperContextImpl(this, ...args);
-  }
-  renderAnalysisTaskPrompt(...args: WithoutOwner<Parameters<typeof renderAnalysisTaskPromptImpl>>): ReturnType<typeof renderAnalysisTaskPromptImpl> {
-    return renderAnalysisTaskPromptImpl(this, ...args);
   }
   static error(code: string, message: string): NativeHostError {return traceError(code, message);}
   available(): void {

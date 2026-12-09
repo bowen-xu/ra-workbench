@@ -15,7 +15,6 @@ import type {AiRun, AiTaskPreview, AiTaskSpecDraft} from '../model.mts';
 import {AiError} from '../error.mts';
 import {aiTaskRegistry} from '../task-registry.mts';
 import {previewTask} from './preview.mts';
-import {validateRetryCandidate} from '../overview-retry-repository.mts';
 import {insertRunRecords} from './create/records.mts';
 const CLOUD_CONSENT_VERSION = 'ai-cloud-consent-v1', NIL = '00000000-0000-0000-0000-000000000000';
 type SharedSubmission = readonly [string, string] | null;
@@ -75,13 +74,10 @@ function creationUnknown(runId: string, phase: string, safeCause: string, cause:
 }
 export async function insertRunIn(source: PaperGenerationSource, policy: GenerationPolicySource, tx: Connection, credentials: JsonCredentialStore, draft: AiTaskSpecDraft, sharedSubmission: SharedSubmission, identities: RunCreateIdentities): Promise<AiRun> {
   identities.validate(draft, sharedSubmission); const preview = bindConfirmedPreview(draft, identities, await previewTask(policy, tx, credentials, draft));
-  const retry = draft.taskKind === 'paper_overview' ? await validateRetryCandidate(policy, tx, draft, preview.scopeItems[0]!) : null;
-  return insertRunRecords(source, tx, draft, sharedSubmission, identities, preview, retry?.[0] ?? null);
+  return insertRunRecords(source, tx, draft, sharedSubmission, identities, preview, null);
 }
-const LEGACY_SHARED_TASKS = new Set(['selection_explanation', 'reference_extraction', 'matrix_synthesis', 'paper_profile_classification', 'paper_overview', 'paper_suggestions']);
 export function usesSharedAgentCompatibility(taskKind: string): boolean {
-  const registered = aiTaskRegistry.usesSharedAgentCompatibility(taskKind);
-  return registered !== undefined ? registered : LEGACY_SHARED_TASKS.has(taskKind);
+  return aiTaskRegistry.usesSharedAgentCompatibility(taskKind) ?? false;
 }
 function bindConfirmedPreview(draft: AiTaskSpecDraft, identities: RunCreateIdentities, preview: AiTaskPreview): AiTaskPreview {
   if (draft.confirmedScopeHash !== preview.scopeHash) throw new AiError('InvalidInput', '任务范围已变化，请重新确认外发预览');

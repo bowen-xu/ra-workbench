@@ -7,28 +7,13 @@ import type {AiScopeItem, AiScopeItemDraft, AiTaskPreview, AiTaskSpecDraft, AiOv
 import {ScopeIdentitySerde, TaskScopeFingerprintSerde} from './preview.wire.mts';
 import * as llm from '../llm-configuration.mts';
 import {getProviderSettings} from '../settings-repository.mts';
-import {previewSelectionEvidence} from '../evidence-repository.mts';
-import {previewMatrixSynthesisEvidence} from '../matrix-synthesis-evidence-repository.mts';
-import {previewOverviewEvidence} from '../overview-evidence-repository.mts';
-import {resolveOverviewProfile} from '../overview-profile-repository.mts';
-import {retryEvidencePreview, validateRetryCandidate, validateRetryShape} from '../overview-retry-repository.mts';
 import {AiError} from '../error.mts';
 import {text, optionalText, optionalInteger, requiredRow, type SqlRow} from '../sql-values.mts';
 const trim = (value: string): string => value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
 export async function previewTask(policy: GenerationPolicySource, connection: Connection, credentials: JsonCredentialStore, draft: AiTaskSpecDraft): Promise<AiTaskPreview> {
-  validateTask(policy, draft); const scope = await resolveTaskScope(connection, credentials, draft), items = scope.items; validateTaskScope(policy, draft.taskKind, items);
-  const retry = draft.taskKind === 'paper_overview' ? await validateRetryCandidate(policy, connection, draft, items[0]!) : null;
-  const overviewProfile = draft.taskKind === 'paper_overview' ? await resolveOverviewProfile(policy, connection, draft, items[0]!, retry?.[0] ?? null) : null;
-  const matrixSynthesisContext = await policy.matrixContext(connection, draft.matrixSynthesisContext, items), hash = scopeHash(draft, items, retry?.[0] ?? null, overviewProfile, matrixSynthesisContext);
-  let evidencePreview: readonly AiEvidencePreview[];
-  switch (draft.taskKind) {
-    case 'selection_explanation': case 'reference_extraction': evidencePreview = await previewSelectionEvidence(policy, connection, items[0]!.objectId); break;
-    case 'paper_overview': evidencePreview = retry === null ? await previewOverviewEvidence(policy, connection, items[0]!.objectId) : retryEvidencePreview(retry[1]); break;
-    case 'paper_concept_map': case 'paper_suggestions': evidencePreview = await previewOverviewEvidence(policy, connection, items[0]!.objectId); break;
-    case 'matrix_synthesis': if (matrixSynthesisContext === null) throw new AiError('InvalidInput', '多文献综合缺少冻结上下文'); evidencePreview = await previewMatrixSynthesisEvidence(policy, connection, matrixSynthesisContext.evidenceAnchorIds); break;
-    default: evidencePreview = [];
-  }
-  return scope.intoPreview(draft, hash, overviewProfile, matrixSynthesisContext, evidencePreview);
+  validateTask(policy, draft); const scope = await resolveTaskScope(connection, credentials, draft), items = scope.items; validateFixedTaskScope(draft.taskKind, items);
+  const hash = scopeHash(draft, items, null, null, null);
+  return scope.intoPreview(draft, hash, null, null, []);
 }
 export class ResolvedTaskScope {
   constructor(readonly providerId: string, readonly modelId: string, readonly reasoningEffort: string | null, readonly isCloud: boolean, readonly items: readonly AiScopeItem[]) {}
@@ -68,20 +53,13 @@ async function resolveScopeItem(connection: Connection, requested: AiScopeItemDr
   const createdAt = text(await requiredRow(connection, "select strftime('%Y-%m-%dT%H:%M:%fZ', 'now') as value", []), 'value');
   return {id: randomUUID(), ordinal, itemKind: requested.itemKind, objectId: requested.objectId, parentObjectId: parent, contentSha256: sha256, objectRevision: revision, snapshotHash, createdAt};
 }
-function validateTask(policy: GenerationPolicySource, draft: AiTaskSpecDraft): void {validateTaskBeforePolicy(draft); policy.taskShape(draft); validateRetryShape(draft);}
+function validateTask(policy: GenerationPolicySource, draft: AiTaskSpecDraft): void {validateTaskBeforePolicy(draft); policy.taskShape(draft);}
 export function validateTaskBeforePolicy(draft: AiTaskSpecDraft): void {
-  const goalLimit = draft.taskKind === 'paper_profile_classification' ? 64000 : 2000;
-  if (!['provider_diagnostic', 'selection_explanation', 'paper_profile_classification', 'paper_overview', 'paper_concept_map', 'paper_suggestions', 'reference_extraction', 'matrix_synthesis'].includes(draft.taskKind)
-    || Buffer.byteLength(draft.userGoal) > goalLimit || trim(draft.pipelineVersion) === '' || trim(draft.promptVersion) === '' || draft.outputSchemaVersion < 1n || draft.maxInputTokens < 1n || draft.maxInputTokens > 1_000_000n || draft.maxOutputTokens < 1n || draft.maxOutputTokens > 100_000n || draft.timeoutMs < 1_000n || draft.timeoutMs > 300_000n) throw new AiError('InvalidInput', 'AI 任务参数无效');
-  if (draft.taskKind !== 'paper_overview' && draft.overviewProfileSelectionRevision !== null || draft.overviewProfileSelectionRevision !== null && draft.overviewProfileSelectionRevision < 1n) throw new AiError('InvalidInput', 'AI 阅读画像版本参数无效');
-  if (draft.paperTemplateRef !== null && (draft.taskKind !== 'paper_overview' || draft.overviewProfileSelectionRevision !== null || draft.baseCandidateId !== null)) throw new AiError('InvalidInput', '本文模板不可与旧框架或重试引用混用');
+  if (draft.taskKind !== 'provider_diagnostic'
+    || Buffer.byteLength(draft.userGoal) > 2000 || trim(draft.pipelineVersion) === '' || trim(draft.promptVersion) === '' || draft.outputSchemaVersion < 1n || draft.maxInputTokens < 1n || draft.maxInputTokens > 1_000_000n || draft.maxOutputTokens < 1n || draft.maxOutputTokens > 100_000n || draft.timeoutMs < 1_000n || draft.timeoutMs > 300_000n) throw new AiError('InvalidInput', 'AI 任务参数无效');
 }
-function validateTaskScope(policy: GenerationPolicySource, taskKind: string, items: readonly AiScopeItem[]): void {if (['paper_suggestions', 'reference_extraction', 'matrix_synthesis'].includes(taskKind)) policy.taskScope(taskKind, items); else validateFixedTaskScope(taskKind, items);}
 export function validateFixedTaskScope(taskKind: string, items: readonly AiScopeItem[]): void {
-  const valid = taskKind === 'provider_diagnostic' ? items.length === 0 : taskKind === 'selection_explanation' ? items.length === 1 && items[0]!.itemKind === 'anchor'
-    : ['paper_overview', 'paper_concept_map'].includes(taskKind) ? items.length >= 1 && items.length <= 8 && items.every(item => item.itemKind === 'attachment')
-    : taskKind === 'paper_profile_classification' && items.length >= 1 && items.length <= 8 && items.every(item => item.itemKind === 'attachment' && item.parentObjectId !== null && item.parentObjectId === items[0]!.parentObjectId);
-  if (!valid) throw new AiError('InvalidInput', '任务类型与显式范围不匹配');
+  if (taskKind !== 'provider_diagnostic' || items.length !== 0) throw new AiError('InvalidInput', '任务类型与显式范围不匹配');
 }
 function hashJson<T>(serde: {encode(value: T): Uint8Array}, value: T): string {try {return createHash('sha256').update(serde.encode(value)).digest('hex');} catch {throw new AiError('InvalidInput', '无法规范化 AI 任务范围');}}
 export function scopeHash(draft: AiTaskSpecDraft, items: readonly AiScopeItem[], retry: AiOverviewRetryContext | null, overviewProfile: AiOverviewProfileContext | null, matrixSynthesisContext: AiMatrixSynthesisContext | null): string {

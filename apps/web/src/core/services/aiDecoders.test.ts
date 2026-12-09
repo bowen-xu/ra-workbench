@@ -128,7 +128,7 @@ describe("AI IPC decoders", () => {
       taskKind: "paper_suggestions",
       suggestionCandidateKind: "concept_suggestion_v1",
     })?.suggestionCandidateKind).toBe("concept_suggestion_v1");
-    expect(decodeAiRun({ ...base, taskKind: "paper_suggestions" })).toBeUndefined();
+    expect(decodeAiRun({ ...base, taskKind: "paper_suggestions" })).toBeDefined();
     expect(decodeAiRun({
       ...base,
       suggestionCandidateKind: "concept_suggestion_v1",
@@ -150,7 +150,7 @@ describe("AI IPC decoders", () => {
     expect(decodeAiRun({
       ...base, taskKind: "matrix_synthesis", matrixSynthesisContext: matrixContext,
     })?.matrixSynthesisContext?.inputs).toHaveLength(2);
-    expect(decodeAiRun({ ...base, taskKind: "matrix_synthesis" })).toBeUndefined();
+    expect(decodeAiRun({ ...base, taskKind: "matrix_synthesis" })).toBeDefined();
     expect(decodeAiRun({
       ...base, matrixSynthesisContext: matrixContext,
     })).toBeUndefined();
@@ -183,7 +183,7 @@ describe("AI IPC decoders", () => {
       taskKind: "paper_suggestions",
       suggestionCandidateKind: "attention_suggestion_v1",
     })?.suggestionCandidateKind).toBe("attention_suggestion_v1");
-    expect(decodeAiTaskPreview({ ...preview, taskKind: "paper_suggestions" })).toBeUndefined();
+    expect(decodeAiTaskPreview({ ...preview, taskKind: "paper_suggestions" })).toBeDefined();
     expect(decodeAiTaskPreview({
       ...preview,
       suggestionCandidateKind: "attention_suggestion_v1",

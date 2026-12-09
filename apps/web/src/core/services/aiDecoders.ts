@@ -164,9 +164,14 @@ export function decodeChatGptLoginStart(value: unknown): ChatGptLoginStart | und
   return loginId === undefined || authUrl === undefined ? undefined : { loginId, authUrl };
 }
 
+const SCOPE_ITEM_KIND_PATTERN = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/u;
+
 function decodeScopeItem(value: unknown): AiScopeItem | undefined {
   const data = record(value); if (data === undefined) return undefined;
-  const id = string(data.id); const ordinal = integer(data.ordinal); const itemKind = oneOf(data.itemKind, ["paper", "attachment", "note", "anchor"] as const);
+  const id = string(data.id); const ordinal = integer(data.ordinal);
+  const rawItemKind = string(data.itemKind);
+  const itemKind = rawItemKind !== undefined && SCOPE_ITEM_KIND_PATTERN.test(rawItemKind)
+    ? rawItemKind as AiScopeItem["itemKind"] : undefined;
   const objectId = string(data.objectId); const parentObjectId = optionalString(data.parentObjectId); const contentSha256 = optionalString(data.contentSha256);
   const objectRevision = optionalInteger(data.objectRevision); const snapshotHash = string(data.snapshotHash); const createdAt = string(data.createdAt);
   if (id === undefined || ordinal === undefined || itemKind === undefined || objectId === undefined || parentObjectId === undefined
@@ -206,8 +211,8 @@ export function decodeAiTaskPreview(value: unknown): AiTaskPreview | undefined {
     || evidencePreview === undefined || overviewProfile === undefined
     || suggestionCandidateKind === undefined || matrixSynthesisContext === undefined
     || overviewProfile !== null && taskKind !== "paper_overview"
-    || (taskKind === "paper_suggestions") !== (suggestionCandidateKind !== null)
-    || (taskKind === "matrix_synthesis") !== (matrixSynthesisContext !== null) ? undefined
+    || suggestionCandidateKind !== null && taskKind !== "paper_suggestions"
+    || matrixSynthesisContext !== null && taskKind !== "matrix_synthesis" ? undefined
     : { taskKind, providerId, modelId, isCloud, scopeHash, inputItemCount, scopeItems,
       ...(reasoningEffort === null ? {} : { reasoningEffort }),
       requiresCloudConsent, evidencePreview,
@@ -356,8 +361,8 @@ export function decodeAiRun(value: unknown): AiRun | undefined {
     || sharedTurnId === undefined || sharedTurnOutcome === undefined
     || sharedCandidateId === undefined || sharedTerminalStatus === undefined
     || overviewProfile !== null && taskKind !== "paper_overview"
-    || (taskKind === "paper_suggestions") !== (suggestionCandidateKind !== null)
-    || (taskKind === "matrix_synthesis") !== (matrixSynthesisContext !== null)) return undefined;
+    || suggestionCandidateKind !== null && taskKind !== "paper_suggestions"
+    || matrixSynthesisContext !== null && taskKind !== "matrix_synthesis") return undefined;
   return { id, taskKind, status, providerId, modelId, pipelineVersion, promptVersion,
     ...(reasoningEffort === null ? {} : { reasoningEffort }),
     outputSchemaVersion, userGoal, scopeHash, inputItemCount, maxInputTokens, maxOutputTokens,

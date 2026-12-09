@@ -33,7 +33,7 @@ const unavailable=(..._args:any[]):never=>{throw new Error('synthetic text-tools
 const textToolsGenerationSource:GenerationPolicySource={
   executeSuggestions:unavailable,executeResearchTask:unavailable,taskShape:unavailable,taskScope:unavailable,
   matrixContext:unavailable,evidencePreview:unavailable,evidencePersist:unavailable,executeOverview:unavailable,
-  prepareSubmission:unavailable,generated:unavailable,revised:unavailable,decodeValue:unavailable,
+  generated:unavailable,revised:unavailable,decodeValue:unavailable,
   templateResolve:unavailable,structured:(_kind,value)=>value,unreviewedFields:requested=>requested,
   editableTemplate:value=>value,
 };

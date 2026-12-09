@@ -9,9 +9,6 @@ import {loadMatrixSynthesisContext} from './matrix-synthesis-context-repository.
 import {text, optionalText, integer, type SqlRow} from './sql-values.mts';
 export type {AnchorEvidence, AttachmentEvidence};
 export type {AiEvidenceBundle, AiEvidencePreview, AiMatrixSynthesisContext, AiMatrixSynthesisContextDraft, AiScopeItem} from './model.mts';
-export {persistMatrixEvidence} from './matrix-evidence-storage.mts';
-export {persistPageEvidence} from './page-evidence-storage.mts';
-export {persistSelectionEvidence} from './selection-evidence-storage.mts';
 export type TaskEvidenceKind = 'Selection' | 'Pages' | 'Matrix';
 export type TaskEvidencePreview = {readonly Selection: string} | {readonly Pages: string} | {readonly Matrix: readonly string[]};
 export class TaskEvidenceFacts {

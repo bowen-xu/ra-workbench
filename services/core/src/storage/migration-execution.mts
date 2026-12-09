@@ -31,13 +31,11 @@ export async function migrateWithRecoverySources(connection: Connection, sources
   await connection.exec(sql(0));
   for (const migration of MIGRATIONS) await applyMigration(connection, migration.version, migration.sql);
   await backfillMigrationChecksums(connection); await validateAiCandidateSchema(connection);
-  const nativeRecovery = sources.native ? await sources.native.service.recoverStartupCandidates(connection, sources.native.packageKey) : undefined;
-  if (!nativeRecovery && sources.candidateRecoverySource) await sources.candidateRecoverySource(connection);
+  if (sources.candidateRecoverySource) await sources.candidateRecoverySource(connection);
   await connection.run(sql(1)); await connection.run(sql(2)); await connection.run(sql(3));
-  await connection.exec(sql(sources.candidateRecoverySource || nativeRecovery ? 4 : 5));
-  if (nativeRecovery) await nativeRecovery.interrupt(connection);
-  else if (sources.paperAnalysisSource) await sources.paperAnalysisSource.interrupt(connection);
-  await connection.run(sql(6)); await connection.exec(sql(7));
+  await connection.exec(sql(4));
+  if (sources.paperAnalysisSource) await sources.paperAnalysisSource.interrupt(connection);
+  await connection.run(sql(5)); await connection.exec(sql(6));
 }
 export async function migrateWithCatalogFunctions(connection: Connection, paperAnalysisSource?: PaperAnalysisSource,
   candidateRecoverySource?: CandidateRecoverySource, projectionRuntime?: ProjectionRuntime): Promise<void> {

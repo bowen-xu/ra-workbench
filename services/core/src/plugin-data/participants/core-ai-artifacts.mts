@@ -12,14 +12,28 @@ const KIND_PATTERN = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/u;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/iu;
 const BUNDLE_VALIDATION_STATUSES = new Set(['valid', 'partial', 'invalid']);
 const REVISE_REVIEW_STATES = new Set(['edited', 'unreviewed']);
+const REVISE_EDITOR_KINDS = new Set(['human', 'ai', 'ai_retry']);
 const ALL_REVIEW_STATES = new Set(['unreviewed', 'edited', 'accepted_unchanged', 'accepted_after_edit', 'rejected']);
 
 function sha256Hex(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
+function promoteSafeIntegers(value: JsonValue): JsonValue {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && !Object.is(value, -0) ? BigInt(value) : value;
+  }
+  if (Array.isArray(value)) return value.map(promoteSafeIntegers);
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, JsonValue> = {};
+    for (const [key, entry] of Object.entries(value)) out[key] = promoteSafeIntegers(entry);
+    return out;
+  }
+  return value;
+}
+
 function encodeCanonicalPayload(value: JsonValue): {readonly json: string; readonly hash: string} {
-  const bytes = encodeCanonicalJsonValue(value);
+  const bytes = encodeCanonicalJsonValue(promoteSafeIntegers(value));
   const json = Buffer.from(bytes).toString('utf8');
   return {json, hash: sha256Hex(json)};
 }
@@ -221,10 +235,15 @@ export function registerCoreAiArtifactsParticipant(registry: PluginParticipantRe
         const expectedRevision = requirePositiveSafeInteger(record, 'expectedRevision', null, '期望修订号必须是正整数。');
         const changeReason = optionalPayloadString(record, 'changeReason', '变更说明无效。') ?? '';
         const reviewState = optionalPayloadString(record, 'reviewState', '审查状态无效。')?.trim() ?? 'edited';
+        const editorKind = optionalPayloadString(record, 'editorKind', '编辑来源无效。')?.trim() ?? 'human';
+        const sourceRunId = optionalPayloadString(record, 'sourceRunId', '来源运行标识无效。')?.trim() ?? null;
         const requestedRevisionId = optionalPayloadString(record, 'revisionId', '修订标识无效。')?.trim() ?? null;
         if (candidateId.length === 0) throw new ParticipantError('invalid_input', '候选标识不能为空。');
         if (!REVISE_REVIEW_STATES.has(reviewState)) {
           throw new ParticipantError('invalid_input', '修订后的审查状态无效。');
+        }
+        if (!REVISE_EDITOR_KINDS.has(editorKind)) {
+          throw new ParticipantError('invalid_input', '修订编辑来源无效。');
         }
         if (requestedRevisionId !== null && requestedRevisionId.length === 0) {
           throw new ParticipantError('invalid_input', '修订标识不能为空。');
@@ -245,8 +264,8 @@ export function registerCoreAiArtifactsParticipant(registry: PluginParticipantRe
         const encoded = encodeCanonicalPayload(record.payload as JsonValue);
         const revisionId = requestedRevisionId ?? randomUUID();
         await context.db.run(
-          "insert into ai_candidate_revisions (id, candidate_id, revision, payload_json, payload_hash, editor_kind, source_run_id, parent_revision, change_reason, created_at) values (?1, ?2, ?3, ?4, ?5, 'human', null, ?6, ?7, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
-          [revisionId, candidateId, nextRevision, encoded.json, encoded.hash, expectedRevision, changeReason],
+          "insert into ai_candidate_revisions (id, candidate_id, revision, payload_json, payload_hash, editor_kind, source_run_id, parent_revision, change_reason, created_at) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+          [revisionId, candidateId, nextRevision, encoded.json, encoded.hash, editorKind, sourceRunId, expectedRevision, changeReason],
         );
         const updated = await context.db.run(
           "update ai_candidates set current_revision = ?1, review_state = ?2, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') where id = ?3 and current_revision = ?4",

@@ -14,7 +14,6 @@ import {AnalysisSupportError} from '../../src/ai/analysis-support.mts';
 import {VectorError} from '../../src/semantic-engine/error.mts';
 import {StorageError} from '../../src/storage/error.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
-import {AnalysisError, originalError} from '../../src/runtime-plugins/literature-analysis/error.mts';
 import {QueueStorageError} from '../../src/agent/repository/input-queue.mts';
 import {submissionError} from '../../src/agent/repository/input-queue/admission.mts';
 import {domain as compactDomain, writing as compactWriting} from '../../src/agent/repository/input-queue/queued-compaction.mts';
@@ -66,17 +65,12 @@ test('semantic conversion retains all original vector categories and the owned k
   }
 });
 
-test('analysis conversion retains the original database, validation and Core AI causes', () => {
-  const db = new Error('synthetic database failure'), ai = new AiError('Canceled'), support = new AnalysisSupportError(ai);
-  assert.equal(originalError(new AnalysisError('Database', db)).databaseError, db);
-  const input = originalError(new AnalysisError('InvalidInput', 'safe input')); assert.equal(input.kind, 'InvalidInput'); assert.equal(input.detail, 'safe input');
-  assert.equal(originalError(new AnalysisError('TemporaryUnavailable')).kind, 'TemporaryUnavailable');
-  assert.equal(originalError(new AnalysisError('Core', support)), ai);
+test('analysis support conversion retains the original Core AI causes', () => {
   for (const [context, expected] of [['invalidInput', 'InvalidInput'], ['conflict', 'InvalidInput'], ['budget', 'InvalidInput'], ['unavailable', 'TemporaryUnavailable'], ['corrupt', 'TemporaryUnavailable']] as const) assert.equal(AnalysisSupportError.paperContext(context).intoAiError().kind, expected);
 });
 
 test('semantic and analysis entries leave foreign exceptions with the original owner', () => {
-  const entries = [SemanticIndexError.fromVector, KnowledgeError.fromSemanticIndex, originalError, AnalysisSupportError.paperContext];
+  const entries = [SemanticIndexError.fromVector, KnowledgeError.fromSemanticIndex, AnalysisSupportError.paperContext];
   for (const error of foreign()) for (const convert of entries) assert.throws(() => convert(error), value => Object.is(value, error));
   assert.throws(() => AnalysisSupportError.paperContext('not-a-paper-context-error'), value => value === 'not-a-paper-context-error');
 });

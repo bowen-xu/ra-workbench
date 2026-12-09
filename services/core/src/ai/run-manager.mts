@@ -15,10 +15,7 @@ import {AiError} from './error.mts';
 import {CancellationSignal, FixtureGenerationProvider, QwenEmbeddingProvider, SharedResponsesGenerationProvider} from './provider/index.mts';
 import {ProviderError, ProviderErrorKind, type GenerationRequest, type GenerationResponse, type ProviderUsage} from './provider/model.mts';
 import * as state from './run-state-repository.mts';
-import {executeOverview} from './overview-task.mts';
-import {executeSuggestions} from './suggestion-task.mts';
-import {executeResearchTask} from './research-task.mts';
-import {executeDiagnostic, executeProvidedAiTask, executeSelection} from './run-tasks.mts';
+import {executeDiagnostic, executeProvidedAiTask} from './run-tasks.mts';
 import {usesSharedAgentCompatibility} from './run-repository.mts';
 import {callPreparedText, callPreparedTextSubmission, mapModelError} from './paper-reading-shared-transport.mts';
 import {providerInput, providerError as sharedProviderError} from './shared-responses.mts';
@@ -48,17 +45,7 @@ export async function testProviderConnection(settings: AiProviderSettings, crede
   if (settings.providerKind !== 'generation') throw new AiError('InvalidInput', '未知 provider 类型');
   return testGenerationProvider(settings, credentials, models);
 }
-for (const registration of [
-  {taskKind: 'provider_diagnostic', usesSharedAgentCompatibility: false, execute: executeDiagnostic},
-  {taskKind: 'selection_explanation', usesSharedAgentCompatibility: true, execute: executeSelection},
-  {taskKind: 'paper_overview', usesSharedAgentCompatibility: true, execute: executeOverview},
-  {taskKind: 'paper_profile_classification', usesSharedAgentCompatibility: true, execute: executeOverview},
-  {taskKind: 'paper_suggestions', usesSharedAgentCompatibility: true, execute: executeSuggestions},
-  {taskKind: 'reference_extraction', usesSharedAgentCompatibility: true, execute: executeResearchTask},
-  {taskKind: 'matrix_synthesis', usesSharedAgentCompatibility: true, execute: executeResearchTask},
-] as const) {
-  aiTaskRegistry.register(registration);
-}
+aiTaskRegistry.register({taskKind: 'provider_diagnostic', usesSharedAgentCompatibility: false, execute: executeDiagnostic});
 export async function executeRun(app: AppHandle, store: AppStore, credentials: JsonCredentialStore, run: AiRun, signal: CancellationSignal, sequence: SequenceCounter, registry: AiTaskRegistry = aiTaskRegistry): Promise<void> {
   const registration = registry.get(run.taskKind);
   if (registration !== undefined) return registration.execute(app, store, credentials, run, signal, sequence);

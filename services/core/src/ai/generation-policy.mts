@@ -9,7 +9,6 @@ import type {AiRun, AiTaskSpecDraft, AiScopeItem, AiEvidenceBundle, AiMatrixSynt
 import type {CandidatePayload} from './candidate-contracts.mts';
 import type {PaperTemplateRef} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import type {TaskEvidencePreview, AiEvidencePreview, TaskEvidenceKind, AiMatrixSynthesisContextDraft} from './task-evidence-support.mts';
-import type {PreparePaperSubmission} from './generation-hooks.mts';
 import {AiError} from './error.mts';
 import {loadOverviewProfile} from './overview-profile-repository.mts';
 import {loadMatrixSynthesisContext} from './matrix-synthesis-context-repository.mts';
@@ -23,7 +22,7 @@ export interface GenerationPolicySource {
   matrixContext(db: Connection, draft: AiMatrixSynthesisContextDraft | null, items: readonly AiScopeItem[]): Promise<AiMatrixSynthesisContext | null>;
   evidencePreview(db: Connection, preview: TaskEvidencePreview): Promise<readonly AiEvidencePreview[]>;
   evidencePersist(db: Connection, kind: TaskEvidenceKind, run: string): Promise<AiEvidenceBundle>;
-  readonly executeOverview: OverviewDispatch; readonly prepareSubmission: PreparePaperSubmission;
+  readonly executeOverview?: OverviewDispatch;
   generated(db: Connection, run: string, evidence: AiEvidenceBundle, raw: string): Promise<PreparedCandidate>;
   revised(db: Connection, kind: string, candidate: string, run: string, evidence: AiEvidenceBundle, value: JsonValue): Promise<PreparedCandidate>;
   structured(kind: string, value: JsonValue, evidence: AiEvidenceBundle): JsonValue;

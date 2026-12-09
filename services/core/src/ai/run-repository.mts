@@ -5,10 +5,6 @@ import type {Connection} from '../storage/connection.mts';
 import type {AiRun, AiRunStage, AiScopeItem} from './model.mts';
 import * as bindings from '../agent/repository/legacy-ai-runs.mts';
 import {readTurnOutcome} from '../agent/repository/projection.mts';
-import {loadMatrixSynthesisContext} from './matrix-synthesis-context-repository.mts';
-import {loadOverviewProfile} from './overview-profile-repository.mts';
-import {loadRetryContext} from './overview-retry-repository.mts';
-import {loadSuggestionContext} from './suggestion-context-repository.mts';
 import {AiError} from './error.mts';
 import {text, optionalText, integer, optionalInteger, boolean, requiredRow, type SqlRow} from './sql-values.mts';
 export {previewTask, resolveTaskScope, scopeHash, validateFixedTaskScope, validateTaskBeforePolicy} from './run-repository/preview.mts';
@@ -21,7 +17,7 @@ export async function getRun(connection: Connection, runId: string): Promise<AiR
                 error_code, error_message, created_at, started_at, finished_at, updated_at
          from ai_runs where id = ?1`, [runId]) as SqlRow | undefined;
   if (row === undefined) throw new AiError('InvalidInput', '找不到 AI 运行');
-  let run: AiRun = {...runFromRow(row), scopeItems: await listScopeItems(connection, runId), stages: await listStages(connection, runId), overviewRetry: await loadRetryContext(connection, runId), overviewProfile: await loadOverviewProfile(connection, runId), suggestionCandidateKind: await loadSuggestionContext(connection, runId), matrixSynthesisContext: await loadMatrixSynthesisContext(connection, runId)};
+  let run: AiRun = {...runFromRow(row), scopeItems: await listScopeItems(connection, runId), stages: await listStages(connection, runId)};
   const hasLegacyBindings = boolean(await requiredRow(connection, "select exists(select 1 from sqlite_master where type='table' and name='agent_legacy_ai_run_bindings') as value", []), 'value');
   if (hasLegacyBindings) {
     let normalized: string; try {normalized = normalizeUuid(runId);} catch {throw new AiError('TemporaryUnavailable');}

@@ -30,7 +30,10 @@ test('single_response_never_enters_a_tool_loop_or_retries', async () => {
     assert.equal(failed, tool !== null); assert.equal(transport.calls, 1);
   }
 });
-test('production_entrypoint_allows_shared_research_tasks', () => {
-  for (const kind of ['provider_diagnostic', 'selection_explanation', 'paper_overview', 'paper_suggestions', 'reference_extraction', 'matrix_synthesis']) assert.ok(isSupportedAiTask(kind), kind);
-  assert.equal(isSupportedAiTask('paper_concept_map'), false); assert.equal(isSupportedAiTask('unknown'), false);
+test('production_entrypoint_allows_core_diagnostic_and_plugin_declared_tasks', () => {
+  assert.ok(isSupportedAiTask('provider_diagnostic'));
+  assert.equal(isSupportedAiTask('unknown'), false);
+  const storeWithPlugin = {aiTasks: () => ({has: (kind: string) => kind === 'plugin_custom_task'})} as unknown as Parameters<typeof isSupportedAiTask>[1];
+  assert.ok(isSupportedAiTask('plugin_custom_task', storeWithPlugin));
+  assert.equal(isSupportedAiTask('unregistered_task', storeWithPlugin), false);
 });

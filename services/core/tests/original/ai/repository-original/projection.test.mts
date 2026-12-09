@@ -7,7 +7,6 @@ test('migrated_history_projects_shared_terminal_outcomes', () => {
   assert.equal(sharedOutcomeLabel('completed'), 'completed'); assert.equal(sharedOutcomeLabel('interrupted'), 'interrupted');
   assert.equal(statusForOutcome('completed', true, false), 'needs_review'); assert.equal(statusForOutcome('completed', false, false), null); assert.equal(statusForOutcome('interrupted', false, false), 'partial');
 });
-test('shared_identity_covers_legacy_research_tasks_but_not_workflow_owned_turns', () => {
-  for (const kind of ['selection_explanation', 'reference_extraction', 'matrix_synthesis', 'paper_overview', 'paper_suggestions']) assert.ok(usesSharedAgentCompatibility(kind), kind);
-  for (const kind of ['paper_concept_map', 'provider_diagnostic', 'unknown']) assert.equal(usesSharedAgentCompatibility(kind), false, kind);
+test('shared_identity_delegates_to_core_task_registry_only', () => {
+  for (const kind of ['provider_diagnostic', 'unknown']) assert.equal(usesSharedAgentCompatibility(kind), false, kind);
 });

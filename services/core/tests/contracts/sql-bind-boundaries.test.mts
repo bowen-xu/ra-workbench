@@ -4,10 +4,8 @@ import sqlite3 from '@appthreat/sqlite3';
 import {requiredRow as aiRow} from '../../src/ai/sql-values.mts';
 import {requiredRow as noteRow, readValue} from '../../src/notes/sql-values.mts';
 import {query as structuredQuery, execute as structuredExecute} from '../../src/structured-resources/sql-values.mts';
-import {query as analysisQuery, text as analysisText} from '../../src/runtime-plugins/literature-analysis/sqlite-rows.mts';
 import {reconcile, read} from '../../src/agent/repository/mcp-approvals.mts';
 import {hasReferences, ensureBackfillComplete} from '../../src/content/references.mts';
-import {openFixtureConnection} from '../original/agent/sqlite-fixture-owner.mts';
 import {migratedConnection} from '../original/notes/document-save-fixture.mts';
 import {ContentError} from '../../src/content/error.mts';
 
@@ -39,13 +37,6 @@ for (const mode of ['number', 'mixed', 'bigint'] as const) test(`structured SQL 
   await db.exec('create table fixture(value integer)');
   assert.equal(await structuredExecute(db, 'insert into fixture values(?1)', Object.freeze([true])), 1n);
   assert.equal(db.inTransaction, false);
-});
-
-test('ordinal readers retain duplicate columns', async () => {
-  const db = await openFixtureConnection();
-  const rows: (readonly unknown[])[] = [];
-  for await (const row of analysisQuery(db, 'select ?1 as same,?2 as same', Object.freeze(['one', 'two']))) rows.push([analysisText(row, 0), analysisText(row, 1)]);
-  assert.deepEqual(rows, [['one', 'two']]);
 });
 
 test('approval reconciliation and content references use the same migrated physical connection', async t => {

@@ -15,7 +15,6 @@ import type {AiTaskSpecDraft, AiEvidenceBundle} from '../../../../src/ai/model.m
 import type {PreparedCandidate} from '../../../../src/ai/generation-policy.mts';
 import {getRun, resolveTaskScope, scopeHash, validateTaskBeforePolicy, validateFixedTaskScope} from '../../../../src/ai/run-repository.mts';
 import {loadBundle} from '../../../../src/ai/evidence-repository.mts';
-import {savePreparedCandidate} from '../../../../src/ai/candidate-repository.mts';
 import {json} from '../provider-original/fixture.mts';
 export {json};
 export async function insertSelectionSource(connection: Connection): Promise<readonly [string, string]> {
@@ -46,7 +45,6 @@ export function prepare(bundle: AiEvidenceBundle, content: string): PreparedCand
   for (const statement of payload.statements) for (const reference of statement.evidenceItemIds) assert.ok(bundle.items.some(item => item.citationKey === reference));
   return {kind: 'selection_explanation_v1', canonicalJson: new TextDecoder().decode(SelectionExplanationPayloadSerde.encode(payload))};
 }
-export function save(connection: Connection, run: string, bundle: AiEvidenceBundle, content: string) {return savePreparedCandidate(connection, run, bundle, prepare(bundle, content));}
 export class TestDirectory implements AsyncDisposable {
   private constructor(readonly path: string) {}
   static async new(): Promise<TestDirectory> {const path = join(tmpdir(), `research-assistant-review-${randomUUID()}`); await mkdir(path); return new TestDirectory(path);}

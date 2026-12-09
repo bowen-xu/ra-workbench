@@ -1,6 +1,10 @@
 import {randomUUID} from 'node:crypto';
-import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {saveCoreNote} from '../original/recovery/optional-owner-original-fixture.mts';
+import {encodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {NoteDocumentSerde} from '../../src/notes/model.mts';
+import * as notes from '../../src/notes/hbs.mts';
+import {commit} from '../../src/hbs-storage/index.mts';
+import {fromJson} from '../original/serde-value.mts';
+import {sqlInteger} from '../original/sqlite-values.mts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, rm} from 'node:fs/promises';
@@ -11,7 +15,22 @@ import {Database, DatabaseGuard} from '../../src/data-interface/database.mts';
 import {migrate} from '../../src/storage/testing-migrations.mts';
 import {AppStore} from '../../src/storage/app-store.mts';
 import {openFixtureConnection} from '../original/agent/sqlite-fixture-owner.mts';
-import {withDbGuard} from '../original/runtime-plugins/literature-trace/context-metadata-original/data.mts';
+import {withDb, withDbGuard} from '../original/runtime-plugins/literature-trace/context-metadata-original/data.mts';
+
+function object(value: JsonValue | undefined): Record<string, JsonValue> {
+  assert.ok(value !== null && value !== undefined && typeof value === 'object' && !Array.isArray(value));
+  return value as Record<string, JsonValue>;
+}
+
+async function saveCoreNote(store: AppStore, page: string, operation: string) {
+  return withDb(store, async db => {
+    const document = fromJson(NoteDocumentSerde, {schemaVersion: 1n, pageId: page, blocks: [{id: 'guard-fixture-note', type: 'paragraph', props: {}, content: {kind: 'inline', items: [{type: 'text', text: 'initial', styles: []}]}, children: []}]});
+    const initial = object(await notes.seed(db, page, document)), saved = structuredClone(initial.saved!), blocks = object(saved).blocks; assert.ok(Array.isArray(blocks));
+    const items = object(object(blocks[0]!).content!).items; assert.ok(Array.isArray(items)); object(items[0]!).text = 'Core note remains available';
+    const result = object(await commit(store.generationPolicySource(), null, db, 'note', page, {id: operation, expectedVersion: sqlInteger(initial.version), saved, baseline: initial.baseline!})), snapshot = object(result.snapshot!);
+    assert.deepEqual(snapshot.saved, saved); assert.deepEqual(snapshot.baseline, initial.baseline); return structuredClone(snapshot);
+  });
+}
 
 test('original guarded fixture retains actual SQL/admission through await and releases after rejection', async () => {
   const directory=await mkdtemp(path.join(tmpdir(),'ra-original-guard-'));
