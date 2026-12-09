@@ -171,12 +171,9 @@ const facades: readonly Facade[] = [
   {name: "core-citation", source: "@research-assistant/core/citation", exports: ["exportLiterature", "formatBibliography", "formatInTextCitation", "parseBibtex"]},
   {name: "core-content-trust", source: "@research-assistant/core/content-trust", exports: ["aggregateContentTrust"]},
   {name: "core-dictionary", source: "@research-assistant/core/dictionary", exports: ["isDictionaryQuery", "normalizeDictionaryQuery", "wordExplanationForSelection"]},
-  {name: "core-knowledge", source: "@research-assistant/core/knowledge", exports: ["RELATION_NODE_KINDS", "RELATION_PREDICATE_KINDS", "STRUCTURED_READING_UNIT_KINDS", "assertAvailableConceptName", "importedConceptName", "splitConceptName"]},
   {name: "core-literature", source: "@research-assistant/core/literature", exports: ["LITERATURE_TYPE_OPTIONS", "applyLiteratureCreatorInput", "createLiteratureCreatorInput", "emptyLiteratureDraft", "formatLiteratureCreators", "primaryCreatorRoleForLiteratureType", "updateLiteratureCreatorInput"]},
-  {name: "core-reader", source: "@research-assistant/core/reader", exports: ["DEFAULT_READER_UI_SESSION_STATE", "upgradeLegacyReaderViewState", "ReaderNavigationHistory", "decodeReaderUiSessionState", "decodeReaderViewStateV2", "isReaderCommandEnabled", "nextReaderLifecycleState", "normalizeReaderLocation", "readerCancellationCommand", "readerCommandForKey"]},
   {name: "core-source", source: "@research-assistant/core/source", exports: ["formatSourceLink"]},
   {name: "core-structured-resources", source: "@research-assistant/core/structured-resources", exports: ["structuredResourceDiffFields"]},
-  {name: "core-synthesis", source: "@research-assistant/core/synthesis", exports: ["REFERENCE_FIELD_NAMES", "detectDoclingReferences"]},
   {name: "core-document-review", source: "@research-assistant/core/document-review", exports: ["sameReviewDocument", "persistReviewSnapshots"]},
   {name: "codemirror-state", source: "@codemirror/state", exports: ["ChangeSet", "Compartment", "EditorSelection", "EditorState", "Facet", "Prec", "RangeSet", "RangeSetBuilder", "StateEffect", "StateField", "Text", "Transaction", "combineConfig"]},
   {name: "codemirror-view", source: "@codemirror/view", exports: ["Decoration", "EditorView", "GutterMarker", "ViewPlugin", "WidgetType", "activateHover", "drawSelection", "dropCursor", "getPanel", "gutter", "highlightActiveLine", "highlightActiveLineGutter", "hoverTooltip", "keymap", "lineNumbers", "logException", "rectangularSelection", "showPanel", "showTooltip"]},
@@ -212,7 +209,7 @@ const sharedIdentityModules = new Set([
   "packages/core/src/hbs/session.ts", "packages/core/src/hbs/document.ts", "packages/core/src/hbs/adapters.ts",
   "packages/data/src/agent/conversationController.ts", "packages/data/src/agent/reviewedSubmissionController.ts", "packages/data/src/agent/reviewedSubmissionOwner.ts",
   "packages/data/src/hbs/documentPort.ts", "packages/data/src/hbs/documentPreservationPort.ts",
-  "packages/core/src/agent/promptTemplate.ts", "packages/core/src/reader/history.ts",
+  "packages/core/src/agent/promptTemplate.ts",
 ].map(source => path.join(path.dirname(require.resolve("@research-assistant/" + source.split("/")[1])), source.slice(source.indexOf("/src/") + 5).replace(/\.ts$/u, ".js"))));
 
 /** The static comparison product consumes the same SDK values from the same

@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
-import {readerCommandForKey} from "@research-assistant/core/reader";
 import {getDesktopZoomFactor, installDesktopZoom, subscribeDesktopZoom} from "./desktopZoom";
 import {selectAppStorage} from "./appStorage";
 import {readWorkspaceState,writeWorkspaceState} from "./workspaceState";
@@ -94,25 +93,26 @@ it("captures zoom before focused editors and PDF handlers without consuming ordi
     expect(local).toHaveBeenCalledOnce(); expect(pdf).toHaveBeenCalledOnce();
   } finally {document.removeEventListener("keydown", pdf);}
 });
-it("routes shifted zoom chords to PDF commands while unshifted chords zoom the WebView", async () => {
+it("routes shifted zoom chords to document handlers while unshifted chords zoom the WebView", async () => {
   await ready();
   const viewer = document.createElement("div"), commands: string[] = [];
   document.body.append(viewer);
-  const pdf = (event: KeyboardEvent) => {
-    const command = readerCommandForKey({key: event.key, code: event.code, platform: "macos",
-      metaKey: event.metaKey, shiftKey: event.shiftKey});
-    if (command) {commands.push(command); event.preventDefault();}
+  const documentHandler = (event: KeyboardEvent) => {
+    if (!event.metaKey || !event.shiftKey) return;
+    if (event.code === "Equal") {commands.push("document.zoom.in"); event.preventDefault();}
+    else if (event.code === "Minus") {commands.push("document.zoom.out"); event.preventDefault();}
+    else if (event.code === "Digit0") {commands.push("document.zoom.fitWidth"); event.preventDefault();}
   };
-  document.addEventListener("keydown", pdf);
+  document.addEventListener("keydown", documentHandler);
   try {
     key("=", {code: "Equal"}, viewer);
     for (const [value, code] of [["+", "Equal"], ["_", "Minus"], [")", "Digit0"]] as const) {
       expect(key(value, {code, shiftKey: true}, viewer).defaultPrevented).toBe(true);
     }
-    expect(commands).toEqual(["reader.zoom.in", "reader.zoom.out", "reader.zoom.fitWidth"]);
+    expect(commands).toEqual(["document.zoom.in", "document.zoom.out", "document.zoom.fitWidth"]);
     expect(key("+", {code: "Equal", shiftKey: true}).defaultPrevented).toBe(false);
     await vi.waitFor(() => expect(native.setZoom).toHaveBeenCalledExactlyOnceWith(1.1));
-  } finally {document.removeEventListener("keydown", pdf);}
+  } finally {document.removeEventListener("keydown", documentHandler);}
 });
 it("uses Ctrl on Windows/Linux and ignores composition or unrelated modifier combinations", async () => {
   vi.stubGlobal("navigator", {platform: "Win32"});
