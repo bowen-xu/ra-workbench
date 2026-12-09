@@ -8960,35 +8960,6 @@
       }
     },
     {
-      "name": "apply_runtime_concept_identity",
-      "order": 498,
-      "guard": null,
-      "source": {
-        "file": "app/concept_identity.rs",
-        "line": 80,
-        "sha256": "e2aab542756d71b79a0a3056ff8d98974fd22a25ee01794c6b5a45b7ad0212e6",
-        "params": [
-          {
-            "name": "store",
-            "type": "tauri::State<'_, AppStore>"
-          },
-          {
-            "name": "service",
-            "type": "tauri::State<'_, Arc<LiteratureTraceService>>"
-          },
-          {
-            "name": "package_key",
-            "type": "String"
-          },
-          {
-            "name": "request",
-            "type": "IdentityRequestV1"
-          }
-        ],
-        "result": "-> NativeResult<IdentityOutputV1>"
-      }
-    },
-    {
       "name": "capture_concept_usage",
       "order": 499,
       "guard": null,
@@ -9007,97 +8978,6 @@
           }
         ],
         "result": "-> Result<ConceptCaptureResult, CaptureCommandError>"
-      }
-    },
-    {
-      "name": "save_runtime_definition_claim",
-      "order": 500,
-      "guard": null,
-      "source": {
-        "file": "app/manual_definitions.rs",
-        "line": 70,
-        "sha256": "0af626fd5f21d01bf8140b92de619f221c3b0a7b57dad87a0ca58f8f13894757",
-        "params": [
-          {
-            "name": "store",
-            "type": "tauri::State<'_, AppStore>"
-          },
-          {
-            "name": "service",
-            "type": "tauri::State<'_, Arc<LiteratureTraceService>>"
-          },
-          {
-            "name": "package_key",
-            "type": "String"
-          },
-          {
-            "name": "draft",
-            "type": "DefinitionClaimDraft"
-          }
-        ],
-        "result": "-> Result<DefinitionClaim, CaptureCommandError>"
-      }
-    },
-    {
-      "name": "list_runtime_definition_claims",
-      "order": 501,
-      "guard": null,
-      "source": {
-        "file": "app/manual_definitions.rs",
-        "line": 82,
-        "sha256": "0af626fd5f21d01bf8140b92de619f221c3b0a7b57dad87a0ca58f8f13894757",
-        "params": [
-          {
-            "name": "store",
-            "type": "tauri::State<'_, AppStore>"
-          },
-          {
-            "name": "service",
-            "type": "tauri::State<'_, Arc<LiteratureTraceService>>"
-          },
-          {
-            "name": "package_key",
-            "type": "String"
-          },
-          {
-            "name": "concept_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<Vec<DefinitionClaim>, CaptureCommandError>"
-      }
-    },
-    {
-      "name": "list_runtime_research_object_revisions",
-      "order": 502,
-      "guard": null,
-      "source": {
-        "file": "app/manual_definitions.rs",
-        "line": 94,
-        "sha256": "0af626fd5f21d01bf8140b92de619f221c3b0a7b57dad87a0ca58f8f13894757",
-        "params": [
-          {
-            "name": "store",
-            "type": "tauri::State<'_, AppStore>"
-          },
-          {
-            "name": "service",
-            "type": "tauri::State<'_, Arc<LiteratureTraceService>>"
-          },
-          {
-            "name": "package_key",
-            "type": "String"
-          },
-          {
-            "name": "object_kind",
-            "type": "String"
-          },
-          {
-            "name": "object_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<Vec<ResearchObjectRevision>, CaptureCommandError>"
       }
     },
     {
@@ -9164,35 +9044,6 @@
       }
     },
     {
-      "name": "search_runtime_relation_nodes",
-      "order": 506,
-      "guard": null,
-      "source": {
-        "file": "app/manual_relations.rs",
-        "line": 39,
-        "sha256": "285f390a9e8f16d657ba68a848a4afb7cc5f2ad13d5bcb8f3c0b8918567488d8",
-        "params": [
-          {
-            "name": "store",
-            "type": "tauri::State<'_, AppStore>"
-          },
-          {
-            "name": "service",
-            "type": "tauri::State<'_, Arc<LiteratureTraceService>>"
-          },
-          {
-            "name": "package_key",
-            "type": "String"
-          },
-          {
-            "name": "query",
-            "type": "String"
-          }
-        ],
-        "result": "-> NativeResult<Vec<RelationNodeSummary>>"
-      }
-    },
-    {
       "name": "save_relation_assertion",
       "order": 507,
       "guard": null,
@@ -9214,35 +9065,6 @@
       }
     },
     {
-      "name": "save_runtime_relation_assertion",
-      "order": 508,
-      "guard": null,
-      "source": {
-        "file": "app/manual_relations.rs",
-        "line": 73,
-        "sha256": "285f390a9e8f16d657ba68a848a4afb7cc5f2ad13d5bcb8f3c0b8918567488d8",
-        "params": [
-          {
-            "name": "store",
-            "type": "tauri::State<'_, AppStore>"
-          },
-          {
-            "name": "service",
-            "type": "tauri::State<'_, Arc<LiteratureTraceService>>"
-          },
-          {
-            "name": "package_key",
-            "type": "String"
-          },
-          {
-            "name": "draft",
-            "type": "RelationAssertionDraft"
-          }
-        ],
-        "result": "-> NativeResult<RelationAssertion>"
-      }
-    },
-    {
       "name": "list_relation_assertions",
       "order": 509,
       "guard": null,
@@ -9261,35 +9083,6 @@
           }
         ],
         "result": "-> Result<Vec<RelationAssertion>, RelationCommandError>"
-      }
-    },
-    {
-      "name": "list_runtime_relation_assertions",
-      "order": 510,
-      "guard": null,
-      "source": {
-        "file": "app/manual_relations.rs",
-        "line": 107,
-        "sha256": "285f390a9e8f16d657ba68a848a4afb7cc5f2ad13d5bcb8f3c0b8918567488d8",
-        "params": [
-          {
-            "name": "store",
-            "type": "tauri::State<'_, AppStore>"
-          },
-          {
-            "name": "service",
-            "type": "tauri::State<'_, Arc<LiteratureTraceService>>"
-          },
-          {
-            "name": "package_key",
-            "type": "String"
-          },
-          {
-            "name": "project_id",
-            "type": "Option<String>"
-          }
-        ],
-        "result": "-> NativeResult<Vec<RelationAssertion>>"
       }
     },
     {
@@ -9540,35 +9333,6 @@
       }
     },
     {
-      "name": "analyze_runtime_concept_evolution",
-      "order": 522,
-      "guard": null,
-      "source": {
-        "file": "app/concept_algorithms.rs",
-        "line": 59,
-        "sha256": "80aed9b77a66606b666d346f4bdb113ebfdd6af8f07c239f403df7cf198e259b",
-        "params": [
-          {
-            "name": "store",
-            "type": "tauri::State<'_, AppStore>"
-          },
-          {
-            "name": "service",
-            "type": "tauri::State<'_, Arc<LiteratureTraceService>>"
-          },
-          {
-            "name": "package_key",
-            "type": "String"
-          },
-          {
-            "name": "concept_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> NativeResult<ConceptAlgorithmRun>"
-      }
-    },
-    {
       "name": "analyze_shared_foundations",
       "order": 523,
       "guard": null,
@@ -9590,35 +9354,6 @@
       }
     },
     {
-      "name": "analyze_runtime_shared_foundations",
-      "order": 524,
-      "guard": null,
-      "source": {
-        "file": "app/concept_algorithms.rs",
-        "line": 108,
-        "sha256": "80aed9b77a66606b666d346f4bdb113ebfdd6af8f07c239f403df7cf198e259b",
-        "params": [
-          {
-            "name": "store",
-            "type": "tauri::State<'_, AppStore>"
-          },
-          {
-            "name": "service",
-            "type": "tauri::State<'_, Arc<LiteratureTraceService>>"
-          },
-          {
-            "name": "package_key",
-            "type": "String"
-          },
-          {
-            "name": "draft",
-            "type": "SharedFoundationsDraft"
-          }
-        ],
-        "result": "-> NativeResult<ConceptAlgorithmRun>"
-      }
-    },
-    {
       "name": "get_concept_algorithm_run",
       "order": 525,
       "guard": null,
@@ -9637,35 +9372,6 @@
           }
         ],
         "result": "-> Result<ConceptAlgorithmRun, KnowledgeRouteError>"
-      }
-    },
-    {
-      "name": "get_runtime_concept_algorithm_run",
-      "order": 526,
-      "guard": null,
-      "source": {
-        "file": "app/concept_algorithms.rs",
-        "line": 71,
-        "sha256": "80aed9b77a66606b666d346f4bdb113ebfdd6af8f07c239f403df7cf198e259b",
-        "params": [
-          {
-            "name": "store",
-            "type": "tauri::State<'_, AppStore>"
-          },
-          {
-            "name": "service",
-            "type": "tauri::State<'_, Arc<LiteratureTraceService>>"
-          },
-          {
-            "name": "package_key",
-            "type": "String"
-          },
-          {
-            "name": "run_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> NativeResult<ConceptAlgorithmRun>"
       }
     },
     {

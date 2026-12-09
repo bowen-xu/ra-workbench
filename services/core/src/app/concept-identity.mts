@@ -1,6 +1,5 @@
 // Original identity command/output checks; no static fallback is introduced.
 import type {AppStore} from '../storage/index.mts';
-import type {LiteratureTraceService} from '../runtime-plugins/literature-trace/service.mts';
 import {NativeHostError,NativeProfile} from '../runtime-plugins/native/index.mts';
 import {KnowledgeRouteError} from '../ai/knowledge-contracts.mts';
 import type {IdentityRequestV1,IdentityOutputV1,ConceptMergeDraft,ConceptSplitDraft} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/identity';
@@ -10,4 +9,3 @@ export async function previewConceptMerge(store:AppStore,draft:ConceptMergeDraft
 export async function mergeConcepts(store:AppStore,draft:ConceptMergeDraft){const output=await selected(store,{kind:'merge',draft});if(output.kind!=='event')throw mismatch();return output.event;}
 export async function splitConcepts(store:AppStore,draft:ConceptSplitDraft){const output=await selected(store,{kind:'split',draft});if(output.kind!=='event')throw mismatch();return output.event;}
 export async function listConceptIdentityEvents(store:AppStore){const output=await selected(store,{kind:'list'});if(output.kind!=='events')throw mismatch();return output.events;}
-export function applyRuntimeConceptIdentity(store:AppStore,service:LiteratureTraceService,packageKey:string,request:IdentityRequestV1){return service.conceptIdentity(store,packageKey,request);}

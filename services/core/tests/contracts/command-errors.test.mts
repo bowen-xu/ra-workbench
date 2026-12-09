@@ -15,7 +15,7 @@ import {ContextConfigurationFailure} from '../../src/data-interface/sql-immediat
 
 function text(value: Uint8Array | null): string {assert.ok(value); return Buffer.from(value).toString();}
 
-test('all 420 retained commands bind declared errors, with fixed constructor owners', () => {
+test('all 410 retained commands bind declared errors, with fixed constructor owners', () => {
   assert.deepEqual(Object.keys(commandErrorEncoders), Object.keys(commandArgumentCodecs));
   assert.equal(Object.keys(errorOwners).length, 58);
   assert.throws(() => encodeCoreCommandError('toString', 'failure'), UnknownCommandError);
@@ -47,7 +47,7 @@ test('native AI failures compose the original native serializer without numeric 
   const native = NativeHostError.forProfile(NativeProfile.SourceTrace, 'native_failed', 'safe failure').package('synthetic-package');
   native.requestId = 'request'; native.operationId = 'operation'; native.exitCode = -1; native.signal = 9;
   native.currentRevision = 9007199254740993n;
-  assert.deepEqual(encodeCoreCommandError('apply_runtime_concept_identity', native), NativeHostErrorSerde.encode(native));
+  assert.deepEqual(encodeCoreCommandError('preview_concept_merge', native), NativeHostErrorSerde.encode(native));
   const ai = AiCommandError.from(new AiError('NativeWorkflow', {failure: native}));
   const aiBytes = Buffer.from(AiCommandErrorSerde.encode(ai)).toString();
   assert.ok(aiBytes.endsWith(',"nativeFailure":' + Buffer.from(NativeHostErrorSerde.encode(native)).toString() + '}'));
