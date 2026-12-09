@@ -1,7 +1,6 @@
 // One-time migration of lib.rs command arguments at Workbench c54f796. State/App/Webview parameters stay host-owned.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {PageCatalogQuerySerde as codec4} from "../../notes/catalog/model.mts";
-import {ConceptCaptureDraftSerde as codec23} from "@research-assistant/workbench-backend-sdk/knowledge-promotion/capture";
 import {CommitSerde as codec30} from "../../hbs-storage/index.mts";
 import {DraftCommitSerde as codec31} from "../../notes/draft.mts";
 import {WriteDraftSerde as codec32} from "../../structured-resources/index.mts";
@@ -190,12 +189,7 @@ import {NoteLinkDraftSerde as codec215} from "../../notes/model.mts";
 import {NoteSearchQuerySerde as codec216} from "../../notes/model.mts";
 import {NoteAssetImportRequestSerde as codec217} from "../../notes/assets.mts";
 import {NoteExportRequestSerde as codec218} from "../../notes/transfer.mts";
-import {ConceptMergeDraftSerde as codec219} from "@research-assistant/workbench-backend-sdk/knowledge-promotion/identity";
-import {ConceptSplitDraftSerde as codec220} from "@research-assistant/workbench-backend-sdk/knowledge-promotion/identity";
-import {DefinitionClaimDraftSerde as codec222} from "@research-assistant/workbench-backend-sdk/knowledge-promotion/manual";
-import {RelationAssertionDraftSerde as codec223} from "@research-assistant/workbench-backend-sdk/knowledge-promotion/relation";
 import {ConceptRetrievalPreviewDraftSerde as codec224} from "@research-assistant/workbench-backend-sdk/concept-retrieval";
-import {SharedFoundationsDraftSerde as codec225} from "@research-assistant/workbench-backend-sdk/knowledge-promotion/algorithms";
 import type * as source1 from "../../runtime-plugins/management/commands.mts";
 import type * as source55 from "../../hbs-commands.mts";
 import type * as source56 from "../../notes/draft.mts";
@@ -310,13 +304,8 @@ import type * as source166 from "../../agent/reading-note-recovery.mts";
 import type * as source167 from "../../agent/note-start.mts";
 import type * as source168 from "../../agent/compaction-commands/preparation.mts";
 import type * as source169 from "../../agent/context-usage-commands.mts";
-import type * as source170 from "../concept-identity.mts";
-import type * as source171 from "../concept-capture.mts";
-import type * as source172 from "../manual-definitions.mts";
-import type * as source173 from "../manual-relations.mts";
 import type * as source174 from "../../runtime-plugins/literature-index/commands.mts";
 import type * as source175 from "../../runtime-plugins/literature-retrieval/commands.mts";
-import type * as source176 from "../concept-algorithms.mts";
 export const commandArgumentCodecs = {
   "list_runtime_plugin_packages": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "list_managed_plugins": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
@@ -704,17 +693,6 @@ export const commandArgumentCodecs = {
   "cancel_note_export": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "list_note_tags": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "ensure_note_tag": defineSerde<{readonly "name": Parameters<typeof source144.ensureNoteTag>[1]}>({kind: 'struct', denyUnknown: false, fields: {"name": {shape: {kind: 'string'}}}}),
-  "preview_concept_merge": defineSerde<{readonly "draft": Parameters<typeof source170.previewConceptMerge>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec219.shape}}}}),
-  "merge_concepts": defineSerde<{readonly "draft": Parameters<typeof source170.mergeConcepts>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec219.shape}}}}),
-  "split_concepts": defineSerde<{readonly "draft": Parameters<typeof source170.splitConcepts>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec220.shape}}}}),
-  "list_concept_identity_events": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
-  "capture_concept_usage": defineSerde<{readonly "draft": Parameters<typeof source171.captureConceptUsage>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec23.shape}}}}),
-  "save_definition_claim": defineSerde<{readonly "draft": Parameters<typeof source172.saveDefinitionClaim>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec222.shape}}}}),
-  "list_definition_claims": defineSerde<{readonly "conceptId": Parameters<typeof source172.listDefinitionClaims>[1]}>({kind: 'struct', denyUnknown: false, fields: {"conceptId": {shape: {kind: 'string'}}}}),
-  "search_relation_nodes": defineSerde<{readonly "query": Parameters<typeof source173.searchRelationNodes>[1]}>({kind: 'struct', denyUnknown: false, fields: {"query": {shape: {kind: 'string'}}}}),
-  "save_relation_assertion": defineSerde<{readonly "draft": Parameters<typeof source173.saveRelationAssertion>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec223.shape}}}}),
-  "list_relation_assertions": defineSerde<{readonly "projectId": Parameters<typeof source173.listRelationAssertions>[1]}>({kind: 'struct', denyUnknown: false, fields: {"projectId": {shape: {kind: 'option', item: {kind: 'string'}}}}}),
-  "list_research_object_revisions": defineSerde<{readonly "objectKind": Parameters<typeof source172.listResearchObjectRevisions>[1]; readonly "objectId": Parameters<typeof source172.listResearchObjectRevisions>[2]}>({kind: 'struct', denyUnknown: false, fields: {"objectKind": {shape: {kind: 'string'}}, "objectId": {shape: {kind: 'string'}}}}),
   "get_semantic_index_status": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "get_semantic_embedding_job": defineSerde<{readonly "jobId": Parameters<typeof source174.getSemanticEmbeddingJob>[1]}>({kind: 'struct', denyUnknown: false, fields: {"jobId": {shape: {kind: 'string'}}}}),
   "retry_semantic_representation": defineSerde<{readonly "representationId": Parameters<typeof source174.retrySemanticRepresentation>[3]}>({kind: 'struct', denyUnknown: false, fields: {"representationId": {shape: {kind: 'string'}}}}),
@@ -724,8 +702,5 @@ export const commandArgumentCodecs = {
   "preview_concept_retrieval": defineSerde<{readonly "draft": Parameters<typeof source175.previewConceptRetrieval>[3]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec224.shape}}}}),
   "cancel_concept_retrieval_preview": defineSerde<{readonly "clientRequestId": Parameters<typeof source175.cancelConceptRetrievalPreview>[1]}>({kind: 'struct', denyUnknown: false, fields: {"clientRequestId": {shape: {kind: 'string'}}}}),
   "get_concept_retrieval_trace": defineSerde<{readonly "traceId": Parameters<typeof source175.getConceptRetrievalTrace>[1]}>({kind: 'struct', denyUnknown: false, fields: {"traceId": {shape: {kind: 'string'}}}}),
-  "analyze_concept_evolution": defineSerde<{readonly "conceptId": Parameters<typeof source176.analyzeConceptEvolution>[1]}>({kind: 'struct', denyUnknown: false, fields: {"conceptId": {shape: {kind: 'string'}}}}),
-  "analyze_shared_foundations": defineSerde<{readonly "draft": Parameters<typeof source176.analyzeSharedFoundations>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec225.shape}}}}),
-  "get_concept_algorithm_run": defineSerde<{readonly "runId": Parameters<typeof source176.getConceptAlgorithmRun>[1]}>({kind: 'struct', denyUnknown: false, fields: {"runId": {shape: {kind: 'string'}}}}),
   "confirm_app_quit": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
 } as const;

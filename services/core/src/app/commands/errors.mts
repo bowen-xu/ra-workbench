@@ -3,12 +3,6 @@ import {writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import {classErrorOwner, projectOwnedError} from '../command-errors.mts';
 import {RuntimePluginError as source0} from "../../runtime-plugins/index.mts";
 import {RuntimePluginErrorSerde as source1} from "../../runtime-plugins/index.wire.mts";
-import {NativeHostError as source2} from "../../runtime-plugins/native/diagnostics.mts";
-import {NativeHostErrorSerde as source3} from "../../runtime-plugins/native/diagnostics.mts";
-import {CaptureTechnicalError as source4} from "../../ai/knowledge-contracts.mts";
-import {CaptureTechnicalErrorSerde as source5} from "../../ai/command-errors.mts";
-import {KnowledgeCommandError as source6} from "../../ai/knowledge-contracts.mts";
-import {KnowledgeCommandErrorSerde as source7} from "../../ai/knowledge-contracts.wire.mts";
 import {CommandError as source8} from "../../hbs-commands.mts";
 import {CommandError as source9} from "../../structured-resources.mts";
 import {Error as source10} from "../../agent/context-session.mts";
@@ -100,9 +94,6 @@ import {Error as source96} from "../../agent/note-review.mts";
 import {ErrorSerde as source97} from "../../agent/note-review.mts";
 export const errorOwners = {
   error0: classErrorOwner(source0, value => writeShape(source1.shape, value.toWire())),
-  error1: classErrorOwner(source2, value => writeShape(source3.shape, value)),
-  error2: classErrorOwner(source4, value => writeShape(source5.shape, value)),
-  error3: classErrorOwner(source6, value => writeShape(source7.shape, value)),
   error4: classErrorOwner(source8, value => projectOwnedError(value.toJSON())),
   error5: classErrorOwner(source9, value => projectOwnedError(value.toJSON())),
   error6: classErrorOwner(source10, value => projectOwnedError(value.toWire())),
@@ -545,17 +536,6 @@ export const commandErrorEncoders = {
   "cancel_note_export": [],
   "list_note_tags": [errorOwners.error51],
   "ensure_note_tag": [errorOwners.error51],
-  "preview_concept_merge": [errorOwners.error1],
-  "merge_concepts": [errorOwners.error1],
-  "split_concepts": [errorOwners.error1],
-  "list_concept_identity_events": [errorOwners.error1],
-  "capture_concept_usage": [errorOwners.error2, errorOwners.error3],
-  "save_definition_claim": [errorOwners.error2, errorOwners.error3],
-  "list_definition_claims": [errorOwners.error2, errorOwners.error3],
-  "search_relation_nodes": [errorOwners.error1],
-  "save_relation_assertion": [errorOwners.error1],
-  "list_relation_assertions": [errorOwners.error1],
-  "list_research_object_revisions": [errorOwners.error2, errorOwners.error3],
   "get_semantic_index_status": 'json',
   "get_semantic_embedding_job": 'json',
   "retry_semantic_representation": 'json',
@@ -565,8 +545,5 @@ export const commandErrorEncoders = {
   "preview_concept_retrieval": 'json',
   "cancel_concept_retrieval_preview": 'json',
   "get_concept_retrieval_trace": 'json',
-  "analyze_concept_evolution": [errorOwners.error1],
-  "analyze_shared_foundations": [errorOwners.error1],
-  "get_concept_algorithm_run": [errorOwners.error1],
   "confirm_app_quit": 'string',
 } as const;

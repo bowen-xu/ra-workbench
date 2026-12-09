@@ -26,13 +26,8 @@ import * as commandSource24 from "../../notes/index.mts";
 import * as commandSource25 from "../../notes/agent-context.mts";
 import * as commandSource26 from "../../ai/paper-context/preview.mts";
 import * as commandSource27 from "../../notes/reading-agent-context.mts";
-import * as commandSource28 from "../concept-identity.mts";
-import * as commandSource29 from "../concept-capture.mts";
-import * as commandSource30 from "../manual-definitions.mts";
-import * as commandSource31 from "../manual-relations.mts";
 import * as commandSource32 from "../../runtime-plugins/literature-index/commands.mts";
 import * as commandSource33 from "../../runtime-plugins/literature-retrieval/commands.mts";
-import * as commandSource34 from "../concept-algorithms.mts";
 import * as commandSource35 from "../desktop-lifecycle.mts";
 export const applicationCommands = [
   {order: 109, name: "hbs_read_document", guard: null, handler: commandSource0.hbsReadDocument},
@@ -200,17 +195,6 @@ export const applicationCommands = [
   {order: 491, name: "cancel_note_export", guard: null, handler: commandSource24.cancelNoteExport},
   {order: 492, name: "list_note_tags", guard: null, handler: commandSource24.listNoteTags},
   {order: 493, name: "ensure_note_tag", guard: null, handler: commandSource24.ensureNoteTag},
-  {order: 494, name: "preview_concept_merge", guard: null, handler: commandSource28.previewConceptMerge},
-  {order: 495, name: "merge_concepts", guard: null, handler: commandSource28.mergeConcepts},
-  {order: 496, name: "split_concepts", guard: null, handler: commandSource28.splitConcepts},
-  {order: 497, name: "list_concept_identity_events", guard: null, handler: commandSource28.listConceptIdentityEvents},
-  {order: 499, name: "capture_concept_usage", guard: null, handler: commandSource29.captureConceptUsage},
-  {order: 503, name: "save_definition_claim", guard: null, handler: commandSource30.saveDefinitionClaim},
-  {order: 504, name: "list_definition_claims", guard: null, handler: commandSource30.listDefinitionClaims},
-  {order: 505, name: "search_relation_nodes", guard: null, handler: commandSource31.searchRelationNodes},
-  {order: 507, name: "save_relation_assertion", guard: null, handler: commandSource31.saveRelationAssertion},
-  {order: 509, name: "list_relation_assertions", guard: null, handler: commandSource31.listRelationAssertions},
-  {order: 511, name: "list_research_object_revisions", guard: null, handler: commandSource30.listResearchObjectRevisions},
   {order: 512, name: "get_semantic_index_status", guard: null, handler: commandSource32.getSemanticIndexStatus},
   {order: 513, name: "get_semantic_embedding_job", guard: null, handler: commandSource32.getSemanticEmbeddingJob},
   {order: 514, name: "retry_semantic_representation", guard: null, handler: commandSource32.retrySemanticRepresentation},
@@ -220,8 +204,5 @@ export const applicationCommands = [
   {order: 518, name: "preview_concept_retrieval", guard: null, handler: commandSource33.previewConceptRetrieval},
   {order: 519, name: "cancel_concept_retrieval_preview", guard: null, handler: commandSource33.cancelConceptRetrievalPreview},
   {order: 520, name: "get_concept_retrieval_trace", guard: null, handler: commandSource33.getConceptRetrievalTrace},
-  {order: 521, name: "analyze_concept_evolution", guard: null, handler: commandSource34.analyzeConceptEvolution},
-  {order: 523, name: "analyze_shared_foundations", guard: null, handler: commandSource34.analyzeSharedFoundations},
-  {order: 525, name: "get_concept_algorithm_run", guard: null, handler: commandSource34.getConceptAlgorithmRun},
   {order: 527, name: "confirm_app_quit", guard: null, handler: commandSource35.confirmAppQuit},
 ] as const;

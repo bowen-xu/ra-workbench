@@ -9,15 +9,14 @@ import {NotesCommandError, NotesError} from '../../src/notes/error.mts';
 import {NativeHostError, NativeHostErrorSerde} from '../../src/runtime-plugins/native/diagnostics.mts';
 import {NativeProfile} from '../../src/runtime-plugins/native/profile.mts';
 import {AiError, AiCommandError, AiCommandErrorSerde} from '../../src/ai/error.mts';
-import {CaptureTechnicalError, KnowledgeCommandError, KnowledgeError} from '../../src/ai/knowledge-contracts.mts';
 import {SqlImmediateFailure, SqlImmediateDiagnostic} from '../../src/data-interface/sql-immediate/types.mts';
 import {ContextConfigurationFailure} from '../../src/data-interface/sql-immediate/context-configuration.mts';
 
 function text(value: Uint8Array | null): string {assert.ok(value); return Buffer.from(value).toString();}
 
-test('all 410 retained commands bind declared errors, with fixed constructor owners', () => {
+test('all 396 retained commands bind declared errors, with fixed constructor owners', () => {
   assert.deepEqual(Object.keys(commandErrorEncoders), Object.keys(commandArgumentCodecs));
-  assert.equal(Object.keys(errorOwners).length, 58);
+  assert.equal(Object.keys(errorOwners).length, 55);
   assert.throws(() => encodeCoreCommandError('toString', 'failure'), UnknownCommandError);
   assert.equal(encodeCoreCommandError('create_project', {code: 'invalid_project', message: 'spoof'}), null);
   assert.equal(encodeCoreCommandError('create_project', new Error('foreign')), null);
@@ -47,16 +46,11 @@ test('native AI failures compose the original native serializer without numeric 
   const native = NativeHostError.forProfile(NativeProfile.SourceTrace, 'native_failed', 'safe failure').package('synthetic-package');
   native.requestId = 'request'; native.operationId = 'operation'; native.exitCode = -1; native.signal = 9;
   native.currentRevision = 9007199254740993n;
-  assert.deepEqual(encodeCoreCommandError('preview_concept_merge', native), NativeHostErrorSerde.encode(native));
   const ai = AiCommandError.from(new AiError('NativeWorkflow', {failure: native}));
   const aiBytes = Buffer.from(AiCommandErrorSerde.encode(ai)).toString();
   assert.ok(aiBytes.endsWith(',"nativeFailure":' + Buffer.from(NativeHostErrorSerde.encode(native)).toString() + '}'));
   assert.match(aiBytes, /"exitCode":-1,"signal":9/u);
   assert.match(aiBytes, /"currentRevision":9007199254740993/u);
-  const technical = CaptureTechnicalError.from(new AiError('NativeWorkflow', {failure: native}));
-  assert.equal(text(encodeCoreCommandError('capture_concept_usage', technical)), aiBytes.slice(0, -1) + ',"currentRevision":9007199254740993}');
-  const knowledge = KnowledgeCommandError.from(new KnowledgeError('RevisionConflict', 9007199254740993n));
-  assert.match(text(encodeCoreCommandError('capture_concept_usage', knowledge)), /"currentRevision":9007199254740993\}$/u);
 });
 
 test('AI workflow details use original flattened BTreeMap JSON values and native omission', () => {

@@ -8,7 +8,6 @@ import {DataError} from '../../src/data-interface/error.mts';
 import {KnowledgeRouteError} from '../../src/ai/knowledge-contracts.mts';
 import {Error as IndexError} from '../../src/runtime-plugins/literature-index/failure.mts';
 import {native as workflowNative} from '../../src/runtime-plugins/literature-analysis/workflow-failure.mts';
-import {technical} from '../../src/runtime-plugins/literature-trace/service/concept-capture.mts';
 import {ImportJobsProgress} from '../../src/runtime-plugins/literature-import-jobs/failure.mts';
 import {ConceptFailure} from '../../src/runtime-plugins/literature-concepts/failure.mts';
 import {ReadingUnitFailure} from '../../src/runtime-plugins/literature-reading-units/failure.mts';
@@ -31,7 +30,7 @@ function dataError() {
 const nativeConversions: readonly ((cause: unknown) => unknown)[] = [
   cause => KnowledgeRouteError.from(cause),
   cause => IndexError.fromNative(cause, 'rolledBack'), cause => workflowNative(cause, 'validation', 'rolledBack'),
-  cause => technical(cause), cause => new ImportJobsProgress('read').bind(cause), cause => host(receipt, packageKey, cause),
+  cause => new ImportJobsProgress('read').bind(cause), cause => host(receipt, packageKey, cause),
 ];
 const dataConversions: readonly ((cause: unknown) => unknown)[] = [
   cause => ConceptFailure.data('read', cause), cause => ReadingUnitFailure.data('read', cause),
@@ -55,7 +54,6 @@ test('Native conversion entries retain original identity, phase and diagnostic f
   assert.deepEqual(IndexError.fromNative(cause, 'rolledBack').detail, {error: cause, outcome: 'rolledBack'});
   const workflow = workflowNative(cause, 'validation', 'rolledBack'); assert.equal(workflow.code, cause.code); assert.equal(workflow.message, cause.message);
   assert.ok(workflow.nativeFailure); assert.equal(requireJsonObject(workflow.nativeFailure).phase, 'validation'); assert.equal(requireJsonObject(workflow.nativeFailure).outcome, 'rolledBack');
-  const captured = technical(cause); assert.equal(captured.kind, 'NativeWorkflow'); assert.equal(captured.code(), 'native_workflow_failed');
   const note = host(receipt, 'fallback', cause); assert.equal(note.kind, 'Native'); assert.ok(note.diagnostic);
   assert.equal(note.diagnostic.nativeRequestId, cause.requestId); assert.equal(note.diagnostic.requestId, receipt.requestId);
   assert.equal(note.diagnostic.packageKey, packageKey); assert.equal(note.diagnostic.instanceId, cause.instanceId); assert.equal(note.diagnostic.exitCode, 7);

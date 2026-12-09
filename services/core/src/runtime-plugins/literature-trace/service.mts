@@ -33,10 +33,6 @@ import {attachments as attachmentsImpl} from './service/attachments.mts';
 import {applyImportJobs as applyImportJobsImpl} from './service/import-jobs.mts';
 import {startPdfImport as startPdfImportImpl} from './service/pdf-import.mts';
 import {analysisWorkflowDecision as analysisWorkflowDecisionImpl} from './service/analysis-workflow.mts';
-import {captureConcept as captureConceptImpl} from './service/concept-capture.mts';
-import {conceptAlgorithmRun as conceptAlgorithmRunImpl} from './service/concept-algorithms.mts';
-import {conceptEvolution as conceptEvolutionImpl} from './service/concept-algorithms.mts';
-import {conceptIdentity as conceptIdentityImpl} from './service/concept-identity.mts';
 import {conceptRetrievalResources as conceptRetrievalResourcesImpl} from './service/concept-retrieval.mts';
 import {conceptRetrievalRule as conceptRetrievalRuleImpl} from './service/concept-retrieval.mts';
 import {concepts as conceptsImpl} from './service/concepts.mts';
@@ -44,9 +40,6 @@ import {contextCatalogResources as contextCatalogResourcesImpl} from './service/
 import {derivedViews as derivedViewsImpl} from './service/derived-views.mts';
 import {doclingAttachmentPath as doclingAttachmentPathImpl} from './service/attachments.mts';
 import {evidenceMatrix as evidenceMatrixImpl} from './service/evidence-matrix.mts';
-import {listDefinitions as listDefinitionsImpl} from './service/manual-definitions.mts';
-import {listKnowledgeRevisions as listKnowledgeRevisionsImpl} from './service/manual-definitions.mts';
-import {listRelations as listRelationsImpl} from './service/manual-relations.mts';
 import {paperContextReadResources as paperContextReadResourcesImpl} from './service/structured-source.mts';
 import {persistMatrixTaskEvidence as persistMatrixTaskEvidenceImpl} from './service/analysis-workflow/overview/pages/matrix.mts';
 import {persistPageTaskEvidence as persistPageTaskEvidenceImpl} from './service/analysis-workflow/overview/pages.mts';
@@ -59,11 +52,7 @@ import {readingUnits as readingUnitsImpl} from './service/reading-units.mts';
 import {recoverStartupCandidates as recoverStartupCandidatesImpl} from './service/analysis-workflow/recovery.mts';
 import {researchMessages as researchMessagesImpl} from './service/analysis-workflow/research.mts';
 import {saveAnalysisCandidate as saveAnalysisCandidateImpl} from './service/analysis-workflow/candidate.mts';
-import {saveDefinition as saveDefinitionImpl} from './service/concept-capture.mts';
-import {saveRelation as saveRelationImpl} from './service/manual-relations.mts';
-import {searchRelationNodes as searchRelationNodesImpl} from './service/manual-relations.mts';
 import {semanticIndexRule as semanticIndexRuleImpl} from './service/semantic-index.mts';
-import {sharedFoundations as sharedFoundationsImpl} from './service/concept-algorithms.mts';
 import {structuredLegacy as structuredLegacyImpl} from './service/reading-evidence.mts';
 import {structuredSources as structuredSourcesImpl} from './service/reading-evidence.mts';
 import {structuredStartup as structuredStartupImpl} from './service/reading-evidence.mts';
@@ -210,18 +199,6 @@ export class LiteratureTraceService {
   analysisWorkflowDecision(...args: WithoutOwner<Parameters<typeof analysisWorkflowDecisionImpl>>): ReturnType<typeof analysisWorkflowDecisionImpl> {
     return analysisWorkflowDecisionImpl(this, ...args);
   }
-  captureConcept(...args: WithoutOwner<Parameters<typeof captureConceptImpl>>): ReturnType<typeof captureConceptImpl> {
-    return captureConceptImpl(this, ...args);
-  }
-  conceptAlgorithmRun(...args: WithoutOwner<Parameters<typeof conceptAlgorithmRunImpl>>): ReturnType<typeof conceptAlgorithmRunImpl> {
-    return conceptAlgorithmRunImpl(this, ...args);
-  }
-  conceptEvolution(...args: WithoutOwner<Parameters<typeof conceptEvolutionImpl>>): ReturnType<typeof conceptEvolutionImpl> {
-    return conceptEvolutionImpl(this, ...args);
-  }
-  conceptIdentity(...args: WithoutOwner<Parameters<typeof conceptIdentityImpl>>): ReturnType<typeof conceptIdentityImpl> {
-    return conceptIdentityImpl(this, ...args);
-  }
   conceptRetrievalResources(...args: WithoutOwner<Parameters<typeof conceptRetrievalResourcesImpl>>): ReturnType<typeof conceptRetrievalResourcesImpl> {
     return conceptRetrievalResourcesImpl(this, ...args);
   }
@@ -242,15 +219,6 @@ export class LiteratureTraceService {
   }
   evidenceMatrix(...args: WithoutOwner<Parameters<typeof evidenceMatrixImpl>>): ReturnType<typeof evidenceMatrixImpl> {
     return evidenceMatrixImpl(this, ...args);
-  }
-  listDefinitions(...args: WithoutOwner<Parameters<typeof listDefinitionsImpl>>): ReturnType<typeof listDefinitionsImpl> {
-    return listDefinitionsImpl(this, ...args);
-  }
-  listKnowledgeRevisions(...args: WithoutOwner<Parameters<typeof listKnowledgeRevisionsImpl>>): ReturnType<typeof listKnowledgeRevisionsImpl> {
-    return listKnowledgeRevisionsImpl(this, ...args);
-  }
-  listRelations(...args: WithoutOwner<Parameters<typeof listRelationsImpl>>): ReturnType<typeof listRelationsImpl> {
-    return listRelationsImpl(this, ...args);
   }
   paperContextReadResources(...args: WithoutOwner<Parameters<typeof paperContextReadResourcesImpl>>): ReturnType<typeof paperContextReadResourcesImpl> {
     return paperContextReadResourcesImpl(this, ...args);
@@ -288,20 +256,8 @@ export class LiteratureTraceService {
   saveAnalysisCandidate(...args: WithoutOwner<Parameters<typeof saveAnalysisCandidateImpl>>): ReturnType<typeof saveAnalysisCandidateImpl> {
     return saveAnalysisCandidateImpl(this, ...args);
   }
-  saveDefinition(...args: WithoutOwner<Parameters<typeof saveDefinitionImpl>>): ReturnType<typeof saveDefinitionImpl> {
-    return saveDefinitionImpl(this, ...args);
-  }
-  saveRelation(...args: WithoutOwner<Parameters<typeof saveRelationImpl>>): ReturnType<typeof saveRelationImpl> {
-    return saveRelationImpl(this, ...args);
-  }
-  searchRelationNodes(...args: WithoutOwner<Parameters<typeof searchRelationNodesImpl>>): ReturnType<typeof searchRelationNodesImpl> {
-    return searchRelationNodesImpl(this, ...args);
-  }
   semanticIndexRule(...args: WithoutOwner<Parameters<typeof semanticIndexRuleImpl>>): ReturnType<typeof semanticIndexRuleImpl> {
     return semanticIndexRuleImpl(this, ...args);
-  }
-  sharedFoundations(...args: WithoutOwner<Parameters<typeof sharedFoundationsImpl>>): ReturnType<typeof sharedFoundationsImpl> {
-    return sharedFoundationsImpl(this, ...args);
   }
   structuredLegacy(...args: WithoutOwner<Parameters<typeof structuredLegacyImpl>>): ReturnType<typeof structuredLegacyImpl> {
     return structuredLegacyImpl(this, ...args);

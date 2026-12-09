@@ -1,9 +1,0 @@
-// Original relation commands route to one explicit Native instance and preserve native route diagnostics.
-import type {AppStore} from '../storage/index.mts';
-import {NativeHostError,NativeProfile} from '../runtime-plugins/native/index.mts';
-import {KnowledgeRouteError} from '../ai/knowledge-contracts.mts';
-import type {RelationAssertionDraft,RelationAssertion} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/relation';
-import type {RelationNodeSummary} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/models';
-export async function searchRelationNodes(store:AppStore,query:string):Promise<RelationNodeSummary[]>{const binding=store.nativeNoteTrace();if(binding!==null){try{return await binding.service.searchRelationNodes(store,binding.packageKey,query);}catch(cause){throw KnowledgeRouteError.from(cause);}}throw KnowledgeRouteError.from(NativeHostError.forProfile(NativeProfile.SourceTrace,'capability_unavailable','native.source.concepts 不可用。'));}
-export async function saveRelationAssertion(store:AppStore,draft:RelationAssertionDraft):Promise<RelationAssertion>{const binding=store.nativeNoteTrace();if(binding!==null){try{return await binding.service.saveRelation(store,binding.packageKey,draft);}catch(cause){throw KnowledgeRouteError.from(cause);}}throw KnowledgeRouteError.from(NativeHostError.forProfile(NativeProfile.SourceTrace,'capability_unavailable','native.source.concepts 不可用。'));}
-export async function listRelationAssertions(store:AppStore,projectId:string|null):Promise<RelationAssertion[]>{const binding=store.nativeNoteTrace();if(binding!==null){try{return await binding.service.listRelations(store,binding.packageKey,projectId);}catch(cause){throw KnowledgeRouteError.from(cause);}}throw KnowledgeRouteError.from(NativeHostError.forProfile(NativeProfile.SourceTrace,'capability_unavailable','native.source.concepts 不可用。'));}

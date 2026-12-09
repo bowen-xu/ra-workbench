@@ -4,7 +4,6 @@ import type {Connection} from '../../storage/connection.mts';
 import {semantic as acceptedSemantic} from './execute.mts';
 import type {ConceptResources} from './resources.mts';
 import {ConceptFailure} from './failure.mts';
-export * as commands from './commands.mts';
 export * as semantic from './semantic.mts';
 export {apply,checkPreparation} from './execute.mts';
 export {ConceptFailure,ConceptOutcome,type ConceptProblem} from './failure.mts';

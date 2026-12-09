@@ -8,7 +8,6 @@ import {ManagedPluginListingSerde as codec1} from "../../runtime-plugins/managem
 import {RuntimePluginPackageSerde as codec2} from "../../runtime-plugins/index.mts";
 import {SynctexPdfLocationSerde as codec23} from "@research-assistant/workbench-backend-sdk/writing-compile";
 import {SynctexSourceLocationSerde as codec24} from "@research-assistant/workbench-backend-sdk/writing-compile";
-import {ConceptCaptureResultSerde as codec39} from "@research-assistant/workbench-backend-sdk/knowledge-promotion/capture";
 import {UpdateStatusSerde as codec49} from "../../application-update.mts";
 import {ResourceSerde as codec50} from "../../structured-resources/index.mts";
 import {WriteResultSerde as codec51} from "../../structured-resources/index.mts";
@@ -185,18 +184,11 @@ import {NoteSearchPageSerde as codec222} from "../../notes/model.mts";
 import {NoteAssetSerde as codec223} from "../../notes/assets.mts";
 import {NoteExportReportSerde as codec224} from "../../notes/transfer.mts";
 import {NoteTagSerde as codec225} from "../../notes/command-results.mts";
-import {ConceptMergeImpactSerde as codec226} from "@research-assistant/workbench-backend-sdk/knowledge-promotion/identity";
-import {ConceptIdentityEventSerde as codec227} from "@research-assistant/workbench-backend-sdk/knowledge-promotion/identity";
-import {DefinitionClaimSerde as codec229} from "@research-assistant/workbench-backend-sdk/knowledge-promotion/models";
-import {ResearchObjectRevisionSerde as codec230} from "@research-assistant/workbench-backend-sdk/knowledge-promotion/manual";
-import {RelationNodeSummarySerde as codec231} from "@research-assistant/workbench-backend-sdk/knowledge-promotion/models";
-import {RelationAssertionSerde as codec232} from "@research-assistant/workbench-backend-sdk/knowledge-promotion/relation";
 import {SemanticIndexStatusSerde as codec233} from "@research-assistant/workbench-backend-sdk/semantic-index";
 import {EmbeddingJobSummarySerde as codec234} from "@research-assistant/workbench-backend-sdk/semantic-index";
 import {ReconciliationSummarySerde as codec235} from "@research-assistant/workbench-backend-sdk/semantic-index";
 import {IndexGenerationSummarySerde as codec236} from "@research-assistant/workbench-backend-sdk/semantic-index";
 import {ConceptRetrievalPreviewSerde as codec237} from "@research-assistant/workbench-backend-sdk/concept-retrieval";
-import {ConceptAlgorithmRunSerde as codec238} from "@research-assistant/workbench-backend-sdk/knowledge-promotion/algorithms";
 type CommandResult<C extends keyof typeof commandExecutors> = Awaited<ReturnType<(typeof commandExecutors)[C]>>;
 export const commandResultCodecs = {
   "list_runtime_plugin_packages": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_plugin_packages">>({kind: 'ref', resolve: () => codec0.shape})},
@@ -585,17 +577,6 @@ export const commandResultCodecs = {
   "cancel_note_export": {kind: 'json', codec: defineSerde<CommandResult<"cancel_note_export">>({kind: 'bool'})},
   "list_note_tags": {kind: 'json', codec: defineSerde<CommandResult<"list_note_tags">>({kind: 'array', item: {kind: 'ref', resolve: () => codec225.shape}})},
   "ensure_note_tag": {kind: 'json', codec: defineSerde<CommandResult<"ensure_note_tag">>({kind: 'ref', resolve: () => codec225.shape})},
-  "preview_concept_merge": {kind: 'json', codec: defineSerde<CommandResult<"preview_concept_merge">>({kind: 'ref', resolve: () => codec226.shape})},
-  "merge_concepts": {kind: 'json', codec: defineSerde<CommandResult<"merge_concepts">>({kind: 'ref', resolve: () => codec227.shape})},
-  "split_concepts": {kind: 'json', codec: defineSerde<CommandResult<"split_concepts">>({kind: 'ref', resolve: () => codec227.shape})},
-  "list_concept_identity_events": {kind: 'json', codec: defineSerde<CommandResult<"list_concept_identity_events">>({kind: 'array', item: {kind: 'ref', resolve: () => codec227.shape}})},
-  "capture_concept_usage": {kind: 'json', codec: defineSerde<CommandResult<"capture_concept_usage">>({kind: 'ref', resolve: () => codec39.shape})},
-  "save_definition_claim": {kind: 'json', codec: defineSerde<CommandResult<"save_definition_claim">>({kind: 'ref', resolve: () => codec229.shape})},
-  "list_definition_claims": {kind: 'json', codec: defineSerde<CommandResult<"list_definition_claims">>({kind: 'array', item: {kind: 'ref', resolve: () => codec229.shape}})},
-  "search_relation_nodes": {kind: 'json', codec: defineSerde<CommandResult<"search_relation_nodes">>({kind: 'array', item: {kind: 'ref', resolve: () => codec231.shape}})},
-  "save_relation_assertion": {kind: 'json', codec: defineSerde<CommandResult<"save_relation_assertion">>({kind: 'ref', resolve: () => codec232.shape})},
-  "list_relation_assertions": {kind: 'json', codec: defineSerde<CommandResult<"list_relation_assertions">>({kind: 'array', item: {kind: 'ref', resolve: () => codec232.shape}})},
-  "list_research_object_revisions": {kind: 'json', codec: defineSerde<CommandResult<"list_research_object_revisions">>({kind: 'array', item: {kind: 'ref', resolve: () => codec230.shape}})},
   "get_semantic_index_status": {kind: 'json', codec: defineSerde<CommandResult<"get_semantic_index_status">>({kind: 'ref', resolve: () => codec233.shape})},
   "get_semantic_embedding_job": {kind: 'json', codec: defineSerde<CommandResult<"get_semantic_embedding_job">>({kind: 'ref', resolve: () => codec234.shape})},
   "retry_semantic_representation": {kind: 'json', codec: defineSerde<CommandResult<"retry_semantic_representation">>({kind: 'ref', resolve: () => codec234.shape})},
@@ -605,8 +586,5 @@ export const commandResultCodecs = {
   "preview_concept_retrieval": {kind: 'json', codec: defineSerde<CommandResult<"preview_concept_retrieval">>({kind: 'ref', resolve: () => codec237.shape})},
   "cancel_concept_retrieval_preview": {kind: 'json', codec: defineSerde<CommandResult<"cancel_concept_retrieval_preview">>({kind: 'bool'})},
   "get_concept_retrieval_trace": {kind: 'json', codec: defineSerde<CommandResult<"get_concept_retrieval_trace">>({kind: 'ref', resolve: () => codec237.shape})},
-  "analyze_concept_evolution": {kind: 'json', codec: defineSerde<CommandResult<"analyze_concept_evolution">>({kind: 'ref', resolve: () => codec238.shape})},
-  "analyze_shared_foundations": {kind: 'json', codec: defineSerde<CommandResult<"analyze_shared_foundations">>({kind: 'ref', resolve: () => codec238.shape})},
-  "get_concept_algorithm_run": {kind: 'json', codec: defineSerde<CommandResult<"get_concept_algorithm_run">>({kind: 'ref', resolve: () => codec238.shape})},
   "confirm_app_quit": {kind: 'json', codec: defineSerde<CommandResult<"confirm_app_quit">>(unitResultShape)},
 } as const;

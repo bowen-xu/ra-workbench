@@ -117,13 +117,8 @@ import * as source166 from "../../agent/reading-note-recovery.mts";
 import * as source167 from "../../agent/note-start.mts";
 import * as source168 from "../../agent/compaction-commands/preparation.mts";
 import * as source169 from "../../agent/context-usage-commands.mts";
-import * as source170 from "../concept-identity.mts";
-import * as source171 from "../concept-capture.mts";
-import * as source172 from "../manual-definitions.mts";
-import * as source173 from "../manual-relations.mts";
 import * as source174 from "../../runtime-plugins/literature-index/commands.mts";
 import * as source175 from "../../runtime-plugins/literature-retrieval/commands.mts";
-import * as source176 from "../concept-algorithms.mts";
 export const commandExecutors = {
   "list_runtime_plugin_packages": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_runtime_plugin_packages", payload); return source0.listRuntimePluginPackages(context.application.state("RuntimePluginCatalog"));},
   "list_managed_plugins": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_managed_plugins", payload); return source1.listManagedPlugins(context.application.state("RuntimePluginCatalog"));},
@@ -514,17 +509,6 @@ export const commandExecutors = {
   "cancel_note_export": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("cancel_note_export", payload); return source144.cancelNoteExport(context.application.state("NoteTransferManager"));},
   "list_note_tags": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_note_tags", payload); return source144.listNoteTags(context.application.state("AppStore"));},
   "ensure_note_tag": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("ensure_note_tag", payload); return source144.ensureNoteTag(context.application.state("AppStore"), args.name);},
-  "preview_concept_merge": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("preview_concept_merge", payload); return source170.previewConceptMerge(context.application.state("AppStore"), args.draft);},
-  "merge_concepts": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("merge_concepts", payload); return source170.mergeConcepts(context.application.state("AppStore"), args.draft);},
-  "split_concepts": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("split_concepts", payload); return source170.splitConcepts(context.application.state("AppStore"), args.draft);},
-  "list_concept_identity_events": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_concept_identity_events", payload); return source170.listConceptIdentityEvents(context.application.state("AppStore"));},
-  "capture_concept_usage": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("capture_concept_usage", payload); return source171.captureConceptUsage(context.application.state("AppStore"), args.draft);},
-  "save_definition_claim": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("save_definition_claim", payload); return source172.saveDefinitionClaim(context.application.state("AppStore"), args.draft);},
-  "list_definition_claims": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("list_definition_claims", payload); return source172.listDefinitionClaims(context.application.state("AppStore"), args.conceptId);},
-  "search_relation_nodes": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("search_relation_nodes", payload); return source173.searchRelationNodes(context.application.state("AppStore"), args.query);},
-  "save_relation_assertion": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("save_relation_assertion", payload); return source173.saveRelationAssertion(context.application.state("AppStore"), args.draft);},
-  "list_relation_assertions": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("list_relation_assertions", payload); return source173.listRelationAssertions(context.application.state("AppStore"), args.projectId);},
-  "list_research_object_revisions": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("list_research_object_revisions", payload); return source172.listResearchObjectRevisions(context.application.state("AppStore"), args.objectKind, args.objectId);},
   "get_semantic_index_status": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("get_semantic_index_status", payload); return source174.getSemanticIndexStatus(context.application.state("AppStore"));},
   "get_semantic_embedding_job": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("get_semantic_embedding_job", payload); return source174.getSemanticEmbeddingJob(context.application.state("AppStore"), args.jobId);},
   "retry_semantic_representation": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("retry_semantic_representation", payload); return source174.retrySemanticRepresentation(context.application.state("AppStore"), context.application.state("EmbeddingAccess"), context.application.state("SemanticIndexManager"), args.representationId);},
@@ -534,8 +518,5 @@ export const commandExecutors = {
   "preview_concept_retrieval": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("preview_concept_retrieval", payload); return source175.previewConceptRetrieval(context.application.state("AppStore"), context.application.state("EmbeddingAccess"), context.application.state("ConceptRetrievalManager"), args.draft);},
   "cancel_concept_retrieval_preview": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("cancel_concept_retrieval_preview", payload); return source175.cancelConceptRetrievalPreview(context.application.state("ConceptRetrievalManager"), args.clientRequestId);},
   "get_concept_retrieval_trace": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("get_concept_retrieval_trace", payload); return source175.getConceptRetrievalTrace(context.application.state("AppStore"), args.traceId);},
-  "analyze_concept_evolution": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("analyze_concept_evolution", payload); return source176.analyzeConceptEvolution(context.application.state("AppStore"), args.conceptId);},
-  "analyze_shared_foundations": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("analyze_shared_foundations", payload); return source176.analyzeSharedFoundations(context.application.state("AppStore"), args.draft);},
-  "get_concept_algorithm_run": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("get_concept_algorithm_run", payload); return source176.getConceptAlgorithmRun(context.application.state("AppStore"), args.runId);},
   "confirm_app_quit": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("confirm_app_quit", payload); return context.confirmQuit();},
 } as const;

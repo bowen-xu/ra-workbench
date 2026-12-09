@@ -4,10 +4,6 @@ import {AiError} from '../../ai/error.mts';
 import {KnowledgeError} from '../../ai/knowledge-contracts.mts';
 import type {KnowledgePromotionV1,KnowledgeValidationDecisionV1 as Decision,KnowledgeValidationInputV1 as Input,AiConceptPromotion,AiDefinitionPromotion,AiRelationPromotion} from '@research-assistant/workbench-backend-sdk/knowledge-promotion';
 import type {Concept,NewConceptDetails} from '@research-assistant/workbench-backend-sdk/concepts';
-import type {ConceptCaptureDraft} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/capture';
-import type {DefinitionClaimDraft} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/manual';
-import type {RelationAssertionDraft} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/relation';
-import type {IdentityRequestV1} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/identity';
 import type {AiPaperConceptPromotion,AiPaperSurfaceFormPromotion,AiPaperDefinitionPromotion} from '@research-assistant/workbench-backend-sdk/knowledge-promotion/paper';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {KnowledgeSql} from './resources.mts';
@@ -17,10 +13,6 @@ import * as concept from './concept.mts';
 import * as evidence from './evidence.mts';
 import * as acceptance from './acceptance.mts';
 import * as paper from './paper.mts';
-import * as capture from './capture.mts';
-import * as manual from './manual.mts';
-import * as identity from './identity.mts';
-import * as relation from './relation.mts';
 export {KnowledgeSql};
 type PromotionValue<P> = {kind: 'Failed'; detail: AiError} | {kind: 'Need'; detail: P};
 export class PromotionError<P> extends Error {
@@ -75,12 +67,5 @@ export class KnowledgeIo<P>{
   promoteAiPaperConcept(draft:AiPaperConceptPromotion,provenanceKind:string){return promoted(()=>paper.promoteAiPaperConcept(this,draft,provenanceKind));}
   attachPaperSurfaceForms(conceptId:string,forms:readonly AiPaperSurfaceFormPromotion[],provenanceKind:string){return paper.attachPaperSurfaceForms(this,conceptId,forms,provenanceKind);}
   attachPaperDefinitions(conceptId:string,definitions:readonly AiPaperDefinitionPromotion[],provenanceKind:string){return paper.attachPaperDefinitions(this,conceptId,definitions,provenanceKind);}
-  capture(draft:ConceptCaptureDraft){return promoted(()=>capture.capture(this,draft));}
-  saveDefinition(draft:DefinitionClaimDraft){return promoted(()=>manual.saveDefinition(this,draft));}
-  writeIdentity(request:IdentityRequestV1){return promoted(()=>identity.writeIdentity(this,request));}
-  mergeIdentity(draft:Parameters<typeof identity.mergeIdentity>[1]){return promoted(()=>identity.mergeIdentity(this,draft));}
-  splitIdentity(draft:Parameters<typeof identity.splitIdentity>[1]){return promoted(()=>identity.splitIdentity(this,draft));}
-  reviseIdentity(id:string,reason:string){return promoted(()=>identity.reviseIdentity(this,id,reason));}
-  writeRelation(draft:RelationAssertionDraft,prepared:relation.PreparedRelation){return promoted(()=>relation.writeRelation(this,draft,prepared));}
 }
 export function validationRejection(decision:Decision):string|null{switch(decision.kind){case'foundationComparison':case'capture':case'definitionRevision':case'relationRevision':return null;case'relationNode':case'relationSearch':case'evolutionEvents':case'paperConcept':case'details':case'definition':return'Err'in decision.result?decision.result.Err:null;case'checked':return decision.rejection;case'term':return decision.prepared.rejection===null?null:validation.termRejectionMessage(decision.prepared.rejection);}}
