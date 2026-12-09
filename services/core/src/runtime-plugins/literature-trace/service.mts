@@ -31,7 +31,6 @@ import {readStructuredSource as readStructuredSourceImpl} from './service/struct
 import {recoverStartupCandidates as recoverStartupCandidatesImpl} from './service/analysis-workflow/recovery.mts';
 import {researchMessages as researchMessagesImpl} from './service/analysis-workflow/research.mts';
 import {saveAnalysisCandidate as saveAnalysisCandidateImpl} from './service/analysis-workflow/candidate.mts';
-import {semanticIndexRule as semanticIndexRuleImpl} from './service/semantic-index.mts';
 import {structuredLegacy as structuredLegacyImpl} from './service/reading-evidence.mts';
 import {structuredSources as structuredSourcesImpl} from './service/reading-evidence.mts';
 import {structuredStartup as structuredStartupImpl} from './service/reading-evidence.mts';
@@ -52,9 +51,6 @@ import {renderAnalysisTaskPrompt as renderAnalysisTaskPromptImpl} from './servic
 import {renderDoclingOverviewPrompt as renderDoclingOverviewPromptImpl} from './service/analysis-workflow/docling.mts';
 export {SourceReadError} from './service/structured-source.mts';
 export type {AttemptFailure} from './service/analysis-workflow/failure.mts';
-import {semanticIndexRequest as semanticIndexRequestImpl} from './service/semantic-index-runtime.mts';
-import {startSemanticIndexJob as startSemanticIndexJobImpl} from './service/semantic-index-runtime.mts';
-import {reconcileSemanticIndex as reconcileSemanticIndexImpl} from './service/semantic-index-runtime.mts';
 import {previewConceptRetrieval as previewConceptRetrievalImpl} from './service/concept-retrieval.mts';
 type WithoutOwner<Args extends readonly unknown[]> = Args extends readonly [unknown, ...infer Rest] ? Rest : never;
 
@@ -80,15 +76,6 @@ export class LiteratureTraceService {
   readonly doiOperations = new AsyncRwLock();
   constructor(readonly catalog: RuntimePluginCatalog) {}
   // Rust allows the catalog field and method to share a name; Node uses an explicit read entry.
-  semanticIndexRequest(...args: WithoutOwner<Parameters<typeof semanticIndexRequestImpl>>): ReturnType<typeof semanticIndexRequestImpl> {
-    return semanticIndexRequestImpl(this, ...args);
-  }
-  startSemanticIndexJob(...args: WithoutOwner<Parameters<typeof startSemanticIndexJobImpl>>): ReturnType<typeof startSemanticIndexJobImpl> {
-    return startSemanticIndexJobImpl(this, ...args);
-  }
-  reconcileSemanticIndex(...args: WithoutOwner<Parameters<typeof reconcileSemanticIndexImpl>>): ReturnType<typeof reconcileSemanticIndexImpl> {
-    return reconcileSemanticIndexImpl(this, ...args);
-  }
   previewConceptRetrieval(...args: WithoutOwner<Parameters<typeof previewConceptRetrievalImpl>>): ReturnType<typeof previewConceptRetrievalImpl> {
     return previewConceptRetrievalImpl(this, ...args);
   }
@@ -136,9 +123,6 @@ export class LiteratureTraceService {
   }
   saveAnalysisCandidate(...args: WithoutOwner<Parameters<typeof saveAnalysisCandidateImpl>>): ReturnType<typeof saveAnalysisCandidateImpl> {
     return saveAnalysisCandidateImpl(this, ...args);
-  }
-  semanticIndexRule(...args: WithoutOwner<Parameters<typeof semanticIndexRuleImpl>>): ReturnType<typeof semanticIndexRuleImpl> {
-    return semanticIndexRuleImpl(this, ...args);
   }
   structuredLegacy(...args: WithoutOwner<Parameters<typeof structuredLegacyImpl>>): ReturnType<typeof structuredLegacyImpl> {
     return structuredLegacyImpl(this, ...args);

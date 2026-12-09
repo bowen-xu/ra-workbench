@@ -321,7 +321,6 @@ import type {} from "../apps/web/src/core/services/hbsDocumentGateway";
 import type {} from "../apps/web/src/core/services/notifications";
 import type {} from "../apps/web/src/core/services/projectGateway";
 import type {} from "../apps/web/src/core/services/recoveryDraftStore";
-import type {} from "../apps/web/src/core/services/semanticIndexGateway";
 import type {} from "../apps/web/src/core/services/structuredResourceGateway";
 import type {} from "../apps/web/src/core/services/systemDocumentGateway";
 import type {} from "../apps/web/src/core/services/updateService";

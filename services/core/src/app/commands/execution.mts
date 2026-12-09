@@ -100,7 +100,6 @@ import * as source166 from "../../agent/reading-note-recovery.mts";
 import * as source167 from "../../agent/note-start.mts";
 import * as source168 from "../../agent/compaction-commands/preparation.mts";
 import * as source169 from "../../agent/context-usage-commands.mts";
-import * as source174 from "../../runtime-plugins/literature-index/commands.mts";
 import * as source175 from "../../runtime-plugins/literature-retrieval/commands.mts";
 export const commandExecutors = {
   "list_runtime_plugin_packages": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_runtime_plugin_packages", payload); return source0.listRuntimePluginPackages(context.application.state("RuntimePluginCatalog"));},
@@ -442,12 +441,6 @@ export const commandExecutors = {
   "cancel_note_export": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("cancel_note_export", payload); return source144.cancelNoteExport(context.application.state("NoteTransferManager"));},
   "list_note_tags": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_note_tags", payload); return source144.listNoteTags(context.application.state("AppStore"));},
   "ensure_note_tag": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("ensure_note_tag", payload); return source144.ensureNoteTag(context.application.state("AppStore"), args.name);},
-  "get_semantic_index_status": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("get_semantic_index_status", payload); return source174.getSemanticIndexStatus(context.application.state("AppStore"));},
-  "get_semantic_embedding_job": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("get_semantic_embedding_job", payload); return source174.getSemanticEmbeddingJob(context.application.state("AppStore"), args.jobId);},
-  "retry_semantic_representation": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("retry_semantic_representation", payload); return source174.retrySemanticRepresentation(context.application.state("AppStore"), context.application.state("EmbeddingAccess"), context.application.state("SemanticIndexManager"), args.representationId);},
-  "cancel_semantic_index_job": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("cancel_semantic_index_job", payload); return source174.cancelSemanticIndexJob(context.application.state("SemanticIndexManager"), args.jobId);},
-  "run_semantic_index_reconciliation": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("run_semantic_index_reconciliation", payload); return source174.runSemanticIndexReconciliation(context.application.state("AppStore"), context.application.state("SemanticIndexManager"));},
-  "rebuild_semantic_index": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("rebuild_semantic_index", payload); return source174.rebuildSemanticIndex(context.application.state("AppStore"), args.embeddingSpaceId);},
   "preview_concept_retrieval": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("preview_concept_retrieval", payload); return source175.previewConceptRetrieval(context.application.state("AppStore"), context.application.state("EmbeddingAccess"), context.application.state("ConceptRetrievalManager"), args.draft);},
   "cancel_concept_retrieval_preview": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("cancel_concept_retrieval_preview", payload); return source175.cancelConceptRetrievalPreview(context.application.state("ConceptRetrievalManager"), args.clientRequestId);},
   "confirm_app_quit": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("confirm_app_quit", payload); return context.confirmQuit();},

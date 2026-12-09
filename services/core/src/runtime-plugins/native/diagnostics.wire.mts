@@ -11,16 +11,25 @@ import type {SafeDatabaseError} from "./safe-database-error.wire.mts";
 import {SafeDatabaseErrorSerde} from "./safe-database-error.wire.mts";
 import type {PluginDataError} from "../../data-interface/plugin-resources.wire.mts";
 import {PluginDataErrorSerde} from "../../data-interface/plugin-resources.wire.mts";
-import type {SaveOutcome} from "../literature-catalog/save/error.wire.mts";
-import {SaveOutcomeSerde} from "../literature-catalog/save/error.wire.mts";
-import type {QueryOutcome} from "../literature-nal-query/error.wire.mts";
-import {QueryOutcomeSerde} from "../literature-nal-query/error.wire.mts";
 import type {AttachmentFailure} from "../literature-attachments/failure.wire.mts";
 import {AttachmentFailureSerde} from "../literature-attachments/failure.wire.mts";
 import type {PreparationDiagnostic} from "../literature-context/preparation.wire.mts";
 import {PreparationDiagnosticSerde} from "../literature-context/preparation.wire.mts";
-import type {ReadingUnitFailure} from "../literature-reading-units/failure.wire.mts";
-import {ReadingUnitFailureSerde} from "../literature-reading-units/failure.wire.mts";
+
+export type SaveOutcome =
+  {readonly "status": "notStarted"}
+  | {readonly "status": "rolledBack"}
+  | {readonly "status": "committed"; readonly "itemId": string}
+  | {readonly "status": "unknown"};
+
+export const SaveOutcomeSerde = defineSerde<SaveOutcome>({kind:'enum',tag:"status",variants:[
+{name:"notStarted",shape:{kind:'unit'},unit:true},
+{name:"rolledBack",shape:{kind:'unit'},unit:true},
+{name:"committed",shape:{kind:'struct',denyUnknown:false,fields:{
+  "itemId": {shape: {kind: 'string'}}
+}}},
+{name:"unknown",shape:{kind:'unit'},unit:true}
+]});
 
 const MatrixDiagnosticSerde = StorageMutationDiagnosticSerde;
 
@@ -52,13 +61,11 @@ export interface NativeHostError {
   readonly "saveOutcome": (SaveOutcome | null);
   readonly "saveDatabaseError": (SafeDatabaseError | null);
   readonly "saveRollbackError": (SafeDatabaseError | null);
-  readonly "queryOutcome": (QueryOutcome | null);
   readonly "queryDatabaseError": (SafeDatabaseError | null);
   readonly "evidenceMatrix": (MatrixDiagnostic | null);
   readonly "attachments": (AttachmentFailure | null);
   readonly "currentRevision": (bigint | null);
   readonly "paperPreparation": (PreparationDiagnostic | null);
-  readonly "readingUnits": (ReadingUnitFailure | null);
 }
 
 export const NativeHostErrorSerde = defineSerde<NativeHostError>({kind:'struct',denyUnknown:false,fields:{
@@ -77,11 +84,9 @@ export const NativeHostErrorSerde = defineSerde<NativeHostError>({kind:'struct',
   "saveOutcome": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => SaveOutcomeSerde.shape}}, skipNone: true},
   "saveDatabaseError": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => SafeDatabaseErrorSerde.shape}}, skipNone: true},
   "saveRollbackError": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => SafeDatabaseErrorSerde.shape}}, skipNone: true},
-  "queryOutcome": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => QueryOutcomeSerde.shape}}, skipNone: true},
   "queryDatabaseError": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => SafeDatabaseErrorSerde.shape}}, skipNone: true},
   "evidenceMatrix": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => MatrixDiagnosticSerde.shape}}, skipNone: true},
   "attachments": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => AttachmentFailureSerde.shape}}, skipNone: true},
   "currentRevision": {shape: {kind: 'option', item: {kind: 'i64'}}, skipNone: true},
-  "paperPreparation": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => PreparationDiagnosticSerde.shape}}, skipNone: true},
-  "readingUnits": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => ReadingUnitFailureSerde.shape}}, skipNone: true}
+  "paperPreparation": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => PreparationDiagnosticSerde.shape}}, skipNone: true}
 }});

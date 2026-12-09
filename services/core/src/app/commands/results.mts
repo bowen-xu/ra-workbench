@@ -167,10 +167,6 @@ import {NoteSearchPageSerde as codec222} from "../../notes/model.mts";
 import {NoteAssetSerde as codec223} from "../../notes/assets.mts";
 import {NoteExportReportSerde as codec224} from "../../notes/transfer.mts";
 import {NoteTagSerde as codec225} from "../../notes/command-results.mts";
-import {SemanticIndexStatusSerde as codec233} from "@research-assistant/workbench-backend-sdk/semantic-index";
-import {EmbeddingJobSummarySerde as codec234} from "@research-assistant/workbench-backend-sdk/semantic-index";
-import {ReconciliationSummarySerde as codec235} from "@research-assistant/workbench-backend-sdk/semantic-index";
-import {IndexGenerationSummarySerde as codec236} from "@research-assistant/workbench-backend-sdk/semantic-index";
 import {ConceptRetrievalPreviewSerde as codec237} from "@research-assistant/workbench-backend-sdk/concept-retrieval";
 type CommandResult<C extends keyof typeof commandExecutors> = Awaited<ReturnType<(typeof commandExecutors)[C]>>;
 export const commandResultCodecs = {
@@ -510,12 +506,6 @@ export const commandResultCodecs = {
   "cancel_note_export": {kind: 'json', codec: defineSerde<CommandResult<"cancel_note_export">>({kind: 'bool'})},
   "list_note_tags": {kind: 'json', codec: defineSerde<CommandResult<"list_note_tags">>({kind: 'array', item: {kind: 'ref', resolve: () => codec225.shape}})},
   "ensure_note_tag": {kind: 'json', codec: defineSerde<CommandResult<"ensure_note_tag">>({kind: 'ref', resolve: () => codec225.shape})},
-  "get_semantic_index_status": {kind: 'json', codec: defineSerde<CommandResult<"get_semantic_index_status">>({kind: 'ref', resolve: () => codec233.shape})},
-  "get_semantic_embedding_job": {kind: 'json', codec: defineSerde<CommandResult<"get_semantic_embedding_job">>({kind: 'ref', resolve: () => codec234.shape})},
-  "retry_semantic_representation": {kind: 'json', codec: defineSerde<CommandResult<"retry_semantic_representation">>({kind: 'ref', resolve: () => codec234.shape})},
-  "cancel_semantic_index_job": {kind: 'json', codec: defineSerde<CommandResult<"cancel_semantic_index_job">>({kind: 'bool'})},
-  "run_semantic_index_reconciliation": {kind: 'json', codec: defineSerde<CommandResult<"run_semantic_index_reconciliation">>({kind: 'ref', resolve: () => codec235.shape})},
-  "rebuild_semantic_index": {kind: 'json', codec: defineSerde<CommandResult<"rebuild_semantic_index">>({kind: 'ref', resolve: () => codec236.shape})},
   "preview_concept_retrieval": {kind: 'json', codec: defineSerde<CommandResult<"preview_concept_retrieval">>({kind: 'ref', resolve: () => codec237.shape})},
   "cancel_concept_retrieval_preview": {kind: 'json', codec: defineSerde<CommandResult<"cancel_concept_retrieval_preview">>({kind: 'bool'})},
   "confirm_app_quit": {kind: 'json', codec: defineSerde<CommandResult<"confirm_app_quit">>(unitResultShape)},

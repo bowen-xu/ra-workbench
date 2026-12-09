@@ -145,7 +145,6 @@ export {runDoclingParse} from "../apps/web/src/core/services/doclingParseTask";
 export {getHbsDocumentGateway} from "../apps/web/src/core/services/hbsDocumentGateway";
 export {notify} from "../apps/web/src/core/services/notifications";
 export {getProjectGateway} from "../apps/web/src/core/services/projectGateway";
-export {getSemanticIndexGateway} from "../apps/web/src/core/services/semanticIndexGateway";
 export {getStructuredResourceGateway} from "../apps/web/src/core/services/structuredResourceGateway";
 export type {StructuredResourceGateway} from "../apps/web/src/core/services/structuredResourceGateway";
 export {createBrowserWordExplanationStore} from "../apps/web/src/core/services/wordExplanationStore";

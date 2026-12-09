@@ -26,7 +26,7 @@ function context(root: string): CommandContext {
       resources: join(root, 'resources'), development: root}, runtimeEvents: new RuntimeEvents(() => undefined)});
   return {application, webview: {resources: {entries: () => new Map<number, object>().entries(), add: unavailable, get: unavailable, take: unavailable},
     windowResources: {entries: () => new Map<number, object>().entries(), add: unavailable, get: unavailable, take: unavailable}} as unknown as CommandContext['webview'],
-    attachments: {revealItemsInDirectory: unavailable}, updates: {check: unavailable, emit: unavailable, restart: unavailable}, dictionary: {get: unavailable},
+    updates: {check: unavailable, emit: unavailable, restart: unavailable}, dictionary: {get: unavailable},
     download: {downloadDirectory: unavailable}, noteExport: {assetResolver: unavailable}, compile: {agentCompileSynctex: unavailable}, confirmQuit: unavailable};
 }
 async function plugin(root: string, id: string, capabilities: readonly string[]): Promise<void> {

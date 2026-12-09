@@ -8,9 +8,10 @@ import type {ProcessError} from '../../agent/process.mts';
 import {ProcessIoOperation} from '../../agent/process.mts';
 import type {HbsOutcome} from '../../hbs-storage/boundary.mts';
 import {NativeProfile} from './profile.mts';
-import type {NativeHostError as WireHostError} from './diagnostics.wire.mts';
+import type {NativeHostError as WireHostError, SaveOutcome as WireSaveOutcome} from './diagnostics.wire.mts';
 import type {SafeDatabaseError} from './safe-database-error.mts';
-import type {ReadingUnitFailure} from '../literature-reading-units/failure.mts';
+export type SaveOutcome = WireSaveOutcome;
+export const SaveOutcome = {NotStarted: {status: 'notStarted'}, RolledBack: {status: 'rolledBack'}, Unknown: {status: 'unknown'}, Committed: (itemId: string): SaveOutcome => ({status: 'committed', itemId})} as const;
 export interface StorageMutationDiagnostic<Outcome = HbsOutcome> {
   readonly phase: string; readonly outcome: Outcome; readonly objectId: string | null; readonly revision: bigint | null;
   readonly databaseError: SafeDatabaseError | null; readonly rollbackError: SafeDatabaseError | null;
@@ -25,13 +26,12 @@ export class NativeTerminationDiagnostic {
   toJSON(): JsonValue {return {operation: this.operation, kind: this.kind, rawOsError: BigInt(this.rawOsError)};}
 }
 const OPTIONAL_FIELDS = ['packageKey', 'instanceId', 'requestId', 'operationId', 'exitCode', 'signal', 'cleanupError', 'terminationError', 'dataError',
-  'saveOutcome', 'saveDatabaseError', 'saveRollbackError', 'queryOutcome', 'queryDatabaseError',
-  'evidenceMatrix', 'attachments', 'currentRevision', 'paperPreparation', 'readingUnits'] as const;
+  'saveOutcome', 'saveDatabaseError', 'saveRollbackError', 'queryDatabaseError',
+  'evidenceMatrix', 'attachments', 'currentRevision', 'paperPreparation'] as const;
 /** Wire observations are readonly; these fields retain the original encode-only runtime owners. */
 type OwnedDiagnostic<T> = {-readonly [Key in keyof T]: T[Key]};
 interface RuntimeDiagnosticOwners {
   evidenceMatrix: OwnedDiagnostic<StorageMutationDiagnostic>;
-  readingUnits: ReadingUnitFailure;
 }
 type DiagnosticFields = {
   -readonly [Key in Exclude<keyof WireHostError, 'code' | 'message' | 'pluginId'>]:

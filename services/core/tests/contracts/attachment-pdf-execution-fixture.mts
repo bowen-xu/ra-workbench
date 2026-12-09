@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import type {TestContext} from 'node:test';
-import type {DataValue} from '@research-assistant/workbench-backend-sdk/data';
 import sqlite3 from '@appthreat/sqlite3';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {AppStore} from '../../src/storage/app-store.mts';
@@ -44,7 +43,7 @@ CREATE TABLE ai_evidence_items(id TEXT PRIMARY KEY, anchor_id TEXT);`);
     assert.match(name, /^data\/[a-z0-9.-]+\.sql$/u);
     return {bytes: await readFile(path.resolve('tests/fixtures/native-resources-v1/literature', name.slice(5)))};
   }});
-  const attachments = await AttachmentResources.load(catalog, selected);
+  const attachments = await AttachmentResources.loadContentPath(catalog, selected);
   const shared = Database.forCompatibilityFixture(db), retained = new Set<string>();
   // Inject only the shared owners used here; no startup, domain selection or real data lookup.
   const constructed: unknown = Reflect.construct(AppStore, [{dataDirectory: directory, agentConfigurationDirectory: path.join(directory, 'config')}, {}, {connection: shared, contentIo: new AsyncRwLock(), retained}]);

@@ -45,8 +45,3 @@ export async function acceptConceptRetrieval(catalog: RuntimePluginCatalog, key:
   for (const id of [sdk.concept_retrieval.CAPABILITY_ID]) if (!hasCapability(package_, id, sdk.concept_retrieval.CAPABILITY_VERSION)) throw NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_capability_unavailable', "所选文献包未声明概念检索预览的有限规则。").package(key);
   return package_;
 }
-export async function acceptSemanticIndex(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {
-  const package_ = await accept(catalog, key, NativeProfile.SourceTrace);
-  for (const id of [sdk.semantic_index.rules.CAPABILITY_ID]) if (!hasCapability(package_, id, sdk.semantic_index.rules.CAPABILITY_VERSION)) throw NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_capability_unavailable', "所选文献包未声明语义索引的有限规则。").package(key);
-  return package_;
-}

@@ -5,7 +5,6 @@ import type {WritingResourceSource} from '../agent/writing-resources.mts';
 import type {PaperMetadataSource} from '../agent/paper-metadata.mts';
 import type {RetrievalTraceSource} from '../agent/retrieval-context.mts';
 import type {RetrievalPreviewSource} from '../runtime-plugins/literature-retrieval/source.mts';
-import type {SemanticIndexSource} from '../runtime-plugins/literature-index/source.mts';
 import type {PaperPortraitSource} from '../agent/paper-portrait.mts';
 import type {ContextCatalogSource} from '../agent/context-catalog.mts';
 import type {GenerationPolicySource} from '../ai/generation-policy.mts';
@@ -48,7 +47,6 @@ export interface AppStoreSources {
   paperMetadataSource?: PaperMetadataSource;
   retrievalTraceSource?: RetrievalTraceSource;
   retrievalPreviewSource?: RetrievalPreviewSource;
-  semanticIndexSource?: SemanticIndexSource;
   paperPortraitSource?: PaperPortraitSource;
   contextCatalogSource: ContextCatalogSource;
   generationPolicySource?: GenerationPolicySource;

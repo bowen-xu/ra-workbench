@@ -30,7 +30,6 @@ import {NoteExportAssetReader, NoteIndexManager, NoteTransferManager, NoteAssetM
 import {NoteExportJobs} from '../note-export/index.mts';
 import {CompileManager} from '../compile-activity.mts';
 import {PaperAnalysisWorkflowManager} from '../runtime-plugins/literature-analysis/manager.mts';
-import {SemanticIndexManager} from '../runtime-plugins/literature-index/manager.mts';
 import {ConceptRetrievalManager} from '../runtime-plugins/literature-retrieval/manager.mts';
 const STARTUP_TIMINGS = process.env.RESEARCH_ASSISTANT_STARTUP_TIMINGS === '1';
 const startupStarted = performance.now();
@@ -112,7 +111,7 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   app.manage('EmbeddingAccess', new EmbeddingAccess(credentials)); app.manage('JsonCredentialStore', credentials);
   app.manage('CodexAppServerManager', codex); app.manage('DoclingServiceManager', docling);
   app.manage('AiRunManager', new AiRunManager()); app.manage('PaperAnalysisWorkflowManager', new PaperAnalysisWorkflowManager());
-  app.manage('SemanticIndexManager', new SemanticIndexManager()); app.manage('ConceptRetrievalManager', new ConceptRetrievalManager());
+  app.manage('ConceptRetrievalManager', new ConceptRetrievalManager());
   app.manage('ContentGcManager', content); app.manage('CompileManager', new CompileManager());
   app.manage('NoteIndexManager', new NoteIndexManager()); app.manage('NoteTransferManager', new NoteTransferManager());
   app.manage('NoteAssetManager', new NoteAssetManager()); app.manage('NoteExportJobs', new NoteExportJobs());

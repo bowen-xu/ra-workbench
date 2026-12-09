@@ -32,7 +32,7 @@ function context(root: string): CommandContext {
       resources: join(root, 'resources'), development: root}, runtimeEvents: new RuntimeEvents(() => undefined)});
   return {application, webview: {resources: {entries: () => new Map<number, object>().entries(), add: unavailable, get: unavailable, take: unavailable},
     windowResources: {entries: () => new Map<number, object>().entries(), add: unavailable, get: unavailable, take: unavailable}} as unknown as CommandContext['webview'],
-    attachments: {revealItemsInDirectory: unavailable}, updates: {check: unavailable, emit: unavailable, restart: unavailable}, dictionary: {get: unavailable},
+    updates: {check: unavailable, emit: unavailable, restart: unavailable}, dictionary: {get: unavailable},
     download: {downloadDirectory: unavailable}, noteExport: {assetResolver: unavailable}, // No command here compiles; the port is present only for the context's shape.
     compile: {} as CommandContext['compile'], confirmQuit: unavailable};
 }

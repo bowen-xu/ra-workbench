@@ -3825,14 +3825,6 @@
       ]
     },
     {
-      "name": "semantic-index-gateway",
-      "source": "apps/web/src/core/services/semanticIndexGateway.ts",
-      "exports": [
-        "getSemanticIndexGateway"
-      ],
-      "types": []
-    },
-    {
       "name": "structured-resource-gateway",
       "source": "apps/web/src/core/services/structuredResourceGateway.ts",
       "exports": [

@@ -7,8 +7,6 @@ import sqlite3 from '@appthreat/sqlite3';
 import {decodeJsonValue, encodeJsonValue, type JsonEncodeValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {AiCommandError} from '../../src/ai/error.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
-import {ReadingUnitFailureSerde} from '../../src/runtime-plugins/literature-reading-units/failure.wire.mts';
-import {ReadingUnitFailure} from '../../src/runtime-plugins/literature-reading-units/failure.mts';
 import {Database} from '../../src/data-interface/database.mts';
 import {AppStore} from '../../src/storage/app-store.mts';
 import {journal} from '../../src/ai/docling-execution/native.mts';
@@ -25,12 +23,6 @@ test('NativeHostError retains exact request provenance', () => {
   const native = NativeHostError.new('source_unavailable', 'safe');
   native.packageKey = 'package'; native.instanceId = 'instance'; native.requestId = 'native-request';
   assert.equal(plain(native.toJSON()) !== null, true);
-});
-
-test('reading diagnostics retain SDK rejections and revisions', () => {
-  const reading = new ReadingUnitFailure('validation', {kind: 'domain', diagnostic: 'emptyBody'});
-  reading.currentRevision = revision; reading.readingUnitId = 'unit'; reading.outcome = 'unknown';
-  assert.deepEqual(decodeJsonValue(ReadingUnitFailureSerde.encode(reading)), reading.toJSON());
 });
 
 async function store(t: TestContext) {

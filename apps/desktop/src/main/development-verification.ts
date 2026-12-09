@@ -326,19 +326,9 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
           if(history.conversationId!==conversationId||history.watermark!==0||!Array.isArray(history.events))throw new Error('DESKTOP_DEV_LITERATURE_CHAIN_AGENT_READ_INVALID');
           const docling=await invoke('get_docling_service_status',{});
           if(docling===null||typeof docling!=='object'||typeof docling.state!=='string')throw new Error('DESKTOP_DEV_LITERATURE_CHAIN_DOCLING_STATUS_INVALID');
-          let semantic;
-          try {semantic=await invoke('get_semantic_index_status',{});}
-          catch(cause) {
-            // The isolated Electron composition intentionally has no embedding
-            // worker. Preserve that typed Core admission instead of treating a
-            // missing optional worker as a plugin protocol failure.
-            if(!String(cause).includes('worker_unavailable'))throw cause;
-            semantic={spaces:[],runningJobIds:[],reconciliationRequired:false,unavailable:true};
-          }
-          if(semantic===null||typeof semantic!=='object'||!Array.isArray(semantic.spaces)||!Array.isArray(semantic.runningJobIds)||typeof semantic.reconciliationRequired!=='boolean')throw new Error('DESKTOP_DEV_LITERATURE_CHAIN_SEMANTIC_STATUS_INVALID');
           const browser=await invoke('get_browser_connector_status',{});
           if(browser===null||typeof browser!=='object'||typeof browser.endpoint!=='string'||typeof browser.available!=='boolean'||typeof browser.message!=='string')throw new Error('DESKTOP_DEV_LITERATURE_CHAIN_BROWSER_STATUS_INVALID');
-          return {agent:{conversationId,watermark:history.watermark,eventCount:history.events.length},docling:{state:docling.state},semantic:{available:semantic.unavailable!==true,spaceCount:semantic.spaces.length,runningJobCount:semantic.runningJobIds.length,reconciliationRequired:semantic.reconciliationRequired},browser:{available:browser.available,endpoint:browser.endpoint}};
+          return {agent:{conversationId,watermark:history.watermark,eventCount:history.events.length},docling:{state:docling.state},browser:{available:browser.available,endpoint:browser.endpoint}};
         })()`);
       }
       else if (action === 'manage-runtime-plugins') result = await window.webContents.executeJavaScript(managePluginsProbe(value));

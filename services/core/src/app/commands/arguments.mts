@@ -259,7 +259,6 @@ import type * as source166 from "../../agent/reading-note-recovery.mts";
 import type * as source167 from "../../agent/note-start.mts";
 import type * as source168 from "../../agent/compaction-commands/preparation.mts";
 import type * as source169 from "../../agent/context-usage-commands.mts";
-import type * as source174 from "../../runtime-plugins/literature-index/commands.mts";
 import type * as source175 from "../../runtime-plugins/literature-retrieval/commands.mts";
 export const commandArgumentCodecs = {
   "list_runtime_plugin_packages": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
@@ -598,12 +597,6 @@ export const commandArgumentCodecs = {
   "cancel_note_export": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "list_note_tags": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "ensure_note_tag": defineSerde<{readonly "name": Parameters<typeof source144.ensureNoteTag>[1]}>({kind: 'struct', denyUnknown: false, fields: {"name": {shape: {kind: 'string'}}}}),
-  "get_semantic_index_status": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
-  "get_semantic_embedding_job": defineSerde<{readonly "jobId": Parameters<typeof source174.getSemanticEmbeddingJob>[1]}>({kind: 'struct', denyUnknown: false, fields: {"jobId": {shape: {kind: 'string'}}}}),
-  "retry_semantic_representation": defineSerde<{readonly "representationId": Parameters<typeof source174.retrySemanticRepresentation>[3]}>({kind: 'struct', denyUnknown: false, fields: {"representationId": {shape: {kind: 'string'}}}}),
-  "cancel_semantic_index_job": defineSerde<{readonly "jobId": Parameters<typeof source174.cancelSemanticIndexJob>[1]}>({kind: 'struct', denyUnknown: false, fields: {"jobId": {shape: {kind: 'string'}}}}),
-  "run_semantic_index_reconciliation": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
-  "rebuild_semantic_index": defineSerde<{readonly "embeddingSpaceId": Parameters<typeof source174.rebuildSemanticIndex>[1]}>({kind: 'struct', denyUnknown: false, fields: {"embeddingSpaceId": {shape: {kind: 'string'}}}}),
   "preview_concept_retrieval": defineSerde<{readonly "draft": Parameters<typeof source175.previewConceptRetrieval>[3]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec224.shape}}}}),
   "cancel_concept_retrieval_preview": defineSerde<{readonly "clientRequestId": Parameters<typeof source175.cancelConceptRetrievalPreview>[1]}>({kind: 'struct', denyUnknown: false, fields: {"clientRequestId": {shape: {kind: 'string'}}}}),
   "confirm_app_quit": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),

@@ -6,9 +6,7 @@ import {NativeProfile} from '../../src/runtime-plugins/native/profile.mts';
 import {PluginDataError} from '../../src/data-interface/plugin-resources.mts';
 import {DataError} from '../../src/data-interface/error.mts';
 import {KnowledgeRouteError} from '../../src/ai/knowledge-contracts.mts';
-import {Error as IndexError} from '../../src/runtime-plugins/literature-index/failure.mts';
 import {native as workflowNative} from '../../src/runtime-plugins/literature-analysis/workflow-failure.mts';
-import {ReadingUnitFailure} from '../../src/runtime-plugins/literature-reading-units/failure.mts';
 import {host, consumption} from '../../src/agent/note-submission/native-diagnostic.mts';
 import {Resource} from '../../src/agent/note-submission/source.mts';
 
@@ -25,14 +23,8 @@ function dataError() {
 }
 const nativeConversions: readonly ((cause: unknown) => unknown)[] = [
   cause => KnowledgeRouteError.from(cause),
-  cause => IndexError.fromNative(cause, 'rolledBack'), cause => workflowNative(cause, 'validation', 'rolledBack'),
+  cause => workflowNative(cause, 'validation', 'rolledBack'),
   cause => host(receipt, packageKey, cause),
-];
-const dataConversions: readonly ((cause: unknown) => unknown)[] = [
-  cause => ReadingUnitFailure.data('read', cause),
-];
-const owners: readonly ((cause: unknown) => NativeHostError)[] = [
-  cause => ReadingUnitFailure.owner(cause).native(),
 ];
 function rejectsUnrecognized(conversions: readonly ((cause: unknown) => unknown)[], values: readonly unknown[]) {
   for (const convert of conversions) for (const value of values) {
@@ -45,7 +37,6 @@ function rejectsUnrecognized(conversions: readonly ((cause: unknown) => unknown)
 test('Native conversion entries retain original identity, phase and diagnostic fields', () => {
   const cause = nativeError(), before = new TextDecoder().decode(NativeHostErrorSerde.encode(cause));
   assert.equal(KnowledgeRouteError.from(cause), cause);
-  assert.deepEqual(IndexError.fromNative(cause, 'rolledBack').detail, {error: cause, outcome: 'rolledBack'});
   const workflow = workflowNative(cause, 'validation', 'rolledBack'); assert.equal(workflow.code, cause.code); assert.equal(workflow.message, cause.message);
   assert.ok(workflow.nativeFailure); assert.equal(requireJsonObject(workflow.nativeFailure).phase, 'validation'); assert.equal(requireJsonObject(workflow.nativeFailure).outcome, 'rolledBack');
   const note = host(receipt, 'fallback', cause); assert.equal(note.kind, 'Native'); assert.ok(note.diagnostic);
@@ -58,22 +49,7 @@ test('unrecognized Native failures propagate unchanged instead of becoming malfo
   rejectsUnrecognized(nativeConversions, [null, undefined, 17, 'unexpected', Symbol('unexpected'), new Error('synthetic internal failure'), dataError(), new DataError('Unavailable'), {code: 'fixture_native', message: 'shape alone is not the owner'}]);
 });
 
-test('data conversion entries preserve the actual PluginDataError and committed progress', () => {
-  const cause = dataError(), reading = ReadingUnitFailure.data('read', cause);
-  assert.deepEqual(reading.problem, {kind: 'data', diagnostic: cause}); assert.equal(reading.native().dataError, cause);
-});
-
 test('unrecognized data failures and trace consumption failures retain their thrown identities', () => {
   const values = [null, undefined, 'unexpected', new Error('synthetic internal failure'), nativeError(), new DataError('Sql'), {code: 'fixture_data', safeCause: 'shape alone is not the owner'}];
-  rejectsUnrecognized([...dataConversions, cause => consumption(receipt, packageKey, cause)], values);
-});
-
-test('database owner conversions preserve all original categories and safe SQL diagnostics', () => {
-  for (const convert of owners) for (const kind of ['Unavailable', 'Pair', 'Sql', 'Log', 'Admission'] as const) {
-    const sql = Object.assign(new Error('PRIVATE_SYNTHETIC_SQL'), {code: 'SQLITE_BUSY', errno: 5});
-    const error = convert(new DataError(kind, '', sql)); assert.equal(error.code, 'storage_error');
-    const wire = new TextDecoder().decode(NativeHostErrorSerde.encode(error)); assert.equal(wire.includes('PRIVATE_SYNTHETIC_SQL'), false);
-    assert.equal(wire.includes(kind === 'Sql' ? 'DatabaseBusy' : new DataError(kind).code), true);
-  }
-  rejectsUnrecognized(owners, [null, undefined, 3, new Error('synthetic internal failure'), nativeError(), dataError(), {kind: 'Sql', cause: 'shape alone is not the owner'}]);
+  rejectsUnrecognized([cause => consumption(receipt, packageKey, cause)], values);
 });

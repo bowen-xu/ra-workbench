@@ -1,5 +1,4 @@
 import type { getProjectGateway } from "../services/projectGateway";
-import type { getSemanticIndexGateway } from "../services/semanticIndexGateway";
 import type { getContentStorageGateway } from "../services/contentStorageGateway";
 import type { getDoclingGateway } from "../services/doclingGateway";
 import type { getAiAssistanceGateway } from "../services/aiAssistanceGateway";
@@ -24,7 +23,6 @@ export interface AppGateways {
   agentCommandGateway: AgentCommandGateway;
   getAgentUndoEditorRestorationGateway: typeof Agent.getAgentUndoEditorRestorationGateway;
   getProjectGateway: ReturnType<typeof getProjectGateway>;
-  getSemanticIndexGateway: ReturnType<typeof getSemanticIndexGateway>;
   getContentStorageGateway: ReturnType<typeof getContentStorageGateway>;
   getDoclingGateway: ReturnType<typeof getDoclingGateway>;
   getAiAssistanceGateway: ReturnType<typeof getAiAssistanceGateway>;

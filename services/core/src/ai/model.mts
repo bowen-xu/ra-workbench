@@ -5,9 +5,6 @@ export type {LlmModelSelection, LlmModelSelectionDraft} from './reading-contract
 export type {AiMatrixSynthesisContextDraft, AiScopeItemDraft, AiTaskSpecDraft} from '@research-assistant/workbench-backend-sdk/generation';
 export type {AiEvidencePreview} from '@research-assistant/workbench-backend-sdk/generation/evidence';
 export type {AiSuggestionItemDecisionDraft, AiSuggestionResolutionDraft} from '@research-assistant/workbench-backend-sdk/candidate-review/items';
-export type {AiOverviewConfirmationBatch, AiOverviewConfirmationResult, AiOverviewConfirmationUndoDraft, AiOverviewFieldConfirmationDraft,
-  AiPaperReviewConfirmationBatch, AiPaperReviewConfirmationDraft, AiPaperReviewConfirmationResult, AiPaperReviewConfirmationUndoDraft,
-  AiPaperReviewMetadataConfirmation, AiPaperReviewOverviewTargetDraft} from '@research-assistant/workbench-backend-sdk/paper-confirmation/contracts';
 export type {PaperAiReadingContextItem, PaperAiReadingPrepareResult, PaperAiReadingTurn, PaperAiReadingAttachmentStatus, PaperAiReadingImageRequest,
   PaperAiReadingMessage, PaperAiReadingRect, PaperAiReadingRegion} from './paper-reading-contracts.mts';
 export type {DoclingPaperOverviewDraft} from './paper-analysis-contracts.mts';

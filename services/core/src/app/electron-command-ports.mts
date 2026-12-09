@@ -6,13 +6,12 @@ import {decodeAsset, type HostOperation} from './electron-protocol.mts';
  * SyncTeX owner is absent and Query.select retains its original runtime path.
  */
 export function electronCommandPorts(host: (operation: HostOperation) => Promise<unknown>): Pick<CommandContext,
-  'attachments' | 'dictionary' | 'download' | 'noteExport' | 'compile'> {
+  'dictionary' | 'download' | 'noteExport' | 'compile'> {
   const assets = {async get(relative: string) {
     const asset = decodeAsset(await host({name: 'resolve-asset', path: '/' + relative, https: false}));
     return asset === null ? null : {bytes: asset.bytes};
   }};
   return {
-    attachments: {async revealItemsInDirectory(paths) {await host({name: 'reveal-items', paths: [...paths]});}},
     dictionary: assets,
     download: {async downloadDirectory() {
       const value = await host({name: 'downloads-directory'});

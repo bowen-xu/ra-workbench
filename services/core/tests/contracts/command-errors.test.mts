@@ -13,8 +13,13 @@ import {SqlImmediateFailure, SqlImmediateDiagnostic} from '../../src/data-interf
 import {ContextConfigurationFailure} from '../../src/data-interface/sql-immediate/context-configuration.mts';
 
 function text(value: Uint8Array | null): string {assert.ok(value); return Buffer.from(value).toString();}
+function jsonCommandName(): keyof typeof commandErrorEncoders {
+  const entry = Object.entries(commandErrorEncoders).find(([, kind]) => kind === 'json');
+  assert.ok(entry);
+  return entry[0] as keyof typeof commandErrorEncoders;
+}
 
-test('all 345 retained commands bind declared errors, with fixed constructor owners', () => {
+test('all 339 retained commands bind declared errors, with fixed constructor owners', () => {
   assert.deepEqual(Object.keys(commandErrorEncoders), Object.keys(commandArgumentCodecs));
   assert.equal(Object.keys(errorOwners).length, 51);
   assert.throws(() => encodeCoreCommandError('toString', 'failure'), UnknownCommandError);
@@ -33,10 +38,11 @@ test('original project and note errors keep fields, optional revisions and exact
 test('primitive strings and JSON Value failures retain distinct original contracts', () => {
   assert.equal(text(encodeCoreCommandError('read_dictionary_asset', 'failure')), '"failure"');
   assert.equal(encodeCoreCommandError('read_dictionary_asset', new Error('failure')), null);
-  assert.equal(text(encodeCoreCommandError('get_semantic_index_status', {z: 1, a: {'2': 2n, '10': 10n}})), '{"a":{"10":10,"2":2},"z":1.0}');
+  const jsonCommand = jsonCommandName();
+  assert.equal(text(encodeCoreCommandError(jsonCommand, {z: 1, a: {'2': 2n, '10': 10n}})), '{"a":{"10":10,"2":2},"z":1.0}');
   let called = false;
   class Foreign {toJSON() {called = true; return 'private';}}
-  assert.throws(() => encodeCoreCommandError('get_semantic_index_status', new Foreign()));
+  assert.throws(() => encodeCoreCommandError(jsonCommand, new Foreign()));
   assert.equal(called, false);
   const cycle: Record<string, unknown> = {}; cycle.self = cycle;
   assert.throws(() => projectOwnedError(cycle));
@@ -60,10 +66,11 @@ test('AI workflow details use original flattened BTreeMap JSON values and native
 });
 
 test('JSON failures retain key ordering and reject unknown exception serialization', () => {
-  assert.equal(text(encodeCoreCommandError('get_semantic_index_status', {z: 1, '2': 2n, '10': 10n, a: 9007199254740993n})), '{"10":10,"2":2,"a":9007199254740993,"z":1.0}');
+  const jsonCommand = jsonCommandName();
+  assert.equal(text(encodeCoreCommandError(jsonCommand, {z: 1, '2': 2n, '10': 10n, a: 9007199254740993n})), '{"10":10,"2":2,"a":9007199254740993,"z":1.0}');
   let accessed = false;
   class ForeignFailure extends Error {toJSON() {accessed = true; return {message: 'PRIVATE_SENTINEL'};}}
-  assert.throws(() => encodeCoreCommandError('get_semantic_index_status', new ForeignFailure('PRIVATE_SENTINEL')));
+  assert.throws(() => encodeCoreCommandError(jsonCommand, new ForeignFailure('PRIVATE_SENTINEL')));
   assert.throws(() => projectOwnedError(new ForeignFailure('PRIVATE_SENTINEL')));
   assert.equal(accessed, false);
   const cyclic: Record<string, unknown> = {}; cyclic.self = cyclic; assert.throws(() => projectOwnedError(cyclic));

@@ -29,7 +29,7 @@ class TestResourceTable implements WaitResourceTable {
 }
 function context(application: NodeApplicationHandle, webview: HistoryWaitWebview = {resources: new TestResourceTable(), windowResources: new TestResourceTable()}): CommandContext {
   const unavailable = (): never => {throw new Error('TEST_UNEXPECTED_PHYSICAL_PORT');};
-  return {application, webview, attachments: {revealItemsInDirectory: unavailable},
+  return {application, webview,
     updates: {check: unavailable, emit: unavailable, restart: unavailable}, dictionary: {get: unavailable},
     download: {downloadDirectory: unavailable}, noteExport: {assetResolver: unavailable},
     compile: {agentCompileSynctex: unavailable}, confirmQuit: unavailable};
@@ -44,8 +44,8 @@ async function isolated(t: TestContext): Promise<string> {
   const root = await mkdtemp(join(parent, 'app-')); t.after(() => rm(root, {recursive: true, force: true})); return root;
 }
 
-test('execution covers the 345 retained commands in source order', () => {
-  assert.equal(Object.keys(commandExecutors).length, 345);
+test('execution covers the 339 retained commands in source order', () => {
+  assert.equal(Object.keys(commandExecutors).length, 339);
   assert.deepEqual(Object.keys(commandExecutors), Object.keys(commandArgumentCodecs));
 });
 

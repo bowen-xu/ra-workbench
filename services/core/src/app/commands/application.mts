@@ -19,7 +19,6 @@ import * as commandSource20 from "../../runtime-plugins/literature-analysis/comm
 import * as commandSource24 from "../../notes/index.mts";
 import * as commandSource25 from "../../notes/agent-context.mts";
 import * as commandSource27 from "../../notes/reading-agent-context.mts";
-import * as commandSource32 from "../../runtime-plugins/literature-index/commands.mts";
 import * as commandSource33 from "../../runtime-plugins/literature-retrieval/commands.mts";
 import * as commandSource35 from "../desktop-lifecycle.mts";
 export const applicationCommands = [
@@ -155,12 +154,6 @@ export const applicationCommands = [
   {order: 491, name: "cancel_note_export", guard: null, handler: commandSource24.cancelNoteExport},
   {order: 492, name: "list_note_tags", guard: null, handler: commandSource24.listNoteTags},
   {order: 493, name: "ensure_note_tag", guard: null, handler: commandSource24.ensureNoteTag},
-  {order: 512, name: "get_semantic_index_status", guard: null, handler: commandSource32.getSemanticIndexStatus},
-  {order: 513, name: "get_semantic_embedding_job", guard: null, handler: commandSource32.getSemanticEmbeddingJob},
-  {order: 514, name: "retry_semantic_representation", guard: null, handler: commandSource32.retrySemanticRepresentation},
-  {order: 515, name: "cancel_semantic_index_job", guard: null, handler: commandSource32.cancelSemanticIndexJob},
-  {order: 516, name: "run_semantic_index_reconciliation", guard: null, handler: commandSource32.runSemanticIndexReconciliation},
-  {order: 517, name: "rebuild_semantic_index", guard: null, handler: commandSource32.rebuildSemanticIndex},
   {order: 518, name: "preview_concept_retrieval", guard: null, handler: commandSource33.previewConceptRetrieval},
   {order: 519, name: "cancel_concept_retrieval_preview", guard: null, handler: commandSource33.cancelConceptRetrievalPreview},
   {order: 527, name: "confirm_app_quit", guard: null, handler: commandSource35.confirmAppQuit},
