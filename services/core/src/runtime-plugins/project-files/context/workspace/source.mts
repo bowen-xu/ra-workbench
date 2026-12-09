@@ -23,7 +23,7 @@ import {accept} from '../../../native/package.mts';
 import type {Binding} from '../../context.mts';
 import {Reader} from '../reader.mts';
 import {Resources} from '../resources.mts';
-import {Resources as CheckpointResources} from '../../files/checkpoints.mts';
+import {Resources as CheckpointResources} from '../../files/checkpoints/resources.mts';
 import {Resources as IndexResources,PreparedIndex} from '../../files/agent-index.mts';
 import {failure,dataFailure} from '../../index.mts';
 function context(cause:unknown):WorkspaceError{if(!isWritingContextError(cause))throw cause;return WorkspaceError.from(new WritingSubmissionError('Context',cause));}

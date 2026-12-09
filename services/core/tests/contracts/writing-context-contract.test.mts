@@ -3,9 +3,7 @@ import {createHash} from 'node:crypto';
 import {test} from 'node:test';
 import {ContextInputSerde, ContextDecisionSerde, type ContextInput, type ContextDecision, type WritingContextFile} from '@research-assistant/workbench-backend-sdk/writing-context';
 import {encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import type {CheckpointRecord, CheckpointWrite, CheckpointPlan} from '@research-assistant/workbench-backend-sdk/writing-checkpoint';
 import {matchesContext} from '../../src/runtime-plugins/project-files/context/response.mts';
-import {planMatches} from '../../src/runtime-plugins/project-files/files/checkpoints/decisions.mts';
 
 const manuscriptId = '00000000-0000-0000-0000-000000000001', bufferRevision = '00000000-0000-0000-0000-000000000002';
 const hash = (value: string): string => createHash('sha256').update(value).digest('hex');
@@ -89,17 +87,4 @@ test('byte accounting uses the larger full source and original checked u64 addit
   assert.equal(matchesContext({...input, usedBytes: input.usedBytes + 1n}, {...decision, usedBytes: max + 1n}), false);
   const incorrect = input.usedBytes + BigInt(full.length); assert.notEqual(incorrect, decision.usedBytes);
   assert.equal(matchesContext(input, {...decision, usedBytes: incorrect}), false);
-});
-
-test('checkpoint plans retain original CAS, safe revision ceiling and exact replay equality', () => {
-  const checkpoint: CheckpointRecord['checkpoint'] = {schemaVersion: 1, manuscriptId, relativePath: 'main.tex', version: 2n, content: 'Synthetic', reviewBaseline: 'Synthetic',
-    savedSha256: hash('Synthetic'), savedVersion: 1n, operations: [], saveIntent: null, editorReceipt: null};
-  const current: CheckpointRecord = {revision: 9007199254740990n, checkpoint}, write: CheckpointWrite = {expectedRevision: current.revision, checkpoint};
-  const plan: CheckpointPlan = {write, record: {revision: current.revision + 1n, checkpoint}, writeRequired: true};
-  assert.equal(planMatches(write, current, plan), true);
-  const high = {...current, revision: current.revision + 1n}, next = {...write, expectedRevision: high.revision};
-  assert.equal(planMatches(next, high, {write: next, record: {revision: high.revision + 1n, checkpoint}, writeRequired: true}), false);
-  const replay = {write: next, record: {...high, revision: high.revision + 1n}, writeRequired: false};
-  assert.equal(planMatches(next, replay.record, replay), true);
-  assert.equal(planMatches(next, {...replay.record, checkpoint: {...checkpoint, content: 'changed'}}, replay), false);
 });

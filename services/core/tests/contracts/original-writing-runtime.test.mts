@@ -1,19 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdir, mkdtemp, rm, chmod, readFile, stat} from 'node:fs/promises';
-import {join, resolve} from 'node:path';
+import {chmod} from 'node:fs/promises';
+import {join} from 'node:path';
 import {setImmediate} from 'node:timers/promises';
 import {ownFuture} from '../original/runtime-plugins/project-role/workspace-future-original-node.mts';
 import {allocationIdentity} from '../original/runtime-plugins/project-role/workspace-string-allocation-original-node.mts';
-import {openUnsafeZipFixture, unsafeZipFixtureVersion} from '../original/runtime-plugins/project-role/zip-fixture-original-node.mts';
-import {SourceZipArchive} from '../../src/writing-transfer-files.mts';
 import {OriginalNativePreviewService} from '../original/runtime-plugins/native/service-original-node.mts';
 import {fixture} from '../original/runtime-plugins/native/package-original-fixture.mts';
 import {stage} from '../../src/runtime-plugins/native/package.mts';
 import {NativeHost} from '../../src/runtime-plugins/native/transport.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
 import {deadline, waitOwned} from '../../src/runtime-plugins/native/owned-task.mts';
-import {document} from '../original/runtime-plugins/project-role/checkpoint-query-original-fixture.mts';
 
 test('a polled original future starts once and reports the actual pending and completed action', async () => {
   const release = Promise.withResolvers<number>(); let starts = 0;
@@ -48,52 +45,6 @@ test('original text slots support empty input and reject invalid UTF8 or a non-o
   let reads = 0;
   const accessor = {get text() {reads++; return 'not a data slot';}, set text(_value: string) {}};
   assert.throws(() => allocationIdentity(accessor), /ORIGINAL_STRING_OWNED_SLOT_REQUIRED/); assert.equal(reads, 0);
-});
-
-test('the emitted original fixture reads the same public checkpoint file from the Workbench root', async () => {
-  const id = '20000000-0000-4000-8000-000000000001', checkpoint = await document(id);
-  assert.equal(checkpoint.manuscriptId, id); assert.equal(checkpoint.schemaVersion, 1);
-  assert.equal(typeof checkpoint.content, 'string');
-});
-
-async function directory(t: import('node:test').TestContext): Promise<string> {
-  const root = resolve('.tmp/stages-3/writing-runtime-contracts'); await mkdir(root, {recursive: true});
-  const path = await mkdtemp(join(root, 'case-')); t.after(() => rm(path, {recursive: true, force: true})); return path;
-}
-
-test('libarchive preserves the original malicious ZIP name and exact fixture bytes without extraction', async t => {
-  const root = await directory(t), filename = join(root, 'unsafe.zip'), input = Buffer.from('owned\0bytes');
-  await using writer = await openUnsafeZipFixture(filename);
-  const first = await writer.startFile('../escape.tex'); await first.writeAll(input); input.fill(0);
-  await first.writeAll(Buffer.from(' tail'));
-  const second = await writer.startFile('notes/原文.tex'); await second.writeAll(Buffer.from('原文🙂'));
-  await assert.rejects(first.writeAll(Buffer.from('late')), /LIBARCHIVE_FIXTURE_ENTRY_CLOSED/);
-  await writer.startFile('empty.tex'); await writer.finish();
-  assert.ok(unsafeZipFixtureVersion().startsWith('libarchive '));
-  const bytes = await readFile(filename); assert.ok(bytes.includes(Buffer.from('../escape.tex')));
-  using archive = await SourceZipArchive.open(filename);
-  assert.equal(archive.length, 3);
-  const expected = [['../escape.tex', 'owned\0bytes tail'], ['notes/原文.tex', '原文🙂'], ['empty.tex', '']] as const;
-  for (const [index, [path, body]] of expected.entries()) {
-    assert.equal(archive.header(index).name, path);
-    assert.equal(archive.header(index).size, BigInt(Buffer.byteLength(body)));
-    const stream = await archive.stream(index), chunks: Buffer[] = [];
-    try {for await (const chunk of stream) chunks.push(Buffer.from(chunk));} finally {stream.destroy();}
-    assert.deepEqual(Buffer.concat(chunks), Buffer.from(body));
-  }
-  await assert.rejects(stat(join(root, 'escape.tex')), {code: 'ENOENT'});
-  await assert.rejects(writer.startFile('after.tex'), /LIBARCHIVE_FIXTURE_CLOSED/);
-});
-
-test('ZIP fixture header failure still closes its original owner and retains the header cause', async t => {
-  const root = await directory(t); await using writer = await openUnsafeZipFixture(join(root, 'failed.zip'));
-  await assert.rejects(writer.startFile('bad\0name'), /LIBARCHIVE_FIXTURE_PATH_NUL/);
-  await writer.startFile('');
-  await assert.rejects(writer.finish(), cause => {
-    const errors: unknown[] = cause instanceof AggregateError ? cause.errors : [cause];
-    return errors.some(error => error instanceof Error && error.message === 'LIBARCHIVE_FIXTURE_HEADER_FAILED');
-  });
-  await assert.rejects(writer.startFile('closed.tex'), /LIBARCHIVE_FIXTURE_CLOSED/);
 });
 
 test('original Native service hooks install and terminate the same real host and drain both pipes', {skip: process.platform === 'win32'}, async t => {

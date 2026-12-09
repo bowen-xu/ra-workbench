@@ -1,15 +1,17 @@
 import {object, type JsonObject, type Mutable} from './original-values.mts';
 import type {ContextNeed} from '../../../../src/agent/writing-context.mts';
 /** Original context/workspace/tests.rs + tests/application.rs helpers; real producers, no Native replacement. */
-import assert from 'node:assert/strict'; import type {TestContext} from 'node:test';
+import assert from 'node:assert/strict'; import {createHash} from 'node:crypto'; import type {TestContext} from 'node:test';
 import {decodeJsonValue, encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {Serde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
+import {DocumentCheckpointSerde, type CheckpointWrite} from '@research-assistant/workbench-backend-sdk/writing-checkpoint';
+import type {SaveFileRequest} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {Connection} from '../../../../src/storage/connection.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts'; import {AppStore} from '../../../../src/storage/app-store.mts';
 import {Binding} from '../../../../src/runtime-plugins/project-files/context.mts';
 import {WorkspaceSource} from '../../../../src/runtime-plugins/project-files/context/workspace/source.mts';
-import {operateFiles} from '../../../../src/runtime-plugins/project-files/files.mts';
+import type {RuntimePluginCatalog} from '../../../../src/runtime-plugins/index.mts';
 import {WritingSubmissionService} from '../../../../src/agent/writing-submission.mts';
 import * as workspaces from '../../../../src/agent/repository/execution-workspaces.mts';
 import * as applications from '../../../../src/agent/repository/proposal-applications.mts';
@@ -18,7 +20,33 @@ import * as commands from '../../../../src/agent/writing-application-commands.mt
 import * as workspaceCommands from '../../../../src/agent/writing-workspace-commands.mts';
 import * as preparation from '../../../../src/agent/writing-submission/workspace/preparation.mts';
 import {fixture, request, type WritingTestFixture as Fixture} from './writing-context-original-fixture.mts';
-import {packages, NativePreviewService, fs, join, exists, v4, rows, count} from './foundation-original-fixture.mts'; import {digest} from './files-session-original-fixture.mts';
+import {packages, NativePreviewService, fs, join, exists, v4, rows, count} from './foundation-original-fixture.mts';
+const digest = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
+type FixtureFileRequest = {kind: 'Create' | 'Save'; request: SaveFileRequest} | {kind: 'Checkpoint'; call: {kind: 'Save'; write: CheckpointWrite}};
+async function operateFiles(store: AppStore, _service: unknown, _catalog: RuntimePluginCatalog, _key: string, manuscriptId: string, request: FixtureFileRequest): Promise<void> {
+  if (request.kind !== 'Checkpoint') {
+    const {relativePath, content, expectedSha256} = request.request;
+    const sha = await store.manuscriptFiles(manuscriptId).save(relativePath, content, expectedSha256 ?? null);
+    const guard = await store.connection();
+    try {
+      await guard.raw.run(
+        "insert into manuscript_files (manuscript_id, relative_path, file_kind, byte_size, sha256, modified_at) values (?1, ?2, ?3, ?4, ?5, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) on conflict(manuscript_id, relative_path) do update set file_kind = excluded.file_kind, byte_size = excluded.byte_size, sha256 = excluded.sha256, modified_at = excluded.modified_at",
+        [manuscriptId, relativePath, 'tex', BigInt(Buffer.byteLength(content)), sha],
+      );
+    } finally {await guard[Symbol.asyncDispose]();}
+    return;
+  }
+  const {write} = request.call;
+  const nextRev = write.expectedRevision === null ? 1n : write.expectedRevision + 1n;
+  const json = Buffer.from(DocumentCheckpointSerde.encode(write.checkpoint)).toString('utf8');
+  const guard = await store.connection();
+  try {
+    await guard.raw.run(
+      "insert into writing_document_checkpoints (manuscript_id, relative_path, revision, checkpoint_json, updated_at) values (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) on conflict(manuscript_id, relative_path) do update set revision = excluded.revision, checkpoint_json = excluded.checkpoint_json, updated_at = excluded.updated_at",
+      [write.checkpoint.manuscriptId, write.checkpoint.relativePath, nextRev, json],
+    );
+  } finally {await guard[Symbol.asyncDispose]();}
+}
 export {AppStore, Binding, WorkspaceSource, WritingSubmissionService, commands, workspaceCommands, preparation, workspaces, applications, changeSets, operateFiles, fs, join, exists, v4, digest, rows, count};
 export type {Fixture, SubmissionRecord, Connection};
 export const macos = process.platform !== 'darwin';

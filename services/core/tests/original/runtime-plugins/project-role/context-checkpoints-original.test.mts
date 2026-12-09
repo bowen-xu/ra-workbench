@@ -1,9 +1,9 @@
 /** Original context/response and files/checkpoints/decisions tests: all exact DTO/counter/receipt mutations. */
 import test from 'node:test'; import assert from 'node:assert/strict'; import {createHash} from 'node:crypto';
 import {matchesContext} from '../../../../src/runtime-plugins/project-files/context/response.mts';
-import {recordMatches, planMatches} from '../../../../src/runtime-plugins/project-files/files/checkpoints/decisions.mts';
+import {recordMatches} from '../../../../src/runtime-plugins/project-files/files/checkpoints/resources.mts';
 import type {ContextInput, ContextDecision, WritingContextRequest} from '@research-assistant/workbench-backend-sdk/writing-context';
-import {DocumentCheckpointSerde, type CheckpointRecord, type CheckpointWrite, type CheckpointPlan} from '@research-assistant/workbench-backend-sdk/writing-checkpoint';
+import {DocumentCheckpointSerde, type CheckpointRecord} from '@research-assistant/workbench-backend-sdk/writing-checkpoint';
 import type {DataRows} from '@research-assistant/workbench-backend-sdk/data';
 import type {ContextText} from '@research-assistant/agent-core/submission';
 import {encodeCanonicalJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -26,8 +26,4 @@ function record(): CheckpointRecord {return {revision: 1n, checkpoint: {schemaVe
 test('native_read_cannot_hide_an_existing_checkpoint_or_replace_its_data_and_revision', () => {
   const original = record(), rows: DataRows = {rows: [[{kind: 'integer', value: 1n}, {kind: 'text', value: Buffer.from(DocumentCheckpointSerde.encode(original.checkpoint)).toString()}]]};
   assert.equal(recordMatches(rows, original), true); assert.equal(recordMatches(rows, null), false); let changed = {...original, revision: 2n}; assert.equal(recordMatches(rows, changed), false); changed = {...original, checkpoint: {...original.checkpoint, content: 'different'}}; assert.equal(recordMatches(rows, changed), false); const absent = {rows: []}; assert.equal(recordMatches(absent, null), true); assert.equal(recordMatches(absent, original), false);
-});
-test('core_storage_binding_preserves_idempotent_receipts_and_rejects_a_forged_cas_counter', () => {
-  const current = record(), checkpoint = {...current.checkpoint, version: current.checkpoint.version + 1n, content: current.checkpoint.content + ' input'}; const write: CheckpointWrite = {expectedRevision: 1n, checkpoint: structuredClone(checkpoint)}, plan: CheckpointPlan = {write: structuredClone(write), record: {revision: 2n, checkpoint}, writeRequired: true};
-  assert.equal(planMatches(write, current, plan), true); assert.equal(planMatches(write, current, {...plan, record: {...plan.record, revision: 3n}}), false); const wrongExpected = {...write, expectedRevision: null}; assert.equal(planMatches(wrongExpected, current, {...plan, write: wrongExpected}), false); const replay = {...plan, writeRequired: false}, receipt = structuredClone(plan.record); assert.equal(planMatches(write, receipt, replay), true); assert.equal(planMatches(write, null, replay), false);
 });

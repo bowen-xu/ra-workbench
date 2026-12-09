@@ -10,7 +10,16 @@ import {NativePreviewService,NativeProfile} from '../../src/runtime-plugins/nati
 import {InputSerde,DecisionSerde,STANDALONE_PROJECT_ID,type Input,type Decision,type Manuscript} from '@research-assistant/workbench-backend-sdk/writing-project';
 import {encodeJsonValue,decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {writeShape,type Serde} from '@research-assistant/workbench-backend-sdk/serde';
-import {statements,migration} from './writing-project-lifecycle-sql.mts';
+import {statements as lifecycleStatements,migration} from './writing-project-lifecycle-sql.mts';
+export const fileStatements:Readonly<Record<string,string>>={
+  'project-get.v1.sql': 'select id, project_id, title, root_path, status, created_at, updated_at\n             from manuscripts where id = ?1\n',
+  'project-files.v1.sql': 'select manuscript_id, relative_path, file_kind, byte_size, sha256, modified_at\n         from manuscript_files where manuscript_id = ?1 order by relative_path collate nocase\n',
+  'project-pending-citation-writes.v1.sql': 'select payload_json from manuscript_citation_key_writes where manuscript_id=?1\n',
+  'project-clear-citation-writes.v1.sql': 'delete from manuscript_citation_key_writes where manuscript_id=?1\n',
+  'project-file-upsert.v1.sql': "insert into manuscript_files\n             (manuscript_id, relative_path, file_kind, byte_size, sha256, modified_at)\n         values (?1, ?2, ?3, ?4, ?5, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))\n         on conflict(manuscript_id, relative_path) do update set\n             file_kind = excluded.file_kind,\n             byte_size = excluded.byte_size,\n             sha256 = excluded.sha256,\n             modified_at = excluded.modified_at\n",
+  'project-touch.v1.sql': "update manuscripts set updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') where id = ?1\n",
+};
+const statements=lifecycleStatements;
 export const template='original finite template 中文 🧪\n';
 export const hash=(bytes:string|Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 function wire<Value>(codec:Serde<Value>,value:unknown):Value{return codec.decode(encodeJsonValue(writeShape(codec.shape,value)));}

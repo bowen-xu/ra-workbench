@@ -14,8 +14,8 @@ import {NativeHostError,NativeProfile,type DecidedProject} from '../../native/in
 import {Flow,Failure,FailureCause,type DecisionOrigin} from '../../../ai/structured-resource-validation/flow.mts';
 import {readTextFile} from '../../../scoped-text-files/legacy.mts';
 import type {Resources} from './resources.mts';
-import type {Resources as CheckpointResources} from '../files/checkpoints.mts';
-import {recordMatches} from '../files/checkpoints.mts';
+import type {Resources as CheckpointResources} from '../files/checkpoints/resources.mts';
+import {recordMatches} from '../files/checkpoints/resources.mts';
 import {matchesContext} from './response.mts';
 import {ScopeResourceResult,type ScopeResources} from './scope.mts';
 interface Cached{fingerprint:PayloadDigest;decision:Decision;origin:DecisionOrigin}
