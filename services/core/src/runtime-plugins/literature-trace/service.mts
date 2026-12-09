@@ -35,7 +35,6 @@ import {conceptRetrievalResources as conceptRetrievalResourcesImpl} from './serv
 import {conceptRetrievalRule as conceptRetrievalRuleImpl} from './service/concept-retrieval.mts';
 import {concepts as conceptsImpl} from './service/concepts.mts';
 import {contextCatalogResources as contextCatalogResourcesImpl} from './service/context-catalog.mts';
-import {derivedViews as derivedViewsImpl} from './service/derived-views.mts';
 import {doclingAttachmentPath as doclingAttachmentPathImpl} from './service/attachments.mts';
 import {evidenceMatrix as evidenceMatrixImpl} from './service/evidence-matrix.mts';
 import {paperContextReadResources as paperContextReadResourcesImpl} from './service/structured-source.mts';
@@ -58,9 +57,6 @@ import {validatePortraitEvidence as validatePortraitEvidenceImpl} from './servic
 import {validateResearchEvidence as validateResearchEvidenceImpl} from './service/analysis-workflow/research.mts';
 import {writeTextResource as writeTextResourceImpl} from './service/structured-hbs.mts';
 import {admitAnalysisOverview as admitAnalysisOverviewImpl} from './service/analysis-workflow/overview/admission.mts';
-import {bibliographyCall as bibliographyCallImpl} from './service/bibliography.mts';
-import {bibliographyOperation as bibliographyOperationImpl} from './service/bibliography.mts';
-import {bibliographyResources as bibliographyResourcesImpl} from './service/bibliography.mts';
 import {browserCapture as browserCaptureImpl} from './service/browser-capture.mts';
 import {browserCaptureDeclared as browserCaptureDeclaredImpl} from './service/browser-capture.mts';
 import {buildAnalysisOverviewTask as buildAnalysisOverviewTaskImpl} from './service/analysis-workflow/overview.mts';
@@ -83,16 +79,13 @@ import {renderDoclingOverviewPrompt as renderDoclingOverviewPromptImpl} from './
 import {reviseAnalysisCandidate as reviseAnalysisCandidateImpl} from './service/analysis-workflow/candidate/revision.mts';
 import {semanticIndexBackfillIn as semanticIndexBackfillInImpl} from './service/semantic-index-runtime.mts';
 export {SourceReadError} from './service/structured-source.mts';
-export type {DecidedBibliography} from './service/bibliography.mts';
 export type {AttemptFailure} from './service/analysis-workflow/failure.mts';
-import {saveCatalog as saveCatalogImpl} from './service/save.mts';
 import {referenceRecords as referenceRecordsImpl} from './service/reference-records.mts';
 import {semanticIndexRequest as semanticIndexRequestImpl} from './service/semantic-index-runtime.mts';
 import {startSemanticIndexJob as startSemanticIndexJobImpl} from './service/semantic-index-runtime.mts';
 import {reconcileSemanticIndex as reconcileSemanticIndexImpl} from './service/semantic-index-runtime.mts';
 import {previewConceptRetrieval as previewConceptRetrievalImpl} from './service/concept-retrieval.mts';
 import {readConceptRetrievalTrace as readConceptRetrievalTraceImpl} from './service/concept-retrieval.mts';
-import {catalog as readCatalogImpl} from './service/catalog.mts';
 type WithoutOwner<Args extends readonly unknown[]> = Args extends readonly [unknown, ...infer Rest] ? Rest : never;
 
 export interface DecidedTrace {readonly decision: TraceDecision; readonly instanceId: string; readonly requestId: string}
@@ -153,12 +146,6 @@ export class LiteratureTraceService {
   readonly doiOperations = new AsyncRwLock();
   constructor(readonly catalog: RuntimePluginCatalog) {}
   // Rust allows the catalog field and method to share a name; Node uses an explicit read entry.
-  readCatalog(...args: WithoutOwner<Parameters<typeof readCatalogImpl>>): ReturnType<typeof readCatalogImpl> {
-    return readCatalogImpl(this, ...args);
-  }
-  saveCatalog(...args: WithoutOwner<Parameters<typeof saveCatalogImpl>>): ReturnType<typeof saveCatalogImpl> {
-    return saveCatalogImpl(this, ...args);
-  }
   referenceRecords(...args: WithoutOwner<Parameters<typeof referenceRecordsImpl>>): ReturnType<typeof referenceRecordsImpl> {
     return referenceRecordsImpl(this, ...args);
   }
@@ -197,9 +184,6 @@ export class LiteratureTraceService {
   }
   contextCatalogResources(...args: WithoutOwner<Parameters<typeof contextCatalogResourcesImpl>>): ReturnType<typeof contextCatalogResourcesImpl> {
     return contextCatalogResourcesImpl(this, ...args);
-  }
-  derivedViews(...args: WithoutOwner<Parameters<typeof derivedViewsImpl>>): ReturnType<typeof derivedViewsImpl> {
-    return derivedViewsImpl(this, ...args);
   }
   doclingAttachmentPath(...args: WithoutOwner<Parameters<typeof doclingAttachmentPathImpl>>): ReturnType<typeof doclingAttachmentPathImpl> {
     return doclingAttachmentPathImpl(this, ...args);
@@ -266,15 +250,6 @@ export class LiteratureTraceService {
   }
   admitAnalysisOverview(...args: WithoutOwner<Parameters<typeof admitAnalysisOverviewImpl>>): ReturnType<typeof admitAnalysisOverviewImpl> {
     return admitAnalysisOverviewImpl(this, ...args);
-  }
-  bibliographyCall(...args: WithoutOwner<Parameters<typeof bibliographyCallImpl>>): ReturnType<typeof bibliographyCallImpl> {
-    return bibliographyCallImpl(this, ...args);
-  }
-  bibliographyOperation(...args: WithoutOwner<Parameters<typeof bibliographyOperationImpl>>): ReturnType<typeof bibliographyOperationImpl> {
-    return bibliographyOperationImpl(this, ...args);
-  }
-  bibliographyResources(...args: WithoutOwner<Parameters<typeof bibliographyResourcesImpl>>): ReturnType<typeof bibliographyResourcesImpl> {
-    return bibliographyResourcesImpl(this, ...args);
   }
   browserCapture(...args: WithoutOwner<Parameters<typeof browserCaptureImpl>>): ReturnType<typeof browserCaptureImpl> {
     return browserCaptureImpl(this, ...args);

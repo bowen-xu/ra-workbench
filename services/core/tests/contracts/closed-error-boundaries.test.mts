@@ -11,7 +11,6 @@ import {native as workflowNative} from '../../src/runtime-plugins/literature-ana
 import {ConceptFailure} from '../../src/runtime-plugins/literature-concepts/failure.mts';
 import {ReadingUnitFailure} from '../../src/runtime-plugins/literature-reading-units/failure.mts';
 import {ReferenceFailure, ReferenceProgress} from '../../src/runtime-plugins/literature-reference-records/outcome.mts';
-import {ownerFailure} from '../../src/runtime-plugins/literature-trace/service/save/errors.mts';
 import {host, consumption} from '../../src/agent/note-submission/native-diagnostic.mts';
 import {Resource} from '../../src/agent/note-submission/source.mts';
 
@@ -37,7 +36,7 @@ const dataConversions: readonly ((cause: unknown) => unknown)[] = [
 ];
 const owners: readonly ((cause: unknown) => NativeHostError)[] = [
   cause => ConceptFailure.owner(cause).native(), cause => ReadingUnitFailure.owner(cause).native(),
-  cause => ReferenceFailure.owner(cause).native(), ownerFailure,
+  cause => ReferenceFailure.owner(cause).native(),
 ];
 function rejectsUnrecognized(conversions: readonly ((cause: unknown) => unknown)[], values: readonly unknown[]) {
   for (const convert of conversions) for (const value of values) {
