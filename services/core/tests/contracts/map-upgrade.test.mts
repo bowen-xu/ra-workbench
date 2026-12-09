@@ -20,7 +20,7 @@ test('a deployed v234 database upgrades in place, keeps its data and reopens', a
   const created = await open();
   await created.query(sql => sql.exec("create table upgrade_sentinel(value text not null); insert into upgrade_sentinel values('原始资料');"));
   // Conversations bound and forked under the deployed definition, before migration 245 rebuilds the two tables.
-  await created.query(sql => sql.exec("insert into agent_conversations(id,title) values ('upgrade-parent','Parent'),('upgrade-child','Child'); insert into agent_conversation_bindings values ('upgrade-parent','note','original','original-time'); insert into agent_conversation_forks values ('upgrade-child','upgrade-parent','turn',5,'note','original','fork-time');"));
+  await created.query(sql => sql.exec("insert into agent_conversations(id,title) values ('upgrade-parent','Parent'),('upgrade-child','Child'); insert into agent_conversation_bindings values ('upgrade-parent','note','original','original-time'); insert into agent_conversation_forks values ('upgrade-child','upgrade-parent','turn',5,'note','original','fork-time'); insert into research_projects(id,title,summary,created_at) values ('upgrade-proj','Project','s','2026'); insert into project_items(project_id,item_id,added_at) values ('upgrade-proj','legacy-member','2026');"));
   await created.sharedAgentConnection().close();
   const database = await sqlite3.open(join(paths.dataDirectory, 'research-assistant.sqlite3'));
   const deployed = MIGRATIONS.find(value => value.version === 235); assert.ok(deployed);
@@ -46,7 +46,7 @@ test('a deployed v234 database upgrades in place, keeps its data and reopens', a
         // The frozen migration owns one state row; it carries no plugin data.
         assert.deepEqual(await sql.get(`select legacy_imported, themes_revision from ${legacyTable('state')}`), {legacy_imported: 0, themes_revision: 0});
         assert.equal((await sql.get('select count(*) as count from plugin_data_adoptions'))?.count, 0);
-        assert.equal(Number((await sql.get('select version from schema_migrations order by version desc limit 1'))?.version), 247);
+        assert.equal(Number((await sql.get('select version from schema_migrations order by version desc limit 1'))?.version), 248);
         // Migration 245 kept every binding and lineage row, and the kind is no longer limited to Core's own names.
         const binding = await sql.get("select * from agent_conversation_bindings where conversation_id='upgrade-parent'");
         assert.deepEqual(Object.values(binding ?? {}).map(value => typeof value === 'bigint' ? Number(value) : value), ['upgrade-parent', 'note', 'original', 'original-time']);
@@ -85,6 +85,15 @@ test('a deployed v234 database upgrades in place, keeps its data and reopens', a
           ['2'.repeat(64)],
         ));
         assert.equal((await sql.get("select item_kind from core_ai_scope_items_v1 where id='upgrade-scope'"))?.item_kind, 'specimen:item');
+        // Migration 248 upgrades project_items with typed opaque item_kind (default 'source') and publishes it on core_project_members_v1.
+        assert.deepEqual(
+          await sql.get("select project_id, item_id, added_at, item_kind from core_project_members_v1 where project_id='upgrade-proj' and item_id='legacy-member' and item_kind='source'"),
+          {project_id: 'upgrade-proj', item_id: 'legacy-member', added_at: '2026', item_kind: 'source'},
+        );
+        await sql.exec("insert or ignore into project_items(project_id, item_kind, item_id, added_at) values ('upgrade-proj', 'specimen:card', 'legacy-member', '2026-next')");
+        await assert.rejects(sql.exec("insert into project_items(project_id, item_kind, item_id, added_at) values ('upgrade-proj', 'not a kind', 'x', '2026')"));
+        assert.equal((await sql.get("select count(*) as count from core_project_members_v1 where project_id='upgrade-proj' and item_id='legacy-member'"))?.count, 2);
+        assert.equal((await sql.get("select count(*) as count from sqlite_master where type='index' and name in ('project_items_item_idx','project_items_kind_item_idx')"))?.count, 2);
       });
     } finally {await store.sharedAgentConnection().close();}
   }

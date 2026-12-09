@@ -49,6 +49,18 @@ export function registerCoreRecordsParticipants(registry: PluginParticipantRegis
     },
   });
 
+  const DEFAULT_PROJECT_MEMBER_KIND = 'source';
+  const PROJECT_MEMBER_KIND_PATTERN = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/u;
+  const parseProjectMemberKind = (record: Record<string, JsonValue>): string => {
+    const raw = optionalPayloadString(record, 'itemKind', '项目成员类型无效。');
+    if (raw === null) return DEFAULT_PROJECT_MEMBER_KIND;
+    const trimmed = raw.trim();
+    if (!PROJECT_MEMBER_KIND_PATTERN.test(trimmed)) {
+      throw new ParticipantError('invalid_input', '项目成员类型无效。');
+    }
+    return trimmed;
+  };
+
   registry.register('core.project-members', {
     attach: {
       access: 'write',
@@ -56,14 +68,15 @@ export function registerCoreRecordsParticipants(registry: PluginParticipantRegis
         const record = requirePayloadObject(payload, '项目成员添加请求无效。');
         const projectId = requirePayloadString(record, 'projectId', '研究项目标识无效。').trim();
         const itemId = requirePayloadString(record, 'itemId', '成员标识无效。').trim();
+        const itemKind = parseProjectMemberKind(record);
         if (projectId.length === 0 || itemId.length === 0) throw new ParticipantError('invalid_input', '项目或成员标识不能为空。');
         const exists = await context.db.get<{id: string}>('select id from research_projects where id = ?1', projectId);
         if (exists === undefined) throw new ParticipantError('not_found', '研究项目不存在');
         const res = await context.db.run(
-          "insert or ignore into project_items (project_id, item_id, added_at) values (?1, ?2, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
-          [projectId, itemId],
+          "insert or ignore into project_items (project_id, item_kind, item_id, added_at) values (?1, ?2, ?3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+          [projectId, itemKind, itemId],
         );
-        return {attached: Number(res.changes) > 0};
+        return {attached: Number(res.changes) > 0, itemKind};
       },
     },
     detach: {
@@ -72,8 +85,12 @@ export function registerCoreRecordsParticipants(registry: PluginParticipantRegis
         const record = requirePayloadObject(payload, '项目成员移除请求无效。');
         const projectId = requirePayloadString(record, 'projectId', '研究项目标识无效。').trim();
         const itemId = requirePayloadString(record, 'itemId', '成员标识无效。').trim();
-        const res = await context.db.run('delete from project_items where project_id = ?1 and item_id = ?2', [projectId, itemId]);
-        return {detached: Number(res.changes) > 0};
+        const itemKind = parseProjectMemberKind(record);
+        const res = await context.db.run(
+          'delete from project_items where project_id = ?1 and item_kind = ?2 and item_id = ?3',
+          [projectId, itemKind, itemId],
+        );
+        return {detached: Number(res.changes) > 0, itemKind};
       },
     },
     detachItem: {
@@ -81,8 +98,45 @@ export function registerCoreRecordsParticipants(registry: PluginParticipantRegis
       async handle(context, payload) {
         const record = requirePayloadObject(payload, '项目成员清理请求无效。');
         const itemId = requirePayloadString(record, 'itemId', '成员标识无效。').trim();
-        const res = await context.db.run('delete from project_items where item_id = ?1', [itemId]);
-        return {deleted: Number(res.changes)};
+        const itemKind = parseProjectMemberKind(record);
+        const res = await context.db.run(
+          'delete from project_items where item_kind = ?1 and item_id = ?2',
+          [itemKind, itemId],
+        );
+        return {deleted: Number(res.changes), itemKind};
+      },
+    },
+    list: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '项目成员列表请求无效。');
+        const projectId = requirePayloadString(record, 'projectId', '研究项目标识无效。').trim();
+        if (projectId.length === 0) throw new ParticipantError('invalid_input', '研究项目标识不能为空。');
+        const rawKind = optionalPayloadString(record, 'itemKind', '项目成员类型无效。');
+        let rows: readonly Record<string, unknown>[];
+        if (rawKind !== null) {
+          const itemKind = rawKind.trim();
+          if (!PROJECT_MEMBER_KIND_PATTERN.test(itemKind)) {
+            throw new ParticipantError('invalid_input', '项目成员类型无效。');
+          }
+          rows = await context.db.all<Record<string, unknown>>(
+            'select project_id, item_kind, item_id, added_at from project_items where project_id = ?1 and item_kind = ?2 order by added_at, item_id',
+            [projectId, itemKind],
+          );
+        } else {
+          rows = await context.db.all<Record<string, unknown>>(
+            'select project_id, item_kind, item_id, added_at from project_items where project_id = ?1 order by added_at, item_kind, item_id',
+            [projectId],
+          );
+        }
+        return {
+          members: rows.map(row => ({
+            projectId: String(row.project_id),
+            itemKind: String(row.item_kind),
+            itemId: String(row.item_id),
+            addedAt: String(row.added_at),
+          })),
+        };
       },
     },
   });

@@ -91,6 +91,12 @@ await serveBackend({
   async run_process({payload, callParticipant}) {
     return callParticipant('core.process', payload.action, payload.args);
   },
+  async project_member_write({payload, callParticipant}) {
+    return callParticipant('core.project-members', payload.action, payload.args);
+  },
+  async project_member_read({payload, callParticipant}) {
+    return callParticipant('core.project-members', 'list', payload);
+  },
 }, {input: process.stdin, write: bytes => process.stdout.write(bytes)});
 `;
 
@@ -119,6 +125,8 @@ const PARTICIPANT_OPERATIONS = [
   ['workspace_read_only', 'read'],
   ['workspace_action', 'write'],
   ['run_process', 'read'],
+  ['project_member_write', 'write'],
+  ['project_member_read', 'read'],
 ] as const;
 
 test('Core public read views (migration 243) and first Core participants run atomically and enforce boundaries', async t => {
@@ -190,6 +198,29 @@ test('Core public read views (migration 243) and first Core participants run ato
   assert.deepEqual(views.tags.map((x: {name: string}) => x.name), ['alpha', 'beta']);
   assert.equal(views.projects[0]?.id, 'proj-1');
   assert.deepEqual(views.members, [{projectId: 'proj-1', itemId: 'item-1'}]);
+  assert.equal(committed.member.itemKind, 'source');
+
+  // Typed opaque project members coexist for the same itemId across kinds and detach cleanly without cross-kind impact.
+  const typedAttached = json(await app.run('project_member_write', {
+    action: 'attach',
+    args: {projectId: 'proj-1', itemKind: 'specimen:card', itemId: 'item-1'},
+  }, 'req-member-attach-typed', 'sample-part'));
+  assert.deepEqual(typedAttached, {attached: true, itemKind: 'specimen:card'});
+  const allMembers = json(await app.run('project_member_read', {projectId: 'proj-1'}, undefined, 'sample-part'));
+  assert.equal(allMembers.members.length, 2);
+  const onlyTyped = json(await app.run('project_member_read', {projectId: 'proj-1', itemKind: 'specimen:card'}, undefined, 'sample-part'));
+  assert.deepEqual(onlyTyped.members.map((m: {itemKind: string; itemId: string}) => `${m.itemKind}:${m.itemId}`), ['specimen:card:item-1']);
+  await assert.rejects(
+    () => app.run('project_member_write', {action: 'attach', args: {projectId: 'proj-1', itemKind: 'not a kind', itemId: 'item-2'}}, 'req-member-bad-kind', 'sample-part'),
+    code('invalid_input'),
+  );
+  const detachedTyped = json(await app.run('project_member_write', {
+    action: 'detachItem',
+    args: {itemKind: 'specimen:card', itemId: 'item-1'},
+  }, 'req-member-detach-typed', 'sample-part'));
+  assert.deepEqual(detachedTyped, {deleted: 1, itemKind: 'specimen:card'});
+  const remainingSource = json(await app.run('project_member_read', {projectId: 'proj-1'}, undefined, 'sample-part'));
+  assert.deepEqual(remainingSource.members.map((m: {itemKind: string; itemId: string}) => `${m.itemKind}:${m.itemId}`), ['source:item-1']);
   assert.equal(views.pages[0]?.title, 'Shared Core Note');
   assert.equal(views.blocks[0]?.plain, 'First block');
   assert.equal(views.objects.some((o: {sha: string}) => o.sha === committed.obj.sha256), true);
