@@ -1,14 +1,4 @@
 // Original core/runtime_plugins/project_files/mod.rs, Workbench c54f796.
-export * as citationMetadata from './citation-metadata.mts';
-export * as compile from './compile/index.mts';
-export * as context from './context.mts';
-export * as creation from './creation.mts';
-export * as files from './files.mts';
-export * as hostResources from './host-resources.mts';
-export * as metadata from './metadata.mts';
-export * as recovery from './recovery.mts';
-export * as sessions from './sessions.mts';
-export * as status from './status.mts';
 import type {SharedDatabase} from '../../data-interface/database.mts';
 import type {PluginDataError} from '../../data-interface/plugin-resources.mts';
 import type {AppStore} from '../../storage/app-store.mts';
