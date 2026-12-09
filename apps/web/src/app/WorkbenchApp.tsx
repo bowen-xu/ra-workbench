@@ -9,7 +9,7 @@ import {RuntimePluginViewBoundary} from "./runtime/plugins/RuntimePluginViewBoun
 import {useRuntimeWritingRole, type RuntimeWritingRole} from "./runtime/plugins/runtimeWritingRole";
 import {sourceRoleProvider, sourceWorkspaceContribution} from "./runtime/plugins/sourceWorkspaceContribution";
 import {workbenchNavigationItems} from "./navigation/workbenchNavigation";
-import type {PluginWorkspaceHostProps, PluginWritingWorkspaceHostProps} from "@research-assistant/workbench-sdk/activation";
+import type {PluginEditorWorkspaceHostProps, PluginWorkspaceHostProps, PluginWritingWorkspaceHostProps} from "@research-assistant/workbench-sdk/activation";
 
 import { ControlHint } from "../core/public/workbench";
 import {loadNoteTabs} from "../core/features/notes/workspace/noteTabSession";
@@ -431,11 +431,20 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
     openItemId: openResearchTarget?.kind === "paper" ? openResearchTarget.id : undefined,
     onItemOpened: () => setOpenResearchTarget(undefined),
   };
+  const editorTargetId = openResearchTarget?.kind === "manuscript" ? openResearchTarget.id : undefined;
+  const finishEditorTarget = () => setOpenResearchTarget(undefined);
+  const editorHost: PluginEditorWorkspaceHostProps = {
+    tabHost: windowTabHost, tabsActive: view === "writing" && textDocuments.activeId === undefined,
+    onOperationBusyChange: onWritingOperationBusyChange,
+    onFocusModeChange: setIsWritingFocused, onTargetOpened: finishEditorTarget,
+    openTargetId: editorTargetId,
+    sourceNavigation: sourceNavigation.writing,
+  };
   const writingHost: PluginWritingWorkspaceHostProps = {
     tabHost: windowTabHost, tabsActive: view === "writing" && textDocuments.activeId === undefined,
     onOperationBusyChange: onWritingOperationBusyChange,
-    onFocusModeChange: setIsWritingFocused, onManuscriptOpened: () => setOpenResearchTarget(undefined),
-    openManuscriptId: openResearchTarget?.kind === "manuscript" ? openResearchTarget.id : undefined,
+    onFocusModeChange: setIsWritingFocused, onManuscriptOpened: finishEditorTarget,
+    openManuscriptId: editorTargetId,
     sourceNavigation: sourceNavigation.writing,
   };
   const withCoreNoteHost = (content: ReactNode) => runtimePlugins ? <Suspense fallback={content}><CoreNoteWorkspaceHost embedded={false}
@@ -489,7 +498,10 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
           const Scope = runtimeWriting.readBinding(registered)?.Scope;
           const content = <RuntimePluginViewBoundary registration={registered}
             viewProps={{active, ...(registered === libraryContribution ? {workspace: libraryHost} : {}),
-              ...(registered.editor || registered.writing ? {writingWorkspace: {...writingHost, tabsActive: active}} : {}),
+              ...(registered.editor || registered.writing ? {
+                editorWorkspace: {...editorHost, tabsActive: active},
+                writingWorkspace: {...writingHost, tabsActive: active},
+              } : {}),
               ref: registeredPorts.current.get(registered)!}} onFailure={failedView} onRecover={recoverView}/>;
           return <div className="registered-workspace-host" key={registered.key}
             data-view-failed={failedViews.has(registered) || undefined}

@@ -3,7 +3,7 @@ import {act, createContext, memo, useContext, useEffect, useLayoutEffect, useMem
 import {createRoot, type Root} from "react-dom/client";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {decodePluginManifest, hasPluginFrontend, WORKBENCH_UI_RUNTIME} from "@research-assistant/workbench-sdk";
-import type {PluginWritingRuntimeBinding, PluginWritingRuntimeProps, PluginWritingWorkspaceHostProps} from "@research-assistant/workbench-sdk/activation";
+import type {PluginEditorRuntimeBinding, PluginEditorRuntimeProps, PluginEditorWorkspaceHostProps} from "@research-assistant/workbench-sdk/activation";
 import {getReaderCloseCoordinator} from "../../../core/workspace/DocumentCloseCoordinator";
 import {useWritingConversationSession} from "../../../core/features/agent/context/AgentConversationAdapters";
 import {WorkbenchApp} from "../../WorkbenchApp";
@@ -62,22 +62,22 @@ async function setup({ready = true, failRuntime = false, composition = assembleW
   const workbench = createRuntimePluginWorkbench({storage: localStorage});
   let runtimeFails = failRuntime;
   const seen = {owners: [] as object[], workspaces: [] as object[], sessions: [] as object[], canvas: [] as string[],
-    props: [] as PluginWritingWorkspaceHostProps[], runtime: [] as PluginWritingRuntimeProps[],
-    bindings: [] as PluginWritingRuntimeBinding[], releases: [] as (() => void)[], abandoned: [] as PluginWritingRuntimeProps[], unmounted: 0,
-    secondaryMounts: 0, secondaryUnmounts: 0, secondarySessions: [] as object[], secondaryOwners: [] as object[], secondaryRuntime: [] as PluginWritingRuntimeProps[],
-    genericOwners: [] as object[], genericViews: [] as (object | null)[], genericSessions: [] as (object | null)[], genericRuntime: [] as PluginWritingRuntimeProps[],
-    genericBindings: [] as PluginWritingRuntimeBinding[], genericUnmounts: 0,
+    props: [] as PluginEditorWorkspaceHostProps[], runtime: [] as PluginEditorRuntimeProps[],
+    bindings: [] as PluginEditorRuntimeBinding[], releases: [] as (() => void)[], abandoned: [] as PluginEditorRuntimeProps[], unmounted: 0,
+    secondaryMounts: 0, secondaryUnmounts: 0, secondarySessions: [] as object[], secondaryOwners: [] as object[], secondaryRuntime: [] as PluginEditorRuntimeProps[],
+    genericOwners: [] as object[], genericViews: [] as (object | null)[], genericSessions: [] as (object | null)[], genericRuntime: [] as PluginEditorRuntimeProps[],
+    genericBindings: [] as PluginEditorRuntimeBinding[], genericUnmounts: 0,
     genericViewOwners: [] as {id: string; owner: object | null}[], genericSessionOwners: [] as {kind: string; owner: object | null}[]};
   const prepareClose = vi.fn(async () => true);
   const secondaryPrepareClose = vi.fn(async () => true);
   const genericPrepareClose = vi.fn(async () => true);
-  function Runtime(props: PluginWritingRuntimeProps) {
+  function Runtime(props: PluginEditorRuntimeProps) {
     if (runtimeFails) {
       seen.abandoned.push(props);
       throw Object.assign(new Error("Synthetic initial owner failure"), {code: "WRITING_OWNER_UNAVAILABLE"});
     }
     const [owner] = useState(() => ({}));
-    const binding = useMemo<PluginWritingRuntimeBinding>(() => ({Scope: ({children}) => <FileContext value={owner}>{children}</FileContext>, prepareClose}), [owner]);
+    const binding = useMemo<PluginEditorRuntimeBinding>(() => ({Scope: ({children}) => <FileContext value={owner}>{children}</FileContext>, prepareClose}), [owner]);
     useEffect(() => {seen.owners.push(owner); return () => {seen.unmounted++;};}, [owner]);
     useEffect(() => {
       seen.runtime.push(props); seen.bindings.push(binding);
@@ -90,9 +90,9 @@ async function setup({ready = true, failRuntime = false, composition = assembleW
     const owner = useContext(FileContext); if (!owner) throw new Error("Missing original file owner");
     seen.sessions.push(owner); seen.canvas.push(useContext(CanvasContext)); return <span>Bound writing session</span>;
   }
-  function SecondaryRuntime(props: PluginWritingRuntimeProps) {
+  function SecondaryRuntime(props: PluginEditorRuntimeProps) {
     const [owner] = useState(() => ({}));
-    const binding = useMemo<PluginWritingRuntimeBinding>(() => ({Scope: ({children}) => <FileContext value={owner}>{children}</FileContext>, prepareClose: secondaryPrepareClose}), [owner]);
+    const binding = useMemo<PluginEditorRuntimeBinding>(() => ({Scope: ({children}) => <FileContext value={owner}>{children}</FileContext>, prepareClose: secondaryPrepareClose}), [owner]);
     useEffect(() => {seen.secondaryMounts++; seen.secondaryOwners.push(owner); seen.secondaryRuntime.push(props); return () => {seen.secondaryUnmounts++;};}, []);
     useEffect(() => props.onReady(binding), [props.onReady, binding]);
     return null;
@@ -109,7 +109,7 @@ async function setup({ready = true, failRuntime = false, composition = assembleW
     context.registerView({id: viewId, title: "Writing", sourceRole: "editor", writing: {Runtime, Session},
       ...(explicitOwners ? {sessionOwner: {Runtime}, sessions: [{kind: "fixture.first", Session: () => <Session/>}]} : {}), render(props) {
       const owner = useContext(FileContext); if (!owner) throw new Error("Workspace fallback must not create another owner");
-      seen.workspaces.push(owner); seen.props.push(props.writingWorkspace!); return <textarea defaultValue="Retained writing draft"/>;
+      seen.workspaces.push(owner); seen.props.push(props.editorWorkspace!); return <textarea defaultValue="Retained writing draft"/>;
     }});
     if (failDuringActivation) context.registerView({id: "duplicate", title: "Duplicate", render: () => null,
       sessions: [{kind: "fixture.first", Session: () => null}]});
@@ -124,9 +124,9 @@ async function setup({ready = true, failRuntime = false, composition = assembleW
       ...(explicitOwners ? {sessionOwner: {Runtime: SecondaryRuntime}, sessions: [{kind: "fixture.second", Session: () => <SecondarySession/>}]} : {}),
       render: () => explicitOwners ? <SecondarySession/> : null});
   }};
-  function GenericRuntime(props: PluginWritingRuntimeProps) {
+  function GenericRuntime(props: PluginEditorRuntimeProps) {
     const [owner] = useState(() => ({}));
-    const binding = useMemo<PluginWritingRuntimeBinding>(() => {
+    const binding = useMemo<PluginEditorRuntimeBinding>(() => {
       const Scope = ({children}: {children: ReactNode}) => <FileContext value={owner}>{children}</FileContext>;
       return {Scope: genericExoticScope ? memo(Scope) : Scope, prepareClose: genericPrepareClose};
     }, [owner]);

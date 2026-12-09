@@ -4,7 +4,7 @@ import {createRoot, type Root} from "react-dom/client";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {decodePluginManifest, hasPluginFrontend, WORKBENCH_UI_RUNTIME} from "@research-assistant/workbench-sdk";
 import type {
-  PluginViewContribution, PluginWritingRuntimeBinding, PluginWritingRuntimeProps, RuntimePluginModule,
+  PluginEditorRuntimeBinding, PluginEditorRuntimeProps, PluginViewContribution, RuntimePluginModule,
 } from "@research-assistant/workbench-sdk/activation";
 import type {AgentDomainSessionProps} from "@research-assistant/workbench-sdk/agent-presentation";
 import type {LoadedRuntimePlugin, RuntimePluginLoadResult} from "../../../core/runtime/plugins/loader";
@@ -81,7 +81,7 @@ it.each([
 
 it("scopes all three roles to the same configuration and facets and retains the Runtime callbacks through stopping", async () => {
   const {workbench, prepareClose} = setup();
-  const observed: PluginWritingRuntimeProps[] = [];
+  const observed: PluginEditorRuntimeProps[] = [];
   const seen: {role: string; owner: string; configuration: unknown; value: unknown}[] = [];
   const configuration = {owner: "project_fixture", settings: [{key: "visible", defaultValue: true,
     schema: {type: "boolean" as const}, scopes: ["application" as const], effect: "immediate" as const}]};
@@ -92,7 +92,7 @@ it("scopes all three roles to the same configuration and facets and retains the 
     seen.push({role, owner: facets.owner, configuration: settings, value: settings.get("visible")});
     return role;
   }
-  function Runtime(props: PluginWritingRuntimeProps) {observed.push(props); return <output>{useRole("Runtime")}</output>;}
+  function Runtime(props: PluginEditorRuntimeProps) {observed.push(props); return <output>{useRole("Runtime")}</output>;}
   function Session() {return <output>{useRole("Session")}</output>;}
   const selected = plugin("project_fixture", context => {context.registerView({...contribution(),
     render: props => <output>{useRole("Workspace")}{String(props.writingWorkspace?.openManuscriptId)}</output>,
@@ -102,7 +102,7 @@ it("scopes all three roles to the same configuration and facets and retains the 
   await workbench.activate(catalog(loaded));
   const registered = workbench.views.getSnapshot()[0]!;
   const roles = registered.writing!;
-  const onReady = vi.fn((_binding: PluginWritingRuntimeBinding) => vi.fn());
+  const onReady = vi.fn((_binding: PluginEditorRuntimeBinding) => vi.fn());
   const callerDisabled = vi.fn(() => false), callerSubscribe = vi.fn(() => () => undefined);
   const session: AgentDomainSessionProps = {id: "conversation", directory: {manuscriptId: "paper", title: "Paper", path: "paper"},
     title: "Conversation", archived: false, open: true, onOpenChange: () => undefined, headerControls: null, onRenamed: () => undefined};
@@ -122,7 +122,7 @@ it("scopes all three roles to the same configuration and facets and retains the 
   const stopping = workbench.deactivate("project_fixture");
   const rejected = expect(stopping).rejects.toMatchObject({code: "plugin_deactivation_failed"});
   await vi.waitFor(() => expect(workbench.getSnapshot()[0]?.state).toBe("deactivating"));
-  const binding: PluginWritingRuntimeBinding = {Scope: ({children}) => children, prepareClose: async () => true};
+  const binding: PluginEditorRuntimeBinding = {Scope: ({children}) => children, prepareClose: async () => true};
   const release = runtime.onReady(binding);
   expect(onReady).toHaveBeenCalledWith(binding);
   expect(runtime.isDisabled()).toBe(true);
