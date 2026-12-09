@@ -1,4 +1,4 @@
-import {validatePluginSessionContributions, type PluginActivationContext, type PluginCapabilityContribution, type PluginCapabilityRegistration, type PluginViewContribution, type PluginViewProps, type PluginViewRegistration, type PluginSourceActionsContribution, type PluginSourceActionsProps, type PluginSourceTemplateProps, type PluginReadingContributions, type PluginReadingActionsProps, type PluginReadingTemplateProps, type PluginWritingContributions, type PluginWritingRuntimeProps, type PluginSessionOwnerProps, type PluginBoundSessionProps} from "@research-assistant/workbench-sdk/activation";
+import {validatePluginSessionContributions, type PluginActivationContext, type PluginCapabilityContribution, type PluginCapabilityRegistration, type PluginViewContribution, type PluginViewProps, type PluginViewRegistration, type PluginSourceActionsContribution, type PluginSourceActionsProps, type PluginSourceTemplateProps, type PluginReadingContributions, type PluginReadingActionsProps, type PluginReadingTemplateProps, type PluginEditorContribution, type PluginEditorRuntimeProps, type PluginWritingContributions, type PluginSessionOwnerProps, type PluginBoundSessionProps} from "@research-assistant/workbench-sdk/activation";
 import type {AgentDomainSessionProps} from "@research-assistant/workbench-sdk/agent-presentation";
 import {useSyncExternalStore, type ReactNode} from "react";
 import type {PluginConfiguration} from "../../../core/contracts/configuration";
@@ -106,11 +106,16 @@ function scopedContribution(view: PluginViewContribution, facets: AgentExtension
   const ObjectActions = sourceActionsInput?.ObjectActions, SourceTemplateDialog = sourceActionsInput?.TemplateDialog;
   const openDetail = sourceActionsInput?.openDetail;
   const restore = view.restore, readActiveTabId = restore?.readActiveTabId;
-  const Runtime = view.writing?.Runtime, Session = view.writing?.Session;
+  const editorInput = view.editor ?? view.writing;
+  const Runtime = editorInput?.Runtime, Session = editorInput?.Session;
   const OwnerRuntime = includeSessions ? view.sessionOwner?.Runtime : undefined;
-  const scopedRuntime = Runtime ? (props: PluginWritingRuntimeProps) =>
+  const scopedRuntime = Runtime ? (props: PluginEditorRuntimeProps) =>
     scoped(<Runtime {...props} isDisabled={isDisabled} subscribe={subscribe}/>) : undefined;
-  const writing: PluginWritingContributions | undefined = scopedRuntime && Session ? {
+  const editor: PluginEditorContribution | undefined = view.editor && scopedRuntime && Session ? {
+    Runtime: scopedRuntime,
+    Session: (props: AgentDomainSessionProps) => scoped(<Session {...props}/>),
+  } : undefined;
+  const writing: PluginWritingContributions | undefined = view.writing && scopedRuntime && Session ? {
     Runtime: scopedRuntime,
     Session: (props: AgentDomainSessionProps) => scoped(<Session {...props}/>),
   } : undefined;
@@ -147,6 +152,7 @@ function scopedContribution(view: PluginViewContribution, facets: AgentExtension
       readActiveTabId: () => {current(); return readActiveTabId.call(restore);}}} : {}),
     ...(sourceActions ? {sourceActions} : {}),
     ...(reading ? {reading} : {}),
+    ...(editor ? {editor} : {}),
     ...(writing ? {writing} : {}),
     ...(sessionOwner ? {sessionOwner} : {}),
     ...(sessions ? {sessions} : {}),
@@ -342,6 +348,14 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
            || view.sourceRole !== "reader"
           || [view.reading.ReadingActions, view.reading.ReadingTemplateDialog, view.reading.requestPortraitDetail]
             .some(value => value !== undefined && typeof value !== "function")))
+          throw error(instance, "plugin_view_invalid");
+        if (view.editor !== undefined && view.writing !== undefined)
+          throw error(instance, "plugin_view_invalid");
+        if (view.editor !== undefined && (!view.editor || typeof view.editor !== "object" || Array.isArray(view.editor)
+          || Reflect.ownKeys(view.editor).length !== 2
+          || Reflect.ownKeys(view.editor).some(key => key !== "Runtime" && key !== "Session")
+          || view.sourceRole !== "editor"
+          || typeof view.editor.Runtime !== "function" || typeof view.editor.Session !== "function"))
           throw error(instance, "plugin_view_invalid");
         if (view.writing !== undefined && (!view.writing || typeof view.writing !== "object" || Array.isArray(view.writing)
           || Reflect.ownKeys(view.writing).length !== 2

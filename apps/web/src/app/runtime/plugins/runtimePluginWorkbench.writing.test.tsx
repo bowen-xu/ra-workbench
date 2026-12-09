@@ -2,7 +2,7 @@
 import {act, type ReactNode} from "react";
 import {createRoot, type Root} from "react-dom/client";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
-import {decodePluginManifest, WORKBENCH_UI_RUNTIME} from "@research-assistant/workbench-sdk";
+import {decodePluginManifest, hasPluginFrontend, WORKBENCH_UI_RUNTIME} from "@research-assistant/workbench-sdk";
 import type {
   PluginViewContribution, PluginWritingRuntimeBinding, PluginWritingRuntimeProps, RuntimePluginModule,
 } from "@research-assistant/workbench-sdk/activation";
@@ -142,4 +142,45 @@ it("scopes all three roles to the same configuration and facets and retains the 
   expect(replacement.writing?.Runtime).not.toBe(roles.Runtime);
   expect(replacement.writing?.Session).not.toBe(roles.Session);
   expect(runtime.isDisabled()).toBe(true);
+});
+
+it("accepts role-based view.editor contributions, shares scoped Runtime with sessionOwner, and rejects malformed or dual editor/writing declarations", async () => {
+  const Runtime = () => null;
+  const Session = () => null;
+  const {workbench} = setup();
+  const manifest = decodePluginManifest({formatVersion: 3, id: "editor_fixture", version: "1.0.0", apiVersion: 1,
+    entry: "assets/entry.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME,
+    dependencies: {required: [], optional: []}, provides: [{id: "project.sources", version: 1}], consumes: {required: [], optional: []},
+    agent: {submissionKinds: [{kind: "sample.item"}]}});
+  if (!hasPluginFrontend(manifest)) throw new Error("frontend missing");
+  const valid: LoadedRuntimePlugin = {
+    manifest, packageKey: "b".repeat(64), entryUrl: "/plugins/" + "b".repeat(64) + "/assets/entry.js", styles: [],
+    module: {activate: context => {
+      context.registerView({
+        id: "editor_view", title: "Editor", sourceRole: "editor",
+        editor: {Runtime, Session},
+        sessionOwner: {Runtime},
+        render: () => null,
+      });
+    }},
+  };
+  await workbench.activate(catalog(valid));
+  const registered = workbench.views.getSnapshot()[0];
+  expect(registered?.editor?.Runtime).toBeTypeOf("function");
+  expect(registered?.editor?.Session).toBeTypeOf("function");
+  expect(registered?.writing).toBeUndefined();
+  expect(registered?.sessionOwner?.Runtime).toBe(registered?.editor?.Runtime);
+
+  for (const [index, bad] of [
+    {id: "missing-role", title: "Bad", editor: {Runtime, Session}, render: () => null},
+    {id: "extra-field", title: "Bad", sourceRole: "editor" as const, editor: {Runtime, Session, extra: true} as never, render: () => null},
+    {id: "dual", title: "Bad", sourceRole: "editor" as const, editor: {Runtime, Session}, writing: {Runtime, Session}, render: () => null},
+  ].entries()) {
+    const isolated = setup().workbench;
+    let caught: unknown;
+    await isolated.activate(catalog(plugin(`bad_editor_${index}`, context => {
+      try {context.registerView(bad);} catch (cause) {caught = cause;}
+    })));
+    expect(caught).toMatchObject({code: "plugin_view_invalid"});
+  }
 });

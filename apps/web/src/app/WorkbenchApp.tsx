@@ -180,7 +180,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
     prepareClose: async (registered, signal) => {
       const current = () => !signal?.aborted && runtimePlugins?.views.getSnapshot().includes(registered) === true;
       if (!current()) return false;
-      if (registered.sessionOwner || (registered.writing && registered === runtimeWriting.registration)) {
+      if (registered.sessionOwner || ((registered.editor || registered.writing) && registered === runtimeWriting.registration)) {
         const binding = runtimeWriting.readBinding(registered);
         // An explicit owner is not mounted until activation is ready. If the
         // activation itself fails, there is no owner or document to prepare.
@@ -192,7 +192,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
       const port = registeredPorts.current.get(registered)?.current;
       if (port && !await port.prepareClose(true)) return false;
       if (!current()) return false;
-       if ((registered.writing || registered.sessionOwner || registered === sourceWorkspaceContribution(runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader")
+       if ((registered.editor || registered.writing || registered.sessionOwner || registered === sourceWorkspaceContribution(runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader")
         || currentLocation.current.view === registered.id) && !await getReaderCloseCoordinator().prepareAll()) return false;
       // Preparation never changes navigation or drops a ref. The registry
       // publishes final removal; existing navigation reconciliation handles it.
@@ -489,12 +489,12 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
           const Scope = runtimeWriting.readBinding(registered)?.Scope;
           const content = <RuntimePluginViewBoundary registration={registered}
             viewProps={{active, ...(registered === libraryContribution ? {workspace: libraryHost} : {}),
-              ...(registered.writing ? {writingWorkspace: {...writingHost, tabsActive: active}} : {}),
+              ...(registered.editor || registered.writing ? {writingWorkspace: {...writingHost, tabsActive: active}} : {}),
               ref: registeredPorts.current.get(registered)!}} onFailure={failedView} onRecover={recoverView}/>;
           return <div className="registered-workspace-host" key={registered.key}
             data-view-failed={failedViews.has(registered) || undefined}
             hidden={view !== registered.id || textDocuments.activeId !== undefined || presentationBlocked(registered)} inert={presentationBlocked(registered)}>
-            {registered.writing || registered.sessionOwner ? Scope ? <Scope>{content}</Scope> : <p role="status">{registered.writing ? "正在准备写作文件拥有者…" : "正在准备插件运行时…"}</p> : content}
+            {registered.editor || registered.writing || registered.sessionOwner ? Scope ? <Scope>{content}</Scope> : <p role="status">{registered.editor || registered.writing ? "正在准备写作文件拥有者…" : "正在准备插件运行时…"}</p> : content}
           </div>;
         })}
 
