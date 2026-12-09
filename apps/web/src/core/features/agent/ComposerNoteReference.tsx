@@ -6,7 +6,7 @@ import {decodeAgentContextResource, type AgentReferenceInput} from "@research-as
 import {notePageId} from "@research-assistant/core/notes";
 import {ControlHint} from "../../components/ControlHint";
 import {InlineReference} from "../../components/InlineReference";
-import {getLiteratureGateway} from "../../services/sourceDomainGateways";
+import {getSourceCatalogGateway} from "../../services/sourceDomainGateways";
 import {getNotesGateway} from "../notes/gateways";
 import {sourceLinkHint} from "./sourceLinkHint";
 
@@ -30,7 +30,7 @@ function ComposerNoteReference({input, id, open, measure}: {readonly input: Agen
       if (active) setPresentation({title,lines:[title]});
       const links = await notes.listOutgoing(pageId);
       const owners = links.filter(link => link.relation === "derived_from" && link.target.kind === "paper" && !link.isBroken);
-      const sources = await Promise.all(owners.map(async owner => sourceLinkHint({kind:"paper",item:await getLiteratureGateway().get(owner.target.id)})[0]!));
+      const sources = await Promise.all(owners.map(async owner => sourceLinkHint({kind:"paper",item:await getSourceCatalogGateway().get(owner.target.id)})[0]!));
       if (active) setPresentation({title,lines:[title,...sources]});
     }).catch(() => { /* A missing source must not remove the draft or its binding. */ });
     return () => {active=false;};

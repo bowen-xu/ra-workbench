@@ -4,7 +4,7 @@ import {createRoot} from "react-dom/client";
 import {afterEach,expect,it,vi} from "vitest";
 import {useResearchObjectTargets} from "./useResearchObjectTargets";
 const {list}=vi.hoisted(()=>({list:vi.fn(async()=>[{id:"paper",title:"Paper"}])}));
-vi.mock("../../../services/sourceDomainGateways",()=>({getLiteratureGateway:()=>({list})}));
+vi.mock("../../../services/sourceDomainGateways",()=>({getSourceCatalogGateway:()=>({list})}));
 const error=vi.fn();let output:ReturnType<typeof useResearchObjectTargets>;
 function Harness({enabled}:{enabled:boolean}){output=useResearchObjectTargets(error,enabled);return null;}
 afterEach(()=>{vi.unstubAllGlobals();list.mockClear();error.mockClear();});

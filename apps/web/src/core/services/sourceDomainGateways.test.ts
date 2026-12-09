@@ -2,7 +2,7 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {getAppRuntime, selectAppRuntime, type AppRuntime} from "../runtime/appRuntime";
 import {createTestNamespacedStorage} from "../runtime/testing/createTestNamespacedStorage";
-import {getLiteratureGateway, getProjectSourceGateway, projectSourceOwner, projectSourceProviderId} from "./sourceDomainGateways";
+import {getSourceCatalogGateway, getProjectSourceGateway, projectSourceOwner, projectSourceProviderId} from "./sourceDomainGateways";
 import {provideCapabilityService} from "../runtime/plugins/capabilityServices";
 
 const provide = (pluginId: string, service: Record<string, () => unknown>) =>
@@ -17,15 +17,15 @@ beforeEach(() => {
 afterEach(() => {owner.storage.clear(); selectAppRuntime(previous);});
 
 it("keeps optional source inventories empty when no domain provider is installed", async () => {
-  await expect(getLiteratureGateway().list()).resolves.toEqual([]);
+  await expect(getSourceCatalogGateway().list()).resolves.toEqual([]);
   await expect(getProjectSourceGateway().listProjects()).resolves.toEqual([]);
   expect(getAppRuntime()).toBe(owner);
   expect(owner.gateways).toEqual({});
 });
 
 it("rejects explicit source reads with the stable unavailable code instead of inventing an object", async () => {
-  await expect(getLiteratureGateway().get("paper-7")).rejects.toMatchObject({
-    code: "source_domain_unavailable", message: expect.stringContaining("文献能力"),
+  await expect(getSourceCatalogGateway().get("source-7")).rejects.toMatchObject({
+    code: "source_domain_unavailable", message: expect.stringContaining("来源目录能力"),
   });
   await expect(getProjectSourceGateway().listFiles("project-9")).rejects.toMatchObject({
     code: "source_domain_unavailable", message: expect.stringContaining("项目能力"),
@@ -34,16 +34,16 @@ it("rejects explicit source reads with the stable unavailable code instead of in
 });
 
 it("uses providers installed on the same owner even when the source facade was obtained earlier", async () => {
-  const literature = getLiteratureGateway(), projects = getProjectSourceGateway();
-  const get = vi.fn(async () => ({id: "paper-7"})), list = vi.fn(async () => []);
+  const catalog = getSourceCatalogGateway(), projects = getProjectSourceGateway();
+  const get = vi.fn(async () => ({id: "source-7"})), list = vi.fn(async () => []);
   const listProjects = vi.fn(async () => []), listFiles = vi.fn(async () => []);
   owner.hostPorts = {"source.citations": {get, list}};
   owner.hostPorts["project.sources"] = {listProjects, listFiles};
-  await expect(literature.get("paper-7")).resolves.toEqual({id: "paper-7"});
-  await expect(literature.list()).resolves.toEqual([]);
+  await expect(catalog.get("source-7")).resolves.toEqual({id: "source-7"});
+  await expect(catalog.list()).resolves.toEqual([]);
   await expect(projects.listProjects()).resolves.toEqual([]);
   await expect(projects.listFiles("project-9")).resolves.toEqual([]);
-  expect(get).toHaveBeenCalledExactlyOnceWith("paper-7");
+  expect(get).toHaveBeenCalledExactlyOnceWith("source-7");
   expect(listFiles).toHaveBeenCalledExactlyOnceWith("project-9");
   expect(getAppRuntime()).toBe(owner);
 });
@@ -54,7 +54,7 @@ it("preserves a provided domain's failure and diagnostics for inventories and ex
   owner.hostPorts = {"source.citations": {get: reject, list: reject}};
   owner.hostPorts["project.sources"] = {listProjects: reject, listFiles: reject};
   for (const read of [
-    () => getLiteratureGateway().list(), () => getLiteratureGateway().get("paper-7"),
+    () => getSourceCatalogGateway().list(), () => getSourceCatalogGateway().get("source-7"),
     () => getProjectSourceGateway().listProjects(), () => getProjectSourceGateway().listFiles("project-9"),
   ]) await expect(read()).rejects.toBe(failure);
   expect(reject).toHaveBeenCalledTimes(4);

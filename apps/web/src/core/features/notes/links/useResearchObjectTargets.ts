@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { getLiteratureGateway } from "../../../services/sourceDomainGateways";
+import { getSourceCatalogGateway } from "../../../services/sourceDomainGateways";
 
 import type {ResearchObjectTarget} from "@research-assistant/workbench-sdk/note-metadata";
 export type {ResearchObjectTarget, ResearchObjectTargetKind} from "@research-assistant/workbench-sdk/note-metadata";
@@ -9,7 +9,7 @@ export function useResearchObjectTargets(onError: (reason: unknown) => void,enab
   const [targets, setTargets] = useState<readonly ResearchObjectTarget[]>([]);
   const loaded=useRef<readonly ResearchObjectTarget[]|undefined>(undefined),pending=useRef<Promise<readonly ResearchObjectTarget[]>|undefined>(undefined);
   const gateways = useMemo(() => ({
-    literature: getLiteratureGateway(),
+    literature: getSourceCatalogGateway(),
   }), []);
 
   useEffect(() => {

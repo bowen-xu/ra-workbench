@@ -5,7 +5,7 @@ import type { AttachmentSummary, LiteratureItem } from "@research-assistant/core
 import { noteBlockId, notePageId, type ReadingNoteBlock } from "@research-assistant/core/notes";
 import type { NotesGateway, NoteDocumentSnapshot } from "@research-assistant/data/notes";
 import type { SourceDirectoryNode } from "@research-assistant/core/source";
-import type { LiteratureSourceAccess } from "../../services/sourceDomainGateways";
+import type { SourceCatalogAccess } from "../../services/sourceDomainGateways";
 import type {ProjectSourceAccess, ProjectSourceFile, ProjectSourceSummary} from "@research-assistant/workbench-sdk/domain-capabilities";
 
 export type SourceObject = { readonly kind: "root" }
@@ -23,7 +23,7 @@ export type SourceObject = { readonly kind: "root" }
 export interface SourceDirectoryGateways {
   readonly documents?: Pick<SystemDocumentGateway, "read">;
   readonly structured?: Pick<StructuredResourceGateway,"get" | "list">;
-  readonly literature: Pick<LiteratureSourceAccess, "get">;
+  readonly literature: Pick<SourceCatalogAccess, "get">;
   readonly notes: Pick<NotesGateway, "loadDocument" | "listPages" | "listLiteratureNotes" | "listReadingNotes" | "getReadingNote">;
   /** `owner` names the provider that lists a project. Without it the gateway itself owns every project. */
   readonly projects: Pick<ProjectSourceAccess, "listProjects" | "listFiles"> & {

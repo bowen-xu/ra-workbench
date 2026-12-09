@@ -4,7 +4,7 @@ import type {SourceRole} from "../runtime/plugins/sourceWorkspaceContribution";
 import { createElement, useEffect, useRef, useState } from "react";
 import { formatSourceLink, resolveSourcePath } from "@research-assistant/core/source";
 import { notePageId, type NoteLinkTarget, type NotePageId } from "@research-assistant/core/notes";
-import { getLiteratureGateway, getProjectSourceDirectory, projectSourceProviderId } from "../../core/services/sourceDomainGateways";
+import { getSourceCatalogGateway, getProjectSourceDirectory, projectSourceProviderId } from "../../core/services/sourceDomainGateways";
 import { getNotesGateway } from "../../core/features/notes/gateways/index";
 import type {ProjectSourceAccess, ProjectSourceFile} from "@research-assistant/workbench-sdk/domain-capabilities";
 import {openTextDocument} from "../../core/components/text-editor/textDocumentEvents";
@@ -92,7 +92,7 @@ export function useSourceNavigationHost(options: Options) {
         const role = request.link.path[0] === "library" ? "reader" : undefined;
         if (role) requireOwner(role);
         const notes = getNotesGateway();
-        const root = sourceDirectory({ literature: getLiteratureGateway(), notes, projects: getProjectSourceDirectory(), structured:getStructuredResourceGateway(), documents:systemDocumentGateway });
+        const root = sourceDirectory({ literature: getSourceCatalogGateway(), notes, projects: getProjectSourceDirectory(), structured:getStructuredResourceGateway(), documents:systemDocumentGateway });
         const object = (await resolveSourcePath(root, request.link)).value;
         assertCurrent();
         // A project whose provider offers its text files opens in the shared text editor.
@@ -180,7 +180,7 @@ export function useSourceNavigationHost(options: Options) {
           const paperId=object.resource.paperId;if(!paperId)throw new Error("资源缺少所属文献");
            requireOwner("reader");
           await visitWorkspace(readerView());
-          const paper=await getLiteratureGateway().get(paperId);
+          const paper=await getSourceCatalogGateway().get(paperId);
           assertCurrent();
           current.current.research({kind:"paper",id:paperId,labelSnapshot:paper.title});
           if(object.resource.kind === "portrait") current.current.sourceActions?.openDetail?.(paperId);

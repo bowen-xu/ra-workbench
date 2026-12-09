@@ -5,15 +5,15 @@ import type {ProjectSourceAccess} from "@research-assistant/workbench-sdk/domain
 /** Domain access is supplied by application assembly through the existing runtime.
  * Missing plugins do not prevent unrelated Core documents from opening.
  */
-export interface LiteratureSourceAccess {
+export interface SourceCatalogAccess {
   get(id: string): Promise<LiteratureItem>;
   list(): Promise<readonly LiteratureItem[]>;
 }
 const missing = (name: string): Error => Object.assign(new Error(`source_domain_unavailable：${name}尚未接入当前工作台。`), {code:"source_domain_unavailable"});
 const duplicateProject = (): Error => Object.assign(new Error("source_project_duplicate：同一个项目由多个来源提供。"), {code:"source_project_duplicate"});
-const literature: LiteratureSourceAccess = {
-  get: id => getOptionalCapability<LiteratureSourceAccess>("source.citations", 1)?.get(id) ?? Promise.reject(missing("文献能力")),
-  list: () => getOptionalCapability<LiteratureSourceAccess>("source.citations", 1)?.list() ?? Promise.resolve([]),
+const catalog: SourceCatalogAccess = {
+  get: id => getOptionalCapability<SourceCatalogAccess>("source.citations", 1)?.get(id) ?? Promise.reject(missing("来源目录能力")),
+  list: () => getOptionalCapability<SourceCatalogAccess>("source.citations", 1)?.list() ?? Promise.resolve([]),
 };
 /** One inventory for every plugin that owns projects. A project belongs to the
  * provider that lists it; no provider answers for another provider's project. */
@@ -51,7 +51,7 @@ const projects: ProjectSourceAccess = {
     return owner ? owner.access.listFiles(projectId) : Promise.reject(missing("项目能力"));
   },
 };
-export function getLiteratureGateway(): LiteratureSourceAccess { return literature; }
+export function getSourceCatalogGateway(): SourceCatalogAccess { return catalog; }
 export function getProjectSourceGateway(): ProjectSourceAccess { return projects; }
 /** The same inventory for directory resolution, naming the provider behind each project. */
 export interface ProjectSourceDirectory extends Pick<ProjectSourceAccess, "listProjects" | "listFiles"> {

@@ -25,7 +25,7 @@ const configuration: LlmConfiguration = {
     selection: { providerId: "qwen", modelId: "model-a" },
   }],
   useCases: [{
-    routeKind: "use_case", routeId: "paper_overview", label: "生成论文概览", modelKind: "vision",
+    routeKind: "use_case", routeId: "selection_explanation", label: "选区解释", modelKind: "vision",
   }],
 };
 
@@ -81,7 +81,7 @@ describe("local LLM route picker", () => {
       saveLlmModelRoutes,
     } as unknown as AiAssistanceGateway;
     const selections: Array<LlmModelSelection | undefined> = [];
-    await act(async () => root.render(<LlmRoutePicker gateway={gateway} onSelection={(value) => selections.push(value)} taskKind="paper_overview" />));
+    await act(async () => root.render(<LlmRoutePicker gateway={gateway} onSelection={(value) => selections.push(value)} taskKind="selection_explanation" />));
     await act(async () => undefined);
 
     const provider = container.querySelector<HTMLSelectElement>("select")!;
@@ -89,7 +89,7 @@ describe("local LLM route picker", () => {
       provider.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(saveLlmModelRoutes).toHaveBeenCalledWith([{
-      routeKind: "use_case", routeId: "paper_overview",
+      routeKind: "use_case", routeId: "selection_explanation",
       selection: { providerId: "qwen", modelId: "model-a" },
     }]);
 
@@ -116,7 +116,7 @@ describe("local LLM route picker", () => {
         gateway={gateway}
         legend="提取结构化信息模型"
         onSelection={() => undefined}
-        taskKind="paper_overview"
+        taskKind="selection_explanation"
       />,
     ));
     await act(async () => undefined);
@@ -136,7 +136,7 @@ describe("local LLM route picker", () => {
         usesDefaultBaseUrl: true, enabled: true, timeoutMs: 120_000, credentialConfigured: false,
       }],
       useCases: [{
-        routeKind: "use_case", routeId: "paper_overview", label: "生成论文概览", modelKind: "vision",
+        routeKind: "use_case", routeId: "selection_explanation", label: "选区解释", modelKind: "vision",
         selection: { providerId: "openai", modelId: "qwen3-vl-flash-2026-01-22" },
       }],
     };
@@ -160,15 +160,15 @@ describe("local LLM route picker", () => {
       saveLlmModelRoutes,
     } as unknown as AiAssistanceGateway;
 
-    await act(async () => root.render(<LlmRoutePicker gateway={gateway} onSelection={() => undefined} taskKind="paper_overview" />));
+    await act(async () => root.render(<LlmRoutePicker gateway={gateway} onSelection={() => undefined} taskKind="selection_explanation" />));
     await act(async () => undefined);
 
     expect(saveLlmModelRoutes).toHaveBeenCalledWith([{
       routeKind: "use_case",
-      routeId: "paper_overview",
+      routeId: "selection_explanation",
       selection: { providerId: "openai", modelId: "gpt-5.6-terra", reasoningEffort: "medium" },
     }]);
-    expect(container.querySelector<HTMLInputElement>('input[list="local-models-paper_overview"]')?.value)
+    expect(container.querySelector<HTMLInputElement>('input[list="local-models-selection_explanation"]')?.value)
       .toBe("gpt-5.6-terra");
   });
 
@@ -205,7 +205,7 @@ describe("local LLM route picker", () => {
       })),
     } as unknown as AiAssistanceGateway;
 
-    await act(async () => root.render(<LlmRoutePicker gateway={gateway} onSelection={() => undefined} taskKind="paper_overview" />));
+    await act(async () => root.render(<LlmRoutePicker gateway={gateway} onSelection={() => undefined} taskKind="selection_explanation" />));
     await act(async () => undefined);
 
     const options = [...container.querySelectorAll<HTMLOptionElement>("select option")];
@@ -231,7 +231,7 @@ describe("local LLM route picker", () => {
       ],
       defaultModels: [],
       useCases: [{
-        routeKind: "use_case", routeId: "paper_overview", label: "生成论文概览", modelKind: "vision",
+        routeKind: "use_case", routeId: "selection_explanation", label: "选区解释", modelKind: "vision",
         selection: { providerId: "qwen", modelId: "qwen3-vl-flash-2026-01-22" },
       }],
     };
@@ -255,16 +255,16 @@ describe("local LLM route picker", () => {
       saveLlmModelRoutes,
     } as unknown as AiAssistanceGateway;
 
-    await act(async () => root.render(<LlmRoutePicker gateway={gateway} onSelection={() => undefined} taskKind="paper_overview" />));
+    await act(async () => root.render(<LlmRoutePicker gateway={gateway} onSelection={() => undefined} taskKind="selection_explanation" />));
     await act(async () => undefined);
 
     expect(saveLlmModelRoutes).toHaveBeenCalledWith([{
       routeKind: "use_case",
-      routeId: "paper_overview",
+      routeId: "selection_explanation",
       selection: { providerId: "openai", modelId: "gpt-5.6-sol", reasoningEffort: "medium" },
     }]);
     expect(container.querySelector<HTMLSelectElement>("select")?.value).toBe("openai");
-    expect(container.querySelector<HTMLInputElement>('input[list="local-models-paper_overview"]')?.value)
+    expect(container.querySelector<HTMLInputElement>('input[list="local-models-selection_explanation"]')?.value)
       .toBe("gpt-5.6-sol");
   });
 
@@ -289,7 +289,7 @@ describe("local LLM route picker", () => {
         selection: { providerId: "qwen", modelId: "qwen3-vl-flash-2026-01-22" },
       }],
       useCases: [{
-        routeKind: "use_case", routeId: "paper_overview", label: "生成论文概览", modelKind: "vision",
+        routeKind: "use_case", routeId: "selection_explanation", label: "选区解释", modelKind: "vision",
         selection: { providerId: "openai", modelId: "gpt-5.6-sol", reasoningEffort: "medium" },
       }],
     };
@@ -313,7 +313,7 @@ describe("local LLM route picker", () => {
       saveLlmModelRoutes,
     } as unknown as AiAssistanceGateway;
 
-    await act(async () => root.render(<LlmRoutePicker gateway={gateway} onSelection={() => undefined} taskKind="paper_overview" />));
+    await act(async () => root.render(<LlmRoutePicker gateway={gateway} onSelection={() => undefined} taskKind="selection_explanation" />));
     await act(async () => undefined);
     const inherit = [...container.querySelectorAll<HTMLButtonElement>("button")]
       .find((button) => button.textContent === "恢复继承全局视觉模型")!;
@@ -323,15 +323,15 @@ describe("local LLM route picker", () => {
 
     expect(saveLlmModelRoutes).toHaveBeenNthCalledWith(1, [{
       routeKind: "use_case",
-      routeId: "paper_overview",
+      routeId: "selection_explanation",
     }]);
     expect(saveLlmModelRoutes).toHaveBeenNthCalledWith(2, [{
       routeKind: "use_case",
-      routeId: "paper_overview",
+      routeId: "selection_explanation",
       selection: { providerId: "openai", modelId: "gpt-5.6-sol", reasoningEffort: "medium" },
     }]);
     expect(container.querySelector<HTMLSelectElement>("select")?.value).toBe("openai");
-    expect(container.querySelector<HTMLInputElement>('input[list="local-models-paper_overview"]')?.value)
+    expect(container.querySelector<HTMLInputElement>('input[list="local-models-selection_explanation"]')?.value)
       .toBe("gpt-5.6-sol");
   });
 
@@ -350,7 +350,7 @@ describe("local LLM route picker", () => {
         selection: { providerId: "qwen", modelId: "qwen3-vl-flash-2026-01-22" },
       }],
       useCases: [{
-        routeKind: "use_case", routeId: "paper_overview", label: "生成论文概览", modelKind: "vision",
+        routeKind: "use_case", routeId: "selection_explanation", label: "选区解释", modelKind: "vision",
         selection: { providerId: "openai", modelId: "gpt-5.6-sol", reasoningEffort: "medium" },
       }],
     };
@@ -373,7 +373,7 @@ describe("local LLM route picker", () => {
       saveLlmModelRoutes,
     } as unknown as AiAssistanceGateway;
 
-    await act(async () => root.render(<LlmRoutePicker gateway={gateway} onSelection={() => undefined} taskKind="paper_overview" />));
+    await act(async () => root.render(<LlmRoutePicker gateway={gateway} onSelection={() => undefined} taskKind="selection_explanation" />));
     await act(async () => undefined);
     const inherit = [...container.querySelectorAll<HTMLButtonElement>("button")]
       .find((button) => button.textContent === "恢复继承全局视觉模型")!;
@@ -384,10 +384,10 @@ describe("local LLM route picker", () => {
     expect(saveLlmModelRoutes).toHaveBeenCalledTimes(1);
     expect(saveLlmModelRoutes).toHaveBeenCalledWith([{
       routeKind: "use_case",
-      routeId: "paper_overview",
+      routeId: "selection_explanation",
     }]);
     expect(container.querySelector<HTMLSelectElement>("select")?.value).toBe("qwen");
-    expect(container.querySelector<HTMLInputElement>('input[list="local-models-paper_overview"]')?.value)
+    expect(container.querySelector<HTMLInputElement>('input[list="local-models-selection_explanation"]')?.value)
       .toBe("qwen3-vl-flash-2026-01-22");
   });
 
@@ -408,7 +408,7 @@ describe("local LLM route picker", () => {
         selection: { providerId: "openai", modelId: "qwen3-vl-flash-2026-01-22" },
       }],
       useCases: [{
-        routeKind: "use_case", routeId: "paper_overview", label: "生成论文概览", modelKind: "vision",
+        routeKind: "use_case", routeId: "selection_explanation", label: "选区解释", modelKind: "vision",
       }],
     };
     const saveLlmModelRoutes = vi.fn(async (drafts: readonly LlmModelRouteDraft[]) => {
@@ -432,11 +432,11 @@ describe("local LLM route picker", () => {
       saveLlmModelRoutes,
     } as unknown as AiAssistanceGateway;
 
-    await act(async () => root.render(<LlmRoutePicker gateway={gateway} onSelection={() => undefined} taskKind="paper_overview" />));
+    await act(async () => root.render(<LlmRoutePicker gateway={gateway} onSelection={() => undefined} taskKind="selection_explanation" />));
     await act(async () => undefined);
 
     expect(fetchLlmProviderModels).toHaveBeenCalledWith("openai");
-    expect(container.querySelector<HTMLInputElement>('input[list="local-models-paper_overview"]')?.value)
+    expect(container.querySelector<HTMLInputElement>('input[list="local-models-selection_explanation"]')?.value)
       .toBe("gpt-5.6-terra");
   });
 
@@ -451,7 +451,7 @@ describe("local LLM route picker", () => {
       fetchLlmProviderModels,
     } as unknown as AiAssistanceGateway;
 
-    await act(async () => root.render(<LlmRoutePicker gateway={gateway} onSelection={() => undefined} taskKind="paper_overview" />));
+    await act(async () => root.render(<LlmRoutePicker gateway={gateway} onSelection={() => undefined} taskKind="selection_explanation" />));
     await act(async () => undefined);
 
     expect(fetchLlmProviderModels).not.toHaveBeenCalled();

@@ -999,7 +999,7 @@ packages:
     version: 0.1.0
 
   '@research-assistant/core@file:.dependencies/sdk/web/core-0.1.0.tgz':
-    resolution: {integrity: sha512-Ua4QN5WKoW2fdySs1JH9uJJYuwHFzpEOG3ckmBYuxmT0WcoBnyJlFcDafORmzXJe5X0Jt717Of6Bav9zRtG6NQ==, tarball: file:.dependencies/sdk/web/core-0.1.0.tgz}
+    resolution: {integrity: sha512-zVdutFXya0VLmCLlhEMEa8tlpTNyptjduUcBwcbj9TzWrq50tl/Wh1iz7dFpbKv3AS29yTKPATEWJ2z6Q4sq0Q==, tarball: file:.dependencies/sdk/web/core-0.1.0.tgz}
     version: 0.1.0
 
   '@research-assistant/data@file:.dependencies/sdk/web/data-0.1.0.tgz':
