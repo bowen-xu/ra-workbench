@@ -28,7 +28,6 @@ export function getChatgptAccountStatus(codex:CodexAppServerManager){return comm
 export function startChatgptLogin(codex:CodexAppServerManager){return command(()=>codex.startLogin());}
 export function cancelChatgptLogin(codex:CodexAppServerManager,loginId:string){return command(async()=>{await codex.cancelLogin(loginId);return true;});}
 export function logoutChatgpt(codex:CodexAppServerManager,models:AgentModelResolver){return command(async()=>{await codex.logout();await models.invalidateChatgptModels();return true;});}
-export function getAiCredentialSummary(credentials:JsonCredentialStore,providerId:string){return command(()=>credentials.summary(providerId));}
 export function setAiCredential(credentials:JsonCredentialStore,providerId:string,apiKey:string){return command(()=>credentials.set(providerId,apiKey));}
 export function deleteAiCredential(credentials:JsonCredentialStore,providerId:string){return command(()=>credentials.delete(providerId));}
 function isPluginProvidedAiTask(store:AppStore,kind:string):boolean{return typeof store.aiTasks==='function'&&(store.aiTasks()?.has(kind)??false)&&!aiTaskRegistry.has(kind);}

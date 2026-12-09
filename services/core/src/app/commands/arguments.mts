@@ -502,7 +502,6 @@ export const commandArgumentCodecs = {
   "list_docling_parse_runs": defineSerde<{readonly "itemId": Parameters<typeof source134.listDoclingParseRuns>[1]}>({kind: 'struct', denyUnknown: false, fields: {"itemId": {shape: {kind: 'string'}}}}),
   "get_docling_parse_run": defineSerde<{readonly "runId": Parameters<typeof source134.getDoclingParseRun>[1]}>({kind: 'struct', denyUnknown: false, fields: {"runId": {shape: {kind: 'string'}}}}),
   "get_docling_page_overlay": defineSerde<{readonly "attachmentId": Parameters<typeof source134.getDoclingPageOverlay>[1]; readonly "pageIndex": Parameters<typeof source134.getDoclingPageOverlay>[2]; readonly "parseRunId": Parameters<typeof source134.getDoclingPageOverlay>[3]}>({kind: 'struct', denyUnknown: false, fields: {"attachmentId": {shape: {kind: 'string'}}, "pageIndex": {shape: {kind: 'u32'}}, "parseRunId": {shape: {kind: 'option', item: {kind: 'string'}}}}}),
-  "get_ai_credential_summary": defineSerde<{readonly "providerId": Parameters<typeof source135.getAiCredentialSummary>[1]}>({kind: 'struct', denyUnknown: false, fields: {"providerId": {shape: {kind: 'string'}}}}),
   "get_chatgpt_account_status": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "start_chatgpt_login": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "cancel_chatgpt_login": defineSerde<{readonly "loginId": Parameters<typeof source135.cancelChatgptLogin>[1]}>({kind: 'struct', denyUnknown: false, fields: {"loginId": {shape: {kind: 'string'}}}}),

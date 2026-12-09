@@ -373,7 +373,6 @@ export const commandErrorEncoders = {
   "list_docling_parse_runs": [errorOwners.error50],
   "get_docling_parse_run": [errorOwners.error50],
   "get_docling_page_overlay": [errorOwners.error50],
-  "get_ai_credential_summary": [errorOwners.error10],
   "get_chatgpt_account_status": [errorOwners.error10],
   "start_chatgpt_login": [errorOwners.error10],
   "cancel_chatgpt_login": [errorOwners.error10],

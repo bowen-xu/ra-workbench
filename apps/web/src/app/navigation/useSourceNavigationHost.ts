@@ -20,8 +20,8 @@ import type {WorkspaceView} from "../../core/useWorkspaceNavigation";
 /** The project objects of the directory, told apart without naming any plugin's kind. */
 type ProjectSourceObject = SourceObject & {readonly access?: ProjectSourceAccess; readonly file?: ProjectSourceFile};
 const ownsTextFiles = (object: ProjectSourceObject): boolean => object.access?.readTextFile !== undefined;
+const isNoteFilePath = (path: string | undefined): boolean => path?.toLowerCase().endsWith(".ranote") === true;
 
-import {isWritingNotePath} from "@research-assistant/writing";
 import type {PluginSourceActionsContribution} from "@research-assistant/workbench-sdk/activation";
 
 import type { WritingSourceNavigation, NoteSourceNavigation } from "../../core/contracts/sourceNavigation";
@@ -220,7 +220,7 @@ export function useSourceNavigationHost(options: Options) {
           const project = object.kind === "manuscript" || object.kind === "folder" || object.kind === "manuscriptFile";
           if (locator && object.kind !== "manuscriptFile") throw new Error("该虚拟目录没有可定位的正文");
           if (object.kind === "manuscriptFile" && locator) {
-            if (isWritingNotePath(object.file.relativePath)) {
+            if (isNoteFilePath(object.file.relativePath)) {
               if (locator.kind !== "block") throw new Error("笔记定位需要 block 定位符");
             } else if (locator.kind === "block" || locator.pageNumber !== undefined) throw new Error("文本文件需要不带页码的 line 定位符");
           }

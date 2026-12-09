@@ -411,7 +411,6 @@ export const commandResultCodecs = {
   "list_docling_parse_runs": {kind: 'json', codec: defineSerde<CommandResult<"list_docling_parse_runs">>({kind: 'array', item: {kind: 'ref', resolve: () => codec167.shape}})},
   "get_docling_parse_run": {kind: 'json', codec: defineSerde<CommandResult<"get_docling_parse_run">>({kind: 'ref', resolve: () => codec165.shape})},
   "get_docling_page_overlay": {kind: 'json', codec: defineSerde<CommandResult<"get_docling_page_overlay">>({kind: 'ref', resolve: () => codec168.shape})},
-  "get_ai_credential_summary": {kind: 'json', codec: defineSerde<CommandResult<"get_ai_credential_summary">>({kind: 'ref', resolve: () => codec169.shape})},
   "get_chatgpt_account_status": {kind: 'json', codec: defineSerde<CommandResult<"get_chatgpt_account_status">>({kind: 'ref', resolve: () => codec170.shape})},
   "start_chatgpt_login": {kind: 'json', codec: defineSerde<CommandResult<"start_chatgpt_login">>({kind: 'ref', resolve: () => codec171.shape})},
   "cancel_chatgpt_login": {kind: 'json', codec: defineSerde<CommandResult<"cancel_chatgpt_login">>({kind: 'bool'})},

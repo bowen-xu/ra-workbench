@@ -122,7 +122,7 @@ export function BoundConversationList({ binding, onCreate, selectedId, pendingCo
     drafts.forgetConversation(id);
     steeringOwners?.writing.forgetConversation(id); steeringOwners?.notes.forgetConversation(id); steeringOwners?.conversations.forgetConversation(id); steeringOwners?.handoffs?.forgetConversation(id); steeringOwners?.pendingOrder.forgetConversation(id);
     queueOwners?.writing.forgetConversation(id); queueOwners?.notes.forgetConversation(id);
-    queueOwners?.papers.forgetConversation(id); queueOwners?.conversations.forgetConversation(id);
+    queueOwners?.conversations.forgetConversation(id);
   }
   async function flushDeletionCleanup(): Promise<void> {
     await drafts.flush();

@@ -9,8 +9,6 @@ export {AgentSubmissionFeedback} from "./agentSubmission/AgentSubmissionFeedback
 export {readComposerCommand} from "./agentSubmission/agentComposerCommands";
 export {AGENT_START_FAILURE, recoverAgentPreparationFailure} from "./agentSubmission/agentPreparationFailure";
 export {dispatchQueuedAgentCommand} from "./agentSubmission/dispatchQueuedAgentCommand";
-export {holdRejectedQueuePreparation} from "./agentSubmission/holdRejectedQueuePreparation";
-export {writingQueuePreparingPresentation} from "./agentSubmission/queuePreparingPresentation";
 export {pauseRejectedSteerQueue, recoverRejectedSteer} from "./agentSubmission/rejectedSteerQueue";
 export {reconcileSteeringTransfer, useAgentInputQueue} from "./agentSubmission/useAgentInputQueue";
 export {useAgentQueueAutoPrepare} from "./agentSubmission/useAgentQueueAutoPrepare";

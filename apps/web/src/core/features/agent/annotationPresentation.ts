@@ -1,6 +1,8 @@
 import type {AgentEvidenceInput} from "@research-assistant/core/agent";
-import {isWritingSourcePath} from "@research-assistant/writing";
 import type {SourceObject} from "./sourceDirectory";
+
+const isPlainTextSourcePath = (path: string): boolean =>
+  !path.toLowerCase().endsWith(".ranote") && path !== ".ranote-assets" && !path.startsWith(".ranote-assets/");
 
 const commentCharacters = new Intl.Segmenter(undefined, {granularity: "grapheme"});
 type CommentPreviewPart = {readonly kind: "text" | "lineBreak"; readonly text: string};
@@ -30,5 +32,5 @@ export function annotationCommentPreviewParts(comment: string): readonly Comment
 /** A quote from a PDF or structured note does not make its source a text file. */
 export function isTextFileAnnotation(item: AgentEvidenceInput, object?: SourceObject): boolean {
   return !item.image && object?.kind === "manuscriptFile" && object.file.kind !== "image"
-    && isWritingSourcePath(object.file.relativePath);
+    && isPlainTextSourcePath(object.file.relativePath);
 }

@@ -126,7 +126,7 @@ const facades: readonly Facade[] = [
   {name: "ai-assistance", source: fileURLToPath(new URL("./src/core/public/pluginAiAssistance.ts", import.meta.url)),
     exports: ["getAiAssistanceGateway", "aiAssistanceErrorMessage"]},
   {name: "concept-retrieval", source: fileURLToPath(new URL("./src/core/public/conceptRetrieval.ts", import.meta.url)),
-    exports: ["PaperConceptRetrievalControl"]},
+    exports: ["ConceptRetrievalControl"]},
   // Canonical writing consumers retain the same Core UI and runtime owners.
   {name: "block-content", source: fileURLToPath(new URL("./src/core/public/blockContent.ts", import.meta.url)),
     exports: ["ImageBlockPresentation", "ManagedAssetIngress", "NoteEditorSurface", "baseBlockEditorSchema", "blockEditorDefaults", "withCaptionBlocks", "withoutCaptionBlocks"]},
@@ -155,7 +155,7 @@ const facades: readonly Facade[] = [
   {name: "agent-context-controls", source: fileURLToPath(new URL("./src/core/public/pluginAgentContextControls.ts", import.meta.url)),
     exports: ["agentContextGateway", "useAgentContextUsage", "useContextContribution", "useConversationSteeringHandoff", "useHiddenHandoffQueueInputs"]},
   {name: "agent-submission", source: fileURLToPath(new URL("./src/core/public/pluginAgentSubmission.ts", import.meta.url)),
-    exports: ["AgentPendingSteeringBubbles", "AgentPendingSubmissionBubble", "hasConfirmedSubmissionMessage", "useAgentQueueOwners", "AgentSteeringHandoffRecovery", "useAgentSteeringOwners", "AgentSteeringReceipt", "AgentSubmissionFeedback", "readComposerCommand", "AGENT_START_FAILURE", "recoverAgentPreparationFailure", "dispatchQueuedAgentCommand", "holdRejectedQueuePreparation", "writingQueuePreparingPresentation", "pauseRejectedSteerQueue", "recoverRejectedSteer", "reconcileSteeringTransfer", "useAgentInputQueue", "useAgentQueueAutoPrepare", "useAgentSteering", "ReviewedSubmissionController", "ReviewedSubmissionOwnerRegistry"]},
+    exports: ["AgentPendingSteeringBubbles", "AgentPendingSubmissionBubble", "hasConfirmedSubmissionMessage", "useAgentQueueOwners", "AgentSteeringHandoffRecovery", "useAgentSteeringOwners", "AgentSteeringReceipt", "AgentSubmissionFeedback", "readComposerCommand", "AGENT_START_FAILURE", "recoverAgentPreparationFailure", "dispatchQueuedAgentCommand", "pauseRejectedSteerQueue", "recoverRejectedSteer", "reconcileSteeringTransfer", "useAgentInputQueue", "useAgentQueueAutoPrepare", "useAgentSteering", "ReviewedSubmissionController", "ReviewedSubmissionOwnerRegistry"]},
   {name: "agent-presentation", source: fileURLToPath(new URL("./src/core/public/pluginAgentPresentation.ts", import.meta.url)),
     exports: ["AgentChangeContribution", "AgentPanel", "AgentTransientFailure", "AgentRecoveryMessage", "readMessageInspection", "useAgentChildTasks", "useAgentHostLifecycle", "useAgentMountedGuard", "AgentTaskStack"]},
   {name: "agent-canvas", source: fileURLToPath(new URL("./src/core/public/pluginAgentCanvas.ts", import.meta.url)),

@@ -1,7 +1,7 @@
 import { useNotificationState } from "../../../services/useNotificationState";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getAiAssistanceGateway } from "../../../services/aiAssistanceGateway";
-import { PaperConceptRetrievalControl, type PendingConceptRetrieval } from "../presentation/PaperConceptRetrievalControl";
+import { ConceptRetrievalControl, type PendingConceptRetrieval } from "../presentation/ConceptRetrievalControl";
 import type { AgentSubmitOptions } from "../presentation/AgentPanel";
 
 /** Reuses the application retrieval preview; the Agent only receives a confirmed trace. */
@@ -34,7 +34,7 @@ export function useConversationRetrieval(confirmed: (text: string, options: Agen
     }
   }
   return { search, pending: !!pending, controls: pending || error ? <>
-    {pending && <PaperConceptRetrievalControl checked disabled pending={pending} onCancel={cancel} onChange={() => undefined} onConfirm={() => {
+    {pending && <ConceptRetrievalControl checked disabled pending={pending} onCancel={cancel} onChange={() => undefined} onConfirm={() => {
       if (!pending.preview) return;
       const {text, options, preview, submissionRequestId} = pending;
       cancel(); confirmed(text, options, preview.traceId, submissionRequestId);

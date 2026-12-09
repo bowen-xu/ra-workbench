@@ -87,7 +87,6 @@ export const applicationCommands = [
   {order: 352, name: "list_docling_parse_runs", guard: null, handler: commandSource14.listDoclingParseRuns},
   {order: 353, name: "get_docling_parse_run", guard: null, handler: commandSource14.getDoclingParseRun},
   {order: 354, name: "get_docling_page_overlay", guard: null, handler: commandSource14.getDoclingPageOverlay},
-  {order: 355, name: "get_ai_credential_summary", guard: null, handler: commandSource15.getAiCredentialSummary},
   {order: 356, name: "get_chatgpt_account_status", guard: null, handler: commandSource15.getChatgptAccountStatus},
   {order: 357, name: "start_chatgpt_login", guard: null, handler: commandSource15.startChatgptLogin},
   {order: 358, name: "cancel_chatgpt_login", guard: null, handler: commandSource15.cancelChatgptLogin},

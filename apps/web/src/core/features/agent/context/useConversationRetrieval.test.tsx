@@ -6,7 +6,7 @@ import {useConversationRetrieval} from "./useConversationRetrieval";
 
 const gateway = vi.hoisted(() => ({preview: vi.fn(), cancel: vi.fn()}));
 vi.mock("../../../services/aiAssistanceGateway", () => ({getAiAssistanceGateway: () => ({previewConceptRetrieval: gateway.preview, cancelConceptRetrievalPreview: gateway.cancel})}));
-vi.mock("../presentation/PaperConceptRetrievalControl", () => ({PaperConceptRetrievalControl: (props: {onCancel:()=>void; onConfirm:()=>void}) => <>
+vi.mock("../presentation/ConceptRetrievalControl", () => ({ConceptRetrievalControl: (props: {onCancel:()=>void; onConfirm:()=>void}) => <>
   <button onClick={props.onCancel}>cancel retrieval</button><button onClick={props.onConfirm}>confirm retrieval</button>
 </>}));
 

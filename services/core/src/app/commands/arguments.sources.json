@@ -5409,27 +5409,6 @@
       }
     },
     {
-      "name": "get_ai_credential_summary",
-      "order": 355,
-      "guard": null,
-      "source": {
-        "file": "core/ai/commands.rs",
-        "line": 134,
-        "sha256": "fda1b609a57f379dd4630c88e170d6b8b3b9000dd7c8970a39174535dfcc1024",
-        "params": [
-          {
-            "name": "credentials",
-            "type": "State<'_, JsonCredentialStore>"
-          },
-          {
-            "name": "provider_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<CredentialSummary, AiCommandError>"
-      }
-    },
-    {
       "name": "get_chatgpt_account_status",
       "order": 356,
       "guard": null,

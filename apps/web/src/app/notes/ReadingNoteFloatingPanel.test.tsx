@@ -6,7 +6,7 @@ import { noteBlockId, notePageId, type ReadingNoteBlock, type NotePageId } from 
 import { ReadingNoteFloatingPanel } from "./ReadingNoteFloatingPanel";
 import type {WorkspaceClosePort as NoteWorkspacePort} from "../../core/contracts/workbench";
 import { clampReadingNoteGeometry, resizeReadingNoteGeometry } from "../../core/features/notes/reading-notes/useReadingNotePanelGeometry";
-import { requestLiteratureNoteTrash } from "../../core/public/literatureNotes";
+import { requestLiteratureNoteTrash } from "../../core/features/notes/reading-notes/literatureNotePanelActions";
 import { requestNotePageTrash } from "../../core/public/noteResources";
 import {getReaderCloseCoordinator} from "../../core/workspace/DocumentCloseCoordinator";
 import { requestReadingNotePanelTransfer } from "../../core/features/notes/reading-notes/readingNotePanelTransfer";

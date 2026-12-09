@@ -1671,14 +1671,6 @@
       "types": []
     },
     {
-      "name": "hold-rejected-queue-preparation",
-      "source": "apps/web/src/core/features/agent/holdRejectedQueuePreparation.ts",
-      "exports": [
-        "holdRejectedQueuePreparation"
-      ],
-      "types": []
-    },
-    {
       "name": "message-inspection-gateway",
       "source": "apps/web/src/core/features/agent/messageInspectionGateway.ts",
       "exports": [
@@ -2913,7 +2905,7 @@
       "name": "concept-retrieval",
       "source": "apps/web/src/core/public/conceptRetrieval.ts",
       "exports": [
-        "PaperConceptRetrievalControl"
+        "ConceptRetrievalControl"
       ],
       "types": [
         "PendingConceptRetrieval"

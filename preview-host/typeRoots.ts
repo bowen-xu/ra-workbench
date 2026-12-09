@@ -136,7 +136,6 @@ import type {} from "../apps/web/src/core/features/agent/conversationRenameContr
 import type {} from "../apps/web/src/core/features/agent/conversationRenameTestFacts";
 import type {} from "../apps/web/src/core/features/agent/dispatchQueuedAgentCommand";
 import type {} from "../apps/web/src/core/features/agent/evidenceImageGateway";
-import type {} from "../apps/web/src/core/features/agent/holdRejectedQueuePreparation";
 import type {} from "../apps/web/src/core/features/agent/messageInspectionGateway";
 import type {} from "../apps/web/src/core/features/agent/mockAgentResourceRuntime";
 import type {} from "../apps/web/src/core/features/agent/mockConversationDeletionBatch";

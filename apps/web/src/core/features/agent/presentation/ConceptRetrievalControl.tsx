@@ -1,6 +1,6 @@
 import { Loader2, Network, X } from "lucide-react";
 import type { ConceptRetrievalPreview } from "@research-assistant/core/ai";
-import "./PaperConceptRetrieval.css";
+import "./ConceptRetrieval.css";
 
 export interface PendingConceptRetrieval {
   readonly text: string;
@@ -8,7 +8,7 @@ export interface PendingConceptRetrieval {
   readonly isLoading: boolean;
 }
 
-interface PaperConceptRetrievalControlProps {
+interface ConceptRetrievalControlProps {
   readonly checked: boolean;
   readonly disabled: boolean;
   readonly pending?: PendingConceptRetrieval;
@@ -17,16 +17,16 @@ interface PaperConceptRetrievalControlProps {
   readonly onConfirm: () => void;
 }
 
-export function PaperConceptRetrievalControl({
+export function ConceptRetrievalControl({
   checked,
   disabled,
   pending,
   onCancel,
   onChange,
   onConfirm,
-}: PaperConceptRetrievalControlProps): React.JSX.Element {
+}: ConceptRetrievalControlProps): React.JSX.Element {
   return (
-    <section className="paper-concept-retrieval" aria-label="概念网络检索">
+    <section className="concept-retrieval" aria-label="概念网络检索">
       <label>
         <input
           checked={checked}
@@ -40,7 +40,7 @@ export function PaperConceptRetrievalControl({
           <small>发送前预览；问题会先发送给 embedding provider</small>
         </span>
       </label>
-      {pending !== undefined && <div className="paper-concept-retrieval-preview" aria-live="polite">
+      {pending !== undefined && <div className="concept-retrieval-preview" aria-live="polite">
         {pending.isLoading
           ? <p><Loader2 className="spin" aria-hidden="true" />正在检索已接受的概念和来源…</p>
           : pending.preview === undefined
@@ -67,7 +67,7 @@ function RetrievalPreview({ preview }: { readonly preview: ConceptRetrievalPrevi
         <strong>{preview.seeds.length} 个概念 · {selectedSources.length} 条来源</strong>
         <span>{preview.semanticStatus === "used" ? "词法 + 向量" : "仅词法（向量不可用）"}</span>
       </p>
-      {preview.seeds.length > 0 && <ul className="paper-concept-retrieval-concepts">
+      {preview.seeds.length > 0 && <ul className="concept-retrieval-concepts">
         {preview.seeds.map((seed) => <li key={seed.conceptId}>{seed.label}</li>)}
       </ul>}
       {selectedSources.length > 0 && <details>
@@ -81,7 +81,7 @@ function RetrievalPreview({ preview }: { readonly preview: ConceptRetrievalPrevi
         </ol>
       </details>}
       {selectedSources.length === 0 && <p>未找到带原文锚点的已接受来源；确认后只发送概念身份和关系。</p>}
-      {preview.externalPaperCount > 0 && <small>其中包含 {preview.externalPaperCount} 篇其他论文的来源。</small>}
+      {preview.externalPaperCount > 0 && <small>其中包含 {preview.externalPaperCount} 篇其他来源的内容。</small>}
     </>
   );
 }
