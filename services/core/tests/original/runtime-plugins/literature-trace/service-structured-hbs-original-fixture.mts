@@ -21,7 +21,9 @@ import {LiteratureTraceService} from '../../../../src/runtime-plugins/literature
 import * as selection from '../../../../src/runtime-plugins/literature-trace/service/structured-hbs/selection.mts';
 import {literatureFixture, TempDir, readManifest, array} from '../native/package-original-fixture.mts';
 import {resourceDirectory} from './data-original-fixture.mts';
-import {tasks, locked, rows, timeout} from './service-reference-original-fixture.mts';
+import {tasks} from './service-doi-original-fixture.mts';
+import {locked, rows} from './service-nal-lifecycle-original-fixture.mts';
+import {timeout} from './service-original-fixture.mts';
 import * as testSources from '../../hbs-storage/test-sources.mts';
 import {HOST, SQL} from './service-structured-hbs-original-resources.mts';
 export {RuntimeEvents, resources, selection, testSources, tasks, locked, rows, timeout, SQL, encodeJsonValue, decodeJsonValue};

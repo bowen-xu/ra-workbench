@@ -3,19 +3,15 @@ import type {
   PaperAiReadingAttachmentStatus,
   PaperAiReadingContextItem,
   PaperAiReadingImageRequest,
-  PaperAiReadingMessage,
   PaperAiReadingPrepareResult,
   PaperAiReadingRegion,
-  PaperAiReadingSessionDetail,
   PaperAiReadingSessionSummary,
-  PaperAiReadingTurn,
 } from "@research-assistant/core/ai";
 
 type JsonRecord = Readonly<Record<string, unknown>>;
 
 const PROVIDER_IDS = ["deepseek", "qwen", "openai"] as const;
 const REASONING_EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"] as const;
-const CONTEXT_WINDOW_SOURCES = ["provider_runtime", "provider_catalog", "models_dev"] as const;
 
 function record(value: unknown): JsonRecord | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -130,15 +126,6 @@ function attachmentStatus(value: unknown): PaperAiReadingAttachmentStatus | unde
       ...(parseRunId === null ? {} : { parseRunId }) };
 }
 
-function message(value: unknown): PaperAiReadingMessage | undefined {
-  const data = record(value);
-  if (data === undefined) return undefined;
-  const id = string(data.id); const role = oneOf(data.role, ["user", "assistant"] as const);
-  const content = string(data.content);
-  return id === undefined || role === undefined || content === undefined
-    ? undefined : { id, role, content };
-}
-
 function sessionSummary(value: unknown): PaperAiReadingSessionSummary | undefined {
   const data = record(value);
   if (data === undefined) return undefined;
@@ -175,53 +162,6 @@ function sessionSummary(value: unknown): PaperAiReadingSessionSummary | undefine
     ...(bootstrapHash === null ? {} : { bootstrapHash }) };
 }
 
-function turn(value: unknown): PaperAiReadingTurn | undefined {
-  const data = record(value);
-  if (data === undefined) return undefined;
-  const id = string(data.id); const sessionId = string(data.sessionId); const ordinal = integer(data.ordinal);
-  const userMessage = string(data.userMessage); const assistantMessage = string(data.assistantMessage);
-  const messages = list(data.messages, message); const providerId = oneOf(data.providerId, PROVIDER_IDS);
-  const modelId = string(data.modelId); const reasoningEffort = data.reasoningEffort === undefined
-    ? null : oneOf(data.reasoningEffort, REASONING_EFFORTS);
-  const contextWindowTokens = optionalInteger(data.contextWindowTokens);
-  const contextWindowSource = data.contextWindowSource === undefined
-    ? null : oneOf(data.contextWindowSource, CONTEXT_WINDOW_SOURCES);
-  const status = oneOf(data.status, ["running", "succeeded", "failed", "canceled"] as const);
-  const inputHash = optionalString(data.inputHash); const outputHash = optionalString(data.outputHash);
-  const inputTokens = optionalInteger(data.inputTokens); const outputTokens = optionalInteger(data.outputTokens);
-  const errorCode = optionalString(data.errorCode); const errorMessage = optionalString(data.errorMessage);
-  const conceptRetrievalEnabled = boolean(data.conceptRetrievalEnabled);
-  const conceptRetrievalTraceId = optionalString(data.conceptRetrievalTraceId);
-  const createdAt = string(data.createdAt); const finishedAt = optionalString(data.finishedAt);
-  if (id === undefined || sessionId === undefined || ordinal === undefined || userMessage === undefined
-    || assistantMessage === undefined || messages === undefined || providerId === undefined
-    || modelId === undefined || reasoningEffort === undefined || contextWindowTokens === undefined
-    || contextWindowSource === undefined || status === undefined || inputHash === undefined
-    || outputHash === undefined || inputTokens === undefined || outputTokens === undefined
-    || errorCode === undefined || errorMessage === undefined
-    || conceptRetrievalEnabled === undefined || conceptRetrievalTraceId === undefined
-    || (conceptRetrievalEnabled !== (conceptRetrievalTraceId !== null)) || createdAt === undefined
-    || finishedAt === undefined) return undefined;
-  return { id, sessionId, ordinal, userMessage, assistantMessage, messages, providerId, modelId,
-    status, conceptRetrievalEnabled, createdAt, ...(reasoningEffort === null ? {} : { reasoningEffort }),
-    ...(contextWindowTokens === null ? {} : { contextWindowTokens }),
-    ...(contextWindowSource === null ? {} : { contextWindowSource }),
-    ...(inputHash === null ? {} : { inputHash }), ...(outputHash === null ? {} : { outputHash }),
-    ...(inputTokens === null ? {} : { inputTokens }), ...(outputTokens === null ? {} : { outputTokens }),
-    ...(errorCode === null ? {} : { errorCode }), ...(errorMessage === null ? {} : { errorMessage }),
-    ...(conceptRetrievalTraceId === null ? {} : { conceptRetrievalTraceId }),
-    ...(finishedAt === null ? {} : { finishedAt }) };
-}
-
-export function decodePaperAiReadingSessionDetail(
-  value: unknown,
-): PaperAiReadingSessionDetail | undefined {
-  const summary = sessionSummary(value); const data = record(value);
-  if (summary === undefined || data === undefined) return undefined;
-  const turns = list(data.turns, turn);
-  return turns === undefined ? undefined : { ...summary, turns };
-}
-
 export function decodePaperAiReadingPrepareResult(
   value: unknown,
 ): PaperAiReadingPrepareResult | undefined {
@@ -242,8 +182,3 @@ export function decodePaperAiReadingPrepareResult(
       ...(model === null ? {} : { model }) };
 }
 
-export function decodePaperAiReadingSessionList(
-  value: unknown,
-): readonly PaperAiReadingSessionSummary[] | undefined {
-  return list(value, sessionSummary);
-}

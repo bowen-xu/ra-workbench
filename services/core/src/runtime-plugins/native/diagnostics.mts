@@ -10,8 +10,6 @@ import type {HbsOutcome} from '../../hbs-storage/boundary.mts';
 import {NativeProfile} from './profile.mts';
 import type {NativeHostError as WireHostError} from './diagnostics.wire.mts';
 import type {SafeDatabaseError} from './safe-database-error.mts';
-import type {EvidenceWriteDiagnostic} from '../literature-claims/error.wire.mts';
-import type {ConceptFailure} from '../literature-concepts/failure.mts';
 import type {ReadingUnitFailure} from '../literature-reading-units/failure.mts';
 export interface StorageMutationDiagnostic<Outcome = HbsOutcome> {
   readonly phase: string; readonly outcome: Outcome; readonly objectId: string | null; readonly revision: bigint | null;
@@ -27,21 +25,12 @@ export class NativeTerminationDiagnostic {
   toJSON(): JsonValue {return {operation: this.operation, kind: this.kind, rawOsError: BigInt(this.rawOsError)};}
 }
 const OPTIONAL_FIELDS = ['packageKey', 'instanceId', 'requestId', 'operationId', 'exitCode', 'signal', 'cleanupError', 'terminationError', 'dataError',
-  'saveOutcome', 'saveDatabaseError', 'saveRollbackError', 'queryOutcome', 'queryDatabaseError', 'queryRollbackError', 'queryErrorKind', 'queryExpectedRevision',
-  'bootstrapOutcome', 'bootstrapProblem', 'bootstrapRollbackError', 'annotationOutcome', 'annotationProblem', 'annotationRollbackError',
-  'mutationOutcome', 'mutationProblem', 'mutationRollbackError', 'duplicateSql', 'duplicateDatabaseError', 'duplicateUndo', 'duplicateMerge',
-  'literatureLifecycle', 'trashCleanup', 'literatureMetadata', 'importJobs', 'evidenceWrite', 'derivedView', 'relations', 'conceptIdentity',
-  'conceptAlgorithm', 'evidenceMatrix', 'referenceRecords', 'attachments', 'concepts', 'currentRevision', 'paperPreparation', 'readingUnits', 'paperConfirmation'] as const;
+  'saveOutcome', 'saveDatabaseError', 'saveRollbackError', 'queryOutcome', 'queryDatabaseError',
+  'evidenceMatrix', 'attachments', 'currentRevision', 'paperPreparation', 'readingUnits', 'paperConfirmation'] as const;
 /** Wire observations are readonly; these fields retain the original encode-only runtime owners. */
 type OwnedDiagnostic<T> = {-readonly [Key in keyof T]: T[Key]};
 interface RuntimeDiagnosticOwners {
-  evidenceWrite: EvidenceWriteDiagnostic;
-  derivedView: OwnedDiagnostic<StorageMutationDiagnostic>;
-  relations: OwnedDiagnostic<StorageMutationDiagnostic>;
-  conceptIdentity: OwnedDiagnostic<StorageMutationDiagnostic>;
-  conceptAlgorithm: OwnedDiagnostic<StorageMutationDiagnostic<StorageMutationOutcome>>;
   evidenceMatrix: OwnedDiagnostic<StorageMutationDiagnostic>;
-  concepts: ConceptFailure;
   readingUnits: ReadingUnitFailure;
   paperConfirmation: OwnedDiagnostic<StorageMutationDiagnostic>;
 }
@@ -80,7 +69,7 @@ function nativeHostErrorValue(value: unknown): JsonValue {
     if (!(value instanceof NativeHostError)) throw new TypeError('expected the original NativeHostError owner');
     const output = {...value.toJSON()};
     if (value.dataError !== null) output.dataError = writeShape(PluginDataErrorSerde.shape, value.dataError);
-    for (const key of ['saveDatabaseError', 'saveRollbackError', 'queryDatabaseError', 'queryRollbackError', 'bootstrapRollbackError', 'annotationRollbackError', 'mutationRollbackError', 'duplicateDatabaseError'] as const) {
+    for (const key of ['saveDatabaseError', 'saveRollbackError', 'queryDatabaseError'] as const) {
       const diagnostic = value[key]; if (diagnostic !== null) output[key] = writeShape(SafeDatabaseErrorSerde.shape, diagnostic);
     }
     // Preserve the public DTO's number fields; only this typed Serialize
@@ -93,7 +82,7 @@ function nativeHostErrorValue(value: unknown): JsonValue {
     // These fields instantiate this file's original generic diagnostic. Its
     // Option fields use skip_serializing_if; nested domain errors keep their
     // existing public producers through wire(), including their bigint values.
-    for (const key of ['derivedView', 'relations', 'conceptIdentity', 'conceptAlgorithm', 'paperConfirmation'] as const) {
+    for (const key of ['paperConfirmation'] as const) {
       const diagnostic = value[key]; if (diagnostic === null) continue;
       if (diagnostic.revision !== null && (typeof diagnostic.revision !== 'bigint' || diagnostic.revision < -9223372036854775808n || diagnostic.revision > 9223372036854775807n)) throw new TypeError(`invalid native diagnostic ${key}.revision`);
       output[key] = {phase: diagnostic.phase, outcome: wire(diagnostic.outcome),

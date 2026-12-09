@@ -9,8 +9,6 @@ import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts'
 import {NativeProfile} from '../../src/runtime-plugins/native/profile.mts';
 import {isPreparationFailure, preparePortraitSources} from '../../src/runtime-plugins/literature-trace/service/paper-prepare.mts';
 import {Error as PreparationError} from '../../src/runtime-plugins/literature-trace/service/paper-prepare/failure.mts';
-import {optional} from '../../src/runtime-plugins/literature-concepts/data.mts';
-import {readSelected} from '../../src/runtime-plugins/literature-retrieval/commands.mts';
 import {fixture as appFixture} from './attachment-pdf-execution-fixture.mts';
 
 test('preparation failure recognition keeps exact image progress and rejects malformed or foreign tuples', () => {
@@ -39,14 +37,8 @@ test('preparation entry preserves original native failures and reports unexpecte
   }
 });
 
-test('journal failures retain private original causes while public codes and retrieval validation stay stable', async t => {
+test('journal failures retain private original causes while public codes stay stable', () => {
   const cause = new Error('PRIVATE_SQL'), error = new JournalError('Corrupt', cause);
   assert.equal(error.code, 'Corrupt'); assert.equal(error.cause, cause);
   assert.ok(!JSON.stringify(error).includes('PRIVATE_SQL')); assert.equal(error.message, 'journal content is corrupt or unsupported');
-  const f = await appFixture(t);
-  await assert.rejects(readSelected(f.store, ' '), failure => {
-    assert.ok(failure !== null && typeof failure === 'object' && 'code' in failure && 'message' in failure);
-    assert.equal(failure.code, 'invalid_input'); assert.equal(failure.message, '概念网络检索 trace ID 无效'); return true;
-  });
-  assert.deepEqual(optional(null), {kind: 'null', value: null});
 });

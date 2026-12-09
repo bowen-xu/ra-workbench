@@ -5702,81 +5702,6 @@
       }
     },
     {
-      "name": "list_ai_provider_overviews",
-      "order": 368,
-      "guard": null,
-      "source": {
-        "file": "core/ai/commands.rs",
-        "line": 159,
-        "sha256": "fda1b609a57f379dd4630c88e170d6b8b3b9000dd7c8970a39174535dfcc1024",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "credentials",
-            "type": "State<'_, JsonCredentialStore>"
-          }
-        ],
-        "result": "-> Result<Vec<AiProviderOverview>, AiCommandError>"
-      }
-    },
-    {
-      "name": "save_ai_provider_settings",
-      "order": 369,
-      "guard": null,
-      "source": {
-        "file": "app/model_settings.rs",
-        "line": 13,
-        "sha256": "54b2212544702e92e6f4bf9456df50fd6ce383ab6fb886888fccec779422ee14",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "credentials",
-            "type": "State<'_, JsonCredentialStore>"
-          },
-          {
-            "name": "draft",
-            "type": "AiProviderSettingsDraft"
-          }
-        ],
-        "result": "-> Result<AiProviderSettings, serde_json::Value>"
-      }
-    },
-    {
-      "name": "test_ai_provider",
-      "order": 370,
-      "guard": null,
-      "source": {
-        "file": "core/ai/commands.rs",
-        "line": 168,
-        "sha256": "fda1b609a57f379dd4630c88e170d6b8b3b9000dd7c8970a39174535dfcc1024",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "credentials",
-            "type": "State<'_, JsonCredentialStore>"
-          },
-          {
-            "name": "models",
-            "type": "State<'_, AgentModelResolver>"
-          },
-          {
-            "name": "provider_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<AiProviderTestResult, AiCommandError>"
-      }
-    },
-    {
       "name": "preview_ai_task",
       "order": 371,
       "guard": null,
@@ -5860,31 +5785,6 @@
       }
     },
     {
-      "name": "prepare_paper_reading_bootstrap",
-      "order": 374,
-      "guard": null,
-      "source": {
-        "file": "app/paper_history.rs",
-        "line": 22,
-        "sha256": "2b999e470a12f1ee1275e676ba2f3f494c7bd5e06bf9569d96578d5f91fdd1e9",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "paper_id",
-            "type": "String"
-          },
-          {
-            "name": "attachment_ids",
-            "type": "Vec<String>"
-          }
-        ],
-        "result": "-> Result<Value, Value>"
-      }
-    },
-    {
       "name": "start_paper_analysis_workflow",
       "order": 375,
       "guard": null,
@@ -5943,31 +5843,6 @@
       }
     },
     {
-      "name": "get_paper_analysis_workflow",
-      "order": 377,
-      "guard": null,
-      "source": {
-        "file": "core/runtime_plugins/literature_analysis/commands.rs",
-        "line": 63,
-        "sha256": "41a35fd9c37f219ee67170427c64bdb592f5e22827ebf48e01ce966d021c93e1",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "manager",
-            "type": "State<'_, PaperAnalysisWorkflowManager>"
-          },
-          {
-            "name": "workflow_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<PaperAnalysisWorkflow, Value>"
-      }
-    },
-    {
       "name": "get_latest_paper_analysis_workflow",
       "order": 378,
       "guard": null,
@@ -5990,90 +5865,6 @@
           }
         ],
         "result": "-> Result<Option<PaperAnalysisWorkflow>, Value>"
-      }
-    },
-    {
-      "name": "list_paper_ai_reading_sessions",
-      "order": 379,
-      "guard": null,
-      "source": {
-        "file": "app/paper_history.rs",
-        "line": 37,
-        "sha256": "2b999e470a12f1ee1275e676ba2f3f494c7bd5e06bf9569d96578d5f91fdd1e9",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "paper_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<Value, Value>"
-      }
-    },
-    {
-      "name": "get_paper_ai_reading_session",
-      "order": 380,
-      "guard": null,
-      "source": {
-        "file": "app/paper_history.rs",
-        "line": 44,
-        "sha256": "2b999e470a12f1ee1275e676ba2f3f494c7bd5e06bf9569d96578d5f91fdd1e9",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "session_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<Value, Value>"
-      }
-    },
-    {
-      "name": "get_paper_ai_reading_turn_debug_data",
-      "order": 381,
-      "guard": null,
-      "source": {
-        "file": "app/paper_history.rs",
-        "line": 51,
-        "sha256": "2b999e470a12f1ee1275e676ba2f3f494c7bd5e06bf9569d96578d5f91fdd1e9",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "turn_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<Value, Value>"
-      }
-    },
-    {
-      "name": "delete_paper_ai_reading_session",
-      "order": 382,
-      "guard": null,
-      "source": {
-        "file": "app/paper_history.rs",
-        "line": 58,
-        "sha256": "2b999e470a12f1ee1275e676ba2f3f494c7bd5e06bf9569d96578d5f91fdd1e9",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "session_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<Value, Value>"
       }
     },
     {
@@ -6120,27 +5911,6 @@
           }
         ],
         "result": "-> Result<Option<AiRun>, AiCommandError>"
-      }
-    },
-    {
-      "name": "list_ai_runs",
-      "order": 385,
-      "guard": null,
-      "source": {
-        "file": "core/ai/commands.rs",
-        "line": 543,
-        "sha256": "fda1b609a57f379dd4630c88e170d6b8b3b9000dd7c8970a39174535dfcc1024",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "limit",
-            "type": "Option<i64>"
-          }
-        ],
-        "result": "-> Result<Vec<AiRun>, AiCommandError>"
       }
     },
     {
@@ -6257,132 +6027,6 @@
       }
     },
     {
-      "name": "confirm_ai_paper_review",
-      "order": 391,
-      "guard": null,
-      "source": {
-        "file": "app/paper_confirmation.rs",
-        "line": 61,
-        "sha256": "8ecfe98374ac6989b73af30535e844e30c769cd6545f2b1f4d6e956b314b1035",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "draft",
-            "type": "AiPaperReviewConfirmationDraft"
-          }
-        ],
-        "result": "-> Result<AiPaperReviewConfirmationResult, AiCommandError>"
-      }
-    },
-    {
-      "name": "undo_ai_paper_review_confirmation",
-      "order": 392,
-      "guard": null,
-      "source": {
-        "file": "app/paper_confirmation.rs",
-        "line": 68,
-        "sha256": "8ecfe98374ac6989b73af30535e844e30c769cd6545f2b1f4d6e956b314b1035",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "draft",
-            "type": "AiPaperReviewConfirmationUndoDraft"
-          }
-        ],
-        "result": "-> Result<AiPaperReviewConfirmationResult, AiCommandError>"
-      }
-    },
-    {
-      "name": "decide_ai_candidate",
-      "order": 393,
-      "guard": null,
-      "source": {
-        "file": "app/candidate_review.rs",
-        "line": 16,
-        "sha256": "8fb52fc79147d3a26fd323b10a9e9edcf08982636fce2b1d78d4a767c2fdeaa9",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "draft",
-            "type": "AiReviewDecisionDraft"
-          }
-        ],
-        "result": "-> Result<AiCandidate, AiCommandError>"
-      }
-    },
-    {
-      "name": "decide_ai_suggestion_item",
-      "order": 394,
-      "guard": null,
-      "source": {
-        "file": "app/candidate_review.rs",
-        "line": 35,
-        "sha256": "8fb52fc79147d3a26fd323b10a9e9edcf08982636fce2b1d78d4a767c2fdeaa9",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "draft",
-            "type": "AiSuggestionItemDecisionDraft"
-          }
-        ],
-        "result": "-> Result<AiCandidate, AiCommandError>"
-      }
-    },
-    {
-      "name": "decide_ai_paper_concept_item",
-      "order": 395,
-      "guard": null,
-      "source": {
-        "file": "app/candidate_review.rs",
-        "line": 54,
-        "sha256": "8fb52fc79147d3a26fd323b10a9e9edcf08982636fce2b1d78d4a767c2fdeaa9",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "draft",
-            "type": "AiSuggestionItemDecisionDraft"
-          }
-        ],
-        "result": "-> Result<AiCandidate, AiCommandError>"
-      }
-    },
-    {
-      "name": "record_ai_citation_assessment",
-      "order": 396,
-      "guard": null,
-      "source": {
-        "file": "core/ai/commands.rs",
-        "line": 445,
-        "sha256": "fda1b609a57f379dd4630c88e170d6b8b3b9000dd7c8970a39174535dfcc1024",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "draft",
-            "type": "AiCitationAssessmentDraft"
-          }
-        ],
-        "result": "-> Result<AiCandidate, AiCommandError>"
-      }
-    },
-    {
       "name": "record_ai_evidence_inspection",
       "order": 397,
       "guard": null,
@@ -6409,90 +6053,6 @@
           }
         ],
         "result": "-> Result<bool, AiCommandError>"
-      }
-    },
-    {
-      "name": "record_ai_attention_feedback",
-      "order": 398,
-      "guard": null,
-      "source": {
-        "file": "core/ai/commands.rs",
-        "line": 488,
-        "sha256": "fda1b609a57f379dd4630c88e170d6b8b3b9000dd7c8970a39174535dfcc1024",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "draft",
-            "type": "AiAttentionFeedbackDraft"
-          }
-        ],
-        "result": "-> Result<AiAttentionFeedback, AiCommandError>"
-      }
-    },
-    {
-      "name": "create_ai_candidate_summary_version",
-      "order": 399,
-      "guard": null,
-      "source": {
-        "file": "core/ai/commands.rs",
-        "line": 502,
-        "sha256": "fda1b609a57f379dd4630c88e170d6b8b3b9000dd7c8970a39174535dfcc1024",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "draft",
-            "type": "AiCandidateSummaryVersionDraft"
-          }
-        ],
-        "result": "-> Result<AiCandidate, AiCommandError>"
-      }
-    },
-    {
-      "name": "select_ai_candidate_summary_version",
-      "order": 400,
-      "guard": null,
-      "source": {
-        "file": "core/ai/commands.rs",
-        "line": 511,
-        "sha256": "fda1b609a57f379dd4630c88e170d6b8b3b9000dd7c8970a39174535dfcc1024",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "draft",
-            "type": "AiCandidateSummarySelectionDraft"
-          }
-        ],
-        "result": "-> Result<AiCandidate, AiCommandError>"
-      }
-    },
-    {
-      "name": "discard_other_ai_candidate_summary_versions",
-      "order": 401,
-      "guard": null,
-      "source": {
-        "file": "core/ai/commands.rs",
-        "line": 520,
-        "sha256": "fda1b609a57f379dd4630c88e170d6b8b3b9000dd7c8970a39174535dfcc1024",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "draft",
-            "type": "AiCandidateSummaryDiscardDraft"
-          }
-        ],
-        "result": "-> Result<AiCandidate, AiCommandError>"
       }
     },
     {
@@ -8433,27 +7993,6 @@
           }
         ],
         "result": "-> Result<bool, Value>"
-      }
-    },
-    {
-      "name": "get_concept_retrieval_trace",
-      "order": 520,
-      "guard": null,
-      "source": {
-        "file": "core/runtime_plugins/literature_retrieval/commands.rs",
-        "line": 71,
-        "sha256": "1be10256c00edd2e4bb273613b178fa3f85fb6f025e1ead0d3944db7bef7324f",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "trace_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<ConceptRetrievalPreview, Value>"
       }
     },
     {

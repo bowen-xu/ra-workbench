@@ -8,7 +8,6 @@ import {DataError} from '../../src/data-interface/error.mts';
 import {KnowledgeRouteError} from '../../src/ai/knowledge-contracts.mts';
 import {Error as IndexError} from '../../src/runtime-plugins/literature-index/failure.mts';
 import {native as workflowNative} from '../../src/runtime-plugins/literature-analysis/workflow-failure.mts';
-import {ConceptFailure} from '../../src/runtime-plugins/literature-concepts/failure.mts';
 import {ReadingUnitFailure} from '../../src/runtime-plugins/literature-reading-units/failure.mts';
 import {host, consumption} from '../../src/agent/note-submission/native-diagnostic.mts';
 import {Resource} from '../../src/agent/note-submission/source.mts';
@@ -30,10 +29,10 @@ const nativeConversions: readonly ((cause: unknown) => unknown)[] = [
   cause => host(receipt, packageKey, cause),
 ];
 const dataConversions: readonly ((cause: unknown) => unknown)[] = [
-  cause => ConceptFailure.data('read', cause), cause => ReadingUnitFailure.data('read', cause),
+  cause => ReadingUnitFailure.data('read', cause),
 ];
 const owners: readonly ((cause: unknown) => NativeHostError)[] = [
-  cause => ConceptFailure.owner(cause).native(), cause => ReadingUnitFailure.owner(cause).native(),
+  cause => ReadingUnitFailure.owner(cause).native(),
 ];
 function rejectsUnrecognized(conversions: readonly ((cause: unknown) => unknown)[], values: readonly unknown[]) {
   for (const convert of conversions) for (const value of values) {
@@ -60,8 +59,7 @@ test('unrecognized Native failures propagate unchanged instead of becoming malfo
 });
 
 test('data conversion entries preserve the actual PluginDataError and committed progress', () => {
-  const cause = dataError(), concept = ConceptFailure.data('read', cause), reading = ReadingUnitFailure.data('read', cause);
-  assert.deepEqual(concept.problem, {kind: 'data', diagnostic: cause}); assert.equal(concept.native().dataError, cause);
+  const cause = dataError(), reading = ReadingUnitFailure.data('read', cause);
   assert.deepEqual(reading.problem, {kind: 'data', diagnostic: cause}); assert.equal(reading.native().dataError, cause);
 });
 

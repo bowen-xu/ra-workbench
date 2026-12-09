@@ -12,10 +12,9 @@ for (const group of ['reading-original', 'structured-original']) {
   const files = (await readdir(directory)).filter(file => file.endsWith('.test.mjs')).sort();
   tests.push(...files.map(file => path.join(directory, file)));
 }
-if (tests.length !== 16) throw new Error('CORE_AI_READING_ORIGINAL_INVENTORY_MISMATCH');
-tests.push(path.join(root, 'services/core/lib/tests/contracts/ai-reading-table-json.test.mjs'));
+if (tests.length !== 15) throw new Error('CORE_AI_READING_ORIGINAL_INVENTORY_MISMATCH');
 execFileSync(process.execPath, ['--no-experimental-strip-types', '--test', '--test-concurrency=1',
   '--test-timeout=90000', ...tests],
 {cwd: root, stdio: 'inherit', env: {...process.env, RA_CORE_TEST_SQL_ADAPTER: 'worker'}});
-console.info(JSON.stringify({status: 'passed', originalTestFiles: tests.length - 1, regressionTestFiles: 1, emittedJavaScript: true,
+console.info(JSON.stringify({status: 'passed', originalTestFiles: tests.length, regressionTestFiles: 0, emittedJavaScript: true,
   sqlAdapter: 'worker', completeCoreAcceptance: false}));

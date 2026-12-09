@@ -14,7 +14,6 @@ export type {NativeResult, StorageMutationDiagnostic} from './diagnostics.mts';
 export {NativeProfile} from './profile.mts';
 export {CleanupGuard} from './retirement.mts';
 export {SafeDatabaseError} from './safe-database-error.mts';
-export {acceptTrashCleanup} from './package.mts';
 export type NativePreviewError = NativeHostError;
 type WritingCall = {readonly kind: 'legacyPreview' | 'projectPreview'; readonly sourcePath: string} | {readonly kind: 'projectDecision'; readonly input: Input};
 type WritingReply = {readonly kind: 'preview'; readonly preview: ImportPreview} | {readonly kind: 'project'; readonly output: DecidedProject};

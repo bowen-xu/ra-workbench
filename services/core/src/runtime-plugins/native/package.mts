@@ -92,11 +92,6 @@ async function requireCapability(catalog: RuntimePluginCatalog, key: string, bas
 }
 const literaturePackage = (catalog: RuntimePluginCatalog, key: string) => accept(catalog, key, NativeProfile.SourceTrace);
 export async function acceptCatalog(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {return requireCapability(catalog, key, literaturePackage, sdk.catalog.CAPABILITY_ID, '所选文献包未声明完整题录读取方法。');}
-export async function acceptCatalogSave(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {return requireCapability(catalog, key, acceptCatalog, sdk.catalog_save.CAPABILITY_ID, '所选文献包未声明题录保存方法。');}
-export async function acceptNalQueries(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {return requireCapability(catalog, key, literaturePackage, sdk.nal_query.CAPABILITY_ID, '所选文献包未声明查询集合读取／保存方法。');}
-export async function acceptNalBootstrap(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {return requireCapability(catalog, key, literaturePackage, sdk.nal_bootstrap.CAPABILITY_ID, '所选文献包未声明关系网络启动／读取方法。');}
-export async function acceptNalAnnotation(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {return requireCapability(catalog, key, literaturePackage, sdk.nal_annotation_prepare.CAPABILITY_ID, '所选文献包未声明单份批注笔记方法。');}
-export async function acceptNalMutation(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {return requireCapability(catalog, key, literaturePackage, sdk.nal_mutation.CAPABILITY_ID, '所选文献包未声明关系网络修改方法。');}
 export function coreRequirementsMatch(actual: readonly CoreRequirement[], expected: readonly string[]): boolean {
   return actual.length === expected.length && actual.every(requirement => requirement.version === 1 && requirement.provider === 'core' && expected.includes(requirement.id))
     && new Set(actual.map(requirement => requirement.id)).size === expected.length;
@@ -120,24 +115,8 @@ export function profileError(profile: NativeProfile): NativeHostError {
 
 export {acceptAnalysisHistory} from './package/analysis-history.mts';
 export {acceptAnalysisWorkflow} from './package/analysis-workflow.mts';
-export {acceptAttachments, acceptPdfImport} from './package/attachments.mts';
+export {acceptAttachments} from './package/attachments.mts';
 export {acceptBrowserCapture} from './package/browser-capture.mts';
-export {acceptConcepts} from './package/concepts.mts';
 export {acceptContextMetadata} from './package/context-metadata.mts';
-export {acceptDerivedViews} from './package/derived-views.mts';
-export {acceptDoi} from './package/doi.mts';
-export {acceptDuplicateMerge} from './package/duplicate-merge.mts';
-export {acceptDuplicateReview} from './package/duplicate-review.mts';
-export {acceptDuplicateUndo} from './package/duplicate-undo.mts';
-export {acceptEvidenceMatrix} from './package/evidence-matrix.mts';
-export {acceptEvidenceRead} from './package/evidence-read.mts';
-export {acceptEvidenceWrite} from './package/evidence-write.mts';
-export {acceptLiteratureLifecycle} from './package/literature-lifecycle.mts';
-export {acceptMetadata} from './package/metadata.mts';
 export {acceptPaperConfirmation} from './package/paper-confirmation.mts';
-export {acceptReadingEvidence, acceptHbsValidation, acceptUnreviewedSelection, acceptEditableTemplate, acceptPaperContext, acceptPaperContextPreview, acceptPaperContextPrepare, acceptPaperRetrievalTrace, acceptConceptRetrieval, acceptSemanticIndex} from './package/reading-evidence.mts';
-export {acceptReadingHistory} from './package/reading-history.mts';
-export {acceptReadingUnits} from './package/reading-units.mts';
-export {acceptReferenceRecords} from './package/reference-records.mts';
-export {acceptTrashCleanup} from './package/trash-cleanup.mts';
-export {acceptImportJobs, acceptBibtex} from './package/import-jobs.mts';
+export {acceptReadingEvidence, acceptHbsValidation, acceptUnreviewedSelection, acceptEditableTemplate, acceptPaperContext, acceptPaperContextPreview, acceptPaperContextPrepare, acceptConceptRetrieval, acceptSemanticIndex} from './package/reading-evidence.mts';

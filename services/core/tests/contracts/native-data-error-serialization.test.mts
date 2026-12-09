@@ -45,10 +45,10 @@ test('Native Serialize-only entry requires its original owner and preserves i32 
 
 test('Native generic diagnostic options retain their original omission and revision validation', () => {
   const error = NativeHostError.new('synthetic', 'safe');
-  error.relations = {phase: 'synthetic', outcome: 'unknown', objectId: null, revision: null, databaseError: null, rollbackError: null};
+  error.paperConfirmation = {phase: 'synthetic', outcome: 'unknown', objectId: null, revision: null, databaseError: null, rollbackError: null};
   const body = new TextDecoder().decode(NativeHostErrorSerde.encode(error));
-  assert.equal(body.includes('"relations":{"phase":"synthetic","outcome":"unknown"}'), true);
-  error.relations = {...error.relations, revision: 9223372036854775808n};
+  assert.equal(body.includes('"paperConfirmation":{"phase":"synthetic","outcome":"unknown"}'), true);
+  error.paperConfirmation = {...error.paperConfirmation, revision: 9223372036854775808n};
   assert.throws(() => NativeHostErrorSerde.encode(error), TypeError);
 });
 
@@ -56,10 +56,10 @@ test('Native-owned direct and generic safe database fields use their existing in
   const error = NativeHostError.new('storage_error', 'safe message');
   const cause = Object.assign(new Error('PRIVATE_SYNTHETIC_SQL'), {errno: 23});
   const diagnostic = SafeDatabaseError.sql('synthetic', cause);
-  for (const key of ['saveDatabaseError', 'saveRollbackError', 'queryDatabaseError', 'queryRollbackError', 'bootstrapRollbackError', 'annotationRollbackError', 'mutationRollbackError', 'duplicateDatabaseError'] as const) error[key] = diagnostic;
-  error.relations = {phase: 'synthetic', outcome: 'unknown', objectId: null, revision: null, databaseError: diagnostic, rollbackError: diagnostic};
+  for (const key of ['saveDatabaseError', 'saveRollbackError', 'queryDatabaseError'] as const) error[key] = diagnostic;
+  error.paperConfirmation = {phase: 'synthetic', outcome: 'unknown', objectId: null, revision: null, databaseError: diagnostic, rollbackError: diagnostic};
   const body = new TextDecoder().decode(NativeHostErrorSerde.encode(error));
-  assert.equal((body.match(/"sqliteExtendedCode":23/g) ?? []).length, 10);
+  assert.equal((body.match(/"sqliteExtendedCode":23/g) ?? []).length, 5);
   assert.equal(body.includes('"sqliteExtendedCode":23.0'), false); assert.equal(body.includes('PRIVATE_SYNTHETIC_SQL'), false);
   assert.equal(error.saveDatabaseError, diagnostic); assert.doesNotThrow(() => JSON.stringify(error));
 });

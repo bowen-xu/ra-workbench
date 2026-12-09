@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {runMut} from '../../../../../src/data-interface/guarded-transaction.mts';
 import {createPageWithPaperIn} from '../../../../../src/notes/index.mts';
-import {tasks} from '../service-reference-original-fixture.mts';
+import {tasks} from '../service-doi-original-fixture.mts';
 import {Fixture, timeout, WAIT} from './fixture.mts';
 import {withDb} from './data.mts';
 import {SQL} from './non-actual-foundations-resources.mts';

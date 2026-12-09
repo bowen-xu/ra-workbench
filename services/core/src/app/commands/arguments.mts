@@ -115,21 +115,11 @@ import {DeleteRequestSerde as codec146} from "../../agent/deletion-commands.mts"
 import {DoclingSettingsDraftSerde as codec148} from "../../docling/model.mts";
 import {LlmProviderConfigDraftSerde as codec149} from "../../ai/model.wire.mts";
 import {LlmModelRouteDraftSerde as codec150} from "../../ai/model.wire.mts";
-import {AiProviderSettingsDraftSerde as codec151} from "../../ai/model.wire.mts";
 import {AiTaskSpecDraftSerde as codec152} from "@research-assistant/workbench-backend-sdk/generation";
 import {PaperAnalysisStartDraftSerde as codec153} from "../../ai/paper-analysis-contracts.wire.mts";
 import {AiCandidateRevisionDraftSerde as codec154} from "@research-assistant/workbench-backend-sdk/candidate-review/contracts";
 import {AiOverviewFieldConfirmationDraftSerde as codec155} from "@research-assistant/workbench-backend-sdk/paper-confirmation/contracts";
 import {AiOverviewConfirmationUndoDraftSerde as codec156} from "@research-assistant/workbench-backend-sdk/paper-confirmation/contracts";
-import {AiPaperReviewConfirmationDraftSerde as codec157} from "@research-assistant/workbench-backend-sdk/paper-confirmation/contracts";
-import {AiPaperReviewConfirmationUndoDraftSerde as codec158} from "@research-assistant/workbench-backend-sdk/paper-confirmation/contracts";
-import {AiReviewDecisionDraftSerde as codec159} from "@research-assistant/workbench-backend-sdk/candidate-review/contracts";
-import {AiSuggestionItemDecisionDraftSerde as codec160} from "@research-assistant/workbench-backend-sdk/candidate-review/items";
-import {AiCitationAssessmentDraftSerde as codec161} from "@research-assistant/workbench-backend-sdk/candidate-review/contracts";
-import {AiAttentionFeedbackDraftSerde as codec162} from "../../ai/model.wire.mts";
-import {AiCandidateSummaryVersionDraftSerde as codec163} from "../../ai/model.wire.mts";
-import {AiCandidateSummarySelectionDraftSerde as codec164} from "../../ai/model.wire.mts";
-import {AiCandidateSummaryDiscardDraftSerde as codec165} from "../../ai/model.wire.mts";
 import {ProjectDraftSerde as codec166} from "../../project.mts";
 import {NoteListQuerySerde as codec167} from "../../notes/model.mts";
 import {ReorderFavoritesSerde as codec168} from "../../notes/favorites.mts";
@@ -251,13 +241,10 @@ import type * as source133 from "../../content/index.mts";
 import type * as source134 from "../../docling/index.mts";
 import type * as source135 from "../../ai/index.mts";
 import type * as source136 from "../../ai/codex-model-catalog/commands.mts";
-import type * as source137 from "../model-settings.mts";
 import type * as source138 from "../../ai/paper-context/prepare.mts";
-import type * as source139 from "../paper-history.mts";
 import type * as source140 from "../../runtime-plugins/literature-analysis/commands.mts";
 import type * as source141 from "../paper-portrait-history.mts";
 import type * as source142 from "../paper-confirmation.mts";
-import type * as source143 from "../candidate-review.mts";
 import type * as source144 from "../../notes/index.mts";
 import type * as source145 from "../../notes/agent-context.mts";
 import type * as source153 from "../../agent/note-queue-preview.mts";
@@ -528,40 +515,20 @@ export const commandArgumentCodecs = {
   "fetch_llm_provider_models": defineSerde<{readonly "providerId": Parameters<typeof source135.fetchLlmProviderModels>[3]; readonly "refresh": Parameters<typeof source135.fetchLlmProviderModels>[5]}>({kind: 'struct', denyUnknown: false, fields: {"providerId": {shape: {kind: 'string'}}, "refresh": {shape: {kind: 'option', item: {kind: 'bool'}}}}}),
   "get_codex_catalog_versions": defineSerde<{readonly "refresh": Parameters<typeof source136.getCodexCatalogVersions>[1]}>({kind: 'struct', denyUnknown: false, fields: {"refresh": {shape: {kind: 'option', item: {kind: 'bool'}}}}}),
   "select_codex_catalog_version": defineSerde<{readonly "version": Parameters<typeof source136.selectCodexCatalogVersion>[1]}>({kind: 'struct', denyUnknown: false, fields: {"version": {shape: {kind: 'string'}}}}),
-  "list_ai_provider_overviews": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
-  "save_ai_provider_settings": defineSerde<{readonly "draft": Parameters<typeof source137.saveAiProviderSettings>[2]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec151.shape}}}}),
-  "test_ai_provider": defineSerde<{readonly "providerId": Parameters<typeof source135.testAiProvider>[3]}>({kind: 'struct', denyUnknown: false, fields: {"providerId": {shape: {kind: 'string'}}}}),
   "preview_ai_task": defineSerde<{readonly "draft": Parameters<typeof source135.previewAiTask>[2]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec152.shape}}}}),
   "start_ai_run": defineSerde<{readonly "draft": Parameters<typeof source135.startAiRun>[4]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec152.shape}}}}),
   "prepare_paper_ai_reading_context": defineSerde<{readonly "paperId": Parameters<typeof source138.preparePaperAiReadingContext>[1]; readonly "attachmentIds": Parameters<typeof source138.preparePaperAiReadingContext>[2]}>({kind: 'struct', denyUnknown: false, fields: {"paperId": {shape: {kind: 'string'}}, "attachmentIds": {shape: {kind: 'array', item: {kind: 'string'}}}}}),
-  "prepare_paper_reading_bootstrap": defineSerde<{readonly "paperId": Parameters<typeof source139.preparePaperReadingBootstrap>[1]; readonly "attachmentIds": Parameters<typeof source139.preparePaperReadingBootstrap>[2]}>({kind: 'struct', denyUnknown: false, fields: {"paperId": {shape: {kind: 'string'}}, "attachmentIds": {shape: {kind: 'array', item: {kind: 'string'}}}}}),
   "start_paper_analysis_workflow": defineSerde<{readonly "draft": Parameters<typeof source140.startPaperAnalysisWorkflow>[5]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec153.shape}}}}),
   "cancel_paper_analysis_workflow": defineSerde<{readonly "clientRequestId": Parameters<typeof source140.cancelPaperAnalysisWorkflow>[1]}>({kind: 'struct', denyUnknown: false, fields: {"clientRequestId": {shape: {kind: 'string'}}}}),
-  "get_paper_analysis_workflow": defineSerde<{readonly "workflowId": Parameters<typeof source140.getPaperAnalysisWorkflow>[2]}>({kind: 'struct', denyUnknown: false, fields: {"workflowId": {shape: {kind: 'string'}}}}),
   "get_latest_paper_analysis_workflow": defineSerde<{readonly "paperId": Parameters<typeof source140.getLatestPaperAnalysisWorkflow>[2]}>({kind: 'struct', denyUnknown: false, fields: {"paperId": {shape: {kind: 'string'}}}}),
-  "list_paper_ai_reading_sessions": defineSerde<{readonly "paperId": Parameters<typeof source139.listPaperAiReadingSessions>[1]}>({kind: 'struct', denyUnknown: false, fields: {"paperId": {shape: {kind: 'string'}}}}),
-  "get_paper_ai_reading_session": defineSerde<{readonly "sessionId": Parameters<typeof source139.getPaperAiReadingSession>[1]}>({kind: 'struct', denyUnknown: false, fields: {"sessionId": {shape: {kind: 'string'}}}}),
-  "get_paper_ai_reading_turn_debug_data": defineSerde<{readonly "turnId": Parameters<typeof source139.getPaperAiReadingTurnDebugData>[1]}>({kind: 'struct', denyUnknown: false, fields: {"turnId": {shape: {kind: 'string'}}}}),
-  "delete_paper_ai_reading_session": defineSerde<{readonly "sessionId": Parameters<typeof source139.deletePaperAiReadingSession>[1]}>({kind: 'struct', denyUnknown: false, fields: {"sessionId": {shape: {kind: 'string'}}}}),
   "get_ai_run": defineSerde<{readonly "runId": Parameters<typeof source135.getAiRun>[2]}>({kind: 'struct', denyUnknown: false, fields: {"runId": {shape: {kind: 'string'}}}}),
   "get_latest_paper_portrait_run": defineSerde<{readonly "paperId": Parameters<typeof source141.getLatestPaperPortraitRun>[1]}>({kind: 'struct', denyUnknown: false, fields: {"paperId": {shape: {kind: 'string'}}}}),
-  "list_ai_runs": defineSerde<{readonly "limit": Parameters<typeof source135.listAiRuns>[1]}>({kind: 'struct', denyUnknown: false, fields: {"limit": {shape: {kind: 'option', item: {kind: 'i64'}}}}}),
   "cancel_ai_run": defineSerde<{readonly "runId": Parameters<typeof source135.cancelAiRun>[2]}>({kind: 'struct', denyUnknown: false, fields: {"runId": {shape: {kind: 'string'}}}}),
   "list_ai_candidates": defineSerde<{readonly "projectId": Parameters<typeof source135.listAiCandidates>[1]; readonly "paperId": Parameters<typeof source135.listAiCandidates>[2]}>({kind: 'struct', denyUnknown: false, fields: {"projectId": {shape: {kind: 'option', item: {kind: 'string'}}}, "paperId": {shape: {kind: 'option', item: {kind: 'string'}}}}}),
   "revise_ai_candidate": defineSerde<{readonly "draft": Parameters<typeof source135.reviseAiCandidate>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec154.shape}}}}),
   "confirm_ai_overview_fields": defineSerde<{readonly "draft": Parameters<typeof source142.confirmAiOverviewFields>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec155.shape}}}}),
   "undo_ai_overview_confirmation": defineSerde<{readonly "draft": Parameters<typeof source142.undoAiOverviewConfirmation>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec156.shape}}}}),
-  "confirm_ai_paper_review": defineSerde<{readonly "draft": Parameters<typeof source142.confirmAiPaperReview>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec157.shape}}}}),
-  "undo_ai_paper_review_confirmation": defineSerde<{readonly "draft": Parameters<typeof source142.undoAiPaperReviewConfirmation>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec158.shape}}}}),
-  "decide_ai_candidate": defineSerde<{readonly "draft": Parameters<typeof source143.decideAiCandidate>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec159.shape}}}}),
-  "decide_ai_suggestion_item": defineSerde<{readonly "draft": Parameters<typeof source143.decideAiSuggestionItem>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec160.shape}}}}),
-  "decide_ai_paper_concept_item": defineSerde<{readonly "draft": Parameters<typeof source143.decideAiPaperConceptItem>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec160.shape}}}}),
-  "record_ai_citation_assessment": defineSerde<{readonly "draft": Parameters<typeof source135.recordAiCitationAssessment>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec161.shape}}}}),
   "record_ai_evidence_inspection": defineSerde<{readonly "candidateId": Parameters<typeof source135.recordAiEvidenceInspection>[1]; readonly "candidateRevision": Parameters<typeof source135.recordAiEvidenceInspection>[2]; readonly "evidenceItemId": Parameters<typeof source135.recordAiEvidenceInspection>[3]}>({kind: 'struct', denyUnknown: false, fields: {"candidateId": {shape: {kind: 'string'}}, "candidateRevision": {shape: {kind: 'i64'}}, "evidenceItemId": {shape: {kind: 'string'}}}}),
-  "record_ai_attention_feedback": defineSerde<{readonly "draft": Parameters<typeof source135.recordAiAttentionFeedback>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec162.shape}}}}),
-  "create_ai_candidate_summary_version": defineSerde<{readonly "draft": Parameters<typeof source135.createAiCandidateSummaryVersion>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec163.shape}}}}),
-  "select_ai_candidate_summary_version": defineSerde<{readonly "draft": Parameters<typeof source135.selectAiCandidateSummaryVersion>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec164.shape}}}}),
-  "discard_other_ai_candidate_summary_versions": defineSerde<{readonly "draft": Parameters<typeof source135.discardOtherAiCandidateSummaryVersions>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec165.shape}}}}),
   "create_project": defineSerde<{readonly "draft": Parameters<typeof source131.createProject>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec166.shape}}}}),
   "list_note_pages": defineSerde<{readonly "query": Parameters<typeof source144.listNotePages>[1]}>({kind: 'struct', denyUnknown: false, fields: {"query": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => codec167.shape}}}}}),
   "list_note_favorites": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
@@ -650,6 +617,5 @@ export const commandArgumentCodecs = {
   "rebuild_semantic_index": defineSerde<{readonly "embeddingSpaceId": Parameters<typeof source174.rebuildSemanticIndex>[1]}>({kind: 'struct', denyUnknown: false, fields: {"embeddingSpaceId": {shape: {kind: 'string'}}}}),
   "preview_concept_retrieval": defineSerde<{readonly "draft": Parameters<typeof source175.previewConceptRetrieval>[3]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec224.shape}}}}),
   "cancel_concept_retrieval_preview": defineSerde<{readonly "clientRequestId": Parameters<typeof source175.cancelConceptRetrievalPreview>[1]}>({kind: 'struct', denyUnknown: false, fields: {"clientRequestId": {shape: {kind: 'string'}}}}),
-  "get_concept_retrieval_trace": defineSerde<{readonly "traceId": Parameters<typeof source175.getConceptRetrievalTrace>[1]}>({kind: 'struct', denyUnknown: false, fields: {"traceId": {shape: {kind: 'string'}}}}),
   "confirm_app_quit": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
 } as const;

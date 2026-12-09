@@ -2,15 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   decodeAiCredentialSummary,
-  decodeAiProviderOverview,
   decodeAiRun,
   decodeAiTaskPreview,
   decodeLlmConfiguration,
   decodeLlmProviderModels,
-  decodePaperAiReadingCancelResult,
-  decodePaperAiReadingSessionDetail,
-  decodePaperAiReadingSteerResult,
-  decodePaperAiReadingTurnDebugData,
   decodePaperAnalysisWorkflow,
 } from "./aiDecoders";
 
@@ -60,79 +55,7 @@ describe("AI IPC decoders", () => {
     expect(decodePaperAnalysisWorkflow({ ...singleStage, activeClientRequestId: 123 })).toBeUndefined();
   });
 
-  it("decodes raw paper-reading debug records without assuming their provider shape", () => {
-    const request = { messages: [{ role: "system", content: "prompt" }] };
-    const response = { events: [{ delta: "answer" }] };
-    expect(decodePaperAiReadingTurnDebugData({ turnId: "turn", rawRequest: request, rawResponse: response }))
-      .toEqual({ turnId: "turn", rawRequest: request, rawResponse: response });
-    expect(decodePaperAiReadingTurnDebugData({ turnId: "turn", rawRequest: request }))
-      .toBeUndefined();
-  });
-
-  it("decodes per-turn model and real context-window snapshots", () => {
-    const session = {
-      id: "session", paperId: "paper", contextSnapshotId: "paper-context-hash",
-      attachmentIds: ["attachment"], parseRunIds: ["parse"],
-      providerId: "openai", modelId: "gpt-5.5", reasoningEffort: "high",
-      bootstrapKind: "fresh_paper",
-      conceptRetrievalDefault: false,
-      title: "Question", status: "active", createdAt: "now", updatedAt: "now",
-      turns: [{
-        id: "turn", sessionId: "session", ordinal: 0, userMessage: "Question",
-        assistantMessage: "Answer", providerId: "openai", modelId: "gpt-5.5",
-        messages: [
-          { id: "user-1", role: "user", content: "Question" },
-          { id: "assistant-1", role: "assistant", content: "Answer" },
-        ],
-        reasoningEffort: "high", contextWindowTokens: 258_000,
-        contextWindowSource: "provider_runtime", status: "succeeded",
-        conceptRetrievalEnabled: false,
-        inputTokens: 79_000, outputTokens: 2_000, createdAt: "now", finishedAt: "later",
-      }],
-    };
-    const decoded = decodePaperAiReadingSessionDetail(session);
-    expect(decoded?.contextSnapshotId).toBe("paper-context-hash");
-    expect(decoded?.reasoningEffort).toBe("high");
-    expect(decoded?.turns[0]).toMatchObject({
-      reasoningEffort: "high",
-      contextWindowTokens: 258_000,
-      contextWindowSource: "provider_runtime",
-    });
-    expect(decodePaperAiReadingSessionDetail({
-      ...session,
-      turns: [{
-        ...session.turns[0],
-        assistantMessage: "",
-        status: "canceled",
-        errorCode: "canceled",
-        errorMessage: "AI 运行已取消",
-      }],
-    })?.turns[0]?.status).toBe("canceled");
-    expect(decodePaperAiReadingSessionDetail({
-      ...session,
-      turns: [{ ...session.turns[0], contextWindowSource: "invented" }],
-    })).toBeUndefined();
-    expect(decodePaperAiReadingSessionDetail({
-      ...session,
-      bootstrapKind: "structured_history",
-    })).toBeUndefined();
-
-    expect(decodePaperAiReadingSteerResult({
-      status: "accepted",
-      message: { id: "user-steer", role: "user", content: "Focus on the method" },
-    })).toEqual({
-      status: "accepted",
-      message: { id: "user-steer", role: "user", content: "Focus on the method" },
-    });
-    expect(decodePaperAiReadingSteerResult({ status: "accepted" })).toBeUndefined();
-    expect(decodePaperAiReadingCancelResult({
-      accepted: true,
-      resubmitMessages: [{ id: "user-steer", role: "user", content: "Focus on the method" }],
-    })).toEqual({
-      accepted: true,
-      resubmitMessages: [{ id: "user-steer", role: "user", content: "Focus on the method" }],
-    });
-
+  it("decodes model context-window snapshots", () => {
     expect(decodeLlmProviderModels({
       providerId: "qwen",
       models: [{
@@ -154,8 +77,6 @@ describe("AI IPC decoders", () => {
   });
 
   it("rejects malformed provider data instead of trusting TypeScript shapes", () => {
-    expect(decodeAiProviderOverview({ settings: { providerId: "deepseek" }, capabilities: {} }))
-      .toBeUndefined();
     expect(decodeAiCredentialSummary({ providerId: "unknown", configured: true }))
       .toBeUndefined();
   });

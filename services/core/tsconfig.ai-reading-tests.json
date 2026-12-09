@@ -7,8 +7,7 @@
     "src/**/*.mts",
     "src/**/*.ts",
     "tests/original/ai/reading-original/**/*.mts",
-    "tests/original/ai/structured-original/**/*.mts",
-    "tests/contracts/ai-reading-table-json.test.mts"
+    "tests/original/ai/structured-original/**/*.mts"
   ],
   "exclude": []
 }

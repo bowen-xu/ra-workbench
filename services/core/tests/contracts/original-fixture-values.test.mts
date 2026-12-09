@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, rm} from 'node:fs/promises';
 import path from 'node:path';
 import {setImmediate} from 'node:timers/promises';
-import {F64BitsV1} from '@research-assistant/workbench-backend-sdk/duplicate-review';
-import {CatalogOutputSerde, type CatalogOutput} from '@research-assistant/workbench-backend-sdk/catalog';
+import {DuplicateCandidateBitsV1Serde, F64BitsV1, type DuplicateCandidateBitsV1} from '@research-assistant/workbench-backend-sdk/duplicate-review';
 import {EvidenceMatrixDraftSerde} from '@research-assistant/workbench-backend-sdk/evidence-matrix';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
 import {PluginDataError} from '../../src/data-interface/plugin-resources.mts';
@@ -95,14 +94,11 @@ test('owned matrix fixture DTOs retain separate arrays, exact revisions and thei
 });
 
 test('owned codec copies preserve opaque SDK constructors and exact floating point bits', () => {
-  const original: CatalogOutput = {kind: 'duplicateCandidates', items: [{id: 'candidate', leftItemId: 'left', leftTitle: 'Original', rightItemId: 'right', rightTitle: 'Synthetic', reason: 'doi', confidenceBits: F64BitsV1.fromF64(-0)}]};
-  const changed = copyDto(original, CatalogOutputSerde);
-  assert.equal(changed.kind, 'duplicateCandidates');
-  if (changed.kind !== 'duplicateCandidates') assert.fail('wrong copied variant');
-  const row = changed.items[0], initial = original.items[0]; assert.ok(row && initial);
-  row.leftTitle = 'Edited'; assert.equal(initial.leftTitle, 'Original');
-  assert.ok(row.confidenceBits instanceof F64BitsV1); assert.notEqual(row.confidenceBits, initial.confidenceBits);
-  assert.equal(row.confidenceBits.asString(), initial.confidenceBits.asString()); assert.ok(Object.is(row.confidenceBits.toF64(), -0));
+  const original: DuplicateCandidateBitsV1 = {id: 'candidate', leftItemId: 'left', leftTitle: 'Original', rightItemId: 'right', rightTitle: 'Synthetic', reason: 'doi', confidenceBits: F64BitsV1.fromF64(-0)};
+  const changed = copyDto(original, DuplicateCandidateBitsV1Serde);
+  changed.leftTitle = 'Edited'; assert.equal(original.leftTitle, 'Original');
+  assert.ok(changed.confidenceBits instanceof F64BitsV1); assert.notEqual(changed.confidenceBits, original.confidenceBits);
+  assert.equal(changed.confidenceBits.asString(), original.confidenceBits.asString()); assert.ok(Object.is(changed.confidenceBits.toF64(), -0));
 });
 
 

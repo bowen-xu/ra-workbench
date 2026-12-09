@@ -11,7 +11,6 @@ import {readShape} from '@research-assistant/workbench-backend-sdk/serde';
 import {CatalogInputSerde, CatalogOutputSerde, type CatalogInput, type CatalogOutput} from '@research-assistant/workbench-backend-sdk/catalog';
 import * as context from '@research-assistant/workbench-backend-sdk/paper-context';
 import * as previewWire from '@research-assistant/workbench-backend-sdk/paper-context-preview';
-import type {PaperRetrievalInputV1} from '@research-assistant/workbench-backend-sdk/paper-retrieval';
 import {encodePayload, decodePayload, type PaperContextInputV1} from '@research-assistant/workbench-backend-sdk/paper-context-wire';
 import type {RuntimePluginCatalog, RuntimePluginPackage} from '../../../../src/runtime-plugins/index.mts';
 import {PaperContextResources} from '../../../../src/runtime-plugins/literature-context.mts';
@@ -71,9 +70,6 @@ export async function digest(input: context.SnapshotDigestInputV1): Promise<stri
 export async function preview(input: previewWire.PaperContextPreviewInputV1) {
   const output = await policyCatalog({kind: 'preparePaperContext', input: {operation: 'preview', cborBase64: encodePayload(input, previewWire.PaperContextPreviewInputV1Serde)}}); assert.ok(output.kind === 'paperContext', 'context response');
   assert.ok(output.outcome.decision.status === 'previewed', 'preview response'); return decodePayload(output.outcome.decision.decisionCborBase64, previewWire.PaperContextPreviewDecisionV1Serde);
-}
-export async function retrieval(input: PaperRetrievalInputV1) {
-  const output = await policyCatalog({kind: 'decidePaperRetrievalTrace', input}); assert.ok(output.kind === 'paperRetrievalTrace', 'retrieval response'); return output.outcome;
 }
 async function previewFor(catalog: RuntimePluginCatalog, package_: RuntimePluginPackage, input: previewWire.PaperContextPreviewInputV1) {
   const decision = await contextReply(catalog, package_, {operation: 'preview', cborBase64: encodePayload(input, previewWire.PaperContextPreviewInputV1Serde)});

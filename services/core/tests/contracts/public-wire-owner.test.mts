@@ -7,9 +7,6 @@ import sqlite3 from '@appthreat/sqlite3';
 import {decodeJsonValue, encodeJsonValue, type JsonEncodeValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {AiCommandError} from '../../src/ai/error.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
-import {EvidenceWriteDiagnosticSerde, type EvidenceWriteDiagnostic} from '../../src/runtime-plugins/literature-claims/error.wire.mts';
-import {ConceptFailureSerde} from '../../src/runtime-plugins/literature-concepts/failure.wire.mts';
-import {ConceptFailure} from '../../src/runtime-plugins/literature-concepts/failure.mts';
 import {ReadingUnitFailureSerde} from '../../src/runtime-plugins/literature-reading-units/failure.wire.mts';
 import {ReadingUnitFailure} from '../../src/runtime-plugins/literature-reading-units/failure.mts';
 import {Database} from '../../src/data-interface/database.mts';
@@ -30,22 +27,10 @@ test('NativeHostError retains exact request provenance', () => {
   assert.equal(plain(native.toJSON()) !== null, true);
 });
 
-test('evidence diagnostics use the original shared mutation outcome alias', () => {
-  for (const outcome of ['notStarted', 'statementFailed', 'rolledBack', 'committed', 'unknown'] as const) {
-    const value: EvidenceWriteDiagnostic = {phase: 'validation', outcome, objectId: 'object', rollbackError: null, databaseError: null};
-    assert.deepEqual(decodeJsonValue(EvidenceWriteDiagnosticSerde.encode(value)), {phase: 'validation', outcome, objectId: 'object'});
-  }
-});
-
-test('concept and reading diagnostics retain SDK rejections, revisions and optional semantic phase', () => {
-  const concept = new ConceptFailure('validation', {kind: 'domain', diagnostic: 'emptyTerm'});
-  concept.currentRevision = revision; concept.semanticPhase = 'termValidation';
-  assert.deepEqual(decodeJsonValue(ConceptFailureSerde.encode(concept)), concept.toJSON());
+test('reading diagnostics retain SDK rejections and revisions', () => {
   const reading = new ReadingUnitFailure('validation', {kind: 'domain', diagnostic: 'emptyBody'});
   reading.currentRevision = revision; reading.readingUnitId = 'unit'; reading.outcome = 'unknown';
   assert.deepEqual(decodeJsonValue(ReadingUnitFailureSerde.encode(reading)), reading.toJSON());
-  concept.semanticPhase = null;
-  assert.deepEqual(decodeJsonValue(ConceptFailureSerde.encode(concept)), concept.toJSON());
 });
 
 async function store(t: TestContext) {

@@ -5,7 +5,6 @@ import {
   decodeAiCandidate,
   decodeAiCandidateListBestEffort,
   decodeAiOverviewConfirmationResult,
-  decodeAiPaperReviewConfirmationResult,
   decodeAiSuggestionItemDecision,
 } from "./aiCandidateDecoders";
 
@@ -337,30 +336,6 @@ describe("AI candidate IPC decoder", () => {
       { profileId: "philosophical_conceptual", profileVersion: 1 },
     ];
     expect(decodeAiCandidate(overview)).toBeUndefined();
-  });
-
-  it("decodes cross-module paper confirmation batches and partial failures", () => {
-    const result = decodeAiPaperReviewConfirmationResult({
-      batch: {
-        id: "paper-batch", paperId: "paper", projectId: "project",
-        idempotencyKey: "paper-confirm", active: true, createdAt: "now",
-        metadataConfirmations: [{
-          id: "metadata-confirmation", fieldName: "title", active: true, createdAt: "now",
-        }],
-        overviewBatchIds: ["overview-batch"],
-      },
-      candidates: [candidate()],
-      moduleFailures: ["基础信息 title：版本冲突"],
-    });
-    expect(result?.batch.metadataConfirmations[0]?.fieldName).toBe("title");
-    expect(result?.moduleFailures).toHaveLength(1);
-    expect(decodeAiPaperReviewConfirmationResult({
-      batch: {
-        id: "paper-batch", paperId: "paper", idempotencyKey: "paper-confirm",
-        active: false, createdAt: "now", metadataConfirmations: [], overviewBatchIds: [],
-      },
-      candidates: [], moduleFailures: [],
-    })).toBeUndefined();
   });
 
   it("requires a source run for AI retry revisions", () => {

@@ -3,7 +3,7 @@ import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wir
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
 import type {StorageMutationDiagnostic, StorageMutationOutcome} from './storage-mutation.wire.mts';
-import {StorageMutationDiagnosticSerde, StorageMutationOutcomeSerde, storageMutationDiagnosticSerde} from './storage-mutation.wire.mts';
+import {StorageMutationDiagnosticSerde, StorageMutationOutcomeSerde} from './storage-mutation.wire.mts';
 export type {StorageMutationDiagnostic, StorageMutationOutcome} from './storage-mutation.wire.mts';
 export {StorageMutationDiagnosticSerde, StorageMutationOutcomeSerde} from './storage-mutation.wire.mts';
 import type {MatrixDiagnostic} from '../literature-matrix/error.mts';
@@ -15,40 +15,8 @@ import type {SaveOutcome} from "../literature-catalog/save/error.wire.mts";
 import {SaveOutcomeSerde} from "../literature-catalog/save/error.wire.mts";
 import type {QueryOutcome} from "../literature-nal-query/error.wire.mts";
 import {QueryOutcomeSerde} from "../literature-nal-query/error.wire.mts";
-import type {BootstrapOutcome} from "../literature-nal-bootstrap/outcome.wire.mts";
-import {BootstrapOutcomeSerde} from "../literature-nal-bootstrap/outcome.wire.mts";
-import type {BootstrapProblem} from "../literature-nal-bootstrap/outcome.wire.mts";
-import {BootstrapProblemSerde} from "../literature-nal-bootstrap/outcome.wire.mts";
-import type {AnnotationOutcome} from "../literature-nal-annotation/outcome.wire.mts";
-import {AnnotationOutcomeSerde} from "../literature-nal-annotation/outcome.wire.mts";
-import type {AnnotationProblem} from "../literature-nal-annotation/outcome.wire.mts";
-import {AnnotationProblemSerde} from "../literature-nal-annotation/outcome.wire.mts";
-import type {MutationOutcome} from "../literature-nal-mutation/outcome.wire.mts";
-import {MutationOutcomeSerde} from "../literature-nal-mutation/outcome.wire.mts";
-import type {MutationProblem} from "../literature-nal-mutation/outcome.wire.mts";
-import {MutationProblemSerde} from "../literature-nal-mutation/outcome.wire.mts";
-import type {DecisionSqlState} from "../literature-duplicates/execute.wire.mts";
-import {DecisionSqlStateSerde} from "../literature-duplicates/execute.wire.mts";
-import type {UndoFailure} from "../literature-duplicate-undo/outcome.wire.mts";
-import {UndoFailureSerde} from "../literature-duplicate-undo/outcome.wire.mts";
-import type {MergeFailure} from "../literature-duplicate-merge/outcome.wire.mts";
-import {MergeFailureSerde} from "../literature-duplicate-merge/outcome.wire.mts";
-import type {LifecycleFailure} from "../literature-lifecycle/outcome.wire.mts";
-import {LifecycleFailureSerde} from "../literature-lifecycle/outcome.wire.mts";
-import type {TrashCleanupFailure} from "../literature-trash-cleanup/outcome.wire.mts";
-import {TrashCleanupFailureSerde} from "../literature-trash-cleanup/outcome.wire.mts";
-import type {MetadataFailure} from "../literature-metadata/outcome.wire.mts";
-import {MetadataFailureSerde} from "../literature-metadata/outcome.wire.mts";
-import type {ImportJobsProgress} from "../literature-import-jobs/failure.wire.mts";
-import {ImportJobsProgressSerde} from "../literature-import-jobs/failure.wire.mts";
-import type {EvidenceWriteDiagnostic} from "../literature-claims/error.wire.mts";
-import {EvidenceWriteDiagnosticSerde} from "../literature-claims/error.wire.mts";
-import type {ReferenceFailure} from "../literature-reference-records/outcome.wire.mts";
-import {ReferenceFailureSerde} from "../literature-reference-records/outcome.wire.mts";
 import type {AttachmentFailure} from "../literature-attachments/failure.wire.mts";
 import {AttachmentFailureSerde} from "../literature-attachments/failure.wire.mts";
-import type {ConceptFailure} from "../literature-concepts/failure.wire.mts";
-import {ConceptFailureSerde} from "../literature-concepts/failure.wire.mts";
 import type {PreparationDiagnostic} from "../literature-context/preparation.wire.mts";
 import {PreparationDiagnosticSerde} from "../literature-context/preparation.wire.mts";
 import type {ReadingUnitFailure} from "../literature-reading-units/failure.wire.mts";
@@ -86,35 +54,8 @@ export interface NativeHostError {
   readonly "saveRollbackError": (SafeDatabaseError | null);
   readonly "queryOutcome": (QueryOutcome | null);
   readonly "queryDatabaseError": (SafeDatabaseError | null);
-  readonly "queryRollbackError": (SafeDatabaseError | null);
-  readonly "queryErrorKind": (string | null);
-  readonly "queryExpectedRevision": (bigint | null);
-  readonly "bootstrapOutcome": (BootstrapOutcome | null);
-  readonly "bootstrapProblem": (BootstrapProblem | null);
-  readonly "bootstrapRollbackError": (SafeDatabaseError | null);
-  readonly "annotationOutcome": (AnnotationOutcome | null);
-  readonly "annotationProblem": (AnnotationProblem | null);
-  readonly "annotationRollbackError": (SafeDatabaseError | null);
-  readonly "mutationOutcome": (MutationOutcome | null);
-  readonly "mutationProblem": (MutationProblem | null);
-  readonly "mutationRollbackError": (SafeDatabaseError | null);
-  readonly "duplicateSql": (DecisionSqlState | null);
-  readonly "duplicateDatabaseError": (SafeDatabaseError | null);
-  readonly "duplicateUndo": (UndoFailure | null);
-  readonly "duplicateMerge": (MergeFailure | null);
-  readonly "literatureLifecycle": (LifecycleFailure | null);
-  readonly "trashCleanup": (TrashCleanupFailure | null);
-  readonly "literatureMetadata": (MetadataFailure | null);
-  readonly "importJobs": (ImportJobsProgress | null);
-  readonly "evidenceWrite": (EvidenceWriteDiagnostic | null);
-  readonly "derivedView": (StorageMutationDiagnostic | null);
-  readonly "relations": (StorageMutationDiagnostic | null);
-  readonly "conceptIdentity": (StorageMutationDiagnostic | null);
-  readonly "conceptAlgorithm": (StorageMutationDiagnostic<StorageMutationOutcome> | null);
   readonly "evidenceMatrix": (MatrixDiagnostic | null);
-  readonly "referenceRecords": (ReferenceFailure | null);
   readonly "attachments": (AttachmentFailure | null);
-  readonly "concepts": (ConceptFailure | null);
   readonly "currentRevision": (bigint | null);
   readonly "paperPreparation": (PreparationDiagnostic | null);
   readonly "readingUnits": (ReadingUnitFailure | null);
@@ -139,35 +80,8 @@ export const NativeHostErrorSerde = defineSerde<NativeHostError>({kind:'struct',
   "saveRollbackError": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => SafeDatabaseErrorSerde.shape}}, skipNone: true},
   "queryOutcome": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => QueryOutcomeSerde.shape}}, skipNone: true},
   "queryDatabaseError": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => SafeDatabaseErrorSerde.shape}}, skipNone: true},
-  "queryRollbackError": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => SafeDatabaseErrorSerde.shape}}, skipNone: true},
-  "queryErrorKind": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
-  "queryExpectedRevision": {shape: {kind: 'option', item: {kind: 'i64'}}, skipNone: true},
-  "bootstrapOutcome": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => BootstrapOutcomeSerde.shape}}, skipNone: true},
-  "bootstrapProblem": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => BootstrapProblemSerde.shape}}, skipNone: true},
-  "bootstrapRollbackError": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => SafeDatabaseErrorSerde.shape}}, skipNone: true},
-  "annotationOutcome": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => AnnotationOutcomeSerde.shape}}, skipNone: true},
-  "annotationProblem": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => AnnotationProblemSerde.shape}}, skipNone: true},
-  "annotationRollbackError": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => SafeDatabaseErrorSerde.shape}}, skipNone: true},
-  "mutationOutcome": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => MutationOutcomeSerde.shape}}, skipNone: true},
-  "mutationProblem": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => MutationProblemSerde.shape}}, skipNone: true},
-  "mutationRollbackError": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => SafeDatabaseErrorSerde.shape}}, skipNone: true},
-  "duplicateSql": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => DecisionSqlStateSerde.shape}}, skipNone: true},
-  "duplicateDatabaseError": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => SafeDatabaseErrorSerde.shape}}, skipNone: true},
-  "duplicateUndo": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => UndoFailureSerde.shape}}, skipNone: true},
-  "duplicateMerge": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => MergeFailureSerde.shape}}, skipNone: true},
-  "literatureLifecycle": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => LifecycleFailureSerde.shape}}, skipNone: true},
-  "trashCleanup": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => TrashCleanupFailureSerde.shape}}, skipNone: true},
-  "literatureMetadata": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => MetadataFailureSerde.shape}}, skipNone: true},
-  "importJobs": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => ImportJobsProgressSerde.shape}}, skipNone: true},
-  "evidenceWrite": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => EvidenceWriteDiagnosticSerde.shape}}, skipNone: true},
-  "derivedView": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => StorageMutationDiagnosticSerde.shape}}, skipNone: true},
-  "relations": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => StorageMutationDiagnosticSerde.shape}}, skipNone: true},
-  "conceptIdentity": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => StorageMutationDiagnosticSerde.shape}}, skipNone: true},
-  "conceptAlgorithm": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => storageMutationDiagnosticSerde(StorageMutationOutcomeSerde).shape}}, skipNone: true},
   "evidenceMatrix": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => MatrixDiagnosticSerde.shape}}, skipNone: true},
-  "referenceRecords": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => ReferenceFailureSerde.shape}}, skipNone: true},
   "attachments": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => AttachmentFailureSerde.shape}}, skipNone: true},
-  "concepts": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => ConceptFailureSerde.shape}}, skipNone: true},
   "currentRevision": {shape: {kind: 'option', item: {kind: 'i64'}}, skipNone: true},
   "paperPreparation": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => PreparationDiagnosticSerde.shape}}, skipNone: true},
   "readingUnits": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => ReadingUnitFailureSerde.shape}}, skipNone: true},

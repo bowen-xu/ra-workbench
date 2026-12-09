@@ -19,13 +19,13 @@ test('Native error public serialization preserves optional omission and original
   assert.equal(error.toJSON().exitCode, -2147483648);
   assert.equal(error.toJSON().signal, 2147483647);
   assert.doesNotThrow(() => JSON.stringify(error));
-  error.queryExpectedRevision = 9223372036854775807n;
-  error.relations = {phase: 'execution', outcome: 'rolledBack', objectId: null,
+  error.currentRevision = 9223372036854775807n;
+  error.paperConfirmation = {phase: 'execution', outcome: 'rolledBack', objectId: null,
     revision: -9223372036854775808n, databaseError: null, rollbackError: null};
   assert.deepEqual(decodeJsonValue(NativeHostErrorSerde.encode(error)), {
     code: 'synthetic_trace_error', message: 'safe cause', pluginId: NativeProfile.pluginId(NativeProfile.SourceTrace),
-    exitCode: -2147483648n, signal: 2147483647n, queryExpectedRevision: 9223372036854775807n,
-    relations: {phase: 'execution', outcome: 'rolledBack', revision: -9223372036854775808n},
+    exitCode: -2147483648n, signal: 2147483647n, currentRevision: 9223372036854775807n,
+    paperConfirmation: {phase: 'execution', outcome: 'rolledBack', revision: -9223372036854775808n},
   });
   assert.equal('decode' in NativeHostErrorSerde, false);
   error.exitCode = 2147483648;

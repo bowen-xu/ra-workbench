@@ -32,7 +32,9 @@ import {LiteratureTraceService} from '../../../../src/runtime-plugins/literature
 import {literatureFixture, TempDir, readManifest, array} from '../native/package-original-fixture.mts';
 import * as policy from '../../ai/authenticated-original/literature-context-fixture.mts';
 import {resourceDirectory} from './data-original-fixture.mts';
-import {tasks, timeout, rows} from './service-reference-original-fixture.mts';
+import {tasks} from './service-doi-original-fixture.mts';
+import {rows} from './service-nal-lifecycle-original-fixture.mts';
+import {timeout} from './service-original-fixture.mts';
 import {withDb} from './context-metadata-original/data.mts';
 import {HOST, SQL} from './service-structured-source-original-resources.mts';
 export {tasks, rows, withDb, policy, context, PaperContextResources, AppStore, appStoreSourcesDefault, encodePayload, decodeJsonValue, encodeJsonValue, randomUUID, fs, path, delay, SQL};

@@ -40,11 +40,6 @@ export async function acceptPaperContextPrepare(catalog: RuntimePluginCatalog, k
   for (const id of [sdk.paper_context_prepare.CAPABILITY_ID]) if (!hasCapability(package_, id, sdk.paper_context_prepare.CAPABILITY_VERSION)) throw NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_capability_unavailable', "所选文献包未声明阅读资料与截图的准备能力。").package(key);
   return package_;
 }
-export async function acceptPaperRetrievalTrace(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {
-  const package_ = await accept(catalog, key, NativeProfile.SourceTrace);
-  for (const id of [sdk.paper_retrieval.CAPABILITY_ID]) if (!hasCapability(package_, id, sdk.paper_retrieval.CAPABILITY_VERSION)) throw NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_capability_unavailable', "所选文献包未声明论文范围检索预览的纯校验能力。").package(key);
-  return package_;
-}
 export async function acceptConceptRetrieval(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {
   const package_ = await accept(catalog, key, NativeProfile.SourceTrace);
   for (const id of [sdk.concept_retrieval.CAPABILITY_ID]) if (!hasCapability(package_, id, sdk.concept_retrieval.CAPABILITY_VERSION)) throw NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_capability_unavailable', "所选文献包未声明概念检索预览的有限规则。").package(key);

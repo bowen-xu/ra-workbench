@@ -11,9 +11,6 @@ import {
   type AiOverviewConfirmationBatch,
   type AiOverviewConfirmationResult,
   type AiOverviewFieldConfirmation,
-  type AiPaperReviewConfirmationBatch,
-  type AiPaperReviewConfirmationResult,
-  type AiPaperReviewMetadataConfirmation,
   type AiReviewDecision,
   type AiSuggestionItemDecision,
 } from "@research-assistant/core/ai";
@@ -487,54 +484,4 @@ export function decodeAiOverviewConfirmationResult(
     return undefined;
   }
   return { candidate, batch };
-}
-
-function decodePaperReviewMetadataConfirmation(
-  value: unknown,
-): AiPaperReviewMetadataConfirmation | undefined {
-  const data = record(value); if (data === undefined) return undefined;
-  const id = string(data.id); const fieldName = string(data.fieldName);
-  const active = boolean(data.active); const createdAt = string(data.createdAt);
-  const undoneAt = optionalString(data.undoneAt);
-  if (id === undefined || fieldName === undefined || active === undefined
-    || createdAt === undefined || undoneAt === undefined || active !== (undoneAt === null)) {
-    return undefined;
-  }
-  return { id, fieldName, active, createdAt, ...(undoneAt === null ? {} : { undoneAt }) };
-}
-
-function decodePaperReviewConfirmationBatch(
-  value: unknown,
-): AiPaperReviewConfirmationBatch | undefined {
-  const data = record(value); if (data === undefined) return undefined;
-  const id = string(data.id); const paperId = string(data.paperId);
-  const projectId = optionalString(data.projectId); const idempotencyKey = string(data.idempotencyKey);
-  const metadataConfirmations = list(data.metadataConfirmations, decodePaperReviewMetadataConfirmation);
-  const overviewBatchIds = list(data.overviewBatchIds, string);
-  const active = boolean(data.active); const createdAt = string(data.createdAt);
-  const undoneAt = optionalString(data.undoneAt);
-  if (id === undefined || paperId === undefined || projectId === undefined
-    || idempotencyKey === undefined || metadataConfirmations === undefined
-    || overviewBatchIds === undefined || new Set(overviewBatchIds).size !== overviewBatchIds.length
-    || active === undefined || createdAt === undefined || undoneAt === undefined
-    || active !== (undoneAt === null)) return undefined;
-  return {
-    id, paperId, idempotencyKey, metadataConfirmations, overviewBatchIds, active, createdAt,
-    ...(projectId === null ? {} : { projectId }),
-    ...(undoneAt === null ? {} : { undoneAt }),
-  };
-}
-
-export function decodeAiPaperReviewConfirmationResult(
-  value: unknown,
-): AiPaperReviewConfirmationResult | undefined {
-  const data = record(value); if (data === undefined) return undefined;
-  const batch = decodePaperReviewConfirmationBatch(data.batch);
-  const candidates = list(data.candidates, decodeAiCandidate);
-  const moduleFailures = list(data.moduleFailures, string);
-  if (batch === undefined || candidates === undefined || moduleFailures === undefined
-    || candidates.some((candidate) => candidate.evidenceBundle.items.some(
-      (item) => item.paperId !== batch.paperId,
-    ))) return undefined;
-  return { batch, candidates, moduleFailures };
 }

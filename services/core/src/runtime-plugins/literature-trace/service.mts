@@ -43,9 +43,6 @@ import {admitAnalysisOverview as admitAnalysisOverviewImpl} from './service/anal
 import {browserCapture as browserCaptureImpl} from './service/browser-capture.mts';
 import {browserCaptureDeclared as browserCaptureDeclaredImpl} from './service/browser-capture.mts';
 import {buildAnalysisOverviewTask as buildAnalysisOverviewTaskImpl} from './service/analysis-workflow/overview.mts';
-import {decideAnalysisCandidate as decideAnalysisCandidateImpl} from './service/analysis-workflow/review/acceptance.mts';
-import {decidePaperConceptItem as decidePaperConceptItemImpl} from './service/analysis-workflow/review/acceptance.mts';
-import {decideSuggestionItem as decideSuggestionItemImpl} from './service/analysis-workflow/review/acceptance.mts';
 import {latestPortraitRun as latestPortraitRunImpl} from './service/analysis-workflow/portrait.mts';
 import {loadDoclingSnapshot as loadDoclingSnapshotImpl} from './service/analysis-workflow/docling/context.mts';
 import {paperConfirmation as paperConfirmationImpl} from './service/paper-confirmation/runner.mts';
@@ -55,19 +52,15 @@ import {preparePaperContext as preparePaperContextImpl} from './service/paper-pr
 import {preparePaperReadingContext as preparePaperReadingContextImpl} from './service/paper-prepare.mts';
 import {previewAnalysisOverview as previewAnalysisOverviewImpl} from './service/analysis-workflow/overview.mts';
 import {previewPaperContext as previewPaperContextImpl} from './service/paper-preview.mts';
-import {readingHistory as readingHistoryImpl} from './service/reading-history.mts';
-import {recordCandidateCitationAssessment as recordCandidateCitationAssessmentImpl} from './service/analysis-workflow/review.mts';
 import {renderAnalysisTaskPrompt as renderAnalysisTaskPromptImpl} from './service/analysis-workflow/prompt.mts';
 import {renderDoclingOverviewPrompt as renderDoclingOverviewPromptImpl} from './service/analysis-workflow/docling.mts';
 import {reviseAnalysisCandidate as reviseAnalysisCandidateImpl} from './service/analysis-workflow/candidate/revision.mts';
-import {semanticIndexBackfillIn as semanticIndexBackfillInImpl} from './service/semantic-index-runtime.mts';
 export {SourceReadError} from './service/structured-source.mts';
 export type {AttemptFailure} from './service/analysis-workflow/failure.mts';
 import {semanticIndexRequest as semanticIndexRequestImpl} from './service/semantic-index-runtime.mts';
 import {startSemanticIndexJob as startSemanticIndexJobImpl} from './service/semantic-index-runtime.mts';
 import {reconcileSemanticIndex as reconcileSemanticIndexImpl} from './service/semantic-index-runtime.mts';
 import {previewConceptRetrieval as previewConceptRetrievalImpl} from './service/concept-retrieval.mts';
-import {readConceptRetrievalTrace as readConceptRetrievalTraceImpl} from './service/concept-retrieval.mts';
 type WithoutOwner<Args extends readonly unknown[]> = Args extends readonly [unknown, ...infer Rest] ? Rest : never;
 
 export interface DecidedTrace {readonly decision: TraceDecision; readonly instanceId: string; readonly requestId: string}
@@ -103,9 +96,6 @@ export class LiteratureTraceService {
   }
   previewConceptRetrieval(...args: WithoutOwner<Parameters<typeof previewConceptRetrievalImpl>>): ReturnType<typeof previewConceptRetrievalImpl> {
     return previewConceptRetrievalImpl(this, ...args);
-  }
-  readConceptRetrievalTrace(...args: WithoutOwner<Parameters<typeof readConceptRetrievalTraceImpl>>): ReturnType<typeof readConceptRetrievalTraceImpl> {
-    return readConceptRetrievalTraceImpl(this, ...args);
   }
   analysisWorkflowDecision(...args: WithoutOwner<Parameters<typeof analysisWorkflowDecisionImpl>>): ReturnType<typeof analysisWorkflowDecisionImpl> {
     return analysisWorkflowDecisionImpl(this, ...args);
@@ -188,15 +178,6 @@ export class LiteratureTraceService {
   buildAnalysisOverviewTask(...args: WithoutOwner<Parameters<typeof buildAnalysisOverviewTaskImpl>>): ReturnType<typeof buildAnalysisOverviewTaskImpl> {
     return buildAnalysisOverviewTaskImpl(this, ...args);
   }
-  decideAnalysisCandidate(...args: WithoutOwner<Parameters<typeof decideAnalysisCandidateImpl>>): ReturnType<typeof decideAnalysisCandidateImpl> {
-    return decideAnalysisCandidateImpl(this, ...args);
-  }
-  decidePaperConceptItem(...args: WithoutOwner<Parameters<typeof decidePaperConceptItemImpl>>): ReturnType<typeof decidePaperConceptItemImpl> {
-    return decidePaperConceptItemImpl(this, ...args);
-  }
-  decideSuggestionItem(...args: WithoutOwner<Parameters<typeof decideSuggestionItemImpl>>): ReturnType<typeof decideSuggestionItemImpl> {
-    return decideSuggestionItemImpl(this, ...args);
-  }
   latestPortraitRun(...args: WithoutOwner<Parameters<typeof latestPortraitRunImpl>>): ReturnType<typeof latestPortraitRunImpl> {
     return latestPortraitRunImpl(this, ...args);
   }
@@ -224,12 +205,6 @@ export class LiteratureTraceService {
   previewPaperContext(...args: WithoutOwner<Parameters<typeof previewPaperContextImpl>>): ReturnType<typeof previewPaperContextImpl> {
     return previewPaperContextImpl(this, ...args);
   }
-  readingHistory(...args: WithoutOwner<Parameters<typeof readingHistoryImpl>>): ReturnType<typeof readingHistoryImpl> {
-    return readingHistoryImpl(this, ...args);
-  }
-  recordCandidateCitationAssessment(...args: WithoutOwner<Parameters<typeof recordCandidateCitationAssessmentImpl>>): ReturnType<typeof recordCandidateCitationAssessmentImpl> {
-    return recordCandidateCitationAssessmentImpl(this, ...args);
-  }
   renderAnalysisTaskPrompt(...args: WithoutOwner<Parameters<typeof renderAnalysisTaskPromptImpl>>): ReturnType<typeof renderAnalysisTaskPromptImpl> {
     return renderAnalysisTaskPromptImpl(this, ...args);
   }
@@ -238,9 +213,6 @@ export class LiteratureTraceService {
   }
   reviseAnalysisCandidate(...args: WithoutOwner<Parameters<typeof reviseAnalysisCandidateImpl>>): ReturnType<typeof reviseAnalysisCandidateImpl> {
     return reviseAnalysisCandidateImpl(this, ...args);
-  }
-  semanticIndexBackfillIn(...args: WithoutOwner<Parameters<typeof semanticIndexBackfillInImpl>>): ReturnType<typeof semanticIndexBackfillInImpl> {
-    return semanticIndexBackfillInImpl(this, ...args);
   }
   static error(code: string, message: string): NativeHostError {return traceError(code, message);}
   available(): void {

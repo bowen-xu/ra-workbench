@@ -14,13 +14,10 @@ import * as commandSource13 from "../../content/index.mts";
 import * as commandSource14 from "../../docling/index.mts";
 import * as commandSource15 from "../../ai/index.mts";
 import * as commandSource16 from "../../ai/codex-model-catalog/commands.mts";
-import * as commandSource17 from "../model-settings.mts";
 import * as commandSource18 from "../../ai/paper-context/prepare.mts";
-import * as commandSource19 from "../paper-history.mts";
 import * as commandSource20 from "../../runtime-plugins/literature-analysis/commands.mts";
 import * as commandSource21 from "../paper-portrait-history.mts";
 import * as commandSource22 from "../paper-confirmation.mts";
-import * as commandSource23 from "../candidate-review.mts";
 import * as commandSource24 from "../../notes/index.mts";
 import * as commandSource25 from "../../notes/agent-context.mts";
 import * as commandSource27 from "../../notes/reading-agent-context.mts";
@@ -103,40 +100,20 @@ export const applicationCommands = [
   {order: 365, name: "fetch_llm_provider_models", guard: null, handler: commandSource15.fetchLlmProviderModels},
   {order: 366, name: "get_codex_catalog_versions", guard: null, handler: commandSource16.getCodexCatalogVersions},
   {order: 367, name: "select_codex_catalog_version", guard: null, handler: commandSource16.selectCodexCatalogVersion},
-  {order: 368, name: "list_ai_provider_overviews", guard: null, handler: commandSource15.listAiProviderOverviews},
-  {order: 369, name: "save_ai_provider_settings", guard: null, handler: commandSource17.saveAiProviderSettings},
-  {order: 370, name: "test_ai_provider", guard: null, handler: commandSource15.testAiProvider},
   {order: 371, name: "preview_ai_task", guard: null, handler: commandSource15.previewAiTask},
   {order: 372, name: "start_ai_run", guard: null, handler: commandSource15.startAiRun},
   {order: 373, name: "prepare_paper_ai_reading_context", guard: null, handler: commandSource18.preparePaperAiReadingContext},
-  {order: 374, name: "prepare_paper_reading_bootstrap", guard: null, handler: commandSource19.preparePaperReadingBootstrap},
   {order: 375, name: "start_paper_analysis_workflow", guard: null, handler: commandSource20.startPaperAnalysisWorkflow},
   {order: 376, name: "cancel_paper_analysis_workflow", guard: null, handler: commandSource20.cancelPaperAnalysisWorkflow},
-  {order: 377, name: "get_paper_analysis_workflow", guard: null, handler: commandSource20.getPaperAnalysisWorkflow},
   {order: 378, name: "get_latest_paper_analysis_workflow", guard: null, handler: commandSource20.getLatestPaperAnalysisWorkflow},
-  {order: 379, name: "list_paper_ai_reading_sessions", guard: null, handler: commandSource19.listPaperAiReadingSessions},
-  {order: 380, name: "get_paper_ai_reading_session", guard: null, handler: commandSource19.getPaperAiReadingSession},
-  {order: 381, name: "get_paper_ai_reading_turn_debug_data", guard: null, handler: commandSource19.getPaperAiReadingTurnDebugData},
-  {order: 382, name: "delete_paper_ai_reading_session", guard: null, handler: commandSource19.deletePaperAiReadingSession},
   {order: 383, name: "get_ai_run", guard: null, handler: commandSource15.getAiRun},
   {order: 384, name: "get_latest_paper_portrait_run", guard: null, handler: commandSource21.getLatestPaperPortraitRun},
-  {order: 385, name: "list_ai_runs", guard: null, handler: commandSource15.listAiRuns},
   {order: 386, name: "cancel_ai_run", guard: null, handler: commandSource15.cancelAiRun},
   {order: 387, name: "list_ai_candidates", guard: null, handler: commandSource15.listAiCandidates},
   {order: 388, name: "revise_ai_candidate", guard: null, handler: commandSource15.reviseAiCandidate},
   {order: 389, name: "confirm_ai_overview_fields", guard: null, handler: commandSource22.confirmAiOverviewFields},
   {order: 390, name: "undo_ai_overview_confirmation", guard: null, handler: commandSource22.undoAiOverviewConfirmation},
-  {order: 391, name: "confirm_ai_paper_review", guard: null, handler: commandSource22.confirmAiPaperReview},
-  {order: 392, name: "undo_ai_paper_review_confirmation", guard: null, handler: commandSource22.undoAiPaperReviewConfirmation},
-  {order: 393, name: "decide_ai_candidate", guard: null, handler: commandSource23.decideAiCandidate},
-  {order: 394, name: "decide_ai_suggestion_item", guard: null, handler: commandSource23.decideAiSuggestionItem},
-  {order: 395, name: "decide_ai_paper_concept_item", guard: null, handler: commandSource23.decideAiPaperConceptItem},
-  {order: 396, name: "record_ai_citation_assessment", guard: null, handler: commandSource15.recordAiCitationAssessment},
   {order: 397, name: "record_ai_evidence_inspection", guard: null, handler: commandSource15.recordAiEvidenceInspection},
-  {order: 398, name: "record_ai_attention_feedback", guard: null, handler: commandSource15.recordAiAttentionFeedback},
-  {order: 399, name: "create_ai_candidate_summary_version", guard: null, handler: commandSource15.createAiCandidateSummaryVersion},
-  {order: 400, name: "select_ai_candidate_summary_version", guard: null, handler: commandSource15.selectAiCandidateSummaryVersion},
-  {order: 401, name: "discard_other_ai_candidate_summary_versions", guard: null, handler: commandSource15.discardOtherAiCandidateSummaryVersions},
   {order: 402, name: "create_project", guard: null, handler: commandSource11.createProject},
   {order: 403, name: "list_note_pages", guard: null, handler: commandSource24.listNotePages},
   {order: 404, name: "list_note_favorites", guard: null, handler: commandSource24.listNoteFavorites},
@@ -194,6 +171,5 @@ export const applicationCommands = [
   {order: 517, name: "rebuild_semantic_index", guard: null, handler: commandSource32.rebuildSemanticIndex},
   {order: 518, name: "preview_concept_retrieval", guard: null, handler: commandSource33.previewConceptRetrieval},
   {order: 519, name: "cancel_concept_retrieval_preview", guard: null, handler: commandSource33.cancelConceptRetrievalPreview},
-  {order: 520, name: "get_concept_retrieval_trace", guard: null, handler: commandSource33.getConceptRetrievalTrace},
   {order: 527, name: "confirm_app_quit", guard: null, handler: commandSource35.confirmAppQuit},
 ] as const;

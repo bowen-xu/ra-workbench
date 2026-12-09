@@ -19,7 +19,8 @@ import {NodeApplicationHandle} from '../../src/runtime/app-handle.mts';
 import {AppStore} from '../../src/storage/app-store.mts';
 import {AppStorePorts} from '../../src/storage/ports.mts';
 import {openNoteProjectionRuntime} from '../../src/notes/catalog/node-runtime.mts';
-import {getAiRun, isSupportedAiTask, listAiRuns, previewAiTask, startAiRun} from '../../src/ai/commands.mts';
+import {getAiRun, isSupportedAiTask, previewAiTask, startAiRun} from '../../src/ai/commands.mts';
+import {listRuns} from '../../src/ai/run-repository.mts';
 import {JsonCredentialStore} from '../../src/ai/credential.mts';
 import {AiCommandError, AiError} from '../../src/ai/error.mts';
 import type {AiRun, AiTaskSpecDraft} from '../../src/ai/model.mts';
@@ -467,7 +468,7 @@ test('previewAiTask and startAiRun drive a plugin-declared task through public c
     ['generating:succeeded', 'specimen_commit:v1:succeeded', 'specimen_prepare:v1:succeeded'],
   );
 
-  const listed = await listAiRuns(h.store, 10n);
+  const listed = await h.store.query(db => listRuns(db, 10n));
   assert.ok(listed.some(item => item.id === started.id && item.status === 'needs_review'));
 
   await h.store.query(async db => {

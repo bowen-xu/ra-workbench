@@ -7,10 +7,6 @@ import {
   PROFILED_OVERVIEW_FIELDS,
   type AiCredentialSummary,
   type AiEvidencePreview,
-  type AiProviderCapabilities,
-  type AiProviderOverview,
-  type AiProviderSettings,
-  type AiProviderTestResult,
   type AiOverviewRetryContext,
   type AiOverviewProfileContext,
   type AiMatrixSynthesisContext,
@@ -30,14 +26,7 @@ import {
 
 export { decodePaperAnalysisWorkflow } from "./paperAnalysisDecoders";
 export {
-  decodePaperAiReadingCancelResult,
-  decodePaperAiReadingSteerResult,
-  decodePaperAiReadingTurnDebugData,
-} from "./paperReadingInteractionDecoders";
-export {
   decodePaperAiReadingPrepareResult,
-  decodePaperAiReadingSessionDetail,
-  decodePaperAiReadingSessionList,
 } from "./paperReadingSessionDecoders";
 
 type JsonRecord = Readonly<Record<string, unknown>>;
@@ -178,50 +167,6 @@ export function decodeChatGptLoginStart(value: unknown): ChatGptLoginStart | und
   const data = record(value); if (data === undefined) return undefined;
   const loginId = string(data.loginId); const authUrl = string(data.authUrl);
   return loginId === undefined || authUrl === undefined ? undefined : { loginId, authUrl };
-}
-
-export function decodeAiProviderSettings(value: unknown): AiProviderSettings | undefined {
-  const data = record(value); if (data === undefined) return undefined;
-  const providerId = oneOf(data.providerId, ["fixture-generation", "deepseek", "qwen-embedding"] as const);
-  const providerKind = oneOf(data.providerKind, ["generation", "embedding"] as const);
-  const thinkingMode = oneOf(data.thinkingMode, ["disabled", "enabled"] as const);
-  const enabled = boolean(data.enabled); const baseUrl = string(data.baseUrl); const region = string(data.region);
-  const modelId = string(data.modelId); const timeoutMs = integer(data.timeoutMs); const isCloud = boolean(data.isCloud);
-  const credentialConfigured = boolean(data.credentialConfigured); const credentialMask = optionalString(data.credentialMask);
-  const updatedAt = string(data.updatedAt);
-  if (providerId === undefined || providerKind === undefined || thinkingMode === undefined || enabled === undefined
-    || baseUrl === undefined || region === undefined || modelId === undefined || timeoutMs === undefined
-    || isCloud === undefined || credentialConfigured === undefined || credentialMask === undefined || updatedAt === undefined) return undefined;
-  return { providerId, providerKind, thinkingMode, enabled, baseUrl, region, modelId, timeoutMs, isCloud,
-    credentialConfigured, updatedAt, ...(credentialMask === null ? {} : { credentialMask }) };
-}
-
-function decodeCapabilities(value: unknown): AiProviderCapabilities | undefined {
-  const data = record(value); if (data === undefined) return undefined;
-  const providerId = string(data.providerId); const providerKind = oneOf(data.providerKind, ["generation", "embedding"] as const);
-  const isCloud = boolean(data.isCloud); const supportsStructuredOutput = boolean(data.supportsStructuredOutput);
-  const supportsStreaming = boolean(data.supportsStreaming); const supportsCancellation = boolean(data.supportsCancellation);
-  const supportsUsage = boolean(data.supportsUsage);
-  const supportsVisionInput = data.supportsVisionInput === undefined ? null : boolean(data.supportsVisionInput);
-  if (providerId === undefined || providerKind === undefined || isCloud === undefined || supportsStructuredOutput === undefined
-    || supportsStreaming === undefined || supportsCancellation === undefined || supportsUsage === undefined
-    || supportsVisionInput === undefined) return undefined;
-  return { providerId, providerKind, isCloud, supportsStructuredOutput, supportsStreaming, supportsCancellation,
-    supportsUsage, ...(supportsVisionInput === null ? {} : { supportsVisionInput }) };
-}
-
-export function decodeAiProviderOverview(value: unknown): AiProviderOverview | undefined {
-  const data = record(value); if (data === undefined) return undefined;
-  const settings = decodeAiProviderSettings(data.settings); const capabilities = decodeCapabilities(data.capabilities);
-  return settings === undefined || capabilities === undefined ? undefined : { settings, capabilities };
-}
-
-export function decodeAiProviderTestResult(value: unknown): AiProviderTestResult | undefined {
-  const data = record(value); if (data === undefined) return undefined;
-  const providerId = string(data.providerId); const modelId = string(data.modelId);
-  const reachable = boolean(data.reachable); const message = string(data.message);
-  return providerId === undefined || modelId === undefined || reachable === undefined || message === undefined
-    ? undefined : { providerId, modelId, reachable, message };
 }
 
 function decodeScopeItem(value: unknown): AiScopeItem | undefined {

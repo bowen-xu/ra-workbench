@@ -130,17 +130,12 @@ import {ChatGptLoginStartSerde as codec171} from "../../ai/model.wire.mts";
 import {LlmConfigurationSerde as codec172} from "../../ai/model.wire.mts";
 import {LlmProviderModelsSerde as codec173} from "../../ai/model.wire.mts";
 import {CodexCatalogVersionsSerde as codec174} from "../../ai/codex-model-catalog/versions.mts";
-import {AiProviderOverviewSerde as codec175} from "../../ai/model.wire.mts";
-import {AiProviderSettingsSerde as codec176} from "../../ai/model.wire.mts";
-import {AiProviderTestResultSerde as codec177} from "../../ai/model.wire.mts";
 import {AiTaskPreviewSerde as codec178} from "../../ai/model.wire.mts";
 import {AiRunSerde as codec179} from "../../ai/model.wire.mts";
 import {PaperAiReadingPrepareResultSerde as codec180} from "../../ai/paper-reading-contracts.wire.mts";
 import {PaperAnalysisWorkflowSerde as codec181} from "@research-assistant/workbench-backend-sdk/analysis-history/contracts";
 import {AiCandidateSerde as codec182} from "@research-assistant/workbench-backend-sdk/candidate-review/contracts";
 import {AiOverviewConfirmationResultSerde as codec183} from "@research-assistant/workbench-backend-sdk/paper-confirmation/contracts";
-import {AiPaperReviewConfirmationResultSerde as codec184} from "@research-assistant/workbench-backend-sdk/paper-confirmation/contracts";
-import {AiAttentionFeedbackSerde as codec185} from "@research-assistant/workbench-backend-sdk/candidate-review/contracts";
 import {NotePageSerde as codec186} from "../../notes/model.mts";
 import {NoteDocumentSnapshotSerde as codec187} from "../../notes/model.mts";
 import {LiteratureNoteSummarySerde as codec188} from "../../notes/command-results.mts";
@@ -429,40 +424,20 @@ export const commandResultCodecs = {
   "fetch_llm_provider_models": {kind: 'json', codec: defineSerde<CommandResult<"fetch_llm_provider_models">>({kind: 'ref', resolve: () => codec173.shape})},
   "get_codex_catalog_versions": {kind: 'json', codec: defineSerde<CommandResult<"get_codex_catalog_versions">>({kind: 'ref', resolve: () => codec174.shape})},
   "select_codex_catalog_version": {kind: 'json', codec: defineSerde<CommandResult<"select_codex_catalog_version">>({kind: 'ref', resolve: () => codec174.shape})},
-  "list_ai_provider_overviews": {kind: 'json', codec: defineSerde<CommandResult<"list_ai_provider_overviews">>({kind: 'array', item: {kind: 'ref', resolve: () => codec175.shape}})},
-  "save_ai_provider_settings": {kind: 'json', codec: defineSerde<CommandResult<"save_ai_provider_settings">>({kind: 'ref', resolve: () => codec176.shape})},
-  "test_ai_provider": {kind: 'json', codec: defineSerde<CommandResult<"test_ai_provider">>({kind: 'ref', resolve: () => codec177.shape})},
   "preview_ai_task": {kind: 'json', codec: defineSerde<CommandResult<"preview_ai_task">>({kind: 'ref', resolve: () => codec178.shape})},
   "start_ai_run": {kind: 'json', codec: defineSerde<CommandResult<"start_ai_run">>({kind: 'ref', resolve: () => codec179.shape})},
   "prepare_paper_ai_reading_context": {kind: 'json', codec: defineSerde<CommandResult<"prepare_paper_ai_reading_context">>({kind: 'ref', resolve: () => codec180.shape})},
-  "prepare_paper_reading_bootstrap": {kind: 'json', codec: defineSerde<CommandResult<"prepare_paper_reading_bootstrap">>({kind: 'json'})},
   "start_paper_analysis_workflow": {kind: 'json', codec: defineSerde<CommandResult<"start_paper_analysis_workflow">>({kind: 'ref', resolve: () => codec181.shape})},
   "cancel_paper_analysis_workflow": {kind: 'json', codec: defineSerde<CommandResult<"cancel_paper_analysis_workflow">>({kind: 'bool'})},
-  "get_paper_analysis_workflow": {kind: 'json', codec: defineSerde<CommandResult<"get_paper_analysis_workflow">>({kind: 'ref', resolve: () => codec181.shape})},
   "get_latest_paper_analysis_workflow": {kind: 'json', codec: defineSerde<CommandResult<"get_latest_paper_analysis_workflow">>({kind: 'option', item: {kind: 'ref', resolve: () => codec181.shape}})},
-  "list_paper_ai_reading_sessions": {kind: 'json', codec: defineSerde<CommandResult<"list_paper_ai_reading_sessions">>({kind: 'json'})},
-  "get_paper_ai_reading_session": {kind: 'json', codec: defineSerde<CommandResult<"get_paper_ai_reading_session">>({kind: 'json'})},
-  "get_paper_ai_reading_turn_debug_data": {kind: 'json', codec: defineSerde<CommandResult<"get_paper_ai_reading_turn_debug_data">>({kind: 'json'})},
-  "delete_paper_ai_reading_session": {kind: 'json', codec: defineSerde<CommandResult<"delete_paper_ai_reading_session">>({kind: 'json'})},
   "get_ai_run": {kind: 'json', codec: defineSerde<CommandResult<"get_ai_run">>({kind: 'ref', resolve: () => codec179.shape})},
   "get_latest_paper_portrait_run": {kind: 'json', codec: defineSerde<CommandResult<"get_latest_paper_portrait_run">>({kind: 'option', item: {kind: 'ref', resolve: () => codec179.shape}})},
-  "list_ai_runs": {kind: 'json', codec: defineSerde<CommandResult<"list_ai_runs">>({kind: 'array', item: {kind: 'ref', resolve: () => codec179.shape}})},
   "cancel_ai_run": {kind: 'json', codec: defineSerde<CommandResult<"cancel_ai_run">>({kind: 'bool'})},
   "list_ai_candidates": {kind: 'json', codec: defineSerde<CommandResult<"list_ai_candidates">>({kind: 'array', item: {kind: 'ref', resolve: () => codec182.shape}})},
   "revise_ai_candidate": {kind: 'json', codec: defineSerde<CommandResult<"revise_ai_candidate">>({kind: 'ref', resolve: () => codec182.shape})},
   "confirm_ai_overview_fields": {kind: 'json', codec: defineSerde<CommandResult<"confirm_ai_overview_fields">>({kind: 'ref', resolve: () => codec183.shape})},
   "undo_ai_overview_confirmation": {kind: 'json', codec: defineSerde<CommandResult<"undo_ai_overview_confirmation">>({kind: 'ref', resolve: () => codec183.shape})},
-  "confirm_ai_paper_review": {kind: 'json', codec: defineSerde<CommandResult<"confirm_ai_paper_review">>({kind: 'ref', resolve: () => codec184.shape})},
-  "undo_ai_paper_review_confirmation": {kind: 'json', codec: defineSerde<CommandResult<"undo_ai_paper_review_confirmation">>({kind: 'ref', resolve: () => codec184.shape})},
-  "decide_ai_candidate": {kind: 'json', codec: defineSerde<CommandResult<"decide_ai_candidate">>({kind: 'ref', resolve: () => codec182.shape})},
-  "decide_ai_suggestion_item": {kind: 'json', codec: defineSerde<CommandResult<"decide_ai_suggestion_item">>({kind: 'ref', resolve: () => codec182.shape})},
-  "decide_ai_paper_concept_item": {kind: 'json', codec: defineSerde<CommandResult<"decide_ai_paper_concept_item">>({kind: 'ref', resolve: () => codec182.shape})},
-  "record_ai_citation_assessment": {kind: 'json', codec: defineSerde<CommandResult<"record_ai_citation_assessment">>({kind: 'ref', resolve: () => codec182.shape})},
   "record_ai_evidence_inspection": {kind: 'json', codec: defineSerde<CommandResult<"record_ai_evidence_inspection">>({kind: 'bool'})},
-  "record_ai_attention_feedback": {kind: 'json', codec: defineSerde<CommandResult<"record_ai_attention_feedback">>({kind: 'ref', resolve: () => codec185.shape})},
-  "create_ai_candidate_summary_version": {kind: 'json', codec: defineSerde<CommandResult<"create_ai_candidate_summary_version">>({kind: 'ref', resolve: () => codec182.shape})},
-  "select_ai_candidate_summary_version": {kind: 'json', codec: defineSerde<CommandResult<"select_ai_candidate_summary_version">>({kind: 'ref', resolve: () => codec182.shape})},
-  "discard_other_ai_candidate_summary_versions": {kind: 'json', codec: defineSerde<CommandResult<"discard_other_ai_candidate_summary_versions">>({kind: 'ref', resolve: () => codec182.shape})},
   "create_project": {kind: 'json', codec: defineSerde<CommandResult<"create_project">>({kind: 'ref', resolve: () => codec155.shape})},
   "list_note_pages": {kind: 'json', codec: defineSerde<CommandResult<"list_note_pages">>({kind: 'array', item: {kind: 'ref', resolve: () => codec186.shape}})},
   "list_note_favorites": {kind: 'json', codec: defineSerde<CommandResult<"list_note_favorites">>({kind: 'array', item: {kind: 'string'}})},
@@ -551,6 +526,5 @@ export const commandResultCodecs = {
   "rebuild_semantic_index": {kind: 'json', codec: defineSerde<CommandResult<"rebuild_semantic_index">>({kind: 'ref', resolve: () => codec236.shape})},
   "preview_concept_retrieval": {kind: 'json', codec: defineSerde<CommandResult<"preview_concept_retrieval">>({kind: 'ref', resolve: () => codec237.shape})},
   "cancel_concept_retrieval_preview": {kind: 'json', codec: defineSerde<CommandResult<"cancel_concept_retrieval_preview">>({kind: 'bool'})},
-  "get_concept_retrieval_trace": {kind: 'json', codec: defineSerde<CommandResult<"get_concept_retrieval_trace">>({kind: 'ref', resolve: () => codec237.shape})},
   "confirm_app_quit": {kind: 'json', codec: defineSerde<CommandResult<"confirm_app_quit">>(unitResultShape)},
 } as const;

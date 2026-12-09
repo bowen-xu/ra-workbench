@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {NativeConnection} from '../../src/storage/native-sqlite/connection.mts';
 import {WorkerConnection} from '../../src/storage/native-sqlite/worker-connection.mts';
 import {snapshotRows} from '../original/runtime-plugins/literature-trace/sqlite-original-snapshot.mts';
-import {matrixSqlForTest, derivedSqlForTest} from '../original/runtime-plugins/literature-trace/context-metadata-original/fixed-sql-test-sources.mts';
+import {matrixSqlForTest} from '../original/runtime-plugins/literature-trace/context-metadata-original/fixed-sql-test-sources.mts';
 
 const libraryPath = process.platform === 'darwin' ? '/usr/lib/libsqlite3.dylib' : 'libsqlite3.so.0';
 for (const [name, open] of [
@@ -33,8 +33,8 @@ for (const [name, open] of [
 
 test('original cfg-test resource constructors retain actual producers and delegated reads', () => {
   const seven = ['claim\n', 'revision', 'update', 'insert', 'history', 'link-upsert', 'link-lookup'] as const;
-  const matrix = matrixSqlForTest([...seven, ...seven]), derived = derivedSqlForTest(seven);
-  assert.equal(matrix.get('ids'), 'claim'); assert.equal(derived.get('ids'), 'claim');
+  const matrix = matrixSqlForTest([...seven, ...seven]);
+  assert.equal(matrix.get('ids'), 'claim');
 });
 
 test('original fixture values encode public template identities and exact bounded SQL counts', () => {

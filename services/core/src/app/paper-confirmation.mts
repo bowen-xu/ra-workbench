@@ -9,5 +9,3 @@ function overview(result:ConfirmationResult){if(result.kind!=='overview')throw n
 function paper(result:ConfirmationResult){if(result.kind!=='paper')throw new AiError('TemporaryUnavailable');return result.value;}
 export async function confirmAiOverviewFields(store:AppStore,draft:AiOverviewFieldConfirmationDraft){try{return overview(await executeSelected(store,{kind:'confirmOverview',draft}));}catch(cause){throw AiCommandError.from(cause);}}
 export async function undoAiOverviewConfirmation(store:AppStore,draft:AiOverviewConfirmationUndoDraft){try{return overview(await executeSelected(store,{kind:'undoOverview',draft}));}catch(cause){throw AiCommandError.from(cause);}}
-export async function confirmAiPaperReview(store:AppStore,draft:AiPaperReviewConfirmationDraft){try{return paper(await executeSelected(store,{kind:'confirmPaper',draft}));}catch(cause){throw AiCommandError.from(cause);}}
-export async function undoAiPaperReviewConfirmation(store:AppStore,draft:AiPaperReviewConfirmationUndoDraft){try{return paper(await executeSelected(store,{kind:'undoPaper',draft}));}catch(cause){throw AiCommandError.from(cause);}}
