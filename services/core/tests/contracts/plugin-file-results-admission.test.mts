@@ -6,7 +6,7 @@ import {fixture, writePackage} from './plugin-data-fixture.mts';
 import {RuntimePluginCatalog} from '../../src/runtime-plugins/index.mts';
 import {loadPluginData} from '../../src/plugin-data/declaration.mts';
 
-test('file results require a versioned Core capability but remain unavailable on this host', async t => {
+test('file results require a versioned Core capability and admit valid packages on this host', async t => {
   const f = await fixture(t), directory = join(f.packages, 'file-result');
   await writePackage(directory, 'sample-file-result', [], {backendProtocolVersion: 2,
     statements: {list: ['read', 'select body from sample_file_result__notes', [], [['text', false]]]},
@@ -45,9 +45,12 @@ test('file results require a versioned Core capability but remain unavailable on
   missingBackend.consumes.required.push(capability); delete missingBackend.backend;
   // The catalog rejects a headless package without any entry before data loading.
   await assert.rejects(inspect(missingBackend), {code: 'runtime_plugin_entry_missing'});
-  const unsupported = structuredClone(original); unsupported.data.fileResults = [declaration];
-  unsupported.consumes.required.push(capability);
-  // A mismatched statement digest would fail if Core attempted resource loading.
-  unsupported.data.statements[0]!.sha256 = '0'.repeat(64);
-  await assert.rejects(inspect(unsupported), {code: 'plugin_file_results_unsupported'});
+  const admitted = structuredClone(original); admitted.data.fileResults = [declaration];
+  admitted.consumes.required.push(capability);
+  const loaded = await inspect(admitted);
+  assert.ok(loaded); assert.deepEqual(loaded.fileResults, [declaration]);
+  const tampered = structuredClone(original); tampered.data.fileResults = [declaration];
+  tampered.consumes.required.push(capability);
+  tampered.data.statements[0]!.sha256 = '0'.repeat(64);
+  await assert.rejects(inspect(tampered), {code: 'runtime_plugin_data_digest_mismatch'});
 });

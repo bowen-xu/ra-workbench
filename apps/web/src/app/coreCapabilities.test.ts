@@ -5,14 +5,19 @@ import {coreCapabilities, desktopCoreCapabilities} from "./coreCapabilities";
 const exact = "core.plugin-transport.exact-json";
 const background = "core.plugin-background-work";
 const transforms = "core.plugin-model-transforms";
-it("does not advertise the not-yet-open file result capability", () => {
-  expect(coreCapabilities.some(value => value.id === "core.plugin-file-results")).toBe(false);
-  expect(desktopCoreCapabilities.some(value => value.id === "core.plugin-file-results")).toBe(false);
+it("admits file-result consumers only when the desktop capability is present", () => {
+  const id = "core.plugin-file-results";
+  const plugin = {id: "fixture", apiVersion: 1, dependencies: {required: [], optional: []}, provides: [],
+    consumes: {required: [{id, version: 1, provider: "core"}], optional: []}} as const;
+  expect(coreCapabilities.some(value => value.id === id)).toBe(false);
+  expect(desktopCoreCapabilities.filter(value => value.id === id)).toEqual([{id, version: 1}]);
+  expect(() => resolveBuiltinPlugins([plugin], [plugin.id], coreCapabilities)).toThrow();
+  expect(resolveBuiltinPlugins([plugin], [plugin.id], desktopCoreCapabilities).activationOrder).toEqual([plugin]);
 });
 it("advertises exact transport only to the desktop loader and keeps preview's shared capabilities", () => {
   expect(coreCapabilities.some(value => value.id === exact)).toBe(false);
   expect(desktopCoreCapabilities.filter(value => value.id === exact)).toEqual([{id: exact, version: 1}]);
-  expect(desktopCoreCapabilities.filter(value => value.id !== exact && value.id !== background && value.id !== transforms && value.id !== "core.agent.conversation-bindings" && value.id !== "core.agent.conversation-binding-resolutions")).toEqual(coreCapabilities);
+  expect(desktopCoreCapabilities.filter(value => value.id !== exact && value.id !== background && value.id !== transforms && value.id !== "core.plugin-file-results" && value.id !== "core.agent.conversation-bindings" && value.id !== "core.agent.conversation-binding-resolutions")).toEqual(coreCapabilities);
 });
 
 it("admits model-transform consumers only with the verified desktop host contract", () => {

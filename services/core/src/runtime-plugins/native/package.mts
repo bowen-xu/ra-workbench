@@ -13,7 +13,7 @@ export interface StagedHost {readonly directory: TemporaryDirectory; readonly ex
 const LITERATURE_REQUIRED = ['core.workbench', 'core.workbench.source-workspace-host', 'core.sdk.literature-shared', 'core.notes', 'core.editor', 'core.hbs', 'core.agent', 'core.agent.tools', 'core.resources', 'core.pdf', 'core.models', 'core.docling', 'core.platform'];
 const LITERATURE_OPTIONAL = ['core.agent.skills', 'core.agent.mcp'];
 // These published Core contracts add no Native role or process authority.
-const SUPPORTED_CORE_ADDITIONS = ['core.notes.guarded-page-actions', 'core.plugin-background-work', 'core.plugin-model-transforms', 'core.plugin-transport.exact-json'];
+const SUPPORTED_CORE_ADDITIONS = ['core.notes.guarded-page-actions', 'core.plugin-background-work', 'core.plugin-file-results', 'core.plugin-model-transforms', 'core.plugin-transport.exact-json'];
 export function stage(catalog: RuntimePluginCatalog, key: string): Promise<StagedHost> {return stageFor(catalog, key, NativeProfile.Preview);}
 export async function accept(catalog: RuntimePluginCatalog, key: string, profile: NativeProfile): Promise<RuntimePluginPackage> {
   let package_: RuntimePluginPackage;

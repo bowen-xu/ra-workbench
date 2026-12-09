@@ -17,7 +17,7 @@ import {compilerExecutable} from './typescript-compiler.mts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const args = process.argv.slice(2), names = ['--package', '--scenario', '--sdk-root'];
-assert.equal(args.length, 6, 'provide exactly --package, --scenario and --sdk-root');
+assert.ok(args.length === 4 || args.length === 6, 'provide --package, --scenario, and optional --sdk-root');
 const options = new Map<string, string>();
 for (let index = 0; index < args.length; index += 2) {
   const name = args[index], value = args[index + 1];
@@ -25,8 +25,9 @@ for (let index = 0; index < args.length; index += 2) {
   options.set(name, await realpath(value));
 }
 const packagePath = options.get('--package'), scenarioPath = options.get('--scenario'), sdk = options.get('--sdk-root');
-assert.ok(packagePath && scenarioPath && sdk);
+assert.ok(packagePath && scenarioPath);
 assert.ok((await lstat(packagePath)).isDirectory() && (await lstat(scenarioPath)).isFile());
+const useExternalSdk = sdk !== undefined && await lstat(path.join(sdk, 'node_modules')).then(value => value.isDirectory(), () => false);
 const sha = (value: Uint8Array): string => createHash('sha256').update(value).digest('hex');
 const userConfigs = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml'];
 const originalConfigs = await Promise.all(userConfigs.map(name => readFile(path.join(root, name))));
@@ -35,16 +36,18 @@ const output = path.join(temporary, 'core'), service = path.join(root, 'services
 let completed = false;
 try {
   const mappings: Record<string, readonly string[]> = {};
-  for (const name of ['workbench-sdk', 'workbench-backend-sdk', 'agent-api', 'semantic-engine-api']) {
-    const installed = path.join(sdk, 'web', name);
-    assert.ok((await lstat(installed)).isDirectory(), 'frozen public SDK package missing: ' + name);
-    mappings['@research-assistant/' + name] = [path.join(installed, 'lib/index.d.ts')];
-    mappings['@research-assistant/' + name + '/*'] = [path.join(installed, 'lib/*.d.ts')];
+  if (useExternalSdk && sdk !== undefined) {
+    for (const name of ['workbench-sdk', 'workbench-backend-sdk', 'agent-api', 'semantic-engine-api']) {
+      const installed = path.join(sdk, 'web', name);
+      assert.ok((await lstat(installed)).isDirectory(), 'frozen public SDK package missing: ' + name);
+      mappings['@research-assistant/' + name] = [path.join(installed, 'lib/index.d.ts')];
+      mappings['@research-assistant/' + name + '/*'] = [path.join(installed, 'lib/*.d.ts')];
+    }
   }
   const configuration = path.join(temporary, 'tsconfig.json');
   await writeFile(configuration, JSON.stringify({extends: path.join(service, 'tsconfig.build.json'), compilerOptions: {
     rootDir: service, outDir: output, noEmit: false, noEmitOnError: true, declaration: false,
-    sourceMap: false, incremental: false, paths: mappings,
+    sourceMap: false, incremental: false, ...(useExternalSdk ? {paths: mappings} : {}),
     typeRoots: [path.join(service, 'node_modules/@types'), path.join(root, 'node_modules/@types')],
   }, include: [path.join(service, 'src/**/*.mts'), path.join(service, 'src/**/*.ts'),
     path.join(service, 'tests/acceptance/word-record-list*.mts')], exclude: []}, null, 2));
@@ -73,21 +76,15 @@ try {
     for (const entry of await readdir(sourceScope)) {
       if (scopedNames.has(entry)) continue;
       scopedNames.add(entry);
-      const frozen = path.join(sdk, 'web', entry);
-      const useFrozen = ['workbench-sdk', 'workbench-backend-sdk', 'agent-api', 'semantic-engine-api'].includes(entry)
+      const frozen = sdk !== undefined ? path.join(sdk, 'web', entry) : '';
+      const useFrozen = useExternalSdk && ['workbench-sdk', 'workbench-backend-sdk', 'agent-api', 'semantic-engine-api'].includes(entry)
         && await lstat(frozen).then(value => value.isDirectory(), () => false);
       await symlink(useFrozen ? frozen : path.join(sourceScope, entry), path.join(scope, entry));
     }
   }
-  const declaration = path.join(output, 'src/plugin-data/declaration.mjs');
-  const before = await readFile(declaration, 'utf8');
-  const gate = /^\s*throw RuntimePluginError\.new\('plugin_file_results_unsupported', [^\n]+\n/gmu;
-  assert.equal([...before.matchAll(gate)].length, 1, 'unpublished gate must exist exactly once; update this finite acceptance when production opens');
-  const after = before.replace(gate, '\n'); await writeFile(declaration, after);
-  console.info(JSON.stringify({stage: 'isolated-candidate-only', temporary, strictCompile: true,
+  console.info(JSON.stringify({stage: 'production-file-results', temporary, strictCompile: true,
     packagePath, scenarioPath, sdkRoot: sdk, packageManifestSha256: sha(await readFile(path.join(packagePath, 'manifest.json'))),
-    scenarioSha256: sha(await readFile(scenarioPath)), declarationBeforeSha256: sha(Buffer.from(before)),
-    declarationAfterSha256: sha(Buffer.from(after)), productionSourceOrCapabilitiesChanged: false}));
+    scenarioSha256: sha(await readFile(scenarioPath)), productionGateOpen: true}));
   const runtimeTemporary = path.join(temporary, 'runtime-temp'); await mkdir(runtimeTemporary);
   execFileSync(process.execPath, ['--no-experimental-strip-types', '--test', '--test-concurrency=1',
     '--test-timeout=180000', path.join(output, 'tests/acceptance/word-record-list.test.mjs')], {

@@ -51,7 +51,8 @@ async function fixture(t: TestContext) {
 }
 
 const supported = {id: 'core.notes', version: 1, provider: 'core'} as const;
-const missing = {id: 'core.plugin-file-results', version: 1, provider: 'core'} as const;
+const supportedFileResults = {id: 'core.plugin-file-results', version: 1, provider: 'core'} as const;
+const missing = {id: 'core.nonexistent-capability', version: 1, provider: 'core'} as const;
 const wrongVersion = {id: 'core.notes', version: 2, provider: 'core'} as const;
 const rejected = (expected: string) => (cause: unknown): boolean => {
   assert.equal((cause as {code?: unknown}).code, expected); return true;
@@ -70,7 +71,7 @@ test('a local RAX import checks required Core capabilities before changing an ex
     await assert.rejects(importManagedPlugin(f.catalog, next, before.revision), rejected(index === 0 ? 'plugin_capability_missing' : 'plugin_capability_incompatible'));
     assert.deepEqual(await f.snapshot(), before); assert.deepEqual(await readFile(originalFile), original); await f.stagingIsEmpty();
   }
-  const next = await f.writeArchive('supported', await archive('example', '0.2.0', {required: [supported]}));
+  const next = await f.writeArchive('supported', await archive('example', '0.2.0', {required: [supported, supportedFileResults]}));
   const replacement = await importManagedPlugin(f.catalog, next, before.revision);
   assert.notEqual(replacement.packageKey, installed.packageKey); await f.stagingIsEmpty();
 });

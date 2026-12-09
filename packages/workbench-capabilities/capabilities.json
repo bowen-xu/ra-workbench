@@ -111,6 +111,10 @@
       "version": 1
     },
     {
+      "id": "core.plugin-file-results",
+      "version": 1
+    },
+    {
       "id": "core.plugin-background-work",
       "version": 1
     },

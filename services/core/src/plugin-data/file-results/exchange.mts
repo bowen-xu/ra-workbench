@@ -1,5 +1,4 @@
-/** Internal executor only. Product admission still refuses fileResults and
- * the file-result capability is deliberately not published. */
+/** Read-only file-result exchange executor for `core.plugin-file-results` v1. */
 import {randomUUID} from 'node:crypto';
 import {isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {PluginFileResultDeclaration} from '@research-assistant/workbench-backend-sdk/plugin-data';

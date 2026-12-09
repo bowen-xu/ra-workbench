@@ -1,5 +1,4 @@
-/** Real AppStore and one actual candidate package. Only the isolated Core
- * build may bypass the unpublished file-result admission gate. */
+/** Real AppStore and actual built package using production `core.plugin-file-results`. */
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
@@ -49,7 +48,7 @@ export async function openWordRuntime(profile: WordProfile) {
     const selection = await catalog.discoverSelection(); assert.equal(selection.complete, true);
     const listing = selection.listing; assert.equal(listing.packages.length, 1);
     const selected = listing.packages[0]; assert.ok(selected);
-    const data = await service.declaration(selected.packageKey); assert.ok(data, 'isolated gate opt-in required; normal product must still reject');
+    const data = await service.declaration(selected.packageKey); assert.ok(data, 'core.plugin-file-results must admit built package declaration');
     const ports = sources(), factory = ports.sqlConnectionFactory; assert.ok(factory);
     store = await AppStore.openWithPaths(profile.paths, AppStorePorts.withEvents(new RuntimeEvents(() => {}), {
       ...ports, noteProjectionRuntime: projection, pluginData: [data], pluginDataSelectionComplete: selection.complete,

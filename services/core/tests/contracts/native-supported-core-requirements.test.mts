@@ -7,7 +7,7 @@ import {NativeProfile} from '../../src/runtime-plugins/native/profile.mts';
 import {literatureFixture, readManifest, writeManifest, object, array, combinedManifest, writeCombinedFiles,
   discoverKey} from '../original/runtime-plugins/native/package-original-fixture.mts';
 
-const additions = ['core.notes.guarded-page-actions', 'core.plugin-background-work', 'core.plugin-model-transforms', 'core.plugin-transport.exact-json'];
+const additions = ['core.notes.guarded-page-actions', 'core.plugin-background-work', 'core.plugin-file-results', 'core.plugin-model-transforms', 'core.plugin-transport.exact-json'];
 const requirement = (id: string): JsonValue => ({id, version: 1n, provider: 'core'});
 
 test('combined SourceTrace accepts each supported Core addition and every combination without losing its base', async t => {
