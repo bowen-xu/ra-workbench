@@ -1,3 +1,0 @@
-// Original structured_source_check/safety.rs: no file contents or symlink traversal.
-import{lstat,readdir}from'node:fs/promises';import{join}from'node:path';
-export async function validateTree(directory:string):Promise<void>{if(!(await lstat(directory)).isDirectory())throw new Error('structured source reopen requires an owned directory');const pending=[directory];while(pending.length){const path=pending.pop()!,metadata=await lstat(path);if(metadata.isSymbolicLink())throw new Error('structured source reopen rejects symlinks in its synthetic run');if(metadata.isDirectory()){for(const entry of await readdir(path))pending.push(join(path,entry));}else if(!metadata.isFile())throw new Error('structured source reopen rejects special files in its synthetic run');}}
