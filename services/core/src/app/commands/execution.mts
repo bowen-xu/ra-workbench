@@ -61,7 +61,6 @@ import * as source110 from "../../agent/writing-discard-commands.mts";
 import * as source111 from "../../agent/writing-discard-commands/actions.mts";
 import * as source112 from "../../agent/writing-start.mts";
 import * as source113 from "../../agent/compaction-commands.mts";
-import * as source114 from "../../agent/reading-child-commands.mts";
 import * as source115 from "../../agent/note-child-commands.mts";
 import * as source116 from "../../agent/writing-steer.mts";
 import * as source117 from "../../agent/writing-steering-recovery.mts";
@@ -70,9 +69,6 @@ import * as source119 from "../../agent/writing-queue-admissions.mts";
 import * as source120 from "../../agent/writing-queue-preview.mts";
 import * as source121 from "../../agent/writing-queued-compaction.mts";
 import * as source122 from "../../agent/child-creation/status.mts";
-import * as source123 from "../../agent/paper-migration.mts";
-import * as source124 from "../../agent/paper-queue.mts";
-import * as source125 from "../../agent/paper-steer.mts";
 import * as source126 from "../../agent/search-commands.mts";
 import * as source127 from "../../agent/fork-commands.mts";
 import * as source128 from "../../agent/rollback-commands.mts";
@@ -92,13 +88,6 @@ import * as source142 from "../paper-confirmation.mts";
 import * as source143 from "../candidate-review.mts";
 import * as source144 from "../../notes/index.mts";
 import * as source145 from "../../notes/agent-context.mts";
-import * as source146 from "../../ai/paper-context/preview.mts";
-import * as source147 from "../../agent/reading-submission.mts";
-import * as source148 from "../../agent/reading-submission/prepare-status.mts";
-import * as source149 from "../../agent/reading-start/status.mts";
-import * as source150 from "../../agent/paper-recovery.mts";
-import * as source151 from "../../agent/reading-sources.mts";
-import * as source152 from "../../agent/reading-start.mts";
 import * as source153 from "../../agent/note-queue-preview.mts";
 import * as source154 from "../../agent/note-queue-start.mts";
 import * as source155 from "../../agent/note-queue-recovery.mts";
@@ -302,7 +291,6 @@ export const commandExecutors = {
   "agent_read_writing_start_status": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_read_writing_start_status", payload); return source112.agentReadWritingStartStatus(context.application.state("WritingSubmissionService"), args.request);},
   "agent_read_writing_compaction_start_status": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_read_writing_compaction_start_status", payload); return source113.agentReadWritingCompactionStartStatus(context.application.state("WritingSubmissionService"), args.request);},
   "agent_resume_writing_child": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_resume_writing_child", payload); return source89.agentResumeWritingChild(context.application.state("AppStore"), context.application.state("SqliteConversationCatalog"), context.application.state("WritingSubmissionService"), context.application.state("AgentModelResolver"), context.application.state("AgentSessionService"), args.parentConversationId, args.childConversationId, args.manuscriptId);},
-  "agent_resume_paper_child": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_resume_paper_child", payload); return source114.agentResumePaperChild(context.application.state("AppStore"), context.application.state("SqliteConversationCatalog"), context.application.state("AgentModelResolver"), context.application.state("AgentSessionService"), args.parentConversationId, args.childConversationId, args.paperId);},
   "agent_resume_note_child": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_resume_note_child", payload); return source115.agentResumeNoteChild(context.application.state("AppStore"), context.application.state("SqliteConversationCatalog"), context.application.state("AgentModelResolver"), context.application.state("AgentSessionService"), args.parentConversationId, args.childConversationId, args.pageId);},
   "agent_resume_reading_note_child": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_resume_reading_note_child", payload); return source115.agentResumeReadingNoteChild(context.application.state("AppStore"), context.application.state("SqliteConversationCatalog"), context.application.state("AgentModelResolver"), context.application.state("AgentSessionService"), args.parentConversationId, args.childConversationId, args.readingNoteId);},
   "agent_steer_writing_turn": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_steer_writing_turn", payload); return source116.agentSteerWritingTurn(context.application.state("WritingSubmissionService"), args.request);},
@@ -326,11 +314,6 @@ export const commandExecutors = {
   "agent_create_bound_conversation": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_create_bound_conversation", payload); return source67.agentCreateBoundConversation(context.application.state("SqliteConversationCatalog"), args.request);},
   "agent_read_bound_conversation_creation_status": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_read_bound_conversation_creation_status", payload); return source67.agentReadBoundConversationCreationStatus(context.application.state("SqliteConversationCatalog"), args.request);},
   "agent_read_child_creation_status": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_read_child_creation_status", payload); return source122.agentReadChildCreationStatus(context.application.state("AgentSessionService"), context.application.state("SqliteConversationCatalog"), args.request);},
-  "agent_migrate_paper_reading_history": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_migrate_paper_reading_history", payload); return source123.agentMigratePaperReadingHistory(context.application.state("AppStore"), context.application.state("SqliteConversationCatalog"), context.application.state("AgentSessionService"), args.request);},
-  "agent_read_paper_input_queue": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_read_paper_input_queue", payload); return source124.agentReadPaperInputQueue(context.application.state("AppStore"), args.request);},
-  "agent_read_paper_input_queue_edit_status": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_read_paper_input_queue_edit_status", payload); return source124.agentReadPaperInputQueueEditStatus(context.application.state("AppStore"), args.request);},
-  "agent_edit_paper_input_queue": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_edit_paper_input_queue", payload); return source124.agentEditPaperInputQueue(context.application.state("AppStore"), args.request);},
-  "agent_steer_paper_turn": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_steer_paper_turn", payload); return source125.agentSteerPaperTurn(context.application.state("AppStore"), args.request);},
   "agent_search_conversations": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_search_conversations", payload); return source126.agentSearchConversations(context.application.state("SqliteConversationCatalog"), args.request);},
   "agent_fork_conversation": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_fork_conversation", payload); return source127.agentForkConversation(context.application.state("SqliteConversationCatalog"), args.request);},
   "agent_read_conversation_fork_status": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_read_conversation_fork_status", payload); return source127.agentReadConversationForkStatus(context.application.state("SqliteConversationCatalog"), args.request);},
@@ -430,17 +413,6 @@ export const commandExecutors = {
   "load_note_index_documents": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("load_note_index_documents", payload); return source144.loadNoteIndexDocuments(context.application.state("AppStore"), args.pageIds);},
   "query_note_page_catalog": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("query_note_page_catalog", payload); return source144.queryNotePageCatalog(context.application.state("AppStore"), args.query);},
   "agent_preview_note_context": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_preview_note_context", payload); return source145.agentPreviewNoteContext(context.application.state("AppStore"), args.request);},
-  "agent_preview_paper_context": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_preview_paper_context", payload); return source146.agentPreviewPaperContext(context.application.state("AppStore"), args.request);},
-  "agent_prepare_paper_context": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_prepare_paper_context", payload); return source138.agentPreparePaperContext(context.application.state("AppStore"), args.request);},
-  "agent_prepare_paper_submission": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_prepare_paper_submission", payload); return source147.agentPreparePaperSubmission(context.application.state("AppStore"), context.application.state("AgentModelResolver"), args.request);},
-  "agent_prepare_paper_submission_proven": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_prepare_paper_submission_proven", payload); return source147.agentPreparePaperSubmissionProven(context.application.state("AppStore"), context.application.state("AgentModelResolver"), args.request, args.expectedEpoch);},
-  "agent_read_paper_submission_prepare_status": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_read_paper_submission_prepare_status", payload); return source148.agentReadPaperSubmissionPrepareStatus(context.application.state("AppStore"), args.request, args.expectedEpoch);},
-  "agent_read_paper_start_status": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_read_paper_start_status", payload); return source149.agentReadPaperStartStatus(context.application.state("AppStore"), args.request, args.expectedEpoch);},
-  "agent_restore_paper_submission": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_restore_paper_submission", payload); return source147.agentRestorePaperSubmission(context.application.state("AppStore"), args.request);},
-  "agent_list_unstarted_paper_submissions": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_list_unstarted_paper_submissions", payload); return source150.agentListUnstartedPaperSubmissions(context.application.state("AppStore"), args.request);},
-  "agent_read_paper_turn_sources": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_read_paper_turn_sources", payload); return source151.agentReadPaperTurnSources(context.application.state("AppStore"), args.request);},
-  "agent_start_paper_submission": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_start_paper_submission", payload); return source152.agentStartPaperSubmission(context.application.state("AppStore"), context.application.state("AgentModelResolver"), context.application.state("AgentSessionService"), args.request, args.expectedEpoch);},
-  "agent_spawn_paper_child": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_spawn_paper_child", payload); return source114.agentSpawnPaperChild(context.application.state("AppStore"), context.application.state("SqliteConversationCatalog"), context.application.state("AgentModelResolver"), context.application.state("AgentSessionService"), args.request);},
   "agent_prepare_note_queue_preview": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_prepare_note_queue_preview", payload); return source153.agentPrepareNoteQueuePreview(context.application.state("AppStore"), context.application.state("AgentModelResolver"), args.request);},
   "agent_read_pending_note_queue_preview": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_read_pending_note_queue_preview", payload); return source153.agentReadPendingNoteQueuePreview(context.application.state("AppStore"), args.request);},
   "agent_cancel_note_queue_preview": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_cancel_note_queue_preview", payload); return source153.agentCancelNoteQueuePreview(context.application.state("AppStore"), args.request);},

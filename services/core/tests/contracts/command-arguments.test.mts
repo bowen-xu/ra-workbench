@@ -6,19 +6,18 @@ import {commandArgumentCodecs} from '../../src/app/commands/arguments.mts';
 import {CommandByteVectorSerde} from '../../src/app/commands/byte-vector.mts';
 import {originalCommandBindings} from '../../src/app/command-bindings.mts';
 import {ContextConfigurationIntent} from '../../src/data-interface/sql-immediate/context-configuration.mts';
-import {PrepareRequest} from '../../src/ai/paper-reading-contracts.mts';
 import {ListRequest} from '../../src/agent/catalog-commands.mts';
 
 const bytes = (text: string): Uint8Array => Buffer.from(text);
 const id = '20000000-0000-4000-8000-000000000001';
 
-test('all 389 retained command names and wire parameter names retain their frozen source order', async () => {
+test('all 372 retained command names and wire parameter names retain their frozen source order', async () => {
   const inventory = JSON.parse(await readFile(new URL('../../src/app/commands/arguments.sources.json', import.meta.url), 'utf8')) as {
     sourceCommit: string; commands: {name: string; source: {file: string; line: number; sha256: string; params: {name: string; type: string}[]}}[];
   };
   assert.equal(inventory.sourceCommit, 'c54f79601cc6bd5fb778b939535a4ef95dd32d70');
   const names = Object.keys(commandArgumentCodecs);
-  assert.equal(names.length, 389);
+  assert.equal(names.length, 372);
   // Retired runtime plugin operations are completely removed from Core command tables
   // after PluginNativeOperationService retirement; they run only through `request_plugin_operation`.
   const bound: readonly string[] = originalCommandBindings.map(binding => binding.name);
@@ -111,9 +110,6 @@ test('byte-vector codec reconstructs Uint8Array without accepting float bytes', 
 });
 
 test('original request methods and exact nested integers survive the common command boundary', () => {
-  const prepared = decodeCommandArguments('agent_prepare_paper_context', bytes('{"request":{"paperId":"paper","attachmentIds":[]}}'));
-  assert.ok(prepared.request instanceof PrepareRequest);
-  assert.doesNotThrow(() => prepared.request.validate());
   const configuration = decodeCommandArguments('agent_save_context_configuration_proven', bytes(`{"request":{"operationId":"${id}","conversationId":"${id}","expectedEpoch":"${id}","expectedRevision":2,"state":null}}`));
   assert.ok(configuration.request instanceof ContextConfigurationIntent);
   assert.equal(configuration.request.expectedRevision, 2n);

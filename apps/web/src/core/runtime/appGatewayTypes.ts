@@ -8,8 +8,8 @@ import type { ManuscriptVersionGateway } from "@research-assistant/data/writing"
 import type { GitWorktreeGateway } from "@research-assistant/data/writing";
 import type * as Agent from "../services/agentGateway";
 import type { AgentCommandGateway } from "../features/agent/agentCommandGateway";
-import type { AgentWritingQueueEditRequest, AgentPaperQueueEditRequest, AgentNoteQueueEditRequest } from "@research-assistant/core/agent";
-import type { AgentInputQueueGateway, AgentPaperQueueGateway, AgentNoteQueueGateway, AgentQueueEditInspection } from "@research-assistant/data/agent";
+import type { AgentWritingQueueEditRequest, AgentNoteQueueEditRequest } from "@research-assistant/core/agent";
+import type { AgentInputQueueGateway, AgentNoteQueueGateway, AgentQueueEditInspection } from "@research-assistant/data/agent";
 
 /** App-selected ports and finite instance-bound runtime resolvers. */
 export interface AppGateways {
@@ -40,8 +40,6 @@ export interface AppGateways {
   agentDeletionBatchGateway: typeof Agent.agentDeletionBatchGateway;
   agentWorkspaceDiscardGateway: typeof Agent.agentWorkspaceDiscardGateway;
   agentNoteContextGateway: typeof Agent.agentNoteContextGateway;
-  agentPaperContextGateway: typeof Agent.agentPaperContextGateway;
-  agentPaperReadingHistoryMigrationGateway: typeof Agent.agentPaperReadingHistoryMigrationGateway;
   agentNoteSubmissionGateway: typeof Agent.agentNoteSubmissionGateway;
   agentNoteRecoveryGateway: typeof Agent.agentNoteRecoveryGateway;
   agentNoteReviewGateway: typeof Agent.agentNoteReviewGateway;
@@ -80,12 +78,6 @@ export interface AppGateways {
   agentNoteUndoGateway: typeof Agent.agentNoteUndoGateway;
   agentReadingNoteContextGateway: typeof Agent.agentReadingNoteContextGateway;
   agentReadingNoteSubmissionGateway: typeof Agent.agentReadingNoteSubmissionGateway;
-  agentPaperSubmissionGateway: typeof Agent.agentPaperSubmissionGateway;
-  agentPaperPrepareProvenGateway: typeof Agent.agentPaperPrepareProvenGateway;
-  agentPaperPrepareStatusGateway: typeof Agent.agentPaperPrepareStatusGateway;
-  agentPaperStartStatusGateway: typeof Agent.agentPaperStartStatusGateway;
-  agentPaperRecoveryGateway: typeof Agent.agentPaperRecoveryGateway;
-  agentPaperQueueGateway: AgentPaperQueueGateway & Partial<AgentQueueEditInspection<AgentPaperQueueEditRequest>>;
   agentReadingNoteRecoveryGateway: typeof Agent.agentReadingNoteRecoveryGateway;
   agentNoteQueueGateway: AgentNoteQueueGateway & Partial<AgentQueueEditInspection<AgentNoteQueueEditRequest>>;
 }

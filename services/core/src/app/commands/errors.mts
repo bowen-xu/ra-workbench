@@ -59,8 +59,6 @@ import {StartError as source60} from "../../agent/writing-start.mts";
 import {StartErrorSerde as source61} from "../../agent/writing-start.mts";
 import {CompactionCommandError as source62} from "../../agent/compaction-commands.mts";
 import {CompactionCommandErrorSerde as source63} from "../../agent/compaction-commands.mts";
-import {Error as source64} from "../../agent/reading-child-commands.mts";
-import {ErrorSerde as source65} from "../../agent/reading-child-commands.mts";
 import {Error as source66} from "../../agent/note-child-commands.mts";
 import {ErrorSerde as source67} from "../../agent/note-child-commands.mts";
 import {QueuePreviewError as source68} from "../../agent/writing-queue-preview.mts";
@@ -68,8 +66,6 @@ import {QueuePreviewErrorSerde as source69} from "../../agent/writing-queue-prev
 import {QueuedCompactionError as source70} from "../../agent/writing-queued-compaction.mts";
 import {QueuedCompactionErrorSerde as source71} from "../../agent/writing-queued-compaction.mts";
 import {Error as source72} from "../../agent/child-creation/status.mts";
-import {Error as source73} from "../../agent/paper-migration.mts";
-import {ErrorSerde as source74} from "../../agent/paper-migration.mts";
 import {RollbackCommandError as source75} from "../../agent/rollback-commands.mts";
 import {RollbackCommandErrorSerde as source76} from "../../agent/rollback-commands.mts";
 import {DeleteError as source77} from "../../agent/deletion-commands.mts";
@@ -80,10 +76,6 @@ import {DoclingCommandError as source82} from "../../docling/error.mts";
 import {DoclingCommandErrorSerde as source83} from "../../docling/command-results.mts";
 import {NotesCommandError as source84} from "../../notes/error.mts";
 import {NoteContextError as source85} from "../../notes/agent-context.mts";
-import {Error as source86} from "../../agent/reading-submission.mts";
-import {ErrorSerde as source87} from "../../agent/reading-submission.mts";
-import {Error as source88} from "../../agent/reading-start.mts";
-import {ErrorSerde as source89} from "../../agent/reading-start.mts";
 import {Error as source90} from "../../agent/note-queue-preview.mts";
 import {ErrorSerde as source91} from "../../agent/note-queue-preview.mts";
 import {Error as source92} from "../../agent/note-start.mts";
@@ -129,12 +121,10 @@ export const errorOwners = {
   error36: classErrorOwner(source58, value => writeShape(source59.shape, value)),
   error37: classErrorOwner(source60, value => writeShape(source61.shape, value)),
   error38: classErrorOwner(source62, value => writeShape(source63.shape, value)),
-  error39: classErrorOwner(source64, value => writeShape(source65.shape, value)),
   error40: classErrorOwner(source66, value => writeShape(source67.shape, value)),
   error41: classErrorOwner(source68, value => writeShape(source69.shape, value)),
   error42: classErrorOwner(source70, value => writeShape(source71.shape, value)),
   error43: classErrorOwner(source72, value => projectOwnedError(value.toJSON())),
-  error44: classErrorOwner(source73, value => writeShape(source74.shape, value)),
   error45: classErrorOwner(source75, value => writeShape(source76.shape, value)),
   error46: classErrorOwner(source77, value => writeShape(source78.shape, value)),
   error47: classErrorOwner(source79, value => projectOwnedError(value.toJSON())),
@@ -142,8 +132,6 @@ export const errorOwners = {
   error50: classErrorOwner(source82, value => writeShape(source83.shape, value)),
   error51: classErrorOwner(source84, value => projectOwnedError(value.toJSON())),
   error52: classErrorOwner(source85, value => projectOwnedError(value.toJSON())),
-  error53: classErrorOwner(source86, value => writeShape(source87.shape, value)),
-  error54: classErrorOwner(source88, value => writeShape(source89.shape, value)),
   error55: classErrorOwner(source90, value => writeShape(source91.shape, value)),
   error56: classErrorOwner(source92, value => writeShape(source93.shape, value)),
   error57: classErrorOwner(source94, value => writeShape(source95.shape, value)),
@@ -330,7 +318,6 @@ export const commandErrorEncoders = {
   "agent_read_writing_start_status": [errorOwners.error37],
   "agent_read_writing_compaction_start_status": [errorOwners.error38],
   "agent_resume_writing_child": [errorOwners.error25],
-  "agent_resume_paper_child": [errorOwners.error39],
   "agent_resume_note_child": [errorOwners.error40],
   "agent_resume_reading_note_child": [errorOwners.error40],
   "agent_steer_writing_turn": [errorOwners.error18],
@@ -354,11 +341,6 @@ export const commandErrorEncoders = {
   "agent_create_bound_conversation": [errorOwners.error12],
   "agent_read_bound_conversation_creation_status": [errorOwners.error12],
   "agent_read_child_creation_status": [errorOwners.error43],
-  "agent_migrate_paper_reading_history": [errorOwners.error44],
-  "agent_read_paper_input_queue": [errorOwners.error17],
-  "agent_read_paper_input_queue_edit_status": [errorOwners.error17],
-  "agent_edit_paper_input_queue": [errorOwners.error17],
-  "agent_steer_paper_turn": [errorOwners.error18],
   "agent_search_conversations": [errorOwners.error11],
   "agent_fork_conversation": [errorOwners.error12],
   "agent_read_conversation_fork_status": [errorOwners.error12],
@@ -458,17 +440,6 @@ export const commandErrorEncoders = {
   "load_note_index_documents": [errorOwners.error51],
   "query_note_page_catalog": [errorOwners.error51],
   "agent_preview_note_context": [errorOwners.error52],
-  "agent_preview_paper_context": 'json',
-  "agent_prepare_paper_context": 'json',
-  "agent_prepare_paper_submission": [errorOwners.error53],
-  "agent_prepare_paper_submission_proven": [errorOwners.error53],
-  "agent_read_paper_submission_prepare_status": [errorOwners.error53],
-  "agent_read_paper_start_status": [errorOwners.error54],
-  "agent_restore_paper_submission": [errorOwners.error53],
-  "agent_list_unstarted_paper_submissions": [errorOwners.error53],
-  "agent_read_paper_turn_sources": 'json',
-  "agent_start_paper_submission": [errorOwners.error54],
-  "agent_spawn_paper_child": [errorOwners.error39],
   "agent_prepare_note_queue_preview": [errorOwners.error55],
   "agent_read_pending_note_queue_preview": [errorOwners.error55],
   "agent_cancel_note_queue_preview": [errorOwners.error55],

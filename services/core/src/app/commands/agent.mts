@@ -47,7 +47,6 @@ import * as commandSource44 from "../../agent/writing-discard-commands.mts";
 import * as commandSource45 from "../../agent/writing-discard-commands/actions.mts";
 import * as commandSource46 from "../../agent/writing-start.mts";
 import * as commandSource47 from "../../agent/compaction-commands.mts";
-import * as commandSource48 from "../../agent/reading-child-commands.mts";
 import * as commandSource49 from "../../agent/note-child-commands.mts";
 import * as commandSource50 from "../../agent/writing-steer.mts";
 import * as commandSource51 from "../../agent/writing-steering-recovery.mts";
@@ -56,20 +55,11 @@ import * as commandSource53 from "../../agent/writing-queue-admissions.mts";
 import * as commandSource54 from "../../agent/writing-queue-preview.mts";
 import * as commandSource55 from "../../agent/writing-queued-compaction.mts";
 import * as commandSource56 from "../../agent/child-creation/status.mts";
-import * as commandSource57 from "../../agent/paper-migration.mts";
-import * as commandSource58 from "../../agent/paper-queue.mts";
-import * as commandSource59 from "../../agent/paper-steer.mts";
 import * as commandSource60 from "../../agent/search-commands.mts";
 import * as commandSource61 from "../../agent/fork-commands.mts";
 import * as commandSource62 from "../../agent/rollback-commands.mts";
 import * as commandSource63 from "../../agent/fork-origin-commands.mts";
 import * as commandSource64 from "../../agent/deletion-commands.mts";
-import * as commandSource65 from "../../agent/reading-submission.mts";
-import * as commandSource66 from "../../agent/reading-submission/prepare-status.mts";
-import * as commandSource67 from "../../agent/reading-start/status.mts";
-import * as commandSource68 from "../../agent/paper-recovery.mts";
-import * as commandSource69 from "../../agent/reading-sources.mts";
-import * as commandSource70 from "../../agent/reading-start.mts";
 import * as commandSource71 from "../../agent/note-queue-preview.mts";
 import * as commandSource72 from "../../agent/note-queue-start.mts";
 import * as commandSource73 from "../../agent/note-queue-recovery.mts";
@@ -223,7 +213,6 @@ export const agentCommands = [
   {order: 286, name: "agent_read_writing_start_status", guard: null, handler: commandSource46.agentReadWritingStartStatus},
   {order: 287, name: "agent_read_writing_compaction_start_status", guard: null, handler: commandSource47.agentReadWritingCompactionStartStatus},
   {order: 288, name: "agent_resume_writing_child", guard: null, handler: commandSource23.agentResumeWritingChild},
-  {order: 289, name: "agent_resume_paper_child", guard: null, handler: commandSource48.agentResumePaperChild},
   {order: 290, name: "agent_resume_note_child", guard: null, handler: commandSource49.agentResumeNoteChild},
   {order: 291, name: "agent_resume_reading_note_child", guard: null, handler: commandSource49.agentResumeReadingNoteChild},
   {order: 292, name: "agent_steer_writing_turn", guard: null, handler: commandSource50.agentSteerWritingTurn},
@@ -247,11 +236,6 @@ export const agentCommands = [
   {order: 310, name: "agent_create_bound_conversation", guard: null, handler: commandSource4.agentCreateBoundConversation},
   {order: 311, name: "agent_read_bound_conversation_creation_status", guard: null, handler: commandSource4.agentReadBoundConversationCreationStatus},
   {order: 312, name: "agent_read_child_creation_status", guard: null, handler: commandSource56.agentReadChildCreationStatus},
-  {order: 313, name: "agent_migrate_paper_reading_history", guard: null, handler: commandSource57.agentMigratePaperReadingHistory},
-  {order: 314, name: "agent_read_paper_input_queue", guard: null, handler: commandSource58.agentReadPaperInputQueue},
-  {order: 315, name: "agent_read_paper_input_queue_edit_status", guard: null, handler: commandSource58.agentReadPaperInputQueueEditStatus},
-  {order: 316, name: "agent_edit_paper_input_queue", guard: null, handler: commandSource58.agentEditPaperInputQueue},
-  {order: 317, name: "agent_steer_paper_turn", guard: null, handler: commandSource59.agentSteerPaperTurn},
   {order: 318, name: "agent_search_conversations", guard: null, handler: commandSource60.agentSearchConversations},
   {order: 319, name: "agent_fork_conversation", guard: null, handler: commandSource61.agentForkConversation},
   {order: 320, name: "agent_read_conversation_fork_status", guard: null, handler: commandSource61.agentReadConversationForkStatus},
@@ -261,15 +245,6 @@ export const agentCommands = [
   {order: 324, name: "agent_delete_conversation", guard: null, handler: commandSource64.agentDeleteConversation},
   {order: 325, name: "agent_delete_conversations_batch", guard: null, handler: commandSource64.agentDeleteConversationsBatch},
   {order: 326, name: "agent_read_conversation_deletion_status", guard: null, handler: commandSource64.agentReadConversationDeletionStatus},
-  {order: 424, name: "agent_prepare_paper_submission", guard: null, handler: commandSource65.agentPreparePaperSubmission},
-  {order: 425, name: "agent_prepare_paper_submission_proven", guard: null, handler: commandSource65.agentPreparePaperSubmissionProven},
-  {order: 426, name: "agent_read_paper_submission_prepare_status", guard: null, handler: commandSource66.agentReadPaperSubmissionPrepareStatus},
-  {order: 427, name: "agent_read_paper_start_status", guard: null, handler: commandSource67.agentReadPaperStartStatus},
-  {order: 428, name: "agent_restore_paper_submission", guard: null, handler: commandSource65.agentRestorePaperSubmission},
-  {order: 429, name: "agent_list_unstarted_paper_submissions", guard: null, handler: commandSource68.agentListUnstartedPaperSubmissions},
-  {order: 430, name: "agent_read_paper_turn_sources", guard: null, handler: commandSource69.agentReadPaperTurnSources},
-  {order: 431, name: "agent_start_paper_submission", guard: null, handler: commandSource70.agentStartPaperSubmission},
-  {order: 432, name: "agent_spawn_paper_child", guard: null, handler: commandSource48.agentSpawnPaperChild},
   {order: 433, name: "agent_prepare_note_queue_preview", guard: null, handler: commandSource71.agentPrepareNoteQueuePreview},
   {order: 434, name: "agent_read_pending_note_queue_preview", guard: null, handler: commandSource71.agentReadPendingNoteQueuePreview},
   {order: 435, name: "agent_cancel_note_queue_preview", guard: null, handler: commandSource71.agentCancelNoteQueuePreview},

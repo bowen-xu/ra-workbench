@@ -3,13 +3,8 @@ import { listen } from "../runtime/platformEvents";
 import { hasPlatformCapabilities } from "../runtime/appRuntime";
 import type { AgentCatalogGateway, AgentSubtaskGateway } from "@research-assistant/data/agent";
 import {createAgentNoteSteeringGateway} from "@research-assistant/data/agent";
-import {createAgentPaperContextGateway} from "@research-assistant/data/agent";
-import {createAgentPaperReadingHistoryMigrationGateway} from "@research-assistant/data/agent";
 import {createAgentNoteQueueGateway} from "@research-assistant/data/agent";
 import {createAgentReadingNoteSubmissionGateway} from "@research-assistant/data/agent";
-import {createAgentPaperSubmissionGateway, createAgentPaperPrepareProvenGateway, createAgentPaperPrepareStatusGateway, createAgentPaperStartStatusGateway} from "@research-assistant/data/agent";
-import {createAgentPaperRecoveryGateway} from "@research-assistant/data/agent";
-import {createAgentPaperQueueGateway} from "@research-assistant/data/agent";
 import {createAgentReadingNoteRecoveryGateway} from "@research-assistant/data/agent";
 import {createAgentNoteRejectionGateway} from "@research-assistant/data/agent";
 import {createAgentNoteApplicationGateway} from "@research-assistant/data/agent";
@@ -75,8 +70,6 @@ export const agentDeletionGateway = runtimeAgentGateway("agentDeletionGateway", 
 export const agentDeletionBatchGateway = runtimeAgentGateway("agentDeletionBatchGateway", createAgentDeletionBatchGateway(invokeAgent));
 export const agentWorkspaceDiscardGateway = runtimeAgentGateway("agentWorkspaceDiscardGateway", createAgentWorkspaceDiscardGateway(invokeAgent));
 export const agentNoteContextGateway = runtimeAgentGateway("agentNoteContextGateway", createAgentNoteContextGateway(invokeAgent));
-export const agentPaperContextGateway = runtimeAgentGateway("agentPaperContextGateway", createAgentPaperContextGateway(invokeAgent));
-export const agentPaperReadingHistoryMigrationGateway = runtimeAgentGateway("agentPaperReadingHistoryMigrationGateway", createAgentPaperReadingHistoryMigrationGateway(invokeAgent));
 export const agentNoteSubmissionGateway = runtimeAgentGateway("agentNoteSubmissionGateway", createAgentNoteSubmissionGateway(invokeAgent));
 export const agentNoteRecoveryGateway = runtimeAgentGateway("agentNoteRecoveryGateway", createAgentNoteRecoveryGateway(invokeAgent));
 export const agentNoteReviewGateway = runtimeAgentGateway("agentNoteReviewGateway", createAgentNoteReviewGateway(invokeAgent));
@@ -127,12 +120,6 @@ export const agentNoteApplicationGateway = runtimeAgentGateway("agentNoteApplica
 export const agentNoteUndoGateway = runtimeAgentGateway("agentNoteUndoGateway", createAgentNoteUndoGateway(invokeAgent));
 export const agentReadingNoteContextGateway = runtimeAgentGateway("agentReadingNoteContextGateway", createAgentReadingNoteContextGateway(invokeAgent));
 export const agentReadingNoteSubmissionGateway = runtimeAgentGateway("agentReadingNoteSubmissionGateway", createAgentReadingNoteSubmissionGateway(invokeAgent));
-export const agentPaperSubmissionGateway = runtimeAgentGateway("agentPaperSubmissionGateway", createAgentPaperSubmissionGateway(invokeAgent));
-export const agentPaperPrepareProvenGateway = runtimeAgentGateway("agentPaperPrepareProvenGateway", createAgentPaperPrepareProvenGateway(invokeAgent));
-export const agentPaperPrepareStatusGateway = runtimeAgentGateway("agentPaperPrepareStatusGateway", createAgentPaperPrepareStatusGateway(invokeAgent));
-export const agentPaperStartStatusGateway = runtimeAgentGateway("agentPaperStartStatusGateway", createAgentPaperStartStatusGateway(invokeAgent));
-export const agentPaperRecoveryGateway = runtimeAgentGateway("agentPaperRecoveryGateway", createAgentPaperRecoveryGateway(invokeAgent));
-export const agentPaperQueueGateway = runtimeAgentGateway("agentPaperQueueGateway", createAgentPaperQueueGateway(invokeAgent));
 export const agentReadingNoteRecoveryGateway = runtimeAgentGateway("agentReadingNoteRecoveryGateway", createAgentReadingNoteRecoveryGateway(invokeAgent));
 export const agentNoteQueueGateway = runtimeAgentGateway("agentNoteQueueGateway", createAgentNoteQueueGateway(invokeAgent));
 

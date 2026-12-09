@@ -96,5 +96,5 @@ const catalogMutations: Partial<Record<keyof AppGateways, readonly string[]>> = 
   getAiAssistanceGateway: ["startPaperAnalysis", "startRun"],
   agentCatalogGateway: ["rename"], agentArchiveGateway: ["setArchived"], agentDeletionGateway: ["delete"], agentDeletionBatchGateway: ["deleteBatch"],
   agentCreationGateway: ["createBound"], agentSessionGateway: ["create"], agentForkGateway: ["fork"],
-  agentChildSpawnGateway: ["spawnPaper", "spawnNote"], agentContextGateway: ["sessions.create"],
+  agentChildSpawnGateway: ["spawnNote"], agentContextGateway: ["sessions.create"],
 };

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
 import sqlite3 from '@appthreat/sqlite3';
 import {query as matrixQuery} from '../../src/runtime-plugins/literature-matrix/repository.mts';
-import {Row, optional} from '../../src/runtime-plugins/literature-reading-units/data.mts';
 
 async function database(t: TestContext) {const db = await sqlite3.open(':memory:'); t.after(async () => {await db.close();}); return db;}
 
@@ -31,10 +30,4 @@ test('ordinal matrix reads preserve duplicate columns and restore integer mode a
   assert.equal(db.integerMode, 'mixed');
   await assert.rejects(matrixQuery(db, 'select 1', [], () => {throw new Error('synthetic decoder refusal');}));
   assert.equal(db.integerMode, 'mixed'); assert.deepEqual(await db.get('select 1 as value'), {value: 1});
-});
-
-test('reading unit null arguments use the public DataValue null representation', () => {
-  assert.deepEqual(optional(null), {kind: 'null', value: null});
-  assert.equal(new Row([optional(null), optional('text')]).optionalText(), null);
-  assert.equal(new Row([optional('text')]).optionalText(), 'text');
 });

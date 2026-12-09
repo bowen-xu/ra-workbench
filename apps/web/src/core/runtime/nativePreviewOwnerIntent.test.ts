@@ -74,9 +74,9 @@ it("resolves ordinary and queued retries using the same previously persisted own
     ["agent_prepare_writing_queued_compaction", {submission}], ["agent_settle_writing_queued_compaction", submission],
     ["agent_cancel_writing_queue_preview", {conversationId:conversation, previewRequestId:request, operationId:fixture}],
   ] as const) expect(resolveWritingOwnerIntent(reopened, command, {request:data})).toEqual({conversationId:conversation,fixtureId:fixture});
-  for (const command of ["agent_edit_writing_input_queue", "agent_edit_context_input_queue", "agent_edit_note_input_queue", "agent_edit_paper_input_queue"])
+  for (const command of ["agent_edit_writing_input_queue", "agent_edit_context_input_queue", "agent_edit_note_input_queue"])
     expect(resolveWritingOwnerIntent(reopened, command, {request:submission})).toEqual({conversationId:conversation,fixtureId:fixture});
-  for (const command of ["agent_steer_writing_turn", "agent_steer_context_turn", "agent_steer_note_turn", "agent_steer_paper_turn"])
+  for (const command of ["agent_steer_writing_turn", "agent_steer_context_turn", "agent_steer_note_turn"])
     expect(resolveWritingOwnerIntent(reopened, command, {request:{conversationId:conversation,inputId:request}})).toEqual({conversationId:conversation,fixtureId:fixture});
   expect(resolveWritingOwnerIntent(reopened,"agent_prepare_steering_handoff", {request:{conversationId:conversation,operationId:request}}))
     .toEqual({conversationId:conversation,fixtureId:fixture});

@@ -23,7 +23,6 @@ import * as commandSource22 from "../paper-confirmation.mts";
 import * as commandSource23 from "../candidate-review.mts";
 import * as commandSource24 from "../../notes/index.mts";
 import * as commandSource25 from "../../notes/agent-context.mts";
-import * as commandSource26 from "../../ai/paper-context/preview.mts";
 import * as commandSource27 from "../../notes/reading-agent-context.mts";
 import * as commandSource32 from "../../runtime-plugins/literature-index/commands.mts";
 import * as commandSource33 from "../../runtime-plugins/literature-retrieval/commands.mts";
@@ -158,8 +157,6 @@ export const applicationCommands = [
   {order: 419, name: "load_note_index_documents", guard: null, handler: commandSource24.loadNoteIndexDocuments},
   {order: 420, name: "query_note_page_catalog", guard: null, handler: commandSource24.queryNotePageCatalog},
   {order: 421, name: "agent_preview_note_context", guard: null, handler: commandSource25.agentPreviewNoteContext},
-  {order: 422, name: "agent_preview_paper_context", guard: null, handler: commandSource26.agentPreviewPaperContext},
-  {order: 423, name: "agent_prepare_paper_context", guard: null, handler: commandSource18.agentPreparePaperContext},
   {order: 453, name: "agent_preview_reading_note_context", guard: null, handler: commandSource27.agentPreviewReadingNoteContext},
   {order: 466, name: "save_note_document", guard: null, handler: commandSource24.saveNoteDocument},
   {order: 467, name: "resolve_note_conflict", guard: null, handler: commandSource24.resolveNoteConflict},

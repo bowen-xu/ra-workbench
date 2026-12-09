@@ -58,7 +58,6 @@ export class Fixture {
     const key = requireFixtureValue((await catalog.discover()).packages[0]).packageKey, staged = await stageFor(catalog, key, NativeProfile.SourceTrace); assert.ok(staged.inputDirectory); const inputs = staged.inputDirectory.path(), executable = staged.directory.path(), host = lifetime.use(NativeHost.spawnFor(staged, key, NativeProfile.SourceTrace)); await timeout(host.initialize()); const initialIdentity = host.requestIdentity(); assert.ok(initialIdentity);
     const service = ownFixtureService(lifetime,catalog), slot = await service.hostMutex.acquire(); try {service.host = host;} finally {slot.release();} return new Fixture(data, service, key, initialIdentity, draft, observations, gate, inputs, executable, sqlPath, package_);
   }
-  start() {const service = this.service, db = this.data.db, key = this.key, draft = structuredClone(this.draft); return tasks.spawn(() => service.referenceRecords(db, key, {kind: 'save', draft}));}
   entered() {return timeout(this.gate.entered());}
   release() {this.gate.release();}
   async steps(): Promise<string[]> {return (await fs.readFile(path.join(this.observations.path, 'calls'), 'utf8')).split(/\r?\n/).filter((line, i, lines) => i !== lines.length - 1 || line !== '');}

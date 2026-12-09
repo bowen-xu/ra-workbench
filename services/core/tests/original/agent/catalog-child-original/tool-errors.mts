@@ -4,10 +4,9 @@ import {encodeJsonValue,type JsonValue} from '@research-assistant/workbench-back
 import {RunError,ToolOutcomeDiagnostic,InvalidToolOutcomeDiagnostic,type ToolOutput} from '@research-assistant/agent-core/runner';
 import {childSubmissionRequestId} from '@research-assistant/agent-core/conversation';
 import {StorageFailure,SourceFailure,type Error as SubmissionError} from '../../../../src/agent/reading-submission.mts';
-import type {ChildPreparationReason} from '../../../../src/agent/reading-child-commands.mts';
-import type {Error as ReadingError} from '../../../../src/agent/reading-child-commands.mts';
+type ChildPreparationReason = {readonly type:'creationReplayed'}|{readonly type:'preparation';readonly reason:SubmissionError};
 import type {Error as NoteError} from '../../../../src/agent/note-child-commands.mts';
-export function errorOutput(error:ReadingError|NoteError):ToolOutput {
+export function errorOutput(error:NoteError):ToolOutput {
   try{return {content:Buffer.from(encodeJsonValue(error.toJSON())).toString('utf8'),is_error:true};}
   catch{throw new RunError('ToolUnavailable');}
 }

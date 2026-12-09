@@ -1,6 +1,6 @@
 // Original writing_error.rs pure category/Display/code and all finite SDK rejection conversions.
 import {TextFileError} from '../scoped-text-files.mts';
-import type {writing_bibliography,writing_compile,writing_project} from '@research-assistant/workbench-backend-sdk';
+import type {writing_compile,writing_project} from '@research-assistant/workbench-backend-sdk';
 import {StorageError} from '../storage/error.mts';
 import {SerdeError} from '@research-assistant/workbench-backend-sdk/serde';
 function isIoError(cause:unknown):cause is Error{return cause instanceof Error&&'code' in cause&&typeof cause.code==='string'&&(/^(?:E[A-Z]+|ERR_FS_[A-Z_]+|ERR_STREAM_[A-Z_]+|ABORT_ERR)$/u.test(cause.code));}
@@ -15,7 +15,4 @@ export class WritingError extends Error{
  static fromTextFile(error:TextFileError){return new WritingError(error.kind,error.cause);}
  static fromCompile(reason:writing_compile.Rejection){return new WritingError(({invalidPath:'InvalidPath',synctexNoResult:'SynctexNoResult',invalidEngine:'InvalidEngine',toolchainUnavailable:'ToolchainUnavailable'} as const)[reason]);}
  static fromProject(reason:writing_project.Rejection){if(typeof reason==='object')return new WritingError('ManagedBibliography',reason.managedBibliography);return new WritingError(({projectNotFound:'ProjectNotFound',manuscriptNotFound:'ManuscriptNotFound',fileNotFound:'FileNotFound',manuscriptMustBeArchived:'ManuscriptMustBeArchived',invalidManuscript:'InvalidManuscript',invalidManuscriptId:'InvalidManuscriptId',invalidPath:'InvalidPath',invalidCheckpoint:'InvalidCheckpoint',checkpointConflict:'CheckpointConflict',fileTooLarge:'FileTooLarge',compileAlreadyRunning:'CompileAlreadyRunning'} as const)[reason]);}
- static fromBibliography(reason:writing_bibliography.mutation.Rejection){switch(reason.kind){case'invalidManuscript':return new WritingError('InvalidManuscript');case'bibliography':return WritingError.fromBibliographyError(reason.cause);case'managedBibliography':return new WritingError('ManagedBibliography',reason.cause);case'fileConflict':return new WritingError('FileConflict');case'citationSourceNotFound':return new WritingError('CitationSourceNotFound');case'literatureUnavailable':return new WritingError('LiteratureUnavailable');}}
- static fromBibliographyError(reason:writing_bibliography.BibliographyError){switch(reason.kind){case'invalidPath':return new WritingError('InvalidPath');case'invalidBibtexEntry':return new WritingError('InvalidBibtexEntry');case'bibliographyImport':return new WritingError('BibliographyImport',reason.cause);}}
- static fromRekey(reason:writing_bibliography.rekey.Rejection){switch(reason.kind){case'project':return WritingError.fromProject(reason.cause);case'citationSourceNotFound':return new WritingError('CitationSourceNotFound');case'bibliography':return WritingError.fromBibliographyError(reason.cause);}}
 }

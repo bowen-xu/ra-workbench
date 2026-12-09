@@ -1,18 +1,6 @@
 import {bindResourceTemplate as bindResourceTemplateImpl} from './service/structured-hbs.mts';
-import {structuredHbs as structuredHbsImpl} from './service/structured-hbs.mts';
 import {reviewResource as reviewResourceImpl} from './service/structured-hbs.mts';
 import {restoreResourceHistory as restoreResourceHistoryImpl} from './service/structured-hbs.mts';
-import {validateAnalysisAttemptInput as validateAnalysisAttemptInputImpl} from './service/analysis-workflow/attempt.mts';
-import {planAnalysisAttempt as planAnalysisAttemptImpl} from './service/analysis-workflow/attempt.mts';
-import {startAnalysisAttempt as startAnalysisAttemptImpl} from './service/analysis-workflow/attempt/admission.mts';
-import {prepareAnalysisContext as prepareAnalysisContextImpl} from './service/paper-prepare.mts';
-import {preparePortraitSources as preparePortraitSourcesImpl} from './service/paper-prepare.mts';
-import {createAnalysisWorkflow as createAnalysisWorkflowImpl} from './service/analysis-workflow/creation.mts';
-import {readAnalysisHistory as readAnalysisHistoryImpl} from './service/analysis-history.mts';
-import {completeAnalysisOverview as completeAnalysisOverviewImpl} from './service/analysis-workflow/attempt/completion.mts';
-import {projectDoclingEvidenceRow as projectDoclingEvidenceRowImpl} from './service/analysis-workflow/docling.mts';
-import {failAnalysisAttempt as failAnalysisAttemptImpl} from './service/analysis-workflow/failure.mts';
-import {paperConfirmationStage as paperConfirmationStageImpl} from './service/paper-confirmation.mts';
 // Original literature_trace/service.rs. One accepted-operation and Native instance owner.
 import type {SnapshotInput, TraceDecision} from '@research-assistant/workbench-backend-sdk/literature-trace-protocol';
 import type {SerdeResult} from '@research-assistant/workbench-backend-sdk/serde';
@@ -27,16 +15,12 @@ import * as package_ from '../native/package.mts';
 import {deadline, NativeWaitTimeout, OwnedTask} from '../native/owned-task.mts';
 import {writeResource as writeResourceImpl} from './service/structured-hbs.mts';
 import {TraceResources} from './data.mts';
-import {resolveAnalysisTemplate as resolveAnalysisTemplateImpl} from './service/analysis-workflow/template.mts';
 import {traceError} from './service-error.mts';
-import {attachments as attachmentsImpl} from './service/attachments.mts';
 import {analysisWorkflowDecision as analysisWorkflowDecisionImpl} from './service/analysis-workflow.mts';
 import {conceptRetrievalResources as conceptRetrievalResourcesImpl} from './service/concept-retrieval.mts';
 import {conceptRetrievalRule as conceptRetrievalRuleImpl} from './service/concept-retrieval.mts';
-import {concepts as conceptsImpl} from './service/concepts.mts';
 import {contextCatalogResources as contextCatalogResourcesImpl} from './service/context-catalog.mts';
 import {doclingAttachmentPath as doclingAttachmentPathImpl} from './service/attachments.mts';
-import {evidenceMatrix as evidenceMatrixImpl} from './service/evidence-matrix.mts';
 import {paperContextReadResources as paperContextReadResourcesImpl} from './service/structured-source.mts';
 import {persistMatrixTaskEvidence as persistMatrixTaskEvidenceImpl} from './service/analysis-workflow/overview/pages/matrix.mts';
 import {persistPageTaskEvidence as persistPageTaskEvidenceImpl} from './service/analysis-workflow/overview/pages.mts';
@@ -44,7 +28,6 @@ import {persistSelectionTaskEvidence as persistSelectionTaskEvidenceImpl} from '
 import {portraitEvidence as portraitEvidenceImpl} from './service/analysis-workflow/portrait.mts';
 import {readContextMetadata as readContextMetadataImpl} from './service/context-metadata.mts';
 import {readStructuredSource as readStructuredSourceImpl} from './service/structured-source.mts';
-import {readingUnits as readingUnitsImpl} from './service/reading-units.mts';
 import {recoverStartupCandidates as recoverStartupCandidatesImpl} from './service/analysis-workflow/recovery.mts';
 import {researchMessages as researchMessagesImpl} from './service/analysis-workflow/research.mts';
 import {saveAnalysisCandidate as saveAnalysisCandidateImpl} from './service/analysis-workflow/candidate.mts';
@@ -80,7 +63,6 @@ import {reviseAnalysisCandidate as reviseAnalysisCandidateImpl} from './service/
 import {semanticIndexBackfillIn as semanticIndexBackfillInImpl} from './service/semantic-index-runtime.mts';
 export {SourceReadError} from './service/structured-source.mts';
 export type {AttemptFailure} from './service/analysis-workflow/failure.mts';
-import {referenceRecords as referenceRecordsImpl} from './service/reference-records.mts';
 import {semanticIndexRequest as semanticIndexRequestImpl} from './service/semantic-index-runtime.mts';
 import {startSemanticIndexJob as startSemanticIndexJobImpl} from './service/semantic-index-runtime.mts';
 import {reconcileSemanticIndex as reconcileSemanticIndexImpl} from './service/semantic-index-runtime.mts';
@@ -94,47 +76,11 @@ export class LiteratureTraceService {
   bindResourceTemplate(...args: WithoutOwner<Parameters<typeof bindResourceTemplateImpl>>): ReturnType<typeof bindResourceTemplateImpl> {
     return bindResourceTemplateImpl(this, ...args);
   }
-  structuredHbs(...args: WithoutOwner<Parameters<typeof structuredHbsImpl>>): ReturnType<typeof structuredHbsImpl> {
-    return structuredHbsImpl(this, ...args);
-  }
   reviewResource(...args: WithoutOwner<Parameters<typeof reviewResourceImpl>>): ReturnType<typeof reviewResourceImpl> {
     return reviewResourceImpl(this, ...args);
   }
   restoreResourceHistory(...args: WithoutOwner<Parameters<typeof restoreResourceHistoryImpl>>): ReturnType<typeof restoreResourceHistoryImpl> {
     return restoreResourceHistoryImpl(this, ...args);
-  }
-  validateAnalysisAttemptInput(...args: WithoutOwner<Parameters<typeof validateAnalysisAttemptInputImpl>>): ReturnType<typeof validateAnalysisAttemptInputImpl> {
-    return validateAnalysisAttemptInputImpl(this, ...args);
-  }
-  planAnalysisAttempt(...args: WithoutOwner<Parameters<typeof planAnalysisAttemptImpl>>): ReturnType<typeof planAnalysisAttemptImpl> {
-    return planAnalysisAttemptImpl(this, ...args);
-  }
-  startAnalysisAttempt(...args: WithoutOwner<Parameters<typeof startAnalysisAttemptImpl>>): ReturnType<typeof startAnalysisAttemptImpl> {
-    return startAnalysisAttemptImpl(this, ...args);
-  }
-  prepareAnalysisContext(...args: WithoutOwner<Parameters<typeof prepareAnalysisContextImpl>>): ReturnType<typeof prepareAnalysisContextImpl> {
-    return prepareAnalysisContextImpl(this, ...args);
-  }
-  preparePortraitSources(...args: WithoutOwner<Parameters<typeof preparePortraitSourcesImpl>>): ReturnType<typeof preparePortraitSourcesImpl> {
-    return preparePortraitSourcesImpl(this, ...args);
-  }
-  createAnalysisWorkflow(...args: WithoutOwner<Parameters<typeof createAnalysisWorkflowImpl>>): ReturnType<typeof createAnalysisWorkflowImpl> {
-    return createAnalysisWorkflowImpl(this, ...args);
-  }
-  readAnalysisHistory(...args: WithoutOwner<Parameters<typeof readAnalysisHistoryImpl>>): ReturnType<typeof readAnalysisHistoryImpl> {
-    return readAnalysisHistoryImpl(this, ...args);
-  }
-  completeAnalysisOverview(...args: WithoutOwner<Parameters<typeof completeAnalysisOverviewImpl>>): ReturnType<typeof completeAnalysisOverviewImpl> {
-    return completeAnalysisOverviewImpl(this, ...args);
-  }
-  projectDoclingEvidenceRow(...args: WithoutOwner<Parameters<typeof projectDoclingEvidenceRowImpl>>): ReturnType<typeof projectDoclingEvidenceRowImpl> {
-    return projectDoclingEvidenceRowImpl(this, ...args);
-  }
-  failAnalysisAttempt(...args: WithoutOwner<Parameters<typeof failAnalysisAttemptImpl>>): ReturnType<typeof failAnalysisAttemptImpl> {
-    return failAnalysisAttemptImpl(this, ...args);
-  }
-  paperConfirmationStage(...args: WithoutOwner<Parameters<typeof paperConfirmationStageImpl>>): ReturnType<typeof paperConfirmationStageImpl> {
-    return paperConfirmationStageImpl(this, ...args);
   }
   /** Passive original cfg(test) notification immediately before owned host admission. */
   admissionObserved: {notifyOne(): void} | undefined;
@@ -146,9 +92,6 @@ export class LiteratureTraceService {
   readonly doiOperations = new AsyncRwLock();
   constructor(readonly catalog: RuntimePluginCatalog) {}
   // Rust allows the catalog field and method to share a name; Node uses an explicit read entry.
-  referenceRecords(...args: WithoutOwner<Parameters<typeof referenceRecordsImpl>>): ReturnType<typeof referenceRecordsImpl> {
-    return referenceRecordsImpl(this, ...args);
-  }
   semanticIndexRequest(...args: WithoutOwner<Parameters<typeof semanticIndexRequestImpl>>): ReturnType<typeof semanticIndexRequestImpl> {
     return semanticIndexRequestImpl(this, ...args);
   }
@@ -164,12 +107,6 @@ export class LiteratureTraceService {
   readConceptRetrievalTrace(...args: WithoutOwner<Parameters<typeof readConceptRetrievalTraceImpl>>): ReturnType<typeof readConceptRetrievalTraceImpl> {
     return readConceptRetrievalTraceImpl(this, ...args);
   }
-  resolveAnalysisTemplate(...args: WithoutOwner<Parameters<typeof resolveAnalysisTemplateImpl>>): ReturnType<typeof resolveAnalysisTemplateImpl> {
-    return resolveAnalysisTemplateImpl(this, ...args);
-  }
-  attachments(...args: WithoutOwner<Parameters<typeof attachmentsImpl>>): ReturnType<typeof attachmentsImpl> {
-    return attachmentsImpl(this, ...args);
-  }
   analysisWorkflowDecision(...args: WithoutOwner<Parameters<typeof analysisWorkflowDecisionImpl>>): ReturnType<typeof analysisWorkflowDecisionImpl> {
     return analysisWorkflowDecisionImpl(this, ...args);
   }
@@ -179,17 +116,11 @@ export class LiteratureTraceService {
   conceptRetrievalRule(...args: WithoutOwner<Parameters<typeof conceptRetrievalRuleImpl>>): ReturnType<typeof conceptRetrievalRuleImpl> {
     return conceptRetrievalRuleImpl(this, ...args);
   }
-  concepts(...args: WithoutOwner<Parameters<typeof conceptsImpl>>): ReturnType<typeof conceptsImpl> {
-    return conceptsImpl(this, ...args);
-  }
   contextCatalogResources(...args: WithoutOwner<Parameters<typeof contextCatalogResourcesImpl>>): ReturnType<typeof contextCatalogResourcesImpl> {
     return contextCatalogResourcesImpl(this, ...args);
   }
   doclingAttachmentPath(...args: WithoutOwner<Parameters<typeof doclingAttachmentPathImpl>>): ReturnType<typeof doclingAttachmentPathImpl> {
     return doclingAttachmentPathImpl(this, ...args);
-  }
-  evidenceMatrix(...args: WithoutOwner<Parameters<typeof evidenceMatrixImpl>>): ReturnType<typeof evidenceMatrixImpl> {
-    return evidenceMatrixImpl(this, ...args);
   }
   paperContextReadResources(...args: WithoutOwner<Parameters<typeof paperContextReadResourcesImpl>>): ReturnType<typeof paperContextReadResourcesImpl> {
     return paperContextReadResourcesImpl(this, ...args);
@@ -211,9 +142,6 @@ export class LiteratureTraceService {
   }
   readStructuredSource(...args: WithoutOwner<Parameters<typeof readStructuredSourceImpl>>): ReturnType<typeof readStructuredSourceImpl> {
     return readStructuredSourceImpl(this, ...args);
-  }
-  readingUnits(...args: WithoutOwner<Parameters<typeof readingUnitsImpl>>): ReturnType<typeof readingUnitsImpl> {
-    return readingUnitsImpl(this, ...args);
   }
   recoverStartupCandidates(...args: WithoutOwner<Parameters<typeof recoverStartupCandidatesImpl>>): ReturnType<typeof recoverStartupCandidatesImpl> {
     return recoverStartupCandidatesImpl(this, ...args);

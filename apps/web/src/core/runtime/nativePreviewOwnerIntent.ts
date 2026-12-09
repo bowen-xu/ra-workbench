@@ -41,7 +41,7 @@ export function readPreviewOwnerIntent(storage: Storage, conversationId: string,
 
 /** Resolve only the exact typed writing paths; missing recovery intent fails closed. */
 function writingOwnerIntentIdentity(command: string, args: Record<string, unknown>): {conversationId: string; requestId: string} | undefined {
-  const steer = ["agent_steer_writing_turn", "agent_steer_context_turn", "agent_steer_note_turn", "agent_steer_paper_turn"].includes(command);
+  const steer = ["agent_steer_writing_turn", "agent_steer_context_turn", "agent_steer_note_turn"].includes(command);
   const handoffResolution = ["agent_finish_steering_handoff", "agent_release_steering_handoff", "agent_cancel_unregistered_steering_handoff"].includes(command);
   const handoff = command === "agent_prepare_steering_handoff" || handoffResolution;
   const queueCancellation = command === "agent_cancel_writing_queue_preview";
@@ -49,10 +49,9 @@ function writingOwnerIntentIdentity(command: string, args: Record<string, unknow
     || command === "agent_prepare_writing_compaction" || command === "agent_start_compaction" || command === "agent_settle_writing_queued_compaction" || queueCancellation
     || command === "agent_prepare_context_submission" || command === "agent_start_context_submission"
     || command === "agent_prepare_context_submission_proven" || command === "agent_start_context_submission_guarded"
-    || command === "agent_prepare_paper_submission" || command === "agent_prepare_paper_submission_proven" || command === "agent_start_paper_submission"
     || command === "agent_prepare_note_submission" || command === "agent_start_note_submission" || command === "agent_start_note_queued_submission"
     || command === "agent_prepare_reading_note_submission" || command === "agent_start_reading_note_submission"
-    || ["agent_edit_writing_input_queue", "agent_edit_context_input_queue", "agent_edit_note_input_queue", "agent_edit_paper_input_queue"].includes(command) || steer || (handoff && !handoffResolution) ? null
+    || ["agent_edit_writing_input_queue", "agent_edit_context_input_queue", "agent_edit_note_input_queue"].includes(command) || steer || (handoff && !handoffResolution) ? null
     : handoffResolution ? "intent"
     : command === "agent_prepare_writing_queue_preview" || command === "agent_prepare_writing_queued_compaction" ? "submission"
     : command === "agent_prepare_note_queue_preview" ? "noteSubmission"

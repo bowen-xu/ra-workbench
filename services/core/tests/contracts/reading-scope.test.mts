@@ -9,21 +9,18 @@ import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {PluginDataError, PluginDeclaredError} from '../../src/plugin-data/errors.mts';
-import {CommandError} from '../../src/agent/queue-contract.mts';
 import * as reading from '../../src/agent/reading-submission.mts';
-import * as queue from '../../src/agent/paper-queue.mts';
 import {insertIn} from '../../src/agent/repository/submissions.mts';
 import type {AppStore} from '../../src/storage/index.mts';
 import {closeDatabase} from '../original/agent/catalog-child-original/sql-fixture.mts';
 import {openDatabase, openStore, temporary} from '../original/agent/command-tail-original/sql-fixture.mts';
 import {populateDatabase, record, uuid} from '../original/agent/command-tail-original/reading-submission-fixture.mts';
-import {item, kindsWith, queueRequest, receiptFor, resource, snapshot, withScope} from './reading-scope-fixture.mts';
+import {item, kindsWith, receiptFor, resource, snapshot, withScope} from './reading-scope-fixture.mts';
 
 const outside = () => Promise.reject(new PluginDeclaredError('unbound', 'outside the scope', {}));
 const other = () => Promise.reject(new PluginDeclaredError('sample_refused', 'cannot answer', {}));
 const exited = () => Promise.reject(new PluginDataError('plugin_backend_exited', 'exited', 'notStarted'));
 const failure = (kind: 'Unbound' | 'Unavailable') => (cause: unknown) => cause instanceof reading.Error && cause.kind === kind;
-const queueFailure = (kind: 'Closed' | 'Unavailable') => (cause: unknown) => cause instanceof CommandError && cause.kind === kind;
 
 /** A provider that records what it is asked and answers as told. */
 function asking(store: AppStore) {
@@ -35,7 +32,7 @@ function asking(store: AppStore) {
 
 test('a reading session asks the provider of its kind for its scope and keeps only the facts of its own records', async t => {
   const root = temporary(t), db = await populateDatabase(await openDatabase(join(root, 'scope.sqlite')));
-  const saved = await insertIn(db, uuid(1n), uuid(2n), record().input), receipt = receiptFor(saved), request = queueRequest(uuid(1n));
+  const saved = await insertIn(db, uuid(1n), uuid(2n), record().input), receipt = receiptFor(saved);
   const store = await openStore(db, join(root, 'objects'));
   t.after(() => closeDatabase(store.sharedAgentConnection()));
   const sql = async (statement: string) => {const guard = await store.connection(); try {await guard.raw.run(statement);} finally {await guard.close();}};
@@ -77,14 +74,4 @@ test('a reading session asks the provider of its kind for its scope and keeps on
   await assert.rejects(reading.restore(withScope(store), receipt), failure('Unbound'));
   await item.trash(db, false);
 
-  // 7. The queue asks about the conversation's binding alone, for reading and for editing.
-  provider.answer(async () => ({confirmed: true}));
-  assert.equal((await queue.read(provider.get(), request)).queue.inputs.length, 0);
-  assert.deepEqual(provider.calls.at(-1), {conversationId: uuid(1n), resourceId: resource, submission: null});
-  provider.answer(outside);
-  await assert.rejects(queue.read(provider.get(), request), queueFailure('Closed'));
-  await assert.rejects(queue.edit(provider.get(), new queue.EditRequest(uuid(1n), resource, uuid(5n), 0n, null, {type: 'pause'})), queueFailure('Closed'));
-  provider.answer(exited);
-  await assert.rejects(queue.read(provider.get(), request), queueFailure('Unavailable'));
-  await assert.rejects(queue.read(store, request), queueFailure('Unavailable'));
 });

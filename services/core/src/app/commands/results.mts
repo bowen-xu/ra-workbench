@@ -91,7 +91,6 @@ import {FileReviewSerde as codec128} from "../../agent/writing-review-commands.m
 import {startStatusResponseSerde as codec129} from "../../agent/writing-start/status.mts";
 import {StartRequestSerde as codec130} from "../../agent/writing-start.mts";
 import {StartRequestSerde as codec131} from "../../agent/compaction-commands.mts";
-import {ResponseSerde as codec132} from "../../agent/reading-child-commands.mts";
 import {ResponseSerde as codec133} from "../../agent/note-child-commands.mts";
 import {SteerResponseSerde as codec134} from "../../agent/writing-steer.mts";
 import {RecoveryResponseSerde as codec135} from "../../agent/writing-steering-recovery.mts";
@@ -105,8 +104,6 @@ import {SettledSerde as codec142} from "../../agent/writing-queued-compaction.mt
 import {CancelStatusResponseSerde as codec143} from "../../agent/writing-queue-preview/cancel.mts";
 import {QueuedStartStatusResponseSerde as codec144} from "../../agent/writing-start/queued-status.mts";
 import {ResponseSerde as codec145} from "../../agent/child-creation/status.mts";
-import {ResponseSerde as codec146} from "../../agent/paper-migration.mts";
-import {ResponseSerde as codec147} from "../../agent/paper-queue.mts";
 import {SearchResponseSerde as codec148} from "../../agent/search-commands.mts";
 import {ForkResponseSerde as codec149} from "../../agent/fork-commands.mts";
 import {RollbackResponseSerde as codec150} from "../../agent/rollback-commands.mts";
@@ -152,13 +149,6 @@ import {NotePermanentDeleteReportSerde as codec190} from "../../notes/model.mts"
 import {NoteIndexDocumentSerde as codec191} from "../../notes/command-results.mts";
 import {PageCatalogPageSerde as codec192} from "../../notes/catalog/model.mts";
 import {NoteContextPreviewSerde as codec193} from "../../notes/command-results.mts";
-import {PaperContextPreviewSerde as codec194} from "../../ai/paper-reading-contracts.mts";
-import {PreparationSerde as codec195} from "../../ai/paper-reading-contracts.wire.mts";
-import {PreviewSerde as codec196} from "../../agent/reading-submission.mts";
-import {ResponseSerde as codec197} from "../../agent/reading-submission/prepare-status.mts";
-import {ResponseSerde as codec198} from "../../agent/reading-start/status.mts";
-import {PageSerde as codec199} from "../../agent/paper-recovery.mts";
-import {ResponseSerde as codec200} from "../../agent/reading-sources.mts";
 import {PreviewSerde as codec201} from "../../agent/note-queue-preview.mts";
 import {ResponseSerde as codec202} from "../../agent/note-queue.mts";
 import {PageSerde as codec203} from "../../agent/note-queue-recovery.mts";
@@ -371,7 +361,6 @@ export const commandResultCodecs = {
   "agent_read_writing_start_status": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_writing_start_status">>({kind: 'ref', resolve: () => codec129(codec130).shape})},
   "agent_read_writing_compaction_start_status": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_writing_compaction_start_status">>({kind: 'ref', resolve: () => codec129(codec131).shape})},
   "agent_resume_writing_child": {kind: 'json', codec: defineSerde<CommandResult<"agent_resume_writing_child">>({kind: 'ref', resolve: () => codec94.shape})},
-  "agent_resume_paper_child": {kind: 'json', codec: defineSerde<CommandResult<"agent_resume_paper_child">>({kind: 'ref', resolve: () => codec132.shape})},
   "agent_resume_note_child": {kind: 'json', codec: defineSerde<CommandResult<"agent_resume_note_child">>({kind: 'ref', resolve: () => codec133.shape})},
   "agent_resume_reading_note_child": {kind: 'json', codec: defineSerde<CommandResult<"agent_resume_reading_note_child">>({kind: 'ref', resolve: () => codec133.shape})},
   "agent_steer_writing_turn": {kind: 'json', codec: defineSerde<CommandResult<"agent_steer_writing_turn">>({kind: 'ref', resolve: () => codec134.shape})},
@@ -395,11 +384,6 @@ export const commandResultCodecs = {
   "agent_create_bound_conversation": {kind: 'json', codec: defineSerde<CommandResult<"agent_create_bound_conversation">>({kind: 'ref', resolve: () => codec54.shape})},
   "agent_read_bound_conversation_creation_status": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_bound_conversation_creation_status">>({kind: 'ref', resolve: () => codec65.shape})},
   "agent_read_child_creation_status": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_child_creation_status">>({kind: 'ref', resolve: () => codec145.shape})},
-  "agent_migrate_paper_reading_history": {kind: 'json', codec: defineSerde<CommandResult<"agent_migrate_paper_reading_history">>({kind: 'ref', resolve: () => codec146.shape})},
-  "agent_read_paper_input_queue": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_paper_input_queue">>({kind: 'ref', resolve: () => codec147.shape})},
-  "agent_read_paper_input_queue_edit_status": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_paper_input_queue_edit_status">>({kind: 'ref', resolve: () => codec80.shape})},
-  "agent_edit_paper_input_queue": {kind: 'json', codec: defineSerde<CommandResult<"agent_edit_paper_input_queue">>({kind: 'ref', resolve: () => codec147.shape})},
-  "agent_steer_paper_turn": {kind: 'json', codec: defineSerde<CommandResult<"agent_steer_paper_turn">>({kind: 'ref', resolve: () => codec81.shape})},
   "agent_search_conversations": {kind: 'json', codec: defineSerde<CommandResult<"agent_search_conversations">>({kind: 'ref', resolve: () => codec148.shape})},
   "agent_fork_conversation": {kind: 'json', codec: defineSerde<CommandResult<"agent_fork_conversation">>({kind: 'ref', resolve: () => codec149.shape})},
   "agent_read_conversation_fork_status": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_conversation_fork_status">>({kind: 'ref', resolve: () => codec65.shape})},
@@ -499,17 +483,6 @@ export const commandResultCodecs = {
   "load_note_index_documents": {kind: 'json', codec: defineSerde<CommandResult<"load_note_index_documents">>({kind: 'array', item: {kind: 'ref', resolve: () => codec191.shape}})},
   "query_note_page_catalog": {kind: 'json', codec: defineSerde<CommandResult<"query_note_page_catalog">>({kind: 'ref', resolve: () => codec192.shape})},
   "agent_preview_note_context": {kind: 'json', codec: defineSerde<CommandResult<"agent_preview_note_context">>({kind: 'ref', resolve: () => codec193.shape})},
-  "agent_preview_paper_context": {kind: 'json', codec: defineSerde<CommandResult<"agent_preview_paper_context">>({kind: 'ref', resolve: () => codec194.shape})},
-  "agent_prepare_paper_context": {kind: 'json', codec: defineSerde<CommandResult<"agent_prepare_paper_context">>({kind: 'ref', resolve: () => codec195.shape})},
-  "agent_prepare_paper_submission": {kind: 'json', codec: defineSerde<CommandResult<"agent_prepare_paper_submission">>({kind: 'ref', resolve: () => codec196.shape})},
-  "agent_prepare_paper_submission_proven": {kind: 'json', codec: defineSerde<CommandResult<"agent_prepare_paper_submission_proven">>({kind: 'ref', resolve: () => codec197.shape})},
-  "agent_read_paper_submission_prepare_status": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_paper_submission_prepare_status">>({kind: 'ref', resolve: () => codec197.shape})},
-  "agent_read_paper_start_status": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_paper_start_status">>({kind: 'ref', resolve: () => codec198.shape})},
-  "agent_restore_paper_submission": {kind: 'json', codec: defineSerde<CommandResult<"agent_restore_paper_submission">>({kind: 'ref', resolve: () => codec196.shape})},
-  "agent_list_unstarted_paper_submissions": {kind: 'json', codec: defineSerde<CommandResult<"agent_list_unstarted_paper_submissions">>({kind: 'ref', resolve: () => codec199.shape})},
-  "agent_read_paper_turn_sources": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_paper_turn_sources">>({kind: 'ref', resolve: () => codec200.shape})},
-  "agent_start_paper_submission": {kind: 'json', codec: defineSerde<CommandResult<"agent_start_paper_submission">>({kind: 'ref', resolve: () => codec77.shape})},
-  "agent_spawn_paper_child": {kind: 'json', codec: defineSerde<CommandResult<"agent_spawn_paper_child">>({kind: 'ref', resolve: () => codec132.shape})},
   "agent_prepare_note_queue_preview": {kind: 'json', codec: defineSerde<CommandResult<"agent_prepare_note_queue_preview">>({kind: 'ref', resolve: () => codec201.shape})},
   "agent_read_pending_note_queue_preview": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_pending_note_queue_preview">>({kind: 'option', item: {kind: 'ref', resolve: () => codec201.shape}})},
   "agent_cancel_note_queue_preview": {kind: 'json', codec: defineSerde<CommandResult<"agent_cancel_note_queue_preview">>({kind: 'ref', resolve: () => codec202.shape})},
