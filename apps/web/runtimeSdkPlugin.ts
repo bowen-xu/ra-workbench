@@ -121,8 +121,6 @@ const facades: readonly Facade[] = [
     exports: ["clearRecoveryDraft", "createRecoveryDraft", "loadRecoveryDraft", "saveRecoveryDraft", "EDITOR_AUTOSAVE_IDLE_MS"]},
   {name: "hbs", source: fileURLToPath(new URL("./src/core/public/hbs.ts", import.meta.url)),
     exports: ["HbsStructuredEditor", "directTextDiff", "getHbsDocumentGateway", "getPendingHbsDocumentCommit"]},
-  {name: "literature-notes", source: fileURLToPath(new URL("./src/core/public/literatureNotes.ts", import.meta.url)),
-    exports: ["stageLegacyAnnotationDocument", "requestLiteratureNoteTrash"]},
   {name: "structured-resources", source: fileURLToPath(new URL("./src/core/public/structuredResources.ts", import.meta.url)),
     exports: ["getStructuredResourceGateway", "structuredWriteValidationDiagnostic"]},
   {name: "ai-assistance", source: fileURLToPath(new URL("./src/core/public/pluginAiAssistance.ts", import.meta.url)),
@@ -171,12 +169,10 @@ const facades: readonly Facade[] = [
   {name: "core-agent", source: "@research-assistant/core/agent", exports: ["PromptTemplate", "decodeAgentEvidenceInput", "AgentWorkspaceDecodeError", "decodeAgentUndoRequest", "executionModeForModel", "sameAgentWritingStartRequest", "sameAgentWritingQueuePreviewRequest", "sameAgentWritingQueuedStartRequest", "sameAgentWritingPrepareRequest", "agentTurnUnconfirmedChildCreations", "decodeAgentWritingQueuedCompactionPrepareRequest", "decodeAgentWritingQueuedCompactionPreview", "agentWritingCompactionStartRequest", "decodeAgentWritingQueuedCompactionReadRequest", "sameAgentWritingCompactionPrepareRequest", "decodeAgentWritingQueuedCompactionSettleRequest", "decodeAgentWritingCompactionPrepareRequest", "decodeAgentWritingCompactionPreview", "decodeAgentWritingPrepareResult", "decodeAgentCompactionStartRequest", "decodeAgentStartResponse", "decodeAgentWritingCompactionPrepareStatusResponse", "decodeAgentWritingCompactionStartStatusResponse", "sameAgentCompactionStartRequest", "decodeAgentSqlImmediateFailure", "agentConversationRequiresToolRecovery", "agentDraftInput", "decodeAgentCompileResult", "agentDraftFromInput", "decodeAgentWorkspaceBuffer", "decodeAgentWritingPrepareRequest", "decodeAgentWritingPrepareStatusResponse", "decodeAgentWritingQueueCancelRequest", "decodeAgentWritingQueueCancelResult", "decodeAgentWritingQueueCancelStatusResponse", "decodeAgentWritingQueueEditRequest", "decodeAgentWritingQueuePrepareResult", "decodeAgentWritingQueuePrepareStatusResponse", "decodeAgentWritingQueuePreviewRequest", "decodeAgentWritingQueueScope", "decodeAgentWritingQueuedStartRequest", "decodeAgentWritingQueuedStartStatusResponse", "decodeAgentWritingStartRequest", "decodeAgentWritingStartResponse", "decodeAgentWritingStartStatusResponse"]},
   {name: "core-ai", source: "@research-assistant/core/ai", exports: ["DEFAULT_PORTRAIT_CATALOG", "catalogDimensions", "decodePaperTemplateSnapshot", "decodePortraitCatalog", "overviewFieldTitle", "portraitDimensions", "portraitGenerationGoal", "portraitTagDefinition", "selectPaperPortraitTemplate", "togglePortraitTag"]},
   {name: "core-citation", source: "@research-assistant/core/citation", exports: ["exportLiterature", "formatBibliography", "formatInTextCitation", "parseBibtex"]},
-  {name: "core-collections", source: "@research-assistant/core/collections", exports: ["applyCollectionMutation", "decodeCollectionState", "emptyCollectionState"]},
   {name: "core-content-trust", source: "@research-assistant/core/content-trust", exports: ["aggregateContentTrust"]},
   {name: "core-dictionary", source: "@research-assistant/core/dictionary", exports: ["isDictionaryQuery", "normalizeDictionaryQuery", "wordExplanationForSelection"]},
   {name: "core-knowledge", source: "@research-assistant/core/knowledge", exports: ["RELATION_NODE_KINDS", "RELATION_PREDICATE_KINDS", "STRUCTURED_READING_UNIT_KINDS", "assertAvailableConceptName", "importedConceptName", "splitConceptName"]},
   {name: "core-literature", source: "@research-assistant/core/literature", exports: ["LITERATURE_TYPE_OPTIONS", "applyLiteratureCreatorInput", "createLiteratureCreatorInput", "emptyLiteratureDraft", "formatLiteratureCreators", "primaryCreatorRoleForLiteratureType", "updateLiteratureCreatorInput"]},
-  {name: "core-nal", source: "@research-assistant/core/nal", exports: ["NalQueryCollections", "applyNalMutation", "decodeNalAnnotation", "decodeNalQueryCache", "decodeNalQueryDefinitions", "decodeNalState", "emptyNalState", "formatNalStatement", "formatNalTerm", "isNalQueryGroup", "nalAtoms", "nalConceptKind", "nalQueryLeaves", "nalQueryVariables", "parseNalConditions", "validateNalQueryBlocks", "validateNalTerm"]},
   {name: "core-reader", source: "@research-assistant/core/reader", exports: ["DEFAULT_READER_UI_SESSION_STATE", "upgradeLegacyReaderViewState", "ReaderNavigationHistory", "decodeReaderUiSessionState", "decodeReaderViewStateV2", "isReaderCommandEnabled", "nextReaderLifecycleState", "normalizeReaderLocation", "readerCancellationCommand", "readerCommandForKey"]},
   {name: "core-source", source: "@research-assistant/core/source", exports: ["formatSourceLink"]},
   {name: "core-structured-resources", source: "@research-assistant/core/structured-resources", exports: ["structuredResourceDiffFields"]},
@@ -216,7 +212,7 @@ const sharedIdentityModules = new Set([
   "packages/core/src/hbs/session.ts", "packages/core/src/hbs/document.ts", "packages/core/src/hbs/adapters.ts",
   "packages/data/src/agent/conversationController.ts", "packages/data/src/agent/reviewedSubmissionController.ts", "packages/data/src/agent/reviewedSubmissionOwner.ts",
   "packages/data/src/hbs/documentPort.ts", "packages/data/src/hbs/documentPreservationPort.ts",
-  "packages/core/src/agent/promptTemplate.ts", "packages/core/src/nal/queryCollections.ts", "packages/core/src/reader/history.ts",
+  "packages/core/src/agent/promptTemplate.ts", "packages/core/src/reader/history.ts",
 ].map(source => path.join(path.dirname(require.resolve("@research-assistant/" + source.split("/")[1])), source.slice(source.indexOf("/src/") + 5).replace(/\.ts$/u, ".js"))));
 
 /** The static comparison product consumes the same SDK values from the same
