@@ -4,14 +4,14 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { AnnotationCommentEditor } from "./AnnotationCommentEditor";
 import { SpeechInputAdapterProvider } from "../speech/SpeechInputAdapter";
-import { writingDemoSpeechAdapter } from "../../../app/previews/agent/WritingDemoSpeechAdapter";
+import { demoAgentSpeechAdapter } from "../../../app/previews/agent/DemoAgentSpeechAdapter";
 import { notify } from "../../services/notifications";
 vi.mock("../../services/notifications",()=>({notify:{error:vi.fn()}}));
 const cleanup:(()=>Promise<void>)[]=[];
 afterEach(async()=>{for(const close of cleanup.splice(0))await close();vi.unstubAllGlobals();vi.clearAllMocks();});
 async function mount(props:React.ComponentProps<typeof AnnotationCommentEditor>){
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);const host=document.createElement("div"),root=createRoot(host);document.body.append(host);
-  await act(async()=>root.render(<SpeechInputAdapterProvider adapter={writingDemoSpeechAdapter}><AnnotationCommentEditor {...props}/></SpeechInputAdapterProvider>));
+  await act(async()=>root.render(<SpeechInputAdapterProvider adapter={demoAgentSpeechAdapter}><AnnotationCommentEditor {...props}/></SpeechInputAdapterProvider>));
   cleanup.push(async()=>{await act(async()=>root.unmount());host.remove();});
   return host;
 }

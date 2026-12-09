@@ -2,7 +2,7 @@ import type { SpeechInputAdapter } from "../../../core/features/speech/SpeechInp
 import type { SpeechRecognitionLike, SpeechRecognitionResultEventLike, SpeechRecognitionErrorEventLike } from "../../../core/features/speech/speechRecognition";
 
 /** Synthetic interim/final events; no microphone, permissions or network. */
-class WritingDemoRecognition implements SpeechRecognitionLike {
+class DemoAgentRecognition implements SpeechRecognitionLike {
   continuous = false;
   interimResults = false;
   lang = "";
@@ -25,4 +25,4 @@ class WritingDemoRecognition implements SpeechRecognitionLike {
     this.onresult?.({ resultIndex: 0, results: { length: 1, 0: { length: 1, isFinal, 0: { transcript } } } });
   }
 }
-export const writingDemoSpeechAdapter: SpeechInputAdapter = { recognition: WritingDemoRecognition };
+export const demoAgentSpeechAdapter: SpeechInputAdapter = { recognition: DemoAgentRecognition };

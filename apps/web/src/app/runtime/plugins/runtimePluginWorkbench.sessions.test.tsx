@@ -42,12 +42,12 @@ it("publishes immutable copies without executing components and preserves one sc
   function Owner(props: PluginSessionOwnerProps) {calls.runtime(); observed.push(props); check(); return null;}
   function SessionComponent(_props: PluginBoundSessionProps) {calls.session(); check(); return null;}
   const source = {kind: "sample.item", Session: SessionComponent};
-  const sessions = [source], owner = {Runtime: Owner}, writing = {Runtime: Owner, Session};
-  const selected = loaded(context => {context.registerView({...base("sample"), sourceRole: "editor", writing, sessionOwner: owner, sessions});});
+  const sessions = [source], owner = {Runtime: Owner}, editor = {Runtime: Owner, Session};
+  const selected = loaded(context => {context.registerView({...base("sample"), sourceRole: "editor", editor, sessionOwner: owner, sessions});});
   await workbench.activate(catalog({...selected, module: {...selected.module, configuration}}));
   const entry = workbench.views.getSnapshot()[0]!;
   expect(calls.runtime).not.toHaveBeenCalled(); expect(calls.session).not.toHaveBeenCalled();
-  expect(entry.sessionOwner?.Runtime).toBe(entry.writing?.Runtime);
+  expect(entry.sessionOwner?.Runtime).toBe(entry.editor?.Runtime);
   expect(Object.isFrozen(entry.sessionOwner)).toBe(true); expect(Object.isFrozen(entry.sessions)).toBe(true); expect(Object.isFrozen(entry.sessions?.[0])).toBe(true);
   source.kind = "mutated"; sessions.length = 0; owner.Runtime = () => null;
   expect(entry.sessions?.[0]?.kind).toBe("sample.item");
@@ -107,11 +107,11 @@ it("rejects duplicate kinds across a package's views and unwinds the first", asy
 
 it("does not turn Preview claims or old-format packages into verified sessions", async () => {
   const {workbench} = setup();
-  const preview = loaded(context => {context.registerView({...base("sample"), sourceRole: "editor", writing: {Runtime, Session},
+  const preview = loaded(context => {context.registerView({...base("sample"), sourceRole: "editor", editor: {Runtime, Session},
     sessions: [{kind: "unverified", Session}], sessionOwner: {Runtime}});}, [], false);
   await workbench.activate(catalog(preview));
   const view = workbench.views.getSnapshot()[0]!;
-  expect(view.writing?.Runtime).toBeTypeOf("function"); expect(view.sessions).toBeUndefined(); expect(view.sessionOwner).toBeUndefined();
+  expect(view.editor?.Runtime).toBeTypeOf("function"); expect(view.sessions).toBeUndefined(); expect(view.sessionOwner).toBeUndefined();
   await workbench.deactivate("sample_plugin");
 });
 
@@ -136,20 +136,20 @@ it("keeps old-format package views on their legacy interface", async () => {
     provides: [], consumes: {required: [], optional: []}});
   if (!hasPluginFrontend(manifest)) throw new Error("frontend missing");
   const selected: LoadedRuntimePlugin = {manifest, packageKey: key, entryUrl: "/fixture/old.js", styles: [], module: {
-    activate(context) {context.registerView({...base("old"), sourceRole: "editor", writing: {Runtime, Session},
+    activate(context) {context.registerView({...base("old"), sourceRole: "editor", editor: {Runtime, Session},
       sessions: [{kind: "undeclared", Session}], sessionOwner: {Runtime}});},
   }};
   await workbench.activate(catalog(selected));
   const view = workbench.views.getSnapshot()[0]!;
-  expect(view.writing?.Runtime).toBeTypeOf("function"); expect(view.sessions).toBeUndefined(); expect(view.sessionOwner).toBeUndefined();
+  expect(view.editor?.Runtime).toBeTypeOf("function"); expect(view.sessions).toBeUndefined(); expect(view.sessionOwner).toBeUndefined();
 });
 
 
 it("keeps existing v3 packages without session contributions on the legacy path", async () => {
   const {workbench} = setup();
-  const selected = loaded(context => {context.registerView({...base("legacy"), sourceRole: "editor", writing: {Runtime, Session}});}, "not-used");
+  const selected = loaded(context => {context.registerView({...base("legacy"), sourceRole: "editor", editor: {Runtime, Session}});}, "not-used");
   await workbench.activate(catalog(selected));
-  expect(workbench.views.getSnapshot()[0]?.writing?.Runtime).toBeTypeOf("function");
+  expect(workbench.views.getSnapshot()[0]?.editor?.Runtime).toBeTypeOf("function");
   expect(workbench.views.getSnapshot()[0]?.sessions).toBeUndefined();
   expect(workbench.getSnapshot()[0]?.state).toBe("ready");
 });

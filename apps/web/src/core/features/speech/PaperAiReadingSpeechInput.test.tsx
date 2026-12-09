@@ -4,7 +4,7 @@ import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SpeechInputAdapterProvider } from "./SpeechInputAdapter";
-import { writingDemoSpeechAdapter } from "../../../app/previews/agent/WritingDemoSpeechAdapter";
+import { demoAgentSpeechAdapter } from "../../../app/previews/agent/DemoAgentSpeechAdapter";
 
 import type {
   SpeechInputState,
@@ -162,7 +162,7 @@ describe("Paper AI reading speech input", () => {
     try {
       const confirm = vi.fn(() => false);
       Object.assign(window, { confirm, webkitSpeechRecognition: FakeSpeechRecognition });
-      await act(async () => root.render(<SpeechInputAdapterProvider adapter={writingDemoSpeechAdapter}><Harness /></SpeechInputAdapterProvider>));
+      await act(async () => root.render(<SpeechInputAdapterProvider adapter={demoAgentSpeechAdapter}><Harness /></SpeechInputAdapterProvider>));
       const button = container.querySelector<HTMLButtonElement>("button")!;
       expect(button.getAttribute("aria-label")).toBe("语音输入");
       await act(async () => button.click());

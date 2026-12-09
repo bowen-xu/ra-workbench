@@ -22,7 +22,7 @@ afterEach(async () => {
 
 function contribution(): PluginViewContribution {
   return {id: "writing", title: "Writing", sourceRole: "editor", render: () => "Workspace",
-    writing: {Runtime: () => null, Session: () => null}};
+    editor: {Runtime: () => null, Session: () => null}};
 }
 function plugin(id: string, activate: RuntimePluginModule["activate"]): LoadedRuntimePlugin {
   return {manifest: decodePluginManifest({formatVersion: 1, id, version: "1.0.0", apiVersion: 1,
@@ -61,7 +61,7 @@ it.each([
 ])("rejects malformed writing roles before publishing: $name", async ({value}) => {
   const {workbench, prepareClose} = setup();
   const loaded = plugin("project_fixture", context => {
-    context.registerView({...contribution(), writing: value} as unknown as PluginViewContribution);
+    context.registerView({...contribution(), editor: value} as unknown as PluginViewContribution);
   });
   await expect(workbench.activate(catalog(loaded))).rejects.toMatchObject({code: "plugin_activation_failed",
     cause: expect.objectContaining({code: "plugin_view_invalid"})});
@@ -95,19 +95,19 @@ it("scopes all three roles to the same configuration and facets and retains the 
   function Runtime(props: PluginEditorRuntimeProps) {observed.push(props); return <output>{useRole("Runtime")}</output>;}
   function Session() {return <output>{useRole("Session")}</output>;}
   const selected = plugin("project_fixture", context => {context.registerView({...contribution(),
-    render: props => <output>{useRole("Workspace")}{String(props.writingWorkspace?.openManuscriptId)}</output>,
+    render: props => <output>{useRole("Workspace")}{String(props.editorWorkspace?.openTargetId)}</output>,
     sourceRole: "editor",
-    writing: {Runtime, Session}});});
+    editor: {Runtime, Session}});});
   const loaded = {...selected, module: {...selected.module, configuration}};
   await workbench.activate(catalog(loaded));
   const registered = workbench.views.getSnapshot()[0]!;
-  const roles = registered.writing!;
+  const roles = registered.editor!;
   const onReady = vi.fn((_binding: PluginEditorRuntimeBinding) => vi.fn());
   const callerDisabled = vi.fn(() => false), callerSubscribe = vi.fn(() => () => undefined);
   const session: AgentDomainSessionProps = {id: "conversation", directory: {manuscriptId: "paper", title: "Paper", path: "paper"},
     title: "Conversation", archived: false, open: true, onOpenChange: () => undefined, headerControls: null, onRenamed: () => undefined};
   await render(<><roles.Runtime onReady={onReady} isDisabled={callerDisabled} subscribe={callerSubscribe}/>
-    <roles.Session {...session}/>{registered.render({active: true, writingWorkspace: {openManuscriptId: "paper", onManuscriptOpened: () => undefined}})}</>);
+    <roles.Session {...session}/>{registered.render({active: true, editorWorkspace: {openTargetId: "paper", onTargetOpened: () => undefined}})}</>);
   expect(seen.map(item => item.role)).toEqual(["Runtime", "Session", "Workspace"]);
   expect(seen.every(item => item.owner === "project_fixture" && item.value === true)).toBe(true);
   expect(seen.every(item => item.configuration === seen[0]!.configuration)).toBe(true);
@@ -131,7 +131,7 @@ it("scopes all three roles to the same configuration and facets and retains the 
   expect(runtime.isDisabled()).toBe(true);
   expect(changed).toHaveBeenCalled();
   expect(workbench.views.getSnapshot()[0]).toBe(registered);
-  expect(registered.writing).toBe(roles);
+  expect(registered.editor).toBe(roles);
   expect(runtime.onReady(binding)).toBeDefined();
   release();
   unsubscribe();
@@ -139,8 +139,8 @@ it("scopes all three roles to the same configuration and facets and retains the 
   await workbench.activate(catalog(loaded));
   const replacement = workbench.views.getSnapshot()[0]!;
   expect(replacement).not.toBe(registered);
-  expect(replacement.writing?.Runtime).not.toBe(roles.Runtime);
-  expect(replacement.writing?.Session).not.toBe(roles.Session);
+  expect(replacement.editor?.Runtime).not.toBe(roles.Runtime);
+  expect(replacement.editor?.Session).not.toBe(roles.Session);
   expect(runtime.isDisabled()).toBe(true);
 });
 
@@ -168,13 +168,11 @@ it("accepts role-based view.editor contributions, shares scoped Runtime with ses
   const registered = workbench.views.getSnapshot()[0];
   expect(registered?.editor?.Runtime).toBeTypeOf("function");
   expect(registered?.editor?.Session).toBeTypeOf("function");
-  expect(registered?.writing).toBeUndefined();
   expect(registered?.sessionOwner?.Runtime).toBe(registered?.editor?.Runtime);
 
   for (const [index, bad] of [
     {id: "missing-role", title: "Bad", editor: {Runtime, Session}, render: () => null},
     {id: "extra-field", title: "Bad", sourceRole: "editor" as const, editor: {Runtime, Session, extra: true} as never, render: () => null},
-    {id: "dual", title: "Bad", sourceRole: "editor" as const, editor: {Runtime, Session}, writing: {Runtime, Session}, render: () => null},
   ].entries()) {
     const isolated = setup().workbench;
     let caught: unknown;

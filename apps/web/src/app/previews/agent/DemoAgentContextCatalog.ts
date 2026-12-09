@@ -1,7 +1,7 @@
 import type {AgentContextPart, AgentContextSelection} from "@research-assistant/core/agent";
 
 /** Synthetic inventory only; the context dialog, permissions and pagination are production UI. */
-export function writingDemoContextCatalog(manuscriptId: string, paths: readonly string[]): readonly AgentContextSelection[] {
+export function demoAgentContextCatalog(manuscriptId: string, paths: readonly string[]): readonly AgentContextSelection[] {
   const part = (resource: AgentContextPart["resource"], label: string): AgentContextPart => ({resource, label, selected: true, access: resource.kind === "paper" ? "readOnly" : "readWrite"});
   const rows: AgentContextSelection[] = [{label: "当前演示稿件", resource: {
     kind: "manuscript", resourceId: manuscriptId, newMemberAccess: "readWrite", groupAccess: "readWrite",

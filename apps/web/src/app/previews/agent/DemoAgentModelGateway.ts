@@ -1,11 +1,11 @@
 import type { LlmConfiguration, LlmModelDescriptor } from "@research-assistant/core/ai";
 import type { AgentModelGateway } from "../../../core/features/agent/AgentModelControl";
 
-export type WritingDemoModelMode = "default" | "openai";
+export type DemoAgentModelMode = "default" | "openai";
 
 /** Swap only catalog/configuration data; no alternative picker or network calls. */
-export function createWritingDemoModelGateway(): { gateway: AgentModelGateway; setMode: (mode: WritingDemoModelMode) => void } {
-  let mode: WritingDemoModelMode = "default";
+export function createDemoAgentModelGateway(): { gateway: AgentModelGateway; setMode: (mode: DemoAgentModelMode) => void } {
+  let mode: DemoAgentModelMode = "default";
   const models: readonly LlmModelDescriptor[] = [
     { id: "gpt-5.6-terra", displayName: "GPT-5.6 Terra", description: "模拟 OpenAI 模型", isDefault: true,
       defaultReasoningEffort: "medium", supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max"], supportsFastMode: true },

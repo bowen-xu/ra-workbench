@@ -3,7 +3,7 @@ import {noteBlockId} from "@research-assistant/core/notes";
 import {getAppRuntime} from "../../../core/runtime/appRuntime";
 import {flushStorage} from "../../../core/runtime/storagePersistence";
 import {getNotesGateway} from "../../../core/features/notes/gateways";
-import {writingDemoContextCatalog} from "./WritingDemoContextCatalog";
+import {demoAgentContextCatalog} from "./DemoAgentContextCatalog";
 
 /** Data and lifecycle fixtures for browser tests. The normal App never imports
  * this module, and no method grants desktop access or returns a gateway. */
@@ -91,7 +91,7 @@ export function configureFailedAgentHistory(): void {
 }
 
 export function installLiveContextCatalog(): void {
-  const rows = writingDemoContextCatalog("00000000-0000-4000-8000-000000000003", ["main.tex"]);
+  const rows = demoAgentContextCatalog("00000000-0000-4000-8000-000000000003", ["main.tex"]);
   agentPorts().context.catalog = async query => rows.filter(row => row.label.includes(query));
 }
 

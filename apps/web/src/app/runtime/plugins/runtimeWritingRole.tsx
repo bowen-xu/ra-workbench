@@ -25,7 +25,7 @@ const ignoreFailure = () => undefined;
 export function useRuntimeWritingRole(workbench: RuntimePluginWorkbench | undefined,
   views: readonly RegisteredPluginView[], statuses: readonly RuntimePluginStatus[]): RuntimeWritingRole {
   const selected = sourceWorkspaceContribution(views, statuses, "editor");
-  const registration = (selected?.editor ?? selected?.writing) ? selected : undefined;
+  const registration = selected?.editor ? selected : undefined;
   const [publications, setPublications] = useState<ReadonlyMap<RegisteredPluginView, Publication>>(() => new Map());
   const current = useRef(new Map<RegisteredPluginView, Publication>());
   const readBinding = useCallback((registered: RegisteredPluginView) => {
@@ -67,7 +67,7 @@ export function useRuntimeWritingRole(workbench: RuntimePluginWorkbench | undefi
   }, [views]);
   const binding = registration && publications.has(registration) ? readBinding(registration) : undefined;
   const Session = useMemo(() => {
-    const Original = (registration?.editor ?? registration?.writing)?.Session, Scope = binding?.Scope;
+    const Original = registration?.editor?.Session, Scope = binding?.Scope;
     if (!registration || !binding || !Original || !Scope || !workbench) return undefined;
     const recover = async () => {
       const available = () => readBinding(registration) === binding && workbench.getSnapshot()
@@ -116,7 +116,7 @@ function RuntimeWritingMount({registration, workbench, onReady}: {
   const mounted = useRef(false);
   useLayoutEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
   const publish = useCallback((binding: PluginSessionOwnerBinding) => mounted.current ? onReady(binding) : ignoreFailure, [onReady]);
-  const Runtime = registration.sessionOwner?.Runtime ?? (registration.editor ?? registration.writing)!.Runtime;
+  const Runtime = registration.sessionOwner?.Runtime ?? registration.editor!.Runtime;
   return <Runtime onReady={publish} subscribe={workbench.subscribe}
     isDisabled={() => !workbench.getSnapshot().some(status => status.pluginId === registration.pluginId && status.state === "ready")}/>;
 }

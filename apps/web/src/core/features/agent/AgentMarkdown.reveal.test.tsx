@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AgentMarkdown } from "./AgentMarkdown";
 import { StreamRevealDurationProvider } from "../../components/StreamReveal/StreamReveal";
-import { writingDemoMarkdownMessages } from "../../../app/previews/agent/WritingDemoMarkdownMessages";
+import { demoAgentMarkdownMessages } from "../../../app/previews/agent/DemoAgentMarkdownMessages";
 
 let host: HTMLDivElement, root: Root, now: number;
 let nextFrame: number;
@@ -76,15 +76,15 @@ it("applies scoped duration changes without replaying revealed text", async () =
   expect(progress(3)).toBe(1); expect(frames.size).toBe(0);
 });
 it("preserves Markdown tables, math and code without duplicating contents", async () => {
-  for (const value of writingDemoMarkdownMessages) {
+  for (const value of demoAgentMarkdownMessages) {
     await render(value); tick(now + 300);
   }
   expect(host.querySelector('pre code')?.textContent).toBe("values = [1, 2, 3]\nmean = sum(values) / len(values)\nprint(mean)\n");
   expect(host.querySelectorAll('input:checked')).toHaveLength(2);
-  await render(writingDemoMarkdownMessages[1]);
+  await render(demoAgentMarkdownMessages[1]);
   expect(host.querySelectorAll('table tbody tr')).toHaveLength(2);
   expect(host.querySelector('table tbody td')?.textContent).toBe("关键词数量");
-  await render(writingDemoMarkdownMessages[2]);
+  await render(demoAgentMarkdownMessages[2]);
   expect(host.querySelectorAll('.katex')).toHaveLength(8);
   expect(host.querySelector('.katex-mathml .stream-reveal-glyph')).toBeNull();
   expect(host.querySelector('.stream-reveal-glyph.is-block .katex-display')).not.toBeNull();

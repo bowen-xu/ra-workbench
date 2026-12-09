@@ -1,5 +1,5 @@
 /** Synthetic model output for exercising the production Markdown renderer. */
-export const writingDemoListMathExample = String.raw`1. **列表公式**：例如在
+export const demoAgentListMathExample = String.raw`1. **列表公式**：例如在
    \[
    a+b=c
    \]
@@ -7,14 +7,14 @@ export const writingDemoListMathExample = String.raw`1. **列表公式**：例�
 2. **下一项**：列表继续正常排版。`;
 
 const wideSum = Array.from({length: 12}, (_, index) => String.raw`\sum_{i=1}^{n}\frac{(x_{i,${index + 1}}-\mu_{${index + 1}})^2}{\sigma_{${index + 1}}^2}`).join("+");
-export const writingDemoMarkdownMessages = [
+export const demoAgentMarkdownMessages = [
   "# 稿件检查\n\n这是**模拟反馈**，包含 *强调*、~~删除线~~ 和 `keywords`。\n\n- 检查关键词\n- 补充摘要\n\n> 下列内容均为演示数据。",
   "## 修改对照\n\n| 项目 | 修改前 | 修改后 |\n| :--- | :---: | ---: |\n| 关键词数量 | 2 | 3 |\n| 摘要段落 | 0 | 1 |\n\n表格中的数字仅用于模拟。",
   String.raw`## 公式说明
 
 行内公式：\(E = mc^2\)。
 
-${writingDemoListMathExample}
+${demoAgentListMathExample}
 
 均值与方差：
 

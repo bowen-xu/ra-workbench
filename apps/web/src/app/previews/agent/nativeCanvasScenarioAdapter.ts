@@ -2,8 +2,8 @@ import type { NativeAgentPreview } from "../../../core/runtime/nativeAgentPrevie
 import { NATIVE_PREVIEW_OWNER_CAPABILITY } from "../../../core/runtime/nativePreviewOwnerIntent";
 import { flushStorage, storagePersistence } from "../../../core/runtime/storagePersistence";
 import type { AgentCanvasScenario } from "../../../core/features/agent/agentCanvasScenario";
-import { writingDemoMarkdownMessages } from "./WritingDemoMarkdownMessages";
-import { writingDemoResponseMessages, writingDemoSingleMessage } from "./WritingDemoMessages";
+import { demoAgentMarkdownMessages } from "./DemoAgentMarkdownMessages";
+import { demoAgentResponseMessages, demoAgentSingleMessage } from "./DemoAgentMessages";
 import { nativeCanvasSamples, nativeCanvasScenarioSupported } from "./nativeCanvasScenarios";
 import { canvasFixtureError, decodeNativeCanvasFixture, NATIVE_CANVAS_CAPABILITY, type NativeCanvasChoice,
   type NativeCanvasControl, type NativeCanvasFixture, type NativeCanvasSettings, type NativeCanvasStart } from "./nativeCanvasScenarioTypes";
@@ -129,7 +129,7 @@ export class NativeCanvasScenarioAdapter {
     const wire = wireCanvasScenario(choice), scenario: AgentCanvasScenario = wire ? "single" : choice as AgentCanvasScenario;
     if (scenario === "internalRunning" || scenario === "resources" || (scenario === "childCreationUnknown" && !this.preview.bootstrap.supported.includes("child-creation-fault-fixture")) || (scenario === "childCleanupUnknown" && !this.preview.bootstrap.supported.includes("child-cleanup-fault-fixture"))) throw canvasFixtureError("CANVAS_SCENE_UNSUPPORTED");
     if (wire && !nativeCanvasScenarioSupported(wire, this.preview.bootstrap.supported)) throw canvasFixtureError("CANVAS_SCENE_UNSUPPORTED");
-    const responseTexts = scenario === "markdown" || scenario === "longHistory" ? [...writingDemoMarkdownMessages] : scenario === "single" ? [writingDemoSingleMessage] : [...writingDemoResponseMessages];
+    const responseTexts = scenario === "markdown" || scenario === "longHistory" ? [...demoAgentMarkdownMessages] : scenario === "single" ? [demoAgentSingleMessage] : [...demoAgentResponseMessages];
     const {rollback: _oldRollback, ...previous} = replace ?? {};
     const next: NativeCanvasManifest = { schemaVersion: 1, fixtureId: crypto.randomUUID(), choice, scenario, settings, currentSettings: settings,
       stage: "creating", responseTexts, ...(replace ? {rollback:previous as NativeCanvasManifest} : {}), ...(wire && wire !== "compactSuccess" && wire !== "compactLegacy" ? { samples: nativeCanvasSamples(wire) } : {}) };

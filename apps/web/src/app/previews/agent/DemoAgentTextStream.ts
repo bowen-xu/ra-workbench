@@ -1,15 +1,15 @@
-export interface WritingDemoTextPacing {
+export interface DemoAgentTextPacing {
   readonly charactersPerChunk: number;
   readonly intervalMs: number;
 }
-export const DEFAULT_DEMO_TEXT_PACING: WritingDemoTextPacing = { charactersPerChunk: 3, intervalMs: 300 };
+export const DEFAULT_DEMO_TEXT_PACING: DemoAgentTextPacing = { charactersPerChunk: 3, intervalMs: 300 };
 
 /** Mock provider output cursor. Live pacing changes never rewind emitted text. */
-export class WritingDemoTextStream {
+export class DemoAgentTextStream {
   private offset = 0;
   private replayPrefix = false;
   private readonly characters: readonly string[];
-  constructor(text: string, private readonly pacing: () => WritingDemoTextPacing = () => DEFAULT_DEMO_TEXT_PACING) {
+  constructor(text: string, private readonly pacing: () => DemoAgentTextPacing = () => DEFAULT_DEMO_TEXT_PACING) {
     this.characters = Array.from(text);
   }
   get remainingSteps(): number {

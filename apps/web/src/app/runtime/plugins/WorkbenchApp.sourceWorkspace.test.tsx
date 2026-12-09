@@ -63,11 +63,11 @@ async function setup(priority?: number, readerView = "library") {
     entry: "assets/index.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME,
     dependencies: {required: [], optional: []}, provides: [{id: "source.catalog", version: 1}], consumes: {required: [], optional: []}});
   let host: PluginWorkspaceHostProps | undefined;
-  const ReadingActions = () => null;
+  const ObjectActions = () => null;
   const readActiveTabId = vi.fn(() => "pdf:restored");
   const activate: RuntimePluginModule["activate"] = context => {
     context.registerView({id: readerView, title: "Literature", icon: LibraryIcon, sourceRole: "reader", ...(priority === undefined ? {} : {priority}), restore: {homeTabId: "library", readActiveTabId},
-      reading: {ReadingActions}, render: props => {host = props.workspace; return null;}});
+      sourceActions: {ObjectActions}, render: props => {host = props.workspace; return null;}});
   };
   const node = document.createElement("div"); document.body.append(node);
   const root = createRoot(node); roots.push(root);
@@ -220,7 +220,7 @@ it("passes the actual App tab, source and item callbacks through the registered 
   const {workbench, read} = await setup();
   expect(read().navigationTabId).toBe("pdf:restored"); expect(read().tabHost).toBeInstanceOf(HTMLDivElement);
   expect(read().project).toBeUndefined();
-  expect(effects.floatingActions).toBe(workbench.views.getSnapshot()[0]?.reading?.ReadingActions);
+  expect(effects.floatingActions).toBe(workbench.views.getSnapshot()[0]?.sourceActions?.ObjectActions);
   expect(effects.noteOwnerRenders).toBeGreaterThan(0);
   await act(async () => read().onNavigateTab("pdf:next"));
   expect(read().navigationTabId).toBe("pdf:next");
@@ -249,7 +249,7 @@ it("awaits the original Core reader coordinator even for a hidden library and pr
   let closed!: Promise<void>;
   await act(async () => {closed = workbench.deactivate("source_fixture");});
   expect(prepare).toHaveBeenCalledOnce(); expect(workbench.views.getSnapshot()).toHaveLength(1);
-  expect(effects.floatingActions).toBe(workbench.views.getSnapshot()[0]?.reading?.ReadingActions);
+  expect(effects.floatingActions).toBe(workbench.views.getSnapshot()[0]?.sourceActions?.ObjectActions);
   await act(async () => {accept(true); await closed;});
   expect(workbench.views.getSnapshot()).toEqual([]); expect(effects.floatingActions).toBeUndefined();
   expect(await coordinator.prepareAll()).toBe(true); expect(prepare).toHaveBeenCalledTimes(2);
@@ -339,7 +339,6 @@ it("wires role-based sourceActions alongside legacy reading fallback and rejects
   const registered = workbench.views.getSnapshot()[0];
   expect(registered?.sourceActions?.ObjectActions).toBeTypeOf("function");
   expect(registered?.sourceActions?.TemplateDialog).toBeTypeOf("function");
-  expect(registered?.reading).toBeUndefined();
   expect(effects.floatingActions).toBe(registered?.sourceActions?.ObjectActions);
   registered?.sourceActions?.openDetail?.("item-1");
   expect(openDetail).toHaveBeenCalledWith("item-1");
@@ -348,7 +347,6 @@ it("wires role-based sourceActions alongside legacy reading fallback and rejects
   for (const [index, invalidView] of [
     {id: "bad-role", title: "Bad", sourceActions: {openDetail}, render: () => null},
     {id: "bad-key", title: "Bad", sourceRole: "reader" as const, sourceActions: {unknownKey: openDetail} as never, render: () => null},
-    {id: "both", title: "Bad", sourceRole: "reader" as const, sourceActions: {openDetail}, reading: {requestPortraitDetail: openDetail}, render: () => null},
   ].entries()) {
     const isolated = createRuntimePluginWorkbench({storage: localStorage});
     const invalidManifest = decodePluginManifest({formatVersion: 1, id: `invalid_source_actions_${index}`, version: "1.0.0", apiVersion: 1,

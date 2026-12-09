@@ -79,6 +79,7 @@
     "createBrowserLinkNote",
     "createBrowserNoteHbsAuthority",
     "createBrowserWordExplanationStore",
+    "createDemoAgentModelGateway",
     "createIndexedPostingStore",
     "createIndexedPreviewStorage",
     "createPreviewControls",
@@ -87,11 +88,14 @@
     "createTestNamespacedStorage",
     "createWritingCatalogStores",
     "createWritingCheckpointStore",
-    "createWritingDemoContextGateway",
-    "createWritingDemoModelGateway",
     "createWritingRecordStores",
     "decodeCodexCatalogVersions",
     "decodeMockState",
+    "demoAgentContextCatalog",
+    "demoAgentListMathExample",
+    "demoAgentMarkdownMessages",
+    "demoAgentSingleMessage",
+    "demoAgentSpeechAdapter",
     "diagnosticError",
     "directTextDiff",
     "emptyWritingCatalogState",
@@ -187,11 +191,6 @@
     "writeState",
     "writeWorkspaceState",
     "writingCatalogStores",
-    "writingDemoContextCatalog",
-    "writingDemoListMathExample",
-    "writingDemoMarkdownMessages",
-    "writingDemoSingleMessage",
-    "writingDemoSpeechAdapter",
     "writingFileKey",
     "writingRecords"
   ],
@@ -349,66 +348,58 @@
       "types": []
     },
     {
-      "name": "writing-demo-context-catalog",
-      "source": "apps/web/src/app/previews/agent/WritingDemoContextCatalog.ts",
+      "name": "demo-agent-context-catalog",
+      "source": "apps/web/src/app/previews/agent/DemoAgentContextCatalog.ts",
       "exports": [
-        "writingDemoContextCatalog"
+        "demoAgentContextCatalog"
       ],
       "types": []
     },
     {
-      "name": "writing-demo-context-gateway",
-      "source": "apps/web/src/app/previews/agent/WritingDemoContextGateway.ts",
+      "name": "demo-agent-markdown-messages",
+      "source": "apps/web/src/app/previews/agent/DemoAgentMarkdownMessages.ts",
       "exports": [
-        "createWritingDemoContextGateway"
+        "demoAgentListMathExample",
+        "demoAgentMarkdownMessages"
       ],
       "types": []
     },
     {
-      "name": "writing-demo-markdown-messages",
-      "source": "apps/web/src/app/previews/agent/WritingDemoMarkdownMessages.ts",
+      "name": "demo-agent-messages",
+      "source": "apps/web/src/app/previews/agent/DemoAgentMessages.ts",
       "exports": [
-        "writingDemoListMathExample",
-        "writingDemoMarkdownMessages"
+        "demoAgentResponseMessages",
+        "demoAgentSingleMessage"
       ],
       "types": []
     },
     {
-      "name": "writing-demo-messages",
-      "source": "apps/web/src/app/previews/agent/WritingDemoMessages.ts",
+      "name": "demo-agent-model-gateway",
+      "source": "apps/web/src/app/previews/agent/DemoAgentModelGateway.ts",
       "exports": [
-        "writingDemoResponseMessages",
-        "writingDemoSingleMessage"
-      ],
-      "types": []
-    },
-    {
-      "name": "writing-demo-model-gateway",
-      "source": "apps/web/src/app/previews/agent/WritingDemoModelGateway.ts",
-      "exports": [
-        "createWritingDemoModelGateway"
+        "createDemoAgentModelGateway"
       ],
       "types": [
-        "WritingDemoModelMode"
+        "DemoAgentModelMode"
       ]
     },
     {
-      "name": "writing-demo-speech-adapter",
-      "source": "apps/web/src/app/previews/agent/WritingDemoSpeechAdapter.ts",
+      "name": "demo-agent-speech-adapter",
+      "source": "apps/web/src/app/previews/agent/DemoAgentSpeechAdapter.ts",
       "exports": [
-        "writingDemoSpeechAdapter"
+        "demoAgentSpeechAdapter"
       ],
       "types": []
     },
     {
-      "name": "writing-demo-text-stream",
-      "source": "apps/web/src/app/previews/agent/WritingDemoTextStream.ts",
+      "name": "demo-agent-text-stream",
+      "source": "apps/web/src/app/previews/agent/DemoAgentTextStream.ts",
       "exports": [
         "DEFAULT_DEMO_TEXT_PACING",
-        "WritingDemoTextStream"
+        "DemoAgentTextStream"
       ],
       "types": [
-        "WritingDemoTextPacing"
+        "DemoAgentTextPacing"
       ]
     },
     {

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AgentPanel } from "./AgentPanel";
 import type { AgentInputDraft } from "@research-assistant/core/agent";
-import { createWritingDemoModelGateway } from "../../../../app/previews/agent/WritingDemoModelGateway";
+import { createDemoAgentModelGateway } from "../../../../app/previews/agent/DemoAgentModelGateway";
 
 async function setTextareaValue(textarea: HTMLTextAreaElement, value: string): Promise<void> {
   await act(async () => {
@@ -255,7 +255,7 @@ describe("AgentPanel", () => {
   });
 
   it("does not hide when Escape closes the shared model popup", async () => {
-    const { gateway } = createWritingDemoModelGateway();
+    const { gateway } = createDemoAgentModelGateway();
     await act(async () => root.render(<AgentPanel open modelGateway={gateway} />));
     const trigger = container.querySelector<HTMLButtonElement>('[aria-label="选择 AI 写作模型"]')!;
     await act(async () => trigger.click());

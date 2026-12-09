@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
-import { WritingDemoTextStream, type WritingDemoTextPacing } from "./WritingDemoTextStream";
+import { DemoAgentTextStream, type DemoAgentTextPacing } from "./DemoAgentTextStream";
 
 it("keeps the emitted cursor when chunk size and interval change midstream", () => {
-  let pacing: WritingDemoTextPacing = { charactersPerChunk: 2, intervalMs: 100 };
-  const stream = new WritingDemoTextStream("甲😀乙丙丁", () => pacing);
+  let pacing: DemoAgentTextPacing = { charactersPerChunk: 2, intervalMs: 100 };
+  const stream = new DemoAgentTextStream("甲😀乙丙丁", () => pacing);
   expect(stream.next()).toBe("甲😀");
   pacing = { charactersPerChunk: 1, intervalMs: 500 };
   expect(stream.remainingSteps).toBe(3);

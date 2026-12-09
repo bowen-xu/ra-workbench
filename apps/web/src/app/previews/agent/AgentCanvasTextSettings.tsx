@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { STREAM_REVEAL_DURATION_MS } from "../../../core/components/StreamReveal/StreamRevealTimeline";
-import { DEFAULT_DEMO_TEXT_PACING, type WritingDemoTextPacing } from "./WritingDemoTextStream";
+import { DEFAULT_DEMO_TEXT_PACING, type DemoAgentTextPacing } from "./DemoAgentTextStream";
 
 export interface CanvasTextSettings {
-  readonly pacing: WritingDemoTextPacing;
+  readonly pacing: DemoAgentTextPacing;
   readonly revealDurationMs: number;
   readonly compactionDurationMs: number;
 }

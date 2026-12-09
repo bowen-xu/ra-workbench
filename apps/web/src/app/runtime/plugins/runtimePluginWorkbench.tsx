@@ -1,4 +1,4 @@
-import {validatePluginSessionContributions, type PluginActivationContext, type PluginCapabilityContribution, type PluginCapabilityRegistration, type PluginViewContribution, type PluginViewProps, type PluginViewRegistration, type PluginSourceActionsContribution, type PluginSourceActionsProps, type PluginSourceTemplateProps, type PluginReadingContributions, type PluginReadingActionsProps, type PluginReadingTemplateProps, type PluginEditorContribution, type PluginEditorRuntimeProps, type PluginWritingContributions, type PluginSessionOwnerProps, type PluginBoundSessionProps} from "@research-assistant/workbench-sdk/activation";
+import {validatePluginSessionContributions, type PluginActivationContext, type PluginCapabilityContribution, type PluginCapabilityRegistration, type PluginViewContribution, type PluginViewProps, type PluginViewRegistration, type PluginSourceActionsContribution, type PluginSourceActionsProps, type PluginSourceTemplateProps, type PluginEditorContribution, type PluginEditorRuntimeProps, type PluginSessionOwnerProps, type PluginBoundSessionProps} from "@research-assistant/workbench-sdk/activation";
 import type {AgentDomainSessionProps} from "@research-assistant/workbench-sdk/agent-presentation";
 import {useSyncExternalStore, type ReactNode} from "react";
 import type {PluginConfiguration} from "../../../core/contracts/configuration";
@@ -100,13 +100,11 @@ function scopedContribution(view: PluginViewContribution, facets: AgentExtension
   const scopedFacets = view.agent === undefined ? facets : Object.freeze({...facets, domain: view.agent});
   const scoped = (content: ReactNode) => <AgentExtensionProvider value={scopedFacets}>{configuration
       ? <PluginConfigurationProvider value={configuration}>{content}</PluginConfigurationProvider> : content}</AgentExtensionProvider>;
-  const Actions = view.reading?.ReadingActions, TemplateDialog = view.reading?.ReadingTemplateDialog;
-  const requestPortraitDetail = view.reading?.requestPortraitDetail;
   const sourceActionsInput = view.sourceActions;
   const ObjectActions = sourceActionsInput?.ObjectActions, SourceTemplateDialog = sourceActionsInput?.TemplateDialog;
   const openDetail = sourceActionsInput?.openDetail;
   const restore = view.restore, readActiveTabId = restore?.readActiveTabId;
-  const editorInput = view.editor ?? view.writing;
+  const editorInput = view.editor;
   const Runtime = editorInput?.Runtime, Session = editorInput?.Session;
   const OwnerRuntime = includeSessions ? view.sessionOwner?.Runtime : undefined;
   const scopedRuntime = Runtime ? (props: PluginEditorRuntimeProps) =>
@@ -115,25 +113,10 @@ function scopedContribution(view: PluginViewContribution, facets: AgentExtension
     Runtime: scopedRuntime,
     Session: (props: AgentDomainSessionProps) => scoped(<Session {...props}/>),
   } : undefined;
-  const writing: PluginWritingContributions | undefined = view.writing && scopedRuntime && Session ? {
-    Runtime: scopedRuntime,
-    Session: (props: AgentDomainSessionProps) => scoped(<Session {...props}/>),
-  } : undefined;
   const sessionOwner = OwnerRuntime ? {Runtime: OwnerRuntime === Runtime && scopedRuntime ? scopedRuntime :
     (props: PluginSessionOwnerProps) => scoped(<OwnerRuntime {...props} isDisabled={isDisabled} subscribe={subscribe}/>)} : undefined;
   const sessions = includeSessions ? view.sessions?.map(({kind, Session: SessionComponent}) => ({kind,
     Session: (props: PluginBoundSessionProps) => scoped(<SessionComponent {...props}/>)})) : undefined;
-  const reading: PluginReadingContributions | undefined = view.reading && {
-    ...(Actions ? {ReadingActions: (props: PluginReadingActionsProps) => {
-      const disabled = useSyncExternalStore(subscribe, isDisabled);
-      return scoped(<Actions {...props} disabled={disabled || props.disabled === true}/>);
-    }} : {}),
-    ...(TemplateDialog ? {ReadingTemplateDialog: (props: PluginReadingTemplateProps) => {
-      const disabled = useSyncExternalStore(subscribe, isDisabled);
-      return scoped(<TemplateDialog {...props} disabled={disabled || props.disabled === true}/>);
-    }} : {}),
-    ...(requestPortraitDetail ? {requestPortraitDetail: (id: string) => {current(); requestPortraitDetail(id);}} : {}),
-  };
   const sourceActions: PluginSourceActionsContribution | undefined = sourceActionsInput && {
     ...(ObjectActions ? {ObjectActions: (props: PluginSourceActionsProps) => {
       const disabled = useSyncExternalStore(subscribe, isDisabled);
@@ -151,9 +134,7 @@ function scopedContribution(view: PluginViewContribution, facets: AgentExtension
     ...(restore && readActiveTabId ? {restore: {homeTabId: restore.homeTabId,
       readActiveTabId: () => {current(); return readActiveTabId.call(restore);}}} : {}),
     ...(sourceActions ? {sourceActions} : {}),
-    ...(reading ? {reading} : {}),
     ...(editor ? {editor} : {}),
-    ...(writing ? {writing} : {}),
     ...(sessionOwner ? {sessionOwner} : {}),
     ...(sessions ? {sessions} : {}),
     render: props => scoped(<RuntimePluginView render={render} viewProps={props} subscribe={subscribe} readPlugins={readPlugins}/>)};
@@ -335,33 +316,17 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
           || Object.keys(view.restore).some(key => key !== "homeTabId" && key !== "readActiveTabId")
           || typeof view.restore.homeTabId !== "string" || !view.restore.homeTabId
           || typeof view.restore.readActiveTabId !== "function")) throw error(instance, "plugin_view_invalid");
-        if (view.sourceActions !== undefined && view.reading !== undefined)
-          throw error(instance, "plugin_view_invalid");
         if (view.sourceActions !== undefined && (!view.sourceActions || typeof view.sourceActions !== "object" || Array.isArray(view.sourceActions)
           || Object.keys(view.sourceActions).some(key => !["ObjectActions", "TemplateDialog", "openDetail"].includes(key))
           || view.sourceRole !== "reader"
           || [view.sourceActions.ObjectActions, view.sourceActions.TemplateDialog, view.sourceActions.openDetail]
             .some(value => value !== undefined && typeof value !== "function")))
           throw error(instance, "plugin_view_invalid");
-        if (view.reading !== undefined && (!view.reading || typeof view.reading !== "object" || Array.isArray(view.reading)
-          || Object.keys(view.reading).some(key => !["ReadingActions", "ReadingTemplateDialog", "requestPortraitDetail"].includes(key))
-           || view.sourceRole !== "reader"
-          || [view.reading.ReadingActions, view.reading.ReadingTemplateDialog, view.reading.requestPortraitDetail]
-            .some(value => value !== undefined && typeof value !== "function")))
-          throw error(instance, "plugin_view_invalid");
-        if (view.editor !== undefined && view.writing !== undefined)
-          throw error(instance, "plugin_view_invalid");
         if (view.editor !== undefined && (!view.editor || typeof view.editor !== "object" || Array.isArray(view.editor)
           || Reflect.ownKeys(view.editor).length !== 2
           || Reflect.ownKeys(view.editor).some(key => key !== "Runtime" && key !== "Session")
           || view.sourceRole !== "editor"
           || typeof view.editor.Runtime !== "function" || typeof view.editor.Session !== "function"))
-          throw error(instance, "plugin_view_invalid");
-        if (view.writing !== undefined && (!view.writing || typeof view.writing !== "object" || Array.isArray(view.writing)
-          || Reflect.ownKeys(view.writing).length !== 2
-          || Reflect.ownKeys(view.writing).some(key => key !== "Runtime" && key !== "Session")
-           || view.sourceRole !== "editor"
-          || typeof view.writing.Runtime !== "function" || typeof view.writing.Session !== "function"))
           throw error(instance, "plugin_view_invalid");
         validateSessions(view);
         const registration = views.register(pluginId, scopedContribution(view, facets, configuration, () => requireContext(instance), subscribe,

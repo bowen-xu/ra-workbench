@@ -9,7 +9,7 @@ import {RuntimePluginViewBoundary} from "./runtime/plugins/RuntimePluginViewBoun
 import {useRuntimeWritingRole, type RuntimeWritingRole} from "./runtime/plugins/runtimeWritingRole";
 import {sourceRoleProvider, sourceWorkspaceContribution} from "./runtime/plugins/sourceWorkspaceContribution";
 import {workbenchNavigationItems} from "./navigation/workbenchNavigation";
-import type {PluginEditorWorkspaceHostProps, PluginWorkspaceHostProps, PluginWritingWorkspaceHostProps} from "@research-assistant/workbench-sdk/activation";
+import type {PluginEditorWorkspaceHostProps, PluginWorkspaceHostProps} from "@research-assistant/workbench-sdk/activation";
 
 import { ControlHint } from "../core/public/workbench";
 import {loadNoteTabs} from "../core/features/notes/workspace/noteTabSession";
@@ -180,7 +180,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
     prepareClose: async (registered, signal) => {
       const current = () => !signal?.aborted && runtimePlugins?.views.getSnapshot().includes(registered) === true;
       if (!current()) return false;
-      if (registered.sessionOwner || ((registered.editor || registered.writing) && registered === runtimeWriting.registration)) {
+      if (registered.sessionOwner || (registered.editor && registered === runtimeWriting.registration)) {
         const binding = runtimeWriting.readBinding(registered);
         // An explicit owner is not mounted until activation is ready. If the
         // activation itself fails, there is no owner or document to prepare.
@@ -192,7 +192,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
       const port = registeredPorts.current.get(registered)?.current;
       if (port && !await port.prepareClose(true)) return false;
       if (!current()) return false;
-       if ((registered.editor || registered.writing || registered.sessionOwner || registered === sourceWorkspaceContribution(runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader")
+      if ((registered.editor || registered.sessionOwner || registered === sourceWorkspaceContribution(runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader")
         || currentLocation.current.view === registered.id) && !await getReaderCloseCoordinator().prepareAll()) return false;
       // Preparation never changes navigation or drops a ref. The registry
       // publishes final removal; existing navigation reconciliation handles it.
@@ -256,7 +256,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   const sourceNavigation = useSourceNavigationHost({composition, chooseView, research: setOpenResearchTarget, pdf: showReadingSource,
      domainProvider: role => sourceRoleProvider(composition, registeredViews, pluginStatuses, role,
       runtimeWriting.binding ? runtimeWriting.registration : undefined),
-    ...(libraryContribution?.sourceActions ? {sourceActions: libraryContribution.sourceActions} : libraryContribution?.reading ? {reading: libraryContribution.reading} : {}),
+    ...(libraryContribution?.sourceActions ? {sourceActions: libraryContribution.sourceActions} : {}),
     projectWorkspace: pluginId => [...registeredViews, ...(runtimePlugins?.views.getSnapshot() ?? [])].find(view => view.pluginId === pluginId)?.id,
     note: () => { setOpenNoteRequestKey(key => key + 1); } });
   useNoteDocumentTabHost({ chooseView, openPage: id => { setPinnedNotePageId(id); setOpenNoteRequestKey(key => key + 1); } });
@@ -440,13 +440,6 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
     openTargetId: editorTargetId,
     sourceNavigation: sourceNavigation.writing,
   };
-  const writingHost: PluginWritingWorkspaceHostProps = {
-    tabHost: windowTabHost, tabsActive: view === "writing" && textDocuments.activeId === undefined,
-    onOperationBusyChange: onWritingOperationBusyChange,
-    onFocusModeChange: setIsWritingFocused, onManuscriptOpened: finishEditorTarget,
-    openManuscriptId: editorTargetId,
-    sourceNavigation: sourceNavigation.writing,
-  };
   const withCoreNoteHost = (content: ReactNode) => runtimePlugins ? <Suspense fallback={content}><CoreNoteWorkspaceHost embedded={false}
     active={view === "notes" && textDocuments.activeId === undefined} ref={notesWorkspace}
     onHome={navigation.visitNotesHome} onNavigatePage={navigation.visitNotePage} onClosePage={navigation.reconcileNotes}
@@ -498,15 +491,14 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
           const Scope = runtimeWriting.readBinding(registered)?.Scope;
           const content = <RuntimePluginViewBoundary registration={registered}
             viewProps={{active, ...(registered === libraryContribution ? {workspace: libraryHost} : {}),
-              ...(registered.editor || registered.writing ? {
+              ...(registered.editor ? {
                 editorWorkspace: {...editorHost, tabsActive: active},
-                writingWorkspace: {...writingHost, tabsActive: active},
               } : {}),
               ref: registeredPorts.current.get(registered)!}} onFailure={failedView} onRecover={recoverView}/>;
           return <div className="registered-workspace-host" key={registered.key}
             data-view-failed={failedViews.has(registered) || undefined}
             hidden={view !== registered.id || textDocuments.activeId !== undefined || presentationBlocked(registered)} inert={presentationBlocked(registered)}>
-            {registered.editor || registered.writing || registered.sessionOwner ? Scope ? <Scope>{content}</Scope> : <p role="status">{registered.editor || registered.writing ? "正在准备写作文件拥有者…" : "正在准备插件运行时…"}</p> : content}
+            {registered.editor || registered.sessionOwner ? Scope ? <Scope>{content}</Scope> : <p role="status">{registered.editor ? "正在准备写作文件拥有者…" : "正在准备插件运行时…"}</p> : content}
           </div>;
         })}
 
@@ -538,6 +530,6 @@ export function WorkbenchApp({composition, ...props}: {readonly composition: Wor
   const runtimeWriting = useRuntimeWritingRole(props.runtimePlugins, views, statuses);
   const WritingSession = runtimeWriting.Session;
   const readerContribution = sourceWorkspaceContribution(views, statuses, "reader");
-  const ReadingActions = readerContribution?.sourceActions?.ObjectActions ?? readerContribution?.reading?.ReadingActions;
+  const ReadingActions = readerContribution?.sourceActions?.ObjectActions;
   return <AgentConversationAdaptersProvider {...(WritingSession ? {WritingSession} : {})}><ReadingNotePresentationProvider {...(ReadingActions ? {ResearchActions: ReadingActions} : {})}><WorkspaceTabsProvider><AppContent composition={composition} runtimeWriting={runtimeWriting} {...props}/>{runtimeWriting.host}</WorkspaceTabsProvider></ReadingNotePresentationProvider></AgentConversationAdaptersProvider>;
 }
