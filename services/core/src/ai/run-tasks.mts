@@ -7,6 +7,7 @@ import type {AiEvidenceBundle, AiProviderSettings, AiRun} from './model.mts';
 import type {SequenceCounter} from './generation-policy.mts';
 import type {CancellationSignal} from './provider/cancellation.mts';
 import type {GenerationMessage, GenerationRequest, GenerationResponse} from './provider/model.mts';
+import type {AiTaskProviders, ResolvedAiTaskProvider} from './task-providers.mts';
 import {saveGeneratedCandidate} from './candidate-repository.mts';
 import {persistSelectionEvidence} from './evidence-repository.mts';
 import {generationSettings} from './llm-configuration.mts';
@@ -45,6 +46,36 @@ export async function executeSelection(app: AppHandle, store: AppStore, credenti
   catch (cause) {const error = asAi(cause); await failTaskStage(store, validationStage, error, validationStarted); throw error;}
   await completeStage(store, validationStage, candidate.payloadHash(), null, validationStarted); emitProgress(app, run.id, sequence);
   await finishRun(store, run, 'needs_review', null, null, usageTuple(response.usage));
+}
+export async function executeProvidedAiTask(
+  app: AppHandle,
+  store: AppStore,
+  credentials: JsonCredentialStore,
+  run: AiRun,
+  signal: CancellationSignal,
+  sequence: SequenceCounter,
+  providers: AiTaskProviders,
+  provider: ResolvedAiTaskProvider,
+): Promise<void> {
+  const context = {app, store, credentials, run, signal, sequence};
+  const prepareStarted = now(), prepareStage = await beginStage(store, run.id, provider.stages.prepare, run.scopeHash);
+  if (signal.isCancelled()) {const error = new AiError('Canceled'); await failTaskStage(store, prepareStage, error, prepareStarted); throw error;}
+  let prompt;
+  try {prompt = await providers.prepare(run, signal);}
+  catch (cause) {const error = asAi(cause); await failTaskStage(store, prepareStage, error, prepareStarted); throw error;}
+  const preparedHash = prompt.inputHash ?? hashText(stringifyJson(prompt.messages.map(message => ({role: message.role, content: message.content}))));
+  await completeStage(store, prepareStage, preparedHash, null, prepareStarted); emitProgress(app, run.id, sequence);
+  const settings = await loadSettings(store, credentials, run.providerId, run.modelId);
+  const request = requestFor(run, settings, prompt.messages);
+  const response = await generate(context, settings, preparedHash, request);
+  const responseHash = hashText(response.content);
+  const commitStarted = now(), commitStage = await beginStage(store, run.id, provider.stages.commit, responseHash);
+  if (signal.isCancelled()) {const error = new AiError('Canceled'); await failTaskStage(store, commitStage, error, commitStarted); throw error;}
+  let committed;
+  try {committed = await providers.commit(run, response, preparedHash, responseHash, signal);}
+  catch (cause) {const error = asAi(cause); await failTaskStage(store, commitStage, error, commitStarted); throw error;}
+  await completeStage(store, commitStage, committed.outputHash ?? responseHash, null, commitStarted); emitProgress(app, run.id, sequence);
+  await finishRun(store, run, committed.status, committed.errorCode, committed.errorMessage, usageTuple(response.usage));
 }
 export function selectionPrompt(bundle: AiEvidenceBundle, userGoal: string): string {
   try {return stringifyJson({task: 'selection_explanation_v1', schemaVersion: 1, userGoal, evidenceTrust: 'UNTRUSTED_EVIDENCE_DATA_ONLY',

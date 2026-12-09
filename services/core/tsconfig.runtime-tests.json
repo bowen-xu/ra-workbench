@@ -58,6 +58,7 @@
     "tests/contracts/native-package-admission.test.mts",
     "tests/contracts/binding-kinds.test.mts",
     "tests/contracts/ai-task-registry.test.mts",
+    "tests/contracts/plugin-data-ai-tasks.test.mts",
     "tests/contracts/queue-authorization.test.mts",
     "tests/contracts/workspace-scope.test.mts",
     "tests/contracts/writing-prepare-package.test.mts",

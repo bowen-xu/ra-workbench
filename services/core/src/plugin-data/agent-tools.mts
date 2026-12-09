@@ -28,7 +28,7 @@ const exact = (value: Readonly<Record<string, unknown>>, fields: readonly string
 /** The tools of the manifest's `agent` section. `fail` reports the first invalid field. */
 export function decodeAgentTools(value: unknown, operations: readonly PluginDataOperation[], hasBackend: boolean, fail: (field: string) => never): readonly PluginAgentTool[] {
   if (value === undefined) return [];
-  if (!object(value) || !exact(value, ['tools', 'contextSources', 'submissionKinds', 'mcp'])) return fail('agent');
+  if (!object(value) || !exact(value, ['tools', 'contextSources', 'submissionKinds', 'aiTasks', 'mcp'])) return fail('agent');
   const tools = value.tools;
   if (tools === undefined) return [];
   // Tools are operations of the package's backend; there is nothing to run them without one.

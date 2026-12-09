@@ -18,7 +18,7 @@ import * as state from './run-state-repository.mts';
 import {executeOverview} from './overview-task.mts';
 import {executeSuggestions} from './suggestion-task.mts';
 import {executeResearchTask} from './research-task.mts';
-import {executeDiagnostic, executeSelection} from './run-tasks.mts';
+import {executeDiagnostic, executeProvidedAiTask, executeSelection} from './run-tasks.mts';
 import {usesSharedAgentCompatibility} from './run-repository.mts';
 import {callPreparedText, callPreparedTextSubmission, mapModelError} from './paper-reading-shared-transport.mts';
 import {providerInput, providerError as sharedProviderError} from './shared-responses.mts';
@@ -61,8 +61,10 @@ for (const registration of [
 }
 export async function executeRun(app: AppHandle, store: AppStore, credentials: JsonCredentialStore, run: AiRun, signal: CancellationSignal, sequence: SequenceCounter, registry: AiTaskRegistry = aiTaskRegistry): Promise<void> {
   const registration = registry.get(run.taskKind);
-  if (registration === undefined) throw new AiError('InvalidInput', '当前里程碑尚不支持执行该 AI 任务');
-  return registration.execute(app, store, credentials, run, signal, sequence);
+  if (registration !== undefined) return registration.execute(app, store, credentials, run, signal, sequence);
+  const aiTasks = typeof store.aiTasks === 'function' ? store.aiTasks() : null, provider = aiTasks?.provider(run.taskKind) ?? null;
+  if (aiTasks !== null && provider !== null) return executeProvidedAiTask(app, store, credentials, run, signal, sequence, aiTasks, provider);
+  throw new AiError('InvalidInput', '当前里程碑尚不支持执行该 AI 任务');
 }
 export function emitProgress(app: AppHandle, runId: string, sequence: SequenceCounter): void {try {void app.emit('ai-run-progress', {runId, sequence: sequence.fetchAdd(1n) + 1n}).catch(ignoreProgressFailure);} catch { /* Original emit is best effort. */ }}
 export function beginStage(store: AppStore, runId: string, kind: string, inputHash: string | null): Promise<string> {return store.query(db => state.beginStage(db, runId, kind, inputHash));}
@@ -77,7 +79,7 @@ export async function generateStage(context: GenerationStageContext, inputHash: 
   const policy: RetryPolicy = {max_attempts: 2, base_delay_ms: 250n, max_delay_ms: 2000n};
   for (let attempt = 0; attempt < policy.max_attempts; attempt++) {
     const started = now(), stageId = await beginStage(context.store, context.runId, 'generating', inputHash); let response: GenerationResponse;
-    try {response = binding === null ? await generateOnce(context.providerId, context.baseUrl, context.credentials, context.app.state('AgentModelResolver'), context.reasoningEffort, request, context.signal)
+    try {response = binding === null ? await generateOnce(context.providerId, context.baseUrl, context.credentials, context.app.tryState('AgentModelResolver'), context.reasoningEffort, request, context.signal)
       : await generateSharedText(context.app, context.store, context.providerId, context.reasoningEffort, request, context.signal, binding);}
     catch (cause) {
       const error = cause as ProviderError; await failStage(context.store, stageId, error, started); emitProgress(context.app, context.runId, context.sequence);

@@ -12,6 +12,7 @@ import {modelTransformSource} from '../plugin-data/model-transforms.mts';
 import {pluginToolSource, type PluginToolRunner} from '../agent/plugin-tools.mts';
 import {ContextSourceProviders} from '../agent/context-session/source-providers.mts';
 import {SessionKindProviders} from '../agent/session-kinds.mts';
+import {AiTaskProviders} from '../ai/task-providers.mts';
 import {ResourceSerde} from '../agent/context-session/sources/contracts.mts';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {declaresPluginData} from '../plugin-data/declaration.mts';
@@ -62,7 +63,9 @@ export async function attachPluginData(app:Pick<RuntimeComposition,'platform'|'c
   // The same runner asks a provider whether a session of its kind is within its scope.
   const kinds=SessionKindProviders.new(pluginData,run);
   if(kinds.conflicts.length>0)app.platform.report(`提交类型有多个提供方，这些类型没有提供方：${kinds.conflicts.join('、')}`);
-  return {...sources,pluginData,pluginDataSelectionComplete:complete&&identitiesComplete,pluginDataSelectionConflicts:[...identityConflicts],modelTransforms,sessionKindInventory:Object.freeze({complete,conflicts:Object.freeze([...kinds.conflicts])}),agentToolSource:pluginToolSource(pluginData,run),...(provided.providers===null?{}:{contextSourceProviders:provided.providers}),...(kinds.providers===null?{}:{sessionKinds:kinds.providers})};
+  const aiTasks=AiTaskProviders.new(pluginData,run);
+  if(aiTasks.conflicts.length>0)app.platform.report(`AI 任务有多个提供方，这些任务没有提供方：${aiTasks.conflicts.join('、')}`);
+  return {...sources,pluginData,pluginDataSelectionComplete:complete&&identitiesComplete,pluginDataSelectionConflicts:[...identityConflicts],modelTransforms,sessionKindInventory:Object.freeze({complete,conflicts:Object.freeze([...kinds.conflicts])}),agentToolSource:pluginToolSource(pluginData,run),...(provided.providers===null?{}:{contextSourceProviders:provided.providers}),...(kinds.providers===null?{}:{sessionKinds:kinds.providers}),...(aiTasks.providers===null?{}:{aiTasks:aiTasks.providers})};
 }
 export async function attachWritingContext(app:RuntimeComposition,store:AppStore){const packageKey=await bindingPackageKey(app,'RESEARCH_ASSISTANT_NATIVE_WRITING_PACKAGE_KEY',NativeProfile.ProjectFiles);if(packageKey===null)return store;return store.withNativeWritingContext(new WritingContextBinding(app.nativePreview,app.catalog,packageKey));}
 async function bindingPackageKey(app:RuntimeComposition,variable:string,profile:NativeProfile):Promise<string|null>{const override=process.env[variable];if(override!==undefined)return Buffer.byteLength(override)===64&&/^[0-9a-f]{64}$/u.test(override)?override:'';try{let listing;try{listing=await app.catalog.discover();}catch(cause){if(!(cause instanceof RuntimePluginError))throw cause;const error=cause,diagnostic=NativeHostError.forProfile(profile,error.code,error.message);throw error.packageKey===null?diagnostic:diagnostic.package(error.packageKey);}return selectNativePackage(listing.packages,profile);}catch(cause){if(!(cause instanceof NativeHostError))throw cause;app.platform.report(`原生插件绑定不可用 [${cause.code}]：${cause.message}`);return null;}}

@@ -28,7 +28,7 @@ import {StorageError} from './error.mts';
 import {PublicationProofCache, PublicationProofs} from './publication-proofs.mts';
 import {AsyncMutex, AsyncRwLock} from './synchronization.mts';
 import {AppStorePorts} from './ports.mts';
-import type {AppStorePaths, AppStoreSources, ContextSourceProviders, PluginToolSource, SessionKindProviders} from './ports.mts';
+import type {AiTaskProviders, AppStorePaths, AppStoreSources, ContextSourceProviders, PluginToolSource, SessionKindProviders} from './ports.mts';
 import type {Connection} from './connection.mts';
 import type {SqliteLog} from '@research-assistant/data-runtime/sqlite';
 import {registerProjectionFunctions} from '../notes/projection-functions.mts';
@@ -277,6 +277,8 @@ export class AppStore {
     const store = this.clone(); store.ports.sessionKindInventory = Object.freeze({complete:inventory.complete,conflicts:Object.freeze([...inventory.conflicts])}); return store;
   }
   withSessionKinds(providers: SessionKindProviders | undefined): AppStore {const store = this.clone(); if (providers === undefined) delete store.ports.sessionKinds; else store.ports.sessionKinds = providers; return store;}
+  aiTasks(): AiTaskProviders | null {return this.ports.aiTasks ?? null;}
+  withAiTasks(providers: AiTaskProviders | undefined): AppStore {const store = this.clone(); if (providers === undefined) delete store.ports.aiTasks; else store.ports.aiTasks = providers; return store;}
   agentToolSource(): PluginToolSource | null {return this.ports.agentToolSource ?? null;}
   withAgentToolSource(source: PluginToolSource | undefined): AppStore {const store = this.clone(); if (source === undefined) delete store.ports.agentToolSource; else store.ports.agentToolSource = source; return store;}
   withNativeNoteTrace(binding: AppStorePorts['nativeNoteTrace']): AppStore {const store = this.clone(); if (binding === undefined) delete store.ports.nativeNoteTrace; else store.ports.nativeNoteTrace = binding; return store;}

@@ -7,6 +7,7 @@ import {digest} from '../runtime-plugins/files.mts';
 import {decodeAgentTools, type PluginAgentTool} from './agent-tools.mts';
 import {decodeContextSources, type PluginContextSource} from './context-sources.mts';
 import {decodeSubmissionKinds, type PluginSubmissionKind} from './submission-kinds.mts';
+import {decodeAiTasks, type PluginAiTask} from './ai-tasks.mts';
 
 /** A migration whose bytes match the digest the package declares. */
 export interface PluginMigration {readonly version: number; readonly sql: string; readonly sha256: string}
@@ -46,6 +47,8 @@ export interface PluginData {
   readonly contextSources: readonly PluginContextSource[];
   /** Kinds of submission the package provides sessions of, with their instructions and scope checks (manifest `agent.submissionKinds`). */
   readonly submissionKinds: readonly PluginSubmissionKind[];
+  /** AI task kinds the package provides for Core's execution ledger (manifest `agent.aiTasks`). */
+  readonly aiTasks?: readonly PluginAiTask[];
 }
 
 /** Manifest integers arrive as bigint; the declaration uses numbers. */
@@ -154,6 +157,8 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
     agentOperations, backend !== undefined, fail);
   const submissionKinds = decodeSubmissionKinds(manifest.agent === undefined ? undefined : (manifest.agent as Record<string, unknown>).submissionKinds,
     agentOperations, backend !== undefined, fail);
+  const aiTasks = decodeAiTasks(manifest.agent === undefined ? undefined : (manifest.agent as Record<string, unknown>).aiTasks,
+    agentOperations, backend !== undefined, fail);
   return {pluginId, packageKey: package_.packageKey, prefix: pluginTablePrefix(pluginId), ...declaration, migrations, statements,
-    operations: new Map(declaration.operations.map(operation => [operation.name, operation])), backend, backendProtocol, agentTools, mcpEntry, contextSources, submissionKinds};
+    operations: new Map(declaration.operations.map(operation => [operation.name, operation])), backend, backendProtocol, agentTools, mcpEntry, contextSources, submissionKinds, aiTasks};
 }
