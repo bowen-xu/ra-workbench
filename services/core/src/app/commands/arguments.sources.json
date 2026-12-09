@@ -5872,12 +5872,12 @@
       }
     },
     {
-      "name": "get_latest_paper_portrait_run",
+      "name": "get_latest_ai_run",
       "order": 384,
       "guard": null,
       "source": {
-        "file": "app/paper_portrait_history.rs",
-        "line": 16,
+        "file": "core/ai/commands.rs",
+        "line": 42,
         "sha256": "6d38291ce9b3cc6f585117e11eacaf55a2bac328c0beb3d4aa216f52bd22f604",
         "params": [
           {
@@ -5885,7 +5885,11 @@
             "type": "State<'_, AppStore>"
           },
           {
-            "name": "paper_id",
+            "name": "task_kind",
+            "type": "String"
+          },
+          {
+            "name": "scope_object_id",
             "type": "String"
           }
         ],

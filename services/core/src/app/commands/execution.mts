@@ -81,7 +81,6 @@ import * as source135 from "../../ai/index.mts";
 import * as source136 from "../../ai/codex-model-catalog/commands.mts";
 import * as source138 from "../../ai/paper-context/prepare.mts";
 import * as source140 from "../../runtime-plugins/literature-analysis/commands.mts";
-import * as source141 from "../paper-portrait-history.mts";
 import * as source142 from "../paper-confirmation.mts";
 import * as source144 from "../../notes/index.mts";
 import * as source145 from "../../notes/agent-context.mts";
@@ -362,7 +361,7 @@ export const commandExecutors = {
   "cancel_paper_analysis_workflow": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("cancel_paper_analysis_workflow", payload); return source140.cancelPaperAnalysisWorkflow(context.application.state("PaperAnalysisWorkflowManager"), args.clientRequestId);},
   "get_latest_paper_analysis_workflow": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("get_latest_paper_analysis_workflow", payload); return source140.getLatestPaperAnalysisWorkflow(context.application.state("AppStore"), context.application.state("PaperAnalysisWorkflowManager"), args.paperId);},
   "get_ai_run": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("get_ai_run", payload); return source135.getAiRun(context.application.state("AppStore"), context.application.state("AiRunManager"), args.runId);},
-  "get_latest_paper_portrait_run": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("get_latest_paper_portrait_run", payload); return source141.getLatestPaperPortraitRun(context.application.state("AppStore"), args.paperId);},
+  "get_latest_ai_run": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("get_latest_ai_run", payload); return source135.getLatestAiRun(context.application.state("AppStore"), args.taskKind, args.scopeObjectId);},
   "cancel_ai_run": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("cancel_ai_run", payload); return source135.cancelAiRun(context.application.state("AppStore"), context.application.state("AiRunManager"), args.runId);},
   "list_ai_candidates": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("list_ai_candidates", payload); return source135.listAiCandidates(context.application.state("AppStore"), args.projectId, args.paperId);},
   "revise_ai_candidate": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("revise_ai_candidate", payload); return source135.reviseAiCandidate(context.application.state("AppStore"), args.draft);},

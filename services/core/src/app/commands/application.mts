@@ -16,7 +16,6 @@ import * as commandSource15 from "../../ai/index.mts";
 import * as commandSource16 from "../../ai/codex-model-catalog/commands.mts";
 import * as commandSource18 from "../../ai/paper-context/prepare.mts";
 import * as commandSource20 from "../../runtime-plugins/literature-analysis/commands.mts";
-import * as commandSource21 from "../paper-portrait-history.mts";
 import * as commandSource22 from "../paper-confirmation.mts";
 import * as commandSource24 from "../../notes/index.mts";
 import * as commandSource25 from "../../notes/agent-context.mts";
@@ -106,7 +105,7 @@ export const applicationCommands = [
   {order: 376, name: "cancel_paper_analysis_workflow", guard: null, handler: commandSource20.cancelPaperAnalysisWorkflow},
   {order: 378, name: "get_latest_paper_analysis_workflow", guard: null, handler: commandSource20.getLatestPaperAnalysisWorkflow},
   {order: 383, name: "get_ai_run", guard: null, handler: commandSource15.getAiRun},
-  {order: 384, name: "get_latest_paper_portrait_run", guard: null, handler: commandSource21.getLatestPaperPortraitRun},
+  {order: 384, name: "get_latest_ai_run", guard: null, handler: commandSource15.getLatestAiRun},
   {order: 386, name: "cancel_ai_run", guard: null, handler: commandSource15.cancelAiRun},
   {order: 387, name: "list_ai_candidates", guard: null, handler: commandSource15.listAiCandidates},
   {order: 388, name: "revise_ai_candidate", guard: null, handler: commandSource15.reviseAiCandidate},

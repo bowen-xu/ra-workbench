@@ -5,7 +5,7 @@ import {
 
 export type AiAssistanceGateway = Pick<CoreAiAssistanceGateway,
   "getLlmConfiguration" | "fetchLlmProviderModels" | "saveLlmModelRoutes" |
-  "previewTask" | "startRun" | "getRun" | "cancelRun" | "getLatestPaperPortraitRun" |
+  "previewTask" | "startRun" | "getRun" | "cancelRun" | "getLatestRun" |
   "startPaperAnalysis" | "cancelPaperAnalysis" | "getLatestPaperAnalysisWorkflow" |
   "listCandidates" | "reviseCandidate" | "confirmOverviewFields" |
   "undoOverviewConfirmation" | "recordEvidenceInspection" | "preparePaperReadingContext" |
@@ -28,7 +28,7 @@ export function getAiAssistanceGateway(): AiAssistanceGateway {
     get startRun() { return wide.startRun; },
     get getRun() { return wide.getRun; },
     get cancelRun() { return wide.cancelRun; },
-    get getLatestPaperPortraitRun() { return wide.getLatestPaperPortraitRun; },
+    get getLatestRun() { return wide.getLatestRun; },
     get startPaperAnalysis() { return wide.startPaperAnalysis; },
     get cancelPaperAnalysis() { return wide.cancelPaperAnalysis; },
     get getLatestPaperAnalysisWorkflow() { return wide.getLatestPaperAnalysisWorkflow; },

@@ -122,7 +122,6 @@
     "check:core-structured": "node scripts/check-core-structured.mts",
     "check:core-public-entries": "node scripts/check-core-public-entries.mts",
     "check:core-browser": "node scripts/check-core-browser.mts",
-    "check:core-catalog-resources": "node scripts/check-core-catalog-resources.mts",
     "check:core-attachment-resources": "node scripts/check-core-attachment-resources.mts",
     "check:core-note-export": "node scripts/build-core-runtime.mts --with-note-export-tests && node --no-experimental-strip-types --test services/core/lib/tests/original/platform/note-export-original.test.mjs services/core/lib/tests/original/platform/export-original.test.mjs services/core/lib/tests/original/notes/export-assets.test.mjs",
     "check:core-pure": "node scripts/build-core-runtime.mts --with-pure-tests && node --no-experimental-strip-types --test services/core/lib/tests/original/platform/pure-original.test.mjs",

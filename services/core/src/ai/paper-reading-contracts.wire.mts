@@ -3,9 +3,7 @@ import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wir
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
 import {type LlmModelSelection, LlmModelSelectionSerde} from "./reading-contracts.wire.mts";
-import {type LlmModelSelectionDraft, LlmModelSelectionDraftSerde} from "@research-assistant/workbench-backend-sdk/generation";
 import {type PaperAiReadingSessionSummary, PaperAiReadingSessionSummarySerde} from "@research-assistant/workbench-backend-sdk/paper-context-prepare";
-import {type PaperAiReadingMessage, PaperAiReadingMessageSerde} from "@research-assistant/workbench-backend-sdk/reading-history/contracts";
 import {
   type PaperAiReadingAttachmentStatus, PaperAiReadingAttachmentStatusSerde,
   type PaperAiReadingContextItem, PaperAiReadingContextItemSerde,
@@ -47,76 +45,6 @@ export const PaperAiReadingImageAssetDraftSerde = defineSerde<PaperAiReadingImag
   "dataUrl": {shape: {kind: 'string'}}
 }});
 
-export interface PaperAiReadingTurnDraft {
-  readonly "clientRequestId": (string | null);
-  readonly "sessionId": (string | null);
-  readonly "bootstrapKind": (string | null);
-  readonly "sourceWorkflowId": (string | null);
-  readonly "conceptRetrievalTraceId": (string | null);
-  readonly "paperId": string;
-  readonly "attachmentIds": readonly (string)[];
-  readonly "userMessage": string;
-  readonly "modelSelection": LlmModelSelectionDraft;
-  readonly "imageAssets": readonly (PaperAiReadingImageAssetDraft)[];
-}
-
-export const PaperAiReadingTurnDraftSerde = defineSerde<PaperAiReadingTurnDraft>({kind:'struct',denyUnknown:true,fields:{
-  "clientRequestId": {shape: {kind: 'option', item: {kind: 'string'}}},
-  "sessionId": {shape: {kind: 'option', item: {kind: 'string'}}},
-  "bootstrapKind": {shape: {kind: 'option', item: {kind: 'string'}}},
-  "sourceWorkflowId": {shape: {kind: 'option', item: {kind: 'string'}}},
-  "conceptRetrievalTraceId": {shape: {kind: 'option', item: {kind: 'string'}}},
-  "paperId": {shape: {kind: 'string'}},
-  "attachmentIds": {shape: {kind: 'array', item: {kind: 'string'}}},
-  "userMessage": {shape: {kind: 'string'}},
-  "modelSelection": {shape: {kind: 'ref', resolve: () => LlmModelSelectionDraftSerde.shape}},
-  "imageAssets": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => PaperAiReadingImageAssetDraftSerde.shape}}}
-}});
-
-export interface PaperAiReadingStreamEvent {
-  readonly "clientRequestId": string;
-  readonly "paperId": string;
-  readonly "sessionId": string;
-  readonly "turnId": string;
-  readonly "ordinal": bigint;
-  readonly "status": string;
-  readonly "messageId": (string | null);
-  readonly "delta": (string | null);
-  readonly "accumulated": string;
-}
-
-export const PaperAiReadingStreamEventSerde = defineSerde<PaperAiReadingStreamEvent>({kind:'struct',denyUnknown:false,fields:{
-  "clientRequestId": {shape: {kind: 'string'}},
-  "paperId": {shape: {kind: 'string'}},
-  "sessionId": {shape: {kind: 'string'}},
-  "turnId": {shape: {kind: 'string'}},
-  "ordinal": {shape: {kind: 'i64'}},
-  "status": {shape: {kind: 'string'}},
-  "messageId": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
-  "delta": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
-  "accumulated": {shape: {kind: 'string'}}
-}});
-
-export interface PaperAiReadingSteerResult {
-  readonly "status": string;
-  readonly "message": (PaperAiReadingMessage | null);
-}
-
-export const PaperAiReadingSteerResultSerde = defineSerde<PaperAiReadingSteerResult>({kind:'struct',denyUnknown:false,fields:{
-  "status": {shape: {kind: 'string'}},
-  "message": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => PaperAiReadingMessageSerde.shape}}, skipNone: true}
-}});
-
-export interface PaperAiReadingCancelResult {
-  readonly "accepted": boolean;
-  readonly "resubmitMessages": readonly (PaperAiReadingMessage)[];
-}
-
-export const PaperAiReadingCancelResultSerde = defineSerde<PaperAiReadingCancelResult>({kind:'struct',denyUnknown:false,fields:{
-  "accepted": {shape: {kind: 'bool'}},
-  "resubmitMessages": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => PaperAiReadingMessageSerde.shape}}}
-}});
-
 export interface PaperContextSnapshot {
   readonly "id": string;
   readonly "paperId": string;
@@ -135,16 +63,6 @@ export const PaperContextSnapshotSerde = defineSerde<PaperContextSnapshot>({kind
   "attachments": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => PaperContextAttachmentSerde.shape}}},
   "items": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => PaperContextItemSerde.shape}}},
   "createdAt": {shape: {kind: 'string'}}
-}});
-
-export interface PaperReadingBootstrapMessage {
-  readonly "role": string;
-  readonly "content": string;
-}
-
-export const PaperReadingBootstrapMessageSerde = defineSerde<PaperReadingBootstrapMessage>({kind:'struct',denyUnknown:true,fields:{
-  "role": {shape: {kind: 'string'}},
-  "content": {shape: {kind: 'string'}}
 }});
 
 export interface SourceLocation {
@@ -179,10 +97,3 @@ export interface Preparation {
   readonly "snapshotId": string;
   readonly "contextHash": string;
 }
-
-export const PreparationSerde = defineSerde<Preparation>({kind:'struct',denyUnknown:false,fields:{
-  "schemaVersion": {shape: {kind: 'u8'}},
-  "paperId": {shape: {kind: 'string'}},
-  "snapshotId": {shape: {kind: 'string'}},
-  "contextHash": {shape: {kind: 'string'}}
-}});

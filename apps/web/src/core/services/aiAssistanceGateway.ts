@@ -62,7 +62,7 @@ export interface AiAssistanceGateway {
   cancelPaperAnalysis(clientRequestId: string): Promise<boolean>;
   getLatestPaperAnalysisWorkflow(paperId: string): Promise<PaperAnalysisWorkflow | undefined>;
   getRun(runId: string): Promise<AiRun>;
-  getLatestPaperPortraitRun(paperId: string): Promise<AiRun | undefined>;
+  getLatestRun(taskKind: string, scopeObjectId: string): Promise<AiRun | undefined>;
   cancelRun(runId: string): Promise<boolean>;
   listCandidates(projectId?: string, scope?: { readonly paperId: string }): Promise<readonly AiCandidate[]>;
   reviseCandidate(draft: AiCandidateRevisionDraft): Promise<AiCandidate>;
@@ -147,11 +147,11 @@ const desktopGateway: AiAssistanceGateway = {
   async getRun(runId) {
     return invokeDecoded("get_ai_run", { runId }, decodeAiRun);
   },
-  async getLatestPaperPortraitRun(paperId) {
-    const result = await invoke<unknown>("get_latest_paper_portrait_run", { paperId });
+  async getLatestRun(taskKind, scopeObjectId) {
+    const result = await invoke<unknown>("get_latest_ai_run", { taskKind, scopeObjectId });
     if (result === null) return undefined;
     const run = decodeAiRun(result);
-    if (run === undefined) throw new Error("画像任务返回结构无效");
+    if (run === undefined) throw new Error("AI 任务历史返回结构无效");
     return run;
   },
   async cancelRun(runId) {
@@ -244,7 +244,7 @@ const browserGateway: AiAssistanceGateway = {
   async cancelPaperAnalysis() { return unavailable(); },
   async getLatestPaperAnalysisWorkflow() { return undefined; },
   async getRun() { return unavailable(); },
-  async getLatestPaperPortraitRun() { return undefined; },
+  async getLatestRun() { return undefined; },
   async cancelRun() { return unavailable(); },
   async listCandidates() { return []; },
   async reviseCandidate() { return unavailable(); },

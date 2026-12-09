@@ -26,7 +26,7 @@ export function ConceptRetrievalControl({
   onConfirm,
 }: ConceptRetrievalControlProps): React.JSX.Element {
   return (
-    <section className="concept-retrieval" aria-label="概念网络检索">
+    <section className="context-retrieval" aria-label="概念网络检索">
       <label>
         <input
           checked={checked}
@@ -40,7 +40,7 @@ export function ConceptRetrievalControl({
           <small>发送前预览；问题会先发送给 embedding provider</small>
         </span>
       </label>
-      {pending !== undefined && <div className="concept-retrieval-preview" aria-live="polite">
+      {pending !== undefined && <div className="context-retrieval-preview" aria-live="polite">
         {pending.isLoading
           ? <p><Loader2 className="spin" aria-hidden="true" />正在检索已接受的概念和来源…</p>
           : pending.preview === undefined
@@ -67,7 +67,7 @@ function RetrievalPreview({ preview }: { readonly preview: ConceptRetrievalPrevi
         <strong>{preview.seeds.length} 个概念 · {selectedSources.length} 条来源</strong>
         <span>{preview.semanticStatus === "used" ? "词法 + 向量" : "仅词法（向量不可用）"}</span>
       </p>
-      {preview.seeds.length > 0 && <ul className="concept-retrieval-concepts">
+      {preview.seeds.length > 0 && <ul className="context-retrieval-concepts">
         {preview.seeds.map((seed) => <li key={seed.conceptId}>{seed.label}</li>)}
       </ul>}
       {selectedSources.length > 0 && <details>

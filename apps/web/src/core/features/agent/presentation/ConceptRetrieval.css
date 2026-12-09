@@ -1,9 +1,9 @@
-.concept-retrieval {
+.context-retrieval {
   display: grid;
   gap: 7px;
 }
 
-.concept-retrieval > label {
+.context-retrieval > label {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -11,24 +11,24 @@
   cursor: pointer;
 }
 
-.concept-retrieval > label > svg {
+.context-retrieval > label > svg {
   width: 15px;
   height: 15px;
 }
 
-.concept-retrieval > label > span {
+.context-retrieval > label > span {
   display: grid;
   gap: 1px;
 }
 
-.concept-retrieval > label strong { font-size: 10px; }
+.context-retrieval > label strong { font-size: 10px; }
 
-.concept-retrieval > label small {
+.context-retrieval > label small {
   color: #7d887f;
   font-size: 9px;
 }
 
-.concept-retrieval-preview {
+.context-retrieval-preview {
   display: grid;
   gap: 7px;
   border: 1px solid #cbd8cc;
@@ -39,7 +39,7 @@
   font-size: 10px;
 }
 
-.concept-retrieval-preview p {
+.context-retrieval-preview p {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -47,9 +47,9 @@
   margin: 0;
 }
 
-.concept-retrieval-preview p svg { width: 14px; height: 14px; }
+.context-retrieval-preview p svg { width: 14px; height: 14px; }
 
-.concept-retrieval-concepts {
+.context-retrieval-concepts {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
@@ -58,13 +58,13 @@
   list-style: none;
 }
 
-.concept-retrieval-concepts li {
+.context-retrieval-concepts li {
   border-radius: 999px;
   padding: 2px 6px;
   background: #e4ece2;
 }
 
-.concept-retrieval-preview details ol {
+.context-retrieval-preview details ol {
   display: grid;
   gap: 7px;
   max-height: 180px;
@@ -73,22 +73,22 @@
   padding-left: 18px;
 }
 
-.concept-retrieval-preview details li,
-.concept-retrieval-trace li {
+.context-retrieval-preview details li,
+.context-retrieval-trace li {
   display: grid;
   gap: 2px;
 }
 
-.concept-retrieval-preview q,
-.concept-retrieval-trace q { color: #5c685f; }
+.context-retrieval-preview q,
+.context-retrieval-trace q { color: #5c685f; }
 
-.concept-retrieval-preview > div:last-child {
+.context-retrieval-preview > div:last-child {
   display: flex;
   justify-content: flex-end;
   gap: 6px;
 }
 
-.concept-retrieval-preview button {
+.context-retrieval-preview button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -96,20 +96,20 @@
   font-size: 10px;
 }
 
-.concept-retrieval-preview button:last-child {
+.context-retrieval-preview button:last-child {
   background: #2f6642;
   color: #fff;
 }
 
-.concept-retrieval-trace {
+.context-retrieval-trace {
   margin-top: 5px;
   color: #617067;
   font-size: 10px;
 }
 
-.concept-retrieval-trace summary { cursor: pointer; font-weight: 600; }
+.context-retrieval-trace summary { cursor: pointer; font-weight: 600; }
 
-.concept-retrieval-trace > div {
+.context-retrieval-trace > div {
   display: grid;
   gap: 6px;
   margin-top: 6px;
@@ -117,12 +117,12 @@
   padding-left: 8px;
 }
 
-.concept-retrieval-trace p,
-.concept-retrieval-trace ul,
-.concept-retrieval-trace ol { margin: 0; }
+.context-retrieval-trace p,
+.context-retrieval-trace ul,
+.context-retrieval-trace ol { margin: 0; }
 
-.concept-retrieval-trace ul,
-.concept-retrieval-trace ol {
+.context-retrieval-trace ul,
+.context-retrieval-trace ol {
   display: grid;
   gap: 5px;
   padding-left: 18px;

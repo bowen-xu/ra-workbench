@@ -430,7 +430,7 @@ export const commandResultCodecs = {
   "cancel_paper_analysis_workflow": {kind: 'json', codec: defineSerde<CommandResult<"cancel_paper_analysis_workflow">>({kind: 'bool'})},
   "get_latest_paper_analysis_workflow": {kind: 'json', codec: defineSerde<CommandResult<"get_latest_paper_analysis_workflow">>({kind: 'option', item: {kind: 'ref', resolve: () => codec181.shape}})},
   "get_ai_run": {kind: 'json', codec: defineSerde<CommandResult<"get_ai_run">>({kind: 'ref', resolve: () => codec179.shape})},
-  "get_latest_paper_portrait_run": {kind: 'json', codec: defineSerde<CommandResult<"get_latest_paper_portrait_run">>({kind: 'option', item: {kind: 'ref', resolve: () => codec179.shape}})},
+  "get_latest_ai_run": {kind: 'json', codec: defineSerde<CommandResult<"get_latest_ai_run">>({kind: 'option', item: {kind: 'ref', resolve: () => codec179.shape}})},
   "cancel_ai_run": {kind: 'json', codec: defineSerde<CommandResult<"cancel_ai_run">>({kind: 'bool'})},
   "list_ai_candidates": {kind: 'json', codec: defineSerde<CommandResult<"list_ai_candidates">>({kind: 'array', item: {kind: 'ref', resolve: () => codec182.shape}})},
   "revise_ai_candidate": {kind: 'json', codec: defineSerde<CommandResult<"revise_ai_candidate">>({kind: 'ref', resolve: () => codec182.shape})},

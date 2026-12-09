@@ -10,7 +10,7 @@ import type {PaperAiReadingMessage} from '@research-assistant/workbench-backend-
 export type {PaperAiReadingAttachmentStatus, PaperAiReadingContextItem, PaperAiReadingImageRequest, PaperAiReadingRect, PaperAiReadingRegion, PaperContextAttachment, PaperContextItem};
 export * from '@research-assistant/workbench-backend-sdk/paper-context-preview';
 export type {PaperAiReadingSessionSummary};
-export type {PaperAiReadingMessage, PaperAiReadingTurn, PaperReadingStructuredHistoryOption} from '@research-assistant/workbench-backend-sdk/reading-history/contracts';
+export type {PaperAiReadingMessage, PaperAiReadingTurn} from '@research-assistant/workbench-backend-sdk/reading-history/contracts';
 export class PreparedPaperContext {
   constructor(readonly attachmentStatuses: readonly PaperAiReadingAttachmentStatus[], readonly contextItems: readonly PaperAiReadingContextItem[], readonly imageRequests: readonly PaperAiReadingImageRequest[], readonly textItemCount: bigint, readonly tableItemCount: bigint, readonly pictureItemCount: bigint) {}
   static from(value: PreparedPaperContextV1): PreparedPaperContext {return new PreparedPaperContext(value.attachmentStatuses, value.contextItems, value.imageRequests, value.textItemCount, value.tableItemCount, value.pictureItemCount);}
@@ -27,7 +27,7 @@ export class PaperContextSnapshot {
   }
 }
 function itemKindOrder(kind: string): number {const index = ['text', 'table', 'picture', 'group', 'key_value', 'form', 'field', 'field_region'].indexOf(kind); return index < 0 ? 255 : index;}
-export interface PaperReadingSessionBootstrap {kind: string; sourceWorkflowId: string | null; sourceWorkflowRevision: bigint | null; messages: readonly PaperReadingBootstrapMessage[]; hash: string}
+export interface PaperReadingSessionBootstrap {kind: string; sourceWorkflowId: string | null; sourceWorkflowRevision: bigint | null; messages: readonly {readonly role: string; readonly content: string}[]; hash: string}
 export class PrepareRequest {
   constructor(readonly paperId: string, readonly attachmentIds: readonly string[], readonly imageAssets: readonly PaperAiReadingImageAssetDraft[] = []) {}
   validate(): void {if (!identity(this.paperId) || this.attachmentIds.length > 64 || this.attachmentIds.some(id => !identity(id)) || new Set(this.attachmentIds).size !== this.attachmentIds.length) throw new Error('invalidInput');}
@@ -42,5 +42,5 @@ export const PrepareRequestSerde = defineSerde<PrepareRequest>({
 export type SnapshotEvidenceRow = readonly [string, string, string, bigint, string, string];
 export type SnapshotItemGeometry = readonly [string, string, string, string];
 
-export type {PaperAiReadingPrepareResult, PaperAiReadingImageAssetDraft, PaperAiReadingTurnDraft, PaperAiReadingStreamEvent, PaperAiReadingSteerResult, PaperAiReadingCancelResult, PaperReadingBootstrapMessage, SourceLocation, Preparation} from './paper-reading-contracts.wire.mts';
-import type {PaperAiReadingPrepareResult, PaperAiReadingImageAssetDraft, PaperAiReadingTurnDraft, PaperAiReadingStreamEvent, PaperAiReadingSteerResult, PaperAiReadingCancelResult, PaperReadingBootstrapMessage, SourceLocation, Preparation} from './paper-reading-contracts.wire.mts';
+export type {PaperAiReadingPrepareResult, PaperAiReadingImageAssetDraft, SourceLocation, Preparation} from './paper-reading-contracts.wire.mts';
+import type {PaperAiReadingPrepareResult, PaperAiReadingImageAssetDraft, SourceLocation, Preparation} from './paper-reading-contracts.wire.mts';

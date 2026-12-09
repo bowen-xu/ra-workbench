@@ -41,7 +41,6 @@ import {validateResearchEvidence as validateResearchEvidenceImpl} from './servic
 import {writeTextResource as writeTextResourceImpl} from './service/structured-hbs.mts';
 import {admitAnalysisOverview as admitAnalysisOverviewImpl} from './service/analysis-workflow/overview/admission.mts';
 import {buildAnalysisOverviewTask as buildAnalysisOverviewTaskImpl} from './service/analysis-workflow/overview.mts';
-import {latestPortraitRun as latestPortraitRunImpl} from './service/analysis-workflow/portrait.mts';
 import {loadDoclingSnapshot as loadDoclingSnapshotImpl} from './service/analysis-workflow/docling/context.mts';
 import {paperConfirmation as paperConfirmationImpl} from './service/paper-confirmation/runner.mts';
 import {persistAnalysisDoclingEvidence as persistAnalysisDoclingEvidenceImpl} from './service/analysis-workflow/docling/evidence.mts';
@@ -169,9 +168,6 @@ export class LiteratureTraceService {
   }
   buildAnalysisOverviewTask(...args: WithoutOwner<Parameters<typeof buildAnalysisOverviewTaskImpl>>): ReturnType<typeof buildAnalysisOverviewTaskImpl> {
     return buildAnalysisOverviewTaskImpl(this, ...args);
-  }
-  latestPortraitRun(...args: WithoutOwner<Parameters<typeof latestPortraitRunImpl>>): ReturnType<typeof latestPortraitRunImpl> {
-    return latestPortraitRunImpl(this, ...args);
   }
   loadDoclingSnapshot(...args: WithoutOwner<Parameters<typeof loadDoclingSnapshotImpl>>): ReturnType<typeof loadDoclingSnapshotImpl> {
     return loadDoclingSnapshotImpl(this, ...args);

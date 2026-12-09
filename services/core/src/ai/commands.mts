@@ -10,6 +10,7 @@ import * as llm from './llm-configuration.mts';
 import * as candidates from './candidate-repository.mts';
 import * as review from './review-repository.mts';
 import * as runs from './run-repository.mts';
+import {RunHistoryReader} from './run-history.mts';
 import {insertPluginAiRunGuarded, previewPluginAiTask} from './plugin-task-admission.mts';
 import {aiTaskRegistry} from './task-registry.mts';
 import * as states from './run-state-repository.mts';
@@ -39,4 +40,5 @@ export function listAiCandidates(store:AppStore,projectId:string|null,paperId:st
 export function reviseAiCandidate(store:AppStore,draft:AiCandidateRevisionDraft){return command(async()=>{const binding=store.nativeNoteTrace();if(binding)return binding.service.reviseAnalysisCandidate(store.clone(),binding.packageKey,draft);return store.clone().blocking(local=>local.query(db=>candidates.reviseCandidate(local.requireGenerationPolicySource(),db,draft)));});}
 export function recordAiEvidenceInspection(store:AppStore,candidateId:string,candidateRevision:bigint,evidenceItemId:string){return command(()=>store.query(db=>review.recordEvidenceInspection(db,candidateId,candidateRevision,evidenceItemId)));}
 export function getAiRun(store:AppStore,manager:AiRunManager,runId:string){return command(async()=>{const error=manager.terminalUnknown(runId);if(error)throw error;return store.query(db=>runs.getRun(db,runId));});}
+export function getLatestAiRun(store:AppStore,taskKind:string,scopeObjectId:string){return command(async()=>{const kind=taskKind.trim(),parent=scopeObjectId.trim();if(!/^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/u.test(kind)||parent.length===0)throw new AiError('InvalidInput','任务类型或对象标识无效');return store.query(db=>new RunHistoryReader(db).latestForParent(kind,parent));});}
 export function cancelAiRun(store:AppStore,manager:AiRunManager,runId:string){return command(async()=>{const requested=await store.query(db=>states.requestCancel(db,runId)),signaled=await manager.cancel(runId);return requested||signaled;});}

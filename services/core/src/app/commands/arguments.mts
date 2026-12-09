@@ -243,7 +243,6 @@ import type * as source135 from "../../ai/index.mts";
 import type * as source136 from "../../ai/codex-model-catalog/commands.mts";
 import type * as source138 from "../../ai/paper-context/prepare.mts";
 import type * as source140 from "../../runtime-plugins/literature-analysis/commands.mts";
-import type * as source141 from "../paper-portrait-history.mts";
 import type * as source142 from "../paper-confirmation.mts";
 import type * as source144 from "../../notes/index.mts";
 import type * as source145 from "../../notes/agent-context.mts";
@@ -521,7 +520,7 @@ export const commandArgumentCodecs = {
   "cancel_paper_analysis_workflow": defineSerde<{readonly "clientRequestId": Parameters<typeof source140.cancelPaperAnalysisWorkflow>[1]}>({kind: 'struct', denyUnknown: false, fields: {"clientRequestId": {shape: {kind: 'string'}}}}),
   "get_latest_paper_analysis_workflow": defineSerde<{readonly "paperId": Parameters<typeof source140.getLatestPaperAnalysisWorkflow>[2]}>({kind: 'struct', denyUnknown: false, fields: {"paperId": {shape: {kind: 'string'}}}}),
   "get_ai_run": defineSerde<{readonly "runId": Parameters<typeof source135.getAiRun>[2]}>({kind: 'struct', denyUnknown: false, fields: {"runId": {shape: {kind: 'string'}}}}),
-  "get_latest_paper_portrait_run": defineSerde<{readonly "paperId": Parameters<typeof source141.getLatestPaperPortraitRun>[1]}>({kind: 'struct', denyUnknown: false, fields: {"paperId": {shape: {kind: 'string'}}}}),
+  "get_latest_ai_run": defineSerde<{readonly "taskKind": Parameters<typeof source135.getLatestAiRun>[1]; readonly "scopeObjectId": Parameters<typeof source135.getLatestAiRun>[2]}>({kind: 'struct', denyUnknown: false, fields: {"taskKind": {shape: {kind: 'string'}}, "scopeObjectId": {shape: {kind: 'string'}}}}),
   "cancel_ai_run": defineSerde<{readonly "runId": Parameters<typeof source135.cancelAiRun>[2]}>({kind: 'struct', denyUnknown: false, fields: {"runId": {shape: {kind: 'string'}}}}),
   "list_ai_candidates": defineSerde<{readonly "projectId": Parameters<typeof source135.listAiCandidates>[1]; readonly "paperId": Parameters<typeof source135.listAiCandidates>[2]}>({kind: 'struct', denyUnknown: false, fields: {"projectId": {shape: {kind: 'option', item: {kind: 'string'}}}, "paperId": {shape: {kind: 'option', item: {kind: 'string'}}}}}),
   "revise_ai_candidate": defineSerde<{readonly "draft": Parameters<typeof source135.reviseAiCandidate>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec154.shape}}}}),

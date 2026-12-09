@@ -4,7 +4,7 @@ import {SerdeError, type Serde} from '@research-assistant/workbench-backend-sdk/
 import type {PaperAiReadingContextItem, PaperAiReadingRegion} from '@research-assistant/workbench-backend-sdk/paper-context';
 import type {AiOverviewProfileContext} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import type {AiMatrixSynthesisContext} from '@research-assistant/workbench-backend-sdk/generation';
-import {PaperAiReadingPrepareResultSerde, PaperContextSnapshotSerde, SourceLocationSerde, PaperAiReadingSteerResultSerde, PaperAiReadingCancelResultSerde, PaperAiReadingTurnDraftSerde} from '../../src/ai/paper-reading-contracts.wire.mts';
+import {PaperAiReadingPrepareResultSerde, PaperContextSnapshotSerde, SourceLocationSerde} from '../../src/ai/paper-reading-contracts.wire.mts';
 import {PaperAnalysisStartDraftSerde, DoclingPaperOverviewDraftSerde, type PaperAnalysisStartDraft} from '../../src/ai/paper-analysis-contracts.wire.mts';
 import {AiTaskPreviewSerde, LlmModelRouteDraftSerde, type AiTaskPreview} from '../../src/ai/model.wire.mts';
 import {TaskScopeFingerprintSerde} from '../../src/ai/run-repository/preview.wire.mts';
@@ -49,9 +49,6 @@ test('snapshot, source location and reading handoff retain nested regions and or
     attachments: [{attachmentId: 'attachment', contentSha256: 'a'.repeat(64), parseRunId: 'parse', ordinal: revision}],
     items: [{...snapshotItem, imageContentSha256: null}], createdAt: 'created'});
   roundTrip(SourceLocationSerde, {sourceId: 'source', id: 'item', attachmentId: 'attachment', regions});
-  const message = {id: 'message', role: 'user', content: '保留换行\n与 🧪'};
-  roundTrip(PaperAiReadingSteerResultSerde, {status: 'steered', message});
-  roundTrip(PaperAiReadingCancelResultSerde, {accepted: true, resubmitMessages: [message]});
 });
 
 function analysisDraft(): PaperAnalysisStartDraft {
@@ -63,9 +60,6 @@ function analysisDraft(): PaperAnalysisStartDraft {
 }
 
 test('reading and analysis drafts consume the original shared model, template and user-input owners', () => {
-  roundTrip(PaperAiReadingTurnDraftSerde, {clientRequestId: 'request', sessionId: null, bootstrapKind: null,
-    sourceWorkflowId: null, conceptRetrievalTraceId: null, paperId: 'paper', attachmentIds: ['attachment'], userMessage: '阅读',
-    modelSelection, imageAssets: [{contextItemId: 'item', dataUrl: 'data:image/png;base64,AA=='}]});
   const draft = analysisDraft();
   roundTrip(PaperAnalysisStartDraftSerde, draft);
   roundTrip(PaperAnalysisStartDraftSerde, {...draft, paperTemplateRef: {portraitCandidateId: 'portrait', portraitRevision: revision}});

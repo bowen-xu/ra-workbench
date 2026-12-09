@@ -392,7 +392,7 @@ export const commandErrorEncoders = {
   "cancel_paper_analysis_workflow": [errorOwners.error10],
   "get_latest_paper_analysis_workflow": 'json',
   "get_ai_run": [errorOwners.error10],
-  "get_latest_paper_portrait_run": [errorOwners.error10],
+  "get_latest_ai_run": [errorOwners.error10],
   "cancel_ai_run": [errorOwners.error10],
   "list_ai_candidates": [errorOwners.error10],
   "revise_ai_candidate": [errorOwners.error10],
