@@ -159,7 +159,6 @@ export const agentCommands = [
   {order: 221, name: "agent_set_application_skill_enabled", guard: null, handler: commandSource17.agentSetApplicationSkillEnabled},
   {order: 222, name: "agent_list_child_tasks", guard: null, handler: commandSource22.agentListChildTasks},
   {order: 223, name: "agent_reconcile_child_task", guard: null, handler: commandSource22.agentReconcileChildTask},
-  {order: 224, name: "agent_spawn_writing_child", guard: null, handler: commandSource23.agentSpawnWritingChild},
   {order: 225, name: "agent_interrupt_turn", guard: null, handler: commandSource24.agentInterruptTurn},
   {order: 226, name: "agent_observe_task", guard: null, handler: commandSource24.agentObserveTask},
   {order: 227, name: "agent_install_mcp_runtime", guard: "unix", handler: commandSource25.agentInstallMcpRuntime},
@@ -302,5 +301,4 @@ export const agentCommands = [
   {order: 462, name: "agent_restore_writing_compaction", guard: null, handler: commandSource85.agentRestoreWritingCompaction},
   {order: 463, name: "agent_read_context_usage", guard: null, handler: commandSource86.agentReadContextUsage},
   {order: 464, name: "agent_spawn_note_child", guard: null, handler: commandSource49.agentSpawnNoteChild},
-  {order: 465, name: "agent_spawn_reading_note_child", guard: null, handler: commandSource49.agentSpawnReadingNoteChild},
 ] as const;

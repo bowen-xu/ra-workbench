@@ -500,27 +500,6 @@
       }
     },
     {
-      "name": "structured_patch_resource",
-      "order": 125,
-      "guard": null,
-      "source": {
-        "file": "core/structured_resources/commands.rs",
-        "line": 178,
-        "sha256": "7a14d4d62db4cab917a98b7739a8e4a5e4ab66abd61577893161a0ab0a9a80d1",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "draft",
-            "type": "PatchDraft"
-          }
-        ],
-        "result": "-> Result<WriteResult, CommandError>"
-      }
-    },
-    {
       "name": "structured_review_resource",
       "order": 126,
       "guard": null,
@@ -1019,81 +998,6 @@
           }
         ],
         "result": "-> Result<WordFollowUpReply, AiCommandError>"
-      }
-    },
-    {
-      "name": "save_word_explanation",
-      "order": 147,
-      "guard": null,
-      "source": {
-        "file": "core/ai/word_explanation_repository.rs",
-        "line": 115,
-        "sha256": "1e98358ee53a09a648e2d7a5a3ee278e935a242210ad8447f60f61ac80a88a34",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "draft",
-            "type": "Value"
-          }
-        ],
-        "result": "-> Result<Value, AiCommandError>"
-      }
-    },
-    {
-      "name": "list_word_explanations",
-      "order": 148,
-      "guard": null,
-      "source": {
-        "file": "core/ai/word_explanation_repository.rs",
-        "line": 129,
-        "sha256": "1e98358ee53a09a648e2d7a5a3ee278e935a242210ad8447f60f61ac80a88a34",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "attachment_id",
-            "type": "String"
-          },
-          {
-            "name": "content_sha256",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<Vec<Value>, AiCommandError>"
-      }
-    },
-    {
-      "name": "delete_word_explanation",
-      "order": 149,
-      "guard": null,
-      "source": {
-        "file": "core/ai/word_explanation_repository.rs",
-        "line": 148,
-        "sha256": "1e98358ee53a09a648e2d7a5a3ee278e935a242210ad8447f60f61ac80a88a34",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "id",
-            "type": "String"
-          },
-          {
-            "name": "attachment_id",
-            "type": "String"
-          },
-          {
-            "name": "content_sha256",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<(), AiCommandError>"
       }
     },
     {
@@ -2735,43 +2639,6 @@
           }
         ],
         "result": "-> Result<ChildTaskSummary, Error>"
-      }
-    },
-    {
-      "name": "agent_spawn_writing_child",
-      "order": 224,
-      "guard": null,
-      "source": {
-        "file": "core/agent/writing_child_commands.rs",
-        "line": 77,
-        "sha256": "0c309fbc0b185c1dd441df2f174f2640ec312b2608d0144f6d0b11e78c12f7c0",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "catalog",
-            "type": "State<'_, SqliteConversationCatalog>"
-          },
-          {
-            "name": "service",
-            "type": "State<'_, WritingSubmissionService>"
-          },
-          {
-            "name": "models",
-            "type": "State<'_, AgentModelResolver>"
-          },
-          {
-            "name": "sessions",
-            "type": "State<'_, Arc<AgentSessionService>>"
-          },
-          {
-            "name": "request",
-            "type": "Request"
-          }
-        ],
-        "result": "-> Result<Response, Error>"
       }
     },
     {
@@ -5554,35 +5421,6 @@
       }
     },
     {
-      "name": "parse_attachment_with_docling",
-      "order": 348,
-      "guard": null,
-      "source": {
-        "file": "core/docling/commands.rs",
-        "line": 130,
-        "sha256": "dc91492b81ad03d107fc7d22d9244e93a4be3aa132eff82b6f46c1b423eaca21",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "item_id",
-            "type": "String"
-          },
-          {
-            "name": "attachment_id",
-            "type": "String"
-          },
-          {
-            "name": "force",
-            "type": "Option<bool>"
-          }
-        ],
-        "result": "-> Result<DoclingParseRunDetail, DoclingCommandError>"
-      }
-    },
-    {
       "name": "start_docling_parse_task",
       "order": 349,
       "guard": null,
@@ -8241,39 +8079,6 @@
           {
             "name": "request",
             "type": "Request"
-          }
-        ],
-        "result": "-> Result<Response, Error>"
-      }
-    },
-    {
-      "name": "agent_spawn_reading_note_child",
-      "order": 465,
-      "guard": null,
-      "source": {
-        "file": "core/agent/note_child_commands.rs",
-        "line": 135,
-        "sha256": "c0f247ad2208b2c0c0caa45e539ead26793d2b33cda4d9cac1b63f3ae45a529c",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "catalog",
-            "type": "State<'_, SqliteConversationCatalog>"
-          },
-          {
-            "name": "models",
-            "type": "State<'_, AgentModelResolver>"
-          },
-          {
-            "name": "sessions",
-            "type": "State<'_, Arc<AgentSessionService>>"
-          },
-          {
-            "name": "request",
-            "type": "ReadingRequest"
           }
         ],
         "result": "-> Result<Response, Error>"

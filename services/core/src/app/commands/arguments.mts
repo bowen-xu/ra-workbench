@@ -4,7 +4,6 @@ import {PageCatalogQuerySerde as codec4} from "../../notes/catalog/model.mts";
 import {CommitSerde as codec30} from "../../hbs-storage/index.mts";
 import {DraftCommitSerde as codec31} from "../../notes/draft.mts";
 import {WriteDraftSerde as codec32} from "../../structured-resources/index.mts";
-import {PatchDraftSerde as codec33} from "../../structured-resources/index.mts";
 import {ReviewDraftSerde as codec34} from "../../structured-resources/index.mts";
 import {HistoryDraftSerde as codec35} from "../../structured-resources/index.mts";
 import {AdoptionDraftSerde as codec36} from "../../structured-resources/index.mts";
@@ -48,7 +47,6 @@ import {WriteSerde as codec73} from "../../system-documents/commands.mts";
 import {SourceSerde as codec74} from "../../agent/skills/import.mts";
 import {SelectionSerde as codec75} from "../../agent/skills/import.mts";
 import {SetSkillEnabledRequestSerde as codec76} from "../../agent/skill-catalog-commands.mts";
-import {RequestSerde as codec77} from "../../agent/writing-child-commands.mts";
 import {InterruptRequestSerde as codec78} from "../../agent/turn-commands.mts";
 import {TaskObservationRequestSerde as codec79} from "../../agent/turn-commands.mts";
 import {InstallRequestSerde as codec80} from "../../agent/mcp-commands.mts";
@@ -179,7 +177,6 @@ import {RequestSerde as codec205} from "../../agent/reading-note-recovery.mts";
 import {StartRequestSerde as codec206} from "../../agent/note-start.mts";
 import {WindowUsageRequestSerde as codec207} from "../../agent/context-usage-commands.mts";
 import {RequestSerde as codec208} from "../../agent/note-child-commands.mts";
-import {ReadingRequestSerde as codec209} from "../../agent/note-child-commands.mts";
 import {NoteDocumentSaveRequestSerde as codec210} from "../../notes/model.mts";
 import {RequestSerde as codec211} from "../../notes/conflict-resolution.mts";
 import {ReadingNoteListQuerySerde as codec212} from "../../notes/model.mts";
@@ -200,7 +197,6 @@ import type * as source61 from "../../agent/text-tools/decisions.mts";
 import type * as source62 from "../../agent/text-tools/note-review/index.mts";
 import type * as source63 from "../../agent/text-tools/editor-barrier.mts";
 import type * as source64 from "../../ai/word-explanation.mts";
-import type * as source65 from "../../ai/word-explanation-repository.mts";
 import type * as source66 from "../../dictionary.mts";
 import type * as source67 from "../../agent/catalog-commands.mts";
 import type * as source68 from "../../agent/export-commands.mts";
@@ -328,7 +324,6 @@ export const commandArgumentCodecs = {
   "structured_get_resource_sources": defineSerde<{readonly "resourceId": Parameters<typeof source58.structuredGetResourceSources>[2]}>({kind: 'struct', denyUnknown: false, fields: {"resourceId": {shape: {kind: 'string'}}}}),
   "structured_create_template": defineSerde<{readonly "title": Parameters<typeof source58.structuredCreateTemplate>[1]; readonly "requestId": Parameters<typeof source58.structuredCreateTemplate>[2]; readonly "conversationId": Parameters<typeof source58.structuredCreateTemplate>[3]}>({kind: 'struct', denyUnknown: false, fields: {"title": {shape: {kind: 'string'}}, "requestId": {shape: {kind: 'string'}}, "conversationId": {shape: {kind: 'option', item: {kind: 'string'}}}}}),
   "structured_write_resource": defineSerde<{readonly "draft": Parameters<typeof source58.structuredWriteResource>[2]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec32.shape}}}}),
-  "structured_patch_resource": defineSerde<{readonly "draft": Parameters<typeof source58.structuredPatchResource>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec33.shape}}}}),
   "structured_review_resource": defineSerde<{readonly "draft": Parameters<typeof source58.structuredReviewResource>[2]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec34.shape}}}}),
   "structured_restore_resource_history": defineSerde<{readonly "draft": Parameters<typeof source58.structuredRestoreResourceHistory>[2]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec35.shape}}}}),
   "structured_bind_template": defineSerde<{readonly "draft": Parameters<typeof source58.structuredBindTemplate>[2]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec36.shape}}}}),
@@ -350,9 +345,6 @@ export const commandArgumentCodecs = {
   "agent_ack_note_text_editor": defineSerde<{readonly "requestId": Parameters<typeof source63.agentAckNoteTextEditor>[1]; readonly "sessionId": Parameters<typeof source63.agentAckNoteTextEditor>[2]; readonly "error": Parameters<typeof source63.agentAckNoteTextEditor>[3]}>({kind: 'struct', denyUnknown: false, fields: {"requestId": {shape: {kind: 'uuid'}}, "sessionId": {shape: {kind: 'uuid'}}, "error": {shape: {kind: 'option', item: {kind: 'string'}}}}}),
   "explain_dictionary_word": defineSerde<{readonly "requestId": Parameters<typeof source64.explainDictionaryWord>[2]; readonly "request": Parameters<typeof source64.explainDictionaryWord>[3]}>({kind: 'struct', denyUnknown: false, fields: {"requestId": {shape: {kind: 'uuid'}}, "request": {shape: {kind: 'ref', resolve: () => codec45.shape}}}}),
   "follow_up_dictionary_word": defineSerde<{readonly "requestId": Parameters<typeof source64.followUpDictionaryWord>[2]; readonly "request": Parameters<typeof source64.followUpDictionaryWord>[3]}>({kind: 'struct', denyUnknown: false, fields: {"requestId": {shape: {kind: 'uuid'}}, "request": {shape: {kind: 'ref', resolve: () => codec46.shape}}}}),
-  "save_word_explanation": defineSerde<{readonly "draft": Parameters<typeof source65.saveWordExplanation>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'json'}}}}),
-  "list_word_explanations": defineSerde<{readonly "attachmentId": Parameters<typeof source65.listWordExplanations>[1]; readonly "contentSha256": Parameters<typeof source65.listWordExplanations>[2]}>({kind: 'struct', denyUnknown: false, fields: {"attachmentId": {shape: {kind: 'string'}}, "contentSha256": {shape: {kind: 'string'}}}}),
-  "delete_word_explanation": defineSerde<{readonly "id": Parameters<typeof source65.deleteWordExplanation>[1]; readonly "attachmentId": Parameters<typeof source65.deleteWordExplanation>[2]; readonly "contentSha256": Parameters<typeof source65.deleteWordExplanation>[3]}>({kind: 'struct', denyUnknown: false, fields: {"id": {shape: {kind: 'string'}}, "attachmentId": {shape: {kind: 'string'}}, "contentSha256": {shape: {kind: 'string'}}}}),
   "cancel_word_explanation": defineSerde<{readonly "requestId": Parameters<typeof source64.cancelWordExplanation>[1]}>({kind: 'struct', denyUnknown: false, fields: {"requestId": {shape: {kind: 'uuid'}}}}),
   "read_dictionary_asset": defineSerde<{readonly "name": Parameters<typeof source66.readDictionaryAsset>[1]}>({kind: 'struct', denyUnknown: false, fields: {"name": {shape: {kind: 'string'}}}}),
   "agent_list_conversations": defineSerde<{readonly "request": Parameters<typeof source67.agentListConversations>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec47.shape}}}}),
@@ -427,7 +419,6 @@ export const commandArgumentCodecs = {
   "agent_set_application_skill_enabled": defineSerde<{readonly "request": Parameters<typeof source80.agentSetApplicationSkillEnabled>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec76.shape}}}}),
   "agent_list_child_tasks": defineSerde<{readonly "parentConversationId": Parameters<typeof source88.agentListChildTasks>[1]; readonly "limit": Parameters<typeof source88.agentListChildTasks>[2]}>({kind: 'struct', denyUnknown: false, fields: {"parentConversationId": {shape: {kind: 'uuid'}}, "limit": {shape: {kind: 'option', item: {kind: 'u16'}}}}}),
   "agent_reconcile_child_task": defineSerde<{readonly "parentConversationId": Parameters<typeof source88.agentReconcileChildTask>[1]; readonly "childConversationId": Parameters<typeof source88.agentReconcileChildTask>[2]}>({kind: 'struct', denyUnknown: false, fields: {"parentConversationId": {shape: {kind: 'uuid'}}, "childConversationId": {shape: {kind: 'uuid'}}}}),
-  "agent_spawn_writing_child": defineSerde<{readonly "request": Parameters<typeof source89.agentSpawnWritingChild>[5]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec77.shape}}}}),
   "agent_interrupt_turn": defineSerde<{readonly "request": Parameters<typeof source90.agentInterruptTurn>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec78.shape}}}}),
   "agent_observe_task": defineSerde<{readonly "request": Parameters<typeof source90.agentObserveTask>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec79.shape}}}}),
   "agent_install_mcp_runtime": defineSerde<{readonly "request": Parameters<typeof source91.agentInstallMcpRuntime>[3]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec80.shape}}}}),
@@ -547,7 +538,6 @@ export const commandArgumentCodecs = {
   "ping_docling_service": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "connect_docling_service": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "disconnect_docling_service": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
-  "parse_attachment_with_docling": defineSerde<{readonly "itemId": Parameters<typeof source134.parseAttachmentWithDocling>[1]; readonly "attachmentId": Parameters<typeof source134.parseAttachmentWithDocling>[2]; readonly "force": Parameters<typeof source134.parseAttachmentWithDocling>[3]}>({kind: 'struct', denyUnknown: false, fields: {"itemId": {shape: {kind: 'string'}}, "attachmentId": {shape: {kind: 'string'}}, "force": {shape: {kind: 'option', item: {kind: 'bool'}}}}}),
   "start_docling_parse_task": defineSerde<{readonly "itemId": Parameters<typeof source134.startDoclingParseTask>[1]; readonly "attachmentId": Parameters<typeof source134.startDoclingParseTask>[2]; readonly "force": Parameters<typeof source134.startDoclingParseTask>[3]}>({kind: 'struct', denyUnknown: false, fields: {"itemId": {shape: {kind: 'string'}}, "attachmentId": {shape: {kind: 'string'}}, "force": {shape: {kind: 'option', item: {kind: 'bool'}}}}}),
   "get_docling_parse_task": defineSerde<{readonly "taskId": Parameters<typeof source134.getDoclingParseTask>[1]}>({kind: 'struct', denyUnknown: false, fields: {"taskId": {shape: {kind: 'string'}}}}),
   "cancel_docling_parse_task": defineSerde<{readonly "taskId": Parameters<typeof source134.cancelDoclingParseTask>[1]}>({kind: 'struct', denyUnknown: false, fields: {"taskId": {shape: {kind: 'string'}}}}),
@@ -664,7 +654,6 @@ export const commandArgumentCodecs = {
   "agent_restore_writing_compaction": defineSerde<{readonly "request": Parameters<typeof source168.agentRestoreWritingCompaction>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec102.shape}}}}),
   "agent_read_context_usage": defineSerde<{readonly "request": Parameters<typeof source169.agentReadContextUsage>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec207.shape}}}}),
   "agent_spawn_note_child": defineSerde<{readonly "request": Parameters<typeof source115.agentSpawnNoteChild>[4]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec208.shape}}}}),
-  "agent_spawn_reading_note_child": defineSerde<{readonly "request": Parameters<typeof source115.agentSpawnReadingNoteChild>[4]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec209.shape}}}}),
   "save_note_document": defineSerde<{readonly "request": Parameters<typeof source144.saveNoteDocument>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec210.shape}}}}),
   "resolve_note_conflict": defineSerde<{readonly "request": Parameters<typeof source144.resolveNoteConflict>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec211.shape}}}}),
   "load_note_revision": defineSerde<{readonly "pageId": Parameters<typeof source144.loadNoteRevision>[1]; readonly "revisionId": Parameters<typeof source144.loadNoteRevision>[2]}>({kind: 'struct', denyUnknown: false, fields: {"pageId": {shape: {kind: 'string'}}, "revisionId": {shape: {kind: 'string'}}}}),

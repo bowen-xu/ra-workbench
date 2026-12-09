@@ -1,29 +1,19 @@
 import { isStoredWordExplanation, type StoredWordExplanation, type WordExplanationDraft, type WordExplanationStore } from "@research-assistant/core/dictionary";
 import { getAppStorage } from "../runtime/appStorage";
-import { invoke, isDesktopRuntime } from "../runtime/platformCore";
+import { isDesktopRuntime } from "../runtime/platformCore";
 import { resolveAppGateway } from "../runtime/appRuntime";
 
 function decode(value: unknown): StoredWordExplanation {
   if (!isStoredWordExplanation(value)) throw new Error("词义解释存储格式无效。");
   return value;
 }
-function errorMessage(error: unknown, fallback = "词义解释保存失败，请重试。"): Error {
-  return new Error(typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : fallback);
+function retiredDesktopWordExplanationStore(operation: string): Promise<never> {
+  return Promise.reject(new Error(`旧 Core 词义解释命令 ${operation} 已退场；桌面端请通过文献插件词义解释存储执行。`));
 }
 const desktop: WordExplanationStore = {
-  async remove(record) {
-    try { await invoke("delete_word_explanation", { id: record.id, attachmentId: record.attachmentId, contentSha256: record.contentSha256 }); }
-    catch (error) { throw errorMessage(error, "删除词义解释失败，请重试。"); }
-  },
-  async list(attachmentId, contentSha256) {
-    const value = await invoke<unknown>("list_word_explanations", { attachmentId, contentSha256 });
-    if (!Array.isArray(value)) throw new Error("词义解释列表格式无效。");
-    return value.map(decode);
-  },
-  async save(draft) {
-    try { return decode(await invoke("save_word_explanation", { draft })); }
-    catch (error) { throw errorMessage(error); }
-  },
+  remove: () => retiredDesktopWordExplanationStore("delete_word_explanation"),
+  list: () => retiredDesktopWordExplanationStore("list_word_explanations"),
+  save: () => retiredDesktopWordExplanationStore("save_word_explanation"),
 };
 function key(attachmentId: string): string { return `word-explanations-v1:${attachmentId}`; }
 /** Local browser persistence port, also injected into the production preview tree. */

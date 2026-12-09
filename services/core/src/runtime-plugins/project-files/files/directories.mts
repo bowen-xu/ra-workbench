@@ -14,7 +14,7 @@ import {captureResult,unwrap,type OutcomeState,type Result} from './checkpoints.
 import {Observation,Relations} from './directories/probe.mts';
 import {DirectoryResources} from './directories/resources.mts';
 import {execute} from './directories/execute.mts';
-export {DirectoryResources};export * as commands from './directories/commands.mts';
+export {DirectoryResources};
 export type DirectoryCall={kind:'List'}|{kind:'Create';relativePath:string}|{kind:'Change';request:DirectoryRequest};
 export type PhysicalChange={kind:'Rename'}|{kind:'Delete';staged:StagedDirectory};
 class Origin{constructor(readonly instanceId:string,readonly requestId:string){}attach(error:NativeHostError){error.instanceId=this.instanceId;error.requestId=this.requestId;return error;}}

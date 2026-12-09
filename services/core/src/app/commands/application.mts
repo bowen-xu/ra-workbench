@@ -5,7 +5,6 @@ import * as commandSource2 from "../../application-update.mts";
 import * as commandSource3 from "../../structured-resources.mts";
 import * as commandSource4 from "../../browser-connector/index.mts";
 import * as commandSource5 from "../../ai/word-explanation.mts";
-import * as commandSource6 from "../../ai/word-explanation-repository.mts";
 import * as commandSource7 from "../../dictionary.mts";
 import * as commandSource8 from "../../system-documents/commands.mts";
 import * as commandSource9 from "../../note-recovery-export.mts";
@@ -46,7 +45,6 @@ export const applicationCommands = [
   {order: 122, name: "structured_get_resource_sources", guard: null, handler: commandSource3.structuredGetResourceSources},
   {order: 123, name: "structured_create_template", guard: null, handler: commandSource3.structuredCreateTemplate},
   {order: 124, name: "structured_write_resource", guard: null, handler: commandSource3.structuredWriteResource},
-  {order: 125, name: "structured_patch_resource", guard: null, handler: commandSource3.structuredPatchResource},
   {order: 126, name: "structured_review_resource", guard: null, handler: commandSource3.structuredReviewResource},
   {order: 127, name: "structured_restore_resource_history", guard: null, handler: commandSource3.structuredRestoreResourceHistory},
   {order: 128, name: "structured_bind_template", guard: null, handler: commandSource3.structuredBindTemplate},
@@ -55,9 +53,6 @@ export const applicationCommands = [
   {order: 138, name: "get_browser_connector_status", guard: null, handler: commandSource4.getBrowserConnectorStatus},
   {order: 145, name: "explain_dictionary_word", guard: null, handler: commandSource5.explainDictionaryWord},
   {order: 146, name: "follow_up_dictionary_word", guard: null, handler: commandSource5.followUpDictionaryWord},
-  {order: 147, name: "save_word_explanation", guard: null, handler: commandSource6.saveWordExplanation},
-  {order: 148, name: "list_word_explanations", guard: null, handler: commandSource6.listWordExplanations},
-  {order: 149, name: "delete_word_explanation", guard: null, handler: commandSource6.deleteWordExplanation},
   {order: 150, name: "cancel_word_explanation", guard: null, handler: commandSource5.cancelWordExplanation},
   {order: 151, name: "read_dictionary_asset", guard: null, handler: commandSource7.readDictionaryAsset},
   {order: 198, name: "system_documents_location", guard: null, handler: commandSource8.systemDocumentsLocation},
@@ -90,7 +85,6 @@ export const applicationCommands = [
   {order: 345, name: "ping_docling_service", guard: null, handler: commandSource14.pingDoclingService},
   {order: 346, name: "connect_docling_service", guard: null, handler: commandSource14.connectDoclingService},
   {order: 347, name: "disconnect_docling_service", guard: null, handler: commandSource14.disconnectDoclingService},
-  {order: 348, name: "parse_attachment_with_docling", guard: null, handler: commandSource14.parseAttachmentWithDocling},
   {order: 349, name: "start_docling_parse_task", guard: null, handler: commandSource14.startDoclingParseTask},
   {order: 350, name: "get_docling_parse_task", guard: null, handler: commandSource14.getDoclingParseTask},
   {order: 351, name: "cancel_docling_parse_task", guard: null, handler: commandSource14.cancelDoclingParseTask},

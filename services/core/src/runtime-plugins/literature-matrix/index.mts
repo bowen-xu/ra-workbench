@@ -8,7 +8,7 @@ import {MatrixSql} from './resources.mts';
 import {listMatricesFrom, listMatrixCellsFrom, saveMatrixFrom, saveMatrixCellFrom} from './repository.mts';
 export {MatrixError, MatrixSql, listMatricesFrom, listMatrixCellsFrom, saveMatrixFrom, saveMatrixCellFrom};
 export type {MatrixDiagnostic} from './error.mts';
-export * as commands from './commands.mts'; export * as context from './context.mts';
+export * as context from './context.mts';
 export interface MatrixPolicy {validate(input: MatrixValidationInputV1): void | Promise<void>}
 export type MatrixRequest = {kind: 'list'; projectId: string} | {kind: 'listCells'; matrixId: string} | {kind: 'save'; draft: EvidenceMatrixDraft} | {kind: 'saveCell'; draft: EvidenceMatrixCellDraft};
 export type MatrixResult = {kind: 'matrices'; value: EvidenceMatrix[]} | {kind: 'cells'; value: EvidenceMatrixCell[]} | {kind: 'matrix'; value: EvidenceMatrix} | {kind: 'cell'; value: EvidenceMatrixCell};

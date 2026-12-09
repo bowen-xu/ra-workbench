@@ -14,7 +14,7 @@ import {ContextConfigurationFailure} from '../../src/data-interface/sql-immediat
 
 function text(value: Uint8Array | null): string {assert.ok(value); return Buffer.from(value).toString();}
 
-test('all 396 retained commands bind declared errors, with fixed constructor owners', () => {
+test('all 389 retained commands bind declared errors, with fixed constructor owners', () => {
   assert.deepEqual(Object.keys(commandErrorEncoders), Object.keys(commandArgumentCodecs));
   assert.equal(Object.keys(errorOwners).length, 55);
   assert.throws(() => encodeCoreCommandError('toString', 'failure'), UnknownCommandError);

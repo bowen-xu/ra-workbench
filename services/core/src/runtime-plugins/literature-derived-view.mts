@@ -11,7 +11,6 @@ import {loadText} from './data.mts';
 import {Inputs, Items, json as encode, write} from './literature-derived-view/repository.mts';
 import {DerivedError} from './literature-derived-view/error.mts';
 import {validateWith} from './literature-derived-view/validation.mts';
-export * as commands from './literature-derived-view/commands.mts';
 export {DerivedError}; export {DerivedSql} from './literature-derived-view/resources.mts';
 export {execute} from './literature-derived-view/manual.mts'; export type {DerivedPolicy, DerivedRequest, DerivedResult} from './literature-derived-view/manual.mts';
 export {listDerivedViewsFrom, saveDerivedViewFrom} from './literature-derived-view/repository.mts';

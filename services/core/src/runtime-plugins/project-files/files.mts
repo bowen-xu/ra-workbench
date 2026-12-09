@@ -33,7 +33,6 @@ export * as bibliographyEntries from './files/bibliography-entries.mts';
 export * as bibliographyRekey from './files/bibliography-rekey.mts';
 export * as catalogPreparation from './files/catalog-preparation.mts';
 export * as catalogQuery from './files/catalog-query.mts';
-export * as commands from './files/commands.mts';
 export type FileRequest={kind:'NoteAsset';call:NoteAssetCall}|{kind:'ExportSource';destination:string;renameOnConflict:boolean}|{kind:'Bibliography';call:BibliographyCall}|{kind:'Checkpoint';call:CheckpointCall}|{kind:'DeleteProject';manager:CompileManager}|{kind:'Directory';call:DirectoryCall}|{kind:'List'}|{kind:'Read';relativePath:string}|{kind:'Save'|'Create';request:SaveFileRequest}|{kind:'Change';request:FileChangeRequest};
 export type WriteMode='Save'|'Create';
 type FileAction=Exclude<FileRequest,{kind:'Save'|'Create'}|{kind:'Bibliography'}|{kind:'Checkpoint'}|{kind:'DeleteProject'}|{kind:'Directory'}|{kind:'Change'}>|{kind:'Bibliography';call:BibliographyCall;resources:BibliographySql}|{kind:'Checkpoint';call:CheckpointCall;resources:CheckpointResources}|{kind:'DeleteProject';manager:CompileManager;resources:DeletionResources}|{kind:'Directory';call:DirectoryCall;resources:DirectoryResources}|{kind:'Change';request:FileChangeRequest;resources:ChangeResources}|{kind:'Write';request:SaveFileRequest;mode:WriteMode;catalog:CatalogResources};

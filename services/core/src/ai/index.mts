@@ -83,7 +83,6 @@ export * as suggestion_execution from './suggestion-execution.mts';
 export * as suggestion_review_repository from './suggestion-review-repository.mts';
 export * as suggestion_task from './suggestion-task.mts';
 export * as word_explanation from './word-explanation.mts';
-export * as word_explanation_repository from './word-explanation-repository.mts';
 export * as matrix_evidence_storage from './matrix-evidence-storage.mts';
 export * as matrix_synthesis_context_repository from './matrix-synthesis-context-repository.mts';
 export * as matrix_synthesis_evidence_repository from './matrix-synthesis-evidence-repository.mts';
