@@ -17,8 +17,6 @@ import {writeResource as writeResourceImpl} from './service/structured-hbs.mts';
 import {TraceResources} from './data.mts';
 import {traceError} from './service-error.mts';
 import {analysisWorkflowDecision as analysisWorkflowDecisionImpl} from './service/analysis-workflow.mts';
-import {conceptRetrievalResources as conceptRetrievalResourcesImpl} from './service/concept-retrieval.mts';
-import {conceptRetrievalRule as conceptRetrievalRuleImpl} from './service/concept-retrieval.mts';
 import {contextCatalogResources as contextCatalogResourcesImpl} from './service/context-catalog.mts';
 import {doclingAttachmentPath as doclingAttachmentPathImpl} from './service/attachments.mts';
 import {paperContextReadResources as paperContextReadResourcesImpl} from './service/structured-source.mts';
@@ -51,7 +49,6 @@ import {renderAnalysisTaskPrompt as renderAnalysisTaskPromptImpl} from './servic
 import {renderDoclingOverviewPrompt as renderDoclingOverviewPromptImpl} from './service/analysis-workflow/docling.mts';
 export {SourceReadError} from './service/structured-source.mts';
 export type {AttemptFailure} from './service/analysis-workflow/failure.mts';
-import {previewConceptRetrieval as previewConceptRetrievalImpl} from './service/concept-retrieval.mts';
 type WithoutOwner<Args extends readonly unknown[]> = Args extends readonly [unknown, ...infer Rest] ? Rest : never;
 
 export interface DecidedTrace {readonly decision: TraceDecision; readonly instanceId: string; readonly requestId: string}
@@ -76,17 +73,8 @@ export class LiteratureTraceService {
   readonly doiOperations = new AsyncRwLock();
   constructor(readonly catalog: RuntimePluginCatalog) {}
   // Rust allows the catalog field and method to share a name; Node uses an explicit read entry.
-  previewConceptRetrieval(...args: WithoutOwner<Parameters<typeof previewConceptRetrievalImpl>>): ReturnType<typeof previewConceptRetrievalImpl> {
-    return previewConceptRetrievalImpl(this, ...args);
-  }
   analysisWorkflowDecision(...args: WithoutOwner<Parameters<typeof analysisWorkflowDecisionImpl>>): ReturnType<typeof analysisWorkflowDecisionImpl> {
     return analysisWorkflowDecisionImpl(this, ...args);
-  }
-  conceptRetrievalResources(...args: WithoutOwner<Parameters<typeof conceptRetrievalResourcesImpl>>): ReturnType<typeof conceptRetrievalResourcesImpl> {
-    return conceptRetrievalResourcesImpl(this, ...args);
-  }
-  conceptRetrievalRule(...args: WithoutOwner<Parameters<typeof conceptRetrievalRuleImpl>>): ReturnType<typeof conceptRetrievalRuleImpl> {
-    return conceptRetrievalRuleImpl(this, ...args);
   }
   contextCatalogResources(...args: WithoutOwner<Parameters<typeof contextCatalogResourcesImpl>>): ReturnType<typeof contextCatalogResourcesImpl> {
     return contextCatalogResourcesImpl(this, ...args);

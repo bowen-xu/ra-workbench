@@ -4,14 +4,17 @@ import {createRoot} from "react-dom/client";
 import {expect, it, vi} from "vitest";
 import {useConversationRetrieval} from "./useConversationRetrieval";
 
-const gateway = vi.hoisted(() => ({preview: vi.fn(), cancel: vi.fn()}));
-vi.mock("../../../services/aiAssistanceGateway", () => ({getAiAssistanceGateway: () => ({previewConceptRetrieval: gateway.preview, cancelConceptRetrievalPreview: gateway.cancel})}));
-vi.mock("../presentation/ConceptRetrievalControl", () => ({ConceptRetrievalControl: (props: {onCancel:()=>void; onConfirm:()=>void}) => <>
+const retrievalService = vi.hoisted(() => ({preview: vi.fn(), cancel: vi.fn()}));
+vi.mock("../../../public/domainCapabilities", () => ({
+  getOptionalCapability: (id: string, version: number) =>
+    id === "source.retrieval" && version === 1 ? retrievalService : undefined,
+}));
+vi.mock("../presentation/SourceRetrievalControl", () => ({SourceRetrievalControl: (props: {onCancel:()=>void; onConfirm:()=>void}) => <>
   <button onClick={props.onCancel}>cancel retrieval</button><button onClick={props.onConfirm}>confirm retrieval</button>
 </>}));
 
 it("retains the original submission identity through retrieval confirmation and drops it on cancellation", async () => {
-  gateway.preview.mockResolvedValue({traceId:"retrieval-trace"}); gateway.cancel.mockResolvedValue(true);
+  retrievalService.preview.mockResolvedValue({traceId:"retrieval-trace"}); retrievalService.cancel.mockResolvedValue(true);
   const confirmed = vi.fn();
   let retrieval!: ReturnType<typeof useConversationRetrieval>;
   function Harness() {retrieval = useConversationRetrieval(confirmed); return <>{retrieval.controls}</>;}

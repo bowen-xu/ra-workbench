@@ -97,7 +97,6 @@ import * as source166 from "../../agent/reading-note-recovery.mts";
 import * as source167 from "../../agent/note-start.mts";
 import * as source168 from "../../agent/compaction-commands/preparation.mts";
 import * as source169 from "../../agent/context-usage-commands.mts";
-import * as source175 from "../../runtime-plugins/literature-retrieval/commands.mts";
 export const commandExecutors = {
   "list_runtime_plugin_packages": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_runtime_plugin_packages", payload); return source0.listRuntimePluginPackages(context.application.state("RuntimePluginCatalog"));},
   "list_managed_plugins": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_managed_plugins", payload); return source1.listManagedPlugins(context.application.state("RuntimePluginCatalog"));},
@@ -425,7 +424,5 @@ export const commandExecutors = {
   "cancel_note_export": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("cancel_note_export", payload); return source144.cancelNoteExport(context.application.state("NoteTransferManager"));},
   "list_note_tags": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_note_tags", payload); return source144.listNoteTags(context.application.state("AppStore"));},
   "ensure_note_tag": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("ensure_note_tag", payload); return source144.ensureNoteTag(context.application.state("AppStore"), args.name);},
-  "preview_concept_retrieval": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("preview_concept_retrieval", payload); return source175.previewConceptRetrieval(context.application.state("AppStore"), context.application.state("EmbeddingAccess"), context.application.state("ConceptRetrievalManager"), args.draft);},
-  "cancel_concept_retrieval_preview": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("cancel_concept_retrieval_preview", payload); return source175.cancelConceptRetrievalPreview(context.application.state("ConceptRetrievalManager"), args.clientRequestId);},
   "confirm_app_quit": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("confirm_app_quit", payload); return context.confirmQuit();},
 } as const;

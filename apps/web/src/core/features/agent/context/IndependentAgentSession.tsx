@@ -382,7 +382,7 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
             else {onIgnored?.(); notifyRecovery("上次发送结果尚未确认，当前修改已保留。请先核对原请求。", preview.requestId);}
             return;
         }
-        if(options.includeConceptRetrieval&&!traceId){
+        if(options.includeSourceRetrieval&&!traceId){
             onIgnored?.();
             const previewRuntime = getAppRuntime();
             if (previewRuntime.nativeAgentPreview?.bootstrap.supported.includes(NATIVE_PREVIEW_OWNER_CAPABILITY)) {

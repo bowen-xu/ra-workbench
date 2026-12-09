@@ -441,18 +441,18 @@ describe("AgentPanel", () => {
     expect(panel.dataset.widthPreset).toBe("standard");
     expect(container.querySelector('[aria-label="加入待发送队列"]')).toBeNull();
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="添加上下文和工具"]')?.click());
-    expect(document.body.querySelector('[aria-label="概念网络检索"]')).not.toBeNull();
+    expect(document.body.querySelector('[aria-label="参考来源检索"]')).toBeNull();
   });
 
-  it("shows removable indicators for active goal and retrieval options", async () => {
-    await act(async () => root.render(<AgentPanel open />));
+  it("shows removable indicators for active goal and retrieval options when source retrieval is available", async () => {
+    await act(async () => root.render(<AgentPanel open sourceRetrievalAvailable />));
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="添加上下文和工具"]')?.click());
     const goal = document.body.querySelector<HTMLButtonElement>('[aria-label="目标模式"]');
     await act(async () => goal?.click());
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="添加上下文和工具"]')?.click());
-    await act(async () => document.body.querySelector<HTMLButtonElement>('[aria-label="概念网络检索"]')?.click());
+    await act(async () => document.body.querySelector<HTMLButtonElement>('[aria-label="参考来源检索"]')?.click());
     expect(container.querySelector('[aria-label="清除目标"]')).not.toBeNull();
-    expect(container.querySelector('[aria-label="关闭概念网络检索"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="关闭参考来源检索"]')).not.toBeNull();
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="清除目标"]')?.click());
     expect(container.querySelector('[aria-label="清除目标"]')).toBeNull();
   });
@@ -591,14 +591,14 @@ describe("AgentPanel", () => {
 
   it("allows configuring the next message through the add menu while running", async () => {
     const options = vi.fn(() => null);
-    await act(async () => root.render(<AgentPanel open isRunning activePath="main.tex" composerAccessory={options} />));
+    await act(async () => root.render(<AgentPanel open isRunning activePath="main.tex" sourceRetrievalAvailable composerAccessory={options} />));
     await settleMenu();
     const add = container.querySelector<HTMLButtonElement>('[aria-label="添加上下文和工具"]')!;
     expect(add.disabled).toBe(false);
     await act(async () => { add.focus(); add.click(); });
     await settleMenu();
     expect(add.getAttribute("aria-expanded")).toBe("true");
-    for (const label of ["目标模式", "概念网络检索"]) {
+    for (const label of ["目标模式", "参考来源检索"]) {
       const control = document.body.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
       expect(control.disabled).toBe(false);
       await act(async () => control.click());
@@ -607,7 +607,7 @@ describe("AgentPanel", () => {
       await act(async () => { add.focus(); add.click(); });
       await settleMenu();
     }
-    expect(options).toHaveBeenLastCalledWith({ contextScope: "current-file", goalMode: true, includeConceptRetrieval: true });
+    expect(options).toHaveBeenLastCalledWith({ contextScope: "current-file", goalMode: true, includeSourceRetrieval: true });
   });
 
   it.each([

@@ -15,6 +15,7 @@
     "tests/contracts/command-results.test.mts",
     "tests/contracts/command-errors.test.mts",
     "tests/contracts/command-protocol.test.mts",
+    "tests/contracts/shared-domain-error-entry.test.mts",
     "tests/contracts/plugin-operations.test.mts",
     "tests/contracts/plugin-cache.test.mts",
     "tests/contracts/plugin-market.test.mts",

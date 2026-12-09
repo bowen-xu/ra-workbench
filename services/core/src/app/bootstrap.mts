@@ -29,7 +29,6 @@ import {NoteExportAssetReader, NoteIndexManager, NoteTransferManager, NoteAssetM
 import {NoteExportJobs} from '../note-export/index.mts';
 import {CompileManager} from '../compile-activity.mts';
 import {PaperAnalysisWorkflowManager} from '../runtime-plugins/literature-analysis/manager.mts';
-import {ConceptRetrievalManager} from '../runtime-plugins/literature-retrieval/manager.mts';
 const STARTUP_TIMINGS = process.env.RESEARCH_ASSISTANT_STARTUP_TIMINGS === '1';
 const startupStarted = performance.now();
 function startupMark(name: string): void {if (STARTUP_TIMINGS) console.error(`[core-startup] ${name} ${(performance.now() - startupStarted).toFixed(1)}ms`);}
@@ -104,10 +103,11 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   app.manage('SqliteConversationCatalog', SqliteConversationCatalog.fromAppStore(startupStore));
   app.manage('WritingSubmissionService', WritingSubmissionService.fromAppStore(startupStore).withModelResolver(models));
   app.manage('AgentModelResolver', models); app.manage('AgentChatGptAuthentication', chatgpt);
-  app.manage('EmbeddingAccess', new EmbeddingAccess(credentials)); app.manage('JsonCredentialStore', credentials);
+  const embedding = new EmbeddingAccess(credentials);
+  runtime.pluginData.setEmbeddingAccess(embedding);
+  app.manage('EmbeddingAccess', embedding); app.manage('JsonCredentialStore', credentials);
   app.manage('CodexAppServerManager', codex); app.manage('DoclingServiceManager', docling);
   app.manage('AiRunManager', new AiRunManager()); app.manage('PaperAnalysisWorkflowManager', new PaperAnalysisWorkflowManager());
-  app.manage('ConceptRetrievalManager', new ConceptRetrievalManager());
   app.manage('ContentGcManager', content); app.manage('CompileManager', new CompileManager());
   app.manage('NoteIndexManager', new NoteIndexManager()); app.manage('NoteTransferManager', new NoteTransferManager());
   app.manage('NoteAssetManager', new NoteAssetManager()); app.manage('NoteExportJobs', new NoteExportJobs());

@@ -112,7 +112,7 @@
     "apps/web/src/core/public/blockControls.ts",
     "apps/web/src/core/public/blockEditor.ts",
     "apps/web/src/core/public/codeEditorExtensions.ts",
-    "apps/web/src/core/public/conceptRetrieval.ts",
+    "apps/web/src/core/public/sourceRetrieval.ts",
     "apps/web/src/core/public/configuration.ts",
     "apps/web/src/core/public/conversationTitle.ts",
     "apps/web/src/core/public/diagnostics.ts",

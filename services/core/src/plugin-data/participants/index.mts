@@ -2,6 +2,7 @@ import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wir
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {AppStore} from '../../storage/app-store.mts';
 import type {Connection} from '../../storage/connection.mts';
+import type {EmbeddingAccess} from '../../ai/embedding.mts';
 import type {PreparationObservations} from '../../agent/context-session/label-questions.mts';
 import {registerCoreAgentSessionsParticipant} from './core-agent-sessions.mts';
 import {registerCoreAiArtifactsParticipant} from './core-ai-artifacts.mts';
@@ -9,6 +10,7 @@ import {registerCoreRecordsParticipants} from './core-records.mts';
 import {registerCoreContentParticipants} from './core-content.mts';
 import {registerCoreIoParticipants} from './core-io.mts';
 import {registerCoreProcessParticipants} from './core-process.mts';
+import {registerCoreSemanticSearchParticipant} from './core-semantic-search.mts';
 import {registerCoreWorkspaceParticipants} from './core-workspace.mts';
 
 /** Declared failure returned to the plugin backend as an `error` frame. */
@@ -31,6 +33,7 @@ export interface ParticipantContext {
   readonly fence?: ReadFence;
   readonly db: Connection;
   readonly store: AppStore;
+  readonly embedding?: EmbeddingAccess;
   readonly signal?: AbortSignal;
   readonly preparationObservations?: PreparationObservations;
   readonly revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>;
@@ -80,6 +83,7 @@ export function createDefaultParticipantRegistry(): PluginParticipantRegistry {
   registerCoreContentParticipants(registry);
   registerCoreWorkspaceParticipants(registry);
   registerCoreProcessParticipants(registry);
+  registerCoreSemanticSearchParticipant(registry);
   registerCoreIoParticipants(registry);
   return registry;
 }

@@ -6,44 +6,44 @@ const state = vi.hoisted(() => ({gateway: undefined as AiAssistanceGateway | und
 vi.mock("./aiAssistance", () => ({getAiAssistanceGateway: () => state.gateway}));
 beforeEach(() => {state.gateway = undefined;});
 
-it("reads the two original retrieval methods lazily and retains the selected gateway projection", async () => {
-  const result = {traceId: "synthetic-trace"};
+it("reads projected gateway methods lazily and retains the selected gateway projection", async () => {
+  const result = {taskKind: "synthetic-task", scopeObjectId: "scope-1"};
   const first = vi.fn(async () => result), next = vi.fn(async () => result), cancel = vi.fn(async () => false);
   let selected = first;
   const reads = {preview: 0, cancel: 0};
   state.gateway = {
-    get previewConceptRetrieval() {reads.preview += 1; return selected;},
-    get cancelConceptRetrievalPreview() {reads.cancel += 1; return cancel;},
+    get previewTask() {reads.preview += 1; return selected;},
+    get cancelRun() {reads.cancel += 1; return cancel;},
   } as unknown as AiAssistanceGateway;
   const gateway = getAiAssistanceGateway();
   expect(getAiAssistanceGateway()).toBe(gateway);
   expect(reads).toEqual({preview: 0, cancel: 0});
-  const captured = gateway.previewConceptRetrieval;
+  const captured = gateway.previewTask;
   expect(captured).toBe(first);
   selected = next;
-  expect(gateway.previewConceptRetrieval).toBe(next);
-  const draft = {clientRequestId: "synthetic-request", query: "synthetic-query"};
+  expect(gateway.previewTask).toBe(next);
+  const draft = {taskKind: "synthetic-task", scopeObjectId: "scope-1"} as unknown as Parameters<AiAssistanceGateway["previewTask"]>[0];
   await expect(captured(draft)).resolves.toBe(result);
-  await expect(gateway.cancelConceptRetrievalPreview(draft.clientRequestId)).resolves.toBe(false);
+  await expect(gateway.cancelRun("run-1")).resolves.toBe(false);
   expect(first).toHaveBeenCalledExactlyOnceWith(draft);
   expect(next).not.toHaveBeenCalled();
-  expect(cancel).toHaveBeenCalledExactlyOnceWith(draft.clientRequestId);
+  expect(cancel).toHaveBeenCalledExactlyOnceWith("run-1");
   expect(gateway).not.toHaveProperty("setCredential");
   expect(gateway).not.toHaveProperty("invoke");
   expect(Object.isFrozen(gateway)).toBe(true);
 });
 
-it("preserves the original retrieval rejection object and selected-owner function binding", async () => {
-  const failure = Object.assign(new Error("synthetic_retrieval_failure"), {code: "synthetic_failure", requestId: "synthetic-request"});
+it("preserves the original rejection object and selected-owner function binding", async () => {
+  const failure = Object.assign(new Error("synthetic_ai_failure"), {code: "synthetic_failure", requestId: "synthetic-request"});
   const owner = {
     async preview(_draft: unknown) {throw failure;},
-    async cancel(_requestId: string) {expect(this).toBe(owner); return true;},
+    async cancel(_runId: string) {expect(this).toBe(owner); return true;},
   };
   const preview = owner.preview.bind(owner), cancel = owner.cancel.bind(owner);
-  state.gateway = {previewConceptRetrieval: preview, cancelConceptRetrievalPreview: cancel} as unknown as AiAssistanceGateway;
+  state.gateway = {previewTask: preview, cancelRun: cancel} as unknown as AiAssistanceGateway;
   const gateway = getAiAssistanceGateway();
-  expect(gateway.previewConceptRetrieval).toBe(preview);
-  expect(gateway.cancelConceptRetrievalPreview).toBe(cancel);
-  await expect(gateway.previewConceptRetrieval({clientRequestId: "synthetic-request", query: "synthetic"})).rejects.toBe(failure);
-  await expect(gateway.cancelConceptRetrievalPreview("synthetic-request")).resolves.toBe(true);
+  expect(gateway.previewTask).toBe(preview);
+  expect(gateway.cancelRun).toBe(cancel);
+  await expect(gateway.previewTask({} as unknown as Parameters<AiAssistanceGateway["previewTask"]>[0])).rejects.toBe(failure);
+  await expect(gateway.cancelRun("synthetic-run")).resolves.toBe(true);
 });

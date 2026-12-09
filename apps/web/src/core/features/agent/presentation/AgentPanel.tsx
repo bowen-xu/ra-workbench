@@ -29,6 +29,8 @@ import type { AgentCommandIntent } from "../../../public/agentSubmission/useAgen
 import { compactRunningMessage } from "../../../public/agentSubmission/dispatchQueuedAgentCommand";
 import { notify } from "../../../public/feedback";
 import type { AgentInputDraft, AgentUserInput } from "@research-assistant/core/agent";
+import { getOptionalCapability } from "../../../public/domainCapabilities";
+import { getCapabilityServiceRevision, subscribeCapabilityServices } from "../../../runtime/plugins/capabilityServices";
 import { AgentComposerAddMenu } from "./AgentComposerAddMenu";
 import { AgentModelControl } from "./AgentModelControl";
 
@@ -45,16 +47,16 @@ const emptyComposerDraft: AgentInputDraft = {text:"", bindings:[]};
 
 const CHAT_OVERLAYS = ".agent-trigger, [data-agent-conversation-trigger], .agent-canvas-conversations:not([hidden]), .agent-reference-picker, .agent-command-picker, .agent-composer-add-menu, .agent-model-picker-popover, .agent-context-dialog, .agent-message-selection-action, .agent-evidence-popover, .annotation-comment-popover";
 
-function AgentComposerActiveOptions({ goalMode, includeConceptRetrieval, onClearGoal, onClearConceptRetrieval }: {
+function AgentComposerActiveOptions({ goalMode, includeSourceRetrieval, onClearGoal, onClearSourceRetrieval }: {
   readonly goalMode: boolean;
-  readonly includeConceptRetrieval: boolean;
+  readonly includeSourceRetrieval: boolean;
   readonly onClearGoal: () => void;
-  readonly onClearConceptRetrieval: () => void;
+  readonly onClearSourceRetrieval: () => void;
 }): React.JSX.Element | null {
-  if (!goalMode && !includeConceptRetrieval) return null;
+  if (!goalMode && !includeSourceRetrieval) return null;
   return <div aria-label="已启用的 Agent 选项" className="agent-composer-active-options">
     {goalMode && <ControlHint content="清除目标"><button aria-label="清除目标" className="agent-composer-active-option" onClick={onClearGoal}  type="button"><Target aria-hidden="true" size={17} /><X aria-hidden="true" className="agent-composer-active-option-clear" size={15} /></button></ControlHint>}
-    {includeConceptRetrieval && <ControlHint content="清除概念网络检索"><button aria-label="关闭概念网络检索" className="agent-composer-active-option" onClick={onClearConceptRetrieval}  type="button"><Network aria-hidden="true" size={17} /><X aria-hidden="true" className="agent-composer-active-option-clear" size={15} /></button></ControlHint>}
+    {includeSourceRetrieval && <ControlHint content="清除参考来源检索"><button aria-label="关闭参考来源检索" className="agent-composer-active-option" onClick={onClearSourceRetrieval}  type="button"><Network aria-hidden="true" size={17} /><X aria-hidden="true" className="agent-composer-active-option-clear" size={15} /></button></ControlHint>}
   </div>;
 }
 
@@ -77,6 +79,7 @@ export function AgentPanel({
   activePath,
   contextUsage,
   modelGateway,
+  sourceRetrievalAvailable: controlledSourceRetrievalAvailable,
   resourceGateways, commandGateway, commandExecution, onQueueCommand, draftResources, resourceScope,
   disabledReason,
   isRunning = false,
@@ -133,7 +136,10 @@ export function AgentPanel({
   const [goalMode, setGoalMode] = useState(false);
   const [modelSelection, setModelSelection] = useState<LlmModelSelection | undefined>(undefined);
   useEffect(() => { onModelSelectionChange?.(modelSelection); }, [modelSelection, onModelSelectionChange]);
-  const [includeConceptRetrieval, setIncludeConceptRetrieval] = useState(false);
+  useSyncExternalStore(subscribeCapabilityServices, getCapabilityServiceRevision);
+  const sourceRetrievalAvailable = controlledSourceRetrievalAvailable ?? Boolean(getOptionalCapability("source.retrieval", 1));
+  const [includeSourceRetrieval, setIncludeSourceRetrieval] = useState(false);
+  const effectiveSourceRetrieval = sourceRetrievalAvailable && includeSourceRetrieval;
   const [speechInputState, setSpeechInputState] = useState<SpeechInputState>("idle");
   const contextScopeWasChosenRef = useRef(false);
   const composerRef = useRef<AgentComposerInputHandle>(null);
@@ -259,7 +265,7 @@ export function AgentPanel({
       ...(submitted.userInput.length ? {userInput:submitted.userInput} : {}),
       contextScope,
       ...(goalMode ? { goalMode: true } : {}),
-      ...(includeConceptRetrieval ? { includeConceptRetrieval: true } : {}),
+      ...(effectiveSourceRetrieval ? { includeSourceRetrieval: true } : {}),
       ...(modelSelection === undefined ? {} : { modelSelection }),
     });
     if (accepted === false) sendFocus.current = null;
@@ -459,7 +465,7 @@ export function AgentPanel({
         readMessageData={readMessageData} turnAttachment={turnAttachment} turnFeedback={turnFeedback} turnAttachmentPaths={turnAttachmentPaths} messageExtras={messageExtras} messageActions={messageActions}
         matchedId={searchNavigation.matchedId} searchMessageId={searchTarget?.messageId} searchTarget={searchTarget} />
       {historyActions}
-      {typeof submissionControls === "function" ? submissionControls({ contextScope, ...(goalMode ? { goalMode: true } : {}), includeConceptRetrieval, ...(modelSelection ? { modelSelection } : {}) }) : submissionControls}
+      {typeof submissionControls === "function" ? submissionControls({ contextScope, ...(goalMode ? { goalMode: true } : {}), includeSourceRetrieval: effectiveSourceRetrieval, ...(modelSelection ? { modelSelection } : {}) }) : submissionControls}
       </div>
       <ReturnToBottomButton visible={returnButton.visible} running={isRunning} onClick={() => {returnToBottom(); returnButton.hide();}}/>
     </div>
@@ -470,7 +476,7 @@ export function AgentPanel({
     }} />
     <div className="agent-composer-area">
       <div className="agent-composer-accessory">
-        {typeof composerAccessory === "function" ? composerAccessory({ contextScope, ...(goalMode ? { goalMode: true } : {}), includeConceptRetrieval, ...(modelSelection ? { modelSelection } : {}) }) : composerAccessory}
+        {typeof composerAccessory === "function" ? composerAccessory({ contextScope, ...(goalMode ? { goalMode: true } : {}), includeSourceRetrieval: effectiveSourceRetrieval, ...(modelSelection ? { modelSelection } : {}) }) : composerAccessory}
       </div>
     {(approvalConversationId ?? resourceScope?.conversationId) && <SystemDocumentApprovalPanel conversationId={(approvalConversationId ?? resourceScope?.conversationId)!}
       {...(resourceGateways?.systemDocuments ? {gateway: resourceGateways.systemDocuments} : {})}/>}
@@ -500,15 +506,16 @@ export function AgentPanel({
           contextScope={contextScope}
           disabled={composerDisabled || isSubmitting || disabledReason !== undefined}
           goalMode={goalMode}
-          includeConceptRetrieval={includeConceptRetrieval}
+          sourceRetrievalAvailable={sourceRetrievalAvailable}
+          includeSourceRetrieval={effectiveSourceRetrieval}
           onContextScopeChange={(nextScope) => {
             contextScopeWasChosenRef.current = true;
             setContextScope(nextScope);
           }}
           onGoalModeChange={setGoalMode}
-          onIncludeConceptRetrievalChange={setIncludeConceptRetrieval}
+          onIncludeSourceRetrievalChange={setIncludeSourceRetrieval}
         />
-        <AgentComposerActiveOptions goalMode={goalMode} includeConceptRetrieval={includeConceptRetrieval} onClearConceptRetrieval={() => setIncludeConceptRetrieval(false)} onClearGoal={() => setGoalMode(false)} />
+        <AgentComposerActiveOptions goalMode={goalMode} includeSourceRetrieval={effectiveSourceRetrieval} onClearSourceRetrieval={() => setIncludeSourceRetrieval(false)} onClearGoal={() => setGoalMode(false)} />
         <AgentContextControl
           {...(visibleContextUsage === undefined ? {} : { usage: visibleContextUsage })}
         />

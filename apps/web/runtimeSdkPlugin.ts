@@ -125,8 +125,8 @@ const facades: readonly Facade[] = [
     exports: ["getStructuredResourceGateway", "structuredWriteValidationDiagnostic"]},
   {name: "ai-assistance", source: fileURLToPath(new URL("./src/core/public/pluginAiAssistance.ts", import.meta.url)),
     exports: ["getAiAssistanceGateway", "aiAssistanceErrorMessage"]},
-  {name: "concept-retrieval", source: fileURLToPath(new URL("./src/core/public/conceptRetrieval.ts", import.meta.url)),
-    exports: ["ConceptRetrievalControl"]},
+  {name: "source-retrieval", source: fileURLToPath(new URL("./src/core/public/sourceRetrieval.ts", import.meta.url)),
+    exports: ["SourceRetrievalControl"]},
   // Canonical writing consumers retain the same Core UI and runtime owners.
   {name: "block-content", source: fileURLToPath(new URL("./src/core/public/blockContent.ts", import.meta.url)),
     exports: ["ImageBlockPresentation", "ManagedAssetIngress", "NoteEditorSurface", "baseBlockEditorSchema", "blockEditorDefaults", "withCaptionBlocks", "withoutCaptionBlocks"]},

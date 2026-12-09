@@ -1,32 +1,34 @@
 import { Loader2, Network, X } from "lucide-react";
-import type { ConceptRetrievalPreview } from "@research-assistant/core/ai";
-import "./ConceptRetrieval.css";
+import type { SourceRetrievalPreview } from "@research-assistant/core/ai";
+import "./SourceRetrieval.css";
 
-export interface PendingConceptRetrieval {
+export interface PendingSourceRetrieval {
   readonly text: string;
-  readonly preview?: ConceptRetrievalPreview;
+  readonly preview?: SourceRetrievalPreview;
   readonly isLoading: boolean;
 }
 
-interface ConceptRetrievalControlProps {
+interface SourceRetrievalControlProps {
   readonly checked: boolean;
   readonly disabled: boolean;
-  readonly pending?: PendingConceptRetrieval;
+  readonly label?: string;
+  readonly pending?: PendingSourceRetrieval;
   readonly onCancel: () => void;
   readonly onChange: (checked: boolean) => void;
   readonly onConfirm: () => void;
 }
 
-export function ConceptRetrievalControl({
+export function SourceRetrievalControl({
   checked,
   disabled,
+  label = "参考来源检索",
   pending,
   onCancel,
   onChange,
   onConfirm,
-}: ConceptRetrievalControlProps): React.JSX.Element {
+}: SourceRetrievalControlProps): React.JSX.Element {
   return (
-    <section className="context-retrieval" aria-label="概念网络检索">
+    <section className="context-retrieval" aria-label={label}>
       <label>
         <input
           checked={checked}
@@ -36,15 +38,15 @@ export function ConceptRetrievalControl({
         />
         <Network aria-hidden="true" />
         <span>
-          <strong>参考概念网络</strong>
+          <strong>{label}</strong>
           <small>发送前预览；问题会先发送给 embedding provider</small>
         </span>
       </label>
       {pending !== undefined && <div className="context-retrieval-preview" aria-live="polite">
         {pending.isLoading
-          ? <p><Loader2 className="spin" aria-hidden="true" />正在检索已接受的概念和来源…</p>
+          ? <p><Loader2 className="spin" aria-hidden="true" />正在检索相关条目和来源…</p>
           : pending.preview === undefined
-            ? <p>没有可预览的概念网络上下文。</p>
+            ? <p>没有可预览的来源上下文。</p>
             : <RetrievalPreview preview={pending.preview} />}
         <div>
           <button onClick={onCancel} type="button"><X aria-hidden="true" />取消</button>
@@ -59,29 +61,29 @@ export function ConceptRetrievalControl({
   );
 }
 
-function RetrievalPreview({ preview }: { readonly preview: ConceptRetrievalPreview }): React.JSX.Element {
+function RetrievalPreview({ preview }: { readonly preview: SourceRetrievalPreview }): React.JSX.Element {
   const selectedSources = preview.sources.filter((source) => source.selected);
   return (
     <>
       <p>
-        <strong>{preview.seeds.length} 个概念 · {selectedSources.length} 条来源</strong>
+        <strong>{preview.items.length} 个条目 · {selectedSources.length} 条来源</strong>
         <span>{preview.semanticStatus === "used" ? "词法 + 向量" : "仅词法（向量不可用）"}</span>
       </p>
-      {preview.seeds.length > 0 && <ul className="context-retrieval-concepts">
-        {preview.seeds.map((seed) => <li key={seed.conceptId}>{seed.label}</li>)}
+      {preview.items.length > 0 && <ul className="context-retrieval-items">
+        {preview.items.map((item) => <li key={item.id}>{item.label}</li>)}
       </ul>}
       {selectedSources.length > 0 && <details>
         <summary>查看将发送的来源</summary>
         <ol>
-          {selectedSources.map((source) => <li key={`${source.anchorId}:${source.conceptId}`}>
-            <strong>{source.paperTitle}</strong>
-            <span>{source.conceptLabel} · 第 {source.pageIndex + 1} 页</span>
+          {selectedSources.map((source) => <li key={`${source.anchorId}:${source.itemId}`}>
+            <strong>{source.sourceTitle}</strong>
+            <span>{source.itemLabel} · 第 {source.pageIndex + 1} 页</span>
             <q>{source.quoteExact}</q>
           </li>)}
         </ol>
       </details>}
-      {selectedSources.length === 0 && <p>未找到带原文锚点的已接受来源；确认后只发送概念身份和关系。</p>}
-      {preview.externalPaperCount > 0 && <small>其中包含 {preview.externalPaperCount} 篇其他来源的内容。</small>}
+      {selectedSources.length === 0 && <p>未找到带原文锚点的来源；确认后只发送条目与关系。</p>}
+      {preview.externalSourceCount > 0 && <small>其中包含 {preview.externalSourceCount} 份其他来源的内容。</small>}
     </>
   );
 }

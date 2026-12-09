@@ -19,7 +19,6 @@ import * as commandSource20 from "../../runtime-plugins/literature-analysis/comm
 import * as commandSource24 from "../../notes/index.mts";
 import * as commandSource25 from "../../notes/agent-context.mts";
 import * as commandSource27 from "../../notes/reading-agent-context.mts";
-import * as commandSource33 from "../../runtime-plugins/literature-retrieval/commands.mts";
 import * as commandSource35 from "../desktop-lifecycle.mts";
 export const applicationCommands = [
   {order: 109, name: "hbs_read_document", guard: null, handler: commandSource0.hbsReadDocument},
@@ -154,7 +153,5 @@ export const applicationCommands = [
   {order: 491, name: "cancel_note_export", guard: null, handler: commandSource24.cancelNoteExport},
   {order: 492, name: "list_note_tags", guard: null, handler: commandSource24.listNoteTags},
   {order: 493, name: "ensure_note_tag", guard: null, handler: commandSource24.ensureNoteTag},
-  {order: 518, name: "preview_concept_retrieval", guard: null, handler: commandSource33.previewConceptRetrieval},
-  {order: 519, name: "cancel_concept_retrieval_preview", guard: null, handler: commandSource33.cancelConceptRetrievalPreview},
   {order: 527, name: "confirm_app_quit", guard: null, handler: commandSource35.confirmAppQuit},
 ] as const;

@@ -9,7 +9,7 @@ import {CatalogError} from '@research-assistant/agent-core/conversation';
 import {QueueError} from '@research-assistant/agent-core/input-queue';
 import {SubmissionError} from '@research-assistant/agent-core/submission';
 import {AiError} from '../../src/ai/error.mts';
-import {SemanticIndexError, KnowledgeError, ConceptRetrievalError} from '../../src/ai/knowledge-contracts.mts';
+import {SemanticIndexError, KnowledgeError} from '../../src/ai/knowledge-contracts.mts';
 import {AnalysisSupportError} from '../../src/ai/analysis-support.mts';
 import {VectorError} from '../../src/semantic-engine/error.mts';
 import {StorageError} from '../../src/storage/error.mts';
@@ -17,7 +17,6 @@ import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts'
 import {Error as HistoryError} from '../../src/runtime-plugins/literature-analysis/failure.mts';
 import {AnalysisError} from '../../src/runtime-plugins/literature-analysis/error.mts';
 import {originalError} from '../../src/runtime-plugins/literature-analysis/commands.mts';
-import {original as retrievalError} from '../../src/runtime-plugins/literature-retrieval/failure.mts';
 import {QueueStorageError} from '../../src/agent/repository/input-queue.mts';
 import {submissionError} from '../../src/agent/repository/input-queue/admission.mts';
 import {domain as compactDomain, writing as compactWriting} from '../../src/agent/repository/input-queue/queued-compaction.mts';
@@ -89,14 +88,8 @@ test('analysis conversion retains the original database, validation and Core AI 
   for (const [context, expected] of [['invalidInput', 'InvalidInput'], ['conflict', 'InvalidInput'], ['budget', 'InvalidInput'], ['unavailable', 'TemporaryUnavailable'], ['corrupt', 'TemporaryUnavailable']] as const) assert.equal(AnalysisSupportError.paperContext(context).intoAiError().kind, expected);
 });
 
-test('retrieval error conversion preserves its original public codes and safe messages', () => {
-  for (const [kind, expected] of [['InvalidInput', 'invalid_input'], ['NotFound', 'not_found'], ['Expired', 'expired'], ['QueryMismatch', 'query_mismatch'], ['AlreadyConsumed', 'already_consumed'], ['Database', 'storage_error'], ['Storage', 'storage_error'], ['SemanticIndex', 'semantic_index_unavailable'], ['Provider', 'provider_unavailable'], ['WorkerUnavailable', 'worker_unavailable'], ['Canceled', 'canceled']] as const) {
-    const error = new ConceptRetrievalError(kind, 'safe'); assert.deepEqual(retrievalError(error), {code: expected, message: error.message});
-  }
-});
-
-test('semantic, history, analysis and retrieval entries leave foreign exceptions with the original owner', () => {
-  const entries = [SemanticIndexError.fromVector, KnowledgeError.fromSemanticIndex, HistoryError.from, originalError, retrievalError, AnalysisSupportError.paperContext];
+test('semantic, history and analysis entries leave foreign exceptions with the original owner', () => {
+  const entries = [SemanticIndexError.fromVector, KnowledgeError.fromSemanticIndex, HistoryError.from, originalError, AnalysisSupportError.paperContext];
   for (const error of foreign()) for (const convert of entries) assert.throws(() => convert(error), value => Object.is(value, error));
   assert.throws(() => AnalysisSupportError.paperContext('not-a-paper-context-error'), value => value === 'not-a-paper-context-error');
 });

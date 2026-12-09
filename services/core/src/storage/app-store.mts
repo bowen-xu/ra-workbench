@@ -288,7 +288,6 @@ export class AppStore {
   withNativeNoteTrace(binding: AppStorePorts['nativeNoteTrace']): AppStore {const store = this.clone(); if (binding === undefined) delete store.ports.nativeNoteTrace; else store.ports.nativeNoteTrace = binding; return store;}
   withRetrievalTraceSource(source: AppStorePorts['retrievalTraceSource']): AppStore {const store = this.clone(); if (source === undefined) delete store.ports.retrievalTraceSource; else store.ports.retrievalTraceSource = source; return store;}
   nativeNoteTrace() {return this.ports.nativeNoteTrace ?? null;}
-  retrievalPreviewSource() {return this.ports.retrievalPreviewSource ?? null;}
   retrievalTraceSource() {return this.ports.retrievalTraceSource ?? null;}
   paperPortraitSource() {return this.ports.paperPortraitSource ?? null;}
   contextCatalogSource() {return this.ports.contextCatalogSource;}

@@ -7409,56 +7409,6 @@
       }
     },
     {
-      "name": "preview_concept_retrieval",
-      "order": 518,
-      "guard": null,
-      "source": {
-        "file": "core/runtime_plugins/literature_retrieval/commands.rs",
-        "line": 13,
-        "sha256": "1be10256c00edd2e4bb273613b178fa3f85fb6f025e1ead0d3944db7bef7324f",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "embedding",
-            "type": "State<'_, EmbeddingAccess>"
-          },
-          {
-            "name": "manager",
-            "type": "State<'_, ConceptRetrievalManager>"
-          },
-          {
-            "name": "draft",
-            "type": "ConceptRetrievalPreviewDraft"
-          }
-        ],
-        "result": "-> Result<ConceptRetrievalPreview, Value>"
-      }
-    },
-    {
-      "name": "cancel_concept_retrieval_preview",
-      "order": 519,
-      "guard": null,
-      "source": {
-        "file": "core/runtime_plugins/literature_retrieval/commands.rs",
-        "line": 62,
-        "sha256": "1be10256c00edd2e4bb273613b178fa3f85fb6f025e1ead0d3944db7bef7324f",
-        "params": [
-          {
-            "name": "manager",
-            "type": "State<'_, ConceptRetrievalManager>"
-          },
-          {
-            "name": "client_request_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<bool, Value>"
-      }
-    },
-    {
       "name": "confirm_app_quit",
       "order": 527,
       "guard": null,

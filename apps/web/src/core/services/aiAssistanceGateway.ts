@@ -8,8 +8,6 @@ import type {
   AiTaskSpecDraft,
   ChatGptAccountStatus,
   ChatGptLoginStart,
-  ConceptRetrievalPreview,
-  ConceptRetrievalPreviewDraft,
   LlmConfiguration,
   LlmModelRouteDraft,
   LlmModelKind,
@@ -33,7 +31,6 @@ import {
   decodePaperAiReadingPrepareResult,
   decodePaperAnalysisWorkflow,
 } from "./aiDecoders";
-import { decodeConceptRetrievalPreview } from "./conceptRetrievalDecoders";
 
 export interface AiAssistanceGateway {
   getLlmConfiguration(): Promise<LlmConfiguration>;
@@ -55,8 +52,6 @@ export interface AiAssistanceGateway {
   getLatestRun(taskKind: string, scopeObjectId: string): Promise<AiRun | undefined>;
   cancelRun(runId: string): Promise<boolean>;
   preparePaperReadingContext(paperId: string, attachmentIds: readonly string[]): Promise<PaperAiReadingPrepareResult>;
-  previewConceptRetrieval(draft: ConceptRetrievalPreviewDraft): Promise<ConceptRetrievalPreview>;
-  cancelConceptRetrievalPreview(clientRequestId: string): Promise<boolean>;
 }
 
 async function invokeDecoded<T>(
@@ -150,13 +145,6 @@ const desktopGateway: AiAssistanceGateway = {
       decodePaperAiReadingPrepareResult,
     );
   },
-  async previewConceptRetrieval(draft) {
-    return invokeDecoded("preview_concept_retrieval", { draft }, decodeConceptRetrievalPreview);
-  },
-  async cancelConceptRetrievalPreview(clientRequestId) {
-    return invokeDecoded("cancel_concept_retrieval_preview", { clientRequestId }, (value) =>
-      typeof value === "boolean" ? value : undefined);
-  },
 };
 
 function unavailable(): never {
@@ -213,8 +201,6 @@ const browserGateway: AiAssistanceGateway = {
   async getLatestRun() { return undefined; },
   async cancelRun() { return unavailable(); },
   async preparePaperReadingContext() { return unavailable(); },
-  async previewConceptRetrieval() { return unavailable(); },
-  async cancelConceptRetrievalPreview() { return unavailable(); },
 };
 
 const selectedGateway = new Proxy(desktopGateway, { get(_target, property) {

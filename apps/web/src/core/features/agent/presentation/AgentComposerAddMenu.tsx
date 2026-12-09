@@ -13,17 +13,18 @@ interface AgentComposerAddMenuProps {
   readonly contextScope: AgentContextScope;
   readonly disabled: boolean;
   readonly goalMode: boolean;
-  readonly includeConceptRetrieval: boolean;
+  readonly sourceRetrievalAvailable: boolean;
+  readonly includeSourceRetrieval: boolean;
   readonly onContextScopeChange: (value: AgentContextScope) => void;
   readonly onGoalModeChange: (value: boolean) => void;
-  readonly onIncludeConceptRetrievalChange: (value: boolean) => void;
+  readonly onIncludeSourceRetrievalChange: (value: boolean) => void;
   readonly resourceGateways?: AgentResourceGateways;
   readonly resourceScope?: AgentResourceScope;
   readonly onReferenceSelect?: (reference: AgentReferenceInput) => void;
 }
 
 export function AgentComposerAddMenu({
-  disabled, goalMode, includeConceptRetrieval, onGoalModeChange, onIncludeConceptRetrievalChange, resourceGateways, resourceScope, onReferenceSelect,
+  disabled, goalMode, sourceRetrievalAvailable, includeSourceRetrieval, onGoalModeChange, onIncludeSourceRetrievalChange, resourceGateways, resourceScope, onReferenceSelect,
 }: AgentComposerAddMenuProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const resources = useAgentResources(open, resourceGateways, resourceScope);
@@ -34,7 +35,7 @@ export function AgentComposerAddMenu({
   }
   return <ActionMenu
     keepMounted
-    className={`agent-composer-add${goalMode || includeConceptRetrieval ? " has-active-option" : ""}`}
+    className={`agent-composer-add${goalMode || (sourceRetrievalAvailable && includeSourceRetrieval) ? " has-active-option" : ""}`}
     contentClassName="agent-composer-add-menu"
     disabled={disabled}
     label="添加上下文和工具"
@@ -52,11 +53,11 @@ export function AgentComposerAddMenu({
       <span>目标模式</span>
       {goalMode && <span className="agent-composer-add-state">已启用</span>}
     </ActionMenuItem>
-    <ActionMenuItem aria-label="概念网络检索" className="agent-composer-add-row" disabled={disabled} onClick={() => onIncludeConceptRetrievalChange(!includeConceptRetrieval)}>
+    {sourceRetrievalAvailable && <ActionMenuItem aria-label="参考来源检索" className="agent-composer-add-row" disabled={disabled} onClick={() => onIncludeSourceRetrievalChange(!includeSourceRetrieval)}>
       <Network aria-hidden="true" size={16} />
-      <span>概念网络检索</span>
-      {includeConceptRetrieval && <span className="agent-composer-add-state">已启用</span>}
-    </ActionMenuItem>
+      <span>参考来源检索</span>
+      {includeSourceRetrieval && <span className="agent-composer-add-state">已启用</span>}
+    </ActionMenuItem>}
     <AgentResourceList resources={choices} status={resources.status} groups={["tools","skills"]} onSelect={selectReference} />
     </AgentFileMenu>
   </ActionMenu>;

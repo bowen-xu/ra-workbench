@@ -19,7 +19,7 @@ function jsonCommandName(): keyof typeof commandErrorEncoders {
   return entry[0] as keyof typeof commandErrorEncoders;
 }
 
-test('all 326 retained commands bind declared errors, with fixed constructor owners', () => {
+test('all 324 retained commands bind declared errors, with fixed constructor owners', () => {
   assert.deepEqual(Object.keys(commandErrorEncoders), Object.keys(commandArgumentCodecs));
   assert.equal(Object.keys(errorOwners).length, 48);
   assert.throws(() => encodeCoreCommandError('toString', 'failure'), UnknownCommandError);

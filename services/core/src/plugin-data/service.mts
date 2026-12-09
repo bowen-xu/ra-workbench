@@ -5,6 +5,7 @@ import {MAX_PLUGIN_BACKEND_FRAME_BYTES, PluginBackendProtocolError} from '@resea
 import {executeOnConnection, PluginDataError as StatementError} from '../data-interface/plugin-resources.mts';
 import type {DatabaseGuard} from '../data-interface/database.mts';
 import type {AppStore} from '../storage/app-store.mts';
+import type {EmbeddingAccess} from '../ai/embedding.mts';
 import type {Connection} from '../storage/connection.mts';
 import type {PluginDataPolicy} from '../storage/plugin-data-policy.mts';
 import {SafeDatabaseError} from '../runtime-plugins/native/safe-database-error.mts';
@@ -75,6 +76,8 @@ export class PluginDataService implements AsyncDisposable {
    * backend whose credential is missing starts without it. */
   setBackendCredentialResolver(resolver: BackendCredentialResolver | undefined): void {this.backendCredentials = resolver;}
   private backendCredentials: BackendCredentialResolver | undefined;
+  setEmbeddingAccess(embedding: EmbeddingAccess | undefined): void {this.embeddingAccess = embedding;}
+  private embeddingAccess: EmbeddingAccess | undefined;
 
   /** The environment one backend starts with: what the assembly declared, plus
    * the MCP secret under the backend's own handle, if the store has one. */
@@ -181,7 +184,7 @@ export class PluginDataService implements AsyncDisposable {
           if (valueFormat !== undefined && (data.backendProtocol !== 2 || request.valueFormat !== 'exact-json')) throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
           return findReadProvider(host, chain, capability, opName, valueFormat).then(target => target !== undefined);
         };
-        return await transact(guard, store, this.participants, backend, data, schema, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS, this.options.revealFiles, invokePluginRead, probePluginRead);
+        return await transact(guard, store, this.participants, backend, data, schema, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS, this.options.revealFiles, invokePluginRead, probePluginRead, this.embeddingAccess);
       }
       finally {await guard.close();}
     }, request.signal === undefined ? undefined : {signal: request.signal,
@@ -333,7 +336,7 @@ function responseValue(value: JsonValue, valueFormat: PluginOperationRequest['va
   return value;
 }
 
-async function transact(guard: DatabaseGuard, store: AppStore, participants: PluginParticipantRegistry, backend: PluginBackend, data: PluginData, schema: Extract<PluginSchemaStatus, {kind: 'ready'}>, access: 'read' | 'write', request: PluginOperationRequest, deadlineMs: number, revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>, invokePluginRead?: ParticipantContext['invokePluginRead'], probePluginRead?: ParticipantContext['probePluginRead']): Promise<JsonValue> {
+async function transact(guard: DatabaseGuard, store: AppStore, participants: PluginParticipantRegistry, backend: PluginBackend, data: PluginData, schema: Extract<PluginSchemaStatus, {kind: 'ready'}>, access: 'read' | 'write', request: PluginOperationRequest, deadlineMs: number, revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>, invokePluginRead?: ParticipantContext['invokePluginRead'], probePluginRead?: ParticipantContext['probePluginRead'], embeddingAccess?: EmbeddingAccess): Promise<JsonValue> {
   const db = guard.raw;
   if (db.pluginPolicy === undefined) throw new PluginDataError('plugin_data_policy_unavailable', '当前数据库连接不能限制插件语句。', 'notStarted');
   const digest = payloadDigest(request.operation, request.payload);
@@ -437,6 +440,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
           responseValue(message.payload, request.valueFormat);
           participantOutput = await participants.invoke({
             pluginId: data.pluginId, packageKey: data.packageKey, operationAccess: access, submissionKinds: data.submissionKinds.map(kind => kind.kind), db, store,
+            ...(embeddingAccess === undefined ? {} : {embedding: embeddingAccess}),
             ...(fence === undefined ? {} : {fence}),
             ...(request.signal === undefined ? {} : {signal: request.signal}),
             ...(request.preparationObservations === undefined ? {} : {preparationObservations: request.preparationObservations}),

@@ -150,7 +150,6 @@ import {NoteLinkDraftSerde as codec215} from "../../notes/model.mts";
 import {NoteSearchQuerySerde as codec216} from "../../notes/model.mts";
 import {NoteAssetImportRequestSerde as codec217} from "../../notes/assets.mts";
 import {NoteExportRequestSerde as codec218} from "../../notes/transfer.mts";
-import {ConceptRetrievalPreviewDraftSerde as codec224} from "@research-assistant/workbench-backend-sdk/concept-retrieval";
 import type * as source1 from "../../runtime-plugins/management/commands.mts";
 import type * as source55 from "../../hbs-commands.mts";
 import type * as source56 from "../../notes/draft.mts";
@@ -245,7 +244,6 @@ import type * as source166 from "../../agent/reading-note-recovery.mts";
 import type * as source167 from "../../agent/note-start.mts";
 import type * as source168 from "../../agent/compaction-commands/preparation.mts";
 import type * as source169 from "../../agent/context-usage-commands.mts";
-import type * as source175 from "../../runtime-plugins/literature-retrieval/commands.mts";
 export const commandArgumentCodecs = {
   "list_runtime_plugin_packages": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "list_managed_plugins": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
@@ -570,7 +568,5 @@ export const commandArgumentCodecs = {
   "cancel_note_export": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "list_note_tags": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "ensure_note_tag": defineSerde<{readonly "name": Parameters<typeof source144.ensureNoteTag>[1]}>({kind: 'struct', denyUnknown: false, fields: {"name": {shape: {kind: 'string'}}}}),
-  "preview_concept_retrieval": defineSerde<{readonly "draft": Parameters<typeof source175.previewConceptRetrieval>[3]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec224.shape}}}}),
-  "cancel_concept_retrieval_preview": defineSerde<{readonly "clientRequestId": Parameters<typeof source175.cancelConceptRetrievalPreview>[1]}>({kind: 'struct', denyUnknown: false, fields: {"clientRequestId": {shape: {kind: 'string'}}}}),
   "confirm_app_quit": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
 } as const;

@@ -455,7 +455,5 @@ export const commandErrorEncoders = {
   "cancel_note_export": [],
   "list_note_tags": [errorOwners.error51],
   "ensure_note_tag": [errorOwners.error51],
-  "preview_concept_retrieval": 'json',
-  "cancel_concept_retrieval_preview": 'json',
   "confirm_app_quit": 'string',
 } as const;

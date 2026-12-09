@@ -158,7 +158,6 @@ import {NoteSearchPageSerde as codec222} from "../../notes/model.mts";
 import {NoteAssetSerde as codec223} from "../../notes/assets.mts";
 import {NoteExportReportSerde as codec224} from "../../notes/transfer.mts";
 import {NoteTagSerde as codec225} from "../../notes/command-results.mts";
-import {ConceptRetrievalPreviewSerde as codec237} from "@research-assistant/workbench-backend-sdk/concept-retrieval";
 type CommandResult<C extends keyof typeof commandExecutors> = Awaited<ReturnType<(typeof commandExecutors)[C]>>;
 export const commandResultCodecs = {
   "list_runtime_plugin_packages": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_plugin_packages">>({kind: 'ref', resolve: () => codec0.shape})},
@@ -484,7 +483,5 @@ export const commandResultCodecs = {
   "cancel_note_export": {kind: 'json', codec: defineSerde<CommandResult<"cancel_note_export">>({kind: 'bool'})},
   "list_note_tags": {kind: 'json', codec: defineSerde<CommandResult<"list_note_tags">>({kind: 'array', item: {kind: 'ref', resolve: () => codec225.shape}})},
   "ensure_note_tag": {kind: 'json', codec: defineSerde<CommandResult<"ensure_note_tag">>({kind: 'ref', resolve: () => codec225.shape})},
-  "preview_concept_retrieval": {kind: 'json', codec: defineSerde<CommandResult<"preview_concept_retrieval">>({kind: 'ref', resolve: () => codec237.shape})},
-  "cancel_concept_retrieval_preview": {kind: 'json', codec: defineSerde<CommandResult<"cancel_concept_retrieval_preview">>({kind: 'bool'})},
   "confirm_app_quit": {kind: 'json', codec: defineSerde<CommandResult<"confirm_app_quit">>(unitResultShape)},
 } as const;
