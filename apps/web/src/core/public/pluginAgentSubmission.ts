@@ -15,3 +15,6 @@ export {pauseRejectedSteerQueue, recoverRejectedSteer} from "./agentSubmission/r
 export {reconcileSteeringTransfer, useAgentInputQueue} from "./agentSubmission/useAgentInputQueue";
 export {useAgentQueueAutoPrepare} from "./agentSubmission/useAgentQueueAutoPrepare";
 export {useAgentSteering} from "./agentSubmission/useAgentSteering";
+export {ReviewedSubmissionController} from "../features/agent/reviewedSubmissionController";
+export type {ReviewedSubmissionSnapshot} from "../features/agent/reviewedSubmissionController";
+export {ReviewedSubmissionOwnerRegistry} from "../features/agent/reviewedSubmissionOwner";
