@@ -6,52 +6,9 @@ import {CommandByteVectorSerde} from './byte-vector.mts';
 import {RuntimePluginListingSerde as codec0} from "../../runtime-plugins/index.mts";
 import {ManagedPluginListingSerde as codec1} from "../../runtime-plugins/management.mts";
 import {RuntimePluginPackageSerde as codec2} from "../../runtime-plugins/index.mts";
-import {ImportPreviewSerde as codec3} from "@research-assistant/workbench-backend-sdk/protocol";
-import {ManuscriptSerde as codec4} from "@research-assistant/workbench-backend-sdk/writing-project";
-import {CitationBindingSerde as codec5} from "@research-assistant/workbench-backend-sdk/writing-project";
-import {BibliographyStatusSerde as codec6} from "@research-assistant/workbench-backend-sdk/writing-project";
-import {ManuscriptFileSerde as codec7} from "@research-assistant/workbench-backend-sdk/writing-project";
-import {ManuscriptResourceImportResultSerde as codec8} from "@research-assistant/workbench-backend-sdk/writing-project";
-import {ManuscriptTransferResultSerde as codec9} from "@research-assistant/workbench-backend-sdk/writing-project";
-import {ManuscriptExportResultSerde as codec10} from "@research-assistant/workbench-backend-sdk/writing-project";
-import {NoteAssetSerde as codec11} from "@research-assistant/workbench-backend-sdk/writing-note-asset";
-import {ProjectBibliographyEntrySerde as codec12} from "@research-assistant/workbench-backend-sdk/writing-bibliography";
-import {MigrationSerde as codec13} from "@research-assistant/workbench-backend-sdk/writing-bibliography/rekey";
-import {CitationCandidateSerde as codec14} from "@research-assistant/workbench-backend-sdk/writing-bibliography";
-import {ManuscriptFileContentSerde as codec15} from "@research-assistant/workbench-backend-sdk/writing-project";
-import {ManuscriptDirectorySerde as codec16} from "@research-assistant/workbench-backend-sdk/writing-project";
-import {PreparationSerde as codec17} from "@research-assistant/workbench-backend-sdk/writing-catalog";
-import {CatalogPageSerde as codec18} from "@research-assistant/workbench-backend-sdk/writing-catalog-query";
-import {CheckpointRecordSerde as codec19} from "../../agent/writing-checkpoint-contracts.mts";
-import {RecoveryDraftSerde as codec20} from "@research-assistant/workbench-backend-sdk/writing-project";
-import {WritingSessionSerde as codec21} from "@research-assistant/workbench-backend-sdk/writing-project";
-import {LatexToolchainInfoSerde as codec22} from "../../agent/writing-compile-contracts.mts";
 import {SynctexPdfLocationSerde as codec23} from "@research-assistant/workbench-backend-sdk/writing-compile";
 import {SynctexSourceLocationSerde as codec24} from "@research-assistant/workbench-backend-sdk/writing-compile";
-import {CompileRunSerde as codec25} from "../../agent/writing-compile-contracts.mts";
-import {CatalogItemSerde as codec26} from "@research-assistant/workbench-backend-sdk/catalog";
-import {DuplicateCandidateSerde as codec27} from "@research-assistant/workbench-backend-sdk/duplicate-review";
-import {MergeOperationSerde as codec28} from "@research-assistant/workbench-backend-sdk/duplicate-review";
-import {MetadataResultV1Serde as codec29} from "@research-assistant/workbench-backend-sdk/metadata";
-import {ImportJobsResultV1Serde as codec30} from "@research-assistant/workbench-backend-sdk/import-jobs";
-import {ClaimSerde as codec31} from "@research-assistant/workbench-backend-sdk/evidence-write";
-import {SourceAnchorSummarySerde as codec32} from "@research-assistant/workbench-backend-sdk/evidence-write";
-import {EvidenceLinkSerde as codec33} from "@research-assistant/workbench-backend-sdk/evidence-write";
-import {EvidenceMatrixSerde as codec34} from "@research-assistant/workbench-backend-sdk/evidence-matrix";
-import {DerivedResearchViewSerde as codec35} from "@research-assistant/workbench-backend-sdk/derived-view";
-import {EvidenceMatrixCellSerde as codec36} from "@research-assistant/workbench-backend-sdk/evidence-matrix";
-import {ReferenceRecordSerde as codec37} from "@research-assistant/workbench-backend-sdk/reference-records";
-import {KnowledgeConceptSerde as codec38} from "@research-assistant/workbench-backend-sdk/knowledge-snapshot";
 import {ConceptCaptureResultSerde as codec39} from "@research-assistant/workbench-backend-sdk/knowledge-promotion/capture";
-import {StructuredReadingUnitSerde as codec40} from "@research-assistant/workbench-backend-sdk/reading-units";
-import {CatalogAttachmentSerde as codec41} from "@research-assistant/workbench-backend-sdk/catalog";
-import {AttachmentRemovalResultSerde as codec42} from "@research-assistant/workbench-backend-sdk/attachments";
-import {ReadingPositionSerde as codec43} from "@research-assistant/workbench-backend-sdk/attachments";
-import {ImportedJobSerde as codec44} from "@research-assistant/workbench-backend-sdk/import-jobs";
-import {MetadataPreviewV1Serde as codec45} from "@research-assistant/workbench-backend-sdk/doi-metadata";
-import {StoredSerde as codec46} from "@research-assistant/workbench-backend-sdk/nal-query";
-import {NalStateSerde as codec47} from "@research-assistant/workbench-backend-sdk/nal-state";
-import {NalAnnotationSerde as codec48} from "@research-assistant/workbench-backend-sdk/nal-annotation";
 import {UpdateStatusSerde as codec49} from "../../application-update.mts";
 import {ResourceSerde as codec50} from "../../structured-resources/index.mts";
 import {WriteResultSerde as codec51} from "../../structured-resources/index.mts";
@@ -248,110 +205,6 @@ export const commandResultCodecs = {
   "install_managed_plugin": {kind: 'json', codec: defineSerde<CommandResult<"install_managed_plugin">>({kind: 'ref', resolve: () => codec2.shape})},
   "set_managed_plugin_enabled": {kind: 'json', codec: defineSerde<CommandResult<"set_managed_plugin_enabled">>(unitResultShape)},
   "uninstall_managed_plugin": {kind: 'json', codec: defineSerde<CommandResult<"uninstall_managed_plugin">>(unitResultShape)},
-  "preview_runtime_manuscript_import": {kind: 'json', codec: defineSerde<CommandResult<"preview_runtime_manuscript_import">>({kind: 'ref', resolve: () => codec3.shape})},
-  "preview_runtime_writing_project_import": {kind: 'json', codec: defineSerde<CommandResult<"preview_runtime_writing_project_import">>({kind: 'ref', resolve: () => codec3.shape})},
-  "list_runtime_manuscripts": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_manuscripts">>({kind: 'array', item: {kind: 'ref', resolve: () => codec4.shape}})},
-  "list_runtime_manuscript_citation_bindings": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_manuscript_citation_bindings">>({kind: 'array', item: {kind: 'ref', resolve: () => codec5.shape}})},
-  "get_runtime_manuscript_bibliography_status": {kind: 'json', codec: defineSerde<CommandResult<"get_runtime_manuscript_bibliography_status">>({kind: 'ref', resolve: () => codec6.shape})},
-  "list_runtime_manuscript_files": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_manuscript_files">>({kind: 'array', item: {kind: 'ref', resolve: () => codec7.shape}})},
-  "import_runtime_manuscript_resources": {kind: 'json', codec: defineSerde<CommandResult<"import_runtime_manuscript_resources">>({kind: 'ref', resolve: () => codec8.shape})},
-  "import_runtime_manuscript_project": {kind: 'json', codec: defineSerde<CommandResult<"import_runtime_manuscript_project">>({kind: 'ref', resolve: () => codec9.shape})},
-  "duplicate_runtime_manuscript": {kind: 'json', codec: defineSerde<CommandResult<"duplicate_runtime_manuscript">>({kind: 'ref', resolve: () => codec4.shape})},
-  "export_runtime_manuscript_source": {kind: 'json', codec: defineSerde<CommandResult<"export_runtime_manuscript_source">>({kind: 'ref', resolve: () => codec10.shape})},
-  "export_runtime_manuscript_pdf": {kind: 'json', codec: defineSerde<CommandResult<"export_runtime_manuscript_pdf">>({kind: 'ref', resolve: () => codec10.shape})},
-  "import_runtime_writing_note_asset": {kind: 'json', codec: defineSerde<CommandResult<"import_runtime_writing_note_asset">>({kind: 'ref', resolve: () => codec11.shape})},
-  "read_runtime_writing_note_asset": {kind: 'json', codec: defineSerde<CommandResult<"read_runtime_writing_note_asset">>({kind: 'ref', resolve: () => CommandByteVectorSerde.shape})},
-  "export_runtime_writing_note_asset": {kind: 'json', codec: defineSerde<CommandResult<"export_runtime_writing_note_asset">>({kind: 'ref', resolve: () => codec10.shape})},
-  "list_runtime_manuscript_bibliography_entries": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_manuscript_bibliography_entries">>({kind: 'array', item: {kind: 'ref', resolve: () => codec12.shape}})},
-  "sync_runtime_manuscript_bibliography": {kind: 'json', codec: defineSerde<CommandResult<"sync_runtime_manuscript_bibliography">>({kind: 'ref', resolve: () => codec6.shape})},
-  "rekey_runtime_manuscript_citations": {kind: 'json', codec: defineSerde<CommandResult<"rekey_runtime_manuscript_citations">>({kind: 'ref', resolve: () => codec13.shape})},
-  "bind_runtime_manuscript_citation": {kind: 'json', codec: defineSerde<CommandResult<"bind_runtime_manuscript_citation">>({kind: 'ref', resolve: () => codec5.shape})},
-  "search_runtime_manuscript_citations": {kind: 'json', codec: defineSerde<CommandResult<"search_runtime_manuscript_citations">>({kind: 'array', item: {kind: 'ref', resolve: () => codec14.shape}})},
-  "update_runtime_manuscript_bibliography_entry": {kind: 'json', codec: defineSerde<CommandResult<"update_runtime_manuscript_bibliography_entry">>(unitResultShape)},
-  "link_runtime_manuscript_bibliography_entry": {kind: 'json', codec: defineSerde<CommandResult<"link_runtime_manuscript_bibliography_entry">>(unitResultShape)},
-  "remove_unused_runtime_imported_bibliography_entries": {kind: 'json', codec: defineSerde<CommandResult<"remove_unused_runtime_imported_bibliography_entries">>({kind: 'usize'})},
-  "restore_runtime_manuscript_bibliography": {kind: 'json', codec: defineSerde<CommandResult<"restore_runtime_manuscript_bibliography">>({kind: 'ref', resolve: () => codec6.shape})},
-  "read_runtime_manuscript_file": {kind: 'json', codec: defineSerde<CommandResult<"read_runtime_manuscript_file">>({kind: 'ref', resolve: () => codec15.shape})},
-  "save_runtime_manuscript_file": {kind: 'json', codec: defineSerde<CommandResult<"save_runtime_manuscript_file">>({kind: 'ref', resolve: () => codec15.shape})},
-  "create_runtime_manuscript_file": {kind: 'json', codec: defineSerde<CommandResult<"create_runtime_manuscript_file">>({kind: 'ref', resolve: () => codec15.shape})},
-  "rename_runtime_manuscript_file": {kind: 'json', codec: defineSerde<CommandResult<"rename_runtime_manuscript_file">>({kind: 'ref', resolve: () => codec4.shape})},
-  "delete_runtime_manuscript_file": {kind: 'json', codec: defineSerde<CommandResult<"delete_runtime_manuscript_file">>(unitResultShape)},
-  "list_runtime_manuscript_directories": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_manuscript_directories">>({kind: 'array', item: {kind: 'ref', resolve: () => codec16.shape}})},
-  "create_runtime_manuscript_directory": {kind: 'json', codec: defineSerde<CommandResult<"create_runtime_manuscript_directory">>({kind: 'ref', resolve: () => codec16.shape})},
-  "rename_runtime_manuscript_directory": {kind: 'json', codec: defineSerde<CommandResult<"rename_runtime_manuscript_directory">>({kind: 'ref', resolve: () => codec4.shape})},
-  "delete_runtime_manuscript": {kind: 'json', codec: defineSerde<CommandResult<"delete_runtime_manuscript">>(unitResultShape)},
-  "prepare_runtime_writing_note_catalog": {kind: 'json', codec: defineSerde<CommandResult<"prepare_runtime_writing_note_catalog">>({kind: 'ref', resolve: () => codec17.shape})},
-  "query_runtime_writing_note_catalog": {kind: 'json', codec: defineSerde<CommandResult<"query_runtime_writing_note_catalog">>({kind: 'ref', resolve: () => codec18.shape})},
-  "save_runtime_writing_document_checkpoint": {kind: 'json', codec: defineSerde<CommandResult<"save_runtime_writing_document_checkpoint">>({kind: 'ref', resolve: () => codec19.shape})},
-  "list_runtime_writing_document_checkpoints": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_writing_document_checkpoints">>({kind: 'array', item: {kind: 'ref', resolve: () => codec19.shape}})},
-  "delete_runtime_manuscript_directory": {kind: 'json', codec: defineSerde<CommandResult<"delete_runtime_manuscript_directory">>(unitResultShape)},
-  "create_runtime_manuscript": {kind: 'json', codec: defineSerde<CommandResult<"create_runtime_manuscript">>({kind: 'ref', resolve: () => codec4.shape})},
-  "archive_runtime_manuscript": {kind: 'json', codec: defineSerde<CommandResult<"archive_runtime_manuscript">>({kind: 'ref', resolve: () => codec4.shape})},
-  "restore_runtime_manuscript": {kind: 'json', codec: defineSerde<CommandResult<"restore_runtime_manuscript">>({kind: 'ref', resolve: () => codec4.shape})},
-  "update_runtime_manuscript": {kind: 'json', codec: defineSerde<CommandResult<"update_runtime_manuscript">>({kind: 'ref', resolve: () => codec4.shape})},
-  "list_runtime_manuscript_recovery_drafts": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_manuscript_recovery_drafts">>({kind: 'array', item: {kind: 'ref', resolve: () => codec20.shape}})},
-  "save_runtime_manuscript_recovery_draft": {kind: 'json', codec: defineSerde<CommandResult<"save_runtime_manuscript_recovery_draft">>({kind: 'ref', resolve: () => codec20.shape})},
-  "clear_runtime_manuscript_recovery_draft": {kind: 'json', codec: defineSerde<CommandResult<"clear_runtime_manuscript_recovery_draft">>(unitResultShape)},
-  "get_runtime_writing_session": {kind: 'json', codec: defineSerde<CommandResult<"get_runtime_writing_session">>({kind: 'option', item: {kind: 'ref', resolve: () => codec21.shape}})},
-  "save_runtime_writing_session": {kind: 'json', codec: defineSerde<CommandResult<"save_runtime_writing_session">>(unitResultShape)},
-  "get_runtime_manuscript": {kind: 'json', codec: defineSerde<CommandResult<"get_runtime_manuscript">>({kind: 'ref', resolve: () => codec4.shape})},
-  "detect_runtime_latex_toolchain": {kind: 'json', codec: defineSerde<CommandResult<"detect_runtime_latex_toolchain">>({kind: 'ref', resolve: () => codec22.shape})},
-  "forward_runtime_manuscript_synctex": {kind: 'json', codec: defineSerde<CommandResult<"forward_runtime_manuscript_synctex">>({kind: 'array', item: {kind: 'ref', resolve: () => codec23.shape}})},
-  "inverse_runtime_manuscript_synctex": {kind: 'json', codec: defineSerde<CommandResult<"inverse_runtime_manuscript_synctex">>({kind: 'array', item: {kind: 'ref', resolve: () => codec24.shape}})},
-  "start_runtime_manuscript_compile": {kind: 'json', codec: defineSerde<CommandResult<"start_runtime_manuscript_compile">>({kind: 'ref', resolve: () => codec25.shape})},
-  "is_runtime_manuscript_compile_current": {kind: 'json', codec: defineSerde<CommandResult<"is_runtime_manuscript_compile_current">>({kind: 'bool'})},
-  "read_runtime_manuscript_compile_pdf": {kind: 'json', codec: defineSerde<CommandResult<"read_runtime_manuscript_compile_pdf">>({kind: 'ref', resolve: () => CommandByteVectorSerde.shape})},
-  "cancel_runtime_manuscript_compile": {kind: 'json', codec: defineSerde<CommandResult<"cancel_runtime_manuscript_compile">>(unitResultShape)},
-  "get_runtime_manuscript_compile_run": {kind: 'json', codec: defineSerde<CommandResult<"get_runtime_manuscript_compile_run">>({kind: 'ref', resolve: () => codec25.shape})},
-  "get_latest_runtime_manuscript_compile_run": {kind: 'json', codec: defineSerde<CommandResult<"get_latest_runtime_manuscript_compile_run">>({kind: 'option', item: {kind: 'ref', resolve: () => codec25.shape}})},
-  "get_latest_pdf_runtime_manuscript_compile_run": {kind: 'json', codec: defineSerde<CommandResult<"get_latest_pdf_runtime_manuscript_compile_run">>({kind: 'option', item: {kind: 'ref', resolve: () => codec25.shape}})},
-  "list_runtime_literature": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_literature">>({kind: 'array', item: {kind: 'ref', resolve: () => codec26.shape}})},
-  "list_runtime_trashed_literature": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_trashed_literature">>({kind: 'array', item: {kind: 'ref', resolve: () => codec26.shape}})},
-  "get_runtime_literature_item": {kind: 'json', codec: defineSerde<CommandResult<"get_runtime_literature_item">>({kind: 'ref', resolve: () => codec26.shape})},
-  "save_runtime_literature_item": {kind: 'json', codec: defineSerde<CommandResult<"save_runtime_literature_item">>({kind: 'ref', resolve: () => codec26.shape})},
-  "list_runtime_duplicate_candidates": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_duplicate_candidates">>({kind: 'array', item: {kind: 'ref', resolve: () => codec27.shape}})},
-  "list_runtime_merge_operations": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_merge_operations">>({kind: 'array', item: {kind: 'ref', resolve: () => codec28.shape}})},
-  "undo_runtime_merge_operation": {kind: 'json', codec: defineSerde<CommandResult<"undo_runtime_merge_operation">>(unitResultShape)},
-  "merge_runtime_duplicate_candidate": {kind: 'json', codec: defineSerde<CommandResult<"merge_runtime_duplicate_candidate">>({kind: 'ref', resolve: () => codec28.shape})},
-  "apply_runtime_literature_lifecycle": {kind: 'json', codec: defineSerde<CommandResult<"apply_runtime_literature_lifecycle">>(unitResultShape)},
-  "apply_runtime_literature_metadata": {kind: 'json', codec: defineSerde<CommandResult<"apply_runtime_literature_metadata">>({kind: 'ref', resolve: () => codec29.shape})},
-  "apply_runtime_literature_import_jobs": {kind: 'json', codec: defineSerde<CommandResult<"apply_runtime_literature_import_jobs">>({kind: 'ref', resolve: () => codec30.shape})},
-  "list_runtime_evidence_claims": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_evidence_claims">>({kind: 'array', item: {kind: 'ref', resolve: () => codec31.shape}})},
-  "list_runtime_evidence_sources": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_evidence_sources">>({kind: 'array', item: {kind: 'ref', resolve: () => codec32.shape}})},
-  "list_runtime_claim_evidence": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_claim_evidence">>({kind: 'array', item: {kind: 'ref', resolve: () => codec33.shape}})},
-  "list_runtime_evidence_matrices": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_evidence_matrices">>({kind: 'array', item: {kind: 'ref', resolve: () => codec34.shape}})},
-  "save_runtime_evidence_claim": {kind: 'json', codec: defineSerde<CommandResult<"save_runtime_evidence_claim">>({kind: 'ref', resolve: () => codec31.shape})},
-  "link_runtime_claim_to_anchor": {kind: 'json', codec: defineSerde<CommandResult<"link_runtime_claim_to_anchor">>({kind: 'ref', resolve: () => codec33.shape})},
-  "create_runtime_claim_with_evidence": {kind: 'json', codec: defineSerde<CommandResult<"create_runtime_claim_with_evidence">>({kind: 'ref', resolve: () => codec31.shape})},
-  "list_runtime_derived_research_views": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_derived_research_views">>({kind: 'array', item: {kind: 'ref', resolve: () => codec35.shape}})},
-  "save_runtime_derived_research_view": {kind: 'json', codec: defineSerde<CommandResult<"save_runtime_derived_research_view">>({kind: 'ref', resolve: () => codec35.shape})},
-  "list_runtime_evidence_matrix_cells": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_evidence_matrix_cells">>({kind: 'array', item: {kind: 'ref', resolve: () => codec36.shape}})},
-  "save_runtime_evidence_matrix": {kind: 'json', codec: defineSerde<CommandResult<"save_runtime_evidence_matrix">>({kind: 'ref', resolve: () => codec34.shape})},
-  "save_runtime_evidence_matrix_cell": {kind: 'json', codec: defineSerde<CommandResult<"save_runtime_evidence_matrix_cell">>({kind: 'ref', resolve: () => codec36.shape})},
-  "list_runtime_reference_records": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_reference_records">>({kind: 'array', item: {kind: 'ref', resolve: () => codec37.shape}})},
-  "save_runtime_reference_record": {kind: 'json', codec: defineSerde<CommandResult<"save_runtime_reference_record">>({kind: 'ref', resolve: () => codec37.shape})},
-  "search_runtime_research_concepts": {kind: 'json', codec: defineSerde<CommandResult<"search_runtime_research_concepts">>({kind: 'array', item: {kind: 'ref', resolve: () => codec38.shape}})},
-  "save_runtime_research_concept": {kind: 'json', codec: defineSerde<CommandResult<"save_runtime_research_concept">>({kind: 'ref', resolve: () => codec38.shape})},
-  "capture_runtime_research_concept_usage": {kind: 'json', codec: defineSerde<CommandResult<"capture_runtime_research_concept_usage">>({kind: 'ref', resolve: () => codec39.shape})},
-  "save_runtime_structured_reading_unit": {kind: 'json', codec: defineSerde<CommandResult<"save_runtime_structured_reading_unit">>({kind: 'ref', resolve: () => codec40.shape})},
-  "list_runtime_structured_reading_units": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_structured_reading_units">>({kind: 'array', item: {kind: 'ref', resolve: () => codec40.shape}})},
-  "attach_runtime_pdf_path": {kind: 'json', codec: defineSerde<CommandResult<"attach_runtime_pdf_path">>({kind: 'ref', resolve: () => codec41.shape})},
-  "rename_runtime_literature_attachment": {kind: 'json', codec: defineSerde<CommandResult<"rename_runtime_literature_attachment">>(unitResultShape)},
-  "remove_runtime_literature_attachment": {kind: 'json', codec: defineSerde<CommandResult<"remove_runtime_literature_attachment">>({kind: 'ref', resolve: () => codec42.shape})},
-  "read_runtime_attachment": {kind: 'bytes'},
-  "reveal_runtime_attachments_in_file_manager": {kind: 'json', codec: defineSerde<CommandResult<"reveal_runtime_attachments_in_file_manager">>(unitResultShape)},
-  "save_runtime_reading_state": {kind: 'json', codec: defineSerde<CommandResult<"save_runtime_reading_state">>(unitResultShape)},
-  "get_runtime_reading_state": {kind: 'json', codec: defineSerde<CommandResult<"get_runtime_reading_state">>({kind: 'option', item: {kind: 'ref', resolve: () => codec43.shape}})},
-  "runtime_attachment_is_indexed": {kind: 'json', codec: defineSerde<CommandResult<"runtime_attachment_is_indexed">>({kind: 'bool'})},
-  "index_runtime_attachment_text": {kind: 'json', codec: defineSerde<CommandResult<"index_runtime_attachment_text">>(unitResultShape)},
-  "start_runtime_pdf_import": {kind: 'json', codec: defineSerde<CommandResult<"start_runtime_pdf_import">>({kind: 'ref', resolve: () => codec44.shape})},
-  "preview_runtime_doi_metadata": {kind: 'json', codec: defineSerde<CommandResult<"preview_runtime_doi_metadata">>({kind: 'ref', resolve: () => codec45.shape})},
-  "decide_runtime_duplicate_candidate": {kind: 'json', codec: defineSerde<CommandResult<"decide_runtime_duplicate_candidate">>(unitResultShape)},
-  "read_runtime_nal_query_collections": {kind: 'json', codec: defineSerde<CommandResult<"read_runtime_nal_query_collections">>({kind: 'ref', resolve: () => codec46.shape})},
-  "read_runtime_nal_network": {kind: 'json', codec: defineSerde<CommandResult<"read_runtime_nal_network">>({kind: 'ref', resolve: () => codec47.shape})},
-  "ensure_runtime_nal_annotation": {kind: 'json', codec: defineSerde<CommandResult<"ensure_runtime_nal_annotation">>({kind: 'ref', resolve: () => codec48.shape})},
-  "mutate_runtime_nal_network": {kind: 'json', codec: defineSerde<CommandResult<"mutate_runtime_nal_network">>({kind: 'ref', resolve: () => codec47.shape})},
-  "save_runtime_nal_query_collections": {kind: 'json', codec: defineSerde<CommandResult<"save_runtime_nal_query_collections">>({kind: 'ref', resolve: () => codec46.shape})},
   "hbs_read_document": {kind: 'json', codec: defineSerde<CommandResult<"hbs_read_document">>({kind: 'json'})},
   "hbs_commit_document": {kind: 'json', codec: defineSerde<CommandResult<"hbs_commit_document">>({kind: 'json'})},
   "publish_note_draft": {kind: 'json', codec: defineSerde<CommandResult<"publish_note_draft">>({kind: 'json'})},

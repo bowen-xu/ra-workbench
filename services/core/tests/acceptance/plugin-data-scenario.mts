@@ -249,7 +249,7 @@ try {
         assert.equal(reply.error.kind, 'runtime', step.name);
         if (reply.error.kind === 'runtime') assert.equal(reply.error.failure.code, 'CORE_COMMAND_UNKNOWN', step.name);
       }
-      await assert.rejects(executeCoreCommand(emptyContext, step.retiredCommand, Buffer.from('{}'), process.platform, true), UnknownCommandError, step.name);
+      await assert.rejects(executeCoreCommand(emptyContext, step.retiredCommand, Buffer.from('{}'), process.platform), UnknownCommandError, step.name);
       continue;
     }
     if (step.reopen === true) {

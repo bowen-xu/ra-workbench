@@ -44,8 +44,8 @@ async function isolated(t: TestContext): Promise<string> {
   const root = await mkdtemp(join(parent, 'app-')); t.after(() => rm(root, {recursive: true, force: true})); return root;
 }
 
-test('execution covers the 524 retained commands in source order', () => {
-  assert.equal(Object.keys(commandExecutors).length, 524);
+test('execution covers the 420 retained commands in source order', () => {
+  assert.equal(Object.keys(commandExecutors).length, 420);
   assert.deepEqual(Object.keys(commandExecutors), Object.keys(commandArgumentCodecs));
 });
 

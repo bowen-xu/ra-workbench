@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {decodeCommandArguments, isCommandName, UnknownCommandError} from '../../src/app/command-arguments.mts';
 import {commandArgumentCodecs} from '../../src/app/commands/arguments.mts';
+import {CommandByteVectorSerde} from '../../src/app/commands/byte-vector.mts';
 import {originalCommandBindings} from '../../src/app/command-bindings.mts';
 import {ContextConfigurationIntent} from '../../src/data-interface/sql-immediate/context-configuration.mts';
 import {PrepareRequest} from '../../src/ai/paper-reading-contracts.mts';
@@ -11,18 +12,21 @@ import {ListRequest} from '../../src/agent/catalog-commands.mts';
 const bytes = (text: string): Uint8Array => Buffer.from(text);
 const id = '20000000-0000-4000-8000-000000000001';
 
-test('all 524 retained command names and wire parameter names retain their frozen source order', async () => {
+test('all 420 retained command names and wire parameter names retain their frozen source order', async () => {
   const inventory = JSON.parse(await readFile(new URL('../../src/app/commands/arguments.sources.json', import.meta.url), 'utf8')) as {
     sourceCommit: string; commands: {name: string; source: {file: string; line: number; sha256: string; params: {name: string; type: string}[]}}[];
   };
   assert.equal(inventory.sourceCommit, 'c54f79601cc6bd5fb778b939535a4ef95dd32d70');
   const names = Object.keys(commandArgumentCodecs);
-  assert.equal(names.length, 524);
-  // The runtime plugin operations left the renderer bindings; they stay in the
-  // frozen argument table and are reached only through `request_plugin_operation`.
+  assert.equal(names.length, 420);
+  // Retired runtime plugin operations are completely removed from Core command tables
+  // after PluginNativeOperationService retirement; they run only through `request_plugin_operation`.
   const bound: readonly string[] = originalCommandBindings.map(binding => binding.name);
   assert.equal(bound.includes('list_runtime_manuscripts'), false);
   assert.equal(bound.includes('list_runtime_literature'), false);
+  assert.equal(isCommandName('list_runtime_manuscripts'), false);
+  assert.equal(isCommandName('list_runtime_literature'), false);
+  assert.deepEqual(names, bound);
   for (const binding of originalCommandBindings) assert.ok(isCommandName(binding.name));
   assert.deepEqual(names, inventory.commands.map(command => command.name));
   for (const command of inventory.commands) {
@@ -79,14 +83,10 @@ test('ResourceId uses the original u32 contract and rejects floats even when int
   }
 });
 
-test('optional enum arguments keep all original variants and missing/null semantics', () => {
-  // Use the original signature's argument names, independently of TS local variable names.
-  const head = '"packageKey":"package","retryErrors":false';
-  for (const scope of ['active', 'archived', 'live']) {
-    assert.equal(decodeCommandArguments('prepare_runtime_writing_note_catalog', bytes(`{${head},"scope":"${scope}"}`)).scope, scope);
-  }
-  assert.equal(decodeCommandArguments('prepare_runtime_writing_note_catalog', bytes(`{${head}}`)).scope, null);
-  assert.throws(() => decodeCommandArguments('prepare_runtime_writing_note_catalog', bytes(`{${head},"scope":"other"}`)));
+test('optional enum/object arguments keep missing/null semantics and reject unknown values', () => {
+  assert.equal(decodeCommandArguments('list_note_pages', bytes('{}')).query, null);
+  assert.equal(decodeCommandArguments('list_note_pages', bytes('{"query":null}')).query, null);
+  assert.throws(() => decodeCommandArguments('list_note_pages', bytes('{"query":"other"}')));
 });
 
 test('nullable u16 limits retain their upper bound', () => {
@@ -99,16 +99,15 @@ test('nullable u16 limits retain their upper bound', () => {
 test('signed integers and float arguments preserve original JSON number categories', () => {
   assert.equal(decodeCommandArguments('structured_get_resource_version', bytes('{"resourceId":"resource","revision":9223372036854775807}')).revision, 9223372036854775807n);
   assert.throws(() => decodeCommandArguments('structured_get_resource_version', bytes('{"resourceId":"resource","revision":1.0}')));
-  const result = decodeCommandArguments('inverse_runtime_manuscript_synctex', bytes('{"packageKey":"package","runId":"run","page":1,"x":1,"y":-0.0}'));
+  const synctexHead = '"resultId":"res","conversationId":"conv","requestId":"req","turnId":"turn","contextSnapshotId":"snap","manuscriptId":"ms","leaseId":"lease","manifestHash":"hash"';
+  const result = decodeCommandArguments('inverse_agent_compile_synctex', bytes(`{${synctexHead},"page":1,"x":1,"y":-0.0}`));
   assert.equal(result.x, 1);
   assert.ok(Object.is(result.y, -0));
 });
 
-test('byte-vector command arguments reconstruct Uint8Array without accepting float bytes', () => {
-  const head = '"packageKey":"package","manuscriptId":"manuscript","displayName":"asset","mimeType":"image/png"';
-  const result = decodeCommandArguments('import_runtime_writing_note_asset', bytes(`{${head},"bytes":[0,128,255]}`));
-  assert.deepEqual(result.bytes, new Uint8Array([0,128,255]));
-  assert.throws(() => decodeCommandArguments('import_runtime_writing_note_asset', bytes(`{${head},"bytes":[1.0]}`)));
+test('byte-vector codec reconstructs Uint8Array without accepting float bytes', () => {
+  assert.deepEqual(CommandByteVectorSerde.decode(bytes('[0,128,255]')), new Uint8Array([0, 128, 255]));
+  assert.throws(() => CommandByteVectorSerde.decode(bytes('[1.0]')));
 });
 
 test('original request methods and exact nested integers survive the common command boundary', () => {

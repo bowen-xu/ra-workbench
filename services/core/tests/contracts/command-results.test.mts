@@ -14,21 +14,17 @@ import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 const id = '20000000-0000-4000-8000-000000000001';
 const text = (value: Uint8Array): string => Buffer.from(value).toString();
 
-test('all 524 retained results have a wire binding in original order, with the original binary exception', () => {
+test('all 420 retained results have a wire binding in original order', () => {
   assert.deepEqual(Object.keys(commandResultCodecs), Object.keys(commandArgumentCodecs));
-  assert.equal(Object.keys(commandResultCodecs).length, 524);
-  assert.deepEqual(Object.entries(commandResultCodecs).filter(([, value]) => value.kind === 'bytes').map(([name]) => name), ['read_runtime_attachment']);
+  assert.equal(Object.keys(commandResultCodecs).length, 420);
+  assert.deepEqual(Object.entries(commandResultCodecs).filter(([, value]) => (value.kind as string) === 'bytes'), []);
   assert.throws(() => encodeCoreCommandResult('toString', null), UnknownCommandError);
+  assert.throws(() => encodeCoreCommandResult('read_runtime_attachment', new Uint8Array([1])), UnknownCommandError);
 });
 
-test('binary responses copy only the exact view while Vec<u8> stays a JSON array', () => {
-  const backing = new Uint8Array([99, 1, 2, 255, 99]);
-  const encoded = encodeCoreCommandResult('read_runtime_attachment', backing.subarray(1, 4));
-  assert.equal(encoded.kind, 'bytes'); assert.deepEqual(encoded.bytes, new Uint8Array([1, 2, 255]));
-  backing.fill(0); assert.deepEqual(encoded.bytes, new Uint8Array([1, 2, 255]));
+test('Vec<u8> command results stay JSON byte arrays', () => {
   const array = encodeCoreCommandResult('read_note_asset', new Uint8Array([0, 128, 255]));
   assert.equal(array.kind, 'json'); assert.equal(text(array.bytes), '[0,128,255]');
-  assert.throws(() => encodeCoreCommandResult('read_runtime_attachment', [1, 2, 255]));
 });
 
 test('unit and primitive results retain null, boolean and exact integer contracts', () => {
@@ -73,7 +69,7 @@ test('configuration states retain tagged variants, nullable observations and BTr
 test('existing finite output codecs are selected for optional unions and inline runtime types', () => {
   assert.equal(text(encodeCoreCommandResult('agent_find_writing_proposal_application', null).bytes), 'null');
   assert.equal(text(encodeCoreCommandResult('agent_read_writing_queued_compaction', null).bytes), 'null');
-  const value = encodeCoreCommandResult('forward_runtime_manuscript_synctex', [{page: 1, x: 1, y: -0, width: 2, height: 3}]);
+  const value = encodeCoreCommandResult('forward_agent_compile_synctex', [{page: 1, x: 1, y: -0, width: 2, height: 3}]);
   assert.equal(text(value.bytes), '[{"page":1,"x":1.0,"y":-0.0,"width":2.0,"height":3.0}]');
   assert.equal(text(encodeCoreCommandResult('system_documents_pending', [{id: 'request', conversationId: 'conversation', documentId: 'document', name: 'name', path: 'path', before: 'before', after: 'after'}]).bytes), '[{"id":"request","conversationId":"conversation","documentId":"document","name":"name","path":"path","before":"before","after":"after"}]');
 });
