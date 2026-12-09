@@ -26,13 +26,12 @@ export class NativeTerminationDiagnostic {
 }
 const OPTIONAL_FIELDS = ['packageKey', 'instanceId', 'requestId', 'operationId', 'exitCode', 'signal', 'cleanupError', 'terminationError', 'dataError',
   'saveOutcome', 'saveDatabaseError', 'saveRollbackError', 'queryOutcome', 'queryDatabaseError',
-  'evidenceMatrix', 'attachments', 'currentRevision', 'paperPreparation', 'readingUnits', 'paperConfirmation'] as const;
+  'evidenceMatrix', 'attachments', 'currentRevision', 'paperPreparation', 'readingUnits'] as const;
 /** Wire observations are readonly; these fields retain the original encode-only runtime owners. */
 type OwnedDiagnostic<T> = {-readonly [Key in keyof T]: T[Key]};
 interface RuntimeDiagnosticOwners {
   evidenceMatrix: OwnedDiagnostic<StorageMutationDiagnostic>;
   readingUnits: ReadingUnitFailure;
-  paperConfirmation: OwnedDiagnostic<StorageMutationDiagnostic>;
 }
 type DiagnosticFields = {
   -readonly [Key in Exclude<keyof WireHostError, 'code' | 'message' | 'pluginId'>]:
@@ -82,7 +81,7 @@ function nativeHostErrorValue(value: unknown): JsonValue {
     // These fields instantiate this file's original generic diagnostic. Its
     // Option fields use skip_serializing_if; nested domain errors keep their
     // existing public producers through wire(), including their bigint values.
-    for (const key of ['paperConfirmation'] as const) {
+    for (const key of ['evidenceMatrix'] as const) {
       const diagnostic = value[key]; if (diagnostic === null) continue;
       if (diagnostic.revision !== null && (typeof diagnostic.revision !== 'bigint' || diagnostic.revision < -9223372036854775808n || diagnostic.revision > 9223372036854775807n)) throw new TypeError(`invalid native diagnostic ${key}.revision`);
       output[key] = {phase: diagnostic.phase, outcome: wire(diagnostic.outcome),

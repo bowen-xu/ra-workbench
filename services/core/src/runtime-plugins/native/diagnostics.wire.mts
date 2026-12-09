@@ -59,7 +59,6 @@ export interface NativeHostError {
   readonly "currentRevision": (bigint | null);
   readonly "paperPreparation": (PreparationDiagnostic | null);
   readonly "readingUnits": (ReadingUnitFailure | null);
-  readonly "paperConfirmation": (StorageMutationDiagnostic | null);
 }
 
 export const NativeHostErrorSerde = defineSerde<NativeHostError>({kind:'struct',denyUnknown:false,fields:{
@@ -84,6 +83,5 @@ export const NativeHostErrorSerde = defineSerde<NativeHostError>({kind:'struct',
   "attachments": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => AttachmentFailureSerde.shape}}, skipNone: true},
   "currentRevision": {shape: {kind: 'option', item: {kind: 'i64'}}, skipNone: true},
   "paperPreparation": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => PreparationDiagnosticSerde.shape}}, skipNone: true},
-  "readingUnits": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => ReadingUnitFailureSerde.shape}}, skipNone: true},
-  "paperConfirmation": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => StorageMutationDiagnosticSerde.shape}}, skipNone: true}
+  "readingUnits": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => ReadingUnitFailureSerde.shape}}, skipNone: true}
 }});

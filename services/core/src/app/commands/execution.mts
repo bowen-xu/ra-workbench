@@ -81,7 +81,6 @@ import * as source135 from "../../ai/index.mts";
 import * as source136 from "../../ai/codex-model-catalog/commands.mts";
 import * as source138 from "../../ai/paper-context/prepare.mts";
 import * as source140 from "../../runtime-plugins/literature-analysis/commands.mts";
-import * as source142 from "../paper-confirmation.mts";
 import * as source144 from "../../notes/index.mts";
 import * as source145 from "../../notes/agent-context.mts";
 import * as source153 from "../../agent/note-queue-preview.mts";
@@ -363,11 +362,6 @@ export const commandExecutors = {
   "get_ai_run": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("get_ai_run", payload); return source135.getAiRun(context.application.state("AppStore"), context.application.state("AiRunManager"), args.runId);},
   "get_latest_ai_run": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("get_latest_ai_run", payload); return source135.getLatestAiRun(context.application.state("AppStore"), args.taskKind, args.scopeObjectId);},
   "cancel_ai_run": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("cancel_ai_run", payload); return source135.cancelAiRun(context.application.state("AppStore"), context.application.state("AiRunManager"), args.runId);},
-  "list_ai_candidates": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("list_ai_candidates", payload); return source135.listAiCandidates(context.application.state("AppStore"), args.projectId, args.paperId);},
-  "revise_ai_candidate": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("revise_ai_candidate", payload); return source135.reviseAiCandidate(context.application.state("AppStore"), args.draft);},
-  "confirm_ai_overview_fields": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("confirm_ai_overview_fields", payload); return source142.confirmAiOverviewFields(context.application.state("AppStore"), args.draft);},
-  "undo_ai_overview_confirmation": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("undo_ai_overview_confirmation", payload); return source142.undoAiOverviewConfirmation(context.application.state("AppStore"), args.draft);},
-  "record_ai_evidence_inspection": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("record_ai_evidence_inspection", payload); return source135.recordAiEvidenceInspection(context.application.state("AppStore"), args.candidateId, args.candidateRevision, args.evidenceItemId);},
   "create_project": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("create_project", payload); return source131.createProject(context.application.state("AppStore"), args.draft);},
   "list_note_pages": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("list_note_pages", payload); return source144.listNotePages(context.application.state("AppStore"), args.query);},
   "list_note_favorites": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_note_favorites", payload); return source144.listNoteFavorites(context.application.state("AppStore"));},

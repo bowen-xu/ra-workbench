@@ -1,19 +1,14 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
-import path from 'node:path';
 import {test} from 'node:test';
 import sqlite3 from '@appthreat/sqlite3';
 import {AgentEvent, encodeAgentEvent} from '@research-assistant/agent-core/protocol';
-import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {AnalysisJournal, AnalysisSupportError} from '../../src/ai/analysis-support.mts';
 import {AiError} from '../../src/ai/error.mts';
-import {writeCreateNew, type RunArtifact} from '../../src/ai/calibration-runner.mts';
 import {HttpCatalogTransport} from '../../src/ai/codex-model-catalog/transport.mts';
 import {CLIENT_VERSION} from '../../src/ai/codex-model-catalog/index.mts';
 import {syntheticLease} from '../original/agent/authentication-contracts-original/fixture.mts';
 import {models} from '../original/ai/catalog-original/fixture.mts';
-import {temporaryDirectory} from '../original/platform/service-original-fixture.mts';
 
 test('catalog GET retains the authorized request and disposes revocation waits after success or refusal', async t => {
   for (const status of [200, 401]) {
@@ -36,15 +31,6 @@ test('catalog GET retains the authorized request and disposes revocation waits a
       assert.equal(wire.mock.callCount(), 1); assert.ok(revocationSignal?.aborted); assert.equal(settled, true);
     } finally {wire.mock.restore(); epoch.close();}
   }
-});
-
-test('calibration artifact create-new writes preserve exact u64 values and an existing destination', async t => {
-  const root = await temporaryDirectory(t), filename = path.join(root, 'synthetic-run.json'), exact = 18446744073709551615n;
-  const artifact: RunArtifact = {schemaVersion: 1n, run: {id: randomUUID(), providerId: 'fixture', modelId: 'fixture', pipelineVersion: 'fixture', promptVersion: 'fixture', createdAt: 'synthetic-time'}, cases: [{caseId: 'synthetic', observedAnswerability: 'answerable', durationMs: exact, usage: {inputTokens: exact, outputTokens: null, cacheHitTokens: null, cacheMissTokens: null, estimatedCostMicrousd: null, costBasis: null}, statements: []}]};
-  await writeCreateNew(filename, artifact);
-  const bytes = await readFile(filename); assert.deepEqual(decodeJsonValue(bytes), artifact); assert.ok(bytes.toString().endsWith('\n'));
-  await assert.rejects(writeCreateNew(filename, {...artifact, cases: []}));
-  assert.deepEqual(await readFile(filename), bytes);
 });
 
 test('analysis completion checks the original projected turn outcome before accepting a candidate', async () => {

@@ -539,6 +539,9 @@ await serveBackend({
   async read_artifact({payload, callParticipant}) {
     return callParticipant('core.ai-artifacts', 'readCandidate', payload);
   },
+  async set_state({payload, callParticipant}) {
+    return callParticipant('core.ai-artifacts', 'setReviewState', payload);
+  },
   async illegal_read_write({payload, callParticipant}) {
     return callParticipant('core.ai-artifacts', 'saveEvidenceBundle', payload);
   },
@@ -564,6 +567,7 @@ await serveBackend({
       ['prepare_artifact', 'read'],
       ['commit_artifact', 'write'],
       ['revise_artifact', 'write'],
+      ['set_state', 'write'],
       ['read_artifact', 'read'],
       ['illegal_read_write', 'read'],
     ],
@@ -652,6 +656,27 @@ await serveBackend({
     (cause: unknown) => cause instanceof PluginDeclaredError && cause.code === 'revision_conflict',
   );
 
+  const updatedState = await h.pluginData.run({
+    packageKey: pkg.packageKey,
+    capability: ARTIFACT_CAP,
+    operation: 'set_state',
+    payload: {candidateId: read1.candidate.id, reviewState: 'accepted_after_edit'},
+    requestId: 'state-req-1',
+  }) as {candidateId: string; reviewState: string};
+  assert.equal(updatedState.candidateId, read1.candidate.id);
+  assert.equal(updatedState.reviewState, 'accepted_after_edit');
+
+  await assert.rejects(
+    h.pluginData.run({
+      packageKey: pkg.packageKey,
+      capability: ARTIFACT_CAP,
+      operation: 'set_state',
+      payload: {candidateId: read1.candidate.id, reviewState: 'invalid_state'},
+      requestId: 'state-req-2',
+    }),
+    (cause: unknown) => cause instanceof PluginDeclaredError && cause.code === 'invalid_input',
+  );
+
   // Read-only operation cannot invoke write participant action.
   await assert.rejects(
     h.pluginData.run({
@@ -676,7 +701,7 @@ await serveBackend({
     payload: {candidateId: read1.candidate.id},
   }) as {candidate: {currentRevision: number; reviewState: string; revision: {revision: number; editorKind: string; sourceRunId: string | null; payloadJson: string}}};
   assert.equal(readAfterReopen.candidate.currentRevision, 2);
-  assert.equal(readAfterReopen.candidate.reviewState, 'edited');
+  assert.equal(readAfterReopen.candidate.reviewState, 'accepted_after_edit');
   assert.equal(readAfterReopen.candidate.revision.editorKind, 'human');
   assert.equal(readAfterReopen.candidate.revision.sourceRunId, null);
   assert.ok(readAfterReopen.candidate.revision.payloadJson.includes('edited human summary'));

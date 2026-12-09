@@ -117,5 +117,4 @@ export {acceptAnalysisHistory} from './package/analysis-history.mts';
 export {acceptAnalysisWorkflow} from './package/analysis-workflow.mts';
 export {acceptAttachments} from './package/attachments.mts';
 export {acceptContextMetadata} from './package/context-metadata.mts';
-export {acceptPaperConfirmation} from './package/paper-confirmation.mts';
 export {acceptReadingEvidence, acceptHbsValidation, acceptUnreviewedSelection, acceptEditableTemplate, acceptPaperContext, acceptPaperContextPreview, acceptPaperContextPrepare, acceptConceptRetrieval, acceptSemanticIndex} from './package/reading-evidence.mts';

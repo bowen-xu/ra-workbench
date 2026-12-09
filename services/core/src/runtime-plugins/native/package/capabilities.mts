@@ -15,7 +15,7 @@ export function literatureMatches(actual: readonly Capability[], frontend: boole
   const allowed = [...required, sdk.catalog.CAPABILITY_ID, sdk.catalog_save.CAPABILITY_ID, sdk.duplicate_review.CAPABILITY_ID,
     sdk.metadata.CAPABILITY_ID, sdk.import_jobs.CAPABILITY_ID,
     sdk.doi_metadata.CAPABILITY_ID, sdk.reference_records.CAPABILITY_ID, sdk.evidence_matrix.CAPABILITY_ID, sdk.derived_view.manual.CAPABILITY_ID,
-    sdk.research_export.CAPABILITY_ID, sdk.paper_confirmation.wire.CAPABILITY_ID,
+    sdk.research_export.CAPABILITY_ID,
     sdk.attachments.CAPABILITY_ID, sdk.concepts.CAPABILITY_ID, sdk.reading_units.CAPABILITY_ID, 'literature.reading-evidence',
     sdk.structured_validation.CAPABILITY_ID, sdk.review_selection.CAPABILITY_ID, sdk.editable_template.CAPABILITY_ID, sdk.paper_context_wire.CAPABILITY_ID,
     sdk.paper_context_preview.CAPABILITY_ID, sdk.paper_context_prepare.CAPABILITY_ID, sdk.context_metadata.CAPABILITY_ID, sdk.analysis_history.CAPABILITY_ID,

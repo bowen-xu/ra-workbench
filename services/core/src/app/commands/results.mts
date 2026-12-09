@@ -134,8 +134,6 @@ import {AiTaskPreviewSerde as codec178} from "../../ai/model.wire.mts";
 import {AiRunSerde as codec179} from "../../ai/model.wire.mts";
 import {PaperAiReadingPrepareResultSerde as codec180} from "../../ai/paper-reading-contracts.wire.mts";
 import {PaperAnalysisWorkflowSerde as codec181} from "@research-assistant/workbench-backend-sdk/analysis-history/contracts";
-import {AiCandidateSerde as codec182} from "@research-assistant/workbench-backend-sdk/candidate-review/contracts";
-import {AiOverviewConfirmationResultSerde as codec183} from "@research-assistant/workbench-backend-sdk/paper-confirmation/contracts";
 import {NotePageSerde as codec186} from "../../notes/model.mts";
 import {NoteDocumentSnapshotSerde as codec187} from "../../notes/model.mts";
 import {LiteratureNoteSummarySerde as codec188} from "../../notes/command-results.mts";
@@ -432,11 +430,6 @@ export const commandResultCodecs = {
   "get_ai_run": {kind: 'json', codec: defineSerde<CommandResult<"get_ai_run">>({kind: 'ref', resolve: () => codec179.shape})},
   "get_latest_ai_run": {kind: 'json', codec: defineSerde<CommandResult<"get_latest_ai_run">>({kind: 'option', item: {kind: 'ref', resolve: () => codec179.shape}})},
   "cancel_ai_run": {kind: 'json', codec: defineSerde<CommandResult<"cancel_ai_run">>({kind: 'bool'})},
-  "list_ai_candidates": {kind: 'json', codec: defineSerde<CommandResult<"list_ai_candidates">>({kind: 'array', item: {kind: 'ref', resolve: () => codec182.shape}})},
-  "revise_ai_candidate": {kind: 'json', codec: defineSerde<CommandResult<"revise_ai_candidate">>({kind: 'ref', resolve: () => codec182.shape})},
-  "confirm_ai_overview_fields": {kind: 'json', codec: defineSerde<CommandResult<"confirm_ai_overview_fields">>({kind: 'ref', resolve: () => codec183.shape})},
-  "undo_ai_overview_confirmation": {kind: 'json', codec: defineSerde<CommandResult<"undo_ai_overview_confirmation">>({kind: 'ref', resolve: () => codec183.shape})},
-  "record_ai_evidence_inspection": {kind: 'json', codec: defineSerde<CommandResult<"record_ai_evidence_inspection">>({kind: 'bool'})},
   "create_project": {kind: 'json', codec: defineSerde<CommandResult<"create_project">>({kind: 'ref', resolve: () => codec155.shape})},
   "list_note_pages": {kind: 'json', codec: defineSerde<CommandResult<"list_note_pages">>({kind: 'array', item: {kind: 'ref', resolve: () => codec186.shape}})},
   "list_note_favorites": {kind: 'json', codec: defineSerde<CommandResult<"list_note_favorites">>({kind: 'array', item: {kind: 'string'}})},

@@ -14,8 +14,8 @@ for (const entry of ['agent/writing-discard-commands.mts', 'agent/writing-discar
       const {originalCommandBindings: bindings} = await import('./services/core/src/app/command-bindings.mts');
       const {run} = await import('./services/core/src/app/bootstrap.mts');
       // Bindings exclude the retired runtime operations and legacy export commands.
-      assert.equal(bindings.length, 350);
-      assert.equal(new Set(bindings.map(binding => binding.name)).size, 350);
+      assert.equal(bindings.length, 345);
+      assert.equal(new Set(bindings.map(binding => binding.name)).size, 345);
       assert.ok(bindings.every(binding => typeof binding.handler === 'function'));
       assert.equal(typeof run, 'function');
       const resource = await import('./services/core/src/agent/resource-management.mts');

@@ -7,8 +7,7 @@ export type AiAssistanceGateway = Pick<CoreAiAssistanceGateway,
   "getLlmConfiguration" | "fetchLlmProviderModels" | "saveLlmModelRoutes" |
   "previewTask" | "startRun" | "getRun" | "cancelRun" | "getLatestRun" |
   "startPaperAnalysis" | "cancelPaperAnalysis" | "getLatestPaperAnalysisWorkflow" |
-  "listCandidates" | "reviseCandidate" | "confirmOverviewFields" |
-  "undoOverviewConfirmation" | "recordEvidenceInspection" | "preparePaperReadingContext" |
+  "preparePaperReadingContext" |
   "previewConceptRetrieval" | "cancelConceptRetrievalPreview"
 >;
 
@@ -32,11 +31,6 @@ export function getAiAssistanceGateway(): AiAssistanceGateway {
     get startPaperAnalysis() { return wide.startPaperAnalysis; },
     get cancelPaperAnalysis() { return wide.cancelPaperAnalysis; },
     get getLatestPaperAnalysisWorkflow() { return wide.getLatestPaperAnalysisWorkflow; },
-    get listCandidates() { return wide.listCandidates; },
-    get reviseCandidate() { return wide.reviseCandidate; },
-    get confirmOverviewFields() { return wide.confirmOverviewFields; },
-    get undoOverviewConfirmation() { return wide.undoOverviewConfirmation; },
-    get recordEvidenceInspection() { return wide.recordEvidenceInspection; },
     get preparePaperReadingContext() { return wide.preparePaperReadingContext; },
     get previewConceptRetrieval() { return wide.previewConceptRetrieval; },
     get cancelConceptRetrievalPreview() { return wide.cancelConceptRetrievalPreview; },

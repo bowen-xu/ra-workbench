@@ -16,7 +16,6 @@ import * as commandSource15 from "../../ai/index.mts";
 import * as commandSource16 from "../../ai/codex-model-catalog/commands.mts";
 import * as commandSource18 from "../../ai/paper-context/prepare.mts";
 import * as commandSource20 from "../../runtime-plugins/literature-analysis/commands.mts";
-import * as commandSource22 from "../paper-confirmation.mts";
 import * as commandSource24 from "../../notes/index.mts";
 import * as commandSource25 from "../../notes/agent-context.mts";
 import * as commandSource27 from "../../notes/reading-agent-context.mts";
@@ -107,11 +106,6 @@ export const applicationCommands = [
   {order: 383, name: "get_ai_run", guard: null, handler: commandSource15.getAiRun},
   {order: 384, name: "get_latest_ai_run", guard: null, handler: commandSource15.getLatestAiRun},
   {order: 386, name: "cancel_ai_run", guard: null, handler: commandSource15.cancelAiRun},
-  {order: 387, name: "list_ai_candidates", guard: null, handler: commandSource15.listAiCandidates},
-  {order: 388, name: "revise_ai_candidate", guard: null, handler: commandSource15.reviseAiCandidate},
-  {order: 389, name: "confirm_ai_overview_fields", guard: null, handler: commandSource22.confirmAiOverviewFields},
-  {order: 390, name: "undo_ai_overview_confirmation", guard: null, handler: commandSource22.undoAiOverviewConfirmation},
-  {order: 397, name: "record_ai_evidence_inspection", guard: null, handler: commandSource15.recordAiEvidenceInspection},
   {order: 402, name: "create_project", guard: null, handler: commandSource11.createProject},
   {order: 403, name: "list_note_pages", guard: null, handler: commandSource24.listNotePages},
   {order: 404, name: "list_note_favorites", guard: null, handler: commandSource24.listNoteFavorites},

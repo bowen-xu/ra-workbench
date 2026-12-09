@@ -12,6 +12,7 @@ const KIND_PATTERN = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/u;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/iu;
 const BUNDLE_VALIDATION_STATUSES = new Set(['valid', 'partial', 'invalid']);
 const REVISE_REVIEW_STATES = new Set(['edited', 'unreviewed']);
+const ALL_REVIEW_STATES = new Set(['unreviewed', 'edited', 'accepted_unchanged', 'accepted_after_edit', 'rejected']);
 
 function sha256Hex(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');
@@ -261,6 +262,35 @@ export function registerCoreAiArtifactsParticipant(registry: PluginParticipantRe
           currentRevision: nextRevision,
           reviewState,
           payloadHash: encoded.hash,
+          updatedAt: row ? String(row.updated_at) : '',
+        };
+      },
+    },
+
+    setReviewState: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '审查状态更新请求无效。');
+        const candidateId = requirePayloadString(record, 'candidateId', '候选标识无效。').trim();
+        const reviewState = requirePayloadString(record, 'reviewState', '审查状态无效。').trim();
+        if (candidateId.length === 0) throw new ParticipantError('invalid_input', '候选标识不能为空。');
+        if (!ALL_REVIEW_STATES.has(reviewState)) {
+          throw new ParticipantError('invalid_input', '候选审查状态不受支持。');
+        }
+        const updated = await context.db.run(
+          "update ai_candidates set review_state = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') where id = ?2",
+          [reviewState, candidateId],
+        );
+        if (Number(updated.changes) !== 1) {
+          throw new ParticipantError('not_found', '候选记录不存在。');
+        }
+        const row = await context.db.get<{updated_at: string}>(
+          'select updated_at from ai_candidates where id = ?1',
+          candidateId,
+        );
+        return {
+          candidateId,
+          reviewState,
           updatedAt: row ? String(row.updated_at) : '',
         };
       },

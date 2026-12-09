@@ -117,9 +117,6 @@ import {LlmProviderConfigDraftSerde as codec149} from "../../ai/model.wire.mts";
 import {LlmModelRouteDraftSerde as codec150} from "../../ai/model.wire.mts";
 import {AiTaskSpecDraftSerde as codec152} from "@research-assistant/workbench-backend-sdk/generation";
 import {PaperAnalysisStartDraftSerde as codec153} from "../../ai/paper-analysis-contracts.wire.mts";
-import {AiCandidateRevisionDraftSerde as codec154} from "@research-assistant/workbench-backend-sdk/candidate-review/contracts";
-import {AiOverviewFieldConfirmationDraftSerde as codec155} from "@research-assistant/workbench-backend-sdk/paper-confirmation/contracts";
-import {AiOverviewConfirmationUndoDraftSerde as codec156} from "@research-assistant/workbench-backend-sdk/paper-confirmation/contracts";
 import {ProjectDraftSerde as codec166} from "../../project.mts";
 import {NoteListQuerySerde as codec167} from "../../notes/model.mts";
 import {ReorderFavoritesSerde as codec168} from "../../notes/favorites.mts";
@@ -243,7 +240,6 @@ import type * as source135 from "../../ai/index.mts";
 import type * as source136 from "../../ai/codex-model-catalog/commands.mts";
 import type * as source138 from "../../ai/paper-context/prepare.mts";
 import type * as source140 from "../../runtime-plugins/literature-analysis/commands.mts";
-import type * as source142 from "../paper-confirmation.mts";
 import type * as source144 from "../../notes/index.mts";
 import type * as source145 from "../../notes/agent-context.mts";
 import type * as source153 from "../../agent/note-queue-preview.mts";
@@ -522,11 +518,6 @@ export const commandArgumentCodecs = {
   "get_ai_run": defineSerde<{readonly "runId": Parameters<typeof source135.getAiRun>[2]}>({kind: 'struct', denyUnknown: false, fields: {"runId": {shape: {kind: 'string'}}}}),
   "get_latest_ai_run": defineSerde<{readonly "taskKind": Parameters<typeof source135.getLatestAiRun>[1]; readonly "scopeObjectId": Parameters<typeof source135.getLatestAiRun>[2]}>({kind: 'struct', denyUnknown: false, fields: {"taskKind": {shape: {kind: 'string'}}, "scopeObjectId": {shape: {kind: 'string'}}}}),
   "cancel_ai_run": defineSerde<{readonly "runId": Parameters<typeof source135.cancelAiRun>[2]}>({kind: 'struct', denyUnknown: false, fields: {"runId": {shape: {kind: 'string'}}}}),
-  "list_ai_candidates": defineSerde<{readonly "projectId": Parameters<typeof source135.listAiCandidates>[1]; readonly "paperId": Parameters<typeof source135.listAiCandidates>[2]}>({kind: 'struct', denyUnknown: false, fields: {"projectId": {shape: {kind: 'option', item: {kind: 'string'}}}, "paperId": {shape: {kind: 'option', item: {kind: 'string'}}}}}),
-  "revise_ai_candidate": defineSerde<{readonly "draft": Parameters<typeof source135.reviseAiCandidate>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec154.shape}}}}),
-  "confirm_ai_overview_fields": defineSerde<{readonly "draft": Parameters<typeof source142.confirmAiOverviewFields>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec155.shape}}}}),
-  "undo_ai_overview_confirmation": defineSerde<{readonly "draft": Parameters<typeof source142.undoAiOverviewConfirmation>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec156.shape}}}}),
-  "record_ai_evidence_inspection": defineSerde<{readonly "candidateId": Parameters<typeof source135.recordAiEvidenceInspection>[1]; readonly "candidateRevision": Parameters<typeof source135.recordAiEvidenceInspection>[2]; readonly "evidenceItemId": Parameters<typeof source135.recordAiEvidenceInspection>[3]}>({kind: 'struct', denyUnknown: false, fields: {"candidateId": {shape: {kind: 'string'}}, "candidateRevision": {shape: {kind: 'i64'}}, "evidenceItemId": {shape: {kind: 'string'}}}}),
   "create_project": defineSerde<{readonly "draft": Parameters<typeof source131.createProject>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec166.shape}}}}),
   "list_note_pages": defineSerde<{readonly "query": Parameters<typeof source144.listNotePages>[1]}>({kind: 'struct', denyUnknown: false, fields: {"query": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => codec167.shape}}}}}),
   "list_note_favorites": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),

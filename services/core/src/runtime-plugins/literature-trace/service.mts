@@ -42,7 +42,6 @@ import {writeTextResource as writeTextResourceImpl} from './service/structured-h
 import {admitAnalysisOverview as admitAnalysisOverviewImpl} from './service/analysis-workflow/overview/admission.mts';
 import {buildAnalysisOverviewTask as buildAnalysisOverviewTaskImpl} from './service/analysis-workflow/overview.mts';
 import {loadDoclingSnapshot as loadDoclingSnapshotImpl} from './service/analysis-workflow/docling/context.mts';
-import {paperConfirmation as paperConfirmationImpl} from './service/paper-confirmation/runner.mts';
 import {persistAnalysisDoclingEvidence as persistAnalysisDoclingEvidenceImpl} from './service/analysis-workflow/docling/evidence.mts';
 import {prepareDoclingContext as prepareDoclingContextImpl} from './service/paper-prepare.mts';
 import {preparePaperContext as preparePaperContextImpl} from './service/paper-prepare.mts';
@@ -51,7 +50,6 @@ import {previewAnalysisOverview as previewAnalysisOverviewImpl} from './service/
 import {previewPaperContext as previewPaperContextImpl} from './service/paper-preview.mts';
 import {renderAnalysisTaskPrompt as renderAnalysisTaskPromptImpl} from './service/analysis-workflow/prompt.mts';
 import {renderDoclingOverviewPrompt as renderDoclingOverviewPromptImpl} from './service/analysis-workflow/docling.mts';
-import {reviseAnalysisCandidate as reviseAnalysisCandidateImpl} from './service/analysis-workflow/candidate/revision.mts';
 export {SourceReadError} from './service/structured-source.mts';
 export type {AttemptFailure} from './service/analysis-workflow/failure.mts';
 import {semanticIndexRequest as semanticIndexRequestImpl} from './service/semantic-index-runtime.mts';
@@ -172,9 +170,6 @@ export class LiteratureTraceService {
   loadDoclingSnapshot(...args: WithoutOwner<Parameters<typeof loadDoclingSnapshotImpl>>): ReturnType<typeof loadDoclingSnapshotImpl> {
     return loadDoclingSnapshotImpl(this, ...args);
   }
-  paperConfirmation(...args: WithoutOwner<Parameters<typeof paperConfirmationImpl>>): ReturnType<typeof paperConfirmationImpl> {
-    return paperConfirmationImpl(this, ...args);
-  }
   persistAnalysisDoclingEvidence(...args: WithoutOwner<Parameters<typeof persistAnalysisDoclingEvidenceImpl>>): ReturnType<typeof persistAnalysisDoclingEvidenceImpl> {
     return persistAnalysisDoclingEvidenceImpl(this, ...args);
   }
@@ -198,9 +193,6 @@ export class LiteratureTraceService {
   }
   renderDoclingOverviewPrompt(...args: WithoutOwner<Parameters<typeof renderDoclingOverviewPromptImpl>>): ReturnType<typeof renderDoclingOverviewPromptImpl> {
     return renderDoclingOverviewPromptImpl(this, ...args);
-  }
-  reviseAnalysisCandidate(...args: WithoutOwner<Parameters<typeof reviseAnalysisCandidateImpl>>): ReturnType<typeof reviseAnalysisCandidateImpl> {
-    return reviseAnalysisCandidateImpl(this, ...args);
   }
   static error(code: string, message: string): NativeHostError {return traceError(code, message);}
   available(): void {

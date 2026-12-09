@@ -21,8 +21,6 @@ import type {PreparedCandidate} from '../../../../../src/ai/generation-policy.mt
 import {resolveTaskScope, scopeHash, validateFixedTaskScope, validateTaskBeforePolicy, type AiTaskPreview} from '../../../../../src/ai/generation-support.mts';
 import {TaskEvidenceFacts} from '../../../../../src/ai/task-evidence-support.mts';
 import {TemplateFacts} from '../../../../../src/ai/template-facts.mts';
-import {decideWith, type GenericReviewAdapter, type ReviewPlan, type ReviewPromotion, type AiCandidate, type AiReviewDecisionDraft} from '../../../../../src/ai/review-support.mts';
-import {Flow} from '../../../../../src/ai/structured-resource-validation/flow.mts';
 export {EVIDENCE_WRITE_SQL, EVIDENCE_READ_SQL, MATRIX_SQL, DERIVED_SQL, MATRIX_CONTEXT_SQL} from './workflow-wait-fixtures-resources.mts';
 const object = (value: JsonValue | undefined): Record<string, JsonValue> => {assert.ok(isJsonObject(value)); return value;};
 const array = (value: JsonValue | undefined): JsonValue[] => {assert.ok(Array.isArray(value)); return value;};
@@ -63,10 +61,3 @@ export async function preview(db: Connection, credentials: JsonCredentialStore, 
   if (draft.taskKind === 'paper_overview') {const reference = draft.paperTemplateRef; assert.ok(reference !== null); const [revision, binding] = await new TemplateFacts(db).readingTemplate('paper'); assert.deepEqual(binding, [paperTemplateRefId(reference), paperTemplateRefRevision(reference)]); const fixed = object(structuredClone((await responses()).profile)); fixed.selectionRevision = revision; object(fixed.paperTemplate).templateResourceId = paperTemplateRefId(reference); profile = fromValue(AiOverviewProfileContextSerde, fixed);}
   const hash = scopeHash(draft, scope.items, null, profile, null); return scope.intoPreview(draft, hash, profile, null, evidence);
 }
-class Deferred implements GenericReviewAdapter<never> {
-  review(input: ReviewInputV1): ReviewDecisionV1 {return review(input);}
-  decode(_candidate: AiCandidate, value: JsonValue): CandidatePayload {return fromValue(CandidatePayloadSerde, value);}
-  projectContainsPaper(_db: Connection, _project: string, _paper: string): never {throw new Error('deferred fixture has no project');}
-  promote(_db: Connection, _plan: ReviewPlan): ReviewPromotion<never> {throw new Error('deferred fixture has no promotion');}
-}
-export async function deferCandidate(db: Connection, draft: AiReviewDecisionDraft): Promise<AiCandidate> {assert.equal(draft.action, 'defer'); assert.equal(draft.projectId, null); try {return await decideWith(db, draft, true, new Deferred());} catch (cause) {if (Flow.isStatic(cause,(error):error is AiError=>error instanceof AiError)) throw cause.intoStatic(); throw cause;}}

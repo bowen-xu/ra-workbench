@@ -1,13 +1,8 @@
 import { getAppRuntime, runtimeAgentGateway } from "../runtime/appRuntime";
 import { invoke, isDesktopRuntime } from "../runtime/platformCore";
 import type {
-  AiCandidate,
-  AiCandidateRevisionDraft,
   AiCredentialSummary,
   AiCredentialUpdate,
-  AiOverviewConfirmationResult,
-  AiOverviewConfirmationUndoDraft,
-  AiOverviewFieldConfirmationDraft,
   AiRun,
   AiTaskPreview,
   AiTaskSpecDraft,
@@ -38,11 +33,6 @@ import {
   decodePaperAiReadingPrepareResult,
   decodePaperAnalysisWorkflow,
 } from "./aiDecoders";
-import {
-  decodeAiCandidate,
-  decodeAiCandidateListBestEffort,
-  decodeAiOverviewConfirmationResult,
-} from "./aiCandidateDecoders";
 import { decodeConceptRetrievalPreview } from "./conceptRetrievalDecoders";
 
 export interface AiAssistanceGateway {
@@ -64,11 +54,6 @@ export interface AiAssistanceGateway {
   getRun(runId: string): Promise<AiRun>;
   getLatestRun(taskKind: string, scopeObjectId: string): Promise<AiRun | undefined>;
   cancelRun(runId: string): Promise<boolean>;
-  listCandidates(projectId?: string, scope?: { readonly paperId: string }): Promise<readonly AiCandidate[]>;
-  reviseCandidate(draft: AiCandidateRevisionDraft): Promise<AiCandidate>;
-  confirmOverviewFields(draft: AiOverviewFieldConfirmationDraft): Promise<AiOverviewConfirmationResult>;
-  undoOverviewConfirmation(draft: AiOverviewConfirmationUndoDraft): Promise<AiOverviewConfirmationResult>;
-  recordEvidenceInspection(candidateId: string, candidateRevision: number, evidenceItemId: string): Promise<boolean>;
   preparePaperReadingContext(paperId: string, attachmentIds: readonly string[]): Promise<PaperAiReadingPrepareResult>;
   previewConceptRetrieval(draft: ConceptRetrievalPreviewDraft): Promise<ConceptRetrievalPreview>;
   cancelConceptRetrievalPreview(clientRequestId: string): Promise<boolean>;
@@ -158,25 +143,6 @@ const desktopGateway: AiAssistanceGateway = {
     return invokeDecoded("cancel_ai_run", { runId }, (value) =>
       typeof value === "boolean" ? value : undefined);
   },
-  async listCandidates(projectId, scope) {
-    return invokeDecoded("list_ai_candidates", { projectId, ...(scope === undefined ? {} : { paperId: scope.paperId }) }, decodeAiCandidateListBestEffort);
-  },
-  async reviseCandidate(draft) {
-    return invokeDecoded("revise_ai_candidate", { draft }, decodeAiCandidate);
-  },
-  async confirmOverviewFields(draft) {
-    return invokeDecoded("confirm_ai_overview_fields", { draft }, decodeAiOverviewConfirmationResult);
-  },
-  async undoOverviewConfirmation(draft) {
-    return invokeDecoded("undo_ai_overview_confirmation", { draft }, decodeAiOverviewConfirmationResult);
-  },
-  async recordEvidenceInspection(candidateId, candidateRevision, evidenceItemId) {
-    return invokeDecoded(
-      "record_ai_evidence_inspection",
-      { candidateId, candidateRevision, evidenceItemId },
-      (value) => typeof value === "boolean" ? value : undefined,
-    );
-  },
   async preparePaperReadingContext(paperId, attachmentIds) {
     return invokeDecoded(
       "prepare_paper_ai_reading_context",
@@ -246,11 +212,6 @@ const browserGateway: AiAssistanceGateway = {
   async getRun() { return unavailable(); },
   async getLatestRun() { return undefined; },
   async cancelRun() { return unavailable(); },
-  async listCandidates() { return []; },
-  async reviseCandidate() { return unavailable(); },
-  async confirmOverviewFields() { return unavailable(); },
-  async undoOverviewConfirmation() { return unavailable(); },
-  async recordEvidenceInspection() { return unavailable(); },
   async preparePaperReadingContext() { return unavailable(); },
   async previewConceptRetrieval() { return unavailable(); },
   async cancelConceptRetrievalPreview() { return unavailable(); },
