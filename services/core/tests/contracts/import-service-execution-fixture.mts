@@ -3,8 +3,6 @@ import {copyFile, readdir} from 'node:fs/promises';
 import path from 'node:path';
 import type {TestContext} from 'node:test';
 import type {CatalogInput, CatalogOutput} from '@research-assistant/workbench-backend-sdk/catalog';
-import type {ImportedJob, PreparedBibtexV1} from '@research-assistant/workbench-backend-sdk/import-jobs';
-import {CatalogDraftSerde, type CatalogDraft} from '@research-assistant/workbench-backend-sdk/catalog-save';
 import * as sdk from '@research-assistant/workbench-backend-sdk';
 import {fixture as databaseFixture} from './attachment-pdf-execution-fixture.mts';
 import {literatureFixture, readManifest, array} from '../original/runtime-plugins/native/package-original-fixture.mts';
@@ -13,7 +11,6 @@ import {LiteratureTraceService} from '../../src/runtime-plugins/literature-trace
 import {NativeHost} from '../../src/runtime-plugins/native/transport.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
 import {NativeProfile} from '../../src/runtime-plugins/native/profile.mts';
-import {PackageImportRollback, type ImportRollback} from '../../src/runtime-plugins/literature-pdf-import/resources.mts';
 
 /** Real catalog/resource admission, Core SQLite/file owners; only the external RPC peer is synthetic. */
 export async function fixture(t: TestContext, additionalCapabilities: readonly string[] = []) {
@@ -22,10 +19,8 @@ export async function fixture(t: TestContext, additionalCapabilities: readonly s
   const directory = path.join(p.root.path, 'writing'), source = path.resolve('tests/fixtures/native-resources-v1/literature');
   for (const name of await readdir(source)) if (name.endsWith('.sql')) await copyFile(path.join(source, name), path.join(directory, 'data', name));
   const manifest = await readManifest(path.join(directory, 'manifest.json'));
-  for (const id of [sdk.attachments.CAPABILITY_ID, sdk.pdf_import.CAPABILITY_ID, sdk.import_jobs.CAPABILITY_ID, sdk.catalog.CAPABILITY_ID, sdk.catalog_save.CAPABILITY_ID, ...additionalCapabilities]) array(manifest.provides ?? null).push({id, version: 1n});
+  for (const id of [sdk.attachments.CAPABILITY_ID, sdk.catalog.CAPABILITY_ID, sdk.catalog_save.CAPABILITY_ID, ...additionalCapabilities]) array(manifest.provides ?? null).push({id, version: 1n});
   const key = await writeManifest(p.root, p.catalog, manifest), owner = new LiteratureTraceService(p.catalog);
-  // The mirrored package grants no take-back statements; an owner-free one keeps the import entries under test.
-  const rollback: ImportRollback = {referred: async () => false, forget: async () => {}}; t.mock.method(PackageImportRollback, 'load', async () => rollback);
   const database = f.store.sharedAgentConnection(), originalLock = database.lock.bind(database);
   let held = 0, recoveries = 0, starts = 0, request = 0, disposed = 0;
   t.mock.method(database, 'lock', async () => {
@@ -57,9 +52,3 @@ export async function fixture(t: TestContext, additionalCapabilities: readonly s
 }
 
 export async function rejected(action: () => Promise<unknown>): Promise<unknown> {try {await action();} catch (cause) {return cause;} return assert.fail('expected rejection');}
-export function job(id: string, state = 'queued'): ImportedJob {return {id, state, sourceKind: 'pdf', totalCount: 1n, completedCount: 0n, cancellationRequested: false, results: [], createdAt: '', updatedAt: ''};}
-/** Explicit public Native reply fixture, not a replacement policy implementation. */
-export function rejectedBibtex(draft: CatalogDraft): PreparedBibtexV1 {
-  return {entries: [{inputLabel: 'synthetic entry', rawInput: new TextDecoder().decode(CatalogDraftSerde.encode(draft)), save: {kind: 'rejected', reason: {kind: 'emptyTitle'}}}],
-    rules: {sourceKind: 'bibtex', importedState: 'imported', failedState: 'failed', finishStates: {noFailed: 'completed', noImported: 'failed', mixed: 'completed_with_errors'}, notFoundMessage: 'not found', emptyTitleMessage: 'empty title', unsupportedTypePrefix: 'unsupported: ', databaseErrorPrefix: 'database: '}};
-}

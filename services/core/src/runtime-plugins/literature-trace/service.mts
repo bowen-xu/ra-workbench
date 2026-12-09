@@ -30,8 +30,6 @@ import {TraceResources} from './data.mts';
 import {resolveAnalysisTemplate as resolveAnalysisTemplateImpl} from './service/analysis-workflow/template.mts';
 import {traceError} from './service-error.mts';
 import {attachments as attachmentsImpl} from './service/attachments.mts';
-import {applyImportJobs as applyImportJobsImpl} from './service/import-jobs.mts';
-import {startPdfImport as startPdfImportImpl} from './service/pdf-import.mts';
 import {analysisWorkflowDecision as analysisWorkflowDecisionImpl} from './service/analysis-workflow.mts';
 import {conceptRetrievalResources as conceptRetrievalResourcesImpl} from './service/concept-retrieval.mts';
 import {conceptRetrievalRule as conceptRetrievalRuleImpl} from './service/concept-retrieval.mts';
@@ -45,7 +43,6 @@ import {persistMatrixTaskEvidence as persistMatrixTaskEvidenceImpl} from './serv
 import {persistPageTaskEvidence as persistPageTaskEvidenceImpl} from './service/analysis-workflow/overview/pages.mts';
 import {persistSelectionTaskEvidence as persistSelectionTaskEvidenceImpl} from './service/analysis-workflow/overview/pages.mts';
 import {portraitEvidence as portraitEvidenceImpl} from './service/analysis-workflow/portrait.mts';
-import {purgeExpiredTrash as purgeExpiredTrashImpl} from './service/trash-cleanup.mts';
 import {readContextMetadata as readContextMetadataImpl} from './service/context-metadata.mts';
 import {readStructuredSource as readStructuredSourceImpl} from './service/structured-source.mts';
 import {readingUnits as readingUnitsImpl} from './service/reading-units.mts';
@@ -89,7 +86,6 @@ export {SourceReadError} from './service/structured-source.mts';
 export type {DecidedBibliography} from './service/bibliography.mts';
 export type {AttemptFailure} from './service/analysis-workflow/failure.mts';
 import {saveCatalog as saveCatalogImpl} from './service/save.mts';
-import {listTrashedCatalog as listTrashedCatalogImpl} from './service/catalog.mts';
 import {referenceRecords as referenceRecordsImpl} from './service/reference-records.mts';
 import {semanticIndexRequest as semanticIndexRequestImpl} from './service/semantic-index-runtime.mts';
 import {startSemanticIndexJob as startSemanticIndexJobImpl} from './service/semantic-index-runtime.mts';
@@ -163,9 +159,6 @@ export class LiteratureTraceService {
   saveCatalog(...args: WithoutOwner<Parameters<typeof saveCatalogImpl>>): ReturnType<typeof saveCatalogImpl> {
     return saveCatalogImpl(this, ...args);
   }
-  listTrashedCatalog(...args: WithoutOwner<Parameters<typeof listTrashedCatalogImpl>>): ReturnType<typeof listTrashedCatalogImpl> {
-    return listTrashedCatalogImpl(this, ...args);
-  }
   referenceRecords(...args: WithoutOwner<Parameters<typeof referenceRecordsImpl>>): ReturnType<typeof referenceRecordsImpl> {
     return referenceRecordsImpl(this, ...args);
   }
@@ -189,12 +182,6 @@ export class LiteratureTraceService {
   }
   attachments(...args: WithoutOwner<Parameters<typeof attachmentsImpl>>): ReturnType<typeof attachmentsImpl> {
     return attachmentsImpl(this, ...args);
-  }
-  applyImportJobs(...args: WithoutOwner<Parameters<typeof applyImportJobsImpl>>): ReturnType<typeof applyImportJobsImpl> {
-    return applyImportJobsImpl(this, ...args);
-  }
-  startPdfImport(...args: WithoutOwner<Parameters<typeof startPdfImportImpl>>): ReturnType<typeof startPdfImportImpl> {
-    return startPdfImportImpl(this, ...args);
   }
   analysisWorkflowDecision(...args: WithoutOwner<Parameters<typeof analysisWorkflowDecisionImpl>>): ReturnType<typeof analysisWorkflowDecisionImpl> {
     return analysisWorkflowDecisionImpl(this, ...args);
@@ -234,9 +221,6 @@ export class LiteratureTraceService {
   }
   portraitEvidence(...args: WithoutOwner<Parameters<typeof portraitEvidenceImpl>>): ReturnType<typeof portraitEvidenceImpl> {
     return portraitEvidenceImpl(this, ...args);
-  }
-  purgeExpiredTrash(...args: WithoutOwner<Parameters<typeof purgeExpiredTrashImpl>>): ReturnType<typeof purgeExpiredTrashImpl> {
-    return purgeExpiredTrashImpl(this, ...args);
   }
   readContextMetadata(...args: WithoutOwner<Parameters<typeof readContextMetadataImpl>>): ReturnType<typeof readContextMetadataImpl> {
     return readContextMetadataImpl(this, ...args);

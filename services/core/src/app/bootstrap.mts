@@ -102,8 +102,6 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   startupMark('docling-manager-opened');
   if (!store.installDoclingPreparation(DoclingPreparation.new(docling))) throw 'Docling preparation already initialized';
   const startupStore = store.clone(), startupDocling = docling;
-  try {await runtimePlugins.purgeExpiredTrashOnStartup(runtime, store);} catch (cause) {app.report(`回收站到期清理失败：${cause}`);}
-  startupMark('trash-purge-finished');
   const content = new ContentGcManager(); resources.startBackground(()=>scheduleStartupMaintenance(store.clone(), content.clone()));
   if (process.platform !== 'win32') resources.startBackground(()=>scheduleObjectRecovery(store.clone()));
   app.manage('NoteExportAssetReader', NoteExportAssetReader.forStore(store));

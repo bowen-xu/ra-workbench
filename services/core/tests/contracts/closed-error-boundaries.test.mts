@@ -8,7 +8,6 @@ import {DataError} from '../../src/data-interface/error.mts';
 import {KnowledgeRouteError} from '../../src/ai/knowledge-contracts.mts';
 import {Error as IndexError} from '../../src/runtime-plugins/literature-index/failure.mts';
 import {native as workflowNative} from '../../src/runtime-plugins/literature-analysis/workflow-failure.mts';
-import {ImportJobsProgress} from '../../src/runtime-plugins/literature-import-jobs/failure.mts';
 import {ConceptFailure} from '../../src/runtime-plugins/literature-concepts/failure.mts';
 import {ReadingUnitFailure} from '../../src/runtime-plugins/literature-reading-units/failure.mts';
 import {ReferenceFailure, ReferenceProgress} from '../../src/runtime-plugins/literature-reference-records/outcome.mts';
@@ -30,7 +29,7 @@ function dataError() {
 const nativeConversions: readonly ((cause: unknown) => unknown)[] = [
   cause => KnowledgeRouteError.from(cause),
   cause => IndexError.fromNative(cause, 'rolledBack'), cause => workflowNative(cause, 'validation', 'rolledBack'),
-  cause => new ImportJobsProgress('read').bind(cause), cause => host(receipt, packageKey, cause),
+  cause => host(receipt, packageKey, cause),
 ];
 const dataConversions: readonly ((cause: unknown) => unknown)[] = [
   cause => ConceptFailure.data('read', cause), cause => ReadingUnitFailure.data('read', cause),
@@ -87,12 +86,4 @@ test('database owner conversions preserve all original categories and safe SQL d
     assert.equal(wire.includes(kind === 'Sql' ? 'DatabaseBusy' : new DataError(kind).code), true);
   }
   rejectsUnrecognized(owners, [null, undefined, 3, new Error('synthetic internal failure'), nativeError(), dataError(), {kind: 'Sql', cause: 'shape alone is not the owner'}]);
-});
-
-test('import-job binding snapshots original progress without replacing Native identity', () => {
-  const progress = new ImportJobsProgress('candidate-write'); progress.outcome = 'unknown'; progress.jobId = receipt.requestId; progress.candidateInsertReturned = null;
-  const cause = nativeError(); assert.equal(progress.bind(cause), cause); assert.ok(cause.importJobs);
-  progress.outcome = 'returned'; progress.jobId = null;
-  assert.equal(cause.importJobs.outcome, 'unknown'); assert.equal(cause.importJobs.jobId, receipt.requestId);
-  assert.equal(cause.requestId, '10000000-0000-4000-8000-000000000005'); assert.equal(cause.operationId, receipt.requestId);
 });

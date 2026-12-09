@@ -21,8 +21,6 @@ const tests=[
   'services/core/tests/original/runtime-plugins/literature-trace/context-metadata-original/actual-analysis-candidate.test.mts',
   'services/core/tests/original/runtime-plugins/literature-trace/context-metadata-original/actual-analysis-completion.test.mts',
   'services/core/tests/original/runtime-plugins/literature-trace/context-metadata-original/actual-analysis-history.test.mts',
-  'services/core/tests/original/runtime-plugins/literature-trace/service-import-jobs-original.test.mts',
-  'services/core/tests/original/runtime-plugins/literature-trace/service-doi-original.test.mts',
   'services/core/tests/original/runtime-plugins/literature-trace/service-reading-evidence-original.test.mts',
   'services/core/tests/original/recovery/optional-owner-original.test.mts',
 ] as const;

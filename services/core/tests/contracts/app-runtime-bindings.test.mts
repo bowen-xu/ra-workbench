@@ -3,10 +3,9 @@ import {test, type TestContext} from 'node:test';
 import {mkdir, mkdtemp, rm} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
-import {configure, attachNoteTrace, attachWritingContext, purgeExpiredTrashOnStartup, DIRECTORY_VARIABLE, type RuntimePluginPlatform, type CoreAsset} from '../../src/app/runtime-plugins.mts';
+import {configure, attachNoteTrace, attachWritingContext, DIRECTORY_VARIABLE, type RuntimePluginPlatform, type CoreAsset} from '../../src/app/runtime-plugins.mts';
 import {RuntimePluginError} from '../../src/runtime-plugins/index.mts';
 import {Binding} from '../../src/runtime-plugins/project-files/context.mts';
-import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
 import {sources} from '../../src/app/core-sources.mts';
 import {AppStore} from '../../src/storage/app-store.mts';
 import {PRODUCTION_IDENTIFIER} from '../../src/storage/environment.mts';
@@ -77,7 +76,7 @@ test('optional startup binding reports known catalog errors and leaves foreign f
   await assert.rejects(attachNoteTrace(h.app, selected), cause => cause === unknown);
 });
 
-test('App composition installs the original writing Binding and startup purge keeps finite catalog errors', async t => {
+test('App composition installs the original writing Binding', async t => {
   const h = harness(t), parent = fileURLToPath(new URL('../../../../.tmp/tests/app-runtime-bindings/', import.meta.url));
   await mkdir(parent, {recursive: true}); const directory = await mkdtemp(path.join(parent, 'case-'));
   using projection = await openNoteProjectionRuntime();
@@ -93,13 +92,5 @@ test('App composition installs the original writing Binding and startup purge ke
     assert.equal(binding.catalog, h.app.catalog); assert.equal(binding.service, h.app.nativePreview);
     assert.equal(binding.clone(), binding); assert.equal(typeof binding.prepareWorkspace, 'function');
     assert.equal(selected.clone().nativeWritingContext(), binding); assert.equal(store.nativeWritingContext(), null);
-    assert.deepEqual(await purgeExpiredTrashOnStartup(h.app, store), {kind: 'NoProvider'});
-    const known = RuntimePluginError.new('runtime_plugin_root_invalid', 'safe startup cause').package(key);
-    t.mock.method(h.app.catalog, 'discover', async () => {throw known;});
-    await assert.rejects(purgeExpiredTrashOnStartup(h.app, store), cause => {
-      assert.ok(cause instanceof NativeHostError); assert.equal(cause.code, known.code);
-      assert.equal(cause.message, known.message); assert.equal(cause.packageKey, key);
-      assert.equal(cause.instanceId, null); assert.equal(cause.requestId, null); return true;
-    });
   } finally {try {await store?.sharedAgentConnection().close();} finally {await rm(directory, {recursive: true, force: true});}}
 });

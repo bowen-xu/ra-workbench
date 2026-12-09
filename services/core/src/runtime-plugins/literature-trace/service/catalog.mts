@@ -17,10 +17,6 @@ async function worker<T>(run: () => Promise<T>, unknown: () => NativeHostError):
   let result; try {result = await task.take();} catch {throw unknown();} if ('Err' in result) throw result.Err; return result.Ok;
 }
 export function catalog(owner: LiteratureTraceService, database: SharedDatabase, key: string, request: CatalogRequest): Promise<readonly CatalogItem[]> {return catalogWithVisibility(owner, database, key, request, 'active');}
-export async function listTrashedCatalog(owner: LiteratureTraceService, database: SharedDatabase, key: string, query: string | null): Promise<readonly CatalogItem[]> {
-  try {for (const warning of await owner.purgeExpiredTrash(database, key)) console.error(`回收站到期清理警告：${warning}`);} catch (cause) {console.error(`回收站到期清理失败：${String(cause)}`);}
-  return catalogWithVisibility(owner, database, key, {kind: 'list', query}, 'trash');
-}
 async function catalogWithVisibility(owner: LiteratureTraceService, database: SharedDatabase, key: string, request: CatalogRequest, visibility: Visibility): Promise<readonly CatalogItem[]> {
   try {owner.available();} catch (cause) {throw (cause as NativeHostError).package(key);}
   const resources = await worker(async () => {

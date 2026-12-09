@@ -17,8 +17,6 @@ import {ResourceSerde} from '../agent/context-session/sources/contracts.mts';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {declaresPluginData} from '../plugin-data/declaration.mts';
 import {NativePreviewService,NativeHostError,NativeProfile} from '../runtime-plugins/native/index.mts';
-import {acceptTrashCleanup} from '../runtime-plugins/native/package.mts';
-import {OwnedTask} from '../runtime-plugins/native/owned-task.mts';
 import type {AppStore,AppStoreSources} from '../storage/index.mts';
 import {developmentDataDirectoryOverride} from '../storage/environment.mts';
 import {DEVELOPMENT_DATA} from './development-build.mts';
@@ -69,10 +67,6 @@ export async function attachPluginData(app:Pick<RuntimeComposition,'platform'|'c
 }
 export async function attachWritingContext(app:RuntimeComposition,store:AppStore){const packageKey=await bindingPackageKey(app,'RESEARCH_ASSISTANT_NATIVE_WRITING_PACKAGE_KEY',NativeProfile.ProjectFiles);if(packageKey===null)return store;return store.withNativeWritingContext(new WritingContextBinding(app.nativePreview,app.catalog,packageKey));}
 async function bindingPackageKey(app:RuntimeComposition,variable:string,profile:NativeProfile):Promise<string|null>{const override=process.env[variable];if(override!==undefined)return Buffer.byteLength(override)===64&&/^[0-9a-f]{64}$/u.test(override)?override:'';try{let listing;try{listing=await app.catalog.discover();}catch(cause){if(!(cause instanceof RuntimePluginError))throw cause;const error=cause,diagnostic=NativeHostError.forProfile(profile,error.code,error.message);throw error.packageKey===null?diagnostic:diagnostic.package(error.packageKey);}return selectNativePackage(listing.packages,profile);}catch(cause){if(!(cause instanceof NativeHostError))throw cause;app.platform.report(`原生插件绑定不可用 [${cause.code}]：${cause.message}`);return null;}}
-export type StartupTrashCleanup={kind:'NoProvider'}|{kind:'Completed';packageKey:string};
-export async function purgeExpiredTrashOnStartup(app:RuntimeComposition,store:AppStore){const database=store.sharedAgentConnection();return runStartupPurge(app.catalog,async packageKey=>{const warnings=await app.literatureTrace.purgeExpiredTrash(database,packageKey);for(const warning of warnings)app.platform.report(`回收站到期清理警告：${warning}`);});}
-export function startupCatalogError(error:unknown){if(!(error instanceof RuntimePluginError))throw error;const diagnostic=NativeHostError.forProfile(NativeProfile.SourceTrace,error.code,error.message);return error.packageKey===null?diagnostic:diagnostic.package(error.packageKey);}
-export function selectStartupPackage(packages:readonly RuntimePluginPackage[]){return selectNativePackage(packages,NativeProfile.SourceTrace);}
 export function selectNativePackage(packages:readonly RuntimePluginPackage[],profile:NativeProfile):string|null{
   const capability = NativeProfile.capability(profile);
   const providers = packages.filter(package_ => {
@@ -88,7 +82,6 @@ export function selectNativePackage(packages:readonly RuntimePluginPackage[],pro
   if(providers.length===1)return providers[0]!.packageKey;
   throw NativeHostError.forProfile(profile,'plugin_host_package_ambiguous','受控目录存在同一能力的多个包，未选择提供者。');
 }
-export async function runStartupPurge(catalog:RuntimePluginCatalog,purge:(key:string)=>Promise<void>):Promise<StartupTrashCleanup>{const task=new OwnedTask(async()=>{try{let listing;try{listing=await catalog.discover();}catch(cause){throw startupCatalogError(cause);}const packageKey=selectStartupPackage(listing.packages);if(packageKey===null)return{Ok:null} as const;await acceptTrashCleanup(catalog,packageKey);return{Ok:packageKey} as const;}catch(cause){if(cause instanceof NativeHostError)return{Err:cause} as const;throw cause;}});let result;try{result=await task.take();}catch{throw NativeHostError.forProfile(NativeProfile.SourceTrace,'plugin_host_accept_failed','启动清理的插件包核对任务未完成。');}if('Err'in result)throw result.Err;if(result.Ok===null)return{kind:'NoProvider'};await purge(result.Ok);return{kind:'Completed',packageKey:result.Ok};}
 async function response(platform:RuntimePluginPlatform,catalog:RuntimePluginCatalog,request:Request):Promise<Response>{const origin=localOrigin(request.url);if(origin===null)return errorResponse(403,'runtime_plugin_origin_invalid');if(request.method!=='GET'&&request.method!=='HEAD')return errorResponse(405,'runtime_plugin_method_invalid');const raw=request.url.match(/^[^:]+:\/\/[^/]+(.*)$/u)?.[1]??'',path=(raw.split(/[?#]/u,1)[0]??'')||'/';let asset:CoreAsset;
 if(path==='/plugins'||path.startsWith('/plugins/')){if(raw.includes('?'))return errorResponse(400,'runtime_plugin_resource_path_invalid');const route=packageResource(path);if(route===null)return errorResponse(400,'runtime_plugin_resource_path_invalid');try{const resource=await catalog.resource(route[0],route[1]);asset={bytes:resource.bytes,mimeType:resource.mimeType,cspHeader:null};}catch(cause){if(!(cause instanceof RuntimePluginError))throw cause;const error=cause,status=error.httpStatus(),validStatus=status>=100&&status<=599?status:500;let result=errorResponse(validStatus,error.code);try{result=new Response(new Uint8Array(encodeJsonValue(error.toJSON())),{status:validStatus,headers:result.headers});result.headers.set('content-type','application/json');}catch{}return result;}}
 else{const resolved=await platform.resolveAsset(path,request.url.startsWith('https:'));if(resolved===null)return errorResponse(404,'runtime_core_asset_missing');asset=resolved;}

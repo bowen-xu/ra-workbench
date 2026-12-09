@@ -10,11 +10,8 @@ import {AsyncRwLock} from '../../src/storage/synchronization.mts';
 import {Database} from '../../src/data-interface/database.mts';
 import {RuntimePluginCatalog, type RuntimePluginPackage} from '../../src/runtime-plugins/index.mts';
 import {AttachmentResources} from '../../src/runtime-plugins/literature-attachments/resources.mts';
-import {PdfImportResources, type ImportRollback} from '../../src/runtime-plugins/literature-pdf-import/resources.mts';
-import {ImportJobsResources} from '../../src/runtime-plugins/literature-import-jobs/resources.mts';
 import {CatalogResources} from '../../src/runtime-plugins/literature-catalog/data.mts';
 import {SaveResources} from '../../src/runtime-plugins/literature-catalog/save.mts';
-import {PdfStorage} from '../../src/runtime-plugins/literature-pdf-import/execute.mts';
 
 /** Synthetic column-compatible schema; actual fixed resources, SQLite, AppStore and file owners execute. */
 export async function fixture(t: TestContext) {
@@ -49,8 +46,8 @@ CREATE TABLE ai_evidence_items(id TEXT PRIMARY KEY, anchor_id TEXT);`);
     assert.match(name, /^data\/[a-z0-9.-]+\.sql$/u);
     return {bytes: await readFile(path.resolve('tests/fixtures/native-resources-v1/literature', name.slice(5)))};
   }});
-  const attachments = await AttachmentResources.load(catalog, selected), pdf = await PdfImportResources.load(catalog, selected);
-  const jobs = await ImportJobsResources.load(catalog, selected), reads = await CatalogResources.load(catalog, selected), writes = await SaveResources.load(catalog, selected);
+  const attachments = await AttachmentResources.load(catalog, selected);
+  const reads = await CatalogResources.load(catalog, selected), writes = await SaveResources.load(catalog, selected);
   const shared = Database.forCompatibilityFixture(db), retained = new Set<string>();
   // Inject only the shared owners used here; no startup, domain selection or real data lookup.
   const constructed: unknown = Reflect.construct(AppStore, [{dataDirectory: directory, agentConfigurationDirectory: path.join(directory, 'config')}, {}, {connection: shared, contentIo: new AsyncRwLock(), retained}]);
@@ -61,12 +58,6 @@ CREATE TABLE ai_evidence_items(id TEXT PRIMARY KEY, anchor_id TEXT);`);
     guard.requireRecovery = () => {recoveries++; original();}; return guard;
   });
   const filename = path.join(directory, 'synthetic.pdf'), bytes = Buffer.from('%PDF-1.7\nsynthetic Core attachment fixture\n%%EOF\n'); await writeFile(filename, bytes);
-  // A synthetic owner of rows that refer to an import's item. A `ref` row keeps the item; an `own` row goes with it.
-  const owner: {failure: unknown} = {failure: undefined}, id = (item: DataValue): string => item.kind === 'text' ? item.value : '';
-  const rollback: ImportRollback = {
-    async referred(db, item) {if (owner.failure !== undefined) throw owner.failure; return Boolean((await db.get("select exists(select 1 from fixture_dependents where item_id=?1 and kind='ref') as present", [id(item)]))?.present);},
-    async forget(tx, item) {if (owner.failure !== undefined) throw owner.failure; await tx.run("delete from fixture_dependents where item_id=?1 and kind='own'", [id(item)]);}
-  };
-  return {db, directory, objects, filename, bytes, key, catalog, used, store, retained, attachments, pdf, jobs, writes, reads, owner, rollback,
-    storage: new PdfStorage(store, pdf, jobs, reads, writes, attachments, rollback), recoveries: () => recoveries};
+  return {db, directory, objects, filename, bytes, key, catalog, used, store, retained, attachments, writes, reads,
+    recoveries: () => recoveries};
 }

@@ -6,7 +6,6 @@
   "include": [
     "src/**/*.mts",
     "src/**/*.ts",
-    "tests/original/app/startup-original.test.mts",
     "tests/original/ai/structured-original/templates.test.mts"
   ],
   "exclude": []
