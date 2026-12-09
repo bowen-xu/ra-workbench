@@ -2816,55 +2816,6 @@
       }
     },
     {
-      "name": "read_agent_compile_synctex",
-      "order": 231,
-      "guard": null,
-      "source": {
-        "file": "core/agent/compile_result_commands.rs",
-        "line": 107,
-        "sha256": "760382d5e29d04e97db9b7a7d68528bba2187972bdf2fb4637a642921b3cebfb",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "result_id",
-            "type": "String"
-          },
-          {
-            "name": "conversation_id",
-            "type": "String"
-          },
-          {
-            "name": "request_id",
-            "type": "String"
-          },
-          {
-            "name": "turn_id",
-            "type": "String"
-          },
-          {
-            "name": "context_snapshot_id",
-            "type": "String"
-          },
-          {
-            "name": "manuscript_id",
-            "type": "String"
-          },
-          {
-            "name": "lease_id",
-            "type": "String"
-          },
-          {
-            "name": "manifest_hash",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<Vec<u8>, String>"
-      }
-    },
-    {
       "name": "forward_agent_compile_synctex",
       "order": 232,
       "guard": null,
@@ -5466,114 +5417,6 @@
       }
     },
     {
-      "name": "prepare_paper_ai_reading_context",
-      "order": 373,
-      "guard": null,
-      "source": {
-        "file": "core/ai/paper_context/prepare.rs",
-        "line": 13,
-        "sha256": "5f7b4cc68b907a34788672f21d998c5d3620697cb740c973011f1b969b01611c",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "paper_id",
-            "type": "String"
-          },
-          {
-            "name": "attachment_ids",
-            "type": "Vec<String>"
-          }
-        ],
-        "result": "-> Result<PaperAiReadingPrepareResult, Value>"
-      }
-    },
-    {
-      "name": "start_paper_analysis_workflow",
-      "order": 375,
-      "guard": null,
-      "source": {
-        "file": "core/runtime_plugins/literature_analysis/commands/start.rs",
-        "line": 12,
-        "sha256": "765700d330c42da0ef01c07f9b03e2ce5e5d4efb3869649efd486eb4900435a7",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "credentials",
-            "type": "State<'_, JsonCredentialStore>"
-          },
-          {
-            "name": "models",
-            "type": "State<'_, AgentModelResolver>"
-          },
-          {
-            "name": "sessions",
-            "type": "State<'_, Arc<AgentSessionService>>"
-          },
-          {
-            "name": "manager",
-            "type": "State<'_, PaperAnalysisWorkflowManager>"
-          },
-          {
-            "name": "draft",
-            "type": "PaperAnalysisStartDraft"
-          }
-        ],
-        "result": "-> Result<PaperAnalysisWorkflow, AiCommandError>"
-      }
-    },
-    {
-      "name": "cancel_paper_analysis_workflow",
-      "order": 376,
-      "guard": null,
-      "source": {
-        "file": "core/runtime_plugins/literature_analysis/commands.rs",
-        "line": 93,
-        "sha256": "41a35fd9c37f219ee67170427c64bdb592f5e22827ebf48e01ce966d021c93e1",
-        "params": [
-          {
-            "name": "manager",
-            "type": "State<'_, PaperAnalysisWorkflowManager>"
-          },
-          {
-            "name": "client_request_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<bool, AiCommandError>"
-      }
-    },
-    {
-      "name": "get_latest_paper_analysis_workflow",
-      "order": 378,
-      "guard": null,
-      "source": {
-        "file": "core/runtime_plugins/literature_analysis/commands.rs",
-        "line": 79,
-        "sha256": "41a35fd9c37f219ee67170427c64bdb592f5e22827ebf48e01ce966d021c93e1",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "manager",
-            "type": "State<'_, PaperAnalysisWorkflowManager>"
-          },
-          {
-            "name": "paper_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<Option<PaperAnalysisWorkflow>, Value>"
-      }
-    },
-    {
       "name": "get_ai_run",
       "order": 383,
       "guard": null,
@@ -5768,48 +5611,6 @@
           }
         ],
         "result": "-> Result<NoteDocumentSnapshot, NotesCommandError>"
-      }
-    },
-    {
-      "name": "create_literature_note",
-      "order": 408,
-      "guard": null,
-      "source": {
-        "file": "core/notes/commands.rs",
-        "line": 332,
-        "sha256": "c3619e1a48bf85c33b7995c6de13b7be6ea20dbe0609e7e4f577c298c292654f",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "paper_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<NoteDocumentSnapshot, NotesCommandError>"
-      }
-    },
-    {
-      "name": "list_literature_notes",
-      "order": 409,
-      "guard": null,
-      "source": {
-        "file": "core/notes/commands.rs",
-        "line": 350,
-        "sha256": "c3619e1a48bf85c33b7995c6de13b7be6ea20dbe0609e7e4f577c298c292654f",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "paper_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<Vec<super::literature_notes::LiteratureNoteSummary>, NotesCommandError>"
       }
     },
     {
@@ -7057,27 +6858,6 @@
           }
         ],
         "result": "-> Result<ReadingNoteBlock, NotesCommandError>"
-      }
-    },
-    {
-      "name": "permanently_delete_reading_note",
-      "order": 477,
-      "guard": null,
-      "source": {
-        "file": "core/notes/commands.rs",
-        "line": 236,
-        "sha256": "c3619e1a48bf85c33b7995c6de13b7be6ea20dbe0609e7e4f577c298c292654f",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "request",
-            "type": "NotePermanentDeleteRequest"
-          }
-        ],
-        "result": "-> Result<NotePermanentDeleteReport, NotesCommandError>"
       }
     },
     {

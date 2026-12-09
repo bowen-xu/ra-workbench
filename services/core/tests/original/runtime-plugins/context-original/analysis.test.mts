@@ -9,7 +9,6 @@ import {capture} from '../../../../src/runtime-plugins/literature-analysis/captu
 import {Error as HistoryError} from '../../../../src/runtime-plugins/literature-analysis/failure.mts';
 import {AnalysisError} from '../../../../src/runtime-plugins/literature-analysis/error.mts';
 import * as workflowFailure from '../../../../src/runtime-plugins/literature-analysis/workflow-failure.mts';
-import {PaperAnalysisWorkflowManager} from '../../../../src/runtime-plugins/literature-analysis/manager.mts';
 import {NativeHostError} from '../../../../src/runtime-plugins/native/diagnostics.mts';
 import {NativeProfile} from '../../../../src/runtime-plugins/native/profile.mts';
 import {AnalysisSupportError} from '../../../../src/ai/analysis-support.mts';
@@ -47,15 +46,4 @@ test('workflow_boundary_keeps_existing_native_identity_and_original_null_shape',
 test('history_read_retains_the_actual_native_message_and_read_only_outcome', () => {
   const message = '所选文献包未声明原论文分析历史投影能力。', wire = HistoryError.technical('plugin_host_capability_unavailable', message).intoWire({kind:'latest',paperId:'paper'}, 'a'.repeat(64));
   assert.equal(wire.message, message); const native = object(wire.nativeFailure); assert.equal(native.outcome, 'notStarted'); assert.equal(native.phase, 'source-read'); assert.equal(wire.paperId, 'paper');
-});
-test('lease_owns_registration_and_cancel_signal', async () => {
-  const manager = new PaperAnalysisWorkflowManager(), lease = manager.register('request-1'), other = manager.register('request-2'); assert.equal(await manager.cancel('request-1'), true); assert.equal(lease.signal().isCancelled(), true); assert.equal(other.signal().isCancelled(), false);
-  lease[Symbol.dispose](); assert.equal(await manager.cancel('request-1'), false); other[Symbol.dispose](); using next = manager.register('request-3');
-});
-test('independent_workflows_can_run_without_sharing_cancellation', async () => {
-  const manager = new PaperAnalysisWorkflowManager(); using first = manager.register('request-1'); using second = manager.register('request-2'); assert.throws(() => manager.register('request-1')); assert.equal(await manager.cancel('request-1'), true); assert.equal(first.signal().isCancelled(), true); assert.equal(second.signal().isCancelled(), false);
-});
-test('paper_lease_prevents_duplicate_launch_and_exposes_the_exact_cancel_identity', async () => {
-  const manager = new PaperAnalysisWorkflowManager(), first = manager.registerForPaper('request-1', 'paper'); using other = manager.registerForPaper('request-2', 'other'); assert.throws(() => manager.registerForPaper('request-3', 'paper')); assert.equal(manager.activeRequest('paper'), 'request-1');
-  assert.equal(await manager.cancel('request-1'), true); assert.equal(first.signal().isCancelled(), true); assert.equal(other.signal().isCancelled(), false); assert.throws(() => manager.registerForPaper('request-4', 'paper')); first[Symbol.dispose](); assert.equal(manager.activeRequest('paper'), null); using next = manager.registerForPaper('request-5', 'paper');
 });

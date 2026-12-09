@@ -7,7 +7,7 @@ import {NoteDocumentSerde, validateStatus, validateTitle} from './model.mts';
 import {NotesError} from './error.mts';
 import {loadDocumentValue, savePreservingIn} from './document-repository.mts';
 import {replaceRevisionAssets} from './revision-assets.mts';
-import {createPageWithPaperIn} from './page-creation.mts';
+import {createPageWithLinkIn} from './page-creation.mts';
 import {validatePreserving} from './document-validation.mts';
 import {readText, readOptionalText, readInteger, readBoolean, requiredRow, jsonValueEqual} from './sql-values.mts';
 export interface PageState {readonly pageId: string; readonly title: string; readonly parentId: string | null; readonly position: bigint;
@@ -48,7 +48,7 @@ export async function apply(tx: Connection, changes: readonly PageChange[]): Pro
   while (pending.length !== 0) {
     const index = pending.findIndex(page => page.parentId === null || !pending.some(candidate => candidate.pageId === page.parentId));
     if (index < 0) throw new NotesError('InvalidInput', '页面树不能形成环路'); const page = pending.splice(index, 1)[0]; if (page === undefined) throw new Error('pending page');
-    await createPageWithPaperIn(tx, {title: page.title, parentPageId: page.parentId, parentBlockPosition: null}, null, page.pageId);
+    await createPageWithLinkIn(tx, {title: page.title, parentPageId: page.parentId, parentBlockPosition: null}, null, page.pageId);
   }
   const owners = (blocks: readonly NoteDocumentBlock[], page: string, ids: Map<string, string>): void => {
     for (const block of blocks) {ids.set(block.id, page); owners(block.children, page, ids);}

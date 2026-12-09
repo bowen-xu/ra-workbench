@@ -1,5 +1,5 @@
 import {encodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {defineSerde, SerdeError} from '@research-assistant/workbench-backend-sdk/serde';
+import {SerdeError} from '@research-assistant/workbench-backend-sdk/serde';
 import {isCommandName, UnknownCommandError} from './command-arguments.mts';
 import {commandErrorEncoders, errorOwners} from './commands/errors.mts';
 
@@ -36,13 +36,11 @@ export function projectOwnedError(value: unknown, ancestors = new Set<object>())
     return output;
   } finally {ancestors.delete(value);}
 }
-const jsonError = defineSerde<JsonValue>({kind: 'json'});
 /** null denotes a failure outside the command's original declared error type. */
 export function encodeCoreCommandError(name: string, failure: unknown): Uint8Array | null {
   if (!isCommandName(name)) throw new UnknownCommandError();
   const declared = commandErrorEncoders[name];
   if (declared === 'string') return typeof failure === 'string' ? encodeJsonValue(failure) : null;
-  if (declared === 'json') return jsonError.encode(projectOwnedError(failure));
   for (const owner of declared) if (owner.matches(failure)) return encodeJsonValue(owner.project(failure));
   return null;
 }

@@ -93,7 +93,7 @@ export function runtimeAgentGateway<T extends object>(name: keyof AppGateways, p
 }
 
 const catalogMutations: Partial<Record<keyof AppGateways, readonly string[]>> = {
-  getAiAssistanceGateway: ["startPaperAnalysis", "startRun"],
+  getAiAssistanceGateway: ["startRun"],
   agentCatalogGateway: ["rename"], agentArchiveGateway: ["setArchived"], agentDeletionGateway: ["delete"], agentDeletionBatchGateway: ["deleteBatch"],
   agentCreationGateway: ["createBound"], agentSessionGateway: ["create"], agentForkGateway: ["fork"],
   agentChildSpawnGateway: ["spawnNote"], agentContextGateway: ["sessions.create"],

@@ -5,9 +5,7 @@ import {
 
 export type AiAssistanceGateway = Pick<CoreAiAssistanceGateway,
   "getLlmConfiguration" | "fetchLlmProviderModels" | "saveLlmModelRoutes" |
-  "previewTask" | "startRun" | "getRun" | "cancelRun" | "getLatestRun" |
-  "startPaperAnalysis" | "cancelPaperAnalysis" | "getLatestPaperAnalysisWorkflow" |
-  "preparePaperReadingContext"
+  "previewTask" | "startRun" | "getRun" | "cancelRun" | "getLatestRun"
 >;
 
 const projections = new WeakMap<CoreAiAssistanceGateway, AiAssistanceGateway>();
@@ -27,10 +25,6 @@ export function getAiAssistanceGateway(): AiAssistanceGateway {
     get getRun() { return wide.getRun; },
     get cancelRun() { return wide.cancelRun; },
     get getLatestRun() { return wide.getLatestRun; },
-    get startPaperAnalysis() { return wide.startPaperAnalysis; },
-    get cancelPaperAnalysis() { return wide.cancelPaperAnalysis; },
-    get getLatestPaperAnalysisWorkflow() { return wide.getLatestPaperAnalysisWorkflow; },
-    get preparePaperReadingContext() { return wide.preparePaperReadingContext; },
   });
   projections.set(wide, gateway);
   return gateway;

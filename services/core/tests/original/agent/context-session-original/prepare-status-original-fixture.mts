@@ -6,7 +6,7 @@ import {UserInputSerde} from '@research-assistant/agent-core/user-input';
 import type {UserInput} from '@research-assistant/agent-core/user-input';
 import type {ToolCall} from '@research-assistant/agent-core/model';
 import {encodeJsonValue, decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {createPageWithPaperIn, saveDocumentIn} from '../../../../src/notes/index.mts';
+import {createPageWithLinkIn, saveDocumentIn} from '../../../../src/notes/index.mts';
 import {prepare, type Response} from '../../../../src/agent/context-session/prepare-status.mts';
 import type {PrepareRequest, Preview} from '../../../../src/agent/context-session/index.mts';
 import {binding} from './fixture.mts';
@@ -22,7 +22,7 @@ export function value(value: unknown): JsonValue {return decodeJsonValue(encodeJ
 const inputs = defineSerde<readonly UserInput[]>({kind: 'array', item: {kind: 'ref', resolve: () => UserInputSerde.shape}});
 export function fileMention(text: string, resource: Resource): UserInput[] {return [...inputs.decode(encodeJsonValue([{type: 'text', text, textElements: []}, {type: 'mention', name: 'main.tex', target: {kind: 'file', sourceId: 'context:' + Buffer.from(ResourceSerde.encode(resource)).toString(), resourceId: resource.resourceId}}]))];}
 export async function note(db: Connection): Promise<string> {
-  await db.exec('BEGIN DEFERRED'); const page = await createPageWithPaperIn(db, {title: 'Core source note', parentPageId: null, parentBlockPosition: null}, null, null);
+  await db.exec('BEGIN DEFERRED'); const page = await createPageWithLinkIn(db, {title: 'Core source note', parentPageId: null, parentBlockPosition: null}, null, null);
   await saveDocumentIn(db, {document: {schemaVersion: 1n, pageId: page, title: null, blocks: [{id: id(), type: 'paragraph', props: {}, content: {kind: 'inline', items: [{type: 'text', text: 'Frozen Core note', styles: []}]}, children: []}]}, expectedRevision: 0n, saveReason: 'manual'}); await db.exec('COMMIT'); parseUuid(page); return page;
 }
 export function call(name: string, id: string, arguments_: JsonValue): ToolCall {return {namespace: null, rawArgumentsJson: null, callId: id, name, arguments: arguments_};}

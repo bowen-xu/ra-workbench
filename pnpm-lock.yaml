@@ -999,11 +999,11 @@ packages:
     version: 0.1.0
 
   '@research-assistant/core@file:.dependencies/sdk/web/core-0.1.0.tgz':
-    resolution: {integrity: sha512-+wEcOxXrs7hyyhyjiXWKC40V6KZpFjTvN+o8H6y3FRnNFxMtNPCx+485TsulLHmfztXsDvd6AmwQqABssEfWjQ==, tarball: file:.dependencies/sdk/web/core-0.1.0.tgz}
+    resolution: {integrity: sha512-brw25cYFcNpnDIRLfxwL/P6Dqic3WxmYXqtNf4FmjVKQVXjBZYbUDc650yp7clJkf4S5JBVHzwffYCpOI6G7Qg==, tarball: file:.dependencies/sdk/web/core-0.1.0.tgz}
     version: 0.1.0
 
   '@research-assistant/data@file:.dependencies/sdk/web/data-0.1.0.tgz':
-    resolution: {integrity: sha512-prDYjvOo6GNu6j7ML8+QP5C5apL5wSn4uoEX3Vjo8uI5c4Q/9OEL1b6pBCkYs9uPCxKMhJxKeMVIGTp/8+4MGg==, tarball: file:.dependencies/sdk/web/data-0.1.0.tgz}
+    resolution: {integrity: sha512-u5pP86vtZqHgZjs+rNGedbk5eXfviJ3tYiLGrcI0UaAurJZ4FIBiqTTmmraIjl0dPRHbNiyOSxoz+f/IxpJB6w==, tarball: file:.dependencies/sdk/web/data-0.1.0.tgz}
     version: 0.1.0
 
   '@research-assistant/note-query@file:.dependencies/sdk/web/note-query-0.1.0.tgz':
@@ -1019,7 +1019,7 @@ packages:
     version: 0.1.0
 
   '@research-assistant/workbench-sdk@file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz':
-    resolution: {integrity: sha512-iUgCneZxqGPZUWyJENCYwJaPd9qYg2WRCSfOW7GTP6PfjKkqvaxXJ4E4YT+9YA0G89tDKbqIbjX/HlpnIfp91A==, tarball: file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz}
+    resolution: {integrity: sha512-qhhCtFTnKzh8SE9kRRfuQ4TqEv++3tEASDYWpn8ucTOEPZEm7R/UzOFvNka8ywXEdxqoMYPISJaz13/tnU7jJg==, tarball: file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz}
     version: 0.1.0
     peerDependencies:
       '@ariakit/react': 0.4.35

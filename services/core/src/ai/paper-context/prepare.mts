@@ -1,13 +1,8 @@
 // Original core/ai/paper_context/prepare.rs, Workbench c54f796.
 import type {AppStore} from '../../storage/app-store.mts';
-import {AiCommandError, AiError} from '../error.mts';
+import {AiError} from '../error.mts';
 import {PaperReadingImages} from '../reading-support.mts';
-import {PrepareRequest, type Preparation, type PaperAiReadingPrepareResult} from '../paper-reading-contracts.mts';
-export const preparePaperAiReadingContext = prepareReadingContext;
-export async function prepareReadingContext(store: AppStore, paper: string, attachments: readonly string[]): Promise<PaperAiReadingPrepareResult> {
-  const binding = store.nativeNoteTrace(); if (binding) return binding.service.preparePaperReadingContext(store.clone(), binding.packageKey, paper, attachments);
-  try {return await store.blocking(async owned => {await using db = await owned.connection(); return owned.requirePaperReadingSource().prepare(db.raw, paper, attachments);});} catch (cause) {throw AiCommandError.from(cause instanceof AiError ? cause : new AiError('TemporaryUnavailable'));}
-}
+import {PrepareRequest, type Preparation} from '../paper-reading-contracts.mts';
 function prepareError(error: unknown): string {return error instanceof AiError && error.kind === 'InvalidInput' ? 'invalidInput' : 'unavailable';}
 export const agentPreparePaperContext = prepareContext;
 export async function prepareContext(store: AppStore, request: PrepareRequest): Promise<Preparation> {

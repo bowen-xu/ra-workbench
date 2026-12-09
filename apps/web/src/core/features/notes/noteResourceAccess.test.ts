@@ -3,7 +3,7 @@ import {beforeEach,expect,it,vi} from "vitest";
 import {NotesClient} from "./NotesClient";
 import {browserNotesGateway} from "./gateways/browserNotesGateway";
 import {selectAppStorage} from "../../runtime/appStorage";
-import {noteResourceAccess,noteAnnotationAccess,literatureNoteAccess} from "./noteResourceAccess";
+import {noteResourceAccess,noteAnnotationAccess} from "./noteResourceAccess";
 
 beforeEach(()=>{localStorage.clear();selectAppStorage(localStorage);});
 
@@ -12,7 +12,6 @@ it("adapts one provider without exposing its private implementation or unrelated
   const resources=noteResourceAccess(client);
   expect(noteResourceAccess(client)).toBe(resources);
   expect(noteAnnotationAccess(client)).toBe(noteAnnotationAccess(client));
-  expect(literatureNoteAccess(client)).toBe(literatureNoteAccess(client));
   expect(noteResourceAccess(new NotesClient(browserNotesGateway))).not.toBe(resources);
   expect(resources).not.toBeInstanceOf(NotesClient);
   expect(Object.keys(resources.gateway)).not.toContain("createNoteAsset");

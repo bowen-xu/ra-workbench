@@ -68,30 +68,3 @@ export async function observeNoteLinkTargets(
   }
   return observed.size > 0 ? observed : undefined;
 }
-
-export async function observeNoteOwnerTitle(
-  store: AppStore,
-  resourceId: string,
-): Promise<{readonly title: string | null} | null> {
-  const providers = store.contextSourceProviders();
-  if (providers === null) return null;
-  const ownerKind = RESOURCE_KINDS.find(candidate => {
-    const provider = providers.provider(candidate);
-    return provider?.ownerNotes !== undefined && provider.label !== undefined;
-  });
-  if (ownerKind === undefined) return null;
-  if (resourceId !== resourceId.trim()) return {title: null};
-  try {
-    const answer = await providers.question(ownerKind, 'label', {
-      question: 'label',
-      resource: {kind: ownerKind, resourceId},
-    });
-    if (!isRecord(answer) || (answer.label !== null && typeof answer.label !== 'string')) {
-      throw new NotesError('Storage', '来源标题响应无效');
-    }
-    return {title: answer.label};
-  } catch (cause) {
-    if (cause instanceof NotesError) throw cause;
-    throw new NotesError('Storage', cause instanceof Error ? cause.message : String(cause));
-  }
-}

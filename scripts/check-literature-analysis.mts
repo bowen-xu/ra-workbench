@@ -19,7 +19,6 @@ await cp(source,packageRoot,{recursive:true});
 execFileSync(process.execPath,['scripts/build-core-runtime.mts'],{cwd:root,stdio:'inherit'});
 const tests=[
   'services/core/tests/original/runtime-plugins/literature-trace/context-metadata-original/actual-analysis-candidate.test.mts',
-  'services/core/tests/original/runtime-plugins/literature-trace/context-metadata-original/actual-analysis-history.test.mts',
   'services/core/tests/original/runtime-plugins/literature-trace/service-reading-evidence-original.test.mts',
   'services/core/tests/original/recovery/optional-owner-original.test.mts',
 ] as const;

@@ -1,9 +1,8 @@
-import type { NoteAnnotationAccess, NoteResourceAccess, LiteratureNoteAccess, NoteResourceObservation } from "../../contracts/noteResources";
+import type { NoteAnnotationAccess, NoteResourceAccess, NoteResourceObservation } from "../../contracts/noteResources";
 import type { NotesClient } from "./NotesClient";
 
 const resources = new WeakMap<NotesClient, NoteResourceAccess>();
 const annotations = new WeakMap<NotesClient, NoteAnnotationAccess>();
-const literature = new WeakMap<NotesClient, LiteratureNoteAccess>();
 
 function observation(client: NotesClient): NoteResourceObservation {
   return { subscribe: client.subscribe, getVersion: client.getVersion,
@@ -56,16 +55,6 @@ export function noteAnnotationAccess(client: NotesClient): NoteAnnotationAccess 
       setReadingNoteStatus: (...args) => source.setReadingNoteStatus(...args),
     }};
     annotations.set(client, access);
-  }
-  return access;
-}
-
-export function literatureNoteAccess(client: NotesClient): LiteratureNoteAccess {
-  let access = literature.get(client);
-  if (!access) {
-    access = {...observation(client), list: paperId => client.gateway.listLiteratureNotes(paperId),
-      create: paperId => client.mutate(gateway => gateway.createLiteratureNote(paperId))};
-    literature.set(client, access);
   }
   return access;
 }

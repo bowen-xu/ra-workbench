@@ -59,11 +59,6 @@ it("resolves one reading note by either identity without loading unrelated bodie
   expect(memory.metrics.documentReads).toBe(2);
   expect(memory.metrics.revisionReads).toBe(0);
 });
-it("does not load ordinary note bodies when a paper has only dependent highlights", async () => {
-  expect(await gateway.listLiteratureNotes("paper")).toEqual([]);
-  expect(memory.metrics.documentReads).toBeLessThanOrEqual(2);
-  expect(memory.metrics.revisionReads).toBe(0);
-});
 it("keeps pagination correct when an earlier eligible metadata record has lost its body", async () => {
   const database = await memory.open("research-assistant.notes." + localStorage.getItem("research-assistant.notes.v1.indexeddb"));
   const before = await database.read({});

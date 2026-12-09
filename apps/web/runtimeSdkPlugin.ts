@@ -46,7 +46,7 @@ const reexports: Readonly<Record<string, readonly string[]>> = {
 const literatureRuntimeExtensions: Readonly<Record<string, readonly string[]>> = {
   "core-notes": ["isPositionReadingNote", "readingNoteSourceAt", "createNoteDocumentFromText"],
   "feedback": ["useNotificationState"],
-  "note-resources": ["useNoteAnnotations", "useLiteratureNotes"],
+  "note-resources": ["useNoteAnnotations"],
   "overlay": ["OverlayPortal", "Popover", "Dialog", "useOverlayTarget"],
   "platform": ["open"],
   "reorder": ["ReorderableListRow", "ReorderDragHandle"],

@@ -5,6 +5,11 @@ import {configuredSpaceIn} from '../../ai/embedding-settings.mts';
 import {coreReferenceKeepers} from '../../agent/repository/record-references.mts';
 import {projectionRuntimeFor} from '../../notes/catalog/text-projection.mts';
 import {analyzeWithExternalAssets} from '../../notes/document-analysis.mts';
+import {loadDocumentFrom} from '../../notes/document-repository.mts';
+import {NoteDocumentSnapshotSerde, NotePageSerde} from '../../notes/model.mts';
+import {createPageWithLinkIn} from '../../notes/page-creation.mts';
+import {pageFrom} from '../../notes/page-repository.mts';
+import {readText, requiredRow, type SqlRow} from '../../notes/sql-values.mts';
 import {
   ParticipantError,
   optionalPayloadString,
@@ -258,6 +263,62 @@ export function registerCoreRecordsParticipants(registry: PluginParticipantRegis
         );
         if (row === undefined) throw new ParticipantError('storage_error', '笔记目录排序版本状态缺失。');
         return {collationVersion: String(row.collation_version), timeVersion: String(row.time_version)};
+      },
+    },
+    createDerivedPage: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '新建关联笔记请求无效。');
+        const targetKind = requirePayloadString(record, 'targetKind', '关联目标类型无效。').trim();
+        const targetId = requirePayloadString(record, 'targetId', '关联目标标识无效。').trim();
+        const labelSnapshot = requirePayloadString(record, 'labelSnapshot', '关联目标标题无效。');
+        const title = optionalPayloadString(record, 'title', '笔记标题无效。')?.trim() || '关联笔记';
+        const id = await createPageWithLinkIn(
+          context.db,
+          {title, parentPageId: null, parentBlockPosition: null},
+          {kind: targetKind, id: targetId, labelSnapshot},
+          null,
+        );
+        const snapshot = await loadDocumentFrom(context.db, id);
+        return JSON.parse(new TextDecoder().decode(NoteDocumentSnapshotSerde.encode(snapshot))) as JsonValue;
+      },
+    },
+    listDerivedPages: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '查询关联笔记请求无效。');
+        const targetKind = requirePayloadString(record, 'targetKind', '关联目标类型无效。').trim();
+        const targetId = requirePayloadString(record, 'targetId', '关联目标标识无效。').trim();
+        const rawExcluded = record.excludePageIds ?? [];
+        if (!Array.isArray(rawExcluded) || rawExcluded.some(item => typeof item !== 'string')) {
+          throw new ParticipantError('invalid_input', '排除笔记列表无效。');
+        }
+        const excluded = new Set(rawExcluded as string[]);
+        const rows = await context.db.all<SqlRow>(
+          `select p.id from note_pages p where p.status = 'active'
+           and exists(select 1 from note_links l where l.source_page_id = p.id and l.source_block_id is null
+             and l.target_kind = ?1 and l.target_id = ?2 and l.relation_type = 'derived_from')
+           order by p.created_at desc, p.position desc, p.id desc`,
+          [targetKind, targetId],
+        );
+        const items: JsonValue[] = [];
+        const decoder = new TextDecoder();
+        for (const row of rows) {
+          const id = readText(row, 'id');
+          if (excluded.has(id)) continue;
+          const previewRow = await requiredRow(
+            context.db,
+            `select substr(coalesce(group_concat(plain_text, char(10)), ''), 1, 300) as preview from
+             (select plain_text from note_blocks where page_id = ?1 and status = 'active' order by position, id limit 20)`,
+            [id],
+          );
+          const page = await pageFrom(context.db, id);
+          items.push({
+            page: JSON.parse(decoder.decode(NotePageSerde.encode(page))) as JsonValue,
+            preview: readText(previewRow, 'preview'),
+          });
+        }
+        return items;
       },
     },
   });

@@ -28,7 +28,6 @@ import {ContentGcManager, scheduleStartupMaintenance} from '../content/index.mts
 import {NoteExportAssetReader, NoteIndexManager, NoteTransferManager, NoteAssetManager} from '../notes/index.mts';
 import {NoteExportJobs} from '../note-export/index.mts';
 import {CompileManager} from '../compile-activity.mts';
-import {PaperAnalysisWorkflowManager} from '../runtime-plugins/literature-analysis/manager.mts';
 const STARTUP_TIMINGS = process.env.RESEARCH_ASSISTANT_STARTUP_TIMINGS === '1';
 const startupStarted = performance.now();
 function startupMark(name: string): void {if (STARTUP_TIMINGS) console.error(`[core-startup] ${name} ${(performance.now() - startupStarted).toFixed(1)}ms`);}
@@ -107,7 +106,7 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   runtime.pluginData.setEmbeddingAccess(embedding);
   app.manage('EmbeddingAccess', embedding); app.manage('JsonCredentialStore', credentials);
   app.manage('CodexAppServerManager', codex); app.manage('DoclingServiceManager', docling);
-  app.manage('AiRunManager', new AiRunManager()); app.manage('PaperAnalysisWorkflowManager', new PaperAnalysisWorkflowManager());
+  app.manage('AiRunManager', new AiRunManager());
   app.manage('ContentGcManager', content); app.manage('CompileManager', new CompileManager());
   app.manage('NoteIndexManager', new NoteIndexManager()); app.manage('NoteTransferManager', new NoteTransferManager());
   app.manage('NoteAssetManager', new NoteAssetManager()); app.manage('NoteExportJobs', new NoteExportJobs());

@@ -7,7 +7,7 @@ import {OwnedToolRegistration} from '@research-assistant/agent-core/tool-registr
 import {CatalogError} from '@research-assistant/agent-core/conversation';
 import {fixture, conversation} from './context-prepare-replay-fixture.mts';
 import {NoteContextError} from '../../src/notes/agent-context.mts';
-import {createPageWithPaperIn} from '../../src/notes/index.mts';
+import {createPageWithLinkIn} from '../../src/notes/index.mts';
 import {AgentModelResolver, PreparedAgentModel} from '../../src/ai/agent-configuration.mts';
 import {JsonCredentialStore, ProviderSecret} from '../../src/ai/credential.mts';
 import * as submission from '../../src/agent/note-submission.mts';
@@ -40,7 +40,7 @@ test('saved Note uses the original Runner once and replays its completed result 
   const f = await fixture(t), db = await f.store.connection();
   let page: string;
   try {
-    page = await createPageWithPaperIn(db.raw, {title: 'Admission fixture', parentPageId: null, parentBlockPosition: null}, null, null);
+    page = await createPageWithLinkIn(db.raw, {title: 'Admission fixture', parentPageId: null, parentBlockPosition: null}, null, null);
     await db.raw.run("insert into agent_conversation_bindings(conversation_id,resource_kind,resource_id) values(?1,'note',?2)", conversation, page);
   } finally {await db.close();}
   const identity = {providerId: 'deepseek', modelId: 'deepseek-v4-pro', revision: null};

@@ -3071,13 +3071,11 @@
         "applyNotePageStatus",
         "commitNoteMetadata",
         "publishNoteMetadataReceipt",
-        "useLiteratureNotes",
         "useNoteAnnotations",
         "useNoteResourceVersion",
         "useNoteResources"
       ],
       "types": [
-        "LiteratureNoteAccess",
         "NoteAnnotationAccess",
         "NoteAnnotationGateway",
         "NoteHistoryCommand",

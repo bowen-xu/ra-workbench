@@ -15,7 +15,6 @@ import * as commandSource14 from "../../docling/index.mts";
 import * as commandSource15 from "../../ai/index.mts";
 import * as commandSource16 from "../../ai/codex-model-catalog/commands.mts";
 import * as commandSource18 from "../../ai/paper-context/prepare.mts";
-import * as commandSource20 from "../../runtime-plugins/literature-analysis/commands.mts";
 import * as commandSource24 from "../../notes/index.mts";
 import * as commandSource25 from "../../notes/agent-context.mts";
 import * as commandSource27 from "../../notes/reading-agent-context.mts";
@@ -97,10 +96,6 @@ export const applicationCommands = [
   {order: 367, name: "select_codex_catalog_version", guard: null, handler: commandSource16.selectCodexCatalogVersion},
   {order: 371, name: "preview_ai_task", guard: null, handler: commandSource15.previewAiTask},
   {order: 372, name: "start_ai_run", guard: null, handler: commandSource15.startAiRun},
-  {order: 373, name: "prepare_paper_ai_reading_context", guard: null, handler: commandSource18.preparePaperAiReadingContext},
-  {order: 375, name: "start_paper_analysis_workflow", guard: null, handler: commandSource20.startPaperAnalysisWorkflow},
-  {order: 376, name: "cancel_paper_analysis_workflow", guard: null, handler: commandSource20.cancelPaperAnalysisWorkflow},
-  {order: 378, name: "get_latest_paper_analysis_workflow", guard: null, handler: commandSource20.getLatestPaperAnalysisWorkflow},
   {order: 383, name: "get_ai_run", guard: null, handler: commandSource15.getAiRun},
   {order: 384, name: "get_latest_ai_run", guard: null, handler: commandSource15.getLatestAiRun},
   {order: 386, name: "cancel_ai_run", guard: null, handler: commandSource15.cancelAiRun},
@@ -110,8 +105,6 @@ export const applicationCommands = [
   {order: 405, name: "reorder_note_favorites", guard: null, handler: commandSource24.reorderNoteFavorites},
   {order: 406, name: "commit_note_navigation", guard: null, handler: commandSource24.commitNoteNavigation},
   {order: 407, name: "create_note_page", guard: null, handler: commandSource24.createNotePage},
-  {order: 408, name: "create_literature_note", guard: null, handler: commandSource24.createLiteratureNote},
-  {order: 409, name: "list_literature_notes", guard: null, handler: commandSource24.listLiteratureNotes},
   {order: 410, name: "update_note_page", guard: null, handler: commandSource24.updateNotePage},
   {order: 411, name: "move_note_page", guard: null, handler: commandSource24.moveNotePage},
   {order: 412, name: "duplicate_note_page", guard: null, handler: commandSource24.duplicateNotePage},
@@ -136,7 +129,6 @@ export const applicationCommands = [
   {order: 474, name: "create_reading_note", guard: null, handler: commandSource24.createReadingNote},
   {order: 475, name: "update_reading_note", guard: null, handler: commandSource24.updateReadingNote},
   {order: 476, name: "set_reading_note_status", guard: null, handler: commandSource24.setReadingNoteStatus},
-  {order: 477, name: "permanently_delete_reading_note", guard: null, handler: commandSource24.permanentlyDeleteReadingNote},
   {order: 478, name: "upsert_note_link", guard: null, handler: commandSource24.upsertNoteLink},
   {order: 479, name: "remove_note_link", guard: null, handler: commandSource24.removeNoteLink},
   {order: 480, name: "list_note_links", guard: null, handler: commandSource24.listNoteLinks},

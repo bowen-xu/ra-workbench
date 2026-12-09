@@ -3,7 +3,6 @@ import type {Connection} from '../storage/connection.mts';
 import type {NotePermanentDeleteReport, NotePermanentDeleteRequest} from './model.mts';
 import {NotesError} from './error.mts';
 import {syncChildPageBlock} from './page-repository.mts';
-import {readingNoteFrom} from './reading-note-repository.mts';
 import {deferredTransaction} from './transaction.mts';
 import {requiredRow, readText, readOptionalText, readInteger, readBoolean, type SqlRow} from './sql-values.mts';
 
@@ -98,8 +97,4 @@ export async function permanentlyDeletePageFrom(connection: Connection, _content
     const report = await scheduleUnreferencedContent(transaction, candidates);
     await transaction.run("update note_index_state set state = 'dirty' where id = 1", []); return report;
   });} catch (cause) {if (cause instanceof NotesError) throw cause; throw NotesError.fromDatabase(cause instanceof Error ? cause : new Error(String(cause)));}
-}
-export async function permanentlyDeleteReadingNoteFrom(connection: Connection, contentDirectory: string, request: NotePermanentDeleteRequest): Promise<NotePermanentDeleteReport> {
-  const note = await readingNoteFrom(connection, request.id);
-  return permanentlyDeletePageFrom(connection, contentDirectory, {...request, id: note.pageId});
 }

@@ -8,7 +8,7 @@ import {loadDocumentFrom, savePreservingIn} from './document-repository.mts';
 import {NotesError} from './error.mts';
 import {validateDocument} from './document-validation.mts';
 import {read as readPageState, type PageState} from './text-change-set.mts';
-import {createPageWithPaperIn} from './page-creation.mts';
+import {createPageWithLinkIn} from './page-creation.mts';
 import {legacyHbsBaseline, synchronizeHbsCommit} from '../agent/text-tools/note-review/index.mts';
 import {readText, readBoolean, requiredRow, jsonParse, jsonValueEqual, type SqlRow} from './sql-values.mts';
 import {deferredTransaction} from './transaction.mts';
@@ -82,7 +82,7 @@ export async function synchronizeNavigationIfSettled(db: Connection, before: Pag
 export async function seed(db: Connection, id: string, document: NoteDocument): Promise<JsonValue> {
   try {return await read(db, id);} catch { /* Same original if-let-Ok seed boundary. */ }
   return deferredTransaction(db, async tx => {
-    await createPageWithPaperIn(tx, {title: 'HBS 结构笔记（合成数据）', parentPageId: null, parentBlockPosition: null}, null, id);
+    await createPageWithLinkIn(tx, {title: 'HBS 结构笔记（合成数据）', parentPageId: null, parentBlockPosition: null}, null, id);
     const value = documentValue({...document, pageId: id}); return commit(tx, id, 0n, value, value);
   });
 }

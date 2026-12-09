@@ -1,14 +1,13 @@
 import { useNotesClient, useNotesVersion } from "../features/notes/NotesClient";
-import { noteResourceAccess, noteAnnotationAccess, literatureNoteAccess } from "../features/notes/noteResourceAccess";
-import type { NoteResourceAccess, NoteAnnotationAccess, LiteratureNoteAccess } from "../contracts/noteResources";
+import { noteResourceAccess, noteAnnotationAccess } from "../features/notes/noteResourceAccess";
+import type { NoteResourceAccess, NoteAnnotationAccess } from "../contracts/noteResources";
 
 export type { NoteResourceAccess, NoteResourceObservation, NoteResourceChange,
   NoteCatalogCommands, NoteDocumentCommands, NoteReadingCommands, NoteTransferCommands, NoteCommands,
-  NoteAnnotationAccess, NoteAnnotationGateway, LiteratureNoteAccess, NoteHistoryCommand, NotePageSource } from "../contracts/noteResources";
+  NoteAnnotationAccess, NoteAnnotationGateway, NoteHistoryCommand, NotePageSource } from "../contracts/noteResources";
 
 export function useNoteResources(): NoteResourceAccess { return noteResourceAccess(useNotesClient()); }
 export function useNoteAnnotations(): NoteAnnotationAccess { return noteAnnotationAccess(useNotesClient()); }
-export function useLiteratureNotes(): LiteratureNoteAccess { return literatureNoteAccess(useNotesClient()); }
 export function useNoteResourceVersion(): number {
   return useNotesVersion();
 }

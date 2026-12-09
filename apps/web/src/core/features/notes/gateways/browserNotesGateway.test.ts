@@ -24,28 +24,6 @@ beforeEach(() => {
 });
 
 describe("browserNotesGateway", () => {
-  it("creates item notes atomically without attachments and shares canonical document lifecycle", async () => {
-    storage.setItem("research-assistant.literature.v1", JSON.stringify([{ id: "paper", title: "Item without PDF", attachments: [] }]));
-    await expect(browserNotesGateway.createLiteratureNote("missing")).rejects.toMatchObject({ code: "not_found" });
-    expect(await browserNotesGateway.listPages()).toHaveLength(0);
-    const first = await browserNotesGateway.createLiteratureNote("paper");
-    const second = await browserNotesGateway.createLiteratureNote("paper");
-    const independent = await browserNotesGateway.createPage({ title: "文献笔记" });
-    const summaries = await browserNotesGateway.listPages();
-    expect(summaries.find(page => page.id === first.page.id)?.literaturePaperId).toBe("paper");
-    expect(summaries.find(page => page.id === independent.page.id)?.literaturePaperId).toBeUndefined();
-    expect((await browserNotesGateway.loadDocument(second.page.id)).page.literaturePaperId).toBe("paper");
-    expect((await browserNotesGateway.listLiteratureNotes("paper")).map(note => note.page.id)).toEqual([second.page.id, first.page.id]);
-    expect(await browserNotesGateway.listReadingNotes({ paperId: "paper" })).toEqual([]);
-    const saved = await browserNotesGateway.saveDocument({ document: createNoteDocumentFromText(first.page.id, "Whole paper interpretation", () => noteBlockId(crypto.randomUUID())), expectedRevision: first.page.revision, saveReason: "manual" });
-    expect((await browserNotesGateway.listLiteratureNotes("paper")).find(note => note.page.id === first.page.id)?.preview).toBe("Whole paper interpretation");
-    expect(await browserNotesGateway.listLiteratureNotes("other-paper")).toEqual([]);
-    const trashed = await browserNotesGateway.setPageStatus({ id: first.page.id, status: "trashed", expectedRevision: saved.page.revision });
-    expect(await browserNotesGateway.listLiteratureNotes("paper")).toHaveLength(1);
-    await browserNotesGateway.setPageStatus({ id: first.page.id, status: "active", expectedRevision: trashed.revision });
-    expect(await browserNotesGateway.listLiteratureNotes("paper")).toHaveLength(2);
-    expect((await browserNotesGateway.listBacklinks("paper", "paper")).every(link => link.sourceBlockId === undefined && link.relation === "derived_from")).toBe(true);
-  });
   it("persists application documents and rejects stale revisions", async () => {
     const created = await browserNotesGateway.createPage({ title: "实验记录" });
     const document = {
@@ -108,7 +86,7 @@ describe("browserNotesGateway", () => {
     const restored = await browserNotesGateway.setReadingNoteStatus({ id: note.id, status: "active", expectedRevision: trashed.revision });
     expect(restored).toEqual(expect.objectContaining({ id: note.id, body: "updated", status: "active" }));
     const trashedAgain = await browserNotesGateway.setReadingNoteStatus({ id: note.id, status: "trashed", expectedRevision: restored.revision });
-    await browserNotesGateway.permanentlyDeleteReadingNote({ id: note.id, expectedRevision: trashedAgain.revision });
+    await browserNotesGateway.permanentlyDeletePage({ id: note.pageId, expectedRevision: trashedAgain.revision });
     await expect(browserNotesGateway.getReadingNote(note.id)).rejects.toEqual(expect.objectContaining<Partial<NotesGatewayError>>({ code: "not_found" }));
     const brokenBacklinks = await browserNotesGateway.listBacklinks("reading_note", note.id);
     expect(brokenBacklinks).toHaveLength(1);

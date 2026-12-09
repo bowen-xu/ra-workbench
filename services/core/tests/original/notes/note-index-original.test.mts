@@ -6,7 +6,6 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import type {ReadingNoteDraft} from '../../../src/notes/model.mts';
 import {listBacklinksFrom, listOutgoingFrom} from '../../../src/notes/link-repository.mts';
-import {listFrom} from '../../../src/notes/literature-notes.mts';
 import {createReadingNoteFrom, readingNoteFrom} from '../../../src/notes/reading-note-repository.mts';
 import {updatePageFrom} from '../../../src/notes/page-repository.mts';
 import {migrate} from '../../../src/storage/testing-migrations.mts';
@@ -22,7 +21,7 @@ test('note_index_origin_links_upgrade_and_reopen', async t => {
   const sticky = await createReadingNoteFrom(db, draft('sticky', 'page_note', '')); assert.deepEqual(await listOutgoingFrom(db, sticky.pageId), []);
   await migrate(db); assert.equal((await listOutgoingFrom(db, sticky.pageId)).length, 1);
   assert.equal((await listBacklinksFrom(db, 'paper', 'paper-1'))[0]?.sourcePageId, sticky.pageId);
-  await createReadingNoteFrom(db, draft('highlight', 'highlight', '摘录')); assert.equal((await listFrom(db, 'paper-1')).length, 1);
+  await createReadingNoteFrom(db, draft('highlight', 'highlight', '摘录')); assert.equal((await listBacklinksFrom(db, 'paper', 'paper-1')).length, 2);
   const favorite = await updatePageFrom(db, {pageId: sticky.pageId, title: null, isFavorite: true, projectIds: null, tagIds: null, expectedRevision: 0n}); assert.equal(favorite.updatedAt, sticky.updatedAt);
   const highlight = await readingNoteFrom(db, 'highlight'); await assert.rejects(updatePageFrom(db, {pageId: highlight.pageId, title: null, isFavorite: true, projectIds: null, tagIds: null, expectedRevision: 0n}));
   await db.close(); db = await openDatabase(filename); await migrate(db); assert.equal((await listOutgoingFrom(db, sticky.pageId)).length, 1); assert.equal((await readingNoteFrom(db, 'sticky')).body, '独立记录');

@@ -14,7 +14,7 @@ import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import {RuntimePluginCatalog, type RuntimePluginPackage} from '../../../../src/runtime-plugins/index.mts';
 import {TraceResources, captureNoteTraceIn} from '../../../../src/runtime-plugins/literature-trace/data.mts';
 import {RetrievalSelection} from '../../../../src/agent/retrieval-context.mts';
-import {createPageWithPaperIn} from '../../../../src/notes/page-creation.mts';
+import {createPageWithLinkIn} from '../../../../src/notes/page-creation.mts';
 import {openDatabase} from '../../notes/document-save-fixture.mts';
 import {TempDir} from '../native/package-original-fixture.mts';
 import {dataFixtureSql} from './foundations-original-resources.mts';
@@ -58,7 +58,7 @@ export async function row(db: Connection, sql: string, parameters: readonly unkn
 }
 export async function integer(db: Connection, sql: string, parameters: readonly unknown[] = []): Promise<bigint> {const value = (await row(db, sql, parameters))[0]; assert.ok(typeof value === 'number' || typeof value === 'bigint'); return BigInt(value);}
 export async function status(db: Connection): Promise<string> {const value = (await row(db, dataFixtureSql[1], [TRACE_ID]))[0]; assert.ok(typeof value === 'string'); return value;}
-export function coreNote(tx: Connection, title: string): Promise<string> {return createPageWithPaperIn(tx, {title, parentPageId: null, parentBlockPosition: null}, null, null);}
+export function coreNote(tx: Connection, title: string): Promise<string> {return createPageWithLinkIn(tx, {title, parentPageId: null, parentBlockPosition: null}, null, null);}
 
 export class DatabaseFixture {
   private constructor(readonly directory: TempDir, public db: Database) {}

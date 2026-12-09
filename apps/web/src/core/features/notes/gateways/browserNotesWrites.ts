@@ -18,9 +18,9 @@ export function withBrowserNotesWrite<T>(operation: () => Promise<T>): Promise<T
 }
 
 const writes = new Set<keyof NotesGateway>([
-  "createPage", "createLiteratureNote", "updatePage", "movePage", "duplicatePage", "setPageStatus", "permanentlyDeletePage",
+  "createPage", "updatePage", "movePage", "duplicatePage", "setPageStatus", "permanentlyDeletePage",
   "saveDocument", "resolveConflict", "setRevisionPinned", "restoreRevision", "createReadingNote", "updateReadingNote",
-  "setReadingNoteStatus", "permanentlyDeleteReadingNote", "upsertLink", "removeLink",
+  "setReadingNoteStatus", "upsertLink", "removeLink",
   "applyMetadataBatch", "replayMetadataBatch", "commitNavigation", "reorderFavorites", "importNoteAsset", "ensureNoteTag",
 ]);
 

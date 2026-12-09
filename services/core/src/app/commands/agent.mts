@@ -152,7 +152,6 @@ export const agentCommands = [
   {order: 228, name: "agent_list_mcp_servers", guard: null, handler: commandSource25.agentListMcpServers},
   {order: 229, name: "agent_revoke_mcp_server", guard: null, handler: commandSource25.agentRevokeMcpServer},
   {order: 230, name: "read_agent_compile_pdf", guard: null, handler: commandSource26.readAgentCompilePdf},
-  {order: 231, name: "read_agent_compile_synctex", guard: null, handler: commandSource26.readAgentCompileSynctex},
   {order: 232, name: "forward_agent_compile_synctex", guard: null, handler: commandSource26.forwardAgentCompileSynctex},
   {order: 233, name: "inverse_agent_compile_synctex", guard: null, handler: commandSource26.inverseAgentCompileSynctex},
   {order: 247, name: "agent_read_manuscript_instruction_trust", guard: null, handler: commandSource30.agentReadManuscriptInstructionTrust},

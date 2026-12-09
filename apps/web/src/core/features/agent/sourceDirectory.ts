@@ -24,7 +24,7 @@ export interface SourceDirectoryGateways {
   readonly documents?: Pick<SystemDocumentGateway, "read">;
   readonly structured?: Pick<StructuredResourceGateway,"get" | "list">;
   readonly literature: Pick<SourceCatalogAccess, "get">;
-  readonly notes: Pick<NotesGateway, "loadDocument" | "listPages" | "listLiteratureNotes" | "listReadingNotes" | "getReadingNote">;
+  readonly notes: Pick<NotesGateway, "loadDocument" | "listPages" | "listReadingNotes" | "getReadingNote">;
   /** `owner` names the provider that lists a project. Without it the gateway itself owns every project. */
   readonly projects: Pick<ProjectSourceAccess, "listProjects" | "listFiles"> & {
     readonly owner?: (projectId: string) => Promise<ProjectSourceAccess | undefined>;

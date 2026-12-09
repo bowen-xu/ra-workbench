@@ -12,7 +12,7 @@ import {toI64} from '@research-assistant/workbench-backend-sdk/integers';
 import {migrate} from '../../../src/storage/testing-migrations.mts';
 import {NoteDocumentSerde} from '../../../src/notes/model.mts';
 import {seed} from '../../../src/notes/hbs.mts';
-import {createPageWithPaperIn} from '../../../src/notes/page-creation.mts';
+import {createPageWithLinkIn} from '../../../src/notes/page-creation.mts';
 import {loadDocumentFrom, loadDocumentValue} from '../../../src/notes/document-repository.mts';
 import {read as readHbs} from '../../../src/hbs-storage/index.mts';
 import {commit as commitHbs, preservationSave, preservationRead} from '../hbs-storage/test-sources.mts';
@@ -56,7 +56,7 @@ test('title_204_upgrades_frozen_203_without_rewriting_and_reopens_an_empty_title
   context.after(async () => {if (db.open) await db.close(); await rm(directory, {recursive: true, force: true});}); await migrateThrough(db, 203);
   await db.exec('BEGIN DEFERRED'); let page: string;
   try {
-    page = await createPageWithPaperIn(db, {title: 'Old title', parentPageId: null, parentBlockPosition: null}, null, null);
+    page = await createPageWithLinkIn(db, {title: 'Old title', parentPageId: null, parentBlockPosition: null}, null, null);
     await db.run('insert into hbs_note_baselines(page_id,baseline_json) values(?1,?2)', [page, jsonString({schemaVersion: 1n, pageId: page, blocks: []})]); await db.exec('COMMIT');
   } catch (cause) {if (db.inTransaction) await db.exec('ROLLBACK'); throw cause;}
   const authority = async (db: Connection): Promise<string[]> => {

@@ -1,6 +1,6 @@
-import { isDependentReadingNote, noteDocumentPlainText, type NotePage, type NotePageId, type ReadingNoteBlock } from "@research-assistant/core/notes";
+import { type NotePageId, type ReadingNoteBlock } from "@research-assistant/core/notes";
 import { NotesGatewayError, type NotesGateway, type ReadingNoteListQuery } from "@research-assistant/data/notes";
-import { readState,readReadingNoteState, readingNotesFromState, type BrowserNotesState } from "./browserNotesStorage";
+import { readState, readReadingNoteState, readingNotesFromState, type BrowserNotesState } from "./browserNotesStorage";
 
 type ReadingMetadata = Omit<ReadingNoteBlock, "body" | "pageId"> & {readonly pageId: NotePageId};
 function readingMetadata(state: BrowserNotesState): readonly ReadingMetadata[] {
@@ -19,16 +19,11 @@ function eligibleReadingNotes(state: BrowserNotesState, query: ReadingNoteListQu
     && (query.tagId === undefined || note.tagIds.includes(query.tagId))
     && (query.cursor === undefined || note.id > query.cursor));
 }
-function linkedPages(state: BrowserNotesState, paperId: string): readonly NotePage[] {
-  const ids = new Set(state.links.filter(link => link.target.kind === "paper" && link.target.id === paperId
-    && link.relation === "derived_from" && link.sourceBlockId === undefined).map(link => link.sourcePageId));
-  return state.pages.filter(page => page.status === "active" && ids.has(page.id));
-}
 
 /** Read projections select their bodies in the metadata transaction. They never
  * load revision history, conflict receipts or unrelated ordinary documents. */
 export function browserNoteReads():
-  Pick<NotesGateway, "listReadingNotes" | "getReadingNote" | "listLiteratureNotes"> {
+  Pick<NotesGateway, "listReadingNotes" | "getReadingNote"> {
   return {
     async listReadingNotes(query = {}) {
       const state = await readState({pageIds: metadata => eligibleReadingNotes(metadata, query).map(note => note.pageId)});
@@ -45,14 +40,6 @@ export function browserNoteReads():
       const note = readingNotesFromState(state).find(candidate => candidate.id === id || candidate.pageId === String(id));
       if (!note) throw new NotesGatewayError("not_found", "找不到阅读笔记");
       return note;
-    },
-    async listLiteratureNotes(paperId) {
-      const state = await readState({pageIds: metadata => linkedPages(metadata, paperId).map(page => page.id)});
-      const dependent = new Set(readingNotesFromState(state).filter(isDependentReadingNote).map(note => note.pageId));
-      return linkedPages(state, paperId).filter(page => !dependent.has(page.id))
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.position - a.position)
-        .map(page => ({page, preview: state.documents[page.id] === undefined
-          ? "" : noteDocumentPlainText(state.documents[page.id]!).slice(0, 300)}));
     },
   };
 }

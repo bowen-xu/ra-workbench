@@ -14,9 +14,6 @@ import type {
   LlmProviderConfigDraft,
   LlmProviderId,
   LlmProviderModels,
-  PaperAiReadingPrepareResult,
-  PaperAnalysisStartDraft,
-  PaperAnalysisWorkflow,
 } from "@research-assistant/core/ai";
 import providerDefaults from "@research-assistant/core/ai/provider-defaults";
 
@@ -28,8 +25,6 @@ import {
   decodeChatGptLoginStart,
   decodeLlmConfiguration,
   decodeLlmProviderModels,
-  decodePaperAiReadingPrepareResult,
-  decodePaperAnalysisWorkflow,
 } from "./aiDecoders";
 
 export interface AiAssistanceGateway {
@@ -45,13 +40,9 @@ export interface AiAssistanceGateway {
   deleteCredential(providerId: AiCredentialUpdate["providerId"]): Promise<AiCredentialSummary>;
   previewTask(draft: AiTaskSpecDraft): Promise<AiTaskPreview>;
   startRun(draft: AiTaskSpecDraft): Promise<AiRun>;
-  startPaperAnalysis(draft: PaperAnalysisStartDraft): Promise<PaperAnalysisWorkflow>;
-  cancelPaperAnalysis(clientRequestId: string): Promise<boolean>;
-  getLatestPaperAnalysisWorkflow(paperId: string): Promise<PaperAnalysisWorkflow | undefined>;
   getRun(runId: string): Promise<AiRun>;
   getLatestRun(taskKind: string, scopeObjectId: string): Promise<AiRun | undefined>;
   cancelRun(runId: string): Promise<boolean>;
-  preparePaperReadingContext(paperId: string, attachmentIds: readonly string[]): Promise<PaperAiReadingPrepareResult>;
 }
 
 async function invokeDecoded<T>(
@@ -110,20 +101,6 @@ const desktopGateway: AiAssistanceGateway = {
   async startRun(draft) {
     return invokeDecoded("start_ai_run", { draft }, decodeAiRun);
   },
-  async startPaperAnalysis(draft) {
-    return invokeDecoded("start_paper_analysis_workflow", { draft }, decodePaperAnalysisWorkflow);
-  },
-  async cancelPaperAnalysis(clientRequestId) {
-    return invokeDecoded("cancel_paper_analysis_workflow", { clientRequestId }, (value) =>
-      typeof value === "boolean" ? value : undefined);
-  },
-  async getLatestPaperAnalysisWorkflow(paperId) {
-    const result = await invoke<unknown>("get_latest_paper_analysis_workflow", { paperId });
-    if (result === null) return undefined;
-    const decoded = decodePaperAnalysisWorkflow(result);
-    if (decoded === undefined) throw new Error("论文分析工作流返回结构无效");
-    return decoded;
-  },
   async getRun(runId) {
     return invokeDecoded("get_ai_run", { runId }, decodeAiRun);
   },
@@ -137,13 +114,6 @@ const desktopGateway: AiAssistanceGateway = {
   async cancelRun(runId) {
     return invokeDecoded("cancel_ai_run", { runId }, (value) =>
       typeof value === "boolean" ? value : undefined);
-  },
-  async preparePaperReadingContext(paperId, attachmentIds) {
-    return invokeDecoded(
-      "prepare_paper_ai_reading_context",
-      { paperId, attachmentIds },
-      decodePaperAiReadingPrepareResult,
-    );
   },
 };
 
@@ -194,13 +164,9 @@ const browserGateway: AiAssistanceGateway = {
   async deleteCredential() { return unavailable(); },
   async previewTask() { return unavailable(); },
   async startRun() { return unavailable(); },
-  async startPaperAnalysis() { return unavailable(); },
-  async cancelPaperAnalysis() { return unavailable(); },
-  async getLatestPaperAnalysisWorkflow() { return undefined; },
   async getRun() { return unavailable(); },
   async getLatestRun() { return undefined; },
   async cancelRun() { return unavailable(); },
-  async preparePaperReadingContext() { return unavailable(); },
 };
 
 const selectedGateway = new Proxy(desktopGateway, { get(_target, property) {

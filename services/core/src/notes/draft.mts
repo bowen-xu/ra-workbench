@@ -7,7 +7,7 @@ import type {Connection} from '../storage/connection.mts';
 import {CommitSerde, type Commit} from '../hbs-storage.mts';
 import {NoteDocumentSerde, NoteDocumentSaveRequestSerde, NoteDocumentSnapshotSerde, type NoteDocumentSaveRequest} from './model.mts';
 import {validateDocument} from './document-validation.mts';
-import {createPageWithPaperIn} from './page-creation.mts';
+import {createPageWithLinkIn} from './page-creation.mts';
 import {commit} from './hbs.mts';
 import {read} from './text-change-set.mts';
 import {checkNavigation, synchronizeNavigation} from '../agent/text-tools/note-review/index.mts';
@@ -41,7 +41,7 @@ export async function publish(db: Connection, id: string, request: DraftCommit):
     if (document.pageId !== id) throw new Error('MODEL_INVALID_DOCUMENT：新建页面身份不匹配');
     try {validateDocument(document);} catch (cause) {throw new Error(`MODEL_INVALID_DOCUMENT：${String(cause)}`);}
     const title = document.title !== null && document.title.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '') !== '' ? document.title : '无标题';
-    try {await createPageWithPaperIn(tx, {title, parentPageId: null, parentBlockPosition: null}, null, id);} catch (cause) {throw new Error(`MODEL_INVALID_DOCUMENT：${String(cause)}`);}
+    try {await createPageWithLinkIn(tx, {title, parentPageId: null, parentBlockPosition: null}, null, id);} catch (cause) {throw new Error(`MODEL_INVALID_DOCUMENT：${String(cause)}`);}
     await tx.run('update note_pages set revision=?2,is_favorite=?3 where id=?1', [id, request.commit.expectedVersion, request.favorite]);
     const snapshot = await commit(tx, id, request.commit.expectedVersion, request.commit.saved, request.commit.baseline);
     let source: JsonValue = null;

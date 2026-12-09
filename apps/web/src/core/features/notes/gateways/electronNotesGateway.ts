@@ -91,8 +91,6 @@ export const electronNotesGateway: NotesGateway = {
   reorderFavorites: request => command("reorder_note_favorites", { request }),
   resolveConflict: request => command("resolve_note_conflict", { request }),
   loadRevision: (pageId, revisionId) => command("load_note_revision", { pageId, revisionId }),
-  listLiteratureNotes: paperId => command("list_literature_notes", { paperId }),
-  createLiteratureNote: paperId => command("create_literature_note", { paperId }),
   listPages(query?: NoteListQuery): Promise<readonly NotePage[]> {
     return command("list_note_pages", { query });
   },
@@ -151,9 +149,6 @@ export const electronNotesGateway: NotesGateway = {
   },
   setReadingNoteStatus(request): Promise<ReadingNoteBlock> {
     return command("set_reading_note_status", { request });
-  },
-  permanentlyDeleteReadingNote(request): Promise<NotePermanentDeleteReport> {
-    return command("permanently_delete_reading_note", { request });
   },
   upsertLink(draft: NoteLinkDraft): Promise<NoteLink> {
     return command("upsert_note_link", { draft });

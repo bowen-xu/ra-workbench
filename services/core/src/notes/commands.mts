@@ -8,15 +8,14 @@ import type {NoteDocument, NoteDocumentBlock, NoteDocumentSaveRequest, NoteDocum
   NotePage, NotePageDraft, NotePageMetadataUpdate, NotePageMoveRequest, NotePermanentDeleteReport, NotePermanentDeleteRequest,
   NoteRevisionSummary, NoteSearchPage, NoteSearchQuery, NoteStatusUpdate, ReadingNoteBlock, ReadingNoteDraft, ReadingNoteListQuery, ReadingNoteUpdate} from './model.mts';
 import {listRevisionsFrom, loadDocumentFrom, saveDocumentFrom, saveDocumentIn, setRevisionPinnedFrom} from './document-repository.mts';
-import {permanentlyDeletePageFrom, permanentlyDeleteReadingNoteFrom} from './lifecycle.mts';
+import {permanentlyDeletePageFrom} from './lifecycle.mts';
 import {externalOutgoingTargetsFrom, listBacklinksFrom, listOutgoingFrom, removeLinkFrom, upsertLinkFrom, validLinkTarget} from './link-repository.mts';
-import {hasExternalTargetProviders, observeNoteLinkTargets, observeNoteOwnerTitle} from './target-questions.mts';
-import {createPageFrom, createPageWithPaperFrom, listPagesFrom, movePageFrom, setPageStatusFrom, updatePageFrom} from './page-repository.mts';
+import {hasExternalTargetProviders, observeNoteLinkTargets} from './target-questions.mts';
+import {createPageFrom, listPagesFrom, movePageFrom, setPageStatusFrom, updatePageFrom} from './page-repository.mts';
 import {createReadingNoteFrom, listReadingNotesFrom, readingNoteFrom, setReadingNoteStatusFrom, updateReadingNoteFrom} from './reading-note-repository.mts';
 import {NoteIndexManager, indexStateFrom, rebuildNoteIndexFrom, searchNotesFrom} from './search.mts';
 import {revision, retireReviews} from './conflict-resolution.mts';
 import {loadDocumentForSession} from './session-assets.mts';
-import {listFrom as listLiteratureFrom, type LiteratureNoteSummary} from './literature-notes.mts';
 import {deferredTransaction} from './transaction.mts';
 
 export function listNotePages(store: AppStore, query: NoteListQuery | null): Promise<NotePage[]> {return command(() => store.query(db => listPagesFrom(db, query)));}
@@ -56,9 +55,6 @@ export function getReadingNote(store: AppStore, id: string): Promise<ReadingNote
 export function createReadingNote(store: AppStore, draft: ReadingNoteDraft): Promise<ReadingNoteBlock> {return command(() => store.query(db => createReadingNoteFrom(db, draft)));}
 export function updateReadingNote(store: AppStore, request: ReadingNoteUpdate): Promise<ReadingNoteBlock> {return command(() => store.query(db => updateReadingNoteFrom(db, request)));}
 export function setReadingNoteStatus(store: AppStore, request: NoteStatusUpdate): Promise<ReadingNoteBlock> {return command(() => store.query(db => setReadingNoteStatusFrom(db, request)));}
-export function permanentlyDeleteReadingNote(store: AppStore, request: NotePermanentDeleteRequest): Promise<NotePermanentDeleteReport> {
-  return command(() => store.query(db => permanentlyDeleteReadingNoteFrom(db, store.contentDirectory(), request)));
-}
 export function upsertNoteLink(store: AppStore, draft: NoteLinkDraft): Promise<NoteLink> {
   return command(async () => {
     const trimmed = draft.target.id.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
@@ -101,11 +97,3 @@ export function searchNotes(store: AppStore, query: NoteSearchQuery): Promise<No
     catch (cause) {if (cause instanceof StorageError && cause.kind === 'QueryWorker') throw new NotesError('IndexFailed', cause.message); throw cause;}
   });
 }
-export function createLiteratureNote(store: AppStore, itemId: string): Promise<NoteDocumentSnapshot> {
-  return command(async () => {
-    const observed = await observeNoteOwnerTitle(store, itemId);
-    if (observed !== null && observed.title === null) throw new NotesError('NotFound');
-    return store.query(db => createPageWithPaperFrom(db, {title: '文献笔记', parentPageId: null, parentBlockPosition: null}, itemId, observed?.title ?? undefined));
-  });
-}
-export function listLiteratureNotes(store: AppStore, itemId: string): Promise<LiteratureNoteSummary[]> {return command(() => store.query(db => listLiteratureFrom(db, itemId)));}

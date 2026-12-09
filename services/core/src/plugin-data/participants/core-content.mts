@@ -422,6 +422,44 @@ export function registerCoreContentParticipants(registry: PluginParticipantRegis
   });
 
   registry.register('core.docling', {
+    latestParse: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '解析结果读取请求无效。');
+        const attachmentId = requirePayloadString(record, 'attachmentId', '附件标识无效。').trim();
+        const contentSha256 = requirePayloadString(record, 'contentSha256', '内容摘要无效。').trim();
+        const includeJson = record.includeJson !== false;
+        if (attachmentId.length === 0 || contentSha256.length === 0) {
+          throw new ParticipantError('invalid_input', '附件标识与内容摘要不能为空。');
+        }
+        const row = await context.db.get<{id: string; json_content: string}>(
+          `select id, json_content from docling_parse_runs
+           where attachment_id = ?1 and content_sha256 = ?2
+             and parse_status in ('success', 'partial_success')
+             and json_content is not null
+           order by created_at desc, finished_at desc limit 1`,
+          [attachmentId, contentSha256],
+        );
+        if (row !== undefined) {
+          if (!includeJson) return {parse: {id: String(row.id)}, hasStaleParse: false};
+          if (Buffer.byteLength(row.json_content) > 8 * 1024 * 1024) {
+            throw new ParticipantError('payload_too_large', '解析结果 JSON 超过 8 MiB 上限。');
+          }
+          let jsonContent: JsonValue;
+          try {jsonContent = JSON.parse(row.json_content) as JsonValue;}
+          catch {throw new ParticipantError('storage_error', '解析结果 JSON 已损坏。');}
+          return {parse: {id: String(row.id), jsonContent}, hasStaleParse: false};
+        }
+        const stale = await context.db.get<{present: number | bigint}>(
+          `select exists(
+             select 1 from docling_parse_runs where attachment_id = ?1
+               and parse_status in ('success', 'partial_success') and json_content is not null
+           ) as present`,
+          [attachmentId],
+        );
+        return {parse: null, hasStaleParse: Boolean(stale?.present)};
+      },
+    },
     forgetAttachmentParses: {
       access: 'write',
       async handle(context, payload) {

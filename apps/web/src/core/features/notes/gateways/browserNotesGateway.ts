@@ -334,7 +334,6 @@ const browserNotesAdapter: NotesGateway = {
     ).sort((a, b) => query.kind === "all" ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.position - b.position).slice(0, query.limit ?? 500).map(page => presentPage(state, page));
   },
   async createPage(draft: NotePageDraft) { return createBrowserPage(draft); },
-  async createLiteratureNote(paperId: string) { return createBrowserPage({ title: "文献笔记" }, paperId); },
   ...browserNoteReads(),
   async updatePage(request: NotePageMetadataUpdate) {
     let state = await readState({hbsPageId: request.pageId});
@@ -508,10 +507,6 @@ const browserNotesAdapter: NotesGateway = {
     const note = await this.getReadingNote(request.id);
     await this.setPageStatus({ ...request, id: note.pageId! });
     return this.getReadingNote(request.id);
-  },
-  async permanentlyDeleteReadingNote(request) {
-    const note = await this.getReadingNote(request.id);
-    return this.permanentlyDeletePage({ ...request, id: note.pageId! });
   },
   async upsertLink(draft: NoteLinkDraft) {
     const state = await readState(); const existing = state.links.find((link) => link.sourcePageId === draft.sourcePageId && link.sourceBlockId === draft.sourceBlockId && link.target.kind === draft.target.kind && link.target.id === draft.target.id && link.relation === draft.relation);

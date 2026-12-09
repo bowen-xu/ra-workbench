@@ -13,7 +13,7 @@ import {AppStore} from '../../../../src/storage/app-store.mts';
 import {AppStorePorts} from '../../../../src/storage/ports.mts';
 import {appStoreSourcesDefault} from '../../../../src/storage/source-defaults.mts';
 import {RuntimeEvents} from '../../../../src/runtime-events.mts';
-import {createPageWithPaperIn, loadDocumentValue, saveDocumentIn} from '../../../../src/notes/index.mts';
+import {createPageWithLinkIn, loadDocumentValue, saveDocumentIn} from '../../../../src/notes/index.mts';
 import {ensurePaperResources} from '../../../../src/structured-resources.mts';
 import type {PrepareRequest} from '../../../../src/agent/context-session/index.mts';
 import {id, TempDir, withDb, ResourceSerde, type Connection, type Resource} from './fixture.mts';
@@ -28,7 +28,7 @@ export class Fixture {
   static async create(t: TestContext): Promise<Fixture> {
     owners(t);const root = await TempDir.create(t), store = await open(root.path,t), conversation = id(), note = id(), foreignNote = id(), portrait = await withDb(store, async db => {
       await db.run(SQL['references/tests/qualification_fixture.rs'][0]!); await db.run(SQL['references/tests/qualification_fixture.rs'][1]!, [conversation]); await db.exec('BEGIN DEFERRED');
-      for (const [current, paper] of [[note, 'paper'], [foreignNote, 'other']] as const) {await createPageWithPaperIn(db, {title: `Synthetic Note ${paper}`, parentPageId: null, parentBlockPosition: null}, paper, current); await saveNote(db, current, 0n, NOTE_BODY);} await db.exec('COMMIT');
+      for (const [current, paper] of [[note, 'paper'], [foreignNote, 'other']] as const) {await createPageWithLinkIn(db, {title: `Synthetic Note ${paper}`, parentPageId: null, parentBlockPosition: null}, {kind: 'paper', id: paper, labelSnapshot: paper}, current); await saveNote(db, current, 0n, NOTE_BODY);} await db.exec('COMMIT');
       const portrait = (await ensurePaperResources(db, 'paper')).find(resource => resource.kind === 'portrait'); assert.ok(portrait); await db.run(SQL['references/tests/qualification_fixture.rs'][2]!, [Buffer.from(encodeCanonicalJsonValue({description: PORTRAIT_BODY})).toString(), portrait.id]); return portrait.id;
     }); return new Fixture(root, store, conversation, note, foreignNote, portrait);
   }

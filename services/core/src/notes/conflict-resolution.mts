@@ -5,7 +5,7 @@ import type {AppStore} from '../storage/app-store.mts';
 import type {Connection} from '../storage/connection.mts';
 import {NoteDocumentSerde, NoteDocumentSnapshotSerde, type NoteDocument, type NoteDocumentBlock, type NoteDocumentSnapshot} from './model.mts';
 import {loadDocumentFrom, saveDocumentIn} from './document-repository.mts';
-import {createPageWithPaperIn} from './page-creation.mts';
+import {createPageWithLinkIn} from './page-creation.mts';
 import {NotesError} from './error.mts';
 import {command} from './command-boundary.mts';
 import {deferredTransaction} from './transaction.mts';
@@ -34,7 +34,7 @@ export async function resolve(connection: Connection, request: Request): Promise
     if (readBoolean(await requiredRow(tx, "select exists(select 1 from agent_note_decision_requests r join agent_note_patch_candidates p on p.conversation_id=r.conversation_id where p.page_id=?1 and r.state='running') as value", [pageId]), 'value')) throw new NotesError('InvalidInput', '原审阅操作尚未确认，请先核对原操作');
     let copy: NoteDocumentSnapshot | null = null;
     if (request.copy) {
-      const id = await createPageWithPaperIn(tx, {title: `${[...current.page.title].slice(0, 230).join('')}（冲突副本）`, parentPageId: null, parentBlockPosition: null}, null, null);
+      const id = await createPageWithLinkIn(tx, {title: `${[...current.page.title].slice(0, 230).join('')}（冲突副本）`, parentPageId: null, parentBlockPosition: null}, null, null);
       const document = {...structuredClone(request.document), pageId: id, title: null, blocks: remap(request.document.blocks)};
       copy = await saveDocumentIn(tx, {document, expectedRevision: 0n, saveReason: 'structure'});
     }

@@ -123,11 +123,8 @@ import {LlmProviderModelsSerde as codec173} from "../../ai/model.wire.mts";
 import {CodexCatalogVersionsSerde as codec174} from "../../ai/codex-model-catalog/versions.mts";
 import {AiTaskPreviewSerde as codec178} from "../../ai/model.wire.mts";
 import {AiRunSerde as codec179} from "../../ai/model.wire.mts";
-import {PaperAiReadingPrepareResultSerde as codec180} from "../../ai/paper-reading-contracts.wire.mts";
-import {PaperAnalysisWorkflowSerde as codec181} from "@research-assistant/workbench-backend-sdk/analysis-history/contracts";
 import {NotePageSerde as codec186} from "../../notes/model.mts";
 import {NoteDocumentSnapshotSerde as codec187} from "../../notes/model.mts";
-import {LiteratureNoteSummarySerde as codec188} from "../../notes/command-results.mts";
 import {BatchReceiptSerde as codec189} from "../../notes/metadata-batch.mts";
 import {NotePermanentDeleteReportSerde as codec190} from "../../notes/model.mts";
 import {NoteIndexDocumentSerde as codec191} from "../../notes/command-results.mts";
@@ -282,7 +279,6 @@ export const commandResultCodecs = {
   "agent_list_mcp_servers": {kind: 'json', codec: defineSerde<CommandResult<"agent_list_mcp_servers">>({kind: 'array', item: {kind: 'ref', resolve: () => codec98.shape}})},
   "agent_revoke_mcp_server": {kind: 'json', codec: defineSerde<CommandResult<"agent_revoke_mcp_server">>(unitResultShape)},
   "read_agent_compile_pdf": {kind: 'json', codec: defineSerde<CommandResult<"read_agent_compile_pdf">>({kind: 'ref', resolve: () => CommandByteVectorSerde.shape})},
-  "read_agent_compile_synctex": {kind: 'json', codec: defineSerde<CommandResult<"read_agent_compile_synctex">>({kind: 'ref', resolve: () => CommandByteVectorSerde.shape})},
   "forward_agent_compile_synctex": {kind: 'json', codec: defineSerde<CommandResult<"forward_agent_compile_synctex">>({kind: 'array', item: {kind: 'ref', resolve: () => codec23.shape}})},
   "inverse_agent_compile_synctex": {kind: 'json', codec: defineSerde<CommandResult<"inverse_agent_compile_synctex">>({kind: 'array', item: {kind: 'ref', resolve: () => codec24.shape}})},
   "agent_read_manuscript_instruction_trust": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_manuscript_instruction_trust">>({kind: 'ref', resolve: () => codec108.shape})},
@@ -396,10 +392,6 @@ export const commandResultCodecs = {
   "select_codex_catalog_version": {kind: 'json', codec: defineSerde<CommandResult<"select_codex_catalog_version">>({kind: 'ref', resolve: () => codec174.shape})},
   "preview_ai_task": {kind: 'json', codec: defineSerde<CommandResult<"preview_ai_task">>({kind: 'ref', resolve: () => codec178.shape})},
   "start_ai_run": {kind: 'json', codec: defineSerde<CommandResult<"start_ai_run">>({kind: 'ref', resolve: () => codec179.shape})},
-  "prepare_paper_ai_reading_context": {kind: 'json', codec: defineSerde<CommandResult<"prepare_paper_ai_reading_context">>({kind: 'ref', resolve: () => codec180.shape})},
-  "start_paper_analysis_workflow": {kind: 'json', codec: defineSerde<CommandResult<"start_paper_analysis_workflow">>({kind: 'ref', resolve: () => codec181.shape})},
-  "cancel_paper_analysis_workflow": {kind: 'json', codec: defineSerde<CommandResult<"cancel_paper_analysis_workflow">>({kind: 'bool'})},
-  "get_latest_paper_analysis_workflow": {kind: 'json', codec: defineSerde<CommandResult<"get_latest_paper_analysis_workflow">>({kind: 'option', item: {kind: 'ref', resolve: () => codec181.shape}})},
   "get_ai_run": {kind: 'json', codec: defineSerde<CommandResult<"get_ai_run">>({kind: 'ref', resolve: () => codec179.shape})},
   "get_latest_ai_run": {kind: 'json', codec: defineSerde<CommandResult<"get_latest_ai_run">>({kind: 'option', item: {kind: 'ref', resolve: () => codec179.shape}})},
   "cancel_ai_run": {kind: 'json', codec: defineSerde<CommandResult<"cancel_ai_run">>({kind: 'bool'})},
@@ -409,8 +401,6 @@ export const commandResultCodecs = {
   "reorder_note_favorites": {kind: 'json', codec: defineSerde<CommandResult<"reorder_note_favorites">>(unitResultShape)},
   "commit_note_navigation": {kind: 'json', codec: defineSerde<CommandResult<"commit_note_navigation">>({kind: 'array', item: {kind: 'ref', resolve: () => codec187.shape}})},
   "create_note_page": {kind: 'json', codec: defineSerde<CommandResult<"create_note_page">>({kind: 'ref', resolve: () => codec187.shape})},
-  "create_literature_note": {kind: 'json', codec: defineSerde<CommandResult<"create_literature_note">>({kind: 'ref', resolve: () => codec187.shape})},
-  "list_literature_notes": {kind: 'json', codec: defineSerde<CommandResult<"list_literature_notes">>({kind: 'array', item: {kind: 'ref', resolve: () => codec188.shape}})},
   "update_note_page": {kind: 'json', codec: defineSerde<CommandResult<"update_note_page">>({kind: 'ref', resolve: () => codec186.shape})},
   "move_note_page": {kind: 'json', codec: defineSerde<CommandResult<"move_note_page">>({kind: 'ref', resolve: () => codec186.shape})},
   "duplicate_note_page": {kind: 'json', codec: defineSerde<CommandResult<"duplicate_note_page">>({kind: 'ref', resolve: () => codec187.shape})},
@@ -466,7 +456,6 @@ export const commandResultCodecs = {
   "create_reading_note": {kind: 'json', codec: defineSerde<CommandResult<"create_reading_note">>({kind: 'ref', resolve: () => codec219.shape})},
   "update_reading_note": {kind: 'json', codec: defineSerde<CommandResult<"update_reading_note">>({kind: 'ref', resolve: () => codec219.shape})},
   "set_reading_note_status": {kind: 'json', codec: defineSerde<CommandResult<"set_reading_note_status">>({kind: 'ref', resolve: () => codec219.shape})},
-  "permanently_delete_reading_note": {kind: 'json', codec: defineSerde<CommandResult<"permanently_delete_reading_note">>({kind: 'ref', resolve: () => codec190.shape})},
   "upsert_note_link": {kind: 'json', codec: defineSerde<CommandResult<"upsert_note_link">>({kind: 'ref', resolve: () => codec220.shape})},
   "remove_note_link": {kind: 'json', codec: defineSerde<CommandResult<"remove_note_link">>(unitResultShape)},
   "list_note_links": {kind: 'json', codec: defineSerde<CommandResult<"list_note_links">>({kind: 'array', item: {kind: 'ref', resolve: () => codec220.shape}})},
