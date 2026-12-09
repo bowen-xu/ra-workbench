@@ -27,6 +27,7 @@ const agentConversationBindingKindsSql = await readFile(new URL('./migration-def
 const aiRunAndStageKindsSql = await readFile(new URL('./migration-definitions/0246_ai_run_and_stage_kinds.sql', import.meta.url), 'utf8');
 const aiScopeItemKindsSql = await readFile(new URL('./migration-definitions/0247_ai_scope_item_kinds.sql', import.meta.url), 'utf8');
 const opaqueProjectMembersSql = await readFile(new URL('./migration-definitions/0248_opaque_project_members.sql', import.meta.url), 'utf8');
+const aiCandidateKindsSql = await readFile(new URL('./migration-definitions/0249_ai_candidate_kinds.sql', import.meta.url), 'utf8');
 const noteCatalogCollationSql = `
 -- Rebuild all derived note and writing-catalog keys for the pinned TypeScript
 -- DuckDB/ICU projection. Canonical documents and file revisions are unchanged.
@@ -63,5 +64,6 @@ export const MIGRATIONS: readonly Migration[] = [...LEGACY_MIGRATIONS, {version:
   {version: 245, sql: agentConversationBindingKindsSql, sha256: createHash('sha256').update(agentConversationBindingKindsSql).digest('hex'), foreignKeysDisabled: true},
   {version: 246, sql: aiRunAndStageKindsSql, sha256: createHash('sha256').update(aiRunAndStageKindsSql).digest('hex'), foreignKeysDisabled: true},
   {version: 247, sql: aiScopeItemKindsSql, sha256: createHash('sha256').update(aiScopeItemKindsSql).digest('hex'), foreignKeysDisabled: true},
-  {version: 248, sql: opaqueProjectMembersSql, sha256: createHash('sha256').update(opaqueProjectMembersSql).digest('hex'), foreignKeysDisabled: true}];
+  {version: 248, sql: opaqueProjectMembersSql, sha256: createHash('sha256').update(opaqueProjectMembersSql).digest('hex'), foreignKeysDisabled: true},
+  {version: 249, sql: aiCandidateKindsSql, sha256: createHash('sha256').update(aiCandidateKindsSql).digest('hex'), foreignKeysDisabled: true}];
 export const MIGRATIONS_WITH_FOREIGN_KEYS_DISABLED = MIGRATIONS.filter(value => value.foreignKeysDisabled).map(value => value.version);

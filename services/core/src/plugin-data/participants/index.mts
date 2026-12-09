@@ -4,6 +4,7 @@ import type {AppStore} from '../../storage/app-store.mts';
 import type {Connection} from '../../storage/connection.mts';
 import type {PreparationObservations} from '../../agent/context-session/label-questions.mts';
 import {registerCoreAgentSessionsParticipant} from './core-agent-sessions.mts';
+import {registerCoreAiArtifactsParticipant} from './core-ai-artifacts.mts';
 import {registerCoreRecordsParticipants} from './core-records.mts';
 import {registerCoreContentParticipants} from './core-content.mts';
 import {registerCoreIoParticipants} from './core-io.mts';
@@ -74,6 +75,7 @@ export class PluginParticipantRegistry {
 export function createDefaultParticipantRegistry(): PluginParticipantRegistry {
   const registry = new PluginParticipantRegistry();
   registerCoreAgentSessionsParticipant(registry);
+  registerCoreAiArtifactsParticipant(registry);
   registerCoreRecordsParticipants(registry);
   registerCoreContentParticipants(registry);
   registerCoreWorkspaceParticipants(registry);

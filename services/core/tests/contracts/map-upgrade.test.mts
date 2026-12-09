@@ -46,7 +46,7 @@ test('a deployed v234 database upgrades in place, keeps its data and reopens', a
         // The frozen migration owns one state row; it carries no plugin data.
         assert.deepEqual(await sql.get(`select legacy_imported, themes_revision from ${legacyTable('state')}`), {legacy_imported: 0, themes_revision: 0});
         assert.equal((await sql.get('select count(*) as count from plugin_data_adoptions'))?.count, 0);
-        assert.equal(Number((await sql.get('select version from schema_migrations order by version desc limit 1'))?.version), 248);
+        assert.equal(Number((await sql.get('select version from schema_migrations order by version desc limit 1'))?.version), 249);
         // Migration 245 kept every binding and lineage row, and the kind is no longer limited to Core's own names.
         const binding = await sql.get("select * from agent_conversation_bindings where conversation_id='upgrade-parent'");
         assert.deepEqual(Object.values(binding ?? {}).map(value => typeof value === 'bigint' ? Number(value) : value), ['upgrade-parent', 'note', 'original', 'original-time']);
@@ -94,6 +94,21 @@ test('a deployed v234 database upgrades in place, keeps its data and reopens', a
         await assert.rejects(sql.exec("insert into project_items(project_id, item_kind, item_id, added_at) values ('upgrade-proj', 'not a kind', 'x', '2026')"));
         assert.equal((await sql.get("select count(*) as count from core_project_members_v1 where project_id='upgrade-proj' and item_id='legacy-member'"))?.count, 2);
         assert.equal((await sql.get("select count(*) as count from sqlite_master where type='index' and name in ('project_items_item_idx','project_items_kind_item_idx')"))?.count, 2);
+        // Migration 249 opens ai_candidates.candidate_kind and schema_version >= 1 while keeping its index and public view valid.
+        await sql.run(
+          "insert or ignore into ai_evidence_bundles(id,run_id,scope_hash,retrieval_config_version,validation_status,created_at) values('upgrade-bundle','upgrade-run',?1,'v1','valid','upgrade-time')",
+          ['0'.repeat(64)],
+        );
+        await sql.run(
+          "insert or ignore into ai_candidates(id,run_id,evidence_bundle_id,candidate_kind,schema_version,current_revision,review_state,validation_status,original_payload_hash,created_at,updated_at) values('upgrade-candidate','upgrade-run','upgrade-bundle','specimen:summary_v1',2,1,'unreviewed','valid',?1,'upgrade-time','upgrade-time')",
+          ['3'.repeat(64)],
+        );
+        await assert.rejects(sql.run(
+          "insert into ai_candidates(id,run_id,evidence_bundle_id,candidate_kind,schema_version,current_revision,review_state,validation_status,original_payload_hash,created_at,updated_at) values('bad-candidate','upgrade-run','upgrade-bundle','not a kind',1,1,'unreviewed','valid',?1,'upgrade-time','upgrade-time')",
+          ['4'.repeat(64)],
+        ));
+        assert.equal((await sql.get("select candidate_kind from core_ai_candidates_v1 where id='upgrade-candidate'"))?.candidate_kind, 'specimen:summary_v1');
+        assert.equal((await sql.get("select count(*) as count from sqlite_master where type='index' and name='ai_candidates_review_idx'"))?.count, 1);
       });
     } finally {await store.sharedAgentConnection().close();}
   }

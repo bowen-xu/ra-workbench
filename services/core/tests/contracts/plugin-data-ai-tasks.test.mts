@@ -487,3 +487,196 @@ test('previewAiTask and startAiRun drive a plugin-declared task through public c
   assert.equal(committed.rows[0]!.runId, started.id);
   assert.equal(committed.rows[0]!.modelId, 'fixture-v1');
 });
+
+test('plugin AI task commits evidence bundle and custom-kind candidate via core.ai-artifacts participant, revises, and survives cold reopen', async t => {
+  const f = await fixture(t);
+  const ARTIFACT_ID = 'sample-ai-artifacts';
+  const ARTIFACT_CAP = 'sample.artifacts';
+  const ARTIFACT_TASK = 'specimen:summarize';
+  const ARTIFACT_BACKEND = `#!/usr/bin/env node
+import {serveBackend, BackendFailure} from ${JSON.stringify(sdk)};
+const text = value => ({kind: 'text', value});
+await serveBackend({
+  async prepare_artifact({payload}) {
+    return {
+      messages: [
+        {role: 'system', content: 'Produce a concise structured JSON artifact.'},
+        {role: 'user', content: 'Target: ' + payload.run.userGoal},
+      ],
+    };
+  },
+  async commit_artifact({payload, write, callParticipant}) {
+    const bundle = await callParticipant('core.ai-artifacts', 'saveEvidenceBundle', {
+      runId: payload.run.id,
+      scopeHash: payload.run.scopeHash,
+      retrievalConfigVersion: 'specimen-v1',
+      validationStatus: 'valid',
+    });
+    // Idempotent replay inside the same transaction returns the same bundle.
+    const replayBundle = await callParticipant('core.ai-artifacts', 'saveEvidenceBundle', {
+      id: bundle.id,
+      runId: payload.run.id,
+      scopeHash: payload.run.scopeHash,
+      retrievalConfigVersion: 'specimen-v1',
+      validationStatus: 'valid',
+    });
+    if (replayBundle.id !== bundle.id) throw new BackendFailure('internal_mismatch', 'bundle replay mismatch');
+    const candidate = await callParticipant('core.ai-artifacts', 'saveCandidate', {
+      runId: payload.run.id,
+      evidenceBundleId: bundle.id,
+      candidateKind: 'specimen:summary_v1',
+      schemaVersion: 1,
+      payload: {summary: payload.response.content, model: payload.response.modelId},
+      changeReason: 'initial ai output',
+    });
+    await write('put_link', [text(payload.run.id), text(bundle.id), text(candidate.id)]);
+    return {status: 'needs_review'};
+  },
+  async revise_artifact({payload, callParticipant}) {
+    return callParticipant('core.ai-artifacts', 'reviseCandidate', payload);
+  },
+  async read_artifact({payload, callParticipant}) {
+    return callParticipant('core.ai-artifacts', 'readCandidate', payload);
+  },
+  async illegal_read_write({payload, callParticipant}) {
+    return callParticipant('core.ai-artifacts', 'saveEvidenceBundle', payload);
+  },
+}, {input: process.stdin, write: bytes => process.stdout.write(bytes)});
+`;
+  await writePackage(join(f.packages, ARTIFACT_ID), ARTIFACT_ID, [
+    'create table sample_ai_artifacts__links (run_id text primary key, bundle_id text not null, candidate_id text not null);',
+  ], {
+    capability: ARTIFACT_CAP,
+    participants: ['core.ai-artifacts'],
+    agent: {
+      aiTasks: [{
+        kind: ARTIFACT_TASK,
+        prepare: 'prepare_artifact',
+        commit: 'commit_artifact',
+      }],
+    },
+    backend: ARTIFACT_BACKEND,
+    statements: {
+      put_link: ['write', 'insert into sample_ai_artifacts__links (run_id, bundle_id, candidate_id) values (?1, ?2, ?3)', [['text', false], ['text', false], ['text', false]], []],
+    },
+    operations: [
+      ['prepare_artifact', 'read'],
+      ['commit_artifact', 'write'],
+      ['revise_artifact', 'write'],
+      ['read_artifact', 'read'],
+      ['illegal_read_write', 'read'],
+    ],
+  });
+
+  pluginDirectory(t, f);
+  const h = await launch(f);
+  const pkg = h.declarations.find(item => item.pluginId === ARTIFACT_ID);
+  assert.ok(pkg);
+  const app = testApp(f.root);
+  const credentials = JsonCredentialStore.fromPath(join(f.root, 'configuration/ai-credentials.json'));
+  const manager = new AiRunManager();
+  const draft = decodePluginDraft({
+    taskKind: ARTIFACT_TASK,
+    providerId: 'fixture-generation',
+    userGoal: 'artifact-goal',
+    pipelineVersion: 'v1',
+    promptVersion: 'v1',
+    outputSchemaVersion: 1,
+    maxInputTokens: 1000,
+    maxOutputTokens: 128,
+    timeoutMs: 5000,
+    scopeItems: [{itemKind: 'specimen:item', objectId: 'sp-art-1', parentObjectId: null, contentSha256: null, objectRevision: 1}],
+  });
+  const preview = await previewAiTask(h.store, credentials, draft);
+  const started = await startAiRun(app, h.store, credentials, manager, decodePluginDraft({
+    taskKind: ARTIFACT_TASK,
+    providerId: 'fixture-generation',
+    userGoal: 'artifact-goal',
+    pipelineVersion: 'v1',
+    promptVersion: 'v1',
+    outputSchemaVersion: 1,
+    maxInputTokens: 1000,
+    maxOutputTokens: 128,
+    timeoutMs: 5000,
+    scopeItems: [{itemKind: 'specimen:item', objectId: 'sp-art-1', parentObjectId: null, contentSha256: null, objectRevision: 1}],
+    confirmedScopeHash: preview.scopeHash,
+  }));
+  let finalRun = started;
+  const deadline = Date.now() + 10_000;
+  while (finalRun.finishedAt === null && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+    finalRun = await getAiRun(h.store, manager, started.id);
+  }
+  assert.equal(finalRun.status, 'needs_review');
+
+  // Read back the candidate & bundle via core.ai-artifacts readCandidate.
+  const read1 = await h.pluginData.run({
+    packageKey: pkg.packageKey,
+    capability: ARTIFACT_CAP,
+    operation: 'read_artifact',
+    payload: {runId: started.id},
+  }) as {candidate: {id: string; runId: string; evidenceBundleId: string; candidateKind: string; currentRevision: number; reviewState: string; revision: {revision: number; editorKind: string; sourceRunId: string | null; payloadJson: string}}};
+  assert.ok(read1.candidate);
+  assert.equal(read1.candidate.candidateKind, 'specimen:summary_v1');
+  assert.equal(read1.candidate.currentRevision, 1);
+  assert.equal(read1.candidate.reviewState, 'unreviewed');
+  assert.equal(read1.candidate.revision.editorKind, 'ai');
+  assert.equal(read1.candidate.revision.sourceRunId, started.id);
+  assert.ok(read1.candidate.revision.payloadJson.includes('fixture-v1'));
+
+  // Revise candidate with CAS check, and reject stale expectedRevision.
+  const revised = await h.pluginData.run({
+    packageKey: pkg.packageKey,
+    capability: ARTIFACT_CAP,
+    operation: 'revise_artifact',
+    payload: {
+      candidateId: read1.candidate.id,
+      expectedRevision: 1,
+      payload: {summary: 'edited human summary', model: 'fixture-v1'},
+      changeReason: 'human correction',
+    },
+    requestId: 'revise-req-1',
+  }) as {currentRevision: number; reviewState: string};
+  assert.equal(revised.currentRevision, 2);
+  assert.equal(revised.reviewState, 'edited');
+
+  await assert.rejects(
+    h.pluginData.run({
+      packageKey: pkg.packageKey,
+      capability: ARTIFACT_CAP,
+      operation: 'revise_artifact',
+      payload: {candidateId: read1.candidate.id, expectedRevision: 1, payload: {summary: 'stale'}},
+      requestId: 'revise-req-2',
+    }),
+    (cause: unknown) => cause instanceof PluginDeclaredError && cause.code === 'revision_conflict',
+  );
+
+  // Read-only operation cannot invoke write participant action.
+  await assert.rejects(
+    h.pluginData.run({
+      packageKey: pkg.packageKey,
+      capability: ARTIFACT_CAP,
+      operation: 'illegal_read_write',
+      payload: {runId: started.id, scopeHash: preview.scopeHash, retrievalConfigVersion: 'v1', validationStatus: 'valid'},
+    }),
+    (cause: unknown) => cause instanceof PluginDeclaredError && cause.code === 'plugin_participant_read_only',
+  );
+
+  // Cold reopen preserves candidate, both immutable revisions, and plugin link table.
+  await h.pluginData.shutdown();
+  await h.store.sharedAgentConnection().close();
+  const reopened = await launch(f);
+  const reopenedPkg = reopened.declarations.find(item => item.pluginId === ARTIFACT_ID);
+  assert.ok(reopenedPkg);
+  const readAfterReopen = await reopened.pluginData.run({
+    packageKey: reopenedPkg.packageKey,
+    capability: ARTIFACT_CAP,
+    operation: 'read_artifact',
+    payload: {candidateId: read1.candidate.id},
+  }) as {candidate: {currentRevision: number; reviewState: string; revision: {revision: number; editorKind: string; sourceRunId: string | null; payloadJson: string}}};
+  assert.equal(readAfterReopen.candidate.currentRevision, 2);
+  assert.equal(readAfterReopen.candidate.reviewState, 'edited');
+  assert.equal(readAfterReopen.candidate.revision.editorKind, 'human');
+  assert.equal(readAfterReopen.candidate.revision.sourceRunId, null);
+  assert.ok(readAfterReopen.candidate.revision.payloadJson.includes('edited human summary'));
+});
