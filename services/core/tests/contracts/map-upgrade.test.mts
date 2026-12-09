@@ -46,7 +46,7 @@ test('a deployed v234 database upgrades in place, keeps its data and reopens', a
         // The frozen migration owns one state row; it carries no plugin data.
         assert.deepEqual(await sql.get(`select legacy_imported, themes_revision from ${legacyTable('state')}`), {legacy_imported: 0, themes_revision: 0});
         assert.equal((await sql.get('select count(*) as count from plugin_data_adoptions'))?.count, 0);
-        assert.equal(Number((await sql.get('select version from schema_migrations order by version desc limit 1'))?.version), 245);
+        assert.equal(Number((await sql.get('select version from schema_migrations order by version desc limit 1'))?.version), 246);
         // Migration 245 kept every binding and lineage row, and the kind is no longer limited to Core's own names.
         const binding = await sql.get("select * from agent_conversation_bindings where conversation_id='upgrade-parent'");
         assert.deepEqual(Object.values(binding ?? {}).map(value => typeof value === 'bigint' ? Number(value) : value), ['upgrade-parent', 'note', 'original', 'original-time']);
@@ -55,6 +55,26 @@ test('a deployed v234 database upgrades in place, keeps its data and reopens', a
         await sql.exec("insert or ignore into agent_conversation_bindings(conversation_id,resource_kind,resource_id) values ('upgrade-child','specimen:v2','retained')");
         await assert.rejects(sql.exec("insert into agent_conversation_bindings(conversation_id,resource_kind,resource_id) values ('upgrade-child','not a kind','retained')"));
         assert.equal((await sql.get("select count(*) as count from sqlite_master where name in ('agent_conversation_bindings_resource_idx','agent_conversation_forks_parent')"))?.count, 2);
+        // Migration 246 opens ai_runs task_kind/status and ai_run_stages stage_kind while keeping indexes and views valid.
+        const providerRow = await sql.get("select provider_id from ai_provider_settings order by provider_id limit 1") as {provider_id?: unknown} | undefined;
+        assert.ok(typeof providerRow?.provider_id === 'string');
+        await sql.run(
+          "insert or ignore into ai_runs(id,task_kind,status,provider_id,model_id,pipeline_version,prompt_version,output_schema_version,user_goal,scope_hash,input_item_count,max_input_tokens,max_output_tokens,timeout_ms,created_at,updated_at) values('upgrade-run','specimen:analyze','queued',?1,'fixture-model','v1','v1',1,?2,?3,0,100,100,1000,'upgrade-time','upgrade-time')",
+          [providerRow.provider_id, 'g'.repeat(3000), '0'.repeat(64)],
+        );
+        await sql.run(
+          "insert or ignore into ai_run_stages(id,run_id,stage_kind,attempt,status,created_at) values('upgrade-stage','upgrade-run','custom_stage:v1',1,'running','upgrade-time')",
+        );
+        await assert.rejects(sql.run(
+          "insert into ai_runs(id,task_kind,status,provider_id,model_id,pipeline_version,prompt_version,output_schema_version,user_goal,scope_hash,input_item_count,max_input_tokens,max_output_tokens,timeout_ms,created_at,updated_at) values('bad-kind-run','not a kind','queued',?1,'fixture-model','v1','v1',1,'',?2,0,100,100,1000,'upgrade-time','upgrade-time')",
+          [providerRow.provider_id, '0'.repeat(64)],
+        ));
+        await assert.rejects(sql.exec(
+          "insert into ai_run_stages(id,run_id,stage_kind,attempt,status,created_at) values('bad-stage','upgrade-run','not a kind',1,'running','upgrade-time')",
+        ));
+        assert.equal((await sql.get("select count(*) as count from sqlite_master where type='index' and name in ('ai_runs_status_created_idx','ai_runs_provider_created_idx','ai_run_stages_run_idx')"))?.count, 3);
+        assert.equal((await sql.get("select task_kind from core_ai_runs_v1 where id='upgrade-run'"))?.task_kind, 'specimen:analyze');
+        assert.equal((await sql.get("select stage_kind from core_ai_run_stages_v1 where id='upgrade-stage'"))?.stage_kind, 'custom_stage:v1');
       });
     } finally {await store.sharedAgentConnection().close();}
   }

@@ -13,6 +13,7 @@ import type {GenerationPolicySource} from '../generation-policy.mts';
 import type {JsonCredentialStore} from '../credential.mts';
 import type {AiRun, AiTaskPreview, AiTaskSpecDraft} from '../model.mts';
 import {AiError} from '../error.mts';
+import {aiTaskRegistry} from '../task-registry.mts';
 import {previewTask} from './preview.mts';
 import {validateRetryCandidate} from '../overview-retry-repository.mts';
 import {insertRunRecords} from './create/records.mts';
@@ -77,7 +78,11 @@ export async function insertRunIn(source: PaperGenerationSource, policy: Generat
   const retry = draft.taskKind === 'paper_overview' ? await validateRetryCandidate(policy, tx, draft, preview.scopeItems[0]!) : null;
   return insertRunRecords(source, tx, draft, sharedSubmission, identities, preview, retry?.[0] ?? null);
 }
-export function usesSharedAgentCompatibility(taskKind: string): boolean {return ['selection_explanation', 'reference_extraction', 'matrix_synthesis', 'paper_profile_classification', 'paper_overview', 'paper_suggestions'].includes(taskKind);}
+const LEGACY_SHARED_TASKS = new Set(['selection_explanation', 'reference_extraction', 'matrix_synthesis', 'paper_profile_classification', 'paper_overview', 'paper_suggestions']);
+export function usesSharedAgentCompatibility(taskKind: string): boolean {
+  const registered = aiTaskRegistry.usesSharedAgentCompatibility(taskKind);
+  return registered !== undefined ? registered : LEGACY_SHARED_TASKS.has(taskKind);
+}
 function bindConfirmedPreview(draft: AiTaskSpecDraft, identities: RunCreateIdentities, preview: AiTaskPreview): AiTaskPreview {
   if (draft.confirmedScopeHash !== preview.scopeHash) throw new AiError('InvalidInput', '任务范围已变化，请重新确认外发预览');
   if (preview.isCloud && draft.cloudConsentVersion !== CLOUD_CONSENT_VERSION) throw new AiError('InvalidInput', '启动云端任务前必须确认本次外发范围');

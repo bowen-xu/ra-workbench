@@ -10,22 +10,23 @@ import {readTurnOutcome} from '../agent/repository/projection.mts';
 import {statusForOutcome} from '../agent/repository/legacy-ai-runs.mts';
 import {AiError} from './error.mts';
 import {transaction, requiredRow, boolean, integer, text, optionalText, type SqlRow} from './sql-values.mts';
+const STAGE_KIND_PATTERN = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/u;
+const RESERVED_STAGE_STATUSES = new Set(['draft', 'queued', 'needs_review', 'partial', 'failed', 'canceled']);
 export async function requestCancel(connection: Connection, runId: string): Promise<boolean> {
   const changed = await connection.run(`update ai_runs set cancel_requested = 1,
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-         where id = ?1 and status in ('queued', 'resolving_scope', 'retrieving',
-             'extracting_evidence', 'generating', 'validating')`, [runId]);
+         where id = ?1 and status not in ('draft', 'needs_review', 'partial', 'failed', 'canceled')`, [runId]);
   if (BigInt(changed.changes) === 0n && !boolean(await requiredRow(connection, 'select exists(select 1 from ai_runs where id = ?1) as value', [runId]), 'value')) throw new AiError('InvalidInput', '找不到 AI 运行');
   return BigInt(changed.changes) === 1n;
 }
 export async function beginStage(connection: Connection, runId: string, stageKind: string, inputHash: string | null): Promise<string> {
+  if (!STAGE_KIND_PATTERN.test(stageKind) || RESERVED_STAGE_STATUSES.has(stageKind)) throw new AiError('InvalidInput', '无效的 AI 阶段类型');
   return transaction(connection, async tx => {
     if (boolean(await requiredRow(tx, 'select cancel_requested from ai_runs where id = ?1', [runId]), 'cancel_requested')) throw new AiError('Canceled');
     const changed = await tx.run(`update ai_runs set status = ?2,
              started_at = coalesce(started_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-         where id = ?1 and status in ('queued', 'resolving_scope', 'retrieving',
-             'extracting_evidence', 'generating', 'validating')`, [runId, stageKind]);
+         where id = ?1 and status not in ('draft', 'needs_review', 'partial', 'failed', 'canceled')`, [runId, stageKind]);
     if (BigInt(changed.changes) !== 1n) throw new AiError('InvalidInput', 'AI 运行已终止');
     const attempt = integer(await requiredRow(tx, `select coalesce(max(attempt), 0) + 1 as value from ai_run_stages
          where run_id = ?1 and stage_kind = ?2`, [runId, stageKind]), 'value'), stageId = randomUUID();
@@ -59,8 +60,7 @@ async function finishRunIn(tx: Connection, runId: string, status: string, errorC
              cache_miss_tokens = case when ?5 then ?9 else cache_miss_tokens end,
              finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-         where id = ?1 and status in ('queued', 'resolving_scope', 'retrieving',
-             'extracting_evidence', 'generating', 'validating')`, [runId, status, errorCode, errorMessage, usage !== null, input, output, hit, miss]);
+         where id = ?1 and status not in ('draft', 'needs_review', 'partial', 'failed', 'canceled')`, [runId, status, errorCode, errorMessage, usage !== null, input, output, hit, miss]);
   if (BigInt(changed.changes) !== 1n) throw new AiError('RunTerminalConflict', runId);
   await tx.run(`update ai_run_stages set status = case when ?2 = 'canceled' then 'canceled' else 'failed' end,
              error_code = ?3, error_message = ?4,

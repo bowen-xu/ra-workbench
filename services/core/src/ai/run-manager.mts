@@ -24,6 +24,7 @@ import {callPreparedText, callPreparedTextSubmission, mapModelError} from './pap
 import {providerInput, providerError as sharedProviderError} from './shared-responses.mts';
 import {parseJson, field, text, type SqlRow} from './sql-values.mts';
 import {OwnedDelay, withTimeout} from './owned-call.mts';
+import {aiTaskRegistry, type AiTaskRegistry} from './task-registry.mts';
 import {failStage} from './run-manager/lifecycle.mts';
 export {AiRunManager} from './run-manager/lifecycle.mts';
 const I64_MAX = (1n << 63n) - 1n, U64_MAX = (1n << 64n) - 1n;
@@ -47,15 +48,21 @@ export async function testProviderConnection(settings: AiProviderSettings, crede
   if (settings.providerKind !== 'generation') throw new AiError('InvalidInput', '未知 provider 类型');
   return testGenerationProvider(settings, credentials, models);
 }
-export async function executeRun(app: AppHandle, store: AppStore, credentials: JsonCredentialStore, run: AiRun, signal: CancellationSignal, sequence: SequenceCounter): Promise<void> {
-  switch (run.taskKind) {
-    case 'provider_diagnostic': return executeDiagnostic(app, store, credentials, run, signal, sequence);
-    case 'selection_explanation': return executeSelection(app, store, credentials, run, signal, sequence);
-    case 'paper_overview': case 'paper_profile_classification': return executeOverview(app, store, credentials, run, signal, sequence);
-    case 'paper_suggestions': return executeSuggestions(app, store, credentials, run, signal, sequence);
-    case 'reference_extraction': case 'matrix_synthesis': return executeResearchTask(app, store, credentials, run, signal, sequence);
-    default: throw new AiError('InvalidInput', '当前里程碑尚不支持执行该 AI 任务');
-  }
+for (const registration of [
+  {taskKind: 'provider_diagnostic', usesSharedAgentCompatibility: false, execute: executeDiagnostic},
+  {taskKind: 'selection_explanation', usesSharedAgentCompatibility: true, execute: executeSelection},
+  {taskKind: 'paper_overview', usesSharedAgentCompatibility: true, execute: executeOverview},
+  {taskKind: 'paper_profile_classification', usesSharedAgentCompatibility: true, execute: executeOverview},
+  {taskKind: 'paper_suggestions', usesSharedAgentCompatibility: true, execute: executeSuggestions},
+  {taskKind: 'reference_extraction', usesSharedAgentCompatibility: true, execute: executeResearchTask},
+  {taskKind: 'matrix_synthesis', usesSharedAgentCompatibility: true, execute: executeResearchTask},
+] as const) {
+  aiTaskRegistry.register(registration);
+}
+export async function executeRun(app: AppHandle, store: AppStore, credentials: JsonCredentialStore, run: AiRun, signal: CancellationSignal, sequence: SequenceCounter, registry: AiTaskRegistry = aiTaskRegistry): Promise<void> {
+  const registration = registry.get(run.taskKind);
+  if (registration === undefined) throw new AiError('InvalidInput', '当前里程碑尚不支持执行该 AI 任务');
+  return registration.execute(app, store, credentials, run, signal, sequence);
 }
 export function emitProgress(app: AppHandle, runId: string, sequence: SequenceCounter): void {try {void app.emit('ai-run-progress', {runId, sequence: sequence.fetchAdd(1n) + 1n}).catch(ignoreProgressFailure);} catch { /* Original emit is best effort. */ }}
 export function beginStage(store: AppStore, runId: string, kind: string, inputHash: string | null): Promise<string> {return store.query(db => state.beginStage(db, runId, kind, inputHash));}
