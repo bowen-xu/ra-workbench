@@ -66,7 +66,7 @@ function validateCombined(manifest: CombinedManifest): void {
   const uniqueRequirements = new Set(allRequirements.map(requirement => requirement.id)).size === allRequirements.length;
   const versionOk = (manifest.formatVersion === 2 && manifest.backend === null && manifest.data === null) || manifest.formatVersion === 3;
   if (!versionOk || manifest.apiVersion !== 1 || !versionValid(manifest.version)
-    || manifest.dependencies.required.length !== 0 || manifest.dependencies.optional.length !== 0 || !literatureMatches(manifest.provides, true) || !requirements
+    || manifest.dependencies.required.length !== 0 || manifest.dependencies.optional.length !== 0 || !literatureMatches(manifest.provides, true, manifest.formatVersion === 3) || !requirements
     || !coreRequirementsMatch(manifest.consumes.optional, [...LITERATURE_OPTIONAL, ...optional]) || !uniqueRequirements || manifest.entry !== 'entry.js' || manifest.styles.length !== 1 || manifest.styles[0] !== 'style.css'
     || manifest.uiRuntime === '' || manifest.uiRuntime.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '') !== manifest.uiRuntime) throw profileError(profile);
   validateNative(manifest.native, profile);

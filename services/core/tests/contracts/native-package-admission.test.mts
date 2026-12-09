@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdir, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {test} from 'node:test';
+import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {fixture, literatureFixture, fixture as writingFixture, readManifest, array, combinedManifest, object, writeCombinedFiles} from '../original/runtime-plugins/native/package-original-fixture.mts';
 import {writeManifest} from '../original/runtime-plugins/native/catalog-package-original-fixture.mts';
 import {RuntimePluginError} from '../../src/runtime-plugins/index.mts';
@@ -84,5 +85,39 @@ test('a combined package of format 3 that declares an agent section is admitted 
     const other = role === 'source' ? NativeProfile.ProjectFiles : NativeProfile.SourceTrace;
     const denied = await rejected(() => accept(source.catalog, key, other));
     assert.ok(denied instanceof NativeHostError); assert.equal(denied.code, 'plugin_host_profile_unsupported');
+  }
+});
+
+test('a formatVersion 3 combined source package requires source.* frontend capabilities while permitting extra backend capabilities', async t => {
+  const source = await fixture(t, Buffer.from('synthetic host bytes; never executed'));
+  const base = await readManifest(path.join(source.root.path, 'writing/manifest.json'));
+  await writeCombinedFiles(source.root);
+  await mkdir(path.join(source.root.path, 'writing/backend'));
+  await writeFile(path.join(source.root.path, 'writing/backend/main.js'), 'export {};');
+  const validManifest = () => {
+    const manifest = combinedManifest(base);
+    manifest.formatVersion = 3n;
+    manifest.id = 'source_fixture';
+    manifest.native = {...object(manifest.native), role: 'source', protocolVersion: 2n};
+    manifest.backend = {protocolVersion: 1n, entry: 'backend/main.js'};
+    manifest.data = {formatVersion: 1n};
+    array(manifest.provides).push({id: 'sample.extra-backend', version: 1n});
+    return manifest;
+  };
+  const admittedKey = await writeManifest(source.root, source.catalog, validManifest());
+  assert.equal((await accept(source.catalog, admittedKey, NativeProfile.SourceTrace)).packageKey, admittedKey);
+
+  for (const mutate of [
+    (m: Record<string, JsonValue>) => {m.provides = array(m.provides).filter(item => object(item).id !== 'source.catalog');},
+    (m: Record<string, JsonValue>) => {m.provides = array(m.provides).filter(item => object(item).id !== 'source.citations');},
+    (m: Record<string, JsonValue>) => {array(m.provides).push({id: 'sample.extra-backend', version: 1n});},
+    (m: Record<string, JsonValue>) => {object(array(m.provides).find(item => object(item).id === 'sample.extra-backend')).version = 2n;},
+  ]) {
+    const invalid = validManifest();
+    mutate(invalid);
+    const rejectedKey = await writeManifest(source.root, source.catalog, invalid);
+    const denied = await rejected(() => accept(source.catalog, rejectedKey, NativeProfile.SourceTrace));
+    assert.ok(denied instanceof NativeHostError);
+    assert.equal(denied.code, 'plugin_host_profile_unsupported');
   }
 });
