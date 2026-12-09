@@ -5,7 +5,6 @@ import {fixture, fullPlan} from './metadata-duplicate-fixture.mts';
 import {apply, current} from '../../src/runtime-plugins/literature-metadata/execute.mts';
 import {MetadataFailure} from '../../src/runtime-plugins/literature-metadata/outcome.mts';
 import {MetadataFailureSerde} from '../../src/runtime-plugins/literature-metadata/outcome.wire.mts';
-import {executeDecision} from '../../src/runtime-plugins/literature-duplicates/execute.mts';
 import {PluginDataError} from '../../src/data-interface/plugin-resources.mts';
 import {DataError} from '../../src/data-interface/error.mts';
 import {OriginalSqlFailure} from '../../src/data-interface/original-sql-failure.mts';
@@ -16,12 +15,10 @@ import * as errors from '../../src/runtime-plugins/literature-trace/service/meta
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {MetadataPreparationV1} from '@research-assistant/workbench-backend-sdk/metadata';
 
-const decision = {candidateId: 'candidate', decision: 'dismiss'};
 const reject: MetadataPreparationV1 = {kind: 'reject', plan: {input: {candidateId: 'candidate', importResultId: 'result'}, zeroAffected: {kind: 'notFound'}}};
 const json = (error: NativeHostError) => new TextDecoder().decode(NativeHostErrorSerde.encode(error));
 async function rejected(action: () => Promise<unknown>): Promise<unknown> {try {await action();} catch (cause) {return cause;} return assert.fail('expected failure');}
 function metadata(value: unknown): MetadataFailure {assert.ok(value instanceof MetadataFailure); return value;}
-function native(value: unknown): NativeHostError {assert.ok(value instanceof NativeHostError); return value;}
 
 test('full metadata apply executes actual catalog save, both commits and final capture', async t => {
   const f = await fixture(t), statements: string[] = [], exec = f.db.exec.bind(f.db);
@@ -100,48 +97,10 @@ test('later reject failure retains the already committed earlier statement and b
   assert.equal(f.db.inTransaction, false); assert.equal(f.recoveries(), 0);
 });
 
-test('duplicate decision returns exact affected count including zero without adding a receipt policy', async t => {
-  const f = await fixture(t); assert.equal(await executeDecision(f.guard, f.duplicates, decision), 1n);
-  assert.equal(await executeDecision(f.guard, f.duplicates, decision), 0n); assert.equal(f.recoveries(), 0);
-});
-
-test('actual duplicate RAISE(FAIL) keeps committed trigger effects without rollback or recovery fence', async t => {
-  const f = await fixture(t); await f.db.exec("CREATE TABLE observed(value TEXT); CREATE TRIGGER fail_decision BEFORE UPDATE ON duplicate_candidates BEGIN INSERT INTO observed VALUES('original effect'); SELECT RAISE(FAIL,'PRIVATE_SYNTHETIC_DECISION'); END;");
-  const error = native(await rejected(() => executeDecision(f.guard, f.duplicates, decision)));
-  assert.deepEqual(error.duplicateSql, {state: 'failed', observedAutocommit: true});
-  assert.equal((await f.db.get('SELECT count(*) AS n FROM observed'))?.n, 1n); assert.equal(f.db.inTransaction, false); assert.equal(f.recoveries(), 0);
-  const body = json(error); assert.equal(body.includes('PRIVATE_SYNTHETIC_DECISION'), false);
-  assert.equal(body.includes('"resourceVersion":1,'), true); assert.equal(body.includes('"sqliteExtendedCode":1811.0'), false);
-});
-
-test('actual duplicate prepare failure is not dispatched and does not add a recovery fence', async t => {
-  const f = await fixture(t); await f.db.exec('DROP TABLE duplicate_candidates');
-  const error = native(await rejected(() => executeDecision(f.guard, f.duplicates, decision)));
-  assert.deepEqual(error.duplicateSql, {state: 'notDispatched'}); assert.equal(f.recoveries(), 0); assert.equal(f.db.inTransaction, false);
-});
-
-test('duplicate admission refuses an existing transaction before dispatch and preserves its owner', async t => {
-  const f = await fixture(t); let calls = 0; t.mock.method(f.duplicates, 'decide', async () => {calls++; return 1n;});
-  await f.db.exec('BEGIN'); const error = native(await rejected(() => executeDecision(f.guard, f.duplicates, decision)));
-  assert.deepEqual(error.duplicateSql, {state: 'notDispatched'}); assert.equal(calls, 0); assert.equal(f.db.inTransaction, true); assert.equal(f.recoveries(), 1);
-});
-
-test('a returned duplicate statement that leaves a physical transaction open remains an unknown observation', async t => {
-  const f = await fixture(t), decide = f.duplicates.decide.bind(f.duplicates);
-  t.mock.method(f.duplicates, 'decide', async (db: Parameters<typeof decide>[0], input: Parameters<typeof decide>[1]) => {await db.exec('BEGIN'); return decide(db, input);});
-  const error = native(await rejected(() => executeDecision(f.guard, f.duplicates, decision)));
-  assert.deepEqual(error.duplicateSql, {state: 'returned', affectedRows: 1n, observedAutocommit: false});
-  assert.equal(f.db.inTransaction, true); assert.equal(f.recoveries(), 1);
-});
-
 for (const value of [undefined, Symbol('original metadata unwind'), new Error('synthetic task unwind')]) {
   test(`current capture ${String(value)} retains its exact unknown identity`, async t => {
     const f = await fixture(t); t.mock.method(f.catalogReads.main, 'read', async () => {throw value;});
     assert.equal(await rejected(() => current(f.db, f.catalogReads, 'item', {state: 'committed'})), value);
-  });
-  test(`duplicate ${String(value)} propagates to the original guard recovery boundary`, async t => {
-    const f = await fixture(t); t.mock.method(f.duplicates, 'decide', async () => {throw value;});
-    assert.equal(await rejected(() => executeDecision(f.guard, f.duplicates, decision)), value); assert.equal(f.recoveries(), 1);
   });
   test(`metadata second-phase ${String(value)} retains first-commit data and unsettled second transaction`, async t => {
     const f = await fixture(t); t.mock.method(f.metadata.resource('candidate-applied'), 'grant', () => {throw value;});

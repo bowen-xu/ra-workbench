@@ -9,13 +9,9 @@ import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts'
 import {NativeProfile} from '../../src/runtime-plugins/native/profile.mts';
 import {isPreparationFailure, preparePortraitSources} from '../../src/runtime-plugins/literature-trace/service/paper-prepare.mts';
 import {Error as PreparationError} from '../../src/runtime-plugins/literature-trace/service/paper-prepare/failure.mts';
-import {semantic} from '../../src/runtime-plugins/literature-concepts/execute.mts';
-import {ConceptResources} from '../../src/runtime-plugins/literature-concepts/resources.mts';
-import {ConceptFailure} from '../../src/runtime-plugins/literature-concepts/failure.mts';
 import {optional} from '../../src/runtime-plugins/literature-concepts/data.mts';
 import {readSelected} from '../../src/runtime-plugins/literature-retrieval/commands.mts';
 import {fixture as appFixture} from './attachment-pdf-execution-fixture.mts';
-import {fixture as knowledgeFixture} from './nal-merge-import-fixture.mts';
 
 test('preparation failure recognition keeps exact image progress and rejects malformed or foreign tuples', () => {
   const native = NativeHostError.forProfile(NativeProfile.SourceTrace, 'synthetic_failure', 'synthetic refusal');
@@ -41,19 +37,6 @@ test('preparation entry preserves original native failures and reports unexpecte
       assert.equal(failure.packageKey, 'package'); assert.ok(!String(error).includes('PRIVATE_WORKER')); return true;
     });} finally {mocked.mock.restore();}
   }
-});
-
-test('concept semantic registration preserves actual resource failure phase and propagates foreign exceptions', async t => {
-  const f = await knowledgeFixture(t), resources = await ConceptResources.load(f.catalog, {packageKey: f.key, manifest: {id: 'source_fixture'}});
-  const id = await f.io.createConcept('Synthetic', 'explanation'), concept = await f.merge.bootstrap.readConceptIn(f.db, id);
-  await semantic(f.db, resources, concept);
-  await f.db.exec('drop table semantic_representations');
-  await assert.rejects(semantic(f.db, resources, concept), error => {
-    assert.ok(error instanceof ConceptFailure); assert.equal(error.phase, 'semantic');
-    assert.equal(error.problem.kind, 'data'); assert.notEqual(error.semanticPhase, null); return true;
-  });
-  const foreign = Symbol('foreign'); const mocked = t.mock.method(resources, 'resource', () => {throw foreign;});
-  try {await assert.rejects(semantic(f.db, resources, concept), error => error === foreign);} finally {mocked.mock.restore();}
 });
 
 test('journal failures retain private original causes while public codes and retrieval validation stay stable', async t => {

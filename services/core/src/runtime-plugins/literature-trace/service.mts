@@ -13,9 +13,6 @@ import {completeAnalysisOverview as completeAnalysisOverviewImpl} from './servic
 import {projectDoclingEvidenceRow as projectDoclingEvidenceRowImpl} from './service/analysis-workflow/docling.mts';
 import {failAnalysisAttempt as failAnalysisAttemptImpl} from './service/analysis-workflow/failure.mts';
 import {paperConfirmationStage as paperConfirmationStageImpl} from './service/paper-confirmation.mts';
-import {annotationOwned as annotationOwnedImpl} from './service/nal-annotation.mts';
-import {mutationOwned as mutationOwnedImpl} from './service/nal-mutation.mts';
-import {duplicateReviewOwned as duplicateReviewOwnedImpl} from './service/duplicate-review.mts';
 // Original literature_trace/service.rs. One accepted-operation and Native instance owner.
 import type {SnapshotInput, TraceDecision} from '@research-assistant/workbench-backend-sdk/literature-trace-protocol';
 import type {SerdeResult} from '@research-assistant/workbench-backend-sdk/serde';
@@ -52,7 +49,6 @@ import {evidenceWrite as evidenceWriteImpl} from './service/evidence-write.mts';
 import {listDefinitions as listDefinitionsImpl} from './service/manual-definitions.mts';
 import {listKnowledgeRevisions as listKnowledgeRevisionsImpl} from './service/manual-definitions.mts';
 import {listRelations as listRelationsImpl} from './service/manual-relations.mts';
-import {mergeDuplicateCandidate as mergeDuplicateCandidateImpl} from './service/duplicate-merge.mts';
 import {paperContextReadResources as paperContextReadResourcesImpl} from './service/structured-source.mts';
 import {persistMatrixTaskEvidence as persistMatrixTaskEvidenceImpl} from './service/analysis-workflow/overview/pages/matrix.mts';
 import {persistPageTaskEvidence as persistPageTaskEvidenceImpl} from './service/analysis-workflow/overview/pages.mts';
@@ -60,12 +56,10 @@ import {persistSelectionTaskEvidence as persistSelectionTaskEvidenceImpl} from '
 import {portraitEvidence as portraitEvidenceImpl} from './service/analysis-workflow/portrait.mts';
 import {purgeExpiredTrash as purgeExpiredTrashImpl} from './service/trash-cleanup.mts';
 import {readContextMetadata as readContextMetadataImpl} from './service/context-metadata.mts';
-import {readNalBootstrap as readNalBootstrapImpl} from './service/nal-bootstrap.mts';
 import {readStructuredSource as readStructuredSourceImpl} from './service/structured-source.mts';
 import {readingUnits as readingUnitsImpl} from './service/reading-units.mts';
 import {recoverStartupCandidates as recoverStartupCandidatesImpl} from './service/analysis-workflow/recovery.mts';
 import {researchMessages as researchMessagesImpl} from './service/analysis-workflow/research.mts';
-import {reviewDuplicates as reviewDuplicatesImpl} from './service/duplicate-review.mts';
 import {saveAnalysisCandidate as saveAnalysisCandidateImpl} from './service/analysis-workflow/candidate.mts';
 import {saveDefinition as saveDefinitionImpl} from './service/concept-capture.mts';
 import {saveRelation as saveRelationImpl} from './service/manual-relations.mts';
@@ -76,7 +70,6 @@ import {structuredLegacy as structuredLegacyImpl} from './service/reading-eviden
 import {structuredSources as structuredSourcesImpl} from './service/reading-evidence.mts';
 import {structuredStartup as structuredStartupImpl} from './service/reading-evidence.mts';
 import {suggestionMessages as suggestionMessagesImpl} from './service/analysis-workflow/suggestion.mts';
-import {undoMergeOperation as undoMergeOperationImpl} from './service/duplicate-undo.mts';
 import {validatePortraitEvidence as validatePortraitEvidenceImpl} from './service/analysis-workflow/portrait.mts';
 import {validateResearchEvidence as validateResearchEvidenceImpl} from './service/analysis-workflow/research.mts';
 import {writeTextResource as writeTextResourceImpl} from './service/structured-hbs.mts';
@@ -110,10 +103,6 @@ export type {DecidedBibliography} from './service/bibliography.mts';
 export type {AttemptFailure} from './service/analysis-workflow/failure.mts';
 import {saveCatalog as saveCatalogImpl} from './service/save.mts';
 import {listTrashedCatalog as listTrashedCatalogImpl} from './service/catalog.mts';
-import {readNalQueries as readNalQueriesImpl} from './service/nal-query.mts';
-import {saveNalQueries as saveNalQueriesImpl} from './service/nal-query.mts';
-import {ensureNalAnnotation as ensureNalAnnotationImpl} from './service/nal-annotation.mts';
-import {mutateNalNetwork as mutateNalNetworkImpl} from './service/nal-mutation.mts';
 import {applyMetadata as applyMetadataImpl} from './service/metadata.mts';
 import {applyLiteratureLifecycle as applyLiteratureLifecycleImpl} from './service/lifecycle.mts';
 import {referenceRecords as referenceRecordsImpl} from './service/reference-records.mts';
@@ -173,15 +162,6 @@ export class LiteratureTraceService {
   paperConfirmationStage(...args: WithoutOwner<Parameters<typeof paperConfirmationStageImpl>>): ReturnType<typeof paperConfirmationStageImpl> {
     return paperConfirmationStageImpl(this, ...args);
   }
-  annotationOwned(...args: WithoutOwner<Parameters<typeof annotationOwnedImpl>>): ReturnType<typeof annotationOwnedImpl> {
-    return annotationOwnedImpl(this, ...args);
-  }
-  mutationOwned(...args: WithoutOwner<Parameters<typeof mutationOwnedImpl>>): ReturnType<typeof mutationOwnedImpl> {
-    return mutationOwnedImpl(this, ...args);
-  }
-  duplicateReviewOwned(...args: WithoutOwner<Parameters<typeof duplicateReviewOwnedImpl>>): ReturnType<typeof duplicateReviewOwnedImpl> {
-    return duplicateReviewOwnedImpl(this, ...args);
-  }
   /** Passive original cfg(test) notification immediately before owned host admission. */
   admissionObserved: {notifyOne(): void} | undefined;
   readonly hostMutex = new AsyncMutex(undefined);
@@ -200,18 +180,6 @@ export class LiteratureTraceService {
   }
   listTrashedCatalog(...args: WithoutOwner<Parameters<typeof listTrashedCatalogImpl>>): ReturnType<typeof listTrashedCatalogImpl> {
     return listTrashedCatalogImpl(this, ...args);
-  }
-  readNalQueries(...args: WithoutOwner<Parameters<typeof readNalQueriesImpl>>): ReturnType<typeof readNalQueriesImpl> {
-    return readNalQueriesImpl(this, ...args);
-  }
-  saveNalQueries(...args: WithoutOwner<Parameters<typeof saveNalQueriesImpl>>): ReturnType<typeof saveNalQueriesImpl> {
-    return saveNalQueriesImpl(this, ...args);
-  }
-  ensureNalAnnotation(...args: WithoutOwner<Parameters<typeof ensureNalAnnotationImpl>>): ReturnType<typeof ensureNalAnnotationImpl> {
-    return ensureNalAnnotationImpl(this, ...args);
-  }
-  mutateNalNetwork(...args: WithoutOwner<Parameters<typeof mutateNalNetworkImpl>>): ReturnType<typeof mutateNalNetworkImpl> {
-    return mutateNalNetworkImpl(this, ...args);
   }
   applyMetadata(...args: WithoutOwner<Parameters<typeof applyMetadataImpl>>): ReturnType<typeof applyMetadataImpl> {
     return applyMetadataImpl(this, ...args);
@@ -300,9 +268,6 @@ export class LiteratureTraceService {
   listRelations(...args: WithoutOwner<Parameters<typeof listRelationsImpl>>): ReturnType<typeof listRelationsImpl> {
     return listRelationsImpl(this, ...args);
   }
-  mergeDuplicateCandidate(...args: WithoutOwner<Parameters<typeof mergeDuplicateCandidateImpl>>): ReturnType<typeof mergeDuplicateCandidateImpl> {
-    return mergeDuplicateCandidateImpl(this, ...args);
-  }
   paperContextReadResources(...args: WithoutOwner<Parameters<typeof paperContextReadResourcesImpl>>): ReturnType<typeof paperContextReadResourcesImpl> {
     return paperContextReadResourcesImpl(this, ...args);
   }
@@ -324,9 +289,6 @@ export class LiteratureTraceService {
   readContextMetadata(...args: WithoutOwner<Parameters<typeof readContextMetadataImpl>>): ReturnType<typeof readContextMetadataImpl> {
     return readContextMetadataImpl(this, ...args);
   }
-  readNalBootstrap(...args: WithoutOwner<Parameters<typeof readNalBootstrapImpl>>): ReturnType<typeof readNalBootstrapImpl> {
-    return readNalBootstrapImpl(this, ...args);
-  }
   readStructuredSource(...args: WithoutOwner<Parameters<typeof readStructuredSourceImpl>>): ReturnType<typeof readStructuredSourceImpl> {
     return readStructuredSourceImpl(this, ...args);
   }
@@ -338,9 +300,6 @@ export class LiteratureTraceService {
   }
   researchMessages(...args: WithoutOwner<Parameters<typeof researchMessagesImpl>>): ReturnType<typeof researchMessagesImpl> {
     return researchMessagesImpl(this, ...args);
-  }
-  reviewDuplicates(...args: WithoutOwner<Parameters<typeof reviewDuplicatesImpl>>): ReturnType<typeof reviewDuplicatesImpl> {
-    return reviewDuplicatesImpl(this, ...args);
   }
   saveAnalysisCandidate(...args: WithoutOwner<Parameters<typeof saveAnalysisCandidateImpl>>): ReturnType<typeof saveAnalysisCandidateImpl> {
     return saveAnalysisCandidateImpl(this, ...args);
@@ -371,9 +330,6 @@ export class LiteratureTraceService {
   }
   suggestionMessages(...args: WithoutOwner<Parameters<typeof suggestionMessagesImpl>>): ReturnType<typeof suggestionMessagesImpl> {
     return suggestionMessagesImpl(this, ...args);
-  }
-  undoMergeOperation(...args: WithoutOwner<Parameters<typeof undoMergeOperationImpl>>): ReturnType<typeof undoMergeOperationImpl> {
-    return undoMergeOperationImpl(this, ...args);
   }
   validatePortraitEvidence(...args: WithoutOwner<Parameters<typeof validatePortraitEvidenceImpl>>): ReturnType<typeof validatePortraitEvidenceImpl> {
     return validatePortraitEvidenceImpl(this, ...args);

@@ -1,14 +1,11 @@
 import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {createHash,randomUUID} from 'node:crypto';
-import {encodeJsonValue,decodeJsonValue,isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {DataError} from '../../src/data-interface/error.mts';
 import {assertDatabaseOperationsReleased,closeFixtureDatabase,openFixtureDatabase} from '../original/database-fixture-owner.mts';
 import {TempDir} from '../original/runtime-plugins/general-original/fixture.mts';
 import {platform as tasks} from '../original/runtime-plugins/literature-trace/save-original-task-node.mts';
 import {typedScalar,typedRowValues,typedArrayRows} from '../original/sqlite-values.mts';
-import {authoredMergeUndoCases,preparedUndo,observationKey,contractReply} from '../original/runtime-plugins/general-duplicates-original/undo-policy-fixture.mts';
 
 async function fixture(t:TestContext){
   const directory=await TempDir.new();let database:Awaited<ReturnType<typeof openFixtureDatabase>>|undefined;
@@ -85,12 +82,4 @@ test('original scalar retains integer precision, REAL identity and the first phy
     const statement=await sql.prepare('select 1,1.0 union all select 2,2.0');
     try{assert.deepEqual(await typedArrayRows(statement,[]),[[1n,1],[2n,2]]);}finally{await statement.finalize();}
   });
-});
-
-test('one authored Core undo reply binds UUID identities and exact bytes while unknown inputs still fail',()=>{
-  const cases=authoredMergeUndoCases();assert.equal(cases.length,1);const entry=cases[0];assert.ok(isJsonObject(entry)&&entry.input!==undefined);
-  const originalIds=observationKey(entry.input,false)[1],freshIds=originalIds.map(()=>randomUUID());let raw=Buffer.from(encodeJsonValue(entry.input)).toString();
-  for(const[index,original]of originalIds.entries()){const fresh=freshIds[index];assert.ok(fresh);raw=raw.replaceAll(original,fresh);}
-  const prepared=preparedUndo(raw);assert.equal(prepared.snapshotSha256,createHash('sha256').update(raw).digest('hex'));assert.deepEqual(prepared.classification?.nal?.deleteStatementIds,[freshIds[0]]);
-  const unknown=decodeJsonValue(Buffer.from(raw));assert.ok(isJsonObject(unknown));assert.throws(()=>contractReply('undo',{...unknown,candidateId:'unrecorded Core candidate'}),/unrecorded duplicate policy fixture/u);
 });

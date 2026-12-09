@@ -2,13 +2,10 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {DataError} from '../../src/data-interface/error.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
+import {NativeProfile} from '../../src/runtime-plugins/native/profile.mts';
 import {SafeDatabaseError} from '../../src/runtime-plugins/native/safe-database-error.mts';
 import {SaveFailure, SaveOutcome} from '../../src/runtime-plugins/literature-catalog/save/error.mts';
-import {QueryFailure} from '../../src/runtime-plugins/literature-nal-query/error.mts';
-import {MergeProblem, MergeFailure} from '../../src/runtime-plugins/literature-duplicate-merge/outcome.mts';
 import * as save from '../../src/runtime-plugins/literature-trace/service/save/errors.mts';
-import * as query from '../../src/runtime-plugins/literature-trace/service/nal-query/errors.mts';
-import * as merge from '../../src/runtime-plugins/literature-trace/service/duplicate-merge/errors.mts';
 import * as metadata from '../../src/runtime-plugins/literature-trace/service/metadata/errors.mts';
 
 const privateText = 'synthetic private SQL trigger payload';
@@ -16,8 +13,7 @@ function sql() {return Object.assign(new Error(privateText), {errno: 1811, code:
 
 test('Trace converters retain foreign exception identity instead of inventing domain failures', () => {
   for (const foreign of [new Error('foreign failure'), Symbol('foreign'), null, {code: 'storage_error', message: privateText}]) {
-    for (const convert of [save.storage, query.failure, merge.failure, (cause: unknown) => merge.problem(cause, 'notStarted'),
-      (cause: unknown) => metadata.committed(cause, 'paper', true)]) {
+    for (const convert of [save.storage, (cause: unknown) => metadata.committed(cause, 'paper', true)]) {
       assert.throws(() => convert(foreign), cause => cause === foreign);
     }
   }
@@ -45,22 +41,8 @@ test('save owner factory preserves SQLite codes and removes its private failure 
   assert.equal(JSON.stringify(error.toJSON()).includes(privateText), false);
 });
 
-test('query conversion exposes retry classification only after confirmed rollback', () => {
-  for (const outcome of [{status: 'rolledBack'}, {status: 'unknown', observedRevision: null}] as const) {
-    const failure = new QueryFailure({kind: 'conflict'}, outcome, SafeDatabaseError.sql('rollback', sql()));
-    const error = query.failure(failure);
-    assert.equal(error.code, outcome.status === 'rolledBack' ? 'invalid_input' : 'storage_error');
-    assert.equal(error.queryErrorKind, 'nal_query_cas_conflict'); assert.equal(error.queryOutcome, outcome);
-    assert.equal(error.queryRollbackError, failure.rollbackError);
-    assert.equal(JSON.stringify(error.toJSON()).includes(privateText), false);
-  }
-});
-
-test('merge and committed metadata preserve original operation and first-save evidence', () => {
-  const cause = new MergeFailure(new MergeProblem('header', {kind: 'missing'}), 'rolledBack', null, 'operation');
-  const error = merge.failure(cause);
-  assert.equal(error.code, 'not_found'); assert.equal(error.operationId, 'operation');
-  assert.deepEqual(JSON.parse(JSON.stringify(error.duplicateMerge)), cause.toJSON());
+test('committed metadata preserves original operation and first-save evidence', () => {
+  const error = NativeHostError.forProfile(NativeProfile.SourceTrace, 'not_found', 'missing');
   const committed = metadata.committed(error, 'paper', true);
   assert.equal(committed, error); assert.equal(committed.code, 'not_found');
   assert.deepEqual(committed.literatureMetadata?.outcome, {state: 'committed'});

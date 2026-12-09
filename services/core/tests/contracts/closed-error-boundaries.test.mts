@@ -13,11 +13,6 @@ import {ImportJobsProgress} from '../../src/runtime-plugins/literature-import-jo
 import {ConceptFailure} from '../../src/runtime-plugins/literature-concepts/failure.mts';
 import {ReadingUnitFailure} from '../../src/runtime-plugins/literature-reading-units/failure.mts';
 import {ReferenceFailure, ReferenceProgress} from '../../src/runtime-plugins/literature-reference-records/outcome.mts';
-import {UndoProblem} from '../../src/runtime-plugins/literature-duplicate-undo/outcome.mts';
-import * as duplicateReview from '../../src/runtime-plugins/literature-trace/service/duplicate-review/errors.mts';
-import * as duplicateMerge from '../../src/runtime-plugins/literature-trace/service/duplicate-merge/errors.mts';
-import * as duplicateUndo from '../../src/runtime-plugins/literature-trace/service/duplicate-undo/errors.mts';
-import * as query from '../../src/runtime-plugins/literature-trace/service/nal-query/errors.mts';
 import {ownerFailure} from '../../src/runtime-plugins/literature-trace/service/save/errors.mts';
 import {host, consumption} from '../../src/agent/note-submission/native-diagnostic.mts';
 import {Resource} from '../../src/agent/note-submission/source.mts';
@@ -40,12 +35,11 @@ const nativeConversions: readonly ((cause: unknown) => unknown)[] = [
 ];
 const dataConversions: readonly ((cause: unknown) => unknown)[] = [
   cause => ConceptFailure.data('read', cause), cause => ReadingUnitFailure.data('read', cause),
-  cause => new ReferenceProgress('read').data(cause), cause => UndoProblem.data('header', cause), cause => duplicateReview.data(cause),
+  cause => new ReferenceProgress('read').data(cause),
 ];
 const owners: readonly ((cause: unknown) => NativeHostError)[] = [
   cause => ConceptFailure.owner(cause).native(), cause => ReadingUnitFailure.owner(cause).native(),
-  cause => ReferenceFailure.owner(cause).native(), cause => duplicateReview.owner(cause),
-  cause => duplicateMerge.owner('header', cause), cause => duplicateUndo.owner(cause), cause => query.owner(cause), ownerFailure,
+  cause => ReferenceFailure.owner(cause).native(), ownerFailure,
 ];
 function rejectsUnrecognized(conversions: readonly ((cause: unknown) => unknown)[], values: readonly unknown[]) {
   for (const convert of conversions) for (const value of values) {
@@ -80,7 +74,6 @@ test('data conversion entries preserve the actual PluginDataError and committed 
   const failure = progress.data(cause); progress.outcome = 'unknown'; progress.recordId = null;
   assert.equal(failure.progress.outcome, 'committed'); assert.equal(failure.progress.recordId, receipt.requestId); assert.equal(failure.native().currentRevision, 9007199254740993n);
   assert.equal(failure.native().dataError, cause); assert.match(failure.native().message, /已提交/);
-  assert.deepEqual(UndoProblem.data('header', cause).cause, {kind: 'data', diagnostic: cause}); assert.equal(duplicateReview.data(cause).dataError, cause);
 });
 
 test('unrecognized data failures and trace consumption failures retain their thrown identities', () => {
