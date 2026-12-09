@@ -7,8 +7,8 @@ import type {CommandContext} from '../../src/app/command-context.mts';
 import {NodeApplicationHandle} from '../../src/runtime/app-handle.mts';
 import {RuntimeEvents} from '../../src/runtime-events.mts';
 import {RuntimePluginCatalog} from '../../src/runtime-plugins/index.mts';
+import type {PluginDataService} from '../../src/plugin-data/service.mts';
 import {dispatchPluginOperation, PLUGIN_OPERATION_COMMAND} from '../../src/runtime-plugins/host-operations/index.mts';
-import {PluginNativeOperationService, type PluginNativeOperationExecutor} from '../../src/runtime-plugins/host-operations/service.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 
 const encode = (value: unknown): Uint8Array => Buffer.from(JSON.stringify(value));
@@ -28,11 +28,6 @@ function context(root: string): CommandContext {
     windowResources: {entries: () => new Map<number, object>().entries(), add: unavailable, get: unavailable, take: unavailable}} as unknown as CommandContext['webview'],
     attachments: {revealItemsInDirectory: unavailable}, updates: {check: unavailable, emit: unavailable, restart: unavailable}, dictionary: {get: unavailable},
     download: {downloadDirectory: unavailable}, noteExport: {assetResolver: unavailable}, compile: {agentCompileSynctex: unavailable}, confirmQuit: unavailable};
-}
-function native(context: CommandContext, executor: PluginNativeOperationExecutor): void {
-  const service = new PluginNativeOperationService();
-  service.setExecutor(executor);
-  context.application.manage('PluginNativeOperationService', service);
 }
 async function plugin(root: string, id: string, capabilities: readonly string[]): Promise<void> {
   const directory = join(root, 'packages', id); await mkdir(directory, {recursive: true});
@@ -84,47 +79,58 @@ test('requests route by capability and the package declaration, never by plugin 
   assert.equal((await request({...load, packageKey: key('renamed-literature'), payload: []})).error!.code, 'plugin_transport_payload_invalid');
 });
 
-test('declared runtime operations reach their owner with the routed package identity', async t => {
-  const root = await isolated(t), ctx = context(root); await nativePlugin(root, 'renamed-literature', ['literature.reference-records']);
-  await using catalog = new RuntimePluginCatalog(join(root, 'packages')); ctx.application.manage('RuntimePluginCatalog', catalog);
-  const packageKey = (await catalog.discover()).packages[0]!.packageKey; let routed: unknown;
-  native(ctx, async (_context, requestId, command, packageKey, payload) => {
-    routed = {command, packageKey, payload: parse(payload)};
-    return {requestId, command, ok: true, result: {kind: 'bytes', bytes: new Uint8Array([1, 2])}};
-  });
-  const reply = await dispatchPluginOperation(ctx, 'id', encode({packageKey, capability: 'literature.reference-records', operation: 'list_runtime_reference_records', payload: {paperId: 'paper'}}));
-  assert.deepEqual(routed, {command: 'list_runtime_reference_records', packageKey, payload: {paperId: 'paper'}});
-  // Byte results keep their own encoding.
-  assert.deepEqual(reply, {requestId: 'id', command: PLUGIN_OPERATION_COMMAND, ok: true, result: {kind: 'bytes', bytes: new Uint8Array([1, 2])}});
-});
-
-test('native package operations use the declared capability without a Core domain registry', async t => {
-  const root = await isolated(t), ctx = context(root); await nativePlugin(root);
-  await using catalog = new RuntimePluginCatalog(join(root, 'packages')); ctx.application.manage('RuntimePluginCatalog', catalog);
-  const packageKey = (await catalog.discover()).packages[0]!.packageKey; let routed: unknown;
-  native(ctx, async (_context, requestId, command, packageKey, payload) => {
-    routed = {command, packageKey, payload: parse(payload)};
-    return {requestId, command, ok: true, result: {kind: 'json', bytes: encode({items: []})}};
-  });
-  const reply = await dispatchPluginOperation(ctx, 'id', encode({
-    packageKey, capability: 'writing.project-files', operation: 'list_runtime_manuscripts', payload: {},
-  }));
-  assert.deepEqual(routed, {command: 'list_runtime_manuscripts', packageKey, payload: {}});
-  assert.equal(reply.ok, true);
-});
-
-test('native operation admission follows the package declaration when present', async t => {
+test('native-only package operations are refused without legacy Core command fallback', async t => {
   const root = await isolated(t), ctx = context(root);
-  await nativePlugin(root, 'declared-native', ['example.read'], ['list_runtime_manuscripts']);
+  await nativePlugin(root, 'declared-native', ['example.read'], ['list_runtime_example']);
   await using catalog = new RuntimePluginCatalog(join(root, 'packages')); ctx.application.manage('RuntimePluginCatalog', catalog);
   const packageKey = (await catalog.discover()).packages[0]!.packageKey;
-  native(ctx, async (_context, requestId, command) => ({requestId, command, ok: true, result: {kind: 'json', bytes: encode({})}}));
-  const invoke = (operation: string) => dispatchPluginOperation(ctx, 'id', encode({
-    packageKey, capability: 'example.read', operation, payload: {},
+  const reply = await dispatchPluginOperation(ctx, 'id', encode({
+    packageKey, capability: 'example.read', operation: 'list_runtime_example', payload: {},
   }));
-  assert.equal((await invoke('list_runtime_manuscripts')).ok, true);
-  const rejected = await invoke('list_runtime_literature');
-  assert.equal(rejected.ok, false);
-  assert.equal(rejected.error.kind, 'declared');
-  assert.equal(parse(rejected.error.bytes).code, 'plugin_operation_unavailable');
+  assert.equal(reply.ok, false);
+  assert.equal(reply.error.kind, 'declared');
+  assert.equal(parse(reply.error.bytes).code, 'plugin_operation_unavailable');
+  const undeclaredCap = await dispatchPluginOperation(ctx, 'id', encode({
+    packageKey, capability: 'example.missing', operation: 'list_runtime_example', payload: {},
+  }));
+  assert.equal(undeclaredCap.ok, false);
+  assert.equal(undeclaredCap.error.kind, 'declared');
+  assert.equal(parse(undeclaredCap.error.bytes).code, 'plugin_capability_unavailable');
+});
+
+test('declared data operations route through PluginDataService with exact capability and encoding', async t => {
+  const root = await isolated(t), ctx = context(root);
+  await plugin(root, 'data-plugin', ['example.data']);
+  await using catalog = new RuntimePluginCatalog(join(root, 'packages')); ctx.application.manage('RuntimePluginCatalog', catalog);
+  const packageKey = (await catalog.discover()).packages[0]!.packageKey;
+  const calls: unknown[] = [];
+  ctx.application.manage('PluginDataService', {
+    async serves(key: string, capability: string, operation: string) {
+      return key === packageKey && capability === 'example.data' && operation === 'run_example_exact';
+    },
+    async run(call: unknown) {
+      calls.push(call);
+      return {ok: true};
+    },
+  } as unknown as PluginDataService);
+
+  const reply = await dispatchPluginOperation(ctx, 'req-data', encode({
+    packageKey,
+    capability: 'example.data',
+    operation: 'run_example_exact',
+    payload: {count: 1},
+    requestId: 'op-req-1',
+    valueFormat: 'exact-json',
+  }));
+  assert.equal(reply.ok, true);
+  assert.equal(reply.result.kind, 'json');
+  assert.deepEqual(parse(reply.result.bytes), {ok: true});
+  assert.deepEqual(calls, [{
+    packageKey,
+    capability: 'example.data',
+    operation: 'run_example_exact',
+    payload: {count: 1n},
+    requestId: 'op-req-1',
+    valueFormat: 'exact-json',
+  }]);
 });

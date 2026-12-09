@@ -5,8 +5,6 @@ import type {RuntimeComposition, RuntimePluginPlatform} from './runtime-plugins.
 import type {QuitPlatform, RunEvent, QuitWindow} from './desktop-lifecycle.mts';
 import type {activeCommandBindings} from './command-bindings.mts';
 import path from 'node:path';
-import {PluginNativeOperationService} from '../runtime-plugins/host-operations/service.mts';
-import {executePluginNativeOperation} from '../runtime-plugins/host-operations/executor.mts';
 import {PluginCacheService} from '../runtime-plugins/cache/service.mts';
 import {PluginCacheStore} from '../runtime-plugins/cache/store.mts';
 export interface StartupApplication extends AppHandle, Omit<QuitPlatform, 'emit'> {
@@ -49,15 +47,12 @@ export function createStartupApplication(options:NodeApplicationOptions,runtime:
     report(message:string){platform.report(message);}
   }
   const app=new StartupNodeApplication(options);
-  const nativeOperations = new PluginNativeOperationService();
-  nativeOperations.setExecutor(executePluginNativeOperation);
   // Plugin caches are disposable and stay outside the data directory (ADR 0018).
   const pluginCache = new PluginCacheService({store: new PluginCacheStore({root: path.join(options.paths.cache, 'plugins')}), catalog: runtime.catalog});
   app.manage('RuntimePluginCatalog',runtime.catalog);
   app.manage('NativePreviewService',runtime.nativePreview);
   app.manage('LiteratureTraceService',runtime.literatureTrace);
   app.manage('PluginDataService',runtime.pluginData);
-  app.manage('PluginNativeOperationService',nativeOperations);
   app.manage('PluginCacheService',pluginCache);
   return app;
 }
