@@ -46,7 +46,7 @@ test('a deployed v234 database upgrades in place, keeps its data and reopens', a
         // The frozen migration owns one state row; it carries no plugin data.
         assert.deepEqual(await sql.get(`select legacy_imported, themes_revision from ${legacyTable('state')}`), {legacy_imported: 0, themes_revision: 0});
         assert.equal((await sql.get('select count(*) as count from plugin_data_adoptions'))?.count, 0);
-        assert.equal(Number((await sql.get('select version from schema_migrations order by version desc limit 1'))?.version), 246);
+        assert.equal(Number((await sql.get('select version from schema_migrations order by version desc limit 1'))?.version), 247);
         // Migration 245 kept every binding and lineage row, and the kind is no longer limited to Core's own names.
         const binding = await sql.get("select * from agent_conversation_bindings where conversation_id='upgrade-parent'");
         assert.deepEqual(Object.values(binding ?? {}).map(value => typeof value === 'bigint' ? Number(value) : value), ['upgrade-parent', 'note', 'original', 'original-time']);
@@ -72,9 +72,19 @@ test('a deployed v234 database upgrades in place, keeps its data and reopens', a
         await assert.rejects(sql.exec(
           "insert into ai_run_stages(id,run_id,stage_kind,attempt,status,created_at) values('bad-stage','upgrade-run','not a kind',1,'running','upgrade-time')",
         ));
-        assert.equal((await sql.get("select count(*) as count from sqlite_master where type='index' and name in ('ai_runs_status_created_idx','ai_runs_provider_created_idx','ai_run_stages_run_idx')"))?.count, 3);
+        assert.equal((await sql.get("select count(*) as count from sqlite_master where type='index' and name in ('ai_runs_status_created_idx','ai_runs_provider_created_idx','ai_run_stages_run_idx','ai_scope_items_run_idx')"))?.count, 4);
         assert.equal((await sql.get("select task_kind from core_ai_runs_v1 where id='upgrade-run'"))?.task_kind, 'specimen:analyze');
         assert.equal((await sql.get("select stage_kind from core_ai_run_stages_v1 where id='upgrade-stage'"))?.stage_kind, 'custom_stage:v1');
+        // Migration 247 opens ai_scope_items.item_kind while keeping its index and public view valid.
+        await sql.run(
+          "insert or ignore into ai_scope_items(id,run_id,ordinal,item_kind,object_id,parent_object_id,content_sha256,object_revision,snapshot_hash,created_at) values('upgrade-scope','upgrade-run',0,'specimen:item','sp-1',null,null,1,?1,'upgrade-time')",
+          ['1'.repeat(64)],
+        );
+        await assert.rejects(sql.run(
+          "insert into ai_scope_items(id,run_id,ordinal,item_kind,object_id,parent_object_id,content_sha256,object_revision,snapshot_hash,created_at) values('bad-scope','upgrade-run',1,'not a kind','sp-2',null,null,null,?1,'upgrade-time')",
+          ['2'.repeat(64)],
+        ));
+        assert.equal((await sql.get("select item_kind from core_ai_scope_items_v1 where id='upgrade-scope'"))?.item_kind, 'specimen:item');
       });
     } finally {await store.sharedAgentConnection().close();}
   }

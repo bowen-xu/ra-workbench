@@ -6,6 +6,7 @@ import {test, type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import type {PluginDataOperation} from '@research-assistant/workbench-backend-sdk/plugin-data';
+import {AiTaskSpecDraftSerde} from '@research-assistant/workbench-backend-sdk/generation';
 import {decodeAgentTools} from '../../src/plugin-data/agent-tools.mts';
 import {decodeAiTasks, type PluginAiTask} from '../../src/plugin-data/ai-tasks.mts';
 import {PluginDeclaredError} from '../../src/plugin-data/errors.mts';
@@ -18,12 +19,12 @@ import {NodeApplicationHandle} from '../../src/runtime/app-handle.mts';
 import {AppStore} from '../../src/storage/app-store.mts';
 import {AppStorePorts} from '../../src/storage/ports.mts';
 import {openNoteProjectionRuntime} from '../../src/notes/catalog/node-runtime.mts';
-import {isSupportedAiTask} from '../../src/ai/commands.mts';
+import {getAiRun, isSupportedAiTask, listAiRuns, previewAiTask, startAiRun} from '../../src/ai/commands.mts';
 import {JsonCredentialStore} from '../../src/ai/credential.mts';
-import {AiError} from '../../src/ai/error.mts';
-import type {AiRun} from '../../src/ai/model.mts';
+import {AiCommandError, AiError} from '../../src/ai/error.mts';
+import type {AiRun, AiTaskSpecDraft} from '../../src/ai/model.mts';
 import {CancellationSignal} from '../../src/ai/provider/cancellation.mts';
-import {executeRun} from '../../src/ai/run-manager.mts';
+import {AiRunManager, executeRun} from '../../src/ai/run-manager.mts';
 import {AiTaskProviders, mapPluginTaskFailure, parseAiTaskCommitResult, parseAiTaskPrompt, serializeRunForPlugin} from '../../src/ai/task-providers.mts';
 import {fixture, sdk, writePackage, type Fixture, type Statement} from './plugin-data-fixture.mts';
 
@@ -379,4 +380,110 @@ test('executeRun drives a plugin-declared agent.aiTasks workflow end-to-end and 
     assert.equal(stage.status, 'failed');
     assert.match(stage.error_message, /missing specimen record/u);
   });
+});
+
+function decodePluginDraft(input: Record<string, unknown>): AiTaskSpecDraft {
+  return AiTaskSpecDraftSerde.decode(new TextEncoder().encode(JSON.stringify(input)));
+}
+
+test('previewAiTask and startAiRun drive a plugin-declared task through public commands without domain sources', async t => {
+  const f = await fixture(t);
+  await packageWithAiTasks(f, ID, [{kind: TASK_KIND, stages: {prepare: 'specimen_prepare:v1', commit: 'specimen_commit:v1'}}]);
+  pluginDirectory(t, f);
+
+  const h = await launch(f);
+  const pkg = h.declarations.find(d => d.pluginId === ID)!;
+  await h.pluginData.run({
+    packageKey: pkg.packageKey,
+    capability: CAPABILITY,
+    operation: 'seed_item',
+    requestId: 'seed-sp-cmd-1',
+    payload: {id: 'sp-cmd-1', label: 'Beta specimen'},
+  });
+
+  const app = testApp(f.root);
+  const credentials = JsonCredentialStore.fromPath(join(f.root, 'configuration/ai-credentials.json'));
+  const manager = new AiRunManager();
+
+  const baseDraft = {
+    taskKind: TASK_KIND,
+    providerId: 'fixture-generation',
+    userGoal: 'sp-cmd-1',
+    pipelineVersion: 'v1',
+    promptVersion: 'v1',
+    outputSchemaVersion: 1,
+    maxInputTokens: 1000,
+    maxOutputTokens: 128,
+    timeoutMs: 5000,
+    scopeItems: [{
+      itemKind: 'specimen:item',
+      objectId: 'sp-cmd-1',
+      parentObjectId: 'batch-1',
+      contentSha256: 'a'.repeat(64),
+      objectRevision: 3,
+    }],
+  };
+
+  // Preview succeeds without GenerationPolicySource or domain tables.
+  const preview = await previewAiTask(h.store, credentials, decodePluginDraft(baseDraft));
+  assert.equal(preview.taskKind, TASK_KIND);
+  assert.equal(preview.providerId, 'fixture-generation');
+  assert.equal(preview.isCloud, false);
+  assert.equal(preview.inputItemCount, 1n);
+  assert.equal(preview.scopeItems.length, 1);
+  assert.equal(preview.scopeItems[0]!.itemKind, 'specimen:item');
+  assert.equal(preview.scopeItems[0]!.objectId, 'sp-cmd-1');
+  assert.equal(preview.scopeItems[0]!.objectRevision, 3n);
+  assert.equal(preview.scopeHash.length, 64);
+
+  // Rejects mismatched confirmedScopeHash and legacy domain-specific fields.
+  await assert.rejects(
+    startAiRun(app, h.store, credentials, manager, decodePluginDraft({...baseDraft, confirmedScopeHash: '0'.repeat(64)})),
+    (cause: unknown) => cause instanceof AiCommandError && cause.code() === 'invalid_input',
+  );
+  await assert.rejects(
+    previewAiTask(h.store, credentials, decodePluginDraft({...baseDraft, baseCandidateId: 'legacy-candidate'})),
+    (cause: unknown) => cause instanceof AiCommandError && cause.code() === 'invalid_input',
+  );
+
+  // Start executes asynchronously through AiRunManager and completes cleanly.
+  const started = await startAiRun(app, h.store, credentials, manager, decodePluginDraft({
+    ...baseDraft,
+    confirmedScopeHash: preview.scopeHash,
+  }));
+  assert.equal(started.taskKind, TASK_KIND);
+  assert.equal(started.scopeItems.length, 1);
+  assert.equal(started.scopeItems[0]!.itemKind, 'specimen:item');
+
+  let finalRun = started;
+  const deadline = Date.now() + 10_000;
+  while (finalRun.finishedAt === null && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+    finalRun = await getAiRun(h.store, manager, started.id);
+  }
+  assert.equal(finalRun.status, 'needs_review');
+  assert.deepEqual(
+    finalRun.stages.map(stage => `${stage.stageKind}:${stage.status}`).sort(),
+    ['generating:succeeded', 'specimen_commit:v1:succeeded', 'specimen_prepare:v1:succeeded'],
+  );
+
+  const listed = await listAiRuns(h.store, 10n);
+  assert.ok(listed.some(item => item.id === started.id && item.status === 'needs_review'));
+
+  await h.store.query(async db => {
+    const scopeRow = await db.get('select item_kind, object_id, object_revision from core_ai_scope_items_v1 where run_id = ?1', [started.id]) as {item_kind: string; object_id: string; object_revision: number | bigint};
+    assert.equal(scopeRow.item_kind, 'specimen:item');
+    assert.equal(scopeRow.object_id, 'sp-cmd-1');
+    assert.equal(Number(scopeRow.object_revision), 3);
+  });
+
+  const committed = await h.pluginData.run({
+    packageKey: pkg.packageKey,
+    capability: CAPABILITY,
+    operation: 'read_results',
+    payload: {},
+  }) as {rows: readonly {runId: string; modelId: string; rawContent: string}[]};
+  assert.equal(committed.rows.length, 1);
+  assert.equal(committed.rows[0]!.runId, started.id);
+  assert.equal(committed.rows[0]!.modelId, 'fixture-v1');
 });
