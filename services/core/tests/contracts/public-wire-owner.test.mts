@@ -9,8 +9,7 @@ import {AiCommandErrorSerde, type AiCommandError as AiCommandErrorValue} from '.
 import {CaptureCommandErrorSerde} from '../../src/ai/knowledge-contracts.wire.mts';
 import {AiCommandError} from '../../src/ai/error.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
-import {EvidenceWriteDiagnosticSerde} from '../../src/runtime-plugins/literature-claims/error.wire.mts';
-import {EvidenceWriteDiagnostic} from '../../src/runtime-plugins/literature-claims/error.mts';
+import {EvidenceWriteDiagnosticSerde, type EvidenceWriteDiagnostic} from '../../src/runtime-plugins/literature-claims/error.wire.mts';
 import {ConceptFailureSerde} from '../../src/runtime-plugins/literature-concepts/failure.wire.mts';
 import {ConceptFailure} from '../../src/runtime-plugins/literature-concepts/failure.mts';
 import {ReadingUnitFailureSerde} from '../../src/runtime-plugins/literature-reading-units/failure.wire.mts';
@@ -51,7 +50,7 @@ test('capture errors flatten their actual Knowledge or Technical branch, includi
 
 test('evidence diagnostics use the original shared mutation outcome alias', () => {
   for (const outcome of ['notStarted', 'statementFailed', 'rolledBack', 'committed', 'unknown'] as const) {
-    const value = new EvidenceWriteDiagnostic(); value.outcome = outcome; value.objectId = 'object';
+    const value: EvidenceWriteDiagnostic = {phase: 'validation', outcome, objectId: 'object', rollbackError: null, databaseError: null};
     assert.deepEqual(decodeJsonValue(EvidenceWriteDiagnosticSerde.encode(value)), {phase: 'validation', outcome, objectId: 'object'});
   }
 });

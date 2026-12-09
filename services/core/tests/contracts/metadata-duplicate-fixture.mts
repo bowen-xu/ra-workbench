@@ -3,9 +3,7 @@ import {fixture as base} from './duplicate-read-policies-fixture.mts';
 import {DatabaseGuard} from '../../src/data-interface/database.mts';
 import {CatalogResources} from '../../src/runtime-plugins/literature-catalog/data.mts';
 import {SaveResources} from '../../src/runtime-plugins/literature-catalog/save.mts';
-import {MetadataResources} from '../../src/runtime-plugins/literature-metadata/resources.mts';
-import {apply} from '../../src/runtime-plugins/literature-metadata/execute.mts';
-import {MetadataPreparationV1Serde, type MetadataPreparationV1} from '@research-assistant/workbench-backend-sdk/metadata';
+import type {MetadataPreparationV1} from '@research-assistant/workbench-backend-sdk/metadata';
 import type {CatalogSaveItem, CatalogSavePlan, CatalogDraft} from '@research-assistant/workbench-backend-sdk/catalog-save';
 
 /** Synthetic column-compatible tables, real fixed SQL/FTS and explicit public Native DTOs. No deployed migration or planner acceptance. */
@@ -34,14 +32,10 @@ INSERT INTO import_jobs VALUES('job','pending',0,0,1,NULL);
 INSERT INTO duplicate_candidates(id,left_item_id,right_item_id) VALUES('candidate','left','right');
 `);
   const package_ = {packageKey: f.key, manifest: {id: 'source_fixture'}};
-  const metadata = await MetadataResources.load(f.catalog, package_), catalog = await CatalogResources.load(f.catalog, package_), save = await SaveResources.load(f.catalog, package_);
+  const catalog = await CatalogResources.load(f.catalog, package_), save = await SaveResources.load(f.catalog, package_);
   let recoveries = 0; const guard = new DatabaseGuard(f.db, undefined, () => {}, Promise.resolve());
   t.mock.method(guard, 'requireRecovery', () => {recoveries++;}); t.after(() => guard.close());
-  function run(preparation: MetadataPreparationV1) {
-    MetadataPreparationV1Serde.decode(MetadataPreparationV1Serde.encode(preparation));
-    return apply(guard, metadata, catalog, save, preparation);
-  }
-  return {...f, metadata, catalogReads: catalog, save, guard, run, recoveries: () => recoveries};
+  return {...f, catalogReads: catalog, save, guard, recoveries: () => recoveries};
 }
 
 export function fullPlan(): Extract<MetadataPreparationV1, {kind: 'fullApply'}> {

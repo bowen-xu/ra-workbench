@@ -10,7 +10,7 @@ import type {HbsOutcome} from '../../hbs-storage/boundary.mts';
 import {NativeProfile} from './profile.mts';
 import type {NativeHostError as WireHostError} from './diagnostics.wire.mts';
 import type {SafeDatabaseError} from './safe-database-error.mts';
-import type {EvidenceWriteDiagnostic} from '../literature-claims/error.mts';
+import type {EvidenceWriteDiagnostic} from '../literature-claims/error.wire.mts';
 import type {ConceptFailure} from '../literature-concepts/failure.mts';
 import type {ReadingUnitFailure} from '../literature-reading-units/failure.mts';
 export interface StorageMutationDiagnostic<Outcome = HbsOutcome> {

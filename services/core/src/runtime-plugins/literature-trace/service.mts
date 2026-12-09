@@ -44,8 +44,6 @@ import {contextCatalogResources as contextCatalogResourcesImpl} from './service/
 import {derivedViews as derivedViewsImpl} from './service/derived-views.mts';
 import {doclingAttachmentPath as doclingAttachmentPathImpl} from './service/attachments.mts';
 import {evidenceMatrix as evidenceMatrixImpl} from './service/evidence-matrix.mts';
-import {evidenceRead as evidenceReadImpl} from './service/evidence-read.mts';
-import {evidenceWrite as evidenceWriteImpl} from './service/evidence-write.mts';
 import {listDefinitions as listDefinitionsImpl} from './service/manual-definitions.mts';
 import {listKnowledgeRevisions as listKnowledgeRevisionsImpl} from './service/manual-definitions.mts';
 import {listRelations as listRelationsImpl} from './service/manual-relations.mts';
@@ -103,8 +101,6 @@ export type {DecidedBibliography} from './service/bibliography.mts';
 export type {AttemptFailure} from './service/analysis-workflow/failure.mts';
 import {saveCatalog as saveCatalogImpl} from './service/save.mts';
 import {listTrashedCatalog as listTrashedCatalogImpl} from './service/catalog.mts';
-import {applyMetadata as applyMetadataImpl} from './service/metadata.mts';
-import {applyLiteratureLifecycle as applyLiteratureLifecycleImpl} from './service/lifecycle.mts';
 import {referenceRecords as referenceRecordsImpl} from './service/reference-records.mts';
 import {semanticIndexRequest as semanticIndexRequestImpl} from './service/semantic-index-runtime.mts';
 import {startSemanticIndexJob as startSemanticIndexJobImpl} from './service/semantic-index-runtime.mts';
@@ -181,12 +177,6 @@ export class LiteratureTraceService {
   listTrashedCatalog(...args: WithoutOwner<Parameters<typeof listTrashedCatalogImpl>>): ReturnType<typeof listTrashedCatalogImpl> {
     return listTrashedCatalogImpl(this, ...args);
   }
-  applyMetadata(...args: WithoutOwner<Parameters<typeof applyMetadataImpl>>): ReturnType<typeof applyMetadataImpl> {
-    return applyMetadataImpl(this, ...args);
-  }
-  applyLiteratureLifecycle(...args: WithoutOwner<Parameters<typeof applyLiteratureLifecycleImpl>>): ReturnType<typeof applyLiteratureLifecycleImpl> {
-    return applyLiteratureLifecycleImpl(this, ...args);
-  }
   referenceRecords(...args: WithoutOwner<Parameters<typeof referenceRecordsImpl>>): ReturnType<typeof referenceRecordsImpl> {
     return referenceRecordsImpl(this, ...args);
   }
@@ -252,12 +242,6 @@ export class LiteratureTraceService {
   }
   evidenceMatrix(...args: WithoutOwner<Parameters<typeof evidenceMatrixImpl>>): ReturnType<typeof evidenceMatrixImpl> {
     return evidenceMatrixImpl(this, ...args);
-  }
-  evidenceRead(...args: WithoutOwner<Parameters<typeof evidenceReadImpl>>): ReturnType<typeof evidenceReadImpl> {
-    return evidenceReadImpl(this, ...args);
-  }
-  evidenceWrite(...args: WithoutOwner<Parameters<typeof evidenceWriteImpl>>): ReturnType<typeof evidenceWriteImpl> {
-    return evidenceWriteImpl(this, ...args);
   }
   listDefinitions(...args: WithoutOwner<Parameters<typeof listDefinitionsImpl>>): ReturnType<typeof listDefinitionsImpl> {
     return listDefinitionsImpl(this, ...args);

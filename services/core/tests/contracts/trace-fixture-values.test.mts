@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {NativeConnection} from '../../src/storage/native-sqlite/connection.mts';
 import {WorkerConnection} from '../../src/storage/native-sqlite/worker-connection.mts';
 import {snapshotRows} from '../original/runtime-plugins/literature-trace/sqlite-original-snapshot.mts';
-import {claimsSqlForTest, evidenceReadSqlForTest, matrixSqlForTest, derivedSqlForTest} from '../original/runtime-plugins/literature-trace/context-metadata-original/fixed-sql-test-sources.mts';
+import {matrixSqlForTest, derivedSqlForTest} from '../original/runtime-plugins/literature-trace/context-metadata-original/fixed-sql-test-sources.mts';
 
 const libraryPath = process.platform === 'darwin' ? '/usr/lib/libsqlite3.dylib' : 'libsqlite3.so.0';
 for (const [name, open] of [
@@ -32,10 +32,7 @@ for (const [name, open] of [
 });
 
 test('original cfg-test resource constructors retain actual producers and delegated reads', () => {
-  const four = ['claims\n', 'source', 'sources', 'links'] as const;
   const seven = ['claim\n', 'revision', 'update', 'insert', 'history', 'link-upsert', 'link-lookup'] as const;
-  const reads = evidenceReadSqlForTest(four), claims = claimsSqlForTest(seven, reads);
-  assert.equal(reads.get('claims'), 'claims'); assert.equal(claims.reads, reads); assert.equal(claims.get('claim'), 'claim');
   const matrix = matrixSqlForTest([...seven, ...seven]), derived = derivedSqlForTest(seven);
   assert.equal(matrix.get('ids'), 'claim'); assert.equal(derived.get('ids'), 'claim');
 });
