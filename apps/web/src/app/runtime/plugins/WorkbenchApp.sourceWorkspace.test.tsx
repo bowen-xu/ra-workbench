@@ -312,3 +312,57 @@ it.each(["deactivating", "failed"] as const)("mounts a fresh Core workbench over
     if (state === "deactivating") await act(async () => {finish(false); await rejected;});
   }
 });
+
+it("wires role-based sourceActions alongside legacy reading fallback and rejects malformed declarations", async () => {
+  const workbench = createRuntimePluginWorkbench({storage: localStorage});
+  const manifest = decodePluginManifest({formatVersion: 1, id: "source_actions_fixture", version: "1.0.0", apiVersion: 1,
+    entry: "assets/index.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME,
+    dependencies: {required: [], optional: []}, provides: [{id: "source.catalog", version: 1}], consumes: {required: [], optional: []}});
+  const ObjectActions = () => null;
+  const TemplateDialog = () => null;
+  const openDetail = vi.fn();
+  const node = document.createElement("div"); document.body.append(node);
+  const root = createRoot(node); roots.push(root);
+  await act(async () => root.render(<WorkbenchApp composition={assembleWorkbench([])} runtimePlugins={workbench}/>));
+
+  const activateValid: RuntimePluginModule["activate"] = context => {
+    context.registerView({
+      id: "library", title: "Sources", sourceRole: "reader",
+      sourceActions: {ObjectActions, TemplateDialog, openDetail},
+      render: () => null,
+    });
+  };
+  await act(() => workbench.activate({
+    plugins: [{manifest, module: {activate: activateValid}, entryUrl: "/fixture/valid.js", styles: []}],
+    bindings: [], unavailableOptional: [],
+  }));
+  const registered = workbench.views.getSnapshot()[0];
+  expect(registered?.sourceActions?.ObjectActions).toBeTypeOf("function");
+  expect(registered?.sourceActions?.TemplateDialog).toBeTypeOf("function");
+  expect(registered?.reading).toBeUndefined();
+  expect(effects.floatingActions).toBe(registered?.sourceActions?.ObjectActions);
+  registered?.sourceActions?.openDetail?.("item-1");
+  expect(openDetail).toHaveBeenCalledWith("item-1");
+  await act(async () => workbench.deactivate("source_actions_fixture"));
+
+  for (const [index, invalidView] of [
+    {id: "bad-role", title: "Bad", sourceActions: {openDetail}, render: () => null},
+    {id: "bad-key", title: "Bad", sourceRole: "reader" as const, sourceActions: {unknownKey: openDetail} as never, render: () => null},
+    {id: "both", title: "Bad", sourceRole: "reader" as const, sourceActions: {openDetail}, reading: {requestPortraitDetail: openDetail}, render: () => null},
+  ].entries()) {
+    const isolated = createRuntimePluginWorkbench({storage: localStorage});
+    const invalidManifest = decodePluginManifest({formatVersion: 1, id: `invalid_source_actions_${index}`, version: "1.0.0", apiVersion: 1,
+      entry: "assets/index.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME,
+      dependencies: {required: [], optional: []}, provides: [{id: "source.catalog", version: 1}], consumes: {required: [], optional: []}});
+    let caught: unknown;
+    const activateInvalid: RuntimePluginModule["activate"] = context => {
+      try {context.registerView(invalidView);} catch (error) {caught = error;}
+    };
+    await act(() => isolated.activate({
+      plugins: [{manifest: invalidManifest, module: {activate: activateInvalid}, entryUrl: "/fixture/invalid.js", styles: []}],
+      bindings: [], unavailableOptional: [],
+    }));
+    expect(caught).toMatchObject({code: "plugin_view_invalid"});
+    await act(async () => isolated.deactivate(`invalid_source_actions_${index}`));
+  }
+});

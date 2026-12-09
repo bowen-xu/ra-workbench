@@ -22,7 +22,7 @@ type ProjectSourceObject = SourceObject & {readonly access?: ProjectSourceAccess
 const ownsTextFiles = (object: ProjectSourceObject): boolean => object.access?.readTextFile !== undefined;
 
 import {isWritingNotePath} from "@research-assistant/writing";
-import type {PluginReadingContributions} from "@research-assistant/workbench-sdk/activation";
+import type {PluginReadingContributions, PluginSourceActionsContribution} from "@research-assistant/workbench-sdk/activation";
 
 import type { WritingSourceNavigation, NoteSourceNavigation } from "../../core/contracts/sourceNavigation";
 export type { WritingSourceNavigation, NoteSourceNavigation } from "../../core/contracts/sourceNavigation";
@@ -30,6 +30,7 @@ interface Options {
   readonly composition: WorkbenchComposition;
   /** Actual selected/activated owner identity, not an arbitrary route string. */
   readonly domainProvider?: (role: SourceRole) => {readonly id: WorkspaceView} | undefined;
+  readonly sourceActions?: PluginSourceActionsContribution;
   readonly reading?: PluginReadingContributions;
   readonly chooseView: (view: WorkspaceView, destination?: string, ready?: () => void, presentation?: "workspace" | "document", cancelled?: () => void) => boolean;
   readonly research: (target: NoteLinkTarget) => void;
@@ -42,7 +43,7 @@ export function useSourceNavigationHost(options: Options) {
   const current = useRef(options); current.current = options;
   const invalidateOwner = useRef<() => void>(() => undefined);
   const [template,setTemplate]=useState<{readonly resourceId: string;
-    readonly component: NonNullable<PluginReadingContributions["ReadingTemplateDialog"]>} | null>(null);
+    readonly component: NonNullable<PluginSourceActionsContribution["TemplateDialog"]>} | null>(null);
   const [writing, setWriting] = useState<WritingSourceNavigation>();
   const [note, setNote] = useState<NoteSourceNavigation>();
   useEffect(() => {
@@ -171,10 +172,10 @@ export function useSourceNavigationHost(options: Options) {
         if(object.kind === "structuredCatalog" || object.kind === "structuredObject" && object.resource.kind === "readingTemplate") {
           if(locator) throw new Error("模板资源不支持此定位符");
            requireOwner("reader");
-          const reading = current.current.reading ?? {};
-          if (!reading.ReadingTemplateDialog) throw new Error("plugin_unavailable：阅读模板界面需要文献管理插件；原资源已保留。");
+          const TemplateDialog = current.current.sourceActions?.TemplateDialog ?? current.current.reading?.ReadingTemplateDialog;
+          if (!TemplateDialog) throw new Error("plugin_unavailable：阅读模板界面需要文献管理插件；原资源已保留。");
           setTemplate({resourceId: object.kind === "structuredObject" ? object.resource.id : "",
-            component: reading.ReadingTemplateDialog});
+            component: TemplateDialog});
         } else if(object.kind === "structuredObject") {
           if(locator) throw new Error("结构化资源不支持此定位符");
           const paperId=object.resource.paperId;if(!paperId)throw new Error("资源缺少所属文献");
@@ -183,7 +184,7 @@ export function useSourceNavigationHost(options: Options) {
           const paper=await getLiteratureGateway().get(paperId);
           assertCurrent();
           current.current.research({kind:"paper",id:paperId,labelSnapshot:paper.title});
-          if(object.resource.kind === "portrait") current.current.reading?.requestPortraitDetail?.(paperId);
+          if(object.resource.kind === "portrait") (current.current.sourceActions?.openDetail ?? current.current.reading?.requestPortraitDetail)?.(paperId);
           window.setTimeout(()=>{
              if (active && token === sequence && owner && provider(owner.role) === owner.provider)
               document.querySelector<HTMLElement>(`[data-structured-resource="${object.resource.id}"]`)?.scrollIntoView({block:"nearest"});
@@ -244,8 +245,8 @@ export function useSourceNavigationHost(options: Options) {
     return () => { active = false; sequence++; pending?.reject(new Error("来源导航界面已关闭")); window.removeEventListener(SOURCE_NAVIGATION_EVENT, listener); };
   }, []);
   useEffect(() => {invalidateOwner.current();});
-  const ReadingTemplateDialog = (options.reading ?? {}).ReadingTemplateDialog;
-  useEffect(() => {if (template && template.component !== ReadingTemplateDialog) setTemplate(null);}, [template, ReadingTemplateDialog]);
-  return { writing, note, resourceDialog:!template || template.component !== ReadingTemplateDialog ? null
+  const TemplateDialog = options.sourceActions?.TemplateDialog ?? options.reading?.ReadingTemplateDialog;
+  useEffect(() => {if (template && template.component !== TemplateDialog) setTemplate(null);}, [template, TemplateDialog]);
+  return { writing, note, resourceDialog:!template || template.component !== TemplateDialog ? null
     : createElement(template.component,{...(template.resourceId ? {initialResourceId:template.resourceId} : {}),onClose:()=>setTemplate(null)}) };
 }

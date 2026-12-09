@@ -1019,7 +1019,7 @@ packages:
     version: 0.1.0
 
   '@research-assistant/workbench-sdk@file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz':
-    resolution: {integrity: sha512-8IcwuK01g8GtMyTPbKOpFZ20mWe/XQIPeloasSqCFW+MXGzkFkKxn3LpZGOXnG7u1s4ukrx+lS+TFXLZ1iMWIw==, tarball: file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz}
+    resolution: {integrity: sha512-PTac5WGCS2mXHYSX78BAGDyPPN6h5a8jyggK1m2zb2WJrNPrbflPyGnF5wbpIpwFXuUq+PAep3PwtCjZQwYmyg==, tarball: file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz}
     version: 0.1.0
     peerDependencies:
       '@ariakit/react': 0.4.35

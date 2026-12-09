@@ -256,7 +256,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   const sourceNavigation = useSourceNavigationHost({composition, chooseView, research: setOpenResearchTarget, pdf: showReadingSource,
      domainProvider: role => sourceRoleProvider(composition, registeredViews, pluginStatuses, role,
       runtimeWriting.binding ? runtimeWriting.registration : undefined),
-    ...(libraryContribution?.reading ? {reading: libraryContribution.reading} : {}),
+    ...(libraryContribution?.sourceActions ? {sourceActions: libraryContribution.sourceActions} : libraryContribution?.reading ? {reading: libraryContribution.reading} : {}),
     projectWorkspace: pluginId => [...registeredViews, ...(runtimePlugins?.views.getSnapshot() ?? [])].find(view => view.pluginId === pluginId)?.id,
     note: () => { setOpenNoteRequestKey(key => key + 1); } });
   useNoteDocumentTabHost({ chooseView, openPage: id => { setPinnedNotePageId(id); setOpenNoteRequestKey(key => key + 1); } });
@@ -525,6 +525,7 @@ export function WorkbenchApp({composition, ...props}: {readonly composition: Wor
   const statuses = useSyncExternalStore(props.runtimePlugins?.subscribe ?? noViewSubscription, props.runtimePlugins?.getSnapshot ?? emptyPluginStatuses);
   const runtimeWriting = useRuntimeWritingRole(props.runtimePlugins, views, statuses);
   const WritingSession = runtimeWriting.Session;
-  const ReadingActions = sourceWorkspaceContribution(views, statuses, "reader")?.reading?.ReadingActions;
+  const readerContribution = sourceWorkspaceContribution(views, statuses, "reader");
+  const ReadingActions = readerContribution?.sourceActions?.ObjectActions ?? readerContribution?.reading?.ReadingActions;
   return <AgentConversationAdaptersProvider {...(WritingSession ? {WritingSession} : {})}><ReadingNotePresentationProvider {...(ReadingActions ? {ResearchActions: ReadingActions} : {})}><WorkspaceTabsProvider><AppContent composition={composition} runtimeWriting={runtimeWriting} {...props}/>{runtimeWriting.host}</WorkspaceTabsProvider></ReadingNotePresentationProvider></AgentConversationAdaptersProvider>;
 }

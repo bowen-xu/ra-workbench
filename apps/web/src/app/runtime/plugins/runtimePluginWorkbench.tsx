@@ -1,4 +1,4 @@
-import {validatePluginSessionContributions, type PluginActivationContext, type PluginCapabilityContribution, type PluginCapabilityRegistration, type PluginViewContribution, type PluginViewProps, type PluginViewRegistration, type PluginReadingContributions, type PluginReadingActionsProps, type PluginReadingTemplateProps, type PluginWritingContributions, type PluginWritingRuntimeProps, type PluginSessionOwnerProps, type PluginBoundSessionProps} from "@research-assistant/workbench-sdk/activation";
+import {validatePluginSessionContributions, type PluginActivationContext, type PluginCapabilityContribution, type PluginCapabilityRegistration, type PluginViewContribution, type PluginViewProps, type PluginViewRegistration, type PluginSourceActionsContribution, type PluginSourceActionsProps, type PluginSourceTemplateProps, type PluginReadingContributions, type PluginReadingActionsProps, type PluginReadingTemplateProps, type PluginWritingContributions, type PluginWritingRuntimeProps, type PluginSessionOwnerProps, type PluginBoundSessionProps} from "@research-assistant/workbench-sdk/activation";
 import type {AgentDomainSessionProps} from "@research-assistant/workbench-sdk/agent-presentation";
 import {useSyncExternalStore, type ReactNode} from "react";
 import type {PluginConfiguration} from "../../../core/contracts/configuration";
@@ -102,6 +102,9 @@ function scopedContribution(view: PluginViewContribution, facets: AgentExtension
       ? <PluginConfigurationProvider value={configuration}>{content}</PluginConfigurationProvider> : content}</AgentExtensionProvider>;
   const Actions = view.reading?.ReadingActions, TemplateDialog = view.reading?.ReadingTemplateDialog;
   const requestPortraitDetail = view.reading?.requestPortraitDetail;
+  const sourceActionsInput = view.sourceActions;
+  const ObjectActions = sourceActionsInput?.ObjectActions, SourceTemplateDialog = sourceActionsInput?.TemplateDialog;
+  const openDetail = sourceActionsInput?.openDetail;
   const restore = view.restore, readActiveTabId = restore?.readActiveTabId;
   const Runtime = view.writing?.Runtime, Session = view.writing?.Session;
   const OwnerRuntime = includeSessions ? view.sessionOwner?.Runtime : undefined;
@@ -126,11 +129,23 @@ function scopedContribution(view: PluginViewContribution, facets: AgentExtension
     }} : {}),
     ...(requestPortraitDetail ? {requestPortraitDetail: (id: string) => {current(); requestPortraitDetail(id);}} : {}),
   };
+  const sourceActions: PluginSourceActionsContribution | undefined = sourceActionsInput && {
+    ...(ObjectActions ? {ObjectActions: (props: PluginSourceActionsProps) => {
+      const disabled = useSyncExternalStore(subscribe, isDisabled);
+      return scoped(<ObjectActions {...props} disabled={disabled || props.disabled === true}/>);
+    }} : {}),
+    ...(SourceTemplateDialog ? {TemplateDialog: (props: PluginSourceTemplateProps) => {
+      const disabled = useSyncExternalStore(subscribe, isDisabled);
+      return scoped(<SourceTemplateDialog {...props} disabled={disabled || props.disabled === true}/>);
+    }} : {}),
+    ...(openDetail ? {openDetail: (id: string) => {current(); openDetail(id);}} : {}),
+  };
   return {id: view.id, title: view.title, ...(view.sourceRole === undefined ? {} : {sourceRole: view.sourceRole}),
     ...(view.icon === undefined ? {} : {icon: view.icon}),
     ...(view.priority === undefined ? {} : {priority: view.priority}),
     ...(restore && readActiveTabId ? {restore: {homeTabId: restore.homeTabId,
       readActiveTabId: () => {current(); return readActiveTabId.call(restore);}}} : {}),
+    ...(sourceActions ? {sourceActions} : {}),
     ...(reading ? {reading} : {}),
     ...(writing ? {writing} : {}),
     ...(sessionOwner ? {sessionOwner} : {}),
@@ -314,6 +329,14 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
           || Object.keys(view.restore).some(key => key !== "homeTabId" && key !== "readActiveTabId")
           || typeof view.restore.homeTabId !== "string" || !view.restore.homeTabId
           || typeof view.restore.readActiveTabId !== "function")) throw error(instance, "plugin_view_invalid");
+        if (view.sourceActions !== undefined && view.reading !== undefined)
+          throw error(instance, "plugin_view_invalid");
+        if (view.sourceActions !== undefined && (!view.sourceActions || typeof view.sourceActions !== "object" || Array.isArray(view.sourceActions)
+          || Object.keys(view.sourceActions).some(key => !["ObjectActions", "TemplateDialog", "openDetail"].includes(key))
+          || view.sourceRole !== "reader"
+          || [view.sourceActions.ObjectActions, view.sourceActions.TemplateDialog, view.sourceActions.openDetail]
+            .some(value => value !== undefined && typeof value !== "function")))
+          throw error(instance, "plugin_view_invalid");
         if (view.reading !== undefined && (!view.reading || typeof view.reading !== "object" || Array.isArray(view.reading)
           || Object.keys(view.reading).some(key => !["ReadingActions", "ReadingTemplateDialog", "requestPortraitDetail"].includes(key))
            || view.sourceRole !== "reader"
