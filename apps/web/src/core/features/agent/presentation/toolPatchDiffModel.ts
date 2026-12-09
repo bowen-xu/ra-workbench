@@ -1,12 +1,12 @@
 import type {ToolActivityRow} from "./toolActivityModel";
 import {toolPatch,toolPatchApplied} from "./toolActivityPresentation";
-import {writingLineDiff} from "./writingChangeStats";
+import {textLineDiff} from "./textLineDiffStats";
 
 export interface PatchDiffLine { readonly kind:"context"|"added"|"deleted"|"gap"; readonly text:string; readonly oldLine?:number; readonly newLine?:number }
 export interface PatchDiffFile { readonly path:string; readonly name:string; readonly lines:readonly PatchDiffLine[]; readonly additions:number; readonly deletions:number; readonly patch:string; readonly omitted:boolean; readonly omissionReason?:string }
 function savedRows(before:unknown,after:unknown):PatchDiffLine[]{
  const text=(value:unknown)=>value==null?"":JSON.stringify(value,null,2);
- const value=writingLineDiff(text(before),text(after)),lines:PatchDiffLine[]=[];
+ const value=textLineDiff(text(before),text(after)),lines:PatchDiffLine[]=[];
  let a=0,b=0;
  for(const change of value.changes){
   while(a<change.fromA){lines.push({kind:"context",text:value.before[a]!,oldLine:++a,newLine:++b});}

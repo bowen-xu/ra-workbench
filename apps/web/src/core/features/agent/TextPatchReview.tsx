@@ -7,7 +7,7 @@ import { AgentSourceLink } from "./AgentSourceLink";
 import { openAgentConversation } from "./openAgentConversation";
 import { AgentChangeContribution } from "./AgentTurnChangeSummary";
 import { openSourceLink } from "./sourceNavigation";
-import { countWritingChangedLines } from "./presentation/writingChangeStats";
+import { countTextChangedLines } from "./presentation/textLineDiffStats";
 import { notify } from "../../services/notifications";
 
 /** The same review component is used by chat and the note's original location. */
@@ -78,7 +78,7 @@ export function TextPatchReview({ conversationId, changeId, proposalId: legacyId
   </>;
   if (presentation === "chat") {
     const items = shown.map(page => ({ id: page.pageId, identity:`source://notes/${page.pageId}`, label: `${page.title}${page.kind === "update" ? "" : ` · ${{ create: "新建", trash: "移入回收站", move: "移动" }[page.kind]}`}`,
-      stats: countWritingChangedLines(page.before ?? "", page.after ?? ""), onOpen: () => openSourceLink(`source://notes/${page.pageId}`) }));
+      stats: countTextChangedLines(page.before ?? "", page.after ?? ""), onOpen: () => openSourceLink(`source://notes/${page.pageId}`) }));
     const totals = items.reduce((total, item) => ({ additions: total.additions + item.stats.additions, deletions: total.deletions + item.stats.deletions }), { additions: 0, deletions: 0 });
     const canUndo = review.state === "pending" || review.state === "accept";
     const undo = canUndo?{busy,disabled:busy || !!request || review.wholeUndoAvailable === false || ((review.state === "accept" || review.persistenceVersion === 2) && !review.baselineMatches),

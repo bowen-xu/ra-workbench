@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { StructuredResource, StructuredReviewRequest } from "@research-assistant/core/structured-resources";
 import { getStructuredResourceGateway } from "../../services/structuredResourceGateway";
 import { openSourceLink } from "./sourceNavigation";
-import { countWritingChangedLines } from "./presentation/writingChangeStats";
+import { countTextChangedLines } from "./presentation/textLineDiffStats";
 import { AgentChangeContribution } from "./AgentTurnChangeSummary";
 import type { StructuredChangeTarget } from "./textChangeTargets";
 
@@ -122,7 +122,7 @@ export function StructuredChangeCard({ changes }: { readonly changes: readonly C
   const items = entries.map(({ changeId, title, target }) => {
     const snapshot = snapshots[changeId];
     return { id: changeId, identity:snapshot?.after.sourceUri ?? `structured-resource:${changeId}`, label: title, onOpen: () => openSourceLink(snapshot?.after.sourceUri ?? target.path),
-      ...(snapshot ? { stats: countWritingChangedLines(text(snapshot.before), text(snapshot.after.content)) } : {}) };
+      ...(snapshot ? { stats: countTextChangedLines(text(snapshot.before), text(snapshot.after.content)) } : {}) };
   });
   const stats = items.every(item => item.stats) ? items.reduce((total, item) => ({
     additions: total.additions + item.stats!.additions, deletions: total.deletions + item.stats!.deletions,

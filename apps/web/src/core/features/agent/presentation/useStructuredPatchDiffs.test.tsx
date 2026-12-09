@@ -5,7 +5,7 @@ import {afterEach,expect,it,vi} from "vitest";
 import {useStructuredPatchDiffs} from "./useStructuredPatchDiffs";
 import {toolPatchDiffFiles} from "./toolPatchDiffModel";
 import {toolActivityRows,type ToolActivityRow} from "./toolActivityModel";
-import {countWritingChangedLines} from "./writingChangeStats";
+import {countTextChangedLines} from "./textLineDiffStats";
 const gateway=vi.hoisted(()=>({getVersion:vi.fn(),get:vi.fn()}));
 const resolveGateway=vi.hoisted(()=>vi.fn());
 vi.mock("../../../services/structuredResourceGateway",()=>({getStructuredResourceGateway:()=>{resolveGateway();return gateway;}}));
@@ -18,7 +18,7 @@ async function mount(row:ToolActivityRow){const host=document.createElement("div
 it("reconstructs legacy tool counts from exact immutable saved revisions, never the current resource or repair draft",async()=>{
  const after={kind:"synthetic",saved:true};gateway.getVersion.mockResolvedValue({id:"synthetic",revision:1,content:after});
  const original=row(),data=original.result?.content;
- const f=await mount(original);expect({additions:f.file().additions,deletions:f.file().deletions}).toEqual(countWritingChangedLines("",JSON.stringify(after,null,2)));
+ const f=await mount(original);expect({additions:f.file().additions,deletions:f.file().deletions}).toEqual(countTextChangedLines("",JSON.stringify(after,null,2)));
  expect(gateway.getVersion).toHaveBeenCalledExactlyOnceWith("synthetic",1);expect(gateway.get).not.toHaveBeenCalled();
  await f.rerender();expect(gateway.getVersion).toHaveBeenCalledTimes(1);expect(original.result?.content).toBe(data);
 });

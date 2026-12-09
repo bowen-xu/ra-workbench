@@ -1,9 +1,13 @@
-import { decodeAgentWritingFileDeliveryAdmission, decodeAgentWorkspaceConfirmation, type AgentWorkspaceConfirmation } from "@research-assistant/core/agent";
-import type { WritingSubmissionAdmission } from "../public/agentWriting";
+import { decodeAgentWritingFileDeliveryAdmission, decodeAgentWorkspaceConfirmation, type AgentWorkspaceConfirmation, type AgentWorkspaceScope } from "@research-assistant/core/agent";
 import { invoke } from "../runtime/platformCore";
 import { listen } from "../runtime/platformEvents";
 
-export interface WritingDeliveryToolRequest extends WritingSubmissionAdmission { readonly requestId: string; readonly binding: AgentWorkspaceConfirmation }
+export interface WritingDeliveryToolRequest {
+  readonly scope: AgentWorkspaceScope;
+  readonly turnId: string;
+  readonly requestId: string;
+  readonly binding: AgentWorkspaceConfirmation;
+}
 export interface WritingDeliveryToolResult {
   readonly request: WritingDeliveryToolRequest;
   readonly complete: boolean;

@@ -1,10 +1,10 @@
 import { diff } from "@codemirror/merge";
 
-export interface WritingWorkspaceChangeStats { readonly additions: number; readonly deletions: number }
+export interface TextChangeStats { readonly additions: number; readonly deletions: number }
 
 /** Count whole changed lines, not contextual lines in editor merge chunks.
  * Interning lines lets the existing diff algorithm compare line identities. */
-export function writingLineDiff(before: string, after: string) {
+export function textLineDiff(before: string, after: string) {
   const identities = new Map<string, string>();
   function lines(text: string): string[] { if(!text)return [];const values=text.split("\n");if(text.endsWith("\n"))values.pop();return values; }
   function encode(text: string): string {
@@ -26,8 +26,8 @@ export function writingLineDiff(before: string, after: string) {
   return {before:lines(before),after:lines(after),changes:diff(a,b,{scanLimit:1000,timeout:50}).map(change=>({fromA:aPositions.get(change.fromA)!,toA:aPositions.get(change.toA)!,fromB:bPositions.get(change.fromB)!,toB:bPositions.get(change.toB)!}))};
 }
 /** Shared line identities keep cards and frozen tool previews consistent. */
-export function countWritingChangedLines(before: string, after: string): WritingWorkspaceChangeStats {
-  return writingLineDiff(before,after).changes.reduce((total, change) => ({
+export function countTextChangedLines(before: string, after: string): TextChangeStats {
+  return textLineDiff(before,after).changes.reduce((total, change) => ({
     additions: total.additions + change.toB-change.fromB,
     deletions: total.deletions + change.toA-change.fromA,
   }), { additions: 0, deletions: 0 });

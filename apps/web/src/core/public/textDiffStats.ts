@@ -1,2 +1,2 @@
-export { countWritingChangedLines, writingLineDiff } from "../features/agent/presentation/writingChangeStats";
-export type { WritingWorkspaceChangeStats } from "../features/agent/presentation/writingChangeStats";
+export { countTextChangedLines, textLineDiff } from "../features/agent/presentation/textLineDiffStats";
+export type { TextChangeStats } from "../features/agent/presentation/textLineDiffStats";

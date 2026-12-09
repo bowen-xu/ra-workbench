@@ -143,7 +143,7 @@ const facades: readonly Facade[] = [
   {name: "git-worktrees", source: fileURLToPath(new URL("./src/core/public/gitWorktrees.ts", import.meta.url)),
     exports: ["getGitWorktreeGateway"]},
   {name: "text-diff-stats", source: fileURLToPath(new URL("./src/core/public/textDiffStats.ts", import.meta.url)),
-    exports: ["countWritingChangedLines"]},
+    exports: ["countTextChangedLines"]},
   {name: "agent-gateways", source: fileURLToPath(new URL("./src/core/public/agent.ts", import.meta.url)),
     exports: ["agentApplicationGateway", "agentCatalogGateway", "agentCompactionGateway", "agentCompileResultGateway", "agentCreationGateway", "agentEditorRestorationGateway", "agentInputQueueGateway", "agentInputQueuePreviewGateway", "agentInstructionTrustGateway", "agentMetadataGateway", "agentPendingWritingApplicationGateway", "agentPendingWritingUndoGateway", "agentProposalGateway", "agentSessionGateway", "agentSteeringGateway", "agentSubmissionGateway", "agentSubtaskGateway", "agentTurnGateway", "agentUndoGateway", "agentWorkspaceDiscardGateway", "agentWorkspaceGateway", "agentWorkspaceReviewGateway", "agentWorkspaceSuccessorGateway", "agentWritingFileDeliveryGateway", "getAgentUndoEditorRestorationGateway"]},
   {name: "agent-delivery", source: fileURLToPath(new URL("./src/core/public/pluginAgentDelivery.ts", import.meta.url)),
