@@ -32,7 +32,7 @@ export async function currentRequest(db: Connection, conversation: string, input
 export async function frozenScopeIn(db: Connection, conversation: string, workspaceResource: string, input: string, request: string): Promise<boolean> {
   const preparation = await read.preparation(db, conversation, input, request); if (preparation === null) return false; const claim = preparation[0], record = await saved(db, conversation, request);
   let expected; try {await workspaceSubmission.validateScope(record, workspaceResource); expected = await workspaceSubmission.readCompactionRevisionIn(db, conversation, request);} catch (cause) {throw writing(cause);}
-  if (claim.manuscript_id !== workspaceResource || expected !== claim.expected_revision || rustTrim(record.input.text) !== '/compact') throw refusal('Corrupt');
+  if (claim.resource_id !== workspaceResource || expected !== claim.expected_revision || rustTrim(record.input.text) !== '/compact') throw refusal('Corrupt');
   try {return (await db.get('select input_id from agent_queue_submission_origins where conversation_id=?1 and request_id=?2', [conversation, request]))?.input_id === input;} catch (cause) {throw asSql(cause);}
 }
 export async function cancelUnstartedIn(db: Connection, conversation: string, workspaceResource: string, request: string, revision: bigint, input: string, preview: string): Promise<InputQueue> {

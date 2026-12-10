@@ -3,7 +3,7 @@ import {mkdir,lstat,realpath} from 'node:fs/promises';
 import type {AppStore} from '../../storage/index.mts';
 import {WorkspaceSubmissionError,type WorkspaceSubmissionService,type WorkspaceSubmissionReceipt} from '../workspace-submission.mts';
 import {confirmBinding} from './scope.mts';
-import {confirmAdmitted} from '../workspace-scope.mts';
+import {confirmAdmitted,workspaceSessionKind} from '../workspace-scope.mts';
 import * as executionWorkspaces from '../repository/execution-workspaces.mts';
 import type {Binding} from '../repository/execution-workspaces.mts';
 import {WorkspaceStore,LeaseError,type WorkspaceLease} from '../workspace.mts';
@@ -43,7 +43,7 @@ export class WorkspaceError extends Error{constructor(readonly kind:'Submission'
 export {WorkspaceError as Error};
 export type {ConfirmedWorkspace} from '../repository/execution-workspaces.mts';
 /** Asks the package that provides the resource's kind to confirm the scope of a transaction over a change set — an application, a rollback, an undo or a review. No conversation is named: work already admitted outlives the conversation that asked for it, which may be archived or unbound by then; the transaction then checks Core's own records. The caller asks before its own connection (`../workspace-scope.mts`); the refusal is the repository's own error, which the caller wraps as it wraps its transaction's. */
-export const confirmChangeSetOf=(self:{readonly store:AppStore},resource:string):Promise<executionWorkspaces.ConfirmedWorkspace>=>confirmAdmitted({store:self.store},'manuscript',resource);
+export const confirmChangeSetOf=(self:{readonly store:AppStore},resource:string):Promise<executionWorkspaces.ConfirmedWorkspace>=>confirmAdmitted({store:self.store},workspaceSessionKind(self.store),resource);
 /** The same for a caller that holds an application's scope. */
 export const confirmChangeSet=(self:{readonly store:AppStore},scope:{readonly workspaceResource:string}):Promise<executionWorkspaces.ConfirmedWorkspace>=>confirmChangeSetOf(self,scope.workspaceResource);
 export interface PreparedWorkspace{binding:Binding;lease:WorkspaceLease}

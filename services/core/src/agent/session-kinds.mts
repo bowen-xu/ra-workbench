@@ -107,6 +107,9 @@ export class SessionKindProviders {
   /** Null when no selected package provides the kind. */
   provider(kind: string): SessionKindProvider | null {return this.providers.get(kind) ?? null;}
 
+  /** All session kinds provided by selected packages. */
+  kinds(): readonly string[] {return [...this.providers.keys()];}
+
   /** The same providers with one more, run by its own runner. A kind the added package claims that another
    * package provides here has none afterwards, as in `new`. */
   with(provider: SessionKindProvider, run: SessionKindRunner): SessionKindProviders {

@@ -48,7 +48,46 @@ export const confirmBoundWorkspace = (self: Service, bound: Bound): Promise<Conf
 export async function confirmAdmitted(self: Service, resourceKind: string, resource: string): Promise<ConfirmedScope> {
   try {await kind.confirmAdmitted(self.store, resourceKind, resource); return {resource};} catch (cause) {throw repositoryRefusal(cause);}
 }
+/** The registered directory/workspace session kind, or neutral `'workspace'` when none is installed. */
+export function workspaceSessionKind(store: AppStore): string {
+  const providers = store.contextSourceProviders();
+  if (providers !== null) {
+    const directoryKind = providers.kinds().find(candidate => providers.provider(candidate)?.directory !== undefined);
+    if (directoryKind !== undefined) return directoryKind;
+  }
+  const sessionKinds = store.sessionKinds();
+  if (sessionKinds !== null) {
+    const buildKind = sessionKinds.kinds().find(candidate => sessionKinds.provider(candidate)?.workspaceBuild !== undefined);
+    if (buildKind !== undefined) return buildKind;
+    const preparedKind = sessionKinds.kinds().find(candidate => {
+      if (candidate === 'note' || candidate === 'readingNote') return false;
+      const spec = sessionKinds.provider(candidate);
+      if (spec?.prepare === undefined) return false;
+      const source = providers?.provider(candidate);
+      return source?.descriptor === undefined && source?.structuredView === undefined && providers?.provider(`${candidate}Group`) == null;
+    });
+    if (preparedKind !== undefined) return preparedKind;
+  }
+  return 'workspace';
+}
+/** Extracts the workspace resource UUID from an environment id (`<kind>:<uuid>`). */
+export function workspaceEnvironmentResourceId(environmentId: string): string | null {
+  const sep = environmentId.indexOf(':');
+  if (sep <= 0) return null;
+  return environmentId.slice(sep + 1);
+}
+/** Extracts the workspace resource UUID carried in a context source anchor (`workspaceId`, `resourceId`, or `<kind>Id`). */
+export function anchorWorkspaceId(anchor: unknown, sourceKind?: string, workspaceKind?: string): string | null {
+  for (const key of ['workspaceId', 'resourceId', ...(sourceKind ? [`${sourceKind}Id`] : []), ...(workspaceKind ? [`${workspaceKind}Id`] : [])]) {
+    const value = field(anchor as never, key);
+    if (typeof value === 'string') return value;
+  }
+  const owner = field(anchor as never, 'contextOwner');
+  const ownerId = field(owner, 'resourceId');
+  if (typeof ownerId === 'string') return ownerId;
+  return null;
+}
 /** The resource a submission's context names, as its tools read it: the first source whose anchor carries one. None is null. */
-export function resourceOf(record: SubmissionRecord): string | null {for (const source of record.input.context) if (source.anchor !== null) try {const value = field(decodeJsonValue(Buffer.from(source.anchor)), 'manuscriptId'); if (typeof value === 'string') return parseUuid(value);} catch {} return null;}
+export function resourceOf(record: SubmissionRecord, workspaceKind?: string): string | null {for (const source of record.input.context) if (source.anchor !== null) try {const parsed = decodeJsonValue(Buffer.from(source.anchor)); const value = anchorWorkspaceId(parsed, source.kind === 'retrieval' ? undefined : source.kind, workspaceKind); if (value !== null) return parseUuid(value);} catch {} return null;}
 /** The same for a submission: its conversation and the resource its context names, or the one the conversation is bound to when it names none. */
-export const confirmSubmissionWorkspace = (self: Service, record: SubmissionRecord): Promise<ConfirmedScope> => confirmWorkspace(self, record.conversation_id, resourceOf(record) ?? NIL);
+export const confirmSubmissionWorkspace = (self: Service, record: SubmissionRecord): Promise<ConfirmedScope> => confirmWorkspace(self, record.conversation_id, resourceOf(record, workspaceSessionKind(self.store)) ?? NIL);

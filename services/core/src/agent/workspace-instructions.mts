@@ -18,7 +18,7 @@ import type {SourceDirectory} from './workspace-resources.mts';
 export class TrustedContext {
   constructor(readonly instructions: readonly InstructionFragment[] = [], readonly instructionConfigs: readonly InstructionConfigSnapshot[] = [], readonly skills: readonly SubmissionSkill[] = []) {}
 }
-export interface InstructionEnvironment {workspaceDirectory: string; userConfiguration: string; sourceDirectory: SourceDirectory | null}
+export interface InstructionEnvironment {workspaceDirectory: string; userConfiguration: string; sourceDirectory: SourceDirectory | null; environmentKind?: string}
 interface Components {root: string; entries: string[]}
 /** The original lexical path operations retain '..'; they never resolve through workspace/source links. */
 function components(value: string): Components {const root = path.parse(value).root, raw = value.slice(root.length).split(path.sep === '\\' ? /[\\/]/u : '/'); return {root, entries: raw.filter((part, index) => part !== '' && (part !== '.' || root === '' && index === 0))};}
@@ -46,7 +46,7 @@ export async function materializeIn(db: Connection, environment: InstructionEnvi
   for (const [index, directory] of orderedDirectories.entries()) {let layer; try {layer = await readLayer(root, joinLexical(directory, '.research-assistant/agent.toml'), index === 0 ? 'workspace' : 'directory', authorize);} catch (cause) {throw configError(cause);} if (layer !== null) configLayers.push([directory, layer]);}
   const layers: ConfigLayer[] = [{origin: {tier: 'application', source_id: 'builtin:instructions', revision: '1'}, instructions: {max_bytes: DEFAULT_INSTRUCTION_BYTES, fallback_filenames: []}}];
   let user; try {user = await readUserLayer(userConfiguration);} catch (cause) {throw configError(cause);} if (user !== null) layers.push(user);
-  const environmentId = 'manuscript:' + workspaceResource, snapshots: InstructionConfigSnapshot[] = [], configs = new Map<string, ResolvedInstructionConfig>();
+  const environmentId = `${environment.environmentKind ?? 'workspace'}:${workspaceResource}`, snapshots: InstructionConfigSnapshot[] = [], configs = new Map<string, ResolvedInstructionConfig>();
   // Resolve each root-to-directory chain independently; sibling settings never bleed across chains.
   for (const directory of orderedDirectories) {const scopeLayers = [...layers, ...configLayers.filter(([ancestor]) => startsWith(directory, ancestor)).map(([, layer]) => layer), ...overrideLayers]; let config; try {config = resolveInstructionConfig(scopeLayers);} catch {throw new InstructionReadError('InvalidScope');} configs.set(directory, config); snapshots.push({environment_id: directory === '' ? environmentId : environmentId + '/directory:' + directory, layers: scopeLayers});}
   try {validateSnapshots(snapshots);} catch {throw new InstructionReadError('Budget');}

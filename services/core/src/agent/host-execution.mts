@@ -13,7 +13,7 @@ import {findDirectoryKind, findNoteOwnersKind, observeNotePageSourced, observeRe
 export interface HostSummary {conversationId: string; title: string; kind: string; resourceId: string; approved: boolean}
 export const HostSummarySerde = defineSerde<HostSummary>({kind: 'struct', denyUnknown: false, fields: {conversationId: {shape: {kind: 'uuid'}}, title: {shape: {kind: 'string'}}, kind: {shape: {kind: 'string'}}, resourceId: {shape: {kind: 'string'}}, approved: {shape: {kind: 'bool'}}}});
 const uuid = defineSerde<string>({kind: 'uuid'});
-const NO_SHELL_KIND = 'manuscript';
+const NO_SHELL_KIND = 'workspace';
 const excludedHostKind = (store: AppStore): string => findDirectoryKind(store.contextSourceProviders()) ?? NO_SHELL_KIND;
 type ObservedHostNoteTarget =
   | {readonly kind: 'ordinary'; readonly resourceId: string; readonly isSourced: boolean}

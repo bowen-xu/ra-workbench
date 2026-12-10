@@ -66,7 +66,7 @@ export async function spawnWorkspaceChildWithId(store: AppStore, catalog: Sqlite
   await using selectedMcp = await runtime.mcpRuntimeForConversation(store, sessions, request.parentConversationId); const approved = selectedMcp?.approvedServers() ?? new Set<string>();
   const spawn = new SpawnRequest({prompt: request.prompt, context_snapshot_id: parentRecord.context_snapshot_id, model_calls: 1n, tool_calls: 1n, approved_servers: approved});
   try {spawn.validate();} catch {throw new WorkspaceChildError('InvalidRequest');}
-  const creation = childCreation.intent(childId, {kind: bindingKind, resourceId: request.resourceId}, childCreation.Host.Writing);
+  const creation = childCreation.intent(childId, {kind: bindingKind, resourceId: request.resourceId}, childCreation.Host.Workspace);
   try {await childCreation.create(catalog, creation);} catch (cause) {throw new WorkspaceChildError('CatalogMutation', cause);}
   const requestId = childSubmissionRequestId(childId), input = {...structuredClone(parentRecord.input), text: spawn.prompt};
   const intent = new ChildSubmissionIntent(request.parentConversationId, childId, requestId, structuredClone(creation.binding), input), operation = intent.operation(); let childRecord;

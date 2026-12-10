@@ -13,9 +13,9 @@ import {readStatus} from './workspace-start/queued-status.mts';
 export {readStartStatus, readCompactionStartStatus, startStatusResponseSerde, type StartStatusResponse} from './workspace-start/status.mts';
 export {readStatus, QueuedStartStatusResponseSerde, type QueuedStartStatusResponse} from './workspace-start/queued-status.mts';
 export {StartResponse};
-export type WritingExecutionMode = AgentExecutionMode;
-export const WritingExecutionModeSerde = AgentExecutionModeSerde;
-export interface StartRequest {conversationId: string; requestId: string; resourceId: string; contextSnapshotId: string; model: ModelIdentity; mode: WritingExecutionMode}
+export type WorkspaceExecutionMode = AgentExecutionMode;
+export const WorkspaceExecutionModeSerde = AgentExecutionModeSerde;
+export interface StartRequest {conversationId: string; requestId: string; resourceId: string; contextSnapshotId: string; model: ModelIdentity; mode: WorkspaceExecutionMode}
 export const StartRequestSerde = defineSerde<StartRequest>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, requestId: {shape: {kind: 'uuid'}}, resourceId: {shape: {kind: 'uuid'}}, contextSnapshotId: {shape: {kind: 'uuid'}}, model: {shape: ModelIdentitySerde.shape}, mode: {shape: AgentExecutionModeSerde.shape}}});
 export interface QueuedStartRequest {inputId: string; expectedRevision: bigint; start: StartRequest}
 export const QueuedStartRequestSerde = defineSerde<QueuedStartRequest>({kind: 'struct', denyUnknown: true, fields: {inputId: {shape: {kind: 'uuid'}}, expectedRevision: {shape: {kind: 'u64'}}, start: {shape: StartRequestSerde.shape}}});

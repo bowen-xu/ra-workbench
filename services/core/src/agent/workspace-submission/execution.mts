@@ -24,7 +24,7 @@ import {WORKSPACE_SUBMISSION_SQL as SQL} from './original-sql.mts';
 import * as compaction from './compaction.mts';
 import {forSubmissionWithMcpAndChild,type ChildSpawnContext} from './tools.mts';
 import * as nativeAcceptance from './native-acceptance-transport.mts';
-export {AgentExecutionProfile as WritingExecutionProfile};
+export {AgentExecutionProfile as WorkspaceExecutionProfile};
 export interface WorkspaceExecutionConfirmation{receipt:WorkspaceSubmissionReceipt;contextSnapshotId:string;model:ModelIdentity}
 export class WorkspaceStartError extends Error{constructor(readonly kind:'Mismatch'|'Preparation'|'Model'|'Run',readonly original:unknown=null){super(kind==='Mismatch'?'writing execution confirmation does not match the saved input':original instanceof Error?original.message:String(original),{cause:original});}}
 function startError(cause:unknown):never{if(cause instanceof WorkspaceStartError)throw cause;if(cause instanceof WorkspaceSubmissionError)throw new WorkspaceStartError('Preparation',cause);if(cause instanceof AgentModelPreparationError)throw new WorkspaceStartError('Model',cause);if(cause instanceof SubmissionRunError)throw new WorkspaceStartError('Run',cause);throw cause;}

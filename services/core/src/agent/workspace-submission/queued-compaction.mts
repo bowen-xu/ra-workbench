@@ -7,6 +7,7 @@ import {rustTrim} from '@research-assistant/agent-core/primitives';
 import {Error as E} from '../workspace-queued-compaction.mts';
 import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../data-interface/sql-immediate/types.mts';
 import {confirmScope, queueRefusal, type ConfirmedScope, type Service} from './scope.mts';
+import {workspaceSessionKind} from '../workspace-scope.mts';
 import {hostFacts, statedPreparation, preparePackage} from './prepare-owned.mts';
 import {askQueue, ownQueueFailure} from './queue-failure.mts';
 import {prepareReceiptIdentity} from '../../data-interface/sql-immediate/queued-compaction.mts';
@@ -29,7 +30,7 @@ export async function prepareQueuedCompaction(self: WorkspaceSubmissionService, 
   catch (cause) {if (!(cause instanceof AgentModelPreparationError)) throw cause; throw E.preparation(new WorkspaceSubmissionError('Model', cause));}
   const source = {store: self.store.clone(), request, model: {identity: structuredClone(prepared.identity()),
     reasoningEffort: prepared.reasoningEffort(), serviceTier: prepared.serviceTier()}};
-  const kindProvider = self.store.sessionKinds()?.provider('manuscript') ?? null;
+  const kindProvider = self.store.sessionKinds()?.provider(workspaceSessionKind(self.store)) ?? null;
   if (kindProvider !== null && kindProvider.prepare !== undefined) {
     // The kind's package prepares the queued compaction in its own transaction (plan 5.18, fourth step): Core states the request as the wire carries it, with the identity of the compaction's receipt — the family's own, over Core's frozen command of the request — and the queue's part of the request, and the host's part of the record; the package materializes the submission and settles it through the participant, which admits the request before the record, freezes the compaction's revision after it and books the queue's records last, as the queue's own preparation did; Core then replays what the queue keeps, as after its own preparation. Every refusal on the way is the compaction's own failure, as it was when Core prepared it itself.
     let frozen: string;

@@ -5,7 +5,7 @@ import type {AppStore} from '../../storage/index.mts';
 import type {AgentModelResolver} from '../model.mts';
 import type {AgentSessionService} from '../service.mts';
 import type {AgentExecutionProfile} from '../execution-profile.mts';
-import {CompactionCommandError, type Host} from '../compaction-commands.mts';
+import {CompactionCommandError, isWorkspaceHost, type Host} from '../compaction-commands.mts';
 import {compactionToolCatalog} from '../workspace-submission.mts';
 import {RejectingToolExecutor} from '../composed-tools.mts';
 import {registrationWithHooks, type HostTools} from '../host-execution.mts';
@@ -16,7 +16,7 @@ import * as spillTool from '../compaction-hook-spill/tool.mts';
 import * as resourceTools from '../context-session/resource-tools.mts';
 export async function prepare(store: AppStore, sessions: AgentSessionService, record: SubmissionRecord, models: AgentModelResolver, host: Host, profile: AgentExecutionProfile, namespaceTools: boolean): Promise<HostTools> {
   let registered: HostTools;
-  if (host.kind === 'manuscript') {try {registered = await compactionToolCatalog(store, structuredClone(record), sessions, models, host.resourceId, namespaceTools);} catch {throw new CompactionCommandError('ModelUnavailable');}}
+  if (isWorkspaceHost(host)) {try {registered = await compactionToolCatalog(store, structuredClone(record), sessions, models, host.resourceId, namespaceTools);} catch {throw new CompactionCommandError('ModelUnavailable');}}
   else {
     const definitions = host.kind === 'note' ? [...noteTools.definitions()] : [];
     let skills; try {skills = await skillApplication.tools(store, structuredClone(record));} catch {throw new CompactionCommandError('ModelUnavailable');} definitions.push(...skills.definitions());

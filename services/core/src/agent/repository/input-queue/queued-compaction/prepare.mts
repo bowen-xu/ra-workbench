@@ -49,12 +49,12 @@ export async function bookIn(db: Connection, intent: AdmissionIntent, command: s
   await db.run('insert into agent_input_queue_previews(input_id,conversation_id,request_id,expected_revision,result_json) values(?1,?2,?3,?4,?5)', [intent.inputId, conversation, intent.requestId, intent.expectedQueueRevision, json]);
   await db.run('insert into agent_input_queue_receipts(request_id,conversation_id,command_json,result_json) values(?1,?2,?3,?4)', [intent.requestId, conversation, command, json]);
 }
-export async function prepareWithContextIn(db: Connection, intent: PrepareIntent, source: PrepareSource, previousRetirement: QueuePreviewRetirement | null, writingSource: WorkspaceContextReader | null): Promise<QueuedCompactionState> {
+export async function prepareWithContextIn(db: Connection, intent: PrepareIntent, source: PrepareSource, previousRetirement: QueuePreviewRetirement | null, workspaceSource: WorkspaceContextReader | null): Promise<QueuedCompactionState> {
   try {
     const replay = await replayIn(db, intent); if (replay !== null) return replay; const command = prepareCommand(intent), conversation = intent.conversationId, request = source.request;
     const next = await admitIn(db, intent, request, previousRetirement);
     try {await workspaceSubmission.checkCompactionPrepareIn(db, conversation, intent.requestId, request.text, intent.expectedRevision);} catch (cause) {throw writing(cause);}
-    let input; try {input = await workspaceSubmission.materializeSubmissionWithContext(db, source.store, request, source.model, writingSource, source.confirmed);} catch (flow) {if (flow instanceof Flow) throw flow.mapError(writing); throw flow;}
+    let input; try {input = await workspaceSubmission.materializeSubmissionWithContext(db, source.store, request, source.model, workspaceSource, source.confirmed);} catch (flow) {if (flow instanceof Flow) throw flow.mapError(writing); throw flow;}
     let record; try {record = await submissions.insertIn(db, conversation, intent.requestId, input);} catch (cause) {throw domain(submissionError(cause));}
     try {await workspaceSubmission.freezeCompactionIn(db, record, intent.expectedRevision);} catch (cause) {throw writing(cause);}
     try {await steeringSkills.freezeGrants(db, source.store, record);} catch {throw refusal('Unavailable');}

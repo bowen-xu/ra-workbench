@@ -1,13 +1,13 @@
 // Original repository/instruction_trust.rs, c54f796: explicit user grants bind the opened directory identity.
 import path from 'node:path'; import type {InstructionRootIdentity} from '../instructions.mts'; import type {Connection} from '../../storage/connection.mts';
 import type {AppStore} from '../../storage/index.mts';
-import {confirmAdmitted} from '../workspace-scope.mts';
+import {confirmAdmitted, workspaceSessionKind} from '../workspace-scope.mts';
 import {WorkspaceError, type ConfirmedWorkspace} from './execution-workspaces.mts';
 export class TrustError extends Error {constructor(readonly code: 'Storage' | 'Conflict' | 'Inactive' | 'Invalid') {super({Storage: 'instruction trust unavailable', Conflict: 'instruction trust changed', Inactive: 'resource is not confirmed', Invalid: 'invalid instruction root'}[code]);}}
 export interface TrustState {readonly revision: bigint; readonly granted: boolean; readonly canonical_path: string; readonly device: bigint; readonly inode: bigint}
 /** Asks the package that provides the resource's kind to confirm the scope of a transaction over its trust. No conversation is named: trust belongs to the resource alone, and work Core already admitted needs it usable. The caller asks before taking its own connection (`../workspace-scope.mts`). Refused as this repository states its own refusals — a resource the package does not confirm is `Inactive`, a check that cannot be made is `Storage` — so every caller refuses as it did. */
 export async function confirmed(store: AppStore, resource: string): Promise<ConfirmedWorkspace> {
-  try {return await confirmAdmitted({store}, 'manuscript', resource);} catch (cause) {throw new TrustError(cause instanceof WorkspaceError && cause.code === 'Denied' ? 'Inactive' : 'Storage');}
+  try {return await confirmAdmitted({store}, workspaceSessionKind(store), resource);} catch (cause) {throw new TrustError(cause instanceof WorkspaceError && cause.code === 'Denied' ? 'Inactive' : 'Storage');}
 }
 /** The scope names the resource being read; the resource's own state is the package's and is not looked up. */
 function named(confirmed: ConfirmedWorkspace, workspaceResource: string): void {if (confirmed.resource !== workspaceResource) throw new TrustError('Inactive');}

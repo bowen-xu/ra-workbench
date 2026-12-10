@@ -28,6 +28,7 @@ import {observeOwnership} from '../context-session/ownership-questions.mts';
 import {ResourceSerde} from '../context-session/sources/contracts.mts';
 import {supportsNoteAccess} from '../context-session/group-scope.mts';
 import type {SessionKindProvider} from '../session-kinds.mts';
+import {workspaceSessionKind} from '../workspace-scope.mts';
 type Service = WorkspaceSubmissionService;
 export function wireRequest(request:WorkspaceSubmissionRequest):PrepareRequest{return{conversationId:request.conversationId,requestId:request.requestId,text:request.text,userInput:structuredClone(request.userInput),context:structuredClone(request.context),resources:structuredClone(request.resources),retrieval:structuredClone(request.retrieval),model:request.model===null?null:{provider_id:request.model.providerId,model_id:request.model.modelId,reasoning_effort:request.model.reasoningEffort,service_tier:request.model.serviceTier},sessionConfig:request.sessionConfig===null?null:{maxBytes:request.sessionConfig.max_bytes,fallbackFilenames:structuredClone(request.sessionConfig.fallback_filenames)},turnConfig:request.turnConfig===null?null:{maxBytes:request.turnConfig.max_bytes,fallbackFilenames:structuredClone(request.turnConfig.fallback_filenames)}};}
 export async function preparePreview(self:WorkspaceSubmissionService,models:AgentModelResolver,request:WorkspaceSubmissionRequest,compactRevision:bigint|null){return(await prepareOwned(self,models,request,compactRevision))[0];}
@@ -90,7 +91,7 @@ async function askPackage(self:WorkspaceSubmissionService,operation:string,ask:(
   catch(cause){const failure=packageFailure(operation,cause);if(failure.kind==='Corrupt')await blockOwner(self.store);throw WorkspaceSubmissionError.fromSqlImmediate(failure);}
 }
 /** Core's record of the preparation the package settled, read in Core's own connection:
- * the record is there and its context is the request's manuscript, as the static
+ * the record is there and its context is the request's workspace, as the static
  * transaction checked what it had written. */
 async function preparedRecord(self:WorkspaceSubmissionService,intent:WorkspacePrepareIntent):Promise<SubmissionRecord>{
   const operation=intent.operation();
@@ -157,12 +158,13 @@ function modelMatches(model:PreparedAgentModel,record:SubmissionRecord){return B
 export async function prepareOwned(self:WorkspaceSubmissionService,models:AgentModelResolver,request:WorkspaceSubmissionRequest,compactRevision:bigint|null):Promise<[SubmissionRecord,PreparedAgentModel|null]>{if(request.retrieval!==null)try{request.retrieval.validate();}catch{throw new WorkspaceSubmissionError('Input',new SubmissionError('InvalidInput'));}const intent=new WorkspacePrepareIntent(wireRequest(request),compactRevision),operation=intent.operation(),database=self.store.sharedAgentConnection();let replay;try{replay=await self.workerRetention().spawn(()=>database.replayWorkspacePrepare(intent));}catch(cause){throw WorkspaceSubmissionError.fromSqlImmediate(cause instanceof SqlImmediateFailure?cause:workerFailure(operation,false));}if(replay!==null&&replay!==undefined)return[replay,null];
 let model:PreparedAgentModel;try{model=await models.prepareRetained('Writing',request.model,self.workerRetention());}catch(cause){throw new WorkspaceSubmissionError('Model',cause);}
 // A kind a package prepares is prepared in the package's own transaction (plan 5.18, fourth step, seventh slice): the frozen application facts and the user layer of the resolution chain ride the preparation payload, the package materializes the parts of its own kind and settles the receipt of the request through the participant — with the same identity bytes the static path computed — and Core then reads the record it keeps. Every refusal on the way is the preparation's own failure (`WorkspaceSubmissionError`), as each was when Core materialized the submission itself.
-const provider=self.store.sessionKinds()?.provider('manuscript')??null;
+const sessionKind=workspaceSessionKind(self.store);
+const provider=self.store.sessionKinds()?.provider(sessionKind)??null;
 if(provider!==null&&provider.prepare!==undefined){
   // Core's own statement of the request, then the package's two steps: whether its records already hold the settled preparation, and the preparation itself with the host's part of the record. Core's own replay answered first, so the package's answer to the first step is not read again here: its second step repeats the lookup inside its own transaction, which is the one that settles a replay.
   const own=(cause:unknown):WorkspaceSubmissionError=>ownFailure(intent,cause);
   const stated=await statedPreparation(self,{conversation:intent.conversation(),request:intent.operation(),receipt:identityOf(intent),value:request,purpose:{compactRevision:intent.compactRevision===null?null:intent.compactRevision.toString()}},own);
-  await askPackage(self,operation,()=>self.store.sessionKinds()!.lookup('manuscript',stated as never));
+  await askPackage(self,operation,()=>self.store.sessionKinds()!.lookup(sessionKind,stated as never));
   const host=await hostFacts(self,request,model,own);
   await askPackage(self,operation,()=>preparePackage(self,stated,host,provider));
   const record=await self.workerRetention().spawn(()=>preparedRecord(self,intent)) as SubmissionRecord;

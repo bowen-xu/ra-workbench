@@ -5,28 +5,28 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {readShape,writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import {ItemKindSerde,type ItemKind} from '@research-assistant/agent-core/protocol';
 import {SqliteConversationCatalog} from '../../../../src/agent/repository.mts';
-import {workspaceToolChildId,paperToolChildId,noteToolChildId,intent,Host,create} from '../../../../src/agent/child-creation.mts';
+import {workspaceToolChildId,sourceToolChildId,noteToolChildId,intent,Host,create} from '../../../../src/agent/child-creation.mts';
 import {RESOURCE,command,open,temporary} from './fixture.mts';
 import {uuidV5} from '../../../../src/data-interface/operation-identity.mts';
-test('writing_tool_child_identity_is_rebuilt_from_the_accepted_call',()=>{
+test('workspace_tool_child_identity_is_rebuilt_from_the_accepted_call',()=>{
   const turn='00000000-0000-0000-0000-000000000046',provider='call:复现/1';
   const accepted:ItemKind={type:'toolCall',callId:'00000000-0000-0000-0000-000000000047',name:'research_spawn_subtask',providerCallId:provider,namespace:null};
   const restored=ItemKindSerde.decode(ItemKindSerde.encode(accepted));assert.ok(restored.type==='toolCall');
   const child=workspaceToolChildId(turn,provider);assert.equal(child,workspaceToolChildId(turn,must(restored.providerCallId)));
   assert.notEqual(child,workspaceToolChildId(turn,'call:复现/2'));assert.notEqual(child,workspaceToolChildId('00000000-0000-0000-0000-000000000048',provider));
-  assert.deepEqual(intent(child,command(Host.Writing).binding,Host.Writing),intent(workspaceToolChildId(turn,must(restored.providerCallId)),command(Host.Writing).binding,Host.Writing));
+  assert.deepEqual(intent(child,command(Host.Workspace).binding,Host.Workspace),intent(workspaceToolChildId(turn,must(restored.providerCallId)),command(Host.Workspace).binding,Host.Workspace));
 });
-test('paper_and_note_tool_child_identities_are_stable_and_host_scoped',()=>{
-  const turn='00000000-0000-0000-0000-000000000046',call='same-call',paper=paperToolChildId(turn,call),note=noteToolChildId(turn,call);
-  assert.equal(paper,paperToolChildId(turn,call));assert.equal(note,noteToolChildId(turn,call));assert.notEqual(paper,note);
-  assert.notEqual(paper,workspaceToolChildId(turn,call));assert.notEqual(note,noteToolChildId(turn,'another-call'));assert.notEqual(note,noteToolChildId('00000000-0000-0000-0000-000000000047',call));
+test('source_and_note_tool_child_identities_are_stable_and_host_scoped',()=>{
+  const turn='00000000-0000-0000-0000-000000000046',call='same-call',source=sourceToolChildId(turn,call),note=noteToolChildId(turn,call);
+  assert.equal(source,sourceToolChildId(turn,call));assert.equal(note,noteToolChildId(turn,call));assert.notEqual(source,note);
+  assert.notEqual(source,workspaceToolChildId(turn,call));assert.notEqual(note,noteToolChildId(turn,'another-call'));assert.notEqual(note,noteToolChildId('00000000-0000-0000-0000-000000000047',call));
 });
 test('child_creation_phases_are_stable_distinct_and_preserve_raw_binding',()=>{
-  const writing=command(Host.Writing),paper=command(Host.Paper),note=command(Host.Note);
-  assert.deepEqual(writing,command(Host.Writing));assert.deepEqual(paper,command(Host.Paper));assert.deepEqual(note,command(Host.Note));
-  for(const [value,phase]of [[writing,'agent.writing_child.create_bound:v1'],[paper,'agent.reading_child.create_bound:v1'],[note,'agent.note_child.create_bound:v1']] as const){
+  const workspace=command(Host.Workspace),source=command(Host.Source),note=command(Host.Note);
+  assert.deepEqual(workspace,command(Host.Workspace));assert.deepEqual(source,command(Host.Source));assert.deepEqual(note,command(Host.Note));
+  for(const [value,phase]of [[workspace,'agent.workspace_child.create_bound:v1'],[source,'agent.reading_child.create_bound:v1'],[note,'agent.note_child.create_bound:v1']] as const){
     assert.equal(must(value).operation_id,uuidV5(must(value).id,Buffer.from(phase)));assert.notEqual(must(value).operation_id,must(value).id);assert.equal(must(value).binding.resourceId,RESOURCE);}
-  assert.notEqual(writing.operation_id,paper.operation_id);assert.notEqual(writing.operation_id,note.operation_id);assert.notEqual(paper.operation_id,note.operation_id);
+  assert.notEqual(workspace.operation_id,source.operation_id);assert.notEqual(workspace.operation_id,note.operation_id);assert.notEqual(source.operation_id,note.operation_id);
 });
 test('managed_child_creation_returns_its_phase_proof_and_replays_without_submitting',async t=>{
   const db=(await open(temporary(t))),catalog=new SqliteConversationCatalog(db),original=command(Host.Note),proof=await create(catalog,original);await using retained=retainDatabase(db);

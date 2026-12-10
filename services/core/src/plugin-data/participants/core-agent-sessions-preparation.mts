@@ -27,7 +27,7 @@ import {commandFingerprint, FrozenPrepareCommand} from '../../agent/repository/i
 import {admitIn, bookIn, domain as queueDomain, readIn as readQueuedCompactionIn} from '../../agent/repository/input-queue/queued-compaction.mts';
 import type {AdmissionIntent} from '../../agent/repository/input-queue/queued-compaction/prepare.mts';
 import {PrepareRecordSerde} from '../../agent/repository/input-queue/queued-compaction/types.mts';
-import {ResourceSerde} from '../../agent/context-session/sources.mts';
+import {isDirectoryGroup, isFileResource, ResourceSerde} from '../../agent/context-session/sources.mts';
 import {resolveWithContext} from '../../agent/context-session/references.mts';
 import {labelIdentity} from '../../agent/context-session/label-questions.mts';
 import * as grants from '../../agent/context-session/resource-grants.mts';
@@ -190,7 +190,7 @@ function queueOf(record: Field, conversationId: string, requestId: string, resou
   if (family === PREVIEW_FAMILY) {
     if (queue.expectedRevision !== undefined || queue.previousRequestId !== undefined) throw invalidInput('队列准备请求无效。');
     let frozen; try {frozen = FrozenPrepareCommand.decode(command);} catch {throw invalidInput('队列命令无效。');}
-    if (frozen.conversation_id !== conversationId || frozen.manuscript_id !== resourceId || frozen.input_id !== inputId || frozen.request_id !== requestId || frozen.expected_queue_revision !== expectedQueueRevision
+    if (frozen.conversation_id !== conversationId || frozen.resource_id !== resourceId || frozen.input_id !== inputId || frozen.request_id !== requestId || frozen.expected_queue_revision !== expectedQueueRevision
       || Buffer.from(commandFingerprint(command)).toString('hex') !== fingerprint) throw invalidInput('队列命令无效。');
     return {family: 'preview', intent: {conversationId, resourceId, inputId, requestId, expectedQueueRevision, requestJson: null}, command};
   }
@@ -198,7 +198,7 @@ function queueOf(record: Field, conversationId: string, requestId: string, resou
     const expectedRevision = revisionOf(queue.expectedRevision, '压缩期望修订无效。'), previousRequestId = queue.previousRequestId;
     if (previousRequestId !== null && typeof previousRequestId !== 'string') throw invalidInput('队列准备请求无效。');
     let frozen; try {frozen = PrepareRecordSerde.decode(Buffer.from(command, 'utf8'));} catch {throw invalidInput('队列命令无效。');}
-    if (frozen.kind !== 'queuedCompactionPrepare:v1' || frozen.conversation_id !== conversationId || frozen.manuscript_id !== resourceId || frozen.input_id !== inputId || frozen.request_id !== requestId
+    if (frozen.kind !== 'queuedCompactionPrepare:v1' || frozen.conversation_id !== conversationId || frozen.resource_id !== resourceId || frozen.input_id !== inputId || frozen.request_id !== requestId
       || frozen.expected_queue_revision !== expectedQueueRevision || frozen.expected_revision !== expectedRevision || frozen.previous_request_id !== previousRequestId
       || createHash('sha256').update(`${COMPACTION_FAMILY}:1:${command}`).digest('hex') !== fingerprint) throw invalidInput('队列命令无效。');
     return {family: 'compaction', intent: {conversationId, resourceId, inputId, requestId, expectedQueueRevision, expectedRevision, previousRequestId}, command};
@@ -490,7 +490,7 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
               if (index < 0) throw invalidInput('上下文选择无效。');
               remaining.splice(index, 1);
             }
-            if ((decoded.kind === 'manuscript' || decoded.kind === 'manuscriptFile') && decoded.resourceId === resource) throw invalidInput('上下文选择无效。');
+            if ((isDirectoryGroup(decoded) || isFileResource(decoded)) && decoded.resourceId === resource) throw invalidInput('上下文选择无效。');
             decodedList.push(decoded);
           }
           if (decodedList.length > 0) {

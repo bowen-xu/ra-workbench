@@ -7,7 +7,7 @@ export class SourcePause<Need = ContextNeed> {
   private need: Need | undefined;
   private cause: FailureCause = FailureCause.Original;
   constructor(private readonly operation: string, private readonly phase: string,
-    private readonly marker = 'writing_source_decision_required') {}
+    private readonly marker = 'workspace_source_decision_required') {}
   async capture<Value>(result: Promise<Value>, fence: ReadFence): Promise<Value> {
     try {return await result;} catch (flow) {
       if (!(flow instanceof Flow)) throw flow;

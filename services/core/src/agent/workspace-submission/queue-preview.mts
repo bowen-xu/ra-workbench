@@ -7,7 +7,7 @@ import type {QueueStartIntent} from '../repository/input-queue/start-inspection.
 import {SqlImmediateDiagnostic} from '../../data-interface/sql-immediate/types.mts';
 export {prepareQueuePreview,readQueuePreviewPrepareStatus} from './queue-preview/prepare.mts';
 export {cancelQueuePreview,readQueuePreviewCancelStatus} from './queue-preview/cancel.mts';
-export type {QueuePreviewPrepared as PreparedWritingQueuePreview} from '../../data-interface/sql-immediate/preview-prepare.mts';
+export type {QueuePreviewPrepared as PreparedWorkspaceQueuePreview} from '../../data-interface/sql-immediate/preview-prepare.mts';
 export class WorkspaceQueuePreviewError extends Error{constructor(readonly kind:'Writing'|'Storage',readonly original:unknown){super(original instanceof Error?original.message:String(original),{cause:original});}}
 export async function inspectQueuedStart(self:WorkspaceSubmissionService,intent:QueueStartIntent):Promise<QueueStartInspection>{try{return await self.workerRetention().spawn(()=>self.store.sharedAgentConnection().inspectQueueStart(intent));}catch{return{kind:'unconfirmed',detail:SqlImmediateDiagnostic.forOperation(intent.requestId,undefined,'queue-start-status','queue_start_inspection_worker_unavailable')};}}
 export async function pauseQueueForTurn(self:WorkspaceSubmissionService,conversation:string,turn:string){try{return await self.workerRetention().spawn(async()=>{const db=await self.store.connection().catch(()=>{throw new inputQueue.Error('Storage');});try{return await inputQueue.pauseForTurnChecked(db.raw,conversation,turn);}finally{await db.close();}});}catch(cause){if(cause instanceof inputQueue.Error)throw cause;throw new inputQueue.Error('Storage');}}

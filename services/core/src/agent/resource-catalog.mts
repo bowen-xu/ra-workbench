@@ -40,14 +40,15 @@ export const agentListHostResources = (store: AppStore, request: Request): Promi
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
-const DIRECTORY_HOST = 'manuscript', SOURCE_HOST = 'paper';
+const HOST_KIND_TOKEN = /^[a-z][a-zA-Z0-9_-]{0,63}$/u;
 export async function listCurrent(store: AppStore, request: Request): Promise<Resource[]> {
   return commandWorker(() => list(store, request), () => new Error('Unavailable'));
 }
 function hostKind(store: AppStore, value: string): value is BindingKind {
-  return [DIRECTORY_HOST, SOURCE_HOST, 'note', 'readingNote'].includes(value)
+  return value === 'note' || value === 'readingNote'
     || store.sessionKinds()?.provider(value) != null
-    || store.contextSourceProviders()?.provider(value) != null;
+    || store.contextSourceProviders()?.provider(value) != null
+    || HOST_KIND_TOKEN.test(value);
 }
 function validateRequest(store: AppStore, request: Request): void {if (isNilUuid(request.conversationId) || rustTrim(request.resourceId) === '' || Buffer.byteLength(request.resourceId) > 1024 || !hostKind(store, request.kind)) throw new Error('Invalid');}
 async function scalarInteger(db: Connection, sql: string, params: readonly string[]): Promise<bigint> {
@@ -72,7 +73,8 @@ async function validateScope(store: AppStore, db: Connection, request: Request, 
 /** A request over the resource kind a package provides. */
 const ofResourceKind = (store: AppStore, request: Request): boolean => {
   const provider = store.contextSourceProviders()?.provider(request.kind);
-  return provider != null ? provider.directory !== undefined : request.kind === DIRECTORY_HOST;
+  if (provider != null) return provider.directory !== undefined;
+  return request.kind === 'workspace' || store.sessionKinds()?.provider(request.kind)?.workspaceBuild !== undefined;
 };
 async function confirmedTarget(store: AppStore, request: Request): Promise<boolean> {
   try {return await confirmBindingTarget(store.sessionKinds(), request, store.contextSourceProviders());}
@@ -142,13 +144,13 @@ export async function listWithFiles(store: AppStore, request: Request, files: (d
       let root = join(store.workspaceResourceDirectory(), id, 'source'), exists = false; try {exists = (await stat(root)).isDirectory();} catch {/* Original Path::is_dir returns false on metadata error. */}
       if (exists && admitted !== null) {
         try {root = await realpath(root);} catch {throw new Error('Unavailable');}
-        let catalog; try {catalog = await discoverUnder(root, '.agents/skills', `${DIRECTORY_HOST}:${id}`, 8, async opened => {let trusted: boolean; try {trusted = await isTrusted(db, id, opened, admitted);} catch {throw new InstructionReadError('Unavailable');} if (!trusted) throw new InstructionReadError('Unauthorized');});} catch {/* Untrusted workspaces are not skill search roots. */}
+        let catalog; try {catalog = await discoverUnder(root, '.agents/skills', `${request.kind}:${id}`, 8, async opened => {let trusted: boolean; try {trusted = await isTrusted(db, id, opened, admitted);} catch {throw new InstructionReadError('Unavailable');} if (!trusted) throw new InstructionReadError('Unauthorized');});} catch {/* Untrusted workspaces are not skill search roots. */}
         if (catalog !== undefined) for (const skill of catalog.skills) resources.push({group: 'skills', label: skill.name, source: '当前稿件', input: {type: 'skill', name: skill.name, identity: skill.identity}});
       }
     } else {
       for (const context of observedContexts ?? await contexts(store, db, request, observedReading)) {
         let path: string;
-        if (request.kind === SOURCE_HOST) {let anchor: JsonValue = null; if (context.anchor !== null) try {anchor = decodeJsonValue(Buffer.from(context.anchor));} catch {/* Original optional JSON parse defaults to null. */} const parts = [request.resourceId]; if (isJsonObject(anchor) && typeof anchor.attachmentId === 'string') parts.push(anchor.attachmentId); path = object('library', parts);}
+        if (request.kind !== 'note' && request.kind !== 'readingNote') {let anchor: JsonValue = null; if (context.anchor !== null) try {anchor = decodeJsonValue(Buffer.from(context.anchor));} catch {/* Original optional JSON parse defaults to null. */} const parts = [request.resourceId]; if (isJsonObject(anchor) && typeof anchor.attachmentId === 'string') parts.push(anchor.attachmentId); path = object('library', parts);}
         else path = object('notes', [request.resourceId]);
         resources.push({group: 'files', label: context.resourceId, source: '当前宿主', input: {type: 'mention', name: context.resourceId, target: {kind: 'file', sourceId: context.sourceId, resourceId: context.resourceId, sourceUrl: path, revision: context.revision}}});
       }
@@ -157,8 +159,7 @@ export async function listWithFiles(store: AppStore, request: Request, files: (d
   } finally {await guard.close();}
 }
 async function contexts(_store: AppStore, db: Connection, request: Request, observedReading?: {readonly record: ObservedReadingRecord | null}): Promise<ContextText[]> {
-  if (request.kind === SOURCE_HOST) throw new Error('Unavailable');
-  if (request.kind !== 'note' && request.kind !== 'readingNote') throw new Error('Invalid');
+  if (request.kind !== 'note' && request.kind !== 'readingNote') throw new Error('Unavailable');
   let id: string; try {id = parseUuid(request.resourceId);} catch {throw new Error('Invalid');}
   const table = request.kind === 'note' ? 'note_pages' : 'note_blocks'; let revision: bigint;
   try {revision = await scalarInteger(db, `select revision from ${table} where id=?1 and status='active'`, [request.resourceId]);} catch {throw new Error('Unavailable');}

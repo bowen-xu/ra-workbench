@@ -1,5 +1,5 @@
 // Original core/agent/compaction_commands.rs, c54f796. Confirmed /compact uses the existing session/task owner.
-import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
+import {defineSerde, normalizeUuid} from '@research-assistant/workbench-backend-sdk/serde';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {isNilUuid, rustTrim, ownedValueEqual} from '@research-assistant/agent-core/primitives';
 import {ModelError, ModelTransport, type ModelRequest} from '@research-assistant/agent-core/model';
@@ -23,14 +23,46 @@ import * as noteSubmission from './note-submission.mts';
 import * as readingNoteSubmission from './linked-note-submission.mts';
 import * as queuedCompaction from './repository/input-queue/queued-compaction.mts';
 import * as instructions from './host-instructions.mts';
-import * as writingStart from './workspace-start.mts';
+import * as workspaceStart from './workspace-start.mts';
 import type {PreparedCompactionHooks} from './compaction-hook-factory.mts';
 import * as catalog from './compaction-commands/catalog.mts';
 import * as preparation from './compaction-commands/preparation.mts';
 export * as preparation from './compaction-commands/preparation.mts';
-export type Host = {kind: 'manuscript'; resourceId: string} | {kind: 'note'; pageId: string} | {kind: 'readingNote'; readingNoteId: string};
-export const HostSerde = defineSerde<Host>({kind: 'enum', tag: 'kind', variants: [{name: 'manuscript', shape: {kind: 'struct', denyUnknown: true, fields: {resourceId: {shape: {kind: 'uuid'}}}}}, {name: 'note', shape: {kind: 'struct', denyUnknown: true, fields: {pageId: {shape: {kind: 'uuid'}}}}}, {name: 'readingNote', shape: {kind: 'struct', denyUnknown: true, fields: {readingNoteId: {shape: {kind: 'uuid'}}}}}]});
-export const Host = {instructions(host: Host, store: AppStore): string | null {switch (host.kind) {case 'manuscript': return store.sessionKinds()?.instructions(host.kind) ?? null; case 'note': case 'readingNote': return instructions.NOTES;}}, modelHost(host: Host): AgentHost {switch (host.kind) {case 'manuscript': return AgentHost.Writing; case 'note': case 'readingNote': return AgentHost.Notes;}}};
+export type NoteCompactionHost = {kind: 'note'; pageId: string};
+export type ReadingNoteCompactionHost = {kind: 'readingNote'; readingNoteId: string};
+export type WorkspaceCompactionHost = {kind: string; resourceId: string};
+export type Host = NoteCompactionHost | ReadingNoteCompactionHost | WorkspaceCompactionHost;
+export const isNoteHost = (host: Host): host is NoteCompactionHost => host.kind === 'note' && 'pageId' in host;
+export const isReadingNoteHost = (host: Host): host is ReadingNoteCompactionHost => host.kind === 'readingNote' && 'readingNoteId' in host;
+export const isWorkspaceHost = (host: Host): host is WorkspaceCompactionHost => 'resourceId' in host;
+const HOST_KIND_TOKEN = /^[a-z][a-zA-Z0-9_-]{0,63}$/u;
+export const HostSerde = defineSerde<Host>({kind: 'custom',
+  read(value) {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid compaction host');
+    const raw = value as Record<string, unknown>, keys = Object.keys(raw);
+    if (typeof raw.kind !== 'string' || !HOST_KIND_TOKEN.test(raw.kind)) throw new Error('invalid compaction host kind');
+    if (raw.kind === 'note') {
+      if (keys.length !== 2 || typeof raw.pageId !== 'string') throw new Error('invalid note compaction host');
+      return {kind: 'note', pageId: normalizeUuid(raw.pageId)};
+    }
+    if (raw.kind === 'readingNote') {
+      if (keys.length !== 2 || typeof raw.readingNoteId !== 'string') throw new Error('invalid readingNote compaction host');
+      return {kind: 'readingNote', readingNoteId: normalizeUuid(raw.readingNoteId)};
+    }
+    if (keys.length !== 2 || typeof raw.resourceId !== 'string') throw new Error('invalid workspace compaction host');
+    return {kind: raw.kind, resourceId: normalizeUuid(raw.resourceId)};
+  },
+  write(value) {return {...(value as Host)} as unknown as JsonValue;},
+});
+export const Host = {
+  instructions(host: Host, store: AppStore): string | null {
+    if (host.kind === 'note' || host.kind === 'readingNote') return instructions.NOTES;
+    return store.sessionKinds()?.instructions(host.kind) ?? null;
+  },
+  modelHost(host: Host): AgentHost {
+    return host.kind === 'note' || host.kind === 'readingNote' ? AgentHost.Notes : AgentHost.Writing;
+  },
+};
 export interface StartRequest {conversationId: string; requestId: string; contextSnapshotId: string; expectedRevision: bigint; model: ModelIdentity; host: Host}
 export const StartRequestSerde = defineSerde<StartRequest>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, requestId: {shape: {kind: 'uuid'}}, contextSnapshotId: {shape: {kind: 'uuid'}}, expectedRevision: {shape: {kind: 'u64'}}, model: {shape: ModelIdentitySerde.shape}, host: {shape: HostSerde.shape}}});
 export class CompactionCommandError extends Error {
@@ -42,7 +74,7 @@ export {CompactionCommandError as Error};
 export const CompactionCommandErrorSerde = defineSerde<CompactionCommandError>({kind: 'custom', read() {throw new Error('compaction error is serialize-only');}, write(value) {return (value as CompactionCommandError).toJSON();}});
 export async function execute(store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: StartRequest): Promise<StartResponse> {return executeRetaining(store, models, sessions, request, new WorkerRetention());}
 export const agentStartCompaction = execute;
-export const agentReadWorkspaceCompactionStartStatus = (service: WorkspaceSubmissionService, request: StartRequest) => writingStart.readCompactionStartStatus(service, request);
+export const agentReadWorkspaceCompactionStartStatus = (service: WorkspaceSubmissionService, request: StartRequest) => workspaceStart.readCompactionStartStatus(service, request);
 export async function executeRetaining(store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: StartRequest, retention: WorkerRetention): Promise<StartResponse> {
   const conversationId = request.conversationId, requestId = request.requestId, host = Host.modelHost(request.host), catalogHost = structuredClone(request.host);
   const admitted = await startPreparedRetaining(store, sessions, request, retention, async (record, profile) => {
@@ -56,7 +88,11 @@ export async function executeRetaining(store: AppStore, models: AgentModelResolv
 }
 export async function restore(store: AppStore, request: StartRequest): Promise<SubmissionRecord> {
   const conversationId = request.conversationId, requestId = request.requestId;
-  try {switch (request.host.kind) {case 'manuscript': return await WorkspaceSubmissionService.fromAppStore(store).restoreRecord({conversation_id: conversationId, request_id: requestId, resource_id: request.host.resourceId}); case 'note': return await noteSubmission.restore(store, {conversationId, requestId, pageId: request.host.pageId}); case 'readingNote': return await readingNoteSubmission.restore(store, {conversationId, requestId, readingNoteId: request.host.readingNoteId});}} catch {throw new CompactionCommandError('HostUnavailable');}
+  try {
+    if (isNoteHost(request.host)) return await noteSubmission.restore(store, {conversationId, requestId, pageId: request.host.pageId});
+    if (isReadingNoteHost(request.host)) return await readingNoteSubmission.restore(store, {conversationId, requestId, readingNoteId: request.host.readingNoteId});
+    return await WorkspaceSubmissionService.fromAppStore(store).restoreRecord({conversation_id: conversationId, request_id: requestId, resource_id: request.host.resourceId});
+  } catch {throw new CompactionCommandError('HostUnavailable');}
 }
 export type PreparedCompaction = readonly [ModelTransport, PreparedCompactionHooks, OwnedToolRegistration];
 export async function startPreparedRetaining(store: AppStore, sessions: AgentSessionService, request: StartRequest, retention: WorkerRetention, factory: (record: SubmissionRecord, profile: AgentExecutionProfile) => Promise<PreparedCompaction>): Promise<SubmissionAdmission> {
