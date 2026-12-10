@@ -15,7 +15,7 @@ export interface WorkbenchLayoutProps {
 export function WorkbenchLayout({toolbar, navigation, endNavigation, editorFocused, children}: WorkbenchLayoutProps): React.JSX.Element {
   return <div className="app-window">
     {toolbar}
-    <div className="app-shell" data-writing-focused={editorFocused}>
+    <div className="app-shell" data-editor-focused={editorFocused}>
       <aside className="app-sidebar" id="app-sidebar" aria-label="主导航">
         <div className="brand"><span className="brand-mark" aria-hidden="true" /></div>
         <nav className="nav-list">{navigation}</nav>

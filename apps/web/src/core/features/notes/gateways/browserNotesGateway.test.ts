@@ -57,11 +57,11 @@ describe("browserNotesGateway", () => {
   });
 
   it("shares one reading-note lifecycle with inline references and backlinks", async () => {
-    storage.setItem("research-assistant.literature.v1", JSON.stringify([{
-      id: "paper", title: "Source paper", attachments: [{ id: "pdf", contentSha256: "a".repeat(64) }],
+    storage.setItem("research-assistant.source-catalog.v1", JSON.stringify([{
+      id: "source-1", title: "Source item", attachments: [{ id: "pdf", contentSha256: "a".repeat(64) }],
     }]));
     const note = await browserNotesGateway.createReadingNote({
-      noteType: "annotation", body: "initial", itemId: "paper", attachmentId: "pdf",
+      noteType: "annotation", body: "initial", itemId: "source-1", attachmentId: "pdf",
       pageIndex: 2, rects: [], quoteExact: "quoted\nresult",
       selector: {
         schemaVersion: 2,
@@ -78,7 +78,7 @@ describe("browserNotesGateway", () => {
     const created = await browserNotesGateway.createPage({ title: "Synthesis" });
     const derived = await browserNotesGateway.saveDocument({ document: { ...created.document, blocks: [{
       id: noteBlockId("reference"), type: "paragraph", props: {}, children: [],
-      content: { kind: "inline", items: [{ type: "mention", targetKind: "reading_note", targetId: note.id, labelSnapshot: "Source paper" }] },
+      content: { kind: "inline", items: [{ type: "mention", targetKind: "reading_note", targetId: note.id, labelSnapshot: "Source item" }] },
     }] }, expectedRevision: created.page.revision, saveReason: "manual" });
     expect((await browserNotesGateway.listBacklinks("reading_note", note.id))[0]?.sourcePageId).toBe(derived.page.id);
     const trashed = await browserNotesGateway.setReadingNoteStatus({ id: note.id, status: "trashed", expectedRevision: updated.page.revision });
@@ -94,12 +94,12 @@ describe("browserNotesGateway", () => {
   });
 
   it("reuses an explicitly selected source anchor", async () => {
-    storage.setItem("research-assistant.literature.v1", JSON.stringify([{
-      id: "paper", title: "Source paper", attachments: [{ id: "pdf", contentSha256: "a".repeat(64) }],
+    storage.setItem("research-assistant.source-catalog.v1", JSON.stringify([{
+      id: "source-1", title: "Source item", attachments: [{ id: "pdf", contentSha256: "a".repeat(64) }],
     }]));
     const note = await browserNotesGateway.createReadingNote({
       sourceAnchorId: "anchor-existing", noteType: "annotation", body: "manual note",
-      itemId: "paper", attachmentId: "pdf", pageIndex: 1, rects: [], quoteExact: "source",
+      itemId: "source-1", attachmentId: "pdf", pageIndex: 1, rects: [], quoteExact: "source",
     });
     expect(note.source.anchorId).toBe("anchor-existing");
   });
@@ -248,8 +248,8 @@ describe("browserNotesGateway", () => {
 });
 
 it("keeps rich reading documents, version history and fixed source metadata in the ordinary page store", async () => {
-  storage.setItem("research-assistant.literature.v1", JSON.stringify([{id:"paper",title:"Source",attachments:[{id:"pdf",contentSha256:"a".repeat(64)}]}]));
-  const note = await browserNotesGateway.createReadingNote({ noteType:"annotation",body:"",itemId:"paper",attachmentId:"pdf",pageIndex:3,rects:[],quoteExact:"Immutable source" });
+  storage.setItem("research-assistant.source-catalog.v1", JSON.stringify([{id:"source-1",title:"Source",attachments:[{id:"pdf",contentSha256:"a".repeat(64)}]}]));
+  const note = await browserNotesGateway.createReadingNote({ noteType:"annotation",body:"",itemId:"source-1",attachmentId:"pdf",pageIndex:3,rects:[],quoteExact:"Immutable source" });
   expect(await browserNotesGateway.listPages()).toEqual([]);
   expect((await browserNotesGateway.listPages({kind:"all"}))[0]?.id).toBe(note.pageId);
   const asset = await browserNotesGateway.importNoteAsset({ displayName: "data.csv", mimeType: "text/csv", bytes: [65,44,66] });

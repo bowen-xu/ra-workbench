@@ -202,7 +202,7 @@ export const noteEditorSchema = baseBlockEditorSchema.extend({
     childPage: childPage(),
     referenceLink: createReactBlockSpec({ type: "referenceLink", propSchema: {
       pageEntry: {default:false},
-      targetKind: { default: "paper", values: ["note_page", "reading_note", "paper", "claim", "manuscript"] },
+      targetKind: { default: "source" },
       targetId: { default: "" }, labelSnapshot: { default: "研究对象" }, quoteSnapshot: { default: "" },
       referenceType: { default: "researchObjectReference", values: ["researchObjectReference", "readingNoteReference"] },
     }, content: "none" }, { render: ({ block }) => <ReferenceLinkPreview

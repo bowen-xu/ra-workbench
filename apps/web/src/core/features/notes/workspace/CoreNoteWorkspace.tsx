@@ -105,7 +105,7 @@ function CoreNoteWorkspaceContent({initialPageId, initialSnapshot, openRequestKe
     };
     function dismiss(id: NotePageId, removal: {readonly permanent: boolean}) {
       session.discardDeleted(id, removal);
-      window.dispatchEvent(new CustomEvent(source?.pageId === id ? "research-assistant:reading-note-deleted" : "research-assistant:literature-note-deleted", {detail: source?.pageId === id ? source.id : id}));
+      window.dispatchEvent(new CustomEvent(source?.pageId === id ? "research-assistant:reading-note-deleted" : "research-assistant:source-note-deleted", {detail: source?.pageId === id ? source.id : id}));
     }
     window.addEventListener(NOTE_METADATA_CHANGED, changed); window.addEventListener(NOTE_PAGES_DELETED, deleted);
     return () => {window.removeEventListener(NOTE_METADATA_CHANGED, changed); window.removeEventListener(NOTE_PAGES_DELETED, deleted);};

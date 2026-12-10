@@ -9,16 +9,16 @@ export function useResearchObjectTargets(onError: (reason: unknown) => void,enab
   const [targets, setTargets] = useState<readonly ResearchObjectTarget[]>([]);
   const loaded=useRef<readonly ResearchObjectTarget[]|undefined>(undefined),pending=useRef<Promise<readonly ResearchObjectTarget[]>|undefined>(undefined);
   const gateways = useMemo(() => ({
-    literature: getSourceCatalogGateway(),
+    catalog: getSourceCatalogGateway(),
   }), []);
 
   useEffect(() => {
     if(!enabled)return;
     let active = true;
     if(loaded.current){setTargets(loaded.current);return;}
-    const query=pending.current??=gateways.literature.list().then((papers) => {
+    const query=pending.current??=gateways.catalog.list().then((items) => {
       const result=[
-        ...papers.map((paper) => ({ id: paper.id, kind: "paper" as const, label: paper.title })),
+        ...items.map((item) => ({ id: item.id, kind: "source" as const, label: item.title })),
       ].sort((left, right) => left.kind.localeCompare(right.kind) || left.label.localeCompare(right.label, "zh-CN"));
       loaded.current=result;return result;
     });

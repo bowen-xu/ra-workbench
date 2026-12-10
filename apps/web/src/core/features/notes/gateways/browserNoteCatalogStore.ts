@@ -21,7 +21,7 @@ export interface BrowserCatalogState {
   readonly bodyCursor?: string;
   readonly readingTitlesReady?: boolean;
   readonly readingTitleCursor?: string;
-  /** Object-ID order keys and the reading-paper title metadata projection. */
+  /** Object-ID order keys and the reading-source title metadata projection. */
   readonly searchMetadataReady?: boolean;
   readonly searchMetadataCursor?: string;
   readonly bodyScopes?: Partial<Record<CatalogStatus,CatalogScopeProgress>>;

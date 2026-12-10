@@ -5,10 +5,10 @@ import type {SourceObject} from "./sourceDirectory";
 export function sourceObjectName(object:SourceObject|undefined):string|undefined {
  switch(object?.kind){
   case "pdf":return object.attachment.displayName;
-  case "paper":return object.item.title;
+  case "sourceItem":return object.item.title;
   case "note":return object.snapshot.page.title||"未命名笔记";
-  case "manuscript":return object.manuscript.title;
-  case "manuscriptFile":return object.file.relativePath;
+  case "project":return object.project.title;
+  case "projectFile":return object.file.relativePath;
   case "structuredObject":return object.resource.title;
   case "structuredCatalog":return "全局阅读模板库";
   case "directory":return object.title;

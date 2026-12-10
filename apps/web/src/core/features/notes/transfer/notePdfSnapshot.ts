@@ -37,7 +37,7 @@ export function createNotePdfSnapshot(source: HTMLElement, title: string): HTMLE
     if (!node.textContent?.trim()) node.closest(".block-caption-container")?.remove();
   });
   // Runtime pixel widths depend on the editor viewport. Retain the same ratio
-  // on paper; captions and image wrappers must resize together.
+  // on print pages; captions and image wrappers must resize together.
   const sourceStyle = owner.defaultView!.getComputedStyle(source);
   const width = source.getBoundingClientRect().width - (parseFloat(sourceStyle.paddingLeft) || 0) - (parseFloat(sourceStyle.paddingRight) || 0);
   const sourceImages = [...source.querySelectorAll<HTMLElement>("figure.note-image-block")]
@@ -61,7 +61,7 @@ export function createNotePdfSnapshot(source: HTMLElement, title: string): HTMLE
     }
   });
   // Caption positions are measured by the editing view; discard only geometry
-  // on the copy so they follow the media's paper width instead of screen pixels.
+  // on the copy so they follow the media's print width instead of screen pixels.
   body.querySelectorAll<HTMLElement>(".block-caption-container, .note-table-caption-slot").forEach(node => {
     node.style.removeProperty("width"); node.style.removeProperty("margin-left"); node.style.removeProperty("transform");
   });

@@ -9,7 +9,7 @@ export async function browserNoteSourceLabels(pageIds: readonly NotePageId[]): P
   const selected = new Set(pageIds), labels = new Map<NotePageId, string[]>();
   const state = await readState({metadataOnly: true});
   for (const link of state.links) {
-    if (!selected.has(link.sourcePageId) || link.target.kind !== "paper" && link.target.kind !== "manuscript" || !link.target.labelSnapshot) continue;
+    if (!selected.has(link.sourcePageId) || link.target.kind === "note_page" || link.target.kind === "reading_note" || link.target.kind === "claim" || !link.target.labelSnapshot) continue;
     const values = labels.get(link.sourcePageId) ?? [];
     values.push(link.target.labelSnapshot); labels.set(link.sourcePageId, values);
   }

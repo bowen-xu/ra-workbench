@@ -12,17 +12,17 @@ export type SourceObject = { readonly kind: "root" }
   | { readonly kind: "systemDocument"; readonly document: SystemDocument }
   | { readonly kind: "structuredCatalog" }
   | { readonly kind: "structuredObject"; readonly resource: StructuredResource }
-  | { readonly kind: "paper"; readonly item: SourceCatalogItem }
+  | { readonly kind: "sourceItem"; readonly item: SourceCatalogItem }
   | { readonly kind: "pdf"; readonly item: SourceCatalogItem; readonly attachment: SourceCatalogAttachment }
   | { readonly kind: "note"; readonly snapshot: NoteDocumentSnapshot }
   | { readonly kind: "highlight"; readonly note: ReadingNoteBlock }
-  | { readonly kind: "manuscript"; readonly manuscript: ProjectSourceSummary; readonly access?: ProjectSourceAccess }
-  | { readonly kind: "folder"; readonly manuscript: ProjectSourceSummary; readonly path: string; readonly access?: ProjectSourceAccess }
-  | { readonly kind: "manuscriptFile"; readonly manuscript: ProjectSourceSummary; readonly file: ProjectSourceFile; readonly access?: ProjectSourceAccess };
+  | { readonly kind: "project"; readonly project: ProjectSourceSummary; readonly access?: ProjectSourceAccess }
+  | { readonly kind: "folder"; readonly project: ProjectSourceSummary; readonly path: string; readonly access?: ProjectSourceAccess }
+  | { readonly kind: "projectFile"; readonly project: ProjectSourceSummary; readonly file: ProjectSourceFile; readonly access?: ProjectSourceAccess };
 export interface SourceDirectoryGateways {
   readonly documents?: Pick<SystemDocumentGateway, "read">;
   readonly structured?: Pick<StructuredResourceGateway,"get" | "list">;
-  readonly literature: Pick<SourceCatalogAccess, "get">;
+  readonly catalog: Pick<SourceCatalogAccess, "get">;
   readonly notes: Pick<NotesGateway, "loadDocument" | "listPages" | "listReadingNotes" | "getReadingNote">;
   /** `owner` names the provider that lists a project. Without it the gateway itself owns every project. */
   readonly projects: Pick<ProjectSourceAccess, "listProjects" | "listFiles"> & {
@@ -35,20 +35,20 @@ const leaf = (value: SourceObject): Node => ({ value, child: async () => undefin
 /** Every node resolves only its own children; IDs are never inferred from labels. */
 export function sourceDirectory(gateways: SourceDirectoryGateways): Node {
   const note = (snapshot: NoteDocumentSnapshot): Node => leaf({kind: "note", snapshot});
-  /** Only a provider that offers text files is named on the object; the others keep the writing editor route. */
+  /** Only a provider that offers text files is named on the object; the others keep the editor route. */
   const owner = (access: ProjectSourceAccess | undefined) => access?.readTextFile ? {access} : {};
-  const writing = (manuscript: ProjectSourceSummary, access: ProjectSourceAccess | undefined, path = "", pendingFiles?: Promise<readonly ProjectSourceFile[]>): Node => ({
-    value: path ? { kind: "folder", manuscript, path, ...owner(access) } : { kind: "manuscript", manuscript, ...owner(access) },
+  const projectNode = (project: ProjectSourceSummary, access: ProjectSourceAccess | undefined, path = "", pendingFiles?: Promise<readonly ProjectSourceFile[]>): Node => ({
+    value: path ? { kind: "folder", project, path, ...owner(access) } : { kind: "project", project, ...owner(access) },
     child: async id => {
-      const files = await (pendingFiles ??= (access ?? gateways.projects).listFiles(manuscript.id));
+      const files = await (pendingFiles ??= (access ?? gateways.projects).listFiles(project.id));
       const target = path ? `${path}/${id}` : id;
       const file = files.find(file => file.relativePath === target);
-      if (file) return leaf({ kind: "manuscriptFile", manuscript, file, ...owner(access) });
-      return files.some(file => file.relativePath.startsWith(`${target}/`)) ? writing(manuscript, access, target, pendingFiles) : undefined;
+      if (file) return leaf({ kind: "projectFile", project, file, ...owner(access) });
+      return files.some(file => file.relativePath.startsWith(`${target}/`)) ? projectNode(project, access, target, pendingFiles) : undefined;
     },
   });
   const pdf = (item: SourceCatalogItem, attachment: SourceCatalogAttachment): Node => leaf({kind: "pdf", item, attachment});
-  const paper = (item: SourceCatalogItem): Node => ({ value: { kind: "paper", item }, child: async id => {
+  const sourceItem = (item: SourceCatalogItem): Node => ({ value: { kind: "sourceItem", item }, child: async id => {
     const attachment = item.attachments.find(file => file.id === id);
     if (attachment) return pdf(item, attachment);
     const managed=await gateways.structured?.get(id).catch(()=>undefined);
@@ -86,8 +86,8 @@ export function sourceDirectory(gateways: SourceDirectoryGateways): Node {
     if (root === "agents") return agents();
     if (root === "assets") return directory("通用资产", async () => undefined);
     if (root === "library") return directory("所有文献", async id => {
-      const item = await gateways.literature.get(id).catch(() => undefined);
-      return item ? paper(item) : undefined;
+      const item = await gateways.catalog.get(id).catch(() => undefined);
+      return item ? sourceItem(item) : undefined;
     });
     if (root === "notes") return directory("所有笔记", async id => {
       const snapshot = await gateways.notes.loadDocument(notePageId(id)).catch(() => undefined);
@@ -99,7 +99,7 @@ export function sourceDirectory(gateways: SourceDirectoryGateways): Node {
     if (root === "writings") return directory("所有写作项目", async id => {
       const project = (await gateways.projects.listProjects()).find(project => project.id === id);
       if (!project) return undefined;
-      return writing(project, await gateways.projects.owner?.(project.id) ?? gateways.projects as ProjectSourceAccess);
+      return projectNode(project, await gateways.projects.owner?.(project.id) ?? gateways.projects as ProjectSourceAccess);
     });
     return undefined;
   }};

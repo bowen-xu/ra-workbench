@@ -29,8 +29,8 @@ function ComposerNoteReference({input, id, open, measure}: {readonly input: Agen
       const title = snapshot.page.title || "未命名笔记";
       if (active) setPresentation({title,lines:[title]});
       const links = await notes.listOutgoing(pageId);
-      const owners = links.filter(link => link.relation === "derived_from" && link.target.kind === "paper" && !link.isBroken);
-      const sources = await Promise.all(owners.map(async owner => sourceLinkHint({kind:"paper",item:await getSourceCatalogGateway().get(owner.target.id)})[0]!));
+      const owners = links.filter(link => link.relation === "derived_from" && link.target.kind !== "note_page" && link.target.kind !== "reading_note" && link.target.kind !== "claim" && !link.isBroken);
+      const sources = await Promise.all(owners.map(async owner => sourceLinkHint({kind:"sourceItem",item:await getSourceCatalogGateway().get(owner.target.id)})[0]!));
       if (active) setPresentation({title,lines:[title,...sources]});
     }).catch(() => { /* A missing source must not remove the draft or its binding. */ });
     return () => {active=false;};

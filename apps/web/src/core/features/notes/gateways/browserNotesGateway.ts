@@ -42,7 +42,7 @@ import {
   type ReadingNoteUpdate,
 } from "@research-assistant/data/notes";
 import {
-  LITERATURE_KEY,
+  SOURCE_CATALOG_KEY,
   NOTE_ASSET_PREFIX,
   NOTE_TAG_KEY,
   now,
@@ -187,7 +187,10 @@ function semanticLinks(state: BrowserNotesState, document: NoteDocumentV1): read
 function targetExists(state: BrowserNotesState, link: NoteLink): boolean {
   if (link.target.kind === "note_page") return state.pages.some((page) => page.id === link.target.id);
   if (link.target.kind === "reading_note") return state.readingSources.some((note) => note.id === link.target.id);
-  if (link.target.kind === "paper") return readJsonArray<StoredSourceItem>(LITERATURE_KEY).some((paper) => paper.id === link.target.id);
+  if (link.target.kind !== "claim") {
+    const items = readJsonArray<StoredSourceItem>(SOURCE_CATALOG_KEY);
+    return items.some((item) => item.id === link.target.id);
+  }
   return true;
 }
 
@@ -230,11 +233,11 @@ function reparentAndOrder(
   });
 }
 
-async function createBrowserPage(draft: NotePageDraft, paperId?: string, assignedId?: NotePageId): Promise<NoteDocumentSnapshot> {
+async function createBrowserPage(draft: NotePageDraft, sourceItemId?: string, assignedId?: NotePageId): Promise<NoteDocumentSnapshot> {
     const state = await readState();
     if (assignedId && state.pages.some(page => page.id === assignedId)) return snapshot(state, assignedId);
-    const paper = paperId === undefined ? undefined : readJsonArray<StoredSourceItem>(LITERATURE_KEY).find(item => item.id === paperId && item.trashedAt === undefined);
-    if (paperId !== undefined && paper === undefined) throw new NotesGatewayError("not_found", "找不到文献项");
+    const sourceItem = sourceItemId === undefined ? undefined : readJsonArray<StoredSourceItem>(SOURCE_CATALOG_KEY).find(item => item.id === sourceItemId && item.trashedAt === undefined);
+    if (sourceItemId !== undefined && sourceItem === undefined) throw new NotesGatewayError("not_found", "找不到来源项");
     if (draft.parentPageId === undefined && draft.parentBlockPosition !== undefined) {
       throw new NotesGatewayError("invalid_input", "顶层页面不能指定父页面块位置");
     }
@@ -276,7 +279,7 @@ async function createBrowserPage(draft: NotePageDraft, paperId?: string, assigne
       });
       documents = { ...documents, [draft.parentPageId]: { ...parentDocument, blocks } };
     }
-    const links = paper === undefined ? state.links : [...state.links, { id: noteLinkId(crypto.randomUUID()), sourcePageId: id, target: { kind: "paper" as const, id: paper.id, labelSnapshot: paper.title }, relation: "derived_from" as const, isBroken: false, createdAt: timestamp }];
+    const links = sourceItem === undefined ? state.links : [...state.links, { id: noteLinkId(crypto.randomUUID()), sourcePageId: id, target: { kind: "source" as const, id: sourceItem.id, labelSnapshot: sourceItem.title }, relation: "derived_from" as const, isBroken: false, createdAt: timestamp }];
     let next: BrowserNotesState = { ...state, pages: [...pages, page], documents, links };
     if (draft.parentPageId !== undefined) next = touchBrowserParents(next, new Set([draft.parentPageId]));
     next = synchronizeChildPages(next);
@@ -284,11 +287,11 @@ async function createBrowserPage(draft: NotePageDraft, paperId?: string, assigne
     return { page, document };
 }
 
-/** Stable creation intent lets NAL retry a failed link without creating another page. */
+/** Stable creation intent lets annotations retry a failed link without creating another page. */
 export async function ensureBrowserAnnotationPage(target: readonly [string,string], title: string): Promise<NoteDocumentSnapshot> {
   const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(target)));
   const key=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
-  return withBrowserNotesWrite(() => createBrowserPage({title},undefined,notePageId(`nal-note:${key}`)));
+  return withBrowserNotesWrite(() => createBrowserPage({title},undefined,notePageId(`annotation-note:${key}`)));
 }
 
 export function saveBrowserDocument(state: BrowserNotesState, request: NoteDocumentSaveRequest,lifecycle:PageEntryLifecycleMode="document"): BrowserNotesState {
@@ -459,13 +462,13 @@ const browserNotesAdapter: NotesGateway = {
     return this.saveDocument({ document: revision.document, expectedRevision, saveReason: "restore" });
   },
   async createReadingNote(draft: ReadingNoteDraft) {
-    const state = await readState(); const timestamp = now(); const literature = readJsonArray<StoredSourceItem>(LITERATURE_KEY);
-    const paper = literature.find((item) => item.id === draft.itemId); const attachment = paper?.attachments.find((item) => item.id === draft.attachmentId);
+    const state = await readState(); const timestamp = now(); const catalog = readJsonArray<StoredSourceItem>(SOURCE_CATALOG_KEY);
+    const sourceItem = catalog.find((item) => item.id === draft.itemId); const attachment = sourceItem?.attachments.find((item) => item.id === draft.attachmentId);
     const anchorId = draft.sourceAnchorId ?? crypto.randomUUID();
     const note: ReadingNoteBlock = {
       id: draft.id ?? noteBlockId(crypto.randomUUID()), noteType: draft.noteType, body: draft.body,
       color: draft.color ?? "#f4cf65", status: "active", isFavorite: false, revision: 0,
-      source: { anchorId, sourceId: draft.itemId, sourceTitle: paper?.title ?? "来源对象", attachmentId: draft.attachmentId,
+      source: { anchorId, sourceId: draft.itemId, sourceTitle: sourceItem?.title ?? "来源对象", attachmentId: draft.attachmentId,
         contentSha256: attachment?.contentSha256 ?? "", pageIndex: draft.pageIndex, ...(draft.pageLabel === undefined ? {} : { pageLabel: draft.pageLabel }),
         rects: draft.rects, quoteExact: draft.quoteExact, quotePrefix: draft.quotePrefix ?? "", quoteSuffix: draft.quoteSuffix ?? "",
         state: draft.noteType === "page_note" ? "page_only" : "exact",

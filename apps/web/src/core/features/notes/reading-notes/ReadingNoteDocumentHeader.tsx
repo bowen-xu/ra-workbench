@@ -46,7 +46,7 @@ export function ReadingNoteDocumentHeader(props: ReadingNoteDocumentHeaderProps)
     </div>
     <header className="reading-note-document-header">
     <div className="reading-note-document-tools">
-      {props.note ? <ReadingNoteSourceSection note={props.note} {...(props.onColorChange === undefined ? {} : { onColorChange: props.onColorChange })} /> : <p className="reading-note-source-paper">{props.contextTitle}</p>}
+      {props.note ? <ReadingNoteSourceSection note={props.note} {...(props.onColorChange === undefined ? {} : { onColorChange: props.onColorChange })} /> : <p className="reading-note-source-title">{props.contextTitle}</p>}
     </div>
   </header></>;
 }

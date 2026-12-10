@@ -5,9 +5,9 @@ import {SourceHintContent,useSourceLinkInfos} from "./SourceHintContent";
 import type {SourceObject} from "./sourceDirectory";
 function category(object:SourceObject|undefined):string|undefined {
  switch(object?.kind){
-  case "paper":case "pdf":return "所有文献";
+  case "sourceItem":case "pdf":return "所有文献";
   case "note":return "所有笔记";
-  case "manuscript":case "folder":case "manuscriptFile":return "所有写作项目";
+  case "project":case "folder":case "projectFile":return "所有写作项目";
   default:return;
  }
 }
@@ -21,7 +21,7 @@ export function AgentResourcePath({path,childCategory}:{readonly path?:string|un
  const root=nodes[0]?.object?.kind === "directory" ? undefined : category(nodes[0]?.object);
  const names=nodes.map(info=>{
   const object=info?.object;
-  const name=object?.kind==="folder"?object.path.split("/").at(-1):object?.kind==="manuscriptFile"?object.file.relativePath.split("/").at(-1):sourceObjectName(object);
+  const name=object?.kind==="folder"?object.path.split("/").at(-1):object?.kind==="projectFile"?object.file.relativePath.split("/").at(-1):sourceObjectName(object);
   return name??(info?"来源不可用":"正在读取来源…");
  });
  const segments=[...root?[root]:[],...path?names.length?names:["来源不可用"]:[],...childCategory?[childCategory]:[]];

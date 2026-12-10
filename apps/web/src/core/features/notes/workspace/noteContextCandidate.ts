@@ -1,7 +1,7 @@
 import type {AgentContextSelection} from "@research-assistant/core/agent";
 import type {NoteLink, NotePage, ReadingNoteBlock} from "@research-assistant/core/notes";
 
-/** Reading and whole-paper notes share their paper's managed context scope.
+/** Reading and whole-source notes share their source's managed context scope.
  * The recommendation gateway resolves the current label and validates availability. */
 export function noteContextCandidate(page: NotePage, reading: ReadingNoteBlock | undefined, links: readonly NoteLink[]): AgentContextSelection {
   const source = reading?.pageId === page.id ? reading.source : undefined;

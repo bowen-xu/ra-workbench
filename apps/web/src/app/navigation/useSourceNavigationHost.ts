@@ -92,7 +92,7 @@ export function useSourceNavigationHost(options: Options) {
         const role = request.link.path[0] === "library" ? "reader" : undefined;
         if (role) requireOwner(role);
         const notes = getNotesGateway();
-        const root = sourceDirectory({ literature: getSourceCatalogGateway(), notes, projects: getProjectSourceDirectory(), structured:getStructuredResourceGateway(), documents:systemDocumentGateway });
+        const root = sourceDirectory({ catalog: getSourceCatalogGateway(), notes, projects: getProjectSourceDirectory(), structured:getStructuredResourceGateway(), documents:systemDocumentGateway });
         const object = (await resolveSourcePath(root, request.link)).value;
         assertCurrent();
         // A project whose provider offers its text files opens in the shared text editor.
@@ -182,7 +182,7 @@ export function useSourceNavigationHost(options: Options) {
           await visitWorkspace(readerView());
           const item=await getSourceCatalogGateway().get(ownerId);
           assertCurrent();
-          current.current.research({kind:"paper",id:ownerId,labelSnapshot:item.title});
+          current.current.research({kind:"source",id:ownerId,labelSnapshot:item.title});
           if(object.resource.kind === "portrait") current.current.sourceActions?.openDetail?.(ownerId);
           window.setTimeout(()=>{
              if (active && token === sequence && owner && provider(owner.role) === owner.provider)
@@ -217,22 +217,22 @@ export function useSourceNavigationHost(options: Options) {
             ...(request.options?.locate ? {navigationOnLocated: located, navigationOnError: request.reject} : {}) });
           if (request.options?.locate) return;
         } else {
-          const project = object.kind === "manuscript" || object.kind === "folder" || object.kind === "manuscriptFile";
-          if (locator && object.kind !== "manuscriptFile") throw new Error("该虚拟目录没有可定位的正文");
-          if (object.kind === "manuscriptFile" && locator) {
+          const project = object.kind === "project" || object.kind === "folder" || object.kind === "projectFile";
+          if (locator && object.kind !== "projectFile") throw new Error("该虚拟目录没有可定位的正文");
+          if (object.kind === "projectFile" && locator) {
             if (isNoteFilePath(object.file.relativePath)) {
               if (locator.kind !== "block") throw new Error("笔记定位需要 block 定位符");
             } else if (locator.kind === "block" || locator.pageNumber !== undefined) throw new Error("文本文件需要不带页码的 line 定位符");
           }
-          if (object.kind === "manuscriptFile" && locator && object.file.kind === "image") throw new Error("图片文件不支持正文行列定位");
-          if (object.kind === "manuscriptFile" && object.file.kind === "image" && request.options?.locate) throw new Error("当前写作图片没有可显示的批注编辑位置");
+          if (object.kind === "projectFile" && locator && object.file.kind === "image") throw new Error("图片文件不支持正文行列定位");
+          if (object.kind === "projectFile" && object.file.kind === "image" && request.options?.locate) throw new Error("当前写作图片没有可显示的批注编辑位置");
           if (textProject) { await openTextProject(object as ProjectSourceObject, request, located); return; }
           await visitWorkspace(project ? "writing" : readerView());
-          if (object.kind === "paper") current.current.research({ kind: "paper", id: object.item.id, labelSnapshot: object.item.title });
+          if (object.kind === "sourceItem") current.current.research({ kind: "source", id: object.item.id, labelSnapshot: object.item.title });
           else if (project) {
-            current.current.research({ kind: "manuscript", id: object.manuscript.id, labelSnapshot: object.manuscript.title });
-            if (object.kind === "manuscriptFile") {
-              setWriting({ resourceId: object.manuscript.id, path: object.file.relativePath, ...(locator ? { locator } : {}), ...(request.options?.locate ? {locate:true} : {}), token, resolve: located, reject: request.reject });
+            current.current.research({ kind: "project", id: object.project.id, labelSnapshot: object.project.title });
+            if (object.kind === "projectFile") {
+              setWriting({ resourceId: object.project.id, path: object.file.relativePath, ...(locator ? { locator } : {}), ...(request.options?.locate ? {locate:true} : {}), token, resolve: located, reject: request.reject });
               return;
             }
           } else throw new Error("无法打开来源对象");

@@ -11,13 +11,13 @@ import "./AgentSourceLink.css";
 
 function sourceIcon(object: SourceObject) {
   switch (object.kind) {
-    case "paper": return Newspaper;
+    case "sourceItem": return Newspaper;
     case "pdf": return File;
     case "note": return StickyNote;
     case "highlight": return Highlighter;
-    case "manuscript": return FolderPen;
+    case "project": return FolderPen;
     case "folder": return Folder;
-    case "manuscriptFile": return object.file.kind === "image" ? Image : FileCodeCorner;
+    case "projectFile": return object.file.kind === "image" ? Image : FileCodeCorner;
     case "structuredObject": return FileCodeCorner;
     case "structuredCatalog": return Folder;
     case "directory": return Folder;

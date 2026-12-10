@@ -31,6 +31,6 @@ export function annotationCommentPreviewParts(comment: string): readonly Comment
 
 /** A quote from a PDF or structured note does not make its source a text file. */
 export function isTextFileAnnotation(item: AgentEvidenceInput, object?: SourceObject): boolean {
-  return !item.image && object?.kind === "manuscriptFile" && object.file.kind !== "image"
+  return !item.image && object?.kind === "projectFile" && object.file.kind !== "image"
     && isPlainTextSourcePath(object.file.relativePath);
 }

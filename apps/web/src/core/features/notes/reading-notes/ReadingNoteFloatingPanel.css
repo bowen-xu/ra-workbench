@@ -20,4 +20,4 @@
 .reading-note-recovery-notice button { margin-left: 8px; }
 .notes-workspace.embedded .note-save-recovery-actions { flex-wrap: wrap; }
 .notes-workspace.embedded .note-conflict-comparison > div { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
-.reading-note-source-paper { margin: 8px 0; color: #52695b; font-size: var(--ui-font-label); overflow-wrap: anywhere; }
+.reading-note-source-title { margin: 8px 0; color: #52695b; font-size: var(--ui-font-label); overflow-wrap: anywhere; }

@@ -31,6 +31,7 @@ import { Suspense, createRef, lazy, useCallback, useEffect, useLayoutEffect, use
 import { isDesktopRuntime } from "../core/runtime/platformCore";
 import { installDesktopZoom } from "../core/runtime/desktopZoom";
 import { noteBlockId, notePageId, type NoteLinkTarget, type ReadingNoteSource } from "@research-assistant/core/notes";
+import { referenceSourcePath } from "@research-assistant/core/source";
 
 import { getNoteDocumentGateway } from "../core/public/documents";
 import { NotesGatewayError } from "@research-assistant/data/notes";
@@ -252,8 +253,15 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
   const noteNavigationSequence = useRef(0);
   const [openNoteRequestKey, setOpenNoteRequestKey] = useState(0);
   const [pinnedNotePageId, setPinnedNotePageId] = useState<string>();
-  const [openResearchTarget, setOpenResearchTarget] = useState<NoteLinkTarget>();
-  const sourceNavigation = useSourceNavigationHost({composition, chooseView, research: setOpenResearchTarget, pdf: showReadingSource,
+  const researchTargetRole = (kind: string): "reader" | "editor" | undefined =>
+    kind === "note_page" || kind === "reading_note" || kind === "claim" ? undefined
+      : referenceSourcePath(kind, "target").startsWith("source://writings/") || kind === "project" || kind === "workspace" ? "editor" : "reader";
+  const [openResearchTarget, setOpenResearchTarget] = useState<{ readonly role: "reader" | "editor"; readonly id: string }>();
+  const selectResearchTarget = useCallback((target: NoteLinkTarget) => {
+    const role = researchTargetRole(target.kind);
+    if (role) setOpenResearchTarget({ role, id: target.id });
+  }, []);
+  const sourceNavigation = useSourceNavigationHost({composition, chooseView, research: selectResearchTarget, pdf: showReadingSource,
      domainProvider: role => sourceRoleProvider(composition, registeredViews, pluginStatuses, role,
       runtimeAgentRole.binding ? runtimeAgentRole.registration : undefined),
     ...(libraryContribution?.sourceActions ? {sourceActions: libraryContribution.sourceActions} : {}),
@@ -333,15 +341,16 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
   useEffect(() => {
     const openTarget = (event: Event): void => {
       const target = (event as CustomEvent<NoteLinkTarget>).detail;
-      if (!(["paper", "manuscript"] as const).includes(target.kind as "paper" | "manuscript")) return;
-      if (target.kind === "paper") {
+      const role = researchTargetRole(target.kind);
+      if (!role) return;
+      if (role === "reader") {
         const currentOwner = () => sourceRoleProvider(composition, runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader");
         const owner = currentOwner();
         if (!owner) {notify.error("文献管理插件未就绪，无法打开来源"); return;}
-        chooseView(owner.id, undefined, () => {if (currentOwner() === owner) setOpenResearchTarget(target);});
+        chooseView(owner.id, undefined, () => {if (currentOwner() === owner) setOpenResearchTarget({ role, id: target.id });});
       } else {
         if (!chooseView("writing")) return;
-        setOpenResearchTarget(target);
+        setOpenResearchTarget({ role, id: target.id });
       }
     };
     window.addEventListener("research-assistant:open-research-target", openTarget);
@@ -428,10 +437,10 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
       if (libraryContribution && sourceWorkspaceContribution(runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader") === libraryContribution) navigation.reconcileLibrary(ids, active);
     },
     tabHost: windowTabHost, project: undefined, openSource: readingSource, onSourceOpened: finishReadingSource,
-    openItemId: openResearchTarget?.kind === "paper" ? openResearchTarget.id : undefined,
+    openItemId: openResearchTarget?.role === "reader" ? openResearchTarget.id : undefined,
     onItemOpened: () => setOpenResearchTarget(undefined),
   };
-  const editorTargetId = openResearchTarget?.kind === "manuscript" ? openResearchTarget.id : undefined;
+  const editorTargetId = openResearchTarget?.role === "editor" ? openResearchTarget.id : undefined;
   const finishEditorTarget = () => setOpenResearchTarget(undefined);
   const editorHost: PluginEditorWorkspaceHostProps = {
     tabHost: windowTabHost, tabsActive: view === "writing" && textDocuments.activeId === undefined,
@@ -471,7 +480,7 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
         navigation={NAV_ITEMS.filter(item => item.id !== "settings").map(navigationButton)}
         endNavigation={NAV_ITEMS.filter(item => item.id === "settings").map(navigationButton)}>
         {sourceNavigation.resourceDialog}
-      <WorkspacePresentationProvider value={navigation.location.presentation ?? "workspace"}>{withCoreNoteHost(<main className={`main-area${view === "library" ? " library-main-area" : view === "writing" ? " writing-main-area" : view === "notes" ? " notes-main-area" : registeredViews.some(registered => registered.id === view) ? " registered-main-area" : " settings-main-area"}`}>
+      <WorkspacePresentationProvider value={navigation.location.presentation ?? "workspace"}>{withCoreNoteHost(<main className={`main-area${view === "library" ? " library-main-area" : view === "writing" ? " editor-main-area" : view === "notes" ? " notes-main-area" : registeredViews.some(registered => registered.id === view) ? " registered-main-area" : " settings-main-area"}`}>
         {pluginStatuses.filter(status => (status.state === "deactivating" || status.state === "failed")
           && registeredViews.some(registered => registered.pluginId === status.pluginId && registered.id === view)).map(status =>
           <section className="inline-error" role={status.state === "failed" ? "alert" : "status"} key={status.pluginId}>

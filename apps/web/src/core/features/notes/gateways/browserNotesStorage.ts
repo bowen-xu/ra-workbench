@@ -28,7 +28,7 @@ import { NotesGatewayError, type NoteIndexDocument, type NoteRevisionSummary } f
 
 const STORAGE_KEY = "research-assistant.notes.v1";
 const LEGACY_ANNOTATION_KEY = "research-assistant.annotations.v1";
-export const LITERATURE_KEY = "research-assistant.literature.v1";
+export const SOURCE_CATALOG_KEY = "research-assistant.source-catalog.v1";
 export const NOTE_ASSET_PREFIX = "research-assistant.note-asset.v1.";
 export const NOTE_TAG_KEY = "research-assistant.note-tags.v1";
 
@@ -62,9 +62,9 @@ export function readJsonArray<T>(key: string): readonly T[] {
 }
 
 function migrateLegacyAnnotations(): readonly ReadingNoteBlock[] {
-  const literature = readJsonArray<SourceCatalogItem>(LITERATURE_KEY);
+  const catalog = readJsonArray<SourceCatalogItem>(SOURCE_CATALOG_KEY);
   return readJsonArray<LegacySourceAnnotation>(LEGACY_ANNOTATION_KEY).map((annotation) => {
-    const item = literature.find((candidate) => candidate.id === annotation.itemId);
+    const item = catalog.find((candidate) => candidate.id === annotation.itemId);
     const attachment = item?.attachments.find((candidate) => candidate.id === annotation.attachmentId);
     return {
       id: noteBlockId(annotation.id),
@@ -313,10 +313,10 @@ export async function writeState(value: BrowserNotesState): Promise<void> {
   await db.commit(base.version, changes);
 }
 
-/** The same page-to-paper link is queried in both directions. No duplicate body. */
+/** The same page-to-source link is queried in both directions. No duplicate body. */
 function withReadingOriginLinks(state: BrowserNotesState): BrowserNotesState {
   const links = [...state.links];
-  const origins = new Set(links.filter(link => link.sourceBlockId === undefined && link.target.kind === "paper" && link.relation === "derived_from")
+  const origins = new Set(links.filter(link => link.sourceBlockId === undefined && link.target.kind !== "note_page" && link.target.kind !== "reading_note" && link.target.kind !== "claim" && link.relation === "derived_from")
     .map(link => JSON.stringify([link.sourcePageId, link.target.id])));
   const pages = new Map(state.pages.map(page => [page.id, page]));
   for (const record of state.readingSources) {
@@ -324,7 +324,7 @@ function withReadingOriginLinks(state: BrowserNotesState): BrowserNotesState {
     if (origins.has(identity)) continue;
     origins.add(identity);
     links.push({ id: `reading-origin:${record.id}` as NoteLink["id"], sourcePageId: record.pageId,
-      target: { kind: "paper", id: record.source.sourceId, labelSnapshot: record.source.sourceTitle, quoteSnapshot: record.source.quoteExact },
+      target: { kind: "source", id: record.source.sourceId, labelSnapshot: record.source.sourceTitle, quoteSnapshot: record.source.quoteExact },
       relation: "derived_from", isBroken: false, createdAt: pages.get(record.pageId)?.createdAt ?? "" });
   }
   const sources = new Map(state.readingSources.map(record => [record.pageId, record]));

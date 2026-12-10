@@ -15,7 +15,7 @@ import "./SourceHintContent.css";
 export interface SourceLinkInfo {readonly object?: SourceObject; readonly lines: readonly string[];}
 async function resolveSourceLinkInfo(path: string, supplied?: SourceDirectoryGateways): Promise<SourceLinkInfo> {
   const link = parseSourceLink(path);
-  const gateways = supplied ?? {literature: getSourceCatalogGateway(), notes: getNotesGateway(), projects: getProjectSourceDirectory(), documents:systemDocumentGateway, structured:getStructuredResourceGateway()};
+  const gateways = supplied ?? {catalog: getSourceCatalogGateway(), notes: getNotesGateway(), projects: getProjectSourceDirectory(), documents:systemDocumentGateway, structured:getStructuredResourceGateway()};
   const notes = gateways.notes;
   const node = await resolveSourcePath(sourceDirectory(gateways), link);
   const title = node.value.kind === "highlight" && link.locator?.kind === "block" && node.value.note.pageId

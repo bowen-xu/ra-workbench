@@ -15,7 +15,7 @@ export function ReadingNoteSourceSection({ note, onColorChange }: {
   return <section className="reading-note-source-section">
     <details>
       <summary>来源 · 第 {note.source.pageLabel ?? note.source.pageIndex + 1} 页{needsAttention ? ` · ${SOURCE_LABELS[note.source.state]}` : ""}</summary>
-      <p className="reading-note-source-paper" data-selectable-text>{note.source.sourceTitle}</p>
+      <p className="reading-note-source-title" data-selectable-text>{note.source.sourceTitle}</p>
       <div className="reading-note-section-label">
         <span>{SOURCE_LABELS[note.source.state]}</span>
         {onColorChange && <label>颜色<input type="color" aria-label="阅读笔记颜色" value={note.color} onChange={event => onColorChange(event.target.value)} /></label>}
