@@ -1,26 +1,43 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {ContextMetadataInputV1Serde} from '@research-assistant/workbench-backend-sdk/context-metadata';
-import {SerdeError} from '@research-assistant/workbench-backend-sdk/serde';
+import {defineSerde, SerdeError} from '@research-assistant/workbench-backend-sdk/serde';
 import {copyDto, fromJson} from '../original/serde-value.mts';
 
+interface SampleDto {
+  readonly resourceId: string;
+  readonly base: {readonly revision: bigint} | null;
+  readonly roles: readonly (readonly [string, string])[];
+  readonly tags: readonly (readonly [string, string])[];
+}
+const PairShape = {kind: 'tuple', items: [{kind: 'string'}, {kind: 'string'}]} as const;
+const SampleDtoSerde = defineSerde<SampleDto>({
+  kind: 'struct',
+  denyUnknown: true,
+  fields: {
+    resourceId: {shape: {kind: 'string'}},
+    base: {shape: {kind: 'option', item: {kind: 'struct', denyUnknown: true, fields: {revision: {shape: {kind: 'i64'}}}}}},
+    roles: {shape: {kind: 'array', item: PairShape}},
+    tags: {shape: {kind: 'array', item: PairShape}},
+  },
+});
+
 test('owned original DTO edits preserve tuples and exact integers without changing decoded input', () => {
-  const input = fromJson(ContextMetadataInputV1Serde, {
-    paperId: 'synthetic', base: {revision: 9007199254740993n},
-    creators: [['author', 'Original Ω']], identifiers: [['doi', '10.1000/test']],
+  const input = fromJson(SampleDtoSerde, {
+    resourceId: 'synthetic', base: {revision: 9007199254740993n},
+    roles: [['author', 'Original Ω']], tags: [['id', '10.1000/test']],
   });
   const before = structuredClone(input), owned = copyDto(input);
-  const creator = owned.creators[0]; assert.ok(creator);
-  creator[1] = 'Edited Ω'; owned.identifiers.push(['isbn', 'synthetic']);
-  assert.notEqual(owned, input); assert.notEqual(owned.creators, input.creators);
+  const role = owned.roles[0]; assert.ok(role);
+  role[1] = 'Edited Ω'; owned.tags.push(['alt', 'synthetic']);
+  assert.notEqual(owned, input); assert.notEqual(owned.roles, input.roles);
   assert.deepEqual(input, before); assert.deepEqual(owned.base, {revision: 9007199254740993n});
-  assert.deepEqual(owned.creators, [['author', 'Edited Ω']]);
-  assert.deepEqual(ContextMetadataInputV1Serde.decode(ContextMetadataInputV1Serde.encode(owned)), owned);
+  assert.deepEqual(owned.roles, [['author', 'Edited Ω']]);
+  assert.deepEqual(SampleDtoSerde.decode(SampleDtoSerde.encode(owned)), owned);
 });
 
 test('original from-value decoding retains unknown fields for the actual strict wire decoder', () => {
-  const valid = {paperId: 'synthetic', base: null, creators: [], identifiers: []};
-  assert.deepEqual(fromJson(ContextMetadataInputV1Serde, valid), valid);
-  assert.throws(() => fromJson(ContextMetadataInputV1Serde, {...valid, unknownField: true}), SerdeError);
-  assert.throws(() => fromJson(ContextMetadataInputV1Serde, {...valid, creators: [['author']]}), SerdeError);
+  const valid = {resourceId: 'synthetic', base: null, roles: [], tags: []};
+  assert.deepEqual(fromJson(SampleDtoSerde, valid), valid);
+  assert.throws(() => fromJson(SampleDtoSerde, {...valid, unknownField: true}), SerdeError);
+  assert.throws(() => fromJson(SampleDtoSerde, {...valid, roles: [['author']]}), SerdeError);
 });
