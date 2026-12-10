@@ -10,8 +10,8 @@ it("shows both ordinary selection branches and forwards the explicit choice", as
   document.body.append(host);
   await act(async () => root.render(<ContextConfigurationRecovery conversationId="synthetic" recovery="conflict" onRetry={() => undefined} onRepair={() => undefined} onResolve={resolve}
     conflicts={[{ id: "conflict", path: ["persistent"], beforePath: ["persistent"], kind: "node", before: [],
-      after: [{ label: "当前文献", resource: { kind: "paperMetadata", resourceId: "a" } }],
-      incoming: [{ label: "其他文献", resource: { kind: "paperMetadata", resourceId: "b" } }] }]} />));
+      after: [{ label: "当前文献", resource: { kind: "sourceMetadata", resourceId: "a" } }],
+      incoming: [{ label: "其他文献", resource: { kind: "sourceMetadata", resourceId: "b" } }] }]} />));
   expect(host.textContent).toContain("当前文献"); expect(host.textContent).toContain("其他文献");
   const button = [...host.querySelectorAll("button")].find(value => value.textContent === "采用其他更新");
   expect(button).toBeDefined(); await act(async () => button!.click());

@@ -11,7 +11,7 @@ it("uses the production gateway through the native preview transport", async () 
   const request = {conversationId: id, turnId: id, runId: id};
   const invoke = vi.fn(async () => ({schemaVersion: 1, ...request, status: {type: "unavailable"}}));
   selectAppRuntime({mode: "preview", storage: previous.storage, gateways: {}, invoke,
-    nativeAgentPreview: {bootstrap: {schemaVersion: 1, generation: id, manuscriptId: id,
+    nativeAgentPreview: {bootstrap: {schemaVersion: 1, generation: id, resourceId: id,
       model: {providerId: "openai", modelId: "synthetic", revision: null}, mechanism: "native-agent-raft-sqlite", supported: [], pending: []},
       invoke, events: {listen: async () => () => {}}, configure: async () => {}, reset: async () => {},
       reconnect() {}, subscribe: () => () => {}, getSnapshot: () => ({error: null}), dispose() {}}, dispose() {}});

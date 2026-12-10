@@ -4,7 +4,7 @@ import { ensureRuntimeStructuredResources, getRuntimeEnvironment } from "./runti
 
 const state = vi.hoisted(() => ({
   runtime: undefined as AppRuntime | undefined,
-  startup: vi.fn(async (_runtime: AppRuntime) => ({ paperIds: [], importedPaperCount: 0, importedTemplateCount: 0 })),
+  startup: vi.fn(async (_runtime: AppRuntime) => ({ sourceIds: [], importedSourceCount: 0, importedTemplateCount: 0 })),
 }));
 vi.mock("../runtime/appRuntime", () => ({ getAppRuntime: () => state.runtime }));
 vi.mock("../runtime/structuredResourceStartup", () => ({ ensureStructuredResourceStartup: state.startup }));

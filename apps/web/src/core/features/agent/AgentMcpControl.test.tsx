@@ -10,7 +10,7 @@ const notifications = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock("../../services/agentGateway", () => ({ agentMcpGateway: gateway }));
 vi.mock("../../services/notifications", () => ({ notify: notifications }));
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const server: AgentMcpServerSummary = { serverId: "paper-search", environmentId: "local", revision: "r1", enabled: true, credentialConfigured: true, approved: false };
+const server: AgentMcpServerSummary = { serverId: "source-search", environmentId: "local", revision: "r1", enabled: true, credentialConfigured: true, approved: false };
 afterEach(() => { document.body.replaceChildren(); vi.clearAllMocks(); });
 
 async function mount() {
@@ -27,11 +27,11 @@ it("approves from a menu item without exposing server configuration or checkboxe
   gateway.list.mockResolvedValue([server]); gateway.install.mockResolvedValue(undefined);
   const { root, trigger, item } = await mount();
   try {
-    expect(document.body.textContent).toContain("paper-search");
+    expect(document.body.textContent).toContain("source-search");
     expect(document.body.textContent).not.toContain("local"); expect(document.body.textContent).not.toContain("r1");
     expect(document.querySelector("input")).toBeNull();
     await act(async () => item().click());
-    expect(gateway.install).toHaveBeenCalledWith(["paper-search"]);
+    expect(gateway.install).toHaveBeenCalledWith(["source-search"]);
     expect(gateway.revoke).not.toHaveBeenCalled();
     expect(notifications.success).toHaveBeenCalled();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
@@ -47,7 +47,7 @@ it("filters disabled and uncredentialed servers from the approval set", async ()
   try {
     expect([...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].slice(1).every((button) => button.disabled)).toBe(true);
     await act(async () => item().click());
-    expect(gateway.install).toHaveBeenCalledWith(["paper-search"]);
+    expect(gateway.install).toHaveBeenCalledWith(["source-search"]);
   } finally { await act(async () => root.unmount()); }
 });
 
@@ -56,7 +56,7 @@ it("revokes an approved tool directly", async () => {
   const { root, item } = await mount();
   try {
     await act(async () => item().click());
-    expect(gateway.revoke).toHaveBeenCalledWith("paper-search");
+    expect(gateway.revoke).toHaveBeenCalledWith("source-search");
     expect(gateway.install).not.toHaveBeenCalled();
   } finally { await act(async () => root.unmount()); }
 });
@@ -67,7 +67,7 @@ it("drops late list and update results after unmount", async () => {
   const first = await mount();
   await act(async () => first.root.unmount());
   await act(async () => resolveList([server]));
-  expect(document.body.textContent).not.toContain("paper-search");
+  expect(document.body.textContent).not.toContain("source-search");
   gateway.list.mockResolvedValue([server]);
   let resolveInstall!: () => void;
   gateway.install.mockImplementation(() => new Promise<void>((resolve) => { resolveInstall = resolve; }));

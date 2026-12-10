@@ -97,7 +97,7 @@ it("removes closed resources from recommendations while retaining authorization 
 });
 it("rejects duplicate recommendation identities and unsafe resources", () => {
   expect(() => decodeRecommendationChoices([{item: primary, selected: true}, {item: primary, selected: false}])).toThrow("推荐身份重复");
-  expect(() => decodeRecommendationChoices([{item: {resource: {kind: "manuscriptFile", resourceId: "manuscript", path: "../secret"}, label: "Unsafe"}, selected: true}])).toThrow();
+  expect(() => decodeRecommendationChoices([{item: {resource: {kind: "workspaceFile", resourceId: "workspace", path: "../secret"}, label: "Unsafe"}, selected: true}])).toThrow();
 });
 it("shows an automatic selection in a pending draft, then hides it after acceptance and reopen", async () => {
   writeConversationContext("conversation", selectAgentContext(EMPTY_AGENT_CONTEXT, primary, "persistent"));

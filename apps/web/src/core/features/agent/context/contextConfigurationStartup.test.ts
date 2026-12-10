@@ -13,8 +13,8 @@ import { contextStorageKey } from "./contextStorage";
 import { recoveryDraftKey } from "../../../services/recoveryDraftStore";
 
 const conversation = "11111111-1111-4111-8111-111111111111", epoch = "22222222-2222-4222-8222-222222222222";
-const legacy: AgentContextState = { ...EMPTY_AGENT_CONTEXT, persistent: [{ label: "Synthetic", resource: { kind: "paperMetadata", resourceId: "synthetic" } }] };
-const trusted: AgentContextState = { ...EMPTY_AGENT_CONTEXT, persistent: [{ label: "Trusted", resource: { kind: "paperMetadata", resourceId: "trusted" } }] };
+const legacy: AgentContextState = { ...EMPTY_AGENT_CONTEXT, persistent: [{ label: "Synthetic", resource: { kind: "sourceMetadata", resourceId: "synthetic" } }] };
+const trusted: AgentContextState = { ...EMPTY_AGENT_CONTEXT, persistent: [{ label: "Trusted", resource: { kind: "sourceMetadata", resourceId: "trusted" } }] };
 
 function fixture(seedInternal: boolean, seedCreates = false) {
   localStorage.clear();

@@ -3,12 +3,12 @@ import {toolActivityRows,type ToolActivityRow} from "./toolActivityModel";
 import {mergeToolReadRows,toolReadDescription} from "./toolReadActivity";
 function read(id:string,start:number,end:number,next:number|null,extra:Record<string,unknown>={}):ToolActivityRow {
  return toolActivityRows([{type:"tool-call",name:"research_read_source",callId:id,content:JSON.stringify({fileId:"file",startChar:start,view:"structured"})},
- {type:"tool-result",name:"research_read_source",callId:id,content:JSON.stringify({fileId:"file",sourceUrl:"source://library/paper/file",name:"paper.pdf",readViewId:"snapshot",startChar:start,endChar:end,totalChars:12,nextChar:next,startLine:start?3:1,endLine:start?4:2,...extra})}])[0]!;
+ {type:"tool-result",name:"research_read_source",callId:id,content:JSON.stringify({fileId:"file",sourceUrl:"source://library/source/file",name:"source.pdf",readViewId:"snapshot",startChar:start,endChar:end,totalChars:12,nextChar:next,startLine:start?3:1,endLine:start?4:2,...extra})}])[0]!;
 }
 it("merges consecutive windows of one source into a full read without losing the exact envelopes",()=>{
  const first=read("first",0,6,6),last=read("last",6,12,null),rows=mergeToolReadRows([first,last]);
  expect(rows).toHaveLength(1);expect(rows[0]?.reads).toEqual([first,last]);
- expect(toolReadDescription(rows[0]!)?.name).toBe("paper.pdf");expect(toolReadDescription(rows[0]!)?.range).toBe("");
+ expect(toolReadDescription(rows[0]!)?.name).toBe("source.pdf");expect(toolReadDescription(rows[0]!)?.range).toBe("");
  expect(toolReadDescription(first)?.range).toBe(" (line 1 to 2)");
 });
 it("does not merge failures, different snapshots/views or reads separated by another tool",()=>{

@@ -2,7 +2,7 @@ import {expect,it,vi} from "vitest";
 import {agentDraftInput,insertAgentReference, type AgentReferenceInput} from "@research-assistant/core/agent";
 import {ConversationDraftStore,conversationDraftKey} from "./conversationDraftStore";
 import {localConversationDraftPersistence} from "./conversationDraftPersistence";
-const key=conversationDraftKey({hostKind:"paper",hostId:"paper-a",conversationId:"chat-a"});
+const key=conversationDraftKey({hostKind:"source",hostId:"source-a",conversationId:"chat-a"});
 const skill:AgentReferenceInput={type:"skill",name:"review",identity:{environment_id:"application",source_id:".agents/skills/review/SKILL.md",revision:"v1"}};
 it("restores exact bindings after a provider restart and forgets deleted chats",()=>{
  let value:string|null=null;const storage={getItem:()=>value,setItem:(_key:string,text:string)=>{value=text;}};
@@ -28,13 +28,13 @@ it("restores a pending host draft and migrates the exact revision when its conve
  restored.update(pending,"a new pending message");receipt();expect(restored.read(bound)).toBe("");expect(restored.read(pending)).toBe("a new pending message");
 });
 it("does not clear a draft edited after adoption or overwrite an existing bound draft",()=>{
- const store=new ConversationDraftStore();const scope={hostKind:"manuscript" as const,hostId:"work"};const pending=conversationDraftKey({...scope,conversationId:null});const bound=conversationDraftKey({...scope,conversationId:"created"});
+ const store=new ConversationDraftStore();const scope={hostKind:"workspace" as const,hostId:"work"};const pending=conversationDraftKey({...scope,conversationId:null});const bound=conversationDraftKey({...scope,conversationId:"created"});
  store.update(pending,"before");const receipt=store.captureAcknowledgment(pending,"before");store.adoptPending(scope,"created");store.update(bound,"after");receipt();expect(store.read(bound)).toBe("after");
  store.update(pending,"second");store.adoptPending(scope,"created");expect(store.read(bound)).toBe("after");expect(store.read(pending)).toBe("second");
 });
 it("preserves corrupt v2 and duplicate revisions without publishing partial content or overwriting original bytes", async () => {
  const id=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,"0")}`;
- const other=conversationDraftKey({hostKind:"paper",hostId:"paper-a",conversationId:"chat-b"});
+ const other=conversationDraftKey({hostKind:"source",hostId:"source-a",conversationId:"chat-b"});
  const row=(scopeKey:string, revision:string)=>({key:scopeKey,text:"original",userInput:[],queuePlacement:null,revision,originKey:scopeKey,sourceQueueRevision:null});
  for(const drafts of [[row(key,id(1)),row(other,id(1))],[row(key,id(1)),{...row(other,id(2)),originKey:conversationDraftKey({hostKind:"note",hostId:"foreign",conversationId:null})}],
   [row(key,id(1)),{...row(other,id(2)),revision:"bad"}],[row(key,id(1)),row(key,id(2))]]){
@@ -46,7 +46,7 @@ it("preserves corrupt v2 and duplicate revisions without publishing partial cont
 });
 it("rejects duplicate local queue-origin revisions independently of draft content revisions",()=>{
  const id=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,"0")}`;
- const other=conversationDraftKey({hostKind:"paper",hostId:"paper-a",conversationId:"chat-b"});
+ const other=conversationDraftKey({hostKind:"source",hostId:"source-a",conversationId:"chat-b"});
  const drafts=[key,other].map((scopeKey,index)=>({key:scopeKey,text:"original",userInput:[],revision:id(index+1),originKey:scopeKey,sourceQueueRevision:id(3),
   queuePlacement:{input:{inputId:id(index+10),text:"original"},index:0,preceding:[],following:[]}}));
  const persistence=localConversationDraftPersistence({getItem:()=>JSON.stringify({version:2,drafts}),setItem:()=>{}});

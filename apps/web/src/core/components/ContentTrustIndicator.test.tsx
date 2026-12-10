@@ -54,11 +54,11 @@ describe("ContentTrustIndicator", () => {
         onConfirmPending={onConfirmPending}
         onNavigate={onNavigate}
         tree={{
-          id: "paper",
+          id: "source",
           label: "文献",
           children: [
             { id: "title", label: "标题", directStatus: "trusted", confirmable: true },
-            { id: "doi", label: "DOI", directStatus: "reviewable", confirmable: true },
+            { id: "extId", label: "EXTID", directStatus: "reviewable", confirmable: true },
             { id: "result", label: "关键结果", directStatus: "untrusted", confirmable: true },
           ],
         }}
@@ -68,8 +68,8 @@ describe("ContentTrustIndicator", () => {
     expect(container.textContent).toContain("黄 1");
     const buttons = [...container.querySelectorAll("button")];
     await act(async () => buttons.find((button) => button.textContent === "下一个待确认")?.click());
-    expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ id: "doi" }));
+    expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ id: "extId" }));
     await act(async () => buttons.find((button) => button.textContent?.startsWith("确认本组"))?.click());
-    expect(onConfirmPending).toHaveBeenCalledWith(["doi", "result"]);
+    expect(onConfirmPending).toHaveBeenCalledWith(["extId", "result"]);
   });
 });

@@ -16,7 +16,7 @@ it("uses shared links for historical references and preserves unavailable labels
   try {
     await act(async () => root.render(<NotesProvider gateway={gateway}>
       <ReferenceLinkPreview targetKind="reading_note" targetId="missing" labelSnapshot="保留标题" />
-      <ReferenceLinkPreview targetKind="paper" targetId="paper" labelSnapshot="论文" />
+      <ReferenceLinkPreview targetKind="source" targetId="source" labelSnapshot="论文" />
     </NotesProvider>));
     const links = host.querySelectorAll<HTMLButtonElement>(".note-page-link-block.inline-reference");
     expect(links).toHaveLength(2);
@@ -26,7 +26,7 @@ it("uses shared links for historical references and preserves unavailable labels
     expect(host.textContent).not.toContain("目标不可用，显示插入快照");
     expect(host.querySelector(".reading-note-reference, .research-object-reference")).toBeNull();
     await act(async () => links[1]!.click());
-    expect(open.mock.calls[0]?.[0].detail).toEqual({ kind: "paper", id: "paper", labelSnapshot: "论文" });
+    expect(open.mock.calls[0]?.[0].detail).toEqual({ kind: "source", id: "source", labelSnapshot: "论文" });
     expect(noteEditorSchema.blockSchema).not.toHaveProperty("readingNoteReference");
     expect(noteEditorSchema.blockSchema).not.toHaveProperty("researchObjectReference");
   } finally {

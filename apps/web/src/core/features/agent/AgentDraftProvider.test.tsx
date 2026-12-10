@@ -7,7 +7,7 @@ import { ConversationDraftStore, conversationDraftKey, type ConversationDraftSco
 import { insertAgentReference, serializeAgentSourceReferences } from "@research-assistant/core/agent";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const scope: ConversationDraftScope = { hostKind: "manuscript", hostId: "one", conversationId: "a" };
+const scope: ConversationDraftScope = { hostKind: "workspace", hostId: "one", conversationId: "a" };
 
 it.each([false, true])("acknowledges a draft captured before conversation creation, preserving later edits (%s)", edited => {
   const store = new ConversationDraftStore(), pending = conversationDraftKey({...scope, conversationId: null});
@@ -21,7 +21,7 @@ it.each([false, true])("acknowledges a draft captured before conversation creati
 
 it("acknowledges source-link wire text against its exact composer revision", () => {
   const store = new ConversationDraftStore(), key = conversationDraftKey(scope);
-  const draft = insertAgentReference({text: "", bindings: []}, {type: "mention", name: "PDF", target: {kind: "file", sourceId: 'context:{"kind":"paper","resourceId":"p","attachmentId":"f"}', resourceId: "p", revision: "current"}});
+  const draft = insertAgentReference({text: "", bindings: []}, {type: "mention", name: "PDF", target: {kind: "file", sourceId: 'context:{"kind":"source","resourceId":"p","attachmentId":"f"}', resourceId: "p", revision: "current"}});
   store.updateStructured(key, draft);
   const text = serializeAgentSourceReferences(draft).text;
   const old = store.captureAcknowledgment(key, text);

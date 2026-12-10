@@ -68,10 +68,10 @@ it("shows the literal query and authorized scope in both search titles, even wit
   .toBe("已搜索 证据");
 });
 it("preserves every explicit search filter without inferring scope from matching results",()=>{
- const value=row({query:"🧪 phrase",resourceId:"project-id",nameQuery:"Research",pathGlob:"chapters/*.tex",resourceType:"manuscriptFile",offset:20},
+ const value=row({query:"🧪 phrase",resourceId:"project-id",nameQuery:"Research",pathGlob:"chapters/*.tex",resourceType:"workspaceFile",offset:20},
   {matches:[{sourceId:"only-one-hit"}]},"research_search_sources");
- expect(toolCompactTitle(value)).toBe("已搜索 🧪 phrase（资源，名称 Research，路径 chapters/*.tex，类型 manuscriptFile）");
- expect(toolCompactTitle(row({query:"word",fileId:"source://library/paper/pdf"},{},"research_search_sources")))
+ expect(toolCompactTitle(value)).toBe("已搜索 🧪 phrase（资源，名称 Research，路径 chapters/*.tex，类型 workspaceFile）");
+ expect(toolCompactTitle(row({query:"word",fileId:"source://library/source/pdf"},{},"research_search_sources")))
   .toBe("已搜索 word（资源）");
  expect(toolCompactTitle(row({query:"legacy"},{},"search_sources"))).toBe("已搜索 legacy");
  expect(toolCompactTitle(row({},{},"research_search_sources"))).toBe("搜索资料");

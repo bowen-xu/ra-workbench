@@ -7,7 +7,7 @@ it("reorders by identity and locks queue actions when an edit is uncertain", asy
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const container = document.createElement("div"); document.body.append(container); const root = createRoot(container);
   const onEdit = vi.fn(async () => true); const onRetry = vi.fn();
-  const state = { queue: { schemaVersion: 1 as const, conversationId: "conversation", manuscriptId: "manuscript", revision: 3, paused: false,
+  const state = { queue: { schemaVersion: 1 as const, conversationId: "conversation", resourceId: "workspace", revision: 3, paused: false,
     preparingInputId: null, inputs: [{ inputId: "a", text: "First" }, { inputId: "b", text: "Second" }] },
   editing: false, loading: false, uncertain: false, error: null };
   try {
@@ -45,7 +45,7 @@ it("shows persisted entry provenance and explicitly labels legacy unknown origin
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const container=document.createElement("div"),root=createRoot(container);
   const resourceId="11111111-1111-4111-8111-111111111111";
-  const state={queue:{schemaVersion:1 as const,conversationId:"conversation",manuscriptId:"current",revision:1,paused:false,preparingInputId:null,
+  const state={queue:{schemaVersion:1 as const,conversationId:"conversation",resourceId:"current",revision:1,paused:false,preparingInputId:null,
     inputs:[{inputId:"one",text:"reading message",origin:{kind:"readingNote" as const,resourceId}},{inputId:"two",text:"legacy"}]},
     editing:false,loading:false,uncertain:false,error:null};
   try{
@@ -60,7 +60,7 @@ it("shows persisted entry provenance and explicitly labels legacy unknown origin
 it("does not expose a manual queue-head send action", async () => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const container = document.createElement("div"), root = createRoot(container);
-  const state = { queue: { schemaVersion: 1 as const, conversationId: "conversation", manuscriptId: "current", revision: 1, paused: false, preparingInputId: null,
+  const state = { queue: { schemaVersion: 1 as const, conversationId: "conversation", resourceId: "current", revision: 1, paused: false, preparingInputId: null,
     inputs: [{ inputId: "one", text: "automatic follow-up" }] }, editing: false, loading: false, uncertain: false, error: null };
   try {
     await act(async () => root.render(<AgentInputQueue state={state} disabled={true}
@@ -74,7 +74,7 @@ it("uses only the compact message menu while retaining inline removal", async ()
   const container = document.createElement("div"), root = createRoot(container);
   document.body.append(container);
   const onEdit = vi.fn(async () => true);
-  const state = { queue: { schemaVersion: 1 as const, conversationId: "conversation", manuscriptId: "current", revision: 1, paused: false, preparingInputId: null,
+  const state = { queue: { schemaVersion: 1 as const, conversationId: "conversation", resourceId: "current", revision: 1, paused: false, preparingInputId: null,
     inputs: [{ inputId: "one", text: "follow-up" }, { inputId: "two", text: "next follow-up" }] }, editing: false, loading: false, uncertain: false, error: null };
   try {
     await act(async () => root.render(<AgentInputQueue state={state} disabled={false}

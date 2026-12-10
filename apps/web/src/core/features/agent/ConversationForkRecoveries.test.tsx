@@ -11,7 +11,7 @@ import { selectAppStorage } from "../../runtime/appStorage";
 import { notify } from "../../services/notifications";
 vi.mock("../../services/notifications", () => ({ notify: { error: vi.fn(), success: vi.fn() } }));
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const binding = { kind: "manuscript" as const, resourceId: "synthetic" }, epoch = "00000000-0000-4000-8000-000000000009";
+const binding = { kind: "workspace" as const, resourceId: "synthetic" }, epoch = "00000000-0000-4000-8000-000000000009";
 function saved() { return { schemaVersion: 1 as const, intent: { childId: crypto.randomUUID(), parentId: crypto.randomUUID(), throughTurnId: crypto.randomUUID(), binding }, epoch, stage: "committed" as const }; }
 afterEach(() => { resetConversationForkOwnersForTests(localStorage); localStorage.clear(); });
 function setup() {

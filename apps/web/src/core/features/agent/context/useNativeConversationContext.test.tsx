@@ -23,7 +23,7 @@ it("restores the native internal grant instead of replacing it with an empty cli
   await act(async()=>root.render(<Harness/>));expect(rendered).toEqual(state);expect(readConversationContext("internal")).toEqual(state);expect(saveConfiguration).not.toHaveBeenCalled();
 });
 it("preserves an explicitly empty native context instead of resurrecting legacy selections",async()=>{
-  selectAppStorage(storage);writeConversationContext("ordinary",{...EMPTY_AGENT_CONTEXT,persistent:[{label:"旧文献",resource:{kind:"paper",resourceId:"old"}}]});
+  selectAppStorage(storage);writeConversationContext("ordinary",{...EMPTY_AGENT_CONTEXT,persistent:[{label:"旧文献",resource:{kind:"source",resourceId:"old"}}]});
   const saveConfiguration=vi.fn();const gateway={readConfiguration:async()=>({revision:2,state:EMPTY_AGENT_CONTEXT}),saveConfiguration} as unknown as AgentContextGateway;function Harness(){useNativeConversationContext("ordinary",false,gateway,vi.fn(),vi.fn());return null;}
   const host=document.createElement("div");document.body.append(host);const root=createRoot(host);dispose=()=>act(async()=>root.unmount());
   await act(async()=>root.render(<Harness/>));expect(readConversationContext("ordinary")).toEqual(EMPTY_AGENT_CONTEXT);expect(saveConfiguration).not.toHaveBeenCalled();
@@ -31,7 +31,7 @@ it("preserves an explicitly empty native context instead of resurrecting legacy 
 
 it.each([false,true])("reads archived context without initialization or writes (native row=%s)",async saved=>{
   selectAppStorage(storage);
-  const legacy:AgentContextState={...EMPTY_AGENT_CONTEXT,persistent:[{label:"Legacy",resource:{kind:"paper",resourceId:"old"}}]};
+  const legacy:AgentContextState={...EMPTY_AGENT_CONTEXT,persistent:[{label:"Legacy",resource:{kind:"source",resourceId:"old"}}]};
   writeConversationContext("archived",legacy);
   const failed=vi.fn(),changed=vi.fn(),saveConfiguration=vi.fn(),readConfiguration=vi.fn(async()=>saved?{revision:2,state:EMPTY_AGENT_CONTEXT}:null);
   const gateway={readConfiguration,saveConfiguration} as unknown as AgentContextGateway;
@@ -49,7 +49,7 @@ it.each([false,true])("reads archived context without initialization or writes (
 
 it("imports a missing archived configuration only after explicit restoration",async()=>{
   selectAppStorage(storage);
-  const legacy:AgentContextState={...EMPTY_AGENT_CONTEXT,persistent:[{label:"Legacy",resource:{kind:"paper",resourceId:"old"}}]};
+  const legacy:AgentContextState={...EMPTY_AGENT_CONTEXT,persistent:[{label:"Legacy",resource:{kind:"source",resourceId:"old"}}]};
   writeConversationContext("restored",legacy);
   const saveConfiguration=vi.fn(async(_id:string,_revision:number,state:AgentContextState)=>({revision:1,state}));
   const readConfiguration=vi.fn(async()=>null),gateway={readConfiguration,saveConfiguration} as unknown as AgentContextGateway;
@@ -107,8 +107,8 @@ it("keeps an already-started save but revokes queued writes when the same conver
 
 it("finishes a queued save under its old owner after switching without changing the new UI or revision",async()=>{
   selectAppStorage(storage);
-  const stateA:AgentContextState={...EMPTY_AGENT_CONTEXT,persistent:[{label:"A",resource:{kind:"paper",resourceId:"paper-a"}}]};
-  const stateB:AgentContextState={...EMPTY_AGENT_CONTEXT,persistent:[{label:"B",resource:{kind:"paper",resourceId:"paper-b"}}]};
+  const stateA:AgentContextState={...EMPTY_AGENT_CONTEXT,persistent:[{label:"A",resource:{kind:"source",resourceId:"source-a"}}]};
+  const stateB:AgentContextState={...EMPTY_AGENT_CONTEXT,persistent:[{label:"B",resource:{kind:"source",resourceId:"source-b"}}]};
   let resolveA!: (value:{revision:number;state:AgentContextState})=>void;
   const savingA=new Promise<{revision:number;state:AgentContextState}>(resolve=>{resolveA=resolve;});
   const saveConfiguration=vi.fn(async(id:string,revision:number,state:AgentContextState)=>id === "a"?savingA:{revision:revision+1,state});
@@ -126,7 +126,7 @@ it("finishes a queued save under its old owner after switching without changing 
 });
 
 it("keeps a failed import editable and becomes ready after the user saves a corrected selection",async()=>{
-  selectAppStorage(storage);const legacy:AgentContextState={...EMPTY_AGENT_CONTEXT,persistent:[{label:"Removed",resource:{kind:"paper",resourceId:"deleted"}}]};writeConversationContext("conversation",legacy);
+  selectAppStorage(storage);const legacy:AgentContextState={...EMPTY_AGENT_CONTEXT,persistent:[{label:"Removed",resource:{kind:"source",resourceId:"deleted"}}]};writeConversationContext("conversation",legacy);
   const failed=vi.fn(),saveConfiguration=vi.fn().mockRejectedValueOnce(new Error("sourceUnavailable")).mockResolvedValueOnce({revision:1,state:EMPTY_AGENT_CONTEXT});
   const gateway={readConfiguration:async()=>null,saveConfiguration} as unknown as AgentContextGateway;
   let hook!:ReturnType<typeof useNativeConversationContext>;

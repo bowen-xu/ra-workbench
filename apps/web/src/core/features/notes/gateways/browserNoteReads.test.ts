@@ -17,7 +17,7 @@ beforeEach(async () => {
   const documents = Object.fromEntries(pages.map((page, i) => [page.id, createNoteDocumentFromText(page.id,
     `body-${i} ${"synthetic ".repeat(100)}`, () => noteBlockId(`block-${i}`))]));
   const readingSources: NoteReadingSource[] = pages.slice(0, 12).map((page, i) => ({id: noteBlockId(`reading-${i}`), pageId: page.id,
-    noteType: "highlight", color: "green", source: {anchorId: `anchor-${i}`, paperId: i % 2 ? "other" : "paper", paperTitle: "Synthetic paper",
+    noteType: "highlight", color: "green", source: {anchorId: `anchor-${i}`, sourceId: i % 2 ? "other" : "source", sourceTitle: "Synthetic source",
       attachmentId: "pdf", contentSha256: "a".repeat(64), pageIndex: i, rects: [], quoteExact: `quote-${i}`, quotePrefix: "", quoteSuffix: "", state: "exact"}}));
   const revisions = pages.map((page, i) => ({id: `revision-${i}`, pageId: page.id, document: documents[page.id], createdAt: page.createdAt, reason: "manual", isPinned: false}));
   localStorage.setItem("research-assistant.notes.v1", JSON.stringify({schemaVersion: 2, pages, documents, readingSources, revisions, links: []}));
@@ -36,11 +36,11 @@ it("loads only reading bodies across the three lifecycle queries, without touchi
   expect(memory.metrics.commits).toBe(0);
 });
 it("keeps filters, lexical cursors and paging while reading only the selected bodies", async () => {
-  const notes = await gateway.listReadingNotes({paperId: "paper", projectId: "project", tagId: "tag", noteType: "highlight", sourceState: "exact", cursor: "reading-0", limit: 1});
+  const notes = await gateway.listReadingNotes({sourceId: "source", projectId: "project", tagId: "tag", noteType: "highlight", sourceState: "exact", cursor: "reading-0", limit: 1});
   expect(notes.map(note => note.id)).toEqual(["reading-6"]);
   expect(notes[0]?.body).toContain("body-6");
   expect(memory.metrics.documentReads).toBe(1);
-  expect(await gateway.listReadingNotes({paperId: "missing"})).toEqual([]);
+  expect(await gateway.listReadingNotes({sourceId: "missing"})).toEqual([]);
   expect(memory.metrics.documentReads).toBe(1);
 });
 it("searches all eligible bodies before applying the result limit", async () => {

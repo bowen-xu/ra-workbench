@@ -10,8 +10,8 @@ afterEach(() => { selectAppRuntime(previous); vi.clearAllMocks(); });
 it("uses the startup-selected HTTP event port in native preview", async () => {
   const port = { listen: vi.fn(async () => () => {}) };
   selectAppRuntime({ mode: "preview", storage: previous.storage, gateways: {}, events: port, dispose() {} });
-  const handler = vi.fn(); await listen("research-writing-file-delivery", handler);
-  expect(port.listen).toHaveBeenCalledWith("research-writing-file-delivery", handler);
+  const handler = vi.fn(); await listen("research-workspace-file-delivery", handler);
+  expect(port.listen).toHaveBeenCalledWith("research-workspace-file-delivery", handler);
   expect(native.listen).not.toHaveBeenCalled();
 });
 it("retains the native production event subscription", async () => {

@@ -21,7 +21,7 @@ it("retains the original submission identity through retrieval confirmation and 
   const element = document.createElement("div"); document.body.append(element); const root = createRoot(element);
   try {
     await act(async () => root.render(<Harness/>));
-    const options = {contextScope:"manuscript" as const};
+    const options = {contextScope:"workspace" as const};
     await act(async () => retrieval.search("question", options, "original-request"));
     await act(async () => (element.querySelectorAll("button")[1] as HTMLButtonElement).click());
     expect(confirmed).toHaveBeenCalledExactlyOnceWith("question", options, "retrieval-trace", "original-request");

@@ -9,7 +9,7 @@ describe("SQL operation diagnostics", () => {
       conversationId: id, resourceId: id, requestId: id,
       code: "DATA_SQL_OPERATION_CONFLICT", reason: {operationId: id, phase: "workspace-prepare-materialize", safeCause: "workspace_context_changed"},
       source: {kind: "native", packageKey: "a".repeat(64), instanceId: id, requestId: id,
-        body: "private manuscript", authorization: "private credential"},
+        body: "private workspace", authorization: "private credential"},
     }});
     for (const part of ["workspace_context_changed", `conversationId=${id}`, `resourceId=${id}`, `requestId=${id}`,
       `packageKey=${"a".repeat(64)}`, `instanceId=${id}`, `nativeRequestId=${id}`]) expect(message).toContain(part);
@@ -57,20 +57,20 @@ describe("SQL operation diagnostics", () => {
     expect(message).not.toMatch(/epoch=|sqlFence=|SQLite=|null/u);
   });
 
-  it("shows a paper preparation failure using the shared native storage envelope", () => {
+  it("shows a source preparation failure using the shared native storage envelope", () => {
     const message = aiAssistanceErrorMessage({code: "storage", reason: {
       code: "DATA_SQL_COMMIT_UNKNOWN", reason: {operationId: fixture.reason.reason.operationId,
-        epoch: fixture.reason.reason.epoch, sqlFence: "9007199254740993", phase: "paper-prepare",
+        epoch: fixture.reason.reason.epoch, sqlFence: "9007199254740993", phase: "source-prepare",
         safeCause: "sql_commit_outcome_unknown", sqliteCode: "ConstraintViolation", sqliteExtendedCode: 787},
     }});
     for (const part of ["DATA_SQL_COMMIT_UNKNOWN", fixture.reason.reason.operationId,
-      "sqlFence=9007199254740993", "paper-prepare", "sql_commit_outcome_unknown", "ConstraintViolation", "787"]) expect(message).toContain(part);
+      "sqlFence=9007199254740993", "source-prepare", "sql_commit_outcome_unknown", "ConstraintViolation", "787"]) expect(message).toContain(part);
   });
 
   it("displays only bounded technical fields from the known native envelope", () => {
     const message = aiAssistanceErrorMessage({code: "storage", reason: {
       code: "DATA_SQL_RECOVERY_REQUIRED", reason: {
-        operationId: "private manuscript body", epoch: "not-a-uuid", sqlFence: "18446744073709551616",
+        operationId: "private workspace body", epoch: "not-a-uuid", sqlFence: "18446744073709551616",
         phase: "select * from private", safeCause: "private body\nother text",
         sqliteCode: "private query text", sqliteExtendedCode: 2.5,
         sql: "private SQL", body: "private body", authorization: "private credential",

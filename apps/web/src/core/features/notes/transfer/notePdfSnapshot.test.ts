@@ -50,7 +50,7 @@ it("omits editor cursor helper images while retaining inline content", async () 
   expect(original.outerHTML).toBe(before);
 });
 
-it("preserves image scale, alignment and caption spacing on paper rather than screen pixels", () => {
+it("preserves image scale, alignment and caption spacing on source rather than screen pixels", () => {
   const original = source(`<div class="bn-block"><figure class="note-image-block" data-scale="40" data-alignment="center">
     <div class="note-image-resizable" style="width:240px"><div class="note-image-block-media"><img src="data:image/png;base64,AA=="></div></div></figure>
     <div class="block-caption-container"><div data-content-type="blockCaption" style="width:240px;margin-left:180px;margin-top:2px">图片说明</div></div></div>`);
@@ -61,7 +61,7 @@ it("preserves image scale, alignment and caption spacing on paper rather than sc
   expect(caption.style.width).toBe("40%"); expect(caption.style.marginLeft).toBe("auto"); expect(caption.style.marginRight).toBe("auto"); expect(caption.style.marginTop).toBe("2px");
 });
 
-it("scales a wide table to the paper width and keeps nonempty captions", () => {
+it("scales a wide table to the source width and keeps nonempty captions", () => {
   const result = createNotePdfSnapshot(source(`<div class="bn-block"><table><colgroup><col width="800"><col width="400"></colgroup><tbody><tr><td>A</td><td>B</td></tr></tbody></table>
     <div class="block-caption-container"><div data-content-type="blockCaption" style="width:1200px;margin-left:4px;margin-top:-15px">表格说明</div></div></div>`), "标题");
   expect(result.querySelector("table")!.style.width).toBe("100%");

@@ -18,11 +18,11 @@ it("retains the same tab elements across sections and routes selection through t
   const navigate = vi.fn((_: WorkspaceView, _destination: string | undefined, ready: () => void) => { ready(); return true; });
   const note: WorkspaceTab = { id: "notes:n", owner: "notes", title: "Note", destination: "n", presentation: "document", active: true, preview: true, select, pin, close };
   function Shell({ owner }: { readonly owner: WorkspaceView }) {
-    return <WorkspaceTabsProvider><Group id="library" tabs={[{ id: "pdf:p", owner: "library", title: "Paper", active: true, select }]} /><Group id="notes" tabs={[note]} /><WorkspaceTabBar owner={owner} textActive={false} navigate={navigate} /></WorkspaceTabsProvider>;
+    return <WorkspaceTabsProvider><Group id="library" tabs={[{ id: "pdf:p", owner: "library", title: "Source", active: true, select }]} /><Group id="notes" tabs={[note]} /><WorkspaceTabBar owner={owner} textActive={false} navigate={navigate} /></WorkspaceTabsProvider>;
   }
   await act(async () => root!.render(<Shell owner="library" />));
   const noteButton = host.querySelector<HTMLButtonElement>('[data-tab-id="notes:n"] > button[role="tab"]')!;
-  expect(host.querySelector('[aria-selected="true"]')?.textContent).toContain("Paper");
+  expect(host.querySelector('[aria-selected="true"]')?.textContent).toContain("Source");
   await act(async () => root!.render(<Shell owner="notes" />));
   expect(host.querySelector('[data-tab-id="notes:n"] > button[role="tab"]')).toBe(noteButton);
   expect(noteButton.getAttribute("aria-selected")).toBe("true");
@@ -59,7 +59,7 @@ it("appends newly opened files at the global end even when their publisher prece
 it("keeps one context home and renders PDF, code and pending state without a diamond",async()=>{
   host=document.createElement("div");document.body.append(host);root=createRoot(host);
   const select=vi.fn();
-  function Shell({owner}:{owner:WorkspaceView}){return <WorkspaceTabsProvider><Group id="library" tabs={[{id:"library:home",owner:"library",title:"返回文献列表",home:true,active:false,select},{id:"paper",owner:"library",title:"Paper",icon:"pdf",active:false,select}]} /><Group id="notes" tabs={[{id:"notes:home",owner:"notes",title:"返回笔记首页",home:true,active:true,select}]} /><Group id="writing" tabs={[{id:"writing:home",owner:"writing",title:"返回写作项目列表",home:true,active:false,select},{id:"code",owner:"writing",title:"main.tex",icon:"code",active:true,pending:true,select}]} /><WorkspaceTabBar owner={owner} textActive={false} navigate={(_,__,ready)=>{ready();return true;}} /></WorkspaceTabsProvider>;}
+  function Shell({owner}:{owner:WorkspaceView}){return <WorkspaceTabsProvider><Group id="library" tabs={[{id:"library:home",owner:"library",title:"返回文献列表",home:true,active:false,select},{id:"source",owner:"library",title:"Source",icon:"pdf",active:false,select}]} /><Group id="notes" tabs={[{id:"notes:home",owner:"notes",title:"返回笔记首页",home:true,active:true,select}]} /><Group id="writing" tabs={[{id:"writing:home",owner:"writing",title:"返回写作项目列表",home:true,active:false,select},{id:"code",owner:"writing",title:"main.tex",icon:"code",active:true,pending:true,select}]} /><WorkspaceTabBar owner={owner} textActive={false} navigate={(_,__,ready)=>{ready();return true;}} /></WorkspaceTabsProvider>;}
   await act(async()=>root!.render(<Shell owner="notes"/>));
   expect(host.querySelectorAll('[data-home="true"]')).toHaveLength(1);
   expect(host.querySelector('[data-home="true"] button')?.getAttribute("aria-label")).toBe("返回笔记首页");

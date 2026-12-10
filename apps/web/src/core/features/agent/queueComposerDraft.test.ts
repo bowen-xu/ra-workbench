@@ -5,7 +5,7 @@ import { localConversationDraftPersistence } from "./conversationDraftPersistenc
 import { queueDraftEdit } from "./queueComposerDraft";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const key = conversationDraftKey({hostKind: "manuscript", hostId: id(10), conversationId: id(20)});
+const key = conversationDraftKey({hostKind: "workspace", hostId: id(10), conversationId: id(20)});
 const references: readonly AgentReferenceInput[] = [
   {type: "skill", name: "review", identity: {environment_id: "app", source_id: "review/SKILL.md", revision: "v1"}},
   {type: "mention", name: "tools", target: {kind: "tool", serverId: "mcp", environmentId: "app", revision: "v2"}},
@@ -14,7 +14,7 @@ const references: readonly AgentReferenceInput[] = [
 function fixture() {
   let draft = {text: "😀 修改 ", bindings: []} as ReturnType<typeof insertAgentReference>;
   for (const reference of references) draft = insertAgentReference(draft, reference);
-  const input = {inputId: id(2), text: draft.text, userInput: agentDraftInput(draft), paused: true, origin: {kind: "manuscript" as const, resourceId: id(10)}};
+  const input = {inputId: id(2), text: draft.text, userInput: agentDraftInput(draft), paused: true, origin: {kind: "workspace" as const, resourceId: id(10)}};
   const queue: AgentQueueState = {schemaVersion: 1, conversationId: id(20), revision: 1, paused: false, preparingInputId: null,
     inputs: [{inputId: id(1), text: "first"}, input, {inputId: id(3), text: "last"}]};
   const store = new ConversationDraftStore();

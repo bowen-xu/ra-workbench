@@ -26,7 +26,7 @@ async function mount(list: AgentCatalogGateway["list"], setArchived: AgentArchiv
   read: AgentMetadataGateway["read"] = async () => ({ ...conversation, archived: true }), archiveStatus: AgentArchiveGateway["archiveStatus"] = vi.fn()) {
   const host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   const onSelect = vi.fn(), onArchiveChange = vi.fn();
-  await act(async () => root.render(<StrictMode><BoundConversationList binding={{ kind: "manuscript", resourceId: "draft" }} selectedId={null}
+  await act(async () => root.render(<StrictMode><BoundConversationList binding={{ kind: "workspace", resourceId: "draft" }} selectedId={null}
     onSelect={onSelect} onArchiveChange={onArchiveChange} archives={{ setArchived, archiveStatus }} metadata={{read}} catalog={{ list, rename: vi.fn(), renameStatus: vi.fn() }} /></StrictMode>));
   return { onSelect, onArchiveChange };
 }
@@ -44,11 +44,11 @@ it("archives and restores without selecting a conversation or replaying tasks", 
   await menuAction("归档对话");
   expect(setArchived).toHaveBeenCalledExactlyOnceWith({ operationId: expect.any(String), id: conversation.id, archived: true, expectedWatermark: 14 });
   const original = setArchived.mock.calls[0]![0];
-  expect(read).toHaveBeenCalledExactlyOnceWith({ id: conversation.id, binding: {kind: "manuscript", resourceId: "draft"} });
+  expect(read).toHaveBeenCalledExactlyOnceWith({ id: conversation.id, binding: {kind: "workspace", resourceId: "draft"} });
   expect(onArchiveChange).toHaveBeenCalledWith(conversation.id, true); expect(onSelect).not.toHaveBeenCalled();
   expect(button("Synthetic")).toBeUndefined();
   await act(async () => button("查看归档对话").click());
-  expect(list).toHaveBeenLastCalledWith({ archived: true, limit: 50, before: null, binding: { kind: "manuscript", resourceId: "draft" } });
+  expect(list).toHaveBeenLastCalledWith({ archived: true, limit: 50, before: null, binding: { kind: "workspace", resourceId: "draft" } });
   await menuAction("恢复对话");
   expect(setArchived).toHaveBeenLastCalledWith({ operationId: expect.any(String), id: conversation.id, archived: false, expectedWatermark: null });
   expect(setArchived.mock.calls[1]![0].operationId).not.toBe(original.operationId);
@@ -154,7 +154,7 @@ it("finds afterCommit Unknown when the row disappeared, inspects only, then read
     await act(async () => action.onClick());
   }
   await recoveryAction("核对原归档操作"); expect(archiveStatus).toHaveBeenCalledExactlyOnceWith(intent); expect(read).not.toHaveBeenCalled();
-  await recoveryAction("读取当前归档状态"); expect(read).toHaveBeenCalledExactlyOnceWith({id: intent.id, binding: {kind: "manuscript", resourceId: "draft"}});
+  await recoveryAction("读取当前归档状态"); expect(read).toHaveBeenCalledExactlyOnceWith({id: intent.id, binding: {kind: "workspace", resourceId: "draft"}});
   expect(ui.onArchiveChange).toHaveBeenCalledExactlyOnceWith(intent.id, false); expect(setArchived).toHaveBeenCalledTimes(1);
 });
 

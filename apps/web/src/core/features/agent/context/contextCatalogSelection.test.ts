@@ -12,14 +12,14 @@ it("does not upgrade an old standalone reference when projecting a new writable 
   ]}});
 });
 
-it("projects an exact template grant alongside the existing paper group without upgrading it", () => {
-  const item: AgentContextSelection = {label: "Paper", resource: {kind: "paperGroup", resourceId: "paper", parts: [
+it("projects an exact template grant alongside the existing source group without upgrading it", () => {
+  const item: AgentContextSelection = {label: "Source", resource: {kind: "sourceGroup", resourceId: "source", parts: [
     {label: "Reading", resource: {kind: "structuredObject", resourceId: "reading"}, selected: true, access: "readWrite"},
     {label: "Template", resource: {kind: "structuredObject", resourceId: "template"}, selected: true, access: "readWrite"},
   ]}};
-  if (item.resource.kind !== "paperGroup") throw new Error("fixture");
+  if (item.resource.kind !== "sourceGroup") throw new Error("fixture");
   const state = {...EMPTY_AGENT_CONTEXT, persistent: [
-    {label: "Paper", resource: {...item.resource, parts: item.resource.parts.slice(0, 1)}},
+    {label: "Source", resource: {...item.resource, parts: item.resource.parts.slice(0, 1)}},
     {label: "Template", resource: {kind: "structuredObject" as const, resourceId: "template", access: "readOnly" as const}},
   ]};
   const selected = selectedCatalogItem(item, state);

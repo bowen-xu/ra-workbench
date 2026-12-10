@@ -10,7 +10,7 @@ import { notify } from "../../../services/notifications";
 
 
 import { AgentConversationAdaptersProvider } from "./AgentConversationAdapters";
-function WorkspaceSession({id}:{id:string}) {return <section data-writing-session={id}/>;}
+function WorkspaceSession({id}:{id:string}) {return <section data-workspace-session={id}/>;}
 function IndependentAgentWorkspace(props: ComponentProps<typeof CoreIndependentAgentWorkspace>) {
   return <AgentConversationAdaptersProvider WorkspaceSession={WorkspaceSession}><CoreIndependentAgentWorkspace {...props}/></AgentConversationAdaptersProvider>;
 }
@@ -85,7 +85,7 @@ it("unlocks the list when a writing selection supersedes a pending independent r
   await act(async () => finish({id: oldId, title: "Old", archived: false}));
   expect(host.querySelector('[data-testid="conversation-list"]')?.parentElement?.hasAttribute("inert")).toBe(false);
 });
-it("does not restore or create an independent conversation over pending manuscript navigation", async () => {
+it("does not restore or create an independent conversation over pending workspace navigation", async () => {
   localStorage.setItem(selectedKey, oldId);
   let finish!: (value: {id: string; title: string; archived: boolean}) => void;
   ports.metadata.mockReturnValue(new Promise(resolve => {finish = resolve;}));
@@ -104,7 +104,7 @@ it("does not restore or create an independent conversation over pending manuscri
   await render(false);
   expect(localStorage.getItem(pendingKey)).toBeTruthy();
 });
-it("keeps the latest list selection when an earlier manuscript navigation ends", async () => {
+it("keeps the latest list selection when an earlier workspace navigation ends", async () => {
   localStorage.setItem(selectedKey, oldId);
   const second = "33333333-3333-4333-8333-333333333333";
   let finish!: (value: {id: string; title: string; archived: boolean}) => void;
@@ -159,11 +159,11 @@ it("allows another selection while directory is pending and ignores the older re
   expect(buttons[0]!.closest("[inert]")).toBeNull();
   await act(async () => buttons[1]!.click());
   expect(select).toHaveBeenCalledExactlyOnceWith(second, null, false);
-  await act(async () => resolveFirst({resourceId:"paper", title:"Paper", path:"main.tex"}));
+  await act(async () => resolveFirst({resourceId:"source", title:"Source", path:"main.tex"}));
   expect(select).toHaveBeenCalledTimes(1);
   expect(localStorage.getItem(selectedKey)).toBe(second);
 });
-it("keeps an explicit selection in flight when the active manuscript gateway changes", async () => {
+it("keeps an explicit selection in flight when the active workspace gateway changes", async () => {
   const first = "22222222-2222-4222-8222-222222222222";
   let resolveDirectory!: (value: {resourceId:string; title:string; path:string}) => void;
   ports.metadata.mockImplementation(async ({id}: {id:string}) => ({id, title:"Saved", archived:false}));
@@ -181,7 +181,7 @@ it("keeps an explicit selection in flight when the active manuscript gateway cha
   await render(gateway);
   await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="conversation-list"] button')!.click());
   await render({...gateway});
-  const directory = {resourceId:"paper",title:"Paper",path:"main.tex"};
+  const directory = {resourceId:"source",title:"Source",path:"main.tex"};
   await act(async () => resolveDirectory(directory));
   expect(selected).toHaveBeenCalledExactlyOnceWith(first,directory,false);
   expect(localStorage.getItem(selectedKey)).toBe(first);
@@ -203,25 +203,25 @@ it("uses the current navigation callbacks after an asynchronous selection", asyn
   await render(oldSelect,oldOpen);
   await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="conversation-list"] button')!.click());
   await render(newSelect,newOpen);
-  const directory = {resourceId:"paper",title:"Paper",path:"main.tex"};
+  const directory = {resourceId:"source",title:"Source",path:"main.tex"};
   await act(async () => resolveDirectory(directory));
   expect(oldSelect).not.toHaveBeenCalled(); expect(oldOpen).not.toHaveBeenCalled();
   expect(newSelect).toHaveBeenCalledExactlyOnceWith(first,directory,false);
   expect(newOpen).toHaveBeenCalledExactlyOnceWith(true);
 });
-it("restores a saved manuscript conversation in chat without navigating its project", async () => {
+it("restores a saved workspace conversation in chat without navigating its project", async () => {
   localStorage.setItem(selectedKey,oldId);
   ports.metadata.mockResolvedValue({id:oldId,title:"Saved",archived:false});
-  const directory = {resourceId:"paper",title:"Paper",path:"main.tex"};
+  const directory = {resourceId:"source",title:"Source",path:"main.tex"};
   ports.directory.mockResolvedValue(directory);
   const {select,host} = await mount(true,false);
   expect(select).toHaveBeenCalledWith(oldId,directory,false);
-  expect(host.querySelector('[data-writing-session]')?.getAttribute("data-writing-session")).toBe(oldId);
+  expect(host.querySelector('[data-workspace-session]')?.getAttribute("data-workspace-session")).toBe(oldId);
 });
 it("does not open the writing host when restoring a closed chat", async () => {
   localStorage.setItem(selectedKey,oldId);
   ports.metadata.mockResolvedValue({id:oldId,title:"Saved",archived:false});
-  ports.directory.mockResolvedValue({resourceId:"paper",title:"Paper",path:"main.tex"});
+  ports.directory.mockResolvedValue({resourceId:"source",title:"Source",path:"main.tex"});
   const {select,reveal} = await mount(false,false);
   expect(select).not.toHaveBeenCalled(); expect(reveal).not.toHaveBeenCalled();
 });
@@ -271,7 +271,7 @@ it("preserves the selected conversation when the latest directory lookup fails",
   await act(async () => buttons[1]!.click());
   expect(notify.error).toHaveBeenCalledWith(expect.stringContaining("无法核对对话及上下文"), expect.any(Object));
   expect(buttons[0]!.closest("[inert]")).toBeNull();
-  await act(async () => resolveFirst({resourceId:"paper", title:"Paper", path:"main.tex"}));
+  await act(async () => resolveFirst({resourceId:"source", title:"Source", path:"main.tex"}));
   expect(select).not.toHaveBeenCalled();
   expect(localStorage.getItem(selectedKey)).toBeNull();
   ports.directory.mockResolvedValue(null);
@@ -300,9 +300,9 @@ it("ignores a pending selection after creating a new conversation", async () => 
 it("selects the writing adapter immediately without waiting for a project page", async () => {
   localStorage.setItem(selectedKey, oldId);
   ports.metadata.mockImplementation(async ({id}: {id: string}) => ({id, title: "Saved", archived: false}));
-  const writingId = "22222222-2222-4222-8222-222222222222";
-  const directory = {resourceId: "manuscript", title: "稿件", path: "main.tex"};
-  ports.directory.mockImplementation(async (id: string) => id === writingId ? directory : null);
+  const workspaceId = "22222222-2222-4222-8222-222222222222";
+  const directory = {resourceId: "workspace", title: "稿件", path: "main.tex"};
+  ports.directory.mockImplementation(async (id: string) => id === workspaceId ? directory : null);
   const history = new DemoAgentHistory();
   const gateway: AgentContextGateway = {sessions: history.gateway, list: async () => [], search: async () => [],
     prepare: async () => {throw new Error("unused");}, restore: async () => {throw new Error("unused");},
@@ -314,8 +314,8 @@ it("selects the writing adapter immediately without waiting for a project page",
     headerControls={null} drawer={content => content} gateway={gateway}/>));
   expect(host.querySelector('[data-session]')?.getAttribute("data-session")).toBe(oldId);
   await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="conversation-list"] button')!.click());
-  expect(select).toHaveBeenCalledWith(writingId, directory, false);
-  expect(host.querySelector(`[data-writing-session="${writingId}"]`)).not.toBeNull();
+  expect(select).toHaveBeenCalledWith(workspaceId, directory, false);
+  expect(host.querySelector(`[data-workspace-session="${workspaceId}"]`)).not.toBeNull();
   await act(async () => host.querySelectorAll<HTMLButtonElement>('[data-testid="conversation-list"] button')[1]!.click());
   expect(host.querySelector('[data-session]')?.getAttribute("data-session")).toBe("33333333-3333-4333-8333-333333333333");
   expect(select).toHaveBeenLastCalledWith("33333333-3333-4333-8333-333333333333", null, false);
@@ -323,7 +323,7 @@ it("selects the writing adapter immediately without waiting for a project page",
 it("retains the selected domain identity and rejects a send when no writing execution adapter is installed", async () => {
   localStorage.setItem(selectedKey, oldId);
   ports.metadata.mockResolvedValue({id:oldId, title:"保留的稿件会话", archived:false});
-  ports.directory.mockResolvedValue({resourceId:"manuscript", title:"稿件", path:"main.tex"});
+  ports.directory.mockResolvedValue({resourceId:"workspace", title:"稿件", path:"main.tex"});
   const history = new DemoAgentHistory();
   const create = vi.spyOn(history.gateway,"create");
   const gateway: AgentContextGateway = {sessions:history.gateway,list:async()=>[],search:async()=>[],
@@ -337,14 +337,14 @@ it("retains the selected domain identity and rejects a send when no writing exec
     messageRequest={{text:"保留输入",resolve:vi.fn(),reject:rejected}}/>));
   expect(localStorage.getItem(selectedKey)).toBe(oldId);
   expect(host.querySelector<HTMLInputElement>('input[aria-label="消息"]')?.disabled).toBe(true);
-  expect(host.querySelector("[data-writing-session]")).toBeNull();
+  expect(host.querySelector("[data-workspace-session]")).toBeNull();
   expect(create).not.toHaveBeenCalled();
   expect(rejected).toHaveBeenCalledWith(expect.objectContaining({code:"agent_execution_adapter_unavailable"}));
 });
 it("creates a first local draft for silent capture without revealing chat or creating a durable conversation",async()=>{
   const {create,render,reveal,select}=await mount(false);
   expect(localStorage.getItem(pendingKey)).toBeNull();
-  const request={text:"",options:{mode:"draft" as const,reveal:false as const,evidence:[{type:"annotation" as const,title:"原文",source:"source://library/paper/pdf",text:"选段",comment:""}]},resolve:vi.fn(),reject:vi.fn()};
+  const request={text:"",options:{mode:"draft" as const,reveal:false as const,evidence:[{type:"annotation" as const,title:"原文",source:"source://library/source/pdf",text:"选段",comment:""}]},resolve:vi.fn(),reject:vi.fn()};
   await render(0,request);
   const next=localStorage.getItem(selectedKey);expect(next).toBeTruthy();expect(localStorage.getItem(pendingKey)).toBe(next);
   expect(ports.deliveries).toHaveBeenCalledExactlyOnceWith(next, "");
@@ -413,7 +413,7 @@ it("ignores a late missing-conversation response after an explicit new draft", a
 
 it("delivers an explanation to the new general draft only after leaving a directory conversation", async () => {
   localStorage.setItem(selectedKey, oldId);
-  ports.metadata.mockResolvedValue({id:oldId, title:"Manuscript chat", archived:false});
+  ports.metadata.mockResolvedValue({id:oldId, title:"Workspace chat", archived:false});
   const {render} = await mount();
   const request = {text:"Explain selected PDF text", resolve:vi.fn(), reject:vi.fn()};
   await render(1, request);

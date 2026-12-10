@@ -12,7 +12,7 @@ it("refreshes exact metadata, blocks on failure and rejects old responses across
   const gateway = { read: vi.fn((request) => new Promise<AgentConversationSummary>((resolve, reject) => requests.push({ id: request.id, resolve, reject }))) };
   let state!: ReturnType<typeof useConversationMetadata>;
   function Probe({ id, host }: { id: string; host: string }) {
-    state = useConversationMetadata(id, { kind: "manuscript", resourceId: host }, gateway); return null;
+    state = useConversationMetadata(id, { kind: "workspace", resourceId: host }, gateway); return null;
   }
   const root = createRoot(document.createElement("div"));
   try {
@@ -29,7 +29,7 @@ it("refreshes exact metadata, blocks on failure and rejects old responses across
     expect(state.status).toBe("error"); expect(state.unavailableReason).toContain("不再属于");
     await act(async () => { void state.refresh(); }); const late = requests.at(-1)!;
     await act(async () => root.render(<StrictMode><Probe id="b" host="two" /></StrictMode>));
-    expect(gateway.read).toHaveBeenLastCalledWith({ id: "b", binding: { kind: "manuscript", resourceId: "two" } });
+    expect(gateway.read).toHaveBeenLastCalledWith({ id: "b", binding: { kind: "workspace", resourceId: "two" } });
     await act(async () => requests.at(-1)!.resolve(summary("b")));
     const count = requests.length;
     await act(async () => oldRefresh()); expect(requests).toHaveLength(count);

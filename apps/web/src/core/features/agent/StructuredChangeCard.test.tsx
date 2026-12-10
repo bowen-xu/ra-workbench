@@ -5,14 +5,14 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { StructuredResource } from "@research-assistant/core/structured-resources";
 import { AgentTextChangeCard } from "./AgentTextChangeCard";
 
-const mock = vi.hoisted(() => ({ get: vi.fn(), getVersion: vi.fn(), review: vi.fn(), open: vi.fn(), changed: undefined as undefined | ((value: { resourceId: string; paperId: string | null }) => void) }));
+const mock = vi.hoisted(() => ({ get: vi.fn(), getVersion: vi.fn(), review: vi.fn(), open: vi.fn(), changed: undefined as undefined | ((value: { resourceId: string; sourceId: string | null }) => void) }));
 vi.mock("../../services/structuredResourceGateway", () => ({ getStructuredResourceGateway: () => ({ ...mock,
   subscribeChanges: async (changed: typeof mock.changed) => { mock.changed = changed; return () => { mock.changed = undefined; }; },
 }) }));
 vi.mock("./sourceNavigation", () => ({ openSourceLink: mock.open }));
 vi.mock("./textPatchGateway", () => ({ notifyTextPatchesChanged: vi.fn() }));
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const saved: StructuredResource = { id: "portrait", title: "文献画像", kind: "portrait", sourceUri: "source://library/paper/portrait", revision: 1,
+const saved: StructuredResource = { id: "portrait", title: "文献画像", kind: "portrait", sourceUri: "source://library/source/portrait", revision: 1,
   content: { claims: [{ text: "Saved claim" }] }, reviewBaseline: null, pendingFieldIds: ["claim"], reviewedFieldIds: [] };
 beforeEach(() => {
   mock.open.mockReset(); mock.get.mockReset().mockResolvedValue(saved); mock.getVersion.mockReset().mockResolvedValue(saved);
@@ -45,7 +45,7 @@ it("retains frozen Diff after live changes and refuses to erase later edits", as
     expect(mock.open).toHaveBeenLastCalledWith(saved.sourceUri);
     expect(document.querySelector("dialog")).toBeNull();
     mock.get.mockResolvedValue({ ...saved, revision: 2, content: { claims: [{ text: "Later manual edit" }] } });
-    await act(async () => mock.changed?.({ resourceId: saved.id, paperId: null }));
+    await act(async () => mock.changed?.({ resourceId: saved.id, sourceId: null }));
     expect(view.button("Undo").disabled).toBe(true);
     expect(document.querySelector("[data-frozen-diff]")).toBeNull();
     expect(mock.getVersion).toHaveBeenCalledTimes(1);

@@ -10,7 +10,7 @@ import {readComposerClipboard} from "./agentComposerClipboard";
 
 (globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
 afterEach(() => {document.body.replaceChildren(); document.getSelection()?.removeAllRanges(); vi.restoreAllMocks();});
-const file: AgentReferenceInput = {type: "mention", name: "同名文件", target: {kind: "file", sourceId: "paper", resourceId: "first", revision: "1"}};
+const file: AgentReferenceInput = {type: "mention", name: "同名文件", target: {kind: "file", sourceId: "source", resourceId: "first", revision: "1"}};
 const other: AgentReferenceInput = {...file, target: {...file.target as Extract<typeof file.target, {kind:"file"}>, resourceId: "second", revision: "2"}};
 const draft = [file, other].reduce((value, input) => insertAgentReference(value, input), {text: "🧪 前文\n", bindings: []} as AgentInputDraft);
 function clipboard() {
@@ -19,7 +19,7 @@ function clipboard() {
 }
 async function mount(legacy = false) {
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
-  const wire = serializeAgentSourceReferences(draft, {kind:"manuscript",resourceId:"paper",conversationId:"chat"});
+  const wire = serializeAgentSourceReferences(draft, {kind:"workspace",resourceId:"source",conversationId:"chat"});
   const message = {id: "turn/user", role: "user" as const, content: wire.text, ...(legacy ? {rawData: {}} : {userInput: wire.userInput})};
   const read = vi.fn(async () => ({userInput: wire.userInput}));
   await act(async () => root.render(<AgentUserMessageScope message={message} read={read}><div className="agent-transcript"><article className="agent-message user"><div className="agent-message-bubble"><AgentUserMessage message={message} read={read}/></div><AgentMessageCopyButton value={wire.text} messageId={message.id}/></article><article className="agent-message assistant"><div className="agent-message-bubble"><p>回答开始</p><p>回答结束</p></div></article></div></AgentUserMessageScope>));

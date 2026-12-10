@@ -17,7 +17,7 @@ it("routes a combined block range internally and leaves malformed links inert", 
   cleanups.push(() => { act(() => root.unmount()); host.remove(); });
   const navigate = vi.fn((event: Event) => { event.preventDefault(); (event as CustomEvent<SourceNavigationRequest>).detail.resolve(); });
   window.addEventListener(SOURCE_NAVIGATION_EVENT, navigate); cleanups.push(() => window.removeEventListener(SOURCE_NAVIGATION_EVENT, navigate));
-  await act(async () => root.render(<AgentMarkdown value="[笔记](source://notes/note:#block{b}#line{2-1:2-3}) [错误](source://../paper) [网站](https://example.com)" />));
+  await act(async () => root.render(<AgentMarkdown value="[笔记](source://notes/note:#block{b}#line{2-1:2-3}) [错误](source://../source) [网站](https://example.com)" />));
   const link = host.querySelector<HTMLAnchorElement>('a[href^="source:"]')!;
   expect(link.target).toBe("");
   await act(async () => link.click());

@@ -35,7 +35,7 @@ it("opens a PDF in the registered reader only after navigation has completed", a
   expect(pdf).not.toHaveBeenCalled();
   await act(async () => {ready!(); await result;});
   expect(pdf).toHaveBeenCalledOnce();
-  expect(pdf).toHaveBeenCalledWith(expect.objectContaining({paperId: "record-7", attachmentId: "pdf", pageIndex: 0}));
+  expect(pdf).toHaveBeenCalledWith(expect.objectContaining({sourceId: "record-7", attachmentId: "pdf", pageIndex: 0}));
 });
 
 it("rejects an in-flight PDF when its actual reader owner is withdrawn", async () => {

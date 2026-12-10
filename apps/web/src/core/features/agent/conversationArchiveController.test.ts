@@ -8,7 +8,7 @@ import { clearConversationArchive, discoverConversationArchives, readConversatio
 import { archiveRecoveryMessage, conversationArchiveMessage } from "./conversationArchiveMessage";
 
 const id = "11111111-1111-4111-8111-111111111111";
-const context = { binding: { kind: "paper" as const, resourceId: "CaseSensitivePaper" }, title: "Synthetic", internal: false };
+const context = { binding: { kind: "source" as const, resourceId: "CaseSensitiveSource" }, title: "Synthetic", internal: false };
 const summary: AgentConversationSummary = { id, title: context.title, archived: false, durableCount: 14,
   createdAt: "2026-10-26T00:00:00.000Z", updatedAt: "2026-10-26T00:00:00.000Z" };
 function proof(request: AgentArchiveRequest): AgentArchiveProof {

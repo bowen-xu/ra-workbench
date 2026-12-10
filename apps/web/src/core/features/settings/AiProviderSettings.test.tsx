@@ -36,7 +36,7 @@ function configuration(configured: boolean): LlmConfiguration {
       { routeKind: "default", routeId: "embedding", label: "Embedding 模型", modelKind: "embedding" },
       { routeKind: "default", routeId: "vision", label: "视觉模型", modelKind: "vision" },
     ],
-    useCases: [{ routeKind: "use_case", routeId: "paper_overview", label: "生成论文概览", modelKind: "vision" }],
+    useCases: [{ routeKind: "use_case", routeId: "source_overview", label: "生成论文概览", modelKind: "vision" }],
   };
 }
 

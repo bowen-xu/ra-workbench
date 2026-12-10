@@ -17,10 +17,10 @@ afterEach(async () => { for (const cleanup of cleanups.splice(0)) await cleanup(
 
 it.each([false, true])("retains source anchors and navigates internally in readonly=%s notes", async isReadOnly => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const href = "source://library/paper/pdf:#line{3:12-4:14-20}";
+  const href = "source://library/source/pdf:#line{3:12-4:14-20}";
   const page: NoteDocumentV1 = { schemaVersion: 1, pageId: notePageId("note"), blocks: [{
     id: noteBlockId("block"), type: "paragraph", props: {}, children: [], content: { kind: "inline", items: [
-      { type: "link", href, content: [{ type: "text", text: "Paper", styles: ["bold"] }] },
+      { type: "link", href, content: [{ type: "text", text: "Source", styles: ["bold"] }] },
       { type: "text", text: " ", styles: [] },
       { type: "link", href: "https://example.org", content: [{ type: "text", text: "Website", styles: [] }] },
     ] },
@@ -44,7 +44,7 @@ it.each([false, true])("retains source anchors and navigates internally in reado
   }
   expect(requested).toHaveBeenCalledTimes(2);
   const request = (requested.mock.calls[0]![0] as CustomEvent<SourceNavigationRequest>).detail;
-  expect(request.link.path).toEqual(["library", "paper", "pdf"]);
+  expect(request.link.path).toEqual(["library", "source", "pdf"]);
   expect(request.link.locator).toEqual({ kind: "line", pageNumber: 3, range: { startLine: 12, startColumn: 4, endLine: 14, endColumn: 20 } });
   expect(opened).not.toHaveBeenCalled();
   expect(changed).not.toHaveBeenCalled();

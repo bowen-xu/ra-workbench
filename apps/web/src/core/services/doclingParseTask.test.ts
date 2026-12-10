@@ -4,7 +4,7 @@ import { doclingTaskMessage, runDoclingParse } from "./doclingParseTask";
 import { notify } from "./notifications";
 vi.mock("./notifications", () => ({ notify: { loading: vi.fn(() => "toast"), update: vi.fn(), success: vi.fn(), info: vi.fn(), error: vi.fn() } }));
 afterEach(() => { vi.useRealTimers(); vi.clearAllMocks(); });
-const document = { paperTitle: "合成文献标题", fileName: "fixture.pdf" };
+const document = { sourceTitle: "合成文献标题", fileName: "fixture.pdf" };
 const caption = expect.objectContaining({ props: document });
 const task: DoclingParseTaskStatus = { id: "task", state: "running", stage: "connecting", completedPages: 0, totalPages: 0 };
 it("shows native phases and actual page counts on the same message", async () => {
@@ -14,7 +14,7 @@ it("shows native phases and actual page counts on the same message", async () =>
     .mockResolvedValueOnce({ ...task, stage: "parsing", completedPages: 2, totalPages: 8 })
     .mockResolvedValueOnce({ ...task, state: "succeeded", parseRunId: "run" }),
     getParseRun: vi.fn(async () => detail) } as unknown as DoclingGateway;
-  const parse = runDoclingParse(gateway, "paper", "pdf", document);
+  const parse = runDoclingParse(gateway, "source", "pdf", document);
   await vi.advanceTimersByTimeAsync(301);
   expect(notify.update).toHaveBeenCalledWith("toast", expect.objectContaining({ message: "正在解析 PDF · 2/8 页" }));
   await vi.advanceTimersByTimeAsync(301);
@@ -26,7 +26,7 @@ it("keeps a cancelling message until the backend acknowledges termination", asyn
   vi.useFakeTimers();
   const gateway = { startParseTask: vi.fn(async () => task), cancelParseTask: vi.fn(async () => ({ ...task, state: "cancelling" })),
     getParseTask: vi.fn().mockResolvedValueOnce({ ...task, state: "cancelling" }).mockResolvedValueOnce({ ...task, state: "cancelled" }) } as unknown as DoclingGateway;
-  const parse = runDoclingParse(gateway, "paper", "pdf", document);
+  const parse = runDoclingParse(gateway, "source", "pdf", document);
   await vi.advanceTimersByTimeAsync(1);
   const action = vi.mocked(notify.update).mock.calls.at(-1)![1].actions![0]!;
   await action.onClick();
@@ -44,12 +44,12 @@ it("retains actual native errors and does not invent progress percentages", asyn
   expect(doclingTaskMessage({ ...task, stage: "parsing" })).toBe("正在解析 PDF…");
   const error = { code: "models_unavailable", message: "请下载模型" };
   const gateway = { startParseTask: vi.fn(async () => ({ ...task, state: "failed", error })) } as unknown as DoclingGateway;
-  await expect(runDoclingParse(gateway, "paper", "pdf", document)).rejects.toBe(error);
+  await expect(runDoclingParse(gateway, "source", "pdf", document)).rejects.toBe(error);
   expect(notify.error).toHaveBeenCalledWith("[models_unavailable] 请下载模型", { id: "toast", description: caption });
 });
 it("shows response inactivity duration, task identity and cause in the failure notification", async () => {
   const error = { code: "response_timeout", message: "Docling 解析连续 10000 毫秒未收到有效任务状态响应（任务 ID：conversion-123）；最后状态：Docling status HTTP 503" };
   const gateway = { startParseTask: vi.fn(async () => ({ ...task, state: "failed", error })) } as unknown as DoclingGateway;
-  await expect(runDoclingParse(gateway, "paper", "pdf", document)).rejects.toBe(error);
+  await expect(runDoclingParse(gateway, "source", "pdf", document)).rejects.toBe(error);
   expect(notify.error).toHaveBeenCalledWith(`[response_timeout] ${error.message}`, { id: "toast", description: caption });
 });

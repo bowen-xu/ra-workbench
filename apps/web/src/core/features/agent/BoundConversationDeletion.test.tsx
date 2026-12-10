@@ -42,7 +42,7 @@ async function mount(remove: (request: AgentDeletionRequest) => Promise<unknown>
       receipts.validateWrite(request, options); await remove(request); receipts.apply(request, () => {present = false;});
       return {schemaVersion: 1 as const, requestId: request.requestId, conversationId: request.conversationId};
     }};
-  await act(async () => root.render(<StrictMode><BoundConversationList binding={{ kind: "manuscript", resourceId: "m" }} selectedId={conversation.id}
+  await act(async () => root.render(<StrictMode><BoundConversationList binding={{ kind: "workspace", resourceId: "m" }} selectedId={conversation.id}
     catalog={{ list, rename: vi.fn(), renameStatus: vi.fn() }} deletions={deletions} onSelect={onSelect} onDeleted={onDeleted} /></StrictMode>));
   await act(async () => button("查看归档对话").click());
   const trigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;

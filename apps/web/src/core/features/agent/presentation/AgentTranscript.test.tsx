@@ -57,7 +57,7 @@ it("shows saved child creation inspection in the production transcript after int
   const payloads: AgentEventPayload[] = [
     {type:"turnStarted",turnId,contextSnapshotId:itemId,model:{providerId:"test",modelId:"test",revision:null}},
     {type:"itemAccepted",turnId,itemId,kind:{type:"toolCall",callId,name:"research_spawn_subtask",providerCallId:"original"},text:"{}",phase:null,source:null},
-    {type:"childCreationPrepared",turnId,callId,version:1,childId:"55555555-5555-4555-8555-555555555555",operationId:"66666666-6666-4666-8666-666666666666",binding:{kind:"manuscript",resourceId:"original"}},
+    {type:"childCreationPrepared",turnId,callId,version:1,childId:"55555555-5555-4555-8555-555555555555",operationId:"66666666-6666-4666-8666-666666666666",binding:{kind:"workspace",resourceId:"original"}},
     {type:"turnFailed",turnId,category:"recovery",error:`tool_outcome_unknown: ${JSON.stringify({code:"CHILD_CREATION_UNCONFIRMED",conversationId,turnId,requestId:"66666666-6666-4666-8666-666666666666",resultId:"55555555-5555-4555-8555-555555555555",phase:"creation",safeCause:"unknown"})}`},
     {type:"turnFinished",turnId,outcome:"failed"},
   ];
@@ -94,9 +94,9 @@ it("shows the cleanup stage only on its matching child and retains the other cre
   const payloads: AgentEventPayload[] = [
     {type: "turnStarted", turnId, contextSnapshotId: firstItem, model: {providerId: "test", modelId: "test", revision: null}},
     {type: "itemAccepted", turnId, itemId: firstItem, kind: {type: "toolCall", callId: firstCall, name: "research_spawn_subtask", providerCallId: "first"}, text: "{}", phase: null, source: null},
-    {type: "childCreationPrepared", turnId, callId: firstCall, version: 1, childId: firstChild, operationId: firstOperation, binding: {kind: "manuscript", resourceId: "original"}},
+    {type: "childCreationPrepared", turnId, callId: firstCall, version: 1, childId: firstChild, operationId: firstOperation, binding: {kind: "workspace", resourceId: "original"}},
     {type: "itemAccepted", turnId, itemId: secondItem, kind: {type: "toolCall", callId: secondCall, name: "research_spawn_subtask", providerCallId: "second"}, text: "{}", phase: null, source: null},
-    {type: "childCreationPrepared", turnId, callId: secondCall, version: 2, childId: secondChild, operationId: secondOperation, submissionRequestId: submission, binding: {kind: "manuscript", resourceId: "original"}},
+    {type: "childCreationPrepared", turnId, callId: secondCall, version: 2, childId: secondChild, operationId: secondOperation, submissionRequestId: submission, binding: {kind: "workspace", resourceId: "original"}},
     {type: "turnFailed", turnId, category: "recovery", error: `tool_outcome_unknown: ${JSON.stringify({code: "CHILD_CLEANUP_UNCONFIRMED", conversationId, turnId, requestId: submission, resultId: secondChild, phase: "cleanup", safeCause: "unknown"})}`},
     {type: "turnFinished", turnId, outcome: "failed"},
   ];

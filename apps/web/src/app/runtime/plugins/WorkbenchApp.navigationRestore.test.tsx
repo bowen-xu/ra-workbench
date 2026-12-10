@@ -101,7 +101,7 @@ it("keeps the full product destination separate from the Core-only composition",
   expect(restored.active("writing")).toBe(true);
 });
 
-it.each([["project_fixture", "writing"], ["notes_fixture", "notes"]] as const)("restores %s without a literature plugin", async (id, view) => {
+it.each([["project_fixture", "writing"], ["notes_fixture", "notes"]] as const)("restores %s without a catalog plugin", async (id, view) => {
   writeWorkspaceState(`location:composition:${id}`, {view});
   const app = await mount();
   await act(async () => app.workbench.activate(result([plugin(id, view)])));
@@ -110,15 +110,15 @@ it.each([["project_fixture", "writing"], ["notes_fixture", "notes"]] as const)("
 
 it("waits for sequential activation and restores the original complete-product writing destination", async () => {
   writeWorkspaceState("location", {view: "writing"});
-  let finishWriting!: () => void;
-  const writingReady = new Promise<void>(resolve => {finishWriting = resolve;});
+  let finishEditor!: () => void;
+  const editorReady = new Promise<void>(resolve => {finishEditor = resolve;});
   const app = await mount();
   let loading!: Promise<void>;
-  await act(async () => {loading = app.workbench.activate(result(completeProduct(() => writingReady)));});
+  await act(async () => {loading = app.workbench.activate(result(completeProduct(() => editorReady)));});
   expect(app.workbench.getSnapshot().map(status => status.state)).toEqual(["ready", "activating", "discovered"]);
   expect(savedLocation()).toEqual({view: "writing"});
   expect(app.active("library")).toBe(false);
-  await act(async () => {finishWriting(); await loading;});
+  await act(async () => {finishEditor(); await loading;});
   expect(app.active("writing")).toBe(true);
   // The earlier shared destination is adopted into this composition's own key.
   expect(completeLocation()).toEqual({view: "writing"});
@@ -126,13 +126,13 @@ it("waits for sequential activation and restores the original complete-product w
 
 it("preserves explicit user navigation while the remaining runtime plugins activate", async () => {
   writeWorkspaceState("location", {view: "writing"});
-  let finishWriting!: () => void;
-  const writingReady = new Promise<void>(resolve => {finishWriting = resolve;});
+  let finishEditor!: () => void;
+  const editorReady = new Promise<void>(resolve => {finishEditor = resolve;});
   const app = await mount();
   let loading!: Promise<void>;
-  await act(async () => {loading = app.workbench.activate(result(completeProduct(() => writingReady)));});
+  await act(async () => {loading = app.workbench.activate(result(completeProduct(() => editorReady)));});
   await app.choose("设置");
-  await act(async () => {finishWriting(); await loading;});
+  await act(async () => {finishEditor(); await loading;});
   expect(app.active("writing")).toBe(false);
   expect(completeLocation()).toEqual({view: "settings"});
   expect(savedLocation()).toEqual({view: "writing"});

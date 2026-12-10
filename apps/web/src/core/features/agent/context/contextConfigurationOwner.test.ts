@@ -8,7 +8,7 @@ import { ContextConfigurationOwners, contextConfigurationOwners } from "./contex
 
 const conversation = "11111111-1111-4111-8111-111111111111";
 const epoch = "22222222-2222-4222-8222-222222222222";
-const item = { resource: { kind: "paperMetadata" as const, resourceId: "synthetic" }, label: "Synthetic" };
+const item = { resource: { kind: "sourceMetadata" as const, resourceId: "synthetic" }, label: "Synthetic" };
 const first: AgentContextState = { ...EMPTY_AGENT_CONTEXT, persistent: [item] };
 const later: AgentContextState = { ...first, temporary: [{ ...item, resource: { ...item.resource, resourceId: "synthetic-later" } }] };
 

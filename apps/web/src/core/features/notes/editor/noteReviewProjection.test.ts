@@ -51,7 +51,7 @@ it("preserves pending old roots while synchronizing ordinary updates, additions 
 it("retains a pending nested root including references, styles and hidden properties", () => {
   const child = paragraph("child", "Old child");
   const link: NoteBlockV1 = { ...paragraph("linked", ""), content: { kind: "inline", items: [
-    { type: "mention", targetKind: "paper", targetId: "paper-id", labelSnapshot: "Research" },
+    { type: "mention", targetKind: "source", targetId: "source-id", labelSnapshot: "Research" },
     { type: "link", href: "https://example.org/method", content: [{ type: "text", text: "Method", styles: ["italic"] }] },
     { type: "inlineFormula", source: "x^2" },
   ] } };

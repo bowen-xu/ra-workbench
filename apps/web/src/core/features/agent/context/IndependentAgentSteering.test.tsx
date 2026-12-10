@@ -25,7 +25,7 @@ async function setup(steer:NonNullable<AgentContextGateway["steer"]>, queued=fal
   queuedContent?:{text:string;userInput:readonly AgentUserInput[]}){
   selectAppStorage(localStorage);
   const history=new DemoAgentHistory();
-  const admission={scope:{manuscriptId:"independent",conversationId,requestId:crypto.randomUUID(),contextSnapshotId:crypto.randomUUID()},turnId};
+  const admission={scope:{resourceId:"independent",conversationId,requestId:crypto.randomUUID(),contextSnapshotId:crypto.randomUUID()},turnId};
   history.start(admission,"Original question");
   const queuedId=crypto.randomUUID();
   let state:AgentQueueState={schemaVersion:1,conversationId,revision:0,paused:false,preparingInputId:null,inputs:queued?[{inputId:queuedId,text:queuedContent?.text??"Queued detail",...(queuedContent?{userInput:queuedContent.userInput}:{})}]:[]};
@@ -178,9 +178,9 @@ it("retries an unknown queued steer with its original identity",async()=>{
   await act(async()=>history.steer(admission,send.mock.calls[0]![0].inputId,"Queued detail"));
   await vi.waitFor(()=>expect(handoff.finish).toHaveBeenCalledOnce());
 });
-it.each(["paper","note","readingNote"] as const)("preserves a queued %s reference across an unknown steer and original retry",async kind=>{
+it.each(["source","note","readingNote"] as const)("preserves a queued %s reference across an unknown steer and original retry",async kind=>{
   const resourceId=crypto.randomUUID();
-  const resource=kind==="paper"?{kind,resourceId,attachmentId:crypto.randomUUID()}:{kind:"note" as const,resourceId};
+  const resource=kind==="source"?{kind,resourceId,attachmentId:crypto.randomUUID()}:{kind:"note" as const,resourceId};
   const draft=insertAgentReference({text:"Inspect ",bindings:[]},{type:"mention",name:kind,target:{kind:"file",sourceId:`context:${JSON.stringify(resource)}`,resourceId}});
   const userInput=agentDraftInput(draft);
   const send=vi.fn(async(request:AgentContextSteerRequest)=>{if(send.mock.calls.length===1)throw Error("lost response");return {schemaVersion:1 as const,conversationId,turnId,inputId:request.inputId};});

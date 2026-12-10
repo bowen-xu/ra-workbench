@@ -29,7 +29,7 @@ let container: HTMLDivElement, root: ReturnType<typeof createRoot>;
 function reading(id: string): ReadingNoteBlock {
   return { id: noteBlockId(id), pageId: notePageId(`page-${id}`), noteType: "annotation", body: "summary", color: "#ffcc00", status: "active", isFavorite: false,
     revision: 1, projectIds: [], tagIds: [], createdAt: "now", updatedAt: "now",
-    source: { paperId: "paper", paperTitle: "paper", attachmentId: "pdf", contentSha256: "a".repeat(64), pageIndex: 0, rects: [], quoteExact: "quote", quotePrefix: "", quoteSuffix: "", state: "exact" } };
+    source: { sourceId: "source", sourceTitle: "source", attachmentId: "pdf", contentSha256: "a".repeat(64), pageIndex: 0, rects: [], quoteExact: "quote", quotePrefix: "", quoteSuffix: "", state: "exact" } };
 }
 async function open(id: string) { await act(async () => { window.dispatchEvent(new CustomEvent("research-assistant:open-reading-note", { detail: id })); }); }
 beforeEach(async () => {
@@ -57,7 +57,7 @@ it("expands the same canonical page only after saving and keeps the floating inp
   }finally{window.removeEventListener("research-assistant:open-note-page",listener);}
 });
 it("opens linked notes in the same durable host without a PDF source or duplicated editor", async () => {
-  state.load.mockResolvedValue({ page: { id: notePageId("linked-page"), title: "Paper note" } });
+  state.load.mockResolvedValue({ page: { id: notePageId("linked-page"), title: "Source note" } });
   await open("one"); state.prepare.mockResolvedValue(false);
   await act(async () => window.dispatchEvent(new CustomEvent("research-assistant:open-linked-note", { detail: "linked-page" })));
   expect(state.load).not.toHaveBeenCalled(); expect(document.querySelector("textarea")?.value).toBe("page-one");
@@ -71,8 +71,8 @@ it("opens linked notes in the same durable host without a PDF source or duplicat
   expect(document.querySelector("textarea")?.value).toBe("page-two");
 });
 it("protects an open linked draft before trash and closes only after persistence succeeds", async () => {
-  const id = notePageId("paper-note");
-  state.load.mockResolvedValue({ page: { id, revision: 5, title: "Paper note" } });
+  const id = notePageId("source-note");
+  state.load.mockResolvedValue({ page: { id, revision: 5, title: "Source note" } });
   state.setStatus.mockResolvedValue({ id, status: "trashed" });
   await act(async () => window.dispatchEvent(new CustomEvent("research-assistant:open-linked-note", { detail: id })));
   state.prepare.mockResolvedValue(false);

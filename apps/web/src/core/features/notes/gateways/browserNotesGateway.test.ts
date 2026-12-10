@@ -46,7 +46,7 @@ describe("browserNotesGateway", () => {
 
   it("migrates legacy PDF annotations once into reading note entities", async () => {
     storage.setItem("research-assistant.annotations.v1", JSON.stringify([{
-      id: "annotation-1", anchorId: "anchor-1", itemId: "paper-1", attachmentId: "attachment-1",
+      id: "annotation-1", anchorId: "anchor-1", itemId: "source-1", attachmentId: "attachment-1",
       pageIndex: 0, rects: [], quoteExact: "source", annotationType: "note", color: "#fff",
       body: "comment", createdAt: "2026-08-02T00:00:00.000Z",
     }]));
@@ -279,7 +279,7 @@ it("migrates literal text, properties and old aliases without colliding with ord
   delete original.readingSources; original.schemaVersion = 1;
   original.readingNotes = [{ id: ordinary.page.id, noteType: "annotation", body: "# literal\n\n**text**", color: "#123456",
     status: "trashed", isFavorite: true, revision: 7, createdAt: "2024-01-01", updatedAt: "2024-02-01", trashedAt: "2024-02-01",
-    tagIds: ["tag"], projectIds: ["project"], source: { paperId: "deleted-paper", paperTitle: "Retained title", attachmentId: "pdf",
+    tagIds: ["tag"], projectIds: ["project"], source: { sourceId: "deleted-source", sourceTitle: "Retained title", attachmentId: "pdf",
       contentSha256: "a".repeat(64), pageIndex: 3, rects: [], quoteExact: "Retained quote", quotePrefix: "", quoteSuffix: "", state: "unavailable" } }];
   storage.removeItem("research-assistant.notes.v1.indexeddb");
   storage.setItem("research-assistant.notes.v1", JSON.stringify(original));
@@ -295,7 +295,7 @@ it("migrates literal text, properties and old aliases without colliding with ord
 
 it("persists a position annotation without inventing a quote and retains its anchor through trash and restore", async () => {
   const rect = { x: .25, y: .6, width: .00001, height: .00001 };
-  const created = await browserNotesGateway.createReadingNote({ itemId: "paper", attachmentId: "pdf", pageIndex: 2, pageLabel: "iii", rects: [rect], quoteExact: "", noteType: "annotation", body: "Position note", selector: { schemaVersion: 2, attachmentSha256: "", segments: [{ pageIndex: 2, exactText: "", rects: [rect] }] } });
+  const created = await browserNotesGateway.createReadingNote({ itemId: "source", attachmentId: "pdf", pageIndex: 2, pageLabel: "iii", rects: [rect], quoteExact: "", noteType: "annotation", body: "Position note", selector: { schemaVersion: 2, attachmentSha256: "", segments: [{ pageIndex: 2, exactText: "", rects: [rect] }] } });
   expect(created.source).toMatchObject({ pageIndex: 2, rects: [rect], quoteExact: "", state: "exact" });
   const reloaded = await browserNotesGateway.getReadingNote(created.id); expect(reloaded.source).toEqual(created.source);
   const trashed = await browserNotesGateway.setReadingNoteStatus({ id: created.id, status: "trashed", expectedRevision: reloaded.revision });

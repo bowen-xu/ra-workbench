@@ -5,7 +5,7 @@ import { pendingBoundConversationId, readBoundCreation, reserveBoundConversation
 import { creationConversationId as id, creationHostId as hostId, creationEpoch as epoch, creationProof, creationSummary } from "./conversationCreationTestFacts";
 
 function fixture() {
-  const values = new Map<string, string>(), binding = { kind: "manuscript" as const, resourceId: hostId };
+  const values = new Map<string, string>(), binding = { kind: "workspace" as const, resourceId: hostId };
   const storage: Storage = { get length() { return values.size; }, key: n => [...values.keys()][n] ?? null,
     getItem: key => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value); }, removeItem: key => { values.delete(key); }, clear: () => values.clear() };
   const creation = { createBound: vi.fn(async (intent: AgentCreateBoundRequest) => creationProof(intent)),

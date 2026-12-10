@@ -48,7 +48,7 @@ class FakeSpeechRecognition implements SpeechRecognitionLike {
   }
 }
 
-describe("Paper AI reading speech input", () => {
+describe("Source AI reading speech input", () => {
   let container: HTMLDivElement;
   let root: Root;
 

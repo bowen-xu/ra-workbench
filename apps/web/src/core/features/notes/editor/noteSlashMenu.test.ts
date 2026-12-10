@@ -33,7 +33,7 @@ it("keeps reference targets in the mention menu and inserts each as inline conte
   const targets = [
     { kind: "note_page" as const, id: "page-1", label: "Plan" },
     { kind: "reading_note" as const, id: "reading-1", label: "Evidence", context: "Quote" },
-    { kind: "paper" as const, id: "paper-1", label: "Paper" },
+    { kind: "source" as const, id: "source-1", label: "Source" },
   ];
   const mentions = buildResearchMentionItems(editor, targets);
   expect(mentions.map(item => item.group)).toEqual(["页面引用", "阅读笔记引用", "研究对象"]);

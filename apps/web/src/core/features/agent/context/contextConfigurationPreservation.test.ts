@@ -16,7 +16,7 @@ import {recoveryDraftKey} from "../../../services/recoveryDraftStore";
 
 const conversation="11111111-1111-4111-8111-111111111111",epoch="22222222-2222-4222-8222-222222222222";
 const adapter=createStructuredDocumentAdapter((a,b)=>a===b?[]:[{fromA:0,toA:a.length,fromB:0,toB:b.length}]) as HbsDocumentAdapter<AgentContextState>;
-const item={resource:{kind:"paperMetadata" as const,resourceId:"synthetic"},label:"Synthetic"};
+const item={resource:{kind:"sourceMetadata" as const,resourceId:"synthetic"},label:"Synthetic"};
 const edited:AgentContextState={...EMPTY_AGENT_CONTEXT,temporary:[item]};
 const snapshot={version:1,saved:EMPTY_AGENT_CONTEXT,baseline:EMPTY_AGENT_CONTEXT};
 const checkpoint:DocumentCheckpoint<AgentContextState>={format:1,kind:adapter.kind,observed:snapshot,

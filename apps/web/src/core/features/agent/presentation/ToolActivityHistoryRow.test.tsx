@@ -45,11 +45,11 @@ it("shows a colored edit only after an applied receipt, retaining rejected input
 });
 it("keeps read-file protocol data behind the developer-only inline disclosure",async()=>{
  const host=document.createElement("div");document.body.append(host);const root=createRoot(host);
- const row=toolActivityRows([{type:"tool-call",callId:"read",name:"research_read_file",content:'{"path":"paper.md"}'},
+ const row=toolActivityRows([{type:"tool-call",callId:"read",name:"research_read_file",content:'{"path":"source.md"}'},
   {type:"tool-result",callId:"read",content:'{"content":"original file content","revision":7}'}])[0]!;
  try {
   await act(async()=>root.render(<DeveloperModeProvider><DeveloperModeToggle/><ToolActivityHistoryRow row={row}/></DeveloperModeProvider>));
-  expect(host.textContent).toContain("paper.md");
+  expect(host.textContent).toContain("source.md");
   expect(host.textContent).not.toContain("original file content");
   expect(host.querySelector(".tool-history-row details, .tool-history-row pre, .tool-history-row button")).toBeNull();
   expect(host.querySelector(".tool-history-row")?.tagName).toBe("DIV");
@@ -95,10 +95,10 @@ it.each([0,2])("puts the actual exit code %s below the output in one continuous 
 
 it("renders merged reads as one underlined filename with both original call receipts inline",async()=>{
  const host=document.createElement("div");document.body.append(host);const root=createRoot(host);
- const rows=toolActivityRows([0,1].flatMap(i=>[{type:"tool-call" as const,name:"research_read_source",callId:`read-${i}`,content:JSON.stringify({fileId:"file",startChar:i*6})},{type:"tool-result" as const,name:"research_read_source",callId:`read-${i}`,content:JSON.stringify({name:"paper.pdf",sourceUrl:"source://library/paper/file",startChar:i*6,endChar:(i+1)*6,totalChars:12,nextChar:i===0?6:null})}]));
+ const rows=toolActivityRows([0,1].flatMap(i=>[{type:"tool-call" as const,name:"research_read_source",callId:`read-${i}`,content:JSON.stringify({fileId:"file",startChar:i*6})},{type:"tool-result" as const,name:"research_read_source",callId:`read-${i}`,content:JSON.stringify({name:"source.pdf",sourceUrl:"source://library/source/file",startChar:i*6,endChar:(i+1)*6,totalChars:12,nextChar:i===0?6:null})}]));
  try{await act(async()=>root.render(<DeveloperModeProvider><DeveloperModeToggle/><ToolActivityHistoryRow row={mergeToolReadRows(rows)[0]!}/></DeveloperModeProvider>));
-  expect(host.querySelector(".tool-read-file-name")?.textContent).toBe("paper.pdf");
-  expect(host.querySelector(".tool-row-compact")?.textContent).toBe("已读取 paper.pdf");
+  expect(host.querySelector(".tool-read-file-name")?.textContent).toBe("source.pdf");
+  expect(host.querySelector(".tool-row-compact")?.textContent).toBe("已读取 source.pdf");
   await act(async()=>host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   await act(async()=>host.querySelector<HTMLButtonElement>('[aria-label="查看原始数据"]')!.click());
   const data=JSON.parse(host.querySelector("pre")!.textContent!);expect(data.map((part:{call:{callId:string}})=>part.call.callId)).toEqual(["read-0","read-1"]);

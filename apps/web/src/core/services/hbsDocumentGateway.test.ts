@@ -22,7 +22,16 @@ function selectSnapshot(initial: Map<string, string>): void {
   flush = vi.fn(async () => {durable = new Map(records);});
   registerStoragePersistence(store, {backend: "IndexedDB", pending: false, error: undefined, resetting: false,
     flush, retry: async () => {}, reset: async () => {}, subscribe: () => () => {}, close: () => {}});
-  selectAppRuntime({mode: "desktop", storage: store, gateways: {}, dispose() {}});
+  selectAppRuntime({mode: "desktop", storage: store, gateways: {}, hostPorts: {
+    "source.structuredResources": {
+      hbs: {
+        read: (resourceId: string) => invoke("hbs_read_document", {kind: "structured", resourceId}),
+        commit: (resourceId: string, req: unknown) => invoke("hbs_commit_document", {kind: "structured", resourceId, request: req}),
+        readPreservation: (resourceId: string) => invoke("hbs_read_preservation", {kind: "structured", resourceId}),
+        savePreservation: (resourceId: string, checkpoint: unknown) => invoke("hbs_save_preservation", {kind: "structured", resourceId, checkpoint}),
+      },
+    },
+  }, dispose() {}});
 }
 beforeEach(() => {native.mockReset(); durable = new Map(); selectSnapshot(durable);});
 afterEach(() => {vi.restoreAllMocks(); selectAppRuntime({mode:"browser",storage:window.localStorage,gateways:{},dispose(){}});});
@@ -151,7 +160,7 @@ it("does not send anything when an explicit retry has no pending request", async
   expect(native).not.toHaveBeenCalled(); expect(flush).not.toHaveBeenCalled();
 });
 
-const nativeFailure = {kind:"pureRejected",phase:"validation",outcome:"rolledBack",pluginId:"source_fixture",
+const nativeFailure = {kind:"pureRejected",phase:"validation",outcome:"rolledBack",pluginId:"native.source",
   code:"invalid_input",packageKey:"a".repeat(64),instanceId:"actual-instance",nativeRequestId:"actual-native-request"};
 it.each(["notStarted","rolledBack"])("clears only a matched and definitely settled pure rejection (%s)",async outcome=>{
   native.mockRejectedValueOnce({code:"MODEL_INVALID_DOCUMENT",message:"MODEL_INVALID_DOCUMENT：$.fields 无效",requestId:request.id,
@@ -195,14 +204,14 @@ it("keeps a pure rejection with a different Core identity unsettled and retries 
 
 it("exports only this HBS observer's safe Native/Data diagnostics with distinct request IDs",async()=>{
   const dataError={code:"plugin_data_sql_failed",phase:"read",safeCause:"sqlite_operation_failed",sqliteCode:"ConstraintViolation",sqliteExtendedCode:787,
-    packageKey:nativeFailure.packageKey,resourceId:"literature.reading-evidence.latest",resourceVersion:1};
+    packageKey:nativeFailure.packageKey,resourceId:"catalog.reading-evidence.latest",resourceVersion:1};
   const terminationError={operation:"group_terminate",kind:"PermissionDenied",rawOsError:1};
   native.mockRejectedValueOnce({code:"MODEL_SOURCE_SAVE_FAILED",message:"MODEL_SOURCE_SAVE_FAILED：读取失败",requestId:request.id,
     nativeFailure:{...nativeFailure,kind:"sourceData",phase:"source-read",code:"plugin_data_sql_failed",dataError:{...dataError,sql:"PRIVATE_SQL",message:"PRIVATE_MESSAGE"},
       databaseError:{code:"storage_error",phase:"read",safeCause:"sqlite_operation_failed",path:"/private/input"},terminationError,
       body:"PRIVATE_BODY",headers:{authorization:"PRIVATE_HEADER"}},path:"/private/input"});
   const error=await getHbsDocumentGateway().commit("structured","resource",request).catch((reason:unknown)=>reason) as Error;
-  expect(error.message).toContain("nativeFailure.dataError.resourceId=literature.reading-evidence.latest");
+  expect(error.message).toContain("nativeFailure.dataError.resourceId=catalog.reading-evidence.latest");
   expect(error.message).toContain("终止阶段诊断（已确认完成收尾）");
   const diagnostic=readHbsDocumentDiagnostics("structured","resource").failures[0];
   expect(diagnostic?.requestId).toBe(request.id);

@@ -13,7 +13,7 @@ function storage(): Storage { const data = new Map<string, string>(); return {
   getItem: key => data.get(key) ?? null, setItem: (key, value) => { data.set(key, value); },
   removeItem: key => { data.delete(key); }, clear: () => data.clear(),
 }; }
-const summary = {paperIds: ["unopened-paper"], importedPaperCount: 1, importedTemplateCount: 2};
+const summary = {sourceIds: ["unopened-source"], importedSourceCount: 1, importedTemplateCount: 2};
 
 it("does not mount ordinary chat/context clients until the shared startup import finishes", async () => {
   let finish!: (value: typeof summary) => void;
@@ -36,7 +36,7 @@ it("does not mount ordinary chat/context clients until the shared startup import
 });
 
 it("keeps a corrupt preference intact, blocks all imports and offers a retry after repair", async () => {
-  const saved = storage(), key = "research-assistant.reading-presentation.v1:unopened-paper";
+  const saved = storage(), key = "research-assistant.reading-presentation.v1:unopened-source";
   saved.setItem(key, "{");
   const importStartup = vi.fn(async () => summary), opened = vi.fn();
   const runtime: AppRuntime = {mode: "preview", storage: saved, dispose() {},

@@ -10,12 +10,12 @@ import {readConversationContext,writeConversationContext} from "./contextStorage
 import {recommendationDraftKey} from "./contextRecommendationDraft";
 import {contextDirectoryGateway} from "./contextDirectoryGateway";
 import {notify} from "../../../services/notifications";
-const group:AgentContextSelection={label:"Fixture paper",resource:{kind:"paperGroup",resourceId:"paper",parts:[
-  {resource:{kind:"paperMetadata",resourceId:"paper"},label:"元数据",selected:true,access:"readOnly"},
-  {resource:{kind:"paper",resourceId:"paper",attachmentId:"pdf"},label:"paper.pdf",selected:true,access:"readOnly"},
-  {resource:{kind:"paperNotes",resourceId:"paper",excludedNoteIds:[]},label:"阅读笔记",selected:true,access:"readOnly"},
+const group:AgentContextSelection={label:"Fixture source",resource:{kind:"sourceGroup",resourceId:"source",parts:[
+  {resource:{kind:"sourceMetadata",resourceId:"source"},label:"元数据",selected:true,access:"readOnly"},
+  {resource:{kind:"source",resourceId:"source",attachmentId:"pdf"},label:"source.pdf",selected:true,access:"readOnly"},
+  {resource:{kind:"sourceNotes",resourceId:"source",excludedNoteIds:[]},label:"阅读笔记",selected:true,access:"readOnly"},
   {resource:{kind:"note",resourceId:"note"},label:"阅读笔记 · 440",selected:false,access:"readOnly"},
-  {resource:{kind:"paperPortrait",resourceId:"paper"},label:"文献画像",selected:true,access:"readOnly"},
+  {resource:{kind:"sourcePortrait",resourceId:"source"},label:"文献画像",selected:true,access:"readOnly"},
 ]}};
 const observations=vi.hoisted(()=>({open:true}));
 vi.mock("./AgentContextProvider",()=>({useAgentContextCandidates:()=>observations.open?[group]:[],useAgentContextSuggestions:()=>observations.open?[group]:[]}));
@@ -34,8 +34,8 @@ it.each(["label", "permission"])("retains a later recommendation %s change when 
   cleanup=async()=>{await act(async()=>root.unmount());host.remove();};
   await act(async()=>root.render(<Harness/>));
   recommendations.capture("request");
-  if(group.resource.kind!=="paperGroup") throw new Error("invalid fixture");
-  const later=change==="label"?{...group,label:"Updated paper"}:{...group,resource:{...group.resource,
+  if(group.resource.kind!=="sourceGroup") throw new Error("invalid fixture");
+  const later=change==="label"?{...group,label:"Updated source"}:{...group,resource:{...group.resource,
     parts:group.resource.parts.map((part,index)=>index===0?{...part,access:"readWrite"}:part)}};
   storage.setItem(recommendationDraftKey("fixture"),JSON.stringify([{item:later,selected:true}]));
   await act(async()=>recommendations.completeCommit("request"));
@@ -54,7 +54,7 @@ it("hides the configured recommendation after admission while preserving it in c
   }
   cleanup=async()=>{await act(async()=>root.unmount());host.remove();};
   await act(async()=>root.render(<Harness key="draft" initialPending/>));
-  expect(host.querySelector('[aria-label="推荐持续上下文 Fixture paper"]')).not.toBeNull();
+  expect(host.querySelector('[aria-label="推荐持续上下文 Fixture source"]')).not.toBeNull();
   await act(async()=>host.querySelector<HTMLButtonElement>("button")!.click());
   expect(host.querySelector('.agent-context-recommendation')).toBeNull();
   expect(readConversationContext("fixture").persistent).toHaveLength(1);
@@ -62,8 +62,8 @@ it("hides the configured recommendation after admission while preserving it in c
   expect(host.querySelector('.agent-context-recommendation')).toBeNull();
   await act(async()=>host.querySelector<HTMLButtonElement>('[aria-label="上下文管理"]')!.click());
   await act(async()=>vi.advanceTimersByTimeAsync(200));
-  expect(document.querySelector<HTMLInputElement>('[aria-label="使用 Fixture paper · paper.pdf"]')!.checked).toBe(true);
-  expect(document.querySelector<HTMLInputElement>('[aria-label="使用 Fixture paper · 阅读笔记"]')!.checked).toBe(true);
+  expect(document.querySelector<HTMLInputElement>('[aria-label="使用 Fixture source · source.pdf"]')!.checked).toBe(true);
+  expect(document.querySelector<HTMLInputElement>('[aria-label="使用 Fixture source · 阅读笔记"]')!.checked).toBe(true);
 });
 it("moves configured recommendations into context management and preserves reading-note exclusions",async()=>{
   vi.useFakeTimers();selectAppStorage(storage);
@@ -73,16 +73,16 @@ it("moves configured recommendations into context management and preserves readi
   cleanup=async()=>{await act(async()=>root.unmount());host.remove();};
   await act(async()=>root.render(<Harness/>));
   async function click(label:string){const button=document.querySelector<HTMLElement>(`[aria-label="${label}"]`);expect(button).not.toBeNull();await act(async()=>button!.click());}
-  await click("添加推荐上下文 Fixture paper");await click("上下文管理");await act(async()=>vi.advanceTimersByTimeAsync(200));
+  await click("添加推荐上下文 Fixture source");await click("上下文管理");await act(async()=>vi.advanceTimersByTimeAsync(200));
   const checked=(label:string)=>document.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!.checked;
-  expect(checked("使用 Fixture paper · paper.pdf")).toBe(true);expect(checked("使用 Fixture paper · 元数据")).toBe(true);expect(checked("使用 Fixture paper · 阅读笔记")).toBe(true);
-  await click("使用 Fixture paper · 元数据");expect(checked("使用 Fixture paper · 元数据")).toBe(false);
+  expect(checked("使用 Fixture source · source.pdf")).toBe(true);expect(checked("使用 Fixture source · 元数据")).toBe(true);expect(checked("使用 Fixture source · 阅读笔记")).toBe(true);
+  await click("使用 Fixture source · 元数据");expect(checked("使用 Fixture source · 元数据")).toBe(false);
   expect(host.querySelector('.agent-context-recommendation')).toBeNull();
-  await click("使用 Fixture paper");expect(checked("使用 Fixture paper · paper.pdf")).toBe(true);
-  expect(checked("使用 Fixture paper · 元数据")).toBe(true);
+  await click("使用 Fixture source");expect(checked("使用 Fixture source · source.pdf")).toBe(true);
+  expect(checked("使用 Fixture source · 元数据")).toBe(true);
   await act(async()=>{const summary=[...document.querySelectorAll("summary")].find(node=>node.textContent?.startsWith("排除项"));summary!.click();});
-  await click("排除 阅读笔记 · 440 note");expect(checked("排除 阅读笔记 · 440 note")).toBe(true);expect(checked("使用 Fixture paper · 阅读笔记")).toBe(true);
-  await click("使用 Fixture paper · paper.pdf");expect(checked("排除 阅读笔记 · 440 note")).toBe(true);
+  await click("排除 阅读笔记 · 440 note");expect(checked("排除 阅读笔记 · 440 note")).toBe(true);expect(checked("使用 Fixture source · 阅读笔记")).toBe(true);
+  await click("使用 Fixture source · source.pdf");expect(checked("排除 阅读笔记 · 440 note")).toBe(true);
 });
 it("hides the header recommendation after closing all resources while keeping selected resources in context management",async()=>{
   vi.useFakeTimers();selectAppStorage(storage);
@@ -92,21 +92,21 @@ it("hides the header recommendation after closing all resources while keeping se
   cleanup=async()=>{await act(async()=>root.unmount());host.remove();};
   const render=()=>act(async()=>root.render(<StrictMode><Harness/></StrictMode>));
   await render();
-  expect(host.querySelector('[aria-label="移除推荐上下文 Fixture paper"]')).not.toBeNull();
+  expect(host.querySelector('[aria-label="移除推荐上下文 Fixture source"]')).not.toBeNull();
   observations.open=false;await render();
   expect(host.querySelector('.agent-context-recommendation')).toBeNull();
   await act(async()=>host.querySelector<HTMLButtonElement>('[aria-label="上下文管理"]')!.click());
   await act(async()=>vi.advanceTimersByTimeAsync(200));
-  expect(document.querySelector<HTMLInputElement>('[aria-label="使用 Fixture paper · paper.pdf"]')!.checked).toBe(true);
-  expect(document.querySelector<HTMLInputElement>('[aria-label="使用 Fixture paper · 阅读笔记"]')!.checked).toBe(true);
+  expect(document.querySelector<HTMLInputElement>('[aria-label="使用 Fixture source · source.pdf"]')!.checked).toBe(true);
+  expect(document.querySelector<HTMLInputElement>('[aria-label="使用 Fixture source · 阅读笔记"]')!.checked).toBe(true);
   await act(async()=>document.querySelector<HTMLButtonElement>('[aria-label="关闭上下文管理"]')!.click());
   observations.open=true;await render();
-  expect(host.querySelector('[aria-label="移除推荐上下文 Fixture paper"]')).not.toBeNull();
+  expect(host.querySelector('[aria-label="移除推荐上下文 Fixture source"]')).not.toBeNull();
 });
 
 it.each([true,false])("saves a delayed directory change and navigates only while its owner is current: %s",async(current)=>{
   vi.useFakeTimers(); selectAppStorage(storage);
-  const project:AgentContextSelection={label:"Project",resource:{kind:"manuscript",resourceId:"project",groupAccess:"readWrite",newMemberAccess:"readWrite",parts:[]}};
+  const project:AgentContextSelection={label:"Project",resource:{kind:"workspace",resourceId:"project",groupAccess:"readWrite",newMemberAccess:"readWrite",parts:[]}};
   let release!:(value:{resourceId:string;title:string;path:string})=>void;
   const pending=new Promise<{resourceId:string;title:string;path:string}>(resolve=>{release=resolve;});
   const saveDirectory=vi.spyOn(contextDirectoryGateway,"set").mockReturnValue(pending);
@@ -134,7 +134,7 @@ it.each([true,false])("reports catalog failures through the original notificatio
   vi.useFakeTimers();selectAppStorage(storage);
   const failure=native?{code:"plugin_data_sql_failed",message:"文献上下文目录来源不可用。",
     packageKey:"a".repeat(64),phase:"read",safeCause:"sqlite_failure",
-    resourceId:"literature.context-catalog.papers",resourceVersion:1,sqliteExtendedCode:5}:"unavailable";
+    resourceId:"source.context-catalog.items",resourceVersion:1,sqliteExtendedCode:5}:"unavailable";
   const report=vi.spyOn(notify,"error").mockReturnValue("catalog-error");
   const host=document.createElement("div"),root=createRoot(host);document.body.append(host);
   const gateway={catalog:async()=>{throw failure;},search:async()=>[]};

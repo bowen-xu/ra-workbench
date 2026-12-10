@@ -174,7 +174,7 @@ it("does not restore an unidentified new conversation into another panel for the
   function Fixture() {
     const messages = useRef<HTMLDivElement>(null);
     return <><div ref={messages}><article data-agent-message-id="message"><div data-selectable-text><div className="agent-markdown">旧选段</div></div></article></div>
-      <AgentMessageSelectionAction root={messages} enabled scope='[null,"manuscript","same-resource"]' onAdd={added}/></>;
+      <AgentMessageSelectionAction root={messages} enabled scope='[null,"workspace","same-resource"]' onAdd={added}/></>;
   }
   try {
     await act(async () => root.render(<Fixture/>));

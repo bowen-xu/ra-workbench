@@ -72,8 +72,8 @@ it("normal plain-Markdown paste recognizes formulas, while code and ordinary HTM
  }
 });
 it("cross-message copy retains user reference identities and rich assistant formulas",async()=>{
- const draft=insertAgentReference({text:"read ",bindings:[]} as AgentInputDraft,{type:"mention",name:"文件",target:{kind:"file",sourceId:"paper",resourceId:"file",revision:"1"}});
- const wire=serializeAgentSourceReferences(draft,{kind:"manuscript",resourceId:"paper",conversationId:"chat"});
+ const draft=insertAgentReference({text:"read ",bindings:[]} as AgentInputDraft,{type:"mention",name:"文件",target:{kind:"file",sourceId:"source",resourceId:"file",revision:"1"}});
+ const wire=serializeAgentSourceReferences(draft,{kind:"workspace",resourceId:"source",conversationId:"chat"});
  const {host}=await mount(<div className="agent-transcript"><article className="agent-message user"><div className="agent-message-bubble"><AgentUserMessage message={{id:"user",role:"user",content:wire.text,userInput:wire.userInput}}/></div></article><article className="agent-message assistant"><div className="agent-message-bubble"><AgentMarkdown value={String.raw`回答 \(x_i\)。`}/></div></article></div>);
  const start=host.querySelector('.agent-user-message-text')!,end=host.querySelector('.agent-markdown')!,range=document.createRange();
  range.setStartBefore(start);range.setEndAfter(end);

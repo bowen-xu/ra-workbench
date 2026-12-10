@@ -19,10 +19,10 @@ it("invalidates host work when its binding changes or unmounts", async () => {
   const container = document.createElement("div");
   const root = createRoot(container);
   try {
-    await act(async () => root.render(<Probe identity="paper-a" onGuard={onGuard} />));
+    await act(async () => root.render(<Probe identity="source-a" onGuard={onGuard} />));
     const first = guards.at(-1)!;
     expect(first()).toBe(true);
-    await act(async () => root.render(<Probe identity="paper-b" onGuard={onGuard} />));
+    await act(async () => root.render(<Probe identity="source-b" onGuard={onGuard} />));
     const second = guards.at(-1)!;
     expect(first()).toBe(false);
     expect(second()).toBe(true);

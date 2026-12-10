@@ -168,7 +168,7 @@ it("offers declared capabilities only while their provider is ready and never re
   const workbench = await activate(provider);
   const selected = getOptionalCapability<{get(id: string): Promise<{id: string}>}>("source.citations", 1)!;
   expect(Object.keys(selected)).toEqual(["get"]);
-  await expect(selected.get("paper")).resolves.toEqual({id: "paper"});
+  await expect(selected.get("source")).resolves.toEqual({id: "source"});
   await workbench.deactivate("renamed-library");
   expect(getOptionalCapability<{get(id: string): Promise<{id: string}>}>("source.citations", 1)).toBeUndefined();
   await expect(selected.get("later")).rejects.toMatchObject({code: "plugin_capability_ended", capability: "source.citations", pluginId: "renamed-library", packageKey: key});

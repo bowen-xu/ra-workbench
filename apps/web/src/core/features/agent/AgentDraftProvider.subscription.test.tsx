@@ -10,7 +10,7 @@ it("subscribes the composer to text without rerendering its execution host and s
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div"); document.body.append(host);
   const root = createRoot(host), store = new ConversationDraftStore(), submitted = vi.fn();
-  const scope = {hostKind:"manuscript" as const, hostId:"m", conversationId:"c"};
+  const scope = {hostKind:"workspace" as const, hostId:"m", conversationId:"c"};
   let renders = 0;
   function Runtime() {
     renders++;

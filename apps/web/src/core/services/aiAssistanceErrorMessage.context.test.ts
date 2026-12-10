@@ -15,7 +15,7 @@ function failure(source: unknown, code = "DATA_SQL_UNAVAILABLE") {
 }
 
 describe("ordinary context preparation provenance", () => {
-  it("retains actual Core and Native identities without manufacturing a manuscript identity", () => {
+  it("retains actual Core and Native identities without manufacturing a workspace identity", () => {
     const value = failure({kind: "nativeFailure", error: {
       pluginId: "project_fixture", code: "plugin_host_exited", message: "写作来源宿主已退出。",
       packageKey: "a".repeat(64), instanceId: instance, requestId: nativeRequest, exitCode: 43,
@@ -26,7 +26,7 @@ describe("ordinary context preparation provenance", () => {
       `requestId=${request}`, `instanceId=${instance}`, `nativeRequestId=${nativeRequest}`, `packageKey=${"a".repeat(64)}`, "exitCode=43"]) {
       expect(message).toContain(part);
     }
-    expect(message).not.toMatch(/manuscriptId=|inputId=|private|authorization|rawStderr/u);
+    expect(message).not.toMatch(/resourceId=|inputId=|private|authorization|rawStderr/u);
     expect(decodeAgentSqlImmediateFailure(value)?.code).toBe("DATA_SQL_UNAVAILABLE");
   });
 

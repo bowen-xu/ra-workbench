@@ -20,7 +20,7 @@ it("reuses an invisible local draft and only allows creation in the current view
     rename: vi.fn(), renameStatus: vi.fn(),
   };
   try {
-    await act(async () => root.render(<BoundConversationList binding={{ kind: "manuscript", resourceId: "draft" }} selectedId={null} onSelect={onSelect} catalog={catalog} />));
+    await act(async () => root.render(<BoundConversationList binding={{ kind: "workspace", resourceId: "draft" }} selectedId={null} onSelect={onSelect} catalog={catalog} />));
     const create = container.querySelector<HTMLButtonElement>('[aria-label="新对话"]');
     await act(async () => { create?.click(); create?.click(); });
     expect(onSelect).toHaveBeenCalledTimes(2);
@@ -47,7 +47,7 @@ it("does not select a conversation after its host has unmounted", async () => {
   const secondRoot = createRoot(container);
   const onSelect = vi.fn();
   const catalog: AgentCatalogGateway = { list: vi.fn(async () => ({ schemaVersion: 1 as const, conversations: [], next: null })), rename: vi.fn(), renameStatus: vi.fn() };
-  await act(async () => secondRoot.render(<BoundConversationList binding={{ kind: "manuscript", resourceId: "original" }} selectedId={null} onSelect={onSelect} catalog={catalog} />));
+  await act(async () => secondRoot.render(<BoundConversationList binding={{ kind: "workspace", resourceId: "original" }} selectedId={null} onSelect={onSelect} catalog={catalog} />));
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="新对话"]')?.click());
   await act(async () => secondRoot.unmount());
   expect(onSelect).toHaveBeenCalledWith(expect.any(String), false, undefined, true);
@@ -66,7 +66,7 @@ it.each([false, true])("updates a renamed row without selecting it and refreshes
   const onSelect = vi.fn();
   const onRefreshSelected = vi.fn();
   try {
-    await act(async () => root.render(<BoundConversationList binding={{ kind: "manuscript", resourceId: "draft" }} selectedId={selected ? conversation.id : null} onSelect={onSelect} onRefreshSelected={onRefreshSelected} metadata={metadata} catalog={{ list, rename, renameStatus: vi.fn() }} />));
+    await act(async () => root.render(<BoundConversationList binding={{ kind: "workspace", resourceId: "draft" }} selectedId={selected ? conversation.id : null} onSelect={onSelect} onRefreshSelected={onRefreshSelected} metadata={metadata} catalog={{ list, rename, renameStatus: vi.fn() }} />));
     onRefreshSelected.mockClear();
     await act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("加载更多"))!.click());
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!.click());
@@ -87,7 +87,7 @@ it.each([false, true])("updates a renamed row without selecting it and refreshes
 });
 
 it.each([
-  ["manuscript", "搜索当前稿件的对话"], ["paper", "搜索当前文献的对话"],
+  ["workspace", "搜索当前对象的对话"], ["source", "搜索当前对象的对话"],
   ["note", "搜索当前笔记的对话"], ["readingNote", "搜索当前阅读笔记的对话"],
 ] as const)("keeps the search label and catalog scope aligned for %s", async (kind, label) => {
   const container = document.createElement("div"), root = createRoot(container);
@@ -111,8 +111,8 @@ it("re-reads a selected conversation when a paginated list temporarily omits it"
   const metadata = { read: vi.fn(async () => conversation) };
   const container = document.createElement("div"); document.body.append(container); const root = createRoot(container);
   try {
-    await act(async () => root.render(<BoundConversationList binding={{ kind: "manuscript", resourceId: "draft" }} selectedId={id} onSelect={vi.fn()} catalog={catalog} metadata={metadata} />));
-    expect(metadata.read).toHaveBeenCalledWith({ id, binding: { kind: "manuscript", resourceId: "draft" } });
+    await act(async () => root.render(<BoundConversationList binding={{ kind: "workspace", resourceId: "draft" }} selectedId={id} onSelect={vi.fn()} catalog={catalog} metadata={metadata} />));
+    expect(metadata.read).toHaveBeenCalledWith({ id, binding: { kind: "workspace", resourceId: "draft" } });
     expect(container.querySelector(`[data-conversation-id="${id}"]`)).not.toBeNull();
     expect(container.textContent).toContain("恢复中的对话");
   } finally { await act(async () => root.unmount()); container.remove(); }
@@ -126,7 +126,7 @@ it("shows pin and archive actions and opens the remaining actions from a context
   const container = document.createElement("div"); document.body.append(container); const root = createRoot(container);
   const catalog: AgentCatalogGateway = { list: vi.fn(async () => ({ schemaVersion: 1 as const, conversations, next: null })), rename: vi.fn(), renameStatus: vi.fn() };
   try {
-    await act(async () => root.render(<BoundConversationList binding={{ kind: "manuscript", resourceId: "pin-test" }} selectedId={null} onSelect={vi.fn()} catalog={catalog} />));
+    await act(async () => root.render(<BoundConversationList binding={{ kind: "workspace", resourceId: "pin-test" }} selectedId={null} onSelect={vi.fn()} catalog={catalog} />));
     expect(container.querySelector('[aria-label="置顶对话"]')).not.toBeNull();
     expect(container.querySelector('[aria-label="归档对话"]')).not.toBeNull();
     await act(async () => container.querySelector<HTMLButtonElement>('[data-conversation-id="second"] [aria-label="置顶对话"]')?.click());
@@ -142,7 +142,7 @@ it("uses permanent delete actions instead of pinning in the archived view", asyn
   const container = document.createElement("div"); const root = createRoot(container);
   const catalog: AgentCatalogGateway = { list: vi.fn(async () => ({ schemaVersion: 1 as const, conversations: [conversation], next: null })), rename: vi.fn(), renameStatus: vi.fn() };
   try {
-    await act(async () => root.render(<BoundConversationList binding={{ kind: "manuscript", resourceId: "archived-test" }} selectedId={null} onSelect={vi.fn()} catalog={catalog} />));
+    await act(async () => root.render(<BoundConversationList binding={{ kind: "workspace", resourceId: "archived-test" }} selectedId={null} onSelect={vi.fn()} catalog={catalog} />));
     await act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.getAttribute("aria-label") === "查看归档对话")?.click());
     expect(container.querySelector('[aria-label="永久删除对话"]')).not.toBeNull();
     expect(container.querySelector('[aria-label="置顶对话"]')).toBeNull();

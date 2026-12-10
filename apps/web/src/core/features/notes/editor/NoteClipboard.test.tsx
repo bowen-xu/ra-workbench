@@ -136,13 +136,13 @@ describe("note selection clipboard", () => {
       editor.updateBlock("first", { type: "codeBlock", content: "before\n\nafter" });
       editor.updateBlock("last", { content: [
         { type: "text", text: "See ", styles: {} },
-        { type: "researchMention", props: { labelSnapshot: "Paper", targetKind: "paper", targetId: "paper" }, content: [{type:"text",text:"@Paper",styles:{}}] },
+        { type: "researchMention", props: { labelSnapshot: "Source", targetKind: "source", targetId: "source" }, content: [{type:"text",text:"@Source",styles:{}}] },
         { type: "text", text: " and ", styles: {} },
         { type: "inlineFormula", props: { source: "x^2" } },
       ] });
     });
     const doc = editor.prosemirrorView.state.doc;
-    expect(noteClipboardText(doc.slice(0, doc.content.size))).toBe("before\n\nafter\n\nSee @Paper and x^2\n\nChild text");
+    expect(noteClipboardText(doc.slice(0, doc.content.size))).toBe("before\n\nafter\n\nSee @Source and x^2\n\nChild text");
     await act(async () => selectText(editor, "first", "first", 0, 13));
     expect(copy().get("text/plain")).toBe("before\n\nafter");
   });

@@ -66,7 +66,7 @@ async function setup(priority?: number, readerView = "library") {
   const ObjectActions = () => null;
   const readActiveTabId = vi.fn(() => "pdf:restored");
   const activate: RuntimePluginModule["activate"] = context => {
-    context.registerView({id: readerView, title: "Literature", icon: LibraryIcon, sourceRole: "reader", ...(priority === undefined ? {} : {priority}), restore: {homeTabId: "library", readActiveTabId},
+    context.registerView({id: readerView, title: "Catalog", icon: LibraryIcon, sourceRole: "reader", ...(priority === undefined ? {} : {priority}), restore: {homeTabId: "library", readActiveTabId},
       sourceActions: {ObjectActions}, render: props => {host = props.workspace; return null;}});
   };
   const node = document.createElement("div"); document.body.append(node);
@@ -79,7 +79,7 @@ async function setup(priority?: number, readerView = "library") {
   const remount = () => act(async () => root.render(<WorkbenchApp key={++mount} composition={assembleWorkbench([])} runtimePlugins={workbench}/>));
   return {workbench, node, read, start, remount, readActiveTabId};
 }
-const source: ReadingNoteSource = {paperId: "synthetic-paper", paperTitle: "Synthetic paper", attachmentId: "attachment",
+const source: ReadingNoteSource = {sourceId: "synthetic-source", sourceTitle: "Synthetic source", attachmentId: "attachment",
   contentSha256: "a".repeat(64), pageIndex: 0, rects: [], quoteExact: "", quotePrefix: "", quoteSuffix: "", state: "page_only"};
 const inspect = (detail: {source: ReadingNoteSource; resolve: () => void; reject: (reason: Error) => void}) =>
   window.dispatchEvent(new CustomEvent("research-assistant:inspect-reading-source", {detail}));
@@ -143,7 +143,7 @@ it("renders navigation by configured priority while registration order remains i
   });
   expect(workbench.views.getSnapshot().map(view => view.id)).toEqual(["library", "writing", "notes"]);
   expect([...node.querySelectorAll("button.nav-item")].map(button => button.getAttribute("aria-label")))
-    .toEqual(["Literature", "笔记", "写作", "设置"]);
+    .toEqual(["Catalog", "笔记", "写作", "设置"]);
 });
 
 it("draws the icon a plugin declares, a neutral one otherwise, and keeps settings at the end", async () => {
@@ -158,7 +158,7 @@ it("draws the icon a plugin declares, a neutral one otherwise, and keeps setting
   error.mockRestore();
   const icon = (label: string) => node.querySelector(`button.nav-item[aria-label="${label}"] svg`);
   expect(icon("Own")?.getAttribute("data-own-icon")).toBe("22/1.6");
-  expect(icon("Literature")?.getAttribute("data-library-icon")).toBe("22");
+  expect(icon("Catalog")?.getAttribute("data-library-icon")).toBe("22");
   expect(icon("Plain")?.classList.contains("lucide-puzzle")).toBe(true);
   expect(icon("Failing")?.classList.contains("lucide-puzzle")).toBe(true);
   expect(icon("设置")?.classList.contains("lucide-settings")).toBe(true);
@@ -207,12 +207,12 @@ it("uses stable navigation IDs for equal default priorities independently of lab
     alpha = workbench.views.register("fixture", {id: "alpha", title: "Z label", priority: 0, render: () => null});
   });
   const labels = () => [...node.querySelectorAll("button.nav-item")].map(button => button.getAttribute("aria-label"));
-  expect(labels()).toEqual(["Z label", "A label", "Literature", "设置"]);
+  expect(labels()).toEqual(["Z label", "A label", "Catalog", "设置"]);
   await act(async () => {await alpha.dispose();});
   await act(async () => {
     alpha = workbench.views.register("fixture", {id: "alpha", title: "Z label", render: () => null});
   });
-  expect(labels()).toEqual(["Z label", "A label", "Literature", "设置"]);
+  expect(labels()).toEqual(["Z label", "A label", "Catalog", "设置"]);
   expect(workbench.views.getSnapshot().map(view => view.id)).toEqual(["library", "beta", "alpha"]);
 });
 
@@ -227,9 +227,9 @@ it("passes the actual App tab, source and item callbacks through the registered 
   await act(async () => read().onSessionsChanged([], "library"));
   expect(read().navigationTabId).toBe("library");
   await act(async () => window.dispatchEvent(new CustomEvent("research-assistant:open-research-target", {
-    detail: {kind: "paper", id: "synthetic-paper", labelSnapshot: "Synthetic paper"},
+    detail: {kind: "source", id: "synthetic-source", labelSnapshot: "Synthetic source"},
   })));
-  expect(read().openItemId).toBe("synthetic-paper");
+  expect(read().openItemId).toBe("synthetic-source");
   await act(async () => read().onItemOpened()); expect(read().openItemId).toBeUndefined();
   const resolve = vi.fn(), reject = vi.fn();
   await act(async () => inspect({source, resolve, reject}));

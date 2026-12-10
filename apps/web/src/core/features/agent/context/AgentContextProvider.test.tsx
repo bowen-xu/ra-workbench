@@ -10,8 +10,8 @@ vi.mock("../../../services/agentContextGateway",()=>({agentContextGateway:{recom
 it("does not broadcast candidate changes to passive resource observers",async()=>{
   (globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
   const root=createRoot(document.createElement("div")), passive=vi.fn();
-  const Passive=memo(function Passive(){passive();useAgentContextCandidate({label:"Hidden",resource:{kind:"paper",resourceId:"hidden"}},false);return null;});
-  function Current({id}:{id:string}){useAgentContextCandidate({label:id,resource:{kind:"paper",resourceId:id}});return null;}
+  const Passive=memo(function Passive(){passive();useAgentContextCandidate({label:"Hidden",resource:{kind:"source",resourceId:"hidden"}},false);return null;});
+  function Current({id}:{id:string}){useAgentContextCandidate({label:id,resource:{kind:"source",resourceId:id}});return null;}
   recommend.mockImplementation(async (value:AgentContextSelection)=>value);
   const render=(id:string)=>act(async()=>root.render(<AgentContextProvider><Passive/><Current id={id}/></AgentContextProvider>));
   try {
@@ -20,11 +20,11 @@ it("does not broadcast candidate changes to passive resource observers",async()=
   } finally {await act(async()=>root.unmount());recommend.mockReset();}
 });
 
-it.each(["note","manuscriptFile"] as const)("recommends the writable managed group for an opened %s",async kind=>{
+it.each(["note","workspaceFile"] as const)("recommends the writable managed group for an opened %s",async kind=>{
   (globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
   const host=document.createElement("div"),root=createRoot(host);document.body.append(host);
   const leaf:AgentContextSelection={label:"Current",resource:kind==="note"?{kind,resourceId:"id"}:{kind,resourceId:"id",path:"main.tex"}};
-  const group:AgentContextSelection={label:"Group",resource:{kind:kind==="note"?"noteGroup":"manuscript",resourceId:"id",groupAccess:"readWrite",newMemberAccess:"readWrite",parts:[]}};
+  const group:AgentContextSelection={label:"Group",resource:{kind:kind==="note"?"noteGroup":"workspace",resourceId:"id",groupAccess:"readWrite",newMemberAccess:"readWrite",parts:[]}};
   recommend.mockResolvedValue(group);
   let observed:readonly AgentContextSelection[]=[];
   function Current(){useAgentContextCandidate(leaf);return null;}
@@ -40,18 +40,18 @@ it("switches activation without expiry queries and refreshes on focus or changed
   (globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
   const clock=vi.spyOn(Date,"now").mockReturnValue(100);
   const host=document.createElement("div"),root=createRoot(host);document.body.append(host);
-  const leaf=(id:string):AgentContextSelection=>({label:id,resource:{kind:"paper",resourceId:id,attachmentId:"pdf"}});
-  const group=(id:string):AgentContextSelection=>({label:id,resource:{kind:"paperGroup",resourceId:id,groupAccess:"readWrite",parts:[]}});
+  const leaf=(id:string):AgentContextSelection=>({label:id,resource:{kind:"source",resourceId:id,attachmentId:"pdf"}});
+  const group=(id:string):AgentContextSelection=>({label:id,resource:{kind:"sourceGroup",resourceId:id,groupAccess:"readWrite",parts:[]}});
   recommend.mockImplementation(async(value:AgentContextSelection)=>group(value.resource.resourceId));
   let activeRows:readonly AgentContextSelection[]=[],suggestions:readonly AgentContextSelection[]=[];
   function Current({active,id}:{active:boolean;id:string}){useAgentContextCandidate(leaf(id),active);return null;}
   function Observe(){activeRows=useAgentContextCandidates();suggestions=useAgentContextSuggestions();return null;}
-  const render=(active:boolean,id="paper")=>act(async()=>root.render(<AgentContextProvider><Current active={active} id={id}/><Observe/></AgentContextProvider>));
+  const render=(active:boolean,id="source")=>act(async()=>root.render(<AgentContextProvider><Current active={active} id={id}/><Observe/></AgentContextProvider>));
   try {
     await render(true);expect(recommend).toHaveBeenCalledTimes(1);
     for(let i=0;i<4;i++){
-      await render(false);expect(activeRows).toEqual([]);expect(suggestions).toEqual([group("paper")]);
-      await render(true);expect(activeRows).toEqual([group("paper")]);
+      await render(false);expect(activeRows).toEqual([]);expect(suggestions).toEqual([group("source")]);
+      await render(true);expect(activeRows).toEqual([group("source")]);
     }
     expect(recommend).toHaveBeenCalledTimes(1);
     clock.mockReturnValue(5_101);await render(false);await render(true);

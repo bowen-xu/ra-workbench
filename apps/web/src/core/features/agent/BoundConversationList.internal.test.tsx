@@ -7,7 +7,7 @@ vi.mock("../../services/notifications", () => ({notify: {error: vi.fn(), success
 (globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
 
 it("separates internal chats, selection recovery, search and archives while keeping them selectable", async () => {
-  const internal = {id: "internal", title: "结构化阅读 · Paper", internal: true, archived: false, durableCount: 5,
+  const internal = {id: "internal", title: "结构化阅读 · Source", internal: true, archived: false, durableCount: 5,
     createdAt: "2026-10-17T00:00:00.000Z", updatedAt: "2026-10-17T00:00:00.000Z"};
   const list = vi.fn(async (request) => ({schemaVersion: 1 as const, conversations: request.internal && !request.archived ? [internal] : [], next: null}));
   const search = vi.fn(async request => ({schemaVersion: 1 as const, hits: [{conversation: internal, excerpt: request.term,
@@ -26,11 +26,11 @@ it("separates internal chats, selection recovery, search and archives while keep
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="搜索对话"]')!.click());
     const input = container.querySelector<HTMLInputElement>('input[type="search"]')!;
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Paper");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Source");
       input.dispatchEvent(new Event("input", {bubbles: true}));
     });
     await act(async () => input.closest("form")!.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true})));
-    expect(search).toHaveBeenLastCalledWith(expect.objectContaining({term: "Paper", scope: expect.objectContaining({internal: true})}));
+    expect(search).toHaveBeenLastCalledWith(expect.objectContaining({term: "Source", scope: expect.objectContaining({internal: true})}));
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="查看归档对话"]')!.click());
     expect(search).toHaveBeenLastCalledWith(expect.objectContaining({scope: expect.objectContaining({internal: true, archived: true})}));
     expect(container.querySelector('[aria-label="清空归档"]')).not.toBeNull();

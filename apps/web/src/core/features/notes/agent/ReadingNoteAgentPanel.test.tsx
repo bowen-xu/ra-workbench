@@ -31,7 +31,7 @@ let container:HTMLDivElement;
 let root:ReturnType<typeof createRoot>;
 function note(revision=3,id=readingNoteId):ReadingNoteBlock {
   return {id,noteType:"annotation",body:"Saved interpretation",color:"#ffcc00",status:"active",isFavorite:false,revision,projectIds:[],tagIds:[],createdAt:"now",updatedAt:"now",
-    source:{paperId:"paper",paperTitle:"Synthetic reading",attachmentId:"pdf",contentSha256:"a".repeat(64),pageIndex:2,rects:[],quoteExact:"Retained quotation",quotePrefix:"",quoteSuffix:"",state:"unavailable"}};
+    source:{sourceId:"source",sourceTitle:"Synthetic reading",attachmentId:"pdf",contentSha256:"a".repeat(64),pageIndex:2,rects:[],quoteExact:"Retained quotation",quotePrefix:"",quoteSuffix:"",state:"unavailable"}};
 }
 async function render(isSaved=true,revision=3,id=readingNoteId,autoDispatch=false) {
   await act(async()=>root.render(<StrictMode><AgentDraftProvider><ReadingNoteAgentPanel note={note(revision,id)} isSaved={isSaved} autoDispatch={autoDispatch}/></AgentDraftProvider></StrictMode>));

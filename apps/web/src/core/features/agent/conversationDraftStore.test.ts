@@ -6,7 +6,7 @@ import {registerStoragePersistence} from "../../runtime/storagePersistence";
 import {releaseRemovedEvidence} from "./evidenceImageGateway";
 vi.mock("./evidenceImageGateway", () => ({releaseRemovedEvidence: vi.fn()}));
 afterEach(() => vi.clearAllMocks());
-const scope: ConversationDraftScope = {hostKind: "manuscript", hostId: "original-host", conversationId: "original-chat"};
+const scope: ConversationDraftScope = {hostKind: "workspace", hostId: "original-host", conversationId: "original-chat"};
 const key = conversationDraftKey(scope), storageKey = "research-assistant.agent-drafts.v1";
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const skill: AgentReferenceInput = {type: "skill", name: "review", identity: {environment_id: "app", source_id: "review/SKILL.md", revision: "v1"}};

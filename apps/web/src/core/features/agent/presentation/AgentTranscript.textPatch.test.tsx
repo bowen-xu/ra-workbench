@@ -51,7 +51,7 @@ it("keeps the file owner summary without duplicating applied file receipts, reta
     const receipt = { ...result("one", "mixed"), content: JSON.stringify({ targets: [
       { path: "source://file", status: "applied", name: "file", message: "copy updated" },
       { path: "source://notes/note", status: "proposed", name: "note", proposalId: "proposal", message: "candidate updated" },
-      { path: "source://library/paper/portrait", status: "applied", name: "画像", changeId: "change", message: "saved", structuredResource: { resourceId: "portrait", revision: 1 } },
+      { path: "source://library/source/portrait", status: "applied", name: "画像", changeId: "change", message: "saved", structuredResource: { resourceId: "portrait", revision: 1 } },
       { path: "source://notes/denied", status: "failed", name: "denied", message: "conflict" },
     ] }) };
     await view.render([messages[0]!, receipt, messages[2]!], false, attachment, () => new Set(["source://file"]));

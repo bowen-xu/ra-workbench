@@ -21,23 +21,23 @@ it("never exposes the previous conversation's ready state during a scope switch"
   }finally{await act(async()=>root.unmount());container.remove();}
 });
 
-it("uses the scoped registry for a manuscript and never falls back to the context sender",async()=>{
-  const id="11111111-1111-4111-8111-111111111111",turn="22222222-2222-4222-8222-222222222222",epoch="33333333-3333-4333-8333-333333333333",input="44444444-4444-4444-8444-444444444444",manuscript="55555555-5555-4555-8555-555555555555";
+it("uses the scoped registry for a workspace and never falls back to the context sender",async()=>{
+  const id="11111111-1111-4111-8111-111111111111",turn="22222222-2222-4222-8222-222222222222",epoch="33333333-3333-4333-8333-333333333333",input="44444444-4444-4444-8444-444444444444",workspace="55555555-5555-4555-8555-555555555555";
   const contextSend=vi.fn(),scopedSend=vi.fn(async()=>({}));
   const prepare=vi.fn(async(intent:AgentSteeringHandoffIntent)=>({schemaVersion:1 as const,operationId:intent.operationId,conversationId:id,family:"agent.steering.handoff.prepare" as const,epoch,sqlFence:"0",replayed:false,result:null}));
   const handoff={read:async()=>({schemaVersion:1 as const,conversationId:id,epoch,items:[]}),prepare,
     finish:async()=>{throw Error("unexpected");},release:async()=>{throw Error("unexpected");},cancelUnregistered:async()=>{throw Error("unexpected");},resolution:async()=>"unconfirmed" as const} satisfies AgentSteeringHandoffGateway;
   const gateway={steer:contextSend,steeringHandoff:handoff} as unknown as AgentContextGateway;
-  const registry=new AgentSteeringHandoffRegistry(handoff,scopedSend,()=>crypto.randomUUID(),scope=>scope.kind==="manuscript");
+  const registry=new AgentSteeringHandoffRegistry(handoff,scopedSend,()=>crypto.randomUUID(),scope=>scope.kind==="workspace");
   let hook!:ReturnType<typeof useConversationSteeringHandoff>;
-  function Harness({useRegistry}:{useRegistry:boolean}){hook=useConversationSteeringHandoff(id,gateway,useRegistry?registry:undefined,true,createAgentConversationProjection(id),()=>undefined,{kind:"manuscript",manuscriptId:manuscript});return null;}
+  function Harness({useRegistry}:{useRegistry:boolean}){hook=useConversationSteeringHandoff(id,gateway,useRegistry?registry:undefined,true,createAgentConversationProjection(id),()=>undefined,{kind:"workspace",resourceId:workspace});return null;}
   const container=document.createElement("div"),root=createRoot(container);document.body.append(container);
   try{
     await act(async()=>root.render(<Harness useRegistry={false}/>));expect(hook.available).toBe(false);
     await act(async()=>root.render(<Harness useRegistry/>));await vi.waitFor(()=>expect(hook.state?.phase).toBe("ready"));
     await act(async()=>{await hook.submit({schemaVersion:1,conversationId:id,revision:0,paused:false,preparingInputId:null,inputs:[{inputId:input,text:"queued"}]},turn,input);});
-    expect(prepare).toHaveBeenCalledWith(expect.objectContaining({scope:{kind:"manuscript",manuscriptId:manuscript}}));
-    expect(scopedSend).toHaveBeenCalledWith(expect.objectContaining({conversationId:id,turnId:turn}),{kind:"manuscript",manuscriptId:manuscript});
+    expect(prepare).toHaveBeenCalledWith(expect.objectContaining({scope:{kind:"workspace",resourceId:workspace}}));
+    expect(scopedSend).toHaveBeenCalledWith(expect.objectContaining({conversationId:id,turnId:turn}),{kind:"workspace",resourceId:workspace});
     expect(contextSend).not.toHaveBeenCalled();
   }finally{await act(async()=>root.unmount());registry.dispose();container.remove();}
 });
@@ -51,7 +51,7 @@ it("rejects a registry from a different data gateway even when conversation IDs 
   const registry=new AgentSteeringHandoffRegistry(other,async()=>({}),()=>crypto.randomUUID(),()=>true);
   const gateway={steer:vi.fn(),steeringHandoff:handoff} as unknown as AgentContextGateway;
   let hook!:ReturnType<typeof useConversationSteeringHandoff>;
-  function Harness(){hook=useConversationSteeringHandoff(id,gateway,registry,true,createAgentConversationProjection(id),()=>undefined,{kind:"manuscript",manuscriptId:epoch});return null;}
+  function Harness(){hook=useConversationSteeringHandoff(id,gateway,registry,true,createAgentConversationProjection(id),()=>undefined,{kind:"workspace",resourceId:epoch});return null;}
   const container=document.createElement("div"),root=createRoot(container);
   try{
     await act(async()=>root.render(<Harness/>));
@@ -89,7 +89,7 @@ it("does not reuse a prior queue synchronization when the owner changes for the 
   }finally{await act(async()=>root.unmount());first.registry.dispose();second.registry.dispose();container.remove();}
 });
 
-it("passes a manuscript instance predicate through the real hook and retains a prepared handoff for recovery",async()=>{
+it("passes a workspace instance predicate through the real hook and retains a prepared handoff for recovery",async()=>{
   const id="11111111-1111-4111-8111-111111111111",turn="22222222-2222-4222-8222-222222222222",epoch="33333333-3333-4333-8333-333333333333",input="44444444-4444-4444-8444-444444444444";
   let disabled=false,release!:()=>void;
   let registered:AgentSteeringHandoffIntent|null=null;
@@ -101,11 +101,11 @@ it("passes a manuscript instance predicate through the real hook and retains a p
   });
   const handoff={read:async()=>({schemaVersion:1 as const,conversationId:id,epoch,items:registered?[{intent:registered,proof:proof(registered),history:"unconfirmed" as const}]:[]}),prepare,
     finish:async()=>{throw Error("unexpected");},release:async()=>{throw Error("unexpected");},cancelUnregistered:async()=>{throw Error("unexpected");},resolution:async()=>"unconfirmed" as const} satisfies AgentSteeringHandoffGateway;
-  const send=vi.fn(async()=>({})),registry=new AgentSteeringHandoffRegistry(handoff,send,()=>crypto.randomUUID(),scope=>scope.kind==="manuscript");
+  const send=vi.fn(async()=>({})),registry=new AgentSteeringHandoffRegistry(handoff,send,()=>crypto.randomUUID(),scope=>scope.kind==="workspace");
   const gateway={steer:vi.fn(),steeringHandoff:handoff} as unknown as AgentContextGateway;
   const projection=createAgentConversationProjection(id),onSettled=()=>undefined,isDisabled=()=>disabled;
   let hook!:ReturnType<typeof useConversationSteeringHandoff>;
-  function Harness(){hook=useConversationSteeringHandoff(id,gateway,registry,true,projection,onSettled,{kind:"manuscript",manuscriptId:epoch},0,isDisabled);return null;}
+  function Harness(){hook=useConversationSteeringHandoff(id,gateway,registry,true,projection,onSettled,{kind:"workspace",resourceId:epoch},0,isDisabled);return null;}
   const root=createRoot(document.createElement("div"));
   try{
     await act(async()=>root.render(<Harness/>));await vi.waitFor(()=>expect(hook.state?.phase).toBe("ready"));

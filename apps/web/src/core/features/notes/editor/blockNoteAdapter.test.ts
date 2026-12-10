@@ -70,7 +70,7 @@ describe("BlockNote adapter", () => {
     }]};
     const projected=noteDocumentToBlockNote(document,{
       paragraph:{propSchema:{textColor:{default:"default"}}},
-      referenceLink:{propSchema:{referenceType:{default:"researchObjectReference"},targetKind:{default:"paper"},targetId:{default:""},labelSnapshot:{default:""},quoteSnapshot:{default:""}}},
+      referenceLink:{propSchema:{referenceType:{default:"researchObjectReference"},targetKind:{default:"source"},targetId:{default:""},labelSnapshot:{default:""},quoteSnapshot:{default:""}}},
     });
     expect(projected[0]!.props).toEqual({textColor:"red"});
     expect(projected[0]!.children?.[0]?.props).toEqual({referenceType:"readingNoteReference",targetKind:"reading_note",targetId:"reading",labelSnapshot:"label",quoteSnapshot:"quote"});
@@ -97,7 +97,7 @@ describe("BlockNote adapter", () => {
           id: noteBlockId("paragraph"), type: "paragraph", props: {},
           content: { kind: "inline", items: [
             { type: "link", href: "https://example.test", content: [{ type: "text", text: "链接", styles: ["underline"] }] },
-            { type: "mention", targetKind: "paper", targetId: "paper-1", labelSnapshot: "论文" },
+            { type: "mention", targetKind: "source", targetId: "source-1", labelSnapshot: "论文" },
             { type: "mention", targetKind: "note_page", targetId: "page-2", labelSnapshot: "页面" },
             { type: "mention", targetKind: "reading_note", targetId: "reading-1", labelSnapshot: "阅读笔记" },
           ] }, children: [{
@@ -145,7 +145,7 @@ describe("BlockNote adapter", () => {
         },
         {
           id: noteBlockId("reference"), type: "readingNoteReference", props: {},
-          content: { kind: "reference", targetKind: "reading_note", targetId: "reading-1", labelSnapshot: "Paper", quoteSnapshot: "Quote" }, children: [],
+          content: { kind: "reference", targetKind: "reading_note", targetId: "reading-1", labelSnapshot: "Source", quoteSnapshot: "Quote" }, children: [],
         },
         {
           id: noteBlockId("research-reference"), type: "researchObjectReference", props: {},

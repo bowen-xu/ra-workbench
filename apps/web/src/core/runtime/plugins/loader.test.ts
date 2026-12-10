@@ -261,7 +261,7 @@ it("drops records for absent packages and treats a changed package hash as a new
 function nativeManifest(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   const {entry: _entry, styles: _styles, uiRuntime: _uiRuntime, ...metadata} = manifest("project_fixture");
   return {...metadata, formatVersion: 2,
-    native: {protocolVersion: 1, os: "macos", arch: "aarch64", entry: "native/writing-host"},
+    native: {protocolVersion: 1, os: "macos", arch: "aarch64", entry: "native/editor-host"},
     provides: [{id: "writing.import-preview", version: 1}], ...overrides};
 }
 
@@ -275,7 +275,7 @@ it("preflights native packages through the same dependency and capability resolv
   expect(resolved.packages.map(pkg => [pkg.packageKey, pkg.manifest.id])).toEqual([
     [key(2), "project_fixture"], [key(1), "consumer"],
   ]);
-  expect(resolved.packages[0]?.manifest.native?.entry).toBe("native/writing-host");
+  expect(resolved.packages[0]?.manifest.native?.entry).toBe("native/editor-host");
   expect(resolved.bindings).toEqual([
     {pluginId: "consumer", capabilityId: "writing.import-preview", version: 1, provider: "project_fixture"},
   ]);
@@ -295,10 +295,10 @@ it("does not invent an ESM import or activation for a native-only catalog", asyn
 });
 
 it("imports a combined package's genuine frontend once while preserving its native declaration", async () => {
-  const state = setup(catalog(nativeManifest({entry: "writing.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME})));
+  const state = setup(catalog(nativeManifest({entry: "editor.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME})));
   const result = await state.loader.load();
-  expect(result.plugins[0]?.manifest.native?.entry).toBe("native/writing-host");
-  expect(result.plugins[0]?.entryUrl).toBe(`ra-workbench://app/plugins/${key(1)}/writing.js`);
+  expect(result.plugins[0]?.manifest.native?.entry).toBe("native/editor-host");
+  expect(result.plugins[0]?.entryUrl).toBe(`ra-workbench://app/plugins/${key(1)}/editor.js`);
   expect(state.importModule).toHaveBeenCalledTimes(1);
   expect(state.activate).not.toHaveBeenCalled();
 });

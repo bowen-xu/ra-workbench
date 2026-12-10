@@ -17,7 +17,7 @@ it("uses the shared queue and goal shell for mock and production data", async ()
     queue: {
       schemaVersion: 1 as const,
       conversationId: "conversation",
-      manuscriptId: "manuscript",
+      resourceId: "workspace",
       revision: 1,
       paused: false,
       preparingInputId: null,

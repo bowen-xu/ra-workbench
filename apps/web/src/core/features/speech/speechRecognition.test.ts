@@ -11,7 +11,7 @@ import {
 class StandardRecognition {}
 class WebkitRecognition {}
 
-describe("paper reading speech recognition", () => {
+describe("source reading speech recognition", () => {
   it("prefers the WebKit constructor and rejects invalid runtime values", () => {
     expect(getSpeechRecognitionConstructor({
       SpeechRecognition: StandardRecognition,
@@ -39,7 +39,7 @@ describe("paper reading speech recognition", () => {
   });
 
   it("uses natural separators for English and CJK dictation", () => {
-    expect(mergeSpeechTranscript("explain", "", "this paper")).toBe("explain this paper");
+    expect(mergeSpeechTranscript("explain", "", "this source")).toBe("explain this source");
     expect(mergeSpeechTranscript("解释", "", "这篇论文")).toBe("解释这篇论文");
     expect(mergeSpeechTranscript("解释这篇论文", "", "？")).toBe("解释这篇论文？");
   });

@@ -32,7 +32,7 @@ it("releases the page window only after the shared navigation/save guard accepts
 
 it("routes writing windows through the same protocol and document presentation, preserving the file identity", async () => {
   const choose = vi.fn(() => true), release = vi.fn(); await setup(choose);
-  await openNoteDocumentTab({kind: "writing", manuscriptId: "project one", path: "notes/行文 思路.ranote"}, release);
+  await openNoteDocumentTab({kind: "workspace", resourceId: "project one", path: "notes/行文 思路.ranote"}, release);
   expect(navigateSource).toHaveBeenCalledExactlyOnceWith("source://writings/project%20one/notes/%E8%A1%8C%E6%96%87%20%E6%80%9D%E8%B7%AF.ranote", {presentation: "document"});
   expect(choose).not.toHaveBeenCalled(); expect(release).toHaveBeenCalledOnce();
 });
@@ -51,7 +51,7 @@ it("keeps the floating owner for both immediate and asynchronous navigation refu
 it("preserves writing windows on an original source-navigation failure and rejects without an app host", async () => {
   await setup(() => true); const release = vi.fn();
   vi.mocked(navigateSource).mockRejectedValueOnce(new Error("file_revision_conflict: disk changed"));
-  await expect(openNoteDocumentTab({kind: "writing", manuscriptId: "project", path: "notes/note.ranote"}, release)).rejects.toThrow("file_revision_conflict");
+  await expect(openNoteDocumentTab({kind: "workspace", resourceId: "project", path: "notes/note.ranote"}, release)).rejects.toThrow("file_revision_conflict");
   expect(release).not.toHaveBeenCalled();
   await act(async () => root!.unmount()); root = undefined;
   await expect(openNoteDocumentTab({kind: "page", pageId: "page"}, release)).rejects.toThrow("未接入");

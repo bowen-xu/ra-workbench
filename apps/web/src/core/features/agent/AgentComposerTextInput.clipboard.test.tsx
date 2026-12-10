@@ -10,10 +10,10 @@ import { notify } from "../../services/notifications";
 
 (globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
 afterEach(() => {document.body.replaceChildren(); vi.restoreAllMocks();});
-const skill: AgentReferenceInput = {type: "skill", name: "同名技能", identity: {environment_id: "manuscript:test", source_id: "first/SKILL.md", revision: "2"}};
+const skill: AgentReferenceInput = {type: "skill", name: "同名技能", identity: {environment_id: "workspace:test", source_id: "first/SKILL.md", revision: "2"}};
 const otherSkill: AgentReferenceInput = {...skill, identity: {...skill.identity, source_id: "second/SKILL.md", revision: "7"}};
 const file: AgentReferenceInput = {type: "mention", name: "main.tex", target: {kind: "file", sourceId: "writing:test", resourceId: "main.tex", revision: "file-v1"}};
-const tool: AgentReferenceInput = {type: "mention", name: "文献检索", target: {kind: "tool", serverId: "literature", environmentId: "mock", revision: "tool-v1"}};
+const tool: AgentReferenceInput = {type: "mention", name: "文献检索", target: {kind: "tool", serverId: "catalog", environmentId: "mock", revision: "tool-v1"}};
 const fullDraft = [skill, file, tool, otherSkill].reduce((draft, input) => insertAgentReference(draft, input), {text: "😀 前文\n", bindings: []} as AgentInputDraft);
 function Harness({initial}: {initial: AgentInputDraft}) {
   const [draft, setDraft] = useState(initial), input = useRef<AgentComposerInputHandle>(null);

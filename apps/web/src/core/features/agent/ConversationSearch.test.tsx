@@ -23,7 +23,7 @@ async function mount(search: AgentSearchGateway["search"], open = true) {
   const host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   const list = vi.fn<AgentCatalogGateway["list"]>(async () => ({ schemaVersion: 1 as const, conversations: [conversation], next: null }));
   const onSelect = vi.fn();
-  await act(async () => root.render(<BoundConversationList binding={{ kind: "manuscript", resourceId: "original" }} selectedId={null}
+  await act(async () => root.render(<BoundConversationList binding={{ kind: "workspace", resourceId: "original" }} selectedId={null}
     onSelect={onSelect} search={{ search }} catalog={{ list, rename: vi.fn(), renameStatus: vi.fn() }} />));
   if (open) await act(async () => button("搜索对话").click());
   return { list, onSelect };
@@ -34,7 +34,7 @@ it("submits scoped literal search, renders plain excerpts and selects exact mess
   await type("  跨片段  ");
   expect(search).not.toHaveBeenCalled();
   await act(async () => document.querySelector("form")!.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true})));
-  expect(search).toHaveBeenCalledExactlyOnceWith({ term: "跨片段", scope: { archived: false, limit: 50, before: null, binding: { kind: "manuscript", resourceId: "original" } } });
+  expect(search).toHaveBeenCalledExactlyOnceWith({ term: "跨片段", scope: { archived: false, limit: 50, before: null, binding: { kind: "workspace", resourceId: "original" } } });
   expect(onSelect).not.toHaveBeenCalled(); expect(document.querySelector("script")).toBeNull();
   expect(document.querySelector(".conversation-search-excerpt")?.textContent).toBe(hit.excerpt);
   await act(async () => document.querySelector<HTMLButtonElement>(".conversation-list-row > button")!.click());
@@ -88,7 +88,7 @@ it("reveals an explicitly opened branch without selecting again or accepting sta
   const search = vi.fn<AgentSearchGateway["search"]>(() => new Promise((resolve) => { finish = resolve; }));
   const list = vi.fn<AgentCatalogGateway["list"]>(async (scope) => ({ schemaVersion: 1, conversations: scope.archived ? [child] : [conversation], next: null }));
   const onSelect = vi.fn();
-  const render = (reveal: typeof child | null) => root.render(<BoundConversationList binding={{ kind: "manuscript", resourceId: "original" }}
+  const render = (reveal: typeof child | null) => root.render(<BoundConversationList binding={{ kind: "workspace", resourceId: "original" }}
     selectedId={reveal?.id ?? "owner"} revealConversation={reveal} onSelect={onSelect} search={{ search }} catalog={{ list, rename: vi.fn(), renameStatus: vi.fn() }} />);
   await act(async () => render(null)); await act(async () => button("搜索对话").click()); await type("Pending search"); await act(async () => document.querySelector("form")!.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true})));
   await act(async () => render(child));

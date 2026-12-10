@@ -29,7 +29,7 @@ function setup() {
       : { type: "noSqlReceipt", epoch, sqlFence: "0", closed: false } }));
   const metadata = { read: vi.fn(async ({ id }: { id: string }) => summary(id, archived)) }, gateway = { fork, status }, lock = createTestConversationForkLock(), open = vi.fn();
   function Probe({ host, visible, disabled, gone }: { host: string; visible: boolean; disabled: boolean; gone: boolean }) {
-    const actions = useConversationForkActions({ parentId: gone ? null : parentId, binding: { kind: "manuscript", resourceId: host }, projection: gone ? null : projection, disabled, onOpen: open, gateway, metadata, lock });
+    const actions = useConversationForkActions({ parentId: gone ? null : parentId, binding: { kind: "workspace", resourceId: host }, projection: gone ? null : projection, disabled, onOpen: open, gateway, metadata, lock });
     return visible ? <><textarea defaultValue="Unsent draft" />{projection.turnOrder.map(id => <article key={id} data-turn={id}>{actions.messageActions(`${id}/answer`)}</article>)}{actions.historyActions}</> : null;
   }
   return { container, fork, status, metadata, open, commit: () => { committed = true; }, archive: () => { archived = true; },

@@ -207,7 +207,7 @@ describe("AgentPanel", () => {
   });
 
   it("opens from the floating control, focuses the composer, and restores focus after hiding", async () => {
-    await act(async () => root.render(<AgentPanel activePath="main.tex" conversationTitle="Paper" />));
+    await act(async () => root.render(<AgentPanel activePath="main.tex" conversationTitle="Source" />));
     const trigger = container.querySelector<HTMLButtonElement>('[aria-label="打开 AI 写作助手"]');
     expect(trigger).not.toBeNull();
     expect(container.querySelector('[role="dialog"]')).toBeNull();
@@ -215,8 +215,8 @@ describe("AgentPanel", () => {
     await act(async () => trigger?.click());
     const textarea = container.querySelector<HTMLTextAreaElement>("textarea");
     expect(document.activeElement).toBe(textarea);
-    expect(container.textContent).toContain("Paper");
-    expect(container.querySelector(".agent-header")?.textContent).toBe("Paper");
+    expect(container.textContent).toContain("Source");
+    expect(container.querySelector(".agent-header")?.textContent).toBe("Source");
     expect(container.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe("AI 写作助手");
     expect(container.querySelector('[aria-label="Agent 上下文用量"]')).not.toBeNull();
     expect(container.querySelector('[aria-label="选择 AI 写作模型"]')).not.toBeNull();

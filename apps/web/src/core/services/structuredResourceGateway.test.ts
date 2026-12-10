@@ -28,8 +28,8 @@ it("degrades cleanly when no source.structuredResources provider is installed", 
   const gateway = getStructuredResourceGateway();
   await expect(gateway.list()).resolves.toEqual([]);
   await expect(gateway.importStartup({ presentations: [], contexts: [] })).resolves.toEqual({
-    paperIds: [],
-    importedPaperCount: 0,
+    ownerIds: [],
+    importedOwnerCount: 0,
     importedTemplateCount: 0,
   });
   await expect(gateway.get("missing")).rejects.toMatchObject({ code: "capability_unavailable" });
@@ -64,7 +64,7 @@ it("routes all structured resource operations through the optional source.struct
     restoreHistory: vi.fn(async () => sample),
     bindTemplate: vi.fn(async () => sample),
     importLegacy: vi.fn(async () => [sample]),
-    importStartup: vi.fn(async () => ({ paperIds: [], importedPaperCount: 0, importedTemplateCount: 1 })),
+    importStartup: vi.fn(async () => ({ ownerIds: [], importedOwnerCount: 0, importedTemplateCount: 1 })),
   };
   desktopRuntime({ "source.structuredResources": provider });
 
@@ -73,8 +73,8 @@ it("routes all structured resource operations through the optional source.struct
   await expect(gateway.createTemplate("测试模板", "req-create")).resolves.toEqual(sample);
   await expect(gateway.get("res-1")).resolves.toEqual(sample);
   await expect(gateway.importStartup({ presentations: [], contexts: [] })).resolves.toEqual({
-    paperIds: [],
-    importedPaperCount: 0,
+    ownerIds: [],
+    importedOwnerCount: 0,
     importedTemplateCount: 1,
   });
   expect(provider.list).toHaveBeenCalledOnce();

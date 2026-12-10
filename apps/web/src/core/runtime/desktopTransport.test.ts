@@ -140,10 +140,10 @@ it('retains platform failure identity and sanitizes confirmation feedback', asyn
 it('keeps browser operation diagnostics while removing URL credentials and query values', async () => {
   const {openBrowserPage} = await import('./browserAdapter');
   vi.mocked(platform.opener.openWeb).mockRejectedValueOnce({code: 'EACCES', requestId: 'request-browser',
-    message: 'Cannot open https://synthetic-user:synthetic-password@example.org/paper?token=synthetic-token'});
-  const pending = openBrowserPage('https://example.org/paper');
+    message: 'Cannot open https://synthetic-user:synthetic-password@example.org/source?token=synthetic-token'});
+  const pending = openBrowserPage('https://example.org/source');
   await expect(pending).rejects.toMatchObject({code: 'BROWSER_OPEN_FAILED', requestId: 'request-browser', diagnostic: {code: 'EACCES'}});
-  await expect(pending).rejects.toThrow(/https:\/\/example.org\/paper.*request-browser/u);
+  await expect(pending).rejects.toThrow(/https:\/\/example.org\/source.*request-browser/u);
   await expect(pending).rejects.not.toThrow(/synthetic-user|synthetic-password|synthetic-token/u);
 });
 it('keeps preview file operations mocked inside an Electron host', async () => {

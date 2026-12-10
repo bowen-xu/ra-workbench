@@ -119,7 +119,7 @@ const styled: NoteDocumentV1["blocks"][number] = {
   content: { kind: "inline", items: [
     { type: "text", text: "外部修改", styles: ["bold", "italic"], textColor: "green" },
     { type: "link", href: "https://example.org/hbs/194", content: [{ type: "text", text: "合成链接", styles: ["underline"] }] },
-    { type: "mention", targetKind: "paper", targetId: "synthetic-paper", labelSnapshot: "合成文献提及" },
+    { type: "mention", targetKind: "source", targetId: "synthetic-source", labelSnapshot: "合成文献提及" },
   ] },
 };
 it("does not introduce default-prop review changes in a fresh rich paragraph matching the reported block", async () => {

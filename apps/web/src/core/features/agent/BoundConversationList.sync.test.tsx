@@ -29,7 +29,7 @@ it("does not reload the catalog when an unrelated file tab changes", async () =>
   const list=vi.fn<AgentCatalogGateway["list"]>(async()=>page([row("one")]));
   const host=document.createElement("div");document.body.append(host);const root=createRoot(host),onSelect=vi.fn();
   cleanup.push(async()=>{await act(async()=>root.unmount());host.remove();});
-  for(const tab of ["paper-a","paper-b","paper-a"]){
+  for(const tab of ["source-a","source-b","source-a"]){
     await act(async()=>root.render(<div data-file-tab={tab}><BoundConversationList selectedId={null} binding={null}
       onSelect={onSelect} catalog={{list,rename:vi.fn(),renameStatus:vi.fn()}}/></div>));
   }

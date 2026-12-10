@@ -20,7 +20,7 @@ afterEach(async()=>{await close?.();close=undefined;resetAgentConversationProjec
 it("routes Enter to the queue and Ctrl+Enter to the active turn in the production composer",async()=>{
   selectAppStorage(localStorage);
   const history=new DemoAgentHistory();
-  history.start({scope:{manuscriptId:"independent",conversationId,requestId:crypto.randomUUID(),contextSnapshotId:crypto.randomUUID()},turnId},"First question");
+  history.start({scope:{resourceId:"independent",conversationId,requestId:crypto.randomUUID(),contextSnapshotId:crypto.randomUUID()},turnId},"First question");
   let queue:AgentQueueState={schemaVersion:1,conversationId,revision:0,paused:false,preparingInputId:null,inputs:[]};
   const edit=vi.fn(async(request:AgentContextQueueEditRequest)=>{if(request.edit.type==="add")queue={...queue,revision:queue.revision+1,inputs:[...queue.inputs,{inputId:request.edit.inputId,text:request.edit.text}]};return queue;});
   const steer=vi.fn(async(request:AgentContextSteerRequest)=>({schemaVersion:1 as const,conversationId,turnId,inputId:request.inputId}));
@@ -46,7 +46,7 @@ it("routes Enter to the queue and Ctrl+Enter to the active turn in the productio
 it("does not turn an ordinary queued Enter into a steer when handoff recovery is unavailable",async()=>{
   selectAppStorage(localStorage);
   const history=new DemoAgentHistory();
-  history.start({scope:{manuscriptId:"independent",conversationId,requestId:crypto.randomUUID(),contextSnapshotId:crypto.randomUUID()},turnId},"First question");
+  history.start({scope:{resourceId:"independent",conversationId,requestId:crypto.randomUUID(),contextSnapshotId:crypto.randomUUID()},turnId},"First question");
   const queue:AgentQueueState={schemaVersion:1,conversationId,revision:0,paused:false,preparingInputId:null,inputs:[]};
   const edit=vi.fn(async()=>queue),steer=vi.fn(async(request:AgentContextSteerRequest)=>({schemaVersion:1 as const,conversationId,turnId,inputId:request.inputId}));
   const gateway:AgentContextGateway={sessions:history.gateway,steer,queue:{read:async()=>queue,edit},list:async()=>[],search:async()=>[],prepare:async()=>{throw Error("unexpected prepare");},restore:async()=>{throw Error("unexpected restore");},start:async()=>{throw Error("unexpected start");},interrupt:async()=>{}};

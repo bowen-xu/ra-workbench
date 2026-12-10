@@ -13,9 +13,9 @@ afterEach(() => { vi.clearAllMocks(); vi.restoreAllMocks(); });
 
 it("opens arbitrary HTTP/HTTPS domains through the system port on desktop", async () => {
   await openBrowserPage("https://arxiv.org/abs/1234#page=2", runtime("desktop"));
-  await openBrowserPage("http://localhost:9000/paper", runtime("desktop"));
+  await openBrowserPage("http://localhost:9000/source", runtime("desktop"));
   expect(native.openWeb).toHaveBeenNthCalledWith(1, "https://arxiv.org/abs/1234#page=2");
-  expect(native.openWeb).toHaveBeenNthCalledWith(2, "http://localhost:9000/paper");
+  expect(native.openWeb).toHaveBeenNthCalledWith(2, "http://localhost:9000/source");
   expect(DESKTOP_WEB_PROTOCOLS).toEqual(["http:", "https:"]);
 });
 

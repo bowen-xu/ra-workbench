@@ -16,7 +16,7 @@ import {registerStoragePersistence} from "../runtime/storagePersistence";
 
 const state = vi.hoisted(() => ({
   runtime: undefined as AppRuntime | undefined,
-  startup: vi.fn(async (_runtime: AppRuntime) => ({paperIds: [], importedPaperCount: 0, importedTemplateCount: 0})),
+  startup: vi.fn(async (_runtime: AppRuntime) => ({sourceIds: [], importedSourceCount: 0, importedTemplateCount: 0})),
 }));
 vi.mock("../runtime/appRuntime", () => ({
   getAppRuntime: () => state.runtime,
@@ -28,7 +28,7 @@ vi.mock("../runtime/structuredResourceStartup", () => ({ensureStructuredResource
 function runtime(mode: AppRuntime["mode"] = "preview"): AppRuntime {
   return {mode, storage: {} as Storage, gateways: {}, dispose: vi.fn(), nativeAgentPreview: {
     bootstrap: {schemaVersion: 1, generation: "synthetic", model: {providerId: "synthetic", modelId: "synthetic", revision: null},
-      manuscriptId: "synthetic", mechanism: "native-agent-raft-sqlite", supported: [], pending: []},
+      resourceId: "synthetic", mechanism: "native-agent-raft-sqlite", supported: [], pending: []},
     invoke: vi.fn(async () => undefined), events: {listen: vi.fn(async () => () => undefined)},
     configure: vi.fn(async () => undefined), reconnect: vi.fn(), reset: vi.fn(async () => undefined),
     subscribe: vi.fn(() => () => undefined), getSnapshot: () => ({error: null}), dispose: vi.fn(),

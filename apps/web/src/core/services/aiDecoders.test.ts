@@ -127,7 +127,7 @@ describe("AI IPC decoders", () => {
       isCloud: false, scopeHash: "a".repeat(64), inputItemCount: 1, scopeItems: [],
       requiresCloudConsent: false,
       evidencePreview: [{
-        citationKey: "ev-quote", anchorId: "anchor", paperTitle: "Source",
+        citationKey: "ev-quote", anchorId: "anchor", ownerTitle: "Source",
         attachmentId: "attachment", contentSha256: "b".repeat(64), pageIndex: 2,
         quoteExact: "Exact quote", contextText: "Exact quote", relationKind: "direct_quote",
       }],

@@ -6,7 +6,7 @@ const failure = {
   message: "文献上下文目录来源不可用。",
   packageKey: "a".repeat(64),
   phase: "read",
-  resourceId: "literature.context-catalog.papers",
+  resourceId: "source.context-catalog.items",
   resourceVersion: 1,
   safeCause: "sqlite_failure",
   sqliteCode: "DatabaseBusy",
@@ -37,7 +37,7 @@ it("retains the actual resource-admission code", () => {
     safeCause: "runtime_plugin_data_digest_mismatch",
   });
   expect(message).toContain("code=runtime_plugin_data_digest_mismatch");
-  expect(message).toContain("resourceId=literature.context-catalog.papers");
+  expect(message).toContain("resourceId=source.context-catalog.items");
 });
 
 it("does not display arbitrary payloads, paths, SQL or malformed identities", () => {

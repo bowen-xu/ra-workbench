@@ -25,9 +25,9 @@ it("preserves both asynchronous and synchronous error identity", async () => {
   const diagnostics = new NativeCommandDiagnostics();
   const failure = Object.assign(new Error("safe original cause"), {code: "operation_failed"});
   const pending = Promise.reject(failure);
-  expect(diagnostics.observe("save_manuscript_file", () => pending)).toBe(pending);
+  expect(diagnostics.observe("save_workspace_file", () => pending)).toBe(pending);
   await expect(pending).rejects.toBe(failure);
-  expect(() => diagnostics.observe("read_manuscript_file", () => {throw failure;})).toThrow(failure);
+  expect(() => diagnostics.observe("read_workspace_file", () => {throw failure;})).toThrow(failure);
   expect(diagnostics.read().entries.map(entry => entry.status)).toEqual(["failed", "failed"]);
   expect(JSON.stringify(diagnostics.read())).not.toContain(failure.message);
 });

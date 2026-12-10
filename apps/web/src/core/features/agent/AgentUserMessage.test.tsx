@@ -12,7 +12,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 const tool: AgentReferenceInput = { type: "mention", name: "同名资源", target: { kind: "tool", serverId: "server", environmentId: "test", revision: "v1" } };
-const file: AgentReferenceInput = { type: "mention", name: "同名资源", target: { kind: "file", sourceId: "paper", resourceId: "main.tex", revision: "v2" } };
+const file: AgentReferenceInput = { type: "mention", name: "同名资源", target: { kind: "file", sourceId: "source", resourceId: "main.tex", revision: "v2" } };
 const skill: AgentReferenceInput = { type: "skill", name: "写作", identity: { environment_id: "app", source_id: "academic/SKILL.md", revision: "v3" } };
 function message(input: AgentReferenceInput): AgentMessageView {
   const draft = insertAgentReference({ text: "🧪 用 ", bindings: [] }, input);

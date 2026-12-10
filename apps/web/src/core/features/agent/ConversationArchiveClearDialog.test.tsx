@@ -16,7 +16,7 @@ beforeEach(() => {
   const host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => {await act(async () => root.unmount()); document.body.replaceChildren(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.clearAllMocks();});
-const binding = {kind: "manuscript" as const, resourceId: "manuscript"};
+const binding = {kind: "workspace" as const, resourceId: "workspace"};
 const rows: readonly AgentConversationSummary[] = [1, 2, 3].map(id => ({id: `00000000-0000-4000-8000-00000000000${id}`, title: `Archive ${id}`, archived: true, durableCount: id, createdAt: `time-${id}`, updatedAt: "now"}));
 const page = (conversations: readonly AgentConversationSummary[]): AgentCatalogPage => ({schemaVersion: 1, conversations, next: null});
 function button(label: string) {

@@ -104,10 +104,10 @@ it("scopes all three roles to the same configuration and facets and retains the 
   const roles = registered.editor!;
   const onReady = vi.fn((_binding: PluginEditorRuntimeBinding) => vi.fn());
   const callerDisabled = vi.fn(() => false), callerSubscribe = vi.fn(() => () => undefined);
-  const session: AgentDomainSessionProps = {id: "conversation", directory: {manuscriptId: "paper", title: "Paper", path: "paper"},
+  const session: AgentDomainSessionProps = {id: "conversation", directory: {resourceId: "source", title: "Source", path: "source"},
     title: "Conversation", archived: false, open: true, onOpenChange: () => undefined, headerControls: null, onRenamed: () => undefined};
   await render(<><roles.Runtime onReady={onReady} isDisabled={callerDisabled} subscribe={callerSubscribe}/>
-    <roles.Session {...session}/>{registered.render({active: true, editorWorkspace: {openTargetId: "paper", onTargetOpened: () => undefined}})}</>);
+    <roles.Session {...session}/>{registered.render({active: true, editorWorkspace: {openTargetId: "source", onTargetOpened: () => undefined}})}</>);
   expect(seen.map(item => item.role)).toEqual(["Runtime", "Session", "Workspace"]);
   expect(seen.every(item => item.owner === "project_fixture" && item.value === true)).toBe(true);
   expect(seen.every(item => item.configuration === seen[0]!.configuration)).toBe(true);
@@ -144,7 +144,7 @@ it("scopes all three roles to the same configuration and facets and retains the 
   expect(runtime.isDisabled()).toBe(true);
 });
 
-it("accepts role-based view.editor contributions, shares scoped Runtime with sessionOwner, and rejects malformed or dual editor/writing declarations", async () => {
+it("accepts role-based view.editor contributions, shares scoped Runtime with sessionOwner, and rejects malformed or dual editor/legacy declarations", async () => {
   const Runtime = () => null;
   const Session = () => null;
   const {workbench} = setup();

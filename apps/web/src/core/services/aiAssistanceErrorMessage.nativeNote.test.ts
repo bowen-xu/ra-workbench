@@ -38,9 +38,9 @@ describe("Core Note native preparation diagnostics", () => {
     const {instanceId: _instance, nativeRequestId: _native, ...receiptOnly} = diagnostic;
     const message = aiAssistanceErrorMessage({...receiptOnly, code: "plugin_data_sql_failed",
       phase: "execute", safeCause: "ConstraintViolation", sqliteCode: "ConstraintViolation",
-      sqliteExtendedCode: 1811, resourceId: "literature.retrieval.trace-mark-sent", resourceVersion: 1});
+      sqliteExtendedCode: 1811, resourceId: "catalog.retrieval.trace-mark-sent", resourceVersion: 1});
     for (const field of ["plugin_data_sql_failed", "phase=execute", "ConstraintViolation", "1811",
-      ids.requestId, "resourceId=literature.retrieval.trace-mark-sent", "resourceVersion=1"]) expect(message).toContain(field);
+      ids.requestId, "resourceId=catalog.retrieval.trace-mark-sent", "resourceVersion=1"]) expect(message).toContain(field);
     expect(message).not.toMatch(/instanceId=|nativeRequestId=|undefined|null/u);
   });
 
@@ -63,7 +63,7 @@ describe("Core Note native preparation diagnostics", () => {
   });
 
   it("retains the original generic message contract for an unrelated error shape", () => {
-    expect(aiAssistanceErrorMessage({...diagnostic, pluginId: "unrelated"}))
+    expect(aiAssistanceErrorMessage({...diagnostic, pluginId: "INVALID PLUGIN!"}))
       .toBe(`${diagnostic.message}（错误码：${diagnostic.code}）`);
     expect(aiAssistanceErrorMessage({...diagnostic, requestId: "not-a-uuid"}))
       .toBe(`${diagnostic.message}（错误码：${diagnostic.code}）`);

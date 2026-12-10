@@ -59,7 +59,7 @@ it("defers runtime restore without overwriting the saved source, then restores i
   } finally {await act(async () => root.unmount());}
 });
 
-it.each(["writing", "notes"] as const)("restores %s management after runtime registration without requiring a literature provider", async view => {
+it.each(["writing", "notes"] as const)("restores %s management after runtime registration without requiring a catalog provider", async view => {
   const persistenceKey = `location:composition:${view}-only`;
   writeWorkspaceState(persistenceKey, {view});
   let navigation!: ReturnType<typeof useWorkspaceNavigation>;
@@ -79,14 +79,14 @@ it.each(["writing", "notes"] as const)("restores %s management after runtime reg
   } finally {await act(async () => root.unmount());}
 });
 
-it("waits for the selected runtime views after literature is ready before consuming the saved destination", async () => {
+it("waits for the selected runtime views after catalog is ready before consuming the saved destination", async () => {
   writeWorkspaceState("location", {view: "writing"});
   const restore = {homeTabId: "library", readActiveTabId: () => "saved-pdf"};
   let navigation!: ReturnType<typeof useWorkspaceNavigation>;
-  function Harness({phase}: {readonly phase: "discovering" | "literature" | "ready"}) {
+  function Harness({phase}: {readonly phase: "discovering" | "catalog" | "ready"}) {
     navigation = useWorkspaceNavigation(undefined, phase === "discovering" ? undefined : restore, {
       availableViews: phase === "ready" ? ["library", "writing", "settings"]
-        : phase === "literature" ? ["library", "settings"] : ["settings"],
+        : phase === "catalog" ? ["library", "settings"] : ["settings"],
       deferredRestore: phase !== "ready",
     });
     return null;
@@ -94,7 +94,7 @@ it("waits for the selected runtime views after literature is ready before consum
   const root = createRoot(document.createElement("div"));
   try {
     await act(async () => root.render(<Harness phase="discovering"/>));
-    await act(async () => root.render(<Harness phase="literature"/>));
+    await act(async () => root.render(<Harness phase="catalog"/>));
     expect(navigation.view).toBe("settings");
     expect(loadWorkspaceLocation()).toEqual({view: "writing"});
     await act(async () => root.render(<Harness phase="ready"/>));
@@ -483,13 +483,13 @@ it.each(["library", "writing", "notes"] as const)("keeps %s selected when either
 
 it("returns to the research context when the last expanded page closes", async () => {
   let navigation!: ReturnType<typeof useWorkspaceNavigation>;
-  function Harness() { navigation = useWorkspaceNavigation({view: "library", tabId: "reader:paper"}); return null; }
+  function Harness() { navigation = useWorkspaceNavigation({view: "library", tabId: "reader:source"}); return null; }
   const root = createRoot(document.createElement("div"));
   try {
     await act(async () => root.render(<Harness />));
     await act(async () => navigation.navigate("notes", "page", "document"));
     await act(async () => navigation.reconcileNotes([], undefined, "workspace"));
-    expect(navigation.location).toEqual({view: "library", tabId: "reader:paper"});
+    expect(navigation.location).toEqual({view: "library", tabId: "reader:source"});
     expect(navigation.workspaceView).toBe("library");
   } finally { await act(async () => root.unmount()); }
 });
