@@ -5,7 +5,7 @@ import {selectExplicit, selectExplicitSources, selectInputs} from '../../src/ski
 import type {SkillDescriptor} from '../../src/skills.mts';
 import type {UserInput} from '../../src/user-input.mts';
 function skill(name: string, source: string): SkillDescriptor {
-  return {identity: {environment_id: 'paper', source_id: source, revision: 'v1'}, name,
+  return {identity: {environment_id: 'workspace', source_id: source, revision: 'v1'}, name,
     description: 'Review', allow_implicit_invocation: false};
 }
 test('structured_mentions_preserve_order_and_distinguish_same_names', () => {

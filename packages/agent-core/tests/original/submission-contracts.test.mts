@@ -28,7 +28,7 @@ test('remote_compaction_choice_preserves_legacy_encoding_and_provider_scope', ()
 
 test('context_materials_have_no_arbitrary_item_count_cap_but_still_require_unique_sources', () => {
   const draft = input();
-  draft.context = Array.from({length: 1024}, (_, index) => ({sourceId: `source-${index}`, kind: 'paper', resourceId: 'paper', revision: 'version', anchor: null, text: 'evidence'}));
+  draft.context = Array.from({length: 1024}, (_, index) => ({sourceId: `source-${index}`, kind: 'note', resourceId: 'item', revision: 'version', anchor: null, text: 'evidence'}));
   validateSubmissionInput(draft);
   const first = draft.context[0], last = draft.context[1023]; assert.ok(first !== undefined && last !== undefined);
   last.sourceId = first.sourceId;
@@ -37,7 +37,7 @@ test('context_materials_have_no_arbitrary_item_count_cap_but_still_require_uniqu
 
 test('structured_anchors_have_their_own_bound_and_count_toward_the_submission_budget', () => {
   const draft = input();
-  draft.context = [{sourceId: 'source', kind: 'paper', resourceId: 'paper', revision: 'grant', anchor: 'a'.repeat(2048), text: 'directory'}];
+  draft.context = [{sourceId: 'source', kind: 'note', resourceId: 'item', revision: 'grant', anchor: 'a'.repeat(2048), text: 'directory'}];
   validateSubmissionInput(draft);
   const context = draft.context[0]; assert.ok(context !== undefined);
   context.anchor = 'a'.repeat(65537); assert.throws(() => validateSubmissionInput(draft));
@@ -81,7 +81,7 @@ test('frozen_instructions_round_trip_without_changing_legacy_records', () => {
   const draft = input(), legacy = json(draft);
   assert.equal(Object.hasOwn(object(legacy), 'instructions'), false);
   assert.deepEqual(SubmissionInputSerde.decode(encodeJsonValue(legacy)), draft);
-  draft.instructions = assembleInstructions([{environment_id: 'paper', scope_id: '.', source_id: 'AGENTS.md', revision: 'sha256:fixture', text: 'Use local style.'}], 1024n);
+  draft.instructions = assembleInstructions([{environment_id: 'item', scope_id: '.', source_id: 'AGENTS.md', revision: 'sha256:fixture', text: 'Use local style.'}], 1024n);
   validateSubmissionInput(draft);
   const encoded = object(json(draft)), instructions = array(encoded.instructions); const first = instructions[0]; assert.ok(first !== undefined);
   assert.equal(object(first).disposition, 'included');
@@ -97,7 +97,7 @@ test('frozen_instructions_round_trip_without_changing_legacy_records', () => {
 
 test('frozen_config_is_round_tripped_validated_and_omitted_for_legacy_inputs', () => {
   const submission = input(); assert.equal(Buffer.from(SubmissionInputSerde.encode(submission)).toString('utf8').includes('instructionConfigs'), false);
-  submission.instructionConfigs.push({environment_id: 'manuscript:fixture', layers: [{origin: {tier: 'workspace', source_id: 'agent.toml', revision: 'hash1'}, instructions: {max_bytes: 0n, fallback_filenames: null}}]});
+  submission.instructionConfigs.push({environment_id: 'workspace:fixture', layers: [{origin: {tier: 'workspace', source_id: 'agent.toml', revision: 'hash1'}, instructions: {max_bytes: 0n, fallback_filenames: null}}]});
   validateSubmissionInput(submission);
   const encoded = Buffer.from(SubmissionInputSerde.encode(submission)).toString('utf8'); assert.deepEqual(SubmissionInputSerde.decode(Buffer.from(encoded)), submission);
   const original = structuredClone(submission), config = submission.instructionConfigs[0]; assert.ok(config !== undefined); const layer = config.layers[0]; assert.ok(layer !== undefined);
@@ -107,7 +107,7 @@ test('frozen_config_is_round_tripped_validated_and_omitted_for_legacy_inputs', (
 
 test('skills_preserve_frozen_identity_and_invocation_without_native_paths', () => {
   const draft = input(); assert.equal(Object.hasOwn(object(json(draft)), 'skills'), false);
-  draft.skills.push({descriptor: {identity: {environment_id: 'paper', source_id: 'review/SKILL.md', revision: 'version-1'}, name: 'Review', description: 'Review the manuscript', allow_implicit_invocation: false}, explicit: true});
+  draft.skills.push({descriptor: {identity: {environment_id: 'item', source_id: 'review/SKILL.md', revision: 'version-1'}, name: 'Review', description: 'Review the workspace', allow_implicit_invocation: false}, explicit: true});
   validateSubmissionInput(draft);
   const encoded = object(json(draft)); assert.deepEqual(SubmissionInputSerde.decode(encodeJsonValue(encoded)), draft);
   const skills = array(encoded.skills), firstJson = skills[0]; assert.ok(firstJson !== undefined);

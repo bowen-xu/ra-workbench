@@ -31,7 +31,7 @@ test('unsupported_images_and_tools_fail_before_any_transport',()=>{
  assert.throws(()=>validateModelRequest({...input,tools:[{namespace:null,name:'read',description:'read',parameters:{type:'object'}}]},{...capabilities(),tools:false}),code('UnsupportedCapability'));
 });
 test('tool_history_requires_matching_results_before_next_assistant_or_user',()=>{
- const assistant:ModelMessage={kind:'assistant',phase:null,content:[],toolCalls:[{namespace:null,rawArgumentsJson:null,callId:'a',name:'read',arguments:{}}]},result:ModelMessage={kind:'toolResult',callId:'a',content:'paper',isError:false};
+ const assistant:ModelMessage={kind:'assistant',phase:null,content:[],toolCalls:[{namespace:null,rawArgumentsJson:null,callId:'a',name:'read',arguments:{}}]},result:ModelMessage={kind:'toolResult',callId:'a',content:'item',isError:false};
  assert.doesNotThrow(()=>validateModelRequest(request([assistant,result]),capabilities()));assert.throws(()=>validateModelRequest(request([assistant]),capabilities()),code('InvalidRequest'));assert.throws(()=>validateModelRequest(request([result]),capabilities()),code('InvalidRequest'));
  assert.throws(()=>validateModelRequest(request([assistant,{kind:'user',content:[{kind:'text',text:'next'}],sourceItemId:null}]),capabilities()),code('InvalidRequest'));
 });

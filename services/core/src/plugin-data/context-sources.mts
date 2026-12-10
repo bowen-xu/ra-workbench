@@ -12,7 +12,7 @@ export interface PluginContextSource {
   readonly operation?: string;
   readonly capability?: string;
   /** The directory question of the kind (plan 6.5, first slice): the active
-   * manuscripts' identities and titles, or one manuscript's title. A declared
+   * resources' identities and titles, or one resource's title. A declared
    * read operation. */
   readonly directory?: string;
   readonly directoryCapability?: string;

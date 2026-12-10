@@ -16,7 +16,7 @@ function checkpoint(): Mutable<ContextCheckpoint> {
   return {schema_version: 1, window_id: uuid(1), conversation_id: uuid(2), turn_id: uuid(3), source_watermark: 7n,
     previous_window_id: null, binding: {model: {providerId: 'fixture', modelId: 'model', revision: 'v1'},
       strategy_id: 'fixture.text', state_schema: 1, kind: 'text_summary'}, credential_scope_id: null,
-    phase: 'pre_turn', output: {kind: 'text_summary', value: 'progress; evidence:paper/1/page/3'}, retained: [], canonical_context: null};
+    phase: 'pre_turn', output: {kind: 'text_summary', value: 'progress; evidence:item/1/page/3'}, retained: [], canonical_context: null};
 }
 const noImages = (): null => null;
 const roundtrip = (value: ContextCheckpoint): Mutable<ContextCheckpoint> => mutable(ContextCheckpointSerde.decode(ContextCheckpointSerde.encode(value)));
@@ -72,7 +72,7 @@ test('zero_watermark_only_represents_a_first_manual_window_without_retained_hist
 test('canonical_context_roundtrips_before_last_real_user_without_becoming_retained_input', () => {
   const restored = roundtrip(midTurn()), window = restoreTextWindow(restored, noImages);
   const texts = window.map(message => {assert.ok(message.kind === 'user'); const part = message.content[0]; assert.ok(part?.kind === 'text'); return part.text;});
-  assert.deepEqual(texts, ['earlier user', 'frozen project rules and exact loaded skill body', 'last real user', 'progress; evidence:paper/1/page/3']);
+  assert.deepEqual(texts, ['earlier user', 'frozen project rules and exact loaded skill body', 'last real user', 'progress; evidence:item/1/page/3']);
   assert.equal(restored.retained.length, 2); const noUsers = midTurn(); noUsers.retained = []; noUsers.canonical_context!.before_retained = 0n;
   assert.equal(restoreTextWindow(noUsers, noImages).length, 2);
 });

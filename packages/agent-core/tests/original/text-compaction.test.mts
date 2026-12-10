@@ -15,7 +15,7 @@ test('text_handoff_accepts_another_model_only_with_the_same_codec', () => {
 });
 test('uses_full_snapshot_and_validates_completed_summary_without_installing_history', async () => {
   const input = request(), provider = transport(events()), strategy = TextCompactionStrategy.new(provider, input.binding);
-  const candidate = await prepareCompaction(strategy, input); assert.deepEqual(candidate.output, {kind: 'text_summary', value: 'progress with paper:v3#paragraph-4'});
+  const candidate = await prepareCompaction(strategy, input); assert.deepEqual(candidate.output, {kind: 'text_summary', value: 'progress with item:v3#paragraph-4'});
   assert.equal(candidate.usage.inputTokens, 500n); assert.equal(input.source.messages.length, 4); assert.equal(provider.requests.length, 1);
   const sent = provider.requests[0]; assert.equal(sent?.messages.length, 5); assert.deepEqual(sent?.tools, []); assert.equal(sent?.requestId, input.operation_id);
   const item = sent?.messages[3]; assert.equal(item?.kind, 'toolResult'); if (item?.kind === 'toolResult') assert.equal(item.content, 'verified evidence');
@@ -53,7 +53,7 @@ test('public_reasoning_never_becomes_the_text_compaction_result', async () => {
   }
 });
 test('custom_compact_prompt_replaces_only_the_synthetic_handoff_input', async () => {
-  const provider = transport(events()), source = request(), original = structuredClone(source.source.messages), prompt = '保留 DOI 和定位锚点。\n列出尚未完成的实验。';
+  const provider = transport(events()), source = request(), original = structuredClone(source.source.messages), prompt = '保留引用标识和定位锚点。\n列出尚未完成的实验。';
   await prepareCompaction(TextCompactionStrategy.new(provider, source.binding).withCompactPrompt(prompt), source);
   const sent = provider.requests[0]; assert.deepEqual(sent?.messages.slice(0, original.length), original);
   assert.deepEqual(sent?.messages.at(-1), {kind: 'user', content: [{kind: 'text', text: prompt}], sourceItemId: null}); assert.deepEqual(sent?.tools, []);

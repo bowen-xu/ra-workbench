@@ -7,11 +7,11 @@ import {MAX_FILE_BYTES, MAX_FILES, WorkspaceError, WorkspaceManifestSerde, check
 import {uuid} from './projection-fixture.mts';
 import {object, type Owned} from './contracts-original-fixture.mts';
 function file(path: string, hash: string, bytes: bigint): Owned<WorkspaceFile> {return {path, version: {sha256: hash.repeat(64), byte_size: bytes, executable: false}};}
-function source(): Owned<SourceVersion> {return {resource_id: 'manuscript:one/main.tex', revision: 'disk:original', editor: {session_id: uuid(4), revision: uuid(5)}};}
+function source(): Owned<SourceVersion> {return {resource_id: 'workspace:one/main.tex', revision: 'disk:original', editor: {session_id: uuid(4), revision: uuid(5)}};}
 function baseline(): Owned<WorkspaceManifest> {
-  return {schema_version: 1, identity: {lease_id: uuid(1), conversation_id: uuid(2), turn_id: uuid(3), environment_id: 'manuscript:one'}, files: [
+  return {schema_version: 1, identity: {lease_id: uuid(1), conversation_id: uuid(2), turn_id: uuid(3), environment_id: 'workspace:one'}, files: [
     {file: file('main.tex', 'a', 3n), source: source()},
-    {file: file('old.tex', 'b', 4n), source: {resource_id: 'manuscript:one/old.tex', revision: 'disk:old', editor: null}},
+    {file: file('old.tex', 'b', 4n), source: {resource_id: 'workspace:one/old.tex', revision: 'disk:old', editor: null}},
   ]};
 }
 const error = (code: WorkspaceError['code']) => (cause: unknown): boolean => cause instanceof WorkspaceError && cause.code === code;

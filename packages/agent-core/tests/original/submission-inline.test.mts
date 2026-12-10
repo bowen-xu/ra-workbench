@@ -5,7 +5,7 @@ import {buildUserContent, ImageMaterializer, retrievalContext, SubmissionError, 
 import type {SubmissionImage} from '../../src/submission.mts';
 import {uuid} from './projection-fixture.mts';
 function image(): SubmissionImage {
-  return {source_id: 'paper-source:1', media_type: 'image/png', sha256: 'a'.repeat(64),
+  return {source_id: 'item-source:1', media_type: 'image/png', sha256: 'a'.repeat(64),
     bytes: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, ...new TextEncoder().encode('agent-image')])};
 }
 test('validates_immutable_image_and_rejects_mutation_or_duplicates', () => {
@@ -33,13 +33,13 @@ test('historical_subset_default_preserves_authorized_adapter_scope', async () =>
     error => error instanceof SubmissionError && error.code === 'NotFound');
 });
 test('retrieval_constructor_uses_stable_source_identity', () => {
-  const source = retrievalContext('trace-1', 'paper-1', 'trace:trace-1', 'agent query', 'retrieved context', '{"traceId":"trace-1"}');
+  const source = retrievalContext('trace-1', 'item-1', 'trace:trace-1', 'agent query', 'retrieved context', '{"traceId":"trace-1"}');
   assert.equal(source.sourceId, 'retrieval:trace-1'); assert.equal(source.kind, 'retrieval');
-  assert.equal(source.resourceId, 'paper-1'); assert.equal(source.revision, 'trace:trace-1');
+  assert.equal(source.resourceId, 'item-1'); assert.equal(source.revision, 'trace:trace-1');
 });
 test('retrieval_constructor_rejects_invalid_query_identity', () => {
   for (const [trace, query] of [['trace-1', '\n'], ['t'.repeat(161), 'query']] as const) {
-    assert.throws(() => retrievalContext(trace, 'paper-1', 'trace:trace-1', query, 'context', null),
+    assert.throws(() => retrievalContext(trace, 'item-1', 'trace:trace-1', query, 'context', null),
       error => error instanceof SubmissionError && error.code === 'InvalidInput');
   }
 });

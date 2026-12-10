@@ -20,19 +20,19 @@ test('hook_prompt_is_an_atomic_sourced_input_not_a_streamed_item', () => {
 });
 test('child_creation_intent_requires_the_original_accepted_call_and_survives_replay', () => {
   const projection = initial();
-  const prepared: EventPayload = {type: 'childCreationPrepared', turnId: id(2), callId: id(20), version: 1, childId: id(30), operationId: id(31), submissionRequestId: null, binding: {kind: 'paper', resourceId: ' paper '}};
+  const prepared: EventPayload = {type: 'childCreationPrepared', turnId: id(2), callId: id(20), version: 1, childId: id(30), operationId: id(31), submissionRequestId: null, binding: {kind: 'item', resourceId: ' item '}};
   assert.throws(() => projection.apply(event(2, prepared)));
   projection.apply(event(2, {type: 'itemAccepted', turnId: id(2), itemId: id(10), kind: {type: 'toolCall', callId: id(20), name: 'research_spawn_subtask', providerCallId: 'original-call', namespace: null}, text: '{}', phase: null, source: null}));
   const saved = event(3, prepared), encoded = object(eventJson(saved));
   assert.throws(() => decodeAgentEvent(encodeJsonValue({...encoded, payload: {...object(encoded.payload), version: 2}})));
   projection.apply(roundTripEvent(saved));
   const intent = turn(projection).childCreationIntents.get(id(20)); assert.ok(intent !== undefined);
-  assert.equal(intent.id, id(30)); assert.equal(intent.operation_id, id(31)); assert.equal(intent.binding.resourceId, ' paper ');
+  assert.equal(intent.id, id(30)); assert.equal(intent.operation_id, id(31)); assert.equal(intent.binding.resourceId, ' item ');
   assert.equal(turn(projection).childSubmissionRequests.size, 0); assert.throws(() => projection.apply(event(4, prepared))); assert.equal(projection.seq(), 3n);
 });
 test('child_creation_v2_requires_and_replays_the_frozen_submission_identity', () => {
   const request = childSubmissionRequestId(id(30));
-  const saved = event(3, {type: 'childCreationPrepared', turnId: id(2), callId: id(20), version: 2, childId: id(30), operationId: id(31), binding: {kind: 'paper', resourceId: 'paper'}, submissionRequestId: request});
+  const saved = event(3, {type: 'childCreationPrepared', turnId: id(2), callId: id(20), version: 2, childId: id(30), operationId: id(31), binding: {kind: 'item', resourceId: 'item'}, submissionRequestId: request});
   const value = object(eventJson(saved)); assert.equal(object(value.payload).submissionRequestId, request);
   for (const invalidRequest of [null, id(99)]) assert.throws(() => decodeAgentEvent(encodeJsonValue({...value, payload: {...object(value.payload), submissionRequestId: invalidRequest}})));
   const projection = initial(); projection.apply(event(2, {type: 'itemAccepted', turnId: id(2), itemId: id(10), kind: {type: 'toolCall', callId: id(20), name: 'research_spawn_subtask', providerCallId: 'original-call', namespace: null}, text: '{}', phase: null, source: null}));

@@ -8,14 +8,14 @@ import { checkNativeBoundaries } from "./native-workbench-boundaries.mts";
 type Loose = Record<string, any>;
 
 const base = (): Loose => ({
-  roots: { ai: { owner: "core" }, storage: { owner: "core" }, writing: { owner: "plugin/writing" }, literature: { owner: "plugin/literature" } },
-  physicalOwners: [{ prefix: "core/", owner: "core" }, { prefix: "plugins/writing/", owner: "plugin/writing" }],
+  roots: { ai: { owner: "core" }, storage: { owner: "core" }, beta: { owner: "plugin/beta" }, alpha: { owner: "plugin/alpha" } },
+  physicalOwners: [{ prefix: "core/", owner: "core" }, { prefix: "plugins/beta/", owner: "plugin/beta" }],
   entries: [
     { path: "crate::ai::EmbeddingAccess", roles: ["policy", "repository"] },
-    { path: "crate::writing::agent_compile_synctex_source", roles: ["app"] },
+    { path: "crate::beta::agent_compile_source", roles: ["app"] },
     { path: "crate::storage::AppStore", roles: ["app", "repository"] },
     { path: "crate::ai::JsonCredentialStore", roles: ["app"] },
-    { path: "crate::writing::CitationReader", roles: ["repository", "app"] },
+    { path: "crate::beta::CitationReader", roles: ["repository", "app"] },
   ], consumers: [], facades: [], pending: [], coverage: "Finite fixtures; not general Rust semantics",
 });
 const config = (file: string, owner = "core", role = "policy", module = "crate::ai"): Loose => ({ file, owner, role, module });
@@ -38,33 +38,33 @@ test("01 same-owner implementation import passes", () => {
   assert.equal(one("use crate::ai::private::implementation;").ok, true);
 });
 test("02 registered Core capability accepts local as alias", () => {
-  const result = one("use crate::ai::{EmbeddingAccess as Embed}; fn run(_: Embed) {}", "plugin/literature");
+  const result = one("use crate::ai::{EmbeddingAccess as Embed}; fn run(_: Embed) {}", "plugin/alpha");
   assert.equal(result.ok, true);
   assert.equal(result.checkedReferences, 1);
 });
 test("03 App may select registered composition-only factory", () => {
-  assert.equal(one("use crate::writing::agent_compile_synctex_source as factory;", "app", "app").ok, true);
+  assert.equal(one("use crate::beta::agent_compile_source as factory;", "app", "app").ok, true);
 });
 test("04 internal repository permission does not transfer to ordinary policy", () => {
-  const text = "use crate::writing::CitationReader;";
-  assert.equal(one(text, "plugin/literature", "repository").ok, true);
-  const result = one(text, "plugin/literature");
+  const text = "use crate::beta::CitationReader;";
+  assert.equal(one(text, "plugin/alpha", "repository").ok, true);
+  const result = one(text, "plugin/alpha");
   assert.equal(result.ok, false);
   assert.equal(result.violations[0].reason, "consumer-role-denied");
 });
 test("05 Core direct qualified private dependency is rejected", () => {
-  const result = one("fn run() { crate::writing::private_compile(); }");
+  const result = one("fn run() { crate::beta::private_compile(); }");
   assert.equal(result.ok, false);
   assert.equal(result.violations[0].reason, "core-reverse-implementation");
 });
 test("06 module alias cannot hide reverse implementation dependency", () => {
-  const result = one("use crate::writing as domain; fn run() { domain::private_compile(); }");
+  const result = one("use crate::beta as domain; fn run() { domain::private_compile(); }");
   assert.equal(result.ok, false);
   assert.equal(result.violations.length, 2);
-  assert.equal(result.violations[1].target, "crate::writing::private_compile");
+  assert.equal(result.violations[1].target, "crate::beta::private_compile");
 });
 test("07 grouped use with as cannot legalize private Core implementation", () => {
-  const result = one("use crate::ai::{embedding::{PrivateProvider as Provider}};", "plugin/literature");
+  const result = one("use crate::ai::{embedding::{PrivateProvider as Provider}};", "plugin/alpha");
   assert.equal(result.ok, false);
   assert.equal(result.violations[0].target, "crate::ai::embedding::PrivateProvider");
 });
@@ -80,25 +80,25 @@ test("08 facade rejects new private reexport", () => {
   assert.equal(check({ "core/facade.rs": "use crate::ai::private::*;" }, policy).ok, true);
 });
 test("09 simple path type alias is checked at its private origin", () => {
-  const result = one("type Private = crate::ai::embedding::PrivateProvider;", "plugin/literature");
+  const result = one("type Private = crate::ai::embedding::PrivateProvider;", "plugin/alpha");
   assert.equal(result.ok, false);
   assert.equal(result.violations[0].target, "crate::ai::embedding::PrivateProvider");
 });
 test("10 raw store and credential owner remain denied through facade names", () => {
-  const result = one("use crate::{storage::AppStore as Store, ai::JsonCredentialStore as Credentials};", "plugin/literature");
+  const result = one("use crate::{storage::AppStore as Store, ai::JsonCredentialStore as Credentials};", "plugin/alpha");
   assert.equal(result.ok, false);
   assert.equal(result.violations.length, 2);
   assert.ok(result.violations.every((item: Loose) => item.reason === "consumer-role-denied"));
 });
 test("11 literal path cannot reload another owner's implementation", () => {
   const policy = base(); policy.consumers = [config("core/consumer.rs")];
-  const result = check({ "core/consumer.rs": '#[path = "../plugins/writing/private.rs"] mod local;', "plugins/writing/private.rs": "fn run() {}" }, policy);
+  const result = check({ "core/consumer.rs": '#[path = "../plugins/beta/private.rs"] mod local;', "plugins/beta/private.rs": "fn run() {}" }, policy);
   assert.equal(result.ok, false);
   assert.equal(result.violations[0].reason, "cross-owner-module-path");
 });
 test("12 App root literal path remains legal composition", () => {
   const policy = base(); policy.consumers = [config("lib.rs", "app", "app", "crate")];
-  assert.equal(check({ "lib.rs": '#[path = "plugins/writing/private.rs"] mod writing;', "plugins/writing/private.rs": "fn run() {}" }, policy).ok, true);
+  assert.equal(check({ "lib.rs": '#[path = "plugins/beta/private.rs"] mod beta;', "plugins/beta/private.rs": "fn run() {}" }, policy).ok, true);
 });
 test("13 changed named export origin or private module visibility fails", () => {
   const policy = base(); policy.consumers = [config("core/facade.rs")];
@@ -111,15 +111,15 @@ test("13 changed named export origin or private module visibility fails", () => 
 });
 test("14 resolved exact exception is stale", () => {
   const policy = base(); policy.consumers = [config("core/consumer.rs")];
-  const exception = { from: "core/consumer.rs", target: "crate::writing::private_compile", kind: "path", count: 1, reason: "existing fixed migration" };
+  const exception = { from: "core/consumer.rs", target: "crate::beta::private_compile", kind: "path", count: 1, reason: "existing fixed migration" };
   const result = check({ "core/consumer.rs": "fn run() {}" }, policy, [exception]);
   assert.equal(result.ok, false);
   assert.equal(result.stale[0].reason, "exception-count-changed");
 });
 test("15 exception count growth and new location fail", () => {
   const policy = base(); policy.consumers = [config("core/consumer.rs"), config("core/other.rs")];
-  const exception = { from: "core/consumer.rs", target: "crate::writing::private_compile", kind: "path", count: 1, reason: "existing fixed migration" };
-  const call = "fn run() { crate::writing::private_compile(); }";
+  const exception = { from: "core/consumer.rs", target: "crate::beta::private_compile", kind: "path", count: 1, reason: "existing fixed migration" };
+  const call = "fn run() { crate::beta::private_compile(); }";
   assert.equal(check({ "core/consumer.rs": call, "core/other.rs": "" }, policy, [exception]).ok, true);
   for (const files of [{ "core/consumer.rs": call + call, "core/other.rs": "" }, { "core/consumer.rs": call, "core/other.rs": call }]) {
     const result = check(files, policy, [exception]);
@@ -128,7 +128,7 @@ test("15 exception count growth and new location fail", () => {
   }
 });
 test("16 protected glob, nonliteral and cfg_attr paths fail explicitly", () => {
-  for (const text of ["use crate::writing::*;", '#[path = concat!("../", "plugins/writing/private.rs")] mod local;', '#[cfg_attr(unix, path = "../plugins/writing/private.rs")] mod local;']) {
+  for (const text of ["use crate::beta::*;", '#[path = concat!("../", "plugins/beta/private.rs")] mod local;', '#[cfg_attr(unix, path = "../plugins/beta/private.rs")] mod local;']) {
     const result = one(text);
     assert.equal(result.ok, false, text);
     assert.ok(result.unsupported.length, text);
@@ -139,7 +139,7 @@ test("17 registered crate-visible test helpers require the exact cfg and visibil
   policy.consumers = [{...config("core/consumer.rs"), testItems: [
     {kind: "fn", name: "fixture", cfg: "test", visibility: "pub(crate)"},
   ]}];
-  const body = "fn fixture() { crate::writing::private_compile(); }";
+  const body = "fn fixture() { crate::beta::private_compile(); }";
   assert.equal(check({"core/consumer.rs": "#[cfg(test)] pub(crate) " + body}, policy).ok, true);
   for (const prefix of ["#[cfg(unix)] pub(crate) ", "#[cfg(test)] pub ", "#[cfg(test)] "]) {
     const result = check({"core/consumer.rs": prefix + body}, policy);

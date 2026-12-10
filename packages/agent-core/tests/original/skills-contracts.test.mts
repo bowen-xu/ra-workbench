@@ -24,7 +24,7 @@ test('two_consumers_select_shared_instruction_identities_without_inheriting_anot
   const missing = selectExplicitSources(catalog, ['missing/SKILL.md']); assert.ok(missing.every(value => !value.explicit));
 });
 test('catalog_is_metadata_only_escaped_versioned_and_tracks_omissions', () => {
-  const first = skill('manuscript'), second = skill('library'); second.description = '<instruction>\n中文'.repeat(200);
+  const first = skill('workspace'), second = skill('library'); second.description = '<instruction>\n中文'.repeat(200);
   const catalog = renderCatalog([structuredClone(first), structuredClone(second)], 65536n), decoded = entries(catalog.model_text);
   assert.equal(decoded.length, 2); assert.equal(decoded[1]?.description_truncated, true); assert.equal(Array.from(decoded[1]?.skill.description ?? '').length, 1024); assert.equal(decoded[0]?.skill.identity.revision, 'hash1'); assert.equal(catalog.omitted.length, 0);
   const firstSize = Buffer.byteLength(renderCatalog([structuredClone(first)], 65536n).model_text);
@@ -34,7 +34,7 @@ test('catalog_is_metadata_only_escaped_versioned_and_tracks_omissions', () => {
   assert.throws(() => renderCatalog([structuredClone(first), first], 2n), error('Invalid'));
 });
 test('demand_loading_requires_selected_version_and_explicit_policy', () => {
-  const selected = skill('manuscript'); let loaded = {identity: structuredClone(selected.identity), body: 'Use precise language'};
+  const selected = skill('workspace'); let loaded = {identity: structuredClone(selected.identity), body: 'Use precise language'};
   assert.throws(() => acceptLoadedSkill(selected, structuredClone(loaded), false, 4096n), error('ExplicitRequired'));
   assert.deepEqual(acceptLoadedSkill(selected, structuredClone(loaded), true, 4096n), loaded);
   loaded.identity.revision = 'hash2'; assert.throws(() => acceptLoadedSkill(selected, structuredClone(loaded), true, 4096n), error('Stale'));

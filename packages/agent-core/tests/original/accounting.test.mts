@@ -55,7 +55,7 @@ test('counts_utf8_json_escaping_rules_calls_and_tool_schemas', () => {
   assert.equal(estimator.estimate(messages, []), expected);
   const tool: ToolDefinition = {namespace: null, name: 'read', description: 'evidence', parameters: {type: 'object'}};
   assert.ok((estimator.estimate(messages, [tool]) ?? 0n) > expected);
-  messages.push({kind: 'assistant', phase: null, content: [], toolCalls: [{namespace: null, rawArgumentsJson: null, callId: 'call', name: 'read', arguments: {path: 'paper'}}]});
+  messages.push({kind: 'assistant', phase: null, content: [], toolCalls: [{namespace: null, rawArgumentsJson: null, callId: 'call', name: 'read', arguments: {path: 'item'}}]});
   messages.push({kind: 'toolResult', callId: 'call', content: 'verified source', isError: false}); assert.ok((estimator.estimate(messages, []) ?? 0n) > expected);
 });
 test('unknown_images_or_windows_do_not_become_zero_or_guessed_capacity', () => {

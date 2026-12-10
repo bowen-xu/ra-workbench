@@ -1,6 +1,6 @@
 // Original context/text_compaction_retry_tests.rs assertions, Workbench c54f796.
 import assert from 'node:assert/strict'; import {test} from 'node:test';
-import {ModelError, ModelTransport, type ModelRequest, type ModelStream, type ModelStreamEvent} from '@research-assistant/agent-core/model';
+import {ModelError, ModelTransport, type ModelRequest, type ModelStream, type ModelStreamEvent} from '../../src/model/index.mts';
 import {TextCompactionStrategy} from '../../src/context/text-compaction.mts';
 import {prepareCompaction, CompactionFailure} from '../../src/context/compaction-strategy.mts';
 import {ContextAccounting, Utf8JsonTokenEstimator} from '../../src/context/accounting.mts';
@@ -47,7 +47,7 @@ test('retry_discards_partial_summary_before_success', async () => {
   }
   const input = request(), inner = new Scripted([null]);
   const strategy = TextCompactionStrategy.new(new Partial(inner), input.binding).withRetryPolicy(retryPolicy(), new Wait());
-  const candidate = await prepareCompaction(strategy, input); assert.deepEqual(candidate.output, {kind: 'text_summary', value: 'progress with paper:v3#paragraph-4'}); assert.equal(inner.requests.length, 2);
+  const candidate = await prepareCompaction(strategy, input); assert.deepEqual(candidate.output, {kind: 'text_summary', value: 'progress with item:v3#paragraph-4'}); assert.equal(inner.requests.length, 2);
 });
 test('context_shrink_preserves_instructions_prompt_and_removes_tool_pairs', async () => {
   const input = request(), provider = new Scripted([new ModelError('ContextWindowExceeded'), new ModelError('ContextWindowExceeded'), null]);

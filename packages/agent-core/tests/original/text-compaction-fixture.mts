@@ -9,13 +9,13 @@ export function request(): CompactionRequest {
   return {operation_id: uuid(1), conversation_id: uuid(2), turn_id: uuid(3), history_revision: 12n, phase: 'manual',
     binding: {model, strategy_id: 'fixture.text', state_schema: 1, kind: 'text_summary'}, max_result_bytes: 4096n,
     source: {capturedHistory: null, requestId: uuid(4), model, messages: [
-      {kind: 'system', text: 'current research rules'}, {kind: 'user', content: [{kind: 'text', text: 'source: paper:v3#paragraph-4'}], sourceItemId: null},
+      {kind: 'system', text: 'current research rules'}, {kind: 'user', content: [{kind: 'text', text: 'source: item:v3#paragraph-4'}], sourceItemId: null},
       {kind: 'assistant', phase: null, content: [], toolCalls: [{namespace: null, rawArgumentsJson: null, callId: 'read-1', name: 'read', arguments: {anchor: 'paragraph-4'}}]},
       {kind: 'toolResult', callId: 'read-1', content: 'verified evidence', isError: false}],
       tools: [{namespace: null, name: 'read', description: 'read source', parameters: {type: 'object'}}], maxOutputTokens: 512, parallelToolCalls: false, reasoningEffort: null}};
 }
 export function events(): ModelStreamEvent[] {return [{kind: 'started', responseId: 'summary-1', actualModel: request().binding.model},
-  {kind: 'textDelta', text: 'progress with paper:v3#paragraph-4'}, {kind: 'usage', usage: {inputTokens: 500n, outputTokens: 30n}},
+  {kind: 'textDelta', text: 'progress with item:v3#paragraph-4'}, {kind: 'usage', usage: {inputTokens: 500n, outputTokens: 30n}},
   {kind: 'completed', reason: 'stop', endTurn: null}];}
 export interface StreamOwner {dropped: boolean}
 /** Only the real provider-stream disposal path changes the original Drop observation. */
