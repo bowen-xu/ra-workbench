@@ -1,10 +1,10 @@
-/** All six original provider/tests.rs tests; no live provider calls. */
+/** Core provider contract tests; no live provider calls. */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as yieldNow} from 'node:timers/promises';
 import {FixtureGenerationProvider, CancellationSignal, capabilitiesFor, ProviderError, ProviderErrorKind} from '../../../../src/ai/provider/index.mts';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {assertFrozenFixture, request, suggestionRequest, researchRequest} from './fixture.mts';
+import {request} from './fixture.mts';
 
 test('fixture_provider_uses_the_same_typed_contract_without_credentials', async () => {
   const provider = FixtureGenerationProvider.default(), capabilities = provider.capabilities();
@@ -16,22 +16,6 @@ test('fixture_provider_uses_the_same_typed_contract_without_credentials', async 
 test('qwen_generation_capabilities_include_vision_streaming', () => {
   const capabilities = capabilitiesFor('qwen'); assert.ok(capabilities);
   assert.equal(capabilities.supportsVisionInput, true); assert.equal(capabilities.supportsStreaming, true); assert.equal(capabilities.supportsCancellation, true);
-});
-test('fixture_provider_returns_all_frozen_suggestion_contracts', async () => {
-  const provider = FixtureGenerationProvider.default();
-  for (const kind of ['concept_suggestion_v1', 'definition_suggestion_v1', 'relation_suggestion_v1', 'attention_suggestion_v1']) {
-    const response = await provider.generate(suggestionRequest(kind), new CancellationSignal());
-    await assertFrozenFixture(kind, response.content);
-    const payload = decodeJsonValue(Buffer.from(response.content)) as {kind?: unknown}; assert.equal(payload.kind, kind);
-  }
-});
-test('fixture_provider_returns_both_frozen_research_candidate_contracts', async () => {
-  const provider = FixtureGenerationProvider.default();
-  for (const kind of ['reference_record_candidate_v1', 'derived_research_view_v1']) {
-    const response = await provider.generate(researchRequest(kind), new CancellationSignal());
-    await assertFrozenFixture(kind, response.content);
-    const payload = decodeJsonValue(Buffer.from(response.content)) as {kind?: unknown}; assert.equal(payload.kind, kind);
-  }
 });
 test('cancellation_stops_a_delayed_fixture_without_persisting_a_response', async () => {
   const provider = FixtureGenerationProvider.withBehavior({kind: 'delayed', content: 'late response', delayMs: 30_000n});

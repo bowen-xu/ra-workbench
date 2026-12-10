@@ -12,7 +12,7 @@ import {prepareError} from '../../data-interface/sql-immediate/preview-prepare.m
 import {failure as queuedCompactionFailure} from '../../data-interface/sql-immediate/queued-compaction.mts';
 import {readRetirementIn} from '../../data-interface/sql-immediate/preview-cancel/retirement.mts';
 import type {QueuePreviewRetirement} from '../../data-interface/sql-immediate/preview-cancel/types.mts';
-import {PaperReadingImages} from '../../ai/reading-support.mts';
+import {StoredSubmissionImages} from '../../ai/reading-support.mts';
 import * as submissions from '../../agent/repository/submissions.mts';
 import {SqlRepositoryError} from '../../agent/repository/sql-error.mts';
 import {freezeGrants} from '../../agent/skills/steering.mts';
@@ -418,7 +418,7 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
         // The images are objects of the host's content store, read by their hash.
         const bytes: SubmissionImage[] = [];
         try {
-          const objects = new PaperReadingImages(db, context.store);
+          const objects = new StoredSubmissionImages(db, context.store);
           for (const image of images) {const stored = await objects.read(image.contentSha256); bytes.push({source_id: image.sourceId, media_type: stored.mimeType, sha256: image.contentSha256, bytes: stored.bytes});}
         } catch {throw failure('unavailable', context, requestId, phase, 'submission_images_unavailable');}
         // A preview's claim, as the queue's own preparation rechecked it once its submission was materialized and before the record was written.

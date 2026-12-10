@@ -1,4 +1,4 @@
-// Original core/ai/paper_reading_shared_transport.rs, Workbench c54f796.
+// Shared model transport.
 import {randomUUID} from 'node:crypto';
 import type {ModelTransport,ModelRequest} from '@research-assistant/agent-core/model';
 import {RunError,TurnRunner} from '@research-assistant/agent-core/runner';

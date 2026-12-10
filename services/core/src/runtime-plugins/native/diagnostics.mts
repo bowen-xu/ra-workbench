@@ -47,6 +47,7 @@ export class NativeHostError extends Error {
   }
   static new(code: string, message: string): NativeHostError {return NativeHostError.forProfile(NativeProfile.Preview, code, message);}
   static forProfile(profile: NativeProfile, code: string, message: string): NativeHostError {return new NativeHostError(code, message, NativeProfile.pluginId(profile));}
+  static forPlugin(pluginId: string, code: string, message: string): NativeHostError {return new NativeHostError(code, message, pluginId);}
   package(key: string): this {this.packageKey = key; return this;}
   addCleanup(cause: string): void {this.cleanupError = this.cleanupError === null ? cause : this.cleanupError + '; ' + cause;}
   toJSON(): Readonly<Record<string, JsonValue>> {

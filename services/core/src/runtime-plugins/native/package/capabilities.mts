@@ -1,5 +1,4 @@
 // Original core/runtime_plugins/native/package/capabilities.rs, Workbench c54f796.
-import * as sdk from '@research-assistant/workbench-backend-sdk';
 import type {Capability} from '../package.wire.mts';
 function unique(actual: readonly Capability[]): boolean {return new Set(actual.map(value => value.id)).size === actual.length;}
 export function capabilitiesMatch(actual: readonly Capability[], expected: readonly string[], allowAdditional = false): boolean {
@@ -7,21 +6,4 @@ export function capabilitiesMatch(actual: readonly Capability[], expected: reado
     && actual.every(value => value.version === 1)
     && expected.every(id => actual.some(value => value.id === id))
     && unique(actual);
-}
-export const SOURCE_TRACE_CAPABILITY = sdk.literature_trace_protocol.CAPABILITY_ID;
-export function literatureMatches(actual: readonly Capability[], frontend: boolean, allowFormat3Extras = false): boolean {
-  const required = [SOURCE_TRACE_CAPABILITY];
-  if (frontend) required.push('source.catalog', 'source.citations');
-  const allowed = [...required, sdk.catalog.CAPABILITY_ID,
-    'literature.reference-records', 'literature.evidence-matrix',
-    'literature.research-export',
-    'literature.attachments', 'literature.concepts', 'literature.reading-units', 'literature.reading-evidence',
-    sdk.structured_validation.CAPABILITY_ID, 'literature.review-selection', sdk.editable_template.CAPABILITY_ID, sdk.paper_context_wire.CAPABILITY_ID,
-    sdk.paper_context_preview.CAPABILITY_ID, 'literature.paper-context-prepare', sdk.context_metadata.CAPABILITY_ID,
-    'literature.analysis-workflow'];
-  const declares = (id: string): boolean => actual.some(value => value.id === id);
-  return unique(actual) && actual.every(value => value.version === 1 && (allowFormat3Extras || allowed.includes(value.id))) && required.every(declares)
-    && (!declares(sdk.paper_context_preview.CAPABILITY_ID) || declares(sdk.paper_context_wire.CAPABILITY_ID))
-    && (!declares('literature.paper-context-prepare') || declares(sdk.paper_context_wire.CAPABILITY_ID))
-    && (!declares('literature.research-export') || declares('literature.analysis-workflow'));
 }

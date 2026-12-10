@@ -16,7 +16,7 @@ async function connection(document: JsonValue | null) {
 }
 
 function reference(document: JsonValue, page: number) {
-  const run: DoclingParseRunDetail = {id: 'run', itemId: 'paper', attachmentId: 'attachment', contentSha256: 'hash',
+  const run: DoclingParseRunDetail = {id: 'run', itemId: 'item-1', attachmentId: 'attachment', contentSha256: 'hash',
     serviceBaseUrl: 'synthetic', doclingStatus: 'success', parseStatus: 'success', errorMessage: null,
     processingTimeSeconds: null, createdAt: '2026-10-24', finishedAt: '2026-10-24', jsonContent: document, rawResponse: null};
   return buildPageOverlay(run, 'attachment', page);

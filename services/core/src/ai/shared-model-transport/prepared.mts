@@ -1,4 +1,4 @@
-// Original core/ai/paper_reading_shared_transport/prepared.rs, Workbench c54f796.
+// Shared prepared-model transport helpers.
 import {randomUUID} from 'node:crypto';
 import {ModelError,type ModelMessage,type ContentPart,type ModelRequest} from '@research-assistant/agent-core/model';
 import {RunError} from '@research-assistant/agent-core/runner';

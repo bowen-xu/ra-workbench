@@ -3,8 +3,7 @@ import {openSync, closeSync, writeSync, fsyncSync, fchmodSync, unlinkSync} from 
 import {join} from 'node:path';
 import {writeJson, PayloadError, type ErrorKind} from '@research-assistant/workbench-backend-sdk/streaming-payload';
 import type {Serde} from '@research-assistant/workbench-backend-sdk/serde';
-import * as trace from '@research-assistant/workbench-backend-sdk/literature-trace-protocol';
-import {CatalogInputSerde, type CatalogInput} from '@research-assistant/workbench-backend-sdk/catalog';
+import type {SnapshotRef} from '@research-assistant/workbench-backend-sdk/native-snapshot';
 import * as projects from '@research-assistant/workbench-backend-sdk/project-files-protocol';
 import {InputSerde, type Input} from '@research-assistant/workbench-backend-sdk/writing-project';
 import {ioKind} from '../../agent/process.mts';
@@ -19,17 +18,11 @@ export class InputCleanup {
 interface PayloadIdentity {readonly profile: NativeProfile; readonly packageKey: string; readonly instanceId: string; readonly requestId: string; readonly inputHandle: string; readonly resultHandle: string | null}
 export class InputLease implements AsyncDisposable {
   private constructor(private path: string | null, private resultPath: string | null, private readonly cleanup: InputCleanup) {}
-  static stage(directory: string, request: trace.Request, input: trace.SnapshotInput, cleanup: InputCleanup): readonly [InputLease, trace.SnapshotRef] {return InputLease.stageSource(directory, request, input, 'trace', trace.SnapshotInputSerde, cleanup);}
-  static stageCatalog(directory: string, request: trace.Request, input: CatalogInput, cleanup: InputCleanup): readonly [InputLease, trace.SnapshotRef] {return InputLease.stageSource(directory, request, input, 'catalog', CatalogInputSerde, cleanup);}
-  private static stageSource<T>(directory: string, request: trace.Request, input: T, kind: 'trace' | 'catalog', codec: Serde<T>, cleanup: InputCleanup): readonly [InputLease, trace.SnapshotRef] {
-    return InputLease.stageValue(directory, {profile: NativeProfile.SourceTrace, packageKey: request.packageKey, instanceId: request.instanceId, requestId: request.requestId,
-      inputHandle: kind === 'trace' ? trace.snapshotHandle(request.requestId) : trace.catalogInputHandle(request.requestId), resultHandle: kind === 'trace' ? null : trace.catalogResultHandle(request.requestId)}, input, codec, cleanup);
-  }
-  static stageProjects(directory: string, request: projects.Request, input: Input, cleanup: InputCleanup): readonly [InputLease, trace.SnapshotRef] {
+  static stageProjects(directory: string, request: projects.Request, input: Input, cleanup: InputCleanup): readonly [InputLease, SnapshotRef] {
     return InputLease.stageValue(directory, {profile: NativeProfile.ProjectFiles, packageKey: request.packageKey, instanceId: request.instanceId, requestId: request.requestId,
       inputHandle: projects.inputHandle(request.requestId), resultHandle: projects.resultHandle(request.requestId)}, input, InputSerde, cleanup);
   }
-  private static stageValue<T>(directory: string, identity: PayloadIdentity, input: T, codec: Serde<T>, cleanup: InputCleanup): readonly [InputLease, trace.SnapshotRef] {
+  private static stageValue<T>(directory: string, identity: PayloadIdentity, input: T, codec: Serde<T>, cleanup: InputCleanup): readonly [InputLease, SnapshotRef] {
     const failure = (kind: string) => NativeHostError.forProfile(identity.profile, 'plugin_host_snapshot_stage_failed', `原生输入准备失败：${kind}`).package(identity.packageKey);
     const filePath = join(directory, identity.inputHandle); let descriptor: number;
     try {descriptor = openSync(filePath, 'wx', 0o600);} catch (cause) {throw failure(ioKind(cause));}

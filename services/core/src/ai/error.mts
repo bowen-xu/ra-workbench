@@ -5,7 +5,6 @@ import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wir
 import type {CandidateValidationError} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import {StorageError} from '../storage/error.mts';
 import {NativeHostError, NativeHostErrorSerde} from '../runtime-plugins/native/diagnostics.mts';
-import {NativeProfile} from '../runtime-plugins/native/profile.mts';
 import type {GenerationStorageUnknown} from './generation-storage-failure.mts';
 export type AiErrorKind = 'GenerationStorageUnknown' | 'Storage' | 'Database' | 'PluginDatabase' | 'NativeWorkflow' | 'RunCreationUnknown'
   | 'RunTerminalConflict' | 'RunTerminalUnknown' | 'CapabilityUnavailable' | 'InvalidInput' | 'Validation' | 'CredentialMissing'
@@ -111,8 +110,8 @@ export class AiCommandError extends Error {
     let value: JsonValue;
     try {value = readShape({kind: 'json'}, input) as JsonValue;} catch {value = null;}
     if (!isWireObject(value) || typeof value.code !== 'string' || typeof value.message !== 'string') {
-      return AiCommandError.from(new AiError('NativeWorkflow', {code: 'native_workflow_failed', failure: NativeHostError.forProfile(NativeProfile.SourceTrace,
-        'plugin_host_response_mismatch', 'Core 论文分析错误缺少规范代码或说明。')}));
+      return AiCommandError.from(new AiError('NativeWorkflow', {code: 'native_workflow_failed', failure: NativeHostError.forPlugin('native.workflow',
+        'plugin_host_response_mismatch', 'Core 工作流错误缺少规范代码或说明。')}));
     }
     const {code, message, ...details} = value; return new AiCommandError(code, message, details, {kind: 'workflow'});
   }

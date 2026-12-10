@@ -43,7 +43,7 @@ test('primitive strings and owned error projection retain distinct original cont
 });
 
 test('native AI failures compose the original native serializer without numeric widening', () => {
-  const native = NativeHostError.forProfile(NativeProfile.SourceTrace, 'native_failed', 'safe failure').package('synthetic-package');
+  const native = NativeHostError.forProfile(NativeProfile.ProjectFiles, 'native_failed', 'safe failure').package('synthetic-package');
   native.requestId = 'request'; native.operationId = 'operation'; native.exitCode = -1; native.signal = 9;
   native.currentRevision = 9007199254740993n;
   const ai = AiCommandError.from(new AiError('NativeWorkflow', {failure: native}));

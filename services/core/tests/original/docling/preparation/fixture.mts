@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {setImmediate as yieldNow} from 'node:timers/promises';
 import {openFixtureConnection} from '../../agent/sqlite-fixture-owner.mts';
 import {AppStore} from '../../../../src/storage/app-store.mts';
+import {ContextSourceProviders} from '../../../../src/agent/context-session/source-providers.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import {DoclingError} from '../../../../src/docling/error.mts';
 import {ParseControl} from '../../../../src/docling/task-control.mts';
@@ -79,24 +80,35 @@ export async function waitForWaiters(preparation: DoclingPreparation, count: num
   }
 }
 
-export async function attachment(store: AppStore, item: string, id: string, hash: string): Promise<void> {
-  const db = await store.connection();
-  try {
-    await db.raw.run("insert or ignore into content_objects(sha256,relative_path,mime_type,byte_size,created_at) values (?1,?1,'application/pdf',1,'now')", [hash]);
-    await db.raw.run("insert into attachments(id,item_id,content_sha256,display_name,created_at) values (?1,?2,?3,'fixture.pdf','now')", [id, item, hash]);
-  } finally {await db.close();}
-}
-
 export async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'docling-preparation-original-'));
   const db = await openFixtureConnection(':memory:');
   await migrate(db);
-  await db.run("insert into bibliographic_items(id,item_type,title,created_at,updated_at) values ('paper','document','Fixture','now','now')");
   const objects = join(root, 'objects'); await mkdir(objects);
-  const store = await AppStore.forTest(db, objects);
-  await attachment(store, 'paper', 'pdf', 'a'.repeat(64));
+  const activeItems = new Set<string>(['item-1']);
+  const hashes = new Map<string, string>([['item-1:pdf', 'a'.repeat(64)]]);
+  await db.run("insert or ignore into content_objects(sha256,relative_path,mime_type,byte_size,created_at) values (?1,?1,'application/pdf',1,'now')", ['a'.repeat(64)]);
+  await db.run("insert or ignore into content_objects(sha256,relative_path,mime_type,byte_size,created_at) values (?1,?1,'application/pdf',1,'now')", ['b'.repeat(64)]);
+  const providers = ContextSourceProviders.new([{
+    pluginId: 'sample-docling-source',
+    packageKey: 'a'.repeat(64),
+    contextSources: [{kind: 'note', operation: 'read_context', descriptor: 'read_descriptor', descriptorCapability: 'sample.docling'}],
+  }], async call => {
+    const p = call.question as {kind: string; resourceId: string; memberId: string};
+    const hash = activeItems.has(p.resourceId) ? hashes.get(`${p.resourceId}:${p.memberId}`) ?? null : null;
+    return {
+      kind: p.kind,
+      resourceId: p.resourceId,
+      memberId: p.memberId,
+      descriptor: hash === null ? null : {memberId: p.memberId, displayName: 'fixture.pdf', contentSha256: hash},
+    };
+  }).providers!;
+  const store = (await AppStore.forTest(db, objects)).withContextSourceProviders(providers);
   const parser = new Parser(), preparation = parser.install(store);
-  return {root, store, parser, preparation, db, async close() {
-    await store.sharedAgentConnection().close(); await rm(root, {recursive: true, force: true});
-  }};
+  return {
+    root, store, parser, preparation, db,
+    setHash(item: string, id: string, hash: string) {hashes.set(`${item}:${id}`, hash);},
+    trashItem(item: string) {activeItems.delete(item);},
+    async close() {await store.sharedAgentConnection().close(); await rm(root, {recursive: true, force: true});},
+  };
 }

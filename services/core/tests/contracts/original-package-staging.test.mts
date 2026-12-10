@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import {access} from 'node:fs/promises';
 import {test} from 'node:test';
 import {NativeProfile} from '../../src/runtime-plugins/native/profile.mts';
-import {literatureFixture} from '../original/runtime-plugins/native/package-original-fixture.mts';
+import {projectFixture} from '../original/runtime-plugins/native/package-original-fixture.mts';
 import {stagePackageFor} from '../original/runtime-plugins/native/package-staging-original-node.mts';
 
 test('unlaunched package stages keep one live session and release their physical owners at the test boundary', async t => {
   const paths: string[] = [];
   await t.test('owned scope', async scope => {
-    const {catalog, key} = await literatureFixture(scope, Buffer.from('never executed'));
-    const first = await stagePackageFor(scope, catalog, key, NativeProfile.SourceTrace);
-    const second = await stagePackageFor(scope, catalog, key, NativeProfile.SourceTrace);
+    const {catalog, key} = await projectFixture(scope, Buffer.from('never executed'));
+    const first = await stagePackageFor(scope, catalog, key, NativeProfile.ProjectFiles);
+    const second = await stagePackageFor(scope, catalog, key, NativeProfile.ProjectFiles);
     assert.equal(first.session.path(), second.session.path());
     assert.notEqual(first.directory.path(), second.directory.path());
     assert.ok(first.inputDirectory); assert.ok(second.inputDirectory);

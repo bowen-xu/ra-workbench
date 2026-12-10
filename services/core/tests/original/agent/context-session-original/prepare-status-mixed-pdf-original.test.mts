@@ -9,7 +9,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import {restore} from '../../../../src/agent/context-session/index.mts';
-import {Parser, attachment} from '../../docling/preparation/fixture.mts';
+import {Parser, attachment} from '../context-session-resource-tools-original/auto-docling-fixture.mts';
 import {withDb, id, scalar} from './fixture.mts';
 import {binding, prepare, request, note, call, requiresWriting, writingTestFixture, writingTestRequest} from './prepare-status-original-fixture.mts';
 import {executor} from './prepare-status-mixed-original-fixture.mts';

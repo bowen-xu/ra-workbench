@@ -4,16 +4,12 @@ import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wi
 import type {RuntimePluginCatalog, RuntimePluginPackage} from '../index.mts';
 import {NativeHostError} from './diagnostics.mts';
 import {NativeProfile} from './profile.mts';
-import {PackageManifestSerde, type PackageManifest, type Manifest, type CombinedManifest, type NativeEntry, type CoreRequirement} from './package.wire.mts';
-import {capabilitiesMatch, literatureMatches} from './package/capabilities.mts';
+import {PackageManifestSerde, type PackageManifest, type Manifest, type NativeEntry, type CoreRequirement} from './package.wire.mts';
+import {capabilitiesMatch} from './package/capabilities.mts';
 import {validate as validateWritingCombined} from './package/writing-combined.mts';
 import {stageBytes} from './package/staging.mts';
 import type {StagingSession, TemporaryDirectory} from './staging.mts';
 export interface StagedHost {readonly directory: TemporaryDirectory; readonly executable: string; inputDirectory: TemporaryDirectory | null; readonly profile: NativeProfile; readonly session: StagingSession; readonly nodeScript?: boolean}
-const LITERATURE_REQUIRED = ['core.workbench', 'core.workbench.source-workspace-host', 'core.sdk.literature-shared', 'core.notes', 'core.editor', 'core.hbs', 'core.agent', 'core.agent.tools', 'core.resources', 'core.pdf', 'core.models', 'core.docling', 'core.platform'];
-const LITERATURE_OPTIONAL = ['core.agent.skills', 'core.agent.mcp'];
-// These published Core contracts add no Native role or process authority.
-const SUPPORTED_CORE_ADDITIONS = ['core.notes.guarded-page-actions', 'core.plugin-background-work', 'core.plugin-file-results', 'core.plugin-model-transforms', 'core.plugin-transport.exact-json'];
 export function stage(catalog: RuntimePluginCatalog, key: string): Promise<StagedHost> {return stageFor(catalog, key, NativeProfile.Preview);}
 export async function accept(catalog: RuntimePluginCatalog, key: string, profile: NativeProfile): Promise<RuntimePluginPackage> {
   let package_: RuntimePluginPackage;
@@ -43,32 +39,16 @@ export function versionValid(version: string): boolean {return /^[0-9]+\.[0-9]+\
 function validatePackage(manifest: PackageManifest, profile: NativeProfile): NativeEntry {
   if (manifest.nativeRole !== null && manifest.nativeRole !== profile) throw profileError(profile);
   if ('entry' in manifest) {
-    if (profile === NativeProfile.SourceTrace) validateCombined(manifest);
-    else if (profile === NativeProfile.ProjectFiles) validateWritingCombined(manifest); else throw profileError(profile);
+    if (profile === NativeProfile.ProjectFiles) validateWritingCombined(manifest); else throw profileError(profile);
   } else validate(manifest, profile);
   return manifest.native;
 }
 function validate(manifest: Manifest, profile: NativeProfile): void {
   const empty = (value: Manifest['dependencies']): boolean => value.required.length === 0 && value.optional.length === 0;
   // A package declares exactly the capability set its role accepts.
-  const capabilities = profile === NativeProfile.SourceTrace ? literatureMatches(manifest.provides, false)
-    : capabilitiesMatch(manifest.provides, profile === NativeProfile.ProjectFiles ? [NativeProfile.capability(profile), sdk.protocol.CAPABILITY_ID] : [NativeProfile.capability(profile)]);
+  const capabilities = capabilitiesMatch(manifest.provides, profile === NativeProfile.ProjectFiles ? [NativeProfile.capability(profile), sdk.protocol.CAPABILITY_ID] : [NativeProfile.capability(profile)]);
   if (manifest.formatVersion !== 2 || manifest.apiVersion !== 1 || !versionValid(manifest.version)
     || !empty(manifest.dependencies) || !empty(manifest.consumes) || !capabilities) throw profileError(profile);
-  validateNative(manifest.native, profile);
-}
-function validateCombined(manifest: CombinedManifest): void {
-  const profile = NativeProfile.SourceTrace, withConfirmation = [...LITERATURE_REQUIRED, 'core.platform.confirmation'], withDiagnostics = [...withConfirmation, 'core.structured-resources.write-diagnostics'];
-  const additional = manifest.consumes.required.filter(requirement => SUPPORTED_CORE_ADDITIONS.includes(requirement.id)).map(requirement => requirement.id);
-  const requirements = [LITERATURE_REQUIRED, withConfirmation, withDiagnostics].some(expected => coreRequirementsMatch(manifest.consumes.required, [...expected, ...additional]));
-  const optional = manifest.consumes.optional.filter(requirement => SUPPORTED_CORE_ADDITIONS.includes(requirement.id)).map(requirement => requirement.id);
-  const allRequirements = [...manifest.consumes.required, ...manifest.consumes.optional];
-  const uniqueRequirements = new Set(allRequirements.map(requirement => requirement.id)).size === allRequirements.length;
-  const versionOk = (manifest.formatVersion === 2 && manifest.backend === null && manifest.data === null) || manifest.formatVersion === 3;
-  if (!versionOk || manifest.apiVersion !== 1 || !versionValid(manifest.version)
-    || manifest.dependencies.required.length !== 0 || manifest.dependencies.optional.length !== 0 || !literatureMatches(manifest.provides, true, manifest.formatVersion === 3) || !requirements
-    || !coreRequirementsMatch(manifest.consumes.optional, [...LITERATURE_OPTIONAL, ...optional]) || !uniqueRequirements || manifest.entry !== 'entry.js' || manifest.styles.length !== 1 || manifest.styles[0] !== 'style.css'
-    || manifest.uiRuntime === '' || manifest.uiRuntime.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '') !== manifest.uiRuntime) throw profileError(profile);
   validateNative(manifest.native, profile);
 }
 export function hasCapability(package_: RuntimePluginPackage, id: string, version: number | bigint | null): boolean {
@@ -87,11 +67,6 @@ export function hasNativeOperation(package_: RuntimePluginPackage, operation: st
   const operations = 'operations' in manifest.native ? manifest.native.operations : undefined;
   return operations === undefined || Array.isArray(operations) && operations.some(value => value === operation);
 }
-async function requireCapability(catalog: RuntimePluginCatalog, key: string, base: (catalog: RuntimePluginCatalog, key: string) => Promise<RuntimePluginPackage>, id: string, message: string): Promise<RuntimePluginPackage> {
-  const package_ = await base(catalog, key); if (!hasCapability(package_, id, null)) throw NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_capability_unavailable', message).package(key); return package_;
-}
-const literaturePackage = (catalog: RuntimePluginCatalog, key: string) => accept(catalog, key, NativeProfile.SourceTrace);
-export async function acceptCatalog(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {return requireCapability(catalog, key, literaturePackage, sdk.catalog.CAPABILITY_ID, '所选文献包未声明完整题录读取方法。');}
 export function coreRequirementsMatch(actual: readonly CoreRequirement[], expected: readonly string[]): boolean {
   return actual.length === expected.length && actual.every(requirement => requirement.version === 1 && requirement.provider === 'core' && expected.includes(requirement.id))
     && new Set(actual.map(requirement => requirement.id)).size === expected.length;
@@ -109,6 +84,5 @@ export function validateNative(native: NativeEntry, profile: NativeProfile): voi
 }
 export function profileError(profile: NativeProfile): NativeHostError {
   return NativeHostError.forProfile(profile, 'plugin_host_profile_unsupported', profile === NativeProfile.Preview ? '原生试点包必须只提供 writing.import-preview v1，且无其他依赖或入口。'
-    : profile === NativeProfile.ProjectFiles ? '写作工程入口仅支持 writing.project-files v1 的已知独立包或组合包，且无额外执行权限。'
-    : '原生入口仅支持受控独立包或已知组合包，且无额外执行权限。');
+    : '写作工程入口仅支持 writing.project-files v1 的已知独立包或组合包，且无额外执行权限。');
 }

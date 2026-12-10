@@ -1,6 +1,5 @@
 // Original core/runtime_plugins/native/transport/exchange.rs, Workbench c54f796.
 import {OutputStream} from '../../../agent/process.mts';
-import {catalogInputOperation} from '@research-assistant/workbench-backend-sdk/catalog';
 import {NativeHostError} from '../diagnostics.mts';
 import {deadline, NativeWaitTimeout} from '../owned-task.mts';
 import {WireFailure, type WireRequest, type WireResponse} from '../wire.mts';
@@ -8,14 +7,14 @@ import type {NativeHost, NativeInput} from '../transport.mts';
 export async function exchange(host: NativeHost, request: WireRequest, snapshot: NativeInput | null, waitMs: number, outer?: AbortSignal): Promise<WireResponse> {
   if (host.isFailed()) {const error = host.error('plugin_host_connection_failed', '原生插件连接已失效，旧请求不会重放。'), cleanup = host.inputCleanup.failure(); if (cleanup !== null) error.addCleanup(cleanup); throw error;}
   host.lastRequestId = request.value.request.requestId;
-  const catalogOperation = snapshot?.kind === 'catalog' ? catalogInputOperation(snapshot.input) : null, projectInput = snapshot?.kind === 'projects' ? structuredClone(snapshot.input) : null;
+  const projectInput = snapshot?.kind === 'projects' ? structuredClone(snapshot.input) : null;
   let completed = false;
   try {
     let result: {ok: true; value: WireResponse} | {ok: false; error: NativeHostError};
     try {result = {ok: true, value: await deadline(waitMs, async signal => {
       if (snapshot !== null) await host.stageInput(request, snapshot, signal);
       const response = await requestInner(host, request, signal);
-      return catalogOperation !== null ? host.readCatalogResponse(response, catalogOperation, signal) : projectInput !== null ? host.readProjectResponse(response, projectInput, signal) : response;
+      return projectInput !== null ? host.readProjectResponse(response, projectInput, signal) : response;
     }, outer)};}
     catch (cause) {
       if (outer?.aborted) throw cause;

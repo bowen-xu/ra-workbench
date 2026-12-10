@@ -37,11 +37,6 @@ function resolvedIdentity(row: SqlRow): ResolvedScopeIdentity {return {parentObj
 async function resolveScopeItem(connection: Connection, requested: AiScopeItemDraft, ordinal: bigint): Promise<AiScopeItem> {
   if (trim(requested.objectId) === '' || Buffer.byteLength(requested.objectId) > 200) throw new AiError('InvalidInput', 'AI 范围对象 ID 无效'); let sql: string;
   switch (requested.itemKind) {
-    case 'paper': sql = 'select null as parent_object_id, null as content_sha256, null as object_revision, updated_at as source_version from bibliographic_items where id = ?1'; break;
-    case 'attachment': sql = `select a.item_id as parent_object_id, a.content_sha256, null as object_revision,
-                        a.created_at || ':' || coalesce(j.updated_at, 'unindexed') as source_version
-                 from attachments a left join full_text_index_jobs j on j.attachment_id = a.id
-                 where a.id = ?1`; break;
     case 'note': sql = 'select page_id as parent_object_id, null as content_sha256, revision as object_revision, updated_at as source_version from note_blocks where id = ?1'; break;
     case 'anchor': sql = `select attachment_id as parent_object_id, content_sha256, selector_version as object_revision, created_at as source_version
                  from source_anchors where id = ?1`; break;

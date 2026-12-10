@@ -7,7 +7,7 @@ import {NativeHostError} from '../diagnostics.mts';
 import {NativeProfile} from '../profile.mts';
 import {OwnedTask} from '../owned-task.mts';
 import type {WireResponse} from '../wire.mts';
-import {readPayload} from './catalog.mts';
+import {readPayload} from './payload.mts';
 import type {NativeHost} from '../transport.mts';
 function equal(left: unknown, right: unknown): boolean {
   if (left === right) return true; if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') return false;

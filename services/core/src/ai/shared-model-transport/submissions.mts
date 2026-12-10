@@ -1,4 +1,4 @@
-// Original core/ai/paper_reading_shared_transport/submissions.rs, Workbench c54f796.
+// Shared durable submission execution over prepared model transport.
 import type {AppStore} from '../../storage/app-store.mts';
 import type {AgentSessionService} from '../../agent/service.mts';
 import type {PreparedAgentModel} from '../../agent/model.mts';
