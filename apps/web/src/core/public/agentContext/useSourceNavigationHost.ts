@@ -1,1 +1,1 @@
-export type { NoteSourceNavigation, WritingSourceNavigation } from "../../contracts/sourceNavigation";
+export type { NoteSourceNavigation, WorkspaceSourceNavigation } from "../../contracts/sourceNavigation";

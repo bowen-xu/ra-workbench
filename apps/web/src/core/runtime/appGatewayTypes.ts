@@ -5,7 +5,7 @@ import type { getAiAssistanceGateway } from "../services/aiAssistanceGateway";
 import type { getNotesGateway } from "../features/notes/gateways/index";
 import type * as Agent from "../services/agentGateway";
 import type { AgentCommandGateway } from "../features/agent/agentCommandGateway";
-import type { AgentWritingQueueEditRequest, AgentNoteQueueEditRequest } from "@research-assistant/core/agent";
+import type { AgentWorkspaceQueueEditRequest, AgentNoteQueueEditRequest } from "@research-assistant/core/agent";
 import type { AgentInputQueueGateway, AgentNoteQueueGateway, AgentQueueEditInspection } from "@research-assistant/data/agent";
 
 /** App-selected ports and finite instance-bound runtime resolvers. */
@@ -44,7 +44,7 @@ export interface AppGateways {
   agentTurnGateway: typeof Agent.agentTurnGateway;
   agentTaskObservationGateway: typeof Agent.agentTaskObservationGateway;
   agentSteeringGateway: typeof Agent.agentSteeringGateway;
-  agentInputQueueGateway: AgentInputQueueGateway & Partial<AgentQueueEditInspection<AgentWritingQueueEditRequest>>;
+  agentInputQueueGateway: AgentInputQueueGateway & Partial<AgentQueueEditInspection<AgentWorkspaceQueueEditRequest>>;
   agentSubtaskGateway: typeof Agent.agentSubtaskGateway;
   agentChildSpawnGateway: typeof Agent.agentChildSpawnGateway;
   agentChildCreationStatusGateway: typeof Agent.agentChildCreationStatusGateway;

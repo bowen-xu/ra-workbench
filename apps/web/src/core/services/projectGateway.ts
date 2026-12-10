@@ -26,7 +26,7 @@ function readBrowserProjects(): readonly ResearchProject[] {
     return Array.isArray(parsed)
       ? (parsed as ResearchProject[]).map((project) => ({
           ...project,
-          literatureCount: project.literatureCount ?? 0,
+          sourceCount: project.sourceCount ?? (project as {literatureCount?: number}).literatureCount ?? 0,
           evidenceCount: project.evidenceCount ?? 0,
         }))
       : [];
@@ -46,7 +46,7 @@ const browserGateway: ProjectGateway = {
       title: draft.title,
       summary: draft.summary,
       createdAt: new Date().toISOString(),
-      literatureCount: 0,
+      sourceCount: 0,
       evidenceCount: 0,
     };
     const projects = [project, ...readBrowserProjects()];

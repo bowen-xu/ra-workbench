@@ -67,7 +67,7 @@ export function NoteDocumentView(props: NoteDocumentViewProps): React.JSX.Elemen
         const reading = props.readingNotes.find(note => note.pageId === candidate.id);
         return { id: candidate.id, title: reading ? readingNoteDisplayTitle(reading, candidate.title) : candidate.title };
       })}
-      readingTargets={props.readingNotes.map((reading) => ({ id: reading.id, label: reading.source.paperTitle, quote: reading.source.quoteExact }))}
+      readingTargets={props.readingNotes.map((reading) => ({ id: reading.id, label: reading.source.sourceTitle, quote: reading.source.quoteExact }))}
       researchTargets={props.researchTargets}
     />}
     {showRelations && props.readingSource === undefined && !props.compactHeader && <NoteRelations

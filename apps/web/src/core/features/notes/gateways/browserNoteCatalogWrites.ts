@@ -69,10 +69,10 @@ export async function prepareBrowserNoteCatalogSortKeys(database: IDBDatabase, c
         if (change.value === undefined) {if (index >= 0) rows.splice(index, 1);} else if (index >= 0) rows[index] = change.value as never; else rows.push(change.value as never);
       }
       if (page) texts.add(page.title);
-      const labels = linkRows.filter(link => link.target.kind === "paper" || link.target.kind === "manuscript").map(link => link.target.labelSnapshot).filter(Boolean);
+      const labels = linkRows.filter(link => !["note_page", "reading_note", "claim"].includes(link.target.kind)).map(link => link.target.labelSnapshot).filter(Boolean);
       for (const label of labels) texts.add(label);
       const source = sourceRows[0];
-      if (source) texts.add(source.source.paperTitle);
+      if (source) texts.add(source.source.sourceTitle);
       const document = incoming.get(`documents:${pageId}`);
       if (source && document?.value !== undefined) {
         const text = noteDocumentPlainText(decodeNoteDocument(document.value));

@@ -11,7 +11,7 @@ export function useConversationSteeringHandoff(id:string,gateway:AgentContextGat
   const controller=useRef<AgentSteeringHandoffController|null>(null);
   const scopeKey=JSON.stringify(scope);
   const ordering=useAgentSteeringOwners()?.pendingOrder;
-  const orderKey=scope.kind==="manuscript"?JSON.stringify([scope.manuscriptId,id]):id;
+  const orderKey="resourceId" in scope && scope.kind==="workspace"?JSON.stringify([scope.resourceId,id]):id;
   const current=useRef({ready,projection,onSettled,scope,id,gateway,registry,scopeKey,isAdmissionDisabled});current.current={ready,projection,onSettled,scope,id,gateway,registry,scopeKey,isAdmissionDisabled};
   type SyncIdentity={id:string;gateway:AgentContextGateway;registry:AgentSteeringHandoffRegistry|undefined;scopeKey:string;owner:AgentSteeringHandoffController;sequence:number};
   const [synchronized,setSynchronized]=useState<SyncIdentity|null>(null);

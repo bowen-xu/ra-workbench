@@ -1,5 +1,5 @@
 import { listen } from "../runtime/platformEvents";
-import { decodeAgentContextState, decodeAgentContextPreview, decodeAgentContextConversations, decodeAgentContextResources, decodeAgentStartResponse, decodeAgentSteerResponse, type AgentWritingSteerRequest, type AgentSteerResponse, type AgentContextPrepareRequest, type AgentContextReceipt, type AgentContextPreview, type AgentContextConversation, type AgentContextSelection, type AgentContextState, type AgentStartResponse } from "@research-assistant/core/agent";
+import { decodeAgentContextState, decodeAgentContextPreview, decodeAgentContextConversations, decodeAgentContextResources, decodeAgentStartResponse, decodeAgentSteerResponse, type AgentWorkspaceSteerRequest, type AgentSteerResponse, type AgentContextPrepareRequest, type AgentContextReceipt, type AgentContextPreview, type AgentContextConversation, type AgentContextSelection, type AgentContextState, type AgentStartResponse } from "@research-assistant/core/agent";
 import {createAgentContextQueueGateway, createAgentContextPrepareProvenGateway, createAgentContextPrepareStatusGateway, createAgentContextStartGateway, createAgentSteeringHandoffGateway, createAgentContextConfigurationSaveGateway, createAgentContextConfigurationSeedGateway,
   type AgentSessionGateway, type AgentContextQueueGateway, type AgentQueueEditInspection, type AgentContextPrepareProvenGateway,
   type AgentContextPrepareStatusGateway, type AgentContextStartGateway, type AgentTaskObservationGateway, type AgentSteeringHandoffGateway, type AgentContextConfigurationSaveGateway, type AgentContextConfigurationSeedGateway} from "@research-assistant/data/agent";
@@ -10,7 +10,7 @@ import { invoke, isDesktopRuntime } from "../runtime/platformCore";
 import { NATIVE_PREVIEW_OWNER_CAPABILITY, resolveOrRecoverPreviewOwnerIntent } from "../runtime/nativePreviewOwnerIntent";
 import type {contextDirectoryGateway} from "../features/agent/context/contextDirectoryGateway";
 export interface AgentContextConfiguration { readonly revision: number; readonly state: AgentContextState }
-export type AgentContextSteerRequest = Omit<AgentWritingSteerRequest, "manuscriptId">;
+export type AgentContextSteerRequest = Omit<AgentWorkspaceSteerRequest, "resourceId">;
 export interface AgentContextGateway {
     /** Stable owner identity survives wrappers that replace unrelated gateway ports. */
     readonly steeringOwner?: object;

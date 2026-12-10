@@ -12,7 +12,7 @@ export function ContextCatalogRow({item, selected, disabled, onChange}: {
   const box = useRef<HTMLInputElement>(null);
   if (!isAgentContextGroup(resource)) {
     const managed=resource.kind === "structuredObject" || resource.kind === "templateCatalog";
-    const writable=selected && (selected.resource.kind === "structuredObject" || selected.resource.kind === "templateCatalog") && selected.resource.access === "readWrite";
+    const writable=selected && !isAgentContextGroup(selected.resource) && (selected.resource.kind === "structuredObject" || selected.resource.kind === "templateCatalog") && selected.resource.access === "readWrite";
     return <li className="context-catalog-item"><div className="context-catalog-part-row"><label><input type="checkbox" checked={!!selected} disabled={disabled} onChange={e => onChange(e.target.checked ? item : null)}/><CatalogLabel value={item.label}/></label>{managed && <label className="context-access-control"><span>{writable ? resource.kind === "templateCatalog" ? "可新建" : "读写" : "只读"}</span><Switch aria-label={`${item.label} 权限`} checked={!!writable} disabled={disabled || !selected} onChange={e=>onChange({...item,resource:{...resource,access:e.target.checked ? "readWrite" : "readOnly"}})}/></label>}</div></li>;
   }
   const group = resource;
@@ -43,10 +43,11 @@ export function ContextCatalogRow({item, selected, disabled, onChange}: {
           <label><input type="checkbox" aria-label={`使用 ${item.label} · ${part.label}`} checked={part.selected} disabled={disabled} onChange={e => replace(part, {...part,selected:e.target.checked})}/><CatalogLabel value={part.label}/></label>
           <label className="context-access-control"><span>{!readOnly && part.access === "readWrite" ? "读写" : "只读"}</span><Switch aria-label={`${item.label} · ${part.label} 权限`} aria-description={!canWriteAgentContext(part.resource) ? "PDF 始终只读" : readOnly ? "文件组为只读，子项不能开启读写" : "开启读写，关闭只读"} checked={!readOnly && part.access === "readWrite"} disabled={disabled || readOnly || !part.selected || !canWriteAgentContext(part.resource)} onChange={e => replace(part, {...part,access:e.target.checked ? "readWrite" : "readOnly"})}/></label>
         </div>
-        {part.resource.kind === "paperNotes" && <details className="context-note-exclusions"><summary><ChevronRight className="context-catalog-chevron" size={12} aria-hidden="true"/>排除项{part.resource.excludedNoteIds.length > 0 ? ` · ${part.resource.excludedNoteIds.length}` : ""}</summary>
-          <ul>{notes.map(note => <li key={agentContextKey(note.resource)}><label><input type="checkbox" aria-label={`排除 ${note.label} ${note.resource.resourceId}`} disabled={disabled || !part.selected} checked={part.resource.kind === "paperNotes" && part.resource.excludedNoteIds.includes(note.resource.resourceId)} onChange={e => {
+        {part.resource.kind === "paperNotes" && <details className="context-note-exclusions"><summary><ChevronRight className="context-catalog-chevron" size={12} aria-hidden="true"/>排除项{(part.resource.excludedNoteIds?.length ?? 0) > 0 ? ` · ${part.resource.excludedNoteIds?.length ?? 0}` : ""}</summary>
+          <ul>{notes.map(note => <li key={agentContextKey(note.resource)}><label><input type="checkbox" aria-label={`排除 ${note.label} ${note.resource.resourceId}`} disabled={disabled || !part.selected} checked={part.resource.kind === "paperNotes" && (part.resource.excludedNoteIds ?? []).includes(note.resource.resourceId)} onChange={e => {
             if (part.resource.kind !== "paperNotes") return;
-            replace(part,{...part,resource:{...part.resource,excludedNoteIds:e.target.checked ? [...part.resource.excludedNoteIds,note.resource.resourceId] : part.resource.excludedNoteIds.filter(id => id !== note.resource.resourceId)}});
+            const currentExcluded = part.resource.excludedNoteIds ?? [];
+            replace(part,{...part,resource:{...part.resource,excludedNoteIds:e.target.checked ? [...currentExcluded,note.resource.resourceId] : currentExcluded.filter(id => id !== note.resource.resourceId)}});
           }}/><CatalogLabel value={note.label}/></label></li>)}</ul>
         </details>}
       </li>)}</ul>

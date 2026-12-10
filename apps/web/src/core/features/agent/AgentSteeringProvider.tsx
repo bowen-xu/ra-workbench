@@ -1,5 +1,5 @@
 import {createContext,useContext,useEffect,useState,type ReactNode} from "react";
-import type {AgentNoteSteeringScope,AgentQueueEditScope,AgentSteeringHandoffIntent,AgentWritingSteerRequest} from "@research-assistant/core/agent";
+import type {AgentNoteSteeringScope,AgentQueueEditScope,AgentSteeringHandoffIntent,AgentWorkspaceSteerRequest} from "@research-assistant/core/agent";
 import {AgentSteeringHandoffRegistry,AgentSteeringRegistry} from "@research-assistant/data/agent";
 import {agentNoteSteeringGateway,agentSteeringGateway} from "../../services/agentGateway";
 import {agentContextGateway} from "../../services/agentContextGateway";
@@ -7,15 +7,13 @@ import {PendingSteeringOrderStore} from "./PendingSteeringOrderStore";
 import {captureQueueOwnerIntent} from "./captureQueueOwnerIntent";
 import type {AgentSteeringOwners} from "@research-assistant/workbench-sdk/agent-submission";
 
-type WritingScope=Omit<AgentWritingSteerRequest,"inputId"|"text">;
+type WorkspaceScope=Omit<AgentWorkspaceSteerRequest,"inputId"|"text">;
 type HandoffSend={conversationId:string;turnId:string;inputId:string;text:string;userInput:AgentSteeringHandoffIntent["userInput"]};
 export function sendScopedHandoff(request:HandoffSend,scope:AgentQueueEditScope):Promise<unknown>{
-  switch(scope.kind){
-    case "context": return agentContextGateway.steer!(request);
-    case "manuscript": return agentSteeringGateway.steerWriting({...request,manuscriptId:scope.manuscriptId});
-    case "paper": throw new Error("LEGACY_PAPER_STEERING_RETIRED");
-    case "note": case "readingNote": return agentNoteSteeringGateway.steer({...request,scope});
-  }
+  if(!("resourceId" in scope)) return agentContextGateway.steer!(request);
+  if(scope.kind==="workspace") return agentSteeringGateway.steerWorkspace({...request,resourceId:scope.resourceId});
+  if(scope.kind==="note" || scope.kind==="readingNote") return agentNoteSteeringGateway.steer({...request,scope:{kind:scope.kind,resourceId:scope.resourceId}});
+  throw new Error(`UNSUPPORTED_STEERING_SCOPE:${scope.kind}`);
 }
 function createOwners(){
   return {
@@ -29,7 +27,7 @@ function createOwners(){
       release:(intent,epoch)=>agentContextGateway.steeringHandoff!.release(intent,epoch),
       cancelUnregistered:(intent,epoch)=>agentContextGateway.steeringHandoff!.cancelUnregistered(intent,epoch),
     },sendScopedHandoff,()=>crypto.randomUUID(),()=>true,agentContextGateway.steeringHandoff,captureQueueOwnerIntent),
-    writing:new AgentSteeringRegistry<WritingScope>(request=>agentSteeringGateway.steerWriting(request),()=>crypto.randomUUID(),captureQueueOwnerIntent),
+    workspace:new AgentSteeringRegistry<WorkspaceScope>(request=>agentSteeringGateway.steerWorkspace(request),()=>crypto.randomUUID(),captureQueueOwnerIntent),
     notes:new AgentSteeringRegistry<AgentNoteSteeringScope>(request=>agentNoteSteeringGateway.steer(request),()=>crypto.randomUUID(),captureQueueOwnerIntent),
   };
 }
@@ -37,7 +35,7 @@ const Context=createContext<ReturnType<typeof createOwners>|null>(null);
 
 export function AgentSteeringProvider({children}:{readonly children:ReactNode}):React.JSX.Element{
   const [owners]=useState(createOwners);
-  useEffect(()=>{const writing=owners.writing.retain(),notes=owners.notes.retain(),conversations=owners.conversations.retain(),handoffs=owners.handoffs.retain();return()=>{writing();notes();conversations();handoffs();};},[owners]);
+  useEffect(()=>{const workspace=owners.workspace.retain(),notes=owners.notes.retain(),conversations=owners.conversations.retain(),handoffs=owners.handoffs.retain();return()=>{workspace();notes();conversations();handoffs();};},[owners]);
   return <Context.Provider value={owners}>{children}</Context.Provider>;
 }
 

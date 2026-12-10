@@ -45,9 +45,9 @@ export function readStructuredStartupPreferences(storage: Storage): StructuredSt
       const raw = storage.getItem(key);
       if (raw === null) throw new Error("配置在读取时发生变化，请重试");
       if (key.startsWith(PRESENTATION_PREFIX)) {
-        const paperId = key.slice(PRESENTATION_PREFIX.length);
-        if (!identity(paperId)) throw new Error("文献配置身份无效");
-        presentations.push({paperId, presentation: presentation(raw)});
+        const ownerId = key.slice(PRESENTATION_PREFIX.length);
+        if (!identity(ownerId)) throw new Error("来源配置身份无效");
+        presentations.push({ownerId, presentation: presentation(raw)});
       } else {
         const conversationId = key.slice(CONTEXT_PREFIX.length);
         if (!identity(conversationId)) throw new Error("对话配置身份无效");

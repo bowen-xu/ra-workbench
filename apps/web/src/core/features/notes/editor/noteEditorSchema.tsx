@@ -151,8 +151,7 @@ const researchMentionBase = createReactInlineContentSpec(
     type: "researchMention",
     propSchema: {
       targetKind: {
-        default: "paper",
-        values: ["note_page", "reading_note", "paper", "claim", "manuscript"],
+        default: "source",
       },
       targetId: { default: "" },
       labelSnapshot: { default: "研究对象" },

@@ -40,8 +40,8 @@ export interface StructuredResourceGateway {
 
 const CHANGE_EVENT = "research-assistant:structured-resource-changed";
 const EMPTY_STARTUP: StructuredStartupImportResult = {
-  paperIds: [],
-  importedPaperCount: 0,
+  ownerIds: [],
+  importedOwnerCount: 0,
   importedTemplateCount: 0,
 };
 

@@ -22,7 +22,7 @@ export function sourceLinkHint(object: SourceObject, locator?: SourceLocator, no
     }
     case "highlight": {
       if (locator?.kind === "block") return [`block in ${noteTitle || "高亮笔记"}`];
-      lines = [object.note.source.paperTitle, "高亮"]; break;
+      lines = [object.note.source.sourceTitle, "高亮"]; break;
     }
     case "manuscript": lines = [`写作项目：${object.manuscript.title}`]; break;
     case "folder": lines = [`写作项目：${object.manuscript.title}`, object.path]; break;

@@ -1,5 +1,5 @@
 export type NoteDocumentTabTarget = { readonly kind: "page"; readonly pageId: string }
-  | { readonly kind: "writing"; readonly manuscriptId: string; readonly path: string };
+  | { readonly kind: "workspace"; readonly resourceId: string; readonly path: string };
 
 export interface OpenNoteDocumentTabRequest {
   readonly target: NoteDocumentTabTarget;

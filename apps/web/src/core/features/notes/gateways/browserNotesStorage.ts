@@ -76,8 +76,8 @@ function migrateLegacyAnnotations(): readonly ReadingNoteBlock[] {
       revision: 0,
       source: {
         anchorId: annotation.anchorId,
-        paperId: annotation.itemId,
-        paperTitle: item?.title ?? "来源文献",
+        sourceId: annotation.itemId,
+        sourceTitle: item?.title ?? "来源对象",
         attachmentId: annotation.attachmentId,
         contentSha256: attachment?.contentSha256 ?? "",
         pageIndex: annotation.pageIndex,
@@ -320,11 +320,11 @@ function withReadingOriginLinks(state: BrowserNotesState): BrowserNotesState {
     .map(link => JSON.stringify([link.sourcePageId, link.target.id])));
   const pages = new Map(state.pages.map(page => [page.id, page]));
   for (const record of state.readingSources) {
-    const identity = JSON.stringify([record.pageId, record.source.paperId]);
+    const identity = JSON.stringify([record.pageId, record.source.sourceId]);
     if (origins.has(identity)) continue;
     origins.add(identity);
     links.push({ id: `reading-origin:${record.id}` as NoteLink["id"], sourcePageId: record.pageId,
-      target: { kind: "paper", id: record.source.paperId, labelSnapshot: record.source.paperTitle, quoteSnapshot: record.source.quoteExact },
+      target: { kind: "paper", id: record.source.sourceId, labelSnapshot: record.source.sourceTitle, quoteSnapshot: record.source.quoteExact },
       relation: "derived_from", isBroken: false, createdAt: pages.get(record.pageId)?.createdAt ?? "" });
   }
   const sources = new Map(state.readingSources.map(record => [record.pageId, record]));
@@ -346,7 +346,7 @@ function migrateState(legacy: LegacyNotesState): BrowserNotesState {
   const readingSources = legacy.readingNotes.map(note => {
     const pageId = notePageId(crypto.randomUUID());
     const { id, body, source, noteType, color, pageId: _oldPageId, ...properties } = note;
-    pages.push({ ...properties, id: pageId, title: (source.paperTitle || "阅读笔记").slice(0, 240), position: pages.length, schemaVersion: 1 });
+    pages.push({ ...properties, id: pageId, title: (source.sourceTitle || "阅读笔记").slice(0, 240), position: pages.length, schemaVersion: 1 });
     documents[pageId] = createNoteDocumentFromText(pageId, body, () => noteBlockId(crypto.randomUUID()));
     return { id, pageId, noteType, color, source };
   });

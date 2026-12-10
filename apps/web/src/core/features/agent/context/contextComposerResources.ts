@@ -1,5 +1,5 @@
 import {getStructuredResourceGateway} from "../../../services/structuredResourceGateway";
-import { decodeAgentContextResource, agentContextKey, type AgentUserInput, type AgentContextResource, type AgentPickerResource, type AgentContextSelection } from "@research-assistant/core/agent";
+import { decodeAgentContextResource, agentContextKey, isAgentContextGroup, type AgentUserInput, type AgentContextResource, type AgentPickerResource, type AgentContextSelection } from "@research-assistant/core/agent";
 import type { AgentContextGateway } from "../../../services/agentContextGateway";
 import type { AgentResourceGateways } from "../agentResourceGateways";
 import { agentMcpGateway, agentSkillCatalogGateway } from "../../../services/agentGateway";
@@ -8,7 +8,7 @@ function pickerResource(item: AgentContextSelection, paperTitle?: string, source
   return {group:"files",label:item.label,source:paperTitle??"",input:{type:"mention",name:item.label,target:{kind:"file",sourceId:"context:"+JSON.stringify(item.resource),resourceId:item.resource.resourceId,...(sourceUrl ? {sourceUrl} : {})}}};
 }
 export function contextComposerResources(gateway:AgentContextGateway, existing?:AgentResourceGateways, opened:readonly AgentContextSelection[]=[], extensions?: AgentExtensionFacets):AgentResourceGateways {
-  const expand = (items: readonly AgentContextSelection[]) => items.flatMap(item => item.resource.kind === "paperGroup"
+  const expand = (items: readonly AgentContextSelection[]) => items.flatMap(item => isAgentContextGroup(item.resource) && item.resource.kind === "paperGroup"
     ? item.resource.parts.filter(part => part.resource.kind === "paper" || part.resource.kind === "note" || part.resource.kind === "structuredObject")
       .map(part => (part.resource.kind === "note" || part.resource.kind === "structuredObject")
         ? pickerResource({resource:part.resource,label:part.label},item.label, part.resource.kind === "structuredObject" ? `source://library/${item.resource.resourceId}/${part.resource.resourceId}` : undefined)

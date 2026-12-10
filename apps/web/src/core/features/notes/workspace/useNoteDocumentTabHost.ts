@@ -17,9 +17,9 @@ export function useNoteDocumentTabHost(options: {
     const open = (event: Event) => {
       const request = (event as CustomEvent<OpenNoteDocumentTabRequest>).detail;
       event.preventDefault(); pending.add(request);
-      if (request.target.kind === "writing") {
+      if (request.target.kind === "workspace") {
         const path = request.target.path.split("/").map(encodeURIComponent).join("/");
-        void navigateSource(`source://writings/${encodeURIComponent(request.target.manuscriptId)}/${path}`, {presentation: "document"})
+        void navigateSource(`source://writings/${encodeURIComponent(request.target.resourceId)}/${path}`, {presentation: "document"})
           .then(() => acknowledge(request), reason => fail(request, reason));
         return;
       }

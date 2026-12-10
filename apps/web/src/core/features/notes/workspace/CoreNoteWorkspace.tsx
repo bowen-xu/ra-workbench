@@ -154,7 +154,7 @@ function CoreNoteWorkspaceContent({initialPageId, initialSnapshot, openRequestKe
   useNotesShortcuts({searchInputRef: search, scopeRef: workspace,
     onSave: () => void saveControllerRef.current?.flush(), onCreatePage: () => void createPage().catch(report)});
   const pageTargets = useMemo(() => metadata.pages.map(page => ({id: page.id, title: metadata.readingNotes.find(note => note.pageId === page.id) ? readingNoteDisplayTitle(metadata.readingNotes.find(note => note.pageId === page.id)!, page.title) : page.title})), [metadata.pages, metadata.readingNotes]);
-  const readingTargets = useMemo(() => metadata.readingNotes.map(note => ({id: note.id, label: note.source.paperTitle, quote: note.source.quoteExact})), [metadata.readingNotes]);
+  const readingTargets = useMemo(() => metadata.readingNotes.map(note => ({id: note.id, label: note.source.sourceTitle, quote: note.source.quoteExact})), [metadata.readingNotes]);
   const pending = session.loadState.phase === "loading" || session.loadState.phase === "failed" ? session.loadState : undefined;
   return <section ref={workspace} className={`notes-workspace${embedded ? " embedded" : ""}`} data-presentation="document">
     <main className="notes-content" ref={content} aria-busy={session.loadState.phase === "loading"}>

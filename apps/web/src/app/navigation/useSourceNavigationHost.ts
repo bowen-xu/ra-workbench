@@ -24,8 +24,8 @@ const isNoteFilePath = (path: string | undefined): boolean => path?.toLowerCase(
 
 import type {PluginSourceActionsContribution} from "@research-assistant/workbench-sdk/activation";
 
-import type { WritingSourceNavigation, NoteSourceNavigation } from "../../core/contracts/sourceNavigation";
-export type { WritingSourceNavigation, NoteSourceNavigation } from "../../core/contracts/sourceNavigation";
+import type { WorkspaceSourceNavigation, NoteSourceNavigation } from "../../core/contracts/sourceNavigation";
+export type { WorkspaceSourceNavigation, NoteSourceNavigation } from "../../core/contracts/sourceNavigation";
 interface Options {
   readonly composition: WorkbenchComposition;
   /** Actual selected/activated owner identity, not an arbitrary route string. */
@@ -43,7 +43,7 @@ export function useSourceNavigationHost(options: Options) {
   const invalidateOwner = useRef<() => void>(() => undefined);
   const [template,setTemplate]=useState<{readonly resourceId: string;
     readonly component: NonNullable<PluginSourceActionsContribution["TemplateDialog"]>} | null>(null);
-  const [writing, setWriting] = useState<WritingSourceNavigation>();
+  const [writing, setWriting] = useState<WorkspaceSourceNavigation>();
   const [note, setNote] = useState<NoteSourceNavigation>();
   useEffect(() => {
     let sequence = 0, active = true;
@@ -177,13 +177,13 @@ export function useSourceNavigationHost(options: Options) {
             component: TemplateDialog});
         } else if(object.kind === "structuredObject") {
           if(locator) throw new Error("结构化资源不支持此定位符");
-          const paperId=object.resource.paperId;if(!paperId)throw new Error("资源缺少所属文献");
+          const ownerId=object.resource.ownerId;if(!ownerId)throw new Error("资源缺少所属对象");
            requireOwner("reader");
           await visitWorkspace(readerView());
-          const paper=await getSourceCatalogGateway().get(paperId);
+          const item=await getSourceCatalogGateway().get(ownerId);
           assertCurrent();
-          current.current.research({kind:"paper",id:paperId,labelSnapshot:paper.title});
-          if(object.resource.kind === "portrait") current.current.sourceActions?.openDetail?.(paperId);
+          current.current.research({kind:"paper",id:ownerId,labelSnapshot:item.title});
+          if(object.resource.kind === "portrait") current.current.sourceActions?.openDetail?.(ownerId);
           window.setTimeout(()=>{
              if (active && token === sequence && owner && provider(owner.role) === owner.provider)
               document.querySelector<HTMLElement>(`[data-structured-resource="${object.resource.id}"]`)?.scrollIntoView({block:"nearest"});
@@ -198,7 +198,7 @@ export function useSourceNavigationHost(options: Options) {
           if (locator?.kind === "line" && locator.pageNumber === undefined) throw new Error("PDF 行列定位缺少实际页码（从 1 开始）");
           await visitWorkspace(readerView());
           const source: ReaderSourceNavigation = object.kind === "highlight" ? object.note.source : {
-            paperId: object.item.id, paperTitle: object.item.title, attachmentId: object.attachment.id,
+            sourceId: object.item.id, sourceTitle: object.item.title, attachmentId: object.attachment.id,
             contentSha256: object.attachment.contentSha256, pageIndex: (locator?.kind === "line" ? locator.pageNumber! : 1) - 1,
             rects: [], quoteExact: "", quotePrefix: "", quoteSuffix: "", state: "page_only",
           };
@@ -232,7 +232,7 @@ export function useSourceNavigationHost(options: Options) {
           else if (project) {
             current.current.research({ kind: "manuscript", id: object.manuscript.id, labelSnapshot: object.manuscript.title });
             if (object.kind === "manuscriptFile") {
-              setWriting({ manuscriptId: object.manuscript.id, path: object.file.relativePath, ...(locator ? { locator } : {}), ...(request.options?.locate ? {locate:true} : {}), token, resolve: located, reject: request.reject });
+              setWriting({ resourceId: object.manuscript.id, path: object.file.relativePath, ...(locator ? { locator } : {}), ...(request.options?.locate ? {locate:true} : {}), token, resolve: located, reject: request.reject });
               return;
             }
           } else throw new Error("无法打开来源对象");

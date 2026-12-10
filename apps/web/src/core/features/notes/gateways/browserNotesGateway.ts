@@ -59,10 +59,10 @@ import {
 } from "./browserNotesStorage";
 
 function presentPage(state: BrowserNotesState, page: NotePage): NotePage {
-  const { literaturePaperId: _previous, ...base } = page;
+  const { sourceItemId: _previous, ...base } = page;
   const source = state.links.find(link => link.sourcePageId === page.id && link.sourceBlockId === undefined
-    && link.relation === "derived_from" && link.target.kind === "paper");
-  return source ? { ...base, literaturePaperId: source.target.id } : base;
+    && link.relation === "derived_from" && !["note_page", "reading_note", "claim"].includes(link.target.kind));
+  return source ? { ...base, sourceItemId: source.target.id } : base;
 }
 
 function snapshot(state: BrowserNotesState, pageId: NotePageId): NoteDocumentSnapshot {
@@ -465,7 +465,7 @@ const browserNotesAdapter: NotesGateway = {
     const note: ReadingNoteBlock = {
       id: draft.id ?? noteBlockId(crypto.randomUUID()), noteType: draft.noteType, body: draft.body,
       color: draft.color ?? "#f4cf65", status: "active", isFavorite: false, revision: 0,
-      source: { anchorId, paperId: draft.itemId, paperTitle: paper?.title ?? "来源文献", attachmentId: draft.attachmentId,
+      source: { anchorId, sourceId: draft.itemId, sourceTitle: paper?.title ?? "来源对象", attachmentId: draft.attachmentId,
         contentSha256: attachment?.contentSha256 ?? "", pageIndex: draft.pageIndex, ...(draft.pageLabel === undefined ? {} : { pageLabel: draft.pageLabel }),
         rects: draft.rects, quoteExact: draft.quoteExact, quotePrefix: draft.quotePrefix ?? "", quoteSuffix: draft.quoteSuffix ?? "",
         state: draft.noteType === "page_note" ? "page_only" : "exact",
@@ -475,7 +475,7 @@ const browserNotesAdapter: NotesGateway = {
     if (state.readingSources.some(source => source.id === note.id)) throw new NotesGatewayError("invalid_input", "阅读笔记 ID 已存在");
     const pageId = notePageId(crypto.randomUUID());
     const { id, body, source, noteType, color, ...properties } = note;
-    const page: NotePage = { ...properties, id: pageId, title: source.paperTitle || "阅读笔记", schemaVersion: 1, position: state.pages.length };
+    const page: NotePage = { ...properties, id: pageId, title: source.sourceTitle || "阅读笔记", schemaVersion: 1, position: state.pages.length };
     const document = createNoteDocumentFromText(pageId, body, () => noteBlockId(crypto.randomUUID()));
     await writeState({ ...state, pages: [...state.pages, page], documents: { ...state.documents, [pageId]: document },
       readingSources: [...state.readingSources, { id, pageId, source, noteType, color }] });

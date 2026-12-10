@@ -342,7 +342,7 @@ function NoteEditorInstanceView({
             if(!queryNoteTargets)return filterNoteSuggestionItems(researchItems,query);
             try{
               const page=await queryNoteTargets(query);
-              const targets=page.items.flatMap(item=>item.target.kind==="writing"||item.target.pageId===document.pageId?[]:[
+              const targets=page.items.flatMap(item=>item.target.kind==="workspace"||item.target.pageId===document.pageId?[]:[
                 {id:item.target.pageId,kind:"note_page" as const,label:item.title},
                 ...(item.target.kind==="reading"?[{id:item.target.noteId,kind:"reading_note" as const,label:item.owner?.label??item.title,context:item.snippet||item.title}]:[]),
               ]);

@@ -5,14 +5,14 @@ import { invoke, isDesktopRuntime } from "./platformCore";
 import { readStructuredStartupPreferences } from "./structuredStartupPreferences";
 
 const pending = new WeakMap<AppRuntime, Promise<StructuredStartupImportResult>>();
-const EMPTY: StructuredStartupImportResult = {paperIds: [], importedPaperCount: 0, importedTemplateCount: 0};
+const EMPTY: StructuredStartupImportResult = {ownerIds: [], importedOwnerCount: 0, importedTemplateCount: 0};
 
 interface ContextConfigurationStartupResult {
   readonly importedContextCount: number;
   readonly deferredContextIds?: readonly string[];
 }
 
-/** Share in-flight work and complete imports; deferred papers retry on the next ensure. */
+/** Share in-flight work and complete imports; deferred owners retry on the next ensure. */
 export function ensureStructuredResourceStartup(runtime = getAppRuntime()): Promise<StructuredStartupImportResult> {
   if (runtime.mode !== "desktop" && !runtime.gateways.getStructuredResourceGateway) return Promise.resolve(EMPTY);
   const existing = pending.get(runtime);
@@ -40,7 +40,7 @@ export function ensureStructuredResourceStartup(runtime = getAppRuntime()): Prom
   });
   pending.set(runtime, operation);
   void operation.then(result => {
-    if (result.deferredPaperIds?.length && pending.get(runtime) === operation) pending.delete(runtime);
+    if (result.deferredOwnerIds?.length && pending.get(runtime) === operation) pending.delete(runtime);
   }, () => { if (pending.get(runtime) === operation) pending.delete(runtime); });
   return operation;
 }

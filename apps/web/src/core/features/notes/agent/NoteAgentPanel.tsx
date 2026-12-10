@@ -85,7 +85,7 @@ type Host = ({readonly kind:"page"} & Props) | {readonly kind:"reading";readonly
 function identity(host:Host) {
   return host.kind==="page"
     ? {id:host.snapshot.page.id,title:host.snapshot.page.title,revision:host.snapshot.page.revision,saved:host.saveStatus==="saved",bindingKind:"note" as const,label:"AI 笔记助手"}
-    : {id:host.note.id,title:host.note.source.paperTitle,revision:host.note.revision,saved:host.isSaved&&host.note.status==="active",bindingKind:"readingNote" as const,label:"AI 阅读笔记助手"};
+    : {id:host.note.id,title:host.note.source.sourceTitle,revision:host.note.revision,saved:host.isSaved&&host.note.status==="active",bindingKind:"readingNote" as const,label:"AI 阅读笔记助手"};
 }
 
 type NoteTimelineItem = { readonly id: string; readonly item: AgentItemProjection; readonly isRewrite: boolean };

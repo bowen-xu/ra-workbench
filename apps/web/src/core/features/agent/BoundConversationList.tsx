@@ -120,8 +120,8 @@ export function BoundConversationList({ binding, onCreate, selectedId, pendingCo
   function closeClear(): void { restoreClearFocus.current = true; setClearing(null); synchronize.current(); }
   function confirmedDeletion(id: string): void {
     drafts.forgetConversation(id);
-    steeringOwners?.writing.forgetConversation(id); steeringOwners?.notes.forgetConversation(id); steeringOwners?.conversations.forgetConversation(id); steeringOwners?.handoffs?.forgetConversation(id); steeringOwners?.pendingOrder.forgetConversation(id);
-    queueOwners?.writing.forgetConversation(id); queueOwners?.notes.forgetConversation(id);
+    steeringOwners?.workspace.forgetConversation(id); steeringOwners?.notes.forgetConversation(id); steeringOwners?.conversations.forgetConversation(id); steeringOwners?.handoffs?.forgetConversation(id); steeringOwners?.pendingOrder.forgetConversation(id);
+    queueOwners?.workspace.forgetConversation(id); queueOwners?.notes.forgetConversation(id);
     queueOwners?.conversations.forgetConversation(id);
   }
   async function flushDeletionCleanup(): Promise<void> {
@@ -412,7 +412,7 @@ export function BoundConversationList({ binding, onCreate, selectedId, pendingCo
       id: record.intent.conversationId, title: record.intent.expectedTitle, archived: true,
       durableCount: record.intent.expectedDurableCount, internal: record.internal, recoveryOnly: true, recoveryBinding: record.intent.binding,
     })} />
-    {searchOpen && <ConversationSearchForm autoFocus showSubmit={false} onClose={closeSearch} value={searchDraft} onChange={setSearchDraft} onSearch={searchFor} label={binding ? {manuscript: "搜索当前稿件的对话", paper: "搜索当前文献的对话", note: "搜索当前笔记的对话", readingNote: "搜索当前阅读笔记的对话"}[binding.kind] : "搜索对话"} />}
+    {searchOpen && <ConversationSearchForm autoFocus showSubmit={false} onClose={closeSearch} value={searchDraft} onChange={setSearchDraft} onSearch={searchFor} label={binding ? (binding.kind === "note" ? "搜索当前笔记的对话" : binding.kind === "readingNote" ? "搜索当前阅读笔记的对话" : "搜索当前对象的对话") : "搜索对话"} />}
     {internal && <p className="conversation-catalog-label">内部对话</p>}
     {!archived && !internal && <button type="button" aria-label="新对话" onClick={create}><SquarePen aria-hidden="true" size={18} /><span>新对话</span></button>}
     <div ref={rowWindow.body}>{rowWindow.rows.map(({item: conversation, gap}) => <Fragment key={conversation.id}>{gap > 0 && <div aria-hidden="true" style={{height: gap}} />}<div className={`conversation-list-row${selectedId === conversation.id ? " active" : ""}`} data-conversation-id={conversation.id}

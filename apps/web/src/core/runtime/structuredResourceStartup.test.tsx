@@ -8,8 +8,8 @@ import type {StructuredResourceGateway} from "../services/structuredResourceGate
 import {ensureStructuredResourceStartup} from "./structuredResourceStartup";
 import {StructuredResourceStartupGate} from "./StructuredResourceStartupGate";
 
-const complete: StructuredStartupImportResult = {paperIds: ["paper"], importedPaperCount: 1, importedTemplateCount: 0};
-const deferred: StructuredStartupImportResult = {...complete, paperIds: [], importedPaperCount: 0, deferredPaperIds: ["paper"]};
+const complete: StructuredStartupImportResult = {ownerIds: ["item"], importedOwnerCount: 1, importedTemplateCount: 0};
+const deferred: StructuredStartupImportResult = {...complete, ownerIds: [], importedOwnerCount: 0, deferredOwnerIds: ["item"]};
 function pendingResult<T>() {
   let resolve!: (value: T) => void, reject!: (reason: unknown) => void;
   const promise = new Promise<T>((accept, fail) => {resolve = accept; reject = fail;});
@@ -38,7 +38,7 @@ it("joins an in-flight deferred import and retries only on the next existing ens
   expect(ensureStructuredResourceStartup(owner)).toBe(retry); expect(importStartup).toHaveBeenCalledTimes(2);
 });
 
-it.each([{}, {deferredPaperIds: []}, {deferredContextIds: ["writing-context"]}])("retains the original success cache when no paper is deferred: %j", async fields => {
+it.each([{}, {deferredOwnerIds: []}, {deferredContextIds: ["workspace-context"]}])("retains the original success cache when no owner is deferred: %j", async fields => {
   const result = {...complete, ...fields}, importStartup = vi.fn(async () => result), owner = runtime(importStartup);
   const pending = ensureStructuredResourceStartup(owner); await expect(pending).resolves.toBe(result);
   expect(ensureStructuredResourceStartup(owner)).toBe(pending); expect(importStartup).toHaveBeenCalledOnce();

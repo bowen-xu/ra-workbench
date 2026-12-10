@@ -9,7 +9,7 @@ export function selectedCatalogItem(item: AgentContextSelection, state: AgentCon
     .map(row => [agentContextKey(row.resource), row]));
   if (saved && !item.resource.parts.some(part => members.has(agentContextKey(part.resource)))) return existing;
   const standaloneAccess = (part: AgentContextSelection): "readOnly" | "readWrite" =>
-    (part.resource.kind === "structuredObject" || part.resource.kind === "templateCatalog") &&
+    !isAgentContextGroup(part.resource) && (part.resource.kind === "structuredObject" || part.resource.kind === "templateCatalog") &&
     part.resource.access === "readWrite" ? "readWrite" : "readOnly";
   const raiseCeiling = saved?.groupAccess === "readOnly" && item.resource.parts.some(part => {
     const selected = members.get(agentContextKey(part.resource));

@@ -16,8 +16,8 @@ function createOwners() {
         return inspect(request);
       },
     }, scope => scope.conversationId, () => crypto.randomUUID(), captureQueueOwnerIntent),
-    writing: new AgentInputQueueRegistry(agentInputQueueGateway,
-      scope => JSON.stringify([scope.manuscriptId, scope.conversationId]), () => crypto.randomUUID(), captureQueueOwnerIntent),
+    workspace: new AgentInputQueueRegistry(agentInputQueueGateway,
+      scope => JSON.stringify([scope.resourceId, scope.conversationId]), () => crypto.randomUUID(), captureQueueOwnerIntent),
     notes: new AgentInputQueueRegistry(agentNoteQueueGateway,
       scope => JSON.stringify([scope.scope.kind, scope.scope.resourceId, scope.conversationId]), () => crypto.randomUUID(), captureQueueOwnerIntent),
   };
@@ -26,8 +26,8 @@ const Context = createContext<ReturnType<typeof createOwners> | null>(null);
 export function AgentQueueProvider({ children }: { readonly children: ReactNode }): React.JSX.Element {
   const [owners] = useState(createOwners);
   useEffect(() => {
-    const writing = owners.writing.retain(), notes = owners.notes.retain(), conversations = owners.conversations.retain();
-    return () => { writing(); notes(); conversations(); };
+    const workspace = owners.workspace.retain(), notes = owners.notes.retain(), conversations = owners.conversations.retain();
+    return () => { workspace(); notes(); conversations(); };
   }, [owners]);
   return <Context.Provider value={owners}>{children}</Context.Provider>;
 }

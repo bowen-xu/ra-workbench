@@ -21,7 +21,7 @@ export function NotePageLinkPicker({pages,onSelect,onClose,queryTargets,excludeP
     try{
       const page=await provider(search,position);
       if(request!==generation.current)return;
-      const selected=page.items.flatMap(item=>item.target.kind==="writing"||item.target.pageId===excludePageId?[]:[{id:item.target.pageId,title:item.title}]);
+      const selected=page.items.flatMap(item=>item.target.kind==="workspace"||item.target.pageId===excludePageId?[]:[{id:item.target.pageId,title:item.title}]);
       setAvailable(previous=>position?[...previous,...selected]:selected);setCursor(page.nextCursor);
     }catch(reason){if(request===generation.current)setError(catalogErrorMessage(reason));}
     finally{if(request===generation.current)setLoading(false);}

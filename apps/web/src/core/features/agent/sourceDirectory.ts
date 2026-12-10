@@ -52,7 +52,7 @@ export function sourceDirectory(gateways: SourceDirectoryGateways): Node {
     const attachment = item.attachments.find(file => file.id === id);
     if (attachment) return pdf(item, attachment);
     const managed=await gateways.structured?.get(id).catch(()=>undefined);
-    if(managed && managed.paperId === item.id) return leaf({kind:"structuredObject",resource:managed});
+    if(managed && managed.ownerId === item.id) return leaf({kind:"structuredObject",resource:managed});
     return undefined;
   } });
   const agentCategories = ["prompts", "skills", "tools", "plugins"];
@@ -68,7 +68,7 @@ export function sourceDirectory(gateways: SourceDirectoryGateways): Node {
       return {value: {kind: "structuredCatalog"}, child: async filename => {
         if (!filename.endsWith(".json")) return undefined;
         const resource = await gateways.structured!.get(filename.slice(0, -5)).catch(() => undefined);
-        return resource?.kind === "readingTemplate" && !resource.paperId ? leaf({kind: "structuredObject", resource}) : undefined;
+        return resource?.kind === "readingTemplate" && !resource.ownerId ? leaf({kind: "structuredObject", resource}) : undefined;
       }};
     }
     const registered = systemDocumentIds.map(id => ({id, parts: systemDocumentPath(id)!.slice("source://agents/".length).split("/")}));

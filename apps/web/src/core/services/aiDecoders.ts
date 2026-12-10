@@ -180,16 +180,16 @@ function decodeScopeItem(value: unknown): AiScopeItem | undefined {
 function decodeEvidencePreview(value: unknown): AiEvidencePreview | undefined {
   const data = record(value); if (data === undefined) return undefined;
   const citationKey = string(data.citationKey); const anchorId = string(data.anchorId);
-  const paperTitle = string(data.paperTitle); const attachmentId = string(data.attachmentId);
+  const ownerTitle = string(data.ownerTitle ?? data.paperTitle); const attachmentId = string(data.attachmentId);
   const contentSha256 = string(data.contentSha256); const pageIndex = integer(data.pageIndex);
   const pageLabel = optionalString(data.pageLabel); const quoteExact = string(data.quoteExact);
   const contextText = string(data.contextText);
   const relationKind = oneOf(data.relationKind, ["direct_quote", "context"] as const);
-  if (citationKey === undefined || anchorId === undefined || paperTitle === undefined
+  if (citationKey === undefined || anchorId === undefined || ownerTitle === undefined
     || attachmentId === undefined || contentSha256 === undefined || pageIndex === undefined
     || pageLabel === undefined || quoteExact === undefined || contextText === undefined
     || relationKind === undefined) return undefined;
-  return { citationKey, anchorId, paperTitle, attachmentId, contentSha256, pageIndex,
+  return { citationKey, anchorId, ownerTitle, attachmentId, contentSha256, pageIndex,
     quoteExact, contextText, relationKind, ...(pageLabel === null ? {} : { pageLabel }) };
 }
 

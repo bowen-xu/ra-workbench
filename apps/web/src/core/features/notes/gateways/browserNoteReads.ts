@@ -12,7 +12,7 @@ function readingMetadata(state: BrowserNotesState): readonly ReadingMetadata[] {
 }
 function eligibleReadingNotes(state: BrowserNotesState, query: ReadingNoteListQuery): readonly ReadingMetadata[] {
   return readingMetadata(state).filter(note => note.status === (query.status ?? "active")
-    && (query.paperId === undefined || note.source.paperId === query.paperId)
+    && (query.sourceId === undefined || note.source.sourceId === query.sourceId)
     && (query.noteType === undefined || note.noteType === query.noteType)
     && (query.sourceState === undefined || note.source.state === query.sourceState)
     && (query.projectId === undefined || note.projectIds.includes(query.projectId))
@@ -32,7 +32,7 @@ export function browserNoteReads():
       // Search and missing-body filtering precede the limit, preserving paging
       // even when an earlier metadata record has no readable document.
       return readingNotesFromState(state).filter(note => eligible.has(note.id)
-        && (needle === "" || [note.body, note.source.quoteExact, note.source.paperTitle].join(" ").toLocaleLowerCase().includes(needle)))
+        && (needle === "" || [note.body, note.source.quoteExact, note.source.sourceTitle].join(" ").toLocaleLowerCase().includes(needle)))
         .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0).slice(0, query.limit ?? 500);
     },
     async getReadingNote(id) {
