@@ -5,14 +5,11 @@ import type {AppStore} from '../storage/app-store.mts';
 import type {AppHandle} from '../runtime/app-handle.mts';
 import type {JsonCredentialStore} from './credential.mts';
 import type {CancellationSignal} from './provider/cancellation.mts';
-import type {AiRun, AiTaskSpecDraft, AiScopeItem, AiEvidenceBundle, AiMatrixSynthesisContext, AiOverviewProfileContext} from './model.mts';
+import type {AiRun, AiTaskSpecDraft, AiScopeItem, AiEvidenceBundle, AiEvidencePreview, AiMatrixSynthesisContext, AiMatrixSynthesisContextDraft, AiOverviewProfileContext} from './model.mts';
 import type {CandidatePayload} from './candidate-contracts.mts';
 import type {PaperTemplateRef} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
-import type {TaskEvidencePreview, AiEvidencePreview, TaskEvidenceKind, AiMatrixSynthesisContextDraft} from './task-evidence-support.mts';
-import {AiError} from './error.mts';
-import {loadOverviewProfile} from './overview-profile-repository.mts';
-import {loadMatrixSynthesisContext} from './matrix-synthesis-context-repository.mts';
-import {listOverviewFieldConfirmations} from './overview-confirmation-repository.mts';
+export type TaskEvidenceKind = 'Selection' | 'Pages' | 'Matrix';
+export type TaskEvidencePreview = {readonly Selection: string} | {readonly Pages: string} | {readonly Matrix: readonly string[]};
 export interface PreparedCandidate {readonly kind: string; readonly canonicalJson: string}
 export interface SequenceCounter {load(): bigint; fetchAdd(value: bigint): bigint}
 export type OverviewDispatch = (app: AppHandle, store: AppStore, credentials: JsonCredentialStore, run: AiRun, cancellation: CancellationSignal, sequence: SequenceCounter) => Promise<void>;
@@ -30,23 +27,4 @@ export interface GenerationPolicySource {
   templateResolve(db: Connection, run: string, reference: PaperTemplateRef): Promise<AiOverviewProfileContext>;
   unreviewedFields(requested: readonly string[], active: readonly string[], expected: readonly string[]): readonly string[];
   editableTemplate(value: JsonValue): JsonValue;
-}
-/** Borrowed fixed facts; domain callbacks receive no connection or transaction owner. */
-export class CandidateValidationFacts {
-  constructor(private readonly db: Connection) {}
-  async runOutput(runId: string): Promise<readonly [string, string | null]> {
-    try {
-      const row = await this.db.get(`select r.task_kind, s.candidate_kind
-             from ai_runs r left join ai_suggestion_run_contexts s on s.run_id = r.id
-             where r.id = ?1`, [runId]) as Record<string, unknown> | undefined;
-      if (row === undefined) throw new AiError('InvalidInput', '找不到候选来源运行');
-      if (typeof row.task_kind !== 'string' || row.candidate_kind !== null && typeof row.candidate_kind !== 'string') throw new TypeError('Invalid column type');
-      return [row.task_kind, row.candidate_kind];
-    } catch (cause) {if (cause instanceof AiError) throw cause; throw AiError.fromDatabase(cause instanceof Error ? cause : new Error(String(cause)));}
-  }
-  overviewProfile(run: string): Promise<AiOverviewProfileContext | null> {return loadOverviewProfile(this.db, run);}
-  matrixContext(run: string): Promise<AiMatrixSynthesisContext | null> {return loadMatrixSynthesisContext(this.db, run);}
-  async activeConfirmedFields(candidate: string): Promise<readonly (readonly [string, string])[]> {
-    return (await listOverviewFieldConfirmations(this.db, candidate)).filter(field => field.active).map(field => [field.fieldKind, field.fieldPayloadHash] as const);
-  }
 }

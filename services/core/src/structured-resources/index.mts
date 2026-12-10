@@ -1,19 +1,14 @@
-// Original structured_resources/mod.rs. Stable resources, repair drafts, publication and review share this owner.
+// Original structured_resources/mod.rs. Retained subset for Agent text-tools structured read/write.
 import {createHash} from 'node:crypto';
 import type {Serde} from '@research-assistant/workbench-backend-sdk/serde';
 import {encodeCanonicalJsonValue, decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {JsonOption} from '@research-assistant/workbench-backend-sdk/serde';
 import type {ExplicitEvidenceError} from '../ai/structured-resource-validation/explicit.mts';
-export * from './commands.mts'; export * from './model.mts';
+export * from './model.mts';
 export {appliedContentForSubmission, patch, patchWith, queryOutcome, write, writeWith} from './drafts.mts';
-export {restoreWith as restoreHistoryWith} from './history.mts';
-export {importLegacy, importLegacyWithEvidence} from './legacy.mts';
 export {requireLegacyImported} from './legacy-guard.mts';
 export {ensurePaperResources, findByPaper, get, getHeader, getVersion, hasOwnedDraft, list, listHeaders, readText} from './repository.mts';
-export {ReviewRoute, review, reviewWith, type ReviewPolicy} from './review.mts';
-export {importStartup, importStartupWithEvidence} from './startup.mts';
-export {adoptTemplate, adoptTemplateWith, createTemplate, ensurePaperTemplate} from './templates.mts';
-export * as hbs from './hbs.mts';
+export {createTemplate, ensurePaperTemplate} from './templates.mts';
 export type ErrorKind = 'Database' | 'Invalid' | 'NotFound' | 'Conflict' | 'LegacyImportRequired' | 'LegacyImportConflict' | 'Evidence';
 export class Error extends globalThis.Error {
   readonly databaseError: globalThis.Error | null; readonly evidence: ExplicitEvidenceError | null;

@@ -1,6 +1,3 @@
-import {bindResourceTemplate as bindResourceTemplateImpl} from './service/structured-hbs.mts';
-import {reviewResource as reviewResourceImpl} from './service/structured-hbs.mts';
-import {restoreResourceHistory as restoreResourceHistoryImpl} from './service/structured-hbs.mts';
 // Original literature_trace/service.rs. One accepted-operation and Native instance owner.
 import type {SnapshotInput, TraceDecision} from '@research-assistant/workbench-backend-sdk/literature-trace-protocol';
 import type {SerdeResult} from '@research-assistant/workbench-backend-sdk/serde';
@@ -13,7 +10,6 @@ import {CleanupGuard, type CleanupFence} from '../native/retirement.mts';
 import {NativeHost} from '../native/transport.mts';
 import * as package_ from '../native/package.mts';
 import {deadline, NativeWaitTimeout, OwnedTask} from '../native/owned-task.mts';
-import {writeResource as writeResourceImpl} from './service/structured-hbs.mts';
 import {TraceResources} from './data.mts';
 import {traceError} from './service-error.mts';
 import {contextCatalogResources as contextCatalogResourcesImpl} from './service/context-catalog.mts';
@@ -21,9 +17,6 @@ import {doclingAttachmentPath as doclingAttachmentPathImpl} from './service/atta
 import {paperContextReadResources as paperContextReadResourcesImpl} from './service/structured-source.mts';
 import {readContextMetadata as readContextMetadataImpl} from './service/context-metadata.mts';
 import {readStructuredSource as readStructuredSourceImpl} from './service/structured-source.mts';
-import {structuredLegacy as structuredLegacyImpl} from './service/reading-evidence.mts';
-import {structuredSources as structuredSourcesImpl} from './service/reading-evidence.mts';
-import {structuredStartup as structuredStartupImpl} from './service/reading-evidence.mts';
 import {writeTextResource as writeTextResourceImpl} from './service/structured-hbs.mts';
 import {prepareDoclingContext as prepareDoclingContextImpl} from './service/paper-prepare.mts';
 import {preparePaperContext as preparePaperContextImpl} from './service/paper-prepare.mts';
@@ -34,15 +27,6 @@ type WithoutOwner<Args extends readonly unknown[]> = Args extends readonly [unkn
 export interface DecidedTrace {readonly decision: TraceDecision; readonly instanceId: string; readonly requestId: string}
 /** One original service owner; domain methods delegate directly without deferring admission. */
 export class LiteratureTraceService {
-  bindResourceTemplate(...args: WithoutOwner<Parameters<typeof bindResourceTemplateImpl>>): ReturnType<typeof bindResourceTemplateImpl> {
-    return bindResourceTemplateImpl(this, ...args);
-  }
-  reviewResource(...args: WithoutOwner<Parameters<typeof reviewResourceImpl>>): ReturnType<typeof reviewResourceImpl> {
-    return reviewResourceImpl(this, ...args);
-  }
-  restoreResourceHistory(...args: WithoutOwner<Parameters<typeof restoreResourceHistoryImpl>>): ReturnType<typeof restoreResourceHistoryImpl> {
-    return restoreResourceHistoryImpl(this, ...args);
-  }
   /** Passive original cfg(test) notification immediately before owned host admission. */
   admissionObserved: {notifyOne(): void} | undefined;
   readonly hostMutex = new AsyncMutex(undefined);
@@ -67,15 +51,6 @@ export class LiteratureTraceService {
   }
   readStructuredSource(...args: WithoutOwner<Parameters<typeof readStructuredSourceImpl>>): ReturnType<typeof readStructuredSourceImpl> {
     return readStructuredSourceImpl(this, ...args);
-  }
-  structuredLegacy(...args: WithoutOwner<Parameters<typeof structuredLegacyImpl>>): ReturnType<typeof structuredLegacyImpl> {
-    return structuredLegacyImpl(this, ...args);
-  }
-  structuredSources(...args: WithoutOwner<Parameters<typeof structuredSourcesImpl>>): ReturnType<typeof structuredSourcesImpl> {
-    return structuredSourcesImpl(this, ...args);
-  }
-  structuredStartup(...args: WithoutOwner<Parameters<typeof structuredStartupImpl>>): ReturnType<typeof structuredStartupImpl> {
-    return structuredStartupImpl(this, ...args);
   }
   writeTextResource(...args: WithoutOwner<Parameters<typeof writeTextResourceImpl>>): ReturnType<typeof writeTextResourceImpl> {
     return writeTextResourceImpl(this, ...args);
@@ -177,9 +152,6 @@ export class LiteratureTraceService {
       || result.Err.code === 'plugin_host_protocol_invalid';
     if (this.host !== null && (this.host.isFailed() || invalidHostResponse || this.stopping)) await this.retire(result.Err);
     throw result.Err;
-  }
-  writeResource(...args: WithoutOwner<Parameters<typeof writeResourceImpl>>): ReturnType<typeof writeResourceImpl> {
-    return writeResourceImpl(this, ...args);
   }
   /** Physical shutdown proof; JavaScript object references are not operation leases. */
   operationOwnersReleased(): boolean {return this.stopping && this.stopped.signal.aborted && this.host === null && !this.cleanupFailed.value && this.doiOperations.isIdle() && this.hostMutex.isIdle();}

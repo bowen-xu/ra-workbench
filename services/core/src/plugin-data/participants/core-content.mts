@@ -17,6 +17,15 @@ const SHA256_RE = /^[0-9a-f]{64}$/u;
 const MAX_INLINE_OBJECT_BYTES = 12 * 1024 * 1024;
 const MAX_WORKSPACE_IMPORT_BYTES = 256 * 1024 * 1024;
 const MAX_HBS_TEXT_BYTES = 8 * 1024 * 1024;
+const HBS_PLUGIN_KIND_RE = /^[a-z][a-z0-9_-]{0,63}$/u;
+
+function requirePluginHbsKind(record: {readonly [key: string]: unknown}): string {
+  const kind = requirePayloadString(record as never, 'kind', 'HBS 文档种类无效。').trim();
+  if (!HBS_PLUGIN_KIND_RE.test(kind) || kind === 'note' || kind === 'text') {
+    throw new ParticipantError('invalid_input', '插件 HBS 文档种类不受支持。');
+  }
+  return kind;
+}
 
 interface StagedPayloadEntry {
   readonly packageKey: string;
@@ -417,6 +426,94 @@ export function registerCoreContentParticipants(registry: PluginParticipantRegis
           );
         }
         return result;
+      },
+    },
+    readReceipt: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, 'HBS 回执查询参数无效。');
+        const kind = requirePluginHbsKind(record);
+        const resourceId = requirePayloadString(record, 'resourceId', '资源标识无效。').trim();
+        const requestId = requirePayloadString(record, 'requestId', '请求标识无效。').trim();
+        if (resourceId.length === 0 || requestId.length === 0) {
+          throw new ParticipantError('invalid_input', '资源标识和请求标识不能为空。');
+        }
+        const row = await context.db.get<{fingerprint: string; result_json: string}>(
+          'select fingerprint, result_json from hbs_commit_receipts where kind = ?1 and resource_id = ?2 and request_id = ?3',
+          [kind, resourceId, requestId],
+        );
+        if (row === undefined) return null;
+        if (typeof row.fingerprint !== 'string' || typeof row.result_json !== 'string') {
+          throw new ParticipantError('storage_error', 'HBS 提交回执存储格式无效。');
+        }
+        return {fingerprint: row.fingerprint, resultJson: row.result_json};
+      },
+    },
+    saveReceipt: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, 'HBS 回执写入参数无效。');
+        const kind = requirePluginHbsKind(record);
+        const resourceId = requirePayloadString(record, 'resourceId', '资源标识无效。').trim();
+        const requestId = requirePayloadString(record, 'requestId', '请求标识无效。').trim();
+        const fingerprint = requirePayloadString(record, 'fingerprint', '请求摘要无效。').trim();
+        const resultJson = requirePayloadString(record, 'resultJson', '回执内容无效。');
+        if (resourceId.length === 0 || requestId.length === 0 || fingerprint.length === 0) {
+          throw new ParticipantError('invalid_input', 'HBS 回执字段不能为空。');
+        }
+        await context.db.run(
+          'insert into hbs_commit_receipts(kind, resource_id, request_id, fingerprint, result_json) values(?1, ?2, ?3, ?4, ?5)',
+          [kind, resourceId, requestId, fingerprint, resultJson],
+        );
+        return {saved: true};
+      },
+    },
+    readPreservation: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, 'HBS 保全读取参数无效。');
+        const kind = requirePluginHbsKind(record);
+        const resourceId = requirePayloadString(record, 'resourceId', '资源标识无效。').trim();
+        if (resourceId.length === 0) {
+          throw new ParticipantError('invalid_input', '资源标识不能为空。');
+        }
+        const row = await context.db.get<{checkpoint_json: string}>(
+          'select checkpoint_json from hbs_preservations where kind = ?1 and resource_id = ?2',
+          [kind, resourceId],
+        );
+        if (row === undefined) return null;
+        if (typeof row.checkpoint_json !== 'string') {
+          throw new ParticipantError('storage_error', 'HBS 保全检查点格式无效。');
+        }
+        return {checkpointJson: row.checkpoint_json};
+      },
+    },
+    savePreservation: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, 'HBS 保全写入参数无效。');
+        const kind = requirePluginHbsKind(record);
+        const resourceId = requirePayloadString(record, 'resourceId', '资源标识无效。').trim();
+        const checkpointJson = requirePayloadString(record, 'checkpointJson', '保全检查点内容无效。');
+        if (resourceId.length === 0) {
+          throw new ParticipantError('invalid_input', '资源标识不能为空。');
+        }
+        await context.db.run(
+          "insert into hbs_preservations(kind, resource_id, checkpoint_json) values(?1, ?2, ?3) on conflict(kind, resource_id) do update set checkpoint_json = excluded.checkpoint_json, revision = hbs_preservations.revision + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+          [kind, resourceId, checkpointJson],
+        );
+        await context.db.run(
+          'delete from hbs_preservation_assets where kind = ?1 and resource_id = ?2',
+          [kind, resourceId],
+        );
+        const row = await context.db.get<{revision: number | bigint}>(
+          'select revision from hbs_preservations where kind = ?1 and resource_id = ?2',
+          [kind, resourceId],
+        );
+        if (row === undefined || (typeof row.revision !== 'number' && typeof row.revision !== 'bigint')) {
+          throw new ParticipantError('storage_error', '无法读取保存后的 HBS 保全版本。');
+        }
+        return {revision: Number(row.revision)};
       },
     },
   });

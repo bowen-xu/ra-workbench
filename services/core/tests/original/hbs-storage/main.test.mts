@@ -1,11 +1,11 @@
-// Original hbs_storage/tests.rs assertions, c54f796.
+// Original hbs_storage/tests.rs Core note/text assertions, c54f796.
 import assert from 'node:assert/strict'; import {test} from 'node:test'; import {mkdtemp, rm} from 'node:fs/promises'; import {tmpdir} from 'node:os'; import {join} from 'node:path';
 import {readShape} from '@research-assistant/workbench-backend-sdk/serde';
 import {NoteDocumentSerde, type NoteDocument} from '../../../src/notes/model.mts'; import {seed as seedNote} from '../../../src/notes/hbs.mts';
-import {read, commitWith, parse} from '../../../src/hbs-storage/index.mts'; import {BoundaryError} from '../../../src/hbs-storage/boundary.mts';
+import {read} from '../../../src/hbs-storage/index.mts';
 import {migrateThrough} from '../notes/hbs-title-fixture.mts';
-import * as inspection from './inspection.mts'; import {Sources, commit, seed, preservationSave, preservationRead} from './test-sources.mts';
-import {database, sqlite3, openDatabase, migrate, note, request, object, at, value, count} from './fixture.mts'; import {body} from './kernel/fixture.mts';
+import {commit} from './test-sources.mts';
+import {database, openDatabase, migrate, note, request, object, at, value, count} from './fixture.mts';
 const PAGE = '00000000-0000-4000-8000-000000000186';
 test('notes_use_original_blocks_and_atomic_baseline_with_durable_receipts', async t => {
   const db = await database(); t.after(async () => {if (db.open) await db.close();}); const first = await seedNote(db, PAGE, readShape(NoteDocumentSerde.shape, note()) as NoteDocument);
@@ -31,14 +31,4 @@ test('failure_after_note_save_rolls_back_body_baseline_revision_and_receipt', as
   const block = object(at(baseline, 'blocks', 0)); block.type = 'managedImage'; block.content = {kind: 'asset', assetId: 'a'.repeat(64), displayName: 'missing', mimeType: 'image/png', caption: ''};
   await assert.rejects(commit(db, 'note', PAGE, request('rollback', at(before, 'version') as bigint, saved, baseline))); assert.deepEqual(await read(db, 'note', PAGE), before);
   assert.equal(await count(db, "select count(*) from hbs_commit_receipts where request_id='rollback'"), 0n);
-});
-test('structured_authority_uses_real_content_baseline_and_validator', async t => {
-  const db = await database(); t.after(async () => {if (db.open) await db.close();}); const [id, before] = await seed(db, 'synthetic-paper', body()), saved = structuredClone(at(before, 'saved'));
-  const fields = at(saved, 'fields'); assert.ok(Array.isArray(fields)); fields[0] = {field: 'research_question', status: 'filled', statements: [{id: 's1', text: 'manual text', epistemicRole: 'uncertain', evidenceItemIds: []}]};
-  const result = await commit(db, 'structured', id, request('s', at(before, 'version') as bigint, saved, at(before, 'baseline'))); assert.deepEqual(at(result, 'snapshot', 'saved'), saved);
-  const raw = await value(db, 'select content_json from structured_resources where id=?1', [id]); assert.equal(typeof raw, 'string'); assert.deepEqual(parse(raw as string), saved);
-  await assert.rejects(commitWith(Sources.rejecting({kind: 'wrong'}), db, 'structured', id, request('invalid', at(result, 'snapshot', 'version') as bigint, {kind: 'wrong'}, saved)), error => {assert.ok(BoundaryError.isStatic(error, (value): value is string => typeof value === 'string')); assert.ok(String(error.intoStatic()).includes('MODEL_INVALID_DOCUMENT')); return true;});
-  assert.deepEqual(await read(db, 'structured', id), at(result, 'snapshot')); const inspected = await inspection.read(db, 'structured', id); assert.equal(at(inspected, 'storage', 'S', 0, 'table'), 'structured_resources');
-  const snapshot = at(result, 'snapshot'), checkpoint = {format: 1n, kind: 'structured', observed: snapshot, content: at(snapshot, 'saved'), ancestor: at(snapshot, 'saved'), baselineAncestor: at(snapshot, 'baseline'), ordinary: []};
-  await preservationSave(db, 'structured', id, checkpoint); assert.deepEqual(await preservationRead(db, 'structured', id), checkpoint);
 });

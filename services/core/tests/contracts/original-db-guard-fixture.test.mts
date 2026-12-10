@@ -27,7 +27,7 @@ async function saveCoreNote(store: AppStore, page: string, operation: string) {
     const document = fromJson(NoteDocumentSerde, {schemaVersion: 1n, pageId: page, blocks: [{id: 'guard-fixture-note', type: 'paragraph', props: {}, content: {kind: 'inline', items: [{type: 'text', text: 'initial', styles: []}]}, children: []}]});
     const initial = object(await notes.seed(db, page, document)), saved = structuredClone(initial.saved!), blocks = object(saved).blocks; assert.ok(Array.isArray(blocks));
     const items = object(object(blocks[0]!).content!).items; assert.ok(Array.isArray(items)); object(items[0]!).text = 'Core note remains available';
-    const result = object(await commit(store.generationPolicySource(), null, db, 'note', page, {id: operation, expectedVersion: sqlInteger(initial.version), saved, baseline: initial.baseline!})), snapshot = object(result.snapshot!);
+    const result = object(await commit(db, 'note', page, {id: operation, expectedVersion: sqlInteger(initial.version), saved, baseline: initial.baseline!})), snapshot = object(result.snapshot!);
     assert.deepEqual(snapshot.saved, saved); assert.deepEqual(snapshot.baseline, initial.baseline); return structuredClone(snapshot);
   });
 }

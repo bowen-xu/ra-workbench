@@ -118,7 +118,6 @@
     "check:core-sql-original": "node scripts/check-core-sql-original.mts",
     "check:core-fixture-values": "node scripts/check-core-fixture-values.mts",
     "check:core-ai-reading": "node scripts/check-core-ai-reading.mts",
-    "check:core-structured": "node scripts/check-core-structured.mts",
     "check:core-public-entries": "node scripts/check-core-public-entries.mts",
     "check:core-browser": "node scripts/check-core-browser.mts",
     "check:core-attachment-resources": "node scripts/check-core-attachment-resources.mts",

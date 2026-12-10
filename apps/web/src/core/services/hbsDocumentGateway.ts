@@ -3,6 +3,7 @@ import type { DocumentCommit } from "@research-assistant/core/hbs";
 import { getAppStorage } from "../runtime/appStorage";
 import { flushStorage } from "../runtime/storagePersistence";
 import {getAppRuntime} from "../runtime/appRuntime";
+import {getOptionalCapability} from "../public/domainCapabilities";
 import {createBrowserNoteHbsAuthority} from "../features/notes/gateways/browserNoteHbsAuthority";
 import {NativeCommandDiagnostics} from "../runtime/NativeCommandDiagnostics";
 import {diagnosticError} from "./diagnosticError";
@@ -52,6 +53,15 @@ export function readHbsDocumentDiagnostics(kind:AppHbsDocumentKind,resourceId:st
     droppedFailures:owner?.droppedFailures??0,failures:owner?.failures.filter(entry=>entry.kind===kind&&entry.resourceId===resourceId)??[],
     entries:snapshot?.entries.filter(entry=>entry.command.endsWith(`:${kind}:${resourceId}`))??[]};
 }
+interface OptionalStructuredHbsCapability {
+  readonly hbs?: {
+    read(resourceId: string): Promise<unknown>;
+    commit(resourceId: string, request: DocumentCommit<unknown>): Promise<unknown>;
+    readPreservation(resourceId: string): Promise<unknown>;
+    savePreservation(resourceId: string, checkpoint: unknown): Promise<unknown>;
+  };
+}
+
 function dispatch(command: string, kind: AppHbsDocumentKind, resourceId: string, value?: unknown): Promise<unknown> {
   if (getAppRuntime().mode === "browser") {
     if (kind !== "note") return Promise.reject(new Error("MODEL_PLATFORM_UNAVAILABLE：结构化资源需要桌面应用。"));
@@ -62,6 +72,19 @@ function dispatch(command: string, kind: AppHbsDocumentKind, resourceId: string,
     if (command === "hbs_commit_document") return authority.commit(resourceId, value as DocumentCommit<unknown>);
     if (command === "hbs_read_preservation") return authority.readPreservation(resourceId);
     return authority.savePreservation(resourceId, value);
+  }
+  if (kind === "structured") {
+    const provider = getOptionalCapability<OptionalStructuredHbsCapability>("source.structuredResources", 1)?.hbs;
+    if (provider !== undefined) {
+      const run = command === "hbs_read_document" ? provider.read(resourceId)
+        : command === "hbs_commit_document" ? provider.commit(resourceId, value as DocumentCommit<unknown>)
+        : command === "hbs_read_preservation" ? provider.readPreservation(resourceId)
+        : provider.savePreservation(resourceId, value);
+      return run.catch(reason => { throw hbsDocumentError(reason); });
+    }
+    if (getAppRuntime().mode === "desktop") {
+      return Promise.reject(hbsDocumentError({code: "MODEL_PLATFORM_UNAVAILABLE", message: "MODEL_PLATFORM_UNAVAILABLE：结构化资源插件未启用。"}));
+    }
   }
   return invoke(command, {kind, resourceId, ...(command === "hbs_commit_document" ? {request: value}
     : command === "hbs_save_preservation" ? {checkpoint: value} : {})}).catch(reason => {

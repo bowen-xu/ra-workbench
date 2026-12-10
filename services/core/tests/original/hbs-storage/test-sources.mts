@@ -11,10 +11,10 @@ import {AiError} from '../../../src/ai/error.mts';
 import {SourceReadFailure, type StructuredPolicy, type ValidationSources, type ReadingValidationEvidence} from '../../../src/ai/structured-resource-validation.mts';
 import {Flow, Failure} from '../../../src/ai/structured-resource-validation/flow.mts';
 import {BoundaryError, type HbsSources} from '../../../src/hbs-storage/boundary.mts';
-import {commitWith, type Commit, parse, field} from '../../../src/hbs-storage/index.mts';
+import {commitCore, type Commit, parse, field} from '../../../src/hbs-storage/index.mts';
 import * as preservation from '../../../src/hbs-storage/preservation.mts';
-import * as structured from '../../../src/structured-resources/index.mts'; import * as structuredHbs from '../../../src/structured-resources/hbs.mts';
-import {at, object, value, type Connection} from './fixture.mts';
+import * as structured from '../../../src/structured-resources/index.mts';
+import {at, type Connection} from './fixture.mts';
 const fixtureRoot = new URL(import.meta.url.endsWith('.mts') ? '../../../../../tests/fixtures/' : '../../../../../../tests/fixtures/', import.meta.url);
 const fixture = (file: string): string => readFileSync(new URL(file, fixtureRoot), 'utf8');
 export function acceptedResponse(value: JsonValue): JsonValue {return writeShape(CandidatePayloadSerde.shape, readShape(CandidatePayloadSerde.shape, value));}
@@ -63,31 +63,8 @@ async function staticBoundary<T>(operation: () => Promise<T>): Promise<T> {
     throw error;
   }
 }
-/** Original structured_resources/hbs.rs cfg(test) seed_with, kept with test sources. */
-async function seedWith(sources: Sources, db: Connection, paper: string, body: JsonValue): Promise<[string, JsonValue]> {
-  let resource: structured.Resource;
-  try {
-    await db.run("insert into bibliographic_items(id,item_type,title,created_at,updated_at) values(?1,'journalArticle','HBS synthetic reading','now','now') on conflict(id) do nothing", [paper]);
-    await structured.ensurePaperResources(db, paper);
-    resource = await structured.findByPaper(db, paper, 'structuredReading');
-  } catch (cause) {throw Flow.original(cause instanceof Error ? cause.message : String(cause));}
-  if (resource.content !== null) {
-    try {return [resource.id, await structuredHbs.readFailure(db, resource.id)];}
-    catch (cause) {if (cause instanceof Failure) throw Flow.fail(cause); throw cause;}
-  }
-  try {await db.exec('BEGIN DEFERRED');} catch (cause) {throw Flow.original(String(cause));}
-  try {
-    const result = await structuredHbs.commitWith(sources, db, resource.id, resource.revision, structuredClone(body), body);
-    try {await db.exec('COMMIT');} catch (cause) {throw Flow.original(String(cause));}
-    return [resource.id, result];
-  } catch (cause) {try {await db.exec('ROLLBACK');} catch {/* Original Transaction Drop best effort. */} throw cause;}
-}
-export function seed(db: Connection, paper: string, body: JsonValue): Promise<[string, JsonValue]> {return staticBoundary(() => seedWith(new Sources(), db, paper, body));}
-export function commit(db: Connection, kind: string, id: string, request: Commit): Promise<JsonValue> {return staticBoundary(() => commitWith(new Sources(), db, kind, id, request));}
-export function preservationRead(db: Connection, kind: string, id: string): Promise<JsonValue> {return staticBoundary(() => preservation.readWith(new Sources(), db, kind, id));}
-export function preservationSave(db: Connection, kind: string, id: string, checkpoint: JsonValue): Promise<JsonValue> {return staticBoundary(() => preservation.saveWith(new Sources(), db, kind, id, checkpoint));}
+export function commit(db: Connection, kind: string, id: string, request: Commit): Promise<JsonValue> {return staticBoundary(() => commitCore(db, kind, id, request, true));}
+export function preservationRead(db: Connection, kind: string, id: string): Promise<JsonValue> {return staticBoundary(() => preservation.readCore(db, kind, id));}
+export function preservationSave(db: Connection, kind: string, id: string, checkpoint: JsonValue): Promise<JsonValue> {return staticBoundary(() => preservation.saveCore(db, kind, id, checkpoint, true));}
 export const write = (db: Connection, input: structured.WriteDraft): Promise<structured.WriteResult> => staticBoundary(() => structured.writeWith(new Sources(), db, input));
-export const review = (db: Connection, input: structured.ReviewDraft): Promise<structured.Resource> => staticBoundary(() => structured.reviewWith(new Sources(), db, input, structured.ReviewRoute.Static));
-export const adopt = (db: Connection, input: structured.AdoptionDraft): Promise<structured.Resource> => staticBoundary(() => structured.adoptTemplateWith(new Sources(), db, input));
-export const restore = (db: Connection, input: structured.HistoryDraft): Promise<structured.Resource> => staticBoundary(() => structured.restoreHistoryWith(new Sources(), db, input, structured.ReviewRoute.Static));
 export const patch = (db: Connection, input: structured.PatchDraft): Promise<structured.WriteResult> => staticBoundary(() => structured.patchWith(new Sources(), db, input));

@@ -1,15 +1,13 @@
-import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-// Original literature_hbs/operation.rs. One finite owner preserves resource codes until settlement becomes technical.
+// Original literature_hbs/operation.rs. Retained for Agent text-tools structured write error projection.
 import {BoundaryError, BoundaryFailure, type HbsNeed} from '../../hbs-storage/boundary.mts';
 import {Failure} from '../../ai/structured-resource-validation/flow.mts';
-import type {AdoptionDraft, HistoryDraft, Resource, ReviewDraft, WriteDraft, WriteResult, Error as ResourceError} from '../../structured-resources.mts';
+import type {WriteDraft, WriteResult, Error as ResourceError} from '../../structured-resources.mts';
 import {HbsOperationError} from './failure.mts';
-import type {HbsOperation} from './index.mts';
 import type {ResourceOperationError} from './operation.wire.mts';
 export type {ResourceOperationError} from './operation.wire.mts';
 export {ResourceOperationErrorSerde} from './operation.wire.mts';
-export type StructuredOperation = {kind: 'hbs'; operation: HbsOperation} | {kind: 'review'; input: ReviewDraft} | {kind: 'history'; input: HistoryDraft} | {kind: 'write' | 'textWrite'; input: WriteDraft} | {kind: 'bindTemplate'; input: AdoptionDraft};
-export type StructuredOutput = {kind: 'hbs'; value: JsonValue} | {kind: 'resource'; resource: Resource} | {kind: 'write'; result: WriteResult};
+export type StructuredOperation = {kind: 'textWrite'; input: WriteDraft};
+export type StructuredOutput = {kind: 'write'; result: WriteResult};
 export type OperationFailure = {kind: 'hbs'; error: string} | {kind: 'resource'; error: ResourceError};
 export class OperationError extends Error {
   constructor(readonly value: {kind: 'existing'; error: HbsOperationError} | {kind: 'resource'; error: BoundaryFailure<ResourceError>}) {super(value.kind === 'existing' ? value.error.message : String(value.error.failure.error)); this.name = 'OperationError';}
@@ -17,7 +15,6 @@ export class OperationError extends Error {
   static resource(error: BoundaryFailure<ResourceError>): OperationError {return new OperationError({kind: 'resource', error});}
   static unknown(): OperationError {return this.existing(HbsOperationError.unknown());}
   intoWrite(request: string): ResourceOperationError {const error = this.intoResource(request); return error.nativeFailure !== null || error.code === 'storage_error' ? {...error, message: error.message + '；请重试原保存请求，核对已提交草稿和正式发布结果。'} : error;}
-  intoHbs(): HbsOperationError {return this.value.kind === 'existing' ? this.value.error : HbsOperationError.unknown();}
   intoResource(request: string): ResourceOperationError {
     if (this.value.kind === 'existing') {const [message, nativeFailure] = this.value.error.intoWire(); return {code: 'storage_error', message, requestId: request, nativeFailure};}
     const original = this.value.error, code = original.failure.error.commandCode(), mapped = mapFailure(original, value => resourceMessage(value, original.phase));

@@ -52,6 +52,9 @@ export class PluginParticipantRegistry {
   private readonly participants = new Map<string, ReadonlyMap<string, ParticipantAction>>();
 
   register(name: string, actions: Readonly<Record<string, ParticipantAction>>): void {
+    if (this.participants.has(name)) {
+      throw new Error(`Duplicate plugin participant registration: ${name}`);
+    }
     this.participants.set(name, new Map(Object.entries(actions)));
   }
 

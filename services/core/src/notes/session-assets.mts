@@ -26,7 +26,7 @@ export async function readHbsForSession(store: AppStore, kind: string, resourceI
   await using contentRead = await store.contentRead();
   return store.query(async db => {
     const snapshot = mode === 'Document' ? await read(db, kind, resourceId)
-      : await readPreservation(store.generationPolicySource(), store.paperReadingSource(), db, kind, resourceId);
+      : await readPreservation(db, kind, resourceId);
     if (kind === 'note') retainValueAssets(store, snapshot); return snapshot;
   });
 }

@@ -1,11 +1,10 @@
 // Original literature_trace/service/structured_hbs.rs. One accepted owner covers SQL, postcommit read, and notification.
 import {traceError} from '../service-error.mts';
 import type {AppStore} from '../../../storage/app-store.mts';
-import type {AdoptionDraft, HistoryDraft, Resource, ReviewDraft, WriteDraft, WriteResult} from '../../../structured-resources.mts';
+import type {WriteDraft, WriteResult} from '../../../structured-resources.mts';
 import type {Lease} from '../../../storage/synchronization.mts';
 import {BoundaryError, type HbsOutcome} from '../../../hbs-storage/boundary.mts';
 import {HbsOperationError} from '../../literature-hbs/failure.mts';
-import type {HbsOperation} from '../../literature-hbs/index.mts';
 import {RuntimeHbsSources} from '../../literature-hbs/policy.mts';
 import {OperationError, operationError, type StructuredOperation, type StructuredOutput} from '../../literature-hbs/operation.mts';
 import {OwnedTask} from '../../native/owned-task.mts';
@@ -14,22 +13,9 @@ import type {LiteratureTraceService} from '../service.mts';
 import {attemptOperation} from './structured-hbs/worker.mts';
 import * as selection from './structured-hbs/selection.mts';
 import {editableTemplateDecision, hbsDecision, unreviewedSelection, finishStructuredFailure, type Before} from './structured-hbs/calls.mts';
-export async function bindResourceTemplate(owner: LiteratureTraceService, store: AppStore, input: AdoptionDraft): Promise<Resource> {return resourceOperation(owner, store, input.templateId, {kind: 'bindTemplate', input}, input.requestId);}
-export async function writeTextResource(owner: LiteratureTraceService, store: AppStore, input: WriteDraft): Promise<WriteResult> {return write(owner, store, input, 'textWrite');}
-export async function writeResource(owner: LiteratureTraceService, store: AppStore, input: WriteDraft): Promise<WriteResult> {return write(owner, store, input, 'write');}
-async function write(owner: LiteratureTraceService, store: AppStore, input: WriteDraft, kind: 'write' | 'textWrite'): Promise<WriteResult> {
-  let output; try {output = await structuredOperation(owner, store, input.resourceId, {kind, input});} catch (cause) {throw (cause as OperationError).intoWrite(input.requestId);}
+export async function writeTextResource(owner: LiteratureTraceService, store: AppStore, input: WriteDraft): Promise<WriteResult> {
+  let output; try {output = await structuredOperation(owner, store, input.resourceId, {kind: 'textWrite', input});} catch (cause) {throw (cause as OperationError).intoWrite(input.requestId);}
   if (output.kind !== 'write') throw OperationError.unknown().intoWrite(input.requestId); return output.result;
-}
-export async function structuredHbs(owner: LiteratureTraceService, store: AppStore, id: string, operation: HbsOperation): Promise<unknown> {
-  let output; try {output = await structuredOperation(owner, store, id, {kind: 'hbs', operation});} catch (cause) {throw (cause as OperationError).intoHbs();}
-  if (output.kind !== 'hbs') throw HbsOperationError.unknown(); return output.value;
-}
-export async function reviewResource(owner: LiteratureTraceService, store: AppStore, input: ReviewDraft): Promise<Resource> {return resourceOperation(owner, store, input.resourceId, {kind: 'review', input}, input.requestId);}
-export async function restoreResourceHistory(owner: LiteratureTraceService, store: AppStore, input: HistoryDraft): Promise<Resource> {return resourceOperation(owner, store, input.resourceId, {kind: 'history', input}, input.requestId);}
-async function resourceOperation(owner: LiteratureTraceService, store: AppStore, id: string, operation: StructuredOperation, request: string): Promise<Resource> {
-  let output; try {output = await structuredOperation(owner, store, id, operation);} catch (cause) {throw (cause as OperationError).intoResource(request);}
-  if (output.kind !== 'resource') throw OperationError.unknown().intoResource(request); return output.resource;
 }
 async function structuredOperation(owner: LiteratureTraceService, store: AppStore, id: string, operation: StructuredOperation): Promise<StructuredOutput> {
   let result; try {result = await new OwnedTask(async () => {try {return {Ok: await structuredOperationOwned(owner, store, id, operation)};} catch (cause) {if (cause instanceof OperationError) return {Err: cause}; throw cause;}}).take();} catch {throw OperationError.unknown();}
