@@ -4,9 +4,7 @@ import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-back
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
 import {type ProviderCapabilities, ProviderCapabilitiesSerde} from "./provider/model.wire.mts";
 import {type LlmModelSelection, LlmModelSelectionSerde} from "./reading-contracts.wire.mts";
-import {type AiEvidencePreview, AiEvidencePreviewSerde} from "@research-assistant/workbench-backend-sdk/generation/evidence";
-import {type AiOverviewProfileContext, AiOverviewProfileContextSerde} from "@research-assistant/workbench-backend-sdk/candidate-contracts";
-import {type AiMatrixSynthesisContext, AiMatrixSynthesisContextSerde, type LlmModelSelectionDraft, LlmModelSelectionDraftSerde} from "@research-assistant/workbench-backend-sdk/generation";
+import {type LlmModelSelectionDraft, LlmModelSelectionDraftSerde} from "@research-assistant/workbench-backend-sdk/generation";
 
 export interface AiRunProgressEvent {
   readonly "runId": string;
@@ -102,10 +100,10 @@ export interface AiTaskPreview {
   readonly "inputItemCount": bigint;
   readonly "scopeItems": readonly (AiScopeItem)[];
   readonly "requiresCloudConsent": boolean;
-  readonly "evidencePreview": readonly (AiEvidencePreview)[];
-  readonly "overviewProfile": (AiOverviewProfileContext | null);
+  readonly "evidencePreview": readonly (JsonValue)[];
+  readonly "overviewProfile": (JsonValue | null);
   readonly "suggestionCandidateKind": (string | null);
-  readonly "matrixSynthesisContext": (AiMatrixSynthesisContext | null);
+  readonly "matrixSynthesisContext": (JsonValue | null);
 }
 
 export const AiTaskPreviewSerde = defineSerde<AiTaskPreview>({kind:'struct',denyUnknown:false,fields:{
@@ -118,10 +116,10 @@ export const AiTaskPreviewSerde = defineSerde<AiTaskPreview>({kind:'struct',deny
   "inputItemCount": {shape: {kind: 'i64'}},
   "scopeItems": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => AiScopeItemSerde.shape}}},
   "requiresCloudConsent": {shape: {kind: 'bool'}},
-  "evidencePreview": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => AiEvidencePreviewSerde.shape}}},
-  "overviewProfile": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => AiOverviewProfileContextSerde.shape}}, skipNone: true},
+  "evidencePreview": {shape: {kind: 'array', item: {kind: 'json'}}},
+  "overviewProfile": {shape: {kind: 'option', item: {kind: 'json'}}, skipNone: true},
   "suggestionCandidateKind": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
-  "matrixSynthesisContext": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => AiMatrixSynthesisContextSerde.shape}}, skipNone: true}
+  "matrixSynthesisContext": {shape: {kind: 'option', item: {kind: 'json'}}, skipNone: true}
 }});
 
 export interface AiOverviewRetryContext {
@@ -258,9 +256,9 @@ export interface AiRun {
   readonly "scopeItems": readonly (AiScopeItem)[];
   readonly "stages": readonly (AiRunStage)[];
   readonly "overviewRetry": (AiOverviewRetryContext | null);
-  readonly "overviewProfile": (AiOverviewProfileContext | null);
+  readonly "overviewProfile": (JsonValue | null);
   readonly "suggestionCandidateKind": (string | null);
-  readonly "matrixSynthesisContext": (AiMatrixSynthesisContext | null);
+  readonly "matrixSynthesisContext": (JsonValue | null);
   readonly "sharedConversationId": (string | null);
   readonly "sharedRequestId": (string | null);
   readonly "sharedTurnId": (string | null);
@@ -301,9 +299,9 @@ export const AiRunSerde = defineSerde<AiRun>({kind:'struct',denyUnknown:false,fi
   "scopeItems": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => AiScopeItemSerde.shape}}},
   "stages": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => AiRunStageSerde.shape}}},
   "overviewRetry": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => AiOverviewRetryContextSerde.shape}}, skipNone: true},
-  "overviewProfile": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => AiOverviewProfileContextSerde.shape}}, skipNone: true},
+  "overviewProfile": {shape: {kind: 'option', item: {kind: 'json'}}, skipNone: true},
   "suggestionCandidateKind": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
-  "matrixSynthesisContext": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => AiMatrixSynthesisContextSerde.shape}}, skipNone: true},
+  "matrixSynthesisContext": {shape: {kind: 'option', item: {kind: 'json'}}, skipNone: true},
   "sharedConversationId": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
   "sharedRequestId": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
   "sharedTurnId": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},

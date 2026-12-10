@@ -2,7 +2,6 @@ import {ToolOutcomeDiagnostic} from '@research-assistant/agent-core/runner';
 import {readShape, defineSerde, writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 // Original core/ai/error.rs, Workbench c54f796.
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import type {CandidateValidationError} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import {StorageError} from '../storage/error.mts';
 import {NativeHostError, NativeHostErrorSerde} from '../runtime-plugins/native/diagnostics.mts';
 import type {GenerationStorageUnknown} from './generation-storage-failure.mts';
@@ -58,7 +57,7 @@ export class AiError extends Error {
   get databaseError(): Error | undefined {return this.kind === 'Database' && this.detail instanceof Error ? this.detail : undefined;}
   static fromDatabase(cause: unknown): AiError {if (!(cause instanceof Error)) throw cause; return new AiError('Database', cause);}
   static fromStorage(cause: unknown): AiError {if (!(cause instanceof StorageError)) throw cause; return new AiError('Storage', cause);}
-  static fromCandidateValidation(error: CandidateValidationError): AiError {
+  static fromCandidateValidation(error: {readonly kind: string; readonly detail: string}): AiError {
     return error.kind === 'invalidInput' ? new AiError('InvalidInput', error.detail) : new AiError('Validation', error.detail);
   }
   code(): string {

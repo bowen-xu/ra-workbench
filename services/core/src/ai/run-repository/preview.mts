@@ -2,8 +2,7 @@
 import {createHash, randomUUID} from 'node:crypto';
 import type {Connection} from '../../storage/connection.mts';
 import type {JsonCredentialStore} from '../credential.mts';
-import type {AiOverviewProfileContext} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
-import type {AiMatrixSynthesisContext} from '@research-assistant/workbench-backend-sdk/generation';
+import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {AiScopeItem, AiScopeItemDraft, AiTaskPreview, AiTaskSpecDraft, AiOverviewRetryContext, AiEvidencePreview} from '../model.mts';
 import {ScopeIdentitySerde, TaskScopeFingerprintSerde} from './preview.wire.mts';
 import * as llm from '../llm-configuration.mts';
@@ -18,7 +17,7 @@ export async function previewTask(connection: Connection, credentials: JsonCrede
 }
 export class ResolvedTaskScope {
   constructor(readonly providerId: string, readonly modelId: string, readonly reasoningEffort: string | null, readonly isCloud: boolean, readonly items: readonly AiScopeItem[]) {}
-  intoPreview(draft: AiTaskSpecDraft, scopeHash: string, overviewProfile: AiOverviewProfileContext | null, matrixSynthesisContext: AiMatrixSynthesisContext | null, evidencePreview: readonly AiEvidencePreview[]): AiTaskPreview {
+  intoPreview(draft: AiTaskSpecDraft, scopeHash: string, overviewProfile: JsonValue | null, matrixSynthesisContext: JsonValue | null, evidencePreview: readonly AiEvidencePreview[]): AiTaskPreview {
     return {taskKind: draft.taskKind, providerId: this.providerId, modelId: this.modelId, reasoningEffort: this.reasoningEffort, isCloud: this.isCloud, scopeHash, inputItemCount: BigInt(this.items.length), scopeItems: this.items, requiresCloudConsent: this.isCloud, evidencePreview, overviewProfile, suggestionCandidateKind: draft.suggestionCandidateKind, matrixSynthesisContext};
   }
 }
@@ -57,6 +56,6 @@ export function validateFixedTaskScope(taskKind: string, items: readonly AiScope
   if (taskKind !== 'provider_diagnostic' || items.length !== 0) throw new AiError('InvalidInput', '任务类型与显式范围不匹配');
 }
 function hashJson<T>(serde: {encode(value: T): Uint8Array}, value: T): string {try {return createHash('sha256').update(serde.encode(value)).digest('hex');} catch {throw new AiError('InvalidInput', '无法规范化 AI 任务范围');}}
-export function scopeHash(draft: AiTaskSpecDraft, items: readonly AiScopeItem[], retry: AiOverviewRetryContext | null, overviewProfile: AiOverviewProfileContext | null, matrixSynthesisContext: AiMatrixSynthesisContext | null): string {
+export function scopeHash(draft: AiTaskSpecDraft, items: readonly AiScopeItem[], retry: AiOverviewRetryContext | null, overviewProfile: JsonValue | null, matrixSynthesisContext: JsonValue | null): string {
   return hashJson(TaskScopeFingerprintSerde, {schema_version: 4, task_kind: draft.taskKind, item_snapshot_hashes: items.map(item => item.snapshotHash), overview_retry: retry, overview_profile: overviewProfile, suggestion_candidate_kind: draft.suggestionCandidateKind, matrix_synthesis_context: matrixSynthesisContext});
 }

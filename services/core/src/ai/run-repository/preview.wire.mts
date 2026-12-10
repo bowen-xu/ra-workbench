@@ -3,8 +3,6 @@ import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wir
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
 import {type AiOverviewRetryContext, AiOverviewRetryContextSerde} from "../model.wire.mts";
-import {type AiOverviewProfileContext, AiOverviewProfileContextSerde} from "@research-assistant/workbench-backend-sdk/candidate-contracts";
-import {type AiMatrixSynthesisContext, AiMatrixSynthesisContextSerde} from "@research-assistant/workbench-backend-sdk/generation";
 
 export interface ScopeIdentity {
   readonly "schema_version": number;
@@ -31,9 +29,9 @@ export interface TaskScopeFingerprint {
   readonly "task_kind": string;
   readonly "item_snapshot_hashes": readonly (string)[];
   readonly "overview_retry": (AiOverviewRetryContext | null);
-  readonly "overview_profile": (AiOverviewProfileContext | null);
+  readonly "overview_profile": (JsonValue | null);
   readonly "suggestion_candidate_kind": (string | null);
-  readonly "matrix_synthesis_context": (AiMatrixSynthesisContext | null);
+  readonly "matrix_synthesis_context": (JsonValue | null);
 }
 
 export const TaskScopeFingerprintSerde = defineSerde<TaskScopeFingerprint>({kind:'struct',denyUnknown:false,fields:{
@@ -41,7 +39,7 @@ export const TaskScopeFingerprintSerde = defineSerde<TaskScopeFingerprint>({kind
   "task_kind": {shape: {kind: 'string'}},
   "item_snapshot_hashes": {shape: {kind: 'array', item: {kind: 'string'}}},
   "overview_retry": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => AiOverviewRetryContextSerde.shape}}},
-  "overview_profile": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => AiOverviewProfileContextSerde.shape}}},
+  "overview_profile": {shape: {kind: 'option', item: {kind: 'json'}}},
   "suggestion_candidate_kind": {shape: {kind: 'option', item: {kind: 'string'}}},
-  "matrix_synthesis_context": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => AiMatrixSynthesisContextSerde.shape}}}
+  "matrix_synthesis_context": {shape: {kind: 'option', item: {kind: 'json'}}}
 }});

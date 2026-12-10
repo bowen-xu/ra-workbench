@@ -1,17 +1,16 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {Serde} from '@research-assistant/workbench-backend-sdk/serde';
-import type {AiOverviewProfileContext} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
-import type {AiMatrixSynthesisContext} from '@research-assistant/workbench-backend-sdk/generation';
+import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {AiTaskPreviewSerde, LlmModelRouteDraftSerde, type AiTaskPreview} from '../../src/ai/model.wire.mts';
 import {TaskScopeFingerprintSerde} from '../../src/ai/run-repository/preview.wire.mts';
 
 const revision = 9007199254740993n;
-const overview: AiOverviewProfileContext = {paperId: 'paper', selectionRevision: revision,
+const overview: JsonValue = {resourceId: 'res-1', selectionRevision: revision,
   profileRefs: [{profileId: 'profile', profileVersion: revision}], fieldKinds: ['summary'],
-  paperTemplate: {reference: {templateResourceId: 'template', templateResourceRevision: revision},
+  template: {reference: {templateResourceId: 'template', templateResourceRevision: revision},
     fields: [{id: 'summary', title: '概括', question: '论点是什么？', claimIds: ['claim'], color: null}]}};
-const matrix: AiMatrixSynthesisContext = {projectId: 'project', matrixId: 'matrix', matrixRevision: revision,
+const matrix: JsonValue = {projectId: 'project', matrixId: 'matrix', matrixRevision: revision,
   viewKind: 'synthesis', title: '对照', scopeNote: '限定范围',
   inputs: [{objectKind: 'candidate', objectId: 'candidate', objectRevision: revision, selectionReason: 'selected'}], evidenceAnchorIds: ['anchor']};
 
