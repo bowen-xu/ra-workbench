@@ -2,8 +2,8 @@
 import {normalizeUuid} from '@research-assistant/workbench-backend-sdk/serde';
 import {validatePath} from '@research-assistant/agent-core/workspace';
 import type {Connection} from '../../storage/connection.mts';
-import type {WritingResourceSource} from '../writing-resources.mts';
-import {WritingScope} from '../writing-resources.mts';
+import type {WorkspaceResourceSource} from '../workspace-resources.mts';
+import {WorkspaceScope} from '../workspace-resources.mts';
 import {Error} from './error.mts';
 import {ResourceSerde, type Resource, type Part, type Access} from './sources.mts';
 import * as catalog from './catalog.mts';
@@ -13,8 +13,8 @@ import type {InventoryAnswers} from './inventory-questions.mts';
 import {memberOwnerKey, noteOwnerKey, type OwnershipAnswers} from './ownership-questions.mts';
 export function isDynamic(resource: Resource): boolean {return (resource.kind === 'paperGroup' || resource.kind === 'manuscript') && resource.newMemberAccess !== null || resource.kind === 'noteGroup' && resource.newMemberAccess !== null && resource.groupAccess !== null;}
 export function compact(resource: Resource): Resource {const result = structuredClone(resource); if ((result.kind!=='paperGroup'&&result.kind!=='manuscript'&&result.kind!=='noteGroup') || result.newMemberAccess === null) return result; const paper = result.kind === 'paperGroup'; result.parts = result.parts.filter(part => {if (paper && part.resource.kind === 'note' && !part.selected) return false; const inherited = part.resource.kind === 'paper' ? 'readOnly' : result.newMemberAccess; return !part.selected || part.access !== inherited || paper && part.resource.kind === 'note' || part.resource.kind === 'paperNotes' && part.resource.excludedNoteIds.length !== 0;}).map(part => ({...part, label: '权限覆盖'})); return result;}
-export function parts(db: Connection, resource: Resource, source: WritingResourceSource | null, inventories?: InventoryAnswers, answers?: LabelAnswers, ownership?: OwnershipAnswers): Promise<Part[]> {return partsWithScope(db, resource, source === null ? null : WritingScope.Static(source), inventories, answers, ownership);}
-export async function partsWithScope(db: Connection, resource: Resource, source: WritingScope | null, inventories?: InventoryAnswers, answers?: LabelAnswers, ownership?: OwnershipAnswers): Promise<Part[]> {
+export function parts(db: Connection, resource: Resource, source: WorkspaceResourceSource | null, inventories?: InventoryAnswers, answers?: LabelAnswers, ownership?: OwnershipAnswers): Promise<Part[]> {return partsWithScope(db, resource, source === null ? null : WorkspaceScope.Static(source), inventories, answers, ownership);}
+export async function partsWithScope(db: Connection, resource: Resource, source: WorkspaceScope | null, inventories?: InventoryAnswers, answers?: LabelAnswers, ownership?: OwnershipAnswers): Promise<Part[]> {
   if (resource.kind !== 'paperGroup' && resource.kind !== 'manuscript' && resource.kind !== 'noteGroup') throw new Error('InvalidInput'); const id = resource.resourceId, saved = resource.parts, access = resource.newMemberAccess;
   await catalog.validatePartsWithScope(db, resource, id, saved, source, ownership); if (access === null) {const copied = structuredClone(saved); applyCeiling(resource, copied); return copied;} const current: Part[] = [];
   switch (resource.kind) {
@@ -83,8 +83,8 @@ export async function attachmentOverride(db: Connection, id: string, attachment:
   }
   let row; try {row = await db.get('select item_id from attachments where id=?1', [attachment]);} catch {throw new Error('Unavailable');} return row === undefined || row.item_id === id;
 }
-export async function pathAccess(resource: Resource, path: string, write: boolean, source: WritingResourceSource | null): Promise<boolean> {try {return await pathAccessWithScope(resource, path, write, source === null ? null : WritingScope.Static(source));} catch {return false;}}
-export async function pathAccessWithScope(resource: Resource, path: string, write: boolean, source: WritingScope | null): Promise<boolean> {if (write && groupAccess(resource) === 'readOnly' || resource.kind !== 'manuscript') return false; try {validatePath(path);} catch {return false;} const part = resource.parts.find(part => part.resource.kind === 'manuscriptFile' && part.resource.path === path); if (part) return part.selected && (!write || part.access === 'readWrite'); const supported = source === null ? false : await source.isTextPath(path); return supported && resource.newMemberAccess !== null && (!write || resource.newMemberAccess === 'readWrite');}
+export async function pathAccess(resource: Resource, path: string, write: boolean, source: WorkspaceResourceSource | null): Promise<boolean> {try {return await pathAccessWithScope(resource, path, write, source === null ? null : WorkspaceScope.Static(source));} catch {return false;}}
+export async function pathAccessWithScope(resource: Resource, path: string, write: boolean, source: WorkspaceScope | null): Promise<boolean> {if (write && groupAccess(resource) === 'readOnly' || resource.kind !== 'manuscript') return false; try {validatePath(path);} catch {return false;} const part = resource.parts.find(part => part.resource.kind === 'manuscriptFile' && part.resource.path === path); if (part) return part.selected && (!write || part.access === 'readWrite'); const supported = source === null ? false : await source.isTextPath(path); return supported && resource.newMemberAccess !== null && (!write || resource.newMemberAccess === 'readWrite');}
 
 // Same Core bindings used by the original in-module regression tests.
 export {member};

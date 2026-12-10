@@ -18,12 +18,12 @@ import {AgentSessionService, SubmissionRunError, type SubmissionAdmission} from 
 import {SessionCommandError, MAX_SAFE_SEQ} from './session-commands.mts';
 import {TaskRegistryError} from './tasks.mts';
 import {StartResponse} from './submission-response.mts';
-import {WritingSubmissionService} from './writing-submission.mts';
+import {WorkspaceSubmissionService} from './workspace-submission.mts';
 import * as noteSubmission from './note-submission.mts';
-import * as readingNoteSubmission from './reading-note-submission.mts';
+import * as readingNoteSubmission from './linked-note-submission.mts';
 import * as queuedCompaction from './repository/input-queue/queued-compaction.mts';
 import * as instructions from './host-instructions.mts';
-import * as writingStart from './writing-start.mts';
+import * as writingStart from './workspace-start.mts';
 import type {PreparedCompactionHooks} from './compaction-hook-factory.mts';
 import * as catalog from './compaction-commands/catalog.mts';
 import * as preparation from './compaction-commands/preparation.mts';
@@ -42,7 +42,7 @@ export {CompactionCommandError as Error};
 export const CompactionCommandErrorSerde = defineSerde<CompactionCommandError>({kind: 'custom', read() {throw new Error('compaction error is serialize-only');}, write(value) {return (value as CompactionCommandError).toJSON();}});
 export async function execute(store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: StartRequest): Promise<StartResponse> {return executeRetaining(store, models, sessions, request, new WorkerRetention());}
 export const agentStartCompaction = execute;
-export const agentReadWritingCompactionStartStatus = (service: WritingSubmissionService, request: StartRequest) => writingStart.readCompactionStartStatus(service, request);
+export const agentReadWorkspaceCompactionStartStatus = (service: WorkspaceSubmissionService, request: StartRequest) => writingStart.readCompactionStartStatus(service, request);
 export async function executeRetaining(store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: StartRequest, retention: WorkerRetention): Promise<StartResponse> {
   const conversationId = request.conversationId, requestId = request.requestId, host = Host.modelHost(request.host), catalogHost = structuredClone(request.host);
   const admitted = await startPreparedRetaining(store, sessions, request, retention, async (record, profile) => {
@@ -56,7 +56,7 @@ export async function executeRetaining(store: AppStore, models: AgentModelResolv
 }
 export async function restore(store: AppStore, request: StartRequest): Promise<SubmissionRecord> {
   const conversationId = request.conversationId, requestId = request.requestId;
-  try {switch (request.host.kind) {case 'manuscript': return await WritingSubmissionService.fromAppStore(store).restoreRecord({conversation_id: conversationId, request_id: requestId, manuscript_id: request.host.manuscriptId}); case 'note': return await noteSubmission.restore(store, {conversationId, requestId, pageId: request.host.pageId}); case 'readingNote': return await readingNoteSubmission.restore(store, {conversationId, requestId, readingNoteId: request.host.readingNoteId});}} catch {throw new CompactionCommandError('HostUnavailable');}
+  try {switch (request.host.kind) {case 'manuscript': return await WorkspaceSubmissionService.fromAppStore(store).restoreRecord({conversation_id: conversationId, request_id: requestId, manuscript_id: request.host.manuscriptId}); case 'note': return await noteSubmission.restore(store, {conversationId, requestId, pageId: request.host.pageId}); case 'readingNote': return await readingNoteSubmission.restore(store, {conversationId, requestId, readingNoteId: request.host.readingNoteId});}} catch {throw new CompactionCommandError('HostUnavailable');}
 }
 export type PreparedCompaction = readonly [ModelTransport, PreparedCompactionHooks, OwnedToolRegistration];
 export async function startPreparedRetaining(store: AppStore, sessions: AgentSessionService, request: StartRequest, retention: WorkerRetention, factory: (record: SubmissionRecord, profile: AgentExecutionProfile) => Promise<PreparedCompaction>): Promise<SubmissionAdmission> {

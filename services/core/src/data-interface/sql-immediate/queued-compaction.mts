@@ -3,13 +3,13 @@ import {CatalogError} from '@research-assistant/agent-core/conversation';
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {Database} from '../database.mts';
 import * as queue from '../../agent/repository/input-queue/queued-compaction.mts';
-import type {WritingContextReader} from '../../agent/writing-context.mts';
+import type {WorkspaceContextReader} from '../../agent/workspace-context.mts';
 import {Flow} from '../../ai/structured-resource-validation/flow.mts';
 import {SqlImmediateFailure, SqlMutationError, diagnostic} from './types.mts';
 import type {ReceiptIdentity} from './types.mts';
 import {admissionError, executeSql, unmanaged} from './kernel.mts';
 import * as receipts from './receipts.mts';
-import {SourcePause} from './writing-source.mts';
+import {SourcePause} from './workspace-source.mts';
 import {readRetirementIn} from './preview-cancel/retirement.mts';
 const PREPARE = 'agent.queue.compaction.prepare'; const SETTLE = 'agent.queue.compaction.settle';
 export function prepareReceiptIdentity(operation: string, command: string): ReceiptIdentity {return identity(operation, PREPARE, command);}
@@ -57,7 +57,7 @@ export async function prepareQueuedCompaction(database: Database, command: queue
   try {return await prepareQueuedCompactionContext(database, command, source);} catch (flow) {if (flow instanceof Flow && flow.kind === 'fail') throw flow.failure.error; throw flow;}
 }
 export async function prepareQueuedCompactionContext(database: Database, command: queue.PrepareIntent, source: queue.PrepareSource,
-  writing?: WritingContextReader): Promise<queue.QueuedCompactionState> {
+  writing?: WorkspaceContextReader): Promise<queue.QueuedCompactionState> {
   let frozen; try {frozen = queue.prepareCommand(command);} catch (cause) {try {initial(cause);} catch (failure) {throw Flow.original(failure);}}
   const id = prepareReceiptIdentity(command.requestId, frozen); let result: queue.QueuedCompactionState | undefined;
   const pause = new SourcePause(command.requestId, 'queued-compaction-source-pause');

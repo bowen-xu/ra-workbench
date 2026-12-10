@@ -2,7 +2,7 @@
 // (plan 5.18, fourth step, seventh slice). `prepareOwned` asks the package that provides the
 // manuscript kind for the lookup and the preparation. A refusal the package declares, a failure
 // of the plugin machinery around the operation, a record Core cannot read back and a kind no
-// package prepares each reach the caller as the `WritingSubmissionError` the same event
+// package prepares each reach the caller as the `WorkspaceSubmissionError` the same event
 // produced when Core materialized the submission itself — never the plugin's own error, which
 // no caller of the preparation reads. The class is the one the package declared; the phase, the
 // cause, the fence and SQLite's codes are the ones it reports. The stand-in
@@ -30,18 +30,18 @@ import type {AppStore} from '../../src/storage/app-store.mts';
 import {SqlImmediateFailure} from '../../src/data-interface/sql-immediate/types.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {PluginDataError, PluginDeclaredError} from '../../src/plugin-data/errors.mts';
-import {WritingSubmissionError, WritingSubmissionService, count, db, fixture, request, v4, wireRequest, type Fixture} from '../original/agent/writing-submission-original/preparation-original-fixture.mts';
+import {WorkspaceSubmissionError, WorkspaceSubmissionService, count, db, fixture, request, v4, wireRequest, type Fixture} from '../original/agent/writing-submission-original/preparation-original-fixture.mts';
 import {sql} from '../original/agent/writing-submission-original/preparation-original-sql.mts';
 import {borrowMutable, must} from '../original/agent/model-contracts-original/fixture.mts';
-import type {WritingSubmissionRequest} from '../../src/agent/writing-submission.mts';
+import type {WorkspaceSubmissionRequest} from '../../src/agent/workspace-submission.mts';
 import {KIND, kindsWith, scopeKinds} from './package-kind-fixture.mts';
-import {ownQueueFailure, queueFailure, type QueueFamily} from '../../src/agent/writing-submission/queue-failure.mts';
+import {ownQueueFailure, queueFailure, type QueueFamily} from '../../src/agent/workspace-submission/queue-failure.mts';
 import {InstructionReadError} from '../../src/agent/instructions.mts';
 import {CatalogError} from '@research-assistant/agent-core/conversation';
 import {SubmissionError} from '@research-assistant/agent-core/submission';
-import * as preview from '../../src/agent/writing-queue-preview.mts';
-import {QueuePreviewError} from '../../src/agent/writing-queue-preview.mts';
-import * as writingQueue from '../../src/agent/writing-queue.mts';
+import * as preview from '../../src/agent/workspace-queue-preview.mts';
+import {QueuePreviewError} from '../../src/agent/workspace-queue-preview.mts';
+import * as writingQueue from '../../src/agent/workspace-queue.mts';
 
 /** A refusal as the caller receives it: the storage failure's class and its diagnostic —
  * the operation it names and the fields it carries beside its class, phase and cause. */
@@ -66,10 +66,10 @@ function instead(store: AppStore, operation: 'lookup' | 'prepare', answer: () =>
 const refusing = (store: AppStore, operation: 'lookup' | 'prepare', refusal: () => Error): AppStore =>
   instead(store, operation, () => {throw refusal();});
 /** Prepares `input`, a fresh request when none is given, over `store`, and returns the refusal; a preparation that is admitted fails the test. */
-async function refusalOf(store: AppStore, f: Fixture, input: WritingSubmissionRequest = request(f, v4())): Promise<Refusal> {
-  try {await WritingSubmissionService.fromAppStore(store).prepare(f.models, input);}
+async function refusalOf(store: AppStore, f: Fixture, input: WorkspaceSubmissionRequest = request(f, v4())): Promise<Refusal> {
+  try {await WorkspaceSubmissionService.fromAppStore(store).prepare(f.models, input);}
   catch (cause) {
-    assert.ok(cause instanceof WritingSubmissionError && cause.kind === 'Storage', `the refusal is not the preparation's own: ${String(cause)}`);
+    assert.ok(cause instanceof WorkspaceSubmissionError && cause.kind === 'Storage', `the refusal is not the preparation's own: ${String(cause)}`);
     const failure_ = (cause.original as {failure: SqlImmediateFailure}).failure, detail = failure_.diagnostic();
     assert.ok(detail !== undefined, 'the storage failure carries no diagnostic');
     const wire = detail.toJSON();
@@ -298,13 +298,13 @@ test("a failure of Core's own steps of a routed preparation of a queue family is
     [new InstructionReadError('Budget'), diagnostic(operation, 'Invalid', 'queue-prepare-instructions', 'writing_instructions_budget_exceeded'), domain('Unavailable')],
     [new InstructionReadError('Unavailable'), diagnostic(operation, 'Unavailable', 'queue-prepare-instructions', 'writing_instructions_unavailable'), domain('Unavailable')],
     // A context that changed or is invalid, a request the records cannot carry.
-    [new WritingSubmissionError('Context', 'conflict'), diagnostic(operation, 'Conflict', 'queue-prepare-context', 'writing_context_changed'), domain('Unavailable')],
-    [new WritingSubmissionError('Context', 'budget'), diagnostic(operation, 'Invalid', 'queue-prepare-context', 'writing_context_budget_exceeded'), domain('Unavailable')],
-    [new WritingSubmissionError('Input', new SubmissionError('InvalidInput')), diagnostic(operation, 'Invalid', 'queue-prepare-input', 'writing_input_invalid'), domain('InvalidInput')],
-    [new WritingSubmissionError('Input', new SubmissionError('Conflict')), diagnostic(operation, 'Conflict', 'queue-prepare-input', 'writing_input_changed'), domain('Conflict')],
+    [new WorkspaceSubmissionError('Context', 'conflict'), diagnostic(operation, 'Conflict', 'queue-prepare-context', 'writing_context_changed'), domain('Unavailable')],
+    [new WorkspaceSubmissionError('Context', 'budget'), diagnostic(operation, 'Invalid', 'queue-prepare-context', 'writing_context_budget_exceeded'), domain('Unavailable')],
+    [new WorkspaceSubmissionError('Input', new SubmissionError('InvalidInput')), diagnostic(operation, 'Invalid', 'queue-prepare-input', 'writing_input_invalid'), domain('InvalidInput')],
+    [new WorkspaceSubmissionError('Input', new SubmissionError('Conflict')), diagnostic(operation, 'Conflict', 'queue-prepare-input', 'writing_input_changed'), domain('Conflict')],
     // A scope the package does not confirm, and anything else: a preparation that is unavailable.
-    [new WritingSubmissionError('Unbound'), domain('NotFound'), domain('NotFound')],
-    [new WritingSubmissionError('Unavailable'), diagnostic(operation, 'Unavailable', 'queue-prepare-materialize', 'writing_preparation_unavailable'), domain('Unavailable')],
+    [new WorkspaceSubmissionError('Unbound'), domain('NotFound'), domain('NotFound')],
+    [new WorkspaceSubmissionError('Unavailable'), diagnostic(operation, 'Unavailable', 'queue-prepare-materialize', 'writing_preparation_unavailable'), domain('Unavailable')],
     [new Error('the application skills cannot be frozen'), diagnostic(operation, 'Unavailable', 'queue-prepare-materialize', 'writing_preparation_unavailable'), domain('Unavailable')],
     // A failure Core already stated is stated as it was.
     [new SqlImmediateFailure('Domain', new CatalogError('Busy')), domain('Busy'), domain('Busy')],
@@ -317,8 +317,8 @@ test("a failure of Core's own steps of a routed preparation of a queue family is
 
 /** A message queued for a conversation of the fixture, as the application queues one. */
 async function enqueue(f: Fixture, conversation: string, text: string): Promise<{inputId: string; revision: bigint}> {
-  const service = () => WritingSubmissionService.fromAppStore(f.store);
-  const before = (await writingQueue.agentReadWritingInputQueue(service(), {conversationId: conversation, manuscriptId: f.manuscript})).queue;
+  const service = () => WorkspaceSubmissionService.fromAppStore(f.store);
+  const before = (await writingQueue.agentReadWorkspaceInputQueue(service(), {conversationId: conversation, manuscriptId: f.manuscript})).queue;
   const inputId = v4();
   const edited = await writingQueue.edit(service(), new writingQueue.EditRequest(conversation, f.manuscript, v4(), before.revision, null, {type: 'add', inputId, text, userInput: []}));
   return {inputId, revision: edited.queue.revision};
@@ -336,7 +336,7 @@ test("the refusal the package declares reaches the queue preview's caller as the
   const models = f.models;
   // The queue's own answer: the storage failure of the domain's code, with the preview's identities.
   const busy = refusing(f.store, 'prepare', () => new PluginDeclaredError('conflict', 'the input is claimed', {phase: 'queue-prepare', safeCause: 'queue_refused', domainCode: 'Busy'}));
-  await assert.rejects(preview.prepare(WritingSubmissionService.fromAppStore(busy), models, structuredClone(command)), (cause: unknown) => {
+  await assert.rejects(preview.prepare(WorkspaceSubmissionService.fromAppStore(busy), models, structuredClone(command)), (cause: unknown) => {
     const failure = carried(cause);
     assert.equal(failure.kind, 'Domain'); assert.equal((failure.reason as {code: unknown}).code, 'Busy');
     const value = cause as unknown as {original: {conversationId: string; manuscriptId: string; inputId: string; previewRequestId: string; operationId: string}};
@@ -345,7 +345,7 @@ test("the refusal the package declares reaches the queue preview's caller as the
   });
   // A materialization the package refuses is the preview's materialization failure, at its step and with its cause.
   const changed = refusing(f.store, 'prepare', () => new PluginDeclaredError('conflict', 'the file changed', {phase: 'writing-prepare-materialize', safeCause: 'writing_context_changed'}));
-  await assert.rejects(preview.prepare(WritingSubmissionService.fromAppStore(changed), models, structuredClone(command)), (cause: unknown) => {
+  await assert.rejects(preview.prepare(WorkspaceSubmissionService.fromAppStore(changed), models, structuredClone(command)), (cause: unknown) => {
     const failure = carried(cause), detail = failure.diagnostic();
     assert.equal(failure.kind, 'Conflict'); assert.equal(detail?.phase, 'queue-prepare-context'); assert.equal(detail?.safeCause, 'writing_context_changed'); assert.equal(detail?.operationId, submission.requestId);
     return true;
@@ -353,7 +353,7 @@ test("the refusal the package declares reaches the queue preview's caller as the
   assert.equal(await count(f), before, 'a refused preview left a record behind');
   // Corrupt records block the data owner.
   const corrupt = refusing(f.store, 'prepare', () => new PluginDeclaredError('corrupt', 'the records hold a submission without its receipt', {phase: 'queue-prepare', safeCause: 'queue_prepare_state_corrupt'}));
-  await assert.rejects(preview.prepare(WritingSubmissionService.fromAppStore(corrupt), models, structuredClone(command)), (cause: unknown) => {
+  await assert.rejects(preview.prepare(WorkspaceSubmissionService.fromAppStore(corrupt), models, structuredClone(command)), (cause: unknown) => {
     assert.equal(carried(cause).kind, 'Corrupt'); return true;
   });
   await assert.rejects(f.store.connection(), recoveryRequired);

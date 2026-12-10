@@ -9,7 +9,7 @@ import type {AgentModelResolver} from '../ai/agent-configuration.mts';
 import type {EmbeddingAccess} from '../ai/embedding.mts';
 import type {AgentSessionService} from '../agent/service.mts';
 import type {SqliteConversationCatalog} from '../agent/repository/catalog.mts';
-import type {WritingSubmissionService} from '../agent/writing-submission.mts';
+import type {WorkspaceSubmissionService} from '../agent/workspace-submission.mts';
 import type {AgentChatGptAuthentication} from '../agent/authentication/index.mts';
 import type {HookConsentService} from '../agent/compaction-hook-commands.mts';
 import type {JsonCredentialStore} from '../ai/credential.mts';
@@ -30,7 +30,7 @@ import type {PluginCacheService} from '../runtime-plugins/cache/service.mts';
 export interface ApplicationServices {
   BootstrapResources:BootstrapResources;
   AppStore:AppStore;AgentSessionService:AgentSessionService;SqliteConversationCatalog:SqliteConversationCatalog;
-  WritingSubmissionService:WritingSubmissionService;AgentModelResolver:AgentModelResolver;AgentChatGptAuthentication:AgentChatGptAuthentication;
+  WorkspaceSubmissionService:WorkspaceSubmissionService;AgentModelResolver:AgentModelResolver;AgentChatGptAuthentication:AgentChatGptAuthentication;
   HookConsentService:HookConsentService;EmbeddingAccess:EmbeddingAccess;JsonCredentialStore:JsonCredentialStore;
   CodexAppServerManager:CodexAppServerManager;DoclingServiceManager:DoclingServiceManager;WordExplanationManager:WordExplanationManager;
   ApplicationUpdate:ApplicationUpdate;AiRunManager:AiRunManager;

@@ -1,6 +1,6 @@
 import {borrowMutable} from '../model-contracts-original/fixture.mts';
 /** Both original writing_delivery_tool.rs tests, using actual delivery events and the original guard/channel. */
-import {test} from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';import {DeliveryTools,OneShot,PendingGuard,RequestSerde,type Request,type ResultInput} from '../../../../src/agent/writing-delivery-tool.mts';import {Scope,Confirmation} from '../../../../src/agent/writing-workspace-commands.mts';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';import {DeliveryTools,OneShot,PendingGuard,RequestSerde,type Request,type ResultInput} from '../../../../src/agent/workspace-delivery-tool.mts';import {Scope,Confirmation} from '../../../../src/agent/workspace-commands.mts';
 import {RuntimeEvents} from '../../../../src/runtime-events.mts';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 function request():Request{const scope=new Scope(randomUUID(),randomUUID(),randomUUID(),randomUUID()),turnId=randomUUID();return{requestId:randomUUID(),turnId,scope,binding:new Confirmation(scope,turnId,randomUUID(),'a'.repeat(64))};}

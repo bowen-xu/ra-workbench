@@ -45,13 +45,13 @@ test('public queue edit and status use the same retained owner and frozen result
   const status = await readEditStatus(f.store, command, retention); assert.equal(status.status.type, 'committed'); if (status.status.type === 'committed') assert.equal(status.status.queue.revision, 1n);
 });
 test('writing preparation remains historical and pending history is not drained by inspection', async t => {
-  const {f, writing} = await stored(t); let status = await f.database.inspectWritingStart(writing); assert.equal(status.kind, 'confirmed'); if (status.kind === 'confirmed') assert.equal(status.fact.kind, 'Prepared');
-  await pending(f); status = await f.database.inspectWritingStart(writing); assert.equal(status.kind, 'unconfirmed'); if (status.kind === 'unconfirmed') assert.equal(status.detail.safeCause, 'writing_start_pending_history_unconfirmed');
+  const {f, writing} = await stored(t); let status = await f.database.inspectWorkspaceStart(writing); assert.equal(status.kind, 'confirmed'); if (status.kind === 'confirmed') assert.equal(status.fact.kind, 'Prepared');
+  await pending(f); status = await f.database.inspectWorkspaceStart(writing); assert.equal(status.kind, 'unconfirmed'); if (status.kind === 'unconfirmed') assert.equal(status.detail.safeCause, 'writing_start_pending_history_unconfirmed');
   assert.equal((await f.sql.get('select durable_count from agent_conversations where id=?1', conversation))?.durable_count, 0);
 });
 test('writing start preserves its original terminal outcome even with a later accepted suffix', async t => {
   const {f, record, writing} = await stored(t); await f.history(preview(record), true); await pending(f);
-  const status = await f.database.inspectWritingStart(writing); assert.equal(status.kind, 'confirmed'); if (status.kind === 'confirmed') {assert.equal(status.fact.kind, 'Started'); if (status.fact.kind === 'Started') assert.equal(status.fact.outcome, 'completed');}
+  const status = await f.database.inspectWorkspaceStart(writing); assert.equal(status.kind, 'confirmed'); if (status.kind === 'confirmed') {assert.equal(status.fact.kind, 'Started'); if (status.fact.kind === 'Started') assert.equal(status.fact.outcome, 'completed');}
 });
 test('queued start preserves its original terminal outcome even with a later accepted suffix', async t => {
   const {f, record, queued} = await stored(t, true); await f.history(preview(record), true); await pending(f);
@@ -59,17 +59,17 @@ test('queued start preserves its original terminal outcome even with a later acc
 });
 test('writing and queued identity failures retain the canonical safe cause and request', async t => {
   const {f, writing, queued} = await stored(t, true);
-  for (const status of [await f.database.inspectWritingStart({...writing, contextSnapshotId: randomUUID()}), await f.database.inspectQueueStart({...queued, contextSnapshotId: randomUUID()})]) {assert.equal(status.kind, 'unconfirmed'); if (status.kind === 'unconfirmed') {assert.ok(status.detail.safeCause.endsWith('_intent_mismatch')); assert.equal(status.detail.operationId, operation);}}
+  for (const status of [await f.database.inspectWorkspaceStart({...writing, contextSnapshotId: randomUUID()}), await f.database.inspectQueueStart({...queued, contextSnapshotId: randomUUID()})]) {assert.equal(status.kind, 'unconfirmed'); if (status.kind === 'unconfirmed') {assert.ok(status.detail.safeCause.endsWith('_intent_mismatch')); assert.equal(status.detail.operationId, operation);}}
 });
 test('a blocked owner cannot report a missing writing or queued start as confirmed absence', async t => {
   const f = await fixture(t); f.expectRecovery(); const owner = f.database.owner; assert.ok(owner); await owner.materializeGuard(async guard => {guard.block();});
   const common = {conversationId: conversation, requestId: operation, contextSnapshotId: randomUUID(), manuscriptId: manuscript, model};
-  for (const status of [await f.database.inspectWritingStart({...common, compactRevision: null}), await f.database.inspectQueueStart({...common, inputId: randomUUID(), expectedRevision: 0n, mode: 'deepSeekNonThinking'})]) {assert.equal(status.kind, 'unconfirmed'); if (status.kind === 'unconfirmed') assert.equal(status.detail.safeCause, 'owner_blocked_receipt_unconfirmed');}
+  for (const status of [await f.database.inspectWorkspaceStart({...common, compactRevision: null}), await f.database.inspectQueueStart({...common, inputId: randomUUID(), expectedRevision: 0n, mode: 'deepSeekNonThinking'})]) {assert.equal(status.kind, 'unconfirmed'); if (status.kind === 'unconfirmed') assert.equal(status.detail.safeCause, 'owner_blocked_receipt_unconfirmed');}
 });
 test('a closed owner retains uncertainty about a missing writing or queued start', async t => {
   const f = await fixture(t); await f.database.shutdown();
   const common = {conversationId: conversation, requestId: operation, contextSnapshotId: randomUUID(), manuscriptId: manuscript, model};
-  for (const status of [await f.database.inspectWritingStart({...common, compactRevision: null}), await f.database.inspectQueueStart({...common, inputId: randomUUID(), expectedRevision: 0n, mode: 'deepSeekNonThinking'})]) {assert.equal(status.kind, 'unconfirmed'); if (status.kind === 'unconfirmed') assert.equal(status.detail.safeCause, 'owner_closed_receipt_unconfirmed');}
+  for (const status of [await f.database.inspectWorkspaceStart({...common, compactRevision: null}), await f.database.inspectQueueStart({...common, inputId: randomUUID(), expectedRevision: 0n, mode: 'deepSeekNonThinking'})]) {assert.equal(status.kind, 'unconfirmed'); if (status.kind === 'unconfirmed') assert.equal(status.detail.safeCause, 'owner_closed_receipt_unconfirmed');}
 });
 test('a submission start observes missing, running and terminal history through Core\'s own record, with no scope row of any package', async t => {
   const {f, record} = await stored(t);
@@ -84,7 +84,7 @@ test('all start observers preserve unexpected SQL-lock exceptions', async t => {
   const f = await fixture(t), original = Symbol('lock unwind'), common = {conversationId: conversation, requestId: operation, contextSnapshotId: randomUUID(), manuscriptId: manuscript, model};
   const mocked = t.mock.method(f.database.raw, 'acquire', () => {throw original;});
   try {
-    await assert.rejects(f.database.inspectWritingStart({...common, compactRevision: null}), cause => cause === original);
+    await assert.rejects(f.database.inspectWorkspaceStart({...common, compactRevision: null}), cause => cause === original);
     await assert.rejects(f.database.inspectQueueStart({...common, inputId: randomUUID(), expectedRevision: 0n, mode: 'deepSeekNonThinking'}), cause => cause === original);
     await assert.rejects(f.database.inspectSubmissionStart({conversationId: common.conversationId, requestId: common.requestId, contextSnapshotId: common.contextSnapshotId, model}), cause => cause === original);
   } finally {mocked.mock.restore();}

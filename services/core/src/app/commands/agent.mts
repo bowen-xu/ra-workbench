@@ -22,34 +22,34 @@ import * as commandSource19 from "../../agent/resource-catalog.mts";
 import * as commandSource20 from "../../agent/resource-management.mts";
 import * as commandSource21 from "../../agent/host-execution.mts";
 import * as commandSource22 from "../../agent/subtask-commands.mts";
-import * as commandSource23 from "../../agent/writing-child-commands.mts";
+import * as commandSource23 from "../../agent/workspace-child-commands.mts";
 import * as commandSource24 from "../../agent/turn-commands.mts";
 import * as commandSource25 from "../../agent/mcp-commands.mts";
 import * as commandSource30 from "../../agent/instruction-trust-commands.mts";
 import * as commandSource31 from "../../agent/compaction-hook-commands.mts";
-import * as commandSource32 from "../../agent/writing-commands.mts";
-import * as commandSource33 from "../../agent/writing-delivery-commands.mts";
-import * as commandSource34 from "../../agent/writing-delivery-tool.mts";
-import * as commandSource35 from "../../agent/writing-workspace-commands.mts";
-import * as commandSource36 from "../../agent/writing-proposal-commands.mts";
-import * as commandSource37 from "../../agent/writing-application-commands.mts";
-import * as commandSource38 from "../../agent/writing-application-commands/restoration.mts";
-import * as commandSource39 from "../../agent/writing-application-commands/undo-restoration.mts";
-import * as commandSource40 from "../../agent/writing-application-commands/undo.mts";
-import * as commandSource41 from "../../agent/writing-application-commands/undo/discovery.mts";
-import * as commandSource42 from "../../agent/writing-application-commands/discovery.mts";
-import * as commandSource43 from "../../agent/writing-review-commands.mts";
-import * as commandSource44 from "../../agent/writing-discard-commands.mts";
-import * as commandSource45 from "../../agent/writing-discard-commands/actions.mts";
-import * as commandSource46 from "../../agent/writing-start.mts";
+import * as commandSource32 from "../../agent/workspace-submission-commands.mts";
+import * as commandSource33 from "../../agent/workspace-delivery-commands.mts";
+import * as commandSource34 from "../../agent/workspace-delivery-tool.mts";
+import * as commandSource35 from "../../agent/workspace-commands.mts";
+import * as commandSource36 from "../../agent/workspace-proposal-commands.mts";
+import * as commandSource37 from "../../agent/workspace-application-commands.mts";
+import * as commandSource38 from "../../agent/workspace-application-commands/restoration.mts";
+import * as commandSource39 from "../../agent/workspace-application-commands/undo-restoration.mts";
+import * as commandSource40 from "../../agent/workspace-application-commands/undo.mts";
+import * as commandSource41 from "../../agent/workspace-application-commands/undo/discovery.mts";
+import * as commandSource42 from "../../agent/workspace-application-commands/discovery.mts";
+import * as commandSource43 from "../../agent/workspace-review-commands.mts";
+import * as commandSource44 from "../../agent/workspace-discard-commands.mts";
+import * as commandSource45 from "../../agent/workspace-discard-commands/actions.mts";
+import * as commandSource46 from "../../agent/workspace-start.mts";
 import * as commandSource47 from "../../agent/compaction-commands.mts";
 import * as commandSource49 from "../../agent/note-child-commands.mts";
-import * as commandSource50 from "../../agent/writing-steer.mts";
-import * as commandSource51 from "../../agent/writing-steering-recovery.mts";
-import * as commandSource52 from "../../agent/writing-queue.mts";
-import * as commandSource53 from "../../agent/writing-queue-admissions.mts";
-import * as commandSource54 from "../../agent/writing-queue-preview.mts";
-import * as commandSource55 from "../../agent/writing-queued-compaction.mts";
+import * as commandSource50 from "../../agent/workspace-steer.mts";
+import * as commandSource51 from "../../agent/workspace-steering-recovery.mts";
+import * as commandSource52 from "../../agent/workspace-queue.mts";
+import * as commandSource53 from "../../agent/workspace-queue-admissions.mts";
+import * as commandSource54 from "../../agent/workspace-queue-preview.mts";
+import * as commandSource55 from "../../agent/workspace-queued-compaction.mts";
 import * as commandSource56 from "../../agent/child-creation/status.mts";
 import * as commandSource60 from "../../agent/search-commands.mts";
 import * as commandSource61 from "../../agent/fork-commands.mts";
@@ -66,9 +66,9 @@ import * as commandSource77 from "../../agent/note-review.mts";
 import * as commandSource78 from "../../agent/note-rejection.mts";
 import * as commandSource79 from "../../agent/note-application.mts";
 import * as commandSource80 from "../../agent/note-undo.mts";
-import * as commandSource81 from "../../agent/reading-note-submission.mts";
-import * as commandSource82 from "../../agent/reading-note-start.mts";
-import * as commandSource83 from "../../agent/reading-note-recovery.mts";
+import * as commandSource81 from "../../agent/linked-note-submission.mts";
+import * as commandSource82 from "../../agent/linked-note-start.mts";
+import * as commandSource83 from "../../agent/linked-note-recovery.mts";
 import * as commandSource84 from "../../agent/note-start.mts";
 import * as commandSource85 from "../../agent/compaction-commands/preparation.mts";
 import * as commandSource86 from "../../agent/context-usage-commands.mts";
@@ -151,66 +151,66 @@ export const agentCommands = [
   {order: 227, name: "agent_install_mcp_runtime", guard: "unix", handler: commandSource25.agentInstallMcpRuntime},
   {order: 228, name: "agent_list_mcp_servers", guard: null, handler: commandSource25.agentListMcpServers},
   {order: 229, name: "agent_revoke_mcp_server", guard: null, handler: commandSource25.agentRevokeMcpServer},
-  {order: 247, name: "agent_read_workspace_instruction_trust", guard: null, handler: commandSource30.agentReadManuscriptInstructionTrust},
-  {order: 248, name: "agent_update_workspace_instruction_trust", guard: null, handler: commandSource30.agentUpdateManuscriptInstructionTrust},
+  {order: 247, name: "agent_read_workspace_instruction_trust", guard: null, handler: commandSource30.agentReadWorkspaceInstructionTrust},
+  {order: 248, name: "agent_update_workspace_instruction_trust", guard: null, handler: commandSource30.agentUpdateWorkspaceInstructionTrust},
   {order: 249, name: "agent_review_compaction_hooks", guard: "unix", handler: commandSource31.agentReviewCompactionHooks},
   {order: 250, name: "agent_approve_compaction_hook", guard: "unix", handler: commandSource31.agentApproveCompactionHook},
   {order: 251, name: "agent_revoke_compaction_hook", guard: "unix", handler: commandSource31.agentRevokeCompactionHook},
-  {order: 252, name: "agent_prepare_workspace_submission", guard: null, handler: commandSource32.agentPrepareWritingSubmission},
-  {order: 253, name: "agent_read_workspace_submission_prepare_status", guard: null, handler: commandSource32.agentReadWritingSubmissionPrepareStatus},
-  {order: 254, name: "agent_list_workspace_file_deliveries", guard: null, handler: commandSource33.agentListWritingFileDeliveries},
-  {order: 255, name: "agent_acknowledge_workspace_file_delivery", guard: null, handler: commandSource33.agentAcknowledgeWritingFileDelivery},
-  {order: 256, name: "agent_report_workspace_file_delivery", guard: null, handler: commandSource34.agentReportWritingFileDelivery},
-  {order: 257, name: "agent_report_workspace_successor", guard: null, handler: commandSource34.agentReportWritingSuccessorWorkspace},
-  {order: 258, name: "agent_restore_workspace_submission", guard: null, handler: commandSource32.agentRestoreWritingSubmission},
-  {order: 259, name: "agent_prepare_workspace", guard: null, handler: commandSource35.agentPrepareWritingWorkspace},
-  {order: 260, name: "agent_prepare_next_workspace", guard: null, handler: commandSource35.agentPrepareNextWritingWorkspace},
-  {order: 261, name: "agent_recover_next_workspace", guard: null, handler: commandSource35.agentRecoverNextWritingWorkspace},
-  {order: 262, name: "agent_restore_workspace", guard: null, handler: commandSource35.agentRestoreWritingWorkspace},
-  {order: 263, name: "agent_approve_workspace", guard: null, handler: commandSource35.agentApproveWritingWorkspace},
-  {order: 264, name: "agent_revoke_workspace", guard: null, handler: commandSource35.agentRevokeWritingWorkspace},
-  {order: 265, name: "agent_publish_workspace_proposal", guard: null, handler: commandSource36.agentPublishWritingProposal},
-  {order: 266, name: "agent_workspace_proposal_application", guard: null, handler: commandSource37.agentWritingProposalApplication},
-  {order: 267, name: "agent_workspace_editor_restoration", guard: null, handler: commandSource38.agentWritingEditorRestoration},
-  {order: 268, name: "agent_workspace_undo_editor_restoration", guard: null, handler: commandSource39.agentWritingUndoEditorRestoration},
-  {order: 269, name: "agent_workspace_proposal_undo", guard: null, handler: commandSource40.agentWritingProposalUndo},
-  {order: 270, name: "agent_find_workspace_proposal_undo", guard: null, handler: commandSource40.agentFindWritingProposalUndo},
-  {order: 271, name: "agent_list_pending_workspace_undos", guard: null, handler: commandSource41.agentListPendingWritingUndos},
-  {order: 272, name: "agent_list_pending_workspace_applications", guard: null, handler: commandSource42.agentListPendingWritingApplications},
-  {order: 273, name: "agent_find_workspace_proposal_application", guard: null, handler: commandSource37.agentFindWritingProposalApplication},
-  {order: 274, name: "agent_latest_workspace_proposal", guard: null, handler: commandSource36.agentLatestWritingProposal},
-  {order: 275, name: "agent_reject_workspace_proposal", guard: null, handler: commandSource36.agentRejectWritingProposal},
-  {order: 276, name: "agent_review_workspace_proposal", guard: null, handler: commandSource36.agentReviewWritingProposal},
-  {order: 277, name: "agent_review_workspace_proposal_file", guard: null, handler: commandSource36.agentReviewWritingProposalFile},
-  {order: 278, name: "agent_review_workspace", guard: null, handler: commandSource43.agentReviewWritingWorkspace},
-  {order: 279, name: "agent_review_workspace_binding", guard: null, handler: commandSource43.agentReviewWritingWorkspaceBinding},
-  {order: 280, name: "agent_list_workspace_reviews", guard: null, handler: commandSource43.agentListWritingWorkspaceReviews},
-  {order: 281, name: "agent_find_workspace_discard", guard: null, handler: commandSource44.agentFindWritingWorkspaceDiscard},
-  {order: 282, name: "agent_preview_workspace_discard", guard: null, handler: commandSource45.agentPreviewWritingWorkspaceDiscard},
-  {order: 283, name: "agent_discard_workspace", guard: null, handler: commandSource45.agentDiscardWritingWorkspace},
-  {order: 284, name: "agent_review_workspace_file", guard: null, handler: commandSource43.agentReviewWritingWorkspaceFile},
-  {order: 285, name: "agent_start_workspace_submission", guard: null, handler: commandSource46.agentStartWritingSubmission},
-  {order: 286, name: "agent_read_workspace_start_status", guard: null, handler: commandSource46.agentReadWritingStartStatus},
-  {order: 287, name: "agent_read_workspace_compaction_start_status", guard: null, handler: commandSource47.agentReadWritingCompactionStartStatus},
-  {order: 288, name: "agent_resume_workspace_child", guard: null, handler: commandSource23.agentResumeWritingChild},
+  {order: 252, name: "agent_prepare_workspace_submission", guard: null, handler: commandSource32.agentPrepareWorkspaceSubmission},
+  {order: 253, name: "agent_read_workspace_submission_prepare_status", guard: null, handler: commandSource32.agentReadWorkspaceSubmissionPrepareStatus},
+  {order: 254, name: "agent_list_workspace_file_deliveries", guard: null, handler: commandSource33.agentListWorkspaceFileDeliveries},
+  {order: 255, name: "agent_acknowledge_workspace_file_delivery", guard: null, handler: commandSource33.agentAcknowledgeWorkspaceFileDelivery},
+  {order: 256, name: "agent_report_workspace_file_delivery", guard: null, handler: commandSource34.agentReportWorkspaceFileDelivery},
+  {order: 257, name: "agent_report_workspace_successor", guard: null, handler: commandSource34.agentReportWorkspaceSuccessor},
+  {order: 258, name: "agent_restore_workspace_submission", guard: null, handler: commandSource32.agentRestoreWorkspaceSubmission},
+  {order: 259, name: "agent_prepare_workspace", guard: null, handler: commandSource35.agentPrepareWorkspace},
+  {order: 260, name: "agent_prepare_next_workspace", guard: null, handler: commandSource35.agentPrepareNextWorkspace},
+  {order: 261, name: "agent_recover_next_workspace", guard: null, handler: commandSource35.agentRecoverNextWorkspace},
+  {order: 262, name: "agent_restore_workspace", guard: null, handler: commandSource35.agentRestoreWorkspace},
+  {order: 263, name: "agent_approve_workspace", guard: null, handler: commandSource35.agentApproveWorkspace},
+  {order: 264, name: "agent_revoke_workspace", guard: null, handler: commandSource35.agentRevokeWorkspace},
+  {order: 265, name: "agent_publish_workspace_proposal", guard: null, handler: commandSource36.agentPublishWorkspaceProposal},
+  {order: 266, name: "agent_workspace_proposal_application", guard: null, handler: commandSource37.agentWorkspaceProposalApplication},
+  {order: 267, name: "agent_workspace_editor_restoration", guard: null, handler: commandSource38.agentWorkspaceEditorRestoration},
+  {order: 268, name: "agent_workspace_undo_editor_restoration", guard: null, handler: commandSource39.agentWorkspaceUndoEditorRestoration},
+  {order: 269, name: "agent_workspace_proposal_undo", guard: null, handler: commandSource40.agentWorkspaceProposalUndo},
+  {order: 270, name: "agent_find_workspace_proposal_undo", guard: null, handler: commandSource40.agentFindWorkspaceProposalUndo},
+  {order: 271, name: "agent_list_pending_workspace_undos", guard: null, handler: commandSource41.agentListPendingWorkspaceUndos},
+  {order: 272, name: "agent_list_pending_workspace_applications", guard: null, handler: commandSource42.agentListPendingWorkspaceApplications},
+  {order: 273, name: "agent_find_workspace_proposal_application", guard: null, handler: commandSource37.agentFindWorkspaceProposalApplication},
+  {order: 274, name: "agent_latest_workspace_proposal", guard: null, handler: commandSource36.agentLatestWorkspaceProposal},
+  {order: 275, name: "agent_reject_workspace_proposal", guard: null, handler: commandSource36.agentRejectWorkspaceProposal},
+  {order: 276, name: "agent_review_workspace_proposal", guard: null, handler: commandSource36.agentReviewWorkspaceProposal},
+  {order: 277, name: "agent_review_workspace_proposal_file", guard: null, handler: commandSource36.agentReviewWorkspaceProposalFile},
+  {order: 278, name: "agent_review_workspace", guard: null, handler: commandSource43.agentReviewWorkspace},
+  {order: 279, name: "agent_review_workspace_binding", guard: null, handler: commandSource43.agentReviewWorkspaceBinding},
+  {order: 280, name: "agent_list_workspace_reviews", guard: null, handler: commandSource43.agentListWorkspaceReviews},
+  {order: 281, name: "agent_find_workspace_discard", guard: null, handler: commandSource44.agentFindWorkspaceDiscard},
+  {order: 282, name: "agent_preview_workspace_discard", guard: null, handler: commandSource45.agentPreviewWorkspaceDiscard},
+  {order: 283, name: "agent_discard_workspace", guard: null, handler: commandSource45.agentDiscardWorkspace},
+  {order: 284, name: "agent_review_workspace_file", guard: null, handler: commandSource43.agentReviewWorkspaceFile},
+  {order: 285, name: "agent_start_workspace_submission", guard: null, handler: commandSource46.agentStartWorkspaceSubmission},
+  {order: 286, name: "agent_read_workspace_start_status", guard: null, handler: commandSource46.agentReadWorkspaceStartStatus},
+  {order: 287, name: "agent_read_workspace_compaction_start_status", guard: null, handler: commandSource47.agentReadWorkspaceCompactionStartStatus},
+  {order: 288, name: "agent_resume_workspace_child", guard: null, handler: commandSource23.agentResumeWorkspaceChild},
   {order: 290, name: "agent_resume_note_child", guard: null, handler: commandSource49.agentResumeNoteChild},
-  {order: 291, name: "agent_resume_linked_note_child", guard: null, handler: commandSource49.agentResumeReadingNoteChild},
-  {order: 292, name: "agent_steer_workspace_turn", guard: null, handler: commandSource50.agentSteerWritingTurn},
-  {order: 293, name: "agent_read_workspace_steering_recovery", guard: null, handler: commandSource51.agentReadWritingSteeringRecovery},
-  {order: 294, name: "agent_read_workspace_input_queue", guard: null, handler: commandSource52.agentReadWritingInputQueue},
-  {order: 295, name: "agent_read_workspace_input_queue_edit_status", guard: null, handler: commandSource52.agentReadWritingInputQueueEditStatus},
-  {order: 296, name: "agent_list_unstarted_workspace_queue_admissions", guard: null, handler: commandSource53.agentListUnstartedWritingQueueAdmissions},
-  {order: 297, name: "agent_edit_workspace_input_queue", guard: null, handler: commandSource52.agentEditWritingInputQueue},
-  {order: 298, name: "agent_prepare_workspace_queue_preview", guard: null, handler: commandSource54.agentPrepareWritingQueuePreview},
-  {order: 299, name: "agent_read_workspace_queue_preview_prepare_status", guard: null, handler: commandSource54.agentReadWritingQueuePreviewPrepareStatus},
-  {order: 300, name: "agent_prepare_workspace_queued_compaction", guard: null, handler: commandSource55.agentPrepareWritingQueuedCompaction},
-  {order: 301, name: "agent_read_workspace_queued_compaction", guard: null, handler: commandSource55.agentReadWritingQueuedCompaction},
-  {order: 302, name: "agent_settle_workspace_queued_compaction", guard: null, handler: commandSource55.agentSettleWritingQueuedCompaction},
-  {order: 303, name: "agent_read_pending_workspace_queue_preview", guard: null, handler: commandSource54.agentReadPendingWritingQueuePreview},
-  {order: 304, name: "agent_cancel_workspace_queue_preview", guard: null, handler: commandSource54.agentCancelWritingQueuePreview},
-  {order: 305, name: "agent_read_workspace_queue_preview_cancel_status", guard: null, handler: commandSource54.agentReadWritingQueuePreviewCancelStatus},
-  {order: 306, name: "agent_start_workspace_queued_submission", guard: null, handler: commandSource46.agentStartWritingQueuedSubmission},
-  {order: 307, name: "agent_read_workspace_queued_start_status", guard: null, handler: commandSource46.agentReadWritingQueuedStartStatus},
+  {order: 291, name: "agent_resume_linked_note_child", guard: null, handler: commandSource49.agentResumeLinkedNoteChild},
+  {order: 292, name: "agent_steer_workspace_turn", guard: null, handler: commandSource50.agentSteerWorkspaceTurn},
+  {order: 293, name: "agent_read_workspace_steering_recovery", guard: null, handler: commandSource51.agentReadWorkspaceSteeringRecovery},
+  {order: 294, name: "agent_read_workspace_input_queue", guard: null, handler: commandSource52.agentReadWorkspaceInputQueue},
+  {order: 295, name: "agent_read_workspace_input_queue_edit_status", guard: null, handler: commandSource52.agentReadWorkspaceInputQueueEditStatus},
+  {order: 296, name: "agent_list_unstarted_workspace_queue_admissions", guard: null, handler: commandSource53.agentListUnstartedWorkspaceQueueAdmissions},
+  {order: 297, name: "agent_edit_workspace_input_queue", guard: null, handler: commandSource52.agentEditWorkspaceInputQueue},
+  {order: 298, name: "agent_prepare_workspace_queue_preview", guard: null, handler: commandSource54.agentPrepareWorkspaceQueuePreview},
+  {order: 299, name: "agent_read_workspace_queue_preview_prepare_status", guard: null, handler: commandSource54.agentReadWorkspaceQueuePreviewPrepareStatus},
+  {order: 300, name: "agent_prepare_workspace_queued_compaction", guard: null, handler: commandSource55.agentPrepareWorkspaceQueuedCompaction},
+  {order: 301, name: "agent_read_workspace_queued_compaction", guard: null, handler: commandSource55.agentReadWorkspaceQueuedCompaction},
+  {order: 302, name: "agent_settle_workspace_queued_compaction", guard: null, handler: commandSource55.agentSettleWorkspaceQueuedCompaction},
+  {order: 303, name: "agent_read_pending_workspace_queue_preview", guard: null, handler: commandSource54.agentReadPendingWorkspaceQueuePreview},
+  {order: 304, name: "agent_cancel_workspace_queue_preview", guard: null, handler: commandSource54.agentCancelWorkspaceQueuePreview},
+  {order: 305, name: "agent_read_workspace_queue_preview_cancel_status", guard: null, handler: commandSource54.agentReadWorkspaceQueuePreviewCancelStatus},
+  {order: 306, name: "agent_start_workspace_queued_submission", guard: null, handler: commandSource46.agentStartWorkspaceQueuedSubmission},
+  {order: 307, name: "agent_read_workspace_queued_start_status", guard: null, handler: commandSource46.agentReadWorkspaceQueuedStartStatus},
   {order: 308, name: "agent_rename_conversation", guard: null, handler: commandSource4.agentRenameConversation},
   {order: 309, name: "agent_read_conversation_rename_status", guard: null, handler: commandSource4.agentReadConversationRenameStatus},
   {order: 310, name: "agent_create_bound_conversation", guard: null, handler: commandSource4.agentCreateBoundConversation},
@@ -245,15 +245,15 @@ export const agentCommands = [
   {order: 450, name: "agent_note_application_status", guard: null, handler: commandSource79.agentNoteApplicationStatus},
   {order: 451, name: "agent_undo_note_rewrite", guard: null, handler: commandSource80.agentUndoNoteRewrite},
   {order: 452, name: "agent_note_undo_status", guard: null, handler: commandSource80.agentNoteUndoStatus},
-  {order: 454, name: "agent_prepare_linked_note_submission", guard: null, handler: commandSource81.agentPrepareReadingNoteSubmission},
-  {order: 455, name: "agent_restore_linked_note_submission", guard: null, handler: commandSource81.agentRestoreReadingNoteSubmission},
-  {order: 456, name: "agent_start_linked_note_submission", guard: null, handler: commandSource82.agentStartReadingNoteSubmission},
-  {order: 457, name: "agent_list_unstarted_linked_note_submissions", guard: null, handler: commandSource83.agentListUnstartedReadingNoteSubmissions},
+  {order: 454, name: "agent_prepare_linked_note_submission", guard: null, handler: commandSource81.agentPrepareLinkedNoteSubmission},
+  {order: 455, name: "agent_restore_linked_note_submission", guard: null, handler: commandSource81.agentRestoreLinkedNoteSubmission},
+  {order: 456, name: "agent_start_linked_note_submission", guard: null, handler: commandSource82.agentStartLinkedNoteSubmission},
+  {order: 457, name: "agent_list_unstarted_linked_note_submissions", guard: null, handler: commandSource83.agentListUnstartedLinkedNoteSubmissions},
   {order: 458, name: "agent_start_note_submission", guard: null, handler: commandSource84.agentStartNoteSubmission},
   {order: 459, name: "agent_start_compaction", guard: null, handler: commandSource47.agentStartCompaction},
-  {order: 460, name: "agent_prepare_workspace_compaction", guard: null, handler: commandSource85.agentPrepareWritingCompaction},
-  {order: 461, name: "agent_read_workspace_compaction_prepare_status", guard: null, handler: commandSource85.agentReadWritingCompactionPrepareStatus},
-  {order: 462, name: "agent_restore_workspace_compaction", guard: null, handler: commandSource85.agentRestoreWritingCompaction},
+  {order: 460, name: "agent_prepare_workspace_compaction", guard: null, handler: commandSource85.agentPrepareWorkspaceCompaction},
+  {order: 461, name: "agent_read_workspace_compaction_prepare_status", guard: null, handler: commandSource85.agentReadWorkspaceCompactionPrepareStatus},
+  {order: 462, name: "agent_restore_workspace_compaction", guard: null, handler: commandSource85.agentRestoreWorkspaceCompaction},
   {order: 463, name: "agent_read_context_usage", guard: null, handler: commandSource86.agentReadContextUsage},
   {order: 464, name: "agent_spawn_note_child", guard: null, handler: commandSource49.agentSpawnNoteChild},
 ] as const;

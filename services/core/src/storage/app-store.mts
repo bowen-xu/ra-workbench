@@ -1,10 +1,10 @@
 import {EditorBarrier} from '../agent/text-tools/editor-barrier.mts';
-import {DeliveryTools} from '../agent/writing-delivery-tool.mts';
+import {DeliveryTools} from '../agent/workspace-delivery-tool.mts';
 import type {AppStoreApplication} from './application.mts';
 import {validateDataEnvironment, developmentDataDirectoryOverride} from './environment.mts';
 import type {WorkspaceIdentity, FileVersion} from '@research-assistant/agent-core/workspace';
-import type {WritingWorkspaceRequest} from '../agent/writing-workspace.mts';
-import {checkAbsent} from '../agent/writing-workspace/absence.mts';
+import type {ExecutionWorkspaceRequest} from '../agent/execution-workspace-capture.mts';
+import {checkAbsent} from '../agent/execution-workspace-capture/absence.mts';
 import {randomUUID} from 'node:crypto';
 import {setImmediate as yieldImmediate} from 'node:timers/promises';
 import {mkdir, stat, statfs} from 'node:fs/promises';
@@ -19,8 +19,8 @@ import {EMPTY_DEFINITIONS, registerDefinitionsForRoot, type Definition as System
 import type {TextResourceProviders} from '../plugin-data/text-resources.mts';
 import type {DoclingPreparation} from '../docling/preparation.mts';
 import {AiError} from '../ai/error.mts';
-import type {WritingContextError} from '../agent/writing-context.mts';
-import type {WritingContextRequest} from '../agent/writing-context.mts';
+import type {WorkspaceContextError} from '../agent/workspace-context.mts';
+import type {WorkspaceContextRequest} from '../agent/workspace-context.mts';
 import {backupBeforePendingMigrationsLocked, backupBeforePluginMigrationsLocked} from './backup.mts';
 import {migrateWithRecoverySources} from './migration-execution.mts';
 import {prepare} from './startup.mts';
@@ -155,8 +155,8 @@ export class AppStore {
     const {source: testWritingResourceSource, contextSource: testWritingContextSource, workspaceSource: testWritingWorkspaceSource} = await import('../../tests/original/writing-resources/test-sources.mts');
     const dataDirectory = path.dirname(contentDirectory); const selected: AppStoreSources = {...coreSources()};
     const store = new AppStore({dataDirectory, agentConfigurationDirectory: path.join(dataDirectory, 'test-config')},
-      {...selected, writingContextSource: testWritingContextSource(), writingResourceSource: testWritingResourceSource(), writingWorkspaceSource: testWritingWorkspaceSource(),
-        textEditors: new EditorBarrier(), writingDeliveryTools: new DeliveryTools()},
+      {...selected, workspaceContextSource: testWritingContextSource(), workspaceResourceSource: testWritingResourceSource(), executionWorkspaceSource: testWritingWorkspaceSource(),
+        textEditors: new EditorBarrier(), workspaceDeliveryTools: new DeliveryTools()},
       {connection, contentIo: new AsyncRwLock(), retained: new Set(), bibliographyIo: new AsyncMutex(undefined),
         pluginSchemas: new Map(), pluginDataSelection: {complete: false, keys: new Map()}, proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), dataEnvironment: undefined});
     // The test may supply objects outside the conventional path, as before.
@@ -166,14 +166,14 @@ export class AppStore {
     return withScope(await attach(store));
   }
   private testContentDirectory: string | undefined;
-  setTestWritingDeliveryTools(tools: DeliveryTools): void {this.ports.writingDeliveryTools = tools;}
+  setTestWritingDeliveryTools(tools: DeliveryTools): void {this.ports.workspaceDeliveryTools = tools;}
   withTestContextCatalogSource(source: NonNullable<AppStoreSources['contextCatalogSource']>): AppStore {const copy = this.clone(); copy.ports.contextCatalogSource = source; return copy;}
   withoutStaticWritingContextSources(): AppStore {
     const copy = this.clone();
-    delete copy.ports.writingContextSource; delete copy.ports.writingResourceSource;
+    delete copy.ports.workspaceContextSource; delete copy.ports.workspaceResourceSource;
     copy.ports.contextCatalogSource = {...copy.ports.contextCatalogSource, searchManuscripts: null}; return copy;
   }
-  withoutStaticWritingWorkspaceSource(): AppStore {const copy = this.clone(); delete copy.ports.writingWorkspaceSource; return copy;}
+  withoutStaticWritingWorkspaceSource(): AppStore {const copy = this.clone(); delete copy.ports.executionWorkspaceSource; return copy;}
   async connection(): Promise<DatabaseGuard> {
     try {return await this.shared.connection.lock();}
     catch (cause) {if (!(cause instanceof DataError)) throw cause; throw new StorageError('DataInterface', '', cause);}
@@ -229,8 +229,8 @@ export class AppStore {
   contentWrite() {return this.shared.contentIo.write();}
   contentDirectory(): string {return this.testContentDirectory ?? path.join(this.paths.dataDirectory, 'objects');}
   pdfObjects(): PdfObjectStore {return PdfObjectStore.forDirectory(this.contentDirectory());}
-  manuscriptDirectory(): string {return path.join(this.paths.dataDirectory, 'manuscripts');}
-  manuscriptFiles(id: string): ScopedTextFiles {return new ScopedTextFiles(this.manuscriptDirectory(), id);}
+  workspaceResourceDirectory(): string {return path.join(this.paths.dataDirectory, 'manuscripts');}
+  manuscriptFiles(id: string): ScopedTextFiles {return new ScopedTextFiles(this.workspaceResourceDirectory(), id);}
   semanticIndexDirectory(): string {return path.join(this.paths.dataDirectory, 'semantic-indexes');}
   writingCacheDirectory(): string {return path.join(this.paths.dataDirectory, 'cache', 'writing');}
   agentConfigurationDirectory(): string {return this.paths.agentConfigurationDirectory;}
@@ -238,7 +238,7 @@ export class AppStore {
   dataDirectory(): string {return this.paths.dataDirectory;}
   pluginWorkspacesDirectory(): string {return path.join(this.paths.dataDirectory, 'plugin-workspaces');}
   textEditors() {return this.ports.textEditors;}
-  writingDeliveryTools() {return this.ports.writingDeliveryTools;}
+  workspaceDeliveryTools() {return this.ports.workspaceDeliveryTools;}
   textPatchBoot(): string {return this.shared.textPatchBoot;}
   systemDocumentApprovals(): Approvals {return this.shared.systemDocumentApprovals;}
   doclingPreparation(): DoclingPreparation | undefined {return this.shared.docling;}
@@ -286,40 +286,40 @@ export class AppStore {
   withRetrievalTraceSource(source: AppStorePorts['retrievalTraceSource']): AppStore {const store = this.clone(); if (source === undefined) delete store.ports.retrievalTraceSource; else store.ports.retrievalTraceSource = source; return store;}
   retrievalTraceSource() {return this.ports.retrievalTraceSource ?? null;}
   contextCatalogSource() {return this.ports.contextCatalogSource;}
-  writingResourceSource() {return this.ports.writingResourceSource ?? null;}
-  writingSourceDirectory() {return this.ports.writingResourceSource?.sourceDirectory ?? null;}
-  writingWorkspaceSource() {return this.ports.writingWorkspaceSource ?? null;}
-  writingCheckpointSource() {return this.ports.writingWorkspaceSource?.readCheckpoint ?? null;}
-  snapshotWritingWorkspaceIn(database: Connection, root: string, scope: WorkspaceIdentity, request: WritingWorkspaceRequest,
+  workspaceResourceSource() {return this.ports.workspaceResourceSource ?? null;}
+  writingSourceDirectory() {return this.ports.workspaceResourceSource?.sourceDirectory ?? null;}
+  executionWorkspaceSource() {return this.ports.executionWorkspaceSource ?? null;}
+  workspaceCheckpointSource() {return this.ports.executionWorkspaceSource?.readCheckpoint ?? null;}
+  snapshotWritingWorkspaceIn(database: Connection, root: string, scope: WorkspaceIdentity, request: ExecutionWorkspaceRequest,
     authorize: (scope: WorkspaceIdentity, manuscript: string) => void) {
     authorize(scope, request.manuscriptId);
-    const source = this.ports.writingWorkspaceSource;
-    if (!source) throw 'unavailable' satisfies WritingContextError;
+    const source = this.ports.executionWorkspaceSource;
+    if (!source) throw 'unavailable' satisfies WorkspaceContextError;
     return source.snapshot(database, root, scope, request);
   }
   checkAbsentWritingFile(root: string, manuscript: string, filename: string) {return checkAbsent(root, manuscript, filename);}
   checkUnregisteredWritingFileIn(database: Connection, manuscript: string, filename: string) {
-    const source = this.ports.writingWorkspaceSource; if (!source) throw 'unavailable' satisfies WritingContextError;
+    const source = this.ports.executionWorkspaceSource; if (!source) throw 'unavailable' satisfies WorkspaceContextError;
     return source.checkUnregistered(database, manuscript, filename);
   }
   checkRegisteredWritingFileIn(database: Connection, manuscript: string, filename: string, before: FileVersion) {
-    const source = this.ports.writingWorkspaceSource; if (!source) throw 'unavailable' satisfies WritingContextError;
+    const source = this.ports.executionWorkspaceSource; if (!source) throw 'unavailable' satisfies WorkspaceContextError;
     return source.checkRegistered(database, manuscript, filename, before);
   }
   registerCreatedWritingFileIn(database: Connection, manuscript: string, filename: string, version: FileVersion) {
-    const source = this.ports.writingWorkspaceSource; if (!source) throw 'unavailable' satisfies WritingContextError;
+    const source = this.ports.executionWorkspaceSource; if (!source) throw 'unavailable' satisfies WorkspaceContextError;
     return source.registerCreated(database, manuscript, filename, version);
   }
   updateRegisteredWritingFileIn(database: Connection, manuscript: string, filename: string, before: FileVersion, after: FileVersion | null) {
-    const source = this.ports.writingWorkspaceSource; if (!source) throw 'unavailable' satisfies WritingContextError;
+    const source = this.ports.executionWorkspaceSource; if (!source) throw 'unavailable' satisfies WorkspaceContextError;
     return source.updateRegistered(database, manuscript, filename, before, after);
   }
-  materializeWritingContextIn(database: Connection, request: WritingContextRequest) {
-    if (!this.ports.writingContextSource) throw 'unavailable' satisfies WritingContextError;
-    return this.ports.writingContextSource.selected(database, this.manuscriptDirectory(), request);
+  materializeWritingContextIn(database: Connection, request: WorkspaceContextRequest) {
+    if (!this.ports.workspaceContextSource) throw 'unavailable' satisfies WorkspaceContextError;
+    return this.ports.workspaceContextSource.selected(database, this.workspaceResourceDirectory(), request);
   }
   materializeCurrentWritingFileIn(database: Connection, manuscript: string, filename: string) {
-    if (!this.ports.writingContextSource) throw 'unavailable' satisfies WritingContextError;
-    return this.ports.writingContextSource.currentFile(database, this.manuscriptDirectory(), manuscript, filename);
+    if (!this.ports.workspaceContextSource) throw 'unavailable' satisfies WorkspaceContextError;
+    return this.ports.workspaceContextSource.currentFile(database, this.workspaceResourceDirectory(), manuscript, filename);
   }
 }

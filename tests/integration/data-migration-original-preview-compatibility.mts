@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {randomUUID} from 'node:crypto';
 import {identity} from '../../services/core/src/data-interface/sql-immediate/preview-prepare.mts';
 import * as inputQueue from '../../services/core/src/agent/repository/input-queue.mts';
-import {materializeSubmissionIn} from '../../services/core/src/agent/writing-submission.mts';
+import {materializeSubmissionIn} from '../../services/core/src/agent/workspace-submission.mts';
 import {PreviewFixture} from './data-migration-original-preview-fixture.mts';
 test('full_request_and_every_identity_field_are_frozen_by_the_typed_fingerprint',async()=>{
  const f=await PreviewFixture.create();await f.prepare();const before=await f.queue();for(let variant=0;variant<10;variant++){const changed=structuredClone(f.intent),raw=f.rawSubmission(changed);switch(variant){case 0:changed.conversationId=randomUUID();break;case 1:changed.manuscriptId=randomUUID();break;case 2:changed.inputId=randomUUID();break;case 3:changed.expectedQueueRevision++;break;case 4:raw.resources=[{kind:'note',resourceId:randomUUID()}];break;case 5:raw.userInput=[];break;case 6:raw.context.files[0].buffer='different buffer';break;case 7:raw.model={providerId:'other',modelId:'different'};break;case 8:raw.retrieval={different:'intent'};break;default:raw.turnConfig={maxBytes:1024n};}await assert.rejects(f.db.readQueuePreviewPrepareStatus(changed),error=>error.kind==='Conflict');await assert.rejects(f.db.replayQueuePreviewPrepare(changed),error=>error.kind==='Conflict');await assert.rejects(f.db.prepareQueuePreview(changed,f.source()),error=>error.kind==='Conflict');assert.equal((await f.queue()).equals(before),true);}await f.close();

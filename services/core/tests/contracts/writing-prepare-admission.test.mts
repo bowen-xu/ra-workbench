@@ -9,19 +9,19 @@ import sqlite3 from '@appthreat/sqlite3';
 import {freezeGrantSql, grant} from '../../src/agent/host-execution.mts';
 import {MutexUnwind} from '../../src/storage/synchronization.mts';
 import {Waiting} from '../../../../tests/integration/data-migration-original-writing-source.mts';
-import {WritingPrepareIntent} from '../../src/data-interface/sql-immediate/writing-prepare.mts';
-import {identity} from '../../src/data-interface/sql-immediate/writing-prepare/types.mts';
-import {materializationError} from '../../src/data-interface/sql-immediate/writing-prepare/mutation.mts';
-import {WritingContextReader, type WritingContextRequest} from '../../src/agent/writing-context.mts';
-import {WritingStorageError, WritingSubmissionError} from '../../src/agent/writing-submission.mts';
+import {WorkspacePrepareIntent} from '../../src/data-interface/sql-immediate/workspace-prepare.mts';
+import {identity} from '../../src/data-interface/sql-immediate/workspace-prepare/types.mts';
+import {materializationError} from '../../src/data-interface/sql-immediate/workspace-prepare/mutation.mts';
+import {WorkspaceContextReader, type WorkspaceContextRequest} from '../../src/agent/workspace-context.mts';
+import {WorkspaceStorageError, WorkspaceSubmissionError} from '../../src/agent/workspace-submission.mts';
 import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../src/data-interface/sql-immediate/types.mts';
 import {Flow} from '../../src/ai/structured-resource-validation/flow.mts';
 import type {Connection} from '../../src/storage/connection.mts';
 const operation = '10000000-0000-4000-8000-000000000001', conversation = '10000000-0000-4000-8000-000000000002', manuscript = '10000000-0000-4000-8000-000000000003';
 const fence = {epoch: '10000000-0000-4000-8000-000000000004', position: 0n};
 const digest = (value: string): string => createHash('sha256').update(value).digest('hex');
-function intent(text = ' Explain🙂 ', revision: bigint | null = null): WritingPrepareIntent {
-  return new WritingPrepareIntent({conversationId: conversation, requestId: operation, text, context: {manuscriptId: manuscript, files: []},
+function intent(text = ' Explain🙂 ', revision: bigint | null = null): WorkspacePrepareIntent {
+  return new WorkspacePrepareIntent({conversationId: conversation, requestId: operation, text, context: {manuscriptId: manuscript, files: []},
     userInput: [], resources: [], retrieval: null, model: null, sessionConfig: null, turnConfig: null}, revision);
 }
 function failed(cause: unknown, kind: string, reason: string): boolean {
@@ -29,9 +29,9 @@ function failed(cause: unknown, kind: string, reason: string): boolean {
     && cause.failure.error.kind === kind && cause.failure.error.diagnostic()?.safeCause === reason;
 }
 /** Mock only the selected source data; Core still owns all validation, SQL and receipts. */
-class SelectedSource extends WritingContextReader {
+class SelectedSource extends WorkspaceContextReader {
   reads = 0; forbidden = false;
-  async selected(_db: Connection, _root: string, request: WritingContextRequest): Promise<readonly ContextText[]> {
+  async selected(_db: Connection, _root: string, request: WorkspaceContextRequest): Promise<readonly ContextText[]> {
     this.reads++; if (this.forbidden) throw new Error('historical replay must not read a source');
     const text = 'Frozen manuscript', hash = digest(text);
     return [{sourceId: 'writing:' + digest(request.manuscriptId + '/main.tex'), kind: 'manuscript', resourceId: 'main.tex',
@@ -52,10 +52,10 @@ test('writing intent retains original canonical Value bytes for regular and comp
 
 test('storage errors retain exact SQL failure while SDK context and submission errors keep original classification', () => {
   const command = intent(), inner = new SqlImmediateFailure('Conflict', SqlImmediateDiagnostic.forOperation(operation, fence, 'original', 'synthetic'));
-  assert.equal(materializationError(command, fence, new WritingSubmissionError('Storage', new WritingStorageError(inner))), inner);
-  const context = materializationError(command, fence, new WritingSubmissionError('Context', 'budget'));
+  assert.equal(materializationError(command, fence, new WorkspaceSubmissionError('Storage', new WorkspaceStorageError(inner))), inner);
+  const context = materializationError(command, fence, new WorkspaceSubmissionError('Context', 'budget'));
   assert.equal(context.kind, 'Invalid'); assert.equal(context.diagnostic()?.safeCause, 'writing_context_budget_exceeded');
-  const input = materializationError(command, fence, new WritingSubmissionError('Input', new SubmissionError('Corrupt')));
+  const input = materializationError(command, fence, new WorkspaceSubmissionError('Input', new SubmissionError('Corrupt')));
   assert.equal(input.kind, 'Corrupt'); assert.equal(input.diagnostic()?.safeCause, 'writing_input_corrupt');
   const unknown = new Error('synthetic unexpected payload');
   assert.throws(() => materializationError(command, fence, unknown), cause => cause === unknown);
@@ -64,21 +64,21 @@ test('storage errors retain exact SQL failure while SDK context and submission e
 test('Core commits regular and compact preparation through the reader port and replays without source reads', async t => {
   for (const compact of [false, true]) {
     let f = await WritingPreparationFixture.create(compact); t.after(() => f.close());
-    f.intent = new WritingPrepareIntent({...f.intent.request, retrieval: null}, f.intent.compactRevision);
+    f.intent = new WorkspacePrepareIntent({...f.intent.request, retrieval: null}, f.intent.compactRevision);
     const reader = new SelectedSource(), record = await f.db.prepareWritingContext(f.intent, f.source(), reader);
     assert.equal(reader.reads, 1);
     for (const table of ['agent_submissions', 'agent_turn_resource_grants', 'agent_turn_shell_grants', 'data_sql_operation_receipts']) assert.equal(await f.count(table), 1);
     assert.equal(await f.count('agent_compaction_preparations'), compact ? 1 : 0); assert.equal(await f.trace(), 'previewed');
-    const status = await f.db.writingPrepareStatus(f.intent); assert.equal(status.kind, 'committed');
+    const status = await f.db.workspacePrepareStatus(f.intent); assert.equal(status.kind, 'committed');
     if (status.kind !== 'committed') throw new Error('committed status expected');
     const proof = status.receipt; assert.equal(proof.sqlFence.position, 0n);
     reader.forbidden = true; await unlink(f.sourceFile);
     assert.deepEqual(await f.db.prepareWritingContext(f.intent, f.source(), reader), record); assert.equal(reader.reads, 1);
     assert.deepEqual(await f.prepare(), record);
     f = await f.reopen();
-    const reopened = await f.db.writingPrepareStatus(f.intent); assert.equal(reopened.kind, 'committed');
+    const reopened = await f.db.workspacePrepareStatus(f.intent); assert.equal(reopened.kind, 'committed');
     if (reopened.kind === 'committed') {assert.deepEqual(reopened.record, record); assert.deepEqual(reopened.receipt.sqlFence, proof.sqlFence);}
-    assert.deepEqual(await f.db.replayWritingPrepare(f.intent), record);
+    assert.deepEqual(await f.db.replayWorkspacePrepare(f.intent), record);
   }
 });
 
@@ -118,7 +118,7 @@ test('missing selected domain source stays explicit and never fabricates prepara
 
 test('original host SQL grants freeze once and require a live bound target and unfinished turn', async t => {
   const f = await WritingPreparationFixture.create(false); t.after(() => f.close());
-  f.intent = new WritingPrepareIntent({...f.intent.request, retrieval: null}, null);
+  f.intent = new WorkspacePrepareIntent({...f.intent.request, retrieval: null}, null);
   const record = await f.db.prepareWritingContext(f.intent, f.source(), new SelectedSource());
   const legacy = await sqlite3.open(':memory:');
   try {await freezeGrantSql(legacy, record); assert.equal(await grant(legacy, record), null);} finally {await legacy.close();}
@@ -143,7 +143,7 @@ test('writing preparation status keeps original poison classification and makes 
   const f = await WritingPreparationFixture.create(false); t.after(() => f.close());
   const before = await f.db.owner!.inspect(), cause = new MutexUnwind('synthetic SQL unwind');
   await assert.rejects(f.db.raw.run(async () => {throw cause;}), error => error === cause);
-  await assert.rejects(f.db.writingPrepareStatus(f.intent), error => error instanceof SqlImmediateFailure && error.kind === 'Corrupt'
+  await assert.rejects(f.db.workspacePrepareStatus(f.intent), error => error instanceof SqlImmediateFailure && error.kind === 'Corrupt'
     && error.diagnostic()?.phase === 'writing-prepare-status' && error.diagnostic()?.safeCause === 'sql_mutex_poisoned');
   assert.deepEqual(await f.db.owner!.inspect(), before); assert.equal(f.sql.inTransaction, false);
 });
@@ -157,7 +157,7 @@ test('writing replay blocks its owner when the SQL mutex poisons after admission
       await assert.rejects(f.db.raw.run(async () => {throw cause;}), error => error === cause);
       return action(guard);
     }));
-  try {await assert.rejects(f.db.replayWritingPrepare(f.intent), error => error instanceof SqlImmediateFailure && error.kind === 'Corrupt'
+  try {await assert.rejects(f.db.replayWorkspacePrepare(f.intent), error => error instanceof SqlImmediateFailure && error.kind === 'Corrupt'
     && error.diagnostic()?.phase === 'writing-prepare-replay' && error.diagnostic()?.safeCause === 'sql_mutex_poisoned');}
   finally {hook.mock.restore();}
   assert.equal((await owner.inspect()).blocked, true); assert.equal(f.sql.inTransaction, false);

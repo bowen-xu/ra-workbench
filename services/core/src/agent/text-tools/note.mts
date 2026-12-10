@@ -7,7 +7,7 @@ import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {encodeJsonValue,decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {AppStore} from '../../storage/index.mts';
 import type {Connection} from '../../storage/connection.mts';
-import type {OwnedWritingScope} from '../writing-resources.mts';
+import type {OwnedWorkspaceScope} from '../workspace-resources.mts';
 import type {NoteDocument} from '../../notes/model.mts';
 import * as textView from '../../notes/text-view/index.mts';
 import * as addresses from './addresses.mts';
@@ -50,7 +50,7 @@ function collectPendingTargets(notes:readonly PendingNote[]):{blockIds:string[];
 }
 export function collectNoteTargetsFromNotes(notes:readonly PendingNote[]){return collectPendingTargets(notes);}
 export class NoteBackend implements TextBackend{
- constructor(readonly store:AppStore,readonly record:SubmissionRecord,readonly scope:OwnedWritingScope|null=null,readonly inventories?:InventoryAnswers,readonly labels?:LabelAnswers,readonly ownership?:OwnershipAnswers,readonly noteTargets?:NoteTargetObservations){}
+ constructor(readonly store:AppStore,readonly record:SubmissionRecord,readonly scope:OwnedWorkspaceScope|null=null,readonly inventories?:InventoryAnswers,readonly labels?:LabelAnswers,readonly ownership?:OwnershipAnswers,readonly noteTargets?:NoteTargetObservations){}
  async withCurrentInventory(paths:readonly string[]=[],afterTexts:readonly(string|null)[]=[],existingNotes:readonly PendingNote[]=[]){
   const tools=new resourceTools.ResourceTools(this.store,this.record,this.scope);
   const blockIds=extractNoteAddressIds(paths),memberIds:string[]=[];

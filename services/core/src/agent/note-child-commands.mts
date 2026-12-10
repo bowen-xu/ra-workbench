@@ -12,7 +12,7 @@ import {ArchiveCommandError} from './catalog-commands.mts';
 import {executionModeForModel, executionProfileForHost, type AgentExecutionMode} from './execution-profile.mts';
 import type {AgentModelResolver} from './model.mts';
 import * as startOwner from './note-start.mts';
-import * as readingStart from './reading-note-start.mts';
+import * as readingStart from './linked-note-start.mts';
 import type {SqliteConversationCatalog} from './repository/catalog.mts';
 import {SqliteSubmissionStore} from './repository/submissions.mts';
 import type {AgentSessionService, SubmissionAdmission} from './service.mts';
@@ -71,7 +71,7 @@ async function startBoundedChild(store: AppStore, models: AgentModelResolver, se
   return request.resource.kind === 'page' ? startOwner.startBounded(store, models, sessions, {conversationId: request.conversationId, requestId: request.requestId, pageId: request.resource.id(), contextSnapshotId: request.contextSnapshotId, model: request.model, mode: request.mode}, request.modelCalls, request.toolCalls) : readingStart.startBounded(store, models, sessions, {conversationId: request.conversationId, requestId: request.requestId, readingNoteId: request.resource.id(), contextSnapshotId: request.contextSnapshotId, model: request.model, mode: request.mode}, request.modelCalls, request.toolCalls);
 }
 export const agentResumeNoteChild = (store: AppStore, catalog: SqliteConversationCatalog, models: AgentModelResolver, sessions: AgentSessionService, parent: string, child: string, page: string): Promise<Response> => resumeNoteChild(store, catalog, models, sessions, parent, child, page);
-export const agentResumeReadingNoteChild = (store: AppStore, catalog: SqliteConversationCatalog, models: AgentModelResolver, sessions: AgentSessionService, parent: string, child: string, readingNote: string): Promise<Response> => resumeReadingNoteChild(store, catalog, models, sessions, parent, child, readingNote);
+export const agentResumeLinkedNoteChild = (store: AppStore, catalog: SqliteConversationCatalog, models: AgentModelResolver, sessions: AgentSessionService, parent: string, child: string, readingNote: string): Promise<Response> => resumeReadingNoteChild(store, catalog, models, sessions, parent, child, readingNote);
 export const resumeNoteChild = (store: AppStore, catalog: SqliteConversationCatalog, models: AgentModelResolver, sessions: AgentSessionService, parent: string, child: string, page: string): Promise<Response> => resumeChild(store, catalog, models, sessions, parent, child, ChildResource.Page(page));
 export const resumeReadingNoteChild = (store: AppStore, catalog: SqliteConversationCatalog, models: AgentModelResolver, sessions: AgentSessionService, parent: string, child: string, readingNote: string): Promise<Response> => resumeChild(store, catalog, models, sessions, parent, child, ChildResource.Reading(readingNote));
 async function resumeChild(store: AppStore, catalog: SqliteConversationCatalog, models: AgentModelResolver, sessions: AgentSessionService, parent: string, child: string, resource: ChildResource): Promise<Response> {

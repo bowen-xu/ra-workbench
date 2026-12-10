@@ -1,6 +1,6 @@
 // Original agent/context_catalog.rs. Every catalog callback borrows the caller's connection; no owner, transaction, or arbitrary SQL enters policy.
 import type {Connection} from '../storage/connection.mts';
-import type {WritingResourceSource} from './writing-resources.mts';
+import type {WorkspaceResourceSource} from './workspace-resources.mts';
 export type ContextCatalogEntries = readonly (readonly [string, string])[];
 export class ContextCatalogError extends Error {readonly kind = 'Unavailable'; constructor() {super('Unavailable'); this.name = 'ContextCatalogError';}}
 export type Query = (db: Connection, query: string) => ContextCatalogEntries | Promise<ContextCatalogEntries>;
@@ -37,12 +37,12 @@ export class ContextCatalogReadError extends Error {
   clone(): ContextCatalogReadError {return new ContextCatalogReadError(this.kind, this.original?.clone() ?? null);}
 }
 /** A directory lookup neither authorizes a manuscript nor freezes files for later tools. */
-export interface ManuscriptCatalogReader {
+export interface WorkspaceCatalogReader {
   searchManuscripts(db: Connection, query: string): Promise<ContextCatalogEntries>;
   listTextPaths(db: Connection, manuscript: string): Promise<readonly string[]>;
 }
-export class StaticManuscriptCatalog implements ManuscriptCatalogReader {
-  constructor(readonly catalog: ContextCatalogSource, readonly resources: WritingResourceSource | null) {}
+export class StaticManuscriptCatalog implements WorkspaceCatalogReader {
+  constructor(readonly catalog: ContextCatalogSource, readonly resources: WorkspaceResourceSource | null) {}
   async searchManuscripts(db: Connection, query: string): Promise<ContextCatalogEntries> {
     const read = this.catalog.searchManuscripts; if (read === null) throw new ContextCatalogReadError('Unavailable');
     try {return await read(db, query);} catch {throw new ContextCatalogReadError('Unavailable');}

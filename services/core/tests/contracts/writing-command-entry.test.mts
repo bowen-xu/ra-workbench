@@ -9,8 +9,8 @@ import {isJsonObject} from '@research-assistant/agent-core/primitives';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 
 const execute = promisify(execFile);
-for (const entry of ['writing-commands.mts', 'writing-queue.mts', 'writing-queue-preview.mts',
-  'writing-queue-preview/prepare.mts', 'writing-queued-compaction.mts', 'writing-queue-admissions.mts', 'compaction-commands/preparation.mts']) {
+for (const entry of ['workspace-submission-commands.mts', 'workspace-queue.mts', 'workspace-queue-preview.mts',
+  'workspace-queue-preview/prepare.mts', 'workspace-queued-compaction.mts', 'workspace-queue-admissions.mts', 'compaction-commands/preparation.mts']) {
   test('writing command loads in a fresh ESM graph: ' + entry, async () => {
     const url = new URL('../../src/agent/' + entry, import.meta.url).href;
     const {stdout} = await execute(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e',
@@ -28,9 +28,9 @@ function wireRequest() {
 }
 
 test('deferred request shapes retain exact nested codecs, required fields, u64 and unknown-field rejection', async () => {
-  const commands = await import('../../src/agent/writing-commands.mts');
-  const queued = await import('../../src/agent/writing-queued-compaction.mts');
-  const preview = await import('../../src/agent/writing-queue-preview/prepare.mts');
+  const commands = await import('../../src/agent/workspace-submission-commands.mts');
+  const queued = await import('../../src/agent/workspace-queued-compaction.mts');
+  const preview = await import('../../src/agent/workspace-queue-preview/prepare.mts');
   const compact = await import('../../src/agent/compaction-commands/preparation.mts');
   const original = wireRequest(), request = commands.PrepareRequestSerde.decode(encodeJsonValue(original));
   assert.equal(request.model?.model_id, 'synthetic'); assert.equal(request.retrieval?.validate(), undefined);
@@ -49,11 +49,11 @@ test('deferred request shapes retain exact nested codecs, required fields, u64 a
 });
 
 test('deferred response shapes preserve original shared previews, queues and optional retirement', async () => {
-  const commands = await import('../../src/agent/writing-commands.mts');
-  const queued = await import('../../src/agent/writing-queued-compaction.mts');
-  const previews = await import('../../src/agent/writing-queue-preview.mts');
-  const queueCommands = await import('../../src/agent/writing-queue.mts');
-  const admissions = await import('../../src/agent/writing-queue-admissions.mts');
+  const commands = await import('../../src/agent/workspace-submission-commands.mts');
+  const queued = await import('../../src/agent/workspace-queued-compaction.mts');
+  const previews = await import('../../src/agent/workspace-queue-preview.mts');
+  const queueCommands = await import('../../src/agent/workspace-queue.mts');
+  const admissions = await import('../../src/agent/workspace-queue-admissions.mts');
   const compact = await import('../../src/agent/compaction-commands/preparation.mts');
   const record: SubmissionRecord = {conversation_id: conversation, request_id: requestId, turn_id: inputId, context_snapshot_id: manuscript,
     input: {text: '/compact', model: {providerId: 'fixture', modelId: 'synthetic', revision: null}, reasoningEffort: null, serviceTier: null,

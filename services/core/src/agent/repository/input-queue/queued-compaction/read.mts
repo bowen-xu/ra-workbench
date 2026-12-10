@@ -2,7 +2,7 @@
 import {decodeAgentEvent, type AgentEvent, type TurnOutcome} from '@research-assistant/agent-core/protocol';
 import {ConversationId} from '@research-assistant/agent-core/conversation'; import type {InputQueue} from '@research-assistant/agent-core/input-queue'; import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import {isNilUuid, ownedValueEqual, rustTrim} from '@research-assistant/agent-core/primitives';
-import type {Connection} from '../../../../storage/connection.mts'; import * as writingSubmission from '../../../writing-submission.mts';
+import type {Connection} from '../../../../storage/connection.mts'; import * as workspaceSubmission from '../../../workspace-submission.mts';
 import {Snapshot} from '../../input-queue.mts'; import {integer} from '../../journal.mts';
 import {refusal, asSql, domain, writing, authorize, currentRequest, queue, saved} from '../queued-compaction.mts';
 import {PrepareRecordSerde, ids, type PrepareRecord, type ReadIntent, type QueuedCompactionRead} from './types.mts';
@@ -34,7 +34,7 @@ export async function readIn(db: Connection, intent: ReadIntent): Promise<Queued
       else {try {if (typeof previous.request_id !== 'string') throw new Error(); request = ConversationId.fromUuid(previous.request_id);} catch {throw refusal('Corrupt');}}
     }
     if (request === null) return null; const origin = await db.get('select input_id from agent_queue_submission_origins where conversation_id=?1 and request_id=?2', [intent.conversationId, request]); if (origin === undefined) return null; if (origin.input_id !== intent.inputId) throw refusal('Conflict');
-    const record = await saved(db, intent.conversationId, request); let expected; try {expected = await writingSubmission.readCompactionRevisionIn(db, intent.conversationId, request);} catch (cause) {throw writing(cause);}
+    const record = await saved(db, intent.conversationId, request); let expected; try {expected = await workspaceSubmission.readCompactionRevisionIn(db, intent.conversationId, request);} catch (cause) {throw writing(cause);}
     if (expected === null) return pointer !== request ? null : {kind: 'Submission', record, queue: await queue(db, intent.conversationId)};
     const prior = await preparation(db, intent.conversationId, intent.inputId, request); if (prior === null) throw refusal('Corrupt'); const [claim, frozen] = prior;
     if (claim.manuscript_id !== intent.manuscriptId || claim.expected_revision !== expected || rustTrim(record.input.text) !== '/compact') throw refusal('Corrupt');
@@ -42,7 +42,7 @@ export async function readIn(db: Connection, intent: ReadIntent): Promise<Queued
   } catch (cause) {throw asSql(cause);}
 }
 export async function rejectLegacyCandidate(db: Connection, conversation: string, input: string): Promise<void> {
-  let expected; try {expected = await writingSubmission.readCompactionRevisionIn(db, conversation, input);} catch (cause) {throw writing(cause);}
+  let expected; try {expected = await workspaceSubmission.readCompactionRevisionIn(db, conversation, input);} catch (cause) {throw writing(cause);}
   if (expected !== null) {const record = await saved(db, conversation, input); if (rustTrim(record.input.text) !== '/compact') throw refusal('Corrupt'); throw refusal('Conflict');}
 }
 export async function requireStartableIn(db: Connection, conversation: string, request: string): Promise<void> {

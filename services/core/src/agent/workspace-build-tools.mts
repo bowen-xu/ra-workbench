@@ -27,10 +27,10 @@ import * as submissions from './repository/submissions.mts';
 import {confirmBoundWorkspace, confirmSubmissionWorkspace} from './workspace-scope.mts';
 import {OwnedTask} from '../runtime-plugins/native/owned-task.mts';
 import {jsonText} from './text-tools/json.mts';
-import type {Host} from './writing-submission/tools/shell.mts';
-import {bindingEqual} from './writing-submission/workspace.mts';
-import {requiredResourceOf} from './writing-submission/scope.mts';
-import {WritingSubmissionError} from './writing-submission.mts';
+import type {Host} from './workspace-submission/tools/shell.mts';
+import {bindingEqual} from './workspace-submission/workspace.mts';
+import {requiredResourceOf} from './workspace-submission/scope.mts';
+import {WorkspaceSubmissionError} from './workspace-submission.mts';
 
 const OUTPUT_LIMIT = 12000;
 const MAX_ARGUMENT_BYTES = 64 * 1024;
@@ -63,7 +63,7 @@ interface BuildBinding {
 const refusal = (cause: unknown) => {
   if (!(cause instanceof executionWorkspaces.WorkspaceError)) throw cause;
   if (cause.code === 'Denied') return {Ok: null} as const;
-  throw new WritingSubmissionError('Unavailable');
+  throw new WorkspaceSubmissionError('Unavailable');
 };
 
 function decodePlan(value: unknown): BuildPlan {
@@ -129,14 +129,14 @@ export class WorkspaceBuildTools extends ToolExecutor {
       try {
         let confirmed;
         try {confirmed = await confirmSubmissionWorkspace({store}, record);} catch (cause) {return refusal(cause);}
-        const db = await store.connection().catch(() => {throw new WritingSubmissionError('Unavailable');});
+        const db = await store.connection().catch(() => {throw new WorkspaceSubmissionError('Unavailable');});
         try {
           let saved;
           try {saved = await executionWorkspaces.read(db.raw, record.conversation_id, record.request_id, confirmed);} catch (cause) {return refusal(cause);}
           if (saved === null) return {Ok: null} as const;
           const [binding, manifest] = saved;
           if (binding.turn_id !== record.turn_id || binding.context_snapshot_id !== record.context_snapshot_id || binding.manuscript_id !== resourceId) {
-            throw new WritingSubmissionError('Input', new SubmissionError('Conflict'));
+            throw new WorkspaceSubmissionError('Input', new SubmissionError('Conflict'));
           }
           try {
             await executionWorkspaces.authorize(db.raw, binding, manifest, confirmed);
@@ -144,12 +144,12 @@ export class WorkspaceBuildTools extends ToolExecutor {
           } catch (cause) {return refusal(cause);}
         } finally {await db.close();}
       } catch (cause) {
-        if (cause instanceof WritingSubmissionError) return {Err: cause} as const;
+        if (cause instanceof WorkspaceSubmissionError) return {Err: cause} as const;
         throw cause;
       }
     });
     let result;
-    try {result = await task.take();} catch {throw new WritingSubmissionError('Unavailable');}
+    try {result = await task.take();} catch {throw new WorkspaceSubmissionError('Unavailable');}
     if ('Err' in result) throw result.Err;
     if (result.Ok === null) return null;
     return new WorkspaceBuildTools(

@@ -6,24 +6,24 @@ import {openSync} from 'node:fs';
 import {join} from 'node:path';
 import sqlite3 from '@appthreat/sqlite3';
 import type {Connection} from '../../src/storage/connection.mts';
-import type {WritingWorkspaceSource} from '../../src/agent/writing-workspace.mts';
+import type {ExecutionWorkspaceSource} from '../../src/agent/execution-workspace-capture.mts';
 import type {FileChange, FileVersion, WorkspaceIdentity} from '@research-assistant/agent-core/workspace';
-import {FileIndex, IndexFailure} from '../../src/agent/writing-workspace/index.mts';
-import {fromFiles} from '../../src/agent/writing-workspace/snapshot.mts';
+import {FileIndex, IndexFailure} from '../../src/agent/execution-workspace-capture/index.mts';
+import {fromFiles} from '../../src/agent/execution-workspace-capture/snapshot.mts';
 import {NativeFile} from '../../src/agent/instructions/directory.mts';
 import {DiskTarget, LeaseError} from '../../src/agent/workspace.mts';
-import {Error as WorkspaceError} from '../../src/agent/writing-submission/workspace.mts';
-import {WritingSubmissionError, WritingNativeError} from '../../src/agent/writing-submission.mts';
+import {Error as WorkspaceError} from '../../src/agent/workspace-submission/workspace.mts';
+import {WorkspaceSubmissionError, WorkspaceNativeError} from '../../src/agent/workspace-submission.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
-import {PreparedDiskChange, updateIndexWithSource} from '../../src/agent/writing-submission/workspace/disk-mutation.mts';
-import {DiskRestoration, checkPlan} from '../../src/agent/writing-submission/workspace/disk-restoration.mts';
-import {recoveryError} from '../../src/agent/writing-submission/workspace/apply-disk.mts';
-import {UndoCheckpointVersionSerde} from '../../src/agent/writing-submission/workspace/undo-checkpoint.mts';
+import {PreparedDiskChange, updateIndexWithSource} from '../../src/agent/workspace-submission/workspace/disk-mutation.mts';
+import {DiskRestoration, checkPlan} from '../../src/agent/workspace-submission/workspace/disk-restoration.mts';
+import {recoveryError} from '../../src/agent/workspace-submission/workspace/apply-disk.mts';
+import {UndoCheckpointVersionSerde} from '../../src/agent/workspace-submission/workspace/undo-checkpoint.mts';
 
 const hash = (bytes: string) => createHash('sha256').update(bytes).digest('hex');
 const version: FileVersion = {sha256: hash('before'), byte_size: 6n, executable: false};
 const original = () => new WorkspaceError('Lease', new LeaseError('Conflict'));
-function source(run: (db: Connection, operation: string) => Promise<void>): WritingWorkspaceSource {
+function source(run: (db: Connection, operation: string) => Promise<void>): ExecutionWorkspaceSource {
   return {
     snapshot: async () => {throw new Error('unexpected snapshot');}, readCheckpoint: async () => null,
     checkUnregistered: db => run(db, 'checkUnregistered'), checkRegistered: db => run(db, 'checkRegistered'),
@@ -50,8 +50,8 @@ function nativeSource() {
 }
 function hostError(value: unknown): NativeHostError {
   assert.ok(value instanceof WorkspaceError); assert.equal(value.kind, 'Submission');
-  assert.ok(value.original instanceof WritingSubmissionError); assert.equal(value.original.kind, 'Native');
-  assert.ok(value.original.original instanceof WritingNativeError); return value.original.original.original;
+  assert.ok(value.original instanceof WorkspaceSubmissionError); assert.equal(value.original.kind, 'Native');
+  assert.ok(value.original.original instanceof WorkspaceNativeError); return value.original.original.original;
 }
 
 test('file index clone retains its exact source and SQL connection for every original operation', async t => {

@@ -1,5 +1,5 @@
 import type {Connection} from '../../../storage/connection.mts';
-import type {QueueScopeTargetObservation} from '../../../notes/reading-source-questions.mts';
+import type {QueueScopeTargetObservation} from '../../../notes/linked-source-questions.mts';
 import {SqlRepositoryError} from '../../../agent/repository/sql-error.mts';
 import {QueueStorageError} from '../../../agent/repository/input-queue/error.mts';
 import type {QueueEditIntent} from './types.mts';

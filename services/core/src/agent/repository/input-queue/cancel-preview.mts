@@ -1,6 +1,6 @@
 // Original input_queue/cancel_preview.rs, c54f796: cancellation releases the claim and preserves input.
 import {CatalogError} from '@research-assistant/agent-core/conversation'; import {SubmissionError} from '@research-assistant/agent-core/submission'; import {QueueError, type InputQueue} from '@research-assistant/agent-core/input-queue'; import {isNilUuid} from '@research-assistant/agent-core/primitives'; import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import type {Connection} from '../../../storage/connection.mts'; import {SqlMutationError} from '../../../data-interface/sql-immediate/types.mts'; import {QueueStorageError, Snapshot, immediate, requireOpen, load} from '../input-queue.mts'; import * as writingSubmission from '../../writing-submission.mts';
+import type {Connection} from '../../../storage/connection.mts'; import {SqlMutationError} from '../../../data-interface/sql-immediate/types.mts'; import {QueueStorageError, Snapshot, immediate, requireOpen, load} from '../input-queue.mts'; import * as workspaceSubmission from '../../workspace-submission.mts';
 const refusal = (code: CatalogError['code']) => new SqlMutationError('Domain', new CatalogError(code));
 const command = (revision: bigint, input: string, preview: string): string => new TextDecoder().decode(encodeJsonValue([1n, revision, ['cancelPreview', input, preview]]));
 export function cancelPreviewChecked(db: Connection, conversation: string, request: string, revision: bigint, input: string, preview: string, authorize: (db: Connection) => Promise<void>): Promise<InputQueue> {
@@ -13,7 +13,7 @@ export async function readCancelPreviewReceipt(db: Connection, conversation: str
 }
 export async function cancelPreviewIn(db: Connection, conversation: string, request: string, revision: bigint, input: string, preview: string): Promise<InputQueue> {
   if ([conversation, request, input, preview].some(isNilUuid)) throw refusal('InvalidInput'); try {await requireOpen(db, conversation);} catch (cause) {throw domain(cause as QueueStorageError);}
-  let compact; try {compact = await writingSubmission.readCompactionRevisionIn(db, conversation, preview);} catch (cause) {if (!(cause instanceof writingSubmission.WritingSubmissionError)) throw cause; if (cause.kind === 'Input' && !(cause.original instanceof SubmissionError)) throw cause.original; throw refusal(cause.kind === 'Input' && cause.original instanceof SubmissionError && cause.original.code === 'Corrupt' ? 'Corrupt' : 'Unavailable');} if (compact !== null) throw refusal('Conflict');
+  let compact; try {compact = await workspaceSubmission.readCompactionRevisionIn(db, conversation, preview);} catch (cause) {if (!(cause instanceof workspaceSubmission.WorkspaceSubmissionError)) throw cause; if (cause.kind === 'Input' && !(cause.original instanceof SubmissionError)) throw cause.original; throw refusal(cause.kind === 'Input' && cause.original instanceof SubmissionError && cause.original.code === 'Corrupt' ? 'Corrupt' : 'Unavailable');} if (compact !== null) throw refusal('Conflict');
   return releasePreviewIn(db, conversation, request, revision, input, preview);
 }
 export async function releasePreviewIn(db: Connection, conversation: string, request: string, revision: bigint, input: string, preview: string): Promise<InputQueue> {

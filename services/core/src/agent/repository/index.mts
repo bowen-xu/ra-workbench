@@ -33,4 +33,4 @@ export * as projection from './projection.mts';
 export * as proposalApplications from './proposal-applications.mts';
 export * as proposalUndos from './proposal-undos.mts';
 export * as responsesState from './responses-state.mts';
-export * as writingStartInspection from './writing-start-inspection.mts';
+export * as writingStartInspection from './workspace-start-inspection.mts';

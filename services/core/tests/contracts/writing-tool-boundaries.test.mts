@@ -13,8 +13,8 @@ import type {StopRequest} from '../../src/agent/stop-hook-process.mts';
 import {ProcessRegistry} from '../../src/agent/process.mts';
 import {WorkspaceShellHost} from '../../src/agent/shell-tools/workspace-host.mts';
 import {GitWorkspaceService} from '../../src/agent/git.mts';
-import {GitTools} from '../../src/agent/writing-submission/tools/git.mts';
-import {WorkspaceTools, READ_CHANGE} from '../../src/agent/writing-submission/tools/workspace.mts';
+import {GitTools} from '../../src/agent/workspace-submission/tools/git.mts';
+import {WorkspaceTools, READ_CHANGE} from '../../src/agent/workspace-submission/tools/workspace.mts';
 import {Fixture, manifest} from '../original/agent/workspace/lease-fixture.mts';
 
 for (const kind of ['compaction', 'stop'] as const) {

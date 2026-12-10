@@ -17,7 +17,7 @@ import {domain as compactDomain, writing as compactWriting} from '../../src/agen
 import {domain as cancelDomain} from '../../src/agent/repository/input-queue/cancel-preview.mts';
 import {submission as previewSubmission, writing as previewWriting} from '../../src/agent/repository/input-queue/preview-prepare.mts';
 import {SqlMutationError} from '../../src/data-interface/sql-immediate/types.mts';
-import {WritingSubmissionError} from '../../src/agent/writing-submission.mts';
+import {WorkspaceSubmissionError} from '../../src/agent/workspace-submission.mts';
 import {ForkRequest, execute, executeStatus} from '../../src/agent/fork-commands.mts';
 import {BindingDto, CatalogMutationCommandError, CatalogCommandError} from '../../src/agent/catalog-commands.mts';
 import {SqliteConversationCatalog} from '../../src/agent/repository/catalog.mts';
@@ -39,19 +39,19 @@ test('shared queue mappings preserve the original finite input and storage class
 
 test('preview and compaction retain the original submission and unbound refusal codes', () => {
   for (const input of ['Conflict', 'InvalidInput', 'Corrupt', 'Unavailable'] as const) {
-    const error = new SubmissionError(input), writing = new WritingSubmissionError('Input', error);
+    const error = new SubmissionError(input), writing = new WorkspaceSubmissionError('Input', error);
     assert.equal(code(previewSubmission(error)), input); assert.equal(code(compactWriting(writing)), input); assert.equal(code(previewWriting(writing)), input);
     const queue = submissionError(error);
     assert.equal(queue.kind, input === 'Conflict' || input === 'InvalidInput' ? 'Queue' : input === 'Corrupt' ? 'Corrupt' : 'Storage');
   }
-  assert.equal(code(compactWriting(new WritingSubmissionError('Unbound'))), 'NotFound');
-  assert.equal(code(previewWriting(new WritingSubmissionError('Unbound'))), 'NotFound');
+  assert.equal(code(compactWriting(new WorkspaceSubmissionError('Unbound'))), 'NotFound');
+  assert.equal(code(previewWriting(new WorkspaceSubmissionError('Unbound'))), 'NotFound');
 });
 
 test('queue conversion entries reject foreign failures without consuming their identity', () => {
   const entries = [compactDomain, cancelDomain, submissionError, previewSubmission, compactWriting, previewWriting];
   for (const error of foreign()) for (const convert of entries) assert.throws(() => convert(error), value => Object.is(value, error));
-  const invalid = new WritingSubmissionError('Input', {code: 'Conflict'});
+  const invalid = new WorkspaceSubmissionError('Input', {code: 'Conflict'});
   for (const convert of [compactWriting, previewWriting]) assert.throws(() => convert(invalid), value => value === invalid);
 });
 

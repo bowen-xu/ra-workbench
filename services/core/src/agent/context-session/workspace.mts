@@ -48,14 +48,14 @@ export async function readDirectory(store: AppStore, conversation: string): Prom
   const provider = directoryProvider(store);
   if (provider !== null) {const guard = await store.connection(); let bound: string | null; try {bound = await boundDirectory(guard.raw, conversation, provider.kind);} finally {await guard.close();}
     if (bound === null) return null;
-    const rows = rowsOf(await provider.ask({question: 'title', id: bound})); const row = rows[0]; return row === undefined ? null : directory(row.id, row.title, store.manuscriptDirectory());}
-  const guard = await store.connection(); try {return await read(guard.raw, conversation, store.manuscriptDirectory());} finally {await guard.close();}
+    const rows = rowsOf(await provider.ask({question: 'title', id: bound})); const row = rows[0]; return row === undefined ? null : directory(row.id, row.title, store.workspaceResourceDirectory());}
+  const guard = await store.connection(); try {return await read(guard.raw, conversation, store.workspaceResourceDirectory());} finally {await guard.close();}
 }
 export const agentListContextDirectories = (store: AppStore) => listDirectories(store);
 export async function listDirectories(store: AppStore): Promise<Directory[]> {
   const provider = directoryProvider(store);
-  if (provider !== null) {const rows = rowsOf(await provider.ask({question: 'list'})); return rows.map(row => directory(row.id, row.title, store.manuscriptDirectory()));}
-  const guard = await store.connection(); try {const rows = await guard.raw.all("select id,title from manuscripts where status='active' order by title,id"); return rows.map(row => directory(String(row.id), String(row.title), store.manuscriptDirectory()));} catch {throw new CatalogCommandError('Unavailable');} finally {await guard.close();}
+  if (provider !== null) {const rows = rowsOf(await provider.ask({question: 'list'})); return rows.map(row => directory(row.id, row.title, store.workspaceResourceDirectory()));}
+  const guard = await store.connection(); try {const rows = await guard.raw.all("select id,title from manuscripts where status='active' order by title,id"); return rows.map(row => directory(String(row.id), String(row.title), store.workspaceResourceDirectory()));} catch {throw new CatalogCommandError('Unavailable');} finally {await guard.close();}
 }
 export async function changeIn(db: Connection, request: Change, watermark: bigint, root: string, ask: DirectoryAsk | null = null, requireRecovery?: () => void, kind = DIRECTORY_KIND): Promise<Directory | null> {
   // The package answers before Core takes the transaction; the swap stays Core's.
@@ -81,13 +81,13 @@ export async function setDirectory(store: AppStore, catalog: SqliteConversationC
       if (scoped === undefined) throw new CatalogCommandError('Unavailable');
       return await scoped(provider.kind, 'directory', async scope => {
         let first = true;
-        return changeIn(scope.db, request, snapshot.watermark, store.manuscriptDirectory(), question => {
+        return changeIn(scope.db, request, snapshot.watermark, store.workspaceResourceDirectory(), question => {
           if (first) {first = false; return scope.read(question);}
           return scope.readIn(question);
         }, () => scope.requireRecovery(), provider.kind);
       });
     }
     const guard = await store.connection();
-    try {return await changeIn(guard.raw, request, snapshot.watermark, store.manuscriptDirectory(), provider?.ask ?? null, undefined, provider?.kind ?? DIRECTORY_KIND);} finally {await guard.close();}
+    try {return await changeIn(guard.raw, request, snapshot.watermark, store.workspaceResourceDirectory(), provider?.ask ?? null, undefined, provider?.kind ?? DIRECTORY_KIND);} finally {await guard.close();}
   })(); return worker;
 }

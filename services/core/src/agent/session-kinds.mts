@@ -16,7 +16,7 @@ import type {AppStore} from '../storage/index.mts';
 import {hostInstructions} from './host-instructions.mts';
 import {coreBindingTargetQuery} from './binding-kinds.mts';
 import type {ContextSourceProviders} from './context-session/source-providers.mts';
-import {findNoteOwnersKind, observeNotePageSourced, observeReadingBlockPage} from '../notes/reading-source-questions.mts';
+import {findNoteOwnersKind, observeNotePageSourced, observeReadingBlockPage} from '../notes/linked-source-questions.mts';
 import type {Scope} from './kind-submission/scope.mts';
 import type {PreparationObservations} from './context-session/label-questions.mts';
 

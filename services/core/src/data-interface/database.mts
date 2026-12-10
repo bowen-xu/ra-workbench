@@ -15,11 +15,11 @@ import * as migrationOperation13 from './sql-immediate/steering-handoff-cancel.m
 import * as migrationOperation14 from './sql-immediate/steering-handoff-release.mts';
 import * as migrationOperation15 from './sql-immediate/steering-handoff-status.mts';
 import * as migrationOperation16 from './sql-immediate/task-settlement.mts';
-import * as migrationOperation17 from './sql-immediate/writing-prepare.mts';
+import * as migrationOperation17 from './sql-immediate/workspace-prepare.mts';
 import * as deletion from './sql-immediate/deletion.mts';
 import * as contextConfiguration from './sql-immediate/context-configuration.mts';
 import {inspectQueueStart} from './sql-immediate/queued-start-status.mts';
-import {inspectWritingStart} from './sql-immediate/writing-start-status.mts';
+import {inspectWorkspaceStart} from './sql-immediate/workspace-start-status.mts';
 import {inspectSubmissionStart, type StartInspection} from './sql-immediate/kind-start-status.mts';
 import {editInputQueue, inputQueueEditStatus} from './sql-immediate/queue-edit.mts';
 import type {QueueEditIntent} from './sql-immediate/queue-edit/types.mts';
@@ -163,7 +163,7 @@ export class Database implements AsyncDisposable {
   editInputQueue(...args: Tail<Parameters<typeof editInputQueue>>) {return editInputQueue(this, ...args);}
   inputQueueEditStatus(intent: QueueEditIntent) {return inputQueueEditStatus(this, intent);}
   inspectQueueStart(intent: Parameters<typeof inspectQueueStart>[1]) {return inspectQueueStart(this, intent);}
-  inspectWritingStart(intent: Parameters<typeof inspectWritingStart>[1]) {return inspectWritingStart(this, intent);}
+  inspectWorkspaceStart(intent: Parameters<typeof inspectWorkspaceStart>[1]) {return inspectWorkspaceStart(this, intent);}
   inspectSubmissionStart(intent: Parameters<typeof inspectSubmissionStart>[1]): Promise<StartInspection> {return inspectSubmissionStart(this, intent);}
   completeDeletedWorkspaceGc(original: string, conversation: string, lease: string) {return deletion.completeDeletedWorkspaceGc(this, original, conversation, lease);}
   deleteConversationsBatch(prepared: Parameters<typeof deletion.deleteConversationsBatch>[1]) {return deletion.deleteConversationsBatch(this, prepared);}
@@ -213,10 +213,10 @@ export class Database implements AsyncDisposable {
   recordTaskSettlement(...args: Tail<Parameters<typeof migrationOperation16.recordTaskSettlement>>) {return migrationOperation16.recordTaskSettlement(this, ...args);}
   inspectTaskRunSettlement(...args: Tail<Parameters<typeof migrationOperation16.inspectTaskRunSettlement>>) {return migrationOperation16.inspectTaskRunSettlement(this, ...args);}
   taskSettlementStatus(...args: Tail<Parameters<typeof migrationOperation16.taskSettlementStatus>>) {return migrationOperation16.taskSettlementStatus(this, ...args);}
-  replayWritingPrepare(...args: Tail<Parameters<typeof migrationOperation17.replayWritingPrepare>>) {return migrationOperation17.replayWritingPrepare(this, ...args);}
+  replayWorkspacePrepare(...args: Tail<Parameters<typeof migrationOperation17.replayWorkspacePrepare>>) {return migrationOperation17.replayWorkspacePrepare(this, ...args);}
   prepareWriting(...args: Tail<Parameters<typeof migrationOperation17.prepareWriting>>) {return migrationOperation17.prepareWriting(this, ...args);}
   prepareWritingContext(...args: Tail<Parameters<typeof migrationOperation17.prepareWritingContext>>) {return migrationOperation17.prepareWritingContext(this, ...args);}
-  writingPrepareStatus(...args: Tail<Parameters<typeof migrationOperation17.writingPrepareStatus>>) {return migrationOperation17.writingPrepareStatus(this, ...args);}
+  workspacePrepareStatus(...args: Tail<Parameters<typeof migrationOperation17.workspacePrepareStatus>>) {return migrationOperation17.workspacePrepareStatus(this, ...args);}
   logged(): boolean {return this.owner !== undefined;}
   write(command: JournalCommand, options: WriteOptions): Promise<WriteReceipt<bigint>> {
     if (this.closeTask !== undefined || !this.owner) return Promise.reject(new DataError('Unavailable'));

@@ -8,8 +8,8 @@ import {validatePath} from '@research-assistant/agent-core/workspace';
 import type {ContextText} from '@research-assistant/agent-core/submission';
 import type {Connection} from '../../storage/connection.mts';
 import type {AppStore} from '../../storage/index.mts';
-import {StaticManuscriptCatalog, type ContextCatalogSource, type ManuscriptCatalogReader} from '../context-catalog.mts';
-import type {WritingResourceSource, WritingScope} from '../writing-resources.mts';
+import {StaticManuscriptCatalog, type ContextCatalogSource, type WorkspaceCatalogReader} from '../context-catalog.mts';
+import type {WorkspaceResourceSource, WorkspaceScope} from '../workspace-resources.mts';
 import {Error} from './error.mts';
 import {ResourceSerde, type Part, type Resource, type Selection, materialize} from './sources.mts';
 import * as group from './group-scope.mts';
@@ -45,8 +45,8 @@ export async function recommendNote(db: Connection, candidate: Selection, readin
   if (row === undefined || (reading ?? Boolean(row.reading))) return candidate;
   return {label: `笔记 · ${row.title}`, resource: {kind: 'noteGroup', resourceId: id, newMemberAccess: 'readWrite', groupAccess: 'readWrite', parts: [part(candidate.resource, '正文')]}};
 }
-export function search(source: ContextCatalogSource, db: Connection, query: string, writing: WritingResourceSource | null, answered?: CatalogSearchAnswers): Promise<Selection[]> {const manuscripts = new StaticManuscriptCatalog(source, writing); return searchWithReaders(db, query, source.searchManuscripts === null ? null : manuscripts, answered);}
-export async function searchWithReaders(db: Connection, query: string, manuscripts: ManuscriptCatalogReader | null, answered?: CatalogSearchAnswers): Promise<Selection[]> {
+export function search(source: ContextCatalogSource, db: Connection, query: string, writing: WorkspaceResourceSource | null, answered?: CatalogSearchAnswers): Promise<Selection[]> {const manuscripts = new StaticManuscriptCatalog(source, writing); return searchWithReaders(db, query, source.searchManuscripts === null ? null : manuscripts, answered);}
+export async function searchWithReaders(db: Connection, query: string, manuscripts: WorkspaceCatalogReader | null, answered?: CatalogSearchAnswers): Promise<Selection[]> {
   if (Buffer.byteLength(query) > 512) throw new Error('InvalidInput'); const rows: Selection[] = [];
   if (answered?.primaryGroups !== undefined) {
     for (const candidate of answered.primaryGroups) {
@@ -63,7 +63,7 @@ export async function searchWithReaders(db: Connection, query: string, manuscrip
   if (answered?.primaryGroups !== undefined) {const label = '全局阅读模板（新建草稿）'; if (query === '' || label.includes(query)) rows.push({label, resource: {kind: 'templateCatalog', resourceId: structured.TEMPLATE_CATALOG_ID, access: 'readOnly'}});}
   return rows;
 }
-export async function validatePartsWithScope(db: Connection, owner: Resource, id: string, parts: readonly Part[], writing: WritingScope | null, ownership?: OwnershipAnswers): Promise<void> {
+export async function validatePartsWithScope(db: Connection, owner: Resource, id: string, parts: readonly Part[], writing: WorkspaceScope | null, ownership?: OwnershipAnswers): Promise<void> {
   if (parts.length === 0 && !group.isDynamic(owner) || parts.length > 256 || owner.kind === 'noteGroup' && owner.newMemberAccess !== null && owner.groupAccess === null) throw new Error('InvalidInput');
   const provided = ownership?.providedKinds?.has(owner.kind) ?? false;
   if (owner.kind === 'manuscript' && !provided) {if (writing === null) throw new Error('Unavailable'); try {writing = await writing.require();} catch (cause) {if (cause instanceof ContextCatalogReadError) throw Error.fromCatalog(cause); throw cause;}} const keys = new Set<string>();

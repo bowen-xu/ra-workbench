@@ -85,7 +85,7 @@ test('queue writing submission and context start inspections report cached uncer
   const common = {conversationId: conversation, requestId: operation, contextSnapshotId: input, model: model[0], manuscriptId: input};
   const reads = [
     () => f.database.inspectQueueStart({...common, inputId: input, expectedRevision: 0n, mode: 'deepSeekNonThinking'}),
-    () => f.database.inspectWritingStart({...common, compactRevision: null}),
+    () => f.database.inspectWorkspaceStart({...common, compactRevision: null}),
     () => f.database.inspectSubmissionStart({conversationId: conversation, requestId: operation, contextSnapshotId: input, model: model[0]}),
     () => f.database.inspectContextStart({conversationId: conversation, requestId: operation, contextSnapshotId: input, queue: null, resumeQueue: false}),
   ];

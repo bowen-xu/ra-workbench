@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {RequestSerde, type Request} from '../../src/agent/writing-application-commands.mts';
+import {RequestSerde, type Request} from '../../src/agent/workspace-application-commands.mts';
 
 test('writing application schema retains its original field dictionary and empty checkpoint defaults', () => {
   const id = '10000000-0000-4000-8000-000000000001';

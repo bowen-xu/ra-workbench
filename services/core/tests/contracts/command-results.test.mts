@@ -8,7 +8,7 @@ import {StartResponse, StartResponseSerde} from '../../src/agent/submission-resp
 import {SqlImmediateDiagnostic, SqlImmediateDiagnosticSerde} from '../../src/data-interface/sql-immediate/types.mts';
 import {SaveStatusSerde, ConfigurationEnvironmentSerde, StartStatusSerde, HandoffResolutionSerde} from '../../src/agent/context-session/command-results.mts';
 import {CatalogMutationProofDto} from '../../src/agent/catalog-commands.mts';
-import {startStatusResponseSerde} from '../../src/agent/writing-start/status.mts';
+import {startStatusResponseSerde} from '../../src/agent/workspace-start/status.mts';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 
 const id = '20000000-0000-4000-8000-000000000001';

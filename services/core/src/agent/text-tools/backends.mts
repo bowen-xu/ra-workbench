@@ -11,7 +11,7 @@ import {FileBackend} from './file.mts';
 import {NoteBackend} from './note.mts';
 import {PluginTextBackend} from './plugin-text-backend.mts';
 import * as systemDocuments from '../../system-documents/index.mts';
-import type {OwnedWritingScope} from '../writing-resources.mts';
+import type {OwnedWorkspaceScope} from '../workspace-resources.mts';
 import {ResourceTools} from '../context-session/resource-tools.mts';
 import {extractNoteAddressIds, observeAddressRoots, observeBlockPages} from '../context-session/note-target-questions.mts';
 import * as addresses from './addresses.mts';
@@ -47,7 +47,7 @@ export async function ensureFileOwnerForCall(self: TextTools, call: ToolCall) {
 export function fileBackend(self: TextTools) {return new FileBackend(self.store, self.record, null, self.fileWorkspace);}
 export async function backend(self: TextTools, pathValue: string) {return backendWithScope(self, pathValue, null);}
 
-export async function backendWithScope(self: TextTools, pathValue: string, scope: OwnedWritingScope | null): Promise<TextBackend> {
+export async function backendWithScope(self: TextTools, pathValue: string, scope: OwnedWorkspaceScope | null): Promise<TextBackend> {
   if (pathValue.startsWith('source://')) {
     const parts = address.parse(pathValue);
     const pluginProvider = self.store.textResources()?.matchPath(pathValue) ?? null;

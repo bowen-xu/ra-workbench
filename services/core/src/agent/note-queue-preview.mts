@@ -10,7 +10,7 @@ import {ResponseSerde as QueueResponseSerde, validateScope, authorizeScope, obse
 import {authorizeRecord} from './note-queue-admission.mts';
 import * as submission from './note-submission.mts';
 import {Selection} from './note-submission/source.mts';
-import * as readingSubmission from './reading-note-submission.mts';
+import * as readingSubmission from './linked-note-submission.mts';
 import * as contract from './queue-contract.mts';
 import * as inputQueue from './repository/input-queue.mts';
 export type Submission = {kind: 'note'; request: submission.PrepareRequest} | {kind: 'readingNote'; request: readingSubmission.PrepareRequest};

@@ -3,7 +3,7 @@ import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wir
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
 import {type ProviderCapabilities, ProviderCapabilitiesSerde} from "./provider/model.wire.mts";
-import {type LlmModelSelection, LlmModelSelectionSerde} from "./reading-contracts.wire.mts";
+import {type LlmModelSelection, LlmModelSelectionSerde} from "./structured-contracts.wire.mts";
 import {type LlmModelSelectionDraft, LlmModelSelectionDraftSerde} from "@research-assistant/workbench-backend-sdk/generation";
 
 export interface AiRunProgressEvent {

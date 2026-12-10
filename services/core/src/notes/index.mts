@@ -52,7 +52,7 @@ export * as agentContext from './agent-context.mts';
 export * as agentRewrite from './agent-rewrite.mts';
 export * as assets from './assets.mts';
 export * as draft from './draft.mts';
-export * as readingAgentContext from './reading-agent-context.mts';
+export * as readingAgentContext from './linked-agent-context.mts';
 export * as textView from './text-view/index.mts';
 export * as documentAnalysis from './document-analysis.mts';
 export * as documentValidation from './document-validation.mts';

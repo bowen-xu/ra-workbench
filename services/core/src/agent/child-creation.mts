@@ -8,7 +8,7 @@ export * as status from './child-creation/status.mts';
 export type Host = 'Writing' | 'Paper' | 'Note';
 export const Host = {Writing: 'Writing', Paper: 'Paper', Note: 'Note'} as const;
 function toolChildId(turnId: string, callId: string, prefix: string): string {return uuidV5(turnId, Buffer.concat([Buffer.from(prefix), Buffer.from(callId)]));}
-export const writingToolChildId = (turn: string, call: string): string => toolChildId(turn, call, 'agent.writing_child.tool_call:v1:');
+export const workspaceToolChildId = (turn: string, call: string): string => toolChildId(turn, call, 'agent.writing_child.tool_call:v1:');
 export const paperToolChildId = (turn: string, call: string): string => toolChildId(turn, call, 'agent.reading_child.tool_call:v1:');
 export const noteToolChildId = (turn: string, call: string): string => toolChildId(turn, call, 'agent.note_child.tool_call:v1:');
 export function intent(id: string, binding: ConversationBinding, host: Host): CreateBoundConversation {return {operation_id: uuidV5(id, Buffer.from(host === 'Writing' ? 'agent.writing_child.create_bound:v1' : host === 'Paper' ? 'agent.reading_child.create_bound:v1' : 'agent.note_child.create_bound:v1')), id, binding: structuredClone(binding)};}

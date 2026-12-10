@@ -6,7 +6,7 @@ import type {AgentModelResolver} from '../model.mts';
 import type {AgentSessionService} from '../service.mts';
 import type {AgentExecutionProfile} from '../execution-profile.mts';
 import {CompactionCommandError, type Host} from '../compaction-commands.mts';
-import {compactionToolCatalog} from '../writing-submission.mts';
+import {compactionToolCatalog} from '../workspace-submission.mts';
 import {RejectingToolExecutor} from '../composed-tools.mts';
 import {registrationWithHooks, type HostTools} from '../host-execution.mts';
 import * as noteTools from '../note-tools.mts';

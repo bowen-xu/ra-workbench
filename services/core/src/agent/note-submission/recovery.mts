@@ -3,7 +3,7 @@ import {defineSerde, normalizeUuid} from '@research-assistant/workbench-backend-
 import {toU64} from '@research-assistant/workbench-backend-sdk/integers';
 import {isNilUuid} from '@research-assistant/agent-core/primitives';
 import type {AppStore} from '../../storage/index.mts';
-import {observeNoteSessionTargetFromStore} from '../../notes/reading-source-questions.mts';
+import {observeNoteSessionTargetFromStore} from '../../notes/linked-source-questions.mts';
 import {ConfirmationSerde, type Confirmation} from '../queue-contract.mts';
 import {Error, readTransaction} from '../note-submission.mts';
 import {Resource} from './source.mts';

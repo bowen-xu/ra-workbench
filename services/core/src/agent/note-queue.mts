@@ -14,7 +14,7 @@ import {
   observeNoteSessionTargetFromStore,
   observeQueueScopeTargetFromStore,
   type NoteSessionTargetObservation,
-} from '../notes/reading-source-questions.mts';
+} from '../notes/linked-source-questions.mts';
 export {Scope};
 export function validateScope(scope: Scope, conversation: string): void {if (isNilUuid(conversation) || isNilUuid(Scope.resource(scope).id())) throw new contract.CommandError('Invalid');}
 export async function authorizeScope(scope: Scope, db: Connection, conversation: string, observed?: NoteSessionTargetObservation): Promise<void> {try {await Scope.resource(scope).checkBinding(db, conversation, observed);} catch (cause) {throw new inputQueue.QueueStorageError(cause instanceof SubmissionError && cause.kind === 'Unbound' ? 'Closed' : 'Storage');}}

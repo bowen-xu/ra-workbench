@@ -75,18 +75,18 @@ test('context proof corruption blocks write admission while retaining exact oper
 });
 test('known source rejection rolls back, while unknown source unwind retains its identity and transaction', async t => {
   const f = await fixture(t), command = intent();
-  const known = t.mock.method(f.store, 'writingResourceSource', () => {throw new ContextSessionError('Budget');});
+  const known = t.mock.method(f.store, 'workspaceResourceSource', () => {throw new ContextSessionError('Budget');});
   await assert.rejects(prepareContextOwned(f.database, command, f.source), cause => cause instanceof SqlImmediateFailure && cause.kind === 'Invalid' && cause.diagnostic()?.safeCause === 'context_prepare_budget');
   assert.equal(f.sql.inTransaction, false); await f.database.withGuard(async () => {}); known.mock.restore();
-  const original = Symbol('source unwind'); t.mock.method(f.store, 'writingResourceSource', () => {throw original;}); f.expectRecovery();
+  const original = Symbol('source unwind'); t.mock.method(f.store, 'workspaceResourceSource', () => {throw original;}); f.expectRecovery();
   await assert.rejects(prepareContextOwned(f.database, command, f.source), cause => cause === original); assert.equal(f.sql.inTransaction, true); await assert.rejects(f.database.lock());
 });
 test('native catalog scope failure retains the actual diagnostic after SQL rollback', async t => {
   const f = await fixture(t), {ContextCatalogFailure} = await import('../../src/agent/context-catalog.mts');
-  const {WritingContextReader} = await import('../../src/agent/writing-context.mts'), {prepareContextWithReader, ContextPrepareScopeFailure} = await import('../../src/data-interface/sql-immediate/context-prepare/mutation.mts');
+  const {WorkspaceContextReader} = await import('../../src/agent/workspace-context.mts'), {prepareContextWithReader, ContextPrepareScopeFailure} = await import('../../src/data-interface/sql-immediate/context-prepare/mutation.mts');
   const catalog = new ContextCatalogFailure({code: 'synthetic_catalog', message: 'synthetic resource unavailable', packageKey: 'synthetic-package', phase: 'catalog', safeCause: 'resource_missing', resourceId: null, resourceVersion: null, sqliteCode: null, sqliteExtendedCode: null});
-  t.mock.method(f.store, 'writingResourceSource', () => {throw new ContextSessionError('NativeCatalogUnavailable', catalog);});
-  const reader = new class extends WritingContextReader {async selected(): Promise<never> {throw new Error('unexpected source read');} async currentFile(): Promise<never> {throw new Error('unexpected file read');}}();
+  t.mock.method(f.store, 'workspaceResourceSource', () => {throw new ContextSessionError('NativeCatalogUnavailable', catalog);});
+  const reader = new class extends WorkspaceContextReader {async selected(): Promise<never> {throw new Error('unexpected source read');} async currentFile(): Promise<never> {throw new Error('unexpected file read');}}();
   const result = await prepareContextWithReader(f.database, intent(), f.source, reader); assert.ok(result instanceof ContextPrepareScopeFailure); assert.equal(result.catalog, catalog); assert.equal(result.error.kind, 'Unavailable'); assert.equal(f.sql.inTransaction, false); await f.database.withGuard(async () => {});
 });
 
@@ -135,7 +135,7 @@ for (const [kind, classification, reason] of [
 
 for (const [writing, expected] of [['invalidInput', 'Invalid'], ['conflict', 'Conflict'], ['unavailable', 'Unavailable'], ['budget', 'Invalid']] as const) test(`writing materialization ${writing} retains the original context failure through SQL rollback`, async t => {
   const f = await fixture(t), {MaterializationError} = await import('../../src/agent/context-session/sources.mts'), {Flow} = await import('../../src/ai/structured-resource-validation/flow.mts');
-  t.mock.method(f.store, 'writingResourceSource', () => {throw new MaterializationError('Writing', Flow.original(writing));});
+  t.mock.method(f.store, 'workspaceResourceSource', () => {throw new MaterializationError('Writing', Flow.original(writing));});
   await assert.rejects(prepareContextOwned(f.database, intent(), f.source), cause => cause instanceof SqlImmediateFailure && cause.kind === expected);
   assert.equal(f.sql.inTransaction, false); await f.database.withGuard(async () => {});
 });

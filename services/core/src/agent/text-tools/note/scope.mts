@@ -3,7 +3,7 @@ import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import {decodeJsonValue,type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {NoteDocument,NoteDocumentBlock} from '../../../notes/model.mts';
-import type {NoteSessionTargetObservation} from '../../../notes/reading-source-questions.mts';
+import type {NoteSessionTargetObservation} from '../../../notes/linked-source-questions.mts';
 import type {Connection} from '../../../storage/connection.mts';
 import type {NoteTargetObservations} from '../../context-session/note-target-questions.mts';
 import {NoteBackend,address} from '../note.mts';

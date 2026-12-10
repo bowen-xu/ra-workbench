@@ -12,13 +12,13 @@ import {SubmissionInputSerde, type ContextText} from '@research-assistant/agent-
 import {PluginDeclaredError} from '../../src/plugin-data/errors.mts';
 import {ParticipantError, createDefaultParticipantRegistry, type ParticipantContext, type PluginParticipantRegistry} from '../../src/plugin-data/participants/index.mts';
 import {SqlImmediateFailure} from '../../src/data-interface/sql-immediate/types.mts';
-import {materializationError} from '../../src/data-interface/sql-immediate/writing-prepare/mutation.mts';
-import type {WritingPrepareIntent} from '../../src/data-interface/sql-immediate/writing-prepare/types.mts';
+import {materializationError} from '../../src/data-interface/sql-immediate/workspace-prepare/mutation.mts';
+import type {WorkspacePrepareIntent} from '../../src/data-interface/sql-immediate/workspace-prepare/types.mts';
 import {Flow} from '../../src/ai/structured-resource-validation/flow.mts';
 import {SessionKindProviders, type SessionAdmittedTarget, type SessionBindingTarget, type SessionKindRunner, type SessionScopeCheck} from '../../src/agent/session-kinds.mts';
-import {materializeSubmissionWithContext, type FrozenWritingModel, type WritingSubmissionRequest} from '../../src/agent/writing-submission.mts';
+import {materializeSubmissionWithContext, type FrozenWorkspaceModel, type WorkspaceSubmissionRequest} from '../../src/agent/workspace-submission.mts';
 import {RetrievalSelection} from '../../src/agent/retrieval-context.mts';
-import {PrepareRequestSerde} from '../../src/agent/writing-commands.mts';
+import {PrepareRequestSerde} from '../../src/agent/workspace-submission-commands.mts';
 import type {Connection} from '../../src/storage/connection.mts';
 import type {AppStore} from '../../src/storage/index.mts';
 import type {ConfirmedWorkspace} from '../../src/agent/repository/execution-workspaces.mts';
@@ -168,14 +168,14 @@ async function prepareWriting(db: Connection, context: ParticipantContext, store
   if (model === undefined) throw new PluginDeclaredError('unavailable', 'the preparation has no model', {safeCause: 'writing_preparation_unavailable'});
   const payloadRetrieval = request.retrieval;
   const retrieval = payloadRetrieval === null || payloadRetrieval === undefined ? null : new RetrievalSelection(payloadRetrieval.traceId, payloadRetrieval.query);
-  const writingRequest = {...request, model: null, userInput: (request as {userInput?: readonly unknown[]}).userInput ?? [], resources: request.resources ?? [], retrieval} as unknown as WritingSubmissionRequest;
-  const frozen: FrozenWritingModel = {identity: {...model}, reasoningEffort: (host as {reasoningEffort?: string | null}).reasoningEffort ?? null, serviceTier: (host as {serviceTier?: string | null}).serviceTier ?? null};
+  const writingRequest = {...request, model: null, userInput: (request as {userInput?: readonly unknown[]}).userInput ?? [], resources: request.resources ?? [], retrieval} as unknown as WorkspaceSubmissionRequest;
+  const frozen: FrozenWorkspaceModel = {identity: {...model}, reasoningEffort: (host as {reasoningEffort?: string | null}).reasoningEffort ?? null, serviceTier: (host as {serviceTier?: string | null}).serviceTier ?? null};
   let input;
   try {input = await materializeSubmissionWithContext(db, store, writingRequest, frozen, null, {resource: manuscript});}
   catch (cause) {
     // The refusal as the host's own materialization classified it — the class, the materialization's phase and its cause, at this transaction's fence. Anything it did not classify is not the preparation's to declare.
     const refused = cause instanceof Flow && cause.kind === 'fail' ? cause.failure.error : cause;
-    const command = {operation: () => stated.requestId} as unknown as WritingPrepareIntent;
+    const command = {operation: () => stated.requestId} as unknown as WorkspacePrepareIntent;
     throw declared(materializationError(command, context.fence, refused));
   }
   if (input.context.length === 0) throw new PluginDeclaredError('invalid', 'the context is empty', {safeCause: 'writing_context_invalid', phase: 'writing-prepare-materialize'});

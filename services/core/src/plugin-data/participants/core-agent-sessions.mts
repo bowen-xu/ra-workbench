@@ -1,6 +1,6 @@
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {latestPreparedScopeIn} from '../../agent/repository/execution-workspaces.mts';
-import {publishRevisionInTransaction} from '../../agent/writing-submission/workspace/publication.mts';
+import {publishRevisionInTransaction} from '../../agent/workspace-submission/workspace/publication.mts';
 import {ParticipantError, requirePayloadObject, requirePayloadString, type ParticipantContext, type PluginParticipantRegistry} from './index.mts';
 import {coreAgentSessionsPreparationActions} from './core-agent-sessions-preparation.mts';
 

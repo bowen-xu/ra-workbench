@@ -6,13 +6,13 @@ import {Failure, Flow, FailureCause} from '../../src/ai/structured-resource-vali
 import {BoundaryError, BoundaryFailure, OwnedTransaction, settleWith, confirmWith} from '../../src/hbs-storage/boundary.mts';
 import {PluginDataError} from '../../src/data-interface/plugin-resources.mts';
 import {SafeDatabaseError} from '../../src/runtime-plugins/native/safe-database-error.mts';
-import {Error as WorkspaceError} from '../../src/agent/writing-submission/workspace.mts';
-import {Error as CommandError} from '../../src/agent/writing-workspace-commands.mts';
-import {error as workspaceCommandError, sourceError} from '../../src/agent/writing-workspace-commands.mts';
-import {error as applicationError} from '../../src/agent/writing-application-commands/native.mts';
+import {Error as WorkspaceError} from '../../src/agent/workspace-submission/workspace.mts';
+import {Error as CommandError} from '../../src/agent/workspace-commands.mts';
+import {error as workspaceCommandError, sourceError} from '../../src/agent/workspace-commands.mts';
+import {error as applicationError} from '../../src/agent/workspace-application-commands/native.mts';
 import {WorkspaceError as BindingError} from '../../src/agent/repository/execution-workspaces.mts';
 import {LeaseError} from '../../src/agent/workspace.mts';
-import {WritingSubmissionError, WritingNativeError} from '../../src/agent/writing-submission.mts';
+import {WorkspaceSubmissionError, WorkspaceNativeError} from '../../src/agent/workspace-submission.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
 import {isJsonObject} from '@research-assistant/agent-core/primitives';
 
@@ -85,7 +85,7 @@ test('writing command errors retain every original binding and recovery classifi
     [new WorkspaceError('NotFound'), 'NotFound'], [new WorkspaceError('RecoveryRequired'), 'RecoveryRequired'],
     [new WorkspaceError('Storage'), 'Unavailable'], [new WorkspaceError('Binding', new BindingError('Conflict')), 'Conflict'],
     [new WorkspaceError('Binding', new BindingError('Denied')), 'Denied'], [new WorkspaceError('Binding', new BindingError('Storage')), 'Unavailable'],
-    [new WorkspaceError('Submission', new WritingSubmissionError('Unbound')), 'Denied'],
+    [new WorkspaceError('Submission', new WorkspaceSubmissionError('Unbound')), 'Denied'],
   ] as const) assert.equal(workspaceCommandError(cause).kind, expected);
   const conflict = new WorkspaceError('Lease', new LeaseError('Conflict'));
   assert.equal(applicationError(conflict).kind, 'Conflict'); assert.equal(workspaceCommandError(conflict).kind, 'Unavailable');
@@ -95,7 +95,7 @@ test('writing command errors retain every original binding and recovery classifi
 test('writing source errors retain the original Native owner and both request scopes', () => {
   const native = NativeHostError.forPlugin('native.project', 'fixture_native', 'safe writing source').package('a'.repeat(64));
   native.instanceId = 'instance'; native.requestId = 'native-request';
-  const submission = WritingSubmissionError.fromNative(native); assert.ok(submission.original instanceof WritingNativeError);
+  const submission = WorkspaceSubmissionError.fromNative(native); assert.ok(submission.original instanceof WorkspaceNativeError);
   const cause = new WorkspaceError('Submission', submission), error = sourceError(cause, 'conversation', 'manuscript', 'operation', workspaceCommandError);
   assert.equal(error.kind, 'Source'); assert.ok(error.original); assert.equal(error.original.original, submission.original);
   assert.deepEqual(error.original.identities, {conversationId: 'conversation', manuscriptId: 'manuscript', operationId: 'operation'});
@@ -117,6 +117,6 @@ test('unexpected writing exceptions and invalid nested owners propagate unchange
   for (const cause of sources) for (const convert of [workspaceCommandError, applicationError, (cause: unknown) => sourceError(cause, 'conversation', 'manuscript', 'operation', workspaceCommandError)]) check(() => convert(cause), cause);
   for (const cause of [new WorkspaceError('Binding', new Error('unexpected')), new WorkspaceError('Submission', new Error('unexpected'))]) check(() => workspaceCommandError(cause), cause);
   const lease = new WorkspaceError('Lease', {code: 'Conflict'}); check(() => applicationError(lease), lease);
-  const native = new WorkspaceError('Submission', new WritingSubmissionError('Native', NativeHostError.new('fixture', 'safe')));
+  const native = new WorkspaceError('Submission', new WorkspaceSubmissionError('Native', NativeHostError.new('fixture', 'safe')));
   check(() => sourceError(native, 'conversation', 'manuscript', 'operation', workspaceCommandError), native);
 });

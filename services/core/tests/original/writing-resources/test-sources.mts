@@ -5,11 +5,11 @@ import {createHash} from 'node:crypto';
 import {readTextFile} from '../../../src/scoped-text-files/legacy.mts';
 import {FileKindPolicyV1Serde,fileKindPolicyIsTextPath,type FileKindPolicyV1} from '@research-assistant/workbench-backend-sdk/writing-file';
 import type {ContextText} from '@research-assistant/agent-core/submission';
-import type {WritingContextRequest,WritingContextSource} from '../../../src/agent/writing-context.mts';
+import type {WorkspaceContextRequest,WritingContextSource} from '../../../src/agent/workspace-context.mts';
 import type {FileVersion,WorkspaceIdentity} from '@research-assistant/agent-core/workspace';
-import type {WritingWorkspaceRequest,WritingWorkspaceSnapshot,WritingWorkspaceSource} from '../../../src/agent/writing-workspace.mts';
-import {fromFiles} from '../../../src/agent/writing-workspace/snapshot.mts';
-import {sourceDirectory,type WritingResourceFile,type WritingResourceSource} from '../../../src/agent/writing-resources.mts';
+import type {ExecutionWorkspaceRequest,ExecutionWorkspaceSnapshot,ExecutionWorkspaceSource} from '../../../src/agent/execution-workspace-capture.mts';
+import {fromFiles} from '../../../src/agent/execution-workspace-capture/snapshot.mts';
+import {sourceDirectory,type WorkspaceResourceFile,type WorkspaceResourceSource} from '../../../src/agent/workspace-resources.mts';
 import {allArrays} from '../../../src/storage/positional-sql.mts';
 import type {Connection} from '../../../src/storage/connection.mts';
 const fixture = (name: string) => new URL('../resources/context-resources-v1/project_role/' + name, import.meta.url);
@@ -17,7 +17,7 @@ let policy: FileKindPolicyV1 | undefined;
 function fileKinds(): FileKindPolicyV1 {
   return policy ??= FileKindPolicyV1Serde.decode(readFileSync(fixture('project-file-kinds.v1.json')));
 }
-export function source(): WritingResourceSource {
+export function source(): WorkspaceResourceSource {
   return {sourceDirectory, isTextPath: path => fileKindPolicyIsTextPath(fileKinds(), path), listHostFiles, listTextPaths};
 }
 
@@ -31,7 +31,7 @@ export function contextSource(): WritingContextSource {
 }
 
 /** Static workspace source paired with the test context source. */
-export function workspaceSource(): WritingWorkspaceSource {
+export function workspaceSource(): ExecutionWorkspaceSource {
   return {snapshot: async (connection, root, scope, request) => {
       const files = await registeredFiles(connection, request.manuscriptId);
       return fromFiles(root, scope, request, files);
@@ -55,7 +55,7 @@ export function workspaceSource(): WritingWorkspaceSource {
     readCheckpoint: async () => null};
 }
 
-async function readSelected(connection: Connection, root: string, request: WritingContextRequest): Promise<readonly ContextText[]> {
+async function readSelected(connection: Connection, root: string, request: WorkspaceContextRequest): Promise<readonly ContextText[]> {
   const output: ContextText[] = [];
   for (const file of request.files) {
     if (!fileKindPolicyIsTextPath(fileKinds(), file.relativePath)) throw 'invalidInput';
@@ -97,7 +97,7 @@ async function registeredFiles(connection: Connection, manuscript: string): Prom
 async function registeredRow(connection: Connection, manuscript: string, path: string): Promise<RegisteredFile | undefined> {
   return await connection.get('select relative_path,file_kind as kind,byte_size,sha256,modified_at from manuscript_files where manuscript_id=?1 and relative_path=?2', [manuscript, path]) as RegisteredFile | undefined;
 }
-async function listHostFiles(connection: Connection, manuscript: string): Promise<readonly WritingResourceFile[]> {
+async function listHostFiles(connection: Connection, manuscript: string): Promise<readonly WorkspaceResourceFile[]> {
   try {
     const statement = await connection.prepare(readFileSync(fixture('project-files.v1.sql'), 'utf8'));
     try {

@@ -12,7 +12,7 @@ test('started_history_remains_observable_when_its_model_has_no_current_execution
 });
 test('original_prepared_fact_survives_queue_drift_and_reads_no_mutable_materialization',async()=>{
  const{f,intent,record}=await prepared();await f.edit({kind:'add',input:{id:randomUUID(),text:'later tail',userInput:[],origin:null}});await f.edit({kind:'pause'});
- await rm(path.join(f.store.manuscriptDirectory(),intent.manuscriptId,'source/main.tex'));const current=await f.queue(),before=await changes(f),inspection=await f.db.inspectQueueStart(intent);
+ await rm(path.join(f.store.workspaceResourceDirectory(),intent.manuscriptId,'source/main.tex'));const current=await f.queue(),before=await changes(f),inspection=await f.db.inspectQueueStart(intent);
  assert.equal(inspection.kind,'confirmed');if(inspection.kind!=='confirmed')throw new Error('confirmed');assert.equal(inspection.fact.kind,'Prepared');if(inspection.fact.kind!=='Prepared')throw new Error('prepared');assertRecord(inspection.fact.record,record);
  assert.equal(await changes(f),before);assert.ok((await f.queue()).equals(current));await f.close();
 });

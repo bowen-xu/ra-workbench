@@ -3,7 +3,7 @@ import {RetrievalContextError} from '../../../../src/agent/retrieval-context.mts
 import test from 'node:test';import assert from 'node:assert/strict';
 import {ExportCommandError,ExportRequest,ExportRequestSerde} from '../../../../src/agent/export-commands.mts';
 import {RetrievalSelection} from '../../../../src/agent/retrieval-context.mts';import {status} from '../../../../src/agent/subtask-commands.mts';
-import {RequestSerde as UndoRestorationRequestSerde} from '../../../../src/agent/writing-application-commands/undo-restoration.mts';import {from,to,id,nil,randomUUID} from './fixture.mts';
+import {RequestSerde as UndoRestorationRequestSerde} from '../../../../src/agent/workspace-application-commands/undo-restoration.mts';import {from,to,id,nil,randomUUID} from './fixture.mts';
 test('export_request_accepts_only_an_explicit_non_nil_conversation',()=>{const identity=id(1),valid={conversationId:identity};assert.equal(from(ExportRequestSerde,valid).identity(),identity);for(const invalid of [{},{conversationId:'invalid'},{conversationId:identity,destinationPath:'/tmp/file.json'},{conversationId:identity,resume:true}])assert.throws(()=>from(ExportRequestSerde,invalid));assert.throws(()=>new ExportRequest(nil).identity(),error=>error instanceof ExportCommandError&&error.kind==='InvalidInput');});
 test('selection_validation_is_bounded',()=>{new RetrievalSelection('trace-1','query').validate();assert.throws(()=>new RetrievalSelection('trace-1','\n').validate(),error=>error instanceof RetrievalContextError&&error.kind==='Invalid');});
 test('status_is_stable_for_projection',()=>{assert.equal(status('recovery_required'),'recovery_required');});

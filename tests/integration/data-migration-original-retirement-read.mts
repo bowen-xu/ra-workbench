@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {randomUUID} from 'node:crypto';
 import sqlite3 from '@appthreat/sqlite3';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {CancelStatusResponse,CancelStatusResponseSerde} from '../../services/core/src/agent/writing-queue-preview/cancel.mts';
+import {CancelStatusResponse,CancelStatusResponseSerde} from '../../services/core/src/agent/workspace-queue-preview/cancel.mts';
 import * as submissions from '../../services/core/src/agent/repository/submissions.mts';
 import * as inputQueue from '../../services/core/src/agent/repository/input-queue.mts';
 import {CompactionFixture,compactState} from './data-migration-original-compaction-fixture.mts';

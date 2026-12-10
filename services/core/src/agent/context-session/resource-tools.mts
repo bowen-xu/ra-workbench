@@ -12,7 +12,7 @@ import {ComposedToolExecutor} from '../composed-tools.mts';
 import * as sourceTools from '../source-tools.mts';
 import * as textTools from '../text-tools/index.mts';
 import {decodeObject} from '../tool-arguments.mts';
-import {nativeScopeForContext, WritingScope, type OwnedWritingScope} from '../writing-resources.mts';
+import {nativeScopeForContext, WorkspaceScope, type OwnedWorkspaceScope} from '../workspace-resources.mts';
 import {Error} from './error.mts';
 import {materialize, type Resource} from './sources.mts';
 import {resource} from './resource-grants.mts';
@@ -40,11 +40,11 @@ export function registration(store: AppStore, record: SubmissionRecord, existing
 export function registrationWithWorkspace(store: AppStore, record: SubmissionRecord, existing: OwnedToolRegistration, workspace: textTools.FileWorkspaceHandle): Promise<OwnedToolRegistration> {return registrationInner(store, record, existing, workspace);}
 function registrationInner(store: AppStore, record: SubmissionRecord, existing: OwnedToolRegistration, workspace: textTools.FileWorkspaceHandle): Promise<OwnedToolRegistration> {if (!record.input.context.some(source => resource(source) !== null)) return textRegistration(store, record, existing, workspace); const tools = new ResourceTools(store, record, null), [previous, executor] = existing.intoParts(), own = tools.definitions(), retained = previous.filter(definition => !own.some(tool => tool.name === definition.name && tool.namespace === definition.namespace)); return textRegistration(store, record, OwnedToolRegistration.new([...retained, ...own], new ComposedToolExecutor(tools, own, executor, retained)), workspace);}
 function textRegistration(store: AppStore, record: SubmissionRecord, existing: OwnedToolRegistration, workspace: textTools.FileWorkspaceHandle): Promise<OwnedToolRegistration> {return process.platform === 'darwin' && workspace !== null ? textTools.registrationWithWorkspace(store, record, existing, workspace) : textTools.registration(store, record, existing);}
-export async function noteAccess(store: AppStore, record: SubmissionRecord, db: Connection, page: string, write: boolean, scope: OwnedWritingScope | null, inventories?: InventoryAnswers, labels?: LabelAnswers, ownership?: OwnershipAnswers): Promise<boolean> {const tools = new ResourceTools(store, record, scope), entries = await tools.entries(db, labels, inventories, ownership); return entries.some(entry => {if (entry.resource?.kind !== 'note' || entry.resource.resourceId !== page) return false; if (!write) return true; try {if (entry.identity.anchor === null) return false; const anchor = decodeJsonValue(Buffer.from(entry.identity.anchor)); return isJsonObject(anchor) && anchor.contextAccess === 'readWrite';} catch {return false;}});}
+export async function noteAccess(store: AppStore, record: SubmissionRecord, db: Connection, page: string, write: boolean, scope: OwnedWorkspaceScope | null, inventories?: InventoryAnswers, labels?: LabelAnswers, ownership?: OwnershipAnswers): Promise<boolean> {const tools = new ResourceTools(store, record, scope), entries = await tools.entries(db, labels, inventories, ownership); return entries.some(entry => {if (entry.resource?.kind !== 'note' || entry.resource.resourceId !== page) return false; if (!write) return true; try {if (entry.identity.anchor === null) return false; const anchor = decodeJsonValue(Buffer.from(entry.identity.anchor)); return isJsonObject(anchor) && anchor.contextAccess === 'readWrite';} catch {return false;}});}
 export class ResourceTools extends ToolExecutor {
-  constructor(readonly store: AppStore, readonly record: SubmissionRecord, public scope: OwnedWritingScope | null = null) {super();}
+  constructor(readonly store: AppStore, readonly record: SubmissionRecord, public scope: OwnedWorkspaceScope | null = null) {super();}
   clone(): ResourceTools {return new ResourceTools(this.store, this.record, this.scope);}
-  writingScope() {const source = this.store.writingResourceSource(); return this.scope !== null ? WritingScope.Native(this.scope) : source === null ? null : WritingScope.Static(source);}
+  workspaceScope() {const source = this.store.workspaceResourceSource(); return this.scope !== null ? WorkspaceScope.Native(this.scope) : source === null ? null : WorkspaceScope.Static(source);}
   definitions(): ToolDefinition[] {
     const definitions = structuredClone(sourceTools.definitions(this.record));
     for (const [index, tool] of definitions.entries()) {

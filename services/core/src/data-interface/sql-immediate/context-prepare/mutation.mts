@@ -2,9 +2,9 @@ import type {Database} from '../../database.mts';
 import * as contextSession from '../../../agent/context-session.mts';
 import {ContextCatalogFailure} from '../../../agent/context-catalog.mts';
 import {MaterializationError} from '../../../agent/context-session/sources.mts';
-import {isWritingContextError} from '../../../agent/writing-context.mts';
-import type {WritingContextError} from '../../../agent/writing-context.mts';
-import type {WritingContextReader} from '../../../agent/writing-context.mts';
+import {isWorkspaceContextError} from '../../../agent/workspace-context.mts';
+import type {WorkspaceContextError} from '../../../agent/workspace-context.mts';
+import type {WorkspaceContextReader} from '../../../agent/workspace-context.mts';
 import {CatalogError} from '@research-assistant/agent-core/conversation';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {Flow} from '../../../ai/structured-resource-validation/flow.mts';
@@ -12,7 +12,7 @@ import type {SqlImmediateReceipt} from '../types.mts';
 import {SqlImmediateFailure, diagnostic} from '../types.mts';
 import {executeSql} from '../kernel.mts';
 import * as receipts from '../receipts.mts';
-import {SourcePause} from '../writing-source.mts';
+import {SourcePause} from '../workspace-source.mts';
 import {checkEpoch, identity, replayIn, prepareError, previewHash} from '../context-prepare.mts';
 import type {ContextPrepareIntent, ContextPrepareSource} from '../context-prepare.mts';
 export class ContextPrepareScopeFailure {
@@ -24,9 +24,9 @@ export async function prepareContextOwned(database: Database, command: ContextPr
   catch (flow) {if (flow instanceof Flow && flow.kind === 'fail') throw flow.failure.error; throw flow;}
 }
 export async function prepareContextWithReader(database: Database, command: ContextPrepareIntent, source: ContextPrepareSource,
-  writing: WritingContextReader): Promise<Prepared | ContextPrepareScopeFailure> {return prepareContextAttempt(database, command, source, writing);}
+  writing: WorkspaceContextReader): Promise<Prepared | ContextPrepareScopeFailure> {return prepareContextAttempt(database, command, source, writing);}
 async function prepareContextAttempt(database: Database, command: ContextPrepareIntent, source: ContextPrepareSource,
-  writing?: WritingContextReader): Promise<Prepared | ContextPrepareScopeFailure> {
+  writing?: WorkspaceContextReader): Promise<Prepared | ContextPrepareScopeFailure> {
   if (database !== source.store.sharedAgentConnection()) throw Flow.original(new SqlImmediateFailure('Domain', new CatalogError('InvalidInput')));
   let id; try {id = identity(command);} catch (cause) {throw Flow.original(cause);}
   let preview: contextSession.Preview | undefined; let scopeFailure: ContextCatalogFailure | undefined;
@@ -51,8 +51,8 @@ async function prepareContextAttempt(database: Database, command: ContextPrepare
       if (cause.kind === 'Writing') {
         if (!(cause.original instanceof Flow)) throw cause.original;
         throw cause.original.mapError((error: unknown) => {
-          if (!isWritingContextError(error)) throw error;
-          const mapped: Record<WritingContextError, contextSession.Error['kind']> = {invalidInput: 'InvalidInput', conflict: 'ConfirmationMismatch', unavailable: 'SourceUnavailable', budget: 'Budget'};
+          if (!isWorkspaceContextError(error)) throw error;
+          const mapped: Record<WorkspaceContextError, contextSession.Error['kind']> = {invalidInput: 'InvalidInput', conflict: 'ConfirmationMismatch', unavailable: 'SourceUnavailable', budget: 'Budget'};
           return prepareError(command, fence, new contextSession.Error(mapped[error]));
         });
       }

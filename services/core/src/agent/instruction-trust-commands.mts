@@ -16,7 +16,7 @@ export const TrustResponseSerde = defineSerde<TrustResponse>({kind: 'struct', de
 export class TrustCommandError extends Error {constructor(readonly kind: 'InvalidInput' | 'Conflict' | 'Unavailable') {super(kind); this.name = 'TrustCommandError';} toJSON() {return this.kind.slice(0, 1).toLowerCase() + this.kind.slice(1);}}
 export const TrustCommandErrorSerde = defineSerde<TrustCommandError>({kind: 'custom', read() {throw new Error('instruction trust error is serialize-only');}, write(value) {return (value as TrustCommandError).toJSON();}});
 function error(value: unknown): TrustCommandError {if (!(value instanceof trust.TrustError)) throw value;return new TrustCommandError(value.code === 'Conflict' ? 'Conflict' : 'Unavailable');}
-export async function root(store: AppStore, id: string): Promise<string> {try {return join(await realpath(store.manuscriptDirectory()), id, 'source');} catch {throw new TrustCommandError('Unavailable');}}
+export async function root(store: AppStore, id: string): Promise<string> {try {return join(await realpath(store.workspaceResourceDirectory()), id, 'source');} catch {throw new TrustCommandError('Unavailable');}}
 export async function read(store: AppStore, id: string): Promise<TrustResponse> {
   if (isNilUuid(id)) throw new TrustCommandError('InvalidInput'); let confirmed; try {confirmed = await trust.confirmed(store, id);} catch (cause) {throw error(cause);} let guard; try {guard = await store.connection();} catch {throw new TrustCommandError('Unavailable');}
   try {
@@ -44,5 +44,5 @@ export async function update(store: AppStore, request: UpdateRequest): Promise<T
     return {schemaVersion: 1, manuscriptId: id, revision, granted: request.granted, rootMatches: request.granted};
   } finally {await guard.close();}
 }
-export const agentReadManuscriptInstructionTrust = (store: AppStore, request: ReadRequest): Promise<TrustResponse> => commandWorker(() => read(store, request.manuscriptId), () => new TrustCommandError('Unavailable'));
-export const agentUpdateManuscriptInstructionTrust = (store: AppStore, request: UpdateRequest): Promise<TrustResponse> => commandWorker(() => update(store, request), () => new TrustCommandError('Unavailable'));
+export const agentReadWorkspaceInstructionTrust = (store: AppStore, request: ReadRequest): Promise<TrustResponse> => commandWorker(() => read(store, request.manuscriptId), () => new TrustCommandError('Unavailable'));
+export const agentUpdateWorkspaceInstructionTrust = (store: AppStore, request: UpdateRequest): Promise<TrustResponse> => commandWorker(() => update(store, request), () => new TrustCommandError('Unavailable'));

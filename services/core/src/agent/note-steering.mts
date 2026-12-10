@@ -12,7 +12,7 @@ import {read} from './repository/submissions.mts';
 import {prepare, confirmSkillResources} from './skills/steering.mts';
 import {SteerError, RecoveredInputSerde, type RecoveredInput, type SteerResponse} from './steering-contract.mts';
 import {validateRecord, Error as SubmissionError} from './note-submission.mts';
-import {observeNoteSessionTargetFromStore, type NoteSessionTargetObservation} from '../notes/reading-source-questions.mts';
+import {observeNoteSessionTargetFromStore, type NoteSessionTargetObservation} from '../notes/linked-source-questions.mts';
 export interface SteerRequest {conversationId: string; scope: Scope; turnId: string; inputId: string; text: string; userInput: readonly UserInput[]}
 export const SteerRequestSerde = defineSerde<SteerRequest>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, scope: {shape: ScopeSerde.shape}, turnId: {shape: {kind: 'uuid'}}, inputId: {shape: {kind: 'uuid'}}, text: {shape: {kind: 'string'}}, userInput: {shape: {kind: 'array', item: UserInputSerde.shape}, default: []}}});
 export interface RecoveryRequest {conversationId: string; scope: Scope; turnId: string}

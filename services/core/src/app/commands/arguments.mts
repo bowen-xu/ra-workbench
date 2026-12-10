@@ -50,43 +50,43 @@ import {UpdateRequestSerde as codec93} from "../../agent/instruction-trust-comma
 import {ScopeSerde as codec94} from "../../agent/compaction-hook-commands.mts";
 import {ApproveRequestSerde as codec95} from "../../agent/compaction-hook-commands.mts";
 import {RevokeRequestSerde as codec96} from "../../agent/compaction-hook-commands.mts";
-import {PrepareRequestSerde as codec97} from "../../agent/writing-commands.mts";
-import {RequestSerde as codec98} from "../../agent/writing-delivery-commands.mts";
-import {AcknowledgeSerde as codec99} from "../../agent/writing-delivery-commands.mts";
-import {ResultInputSerde as codec100} from "../../agent/writing-delivery-tool.mts";
-import {SuccessorResultSerde as codec101} from "../../agent/writing-delivery-tool.mts";
-import {RestoreRequestSerde as codec102} from "../../agent/writing-commands.mts";
-import {PrepareRequestSerde as codec103} from "../../agent/writing-workspace-commands.mts";
-import {PrepareNextRequestSerde as codec104} from "../../agent/writing-workspace-commands.mts";
-import {NextIdentitySerde as codec105} from "../../agent/writing-workspace-commands.mts";
-import {ScopeSerde as codec106} from "../../agent/writing-workspace-commands.mts";
-import {ConfirmationSerde as codec107} from "../../agent/writing-workspace-commands.mts";
-import {PublishRequestSerde as codec108} from "../../agent/writing-proposal-commands.mts";
-import {RequestSerde as codec109} from "../../agent/writing-application-commands.mts";
-import {RequestSerde as codec110} from "../../agent/writing-application-commands/restoration.mts";
-import {RequestSerde as codec111} from "../../agent/writing-application-commands/undo-restoration.mts";
-import {RequestSerde as codec112} from "../../agent/writing-application-commands/undo.mts";
-import {ScopeSerde as codec113} from "../../agent/writing-application-commands.mts";
-import {ListRequestSerde as codec114} from "../../agent/writing-application-commands/undo/discovery.mts";
-import {ListRequestSerde as codec115} from "../../agent/writing-application-commands/discovery.mts";
-import {ProposalRequestSerde as codec116} from "../../agent/writing-proposal-commands.mts";
-import {ProposalFileRequestSerde as codec117} from "../../agent/writing-proposal-commands.mts";
-import {HistoryRequestSerde as codec118} from "../../agent/writing-review-commands.mts";
-import {DiscardConfirmationSerde as codec119} from "../../agent/writing-discard-commands.mts";
-import {FileRequestSerde as codec120} from "../../agent/writing-review-commands.mts";
-import {StartRequestSerde as codec121} from "../../agent/writing-start.mts";
+import {PrepareRequestSerde as codec97} from "../../agent/workspace-submission-commands.mts";
+import {RequestSerde as codec98} from "../../agent/workspace-delivery-commands.mts";
+import {AcknowledgeSerde as codec99} from "../../agent/workspace-delivery-commands.mts";
+import {ResultInputSerde as codec100} from "../../agent/workspace-delivery-tool.mts";
+import {SuccessorResultSerde as codec101} from "../../agent/workspace-delivery-tool.mts";
+import {RestoreRequestSerde as codec102} from "../../agent/workspace-submission-commands.mts";
+import {PrepareRequestSerde as codec103} from "../../agent/workspace-commands.mts";
+import {PrepareNextRequestSerde as codec104} from "../../agent/workspace-commands.mts";
+import {NextIdentitySerde as codec105} from "../../agent/workspace-commands.mts";
+import {ScopeSerde as codec106} from "../../agent/workspace-commands.mts";
+import {ConfirmationSerde as codec107} from "../../agent/workspace-commands.mts";
+import {PublishRequestSerde as codec108} from "../../agent/workspace-proposal-commands.mts";
+import {RequestSerde as codec109} from "../../agent/workspace-application-commands.mts";
+import {RequestSerde as codec110} from "../../agent/workspace-application-commands/restoration.mts";
+import {RequestSerde as codec111} from "../../agent/workspace-application-commands/undo-restoration.mts";
+import {RequestSerde as codec112} from "../../agent/workspace-application-commands/undo.mts";
+import {ScopeSerde as codec113} from "../../agent/workspace-application-commands.mts";
+import {ListRequestSerde as codec114} from "../../agent/workspace-application-commands/undo/discovery.mts";
+import {ListRequestSerde as codec115} from "../../agent/workspace-application-commands/discovery.mts";
+import {ProposalRequestSerde as codec116} from "../../agent/workspace-proposal-commands.mts";
+import {ProposalFileRequestSerde as codec117} from "../../agent/workspace-proposal-commands.mts";
+import {HistoryRequestSerde as codec118} from "../../agent/workspace-review-commands.mts";
+import {DiscardConfirmationSerde as codec119} from "../../agent/workspace-discard-commands.mts";
+import {FileRequestSerde as codec120} from "../../agent/workspace-review-commands.mts";
+import {StartRequestSerde as codec121} from "../../agent/workspace-start.mts";
 import {StartRequestSerde as codec122} from "../../agent/compaction-commands.mts";
-import {SteerRequestSerde as codec123} from "../../agent/writing-steer.mts";
-import {RecoveryRequestSerde as codec124} from "../../agent/writing-steering-recovery.mts";
-import {ReadRequestSerde as codec125} from "../../agent/writing-queue.mts";
-import {EditRequestSerde as codec126} from "../../agent/writing-queue.mts";
-import {RequestSerde as codec127} from "../../agent/writing-queue-admissions.mts";
-import {QueuePreviewRequestSerde as codec128} from "../../agent/writing-queue-preview/prepare.mts";
-import {PrepareSerde as codec129} from "../../agent/writing-queued-compaction.mts";
-import {ReadSerde as codec130} from "../../agent/writing-queued-compaction.mts";
-import {SettleSerde as codec131} from "../../agent/writing-queued-compaction.mts";
-import {CancelRequestSerde as codec132} from "../../agent/writing-queue-preview/cancel.mts";
-import {QueuedStartRequestSerde as codec133} from "../../agent/writing-start.mts";
+import {SteerRequestSerde as codec123} from "../../agent/workspace-steer.mts";
+import {RecoveryRequestSerde as codec124} from "../../agent/workspace-steering-recovery.mts";
+import {ReadRequestSerde as codec125} from "../../agent/workspace-queue.mts";
+import {EditRequestSerde as codec126} from "../../agent/workspace-queue.mts";
+import {RequestSerde as codec127} from "../../agent/workspace-queue-admissions.mts";
+import {QueuePreviewRequestSerde as codec128} from "../../agent/workspace-queue-preview/prepare.mts";
+import {PrepareSerde as codec129} from "../../agent/workspace-queued-compaction.mts";
+import {ReadSerde as codec130} from "../../agent/workspace-queued-compaction.mts";
+import {SettleSerde as codec131} from "../../agent/workspace-queued-compaction.mts";
+import {CancelRequestSerde as codec132} from "../../agent/workspace-queue-preview/cancel.mts";
+import {QueuedStartRequestSerde as codec133} from "../../agent/workspace-start.mts";
 import {RenameRequestSerde as codec134} from "../../agent/catalog-commands.mts";
 import {CreateBoundRequestSerde as codec135} from "../../agent/catalog-commands.mts";
 import {RequestSerde as codec136} from "../../agent/child-creation/status.mts";
@@ -127,11 +127,11 @@ import {ScopeSerde as codec197} from "../../agent/note-review.mts";
 import {RequestSerde as codec198} from "../../agent/note-rejection.mts";
 import {RequestSerde as codec199} from "../../agent/note-application.mts";
 import {RequestSerde as codec200} from "../../agent/note-undo.mts";
-import {RequestSerde as codec201} from "../../notes/reading-agent-context.mts";
-import {PrepareRequestSerde as codec202} from "../../agent/reading-note-submission.mts";
-import {ReceiptSerde as codec203} from "../../agent/reading-note-submission.mts";
-import {StartRequestSerde as codec204} from "../../agent/reading-note-start.mts";
-import {RequestSerde as codec205} from "../../agent/reading-note-recovery.mts";
+import {RequestSerde as codec201} from "../../notes/linked-agent-context.mts";
+import {PrepareRequestSerde as codec202} from "../../agent/linked-note-submission.mts";
+import {ReceiptSerde as codec203} from "../../agent/linked-note-submission.mts";
+import {StartRequestSerde as codec204} from "../../agent/linked-note-start.mts";
+import {RequestSerde as codec205} from "../../agent/linked-note-recovery.mts";
 import {StartRequestSerde as codec206} from "../../agent/note-start.mts";
 import {WindowUsageRequestSerde as codec207} from "../../agent/context-usage-commands.mts";
 import {RequestSerde as codec208} from "../../agent/note-child-commands.mts";
@@ -172,34 +172,34 @@ import type * as source85 from "../../agent/resource-catalog.mts";
 import type * as source86 from "../../agent/resource-management.mts";
 import type * as source87 from "../../agent/host-execution.mts";
 import type * as source88 from "../../agent/subtask-commands.mts";
-import type * as source89 from "../../agent/writing-child-commands.mts";
+import type * as source89 from "../../agent/workspace-child-commands.mts";
 import type * as source90 from "../../agent/turn-commands.mts";
 import type * as source91 from "../../agent/mcp-commands.mts";
 import type * as source96 from "../../agent/instruction-trust-commands.mts";
 import type * as source97 from "../../agent/compaction-hook-commands.mts";
-import type * as source98 from "../../agent/writing-commands.mts";
-import type * as source99 from "../../agent/writing-delivery-commands.mts";
-import type * as source100 from "../../agent/writing-delivery-tool.mts";
-import type * as source101 from "../../agent/writing-workspace-commands.mts";
-import type * as source102 from "../../agent/writing-proposal-commands.mts";
-import type * as source103 from "../../agent/writing-application-commands.mts";
-import type * as source104 from "../../agent/writing-application-commands/restoration.mts";
-import type * as source105 from "../../agent/writing-application-commands/undo-restoration.mts";
-import type * as source106 from "../../agent/writing-application-commands/undo.mts";
-import type * as source107 from "../../agent/writing-application-commands/undo/discovery.mts";
-import type * as source108 from "../../agent/writing-application-commands/discovery.mts";
-import type * as source109 from "../../agent/writing-review-commands.mts";
-import type * as source110 from "../../agent/writing-discard-commands.mts";
-import type * as source111 from "../../agent/writing-discard-commands/actions.mts";
-import type * as source112 from "../../agent/writing-start.mts";
+import type * as source98 from "../../agent/workspace-submission-commands.mts";
+import type * as source99 from "../../agent/workspace-delivery-commands.mts";
+import type * as source100 from "../../agent/workspace-delivery-tool.mts";
+import type * as source101 from "../../agent/workspace-commands.mts";
+import type * as source102 from "../../agent/workspace-proposal-commands.mts";
+import type * as source103 from "../../agent/workspace-application-commands.mts";
+import type * as source104 from "../../agent/workspace-application-commands/restoration.mts";
+import type * as source105 from "../../agent/workspace-application-commands/undo-restoration.mts";
+import type * as source106 from "../../agent/workspace-application-commands/undo.mts";
+import type * as source107 from "../../agent/workspace-application-commands/undo/discovery.mts";
+import type * as source108 from "../../agent/workspace-application-commands/discovery.mts";
+import type * as source109 from "../../agent/workspace-review-commands.mts";
+import type * as source110 from "../../agent/workspace-discard-commands.mts";
+import type * as source111 from "../../agent/workspace-discard-commands/actions.mts";
+import type * as source112 from "../../agent/workspace-start.mts";
 import type * as source113 from "../../agent/compaction-commands.mts";
 import type * as source115 from "../../agent/note-child-commands.mts";
-import type * as source116 from "../../agent/writing-steer.mts";
-import type * as source117 from "../../agent/writing-steering-recovery.mts";
-import type * as source118 from "../../agent/writing-queue.mts";
-import type * as source119 from "../../agent/writing-queue-admissions.mts";
-import type * as source120 from "../../agent/writing-queue-preview.mts";
-import type * as source121 from "../../agent/writing-queued-compaction.mts";
+import type * as source116 from "../../agent/workspace-steer.mts";
+import type * as source117 from "../../agent/workspace-steering-recovery.mts";
+import type * as source118 from "../../agent/workspace-queue.mts";
+import type * as source119 from "../../agent/workspace-queue-admissions.mts";
+import type * as source120 from "../../agent/workspace-queue-preview.mts";
+import type * as source121 from "../../agent/workspace-queued-compaction.mts";
 import type * as source122 from "../../agent/child-creation/status.mts";
 import type * as source126 from "../../agent/search-commands.mts";
 import type * as source127 from "../../agent/fork-commands.mts";
@@ -223,10 +223,10 @@ import type * as source159 from "../../agent/note-review.mts";
 import type * as source160 from "../../agent/note-rejection.mts";
 import type * as source161 from "../../agent/note-application.mts";
 import type * as source162 from "../../agent/note-undo.mts";
-import type * as source163 from "../../notes/reading-agent-context.mts";
-import type * as source164 from "../../agent/reading-note-submission.mts";
-import type * as source165 from "../../agent/reading-note-start.mts";
-import type * as source166 from "../../agent/reading-note-recovery.mts";
+import type * as source163 from "../../notes/linked-agent-context.mts";
+import type * as source164 from "../../agent/linked-note-submission.mts";
+import type * as source165 from "../../agent/linked-note-start.mts";
+import type * as source166 from "../../agent/linked-note-recovery.mts";
 import type * as source167 from "../../agent/note-start.mts";
 import type * as source168 from "../../agent/compaction-commands/preparation.mts";
 import type * as source169 from "../../agent/context-usage-commands.mts";
@@ -342,66 +342,66 @@ export const commandArgumentCodecs = {
   "agent_install_mcp_runtime": defineSerde<{readonly "request": Parameters<typeof source91.agentInstallMcpRuntime>[3]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec80.shape}}}}),
   "agent_list_mcp_servers": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "agent_revoke_mcp_server": defineSerde<{readonly "serverId": Parameters<typeof source91.agentRevokeMcpServer>[2]}>({kind: 'struct', denyUnknown: false, fields: {"serverId": {shape: {kind: 'string'}}}}),
-  "agent_read_workspace_instruction_trust": defineSerde<{readonly "request": Parameters<typeof source96.agentReadManuscriptInstructionTrust>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec92.shape}}}}),
-  "agent_update_workspace_instruction_trust": defineSerde<{readonly "request": Parameters<typeof source96.agentUpdateManuscriptInstructionTrust>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec93.shape}}}}),
+  "agent_read_workspace_instruction_trust": defineSerde<{readonly "request": Parameters<typeof source96.agentReadWorkspaceInstructionTrust>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec92.shape}}}}),
+  "agent_update_workspace_instruction_trust": defineSerde<{readonly "request": Parameters<typeof source96.agentUpdateWorkspaceInstructionTrust>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec93.shape}}}}),
   "agent_review_compaction_hooks": defineSerde<{readonly "scope": Parameters<typeof source97.agentReviewCompactionHooks>[1]}>({kind: 'struct', denyUnknown: false, fields: {"scope": {shape: {kind: 'ref', resolve: () => codec94.shape}}}}),
   "agent_approve_compaction_hook": defineSerde<{readonly "request": Parameters<typeof source97.agentApproveCompactionHook>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec95.shape}}}}),
   "agent_revoke_compaction_hook": defineSerde<{readonly "request": Parameters<typeof source97.agentRevokeCompactionHook>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec96.shape}}}}),
-  "agent_prepare_workspace_submission": defineSerde<{readonly "request": Parameters<typeof source98.agentPrepareWritingSubmission>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec97.shape}}}}),
-  "agent_read_workspace_submission_prepare_status": defineSerde<{readonly "request": Parameters<typeof source98.agentReadWritingSubmissionPrepareStatus>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec97.shape}}}}),
-  "agent_list_workspace_file_deliveries": defineSerde<{readonly "request": Parameters<typeof source99.agentListWritingFileDeliveries>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec98.shape}}}}),
-  "agent_acknowledge_workspace_file_delivery": defineSerde<{readonly "request": Parameters<typeof source99.agentAcknowledgeWritingFileDelivery>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec99.shape}}}}),
-  "agent_report_workspace_file_delivery": defineSerde<{readonly "result": Parameters<typeof source100.agentReportWritingFileDelivery>[1]}>({kind: 'struct', denyUnknown: false, fields: {"result": {shape: {kind: 'ref', resolve: () => codec100.shape}}}}),
-  "agent_report_workspace_successor": defineSerde<{readonly "result": Parameters<typeof source100.agentReportWritingSuccessorWorkspace>[1]}>({kind: 'struct', denyUnknown: false, fields: {"result": {shape: {kind: 'ref', resolve: () => codec101.shape}}}}),
-  "agent_restore_workspace_submission": defineSerde<{readonly "request": Parameters<typeof source98.agentRestoreWritingSubmission>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec102.shape}}}}),
-  "agent_prepare_workspace": defineSerde<{readonly "request": Parameters<typeof source101.agentPrepareWritingWorkspace>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec103.shape}}}}),
-  "agent_prepare_next_workspace": defineSerde<{readonly "request": Parameters<typeof source101.agentPrepareNextWritingWorkspace>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec104.shape}}}}),
-  "agent_recover_next_workspace": defineSerde<{readonly "request": Parameters<typeof source101.agentRecoverNextWritingWorkspace>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec105.shape}}}}),
-  "agent_restore_workspace": defineSerde<{readonly "request": Parameters<typeof source101.agentRestoreWritingWorkspace>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec106.shape}}}}),
-  "agent_approve_workspace": defineSerde<{readonly "request": Parameters<typeof source101.agentApproveWritingWorkspace>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec107.shape}}}}),
-  "agent_revoke_workspace": defineSerde<{readonly "request": Parameters<typeof source101.agentRevokeWritingWorkspace>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec107.shape}}}}),
-  "agent_publish_workspace_proposal": defineSerde<{readonly "request": Parameters<typeof source102.agentPublishWritingProposal>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec108.shape}}}}),
-  "agent_workspace_proposal_application": defineSerde<{readonly "request": Parameters<typeof source103.agentWritingProposalApplication>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec109.shape}}}}),
-  "agent_workspace_editor_restoration": defineSerde<{readonly "request": Parameters<typeof source104.agentWritingEditorRestoration>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec110.shape}}}}),
-  "agent_workspace_undo_editor_restoration": defineSerde<{readonly "request": Parameters<typeof source105.agentWritingUndoEditorRestoration>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec111.shape}}}}),
-  "agent_workspace_proposal_undo": defineSerde<{readonly "request": Parameters<typeof source106.agentWritingProposalUndo>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec112.shape}}}}),
-  "agent_find_workspace_proposal_undo": defineSerde<{readonly "scope": Parameters<typeof source106.agentFindWritingProposalUndo>[1]}>({kind: 'struct', denyUnknown: false, fields: {"scope": {shape: {kind: 'ref', resolve: () => codec113.shape}}}}),
-  "agent_list_pending_workspace_undos": defineSerde<{readonly "request": Parameters<typeof source107.agentListPendingWritingUndos>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec114.shape}}}}),
-  "agent_list_pending_workspace_applications": defineSerde<{readonly "request": Parameters<typeof source108.agentListPendingWritingApplications>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec115.shape}}}}),
-  "agent_find_workspace_proposal_application": defineSerde<{readonly "request": Parameters<typeof source103.agentFindWritingProposalApplication>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec116.shape}}}}),
-  "agent_latest_workspace_proposal": defineSerde<{readonly "request": Parameters<typeof source102.agentLatestWritingProposal>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec106.shape}}}}),
-  "agent_reject_workspace_proposal": defineSerde<{readonly "request": Parameters<typeof source102.agentRejectWritingProposal>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec116.shape}}}}),
-  "agent_review_workspace_proposal": defineSerde<{readonly "request": Parameters<typeof source102.agentReviewWritingProposal>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec116.shape}}}}),
-  "agent_review_workspace_proposal_file": defineSerde<{readonly "request": Parameters<typeof source102.agentReviewWritingProposalFile>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec117.shape}}}}),
-  "agent_review_workspace": defineSerde<{readonly "request": Parameters<typeof source109.agentReviewWritingWorkspace>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec106.shape}}}}),
-  "agent_review_workspace_binding": defineSerde<{readonly "request": Parameters<typeof source109.agentReviewWritingWorkspaceBinding>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec107.shape}}}}),
-  "agent_list_workspace_reviews": defineSerde<{readonly "request": Parameters<typeof source109.agentListWritingWorkspaceReviews>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec118.shape}}}}),
-  "agent_find_workspace_discard": defineSerde<{readonly "request": Parameters<typeof source110.agentFindWritingWorkspaceDiscard>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec106.shape}}}}),
-  "agent_preview_workspace_discard": defineSerde<{readonly "request": Parameters<typeof source111.agentPreviewWritingWorkspaceDiscard>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec106.shape}}}}),
-  "agent_discard_workspace": defineSerde<{readonly "request": Parameters<typeof source111.agentDiscardWritingWorkspace>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec119.shape}}}}),
-  "agent_review_workspace_file": defineSerde<{readonly "request": Parameters<typeof source109.agentReviewWritingWorkspaceFile>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec120.shape}}}}),
-  "agent_start_workspace_submission": defineSerde<{readonly "request": Parameters<typeof source112.agentStartWritingSubmission>[3]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec121.shape}}}}),
-  "agent_read_workspace_start_status": defineSerde<{readonly "request": Parameters<typeof source112.agentReadWritingStartStatus>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec121.shape}}}}),
-  "agent_read_workspace_compaction_start_status": defineSerde<{readonly "request": Parameters<typeof source113.agentReadWritingCompactionStartStatus>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec122.shape}}}}),
-  "agent_resume_workspace_child": defineSerde<{readonly "parentConversationId": Parameters<typeof source89.agentResumeWritingChild>[5]; readonly "childConversationId": Parameters<typeof source89.agentResumeWritingChild>[6]; readonly "manuscriptId": Parameters<typeof source89.agentResumeWritingChild>[7]}>({kind: 'struct', denyUnknown: false, fields: {"parentConversationId": {shape: {kind: 'uuid'}}, "childConversationId": {shape: {kind: 'uuid'}}, "manuscriptId": {shape: {kind: 'uuid'}}}}),
+  "agent_prepare_workspace_submission": defineSerde<{readonly "request": Parameters<typeof source98.agentPrepareWorkspaceSubmission>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec97.shape}}}}),
+  "agent_read_workspace_submission_prepare_status": defineSerde<{readonly "request": Parameters<typeof source98.agentReadWorkspaceSubmissionPrepareStatus>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec97.shape}}}}),
+  "agent_list_workspace_file_deliveries": defineSerde<{readonly "request": Parameters<typeof source99.agentListWorkspaceFileDeliveries>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec98.shape}}}}),
+  "agent_acknowledge_workspace_file_delivery": defineSerde<{readonly "request": Parameters<typeof source99.agentAcknowledgeWorkspaceFileDelivery>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec99.shape}}}}),
+  "agent_report_workspace_file_delivery": defineSerde<{readonly "result": Parameters<typeof source100.agentReportWorkspaceFileDelivery>[1]}>({kind: 'struct', denyUnknown: false, fields: {"result": {shape: {kind: 'ref', resolve: () => codec100.shape}}}}),
+  "agent_report_workspace_successor": defineSerde<{readonly "result": Parameters<typeof source100.agentReportWorkspaceSuccessor>[1]}>({kind: 'struct', denyUnknown: false, fields: {"result": {shape: {kind: 'ref', resolve: () => codec101.shape}}}}),
+  "agent_restore_workspace_submission": defineSerde<{readonly "request": Parameters<typeof source98.agentRestoreWorkspaceSubmission>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec102.shape}}}}),
+  "agent_prepare_workspace": defineSerde<{readonly "request": Parameters<typeof source101.agentPrepareWorkspace>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec103.shape}}}}),
+  "agent_prepare_next_workspace": defineSerde<{readonly "request": Parameters<typeof source101.agentPrepareNextWorkspace>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec104.shape}}}}),
+  "agent_recover_next_workspace": defineSerde<{readonly "request": Parameters<typeof source101.agentRecoverNextWorkspace>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec105.shape}}}}),
+  "agent_restore_workspace": defineSerde<{readonly "request": Parameters<typeof source101.agentRestoreWorkspace>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec106.shape}}}}),
+  "agent_approve_workspace": defineSerde<{readonly "request": Parameters<typeof source101.agentApproveWorkspace>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec107.shape}}}}),
+  "agent_revoke_workspace": defineSerde<{readonly "request": Parameters<typeof source101.agentRevokeWorkspace>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec107.shape}}}}),
+  "agent_publish_workspace_proposal": defineSerde<{readonly "request": Parameters<typeof source102.agentPublishWorkspaceProposal>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec108.shape}}}}),
+  "agent_workspace_proposal_application": defineSerde<{readonly "request": Parameters<typeof source103.agentWorkspaceProposalApplication>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec109.shape}}}}),
+  "agent_workspace_editor_restoration": defineSerde<{readonly "request": Parameters<typeof source104.agentWorkspaceEditorRestoration>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec110.shape}}}}),
+  "agent_workspace_undo_editor_restoration": defineSerde<{readonly "request": Parameters<typeof source105.agentWorkspaceUndoEditorRestoration>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec111.shape}}}}),
+  "agent_workspace_proposal_undo": defineSerde<{readonly "request": Parameters<typeof source106.agentWorkspaceProposalUndo>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec112.shape}}}}),
+  "agent_find_workspace_proposal_undo": defineSerde<{readonly "scope": Parameters<typeof source106.agentFindWorkspaceProposalUndo>[1]}>({kind: 'struct', denyUnknown: false, fields: {"scope": {shape: {kind: 'ref', resolve: () => codec113.shape}}}}),
+  "agent_list_pending_workspace_undos": defineSerde<{readonly "request": Parameters<typeof source107.agentListPendingWorkspaceUndos>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec114.shape}}}}),
+  "agent_list_pending_workspace_applications": defineSerde<{readonly "request": Parameters<typeof source108.agentListPendingWorkspaceApplications>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec115.shape}}}}),
+  "agent_find_workspace_proposal_application": defineSerde<{readonly "request": Parameters<typeof source103.agentFindWorkspaceProposalApplication>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec116.shape}}}}),
+  "agent_latest_workspace_proposal": defineSerde<{readonly "request": Parameters<typeof source102.agentLatestWorkspaceProposal>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec106.shape}}}}),
+  "agent_reject_workspace_proposal": defineSerde<{readonly "request": Parameters<typeof source102.agentRejectWorkspaceProposal>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec116.shape}}}}),
+  "agent_review_workspace_proposal": defineSerde<{readonly "request": Parameters<typeof source102.agentReviewWorkspaceProposal>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec116.shape}}}}),
+  "agent_review_workspace_proposal_file": defineSerde<{readonly "request": Parameters<typeof source102.agentReviewWorkspaceProposalFile>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec117.shape}}}}),
+  "agent_review_workspace": defineSerde<{readonly "request": Parameters<typeof source109.agentReviewWorkspace>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec106.shape}}}}),
+  "agent_review_workspace_binding": defineSerde<{readonly "request": Parameters<typeof source109.agentReviewWorkspaceBinding>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec107.shape}}}}),
+  "agent_list_workspace_reviews": defineSerde<{readonly "request": Parameters<typeof source109.agentListWorkspaceReviews>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec118.shape}}}}),
+  "agent_find_workspace_discard": defineSerde<{readonly "request": Parameters<typeof source110.agentFindWorkspaceDiscard>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec106.shape}}}}),
+  "agent_preview_workspace_discard": defineSerde<{readonly "request": Parameters<typeof source111.agentPreviewWorkspaceDiscard>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec106.shape}}}}),
+  "agent_discard_workspace": defineSerde<{readonly "request": Parameters<typeof source111.agentDiscardWorkspace>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec119.shape}}}}),
+  "agent_review_workspace_file": defineSerde<{readonly "request": Parameters<typeof source109.agentReviewWorkspaceFile>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec120.shape}}}}),
+  "agent_start_workspace_submission": defineSerde<{readonly "request": Parameters<typeof source112.agentStartWorkspaceSubmission>[3]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec121.shape}}}}),
+  "agent_read_workspace_start_status": defineSerde<{readonly "request": Parameters<typeof source112.agentReadWorkspaceStartStatus>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec121.shape}}}}),
+  "agent_read_workspace_compaction_start_status": defineSerde<{readonly "request": Parameters<typeof source113.agentReadWorkspaceCompactionStartStatus>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec122.shape}}}}),
+  "agent_resume_workspace_child": defineSerde<{readonly "parentConversationId": Parameters<typeof source89.agentResumeWorkspaceChild>[5]; readonly "childConversationId": Parameters<typeof source89.agentResumeWorkspaceChild>[6]; readonly "manuscriptId": Parameters<typeof source89.agentResumeWorkspaceChild>[7]}>({kind: 'struct', denyUnknown: false, fields: {"parentConversationId": {shape: {kind: 'uuid'}}, "childConversationId": {shape: {kind: 'uuid'}}, "manuscriptId": {shape: {kind: 'uuid'}}}}),
   "agent_resume_note_child": defineSerde<{readonly "parentConversationId": Parameters<typeof source115.agentResumeNoteChild>[4]; readonly "childConversationId": Parameters<typeof source115.agentResumeNoteChild>[5]; readonly "pageId": Parameters<typeof source115.agentResumeNoteChild>[6]}>({kind: 'struct', denyUnknown: false, fields: {"parentConversationId": {shape: {kind: 'uuid'}}, "childConversationId": {shape: {kind: 'uuid'}}, "pageId": {shape: {kind: 'uuid'}}}}),
-  "agent_resume_linked_note_child": defineSerde<{readonly "parentConversationId": Parameters<typeof source115.agentResumeReadingNoteChild>[4]; readonly "childConversationId": Parameters<typeof source115.agentResumeReadingNoteChild>[5]; readonly "readingNoteId": Parameters<typeof source115.agentResumeReadingNoteChild>[6]}>({kind: 'struct', denyUnknown: false, fields: {"parentConversationId": {shape: {kind: 'uuid'}}, "childConversationId": {shape: {kind: 'uuid'}}, "readingNoteId": {shape: {kind: 'uuid'}}}}),
-  "agent_steer_workspace_turn": defineSerde<{readonly "request": Parameters<typeof source116.agentSteerWritingTurn>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec123.shape}}}}),
-  "agent_read_workspace_steering_recovery": defineSerde<{readonly "request": Parameters<typeof source117.agentReadWritingSteeringRecovery>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec124.shape}}}}),
-  "agent_read_workspace_input_queue": defineSerde<{readonly "request": Parameters<typeof source118.agentReadWritingInputQueue>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec125.shape}}}}),
-  "agent_read_workspace_input_queue_edit_status": defineSerde<{readonly "request": Parameters<typeof source118.agentReadWritingInputQueueEditStatus>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec126.shape}}}}),
-  "agent_list_unstarted_workspace_queue_admissions": defineSerde<{readonly "request": Parameters<typeof source119.agentListUnstartedWritingQueueAdmissions>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec127.shape}}}}),
-  "agent_edit_workspace_input_queue": defineSerde<{readonly "request": Parameters<typeof source118.agentEditWritingInputQueue>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec126.shape}}}}),
-  "agent_prepare_workspace_queue_preview": defineSerde<{readonly "request": Parameters<typeof source120.agentPrepareWritingQueuePreview>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec128.shape}}}}),
-  "agent_read_workspace_queue_preview_prepare_status": defineSerde<{readonly "request": Parameters<typeof source120.agentReadWritingQueuePreviewPrepareStatus>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec128.shape}}}}),
-  "agent_prepare_workspace_queued_compaction": defineSerde<{readonly "request": Parameters<typeof source121.agentPrepareWritingQueuedCompaction>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec129.shape}}}}),
-  "agent_read_workspace_queued_compaction": defineSerde<{readonly "request": Parameters<typeof source121.agentReadWritingQueuedCompaction>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec130.shape}}}}),
-  "agent_settle_workspace_queued_compaction": defineSerde<{readonly "request": Parameters<typeof source121.agentSettleWritingQueuedCompaction>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec131.shape}}}}),
-  "agent_read_pending_workspace_queue_preview": defineSerde<{readonly "request": Parameters<typeof source120.agentReadPendingWritingQueuePreview>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec125.shape}}}}),
-  "agent_cancel_workspace_queue_preview": defineSerde<{readonly "request": Parameters<typeof source120.agentCancelWritingQueuePreview>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec132.shape}}}}),
-  "agent_read_workspace_queue_preview_cancel_status": defineSerde<{readonly "request": Parameters<typeof source120.agentReadWritingQueuePreviewCancelStatus>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec132.shape}}}}),
-  "agent_start_workspace_queued_submission": defineSerde<{readonly "request": Parameters<typeof source112.agentStartWritingQueuedSubmission>[3]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec133.shape}}}}),
-  "agent_read_workspace_queued_start_status": defineSerde<{readonly "request": Parameters<typeof source112.agentReadWritingQueuedStartStatus>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec133.shape}}}}),
+  "agent_resume_linked_note_child": defineSerde<{readonly "parentConversationId": Parameters<typeof source115.agentResumeLinkedNoteChild>[4]; readonly "childConversationId": Parameters<typeof source115.agentResumeLinkedNoteChild>[5]; readonly "readingNoteId": Parameters<typeof source115.agentResumeLinkedNoteChild>[6]}>({kind: 'struct', denyUnknown: false, fields: {"parentConversationId": {shape: {kind: 'uuid'}}, "childConversationId": {shape: {kind: 'uuid'}}, "readingNoteId": {shape: {kind: 'uuid'}}}}),
+  "agent_steer_workspace_turn": defineSerde<{readonly "request": Parameters<typeof source116.agentSteerWorkspaceTurn>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec123.shape}}}}),
+  "agent_read_workspace_steering_recovery": defineSerde<{readonly "request": Parameters<typeof source117.agentReadWorkspaceSteeringRecovery>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec124.shape}}}}),
+  "agent_read_workspace_input_queue": defineSerde<{readonly "request": Parameters<typeof source118.agentReadWorkspaceInputQueue>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec125.shape}}}}),
+  "agent_read_workspace_input_queue_edit_status": defineSerde<{readonly "request": Parameters<typeof source118.agentReadWorkspaceInputQueueEditStatus>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec126.shape}}}}),
+  "agent_list_unstarted_workspace_queue_admissions": defineSerde<{readonly "request": Parameters<typeof source119.agentListUnstartedWorkspaceQueueAdmissions>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec127.shape}}}}),
+  "agent_edit_workspace_input_queue": defineSerde<{readonly "request": Parameters<typeof source118.agentEditWorkspaceInputQueue>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec126.shape}}}}),
+  "agent_prepare_workspace_queue_preview": defineSerde<{readonly "request": Parameters<typeof source120.agentPrepareWorkspaceQueuePreview>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec128.shape}}}}),
+  "agent_read_workspace_queue_preview_prepare_status": defineSerde<{readonly "request": Parameters<typeof source120.agentReadWorkspaceQueuePreviewPrepareStatus>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec128.shape}}}}),
+  "agent_prepare_workspace_queued_compaction": defineSerde<{readonly "request": Parameters<typeof source121.agentPrepareWorkspaceQueuedCompaction>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec129.shape}}}}),
+  "agent_read_workspace_queued_compaction": defineSerde<{readonly "request": Parameters<typeof source121.agentReadWorkspaceQueuedCompaction>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec130.shape}}}}),
+  "agent_settle_workspace_queued_compaction": defineSerde<{readonly "request": Parameters<typeof source121.agentSettleWorkspaceQueuedCompaction>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec131.shape}}}}),
+  "agent_read_pending_workspace_queue_preview": defineSerde<{readonly "request": Parameters<typeof source120.agentReadPendingWorkspaceQueuePreview>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec125.shape}}}}),
+  "agent_cancel_workspace_queue_preview": defineSerde<{readonly "request": Parameters<typeof source120.agentCancelWorkspaceQueuePreview>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec132.shape}}}}),
+  "agent_read_workspace_queue_preview_cancel_status": defineSerde<{readonly "request": Parameters<typeof source120.agentReadWorkspaceQueuePreviewCancelStatus>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec132.shape}}}}),
+  "agent_start_workspace_queued_submission": defineSerde<{readonly "request": Parameters<typeof source112.agentStartWorkspaceQueuedSubmission>[3]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec133.shape}}}}),
+  "agent_read_workspace_queued_start_status": defineSerde<{readonly "request": Parameters<typeof source112.agentReadWorkspaceQueuedStartStatus>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec133.shape}}}}),
   "agent_rename_conversation": defineSerde<{readonly "request": Parameters<typeof source67.agentRenameConversation>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec134.shape}}}}),
   "agent_read_conversation_rename_status": defineSerde<{readonly "request": Parameters<typeof source67.agentReadConversationRenameStatus>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec134.shape}}}}),
   "agent_create_bound_conversation": defineSerde<{readonly "request": Parameters<typeof source67.agentCreateBoundConversation>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec135.shape}}}}),
@@ -495,15 +495,15 @@ export const commandArgumentCodecs = {
   "agent_undo_note_rewrite": defineSerde<{readonly "request": Parameters<typeof source162.agentUndoNoteRewrite>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec200.shape}}}}),
   "agent_note_undo_status": defineSerde<{readonly "request": Parameters<typeof source162.agentNoteUndoStatus>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec197.shape}}}}),
   "agent_preview_reading_note_context": defineSerde<{readonly "request": Parameters<typeof source163.agentPreviewReadingNoteContext>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec201.shape}}}}),
-  "agent_prepare_linked_note_submission": defineSerde<{readonly "request": Parameters<typeof source164.agentPrepareReadingNoteSubmission>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec202.shape}}}}),
-  "agent_restore_linked_note_submission": defineSerde<{readonly "request": Parameters<typeof source164.agentRestoreReadingNoteSubmission>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec203.shape}}}}),
-  "agent_start_linked_note_submission": defineSerde<{readonly "request": Parameters<typeof source165.agentStartReadingNoteSubmission>[3]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec204.shape}}}}),
-  "agent_list_unstarted_linked_note_submissions": defineSerde<{readonly "request": Parameters<typeof source166.agentListUnstartedReadingNoteSubmissions>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec205.shape}}}}),
+  "agent_prepare_linked_note_submission": defineSerde<{readonly "request": Parameters<typeof source164.agentPrepareLinkedNoteSubmission>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec202.shape}}}}),
+  "agent_restore_linked_note_submission": defineSerde<{readonly "request": Parameters<typeof source164.agentRestoreLinkedNoteSubmission>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec203.shape}}}}),
+  "agent_start_linked_note_submission": defineSerde<{readonly "request": Parameters<typeof source165.agentStartLinkedNoteSubmission>[3]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec204.shape}}}}),
+  "agent_list_unstarted_linked_note_submissions": defineSerde<{readonly "request": Parameters<typeof source166.agentListUnstartedLinkedNoteSubmissions>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec205.shape}}}}),
   "agent_start_note_submission": defineSerde<{readonly "request": Parameters<typeof source167.agentStartNoteSubmission>[3]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec206.shape}}}}),
   "agent_start_compaction": defineSerde<{readonly "request": Parameters<typeof source113.agentStartCompaction>[3]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec122.shape}}}}),
-  "agent_prepare_workspace_compaction": defineSerde<{readonly "request": Parameters<typeof source168.agentPrepareWritingCompaction>[2]; readonly "expectedRevision": Parameters<typeof source168.agentPrepareWritingCompaction>[3]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec97.shape}}, "expectedRevision": {shape: {kind: 'u64'}}}}),
-  "agent_read_workspace_compaction_prepare_status": defineSerde<{readonly "request": Parameters<typeof source168.agentReadWritingCompactionPrepareStatus>[1]; readonly "expectedRevision": Parameters<typeof source168.agentReadWritingCompactionPrepareStatus>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec97.shape}}, "expectedRevision": {shape: {kind: 'u64'}}}}),
-  "agent_restore_workspace_compaction": defineSerde<{readonly "request": Parameters<typeof source168.agentRestoreWritingCompaction>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec102.shape}}}}),
+  "agent_prepare_workspace_compaction": defineSerde<{readonly "request": Parameters<typeof source168.agentPrepareWorkspaceCompaction>[2]; readonly "expectedRevision": Parameters<typeof source168.agentPrepareWorkspaceCompaction>[3]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec97.shape}}, "expectedRevision": {shape: {kind: 'u64'}}}}),
+  "agent_read_workspace_compaction_prepare_status": defineSerde<{readonly "request": Parameters<typeof source168.agentReadWorkspaceCompactionPrepareStatus>[1]; readonly "expectedRevision": Parameters<typeof source168.agentReadWorkspaceCompactionPrepareStatus>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec97.shape}}, "expectedRevision": {shape: {kind: 'u64'}}}}),
+  "agent_restore_workspace_compaction": defineSerde<{readonly "request": Parameters<typeof source168.agentRestoreWorkspaceCompaction>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec102.shape}}}}),
   "agent_read_context_usage": defineSerde<{readonly "request": Parameters<typeof source169.agentReadContextUsage>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec207.shape}}}}),
   "agent_spawn_note_child": defineSerde<{readonly "request": Parameters<typeof source115.agentSpawnNoteChild>[4]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec208.shape}}}}),
   "save_note_document": defineSerde<{readonly "request": Parameters<typeof source144.saveNoteDocument>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec210.shape}}}}),

@@ -4,7 +4,7 @@ import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {AppStore} from '../storage/index.mts';
 import type {Connection} from '../storage/connection.mts';
 import {Scope, authorizeScope} from './note-queue.mts';
-import {observeNoteSessionTargetFromStore, type NoteSessionTargetObservation} from '../notes/reading-source-questions.mts';
+import {observeNoteSessionTargetFromStore, type NoteSessionTargetObservation} from '../notes/linked-source-questions.mts';
 import {CommandError, type Confirmation} from './queue-contract.mts';
 import {validateRecord} from './note-submission.mts';
 import type {SourceReceipt} from './note-submission/source.mts';

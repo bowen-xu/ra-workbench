@@ -8,7 +8,7 @@ import {Failure, FailureCause} from '../../../ai/structured-resource-validation/
 import {SafeDatabaseError} from '../../../runtime-plugins/native/safe-database-error.mts';
 import type {Connection} from '../../../storage/connection.mts';
 import type {AppStore} from '../../../storage/index.mts';
-import type {OwnedWritingScope} from '../../writing-resources.mts';
+import type {OwnedWorkspaceScope} from '../../workspace-resources.mts';
 import {evaluate} from '../../source-tools.mts';
 import {Error} from '../error.mts';
 import {ResourceTools, ReadSerde, withoutVersions, encode} from '../resource-tools.mts';
@@ -79,7 +79,7 @@ export interface AuthorizedStructuredRead {
   fileId: string | null;
 }
 
-export async function capture(store: AppStore, record: SubmissionRecord, db: Connection, call: ToolCall, scope: OwnedWritingScope | null, inventories?: InventoryAnswers): Promise<AuthorizedStructuredRead> {
+export async function capture(store: AppStore, record: SubmissionRecord, db: Connection, call: ToolCall, scope: OwnedWorkspaceScope | null, inventories?: InventoryAnswers): Promise<AuthorizedStructuredRead> {
   let args; try {args = ReadSerde.decode(encodeCanonicalJsonValue(call.arguments));} catch {throw new Error('InvalidInput');}
   if (call.name !== 'research_read_source' || args.view !== 'structured') throw new Error('InvalidInput');
   const tools = new ResourceTools(store, record, scope), entries = await tools.selectedEntries(db, call, undefined, inventories), entry = find(entries, args.sourceId, args.fileId), selected = entry.resource;

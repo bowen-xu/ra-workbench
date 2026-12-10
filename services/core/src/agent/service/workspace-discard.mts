@@ -2,12 +2,12 @@
 import {DurableConversation, SessionError} from '@research-assistant/agent-core/session';
 import {StoreError} from '@research-assistant/agent-core/conversation';
 import {freshLease, type AgentSessionService} from '../service.mts';
-import type {WritingSubmissionService} from '../writing-submission.mts';
+import type {WorkspaceSubmissionService} from '../workspace-submission.mts';
 import type {Request} from '../repository/execution-workspaces/discard.mts';
 import {LeaseError} from '../workspace.mts';
-import {Error as WorkspaceError} from '../writing-submission/workspace.mts';
-import {execute} from '../writing-submission/workspace/discard.mts';
-export async function discardWorkspace(this: AgentSessionService, writing: WritingSubmissionService, request: Request): Promise<void> {return this.discardWorkspaceWith(request, () => execute(writing, request));}
+import {Error as WorkspaceError} from '../workspace-submission/workspace.mts';
+import {execute} from '../workspace-submission/workspace/discard.mts';
+export async function discardWorkspace(this: AgentSessionService, writing: WorkspaceSubmissionService, request: Request): Promise<void> {return this.discardWorkspaceWith(request, () => execute(writing, request));}
 export async function discardWorkspaceWith(this: AgentSessionService, request: Request, operation: () => Promise<void>): Promise<void> {
   request.validate(); const worker = (async () => {let reservation;
     try {reservation = this.taskRegistry.reserveIdle(request.binding.conversation_id);} catch (cause) {if (['Active', 'Capacity'].includes((cause as {kind: string}).kind)) throw new WorkspaceError('Lease', new LeaseError('Busy')); throw new WorkspaceError('Storage');} using admission = reservation;

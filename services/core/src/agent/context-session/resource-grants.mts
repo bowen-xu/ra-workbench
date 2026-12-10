@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import type {ContextText} from '@research-assistant/agent-core/submission';
 import {decodeJsonValue, encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {Connection} from '../../storage/connection.mts';
-import {WritingScope, type WritingResourceSource} from '../writing-resources.mts';
+import {WorkspaceScope, type WorkspaceResourceSource} from '../workspace-resources.mts';
 import {Error} from './error.mts';
 import * as catalog from './catalog.mts';
 import * as group from './group-scope.mts';
@@ -15,8 +15,8 @@ import type {InventoryAnswers} from './inventory-questions.mts';
 import type {OwnershipAnswers} from './ownership-questions.mts';
 const encode = (value: JsonValue): string => Buffer.from(encodeCanonicalJsonValue(value)).toString();
 function parse(text: string | null): Record<string, JsonValue> {if (text === null) throw new Error('InvalidInput'); try {const value = decodeJsonValue(Buffer.from(text)); if (!isJsonObject(value)) throw new Error('InvalidInput'); return {...value};} catch {throw new Error('InvalidInput');}}
-export function grants(db: Connection, resources: readonly Resource[], source: WritingResourceSource | null, inventories?: InventoryAnswers, answers?: LabelAnswers, ownership?: OwnershipAnswers): Promise<ContextText[]> {return grantsWithScope(db, resources, source === null ? null : WritingScope.Static(source), answers, inventories, undefined, ownership);}
-export async function grantsWithScope(db: Connection, resources: readonly Resource[], source: WritingScope | null, answers?: LabelAnswers, inventories?: InventoryAnswers, origins?: Map<string, string>, ownership?: OwnershipAnswers): Promise<ContextText[]> {
+export function grants(db: Connection, resources: readonly Resource[], source: WorkspaceResourceSource | null, inventories?: InventoryAnswers, answers?: LabelAnswers, ownership?: OwnershipAnswers): Promise<ContextText[]> {return grantsWithScope(db, resources, source === null ? null : WorkspaceScope.Static(source), answers, inventories, undefined, ownership);}
+export async function grantsWithScope(db: Connection, resources: readonly Resource[], source: WorkspaceScope | null, answers?: LabelAnswers, inventories?: InventoryAnswers, origins?: Map<string, string>, ownership?: OwnershipAnswers): Promise<ContextText[]> {
   if (resources.length > 32) throw new Error('InvalidInput'); const output: ContextText[] = [];
   for (const selected of resources) {
     if (selected.kind === 'note') {let covered = false; for (const owner of resources) if (await group.noteAccess(db, owner, selected.resourceId, inventories, answers, ownership) !== null) {covered = true; break;} if (covered) continue;}
@@ -39,8 +39,8 @@ export async function grantsWithScope(db: Connection, resources: readonly Resour
   }
   const seen = new Set<string>(); return output.filter(row => {if (seen.has(row.sourceId)) return false; seen.add(row.sourceId); return true;});
 }
-export function label(db: Connection, selected: Resource, source: WritingResourceSource | null, answers?: LabelAnswers): Promise<string> {return labelWithScope(db, selected, source === null ? null : WritingScope.Static(source), answers);}
-export async function labelWithScope(db: Connection, selected: Resource, source: WritingScope | null, answers?: LabelAnswers, ownership?: OwnershipAnswers): Promise<string> {
+export function label(db: Connection, selected: Resource, source: WorkspaceResourceSource | null, answers?: LabelAnswers): Promise<string> {return labelWithScope(db, selected, source === null ? null : WorkspaceScope.Static(source), answers);}
+export async function labelWithScope(db: Connection, selected: Resource, source: WorkspaceScope | null, answers?: LabelAnswers, ownership?: OwnershipAnswers): Promise<string> {
   if (selected.kind === 'structuredObject') {const observedLabel = answers?.get(labelIdentity(selected)); if (typeof observedLabel === 'string') return observedLabel; return structured.label();} if (selected.kind === 'templateCatalog') {if (selected.resourceId !== structured.TEMPLATE_CATALOG_ID) throw new Error('InvalidInput'); return '全局阅读模板（新建草稿）';}
   if ('path' in selected && (selected.path.startsWith('/') || selected.path.includes('\\') || selected.path.split('/').some(part => part === '' || part === '.' || part === '..'))) throw new Error('InvalidInput');
   let row: Record<string, unknown> | undefined, observationFailure: Error | undefined;

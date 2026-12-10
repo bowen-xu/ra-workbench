@@ -9,7 +9,7 @@ import type {SubmissionRecord, ContextText} from '@research-assistant/agent-core
 import type {AppStore} from '../storage/index.mts';
 import type {Connection} from '../storage/connection.mts';
 import {materializeIn, NoteContextError} from '../notes/agent-context.mts';
-import {observeNotePageSourced} from '../notes/reading-source-questions.mts';
+import {observeNotePageSourced} from '../notes/linked-source-questions.mts';
 import {candidate, type InlineRewrite} from '../notes/agent-rewrite.mts';
 import type {NoteDocument} from '../notes/model.mts';
 import {SqliteConversationCatalog,SnapshotExportError} from './repository/catalog.mts';

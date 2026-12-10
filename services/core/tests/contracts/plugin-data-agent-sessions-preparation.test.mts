@@ -11,8 +11,8 @@ import {join} from 'node:path';
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {SubmissionInputSerde, type SubmissionInput} from '@research-assistant/agent-core/submission';
 import {code, fixture, json, sdk, start, writePackage} from './plugin-data-fixture.mts';
-import {WritingSubmissionService} from '../../src/agent/writing-submission.mts';
-import * as writingQueue from '../../src/agent/writing-queue.mts';
+import {WorkspaceSubmissionService} from '../../src/agent/workspace-submission.mts';
+import * as writingQueue from '../../src/agent/workspace-queue.mts';
 import {command, commandFingerprint} from '../../src/agent/repository/input-queue/preview-prepare/types.mts';
 import {prepareCommand} from '../../src/agent/repository/input-queue/queued-compaction/types.mts';
 import {prepareReceiptIdentity} from '../../src/data-interface/sql-immediate/queued-compaction.mts';
@@ -289,8 +289,8 @@ test('a package settles the submission, its grants and the receipt of a preparat
     };
     /** A message queued for a conversation, as the application queues one. */
     const queued = async (conversation: string, text: string): Promise<{inputId: string; revision: bigint}> => {
-      const service = () => WritingSubmissionService.fromAppStore(store);
-      const before = (await writingQueue.agentReadWritingInputQueue(service(), {conversationId: conversation, manuscriptId: RESOURCE})).queue;
+      const service = () => WorkspaceSubmissionService.fromAppStore(store);
+      const before = (await writingQueue.agentReadWorkspaceInputQueue(service(), {conversationId: conversation, manuscriptId: RESOURCE})).queue;
       const inputId = randomUUID();
       const edited = await writingQueue.edit(service(), new writingQueue.EditRequest(conversation, RESOURCE, randomUUID(), before.revision, null, {type: 'add', inputId, text, userInput: []}));
       return {inputId, revision: edited.queue.revision};

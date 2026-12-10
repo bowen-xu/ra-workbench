@@ -12,14 +12,14 @@ import {prepareError} from '../../data-interface/sql-immediate/preview-prepare.m
 import {failure as queuedCompactionFailure} from '../../data-interface/sql-immediate/queued-compaction.mts';
 import {readRetirementIn} from '../../data-interface/sql-immediate/preview-cancel/retirement.mts';
 import type {QueuePreviewRetirement} from '../../data-interface/sql-immediate/preview-cancel/types.mts';
-import {StoredSubmissionImages} from '../../ai/reading-support.mts';
+import {StoredSubmissionImages} from '../../ai/structured-support.mts';
 import * as submissions from '../../agent/repository/submissions.mts';
 import {SqlRepositoryError} from '../../agent/repository/sql-error.mts';
 import {freezeGrants} from '../../agent/skills/steering.mts';
 import {validateMentions} from '../../agent/skills/injection.mts';
 import * as instructionTrust from '../../agent/repository/instruction-trust.mts';
-import {checkPrepareIn as checkCompactionPrepareIn, freezeIn as freezeCompactionIn} from '../../agent/writing-submission/compaction.mts';
-import {WritingSubmissionError} from '../../agent/writing-submission.mts';
+import {checkPrepareIn as checkCompactionPrepareIn, freezeIn as freezeCompactionIn} from '../../agent/workspace-submission/compaction.mts';
+import {WorkspaceSubmissionError} from '../../agent/workspace-submission.mts';
 import {QueueStorageError, Snapshot, requireOpen} from '../../agent/repository/input-queue.mts';
 import {claimableHeadIn, claimPreviewIn} from '../../agent/repository/input-queue/preview.mts';
 import {requireFresh, type QueuePreviewPrepareIntent} from '../../agent/repository/input-queue/preview-prepare.mts';
@@ -31,7 +31,7 @@ import {ResourceSerde} from '../../agent/context-session/sources.mts';
 import {resolveWithContext} from '../../agent/context-session/references.mts';
 import {labelIdentity} from '../../agent/context-session/label-questions.mts';
 import * as grants from '../../agent/context-session/resource-grants.mts';
-import {contextScope} from '../../agent/writing-resources.mts';
+import {contextScope} from '../../agent/workspace-resources.mts';
 import {consumeScopedInSql, RetrievalContextError, RetrievalSelection} from '../../agent/retrieval-context.mts';
 import {ContextTextSerde, SubmissionError, type ContextText} from '@research-assistant/agent-core/submission';
 import {ParticipantError, requirePayloadObject, requirePayloadString, optionalPayloadString, type ParticipantContext, type ParticipantAction} from './index.mts';
@@ -119,7 +119,7 @@ function storage(context: ParticipantContext, operationId: string, phase: string
  * refused request with the cause that classification named, anything else a failure to
  * prepare, a failure of the records one of the SQL layer. */
 function fromCompaction(context: ParticipantContext, requestId: string, phase: string, cause: unknown): unknown {
-  if (!(cause instanceof WritingSubmissionError)) return cause;
+  if (!(cause instanceof WorkspaceSubmissionError)) return cause;
   const original = cause.original, code = original !== null && typeof original === 'object' && 'code' in original ? String((original as Field).code) : '';
   const step = phase + '-materialize';
   if (cause.kind === 'Sql') return storage(context, requestId, step, original);
@@ -494,7 +494,7 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
             decodedList.push(decoded);
           }
           if (decodedList.length > 0) {
-            for (const row of await grants.grantsWithScope(context.db, decodedList, contextScope(context.store.writingResourceSource() ?? null, null), observed?.labels, observed?.inventories, observed?.origins, observed?.ownership)) {
+            for (const row of await grants.grantsWithScope(context.db, decodedList, contextScope(context.store.workspaceResourceSource() ?? null, null), observed?.labels, observed?.inventories, observed?.origins, observed?.ownership)) {
               rows.push(decodeJsonValue(ContextTextSerde.encode(row)));
             }
           }

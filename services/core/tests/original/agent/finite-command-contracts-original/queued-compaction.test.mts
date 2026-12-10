@@ -3,7 +3,7 @@ import type {QueuedCompactionState} from '../../../../src/agent/repository/input
 import {borrowMutable} from '../model-contracts-original/fixture.mts';
 // All four original writing_queued_compaction/tests.rs contracts.
 import test from 'node:test';import assert from 'node:assert/strict';
-import {PrepareSerde,ReadSerde,SettleSerde,QueuedCompactionError,DiscoverySerde,preview} from '../../../../src/agent/writing-queued-compaction.mts';
+import {PrepareSerde,ReadSerde,SettleSerde,QueuedCompactionError,DiscoverySerde,preview} from '../../../../src/agent/workspace-queued-compaction.mts';
 import {SqlImmediateFailure,SqlImmediateDiagnostic} from '../../../../src/data-interface/index.mts';import {InputQueue} from '@research-assistant/agent-core/input-queue';
 import {from,to,randomUUID,record,mutable} from './fixture.mts';
 test('identity_fields_are_required_even_when_their_value_is_explicitly_null',()=>{const source={conversationId:randomUUID(),requestId:randomUUID(),text:'/compact',context:{manuscriptId:randomUUID(),files:[]},model:null},prepare={inputId:randomUUID(),expectedQueueRevision:0n,previousRequestId:null,submission:source,expectedRevision:0n};from(PrepareSerde,prepare);const missing:Record<string,JsonValue>=mutable(prepare);delete missing.previousRequestId;assert.throws(()=>from(PrepareSerde,missing));

@@ -1,8 +1,8 @@
 // Original queued_compaction/prepare.rs, c54f796: original preparation receipt is independent of later queue/task settlement.
 import {QueueError, type InputQueue} from '@research-assistant/agent-core/input-queue';
 import {rustTrim, ownedValueEqual} from '@research-assistant/agent-core/primitives';
-import type {Connection} from '../../../../storage/connection.mts'; import type {ContextNeed, WritingContextReader} from '../../../writing-context.mts';
-import * as writingSubmission from '../../../writing-submission.mts'; import * as submissions from '../../submissions.mts'; import * as steeringSkills from '../../../skills/steering.mts';
+import type {Connection} from '../../../../storage/connection.mts'; import type {ContextNeed, WorkspaceContextReader} from '../../../workspace-context.mts';
+import * as workspaceSubmission from '../../../workspace-submission.mts'; import * as submissions from '../../submissions.mts'; import * as steeringSkills from '../../../skills/steering.mts';
 import type {QueuePreviewRetirement} from '../../../../data-interface/sql-immediate/preview-cancel/types.mts';
 import {Flow} from '../../../../ai/structured-resource-validation/flow.mts'; import {SqlMutationError} from '../../../../data-interface/sql-immediate/types.mts';
 import {SqlRepositoryError} from '../../sql-error.mts'; import {integer} from '../../journal.mts'; import {requireUnclaimed} from '../handoff-guard.mts'; import {QueueStorageError} from '../../input-queue.mts';
@@ -14,7 +14,7 @@ export async function replayIn(db: Connection, intent: PrepareIntent): Promise<Q
   try {
     const prior = await db.get('select command_json from agent_input_queue_receipts where request_id=?1', [intent.requestId]); if (prior === undefined) return null; if (prior.command_json !== command) throw refusal('Conflict');
     const preparation = await read.preparation(db, intent.conversationId, intent.inputId, intent.requestId); if (preparation === null) throw refusal('Corrupt'); const [claim, frozen] = preparation, record = await saved(db, intent.conversationId, intent.requestId);
-    let expected; try {expected = await writingSubmission.readCompactionRevisionIn(db, intent.conversationId, intent.requestId);} catch (cause) {throw writing(cause);}
+    let expected; try {expected = await workspaceSubmission.readCompactionRevisionIn(db, intent.conversationId, intent.requestId);} catch (cause) {throw writing(cause);}
     if (expected !== claim.expected_revision || rustTrim(record.input.text) !== '/compact') throw refusal('Corrupt'); return {record, queue: frozen, claimRevision: claim.expected_queue_revision, expectedRevision: claim.expected_revision, outcome: null, current: true, retirement: null};
   } catch (cause) {throw asSql(cause);}
 }
@@ -23,7 +23,7 @@ export async function prepareIn(db: Connection, intent: PrepareIntent, source: P
 }
 /** The part of a queued compaction's intent and of its request that the queue's admission reads. */
 export type AdmissionIntent = Pick<PrepareIntent, 'conversationId' | 'manuscriptId' | 'inputId' | 'requestId' | 'expectedQueueRevision' | 'expectedRevision' | 'previousRequestId'>;
-type Stated = Pick<writingSubmission.WritingSubmissionRequest, 'conversationId' | 'requestId' | 'context' | 'text' | 'userInput'>;
+type Stated = Pick<workspaceSubmission.WorkspaceSubmissionRequest, 'conversationId' | 'requestId' | 'context' | 'text' | 'userInput'>;
 /** The queue's admission of a queued compaction, before anything is materialized: the request is the intent's; the input is unclaimed and is the queue's head with the request's text and input at the expected queue revision; no request holds it; the previous preparation of the same input is named and ended, or there is none to name; no submission holds the request; and the conversation is at the expected compaction revision. Answers the queue at its prepared head. A preparation a package materializes in its own transaction has Core's participant run it before the record it writes (plan 5.18, fourth step); the preparation Core ran itself kept these steps inside `prepareWithContextIn`. */
 export async function admitIn(db: Connection, intent: AdmissionIntent, request: Stated, previousRetirement: QueuePreviewRetirement | null): Promise<InputQueue> {
   const conversation = intent.conversationId;
@@ -49,14 +49,14 @@ export async function bookIn(db: Connection, intent: AdmissionIntent, command: s
   await db.run('insert into agent_input_queue_previews(input_id,conversation_id,request_id,expected_revision,result_json) values(?1,?2,?3,?4,?5)', [intent.inputId, conversation, intent.requestId, intent.expectedQueueRevision, json]);
   await db.run('insert into agent_input_queue_receipts(request_id,conversation_id,command_json,result_json) values(?1,?2,?3,?4)', [intent.requestId, conversation, command, json]);
 }
-export async function prepareWithContextIn(db: Connection, intent: PrepareIntent, source: PrepareSource, previousRetirement: QueuePreviewRetirement | null, writingSource: WritingContextReader | null): Promise<QueuedCompactionState> {
+export async function prepareWithContextIn(db: Connection, intent: PrepareIntent, source: PrepareSource, previousRetirement: QueuePreviewRetirement | null, writingSource: WorkspaceContextReader | null): Promise<QueuedCompactionState> {
   try {
     const replay = await replayIn(db, intent); if (replay !== null) return replay; const command = prepareCommand(intent), conversation = intent.conversationId, request = source.request;
     const next = await admitIn(db, intent, request, previousRetirement);
-    try {await writingSubmission.checkCompactionPrepareIn(db, conversation, intent.requestId, request.text, intent.expectedRevision);} catch (cause) {throw writing(cause);}
-    let input; try {input = await writingSubmission.materializeSubmissionWithContext(db, source.store, request, source.model, writingSource, source.confirmed);} catch (flow) {if (flow instanceof Flow) throw flow.mapError(writing); throw flow;}
+    try {await workspaceSubmission.checkCompactionPrepareIn(db, conversation, intent.requestId, request.text, intent.expectedRevision);} catch (cause) {throw writing(cause);}
+    let input; try {input = await workspaceSubmission.materializeSubmissionWithContext(db, source.store, request, source.model, writingSource, source.confirmed);} catch (flow) {if (flow instanceof Flow) throw flow.mapError(writing); throw flow;}
     let record; try {record = await submissions.insertIn(db, conversation, intent.requestId, input);} catch (cause) {throw domain(submissionError(cause));}
-    try {await writingSubmission.freezeCompactionIn(db, record, intent.expectedRevision);} catch (cause) {throw writing(cause);}
+    try {await workspaceSubmission.freezeCompactionIn(db, record, intent.expectedRevision);} catch (cause) {throw writing(cause);}
     try {await steeringSkills.freezeGrants(db, source.store, record);} catch {throw refusal('Unavailable');}
     await bookIn(db, intent, command, next);
     return {record, queue: next, claimRevision: intent.expectedQueueRevision, expectedRevision: intent.expectedRevision, outcome: null, current: true, retirement: null};

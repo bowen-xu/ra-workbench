@@ -10,7 +10,7 @@ import {ArchiveCommandError, ArchiveStatusResponse, CatalogCommandError, CreateB
 import type {SqliteConversationCatalog} from '../repository/catalog.mts';
 import type {AgentSessionService} from '../service.mts';
 import {SessionCommandError} from '../session-commands.mts';
-import {Host, intent, noteToolChildId, paperToolChildId, writingToolChildId} from '../child-creation.mts';
+import {Host, intent, noteToolChildId, paperToolChildId, workspaceToolChildId} from '../child-creation.mts';
 export interface Request {schemaVersion: number; conversationId: string; turnId: string; callId: string}
 export const RequestSerde = defineSerde<Request>({kind: 'struct', denyUnknown: true, fields: {schemaVersion: {shape: {kind: 'u8'}}, conversationId: {shape: {kind: 'uuid'}}, turnId: {shape: {kind: 'uuid'}}, callId: {shape: {kind: 'uuid'}}}});
 export class ErrorKind extends globalThis.Error {
@@ -50,7 +50,7 @@ async function executeInner(sessions: AgentSessionService, catalog: SqliteConver
   for (const item of turn.items.values()) if (item.kind.type === 'toolCall' && item.kind.callId === request.callId && item.kind.namespace === null && item.kind.providerCallId !== null && item.accepted && item.completed && item.kind.name === 'research_spawn_subtask') {providerCall = item.kind.providerCallId; break;}
   if (providerCall === null || [...turn.items.values()].some(item => item.completed && item.kind.type === 'toolResult' && item.kind.callId === request.callId)) throw new ErrorKind('IntentUnavailable');
   const original = turn.childCreationIntents.get(request.callId); if (original === undefined) throw new ErrorKind('IntentUnavailable');
-  const [host, child] = original.binding.kind === 'manuscript' ? [Host.Writing, writingToolChildId(request.turnId, providerCall)] : original.binding.kind === 'paper' ? [Host.Paper, paperToolChildId(request.turnId, providerCall)] : [Host.Note, noteToolChildId(request.turnId, providerCall)];
+  const [host, child] = original.binding.kind === 'manuscript' ? [Host.Writing, workspaceToolChildId(request.turnId, providerCall)] : original.binding.kind === 'paper' ? [Host.Paper, paperToolChildId(request.turnId, providerCall)] : [Host.Note, noteToolChildId(request.turnId, providerCall)];
   if (!ownedValueEqual(original, intent(child, original.binding, host))) throw new ErrorKind('IdentityMismatch');
   try {await catalog.read(parent, original.binding);} catch (cause) {throw new ErrorKind('Catalog', CatalogCommandError.from(cause));}
   let status; try {status = await catalog.createBoundStatus(original);} catch (cause) {throw new ErrorKind('Creation', CreateBoundCommandError.from(cause));}

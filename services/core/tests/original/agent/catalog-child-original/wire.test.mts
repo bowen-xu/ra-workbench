@@ -8,7 +8,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {CatalogDataFailure} from '@research-assistant/agent-core/conversation';
 import {CreationFailure,CreationIntent,Host} from '../../../../src/agent/child-creation.mts';
 import {CatalogMutationCommandError} from '../../../../src/agent/catalog-commands.mts';
-import {WritingChildError as WritingCommandError} from '../../../../src/agent/writing-child-commands.mts';
+import {WorkspaceChildError as WritingCommandError} from '../../../../src/agent/workspace-child-commands.mts';
 import {Error as NoteCommandError} from '../../../../src/agent/note-child-commands.mts';
 import {errorOutput as noteOutput} from './tool-errors.mts';
 import {command,restoredIntent,unknownToolError} from './fixture.mts';import {parse} from '../responses-continuation-original/fixture.mts';

@@ -89,7 +89,7 @@ test('the original Core entry initializes real service owners and executes save-
         return {async run(){
           const store=app.state('AppStore'),db=await store.connection();try{projection=projectionRuntimeFor(db.raw);assert.equal(projection.text.fold('CORE'),'core');await createConversation(db.raw,conversation,'original bootstrap');assert.equal((await db.raw.get('select enabled from docling_settings where id=1'))?.enabled,0);}finally{await db.close();}
           assert.equal(app.state('RuntimePluginCatalog'),runtime.catalog);
-          for(const owner of ['AgentModelResolver','DoclingServiceManager','JsonCredentialStore','ContentGcManager','WritingSubmissionService','NoteTransferManager'] as const)assert.ok(app.state(owner));
+          for(const owner of ['AgentModelResolver','DoclingServiceManager','JsonCredentialStore','ContentGcManager','WorkspaceSubmissionService','NoteTransferManager'] as const)assert.ok(app.state(owner));
           assert.equal((await runtime.catalog.discover()).packages.length,0);
           const resources=app.state('BootstrapResources'),stop=resources.stopBackground.bind(resources);let stopped=false;
           t.mock.method(resources,'stopBackground',async()=>{await stop();stopped=true;});

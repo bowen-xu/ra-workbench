@@ -2,7 +2,7 @@
 import {CatalogError} from '@research-assistant/agent-core/conversation'; import type {InputQueue} from '@research-assistant/agent-core/input-queue'; import {SubmissionError, type SubmissionRecord} from '@research-assistant/agent-core/submission';
 import {rustTrim} from '@research-assistant/agent-core/primitives';
 import type {Connection} from '../../../storage/connection.mts'; import {SqlMutationError} from '../../../data-interface/sql-immediate/types.mts';
-import * as writingSubmission from '../../writing-submission.mts'; import * as submissions from '../submissions.mts'; import * as observation from '../submissions/start-observation.mts';
+import * as workspaceSubmission from '../../workspace-submission.mts'; import * as submissions from '../submissions.mts'; import * as observation from '../submissions/start-observation.mts';
 import {QueueStorageError, load, requireOpen, Snapshot} from '../input-queue.mts'; import {submissionError} from './admission.mts'; import {releasePreviewIn} from './cancel-preview.mts'; import {integer} from '../journal.mts';
 import * as read from './queued-compaction/read.mts';
 export * from './queued-compaction/types.mts'; export {readIn, requireStartableIn} from './queued-compaction/read.mts'; export {prepareIn, prepareWithContextIn, replayIn, admitIn, bookIn} from './queued-compaction/prepare.mts'; export {settleIn} from './queued-compaction/settle.mts';
@@ -10,7 +10,7 @@ export function refusal(code: CatalogError['code']): SqlMutationError {return ne
 export function asSql(cause: unknown): SqlMutationError {return cause instanceof SqlMutationError ? cause : cause instanceof CatalogError ? new SqlMutationError('Domain', cause) : new SqlMutationError('Sql', cause);}
 export function domain(error: unknown): SqlMutationError {if (!(error instanceof QueueStorageError)) throw error;const code = error.kind === 'Queue' ? error.queueError?.code : error.kind; return refusal(code === 'Invalid' ? 'InvalidInput' : code === 'Conflict' ? 'Conflict' : code === 'Busy' || code === 'Paused' ? 'Busy' : code === 'Capacity' ? 'TooLarge' : code === 'Closed' ? 'NotFound' : code === 'Corrupt' ? 'Corrupt' : 'Unavailable');}
 export function writing(error: unknown): SqlMutationError {
-  if (!(error instanceof writingSubmission.WritingSubmissionError)) throw error;
+  if (!(error instanceof workspaceSubmission.WorkspaceSubmissionError)) throw error;
   if (error.kind === 'Unbound') return refusal('NotFound');
   if (error.kind === 'Input') {
     if (!(error.original instanceof SubmissionError)) throw error;
@@ -19,7 +19,7 @@ export function writing(error: unknown): SqlMutationError {
   }
   return refusal('Unavailable');
 }
-export async function authorize(db: Connection, conversation: string, manuscript: string): Promise<void> {try {await writingSubmission.checkBinding(db, conversation, manuscript);} catch (cause) {throw writing(cause);}}
+export async function authorize(db: Connection, conversation: string, manuscript: string): Promise<void> {try {await workspaceSubmission.checkBinding(db, conversation, manuscript);} catch (cause) {throw writing(cause);}}
 export async function queue(db: Connection, conversation: string): Promise<InputQueue> {try {return await load(db, conversation);} catch (cause) {if (cause instanceof QueueStorageError) throw domain(cause); throw cause;}}
 export async function saved(db: Connection, conversation: string, request: string): Promise<SubmissionRecord> {let result; try {result = await submissions.read(db, conversation, request);} catch (cause) {throw domain(submissionError(cause));} if (result === null) throw refusal('Corrupt'); return result;}
 export async function saveQueue(db: Connection, value: InputQueue): Promise<string> {
@@ -31,7 +31,7 @@ export async function currentRequest(db: Connection, conversation: string, input
 }
 export async function frozenScopeIn(db: Connection, conversation: string, manuscript: string, input: string, request: string): Promise<boolean> {
   const preparation = await read.preparation(db, conversation, input, request); if (preparation === null) return false; const claim = preparation[0], record = await saved(db, conversation, request);
-  let expected; try {await writingSubmission.validateScope(record, manuscript); expected = await writingSubmission.readCompactionRevisionIn(db, conversation, request);} catch (cause) {throw writing(cause);}
+  let expected; try {await workspaceSubmission.validateScope(record, manuscript); expected = await workspaceSubmission.readCompactionRevisionIn(db, conversation, request);} catch (cause) {throw writing(cause);}
   if (claim.manuscript_id !== manuscript || expected !== claim.expected_revision || rustTrim(record.input.text) !== '/compact') throw refusal('Corrupt');
   try {return (await db.get('select input_id from agent_queue_submission_origins where conversation_id=?1 and request_id=?2', [conversation, request]))?.input_id === input;} catch (cause) {throw asSql(cause);}
 }

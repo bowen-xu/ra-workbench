@@ -1,6 +1,6 @@
 // Original child_creation/tests/recovery.rs two real deferred-FK commit/reopen tests.
 import test from 'node:test';import assert from 'node:assert/strict';import {join} from 'node:path';
-import {create,intent,Host,writingToolChildId,CreationIntent,CreationFailure} from '../../../../src/agent/child-creation.mts';
+import {create,intent,Host,workspaceToolChildId,CreationIntent,CreationFailure} from '../../../../src/agent/child-creation.mts';
 import {SqliteConversationCatalog} from '../../../../src/agent/repository.mts';
 import {RESOURCE,open,command,restoredIntent,temporary} from './fixture.mts';
 import {openSql,withSql,closeDatabase,retainDatabase,scalar,sqlInteger} from './sql-fixture.mts';
@@ -8,12 +8,12 @@ import {record,must} from '../model-contracts-original/fixture.mts';
 const trigger="create table child_creation_parent(id integer primary key); create table child_creation_deferred(id integer references child_creation_parent(id) deferrable initially deferred); create trigger reject_child_creation_commit after insert on data_sql_operation_receipts when new.kind='agent.conversation.create_bound' begin insert into child_creation_deferred(id) values(9); end;";
 test('writing_tool_original_creation_identity_survives_unknown_and_reopen',async t=>{
   const root=temporary(t),db=await open(root);await using retained=retainDatabase(db);await withSql(db,sql=>sql.exec(trigger));
-  const turn='00000000-0000-0000-0000-000000000047',call='provider-call-1',original=intent(writingToolChildId(turn,call),{kind:'note',resourceId:RESOURCE},Host.Writing);
+  const turn='00000000-0000-0000-0000-000000000047',call='provider-call-1',original=intent(workspaceToolChildId(turn,call),{kind:'note',resourceId:RESOURCE},Host.Writing);
   const catalog=new SqliteConversationCatalog(db);let failure:unknown;try{await create(catalog,original);}catch(error){failure=error;}
   assert.ok(failure instanceof CreationFailure);assert.deepEqual(failure.creation,CreationIntent.from(original));
   const observer=await openSql(join(root,'child-creation.sqlite3'));try{await observer.exec('drop trigger reject_child_creation_commit;');}finally{await observer.close();}
   await closeDatabase(db);const reopened=await open(root);await using retainedReopen=retainDatabase(reopened);
-  const other=new SqliteConversationCatalog(reopened),rebuilt=intent(writingToolChildId(turn,call),original.binding,Host.Writing);
+  const other=new SqliteConversationCatalog(reopened),rebuilt=intent(workspaceToolChildId(turn,call),original.binding,Host.Writing);
   assert.deepEqual(rebuilt,original);const status=await other.createBoundStatus(rebuilt);assert.ok(status.kind==='noSqlReceipt'&&!status.closed);
   const proof=await create(other,rebuilt);assert.equal(proof.operation_id,original.operation_id);assert.equal(proof.conversation_id,original.id);await closeDatabase(reopened);
 });

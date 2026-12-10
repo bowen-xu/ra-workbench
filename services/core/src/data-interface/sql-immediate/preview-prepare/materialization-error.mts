@@ -4,15 +4,15 @@ import type {ReadFence} from '@research-assistant/data-runtime';
 import {PrepareError} from '../../../agent/repository/input-queue/preview-prepare.mts';
 import type {QueuePreviewPrepareIntent} from '../../../agent/repository/input-queue/preview-prepare.mts';
 import {InstructionReadError} from '../../../agent/instructions.mts';
-import {isWritingContextError, type WritingContextError} from '../../../agent/writing-context.mts';
-import {WritingStorageError, WritingSubmissionError} from '../../../agent/writing-submission.mts';
+import {isWorkspaceContextError, type WorkspaceContextError} from '../../../agent/workspace-context.mts';
+import {WorkspaceStorageError, WorkspaceSubmissionError} from '../../../agent/workspace-submission.mts';
 import {SqlImmediateFailure, diagnostic} from '../types.mts';
 import type {SqlFailureKind} from '../types.mts';
 import * as receipts from '../receipts.mts';
 import {prepareError} from '../preview-prepare.mts';
 
 type Classification = readonly [SqlFailureKind, string];
-const CONTEXT: Record<WritingContextError, Classification> = {
+const CONTEXT: Record<WorkspaceContextError, Classification> = {
   conflict: ['Conflict', 'writing_context_changed'], invalidInput: ['Invalid', 'writing_context_invalid'],
   budget: ['Invalid', 'writing_context_budget_exceeded'], unavailable: ['Unavailable', 'writing_context_source_unavailable'],
 };
@@ -31,16 +31,16 @@ export function materializationError(command: QueuePreviewPrepareIntent, fence: 
   if (cause.kind === 'Mutation') return prepareError(command, fence, 'queue-prepare', cause.original);
   if (cause.kind === 'Grants') return new SqlImmediateFailure('Unavailable', diagnostic(command.requestId, fence, 'queue-prepare-grants', 'writing_grants_unavailable'));
   const source = cause.original;
-  if (!(source instanceof WritingSubmissionError)) throw source;
+  if (!(source instanceof WorkspaceSubmissionError)) throw source;
   if (source.kind === 'Storage') {
-    if (!(source.original instanceof WritingStorageError)) throw source.original;
+    if (!(source.original instanceof WorkspaceStorageError)) throw source.original;
     return source.original.intoInner();
   }
   if (source.kind === 'Sql') return receipts.storage(command.requestId, fence, 'queue-prepare-materialize', source.original);
   if (source.kind === 'Unbound') return new SqlImmediateFailure('Domain', new CatalogError('NotFound'));
   let kind: SqlFailureKind = 'Unavailable', phase = 'queue-prepare-materialize', reason = 'writing_preparation_unavailable';
   if (source.kind === 'Context') {
-    if (!isWritingContextError(source.original)) throw source.original;
+    if (!isWorkspaceContextError(source.original)) throw source.original;
     phase = 'queue-prepare-context'; [kind, reason] = CONTEXT[source.original];
   } else if (source.kind === 'Instructions') {
     if (!(source.original instanceof InstructionReadError)) throw source.original;

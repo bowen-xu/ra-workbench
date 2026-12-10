@@ -15,7 +15,7 @@ import * as commandSource15 from "../../ai/index.mts";
 import * as commandSource16 from "../../ai/codex-model-catalog/commands.mts";
 import * as commandSource24 from "../../notes/index.mts";
 import * as commandSource25 from "../../notes/agent-context.mts";
-import * as commandSource27 from "../../notes/reading-agent-context.mts";
+import * as commandSource27 from "../../notes/linked-agent-context.mts";
 import * as commandSource35 from "../desktop-lifecycle.mts";
 export const applicationCommands = [
   {order: 109, name: "hbs_read_document", guard: null, handler: commandSource0.hbsReadDocument},

@@ -18,7 +18,7 @@ import {RetrievalSelectionSerde, RetrievalScope, RetrievalContextError, consumeI
 import {freezeApplication, validateMentions} from './skills/injection.mts';
 import {freezeGrants} from './skills/steering.mts';
 import {Resource, Selection, SourceReceipt, materializeContexts} from './note-submission/source.mts';
-import {observeNoteSessionTargetFromStore, type NoteSessionTargetObservation} from '../notes/reading-source-questions.mts';
+import {observeNoteSessionTargetFromStore, type NoteSessionTargetObservation} from '../notes/linked-source-questions.mts';
 import * as profile from './note-submission/profile.mts';
 export * as source from './note-submission/source.mts';
 export * as recovery from './note-submission/recovery.mts';

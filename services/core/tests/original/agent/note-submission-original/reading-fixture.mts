@@ -1,5 +1,5 @@
 /** Original reading_note.rs shared same-ID distinct-owner fixture and request/receipt. */
-import {randomUUID} from 'node:crypto';import {mkdir,writeFile} from 'node:fs/promises';import {join} from 'node:path';import {fixture,fixtureWithOwner,withDb,type Fixture} from './fixture.mts';import {insertReadingFixture} from '../../notes/context-fixture.mts';import * as reading from '../../../../src/agent/reading-note-submission.mts';
+import {randomUUID} from 'node:crypto';import {mkdir,writeFile} from 'node:fs/promises';import {join} from 'node:path';import {fixture,fixtureWithOwner,withDb,type Fixture} from './fixture.mts';import {insertReadingFixture} from '../../notes/context-fixture.mts';import * as reading from '../../../../src/agent/linked-note-submission.mts';
 export {reading};
 export async function readingFixture(t:Parameters<typeof fixture>[0]){return addReadingSource(await fixture(t,true));}
 export async function managedReadingFixture(t:Parameters<typeof fixture>[0]){return addReadingSource(await fixtureWithOwner(t,true,true));}

@@ -5,7 +5,7 @@ import {SubmissionInputSerde} from '@research-assistant/agent-core/submission';
 import {DataRuntimeError} from '@research-assistant/data-runtime';
 import {DataError} from '../../src/data-interface/error.mts';
 import {Flow, FailureCause} from '../../src/ai/structured-resource-validation/flow.mts';
-import {SourcePause} from '../../src/data-interface/sql-immediate/writing-source.mts';
+import {SourcePause} from '../../src/data-interface/sql-immediate/workspace-source.mts';
 import {executeSql} from '../../src/data-interface/sql-immediate/kernel.mts';
 import {SqlImmediateFailure, diagnostic} from '../../src/data-interface/sql-immediate/types.mts';
 import {cancelQueuePreview} from '../../src/data-interface/sql-immediate/preview-cancel.mts';

@@ -1,16 +1,16 @@
 import type {AppStoreApplication} from './application.mts';
 import type {ModelTransformSource} from '../plugin-data/model-transforms.mts';
-import type {WritingContextSource} from '../agent/writing-context.mts';
-import type {WritingResourceSource} from '../agent/writing-resources.mts';
+import type {WritingContextSource} from '../agent/workspace-context.mts';
+import type {WorkspaceResourceSource} from '../agent/workspace-resources.mts';
 import type {RetrievalTraceSource} from '../agent/retrieval-context.mts';
 import type {ContextCatalogSource} from '../agent/context-catalog.mts';
-import type {WritingWorkspaceSource} from '../agent/writing-workspace.mts';
+import type {ExecutionWorkspaceSource} from '../agent/execution-workspace-capture.mts';
 import type {StartupRecoveryHook} from './migration-execution.mts';
 import type {ProjectionRuntime} from '../notes/projection-functions.mts';
 import type {ConnectionFactory} from './connection.mts';
 import {RuntimeEvents} from '../runtime-events.mts';
 import {EditorBarrier} from '../agent/text-tools/editor-barrier.mts';
-import {DeliveryTools} from '../agent/writing-delivery-tool.mts';
+import {DeliveryTools} from '../agent/workspace-delivery-tool.mts';
 
 import type {PluginData} from '../plugin-data/declaration.mts';
 import type {PluginSystemDocument} from '../plugin-data/system-documents.mts';
@@ -34,12 +34,12 @@ export interface AppStoreSources {
   readonly sqlConnectionFactory?: ConnectionFactory;
   /** Borrowed App owner; it must outlive every connection and projection callback. */
   readonly noteProjectionRuntime?: ProjectionRuntime;
-  writingContextSource?: WritingContextSource;
-  writingResourceSource?: WritingResourceSource;
+  workspaceContextSource?: WritingContextSource;
+  workspaceResourceSource?: WorkspaceResourceSource;
   retrievalTraceSource?: RetrievalTraceSource;
   contextCatalogSource: ContextCatalogSource;
   startupRecoveryHook?: StartupRecoveryHook;
-  writingWorkspaceSource?: WritingWorkspaceSource;
+  executionWorkspaceSource?: ExecutionWorkspaceSource;
   /** Readers for the kinds of context source the selected packages provide. */
   contextSourceProviders?: ContextSourceProviders;
   /** Kinds of submission the selected packages provide, with their instructions. */
@@ -63,13 +63,13 @@ export interface AppStoreSources {
 export interface AppStorePorts extends AppStoreSources {
   readonly events: RuntimeEvents;
   readonly textEditors: EditorBarrier;
-  readonly writingDeliveryTools: DeliveryTools;
+  readonly workspaceDeliveryTools: DeliveryTools;
 }
 export const AppStorePorts = {
   forApp(app: AppStoreApplication, sources: AppStoreSources): AppStorePorts {
     return AppStorePorts.withEvents(app.runtimeEvents, sources);
   },
   withEvents(events: RuntimeEvents, sources: AppStoreSources): AppStorePorts {
-    return {...sources, events, textEditors: EditorBarrier.forEvents(events), writingDeliveryTools: DeliveryTools.forEvents(events)};
+    return {...sources, events, textEditors: EditorBarrier.forEvents(events), workspaceDeliveryTools: DeliveryTools.forEvents(events)};
   },
 };

@@ -9,7 +9,7 @@ import type {AppStore} from '../storage/index.mts';
 import type {AgentSessionService} from './service.mts';
 import type {HookWorkspaceHandle} from './compaction-hook-factory.mts';
 import {registrationWithHooks as macRegistrationWithHooks} from './host-execution/execution.mts';
-import {findDirectoryKind, findNoteOwnersKind, observeNotePageSourced, observeReadingBlockPage} from '../notes/reading-source-questions.mts';
+import {findDirectoryKind, findNoteOwnersKind, observeNotePageSourced, observeReadingBlockPage} from '../notes/linked-source-questions.mts';
 export interface HostSummary {conversationId: string; title: string; kind: string; resourceId: string; approved: boolean}
 export const HostSummarySerde = defineSerde<HostSummary>({kind: 'struct', denyUnknown: false, fields: {conversationId: {shape: {kind: 'uuid'}}, title: {shape: {kind: 'string'}}, kind: {shape: {kind: 'string'}}, resourceId: {shape: {kind: 'string'}}, approved: {shape: {kind: 'bool'}}}});
 const uuid = defineSerde<string>({kind: 'uuid'});

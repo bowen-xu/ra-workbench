@@ -9,7 +9,7 @@ import type {Configuration} from '../../agent/context-session/configuration.mts'
 import type {LabelAnswers} from '../../agent/context-session/label-questions.mts';
 import type {InventoryAnswers} from '../../agent/context-session/inventory-questions.mts';
 import type {OwnershipAnswers} from '../../agent/context-session/ownership-questions.mts';
-import {WritingScope, type WritingResourceSource} from '../../agent/writing-resources.mts';
+import {WorkspaceScope, type WorkspaceResourceSource} from '../../agent/workspace-resources.mts';
 import {AiError} from '../../ai/error.mts';
 import {MutexPoisonedError} from '../../storage/synchronization.mts';
 import type {Connection} from '../../storage/connection.mts';
@@ -148,10 +148,10 @@ export async function contextConfigurationEnvironment(database: Database, reques
     if (entered) throw cause; throw new ContextConfigurationFailure('Storage', admissionError(operation, cause));
   }
 }
-export function saveContextConfiguration(database: Database, intent: ContextConfigurationIntent, writing: WritingResourceSource | null = null, answers?: LabelAnswers, inventories?: InventoryAnswers, ownership?: OwnershipAnswers): Promise<SqlImmediateReceipt> {
-  return saveContextConfigurationWithScope(database, intent, writing ? WritingScope.Static(writing) : null, answers, inventories, ownership);
+export function saveContextConfiguration(database: Database, intent: ContextConfigurationIntent, writing: WorkspaceResourceSource | null = null, answers?: LabelAnswers, inventories?: InventoryAnswers, ownership?: OwnershipAnswers): Promise<SqlImmediateReceipt> {
+  return saveContextConfigurationWithScope(database, intent, writing ? WorkspaceScope.Static(writing) : null, answers, inventories, ownership);
 }
-export async function saveContextConfigurationWithScope(database: Database, intent: ContextConfigurationIntent, writing: WritingScope | null = null, answers?: LabelAnswers, inventories?: InventoryAnswers, ownership?: OwnershipAnswers): Promise<SqlImmediateReceipt> {
+export async function saveContextConfigurationWithScope(database: Database, intent: ContextConfigurationIntent, writing: WorkspaceScope | null = null, answers?: LabelAnswers, inventories?: InventoryAnswers, ownership?: OwnershipAnswers): Promise<SqlImmediateReceipt> {
   intent = intent.clone();
   let identity: ReceiptIdentity;
   try {identity = intent.identity();} catch (cause) {if (!(cause instanceof SqlImmediateFailure)) throw cause; throw new ContextConfigurationFailure('Storage', cause);}

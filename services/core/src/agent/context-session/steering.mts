@@ -8,7 +8,7 @@ import {SqlImmediateFailure, SqlImmediateDiagnostic, type SqlImmediateReceipt} f
 import type {SteeringHandoffIntent, SteeringHandoffHistory} from '../../data-interface/sql-immediate/steering-handoff.mts';
 import type {FinishSteeringHandoff} from '../../data-interface/sql-immediate/steering-handoff-finish.mts';
 import type {QueueEditScope} from '../../data-interface/sql-immediate/queue-edit/types.mts';
-import {observeQueueScopeTargetFromStore, type QueueScopeTargetObservation} from '../../notes/reading-source-questions.mts';
+import {observeQueueScopeTargetFromStore, type QueueScopeTargetObservation} from '../../notes/linked-source-questions.mts';
 import {CatalogMutationProofDto} from '../catalog-commands.mts';
 import {SqliteSteeringStore} from '../repository/steering.mts';
 import {SteerError, type SteerResponse} from '../steering-contract.mts';

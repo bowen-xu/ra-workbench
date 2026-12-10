@@ -6,7 +6,7 @@ import type {ToolOutcomeDiagnostic} from '@research-assistant/agent-core/runner'
 import {OwnedTask} from '../runtime-plugins/native/owned-task.mts';
 import type {AgentSessionService} from './service.mts';
 import type {AgentTaskRegistry} from './tasks.mts';
-import type {WritingSubmissionService} from './writing-submission.mts';
+import type {WorkspaceSubmissionService} from './workspace-submission.mts';
 export interface InterruptRequest {conversationId: string; turnId: string}
 export const InterruptRequestSerde = defineSerde<InterruptRequest>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, turnId: {shape: {kind: 'uuid'}}}});
 export interface InterruptResponse {schemaVersion: number; conversationId: string; turnId: string; cancellationRequested: boolean}
@@ -45,4 +45,4 @@ export async function observeTaskWithPersistence(service: AgentSessionService, r
 export const agentObserveTask = observeTaskWithPersistence;
 export function interrupt(tasks: AgentTaskRegistry, request: InterruptRequest): InterruptResponse {let cancellationRequested; try {cancellationRequested = tasks.cancelTurn(request.conversationId as ConversationId, request.turnId);} catch {throw new InterruptError();} return {schemaVersion: 1, conversationId: request.conversationId, turnId: request.turnId, cancellationRequested};}
 export function finishInterrupt(tasks: AgentTaskRegistry, request: InterruptRequest, paused: {ok: true; value: boolean} | {ok: false; error: unknown}): InterruptResponse {const response = interrupt(tasks, request); if (!paused.ok) throw new InterruptError(); return response;}
-export async function agentInterruptTurn(service: AgentSessionService, queues: WritingSubmissionService, request: InterruptRequest): Promise<InterruptResponse> {let paused: Parameters<typeof finishInterrupt>[2]; try {paused = {ok: true, value: await queues.pauseQueueForTurn(request.conversationId, request.turnId)};} catch (error) {paused = {ok: false, error};} return finishInterrupt(service.tasks(), request, paused);}
+export async function agentInterruptTurn(service: AgentSessionService, queues: WorkspaceSubmissionService, request: InterruptRequest): Promise<InterruptResponse> {let paused: Parameters<typeof finishInterrupt>[2]; try {paused = {ok: true, value: await queues.pauseQueueForTurn(request.conversationId, request.turnId)};} catch (error) {paused = {ok: false, error};} return finishInterrupt(service.tasks(), request, paused);}

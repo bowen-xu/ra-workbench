@@ -14,15 +14,15 @@ import {object} from '@research-assistant/agent-core/text-patch/address';
 import type {AppStore} from '../storage/index.mts';
 import type {Connection} from '../storage/connection.mts';
 import * as noteContext from '../notes/agent-context.mts';
-import * as readingNoteContext from '../notes/reading-agent-context.mts';
-import {findNoteOwnersKind, observeReadingNoteRecord, type ObservedReadingRecord} from '../notes/reading-source-questions.mts';
+import * as readingNoteContext from '../notes/linked-agent-context.mts';
+import {findNoteOwnersKind, observeLinkedNoteRecord, type ObservedReadingRecord} from '../notes/linked-source-questions.mts';
 import {NativeHostError} from '../runtime-plugins/native/diagnostics.mts';
 import {bindingTargetSql} from './repository/catalog.mts';
 import {confirmBindingTarget, SessionKindFailure} from './session-kinds.mts';
 import {discoverUnder} from './skills/discovery.mts';
 import {isTrusted, confirmed as confirmedTrust} from './repository/instruction-trust.mts';
 import {InstructionReadError} from './instructions.mts';
-import type {WritingResourceFile} from './writing-resources.mts';
+import type {WorkspaceResourceFile} from './workspace-resources.mts';
 import {commandWorker} from './resource-command-worker.mts';
 export interface Request {conversationId: string; kind: string; resourceId: string}
 export const RequestSerde = defineSerde<Request>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, kind: {shape: {kind: 'string'}}, resourceId: {shape: {kind: 'string'}}}});
@@ -87,10 +87,10 @@ export async function authorize(store: AppStore, request: Request): Promise<void
 export async function list(store: AppStore, request: Request): Promise<Resource[]> {
   const providers = store.contextSourceProviders();
   const provider = providers?.provider(request.kind);
-  const fallbackFiles = store.writingResourceSource();
+  const fallbackFiles = store.workspaceResourceSource();
   if (ofResourceKind(store, request) && fallbackFiles === null && providers !== null && provider != null && provider.inventory !== undefined) {
     await authorize(store, request);
-    let observedFiles: readonly WritingResourceFile[];
+    let observedFiles: readonly WorkspaceResourceFile[];
     try {
       const answer = await providers.question(request.kind, 'inventory', {question: 'inventory', kind: request.kind, resourceId: request.resourceId, hostFiles: true});
       if (!isRecord(answer) || !Array.isArray(answer.files)) throw new Error('Unavailable');
@@ -124,13 +124,13 @@ export async function list(store: AppStore, request: Request): Promise<Resource[
   let observedReading: {readonly record: ObservedReadingRecord | null} | undefined;
   if (request.kind === 'readingNote' && findNoteOwnersKind(providers) !== undefined) {
     await authorize(store, request);
-    try {observedReading = await observeReadingNoteRecord(providers, request.resourceId);}
+    try {observedReading = await observeLinkedNoteRecord(providers, request.resourceId);}
     catch {throw new Error('Unavailable');}
   }
   const read = await listWithFiles(store, request, async (db, id) => {if (fallbackFiles === null) throw new Error('Unavailable'); try {return {kind: 'Ready', value: await fallbackFiles.listHostFiles(db, id)};} catch {throw new Error('Unavailable');}}, observedContexts, observedReading);
   if (read.kind === 'Need') throw new Error('Unavailable'); return read.value;
 }
-export async function listWithFiles(store: AppStore, request: Request, files: (db: Connection, id: string) => Promise<CatalogRead<readonly WritingResourceFile[]>>, observedContexts: readonly ContextText[] | null = null, observedReading?: {readonly record: ObservedReadingRecord | null}): Promise<CatalogRead<Resource[]>> {
+export async function listWithFiles(store: AppStore, request: Request, files: (db: Connection, id: string) => Promise<CatalogRead<readonly WorkspaceResourceFile[]>>, observedContexts: readonly ContextText[] | null = null, observedReading?: {readonly record: ObservedReadingRecord | null}): Promise<CatalogRead<Resource[]>> {
   validateRequest(store, request); const targetConfirmed = await confirmedTarget(store, request), admitted = ofResourceKind(store, request) ? await confirmedTrust(store, request.resourceId).catch(() => null) : null; let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');}
   try {
     const db = guard.raw; await validateScope(store, db, request, targetConfirmed); const resources: Resource[] = [];
@@ -139,7 +139,7 @@ export async function listWithFiles(store: AppStore, request: Request, files: (d
       const selected = await files(db, request.resourceId); if (selected.kind === 'Need') return selected;
       if (selected.value.length > 256) throw new Error('Invalid');
       for (const file of selected.value) if (file.kind !== 'image') resources.push({group: 'files', label: file.relativePath, source: '当前稿件', input: {type: 'mention', name: file.relativePath, target: {kind: 'file', sourceId: `writing:${createHash('sha256').update(`${id}/${file.relativePath}`).digest('hex')}`, sourceUrl: object('writings', [id, ...file.relativePath.split('/')]), resourceId: file.relativePath, revision: file.sha256}}});
-      let root = join(store.manuscriptDirectory(), id, 'source'), exists = false; try {exists = (await stat(root)).isDirectory();} catch {/* Original Path::is_dir returns false on metadata error. */}
+      let root = join(store.workspaceResourceDirectory(), id, 'source'), exists = false; try {exists = (await stat(root)).isDirectory();} catch {/* Original Path::is_dir returns false on metadata error. */}
       if (exists && admitted !== null) {
         try {root = await realpath(root);} catch {throw new Error('Unavailable');}
         let catalog; try {catalog = await discoverUnder(root, '.agents/skills', `${DIRECTORY_HOST}:${id}`, 8, async opened => {let trusted: boolean; try {trusted = await isTrusted(db, id, opened, admitted);} catch {throw new InstructionReadError('Unavailable');} if (!trusted) throw new InstructionReadError('Unauthorized');});} catch {/* Untrusted workspaces are not skill search roots. */}

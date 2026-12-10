@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 
 const execute = promisify(execFile);
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
-for (const entry of ['agent/writing-discard-commands.mts', 'agent/writing-discard-commands/actions.mts', 'app/bootstrap.mts']) {
+for (const entry of ['agent/workspace-discard-commands.mts', 'agent/workspace-discard-commands/actions.mts', 'app/bootstrap.mts']) {
   test(`original command bindings and bootstrap cold-load after ${entry}`, async () => {
     const source = `
       import assert from 'node:assert/strict';
@@ -20,9 +20,9 @@ for (const entry of ['agent/writing-discard-commands.mts', 'agent/writing-discar
       assert.equal(typeof run, 'function');
       const resource = await import('./services/core/src/agent/resource-management.mts');
       assert.equal(bindings.find(binding => binding.name === 'agent_save_mcp_configuration').handler, resource.agentSaveMcpConfiguration);
-      const {Scope, Confirmation} = await import('./services/core/src/agent/writing-workspace-commands.mts');
-      const {DiscardConfirmation} = await import('./services/core/src/agent/writing-discard-commands.mts');
-      const {PreviewSerde} = await import('./services/core/src/agent/writing-discard-commands/actions.mts');
+      const {Scope, Confirmation} = await import('./services/core/src/agent/workspace-commands.mts');
+      const {DiscardConfirmation} = await import('./services/core/src/agent/workspace-discard-commands.mts');
+      const {PreviewSerde} = await import('./services/core/src/agent/workspace-discard-commands/actions.mts');
       const id = '84234517-a97b-4b08-9c9f-e4c21ef1b317';
       const binding = new Confirmation(new Scope(id, id, id, id), id, id, 'a'.repeat(64));
       const confirmation = new DiscardConfirmation(id, binding, 'synthetic', 'b'.repeat(64));

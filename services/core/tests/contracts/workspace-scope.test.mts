@@ -22,15 +22,15 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {PluginDataError, PluginDeclaredError} from '../../src/plugin-data/errors.mts';
 import type {Connection} from '../../src/storage/connection.mts';
-import {WorkspaceTools} from '../../src/agent/writing-submission/tools/workspace.mts';
-import {PatchTools} from '../../src/agent/writing-submission/tools/patch.mts';
-import {WritingSubmissionError, WritingSubmissionService} from '../../src/agent/writing-submission.mts';
+import {WorkspaceTools} from '../../src/agent/workspace-submission/tools/workspace.mts';
+import {PatchTools} from '../../src/agent/workspace-submission/tools/patch.mts';
+import {WorkspaceSubmissionError, WorkspaceSubmissionService} from '../../src/agent/workspace-submission.mts';
 import {AgentSessionService} from '../../src/agent/service.mts';
 import {ConversationId} from '@research-assistant/agent-core/conversation';
 import * as applications from '../../src/agent/repository/proposal-applications.mts';
 import * as changeSets from '../../src/agent/repository/change-sets.mts';
 import {SqliteConversationCatalog} from '../../src/agent/repository/catalog.mts';
-import * as delivery from '../../src/agent/writing-delivery-commands.mts';
+import * as delivery from '../../src/agent/workspace-delivery-commands.mts';
 import {start as startTurn} from '../original/agent/command-tail-original/writing-delivery-fixture.mts';
 import {sqlText} from '../original/sqlite-values.mts';
 import {confirmAdmitted, confirmBoundWorkspace} from '../../src/agent/workspace-scope.mts';
@@ -88,7 +88,7 @@ test('the tools are refused as soon as the resource is archived, before any tran
   await archive(f);
   // The review tools are composed without their read; the patch tool is not composed at all, by the refusal its own read gave.
   assert.equal((await WorkspaceTools.new(f.store, submission.record)).definitions().length, 1);
-  await assert.rejects(PatchTools.forSubmission(f.store, submission.record), cause => cause instanceof WritingSubmissionError && cause.kind === 'Unavailable');
+  await assert.rejects(PatchTools.forSubmission(f.store, submission.record), cause => cause instanceof WorkspaceSubmissionError && cause.kind === 'Unavailable');
 });
 
 test('a scope no package confirms is refused the same way, and a check no package can answer is a storage failure', async t => {
@@ -111,7 +111,7 @@ const resourceOf = (f: Setup['f']): string => f.manuscript;
 /** A change set with an application begun for it, over a store that records every scope check Core asks of the stand-in. */
 async function begun(t: TestContext) {
   const f = await fixtureWithObjects(t), original = await existing(f, false), resource = resourceOf(f), {store, asks} = watched(f);
-  return {f, asks, original, resource, request: {manuscriptId: resource, buffers: []}, store, service: WritingSubmissionService.fromAppStore(store)};
+  return {f, asks, original, resource, request: {manuscriptId: resource, buffers: []}, store, service: WorkspaceSubmissionService.fromAppStore(store)};
 }
 /** The turn of a prepared workspace, as the delivery commands name it, with its start recorded among the conversation's items. */
 async function startedTurn(setup: Awaited<ReturnType<typeof prepared>>) {
@@ -257,7 +257,7 @@ test('instruction trust asks once about the resource alone; archived, it is unav
   const untrusted = await trust.read(store, resource);
   assert.equal(untrusted.granted, false); assert.equal(untrusted.revision, 0n); assert.equal(untrusted.rootMatches, false);
   assert.deepEqual(asks.splice(0), [admitted(resource)]);
-  const root = join(f.store.manuscriptDirectory(), resource, 'source');
+  const root = join(f.store.workspaceResourceDirectory(), resource, 'source');
   await mkdir(root, {recursive: true}); await writeFile(join(root, 'main.tex'), 'replacement');
   await trust.update(store, {manuscriptId: resource, expectedRevision: 0n, granted: true});
   assert.deepEqual(asks.splice(0), [admitted(resource)]);

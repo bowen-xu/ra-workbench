@@ -48,7 +48,7 @@ test('native_settings_grant_checks_root_and_revocation_works_after_root_disappea
   const directory = await canonicalDirectory(t), db = await openDatabase(); t.after(async () => {if (db.open) await db.close();}); await migrateThrough(db, 78); const id = randomUUID();
   await db.run("insert into research_projects(id,title,summary,created_at) values ('project','fixture','','now')", []);
   await db.run("insert into manuscripts(id,project_id,title,root_path,created_at,updated_at) values (?1,'project','fixture','main.tex','now','now')", [id]);
-  const store = await AppStore.forTest(db, path.join(directory, 'data/objects')); await fs.mkdir(path.join(store.manuscriptDirectory(), id, 'source'), {recursive: true});
+  const store = await AppStore.forTest(db, path.join(directory, 'data/objects')); await fs.mkdir(path.join(store.workspaceResourceDirectory(), id, 'source'), {recursive: true});
   const before = await readTrust(store, id); assert.equal(before.revision, 0n); assert.equal(before.granted, false);
   const granted = await updateTrust(store, {manuscriptId: id, expectedRevision: 0n, granted: true}); assert.equal(granted.rootMatches, true); assert.equal((await readTrust(store, id)).rootMatches, true);
   const root = await trustRoot(store, id); await fs.rename(root, path.join(path.dirname(root), 'old-source')); const missing = await readTrust(store, id); assert.equal(missing.granted, true); assert.equal(missing.rootMatches, false);

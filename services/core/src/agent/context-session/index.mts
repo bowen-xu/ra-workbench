@@ -50,7 +50,7 @@ export const agentSearchContextCatalog = (store: AppStore, query: string): Promi
 export async function searchCatalog(store: AppStore, query: string): Promise<sources.Selection[]> {
   try{
   const answered = await askCatalogSearch(store, query);
-  const guard = await store.connection(); try {const source = store.contextCatalogSource(); return await catalog.search(source, guard.raw, query, store.writingResourceSource(), answered);} finally {await guard.close();}
+  const guard = await store.connection(); try {const source = store.contextCatalogSource(); return await catalog.search(source, guard.raw, query, store.workspaceResourceSource(), answered);} finally {await guard.close();}
 
   }catch(cause){if(cause instanceof ContextCatalogReadError)throw Error.fromCatalog(cause);throw cause;}
 }

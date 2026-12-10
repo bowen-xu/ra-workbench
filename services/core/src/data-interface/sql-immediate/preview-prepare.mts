@@ -3,13 +3,13 @@ import type {ReadFence} from '@research-assistant/data-runtime';
 import type {Database} from '../database.mts';
 import type {Connection} from '../../storage/connection.mts';
 import * as queue from '../../agent/repository/input-queue/preview-prepare.mts';
-import type {WritingContextReader} from '../../agent/writing-context.mts';
+import type {WorkspaceContextReader} from '../../agent/workspace-context.mts';
 import {Flow} from '../../ai/structured-resource-validation/flow.mts';
 import {SqlImmediateFailure, SqlMutationError, diagnostic} from './types.mts';
 import type {ReceiptIdentity, SqlImmediateReceipt, SqlImmediateDiagnostic} from './types.mts';
 import {executeSql, unmanaged} from './kernel.mts';
 import * as receipts from './receipts.mts';
-import {SourcePause} from './writing-source.mts';
+import {SourcePause} from './workspace-source.mts';
 import {materializationError} from './preview-prepare/materialization-error.mts';
 export type {QueuePreviewPrepareIntent, QueuePreviewPrepareSource, QueuePreviewPrepared} from '../../agent/repository/input-queue/preview-prepare.mts';
 export type QueuePreviewPrepareStatus = {readonly kind: 'committed'; readonly state: queue.QueuePreviewPrepared; readonly receipt: SqlImmediateReceipt}
@@ -66,7 +66,7 @@ export async function prepareQueuePreview(database: Database, command: queue.Que
   try {return await prepareQueuePreviewContext(database, command, source);} catch (flow) {if (flow instanceof Flow && flow.kind === 'fail') throw flow.failure.error; throw flow;}
 }
 export async function prepareQueuePreviewContext(database: Database, command: queue.QueuePreviewPrepareIntent,
-  source: queue.QueuePreviewPrepareSource, writing?: WritingContextReader): Promise<queue.QueuePreviewPrepared> {
+  source: queue.QueuePreviewPrepareSource, writing?: WorkspaceContextReader): Promise<queue.QueuePreviewPrepared> {
   let id; try {id = identity(command);} catch (cause) {throw Flow.original(cause);}
   let result: queue.QueuePreviewPrepared | undefined; const pause = new SourcePause(command.requestId, 'queue-preview-source-pause');
   const executed = executeSql(database, command.requestId, async (tx, fence) => {

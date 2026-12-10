@@ -1,7 +1,7 @@
 /** Complete original deployed212 frozen-submission/213 helper bodies. */
 import assert from'node:assert/strict';import{createHash}from'node:crypto';
 import type{SubmissionInput,SubmissionRecord}from'@research-assistant/agent-core/submission';
-import type{Connection}from'../../../services/core/src/storage/connection.mts';import*as submissions from'../../../services/core/src/agent/repository/submissions.mts';import{readCompactionRevisionIn}from'../../../services/core/src/agent/writing-submission.mts';
+import type{Connection}from'../../../services/core/src/storage/connection.mts';import*as submissions from'../../../services/core/src/agent/repository/submissions.mts';import{readCompactionRevisionIn}from'../../../services/core/src/agent/workspace-submission.mts';
 import{MIGRATIONS}from'../../../services/core/src/storage/migrations.mts';
 import{deployedWith,type Deployed,latest,checksums,sqlReceipt,assertUpgraded}from'./rollback-upgrade-fixture.mts';import{uuid,rows,preserved,assertPreserved,assertHistory,hidden}from'./rollback-fixture.mts';import{scalar,rows as sqlRows}from'./reasoning-fixture.mts';import{assertRecord}from'./queued-start-fixture.mts';
 export function legacyInput():SubmissionInput{return{

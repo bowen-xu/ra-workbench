@@ -9,7 +9,7 @@ import type {AppStore} from '../../storage/index.mts';
 import {SqlImmediateFailure, SqlImmediateDiagnostic, type SqlImmediateReceipt, type SqlImmediateStatus} from '../../data-interface/sql-immediate/types.mts';
 import {ContextConfigurationFailure, type ContextConfigurationIntent, type ContextConfigurationSeedIntent, type ContextConfigurationEnvironmentRequest} from '../../data-interface/sql-immediate/context-configuration.mts';
 import {CatalogMutationProofDto} from '../catalog-commands.mts';
-import {WritingScope, type WritingResourceSource} from '../writing-resources.mts';
+import {WorkspaceScope, type WorkspaceResourceSource} from '../workspace-resources.mts';
 import {Error} from './error.mts';
 import {ResourceSerde, type Resource} from './sources.mts';
 import {grantsWithScope, label} from './resource-grants.mts';
@@ -48,12 +48,12 @@ export async function saveConfigurationProven(store: AppStore, request: ContextC
   const answers: LabelAnswers = validIntent ? await observeConfigurationLabels(store, request.state) : new Map();
   const inventories = validIntent ? await observeConfigurationInventory(store, request.state) : undefined;
   const ownership = validIntent ? await observeConfigurationOwnership(store, request.state) : undefined;
-  let receipt; try {receipt = await store.sharedAgentConnection().saveContextConfiguration(request, store.writingResourceSource(), answers, inventories, ownership);} catch (cause) {if (cause instanceof ContextConfigurationFailure) throw cause; throw new ContextConfigurationFailure('Storage', workerError(request.operationId, 'context-configuration-save', true));} return saveProof(request.conversationId, receipt);
+  let receipt; try {receipt = await store.sharedAgentConnection().saveContextConfiguration(request, store.workspaceResourceSource(), answers, inventories, ownership);} catch (cause) {if (cause instanceof ContextConfigurationFailure) throw cause; throw new ContextConfigurationFailure('Storage', workerError(request.operationId, 'context-configuration-save', true));} return saveProof(request.conversationId, receipt);
 }
 export const agentReadContextConfigurationSaveStatus = (store: AppStore, request: ContextConfigurationIntent) => readConfigurationSaveStatus(store, request);
 export async function readConfigurationSaveStatus(store: AppStore, request: ContextConfigurationIntent): Promise<SaveStatus> {let status; try {status = await store.sharedAgentConnection().contextConfigurationStatus(request);} catch (cause) {throw cause instanceof SqlImmediateFailure ? cause : workerError(request.operationId, 'context-configuration-status', false);} return statusDto(request.conversationId, status, saveProof);}
 export async function check(db: Connection, conversation: string, write: boolean): Promise<void> {let row; try {row = await db.get('select exists(select 1 from agent_conversations where id=?1 and (?2=0 or archived=0)) as present', [conversation, write ? 1 : 0]);} catch {throw new Error('Unavailable');} if (isNilUuid(conversation) || !Boolean(row?.present)) throw new Error('ConversationUnavailable');}
-export function validate(db: Connection, state: JsonValue, source: WritingResourceSource | null, answers?: LabelAnswers, inventories?: InventoryAnswers, ownership?: OwnershipAnswers): Promise<void> {return validateWithScope(db, state, source === null ? null : WritingScope.Static(source), answers, inventories, ownership);}
+export function validate(db: Connection, state: JsonValue, source: WorkspaceResourceSource | null, answers?: LabelAnswers, inventories?: InventoryAnswers, ownership?: OwnershipAnswers): Promise<void> {return validateWithScope(db, state, source === null ? null : WorkspaceScope.Static(source), answers, inventories, ownership);}
 function jsonArray(value: JsonValue | undefined): readonly JsonValue[] | null {return Array.isArray(value) ? value : null;}
 function decodeResources(state: JsonValue): Resource[] {
   if (!isJsonObject(state) || state.schemaVersion !== 1 && state.schemaVersion !== 1n || Object.keys(state).some(key => !['schemaVersion', 'persistent', 'temporary'].includes(key))) throw new Error('InvalidInput');
@@ -70,7 +70,7 @@ function decodeResources(state: JsonValue): Resource[] {
   }
   return resources;
 }
-export async function validateWithScope(db: Connection, state: JsonValue, source: WritingScope | null, answers?: LabelAnswers, inventories?: InventoryAnswers, ownership?: OwnershipAnswers): Promise<void> {
+export async function validateWithScope(db: Connection, state: JsonValue, source: WorkspaceScope | null, answers?: LabelAnswers, inventories?: InventoryAnswers, ownership?: OwnershipAnswers): Promise<void> {
   await grantsWithScope(db, decodeResources(state), source, answers, inventories, undefined, ownership);
 }
 // Defer provider failures to their original validation point.
@@ -111,8 +111,8 @@ export async function observeConfigurationState(store: AppStore, state: JsonValu
   };
 }
 const INSERT = "insert into agent_context_configurations(conversation_id,revision,state_json,updated_at) values(?1,1,?2,strftime('%Y-%m-%dT%H:%M:%fZ','now')) on conflict(conversation_id) do nothing";
-export async function importLegacyIn(db: Connection, conversation: string, state: JsonValue, writing: WritingResourceSource | null, inventories?: InventoryAnswers, observation?: ConfigurationStateObservation): Promise<void> {if (isNilUuid(conversation)) throw new Error('InvalidInput'); let row; try {row = await db.get('select exists(select 1 from agent_conversations where id=?1) as present', [conversation]);} catch {throw new Error('Unavailable');} if (!Boolean(row?.present) || await readIn(db, conversation) !== null) return; if (Buffer.byteLength(json(state)) > 1_048_576) throw new Error('InvalidInput'); await validate(db, state, writing, observation?.labels, observation?.inventories ?? inventories, observation?.ownership); try {await db.run(INSERT, [conversation, json(state)]);} catch {throw new Error('Unavailable');}}
-export async function seedIn(db: Connection, conversation: string, resources: readonly Resource[], writing: WritingResourceSource | null): Promise<void> {await check(db, conversation, true); const selections = []; for (const resource of resources) selections.push({resource: decodeJsonValue(ResourceSerde.encode(resource)), label: await label(db, resource, writing)}); const state = {schemaVersion: 1n, persistent: selections, temporary: []}; await validate(db, state, writing); try {await db.run(INSERT, [conversation, json(state)]);} catch {throw new Error('Unavailable');}}
+export async function importLegacyIn(db: Connection, conversation: string, state: JsonValue, writing: WorkspaceResourceSource | null, inventories?: InventoryAnswers, observation?: ConfigurationStateObservation): Promise<void> {if (isNilUuid(conversation)) throw new Error('InvalidInput'); let row; try {row = await db.get('select exists(select 1 from agent_conversations where id=?1) as present', [conversation]);} catch {throw new Error('Unavailable');} if (!Boolean(row?.present) || await readIn(db, conversation) !== null) return; if (Buffer.byteLength(json(state)) > 1_048_576) throw new Error('InvalidInput'); await validate(db, state, writing, observation?.labels, observation?.inventories ?? inventories, observation?.ownership); try {await db.run(INSERT, [conversation, json(state)]);} catch {throw new Error('Unavailable');}}
+export async function seedIn(db: Connection, conversation: string, resources: readonly Resource[], writing: WorkspaceResourceSource | null): Promise<void> {await check(db, conversation, true); const selections = []; for (const resource of resources) selections.push({resource: decodeJsonValue(ResourceSerde.encode(resource)), label: await label(db, resource, writing)}); const state = {schemaVersion: 1n, persistent: selections, temporary: []}; await validate(db, state, writing); try {await db.run(INSERT, [conversation, json(state)]);} catch {throw new Error('Unavailable');}}
 export type ConfigurationObservation = ({configuration: Configuration | null} & ConfigurationStateObservation) | {failure: unknown};
 export async function observeStoredConfiguration(store: AppStore, conversation: string, includeGroups = false): Promise<ConfigurationObservation | undefined> {
   if (store.contextSourceProviders() === null) return undefined;
@@ -133,7 +133,7 @@ export function configurationState(saved: Configuration | null, observed?: Confi
 export function configurationInventories(saved: Configuration | null, observed?: ConfigurationObservation): InventoryAnswers | undefined {
   return configurationState(saved, observed)?.inventories;
 }
-export async function addCreatedIn(db: Connection, conversation: string, resource: Resource, writing: WritingResourceSource | null, observed?: ConfigurationObservation): Promise<void> {
+export async function addCreatedIn(db: Connection, conversation: string, resource: Resource, writing: WorkspaceResourceSource | null, observed?: ConfigurationObservation): Promise<void> {
   await check(db, conversation, true); const saved = await readIn(db, conversation); if (saved === null) {configurationState(saved, observed); return seedIn(db, conversation, [resource], writing);}
   const id = decodeJsonValue(ResourceSerde.encode(resource)); if (!isJsonObject(id)) throw new Error('InvalidInput');
   const state = isJsonObject(saved.state) ? saved.state : null;
@@ -146,7 +146,7 @@ export async function addCreatedIn(db: Connection, conversation: string, resourc
   if (changed.changes !== 1) throw new Error('ConfirmationMismatch');
 }
 export const agentReadContextConfiguration = (store: AppStore, conversation: string, initializeInternal: boolean | null) => readConfiguration(store, conversation, initializeInternal);
-const fallbackResourceSource = (store: AppStore) => store.writingResourceSource();
+const fallbackResourceSource = (store: AppStore) => store.workspaceResourceSource();
 export async function readConfiguration(store: AppStore, conversation: string, _initializeInternal: boolean | null): Promise<Configuration | null> {const guard = await store.connection(); try {return await readIn(guard.raw, conversation);} finally {await guard.close();}}
 export const agentSaveContextConfiguration = (store: AppStore, request: SaveRequest) => saveConfiguration(store, request);
 export async function saveConfiguration(store: AppStore, request: SaveRequest): Promise<Configuration> {

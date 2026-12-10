@@ -6,7 +6,7 @@ import type {Connection} from '../../storage/connection.mts';
 import type {Database} from '../database.mts';
 import * as inputQueue from '../../agent/repository/input-queue.mts';
 import * as submissions from '../../agent/repository/submissions.mts';
-import * as writingSubmission from '../../agent/writing-submission.mts';
+import * as workspaceSubmission from '../../agent/workspace-submission.mts';
 import {SqlMutationError, SqlImmediateFailure, diagnostic} from './types.mts';
 import {executeSql} from './kernel.mts';
 import * as receipts from './receipts.mts';
@@ -21,8 +21,8 @@ export function cancelError(command: CancelPreviewIntent, fence: ReadFence, phas
   if (cause.original.code === 'Corrupt') return new SqlImmediateFailure('Corrupt', diagnostic(command.requestId, fence, phase, 'queue_cancel_state_corrupt'));
   return new SqlImmediateFailure('Domain', cause.original);
 }
-export function writingError(cause: unknown): SqlMutationError {
-  if (!(cause instanceof writingSubmission.WritingSubmissionError)) throw cause;
+export function workspaceAgentError(cause: unknown): SqlMutationError {
+  if (!(cause instanceof workspaceSubmission.WorkspaceSubmissionError)) throw cause;
   if (cause.kind === 'Unbound') return new SqlMutationError('Domain', new CatalogError('Conflict'));
   if (cause.kind === 'Input') {
     if (!(cause.original instanceof SubmissionError)) throw cause.original;
@@ -39,9 +39,9 @@ export async function frozenScope(db: Connection, command: CancelPreviewIntent):
     throw new SqlMutationError('Domain', new CatalogError(cause.code === 'Corrupt' ? 'Corrupt' : 'Unavailable'));
   }
   if (!record) return false;
-  try {writingSubmission.validateScope(record, command.manuscriptId);} catch (cause) {throw writingError(cause);}
+  try {workspaceSubmission.validateScope(record, command.manuscriptId);} catch (cause) {throw workspaceAgentError(cause);}
   let revision;
-  try {revision = await writingSubmission.readCompactionRevisionIn(db, command.conversationId, command.previewRequestId);} catch (cause) {throw writingError(cause);}
+  try {revision = await workspaceSubmission.readCompactionRevisionIn(db, command.conversationId, command.previewRequestId);} catch (cause) {throw workspaceAgentError(cause);}
   return revision !== null ? compact.frozenScope(db, command) : true;
 }
 export function business(db: Connection, command: CancelPreviewIntent): Promise<InputQueue | null> {
@@ -52,8 +52,8 @@ export async function cancelQueuePreview(database: Database, command: CancelPrev
   const receipt = await executeSql(database, command.requestId, async (tx, fence) => {
     await receipts.checkState(tx, command.requestId, fence, 'queue-cancel'); await receipts.checkCrossKind(tx, command.requestId, fence, 'queue-cancel');
     const prior = await receipts.lookup(tx, id, fence, 'queue-cancel');
-    try {await writingSubmission.checkBinding(tx, command.conversationId, command.manuscriptId);}
-    catch (cause) {throw cancelError(command, fence, 'queue-cancel-authorize', cause instanceof writingSubmission.WritingSubmissionError && cause.kind === 'Unbound' ? new SqlMutationError('Domain', new CatalogError('NotFound')) : writingError(cause));}
+    try {await workspaceSubmission.checkBinding(tx, command.conversationId, command.manuscriptId);}
+    catch (cause) {throw cancelError(command, fence, 'queue-cancel-authorize', cause instanceof workspaceSubmission.WorkspaceSubmissionError && cause.kind === 'Unbound' ? new SqlMutationError('Domain', new CatalogError('NotFound')) : workspaceAgentError(cause));}
     try {if (!await frozenScope(tx, command)) throw new SqlImmediateFailure('Domain', new CatalogError('Conflict'));}
     catch (cause) {if (cause instanceof SqlImmediateFailure) throw cause; throw cancelError(command, fence, 'queue-cancel-scope', cause);}
     const isCompact = await compact.checkPrepareProof(tx, command, fence);

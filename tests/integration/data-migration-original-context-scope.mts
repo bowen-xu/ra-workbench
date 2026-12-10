@@ -15,21 +15,21 @@ import {ContextCatalogReadError} from '../../services/core/src/agent/context-cat
 import {PrepareStatusError} from '../../services/core/src/agent/context-session/prepare-status.mts';
 import {PrepareRequestSerde} from '../../services/core/src/agent/context-session.mts';
 import {ResourceSerde} from '../../services/core/src/agent/context-session/sources.mts';
-import type {WritingContextReader,WritingContextRequest} from '../../services/core/src/agent/writing-context.mts';
-import type {WritingScopeReader} from '../../services/core/src/agent/writing-resources.mts';
+import type {WorkspaceContextReader,WorkspaceContextRequest} from '../../services/core/src/agent/workspace-context.mts';
+import type {WorkspaceScopeReader} from '../../services/core/src/agent/workspace-resources.mts';
 import type {Connection} from '../../services/core/src/storage/connection.mts';
 import {migrate} from '../../services/core/src/storage/testing-migrations.mts';
 import {Flow} from '../../services/core/src/ai/structured-resource-validation/flow.mts';
 import {upgradeFilename} from './data-migration-original-upgrade-fixture.mts';
 import {count} from './data-migration-original-fixture.mts';
-class Reader implements WritingScopeReader,WritingContextReader {
+class Reader implements WorkspaceScopeReader,WorkspaceContextReader {
  constructor(readonly scopeError:boolean){}
  scopeFailure(){return new ContextCatalogReadError('Native',{code:'writing_scope_source_unavailable',message:'Fixed scope unavailable',packageKey:'a'.repeat(64),phase:'read',safeCause:'sqlite_read_failed',resourceId:'writing.projects.context-text-paths',resourceVersion:1,sqliteCode:'AuthorizationForStatementDenied',sqliteExtendedCode:23});}
  available(){if(this.scopeError)throw this.scopeFailure();}
  isTextPath(_path:string):boolean{throw this.scopeFailure();}
  async listTextPaths(_db:Connection,_manuscript:string):Promise<readonly string[]>{throw this.scopeFailure();}
  resourceScope(){return this.scopeError?{kind:'native' as const,source:this}:undefined;}
- async selected(_db:Connection,_root:string,_request:WritingContextRequest):Promise<readonly ContextText[]>{throw new Error('only a current-file reference may pause');}
+ async selected(_db:Connection,_root:string,_request:WorkspaceContextRequest):Promise<readonly ContextText[]>{throw new Error('only a current-file reference may pause');}
  async currentFile(_db:Connection,_root:string,id:string,_path:string):Promise<readonly ContextText[]>{throw Flow.need({kind:'prepareStatus',manuscriptId:id});}
 }
 async function fixture(){const file=await upgradeFilename(),root=path.dirname(file),sql=await sqlite3.open(':memory:');await migrate(sql);const conversation=randomUUID(),manuscript=randomUUID();await sql.run("insert into agent_conversations(id,title) values(?1,'Synthetic')",conversation);await sql.run("insert into research_projects(id,title,summary,created_at) values('fixture-project','fixture','','now')");await sql.run("insert into manuscripts(id,project_id,title,root_path,created_at,updated_at) values(?1,'fixture-project','fixture','main.tex','now','now')",manuscript);await sql.run("insert into manuscript_files values(?1,'main.tex','tex',1,?2,'now')",manuscript,'a'.repeat(64));const db=await Database.open(sql,path.join(root,'data-log.sqlite')),store=await AppStore.forTestDatabase(db,path.join(root,'objects'));const command:ContextPrepareIntent={request:PrepareRequestSerde.decode(encodeJsonValue({conversationId:conversation,requestId:randomUUID(),text:'Synthetic question',userInput:[],resources:[{kind:'manuscript',resourceId:manuscript,newMemberAccess:'readOnly',groupAccess:'readOnly',parts:[]}],model:null,retrieval:null,queue:null})),expectedEpoch:null},source=()=>({store:store.clone(),model:[{providerId:'fixture',modelId:'fixture',revision:null},null,null] as const}),denyRollback=()=>db.withGuard(async guard=>{guard.raw.authorizer({default:'allow',deny:[{action:sqlite3.TRANSACTION,arg1:'ROLLBACK'}]});}),close=async()=>{await db.raw.run(async sql=>{sql.authorizer(null);if(sql.inTransaction)await sql.exec('rollback');});await db.owner!.close(false);await sql.close();};return {sql,db,store,command,manuscript,source,denyRollback,close};}

@@ -24,9 +24,9 @@ export {SteeringHandoffIntent} from './steering-handoff.mts';
 export {FinishSteeringHandoff} from './steering-handoff-finish.mts';
 export type {SteeringHandoffResolution} from './steering-handoff-status.mts';
 export {TaskSettlement} from './task-settlement.mts';
-export {WRITING_PREPARE_FAMILY, WritingPrepareIntent, WritingPrepareSource} from './writing-prepare.mts';
-export type {WritingPrepareStatus} from './writing-prepare.mts';
-export type {WritingStartInspection} from './writing-start-status.mts';
+export {WRITING_PREPARE_FAMILY, WorkspacePrepareIntent, WorkspacePrepareSource} from './workspace-prepare.mts';
+export type {WorkspacePrepareStatus} from './workspace-prepare.mts';
+export type {WorkspaceStartInspection} from './workspace-start-status.mts';
 
 export type {ChildCleanupPrepared} from './child-cleanup.mts';
 export type {ChildSubmissionPrepared} from './child-submission-write.mts';

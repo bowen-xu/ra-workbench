@@ -179,7 +179,7 @@ export class PluginTextBackend implements TextBackend {
       if (isCreate && status === 'applied') {
         const db = await this.store.connection();
         try {
-          await configuration.addCreatedIn(db.raw, this.record.conversation_id, {kind: 'structuredObject', resourceId, access: 'readWrite'}, this.store.writingResourceSource(), observed);
+          await configuration.addCreatedIn(db.raw, this.record.conversation_id, {kind: 'structuredObject', resourceId, access: 'readWrite'}, this.store.workspaceResourceSource(), observed);
         } catch {} finally {await db.close();}
       }
       await this.store.notifyStructuredResourceChanged(resourceId, ownerId);

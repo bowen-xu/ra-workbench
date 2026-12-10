@@ -4,10 +4,10 @@ import {test} from 'node:test';
 import {SubmissionError, type SubmissionInput} from '@research-assistant/agent-core/submission';
 import {decodeJsonValue, isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {SqliteSubmissionStore, insertIn} from '../../src/agent/repository/submissions.mts';
-import {WritingSubmissionService} from '../../src/agent/writing-submission.mts';
+import {WorkspaceSubmissionService} from '../../src/agent/workspace-submission.mts';
 import {WorkerRetention} from '../../src/agent/repository/catalog/worker-retention.mts';
-import {readStatus, QueuedStartStatusResponseSerde} from '../../src/agent/writing-start/queued-status.mts';
-import type {QueuedStartRequest} from '../../src/agent/writing-start.mts';
+import {readStatus, QueuedStartStatusResponseSerde} from '../../src/agent/workspace-start/queued-status.mts';
+import type {QueuedStartRequest} from '../../src/agent/workspace-start.mts';
 import {ShellTools, EXEC, PROCESS} from '../../src/agent/shell-tools.mts';
 import {RunError} from '@research-assistant/agent-core/runner';
 import {migratedConnection} from '../original/notes/document-save-fixture.mts';
@@ -29,7 +29,7 @@ test('latest submission preserves original NotFound and Corrupt failures around 
 test('unavailable queue worker returns serializable unconfirmed status with original operation identity', async t => {
   const f = await fixture(t), retained = new WorkerRetention();
   await retained[Symbol.asyncDispose]();
-  const service = new WritingSubmissionService(f.store, null, retained);
+  const service = new WorkspaceSubmissionService(f.store, null, retained);
   const request: QueuedStartRequest = {inputId: randomUUID(), expectedRevision: 0n, start: {conversationId: randomUUID(), requestId: randomUUID(), manuscriptId: randomUUID(), contextSnapshotId: randomUUID(), model: {providerId: 'fixture', modelId: 'fixture', revision: null}, mode: 'deepSeekNonThinking'}};
   const response = await readStatus(service, request);
   assert.equal(response.status.type, 'unconfirmed');
