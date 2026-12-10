@@ -68,13 +68,13 @@ describe("Web ownership boundaries", () => {
     const target = `plugins/${id}/src/features/private.ts`;
     const root = fixture({...support,
       [target]: "export const value = 1;",
-      "tests/ui/writing.pw.ts": `const value = import("/plugins/${id}/src/features/private.ts");`,
+      "tests/ui/workspace.pw.ts": `const value = import("/plugins/${id}/src/features/private.ts");`,
     });
     const report = check(root);
     expect(report.violations).toEqual([expect.objectContaining({
-      from: "tests/ui/writing.pw.ts", target, kind: "dynamic-import", names: "*", reason: "core-plugin-implementation",
+      from: "tests/ui/workspace.pw.ts", target, kind: "dynamic-import", names: "*", reason: "core-plugin-implementation",
     })]);
-    const baseline: BoundaryBaseline = {...empty, exceptions: [["tests/ui/writing.pw.ts", target, "dynamic-import", "*", 1, "migration"]]};
+    const baseline: BoundaryBaseline = {...empty, exceptions: [["tests/ui/workspace.pw.ts", target, "dynamic-import", "*", 1, "migration"]]};
     expect(checkWorkbenchBoundaries(collectWorkbenchImports(root), policy, baseline).ok).toBe(false);
   });
 

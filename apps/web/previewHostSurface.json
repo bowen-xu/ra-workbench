@@ -143,7 +143,6 @@
     "notifyTextPatchesChanged",
     "openAppPreviewDatabase",
     "openIndexedDatabase",
-    "previewSkillSources",
     "previewStorageError",
     "publishBrowserNoteDraft",
     "readAgentSessionSelection",

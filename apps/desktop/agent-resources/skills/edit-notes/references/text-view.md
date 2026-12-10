@@ -2,7 +2,7 @@
 Note text view v1. This is an authoring view of the original named note at its existing source:// address, not a Markdown file. Do not add .md or replace names with IDs.
 Use CommonMark headings, paragraphs, lists, task lists, fenced code, quotes, dividers and LaTeX formulas: \(...\) for inline math and \[...\] for display math (put display delimiters on separate lines in their own paragraph, with blank lines before and after). Use these delimiters when writing notes; do not wrap formulas in code or use $ or $$ as the authoring convention. Dollar-based editor shortcuts are separate UI actions. Ordinary [label](URL) links are distinct from object references. Internal links use source:// addresses, including in note content. Reference kind is a separate XML attribute; use the corresponding library/notes/writings/agents/assets namespace. Internal resource URIs exclusively use source://; no alternate protocol is supported.
 XML extensions are strict and case-sensitive. Unknown tags/attributes and arbitrary HTML are rejected. XML uses standard entity escaping; use CDATA when text contains raw Markdown with < or &. Code and math treat XML literally.
-Inline: <reference kind="paper|note_page|reading_note|claim|manuscript" target="source://notes/note-id">label Markdown</reference>, <u>inline Markdown</u>, <span color="red" background="yellow">inline Markdown</span>. <strong>, <em>, and <s> wrap inline Markdown with explicit bold, italic, or strike styling when delimiter boundaries would be ambiguous. Preserve numeric character references such as &#32; at text boundaries; they represent literal whitespace, not formatting. Colors: default,gray,brown,orange,yellow,green,blue,purple,pink,red.
+Inline: <reference kind="note_page|..." target="source://notes/note-id">label Markdown</reference>, <u>inline Markdown</u>, <span color="red" background="yellow">inline Markdown</span>. <strong>, <em>, and <s> wrap inline Markdown with explicit bold, italic, or strike styling when delimiter boundaries would be ambiguous. Preserve numeric character references such as &#32; at text boundaries; they represent literal whitespace, not formatting. Colors: default,gray,brown,orange,yellow,green,blue,purple,pink,red.
 Blocks: <image src="asset://handle" name="name" mime="image/png" caption="caption"/>, <file src="asset://handle" name="name" mime="type" caption="caption"/>.
 Import an attachment or captured image only from a discovered authorized attachmentId or captureId using src="import://handle". The backend copies its verified bytes into managed staging and returns an asset handle in subsequent reads. A normal hyperlink never imports bytes.
 <reference kind="..." target="source://notes/note-id" display="block|reading-note" label="name"><![CDATA[quoted text]]></reference> preserves object-reference snapshots.
@@ -53,7 +53,7 @@ title: "Research notes"
 
 [Website](https://example.com)
 
-<reference kind="paper" target="source://library/paper-id">**Paper**</reference>
+<reference kind="note_page" target="source://notes/note-id">**Related note**</reference>
 
 ```
 
@@ -64,7 +64,7 @@ Import an authorized attachment
 title: "Attachment"
 ---
 
-<file src="import://authorized-attachment-id" name="paper.pdf" mime="application/pdf" caption="Source"/>
+<file src="import://authorized-attachment-id" name="document.pdf" mime="application/pdf" caption="Source"/>
 
 ```
 

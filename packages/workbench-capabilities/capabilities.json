@@ -9,15 +9,15 @@
       "version": 1
     },
     {
-      "id": "core.workbench.writing-frontend",
+      "id": "core.workbench.workspace-frontend",
       "version": 1
     },
     {
-      "id": "core.workbench.writing-runtime",
+      "id": "core.workbench.workspace-runtime",
       "version": 1
     },
     {
-      "id": "core.sdk.literature-shared",
+      "id": "core.sdk.source-shared",
       "version": 1
     },
     {
@@ -97,11 +97,11 @@
       "version": 1
     },
     {
-      "id": "core.agent.writing-dispatch-admission",
+      "id": "core.agent.workspace-dispatch-admission",
       "version": 1
     },
     {
-      "id": "core.agent.writing-compaction-retirement",
+      "id": "core.agent.workspace-compaction-retirement",
       "version": 1
     }
   ],

@@ -147,7 +147,7 @@ export {getStructuredResourceGateway} from "../apps/web/src/core/services/struct
 export type {StructuredResourceGateway} from "../apps/web/src/core/services/structuredResourceGateway";
 export {createBrowserWordExplanationStore} from "../apps/web/src/core/services/wordExplanationStore";
 export {getReaderCloseCoordinator} from "../apps/web/src/core/workspace/DocumentCloseCoordinator";
-export {readSamplePdf, SAMPLE_PDF_URL, hashPreviewBytes, previewSkillSources} from "../apps/web/src/app/previews/previewAssets";
+export {readSamplePdf, SAMPLE_PDF_URL, hashPreviewBytes} from "../apps/web/src/app/previews/previewAssets";
 export type {ConfigurationRegistration} from "../apps/web/src/core/configuration/configuration";
 export {PreviewWorkbench} from "../apps/web/src/app/previews/PreviewWorkbench";
 export type {PreviewWorkbenchProps} from "../apps/web/src/app/previews/PreviewWorkbench";

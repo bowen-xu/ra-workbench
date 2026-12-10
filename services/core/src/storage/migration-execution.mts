@@ -27,9 +27,9 @@ export async function migrateWithRecoverySources(connection: Connection, sources
   for (const migration of MIGRATIONS) await applyMigration(connection, migration.version, migration.sql);
   await backfillMigrationChecksums(connection); await validateAiCandidateSchema(connection);
   if (sources.startupRecoveryHook) await sources.startupRecoveryHook(connection);
-  await connection.run(sql(1)); await connection.run(sql(2)); await connection.run(sql(3));
-  await connection.exec(sql(4));
-  await connection.run(sql(5)); await connection.exec(sql(6));
+  await connection.run(sql(1)); await connection.run(sql(2));
+  await connection.exec(sql(3));
+  await connection.run(sql(4)); await connection.exec(sql(5));
 }
 export async function migrateWithCatalogFunctions(connection: Connection,
   startupRecoveryHook?: StartupRecoveryHook, projectionRuntime?: ProjectionRuntime): Promise<void> {
