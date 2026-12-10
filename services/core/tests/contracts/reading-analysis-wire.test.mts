@@ -28,16 +28,12 @@ function roundTrip<T>(serde: Serde<T>, value: T): T {
   return decoded;
 }
 
-test('reading preparation encodes real session, context, image and model SDK values', () => {
+test('reading preparation encodes real context, image and model SDK values', () => {
   const decoded = roundTrip(PaperAiReadingPrepareResultSerde, {
-    session: {id: 'session', paperId: 'paper', contextSnapshotId: 'snapshot', attachmentIds: ['attachment'], parseRunIds: ['parse'],
-      providerId: 'provider', modelId: 'model', reasoningEffort: null, bootstrapKind: 'workflow', sourceWorkflowId: 'workflow',
-      sourceWorkflowRevision: revision, bootstrapHash: 'b'.repeat(64), conceptRetrievalDefault: false, title: '阅读', status: 'idle', createdAt: 'created', updatedAt: 'updated'},
     attachmentStatuses: [{attachmentId: 'attachment', displayName: '论文.pdf', contentSha256: 'a'.repeat(64), parseRunId: 'parse', parseStatus: 'available'}],
     contextItems: [item], imageRequests: [{contextItemId: 'item', attachmentId: 'attachment', pageIndex: 3, regions, label: null}],
     textItemCount: revision, tableItemCount: 1n, pictureItemCount: 0n, model: modelSelection,
   });
-  assert.equal(decoded.session?.sourceWorkflowRevision, revision);
   assert.equal(decoded.textItemCount, revision);
   assert.deepEqual(decoded.contextItems[0]?.tableJson, item.tableJson);
 });

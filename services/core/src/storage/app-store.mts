@@ -180,10 +180,6 @@ export class AppStore {
     copy.ports.contextCatalogSource = {...copy.ports.contextCatalogSource, searchManuscripts: null}; return copy;
   }
   withoutStaticWritingWorkspaceSource(): AppStore {const copy = this.clone(); copy.nativeWritingContextBinding = undefined; delete copy.ports.writingWorkspaceSource; return copy;}
-  withoutStaticWritingCompileSources(): AppStore {
-    const copy = this.clone(); copy.nativeWritingContextBinding = undefined;
-    delete copy.ports.writingCompileFeedbackSource; delete copy.ports.writingWorkspaceCompileSource; return copy;
-  }
   async connection(): Promise<DatabaseGuard> {
     try {return await this.shared.connection.lock();}
     catch (cause) {if (!(cause instanceof DataError)) throw cause; throw new StorageError('DataInterface', '', cause);}
@@ -295,10 +291,8 @@ export class AppStore {
   paperGenerationSource() {return this.ports.paperGenerationSource ?? null;}
   paperAnalysisSource() {return this.ports.paperAnalysisSource ?? null;}
   paperReadingSource() {return this.ports.paperReadingSource ?? null;}
-  writingCompileFeedbackSource() {return this.ports.writingCompileFeedbackSource ?? null;}
   paperMetadataSource() {return this.ports.paperMetadataSource ?? null;}
   writingResourceSource() {return this.ports.writingResourceSource ?? null;}
-  writingWorkspaceCompileSource() {return this.ports.writingWorkspaceCompileSource ?? null;}
   writingSourceDirectory() {return this.nativeWritingContextBinding ? sourceDirectory : this.ports.writingResourceSource?.sourceDirectory ?? null;}
   requireGenerationPolicySource() {if (!this.ports.generationPolicySource) throw new AiError('CapabilityUnavailable', 'native.source.generation_policy_source'); return this.ports.generationPolicySource;}
   requirePaperGenerationSource() {if (!this.ports.paperGenerationSource) throw new AiError('CapabilityUnavailable', 'native.source.paper_generation_source'); return this.ports.paperGenerationSource;}

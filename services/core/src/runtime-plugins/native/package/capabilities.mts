@@ -14,15 +14,15 @@ export function literatureMatches(actual: readonly Capability[], frontend: boole
   const required = [SOURCE_TRACE_CAPABILITY];
   if (frontend) required.push('source.catalog', 'source.citations');
   const allowed = [...required, sdk.catalog.CAPABILITY_ID,
-    'literature.reference-records', sdk.evidence_matrix.CAPABILITY_ID,
+    'literature.reference-records', 'literature.evidence-matrix',
     'literature.research-export',
     ATTACHMENTS_CAPABILITY, 'literature.concepts', 'literature.reading-units', 'literature.reading-evidence',
-    sdk.structured_validation.CAPABILITY_ID, sdk.review_selection.CAPABILITY_ID, sdk.editable_template.CAPABILITY_ID, sdk.paper_context_wire.CAPABILITY_ID,
-    sdk.paper_context_preview.CAPABILITY_ID, sdk.paper_context_prepare.CAPABILITY_ID, sdk.context_metadata.CAPABILITY_ID,
+    sdk.structured_validation.CAPABILITY_ID, 'literature.review-selection', sdk.editable_template.CAPABILITY_ID, sdk.paper_context_wire.CAPABILITY_ID,
+    sdk.paper_context_preview.CAPABILITY_ID, 'literature.paper-context-prepare', sdk.context_metadata.CAPABILITY_ID,
     'literature.analysis-workflow'];
   const declares = (id: string): boolean => actual.some(value => value.id === id);
   return unique(actual) && actual.every(value => value.version === 1 && (allowFormat3Extras || allowed.includes(value.id))) && required.every(declares)
     && (!declares(sdk.paper_context_preview.CAPABILITY_ID) || declares(sdk.paper_context_wire.CAPABILITY_ID))
-    && (!declares(sdk.paper_context_prepare.CAPABILITY_ID) || declares(sdk.paper_context_wire.CAPABILITY_ID))
+    && (!declares('literature.paper-context-prepare') || declares(sdk.paper_context_wire.CAPABILITY_ID))
     && (!declares('literature.research-export') || declares('literature.analysis-workflow'));
 }

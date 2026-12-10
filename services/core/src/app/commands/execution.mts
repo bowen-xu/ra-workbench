@@ -74,7 +74,6 @@ import * as source133 from "../../content/index.mts";
 import * as source134 from "../../docling/index.mts";
 import * as source135 from "../../ai/index.mts";
 import * as source136 from "../../ai/codex-model-catalog/commands.mts";
-import * as source138 from "../../ai/paper-context/prepare.mts";
 import * as source144 from "../../notes/index.mts";
 import * as source145 from "../../notes/agent-context.mts";
 import * as source153 from "../../agent/note-queue-preview.mts";

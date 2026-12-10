@@ -5,5 +5,5 @@ import type {AgentSessionService} from '../../service.mts';
 import {writingPaths} from '../../context-session/permissions.mts';
 import type {WorkspaceTools} from './workspace.mts';
 import {forSubmission} from './shell.mts';
-import {CompileWorkspaceTools} from './compile-workspace.mts';
-export async function compose(store:AppStore,record:SubmissionRecord,sessions:AgentSessionService,workspace:WorkspaceTools){if(writingPaths(record)!==null)return[workspace,null,null] as const;const prepared=await forSubmission(store,record,sessions);if(prepared===null)return[workspace,null,null] as const;const[shell,host]=prepared,compiler=await CompileWorkspaceTools.forSubmission(store,record,sessions,host);return[workspace.withShellHost(host),shell,compiler] as const;}
+import {WorkspaceBuildTools} from '../../workspace-build-tools.mts';
+export async function compose(store:AppStore,record:SubmissionRecord,sessions:AgentSessionService,workspace:WorkspaceTools){if(writingPaths(record)!==null)return[workspace,null,null] as const;const prepared=await forSubmission(store,record,sessions);if(prepared===null)return[workspace,null,null] as const;const[shell,host]=prepared,builder=await WorkspaceBuildTools.forSubmission(store,record,sessions,host);return[workspace.withShellHost(host),shell,builder] as const;}

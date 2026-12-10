@@ -57,7 +57,7 @@ export async function errorObject(body: () => Promise<unknown>): Promise<JsonObj
 export function input(t: TestContext) {return inputWithScope(t, false);}
 export async function inputWithScope(t: TestContext, dynamic: boolean): Promise<readonly [Fixture, SubmissionRecord, Binding]> {
   const {catalog, key} = await packages(), binding = new Binding(new NativePreviewService(catalog), catalog, key), f = await fixture(t, true); await db(f, migrate);
-  f.store = f.store.withoutStaticWritingContextSources().withoutStaticWritingWorkspaceSource().withoutStaticWritingCompileSources().withNativeWritingContext(binding.clone());
+  f.store = f.store.withoutStaticWritingContextSources().withoutStaticWritingWorkspaceSource().withNativeWritingContext(binding.clone());
   const intent = request(f, v4()); if (dynamic) intent.resources = [{kind: 'manuscript', resourceId: f.manuscript, newMemberAccess: 'readWrite', groupAccess: 'readWrite', parts: []}];
   const prepared = await WritingSubmissionService.fromAppStore(f.store).prepare(f.models, intent); return [f, prepared.record, binding];
 }

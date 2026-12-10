@@ -15,7 +15,6 @@ import {createDefaultParticipantRegistry, ParticipantError, type ParticipantCont
 import {SessionKindProviders, type SessionBindingTarget, type SessionKindRunner, type SessionScopeCheck} from '../../src/agent/session-kinds.mts';
 import {consumeIn, RetrievalScope, RetrievalSelection} from '../../src/agent/retrieval-context.mts';
 import {isPaperContextError} from '../../src/agent/reading-context.mts';
-import {Error as ReadingError, validateHostRecord} from '../../src/agent/reading-submission.mts';
 import * as agentPreview from '../../src/ai/paper-context/agent-preview.mts';
 import type {PaperContextPreview} from '../../src/ai/paper-reading-contracts.mts';
 import type {DatabaseGuard} from '../../src/data-interface/database.mts';
@@ -232,24 +231,6 @@ export function scopeCatalog(store: AppStore): SqliteConversationCatalog {
   const catalog = new SqliteConversationCatalog(store.sharedAgentConnection());
   catalog.sessionKinds = () => store.sessionKinds();
   return catalog;
-}
-
-/** The binding of a reading session, as the package decides it: the conversation is active and bound to the item, and the item is not in the trash. */
-export async function checkBinding(db: Connection, conversation: string, paper: string): Promise<void> {
-  const context: ParticipantContext = {pluginId: 'sample-reading', packageKey: PACKAGE, operationAccess: 'read', submissionKinds: [KIND], db, store: undefined as unknown as AppStore};
-  try {await bound(db, createDefaultParticipantRegistry(), context, conversation, paper);}
-  catch (cause) {throw new ReadingError(cause === 'unbound' ? 'Unbound' : 'Unavailable');}
-}
-/** The restored input of a reading session keeps the item and its snapshot: every source is the item's, and a submission without sources has an image. */
-export function validateRecordWithImages(record: Parameters<typeof validateHostRecord>[0], paper: string, snapshot: string, hasImages: boolean): void {
-  // What the host froze into the record is the host's to validate.
-  try {validateHostRecord(record, paper);} catch {throw new ReadingError('Unavailable');}
-  if (record.input.context.length === 0 && !hasImages) throw new ReadingError('Unbound');
-  for (const source of record.input.context) {
-    let anchor: JsonValue | null = null;
-    try {if (source.anchor !== null) anchor = JSON.parse(String(source.anchor)) as JsonValue;} catch {throw new ReadingError('Unavailable');}
-    if (!anchored({...source, anchor}, paper, snapshot)) throw new ReadingError('Unbound');
-  }
 }
 
 /** The rows of the item and of the conversation's binding, as the original tests name them. */

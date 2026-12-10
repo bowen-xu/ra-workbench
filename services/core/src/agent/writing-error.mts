@@ -1,6 +1,6 @@
 // Original writing_error.rs pure category/Display/code and all finite SDK rejection conversions.
 import {TextFileError} from '../scoped-text-files.mts';
-import type {writing_compile,writing_project} from '@research-assistant/workbench-backend-sdk';
+import type {writing_project} from '@research-assistant/workbench-backend-sdk';
 import {StorageError} from '../storage/error.mts';
 import {SerdeError} from '@research-assistant/workbench-backend-sdk/serde';
 function isIoError(cause:unknown):cause is Error{return cause instanceof Error&&'code' in cause&&typeof cause.code==='string'&&(/^(?:E[A-Z]+|ERR_FS_[A-Z_]+|ERR_STREAM_[A-Z_]+|ABORT_ERR)$/u.test(cause.code));}
@@ -13,6 +13,5 @@ export class WritingError extends Error{
  static fromIo(cause:unknown):WritingError{if(!isIoError(cause))throw cause;return new WritingError('Io',cause);}
  static fromJson(cause:unknown):WritingError{if(!(cause instanceof SerdeError)&&!(cause instanceof SyntaxError))throw cause;return new WritingError('Json',cause);}
  static fromTextFile(error:TextFileError){return new WritingError(error.kind,error.cause);}
- static fromCompile(reason:writing_compile.Rejection){return new WritingError(({invalidPath:'InvalidPath',synctexNoResult:'SynctexNoResult',invalidEngine:'InvalidEngine',toolchainUnavailable:'ToolchainUnavailable'} as const)[reason]);}
  static fromProject(reason:writing_project.Rejection){if(typeof reason==='object')return new WritingError('ManagedBibliography',reason.managedBibliography);return new WritingError(({projectNotFound:'ProjectNotFound',manuscriptNotFound:'ManuscriptNotFound',fileNotFound:'FileNotFound',manuscriptMustBeArchived:'ManuscriptMustBeArchived',invalidManuscript:'InvalidManuscript',invalidManuscriptId:'InvalidManuscriptId',invalidPath:'InvalidPath',invalidCheckpoint:'InvalidCheckpoint',checkpointConflict:'CheckpointConflict',fileTooLarge:'FileTooLarge',compileAlreadyRunning:'CompileAlreadyRunning'} as const)[reason]);}
 }

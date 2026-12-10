@@ -10,7 +10,8 @@
  * here; Core's own kinds name theirs where they start. */
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {PluginDeclaredError} from '../plugin-data/errors.mts';
-import type {PluginSubmissionKind} from '../plugin-data/submission-kinds.mts';
+import type {PluginSubmissionKind, PluginWorkspaceBuildSpec} from '../plugin-data/submission-kinds.mts';
+import {PluginTools, type PluginToolSessionContext} from './plugin-tools.mts';
 import type {AppStore} from '../storage/index.mts';
 import {hostInstructions} from './host-instructions.mts';
 import {coreBindingTargetQuery} from './binding-kinds.mts';
@@ -59,7 +60,7 @@ export interface SessionAdmittedTarget {
 /** Runs the provider's operation. A failure the package declared for it reaches this
  * boundary as `PluginDeclaredError`; anything else is a failure of the plugin
  * machinery around the operation. */
-export type SessionKindRunner = (call: {readonly packageKey: string; readonly capability: string; readonly operation: string; readonly payload: JsonValue; readonly requestId?: string; readonly preparationObservations?: PreparationObservations}) => Promise<unknown>;
+export type SessionKindRunner = (call: {readonly packageKey: string; readonly capability: string; readonly operation: string; readonly payload: JsonValue; readonly requestId?: string; readonly signal?: AbortSignal; readonly preparationObservations?: PreparationObservations}) => Promise<unknown>;
 /** What Core states when it asks the provider of a kind to prepare a submission, or to
  * tell whether one is prepared. `request` is Core's request as the package reads it;
  * `receipt` is the identity of the preparation's receipt as Core computed it, which the
@@ -150,6 +151,25 @@ export class SessionKindProviders {
     const {provider, prepare} = this.preparation(kind);
     return this.run({packageKey: provider.packageKey, capability: prepare.operation.capability, operation: prepare.operation.name,
       payload: preparation as unknown as JsonValue, requestId: preparation.requestId, ...(observations === undefined ? {} : {preparationObservations: observations})}) as Promise<SettledPreparation>;
+  }
+
+  /** Session-scoped read-only tools declared by the package that provides `kind`.
+   * Returns null when the kind has no provider or declares no session tools. */
+  sessionTools(kind: string, session: PluginToolSessionContext): PluginTools | null {
+    const provider = this.provider(kind);
+    if (provider === null || provider.tools === undefined || provider.tools.length === 0) return null;
+    return PluginTools.new(
+      {pluginId: provider.pluginId, packageKey: provider.packageKey, agentTools: provider.tools},
+      call => this.run(call) as Promise<JsonValue>,
+      session,
+    );
+  }
+
+  /** Sandboxed workspace build specification declared by the package that provides `kind`. */
+  workspaceBuild(kind: string): {readonly provider: SessionKindProvider; readonly spec: PluginWorkspaceBuildSpec; readonly run: SessionKindRunner} | null {
+    const provider = this.provider(kind);
+    if (provider === null || provider.workspaceBuild === undefined) return null;
+    return {provider, spec: provider.workspaceBuild, run: this.run};
   }
 }
 

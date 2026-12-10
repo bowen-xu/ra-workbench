@@ -12,7 +12,7 @@ import {NativeHostError} from '../../native/index.mts';
 import type {LiteratureTraceService} from '../service.mts';
 import {attemptOperation} from './structured-hbs/worker.mts';
 import * as selection from './structured-hbs/selection.mts';
-import {editableTemplateDecision, hbsDecision, unreviewedSelection, finishStructuredFailure, type Before} from './structured-hbs/calls.mts';
+import {editableTemplateDecision, hbsDecision, finishStructuredFailure, type Before} from './structured-hbs/calls.mts';
 export async function writeTextResource(owner: LiteratureTraceService, store: AppStore, input: WriteDraft): Promise<WriteResult> {
   let output; try {output = await structuredOperation(owner, store, input.resourceId, {kind: 'textWrite', input});} catch (cause) {throw (cause as OperationError).intoWrite(input.requestId);}
   if (output.kind !== 'write') throw OperationError.unknown().intoWrite(input.requestId); return output.result;
@@ -25,7 +25,7 @@ async function structuredOperationOwned(owner: LiteratureTraceService, store: Ap
   available(owner, 'execution', 'notStarted'); const lifetime = await owner.doiOperations.read();
   let slot: Lease<void> | null = null;
   try {
-    available(owner, 'execution', 'notStarted'); let sources = new RuntimeHbsSources(), providerKey: string | null = null, selectionAccepted = false, templateAccepted = false;
+    available(owner, 'execution', 'notStarted'); let sources = new RuntimeHbsSources(), providerKey: string | null = null, templateAccepted = false;
     for (;;) {
       sources.policy.restart(); const [next, result] = await attemptOperation(store.clone(), id, operation, sources); sources = next;
       if (result.ok) return result.value;
@@ -40,21 +40,15 @@ async function structuredOperationOwned(owner: LiteratureTraceService, store: Ap
       if (need.kind === 'editableTemplate' && !templateAccepted) {
         available(owner, 'sources', outcome); try {providerKey = await new OwnedTask(() => selection.selectEditableTemplate(owner.catalog, explicit())).take();} catch (cause) {throw asOperation(cause, 'sources', outcome);} templateAccepted = true;
       }
-      if (need.kind === 'unreviewed' && !selectionAccepted) {
-        available(owner, 'sources', outcome); try {providerKey = await new OwnedTask(() => selection.selectUnreviewed(owner.catalog, explicit())).take();} catch (cause) {throw asOperation(cause, 'sources', outcome);} selectionAccepted = true;
-      }
       const key = need.kind === 'structured' ? sources.reading?.packageKey() ?? null : providerKey;
       if (key === null) throw OperationError.unknown(); if (process.platform === 'win32') throw unsupported(outcome);
       slot ??= await owner.hostMutex.acquire(); const before: Before = {value: null};
       if (need.kind === 'editableTemplate') {
         let decision; try {decision = await editableTemplateDecision(owner, key, need.input, before);} catch (cause) {throw await finishStructuredFailure(owner, key, before, cause as NativeHostError, outcome);}
         if (!sources.policy.storeTemplate(need.slot, need.input, decision[0], decision[1])) throw OperationError.unknown();
-      } else if (need.kind === 'structured') {
+      } else {
         let decision; try {decision = await hbsDecision(owner, key, need.input, before);} catch (cause) {throw await finishStructuredFailure(owner, key, before, cause as NativeHostError, outcome);}
         if (!sources.policy.store(need.slot, need.input, decision[0], decision[1])) throw OperationError.unknown();
-      } else {
-        let selected; try {selected = await unreviewedSelection(owner, key, need.input, before);} catch (cause) {throw await finishStructuredFailure(owner, key, before, cause as NativeHostError, outcome);}
-        if (!sources.policy.storeSelection(need.slot, need.input, selected)) throw OperationError.unknown();
       }
     }
   } finally {slot?.release(); lifetime.release();}

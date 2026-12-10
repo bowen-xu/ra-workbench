@@ -3,7 +3,6 @@ import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wir
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
 import {type LlmModelSelection, LlmModelSelectionSerde} from "./reading-contracts.wire.mts";
-import {type PaperAiReadingSessionSummary, PaperAiReadingSessionSummarySerde} from "@research-assistant/workbench-backend-sdk/paper-context-prepare";
 import {
   type PaperAiReadingAttachmentStatus, PaperAiReadingAttachmentStatusSerde,
   type PaperAiReadingContextItem, PaperAiReadingContextItemSerde,
@@ -14,7 +13,6 @@ import {
 } from "@research-assistant/workbench-backend-sdk/paper-context";
 
 export interface PaperAiReadingPrepareResult {
-  readonly "session": (PaperAiReadingSessionSummary | null);
   readonly "attachmentStatuses": readonly (PaperAiReadingAttachmentStatus)[];
   readonly "contextItems": readonly (PaperAiReadingContextItem)[];
   readonly "imageRequests": readonly (PaperAiReadingImageRequest)[];
@@ -25,7 +23,6 @@ export interface PaperAiReadingPrepareResult {
 }
 
 export const PaperAiReadingPrepareResultSerde = defineSerde<PaperAiReadingPrepareResult>({kind:'struct',denyUnknown:false,fields:{
-  "session": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => PaperAiReadingSessionSummarySerde.shape}}, skipNone: true},
   "attachmentStatuses": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => PaperAiReadingAttachmentStatusSerde.shape}}},
   "contextItems": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => PaperAiReadingContextItemSerde.shape}}},
   "imageRequests": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => PaperAiReadingImageRequestSerde.shape}}},
@@ -78,22 +75,3 @@ export const SourceLocationSerde = defineSerde<SourceLocation>({kind:'struct',de
   "attachmentId": {shape: {kind: 'string'}},
   "regions": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => PaperAiReadingRegionSerde.shape}}}
 }});
-
-export interface PrepareRequest {
-  readonly "paperId": string;
-  readonly "attachmentIds": readonly (string)[];
-  readonly "imageAssets": readonly (PaperAiReadingImageAssetDraft)[];
-}
-
-export const PrepareRequestSerde = defineSerde<PrepareRequest>({kind:'struct',denyUnknown:true,fields:{
-  "paperId": {shape: {kind: 'string'}},
-  "attachmentIds": {shape: {kind: 'array', item: {kind: 'string'}}},
-  "imageAssets": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => PaperAiReadingImageAssetDraftSerde.shape}}, default: []}
-}});
-
-export interface Preparation {
-  readonly "schemaVersion": number;
-  readonly "paperId": string;
-  readonly "snapshotId": string;
-  readonly "contextHash": string;
-}

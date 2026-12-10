@@ -4,7 +4,7 @@ import {RuntimePluginCatalog, RuntimePluginError, type RuntimePluginListing} fro
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
 import {NativeProfile} from '../../src/runtime-plugins/native/profile.mts';
 import {traceError, traceRuntimeError} from '../../src/runtime-plugins/literature-trace/service-error.mts';
-import {selectUnreviewed} from '../../src/runtime-plugins/literature-trace/service/structured-hbs/selection.mts';
+import {selectEditableTemplate} from '../../src/runtime-plugins/literature-trace/service/structured-hbs/selection.mts';
 
 test('catalog resource errors keep the original Trace profile and explicit package binding', () => {
   const source = RuntimePluginError.new('runtime_plugin_resource_changed', '资源字节已变化。').package('source-key').resource('data/synthetic.sql');
@@ -40,12 +40,12 @@ class FailedDiscoveryCatalog extends RuntimePluginCatalog {
 test('production lazy selection maps catalog discovery failures and preserves unexpected failures', async () => {
   const source = RuntimePluginError.new('runtime_plugin_root_invalid', '插件根目录无效。');
   await using catalog = new FailedDiscoveryCatalog(source);
-  await assert.rejects(selectUnreviewed(catalog, null), cause => {
+  await assert.rejects(selectEditableTemplate(catalog, null), cause => {
     assert.ok(cause instanceof NativeHostError);
     assert.equal(cause.code, source.code); assert.equal(cause.message, source.message); assert.equal(cause.packageKey, null);
     return true;
   });
   const unexpected = new Error('synthetic discovery invariant');
   await using broken = new FailedDiscoveryCatalog(unexpected);
-  await assert.rejects(selectUnreviewed(broken, null), cause => cause === unexpected);
+  await assert.rejects(selectEditableTemplate(broken, null), cause => cause === unexpected);
 });

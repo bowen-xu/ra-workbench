@@ -1,7 +1,6 @@
 // Original core/hbs_storage/boundary.rs, Workbench c54f796: suspension only after confirmed settlement.
 import type {EditableTemplateInputV1} from '@research-assistant/workbench-backend-sdk/editable-template';
 import type {StructuredValidationInputV1} from '@research-assistant/workbench-backend-sdk/structured-validation';
-import type {UnreviewedSelectionInputV1} from '@research-assistant/workbench-backend-sdk/review-selection';
 import type {Connection} from '../storage/connection.mts';
 import type {GenerationPolicySource} from '../ai/generation-policy.mts';
 import type {PaperReadingSource} from '../ai/paper-reading-source.mts';
@@ -27,8 +26,7 @@ export class StaticHbsSources implements HbsSources<never, StaticStructuredPolic
   eagerValidationSources(): boolean {return true;} explicitSettlement(): boolean {return false;}
 }
 export type HbsNeed = {readonly kind: 'sources'} | {readonly kind: 'editableTemplate'; readonly slot: bigint; readonly input: EditableTemplateInputV1}
-  | {readonly kind: 'structured'; readonly slot: bigint; readonly input: StructuredValidationInputV1}
-  | {readonly kind: 'unreviewed'; readonly slot: bigint; readonly input: UnreviewedSelectionInputV1};
+  | {readonly kind: 'structured'; readonly slot: bigint; readonly input: StructuredValidationInputV1};
 export type HbsOutcome = 'notStarted' | 'rolledBack' | 'committed' | 'unknown';
 export const HbsOutcome = {NotStarted: 'notStarted', RolledBack: 'rolledBack', Committed: 'committed', Unknown: 'unknown'} as const;
 export class BoundaryFailure<E = string> {

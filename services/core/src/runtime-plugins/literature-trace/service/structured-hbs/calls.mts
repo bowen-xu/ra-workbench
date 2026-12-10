@@ -6,7 +6,6 @@ import type {SerdeResult} from '@research-assistant/workbench-backend-sdk/serde'
 import type {EditableTemplateInputV1} from '@research-assistant/workbench-backend-sdk/editable-template';
 import type {StructuredValidationInputV1} from '@research-assistant/workbench-backend-sdk/structured-validation';
 import type {CandidateValidationError} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
-import type {UnreviewedSelectionInputV1} from '@research-assistant/workbench-backend-sdk/review-selection';
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {DecisionOrigin} from '../../../../ai/structured-resource-validation/flow.mts';
 import type {HbsOutcome} from '../../../../hbs-storage/boundary.mts';
@@ -43,14 +42,6 @@ export async function hbsDecision(owner: LiteratureTraceService, key: string, in
   const outcome = output.outcome; if (!isDeepStrictEqual(outcome.input, input)) throw outputError(owner, '结构化校验与原输入不匹配。');
   if (outcome.status === 'rejected') return [{Err: outcome.error}, origin];
   try {return [{Ok: decodeJsonValue(Buffer.from(outcome.canonicalJson))}, origin];} catch {throw outputError(owner, '结构化校验返回无效规范化 JSON。');}
-}
-export async function unreviewedSelection(owner: LiteratureTraceService, key: string, input: UnreviewedSelectionInputV1, before: Before): Promise<readonly string[]> {
-  const [output] = await structuredCall(owner, key, {kind: 'selectUnreviewedFields', input: structuredClone(input)}, before);
-  if (output.kind !== 'unreviewedFields') throw outputError(owner, '未校验字段选择结果种类不匹配。');
-  const selection = output.selection; if (!isDeepStrictEqual(selection.input, input)) throw outputError(owner, '未校验字段选择与原输入不匹配。');
-  let pending = 0;
-  for (const field of selection.selectedFieldIds) {while (pending < input.pendingFieldIds.length && input.pendingFieldIds[pending] !== field) pending++; if (pending === input.pendingFieldIds.length) throw outputError(owner, '未校验字段选择超出本次字段范围。'); pending++;}
-  return selection.selectedFieldIds;
 }
 export async function finishStructuredFailure(owner: LiteratureTraceService, key: string, before: Before, error: NativeHostError, outcome: HbsOutcome): Promise<OperationError> {
   try {await owner.finishDomain({Err: error}); return OperationError.unknown();} catch (cause) {

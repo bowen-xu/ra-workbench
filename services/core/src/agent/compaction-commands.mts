@@ -19,7 +19,6 @@ import {SessionCommandError, MAX_SAFE_SEQ} from './session-commands.mts';
 import {TaskRegistryError} from './tasks.mts';
 import {StartResponse} from './submission-response.mts';
 import {WritingSubmissionService} from './writing-submission.mts';
-import * as readingSubmission from './reading-submission.mts';
 import * as noteSubmission from './note-submission.mts';
 import * as readingNoteSubmission from './reading-note-submission.mts';
 import * as queuedCompaction from './repository/input-queue/queued-compaction.mts';
@@ -29,9 +28,9 @@ import type {PreparedCompactionHooks} from './compaction-hook-factory.mts';
 import * as catalog from './compaction-commands/catalog.mts';
 import * as preparation from './compaction-commands/preparation.mts';
 export * as preparation from './compaction-commands/preparation.mts';
-export type Host = {kind: 'manuscript'; manuscriptId: string} | {kind: 'paper'; paperId: string; paperContextSnapshotId: string} | {kind: 'note'; pageId: string} | {kind: 'readingNote'; readingNoteId: string};
-export const HostSerde = defineSerde<Host>({kind: 'enum', tag: 'kind', variants: [{name: 'manuscript', shape: {kind: 'struct', denyUnknown: true, fields: {manuscriptId: {shape: {kind: 'uuid'}}}}}, {name: 'paper', shape: {kind: 'struct', denyUnknown: true, fields: {paperId: {shape: {kind: 'string'}}, paperContextSnapshotId: {shape: {kind: 'string'}}}}}, {name: 'note', shape: {kind: 'struct', denyUnknown: true, fields: {pageId: {shape: {kind: 'uuid'}}}}}, {name: 'readingNote', shape: {kind: 'struct', denyUnknown: true, fields: {readingNoteId: {shape: {kind: 'uuid'}}}}}]});
-export const Host = {instructions(host: Host, store: AppStore): string | null {switch (host.kind) {case 'manuscript': case 'paper': return store.sessionKinds()?.instructions(host.kind) ?? null; case 'note': case 'readingNote': return instructions.NOTES;}}, modelHost(host: Host): AgentHost {switch (host.kind) {case 'manuscript': return AgentHost.Writing; case 'paper': return AgentHost.Reading; case 'note': case 'readingNote': return AgentHost.Notes;}}};
+export type Host = {kind: 'manuscript'; manuscriptId: string} | {kind: 'note'; pageId: string} | {kind: 'readingNote'; readingNoteId: string};
+export const HostSerde = defineSerde<Host>({kind: 'enum', tag: 'kind', variants: [{name: 'manuscript', shape: {kind: 'struct', denyUnknown: true, fields: {manuscriptId: {shape: {kind: 'uuid'}}}}}, {name: 'note', shape: {kind: 'struct', denyUnknown: true, fields: {pageId: {shape: {kind: 'uuid'}}}}}, {name: 'readingNote', shape: {kind: 'struct', denyUnknown: true, fields: {readingNoteId: {shape: {kind: 'uuid'}}}}}]});
+export const Host = {instructions(host: Host, store: AppStore): string | null {switch (host.kind) {case 'manuscript': return store.sessionKinds()?.instructions(host.kind) ?? null; case 'note': case 'readingNote': return instructions.NOTES;}}, modelHost(host: Host): AgentHost {switch (host.kind) {case 'manuscript': return AgentHost.Writing; case 'note': case 'readingNote': return AgentHost.Notes;}}};
 export interface StartRequest {conversationId: string; requestId: string; contextSnapshotId: string; expectedRevision: bigint; model: ModelIdentity; host: Host}
 export const StartRequestSerde = defineSerde<StartRequest>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, requestId: {shape: {kind: 'uuid'}}, contextSnapshotId: {shape: {kind: 'uuid'}}, expectedRevision: {shape: {kind: 'u64'}}, model: {shape: ModelIdentitySerde.shape}, host: {shape: HostSerde.shape}}});
 export class CompactionCommandError extends Error {
@@ -57,7 +56,7 @@ export async function executeRetaining(store: AppStore, models: AgentModelResolv
 }
 export async function restore(store: AppStore, request: StartRequest): Promise<SubmissionRecord> {
   const conversationId = request.conversationId, requestId = request.requestId;
-  try {switch (request.host.kind) {case 'manuscript': return await WritingSubmissionService.fromAppStore(store).restoreRecord({conversation_id: conversationId, request_id: requestId, manuscript_id: request.host.manuscriptId}); case 'paper': return await readingSubmission.restore(store, {conversationId, requestId, paperId: request.host.paperId, paperContextSnapshotId: request.host.paperContextSnapshotId}); case 'note': return await noteSubmission.restore(store, {conversationId, requestId, pageId: request.host.pageId}); case 'readingNote': return await readingNoteSubmission.restore(store, {conversationId, requestId, readingNoteId: request.host.readingNoteId});}} catch {throw new CompactionCommandError('HostUnavailable');}
+  try {switch (request.host.kind) {case 'manuscript': return await WritingSubmissionService.fromAppStore(store).restoreRecord({conversation_id: conversationId, request_id: requestId, manuscript_id: request.host.manuscriptId}); case 'note': return await noteSubmission.restore(store, {conversationId, requestId, pageId: request.host.pageId}); case 'readingNote': return await readingNoteSubmission.restore(store, {conversationId, requestId, readingNoteId: request.host.readingNoteId});}} catch {throw new CompactionCommandError('HostUnavailable');}
 }
 export type PreparedCompaction = readonly [ModelTransport, PreparedCompactionHooks, OwnedToolRegistration];
 export async function startPreparedRetaining(store: AppStore, sessions: AgentSessionService, request: StartRequest, retention: WorkerRetention, factory: (record: SubmissionRecord, profile: AgentExecutionProfile) => Promise<PreparedCompaction>): Promise<SubmissionAdmission> {

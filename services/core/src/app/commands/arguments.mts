@@ -212,7 +212,6 @@ import type * as source133 from "../../content/index.mts";
 import type * as source134 from "../../docling/index.mts";
 import type * as source135 from "../../ai/index.mts";
 import type * as source136 from "../../ai/codex-model-catalog/commands.mts";
-import type * as source138 from "../../ai/paper-context/prepare.mts";
 import type * as source144 from "../../notes/index.mts";
 import type * as source145 from "../../notes/agent-context.mts";
 import type * as source153 from "../../agent/note-queue-preview.mts";

@@ -9,7 +9,6 @@ import {CompactionCommandError, type Host} from '../compaction-commands.mts';
 import {compactionToolCatalog} from '../writing-submission.mts';
 import {RejectingToolExecutor} from '../composed-tools.mts';
 import {registrationWithHooks, type HostTools} from '../host-execution.mts';
-import {readingHostToolDefinitions} from '../reading-start.mts';
 import * as noteTools from '../note-tools.mts';
 import * as skillApplication from '../skills/application.mts';
 import {mcpRuntimeForConversation} from '../child-runtime.mts';
@@ -19,7 +18,7 @@ export async function prepare(store: AppStore, sessions: AgentSessionService, re
   let registered: HostTools;
   if (host.kind === 'manuscript') {try {registered = await compactionToolCatalog(store, structuredClone(record), sessions, models, host.manuscriptId, namespaceTools);} catch {throw new CompactionCommandError('ModelUnavailable');}}
   else {
-    const definitions = host.kind === 'paper' ? [...readingHostToolDefinitions()] : host.kind === 'note' ? [...noteTools.definitions()] : [];
+    const definitions = host.kind === 'note' ? [...noteTools.definitions()] : [];
     let skills; try {skills = await skillApplication.tools(store, structuredClone(record));} catch {throw new CompactionCommandError('ModelUnavailable');} definitions.push(...skills.definitions());
     if (process.platform !== 'win32') {await using mcp = await mcpRuntimeForConversation(store, sessions, record.conversation_id, namespaceTools); if (mcp !== null) definitions.push(...mcp.definitions());}
     try {registered = await registrationWithHooks(store, structuredClone(record), sessions, new OwnedToolRegistration(definitions, new RejectingToolExecutor()));} catch {throw new CompactionCommandError('ModelUnavailable');}

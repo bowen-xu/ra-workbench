@@ -1,4 +1,3 @@
-import {paperContextErrorMessage} from "./paperContextErrorMessage";
 import {nativeTerminationMessage} from "./nativeTerminationDiagnostic";
 
 const sqlMessages = {
@@ -194,11 +193,6 @@ function contextPreparationSourceMessage(reason: unknown): string | undefined {
 }
 
 export function aiAssistanceErrorMessage(reason: unknown): string {
-  const paper = paperContextErrorMessage(reason);
-  if (paper !== undefined) {
-    const sql = sqlMessage(reason);
-    return sql === undefined ? paper : `${sql} · ${paper}`;
-  }
   const context = contextPreparationSourceMessage(reason);
   if (context !== undefined) return context;
   const writing = writingPreparationSourceMessage(reason);

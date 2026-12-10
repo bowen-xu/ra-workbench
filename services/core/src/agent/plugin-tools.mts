@@ -28,11 +28,24 @@ export type PluginToolRunner = (call: PluginToolCall) => Promise<JsonValue>;
 /** What a package offers: its identity and the tools it declares. */
 export interface PluginToolPackage {readonly pluginId: string; readonly packageKey: string; readonly agentTools: readonly PluginAgentTool[]}
 
+/** Optional verified session binding injected by Core into session-scoped plugin tools. */
+export interface PluginToolSessionContext {
+  readonly conversationId: string;
+  readonly resourceKind: string;
+  readonly resourceId: string;
+}
+
 export class PluginTools extends ToolExecutor {
-  private constructor(readonly pluginId: string, private readonly packageKey: string, private readonly declared: readonly PluginAgentTool[], private readonly runner: PluginToolRunner) {super();}
+  private constructor(
+    readonly pluginId: string,
+    private readonly packageKey: string,
+    private readonly declared: readonly PluginAgentTool[],
+    private readonly runner: PluginToolRunner,
+    private readonly sessionContext?: PluginToolSessionContext,
+  ) {super();}
   /** Null for a package that declares no tool. */
-  static new(package_: PluginToolPackage, runner: PluginToolRunner): PluginTools | null {
-    return package_.agentTools.length === 0 ? null : new PluginTools(package_.pluginId, package_.packageKey, package_.agentTools, runner);
+  static new(package_: PluginToolPackage, runner: PluginToolRunner, sessionContext?: PluginToolSessionContext): PluginTools | null {
+    return package_.agentTools.length === 0 ? null : new PluginTools(package_.pluginId, package_.packageKey, package_.agentTools, runner, sessionContext);
   }
   private static qualified(pluginId: string, name: string): string {return `${pluginId}__${name}`;}
   definitions(): ToolDefinition[] {
@@ -67,7 +80,10 @@ export class PluginTools extends ToolExecutor {
     const tool = this.selected(call);
     let content: string;
     try {
-      const result = await this.runner({packageKey: this.packageKey, capability: tool.capability, operation: tool.operation, payload: structuredClone(call.arguments),
+      const payload: JsonValue = this.sessionContext === undefined
+        ? structuredClone(call.arguments)
+        : {session: {...this.sessionContext}, arguments: structuredClone(call.arguments)};
+      const result = await this.runner({packageKey: this.packageKey, capability: tool.capability, operation: tool.operation, payload,
         ...(signal === undefined ? {} : {signal})});
       content = new TextDecoder().decode(encodeCanonicalJsonValue(result));
     } catch (cause) {

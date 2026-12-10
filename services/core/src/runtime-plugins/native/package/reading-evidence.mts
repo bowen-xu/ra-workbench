@@ -15,11 +15,6 @@ export async function acceptHbsValidation(catalog: RuntimePluginCatalog, key: st
   for (const id of [sdk.structured_validation.CAPABILITY_ID, readingEvidence.CAPABILITY_ID]) if (!hasCapability(package_, id, 1)) throw NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_capability_unavailable', "所选文献包未声明结构化校验或其冻结来源读取能力。").package(key);
   return package_;
 }
-export async function acceptUnreviewedSelection(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {
-  const package_ = await accept(catalog, key, NativeProfile.SourceTrace);
-  for (const id of [sdk.review_selection.CAPABILITY_ID]) if (!hasCapability(package_, id, 1)) throw NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_capability_unavailable', "所选文献包未声明未校验范围的纯选择能力。").package(key);
-  return package_;
-}
 export async function acceptEditableTemplate(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {
   const package_ = await accept(catalog, key, NativeProfile.SourceTrace);
   for (const id of [sdk.editable_template.CAPABILITY_ID]) if (!hasCapability(package_, id, sdk.editable_template.CAPABILITY_VERSION)) throw NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_capability_unavailable', "所选文献包未声明可编辑阅读模板的纯校验能力。").package(key);
@@ -28,15 +23,5 @@ export async function acceptEditableTemplate(catalog: RuntimePluginCatalog, key:
 export async function acceptPaperContext(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {
   const package_ = await accept(catalog, key, NativeProfile.SourceTrace);
   for (const id of [sdk.paper_context_wire.CAPABILITY_ID]) if (!hasCapability(package_, id, sdk.paper_context_wire.CAPABILITY_VERSION)) throw NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_capability_unavailable', "所选文献包未声明论文上下文的纯准备能力。").package(key);
-  return package_;
-}
-export async function acceptPaperContextPreview(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {
-  const package_ = await acceptPaperContext(catalog, key);
-  for (const id of [sdk.paper_context_preview.CAPABILITY_ID]) if (!hasCapability(package_, id, sdk.paper_context_preview.CAPABILITY_VERSION)) throw NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_capability_unavailable', "所选文献包未声明论文上下文的有序预览能力。").package(key);
-  return package_;
-}
-export async function acceptPaperContextPrepare(catalog: RuntimePluginCatalog, key: string): Promise<RuntimePluginPackage> {
-  const package_ = await acceptPaperContext(catalog, key);
-  for (const id of [sdk.paper_context_prepare.CAPABILITY_ID]) if (!hasCapability(package_, id, sdk.paper_context_prepare.CAPABILITY_VERSION)) throw NativeHostError.forProfile(NativeProfile.SourceTrace, 'plugin_host_capability_unavailable', "所选文献包未声明阅读资料与截图的准备能力。").package(key);
   return package_;
 }

@@ -10,7 +10,6 @@ export async function select(catalog: RuntimePluginCatalog, explicit: string | n
   const key = await selectedKey(catalog, explicit), package_accepted = await package_.acceptHbsValidation(catalog, key);
   try {return await HbsReadingEvidenceResources.load(catalog, package_accepted);} catch (cause) {throw traceRuntimeError(cause).package(key);}
 }
-export async function selectUnreviewed(catalog: RuntimePluginCatalog, explicit: string | null): Promise<string> {const key = await selectedKey(catalog, explicit); await package_.acceptUnreviewedSelection(catalog, key); return key;}
 export async function selectEditableTemplate(catalog: RuntimePluginCatalog, explicit: string | null): Promise<string> {const key = await selectedKey(catalog, explicit); await package_.acceptEditableTemplate(catalog, key); return key;}
 async function selectedKey(catalog: RuntimePluginCatalog, explicit: string | null): Promise<string> {
   if (explicit !== null) return explicit;

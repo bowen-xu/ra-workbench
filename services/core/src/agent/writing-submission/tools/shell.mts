@@ -26,7 +26,7 @@ import {originalGrant,generationGrant} from '../../text-tools/file-workspace.mts
 import {HookWorkspace} from '../../compaction-hook-config/native.mts';
 import {HookCommandError} from '../../compaction-hook-process.mts';
 import {OwnedTask} from '../../../runtime-plugins/native/owned-task.mts';
-import {protectedPaths} from './compile-workspace.mts';
+import {protectedPaths} from '../../workspace/sandbox.mts';
 import {transitionError} from './shell/transition-diagnostic.mts';
 import {confirmBoundWorkspace, confirmSubmissionWorkspace, type ConfirmedScope} from '../../workspace-scope.mts';
 interface Successor{host:WorkspaceShellHost;binding:Binding;generation:number;predecessor:string}

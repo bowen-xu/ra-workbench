@@ -4,8 +4,6 @@ import {isDeepStrictEqual} from 'node:util';
 import type {Serde} from '@research-assistant/workbench-backend-sdk/serde';
 import {encodePayload, decodePayload, PaperContextCodecError, type PaperContextInputV1, type PaperContextDecisionV1} from '@research-assistant/workbench-backend-sdk/paper-context-wire';
 import {PreparedPaperContextV1Serde, SnapshotDigestInputV1Serde, SnapshotProjectionInputV1Serde, SnapshotProjectionV1Serde, PaperContextBuildInputV1Serde, type PreparedPaperContextV1, type SnapshotDigestInputV1, type SnapshotProjectionInputV1, type SnapshotProjectionV1} from '@research-assistant/workbench-backend-sdk/paper-context';
-import {PaperPreparationInputV1Serde, PaperPreparationDecisionV1Serde, type PaperPreparationInputV1, type PaperPreparationDecisionV1} from '@research-assistant/workbench-backend-sdk/paper-context-prepare';
-import {PaperContextPreviewInputV1Serde, PaperContextPreviewDecisionV1Serde, type PaperContextPreviewInputV1, type PaperContextPreviewDecisionV1} from '@research-assistant/workbench-backend-sdk/paper-context-preview';
 import {AiError} from '../../../../ai/error.mts';
 import {Failure, FailureCause} from '../../../../ai/structured-resource-validation/flow.mts';
 import type {BuildCapture} from '../../../literature-context.mts';
@@ -13,21 +11,6 @@ import {OwnedTask} from '../../../native/owned-task.mts';
 import type {NativeHost} from '../../../native/transport.mts';
 import {NativeHostError} from '../../../native/index.mts';
 import type {LiteratureTraceService} from '../../service.mts';
-export async function prepareContextStage(owner: LiteratureTraceService, host: NativeHost, input: PaperPreparationInputV1): Promise<PaperPreparationDecisionV1> {
-  const kind = 'analysisSources' in input ? 4 : 'session' in input ? 0 : 'snapshotReady' in input ? 1 : 'imageIdentity' in input ? 2 : 3;
-  const cborBase64 = await encodeContext(host, input, PaperPreparationInputV1Serde), output = await contextCall(owner, host, {operation: 'prepare', cborBase64});
-  if (output.status !== 'prepared') throw contextMismatch(host);
-  const decision = await decodeContext(host, output.decisionCborBase64, PaperPreparationDecisionV1Serde);
-  if (('session' in decision && kind === 0) || ('ready' in decision && kind === 1) || ('validated' in decision && kind >= 2 && kind <= 4) || ('rejected' in decision && (kind === 0 || kind >= 2 && kind <= 4))) return decision;
-  throw contextMismatch(host);
-}
-export async function previewContextStage(owner: LiteratureTraceService, host: NativeHost, input: PaperContextPreviewInputV1): Promise<PaperContextPreviewDecisionV1> {
-  const snapshot = 'snapshot' in input, cborBase64 = await encodeContext(host, input, PaperContextPreviewInputV1Serde), output = await contextCall(owner, host, {operation: 'preview', cborBase64});
-  if (output.status !== 'previewed') throw contextMismatch(host);
-  const decision = await decodeContext(host, output.decisionCborBase64, PaperContextPreviewDecisionV1Serde);
-  if (('validated' in decision && !snapshot) || ('previewed' in decision && snapshot) || 'rejected' in decision) return decision;
-  throw contextMismatch(host);
-}
 async function contextCall(owner: LiteratureTraceService, host: NativeHost, input: PaperContextInputV1): Promise<PaperContextDecisionV1> {
   let request: PaperContextInputV1, expected: PaperContextInputV1;
   try {[request, expected] = await new OwnedTask(async () => [structuredClone(input), input] as const).take();} catch {throw beforeExchange(contextWorkerError(host));}

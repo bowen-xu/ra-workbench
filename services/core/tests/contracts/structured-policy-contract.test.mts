@@ -3,7 +3,6 @@ import {test, type TestContext} from 'node:test';
 import sqlite3 from '@appthreat/sqlite3';
 import {encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {CandidateValidationErrorSerde} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
-import type {UnreviewedSelectionInputV1} from '@research-assistant/workbench-backend-sdk/review-selection';
 import {StaticHbsSources, ValidationHbsSources, type HbsNeed} from '../../src/hbs-storage/boundary.mts';
 import {policySource, readingEvidenceSource, evidenceWith, validateWith, validateManyWith, bundle, SourceReadFailure, Flow} from '../../src/ai/structured-resource-validation.mts';
 import {AiError} from '../../src/ai/error.mts';
@@ -38,14 +37,13 @@ function requested(run: () => unknown): HbsNeed {
   assert.ok(caught instanceof Flow); assert.equal(caught.kind, 'need'); return caught.need;
 }
 
-test('static sources adapt the original callbacks and retain selection, source identity and settlement mode', async t => {
+test('static sources adapt the original callbacks and retain source identity and settlement mode', async t => {
   const db = await database(t), value = Object.freeze({kind: 'synthetic', revision: 9007199254740993n}), evidence = bundle('evidence', 'fixture', []);
-  const request: UnreviewedSelectionInputV1 = {resourceId: 'fixture', resourceRevision: 1n, pendingFieldIds: ['a'], protectedFieldIds: ['b'], reviewedFieldIds: ['c']};
   const calls: string[] = [];
-  const source = generation({editableTemplate(input) {assert.equal(input, value); calls.push('template'); return input;}, structured(kind, input, supplied) {assert.equal(kind, 'portrait'); assert.equal(input, value); assert.equal(supplied, evidence); calls.push('structured'); return input;}, unreviewedFields(pending, protected_, reviewed) {assert.equal(pending, request.pendingFieldIds); assert.equal(protected_, request.protectedFieldIds); assert.equal(reviewed, request.reviewedFieldIds); calls.push('selection'); return pending;}});
+  const source = generation({editableTemplate(input) {assert.equal(input, value); calls.push('template'); return input;}, structured(kind, input, supplied) {assert.equal(kind, 'portrait'); assert.equal(input, value); assert.equal(supplied, evidence); calls.push('structured'); return input;}, unreviewedFields(pending) {return pending;}});
   const sources = new StaticHbsSources(source, emptyReading), policy = sources.policyOnly();
   assert.equal(policy.validateEditableTemplate(value), value); assert.equal(policy.validate('portrait', value, evidence), value);
-  assert.deepEqual(policy.selectUnreviewed(request), ['a']); assert.deepEqual(calls, ['template', 'structured', 'selection']);
+  assert.deepEqual(calls, ['template', 'structured']);
   assert.equal(sources.require().policy, policy); assert.equal(sources.require().reading, sources.require().reading);
   assert.equal(await sources.require().reading.validationLatestSnapshot(db, 'paper'), null);
   assert.equal(sources.eagerValidationSources(), true); assert.equal(sources.explicitSettlement(), false);

@@ -10,9 +10,7 @@ import type {GenerationPolicySource} from '../ai/generation-policy.mts';
 import type {PaperGenerationSource} from '../ai/paper-generation-admission.mts';
 import type {PaperReadingSource} from '../ai/paper-reading-source.mts';
 import type {PaperAnalysisSource} from '../ai/analysis-source.mts';
-import type {WritingCompileFeedbackSource} from '../agent/compile-feedback.mts';
 import type {WritingWorkspaceSource} from '../agent/writing-workspace.mts';
-import type {WritingWorkspaceCompileSource} from '../agent/workspace-compile.mts';
 import type {NativeNoteTraceBinding, CandidateRecoverySource} from './migration-execution.mts';
 import type {ProjectionRuntime} from '../notes/projection-functions.mts';
 import type {ConnectionFactory} from './connection.mts';
@@ -52,9 +50,7 @@ export interface AppStoreSources {
   paperReadingSource?: PaperReadingSource;
   paperAnalysisSource?: PaperAnalysisSource;
   candidateRecoverySource?: CandidateRecoverySource;
-  writingCompileFeedbackSource?: WritingCompileFeedbackSource;
   writingWorkspaceSource?: WritingWorkspaceSource;
-  writingWorkspaceCompileSource?: WritingWorkspaceCompileSource;
   /** Readers for the kinds of context source the selected packages provide. */
   contextSourceProviders?: ContextSourceProviders;
   /** Kinds of submission the selected packages provide, with their instructions. */

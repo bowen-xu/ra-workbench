@@ -9,7 +9,6 @@
   "include": [
     "src/**/*.mts",
     "src/**/*.ts",
-    "tests/contracts/compile-workspace-bindings.test.mts",
     "tests/original/agent/workspace/**/*.mts",
     "tests/original/agent/process-original/**/*.mts",
     "tests/original/agent/hook-original/compaction-process.test.mts",

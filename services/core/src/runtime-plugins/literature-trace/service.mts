@@ -18,9 +18,6 @@ import {paperContextReadResources as paperContextReadResourcesImpl} from './serv
 import {readContextMetadata as readContextMetadataImpl} from './service/context-metadata.mts';
 import {readStructuredSource as readStructuredSourceImpl} from './service/structured-source.mts';
 import {writeTextResource as writeTextResourceImpl} from './service/structured-hbs.mts';
-import {prepareDoclingContext as prepareDoclingContextImpl} from './service/paper-prepare.mts';
-import {preparePaperContext as preparePaperContextImpl} from './service/paper-prepare.mts';
-import {previewPaperContext as previewPaperContextImpl} from './service/paper-preview.mts';
 export {SourceReadError} from './service/structured-source.mts';
 type WithoutOwner<Args extends readonly unknown[]> = Args extends readonly [unknown, ...infer Rest] ? Rest : never;
 
@@ -54,15 +51,6 @@ export class LiteratureTraceService {
   }
   writeTextResource(...args: WithoutOwner<Parameters<typeof writeTextResourceImpl>>): ReturnType<typeof writeTextResourceImpl> {
     return writeTextResourceImpl(this, ...args);
-  }
-  prepareDoclingContext(...args: WithoutOwner<Parameters<typeof prepareDoclingContextImpl>>): ReturnType<typeof prepareDoclingContextImpl> {
-    return prepareDoclingContextImpl(this, ...args);
-  }
-  preparePaperContext(...args: WithoutOwner<Parameters<typeof preparePaperContextImpl>>): ReturnType<typeof preparePaperContextImpl> {
-    return preparePaperContextImpl(this, ...args);
-  }
-  previewPaperContext(...args: WithoutOwner<Parameters<typeof previewPaperContextImpl>>): ReturnType<typeof previewPaperContextImpl> {
-    return previewPaperContextImpl(this, ...args);
   }
   static error(code: string, message: string): NativeHostError {return traceError(code, message);}
   available(): void {

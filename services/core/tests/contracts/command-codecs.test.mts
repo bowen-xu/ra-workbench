@@ -9,7 +9,6 @@ import {ReorderFavoritesSerde} from '../../src/notes/favorites.mts';
 import {NavigationCommitSerde} from '../../src/notes/navigation.mts';
 import {NoteAssetImportRequestSerde, NoteAssetSerde} from '../../src/notes/assets.mts';
 import {NoteExportRequestSerde, NoteExportReportSerde} from '../../src/notes/transfer.mts';
-import {PrepareRequest, PrepareRequestSerde} from '../../src/ai/paper-reading-contracts.mts';
 import {SourceSerde, SelectionSerde, PreviewSerde} from '../../src/agent/skills/import.mts';
 
 const operation = '20000000-0000-4000-8000-000000000001';
@@ -98,18 +97,6 @@ test('note export permits legacy extra fields while retaining required nested fi
   assert.deepEqual(request.assets, [{id: 'hash', relativePath: 'assets/hash'}]);
   assert.throws(() => NoteExportRequestSerde.decode(bytes('{"targetDirectory":"/export","folderName":"notes","manifestJson":"{}","files":[{"relativePath":"note.md"}],"assets":[]}')));
   assert.equal(Buffer.from(NoteExportReportSerde.encode({folderName: 'notes', fileCount: 9007199254740993n, assetCount: 0n})).toString(), '{"folderName":"notes","fileCount":9007199254740993,"assetCount":0}');
-});
-
-test('paper preparation restores validate(), defaults image assets and defers domain validation', () => {
-  const request = PrepareRequestSerde.decode(bytes('{"paperId":"paper","attachmentIds":["attachment"]}'));
-  assert.ok(request instanceof PrepareRequest);
-  assert.deepEqual(request.imageAssets, []);
-  assert.doesNotThrow(() => request.validate());
-  const invalid = PrepareRequestSerde.decode(bytes('{"paperId":"","attachmentIds":[]}'));
-  assert.throws(() => invalid.validate());
-  for (const extra of [',"imageAssets":null', ',"imageAssets":[{"contextItemId":"item","dataUrl":"url","extra":true}]', ',"extra":true']) {
-    assert.throws(() => PrepareRequestSerde.decode(bytes('{"paperId":"paper","attachmentIds":[]' + extra + '}')));
-  }
 });
 
 test('skill import keeps the original tagged variants, ref spelling, optional nulls and UUID output', () => {

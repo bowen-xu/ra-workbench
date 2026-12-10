@@ -3,7 +3,6 @@ import type {Connection} from '../storage/connection.mts';
 import type {PaperReadingSource} from './paper-reading-source.mts';
 import type {GenerationPolicySource} from './generation-policy.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import type {UnreviewedSelectionInputV1} from '@research-assistant/workbench-backend-sdk/review-selection';
 import type {AiEvidenceBundle, AiEvidenceItem} from './model.mts';
 import {AiError} from './error.mts';
 import {text, integer, type SqlRow} from './sql-values.mts';
@@ -17,9 +16,9 @@ export interface StructuredPolicy<P = never> {
 }
 export interface ReadingValidationEvidence extends ExplicitReadingEvidence {validationLatestSnapshot(db: Connection, paper: string): Promise<string | null>}
 export interface ValidationSources<P = never, Policy extends StructuredPolicy<P> = StructuredPolicy<P>> {policy: Policy; reading: ReadingValidationEvidence}
-export interface StaticStructuredPolicy extends StructuredPolicy<never> {selectUnreviewed(input: UnreviewedSelectionInputV1): readonly string[]}
+export interface StaticStructuredPolicy extends StructuredPolicy<never> {}
 export function policySource(policy: GenerationPolicySource): StaticStructuredPolicy {
-  return {validateEditableTemplate(value) {try {return policy.editableTemplate(value);} catch (cause) {throw Flow.original(new AiError('InvalidInput', String(cause)));}}, validate(kind, value, evidence) {try {return policy.structured(kind, value, evidence);} catch (cause) {throw Flow.original(cause);}}, selectUnreviewed(input) {return policy.unreviewedFields(input.pendingFieldIds, input.protectedFieldIds, input.reviewedFieldIds);}};
+  return {validateEditableTemplate(value) {try {return policy.editableTemplate(value);} catch (cause) {throw Flow.original(new AiError('InvalidInput', String(cause)));}}, validate(kind, value, evidence) {try {return policy.structured(kind, value, evidence);} catch (cause) {throw Flow.original(cause);}}};
 }
 export function readingEvidenceSource(reading: PaperReadingSource): ReadingValidationEvidence {
   return {async validationLatestSnapshot(db, paper) {try {return await reading.validationLatestSnapshot(db, paper);} catch {throw SourceReadFailure.static();}}, async snapshotHash(db, snapshot, paper) {try {return await reading.snapshotHash(db, snapshot, paper);} catch {throw SourceReadFailure.static();}}, async snapshotEvidenceRows(db, snapshot) {try {return await reading.snapshotEvidenceRows(db, snapshot);} catch {throw SourceReadFailure.static();}}};

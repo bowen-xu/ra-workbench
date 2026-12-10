@@ -8,7 +8,6 @@ import {WritingSubmissionService} from '../../src/agent/writing-submission.mts';
 import {WorkerRetention} from '../../src/agent/repository/catalog/worker-retention.mts';
 import {readStatus, QueuedStartStatusResponseSerde} from '../../src/agent/writing-start/queued-status.mts';
 import type {QueuedStartRequest} from '../../src/agent/writing-start.mts';
-import {ResponseSerde as PaperStatusSerde} from '../../src/agent/reading-start/status.mts';
 import {ShellTools, EXEC, PROCESS} from '../../src/agent/shell-tools.mts';
 import {RunError} from '@research-assistant/agent-core/runner';
 import {migratedConnection} from '../original/notes/document-save-fixture.mts';
@@ -41,9 +40,6 @@ test('unavailable queue worker returns serializable unconfirmed status with orig
   const wire = decodeJsonValue(QueuedStartStatusResponseSerde.encode(response));
   assert.ok(isJsonObject(wire) && isJsonObject(wire.status));
   assert.deepEqual(wire.status.detail, diagnostic.toJSON());
-  const paper = decodeJsonValue(PaperStatusSerde.encode({schemaVersion: 1, intent: {conversationId: request.start.conversationId, requestId: request.start.requestId, paperId: 'synthetic-paper', paperContextSnapshotId: 'synthetic-paper-context', contextSnapshotId: request.start.contextSnapshotId, model: request.start.model, mode: request.start.mode}, status: {type: 'unconfirmed', detail: diagnostic}}));
-  assert.ok(isJsonObject(paper) && isJsonObject(paper.status));
-  assert.deepEqual(paper.status.detail, diagnostic.toJSON());
 });
 
 test('shell request variants retain command, process, text and yield bounds before process launch', () => {

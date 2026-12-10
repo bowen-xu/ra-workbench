@@ -13,7 +13,6 @@ import * as commandSource13 from "../../content/index.mts";
 import * as commandSource14 from "../../docling/index.mts";
 import * as commandSource15 from "../../ai/index.mts";
 import * as commandSource16 from "../../ai/codex-model-catalog/commands.mts";
-import * as commandSource18 from "../../ai/paper-context/prepare.mts";
 import * as commandSource24 from "../../notes/index.mts";
 import * as commandSource25 from "../../notes/agent-context.mts";
 import * as commandSource27 from "../../notes/reading-agent-context.mts";
