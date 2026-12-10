@@ -82,7 +82,7 @@ test('historical SQL status and queue/deletion observations retain their origina
 
 test('queue writing submission and context start inspections report cached uncertainty on poison', async t => {
   const f = await fixture(t), before = await f.database.owner?.inspect(); await poison(f.database.raw);
-  const common = {conversationId: conversation, requestId: operation, contextSnapshotId: input, model: model[0], manuscriptId: input};
+  const common = {conversationId: conversation, requestId: operation, contextSnapshotId: input, model: model[0], resourceId: input};
   const reads = [
     () => f.database.inspectQueueStart({...common, inputId: input, expectedRevision: 0n, mode: 'deepSeekNonThinking'}),
     () => f.database.inspectWorkspaceStart({...common, compactRevision: null}),

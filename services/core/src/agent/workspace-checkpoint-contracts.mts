@@ -49,7 +49,7 @@ export const SaveIntentSerde: Serde<SaveIntent> = defineSerde<SaveIntent>({kind:
 
 export interface DocumentCheckpoint {
   readonly "schemaVersion": number;
-  readonly "manuscriptId": string;
+  readonly "resourceId": string;
   readonly "relativePath": string;
   readonly "version": bigint;
   readonly "content": string;
@@ -63,7 +63,7 @@ export interface DocumentCheckpoint {
 
 export const DocumentCheckpointSerde: Serde<DocumentCheckpoint> = defineSerde<DocumentCheckpoint>({kind:'struct',denyUnknown:true,fields:{
   "schemaVersion": {shape: {kind: 'u32'}},
-  "manuscriptId": {shape: {kind: 'string'}},
+  "resourceId": {shape: {kind: 'string'}},
   "relativePath": {shape: {kind: 'string'}},
   "version": {shape: {kind: 'u64'}},
   "content": {shape: {kind: 'string'}},

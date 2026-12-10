@@ -48,9 +48,9 @@ function nativePreparationMessage(
   if (typeof value.code !== "string" || !(workspace ? /^(?:(?:plugin_|runtime_plugin_)[a-z_]+|storage_error|workspace_(?:file_kind_policy|context_catalog|scope)_[a-z_]+)$/u : /^(?:plugin_host_|plugin_data_|runtime_plugin_)[a-z_]+$/u).test(value.code)
     || typeof value.message !== "string"
     || !(independent ? uuid(context?.conversationId) && uuid(context?.requestId)
-      : uuid(value.conversationId) && (workspace ? uuid(value.manuscriptId) && uuid(value.operationId) : uuid(value.requestId) && uuid(value.pageId)))) return undefined;
+      : uuid(value.conversationId) && (workspace ? uuid(value.resourceId) && uuid(value.operationId) : uuid(value.requestId) && uuid(value.pageId)))) return undefined;
   const fields = [`错误码：${value.code}`, `conversationId=${independent ? context?.conversationId : value.conversationId}`,
-    ...(independent ? [`requestId=${context?.requestId}`] : workspace ? [`manuscriptId=${value.manuscriptId}`, `operationId=${value.operationId}`]
+    ...(independent ? [`requestId=${context?.requestId}`] : workspace ? [`resourceId=${value.resourceId}`, `operationId=${value.operationId}`]
       : [`requestId=${value.requestId}`, `pageId=${value.pageId}`]), `pluginId=${value.pluginId}`];
   for (const key of workspace ? ["instanceId", "requestId"] as const : ["instanceId", "nativeRequestId"] as const) {
     if (uuid(value[key])) fields.push(`${workspace && key === "requestId" ? "nativeRequestId" : key}=${value[key]}`);
@@ -89,7 +89,7 @@ function sqlMessage(reason: unknown): string | undefined {
   const code = failure.code as keyof typeof sqlMessages;
   const diagnostic = record(failure.reason);
   const fields = [`错误码：${code}`];
-  for (const key of ["conversationId", "manuscriptId", "requestId"] as const) {
+  for (const key of ["conversationId", "resourceId", "requestId"] as const) {
     if (uuid(failure[key])) fields.push(`${key}=${failure[key]}`);
   }
   if (diagnostic) {
@@ -141,18 +141,18 @@ function queuedWorkspaceMessage(reason: unknown): string | undefined {
   const outer = record(reason);
   const scope = record(outer?.writingSource);
   if (!outer || !scope || typeof outer.code !== "string" || !["storage", "queue", "preparation"].includes(outer.code)
-    || !uuid(scope.conversationId) || !uuid(scope.manuscriptId)
+    || !uuid(scope.conversationId) || !uuid(scope.resourceId)
     || !uuid(scope.operationId) || !uuid(scope.inputId)) return undefined;
   const source = record(scope.source);
   if (!source || typeof source.kind !== "string" || !["native", "nativeFailure", "data", "database", "unavailable"].includes(source.kind)) return undefined;
   if (source.kind === "nativeFailure") {
     const error = record(source.error);
     const message = nativePreparationMessage({...error, conversationId: scope.conversationId,
-      manuscriptId: scope.manuscriptId, operationId: scope.operationId});
+      resourceId: scope.resourceId, operationId: scope.operationId});
     if (message !== undefined) return `${message}（inputId=${scope.inputId}）`;
   }
   const original = sqlMessage(outer) ?? "写作队列输入准备失败。";
-  const fields = [`conversationId=${scope.conversationId}`, `manuscriptId=${scope.manuscriptId}`,
+  const fields = [`conversationId=${scope.conversationId}`, `resourceId=${scope.resourceId}`,
     `operationId=${scope.operationId}`, `inputId=${scope.inputId}`];
   if (technicalToken(outer.code)) fields.push(`错误码：${outer.code}`);
   if (outer.code === "preparation" && typeof outer.reason === "string"
@@ -172,7 +172,7 @@ export function workspacePreparationSourceMessage(reason: unknown): string | und
   if (pluginIdToken(outer?.pluginId) && uuid(outer?.operationId)) return nativePreparationMessage(outer);
   const failure = outer?.code === "storage" ? record(outer.reason) : undefined;
   if (failure && record(failure.source) && uuid(failure.conversationId)
-    && uuid(failure.manuscriptId) && uuid(failure.requestId)) return sqlMessage(outer);
+    && uuid(failure.resourceId) && uuid(failure.requestId)) return sqlMessage(outer);
   return undefined;
 }
 

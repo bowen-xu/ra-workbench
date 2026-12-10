@@ -15,7 +15,7 @@ export class WorkspacePrepareIntent {
   constructor(readonly request: PrepareRequest, readonly compactRevision: bigint | null) {}
   operation(): string {return this.request.requestId;}
   conversation(): string {return this.request.conversationId;}
-  workspaceResource(): string {return this.request.context.manuscriptId;}
+  workspaceResource(): string {return this.request.context.resourceId;}
 }
 export class WorkspacePrepareSource {
   constructor(readonly store: AppStore, readonly request: WorkspaceSubmissionRequest, readonly model: FrozenWorkspaceModel, readonly confirmed: ConfirmedWorkspace) {}

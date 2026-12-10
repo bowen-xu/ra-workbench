@@ -25,7 +25,7 @@ export function source(): WorkspaceResourceSource {
 export function contextSource(): WorkspaceContextSource {
   return {selected: (connection, root, request) => readSelected(connection, root, request),
     currentFile: async (connection, root, workspaceResource, path) => readSelected(connection, root, {
-      manuscriptId: workspaceResource,
+      resourceId: workspaceResource,
       files: [{relativePath: path, expectedDiskSha256: await registeredHash(connection, workspaceResource, path), buffer: null, selection: null}],
     })};
 }
@@ -33,7 +33,7 @@ export function contextSource(): WorkspaceContextSource {
 /** Static workspace source paired with the test context source. */
 export function workspaceSource(): ExecutionWorkspaceSource {
   return {snapshot: async (connection, root, scope, request) => {
-      const files = await registeredFiles(connection, request.manuscriptId);
+      const files = await registeredFiles(connection, request.resourceId);
       return fromFiles(root, scope, request, files);
     },
     checkUnregistered: async (connection, workspaceResource, path) => {
@@ -59,10 +59,10 @@ async function readSelected(connection: Connection, root: string, request: Works
   const output: ContextText[] = [];
   for (const file of request.files) {
     if (!fileKindPolicyIsTextPath(fileKinds(), file.relativePath)) throw 'invalidInput';
-    const registered = await registeredHash(connection, request.manuscriptId, file.relativePath);
+    const registered = await registeredHash(connection, request.resourceId, file.relativePath);
     if (registered !== file.expectedDiskSha256) throw 'conflict';
     let disk: string, diskHash: string;
-    try {[disk, diskHash] = await readTextFile(root, request.manuscriptId, file.relativePath);} catch {throw 'unavailable';}
+    try {[disk, diskHash] = await readTextFile(root, request.resourceId, file.relativePath);} catch {throw 'unavailable';}
     if (diskHash !== file.expectedDiskSha256) throw 'conflict';
     const bufferRevision = file.buffer?.revision ?? null;
     const base = file.buffer?.text ?? disk;
@@ -74,9 +74,9 @@ async function readSelected(connection: Connection, root: string, request: Works
       if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || end > base.length) throw 'invalidInput';
       text = base.slice(start, end);
     }
-    output.push({sourceId: 'writing:' + createHash('sha256').update(`${request.manuscriptId}/${file.relativePath}`).digest('hex'),
+    output.push({sourceId: 'writing:' + createHash('sha256').update(`${request.resourceId}/${file.relativePath}`).digest('hex'),
       kind: 'manuscript', resourceId: file.relativePath, revision: 'sha256:' + hash,
-      anchor: JSON.stringify({manuscriptId: request.manuscriptId, diskSha256: diskHash, bufferRevision, startUtf16: selection === null ? null : Number(selection.startUtf16), endUtf16: selection === null ? null : Number(selection.endUtf16)}), text});
+      anchor: JSON.stringify({manuscriptId: request.resourceId, diskSha256: diskHash, bufferRevision, startUtf16: selection === null ? null : Number(selection.startUtf16), endUtf16: selection === null ? null : Number(selection.endUtf16)}), text});
   }
   return output;
 }

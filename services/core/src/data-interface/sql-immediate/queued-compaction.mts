@@ -72,7 +72,7 @@ export async function prepareQueuedCompactionContext(database: Database, command
     if (saved) throw new SqlImmediateFailure('Corrupt', diagnostic(command.requestId, fence, 'queue-prepare', 'sql_receipt_missing'));
     let previousRetirement = null;
     if (command.previousRequestId !== null) {
-      const read: queue.ReadIntent = {conversationId: command.conversationId, manuscriptId: command.manuscriptId, inputId: command.inputId, requestId: command.previousRequestId};
+      const read: queue.ReadIntent = {conversationId: command.conversationId, resourceId: command.resourceId, inputId: command.inputId, requestId: command.previousRequestId};
       let priorState; try {priorState = await queue.readIn(tx, read);} catch (cause) {throw failure(command.requestId, fence, 'queue-prepare-previous', cause);}
       if (priorState?.kind === 'Compact') previousRetirement = await readRetirementIn(tx, read, priorState.value, fence);
     }

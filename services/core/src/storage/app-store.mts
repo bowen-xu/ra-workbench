@@ -292,7 +292,7 @@ export class AppStore {
   workspaceCheckpointSource() {return this.ports.executionWorkspaceSource?.readCheckpoint ?? null;}
   snapshotExecutionWorkspaceIn(database: Connection, root: string, scope: WorkspaceIdentity, request: ExecutionWorkspaceRequest,
     authorize: (scope: WorkspaceIdentity, workspaceResource: string) => void) {
-    authorize(scope, request.manuscriptId);
+    authorize(scope, request.resourceId);
     const source = this.ports.executionWorkspaceSource;
     if (!source) throw 'unavailable' satisfies WorkspaceContextError;
     return source.snapshot(database, root, scope, request);

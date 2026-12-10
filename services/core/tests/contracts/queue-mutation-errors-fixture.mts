@@ -12,8 +12,8 @@ export const operation = '10000000-0000-4000-8000-000000000001';
 export const conversation = '10000000-0000-4000-8000-000000000002';
 export const workspaceResource = '10000000-0000-4000-8000-000000000003';
 export const input = '10000000-0000-4000-8000-000000000004';
-export const cancel: CancelPreviewIntent = {conversationId: conversation, manuscriptId: workspaceResource, requestId: operation, expectedQueueRevision: 1n, inputId: input, previewRequestId: '10000000-0000-4000-8000-000000000005'};
-export const prepare: QueuePreviewPrepareIntent = {conversationId: conversation, manuscriptId: workspaceResource, requestId: operation, inputId: input, expectedQueueRevision: 1n, requestJson: {synthetic: true}};
+export const cancel: CancelPreviewIntent = {conversationId: conversation, resourceId: workspaceResource, requestId: operation, expectedQueueRevision: 1n, inputId: input, previewRequestId: '10000000-0000-4000-8000-000000000005'};
+export const prepare: QueuePreviewPrepareIntent = {conversationId: conversation, resourceId: workspaceResource, requestId: operation, inputId: input, expectedQueueRevision: 1n, requestJson: {synthetic: true}};
 export const compact: PrepareIntent = {...prepare, expectedRevision: 0n, previousRequestId: null};
 export async function rejected(action: () => Promise<unknown>): Promise<unknown> {try {await action();} catch (cause) {return cause;} return assert.fail('expected rejection');}
 

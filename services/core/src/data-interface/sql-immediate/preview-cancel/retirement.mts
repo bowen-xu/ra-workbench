@@ -27,7 +27,7 @@ export async function readRetirementIn(db: Connection, command: ReadIntent, stat
       || parseUuid(decoded[2][1]) !== command.inputId || parseUuid(decoded[2][2]) !== request) throw new Error('invalid');}
   catch {throw invalid('queue_retirement_command_invalid');}
   let operation; try {operation = stringify(parse(candidate.request_id));} catch {throw invalid('queue_retirement_operation_invalid');}
-  const intent: CancelPreviewIntent = {conversationId: command.conversationId, manuscriptId: command.manuscriptId, requestId: operation,
+  const intent: CancelPreviewIntent = {conversationId: command.conversationId, resourceId: command.resourceId, requestId: operation,
     expectedQueueRevision: decoded[1], inputId: command.inputId, previewRequestId: request};
   const id = identity(intent); await receipts.checkCrossKind(db, intent.requestId, fence, phase);
   const receipt = await receipts.lookup(db, id, fence, phase);

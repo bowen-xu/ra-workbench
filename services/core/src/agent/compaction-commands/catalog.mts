@@ -16,7 +16,7 @@ import * as spillTool from '../compaction-hook-spill/tool.mts';
 import * as resourceTools from '../context-session/resource-tools.mts';
 export async function prepare(store: AppStore, sessions: AgentSessionService, record: SubmissionRecord, models: AgentModelResolver, host: Host, profile: AgentExecutionProfile, namespaceTools: boolean): Promise<HostTools> {
   let registered: HostTools;
-  if (host.kind === 'manuscript') {try {registered = await compactionToolCatalog(store, structuredClone(record), sessions, models, host.manuscriptId, namespaceTools);} catch {throw new CompactionCommandError('ModelUnavailable');}}
+  if (host.kind === 'manuscript') {try {registered = await compactionToolCatalog(store, structuredClone(record), sessions, models, host.resourceId, namespaceTools);} catch {throw new CompactionCommandError('ModelUnavailable');}}
   else {
     const definitions = host.kind === 'note' ? [...noteTools.definitions()] : [];
     let skills; try {skills = await skillApplication.tools(store, structuredClone(record));} catch {throw new CompactionCommandError('ModelUnavailable');} definitions.push(...skills.definitions());

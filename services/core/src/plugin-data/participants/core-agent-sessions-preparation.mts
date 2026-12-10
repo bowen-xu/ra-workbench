@@ -182,7 +182,7 @@ function revisionOf(value: JsonValue | undefined, message: string): bigint {
  * receipt's identity the package relays names the family and binds the command — the queue's
  * receipt row is written under no command but the one its SQL receipt fingerprints — and the
  * command must be Core's encoding of what the record states. */
-function queueOf(record: Field, conversationId: string, requestId: string, manuscriptId: string): QueuePart | null {
+function queueOf(record: Field, conversationId: string, requestId: string, resourceId: string): QueuePart | null {
   if (record.queue === undefined) return null;
   const queue = object(record.queue, '队列准备请求无效。'), inputId = text(queue.inputId, '输入项标识无效。'), command = text(queue.command, '队列命令无效。');
   const expectedQueueRevision = revisionOf(queue.expectedQueueRevision, '队列期望修订无效。'), family = text(record.family, '准备种类无效。'), fingerprint = record.fingerprint;
@@ -190,18 +190,18 @@ function queueOf(record: Field, conversationId: string, requestId: string, manus
   if (family === PREVIEW_FAMILY) {
     if (queue.expectedRevision !== undefined || queue.previousRequestId !== undefined) throw invalidInput('队列准备请求无效。');
     let frozen; try {frozen = FrozenPrepareCommand.decode(command);} catch {throw invalidInput('队列命令无效。');}
-    if (frozen.conversation_id !== conversationId || frozen.manuscript_id !== manuscriptId || frozen.input_id !== inputId || frozen.request_id !== requestId || frozen.expected_queue_revision !== expectedQueueRevision
+    if (frozen.conversation_id !== conversationId || frozen.manuscript_id !== resourceId || frozen.input_id !== inputId || frozen.request_id !== requestId || frozen.expected_queue_revision !== expectedQueueRevision
       || Buffer.from(commandFingerprint(command)).toString('hex') !== fingerprint) throw invalidInput('队列命令无效。');
-    return {family: 'preview', intent: {conversationId, manuscriptId, inputId, requestId, expectedQueueRevision, requestJson: null}, command};
+    return {family: 'preview', intent: {conversationId, resourceId, inputId, requestId, expectedQueueRevision, requestJson: null}, command};
   }
   if (family === COMPACTION_FAMILY) {
     const expectedRevision = revisionOf(queue.expectedRevision, '压缩期望修订无效。'), previousRequestId = queue.previousRequestId;
     if (previousRequestId !== null && typeof previousRequestId !== 'string') throw invalidInput('队列准备请求无效。');
     let frozen; try {frozen = PrepareRecordSerde.decode(Buffer.from(command, 'utf8'));} catch {throw invalidInput('队列命令无效。');}
-    if (frozen.kind !== 'queuedCompactionPrepare:v1' || frozen.conversation_id !== conversationId || frozen.manuscript_id !== manuscriptId || frozen.input_id !== inputId || frozen.request_id !== requestId
+    if (frozen.kind !== 'queuedCompactionPrepare:v1' || frozen.conversation_id !== conversationId || frozen.manuscript_id !== resourceId || frozen.input_id !== inputId || frozen.request_id !== requestId
       || frozen.expected_queue_revision !== expectedQueueRevision || frozen.expected_revision !== expectedRevision || frozen.previous_request_id !== previousRequestId
       || createHash('sha256').update(`${COMPACTION_FAMILY}:1:${command}`).digest('hex') !== fingerprint) throw invalidInput('队列命令无效。');
-    return {family: 'compaction', intent: {conversationId, manuscriptId, inputId, requestId, expectedQueueRevision, expectedRevision, previousRequestId}, command};
+    return {family: 'compaction', intent: {conversationId, resourceId, inputId, requestId, expectedQueueRevision, expectedRevision, previousRequestId}, command};
   }
   throw invalidInput('队列准备请求无效。');
 }
@@ -222,13 +222,13 @@ async function admitQueue(context: ParticipantContext, queue: QueuePart, input: 
   let previousRetirement: QueuePreviewRetirement | null = null;
   // The previous preparation of the input is named: its retirement, where it ended in one.
   if (intent.previousRequestId !== null) {
-    const read = {conversationId: intent.conversationId, manuscriptId: intent.manuscriptId, inputId: intent.inputId, requestId: intent.previousRequestId};
+    const read = {conversationId: intent.conversationId, resourceId: intent.resourceId, inputId: intent.inputId, requestId: intent.previousRequestId};
     let prior;
     try {prior = await readQueuedCompactionIn(db, read);} catch (cause) {throw declined(context, requestId, queuedCompactionFailure(requestId, fence, 'queue-prepare-previous', mutation(cause)), 'queue-prepare-previous');}
     if (prior?.kind === 'Compact') try {previousRetirement = await readRetirementIn(db, read, prior.value, fence);} catch (cause) {throw fromSql(context, cause);}
   }
   try {
-    const next = await admitIn(db, intent, {conversationId: intent.conversationId, requestId: intent.requestId, context: {manuscriptId: intent.manuscriptId, files: []}, text: input.text, userInput: [...input.userInput]}, previousRetirement);
+    const next = await admitIn(db, intent, {conversationId: intent.conversationId, requestId: intent.requestId, context: {resourceId: intent.resourceId, files: []}, text: input.text, userInput: [...input.userInput]}, previousRetirement);
     return {next, previousRetirement};
   } catch (cause) {throw declined(context, requestId, queuedCompactionFailure(requestId, fence, 'queue-prepare', mutation(cause)), 'queue-prepare');}
 }

@@ -8,12 +8,12 @@ import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-back
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";
 
 export interface WorkspaceContextRequest {
-  readonly "manuscriptId": string;
+  readonly "resourceId": string;
   readonly "files": readonly (WorkspaceContextFile)[];
 }
 
 export const WorkspaceContextRequestSerde: Serde<WorkspaceContextRequest> = defineSerde<WorkspaceContextRequest>({kind:'struct',denyUnknown:true,fields:{
-  "manuscriptId": {shape: {kind: 'uuid'}},
+  "resourceId": {shape: {kind: 'uuid'}},
   "files": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => WritingContextFileSerde.shape}}}
 }});
 

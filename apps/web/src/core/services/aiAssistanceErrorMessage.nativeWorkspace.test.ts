@@ -5,7 +5,7 @@ import {aiAssistanceErrorMessage} from "./aiAssistanceErrorMessage";
 it("keeps native workspace source and fixed SQL identities through the existing preparation envelope", () => {
   const scope = {
     conversationId: "10000000-0000-0000-0000-000000000001",
-    manuscriptId: "10000000-0000-0000-0000-000000000002",
+    resourceId: "10000000-0000-0000-0000-000000000002",
     operationId: "10000000-0000-0000-0000-000000000003",
     requestId: "10000000-0000-0000-0000-000000000004",
     instanceId: "10000000-0000-0000-0000-000000000005",
@@ -19,7 +19,7 @@ it("keeps native workspace source and fixed SQL identities through the existing 
         safeCause: "sqlite_query_failed", sqliteCode: "Unknown", sqliteExtendedCode: 1,
         rawSql: "private SQL", arguments: "private arguments"},
     });
-    for (const token of [code, `conversationId=${scope.conversationId}`, `manuscriptId=${scope.manuscriptId}`,
+    for (const token of [code, `conversationId=${scope.conversationId}`, `resourceId=${scope.resourceId}`,
       `operationId=${scope.operationId}`, `nativeRequestId=${scope.requestId}`, `instanceId=${scope.instanceId}`,
       `packageKey=${"a".repeat(64)}`, "resourceId=project.sources.files", "resourceVersion=1",
       "source.sqliteCode=Unknown", "source.sqliteExtendedCode=1"]) expect(message).toContain(token);

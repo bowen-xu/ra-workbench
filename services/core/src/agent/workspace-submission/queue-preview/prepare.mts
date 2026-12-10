@@ -64,7 +64,7 @@ export function modelSelectionFailure(operation: string, cause: unknown) {
 }
 /** The package confirms the scope before Core prepares; its transaction then checks the binding alone. */
 async function confirmed(self: Service, intent: QueuePreviewPrepareIntent): Promise<ConfirmedScope> {
-  try {return await confirmScope(self, intent.conversationId, intent.manuscriptId);} catch (cause) {throw new WorkspaceQueuePreviewError('Storage', queueRefusal(cause));}
+  try {return await confirmScope(self, intent.conversationId, intent.resourceId);} catch (cause) {throw new WorkspaceQueuePreviewError('Storage', queueRefusal(cause));}
 }
 function workerFailure(operation: string, writing: boolean) {
   return new SqlImmediateFailure(writing ? 'Unknown' : 'Unavailable', SqlImmediateDiagnostic.forOperation(operation, undefined,

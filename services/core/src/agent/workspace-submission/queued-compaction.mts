@@ -17,7 +17,7 @@ export async function prepareQueuedCompaction(self: WorkspaceSubmissionService, 
   intent: PrepareIntent, request: WorkspaceSubmissionRequest) {
   intent = structuredClone(intent); request = structuredClone(request);
   if (rustTrim(request.text) !== '/compact' || request.conversationId !== intent.conversationId
-    || request.requestId !== intent.requestId || request.context.manuscriptId !== intent.manuscriptId) throw new E('Invalid');
+    || request.requestId !== intent.requestId || request.context.resourceId !== intent.resourceId) throw new E('Invalid');
   const operation = intent.requestId, conversation = intent.conversationId, database = self.store.sharedAgentConnection();
   await using retention = self.workerRetention();
   let saved;
@@ -75,7 +75,7 @@ export async function settleQueuedCompaction(self: WorkspaceSubmissionService, i
 }
 /** The package confirms the scope before Core reads, prepares or settles; its transaction then checks the binding alone. */
 async function confirmed(self: Service, intent: PrepareIntent | ReadIntent | SettleIntent, conversation: string, request: string | null, operation: string): Promise<ConfirmedScope> {
-  try {return await confirmScope(self, intent.conversationId, intent.manuscriptId);} catch (cause) {throw E.data(queueRefusal(cause), conversation, request, operation);}
+  try {return await confirmScope(self, intent.conversationId, intent.resourceId);} catch (cause) {throw E.data(queueRefusal(cause), conversation, request, operation);}
 }
 function workerFailure(conversation: string, request: string | null, operation: string, writing: boolean, phase: string) {
   return E.data(new SqlImmediateFailure(writing ? 'Unknown' : 'Unavailable', SqlImmediateDiagnostic.forOperation(operation, undefined,

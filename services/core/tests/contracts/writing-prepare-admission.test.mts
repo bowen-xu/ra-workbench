@@ -21,7 +21,7 @@ const operation = '10000000-0000-4000-8000-000000000001', conversation = '100000
 const fence = {epoch: '10000000-0000-4000-8000-000000000004', position: 0n};
 const digest = (value: string): string => createHash('sha256').update(value).digest('hex');
 function intent(text = ' Explain🙂 ', revision: bigint | null = null): WorkspacePrepareIntent {
-  return new WorkspacePrepareIntent({conversationId: conversation, requestId: operation, text, context: {manuscriptId: workspaceResource, files: []},
+  return new WorkspacePrepareIntent({conversationId: conversation, requestId: operation, text, context: {resourceId: workspaceResource, files: []},
     userInput: [], resources: [], retrieval: null, model: null, sessionConfig: null, turnConfig: null}, revision);
 }
 function failed(cause: unknown, kind: string, reason: string): boolean {
@@ -34,8 +34,8 @@ class SelectedSource extends WorkspaceContextReader {
   async selected(_db: Connection, _root: string, request: WorkspaceContextRequest): Promise<readonly ContextText[]> {
     this.reads++; if (this.forbidden) throw new Error('historical replay must not read a source');
     const text = 'Frozen manuscript', hash = digest(text);
-    return [{sourceId: 'writing:' + digest(request.manuscriptId + '/main.tex'), kind: 'manuscript', resourceId: 'main.tex',
-      revision: 'sha256:' + hash, text, anchor: JSON.stringify({manuscriptId: request.manuscriptId, diskSha256: hash, bufferRevision: null, startUtf16: null, endUtf16: null})}];
+    return [{sourceId: 'writing:' + digest(request.resourceId + '/main.tex'), kind: 'manuscript', resourceId: 'main.tex',
+      revision: 'sha256:' + hash, text, anchor: JSON.stringify({manuscriptId: request.resourceId, diskSha256: hash, bufferRevision: null, startUtf16: null, endUtf16: null})}];
   }
   async currentFile(): Promise<readonly ContextText[]> {throw new Error('no supplemental file selected');}
 }
@@ -43,7 +43,7 @@ class SelectedSource extends WorkspaceContextReader {
 test('writing intent retains original canonical Value bytes for regular and compact purpose', () => {
   for (const [text, revision] of [[' Explain🙂 ', null], ['/compact', 0n]] as const) {
     const command = intent(text, revision), purpose = revision === null ? '{"type":"regular"}' : '{"expectedRevision":0,"type":"compact"}';
-    const value = `{"purpose":${purpose},"request":{"context":{"files":[],"manuscriptId":"${workspaceResource}"},"conversationId":"${conversation}","model":null,"requestId":"${operation}","resources":[],"retrieval":null,"sessionConfig":null,"text":${JSON.stringify(text)},"turnConfig":null,"userInput":[]},"schemaVersion":1}`;
+    const value = `{"purpose":${purpose},"request":{"context":{"files":[],"resourceId":"${workspaceResource}"},"conversationId":"${conversation}","model":null,"requestId":"${operation}","resources":[],"retrieval":null,"sessionConfig":null,"text":${JSON.stringify(text)},"turnConfig":null,"userInput":[]},"schemaVersion":1}`;
     assert.equal(identity(command).fingerprint.toString('hex'), digest('agent.writing.submission.prepare:1:' + value));
   }
   assert.throws(() => identity(intent('/compact', 9007199254740992n)), cause => cause instanceof SqlImmediateFailure && cause.reason instanceof CatalogError);

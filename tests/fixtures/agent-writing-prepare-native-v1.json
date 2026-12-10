@@ -12,7 +12,7 @@
               "selection": null
             }
           ],
-          "manuscriptId": "c9b437ae-88cd-482e-ac2e-28a0c3c453e4"
+          "resourceId": "c9b437ae-88cd-482e-ac2e-28a0c3c453e4"
         },
         "conversationId": "2374d3fd-c766-446f-9139-ceee82095703",
         "model": null,
@@ -74,7 +74,7 @@
             "reasoningEffort": null,
             "text": "/compact"
           },
-          "manuscriptId": "c9b437ae-88cd-482e-ac2e-28a0c3c453e4",
+          "resourceId": "c9b437ae-88cd-482e-ac2e-28a0c3c453e4",
           "requestId": "cb862215-10d9-44e1-a91c-a33abeeca5cf",
           "schemaVersion": 1,
           "turnId": "35d2715e-ea60-4d8f-96ea-1e9020256101"
@@ -94,7 +94,7 @@
             "selection": null
           }
         ],
-        "manuscriptId": "bb4e7e99-038d-42f6-ad5b-18e3192cf48c"
+        "resourceId": "bb4e7e99-038d-42f6-ad5b-18e3192cf48c"
       },
       "conversationId": "e35ead7d-c3d8-486b-a5ab-f0069eb20d97",
       "model": null,
@@ -153,7 +153,7 @@
           "reasoningEffort": null,
           "text": "Explain"
         },
-        "manuscriptId": "bb4e7e99-038d-42f6-ad5b-18e3192cf48c",
+        "resourceId": "bb4e7e99-038d-42f6-ad5b-18e3192cf48c",
         "requestId": "e05652f1-d444-45d5-8fa4-8a0aac405748",
         "schemaVersion": 1,
         "turnId": "c6d78aa0-be32-45fd-9691-d83000425f24"
@@ -166,7 +166,7 @@
     "reason": {
       "code": "DATA_SQL_UNAVAILABLE",
       "conversationId": "e35ead7d-c3d8-486b-a5ab-f0069eb20d97",
-      "manuscriptId": "bb4e7e99-038d-42f6-ad5b-18e3192cf48c",
+      "resourceId": "bb4e7e99-038d-42f6-ad5b-18e3192cf48c",
       "operationId": "e05652f1-d444-45d5-8fa4-8a0aac405748",
       "reason": {
         "epoch": "6babcab3-b9c4-4c6f-af79-a5c32968bf2b",
@@ -191,7 +191,7 @@
             "selection": null
           }
         ],
-        "manuscriptId": "bb4e7e99-038d-42f6-ad5b-18e3192cf48c"
+        "resourceId": "bb4e7e99-038d-42f6-ad5b-18e3192cf48c"
       },
       "conversationId": "e35ead7d-c3d8-486b-a5ab-f0069eb20d97",
       "model": null,
@@ -213,7 +213,7 @@
       "detail": {
         "epoch": "6babcab3-b9c4-4c6f-af79-a5c32968bf2b",
         "operationId": "e05652f1-d444-45d5-8fa4-8a0aac405748",
-        "phase": "writing-prepare-status",
+        "phase": "workspace-prepare-status",
         "safeCause": "legacy_prepare_without_intent_proof",
         "sqlFence": "0",
         "sqliteCode": null,

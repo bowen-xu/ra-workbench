@@ -338,8 +338,8 @@ test("the refusal the package declares reaches the queue preview's caller as the
   await assert.rejects(preview.prepare(WorkspaceSubmissionService.fromAppStore(busy), models, structuredClone(command)), (cause: unknown) => {
     const failure = carried(cause);
     assert.equal(failure.kind, 'Domain'); assert.equal((failure.reason as {code: unknown}).code, 'Busy');
-    const value = cause as unknown as {original: {conversationId: string; manuscriptId: string; inputId: string; previewRequestId: string; operationId: string}};
-    assert.deepEqual([value.original.conversationId, value.original.manuscriptId, value.original.inputId, value.original.previewRequestId, value.original.operationId], [conversation, f.workspaceResource, inputId, submission.requestId, submission.requestId]);
+    const value = cause as unknown as {original: {conversationId: string; resourceId: string; inputId: string; previewRequestId: string; operationId: string}};
+    assert.deepEqual([value.original.conversationId, value.original.resourceId, value.original.inputId, value.original.previewRequestId, value.original.operationId], [conversation, f.workspaceResource, inputId, submission.requestId, submission.requestId]);
     return true;
   });
   // A materialization the package refuses is the preview's materialization failure, at its step and with its cause.

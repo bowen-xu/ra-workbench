@@ -88,7 +88,7 @@ interface Stated {
   readonly receipt: {readonly kind: string; readonly version: number; readonly fingerprint: string};
   readonly expectedEpoch: string | null;
   readonly request: {readonly conversationId: string; readonly requestId: string; readonly text: string;
-    readonly context: {readonly manuscriptId: string; readonly files: readonly unknown[]};
+    readonly context: {readonly resourceId: string; readonly files: readonly unknown[]};
     readonly resources: readonly unknown[]; readonly retrieval: {readonly traceId: string; readonly query: string} | null; readonly sessionConfig: JsonValue0; readonly turnConfig: JsonValue0};
   readonly host?: JsonValue0;
   readonly userLayer?: JsonValue0;
@@ -146,7 +146,7 @@ function refusal(cause: unknown, fence: {readonly epoch: string; readonly positi
  * the writing package declares them: the class, the phase and the cause the host's own
  * materialization reported for the same refusal. */
 async function prepareWorkspaceSubmission(db: Connection, context: ParticipantContext, store: AppStore, participants: PluginParticipantRegistry, stated: Stated): Promise<{readonly epoch: string; readonly sqlFence: string; readonly receipt: boolean}> {
-  const request = stated.request, workspaceResource = request.context.manuscriptId;
+  const request = stated.request, workspaceResource = request.context.resourceId;
   // Nothing is prepared again: the receipt of the request, then the record it settled.
   const settled = await participants.invoke(context, PARTICIPANT, 'lookupPreparation', {operationId: stated.requestId, family: stated.receipt.kind, version: stated.receipt.version, fingerprint: stated.receipt.fingerprint,
     conversationId: stated.conversationId, requestId: stated.requestId, expectedEpoch: stated.expectedEpoch, text: request.text, userInput: request.text === undefined ? [] : (stated.request as {userInput?: readonly unknown[]}).userInput ?? [], phase: 'workspace-prepare-replay', records: true} as never) as {readonly epoch: string; readonly sqlFence: string; readonly receipt: boolean; readonly record?: boolean; readonly orphaned?: boolean};

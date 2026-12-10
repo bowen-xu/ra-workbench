@@ -5,7 +5,7 @@ import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../../data-interfa
 import {confirmScope, queueRefusal} from '../scope.mts';
 export async function cancelQueuePreview(self: WorkspaceSubmissionService, workspaceResource: string, conversation: string, request: string,
   revision: bigint, input: string, previewRequest: string) {
-  const intent: CancelPreviewIntent = {manuscriptId: workspaceResource, conversationId: conversation, requestId: request,
+  const intent: CancelPreviewIntent = {resourceId: workspaceResource, conversationId: conversation, requestId: request,
     expectedQueueRevision: revision, inputId: input, previewRequestId: previewRequest};
   const database = self.store.sharedAgentConnection();
   try {

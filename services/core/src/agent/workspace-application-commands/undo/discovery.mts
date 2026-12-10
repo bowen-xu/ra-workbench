@@ -14,14 +14,14 @@ import {ResponseSerde, type Response} from '../undo.mts';
 import type {Scope} from '../../workspace-application-commands.mts';
 import * as native from '../native.mts';
 import * as pendingSave from '../pending-save.mts';
-export interface ListRequest {manuscriptId: string; after: bigint | null; limit: number}
-export const ListRequestSerde = defineSerde<ListRequest>({kind: 'struct', denyUnknown: true, fields: {manuscriptId: {shape: {kind: 'uuid'}}, after: {shape: {kind: 'option', item: {kind: 'u64'}}}, limit: {shape: {kind: 'u8'}}}});
+export interface ListRequest {resourceId: string; after: bigint | null; limit: number}
+export const ListRequestSerde = defineSerde<ListRequest>({kind: 'struct', denyUnknown: true, fields: {resourceId: {shape: {kind: 'uuid'}}, after: {shape: {kind: 'option', item: {kind: 'u64'}}}, limit: {shape: {kind: 'u8'}}}});
 export interface Entry {id: bigint; undo: Response}
 export const EntrySerde = defineSerde<Entry>({kind: 'struct', denyUnknown: false, fields: {id: {shape: {kind: 'u64'}}, undo: {shape: {kind: 'ref', resolve: () => ResponseSerde.shape}}}});
-export interface Page {schemaVersion: number; manuscriptId: string; items: readonly Entry[]; nextCursor: bigint | null}
-export const PageSerde = defineSerde<Page>({kind: 'struct', denyUnknown: false, fields: {schemaVersion: {shape: {kind: 'u8'}}, manuscriptId: {shape: {kind: 'uuid'}}, items: {shape: {kind: 'array', item: {kind: 'ref', resolve: () => EntrySerde.shape}}}, nextCursor: {shape: {kind: 'option', item: {kind: 'u64'}}}}});
+export interface Page {schemaVersion: number; resourceId: string; items: readonly Entry[]; nextCursor: bigint | null}
+export const PageSerde = defineSerde<Page>({kind: 'struct', denyUnknown: false, fields: {schemaVersion: {shape: {kind: 'u8'}}, resourceId: {shape: {kind: 'uuid'}}, items: {shape: {kind: 'array', item: {kind: 'ref', resolve: () => EntrySerde.shape}}}, nextCursor: {shape: {kind: 'option', item: {kind: 'u64'}}}}});
 export async function list(store: AppStore, request: ListRequest): Promise<Page> {
- if (request.manuscriptId === '00000000-0000-0000-0000-000000000000' || request.limit < 1 || request.limit > 64 || request.after !== null && (request.after === 0n || request.after > 9_007_199_254_740_991n)) throw new CommandError('InvalidInput');
+ if (request.resourceId === '00000000-0000-0000-0000-000000000000' || request.limit < 1 || request.limit > 64 || request.after !== null && (request.after === 0n || request.after > 9_007_199_254_740_991n)) throw new CommandError('InvalidInput');
  const retention = new WorkerRetention(); try {try {return await retention.spawn(async () => {try {return await listWithCheckpoints(store, request, async (db, scope, path) => {const read = store.workspaceCheckpointSource(); if (read === null) throw Flow.original(new CommandError('Conflict')); try {return await read(db, scope.workspaceResource, path);} catch {throw Flow.original(new CommandError('Conflict'));}});} catch (cause) {if (Flow.isStatic(cause, (value): value is CommandError => value instanceof CommandError)) throw cause.intoStatic(); throw cause;}});} catch (cause) {if (cause instanceof CommandError) throw cause; throw new CommandError('Unavailable');}} finally {await retention[Symbol.asyncDispose]();}
 }
 export async function listWithCheckpoints<P>(store: AppStore, request: ListRequest, readCheckpoint: (db: Connection, scope: ApplicationScope, path: string) => Promise<CheckpointRecord | null>): Promise<Page> {
@@ -32,14 +32,14 @@ export async function listWithCheckpoints<P>(store: AppStore, request: ListReque
    const items: Entry[] = []; let cursor = request.after, more = false;
    const parse = (value: string): string => {try {return applications.uuid(value);} catch {throw Flow.original(new CommandError('Conflict'));}};
    while (items.length <= request.limit) {
-    let batch; try {batch = await db.raw.all(SQL_DISCOVERY, [request.manuscriptId, cursor, request.limit + 1]);} catch {throw Flow.original(new CommandError('Unavailable'));}
+    let batch; try {batch = await db.raw.all(SQL_DISCOVERY, [request.resourceId, cursor, request.limit + 1]);} catch {throw Flow.original(new CommandError('Unavailable'));}
     if (batch.length === 0) break;
     for (const row of batch) {
      const id = sqlInteger(row.row_id); if (id === 0n || id > 9_007_199_254_740_991n) throw Flow.original(new CommandError('Conflict'));
      cursor = id;
      const status = String(row.status);
      const undoId = parse(String(row.operation_id));
-     const scope: Scope = {manuscriptId: request.manuscriptId, conversationId: parse(String(row.conversation_id)), proposalId: parse(String(row.proposal_id)), operationId: parse(String(row.original_id))};
+     const scope: Scope = {resourceId: request.resourceId, conversationId: parse(String(row.conversation_id)), proposalId: parse(String(row.proposal_id)), operationId: parse(String(row.original_id))};
      if (status === 'applied' || status === 'rolled_back') {
       let editorTargets; try {editorTargets = await db.raw.all(SQL_EDITOR_TARGETS, [undoId]);} catch {throw Flow.original(new CommandError('Unavailable'));}
       let hasUnsaved = false;
@@ -48,18 +48,18 @@ export async function listWithCheckpoints<P>(store: AppStore, request: ListReque
        if (!((status === 'applied' && phase === 'acknowledged') || (status === 'rolled_back' && phase === 'restored'))) continue;
        const expectedOp = status === 'applied' ? undoId : (target.restore_id == null ? null : String(target.restore_id));
        if (expectedOp === null) continue;
-       const record = await readCheckpoint(db.raw, {workspaceResource: scope.manuscriptId, conversation: scope.conversationId, proposal: scope.proposalId, operation: undoId}, String(target.relative_path));
+       const record = await readCheckpoint(db.raw, {workspaceResource: scope.resourceId, conversation: scope.conversationId, proposal: scope.proposalId, operation: undoId}, String(target.relative_path));
        const receipt = record?.checkpoint.editorReceipt;
        if (record !== null && receipt !== null && receipt !== undefined && receipt.operationId === expectedOp && record.checkpoint.savedVersion < (receipt.stateVersion ?? record.checkpoint.version)) {hasUnsaved = true; break;}
       }
       if (!hasUnsaved) continue;
      }
      if (items.length >= request.limit) {more = true; break;}
-     let stored; try {stored = await undos.readIn(db.raw, {workspaceResource: scope.manuscriptId, conversation: scope.conversationId, proposal: scope.proposalId, operation: scope.operationId}, undoId, confirmed);} catch (cause) {throw Flow.original(native.error(cause));} if (stored === null) throw Flow.original(new CommandError('Conflict')); await pendingSave.validateWith(db.raw, scope, stored.application, stored.changes, path => readCheckpoint(db.raw, {workspaceResource: scope.manuscriptId, conversation: scope.conversationId, proposal: scope.proposalId, operation: stored.application.operation_id}, path), confirmed); items.push({id, undo: {schemaVersion: 1, originalScope: {...scope}, undoId, result: native.project({...scope, operationId: undoId}, stored.application)}});
+     let stored; try {stored = await undos.readIn(db.raw, {workspaceResource: scope.resourceId, conversation: scope.conversationId, proposal: scope.proposalId, operation: scope.operationId}, undoId, confirmed);} catch (cause) {throw Flow.original(native.error(cause));} if (stored === null) throw Flow.original(new CommandError('Conflict')); await pendingSave.validateWith(db.raw, scope, stored.application, stored.changes, path => readCheckpoint(db.raw, {workspaceResource: scope.resourceId, conversation: scope.conversationId, proposal: scope.proposalId, operation: stored.application.operation_id}, path), confirmed); items.push({id, undo: {schemaVersion: 1, originalScope: {...scope}, undoId, result: native.project({...scope, operationId: undoId}, stored.application)}});
     }
     if (more || batch.length < request.limit + 1) break;
    }
-   const result: Page = {schemaVersion: 1, manuscriptId: request.manuscriptId, items, nextCursor: more ? items.at(-1)?.id ?? null : null}; try {await db.raw.exec('commit');} catch {throw Flow.original(new CommandError('Unavailable'));} return result;
+   const result: Page = {schemaVersion: 1, resourceId: request.resourceId, items, nextCursor: more ? items.at(-1)?.id ?? null : null}; try {await db.raw.exec('commit');} catch {throw Flow.original(new CommandError('Unavailable'));} return result;
   } catch (cause) {if (cause instanceof Flow && cause.value.kind === 'need') {let rolledBack = false; try {await db.raw.exec('rollback'); rolledBack = !db.raw.inTransaction;} catch {} if (!rolledBack) {db.requireRecovery(); throw Flow.original(new CommandError('RecoveryRequired'));}} throw cause;} finally {if (db.raw.inTransaction) try {await db.raw.exec('rollback');} catch {}}
  } finally {await db.close();}
 }

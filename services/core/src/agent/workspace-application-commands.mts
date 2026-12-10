@@ -11,8 +11,8 @@ export * as discovery from './workspace-application-commands/discovery.mts';
 export * as restoration from './workspace-application-commands/restoration.mts';
 export * as undo from './workspace-application-commands/undo.mts';
 export * as undoRestoration from './workspace-application-commands/undo-restoration.mts';
-export interface Scope {conversationId: string; manuscriptId: string; proposalId: string; operationId: string}
-export const ScopeSerde = defineSerde<Scope>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, manuscriptId: {shape: {kind: 'uuid'}}, proposalId: {shape: {kind: 'uuid'}}, operationId: {shape: {kind: 'uuid'}}}});
+export interface Scope {conversationId: string; resourceId: string; proposalId: string; operationId: string}
+export const ScopeSerde = defineSerde<Scope>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, resourceId: {shape: {kind: 'uuid'}}, proposalId: {shape: {kind: 'uuid'}}, operationId: {shape: {kind: 'uuid'}}}});
 export interface Observation {path: string; sessionId: string; revision: string; text: string}
 export const ObservationSerde = defineSerde<Observation>({kind: 'struct', denyUnknown: true, fields: {path: {shape: {kind: 'string'}}, sessionId: {shape: {kind: 'uuid'}}, revision: {shape: {kind: 'uuid'}}, text: {shape: {kind: 'string'}}}});
 export function checkpointSourceError(cause: WorkspaceError, scope: ApplicationScope | null): WorkspaceCommandError {return scope === null ? native.error(cause) : sourceError(cause, scope.conversation, scope.workspaceResource, scope.operation, native.error);}

@@ -141,7 +141,7 @@ test('registered capture retains mutable construction, byte ordering, exact stat
   const ordinary = await file.stat(), exact = await file.stat({bigint: true});
   const size: bigint = exact.size; assert.equal(size, 4n); assert.equal(typeof ordinary.size, 'number'); assert.equal(exact.mode & 0o111n, 0o100n);
   const identity: WorkspaceIdentity = {lease_id: randomUUID(), conversation_id: randomUUID(), turn_id: randomUUID(), environment_id: randomUUID()};
-  const snapshot = await fromFiles(root, identity, {manuscriptId: workspaceResource, buffers: []}, [
+  const snapshot = await fromFiles(root, identity, {resourceId: workspaceResource, buffers: []}, [
     {manuscriptId: workspaceResource, relativePath: 'z.tex', kind: 'tex', sizeBytes: 4n, sha256: hash('disk'), modifiedAt: 'fixture'},
     {manuscriptId: workspaceResource, relativePath: 'a.tex', kind: 'tex', sizeBytes: 5n, sha256: hash('first'), modifiedAt: 'fixture'},
   ]);

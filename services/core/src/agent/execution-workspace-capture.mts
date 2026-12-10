@@ -5,7 +5,7 @@ import type {EditorVersion,FileVersion,WorkspaceIdentity,WorkspaceManifest} from
 import type {Connection} from '../storage/connection.mts';
 import type {CheckpointRecord} from './workspace-checkpoint-contracts.mts';
 export interface EditorBuffer{path:string;expectedDiskSha256:string;editor:EditorVersion;text:string}
-export interface ExecutionWorkspaceRequest{manuscriptId:string;buffers:readonly EditorBuffer[]}
+export interface ExecutionWorkspaceRequest{resourceId:string;buffers:readonly EditorBuffer[]}
 export class ExecutionWorkspaceSnapshot{
  constructor(readonly manifest:WorkspaceManifest,readonly inputs:readonly WorkspaceInput[]){}
  async create(store:WorkspaceStore):Promise<WorkspaceLease>{try{return await store.create(this.manifest,this.inputs);}catch{throw 'unavailable';}}

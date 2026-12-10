@@ -328,7 +328,7 @@ test('a package settles the submission, its grants and the receipt of a preparat
     // The queue's revision, as a request reads it before it states the one it expects.
     let current = second.revision;
     const preview = (requestId: string, input: {inputId: string}, revision: bigint = current) => {
-      const frozen = command({conversationId: conversation, manuscriptId: RESOURCE, inputId: input.inputId, requestId, expectedQueueRevision: revision, requestJson: {}});
+      const frozen = command({conversationId: conversation, resourceId: RESOURCE, inputId: input.inputId, requestId, expectedQueueRevision: revision, requestJson: {}});
       return {requestId, host: hostOf('Explain later'), family: 'agent.queue.preview.prepare', version: 1, fingerprint: Buffer.from(commandFingerprint(frozen)).toString('hex'),
         queue: {inputId: input.inputId, expectedQueueRevision: revision.toString(), command: frozen}};
     };
@@ -391,7 +391,7 @@ test('a package settles the submission, its grants and the receipt of a preparat
     // 4. A queued compaction states the revisions it expects — of the queue and of the conversation — and is admitted with no earlier preparation of its input to name.
     const later = await bound(), compact = await queued(later, '/compact');
     const compaction = (requestId: string, expected: bigint, previousRequestId: string | null = null) => {
-      const frozen = prepareCommand({conversationId: later, manuscriptId: RESOURCE, inputId: compact.inputId, requestId, expectedQueueRevision: compact.revision, expectedRevision: expected, previousRequestId, requestJson: {}});
+      const frozen = prepareCommand({conversationId: later, resourceId: RESOURCE, inputId: compact.inputId, requestId, expectedQueueRevision: compact.revision, expectedRevision: expected, previousRequestId, requestJson: {}});
       const identity = prepareReceiptIdentity(requestId, frozen);
       return {requestId, family: identity.kind, version: identity.version, fingerprint: Buffer.from(identity.fingerprint).toString('hex'),
         queue: {inputId: compact.inputId, expectedQueueRevision: compact.revision.toString(), command: frozen, expectedRevision: expected.toString(), previousRequestId}};

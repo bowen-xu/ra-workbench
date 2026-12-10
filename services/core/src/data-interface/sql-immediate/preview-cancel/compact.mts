@@ -10,7 +10,7 @@ import {prepareReceiptIdentity} from '../queued-compaction.mts';
 import {cancelError, workspaceAgentError} from '../preview-cancel.mts';
 import type {CancelPreviewIntent} from './types.mts';
 export function frozenScope(db: Connection, command: CancelPreviewIntent): Promise<boolean> {
-  return queuedCompaction.frozenScopeIn(db, command.conversationId, command.manuscriptId, command.inputId, command.previewRequestId);
+  return queuedCompaction.frozenScopeIn(db, command.conversationId, command.resourceId, command.inputId, command.previewRequestId);
 }
 export async function checkPrepareProof(db: Connection, command: CancelPreviewIntent, fence: ReadFence): Promise<boolean> {
   let revision;
@@ -30,7 +30,7 @@ export async function checkPrepareProof(db: Connection, command: CancelPreviewIn
 export async function cancelIn(tx: Connection, command: CancelPreviewIntent) {
   let revision;
   try {revision = await workspaceSubmission.readCompactionRevisionIn(tx, command.conversationId, command.previewRequestId);} catch (cause) {throw workspaceAgentError(cause);}
-  return revision !== null ? queuedCompaction.cancelUnstartedIn(tx, command.conversationId, command.manuscriptId, command.requestId,
+  return revision !== null ? queuedCompaction.cancelUnstartedIn(tx, command.conversationId, command.resourceId, command.requestId,
     command.expectedQueueRevision, command.inputId, command.previewRequestId)
     : inputQueue.cancelPreviewIn(tx, command.conversationId, command.requestId, command.expectedQueueRevision, command.inputId, command.previewRequestId);
 }

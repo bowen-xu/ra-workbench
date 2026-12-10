@@ -15,8 +15,8 @@ export {readStatus, QueuedStartStatusResponseSerde, type QueuedStartStatusRespon
 export {StartResponse};
 export type WritingExecutionMode = AgentExecutionMode;
 export const WritingExecutionModeSerde = AgentExecutionModeSerde;
-export interface StartRequest {conversationId: string; requestId: string; manuscriptId: string; contextSnapshotId: string; model: ModelIdentity; mode: WritingExecutionMode}
-export const StartRequestSerde = defineSerde<StartRequest>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, requestId: {shape: {kind: 'uuid'}}, manuscriptId: {shape: {kind: 'uuid'}}, contextSnapshotId: {shape: {kind: 'uuid'}}, model: {shape: ModelIdentitySerde.shape}, mode: {shape: AgentExecutionModeSerde.shape}}});
+export interface StartRequest {conversationId: string; requestId: string; resourceId: string; contextSnapshotId: string; model: ModelIdentity; mode: WritingExecutionMode}
+export const StartRequestSerde = defineSerde<StartRequest>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, requestId: {shape: {kind: 'uuid'}}, resourceId: {shape: {kind: 'uuid'}}, contextSnapshotId: {shape: {kind: 'uuid'}}, model: {shape: ModelIdentitySerde.shape}, mode: {shape: AgentExecutionModeSerde.shape}}});
 export interface QueuedStartRequest {inputId: string; expectedRevision: bigint; start: StartRequest}
 export const QueuedStartRequestSerde = defineSerde<QueuedStartRequest>({kind: 'struct', denyUnknown: true, fields: {inputId: {shape: {kind: 'uuid'}}, expectedRevision: {shape: {kind: 'u64'}}, start: {shape: StartRequestSerde.shape}}});
 export class StartError extends Error {
@@ -28,7 +28,7 @@ export const start = (service: WorkspaceSubmissionService, models: AgentModelRes
 export async function startQueued(service: WorkspaceSubmissionService, models: AgentModelResolver, sessions: AgentSessionService, request: QueuedStartRequest): Promise<StartResponse> {if (request.inputId === '00000000-0000-0000-0000-000000000000' || request.expectedRevision >= 9_007_199_254_740_991n) throw new StartError('ConfirmationMismatch'); return startImpl(service, models, sessions, request.start, [request.inputId, request.expectedRevision]);}
 async function startImpl(service: WorkspaceSubmissionService, models: AgentModelResolver, sessions: AgentSessionService, request: StartRequest, queue: readonly [string, bigint] | null): Promise<StartResponse> {
   let profile; try {profile = executionProfile(request.model, request.mode);} catch {throw new StartError('UnsupportedModel');}
-  const receipt: WorkspaceSubmissionReceipt = {conversation_id: request.conversationId, request_id: request.requestId, resource_id: request.manuscriptId};
+  const receipt: WorkspaceSubmissionReceipt = {conversation_id: request.conversationId, request_id: request.requestId, resource_id: request.resourceId};
   let prepared; try {prepared = await service.restore(models, receipt);} catch (cause) {throw new StartError('Preparation', PreviewError.from(cause as WorkspaceSubmissionError));}
   try {profile = profile.withSubmissionCompaction(prepared.record.input);} catch {throw new StartError('UnsupportedModel');}
   if (prepared.record.input.reasoningEffort !== null && !profile.capabilities.reasoningEfforts.includes(prepared.record.input.reasoningEffort)) throw new StartError('UnsupportedModel');

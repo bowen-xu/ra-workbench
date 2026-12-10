@@ -30,7 +30,7 @@ test('unavailable queue worker returns serializable unconfirmed status with orig
   const f = await fixture(t), retained = new WorkerRetention();
   await retained[Symbol.asyncDispose]();
   const service = new WorkspaceSubmissionService(f.store, null, retained);
-  const request: QueuedStartRequest = {inputId: randomUUID(), expectedRevision: 0n, start: {conversationId: randomUUID(), requestId: randomUUID(), manuscriptId: randomUUID(), contextSnapshotId: randomUUID(), model: {providerId: 'fixture', modelId: 'fixture', revision: null}, mode: 'deepSeekNonThinking'}};
+  const request: QueuedStartRequest = {inputId: randomUUID(), expectedRevision: 0n, start: {conversationId: randomUUID(), requestId: randomUUID(), resourceId: randomUUID(), contextSnapshotId: randomUUID(), model: {providerId: 'fixture', modelId: 'fixture', revision: null}, mode: 'deepSeekNonThinking'}};
   const response = await readStatus(service, request);
   assert.equal(response.status.type, 'unconfirmed');
   if (response.status.type !== 'unconfirmed') assert.fail('expected unconfirmed worker observation');

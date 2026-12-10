@@ -150,7 +150,7 @@ export async function preparePackage(self:Service,stated:Stated,host:unknown,pro
     }
   }
   const ownership=await observeOwnership(self.store,external,extraNoteIds);
-  return kinds.prepare(provider.kind,{...stated,host} as never,{resourceId:request.context.manuscriptId,selections:request.resources.map(labelIdentity),labels,inventories,origins:new Map(),ownership});
+  return kinds.prepare(provider.kind,{...stated,host} as never,{resourceId:request.context.resourceId,selections:request.resources.map(labelIdentity),labels,inventories,origins:new Map(),ownership});
 }
 export function workerFailure(operation:string,writing:boolean){const detail=SqlImmediateDiagnostic.forOperation(operation,undefined,'workspace-prepare-worker','worker_join_failed');return new SqlImmediateFailure(writing?'Unknown':'Unavailable',detail);}
 function modelMatches(model:PreparedAgentModel,record:SubmissionRecord){return Buffer.from(ModelIdentitySerde.encode(model.identity())).equals(Buffer.from(ModelIdentitySerde.encode(record.input.model)))&&model.reasoningEffort()===record.input.reasoningEffort&&model.serviceTier()===record.input.serviceTier;}

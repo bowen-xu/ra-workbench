@@ -10,7 +10,7 @@ import {submissionError} from '../admission.mts';
 import {refusal, asSql, domain, writing, authorize, currentRequest, queue, saved, saveQueue} from '../queued-compaction.mts';
 import {prepareCommand, type PrepareIntent, type PrepareSource, type QueuedCompactionState} from './types.mts'; import * as read from './read.mts';
 export async function replayIn(db: Connection, intent: PrepareIntent): Promise<QueuedCompactionState | null> {
-  await authorize(db, intent.conversationId, intent.manuscriptId); const command = prepareCommand(intent);
+  await authorize(db, intent.conversationId, intent.resourceId); const command = prepareCommand(intent);
   try {
     const prior = await db.get('select command_json from agent_input_queue_receipts where request_id=?1', [intent.requestId]); if (prior === undefined) return null; if (prior.command_json !== command) throw refusal('Conflict');
     const preparation = await read.preparation(db, intent.conversationId, intent.inputId, intent.requestId); if (preparation === null) throw refusal('Corrupt'); const [claim, frozen] = preparation, record = await saved(db, intent.conversationId, intent.requestId);
@@ -22,12 +22,12 @@ export async function prepareIn(db: Connection, intent: PrepareIntent, source: P
   try {return await prepareWithContextIn(db, intent, source, previousRetirement, null);} catch (flow) {if (!(flow instanceof Flow)) throw flow; if (flow.kind === 'fail') throw flow.failure.error; throw new Error('static queue compaction cannot pause for Native');}
 }
 /** The part of a queued compaction's intent and of its request that the queue's admission reads. */
-export type AdmissionIntent = Pick<PrepareIntent, 'conversationId' | 'manuscriptId' | 'inputId' | 'requestId' | 'expectedQueueRevision' | 'expectedRevision' | 'previousRequestId'>;
+export type AdmissionIntent = Pick<PrepareIntent, 'conversationId' | 'resourceId' | 'inputId' | 'requestId' | 'expectedQueueRevision' | 'expectedRevision' | 'previousRequestId'>;
 type Stated = Pick<workspaceSubmission.WorkspaceSubmissionRequest, 'conversationId' | 'requestId' | 'context' | 'text' | 'userInput'>;
 /** The queue's admission of a queued compaction, before anything is materialized: the request is the intent's; the input is unclaimed and is the queue's head with the request's text and input at the expected queue revision; no request holds it; the previous preparation of the same input is named and ended, or there is none to name; no submission holds the request; and the conversation is at the expected compaction revision. Answers the queue at its prepared head. A preparation a package materializes in its own transaction has Core's participant run it before the record it writes (plan 5.18, fourth step); the preparation Core ran itself kept these steps inside `prepareWithContextIn`. */
 export async function admitIn(db: Connection, intent: AdmissionIntent, request: Stated, previousRetirement: QueuePreviewRetirement | null): Promise<InputQueue> {
   const conversation = intent.conversationId;
-  if (request.conversationId !== conversation || request.requestId !== intent.requestId || request.context.manuscriptId !== intent.manuscriptId || rustTrim(request.text) !== '/compact') throw refusal('InvalidInput');
+  if (request.conversationId !== conversation || request.requestId !== intent.requestId || request.context.resourceId !== intent.resourceId || rustTrim(request.text) !== '/compact') throw refusal('InvalidInput');
   try {await requireUnclaimed(db, conversation, intent.inputId);} catch (cause) {if (cause instanceof SqlRepositoryError) throw cause.kind === 'Sql' ? new SqlMutationError('Sql', cause.original) : domain(cause.original as QueueStorageError); throw cause;}
   const q = await queue(db, conversation), head = q.nextInput(); if (q.revision() !== intent.expectedQueueRevision || head === null || head.id !== intent.inputId || head.text !== request.text || !ownedValueEqual(head.userInput, request.userInput)) throw refusal('Conflict');
   if (await currentRequest(db, conversation, intent.inputId) !== null) throw refusal('Busy');
@@ -35,7 +35,7 @@ export async function admitIn(db: Connection, intent: AdmissionIntent, request: 
   if (intent.previousRequestId === null && previous === undefined) await read.rejectLegacyCandidate(db, conversation, intent.inputId);
   else if (intent.previousRequestId !== null && previous?.request_id === intent.previousRequestId) {
     const old = await saved(db, conversation, intent.previousRequestId), prepared = await read.preparation(db, conversation, intent.inputId, intent.previousRequestId); if (prepared === null) throw refusal('Conflict');
-    const proof = previousRetirement, retired = proof !== null && proof.intent.conversationId === conversation && proof.intent.manuscriptId === intent.manuscriptId && proof.intent.inputId === intent.inputId && proof.intent.previewRequestId === intent.previousRequestId && proof.receipt.operationId === proof.intent.requestId;
+    const proof = previousRetirement, retired = proof !== null && proof.intent.conversationId === conversation && proof.intent.resourceId === intent.resourceId && proof.intent.inputId === intent.inputId && proof.intent.previewRequestId === intent.previousRequestId && proof.receipt.operationId === proof.intent.requestId;
     const outcome = retired ? null : await read.terminal(db, old); if (prepared[1].preparing() !== intent.inputId || !(retired || outcome === 'failed' || outcome === 'canceled' || outcome === 'interrupted')) throw refusal('Conflict');
   } else throw refusal('Conflict');
   try {if (await submissions.read(db, conversation, intent.requestId) !== null) throw refusal('Conflict');} catch (cause) {if (cause instanceof SqlMutationError) throw cause; throw domain(submissionError(cause));}

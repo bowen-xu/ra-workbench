@@ -22,7 +22,7 @@ for (const entry of ['workspace-submission-commands.mts', 'workspace-queue.mts',
 const conversation = '10000000-0000-4000-8000-000000000001', requestId = '10000000-0000-4000-8000-000000000002';
 const workspaceResource = '10000000-0000-4000-8000-000000000003', inputId = '10000000-0000-4000-8000-000000000004';
 function wireRequest() {
-  return {conversationId: conversation, requestId, text: '/compact', userInput: [], context: {manuscriptId: workspaceResource, files: []},
+  return {conversationId: conversation, requestId, text: '/compact', userInput: [], context: {resourceId: workspaceResource, files: []},
     resources: [], retrieval: {traceId: 'synthetic-trace', query: '文献🙂'},
     model: {providerId: 'deepseek', modelId: 'synthetic', reasoningEffort: null, serviceTier: null}, sessionConfig: null, turnConfig: null};
 }
@@ -64,7 +64,7 @@ test('deferred response shapes preserve original shared previews, queues and opt
     {schemaVersion: 1n, inputId, preview: previewValue, queue: queueValue});
   assert.deepEqual(decodeJsonValue(admissions.ItemSerde.encode({inputId, expectedRevision: 0n, preview})), {inputId, expectedRevision: 0n, preview: previewValue});
   assert.deepEqual(decodeJsonValue(compact.PreviewSerde.encode(new compact.Preview(preview, 0n))), {preview: previewValue, expectedRevision: 0n});
-  const retirement = new previews.CancelStatusResponse({conversationId: conversation, manuscriptId: workspaceResource, requestId,
+  const retirement = new previews.CancelStatusResponse({conversationId: conversation, resourceId: workspaceResource, requestId,
     expectedRevision: 0n, inputId, previewRequestId: requestId}, {type: 'notFound'});
   const base = {schemaVersion: 1, kind: 'compact' as const, inputId, requestId, claimRevision: 0n, expectedRevision: 0n, preview, queue, outcome: null, current: false};
   assert.deepEqual(decodeJsonValue(queued.PreviewSerde.encode({...base, retirement})), {schemaVersion: 1n, kind: 'compact', inputId, requestId,

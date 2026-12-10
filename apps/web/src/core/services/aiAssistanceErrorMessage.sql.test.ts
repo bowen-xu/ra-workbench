@@ -6,12 +6,12 @@ describe("SQL operation diagnostics", () => {
   it("retains writing preparation and exact Native source identities", () => {
     const id = fixture.reason.reason.operationId;
     const message = aiAssistanceErrorMessage({code: "storage", reason: {
-      conversationId: id, manuscriptId: id, requestId: id,
+      conversationId: id, resourceId: id, requestId: id,
       code: "DATA_SQL_OPERATION_CONFLICT", reason: {operationId: id, phase: "workspace-prepare-materialize", safeCause: "workspace_context_changed"},
       source: {kind: "native", packageKey: "a".repeat(64), instanceId: id, requestId: id,
         body: "private manuscript", authorization: "private credential"},
     }});
-    for (const part of ["workspace_context_changed", `conversationId=${id}`, `manuscriptId=${id}`, `requestId=${id}`,
+    for (const part of ["workspace_context_changed", `conversationId=${id}`, `resourceId=${id}`, `requestId=${id}`,
       `packageKey=${"a".repeat(64)}`, `instanceId=${id}`, `nativeRequestId=${id}`]) expect(message).toContain(part);
     expect(message).not.toMatch(/private|authorization/u);
   });
@@ -30,9 +30,9 @@ describe("SQL operation diagnostics", () => {
   it("shows finite writing Native failure with both original and stage request identities", () => {
     const id = fixture.reason.reason.operationId;
     const message = aiAssistanceErrorMessage({pluginId: "native.project", code: "plugin_host_exited", message: "写作宿主已退出。",
-      conversationId: id, manuscriptId: id, operationId: id, packageKey: "b".repeat(64), instanceId: id, requestId: id,
+      conversationId: id, resourceId: id, operationId: id, packageKey: "b".repeat(64), instanceId: id, requestId: id,
       exitCode: 43, rawStderr: "private body", authorization: "private credential"});
-    for (const token of ["写作宿主已退出", "plugin_host_exited", `conversationId=${id}`, `manuscriptId=${id}`, `operationId=${id}`,
+    for (const token of ["写作宿主已退出", "plugin_host_exited", `conversationId=${id}`, `resourceId=${id}`, `operationId=${id}`,
       `instanceId=${id}`, `nativeRequestId=${id}`, "exitCode=43"]) expect(message).toContain(token);
     expect(message).not.toMatch(/private|authorization|rawStderr/u);
   });
@@ -95,11 +95,11 @@ describe("SQL operation diagnostics", () => {
 
 describe("queued writing source diagnostics", () => {
   const conversationId = "10000000-0000-0000-0000-000000000001";
-  const manuscriptId = "10000000-0000-0000-0000-000000000002";
+  const resourceId = "10000000-0000-0000-0000-000000000002";
   const operationId = "10000000-0000-0000-0000-000000000003";
   const inputId = "10000000-0000-0000-0000-000000000004";
   const requestId = "10000000-0000-0000-0000-000000000005";
-  const scope = {conversationId, manuscriptId, operationId, inputId};
+  const scope = {conversationId, resourceId, operationId, inputId};
 
   it.each(["queue", "preparation"])("retains %s classification and exact source rejection", code => {
     const message = aiAssistanceErrorMessage({code, reason: code === "queue" ? {code: "unavailable"} : "unavailable", writingSource: {...scope,
@@ -107,7 +107,7 @@ describe("queued writing source diagnostics", () => {
         rejection: "conflict", body: "private manuscript", authorization: "private credential"},
     }});
     for (const token of [`错误码：${code}`, "reason=unavailable", `conversationId=${conversationId}`,
-      `manuscriptId=${manuscriptId}`, `operationId=${operationId}`, `inputId=${inputId}`,
+      `resourceId=${resourceId}`, `operationId=${operationId}`, `inputId=${inputId}`,
       `nativeRequestId=${requestId}`, "source.rejection=conflict", `packageKey=${"c".repeat(64)}`]) expect(message).toContain(token);
     expect(message).not.toMatch(/private|authorization/u);
   });

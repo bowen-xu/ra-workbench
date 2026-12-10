@@ -13,7 +13,7 @@ import {error} from './native.mts';
 import type {ConfirmedWorkspace} from '../repository/execution-workspaces.mts';
 export async function validateWith<P>(db: Connection, scope: Scope, application: StoredApplication, changes: readonly FileChange[], readCheckpoint: (path: string) => Promise<CheckpointRecord | null>, confirmed: ConfirmedWorkspace): Promise<void> {
   if (application.status !== 'applied' && application.status !== 'rolled_back') return;
-  let proposal; try {proposal = await changeSets.readFileOperationIn(db, scope.conversationId, scope.manuscriptId, scope.proposalId, confirmed);} catch (cause) {throw Flow.original(error(cause));}
+  let proposal; try {proposal = await changeSets.readFileOperationIn(db, scope.conversationId, scope.resourceId, scope.proposalId, confirmed);} catch (cause) {throw Flow.original(error(cause));}
   let pending = false;
   for (const file of application.files) {
     if (file.target.kind !== 'Editor' || application.status === 'rolled_back' && file.phase !== 'restored') continue;

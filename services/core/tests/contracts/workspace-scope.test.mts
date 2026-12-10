@@ -110,7 +110,7 @@ const resourceOf = (f: Setup['f']): string => f.workspaceResource;
 /** A change set with an application begun for it, over a store that records every scope check Core asks of the stand-in. */
 async function begun(t: TestContext) {
   const f = await fixtureWithObjects(t), original = await existing(f, false), resource = resourceOf(f), {store, asks} = watched(f);
-  return {f, asks, original, resource, request: {manuscriptId: resource, buffers: []}, store, service: WorkspaceSubmissionService.fromAppStore(store)};
+  return {f, asks, original, resource, request: {resourceId: resource, buffers: []}, store, service: WorkspaceSubmissionService.fromAppStore(store)};
 }
 /** The turn of a prepared workspace, as the delivery commands name it, with its start recorded among the conversation's items. */
 async function startedTurn(setup: Awaited<ReturnType<typeof prepared>>) {
@@ -156,7 +156,7 @@ test('an archived resource refuses every entry before its transaction, by the pa
     () => service.beginProposalApplication(original.conversation, original.proposal, randomUUID(), request),
     () => service.preflightProposal(original.conversation, original.proposal, request)];
   for (const entry of entries) await assert.rejects(entry(), unconfirmed);
-  for (const list of [discovery, undoDiscovery]) await assert.rejects(list.list(store, {manuscriptId: resource, after: null, limit: 64}), refused('Denied'));
+  for (const list of [discovery, undoDiscovery]) await assert.rejects(list.list(store, {resourceId: resource, after: null, limit: 64}), refused('Denied'));
   assert.deepEqual(asks, Array.from({length: entries.length + 2}, () => admitted(resource)), 'an entry did not ask the package exactly once, about the resource alone');
   await assert.rejects(confirmAdmitted({store}, KIND, resource), denied);
   // Given the answer Core had before the resource was archived, the transaction does not look the resource up: the admitted work is read by
@@ -172,7 +172,7 @@ test('an archived resource refuses every entry before its transaction, by the pa
 
 test('the listing asks once for the resource, names no conversation, and keeps the page once the conversation is deleted', async t => {
   const {f, store, asks, original, resource} = await begun(t);
-  const list = {manuscriptId: resource, after: null, limit: 64};
+  const list = {resourceId: resource, after: null, limit: 64};
   const initial = await discovery.list(store, list);
   const [item] = initial.items;
   assert.ok(item !== undefined && item.application.kind === 'state', 'the application is not listed');
@@ -194,7 +194,7 @@ test('the listing asks once for the resource, names no conversation, and keeps t
   assert.deepEqual(asks.splice(0), [admitted(resource), admitted(resource)]);
   // A resource the package does not have is denied, as the command's own lookup of the resource refused it.
   const unknown = randomUUID();
-  await assert.rejects(discovery.list(store, {...list, manuscriptId: unknown}), refused('Denied'));
+  await assert.rejects(discovery.list(store, {...list, resourceId: unknown}), refused('Denied'));
   assert.deepEqual(asks.splice(0), [admitted(unknown)]);
   // A check no package can answer is not a denial.
   await assert.rejects(discovery.list(f.store.withSessionKinds(undefined), list), refused('Unavailable'));
@@ -212,7 +212,7 @@ test('startup recovery settles Core\'s records of an archived resource, asking n
 });
 
 test('the delivery listing asks once about the resource alone, lists by Core\'s records, and lists nothing — with no connection — for a resource the package does not confirm', async t => {
-  const setup = await prepared(t), {f} = setup, {store, asks, connections} = watched(f), turn = await startedTurn(setup), resource = resourceOf(f), request = {manuscriptId: resource, after: null, limit: 64};
+  const setup = await prepared(t), {f} = setup, {store, asks, connections} = watched(f), turn = await startedTurn(setup), resource = resourceOf(f), request = {resourceId: resource, after: null, limit: 64};
   const page = await delivery.list(store, request);
   assert.deepEqual(page.items.map(item => [item.scope.conversationId, item.turnId]), [[f.conversation, turn.turnId]]);
   assert.deepEqual(asks.splice(0), [admitted(resource)]);
