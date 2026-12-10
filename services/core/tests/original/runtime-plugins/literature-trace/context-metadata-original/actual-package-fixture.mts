@@ -11,8 +11,6 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {candidatePayloadKind} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
-import {CandidatePayloadSerde} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import type {PaperTemplateRef, AiOverviewProfileContext} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import {encodePayload} from '@research-assistant/workbench-backend-sdk/paper-context-wire';
 import {RuntimePluginCatalog} from '../../../../../src/runtime-plugins/index.mts';

@@ -4,7 +4,7 @@ import { buildPageOverlay } from './overlay.mts';
 import type { DoclingOverlayRect, DoclingParseRunDetail, JsonValue } from './model.mts';
 
 function run(jsonContent: JsonValue): DoclingParseRunDetail {
-  return { id: 'run-1', itemId: 'paper-1', attachmentId: 'att-1', contentSha256: 'a'.repeat(64),
+  return { id: 'run-1', itemId: 'item-1', attachmentId: 'att-1', contentSha256: 'a'.repeat(64),
     serviceBaseUrl: 'http://127.0.0.1:5001', doclingStatus: 'success', parseStatus: 'success',
     errorMessage: null, processingTimeSeconds: null, createdAt: '2026-08-09T00:00:00.000Z',
     finishedAt: '2026-08-09T00:00:00.000Z', jsonContent, rawResponse: { status: 'success' } };

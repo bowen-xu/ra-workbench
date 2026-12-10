@@ -145,7 +145,6 @@ import {NoteDocumentSerde as codec217} from "../../notes/model.mts";
 import {NoteRevisionSummarySerde as codec218} from "../../notes/model.mts";
 import {NoteLinkSerde as codec220} from "../../notes/model.mts";
 import {NoteSourceLabelSerde as codec221} from "../../notes/command-results.mts";
-import {NoteSearchPageSerde as codec222} from "../../notes/model.mts";
 import {NoteAssetSerde as codec223} from "../../notes/assets.mts";
 import {NoteExportReportSerde as codec224} from "../../notes/transfer.mts";
 import {NoteTagSerde as codec225} from "../../notes/command-results.mts";
@@ -437,10 +436,6 @@ export const commandResultCodecs = {
   "list_note_links": {kind: 'json', codec: defineSerde<CommandResult<"list_note_links">>({kind: 'array', item: {kind: 'ref', resolve: () => codec220.shape}})},
   "list_note_source_labels": {kind: 'json', codec: defineSerde<CommandResult<"list_note_source_labels">>({kind: 'array', item: {kind: 'ref', resolve: () => codec221.shape}})},
   "list_note_backlinks": {kind: 'json', codec: defineSerde<CommandResult<"list_note_backlinks">>({kind: 'array', item: {kind: 'ref', resolve: () => codec220.shape}})},
-  "search_notes": {kind: 'json', codec: defineSerde<CommandResult<"search_notes">>({kind: 'ref', resolve: () => codec222.shape})},
-  "rebuild_note_index": {kind: 'json', codec: defineSerde<CommandResult<"rebuild_note_index">>(unitResultShape)},
-  "cancel_note_index_rebuild": {kind: 'json', codec: defineSerde<CommandResult<"cancel_note_index_rebuild">>({kind: 'bool'})},
-  "get_note_index_state": {kind: 'json', codec: defineSerde<CommandResult<"get_note_index_state">>({kind: 'string'})},
   "import_note_asset": {kind: 'json', codec: defineSerde<CommandResult<"import_note_asset">>({kind: 'ref', resolve: () => codec223.shape})},
   "cancel_note_asset_import": {kind: 'json', codec: defineSerde<CommandResult<"cancel_note_asset_import">>({kind: 'bool'})},
   "read_note_asset": {kind: 'json', codec: defineSerde<CommandResult<"read_note_asset">>({kind: 'ref', resolve: () => CommandByteVectorSerde.shape})},

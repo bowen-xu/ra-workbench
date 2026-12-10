@@ -6,13 +6,12 @@ import {mkdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {openFixtureConnection} from '../../agent/sqlite-fixture-owner.mts';
-import {SelectionExplanationPayloadSerde} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
-import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {decodeJsonValue, encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {JsonCredentialStore} from '../../../../src/ai/credential.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import type {Connection} from '../../../../src/storage/connection.mts';
 import type {AiTaskSpecDraft, AiEvidenceBundle} from '../../../../src/ai/model.mts';
-import type {PreparedCandidate} from '../../../../src/ai/generation-policy.mts';
+export interface PreparedCandidate {readonly kind: string; readonly canonicalJson: string}
 import {getRun, resolveTaskScope, scopeHash, validateTaskBeforePolicy, validateFixedTaskScope} from '../../../../src/ai/run-repository.mts';
 import {loadBundle} from '../../../../src/ai/evidence-repository.mts';
 import {json} from '../provider-original/fixture.mts';
@@ -41,9 +40,10 @@ export async function seed(connection: Connection, anchor: string) {
   return [await getRun(connection, run), await loadBundle(connection, bundle)] as const;
 }
 export function prepare(bundle: AiEvidenceBundle, content: string): PreparedCandidate {
-  const payload = SelectionExplanationPayloadSerde.decode(Buffer.from(content)); assert.equal(payload.kind, 'selection_explanation_v1'); assert.equal(payload.schemaVersion, 1n);
-  for (const statement of payload.statements) for (const reference of statement.evidenceItemIds) assert.ok(bundle.items.some(item => item.citationKey === reference));
-  return {kind: 'selection_explanation_v1', canonicalJson: new TextDecoder().decode(SelectionExplanationPayloadSerde.encode(payload))};
+  const payload = decodeJsonValue(Buffer.from(content)) as {kind?: unknown; schemaVersion?: unknown; statements?: {evidenceItemIds?: string[]}[]};
+  assert.equal(payload.kind, 'selection_explanation_v1'); assert.equal(payload.schemaVersion, 1n);
+  for (const statement of payload.statements ?? []) for (const reference of statement.evidenceItemIds ?? []) assert.ok(bundle.items.some(item => item.citationKey === reference));
+  return {kind: 'selection_explanation_v1', canonicalJson: new TextDecoder().decode(encodeCanonicalJsonValue(payload as unknown as JsonValue))};
 }
 export class TestDirectory implements AsyncDisposable {
   private constructor(readonly path: string) {}

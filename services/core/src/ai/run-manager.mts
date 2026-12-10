@@ -17,7 +17,7 @@ import {ProviderError, ProviderErrorKind, type GenerationRequest, type Generatio
 import * as state from './run-state-repository.mts';
 import {executeDiagnostic, executeProvidedAiTask} from './run-tasks.mts';
 import {usesSharedAgentCompatibility} from './run-repository.mts';
-import {callPreparedText, callPreparedTextSubmission, mapModelError} from './paper-reading-shared-transport.mts';
+import {callPreparedText, callPreparedTextSubmission, mapModelError} from './shared-model-transport.mts';
 import {providerInput, providerError as sharedProviderError} from './shared-responses.mts';
 import {parseJson, field, text, type SqlRow} from './sql-values.mts';
 import {OwnedDelay, withTimeout} from './owned-call.mts';

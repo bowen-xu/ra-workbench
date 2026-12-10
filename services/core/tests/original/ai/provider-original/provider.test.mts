@@ -3,7 +3,6 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as yieldNow} from 'node:timers/promises';
 import {FixtureGenerationProvider, CancellationSignal, capabilitiesFor, ProviderError, ProviderErrorKind} from '../../../../src/ai/provider/index.mts';
-import {CandidatePayloadSerde, candidatePayloadKind} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {assertFrozenFixture, request, suggestionRequest, researchRequest} from './fixture.mts';
 
@@ -23,7 +22,7 @@ test('fixture_provider_returns_all_frozen_suggestion_contracts', async () => {
   for (const kind of ['concept_suggestion_v1', 'definition_suggestion_v1', 'relation_suggestion_v1', 'attention_suggestion_v1']) {
     const response = await provider.generate(suggestionRequest(kind), new CancellationSignal());
     await assertFrozenFixture(kind, response.content);
-    const payload = CandidatePayloadSerde.decode(Buffer.from(response.content)); assert.equal(candidatePayloadKind(payload), kind);
+    const payload = decodeJsonValue(Buffer.from(response.content)) as {kind?: unknown}; assert.equal(payload.kind, kind);
   }
 });
 test('fixture_provider_returns_both_frozen_research_candidate_contracts', async () => {
@@ -31,7 +30,7 @@ test('fixture_provider_returns_both_frozen_research_candidate_contracts', async 
   for (const kind of ['reference_record_candidate_v1', 'derived_research_view_v1']) {
     const response = await provider.generate(researchRequest(kind), new CancellationSignal());
     await assertFrozenFixture(kind, response.content);
-    const payload = CandidatePayloadSerde.decode(Buffer.from(response.content)); assert.equal(candidatePayloadKind(payload), kind);
+    const payload = decodeJsonValue(Buffer.from(response.content)) as {kind?: unknown}; assert.equal(payload.kind, kind);
   }
 });
 test('cancellation_stops_a_delayed_fixture_without_persisting_a_response', async () => {

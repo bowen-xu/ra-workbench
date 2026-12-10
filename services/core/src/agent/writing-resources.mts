@@ -3,14 +3,14 @@ import type {HostResourceFile} from '@research-assistant/workbench-backend-sdk/w
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {AppStore} from '../storage/index.mts';
 import type {Connection} from '../storage/connection.mts';
-import {manuscriptSourceDirectory} from '../scoped-text-files/legacy.mts';
+import {scopedSourceDirectory} from '../scoped-text-files/legacy.mts';
 import type {WritingContextReader} from './writing-context.mts';
 import {ContextCatalogReadError} from './context-catalog.mts';
 import {writingScope} from './context-session/permissions.mts';
 import {resource} from './context-session/resource-grants.mts';
 export type WritingResourceFile = HostResourceFile;
 export type SourceDirectory = (root: string, manuscript: string) => string;
-export function sourceDirectory(root: string, manuscript: string): string {try {return manuscriptSourceDirectory(root, manuscript);} catch (cause) {throw String(cause);}}
+export function sourceDirectory(root: string, manuscript: string): string {try {return scopedSourceDirectory(root, manuscript);} catch (cause) {throw String(cause);}}
 export interface WritingResourceSource {sourceDirectory: SourceDirectory; isTextPath(path: string): boolean; listHostFiles(db: Connection, manuscript: string): Promise<readonly WritingResourceFile[]>; listTextPaths(db: Connection, manuscript: string): Promise<readonly string[]>}
 export interface WritingScopeReader {available(): void; isTextPath(path: string): boolean; listTextPaths(db: Connection, manuscript: string): Promise<readonly string[]>}
 export type OwnedWritingScope = WritingScopeReader;

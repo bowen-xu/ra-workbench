@@ -13,7 +13,6 @@ import {deadline, NativeWaitTimeout, OwnedTask} from '../native/owned-task.mts';
 import {TraceResources} from './data.mts';
 import {traceError} from './service-error.mts';
 import {contextCatalogResources as contextCatalogResourcesImpl} from './service/context-catalog.mts';
-import {doclingAttachmentPath as doclingAttachmentPathImpl} from './service/attachments.mts';
 import {paperContextReadResources as paperContextReadResourcesImpl} from './service/structured-source.mts';
 import {readContextMetadata as readContextMetadataImpl} from './service/context-metadata.mts';
 import {readStructuredSource as readStructuredSourceImpl} from './service/structured-source.mts';
@@ -36,9 +35,6 @@ export class LiteratureTraceService {
   // Rust allows the catalog field and method to share a name; Node uses an explicit read entry.
   contextCatalogResources(...args: WithoutOwner<Parameters<typeof contextCatalogResourcesImpl>>): ReturnType<typeof contextCatalogResourcesImpl> {
     return contextCatalogResourcesImpl(this, ...args);
-  }
-  doclingAttachmentPath(...args: WithoutOwner<Parameters<typeof doclingAttachmentPathImpl>>): ReturnType<typeof doclingAttachmentPathImpl> {
-    return doclingAttachmentPathImpl(this, ...args);
   }
   paperContextReadResources(...args: WithoutOwner<Parameters<typeof paperContextReadResourcesImpl>>): ReturnType<typeof paperContextReadResourcesImpl> {
     return paperContextReadResourcesImpl(this, ...args);

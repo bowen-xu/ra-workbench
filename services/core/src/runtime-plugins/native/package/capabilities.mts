@@ -1,6 +1,5 @@
 // Original core/runtime_plugins/native/package/capabilities.rs, Workbench c54f796.
 import * as sdk from '@research-assistant/workbench-backend-sdk';
-import {CAPABILITY_ID as ATTACHMENTS_CAPABILITY} from '../../literature-attachments/resources.mts';
 import type {Capability} from '../package.wire.mts';
 function unique(actual: readonly Capability[]): boolean {return new Set(actual.map(value => value.id)).size === actual.length;}
 export function capabilitiesMatch(actual: readonly Capability[], expected: readonly string[], allowAdditional = false): boolean {
@@ -16,7 +15,7 @@ export function literatureMatches(actual: readonly Capability[], frontend: boole
   const allowed = [...required, sdk.catalog.CAPABILITY_ID,
     'literature.reference-records', 'literature.evidence-matrix',
     'literature.research-export',
-    ATTACHMENTS_CAPABILITY, 'literature.concepts', 'literature.reading-units', 'literature.reading-evidence',
+    'literature.attachments', 'literature.concepts', 'literature.reading-units', 'literature.reading-evidence',
     sdk.structured_validation.CAPABILITY_ID, 'literature.review-selection', sdk.editable_template.CAPABILITY_ID, sdk.paper_context_wire.CAPABILITY_ID,
     sdk.paper_context_preview.CAPABILITY_ID, 'literature.paper-context-prepare', sdk.context_metadata.CAPABILITY_ID,
     'literature.analysis-workflow'];

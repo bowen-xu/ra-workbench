@@ -1,17 +1,16 @@
 // Original core/ai/run_repository/create/records.rs. Provisional projection is read before commit.
 import type {Connection} from '../../../storage/connection.mts';
 import type {AiRun, AiTaskSpecDraft, AiTaskPreview, AiOverviewRetryContext} from '../../model.mts';
-import type {PaperGenerationSource} from '../../paper-generation-admission.mts';
 import {AiError} from '../../error.mts';
 import {boolean, requiredRow} from '../../sql-values.mts';
 import {RunCreateIdentities, usesSharedAgentCompatibility} from '../create.mts';
 import {getRun} from '../../run-repository.mts';
 import {insertInWithIds} from '../../../agent/repository/legacy-ai-runs.mts';
-export async function insertRunRecords(source: PaperGenerationSource, tx: Connection, draft: AiTaskSpecDraft, sharedSubmission: readonly [string, string] | null, identities: RunCreateIdentities, preview: AiTaskPreview, _retryContext: AiOverviewRetryContext | null): Promise<AiRun> {
-  try {return await insertRecords(source, tx, draft, sharedSubmission, identities, preview);}
+export async function insertRunRecords(tx: Connection, draft: AiTaskSpecDraft, sharedSubmission: readonly [string, string] | null, identities: RunCreateIdentities, preview: AiTaskPreview, _retryContext: AiOverviewRetryContext | null): Promise<AiRun> {
+  try {return await insertRecords(tx, draft, sharedSubmission, identities, preview);}
   catch (cause) {if (cause instanceof AiError) throw cause; throw AiError.fromDatabase(cause);}
 }
-async function insertRecords(_source: PaperGenerationSource, tx: Connection, draft: AiTaskSpecDraft, sharedSubmission: readonly [string, string] | null, identities: RunCreateIdentities, preview: AiTaskPreview): Promise<AiRun> {
+async function insertRecords(tx: Connection, draft: AiTaskSpecDraft, sharedSubmission: readonly [string, string] | null, identities: RunCreateIdentities, preview: AiTaskPreview): Promise<AiRun> {
   const runId = identities.run; await insertRunRecord(tx, runId, draft, preview);
   const hasLegacyBindings = boolean(await requiredRow(tx, "select exists(select 1 from sqlite_master where type='table' and name='agent_legacy_ai_run_bindings') as value", []), 'value');
   if (hasLegacyBindings && usesSharedAgentCompatibility(draft.taskKind)) {

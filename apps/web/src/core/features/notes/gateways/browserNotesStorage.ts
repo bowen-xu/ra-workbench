@@ -158,12 +158,6 @@ async function database(): Promise<BrowserNotesDatabase> {
   pending.catch(() => { if (databases.get(storage) === entry) databases.delete(storage); });
   return pending;
 }
-/** Search uses the same durable database owner and import guard as editing. */
-export async function queryBrowserNoteSearch(query: import("@research-assistant/data/notes").NoteSearchQuery): Promise<import("@research-assistant/data/notes").NoteSearchPage> {
-  const db = await database();
-  if (!db.searchNotes) throw new NotesGatewayError("storage_error","note_search_adapter_unavailable：当前笔记存储未提供持久搜索查询。");
-  return db.searchNotes(query);
-}
 
 /** Index loading needs neither full metadata scans nor revisions/conflict state. */
 export async function readIndexDocuments(pageIds: readonly NotePage["id"][]): Promise<readonly NoteIndexDocument[]> {

@@ -31,10 +31,7 @@ export async function rowValues(...args:Parameters<typeof sqlRowValues>):Promise
 export interface Fixture {root:TempDir;tools:TextTools;page:string;parent:string}
 const unavailable=(..._args:any[]):never=>{throw new Error('synthetic text-tools source callback must not be invoked');};
 const textToolsGenerationSource:GenerationPolicySource={
-  executeSuggestions:unavailable,executeResearchTask:unavailable,taskShape:unavailable,taskScope:unavailable,
-  matrixContext:unavailable,evidencePreview:unavailable,evidencePersist:unavailable,executeOverview:unavailable,
-  generated:unavailable,revised:unavailable,decodeValue:unavailable,
-  templateResolve:unavailable,structured:(_kind,value)=>value,unreviewedFields:requested=>requested,
+  structured:(_kind,value)=>value,
   editableTemplate:value=>value,
 };
 const textToolsReadingSource:PaperReadingSource={

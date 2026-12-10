@@ -22,7 +22,7 @@ test('saves docling settings with fallback range', async t => {
 });
 test('rejects invalid fallback range', async t => { const db = await migratedConnection(); t.after(() => db.close()); await assert.rejects(saveSettings(db, { ...settings(), fallbackStartPort: 5020, fallbackEndPort: 5010 })); });
 test('builds docling convert source payload for file sources', () => {
-  assert.deepEqual(buildConvertPdfPayload(Buffer.from('pdf bytes'), 'paper.pdf'), { sources: [{ kind: 'file', filename: 'paper.pdf', base64_string: 'cGRmIGJ5dGVz' }], options: { from_formats: ['pdf'], to_formats: ['json'] } });
+  assert.deepEqual(buildConvertPdfPayload(Buffer.from('pdf bytes'), 'sample.pdf'), { sources: [{ kind: 'file', filename: 'sample.pdf', base64_string: 'cGRmIGJ5dGVz' }], options: { from_formats: ['pdf'], to_formats: ['json'] } });
 });
 test('startup policy follows enabled setting', async t => {
   const db = await migratedConnection(); t.after(() => db.close()); const value = await getSettings(db);
@@ -71,9 +71,9 @@ test('startup lock serializes concurrent clients', async t => {
 });
 test('stores raw docling response and json content', async t => {
   const db = await migratedConnection(); t.after(() => db.close()); await insertAttachmentFixture(db);
-  const saved = await saveParseResponse(db, { itemId: 'paper-1', attachmentId: 'att-1', contentSha256: 'a'.repeat(64), serviceBaseUrl: 'http://127.0.0.1:5001',
+  const saved = await saveParseResponse(db, { itemId: 'item-1', attachmentId: 'att-1', contentSha256: 'a'.repeat(64), serviceBaseUrl: 'http://127.0.0.1:5001',
     doclingStatus: 'success', parseStatus: 'success', jsonContent: { body: { children: [] } }, rawResponse: { status: 'success', document: { json_content: { body: { children: [] } } } }, errorMessage: null, processingTimeSeconds: 1.25 });
-  assert.equal(saved.attachmentId, 'att-1'); assert.equal(saved.parseStatus, 'success'); assert.deepEqual(saved.jsonContent, { body: { children: [] } }); assert.equal((await listParseRuns(db, 'paper-1')).length, 1);
+  assert.equal(saved.attachmentId, 'att-1'); assert.equal(saved.parseStatus, 'success'); assert.deepEqual(saved.jsonContent, { body: { children: [] } }); assert.equal((await listParseRuns(db, 'item-1')).length, 1);
 });
 test('selects latest successful docling parse run for overlay', async t => {
   const db = await migratedConnection(); t.after(() => db.close()); await insertAttachmentFixture(db);
@@ -87,10 +87,11 @@ test('native model settings upgrade preserves old config parse and reopens', asy
   const root = await mkdtemp(join(tmpdir(), 'docling-upgrade-')); t.after(() => rm(root, { recursive: true, force: true })); const path = join(root, 'upgrade.sqlite');
   const db = await sqlite3.open(path); await migrateThrough(db, 182);
   await db.run("update docling_settings set conda_environment='legacy-research',request_timeout_ms=120000 where id=1");
-  await insertAttachmentFixture(db); await saveRun(db, 'success', '2026-10-01T00:00:00Z'); await migrate(db);
-  assert.equal((await getSettings(db)).modelManifestUrl, 'http://127.0.0.1:4174/models/docling/latest.json'); assert.equal((await getSettings(db)).requestTimeoutMs, 120000n); assert.equal((await listParseRuns(db, 'paper-1')).length, 1);
+  await migrate(db);
+  await insertAttachmentFixture(db); await saveRun(db, 'success', '2026-10-01T00:00:00Z');
+  assert.equal((await getSettings(db)).modelManifestUrl, 'http://127.0.0.1:4174/models/docling/latest.json'); assert.equal((await getSettings(db)).requestTimeoutMs, 120000n); assert.equal((await listParseRuns(db, 'item-1')).length, 1);
   assert.equal((await db.get<{ conda_environment: string }>('select conda_environment from docling_settings where id=1'))?.conda_environment, 'legacy-research'); await db.close();
-  const reopened = await sqlite3.open(path); t.after(() => reopened.close()); await migrate(reopened); assert.equal((await listParseRuns(reopened, 'paper-1')).length, 1);
+  const reopened = await sqlite3.open(path); t.after(() => reopened.close()); await migrate(reopened); assert.equal((await listParseRuns(reopened, 'item-1')).length, 1);
 });
 test('native service must match selected FP32 model identity', () => {
   const record = { ...registryRecord(), modelIdentity: 'expected-model', precision: 'fp32', doclingServeVersion: SOURCE_ENGINE_VERSION };

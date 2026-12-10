@@ -138,7 +138,6 @@ import {RequestSerde as codec208} from "../../agent/note-child-commands.mts";
 import {NoteDocumentSaveRequestSerde as codec210} from "../../notes/model.mts";
 import {RequestSerde as codec211} from "../../notes/conflict-resolution.mts";
 import {NoteLinkDraftSerde as codec215} from "../../notes/model.mts";
-import {NoteSearchQuerySerde as codec216} from "../../notes/model.mts";
 import {NoteAssetImportRequestSerde as codec217} from "../../notes/assets.mts";
 import {NoteExportRequestSerde as codec218} from "../../notes/transfer.mts";
 import type * as source1 from "../../runtime-plugins/management/commands.mts";
@@ -518,10 +517,6 @@ export const commandArgumentCodecs = {
   "list_note_links": defineSerde<{readonly "pageId": Parameters<typeof source144.listNoteLinks>[1]}>({kind: 'struct', denyUnknown: false, fields: {"pageId": {shape: {kind: 'string'}}}}),
   "list_note_source_labels": defineSerde<{readonly "pageIds": Parameters<typeof source144.listNoteSourceLabels>[1]}>({kind: 'struct', denyUnknown: false, fields: {"pageIds": {shape: {kind: 'array', item: {kind: 'string'}}}}}),
   "list_note_backlinks": defineSerde<{readonly "targetKind": Parameters<typeof source144.listNoteBacklinks>[1]; readonly "targetId": Parameters<typeof source144.listNoteBacklinks>[2]}>({kind: 'struct', denyUnknown: false, fields: {"targetKind": {shape: {kind: 'string'}}, "targetId": {shape: {kind: 'string'}}}}),
-  "search_notes": defineSerde<{readonly "query": Parameters<typeof source144.searchNotes>[1]}>({kind: 'struct', denyUnknown: false, fields: {"query": {shape: {kind: 'ref', resolve: () => codec216.shape}}}}),
-  "rebuild_note_index": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
-  "cancel_note_index_rebuild": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
-  "get_note_index_state": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "import_note_asset": defineSerde<{readonly "request": Parameters<typeof source144.importNoteAsset>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec217.shape}}}}),
   "cancel_note_asset_import": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "read_note_asset": defineSerde<{readonly "id": Parameters<typeof source144.readNoteAsset>[1]}>({kind: 'struct', denyUnknown: false, fields: {"id": {shape: {kind: 'string'}}}}),

@@ -4,6 +4,7 @@ import { migrate } from '../../storage/testing-migrations.mts';
 import { LEGACY_MIGRATIONS } from '../../storage/migrations.mts';
 import { register as registerIdentity } from '../../data-interface/operation-identity.mts';
 import { registerProjectionFunctions } from '../../notes/projection-functions.mts';
+import { openNoteProjectionRuntime } from '../../notes/catalog/node-runtime.mts';
 import { registerFunctions } from '../../storage/schema-compat.mts';
 import type { DoclingSettings } from '../model.mts';
 import type { RegistryRecord } from '../protocol.mts';
@@ -11,15 +12,11 @@ import { saveParseResponse } from '../repository.mts';
 
 export async function migratedConnection(): Promise<Connection> { const db = await sqlite3.open(':memory:'); await migrate(db); return db; }
 export async function insertAttachmentFixture(db: Connection): Promise<void> {
-  await db.run(`insert into bibliographic_items(id,item_type,title,created_at,updated_at)
-    values('paper-1','document','Paper','2026-08-09T00:00:00.000Z','2026-08-09T00:00:00.000Z')`);
   await db.run(`insert into content_objects(sha256,relative_path,mime_type,byte_size,created_at)
     values(?1,'aa/file.pdf','application/pdf',10,'2026-08-09T00:00:00.000Z')`, ['a'.repeat(64)]);
-  await db.run(`insert into attachments(id,item_id,content_sha256,display_name,created_at)
-    values('att-1','paper-1',?1,'file.pdf','2026-08-09T00:00:00.000Z')`, ['a'.repeat(64)]);
 }
 export async function saveRun(db: Connection, status: string, createdAt: string): Promise<string> {
-  const saved = await saveParseResponse(db, { itemId: 'paper-1', attachmentId: 'att-1', contentSha256: 'a'.repeat(64),
+  const saved = await saveParseResponse(db, { itemId: 'item-1', attachmentId: 'att-1', contentSha256: 'a'.repeat(64),
     serviceBaseUrl: 'http://127.0.0.1:5001', doclingStatus: status, parseStatus: status,
     jsonContent: status === 'failure' ? null : { pages: [] }, rawResponse: { status }, errorMessage: null, processingTimeSeconds: 1.25 });
   await db.run('update docling_parse_runs set created_at=?1,finished_at=?1 where id=?2', [createdAt, saved.id]); return saved.id;
@@ -36,7 +33,10 @@ export function settings(): DoclingSettings {
 }
 /** Original storage_migration_tests::migrate_through, preserving deployed bytes. */
 export async function migrateThrough(db: Connection, maximum: number): Promise<void> {
-  registerIdentity(db); await registerProjectionFunctions(db); registerFunctions(db);
+  const runtime = await openNoteProjectionRuntime();
+  const close = db.close.bind(db); let released = false;
+  db.close = async () => { await close(); if (!released && !db.open) { released = true; runtime.close(); } };
+  registerIdentity(db); registerProjectionFunctions(db, runtime); registerFunctions(db);
   await db.exec('pragma foreign_keys=on; create table schema_migrations(version integer primary key,applied_at text not null);');
   for (const migration of LEGACY_MIGRATIONS) {
     if (migration.version > maximum) break;

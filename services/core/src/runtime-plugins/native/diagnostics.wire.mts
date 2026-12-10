@@ -6,15 +6,10 @@ import type {StorageMutationDiagnostic, StorageMutationOutcome} from './storage-
 import {StorageMutationDiagnosticSerde, StorageMutationOutcomeSerde} from './storage-mutation.wire.mts';
 export type {StorageMutationDiagnostic, StorageMutationOutcome} from './storage-mutation.wire.mts';
 export {StorageMutationDiagnosticSerde, StorageMutationOutcomeSerde} from './storage-mutation.wire.mts';
-type MatrixDiagnostic = StorageMutationDiagnostic;
 import type {SafeDatabaseError} from "./safe-database-error.wire.mts";
 import {SafeDatabaseErrorSerde} from "./safe-database-error.wire.mts";
 import type {PluginDataError} from "../../data-interface/plugin-resources.wire.mts";
 import {PluginDataErrorSerde} from "../../data-interface/plugin-resources.wire.mts";
-import type {AttachmentFailure} from "../literature-attachments/failure.wire.mts";
-import {AttachmentFailureSerde} from "../literature-attachments/failure.wire.mts";
-import type {PreparationDiagnostic} from "../literature-context/preparation.wire.mts";
-import {PreparationDiagnosticSerde} from "../literature-context/preparation.wire.mts";
 
 export type SaveOutcome =
   {readonly "status": "notStarted"}
@@ -30,8 +25,6 @@ export const SaveOutcomeSerde = defineSerde<SaveOutcome>({kind:'enum',tag:"statu
 }}},
 {name:"unknown",shape:{kind:'unit'},unit:true}
 ]});
-
-const MatrixDiagnosticSerde = StorageMutationDiagnosticSerde;
 
 export interface NativeTerminationDiagnostic {
   readonly "operation": string;
@@ -62,10 +55,7 @@ export interface NativeHostError {
   readonly "saveDatabaseError": (SafeDatabaseError | null);
   readonly "saveRollbackError": (SafeDatabaseError | null);
   readonly "queryDatabaseError": (SafeDatabaseError | null);
-  readonly "evidenceMatrix": (MatrixDiagnostic | null);
-  readonly "attachments": (AttachmentFailure | null);
   readonly "currentRevision": (bigint | null);
-  readonly "paperPreparation": (PreparationDiagnostic | null);
 }
 
 export const NativeHostErrorSerde = defineSerde<NativeHostError>({kind:'struct',denyUnknown:false,fields:{
@@ -85,8 +75,5 @@ export const NativeHostErrorSerde = defineSerde<NativeHostError>({kind:'struct',
   "saveDatabaseError": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => SafeDatabaseErrorSerde.shape}}, skipNone: true},
   "saveRollbackError": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => SafeDatabaseErrorSerde.shape}}, skipNone: true},
   "queryDatabaseError": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => SafeDatabaseErrorSerde.shape}}, skipNone: true},
-  "evidenceMatrix": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => MatrixDiagnosticSerde.shape}}, skipNone: true},
-  "attachments": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => AttachmentFailureSerde.shape}}, skipNone: true},
-  "currentRevision": {shape: {kind: 'option', item: {kind: 'i64'}}, skipNone: true},
-  "paperPreparation": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => PreparationDiagnosticSerde.shape}}, skipNone: true}
+  "currentRevision": {shape: {kind: 'option', item: {kind: 'i64'}}, skipNone: true}
 }});

@@ -7,8 +7,9 @@ import {tmpdir} from 'node:os';
 import sqlite3 from '@appthreat/sqlite3';
 import type {Connection} from '../../../../src/storage/connection.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
+import {randomUUID} from 'node:crypto';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
-import {createReadingNoteFrom} from '../../../../src/notes/reading-note-repository.mts';
+import {saveDocumentIn} from '../../../../src/notes/document-repository.mts';
 import {jsonParse, jsonString, readText, type SqlRow} from '../../../../src/notes/sql-values.mts';
 import {migratedConnection, openDatabase, insertPaperFixture} from '../document-save-fixture.mts';
 import {migrateThrough} from '../../storage-migration-fixture.mts';
@@ -21,9 +22,21 @@ export async function seed(db: Connection, count: number): Promise<void> {
     [`page-${String(index).padStart(5, '0')}`, `笔记 ${index}`, BigInt(index), `2026-10-23T00:${String(Math.floor(index / 60)).padStart(2, '0')}:${String(index % 60).padStart(2, '0')}Z`]);
 }
 export async function reading(db: Connection, kind: string, quote: string): Promise<string> {
-  const value = await createReadingNoteFrom(db, {id: null, sourceAnchorId: null, noteType: kind, body: '\n 第一行标题\n正文保持原文', color: null,
-    itemId: 'paper-1', attachmentId: 'attachment-1', pageIndex: 0n, pageLabel: null, rects: [], quoteExact: quote, quotePrefix: null, quoteSuffix: null, selector: null});
-  return value.pageId;
+  const id = randomUUID(), now = '2026-10-23T00:00:00Z';
+  const blockType = kind === 'highlight' ? 'reading_highlight' : kind === 'annotation' ? 'reading_annotation' : 'reading_page_note';
+  await db.run("insert into note_pages(id,title,status,is_favorite,revision,created_at,updated_at) values(?1,'Paper','active',0,0,?2,?2)", [id, now]);
+  await saveDocumentIn(db, {
+    document: {
+      pageId: id, title: null, schemaVersion: 1n,
+      blocks: [{id: randomUUID(), type: 'paragraph', props: {}, content: {kind: 'inline', items: [{type: 'text', text: '\n 第一行标题\n正文保持原文', styles: []}]}, children: []}],
+    },
+    expectedRevision: 0n, saveReason: 'manual',
+  });
+  await db.run("insert into reading_note_sources(block_id,page_id,note_type,color,paper_id_snapshot,paper_title_snapshot,attachment_id_snapshot,attachment_name_snapshot,content_sha256,page_index,rects_json,quote_exact,quote_prefix,quote_suffix,locator_version,created_at,updated_at) values(?1,?1,?2,'#f4cf65','paper-1','Paper','attachment-1','doc.pdf',?3,0,'[]',?4,'','',1,?5,?5)",
+    [id, kind, 'a'.repeat(64), quote, now]);
+  await db.run("update note_pages set revision=0 where id=?1", [id]);
+  void blockType;
+  return id;
 }
 export async function scalar(db: Connection, sql: string, parameters: readonly unknown[] = []): Promise<unknown> {
   const row = await db.get(sql, parameters) as SqlRow | undefined; assert.ok(row !== undefined); return Object.values(row)[0];

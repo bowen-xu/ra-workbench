@@ -17,13 +17,12 @@ export async function expectAiError(operation: Promise<unknown>, kind?: AiError[
   try {await operation;} catch (error) {assert.ok(error instanceof AiError); if (kind !== undefined) assert.equal(error.kind, kind); return error;}
   return assert.fail('original operation must fail');
 }
-export function noPortrait(): never {throw new AiError('CapabilityUnavailable', 'unused portrait test source');}
 export async function insertRunIn(tx: Connection, credentials: JsonCredentialStore, draft: AiTaskSpecDraft, shared: readonly [string, string] | null, ids: RunCreateIdentities) {
   ids.validate(draft, shared); const accepted = await preview(tx, credentials, draft); const bound = bindConfirmedPreview(draft, ids, accepted);
-  return insertRunRecords(noPortrait, tx, draft, shared, ids, bound, null);
+  return insertRunRecords(tx, draft, shared, ids, bound, null);
 }
 export function insertRunGuarded(db: DatabaseGuard, credentials: JsonCredentialStore, draft: AiTaskSpecDraft, shared: readonly [string, string] | null) {
-  const ids = new RunCreateIdentities(draft, randomUUID(), shared); return insertPreparedRunGuarded(db, draft, shared, ids, connection => preview(connection, credentials, draft), noPortrait);
+  const ids = new RunCreateIdentities(draft, randomUUID(), shared); return insertPreparedRunGuarded(db, draft, shared, ids, connection => preview(connection, credentials, draft));
 }
 /** Original cfg(test) create.rs::insert_run[_with_shared_submission]. */
 export function insertRun(connection: Connection, credentials: JsonCredentialStore, draft: AiTaskSpecDraft) {return insertRunWithSharedSubmission(connection, credentials, draft, null);}
@@ -31,7 +30,7 @@ export async function insertRunWithSharedSubmission(connection: Connection, cred
   const identities = new RunCreateIdentities(draft, randomUUID(), shared); await connection.exec('BEGIN');
   try {
     identities.validate(draft, shared); const accepted = await preview(connection, credentials, draft), bound = bindConfirmedPreview(draft, identities, accepted);
-    const run = await insertRunRecords(() => {throw new AiError('CapabilityUnavailable', 'portrait test fixture');}, connection, draft, shared, identities, bound, null);
+    const run = await insertRunRecords(connection, draft, shared, identities, bound, null);
     await connection.exec('COMMIT'); return run;
   } catch (error) {await connection.exec('ROLLBACK'); throw error;}
 }

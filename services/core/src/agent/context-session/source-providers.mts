@@ -62,6 +62,15 @@ export class ContextSourceProviders {
   /** Null when no selected package provides the kind. */
   provider(kind: string): ContextSourceProvider | null {return this.providers.get(kind) ?? null;}
 
+  /** Returns the unique kind whose provider declares the named question, or null. */
+  findByQuestion(name: ContextQuestion): string | null {
+    const matches: string[] = [];
+    for (const [kind, provider] of this.providers) {
+      if (provider[name] !== undefined) matches.push(kind);
+    }
+    return matches.length === 1 ? matches[0]! : null;
+  }
+
   /** The current content of one source as its provider states it. The answer has
    * the shape of a context source, or the provider's machinery has failed. */
   async read(resource: Resource, signal?: AbortSignal): Promise<ContextText> {

@@ -26,16 +26,9 @@ export class NativeTerminationDiagnostic {
   toJSON(): JsonValue {return {operation: this.operation, kind: this.kind, rawOsError: BigInt(this.rawOsError)};}
 }
 const OPTIONAL_FIELDS = ['packageKey', 'instanceId', 'requestId', 'operationId', 'exitCode', 'signal', 'cleanupError', 'terminationError', 'dataError',
-  'saveOutcome', 'saveDatabaseError', 'saveRollbackError', 'queryDatabaseError',
-  'evidenceMatrix', 'attachments', 'currentRevision', 'paperPreparation'] as const;
-/** Wire observations are readonly; these fields retain the original encode-only runtime owners. */
-type OwnedDiagnostic<T> = {-readonly [Key in keyof T]: T[Key]};
-interface RuntimeDiagnosticOwners {
-  evidenceMatrix: OwnedDiagnostic<StorageMutationDiagnostic>;
-}
+  'saveOutcome', 'saveDatabaseError', 'saveRollbackError', 'queryDatabaseError', 'currentRevision'] as const;
 type DiagnosticFields = {
-  -readonly [Key in Exclude<keyof WireHostError, 'code' | 'message' | 'pluginId'>]:
-    Key extends keyof RuntimeDiagnosticOwners ? RuntimeDiagnosticOwners[Key] | null : WireHostError[Key]
+  -readonly [Key in Exclude<keyof WireHostError, 'code' | 'message' | 'pluginId'>]: WireHostError[Key]
 };
 /** All nested diagnostics retain their own original public serialization boundary. */
 function wire(value: unknown): JsonValue {
@@ -77,18 +70,6 @@ function nativeHostErrorValue(value: unknown): JsonValue {
       const field = value[key]; if (field === null) continue;
       if (typeof field !== 'number' || !Number.isInteger(field) || field < -2147483648 || field > 2147483647) throw new TypeError(`invalid native diagnostic ${key}`);
       output[key] = BigInt(field);
-    }
-    // These fields instantiate this file's original generic diagnostic. Its
-    // Option fields use skip_serializing_if; nested domain errors keep their
-    // existing public producers through wire(), including their bigint values.
-    for (const key of ['evidenceMatrix'] as const) {
-      const diagnostic = value[key]; if (diagnostic === null) continue;
-      if (diagnostic.revision !== null && (typeof diagnostic.revision !== 'bigint' || diagnostic.revision < -9223372036854775808n || diagnostic.revision > 9223372036854775807n)) throw new TypeError(`invalid native diagnostic ${key}.revision`);
-      output[key] = {phase: diagnostic.phase, outcome: wire(diagnostic.outcome),
-        ...(diagnostic.objectId === null ? {} : {objectId: diagnostic.objectId}),
-        ...(diagnostic.revision === null ? {} : {revision: diagnostic.revision}),
-        ...(diagnostic.databaseError === null ? {} : {databaseError: writeShape(SafeDatabaseErrorSerde.shape, diagnostic.databaseError)}),
-        ...(diagnostic.rollbackError === null ? {} : {rollbackError: writeShape(SafeDatabaseErrorSerde.shape, diagnostic.rollbackError)})};
     }
     return output;
 }

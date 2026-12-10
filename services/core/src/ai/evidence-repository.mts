@@ -1,11 +1,8 @@
 // Original core/ai/evidence_repository.rs. Frozen evidence and current anchor status remain distinct.
 import type {Connection} from '../storage/connection.mts';
-import type {GenerationPolicySource} from './generation-policy.mts';
-import type {AiEvidenceBundle, AiEvidencePreview, AiEvidenceItem} from './model.mts';
+import type {AiEvidenceBundle, AiEvidenceItem} from './model.mts';
 import {AiError} from './error.mts';
 import {text, optionalText, integer, type SqlRow} from './sql-values.mts';
-export function previewSelectionEvidence(policy: GenerationPolicySource, connection: Connection, anchorId: string): Promise<readonly AiEvidencePreview[]> {return policy.evidencePreview(connection, {Selection: anchorId});}
-export function persistSelectionEvidence(policy: GenerationPolicySource, connection: Connection, runId: string): Promise<AiEvidenceBundle> {return policy.evidencePersist(connection, 'Selection', runId);}
 export async function loadBundle(connection: Connection, bundleId: string): Promise<AiEvidenceBundle> {
   const header = await connection.get(`select id, run_id, scope_hash, retrieval_config_version, validation_status, created_at
              from ai_evidence_bundles where id = ?1`, [bundleId]) as SqlRow | undefined;

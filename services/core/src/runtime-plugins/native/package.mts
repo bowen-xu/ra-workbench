@@ -113,6 +113,5 @@ export function profileError(profile: NativeProfile): NativeHostError {
     : '文献原生入口仅支持 literature.note-trace-decision v1 的独立包或已知组合包，且无额外执行权限。');
 }
 
-export {acceptAttachments} from './package/attachments.mts';
 export {acceptContextMetadata} from './package/context-metadata.mts';
 export {acceptReadingEvidence, acceptHbsValidation, acceptEditableTemplate, acceptPaperContext} from './package/reading-evidence.mts';

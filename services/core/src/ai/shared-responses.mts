@@ -5,7 +5,7 @@ import {ProviderError} from './provider/model.mts';
 import type {CancellationSignal} from './provider/cancellation.mts';
 import {AiError} from './error.mts';
 import {ModelError} from '@research-assistant/agent-core/model';
-import {callPreparedText,callPreparedTextSubmission,callPreparedVision,callPreparedVisionSubmission} from './paper-reading-shared-transport.mts';
+import {callPreparedText,callPreparedTextSubmission,callPreparedVision,callPreparedVisionSubmission} from './shared-model-transport.mts';
 export {callPreparedText,callPreparedTextSubmission,callPreparedVision,callPreparedVisionSubmission};
 import type {ProviderInput} from './generation-contracts.mts';
 import {withTimeout} from './owned-call.mts';

@@ -24,7 +24,7 @@ import {JsonCredentialStore, CodexAppServerManager, AgentModelResolver, Embeddin
 import {WordExplanationManager} from '../ai/word-explanation.mts';
 import {DoclingServiceManager, DoclingPreparation, scheduleStartupService} from '../docling/index.mts';
 import {ContentGcManager, scheduleStartupMaintenance} from '../content/index.mts';
-import {NoteExportAssetReader, NoteIndexManager, NoteTransferManager, NoteAssetManager} from '../notes/index.mts';
+import {NoteExportAssetReader, NoteTransferManager, NoteAssetManager} from '../notes/index.mts';
 import {NoteExportJobs} from '../note-export/index.mts';
 const STARTUP_TIMINGS = process.env.RESEARCH_ASSISTANT_STARTUP_TIMINGS === '1';
 const startupStarted = performance.now();
@@ -105,7 +105,7 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   app.manage('CodexAppServerManager', codex); app.manage('DoclingServiceManager', docling);
   app.manage('AiRunManager', new AiRunManager());
   app.manage('ContentGcManager', content);
-  app.manage('NoteIndexManager', new NoteIndexManager()); app.manage('NoteTransferManager', new NoteTransferManager());
+  app.manage('NoteTransferManager', new NoteTransferManager());
   app.manage('NoteAssetManager', new NoteAssetManager()); app.manage('NoteExportJobs', new NoteExportJobs());
   scheduleStartupService(startupStore, startupDocling);
   startupMark('setup-complete');

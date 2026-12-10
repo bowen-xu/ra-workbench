@@ -1,8 +1,5 @@
 // Original core/hbs_storage/test_sources.rs accepted/rejected Core policy fixtures, c54f796.
 import assert from 'node:assert/strict'; import {readFileSync} from 'node:fs';
-import {CandidatePayloadSerde} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
-import type {UnreviewedSelectionInputV1} from '@research-assistant/workbench-backend-sdk/review-selection';
-import {readShape, writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {toI64} from '@research-assistant/workbench-backend-sdk/integers';
 import type {SnapshotEvidenceRow} from '../../../src/ai/paper-reading-contracts.mts';
@@ -11,19 +8,13 @@ import {AiError} from '../../../src/ai/error.mts';
 import {SourceReadFailure, type StructuredPolicy, type ValidationSources, type ReadingValidationEvidence} from '../../../src/ai/structured-resource-validation.mts';
 import {Flow, Failure} from '../../../src/ai/structured-resource-validation/flow.mts';
 import {BoundaryError, type HbsSources} from '../../../src/hbs-storage/boundary.mts';
-import {commitCore, type Commit, parse, field} from '../../../src/hbs-storage/index.mts';
+import {commitCore, type Commit, field} from '../../../src/hbs-storage/index.mts';
 import * as preservation from '../../../src/hbs-storage/preservation.mts';
 import * as structured from '../../../src/structured-resources/index.mts';
 import {at, type Connection} from './fixture.mts';
 const fixtureRoot = new URL(import.meta.url.endsWith('.mts') ? '../../../../../tests/fixtures/' : '../../../../../../tests/fixtures/', import.meta.url);
 const fixture = (file: string): string => readFileSync(new URL(file, fixtureRoot), 'utf8');
-export function acceptedResponse(value: JsonValue): JsonValue {return writeShape(CandidatePayloadSerde.shape, readShape(CandidatePayloadSerde.shape, value));}
-export function unreviewedSelection(input: UnreviewedSelectionInputV1): string[] {
-  const cases = parse(fixture('review-selection-v1/cases.json')); assert.ok(Array.isArray(cases));
-  const expected = {pending: input.pendingFieldIds, protected: input.protectedFieldIds, reviewed: input.reviewedFieldIds};
-  const observed = cases.find(item => {try {assert.deepEqual(at(item, 'input'), expected); return true;} catch {return false;}}); assert.ok(observed, 'missing authored selection response');
-  const selected = at(observed, 'selected'); assert.ok(Array.isArray(selected) && selected.every(item => typeof item === 'string')); return selected as string[];
-}
+export function acceptedResponse(value: JsonValue): JsonValue {return value;}
 export class Policy implements StructuredPolicy<never> {
   constructor(readonly rejectedValue: readonly [JsonValue, string, string] | null = null) {}
   validateEditableTemplate(value: JsonValue): JsonValue {return value;}
@@ -31,7 +22,6 @@ export class Policy implements StructuredPolicy<never> {
     if (this.rejectedValue !== null) {const [rejected, path, message] = this.rejectedValue; const kind = field(rejected, 'kind'); if (kind !== undefined) assert.deepEqual(field(value, 'kind') ?? null, kind); throw Flow.original(new AiError('Validation', {path, message}));}
     return acceptedResponse(value);
   }
-  selectUnreviewed(input: UnreviewedSelectionInputV1): string[] {return unreviewedSelection(input);}
 }
 export class ReadingEvidence implements ReadingValidationEvidence {
   async snapshotHash(db: Connection, snapshot: string, paper: string): Promise<string | null> {

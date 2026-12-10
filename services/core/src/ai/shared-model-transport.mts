@@ -10,9 +10,9 @@ import type {PreparedAgentModel} from '../agent/model.mts';
 import type {ProviderInput,VisionGenerationResponse} from './generation-contracts.mts';
 import type {CancellationSignal} from './provider/cancellation.mts';
 import {AiError} from './error.mts';
-import {callPreparedModel,mapModelError} from './paper-reading-shared-transport/prepared.mts';
-export {callPreparedText,mapModelError,providerMessages} from './paper-reading-shared-transport/prepared.mts';
-export {callPreparedTextSubmission,callPreparedVisionSubmission} from './paper-reading-shared-transport/submissions.mts';
+import {callPreparedModel,mapModelError} from './shared-model-transport/prepared.mts';
+export {callPreparedText,mapModelError,providerMessages} from './shared-model-transport/prepared.mts';
+export {callPreparedTextSubmission,callPreparedVisionSubmission} from './shared-model-transport/submissions.mts';
 export const MAX_MODEL_INPUT_BYTES=32*1024*1024;
 export interface VisionStreamSink{defaultAssistantMessageId():string;emitAssistant(status:string,messageId:string,delta:string|null,accumulated:string):void;emit(status:string,messageId:string|null,delta:string|null,accumulated:string):void;hasAssistantMessage():boolean}
 export interface DurableProjection{service:AgentSessionService;conversationId:string;requestId:string}

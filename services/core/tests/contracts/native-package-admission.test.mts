@@ -8,7 +8,7 @@ import {writeManifest} from '../original/runtime-plugins/native/catalog-package-
 import {RuntimePluginError} from '../../src/runtime-plugins/index.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
 import {NativeProfile} from '../../src/runtime-plugins/native/profile.mts';
-import {accept, acceptAttachments} from '../../src/runtime-plugins/native/package.mts';
+import {accept} from '../../src/runtime-plugins/native/package.mts';
 
 async function rejected(action: () => Promise<unknown>): Promise<unknown> {try {await action();} catch (cause) {return cause;} return assert.fail('expected rejection');}
 
@@ -44,15 +44,6 @@ test('asynchronous changed-resource failure is reported before Native profile va
   await writeFile(path.join(f.root.path, 'writing/manifest.json'), 'changed after discovery');
   const error = await rejected(() => accept(f.catalog, f.key, NativeProfile.SourceTrace));
   assert.ok(error instanceof NativeHostError); assert.equal(error.code, 'runtime_plugin_resource_changed'); assert.equal(error.packageKey, f.key);
-});
-
-test('nested attachment capability admission awaits the same real catalog and does not grant missing SQL', async t => {
-  const f = await literatureFixture(t, Buffer.from('synthetic host bytes; never executed'));
-  const manifest = await readManifest(path.join(f.root.path, 'writing/manifest.json'));
-  for (const id of ['literature.attachments', 'literature.catalog-read']) array(manifest.provides ?? null).push({id, version: 1n});
-  const key = await writeManifest(f.root, f.catalog, manifest);
-  assert.equal((await acceptAttachments(f.catalog, key)).packageKey, key);
-  await assert.rejects(f.catalog.resource(key, 'data/pdf-import-create-header.v1.sql'), error => error instanceof RuntimePluginError && error.code === 'runtime_plugin_resource_unknown');
 });
 
 test('the writing profile awaits its actual frozen package without acquiring execution authority', async t => {

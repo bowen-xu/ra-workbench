@@ -19,7 +19,7 @@ import type {WordExplanationManager} from '../ai/word-explanation.mts';
 import type {DoclingServiceManager} from '../docling/manager.mts';
 import type {ApplicationUpdate} from '../application-update.mts';
 import type {ContentGcManager} from '../content/gc-manager.mts';
-import type {NoteExportAssetReader,NoteIndexManager,NoteTransferManager,NoteAssetManager} from '../notes/index.mts';
+import type {NoteExportAssetReader,NoteTransferManager,NoteAssetManager} from '../notes/index.mts';
 import type {NoteExportJobs} from '../note-export/index.mts';
 import type {RuntimePluginCatalog} from '../runtime-plugins/index.mts';
 import type {PluginDataService} from '../plugin-data/service.mts';
@@ -37,7 +37,7 @@ export interface ApplicationServices {
   CodexAppServerManager:CodexAppServerManager;DoclingServiceManager:DoclingServiceManager;WordExplanationManager:WordExplanationManager;
   ApplicationUpdate:ApplicationUpdate;AiRunManager:AiRunManager;
   ContentGcManager:ContentGcManager;NoteExportAssetReader:NoteExportAssetReader;
-  NoteIndexManager:NoteIndexManager;NoteTransferManager:NoteTransferManager;NoteAssetManager:NoteAssetManager;NoteExportJobs:NoteExportJobs;
+  NoteTransferManager:NoteTransferManager;NoteAssetManager:NoteAssetManager;NoteExportJobs:NoteExportJobs;
   RuntimePluginCatalog:RuntimePluginCatalog;PluginDataService:PluginDataService;NativePreviewService:NativePreviewService;LiteratureTraceService:LiteratureTraceService;PluginCacheService:PluginCacheService;BrowserConnector:BrowserConnector;
 }
 export interface AppHandle extends AppStoreApplication {

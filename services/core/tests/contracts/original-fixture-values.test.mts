@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, rm} from 'node:fs/promises';
 import path from 'node:path';
 import {setImmediate} from 'node:timers/promises';
-import {EvidenceMatrixDraftSerde} from '@research-assistant/workbench-backend-sdk/evidence-matrix';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
 import {PluginDataError} from '../../src/data-interface/plugin-resources.mts';
@@ -13,7 +12,6 @@ import {migrate} from '../../src/storage/testing-migrations.mts';
 import {openFixtureConnection} from '../original/agent/sqlite-fixture-owner.mts';
 import {copyDto, requiredValue, object, string, array, record} from '../original/serde-value.mts';
 import {withSqlGuard} from '../original/sqlite-guard.mts';
-import {draft, cell, statement} from '../original/runtime-plugins/literature-trace/context-metadata-original/matrix-fixture.mts';
 
 async function database(t: TestContext): Promise<Database> {
   const parent = path.resolve('.tmp/stages-3/core-owned-fixture-values/databases');
@@ -81,16 +79,12 @@ test('an awaited original fixture read retains Core admission while another actu
   } finally {released.release(); await Promise.allSettled([first, ...(queued === undefined ? [] : [queued])]);}
 });
 
-test('owned matrix fixture DTOs retain separate arrays, exact revisions and their actual public decoder', () => {
-  const first = draft(), second = draft();
-  first.id = 'synthetic-owned'; first.expectedRevision = 9007199254740993n; first.paperIds.reverse();
-  const dimension = first.dimensions[0]; assert.ok(dimension); dimension.label = 'Edited';
-  assert.equal(second.id, null); assert.deepEqual(second.paperIds, ['paper', 'matrix-second']);
-  assert.equal(second.dimensions[0]?.label, 'Claims');
-  assert.deepEqual(EvidenceMatrixDraftSerde.decode(EvidenceMatrixDraftSerde.encode(first)), first);
-  const populated = cell('synthetic-owned'); populated.coverageState = 'populated'; populated.statements.push(statement());
-  const changed = copyDto(populated); const selected = changed.statements[0]; assert.ok(selected); selected.evidenceAnchorIds.push('other');
-  assert.deepEqual(populated.statements[0]?.evidenceAnchorIds, ['matrix-first-anchor']);
+test('copyDto preserves isolated deep copies and exact bigint values', () => {
+  const first = copyDto({id: null as string | null, expectedRevision: 9007199254740993n, items: ['a', 'b'], nested: [{label: 'One'}]});
+  const second = copyDto(first);
+  first.id = 'synthetic-owned'; first.items.reverse(); first.nested[0]!.label = 'Edited';
+  assert.equal(second.id, null); assert.deepEqual(second.items, ['a', 'b']); assert.equal(second.nested[0]?.label, 'One');
+  assert.equal(second.expectedRevision, 9007199254740993n);
 });
 
 test('owned codec copies preserve exact serde structure without mutating source', () => {

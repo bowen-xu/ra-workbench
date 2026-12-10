@@ -288,14 +288,12 @@ export class AppStore {
   paperPortraitSource() {return this.ports.paperPortraitSource ?? null;}
   contextCatalogSource() {return this.ports.contextCatalogSource;}
   generationPolicySource() {return this.ports.generationPolicySource ?? null;}
-  paperGenerationSource() {return this.ports.paperGenerationSource ?? null;}
   paperAnalysisSource() {return this.ports.paperAnalysisSource ?? null;}
   paperReadingSource() {return this.ports.paperReadingSource ?? null;}
   paperMetadataSource() {return this.ports.paperMetadataSource ?? null;}
   writingResourceSource() {return this.ports.writingResourceSource ?? null;}
   writingSourceDirectory() {return this.nativeWritingContextBinding ? sourceDirectory : this.ports.writingResourceSource?.sourceDirectory ?? null;}
   requireGenerationPolicySource() {if (!this.ports.generationPolicySource) throw new AiError('CapabilityUnavailable', 'native.source.generation_policy_source'); return this.ports.generationPolicySource;}
-  requirePaperGenerationSource() {if (!this.ports.paperGenerationSource) throw new AiError('CapabilityUnavailable', 'native.source.paper_generation_source'); return this.ports.paperGenerationSource;}
   requirePaperReadingSource() {if (!this.ports.paperReadingSource) throw new AiError('CapabilityUnavailable', 'native.source.paper_reading_source'); return this.ports.paperReadingSource;}
   requirePaperAnalysisSource() {if (!this.ports.paperAnalysisSource) throw new AiError('CapabilityUnavailable', 'native.source.paper_analysis_source'); return this.ports.paperAnalysisSource;}
   writingWorkspaceSource() {return this.ports.writingWorkspaceSource ?? null;}

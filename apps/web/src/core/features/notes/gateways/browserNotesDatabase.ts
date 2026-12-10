@@ -1,11 +1,10 @@
 import {createIndexedPostingStore} from "./browserCatalogPostingRows";
-import { NotesGatewayError, type NoteCatalogRuntime, type NotePageCatalogPage, type NoteSearchQuery, type NoteSearchPage } from "@research-assistant/data/notes";
+import { NotesGatewayError, type NoteCatalogRuntime, type NotePageCatalogPage } from "@research-assistant/data/notes";
 import type {NoteIndexQuery} from "@research-assistant/core/notes";
 import {browserCatalogStores, createCatalogStores} from "./browserNoteCatalogStore";
 import {applyBrowserNoteCatalogChanges, prepareBrowserNoteCatalogSortKeys} from "./browserNoteCatalogWrites";
 import {loadBrowserNoteCatalogRuntime} from "./browserNoteCatalogRuntime";
 import {queryOwnedBrowserNoteCatalog} from "./browserNoteCatalogOwner";
-import {queryBrowserNoteObjects} from "./browserNoteObjectSearch";
 
 export const noteStores = ["pages", "documents", "sources", "links", "revisions", "navigation", "conflicts", "operations"] as const;
 export type NoteStore = typeof noteStores[number];
@@ -20,7 +19,6 @@ export interface BrowserNotesDatabase {
   read(query: NoteRead, selectDocuments?: NoteDocumentSelector): Promise<{version: number; rows: StoredRows}>;
   commit(expectedVersion: number, changes: readonly NoteWrite[]): Promise<void>;
   queryCatalog?(query: NoteIndexQuery, options?: {readonly signal?: AbortSignal}): Promise<NotePageCatalogPage>;
-  searchNotes?(query: NoteSearchQuery): Promise<NoteSearchPage>;
   close?(): void;
 }
 type Factory = (name: string) => Promise<BrowserNotesDatabase>;
@@ -107,7 +105,6 @@ export async function openIndexedDatabase(name: string): Promise<BrowserNotesDat
   });
   return {
     queryCatalog: (query,options) => queryOwnedBrowserNoteCatalog(database,query,options),
-    searchNotes: query => queryBrowserNoteObjects(database,query),
     close: () => database.close(),
     read: (query, selectDocuments) => new Promise((resolve, reject) => {
       if (selectDocuments && query.documents !== undefined) {

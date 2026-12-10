@@ -7,7 +7,7 @@ import {AiError} from '../../src/ai/error.mts';
 
 // Keep the real adapter and codecs. Inference is an external effect and must
 // never run in these contract tests, including when an assertion fails.
-mock.module('../../src/ai/paper-reading-shared-transport.mts', {
+mock.module('../../src/ai/shared-model-transport.mts', {
   namedExports: {
     callPreparedText() {throw new Error('unexpected model request');},
   },

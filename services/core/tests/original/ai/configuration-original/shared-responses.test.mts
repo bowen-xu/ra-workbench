@@ -2,7 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {providerInput, providerError} from '../../../../src/ai/shared-responses.mts';
-import {mapModelError} from '../../../../src/ai/paper-reading-shared-transport.mts';
+import {mapModelError} from '../../../../src/ai/shared-model-transport.mts';
 import {ModelError} from '@research-assistant/agent-core/model';
 
 test('managed_tasks_have_no_legacy_system_prompt_or_excerpt_message', () => {

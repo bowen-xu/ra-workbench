@@ -2,7 +2,6 @@
  * Resolves attachment ownership, display name, and content SHA-256 through declared
  * `agent.contextSources` read operations outside Core SQL connections. */
 import type {ContextSourceProviders} from '../agent/context-session/source-providers.mts';
-import {ResourceSerde, type ResourceKind} from '../agent/context-session/sources/contracts.mts';
 import type {AppStore} from '../storage/app-store.mts';
 import {DoclingError} from './error.mts';
 
@@ -16,15 +15,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function findAttachmentDescriptorKind(providers: ContextSourceProviders | null): ResourceKind | null {
-  if (providers === null || ResourceSerde.shape.kind !== 'enum') return null;
-  const matches: ResourceKind[] = [];
-  for (const variant of ResourceSerde.shape.variants) {
-    if (variant.shape.kind !== 'struct' || !('attachmentId' in variant.shape.fields)) continue;
-    const kind = variant.name as ResourceKind;
-    if (providers.provider(kind)?.descriptor !== undefined) matches.push(kind);
-  }
-  return matches.length === 1 ? matches[0]! : null;
+function findAttachmentDescriptorKind(providers: ContextSourceProviders | null): string | null {
+  return providers?.findByQuestion('descriptor') ?? null;
 }
 
 export function hasAttachmentDescriptorProvider(store: AppStore): boolean {
@@ -50,7 +42,7 @@ export async function observeActivePdfHash(
       throw new Error('attachment descriptor response mismatch');
     }
     if (answer.descriptor === null) {
-      throw new DoclingError('Attachment', 'PDF 附件已不可用或不属于当前文献');
+      throw new DoclingError('Attachment', 'PDF 附件已不可用或不属于当前资源');
     }
     if (
       !isRecord(answer.descriptor)

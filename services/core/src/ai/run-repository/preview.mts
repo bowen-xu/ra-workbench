@@ -1,7 +1,6 @@
 // Original core/ai/run_repository/preview.rs. Validation, model/scope reads and hashes retain their order.
 import {createHash, randomUUID} from 'node:crypto';
 import type {Connection} from '../../storage/connection.mts';
-import type {GenerationPolicySource} from '../generation-policy.mts';
 import type {JsonCredentialStore} from '../credential.mts';
 import type {AiScopeItem, AiScopeItemDraft, AiTaskPreview, AiTaskSpecDraft, AiOverviewRetryContext, AiOverviewProfileContext, AiMatrixSynthesisContext, AiEvidencePreview} from '../model.mts';
 import {ScopeIdentitySerde, TaskScopeFingerprintSerde} from './preview.wire.mts';
@@ -10,8 +9,8 @@ import {getProviderSettings} from '../settings-repository.mts';
 import {AiError} from '../error.mts';
 import {text, optionalText, optionalInteger, requiredRow, type SqlRow} from '../sql-values.mts';
 const trim = (value: string): string => value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
-export async function previewTask(policy: GenerationPolicySource, connection: Connection, credentials: JsonCredentialStore, draft: AiTaskSpecDraft): Promise<AiTaskPreview> {
-  validateTask(policy, draft); const scope = await resolveTaskScope(connection, credentials, draft), items = scope.items; validateFixedTaskScope(draft.taskKind, items);
+export async function previewTask(connection: Connection, credentials: JsonCredentialStore, draft: AiTaskSpecDraft): Promise<AiTaskPreview> {
+  validateTaskBeforePolicy(draft); const scope = await resolveTaskScope(connection, credentials, draft), items = scope.items; validateFixedTaskScope(draft.taskKind, items);
   const hash = scopeHash(draft, items, null, null, null);
   return scope.intoPreview(draft, hash, null, null, []);
 }
@@ -53,7 +52,6 @@ async function resolveScopeItem(connection: Connection, requested: AiScopeItemDr
   const createdAt = text(await requiredRow(connection, "select strftime('%Y-%m-%dT%H:%M:%fZ', 'now') as value", []), 'value');
   return {id: randomUUID(), ordinal, itemKind: requested.itemKind, objectId: requested.objectId, parentObjectId: parent, contentSha256: sha256, objectRevision: revision, snapshotHash, createdAt};
 }
-function validateTask(policy: GenerationPolicySource, draft: AiTaskSpecDraft): void {validateTaskBeforePolicy(draft); policy.taskShape(draft);}
 export function validateTaskBeforePolicy(draft: AiTaskSpecDraft): void {
   if (draft.taskKind !== 'provider_diagnostic'
     || Buffer.byteLength(draft.userGoal) > 2000 || trim(draft.pipelineVersion) === '' || trim(draft.promptVersion) === '' || draft.outputSchemaVersion < 1n || draft.maxInputTokens < 1n || draft.maxInputTokens > 1_000_000n || draft.maxOutputTokens < 1n || draft.maxOutputTokens > 100_000n || draft.timeoutMs < 1_000n || draft.timeoutMs > 300_000n) throw new AiError('InvalidInput', 'AI 任务参数无效');

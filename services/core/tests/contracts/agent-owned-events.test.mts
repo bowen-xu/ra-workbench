@@ -9,8 +9,8 @@ import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {decodeJsonValue,encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {SqliteConversationStore} from '../../src/agent/repository/sqlite-store.mts';
 import {AiError} from '../../src/ai/error.mts';
-import {mapAiError} from '../../src/ai/paper-reading-shared-transport/prepared.mts';
-import {ProjectionSink,type VisionStreamSink} from '../../src/ai/paper-reading-shared-transport.mts';
+import {mapAiError} from '../../src/ai/shared-model-transport/prepared.mts';
+import {ProjectionSink,type VisionStreamSink} from '../../src/ai/shared-model-transport.mts';
 import {database,shared,id,stringCodec} from '../original/agent/repository-storage-original/fixture.mts';
 
 interface RecordWire{label:string;revision:bigint}

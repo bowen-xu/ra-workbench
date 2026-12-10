@@ -8,8 +8,6 @@ import type {DatabaseGuard} from '../../data-interface/database.mts';
 import {run as guardedRun} from '../../data-interface/guarded-transaction.mts';
 import {SafeDatabaseError} from '../../runtime-plugins/native/safe-database-error.mts';
 import {OwnedTransaction, type Outcome} from '../../hbs-storage/boundary.mts';
-import type {PaperGenerationSource} from '../paper-generation-admission.mts';
-import type {GenerationPolicySource} from '../generation-policy.mts';
 import type {JsonCredentialStore} from '../credential.mts';
 import type {AiRun, AiTaskPreview, AiTaskSpecDraft} from '../model.mts';
 import {AiError} from '../error.mts';
@@ -42,14 +40,14 @@ function intentHash(draft: AiTaskSpecDraft, sharedSubmission: SharedSubmission):
   catch {throw new AiError('InvalidInput', 'AI 运行请求无法准备');}
 }
 function fromDatabase(cause: unknown): AiError {return cause instanceof AiError ? cause : AiError.fromDatabase(cause instanceof Error ? cause : new Error(String(cause)));}
-export async function insertRunGuarded(source: PaperGenerationSource, policy: GenerationPolicySource, connection: DatabaseGuard, credentials: JsonCredentialStore, draft: AiTaskSpecDraft, sharedSubmission: SharedSubmission): Promise<AiRun> {
+export async function insertRunGuarded(connection: DatabaseGuard, credentials: JsonCredentialStore, draft: AiTaskSpecDraft, sharedSubmission: SharedSubmission): Promise<AiRun> {
   const identities = new RunCreateIdentities(draft, randomUUID(), sharedSubmission), runId = identities.run;
   if (connection.raw.inTransaction) {connection.requireRecovery(); throw creationUnknown(runId, 'begin', 'sql_transaction_already_open', null, null);}
-  const result = await guardedRun(connection, db => insertRunGuardedTransaction(source, policy, db, credentials, draft, sharedSubmission, identities));
+  const result = await guardedRun(connection, db => insertRunGuardedTransaction(db, credentials, draft, sharedSubmission, identities));
   if (!result.ok) throw result.error; return result.value;
 }
-function insertRunGuardedTransaction(source: PaperGenerationSource, policy: GenerationPolicySource, connection: Connection, credentials: JsonCredentialStore, draft: AiTaskSpecDraft, sharedSubmission: SharedSubmission, identities: RunCreateIdentities): Promise<{readonly value: Outcome<AiRun, AiError>; readonly unknown: boolean}> {
-  return settleRunTransaction(connection, identities.run, tx => insertRunIn(source, policy, tx, credentials, draft, sharedSubmission, identities));
+function insertRunGuardedTransaction(connection: Connection, credentials: JsonCredentialStore, draft: AiTaskSpecDraft, sharedSubmission: SharedSubmission, identities: RunCreateIdentities): Promise<{readonly value: Outcome<AiRun, AiError>; readonly unknown: boolean}> {
+  return settleRunTransaction(connection, identities.run, tx => insertRunIn(tx, credentials, draft, sharedSubmission, identities));
 }
 async function settleRunTransaction(connection: Connection, runId: string, operation: (tx: Connection) => Promise<AiRun>): Promise<{readonly value: Outcome<AiRun, AiError>; readonly unknown: boolean}> {
   let tx: OwnedTransaction;
@@ -72,9 +70,9 @@ function creationUnknown(runId: string, phase: string, safeCause: string, cause:
   const safe = cause === null ? null : SafeDatabaseError.sql(phase, cause);
   return new AiError('RunCreationUnknown', {runId, phase, safeCause, priorCode, sqliteCode: safe?.sqliteCode ?? null, sqliteExtendedCode: safe?.sqliteExtendedCode ?? null});
 }
-export async function insertRunIn(source: PaperGenerationSource, policy: GenerationPolicySource, tx: Connection, credentials: JsonCredentialStore, draft: AiTaskSpecDraft, sharedSubmission: SharedSubmission, identities: RunCreateIdentities): Promise<AiRun> {
-  identities.validate(draft, sharedSubmission); const preview = bindConfirmedPreview(draft, identities, await previewTask(policy, tx, credentials, draft));
-  return insertRunRecords(source, tx, draft, sharedSubmission, identities, preview, null);
+export async function insertRunIn(tx: Connection, credentials: JsonCredentialStore, draft: AiTaskSpecDraft, sharedSubmission: SharedSubmission, identities: RunCreateIdentities): Promise<AiRun> {
+  identities.validate(draft, sharedSubmission); const preview = bindConfirmedPreview(draft, identities, await previewTask(tx, credentials, draft));
+  return insertRunRecords(tx, draft, sharedSubmission, identities, preview, null);
 }
 export function usesSharedAgentCompatibility(taskKind: string): boolean {
   return aiTaskRegistry.usesSharedAgentCompatibility(taskKind) ?? false;
@@ -84,11 +82,11 @@ function bindConfirmedPreview(draft: AiTaskSpecDraft, identities: RunCreateIdent
   if (preview.isCloud && draft.cloudConsentVersion !== CLOUD_CONSENT_VERSION) throw new AiError('InvalidInput', '启动云端任务前必须确认本次外发范围');
   identities.bindModel(preview); return {...preview, scopeItems: preview.scopeItems.map((item, index) => index < identities.scopeItems.length ? {...item, id: identities.scopeItems[index]!} : item)};
 }
-export async function insertPreparedRunGuarded(connection: DatabaseGuard, draft: AiTaskSpecDraft, sharedSubmission: SharedSubmission, identities: RunCreateIdentities, prepare: (db: Connection) => Promise<AiTaskPreview>, conversation: PaperGenerationSource): Promise<AiRun> {
+export async function insertPreparedRunGuarded(connection: DatabaseGuard, draft: AiTaskSpecDraft, sharedSubmission: SharedSubmission, identities: RunCreateIdentities, prepare: (db: Connection) => Promise<AiTaskPreview>): Promise<AiRun> {
   if (connection.raw.inTransaction) {connection.requireRecovery(); throw creationUnknown(identities.run, 'begin', 'sql_transaction_already_open', null, null);}
   const result = await guardedRun(connection, db => settleRunTransaction(db, identities.run, async tx => {
     identities.validate(draft, sharedSubmission); const preview = bindConfirmedPreview(draft, identities, await prepare(tx));
-    return insertRunRecords(conversation, tx, draft, sharedSubmission, identities, preview, null);
+    return insertRunRecords(tx, draft, sharedSubmission, identities, preview, null);
   }));
   if (!result.ok) throw result.error; return result.value;
 }

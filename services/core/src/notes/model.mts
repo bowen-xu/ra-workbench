@@ -21,6 +21,3 @@ export function validateStatus(status: string): boolean {return ['active', 'arch
 export function validateTitle(title: string): string | null {
   const normalized = trim(title); if ([...normalized].length > MAX_TITLE_LENGTH) return null; return normalized === '' ? '无标题' : normalized;
 }
-export function readingNoteTypeToBlockType(noteType: string): string | null {
-  switch (noteType) {case 'highlight': return 'reading_highlight'; case 'annotation': return 'reading_annotation'; case 'page_note': return 'reading_page_note'; default: return null;}
-}

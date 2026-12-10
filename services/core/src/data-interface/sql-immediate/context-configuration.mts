@@ -9,12 +9,9 @@ import type {Configuration} from '../../agent/context-session/configuration.mts'
 import type {LabelAnswers} from '../../agent/context-session/label-questions.mts';
 import type {InventoryAnswers} from '../../agent/context-session/inventory-questions.mts';
 import type {OwnershipAnswers} from '../../agent/context-session/ownership-questions.mts';
-import {seedExistingStructuredContext} from '../../ai/index.mts';
 import {WritingScope, type WritingResourceSource} from '../../agent/writing-resources.mts';
 import {AiError} from '../../ai/error.mts';
 import {MutexPoisonedError} from '../../storage/synchronization.mts';
-import type {PaperReadingSource} from '../../ai/paper-reading-source.mts';
-import type {PaperAnalysisSource} from '../../ai/analysis-source.mts';
 import type {Connection} from '../../storage/connection.mts';
 import type {Database} from '../database.mts';
 import {SqlImmediateDiagnostic, SqlImmediateFailure, diagnostic} from './types.mts';
@@ -73,10 +70,9 @@ async function restoreDomain(result: Promise<SqlImmediateReceipt>, signal: Domai
     if (cause instanceof SqlImmediateFailure) throw new ContextConfigurationFailure('Storage', cause); throw cause;
   }
 }
-export function seedContextConfiguration(database: Database, intent: ContextConfigurationSeedIntent,
-  writing: WritingResourceSource | null = null, reading: PaperReadingSource | null = null, analysis: PaperAnalysisSource | null = null): Promise<SqlImmediateReceipt> {
+export function seedContextConfiguration(database: Database, intent: ContextConfigurationSeedIntent): Promise<SqlImmediateReceipt> {
   intent = intent.clone();
-  return seedContextConfigurationWith(database, intent, transaction => seedExistingStructuredContext(analysis, reading, transaction, intent.conversationId, writing));
+  return seedContextConfigurationWith(database, intent, async () => {});
 }
 export async function seedContextConfigurationWith(database: Database, intent: ContextConfigurationSeedIntent,
   seed: (transaction: Connection) => Promise<void>): Promise<SqlImmediateReceipt> {

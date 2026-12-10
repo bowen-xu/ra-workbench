@@ -1,18 +1,16 @@
 // Original core/notes/commands.rs, Workbench c54f796. Electron registration binds these same use cases.
 import {randomUUID} from 'node:crypto';
 import type {AppStore} from '../storage/app-store.mts';
-import {StorageError} from '../storage/error.mts';
 import {NotesError} from './error.mts';
 import {command} from './command-boundary.mts';
 import type {NoteDocument, NoteDocumentBlock, NoteDocumentSaveRequest, NoteDocumentSnapshot, NoteLink, NoteLinkDraft, NoteListQuery,
   NotePage, NotePageDraft, NotePageMetadataUpdate, NotePageMoveRequest, NotePermanentDeleteReport, NotePermanentDeleteRequest,
-  NoteRevisionSummary, NoteSearchPage, NoteSearchQuery, NoteStatusUpdate} from './model.mts';
+  NoteRevisionSummary, NoteStatusUpdate} from './model.mts';
 import {listRevisionsFrom, loadDocumentFrom, saveDocumentFrom, saveDocumentIn, setRevisionPinnedFrom} from './document-repository.mts';
 import {permanentlyDeletePageFrom} from './lifecycle.mts';
 import {externalOutgoingTargetsFrom, listBacklinksFrom, listOutgoingFrom, removeLinkFrom, upsertLinkFrom, validLinkTarget} from './link-repository.mts';
 import {hasExternalTargetProviders, observeNoteLinkTargets} from './target-questions.mts';
 import {createPageFrom, listPagesFrom, movePageFrom, setPageStatusFrom, updatePageFrom} from './page-repository.mts';
-import {NoteIndexManager, indexStateFrom, rebuildNoteIndexFrom, searchNotesFrom} from './search.mts';
 import {revision, retireReviews} from './conflict-resolution.mts';
 import {loadDocumentForSession} from './session-assets.mts';
 import {deferredTransaction} from './transaction.mts';
@@ -73,21 +71,5 @@ export function listNoteBacklinks(store: AppStore, targetKind: string, targetId:
       ? await observeNoteLinkTargets(store, [[targetKind, targetId]])
       : undefined;
     return store.query(db => listBacklinksFrom(db, targetKind, targetId, observed));
-  });
-}
-export function rebuildNoteIndex(store: AppStore, manager: NoteIndexManager): Promise<void> {
-  return command(async () => {
-    const interrupt = await store.query(async db => ({interrupt: () => db.interrupt()})); manager.begin(interrupt);
-    try {await store.query(db => rebuildNoteIndexFrom(db));}
-    catch (cause) {if (cause instanceof StorageError && cause.kind === 'QueryWorker') throw new NotesError('IndexFailed', cause.message); throw cause;}
-    finally {manager.finish();}
-  });
-}
-export function cancelNoteIndexRebuild(manager: NoteIndexManager): Promise<boolean> {return command(async () => manager.cancel());}
-export function getNoteIndexState(store: AppStore): Promise<string> {return command(() => store.query(db => indexStateFrom(db)));}
-export function searchNotes(store: AppStore, query: NoteSearchQuery): Promise<NoteSearchPage> {
-  return command(async () => {
-    try {return await store.query(db => searchNotesFrom(db, query));}
-    catch (cause) {if (cause instanceof StorageError && cause.kind === 'QueryWorker') throw new NotesError('IndexFailed', cause.message); throw cause;}
   });
 }

@@ -16,16 +16,12 @@ import type {Resource} from '../../src/structured-resources/model.mts';
 import type {Connection} from '../../src/storage/connection.mts';
 
 function unused(): never {throw new Error('Synthetic fixture callback must not be invoked');}
-function generation(overrides: Pick<GenerationPolicySource, 'editableTemplate' | 'structured' | 'unreviewedFields'>): GenerationPolicySource {
-  return {executeSuggestions: unused, executeResearchTask: unused, taskShape: unused, taskScope: unused, matrixContext: unused,
-    evidencePreview: unused, evidencePersist: unused, executeOverview: unused,
-    generated: unused, revised: unused, decodeValue: unused, templateResolve: unused, ...overrides};
-}
+function generation(overrides: GenerationPolicySource): GenerationPolicySource {return overrides;}
 function reading(overrides: Pick<PaperReadingSource, 'validationLatestSnapshot' | 'snapshotHash' | 'snapshotEvidenceRows'>): PaperReadingSource {
   return {attachmentPath: unused, prepare: unused, snapshotReady: unused, build: unused, persist: unused, load: unused,
     recanonicalize: unused, preview: unused, latest: unused, itemGeometry: unused, frozenEvidenceBelongs: unused, saveImages: unused, validateImages: unused, ...overrides};
 }
-const pass = generation({editableTemplate: value => value, structured: (_kind, value) => value, unreviewedFields: requested => requested});
+const pass = generation({editableTemplate: value => value, structured: (_kind, value) => value});
 const emptyReading = reading({validationLatestSnapshot: async () => null, snapshotHash: async () => null, snapshotEvidenceRows: async () => []});
 async function database(t: TestContext): Promise<Connection> {
   const db = await sqlite3.open(':memory:'); db.configure('integerMode', 'bigint'); t.after(() => db.close());
@@ -40,7 +36,7 @@ function requested(run: () => unknown): HbsNeed {
 test('static sources adapt the original callbacks and retain source identity and settlement mode', async t => {
   const db = await database(t), value = Object.freeze({kind: 'synthetic', revision: 9007199254740993n}), evidence = bundle('evidence', 'fixture', []);
   const calls: string[] = [];
-  const source = generation({editableTemplate(input) {assert.equal(input, value); calls.push('template'); return input;}, structured(kind, input, supplied) {assert.equal(kind, 'portrait'); assert.equal(input, value); assert.equal(supplied, evidence); calls.push('structured'); return input;}, unreviewedFields(pending) {return pending;}});
+  const source = generation({editableTemplate(input) {assert.equal(input, value); calls.push('template'); return input;}, structured(kind, input, supplied) {assert.equal(kind, 'portrait'); assert.equal(input, value); assert.equal(supplied, evidence); calls.push('structured'); return input;}});
   const sources = new StaticHbsSources(source, emptyReading), policy = sources.policyOnly();
   assert.equal(policy.validateEditableTemplate(value), value); assert.equal(policy.validate('portrait', value, evidence), value);
   assert.deepEqual(calls, ['template', 'structured']);
@@ -55,9 +51,9 @@ test('static sources adapt the original callbacks and retain source identity and
 
 test('static missing-source gates remain failures while runtime missing sources remain a pause', () => {
   const original = (message: string) => (cause: unknown) => cause instanceof Flow && cause.kind === 'fail' && cause.failure.error === message;
-  assert.throws(() => new StaticHbsSources(null, null).require(), original('CAPABILITY_UNAVAILABLE: source_fixture.generation_policy_source'));
+  assert.throws(() => new StaticHbsSources(null, null).require(), original('CAPABILITY_UNAVAILABLE: native.source.generation_policy_source'));
   const templateOnly = new StaticHbsSources(pass, null); assert.deepEqual(templateOnly.policyOnly().validateEditableTemplate({ok: true}), {ok: true});
-  assert.throws(() => templateOnly.require(), original('CAPABILITY_UNAVAILABLE: source_fixture.paper_reading_source'));
+  assert.throws(() => templateOnly.require(), original('CAPABILITY_UNAVAILABLE: native.source.paper_reading_source'));
   const runtime = new RuntimeHbsSources();
   assert.equal(runtime.policyOnly(), runtime.policy); assert.equal(runtime.eagerValidationSources(), false); assert.equal(runtime.explicitSettlement(), true);
   assert.throws(() => runtime.require(), cause => cause instanceof Flow && cause.kind === 'need' && cause.need.kind === 'sources');
@@ -65,7 +61,7 @@ test('static missing-source gates remain failures while runtime missing sources 
 
 test('static policy and source errors retain original classification without exposing source error text', async t => {
   const db = await database(t), error = new AiError('InvalidInput', 'Synthetic structured rejection');
-  const policy = policySource(generation({editableTemplate() {throw 'Synthetic template rejection';}, structured() {throw error;}, unreviewedFields: unused}));
+  const policy = policySource(generation({editableTemplate() {throw 'Synthetic template rejection';}, structured() {throw error;}}));
   assert.throws(() => policy.validateEditableTemplate(null), cause => cause instanceof Flow && cause.kind === 'fail' && cause.failure.error instanceof AiError && cause.failure.error.kind === 'InvalidInput' && cause.failure.error.message === 'Synthetic template rejection');
   assert.throws(() => policy.validate('portrait', null, bundle('', '', [])), cause => cause instanceof Flow && cause.kind === 'fail' && cause.failure.error === error);
   const failed = async (): Promise<never> => {throw new Error('Synthetic private source error');};
@@ -86,7 +82,7 @@ test('evidence assembly preserves source order, duplicate sources, exact pages a
   const selected = await evidenceWith(readingEvidenceSource(source), db, 'paper', null);
   assert.deepEqual(selected.items.map(item => [item.id, item.currentAnchorStatus]), [['missing-item', 'missing'], ['legacy-key', 'page_level']]);
   let observed: AiEvidenceBundle | undefined;
-  const policy = policySource(generation({editableTemplate: unused, structured(_kind, value, evidence) {observed = evidence; return value;}, unreviewedFields: unused}));
+  const policy = policySource(generation({editableTemplate: unused, structured(_kind, value, evidence) {observed = evidence; return value;}}));
   const sources = {policy, reading: readingEvidenceSource(source)}, value = Object.freeze({synthetic: 1n});
   assert.equal(await validateManyWith(sources, db, 'paper', 'portrait', value, ['first', 'second', 'first']), value);
   assert.ok(observed); assert.equal(observed.id, 'first');

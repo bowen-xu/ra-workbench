@@ -22,8 +22,6 @@ import {
   type NotePermanentDeleteReport,
   type NotePermanentDeleteRequest,
   type NoteRevisionSummary,
-  type NoteSearchPage,
-  type NoteSearchQuery,
   type NoteStatusUpdate,
   type NotesErrorCode,
   type NotesGateway,
@@ -173,18 +171,6 @@ export const electronNotesGateway: NotesGateway = {
   },
   listBacklinks(targetKind, targetId): Promise<readonly NoteLink[]> {
     return command("list_note_backlinks", { targetKind, targetId });
-  },
-  searchNotes(query: NoteSearchQuery): Promise<NoteSearchPage> {
-    return command("search_notes", { query });
-  },
-  rebuildNoteIndex(): Promise<void> {
-    return command("rebuild_note_index");
-  },
-  cancelNoteIndexRebuild(): Promise<boolean> {
-    return command("cancel_note_index_rebuild");
-  },
-  getNoteIndexState(): Promise<NoteSearchPage["indexState"]> {
-    return command("get_note_index_state");
   },
   importNoteAsset(request: NoteAssetImportRequest): Promise<NoteAsset> {
     return command("import_note_asset", { request });

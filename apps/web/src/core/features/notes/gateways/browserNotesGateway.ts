@@ -1,7 +1,6 @@
 import { browserNoteReads } from "./browserNoteReads";
 import {reconcileBrowserPageEntries,type PageEntryLifecycleMode} from "./browserPageEntryLifecycle";
 import {browserNotePageCatalogGateway} from "./browserNotePageCatalogGateway";
-import { searchBrowserNotes } from "./browserNoteSearch";
 import { browserNoteNavigation } from "./browserNoteNavigation";
 import { browserNoteMetadataBatch } from "./browserNoteMetadataBatch";
 import { serializeBrowserNotesWrites, withBrowserNotesWrite } from "./browserNotesWrites";
@@ -526,10 +525,6 @@ const browserNotesAdapter: NotesGateway = {
       return withBrokenState(state, links.filter(link => pages.has(link.sourcePageId)));
     });
   },
-  searchNotes: searchBrowserNotes,
-  async rebuildNoteIndex() {},
-  async cancelNoteIndexRebuild() { return false; },
-  async getNoteIndexState() { return "ready"; },
   async importNoteAsset(request) {
     if (request.bytes.length > 16 * 1024 * 1024) throw new NotesGatewayError("invalid_input", "单个笔记附件不能超过 16 MB");
     const storage = getAppStorage();

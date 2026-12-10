@@ -172,10 +172,8 @@ export class Database implements AsyncDisposable {
   deletionReplay(request: Parameters<typeof deletion.deletionReplay>[1]) {return deletion.deletionReplay(this, request);}
   deleteConversation(prepared: Parameters<typeof deletion.deleteConversation>[1]) {return deletion.deleteConversation(this, prepared);}
   deletionStatus(request: Parameters<typeof deletion.deletionStatus>[1]) {return deletion.deletionStatus(this, request);}
-  seedContextConfiguration(intent: contextConfiguration.ContextConfigurationSeedIntent,
-    writing?: Parameters<typeof contextConfiguration.seedContextConfiguration>[2], reading?: Parameters<typeof contextConfiguration.seedContextConfiguration>[3],
-    analysis?: Parameters<typeof contextConfiguration.seedContextConfiguration>[4]) {
-    return contextConfiguration.seedContextConfiguration(this, intent, writing, reading, analysis);
+  seedContextConfiguration(intent: contextConfiguration.ContextConfigurationSeedIntent) {
+    return contextConfiguration.seedContextConfiguration(this, intent);
   }
   contextConfigurationSeedStatus(intent: contextConfiguration.ContextConfigurationSeedIntent) {return contextConfiguration.contextConfigurationSeedStatus(this, intent);}
   contextConfigurationEnvironment(request: contextConfiguration.ContextConfigurationEnvironmentRequest) {return contextConfiguration.contextConfigurationEnvironment(this, request);}

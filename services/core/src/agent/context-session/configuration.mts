@@ -12,7 +12,6 @@ import {CatalogMutationProofDto} from '../catalog-commands.mts';
 import {WritingScope, type WritingResourceSource} from '../writing-resources.mts';
 import {ScopeResourceResult} from '../../runtime-plugins/project-files/context/scope.mts';
 import {ContextCatalogReadError} from '../context-catalog.mts';
-import {seedExistingStructuredContext} from '../../ai/index.mts';
 import {Error} from './error.mts';
 import {ResourceSerde, type Resource} from './sources.mts';
 import {grantsWithScope, label} from './resource-grants.mts';
@@ -39,7 +38,7 @@ export function statusDto(conversation: string, status: SqlImmediateStatus, prod
 export const agentReadContextConfigurationEnvironment = (store: AppStore, request: ContextConfigurationEnvironmentRequest) => readConfigurationEnvironment(store, request);
 export async function readConfigurationEnvironment(store: AppStore, request: ContextConfigurationEnvironmentRequest): Promise<ConfigurationEnvironment> {let result; try {result = await store.sharedAgentConnection().contextConfigurationEnvironment(request);} catch (cause) {if (cause instanceof ContextConfigurationFailure) throw cause; throw new ContextConfigurationFailure('Storage', workerError(request.operationId, 'context-configuration-environment', false));} const [fence, configuration] = result; return {schemaVersion: 1, operationId: request.operationId, conversationId: request.conversationId, epoch: fence.epoch, sqlFence: fence.position.toString(), configuration: configuration ?? null};}
 export const agentSeedContextConfigurationProven = (store: AppStore, request: ContextConfigurationSeedIntent) => seedConfigurationProven(store, request);
-export async function seedConfigurationProven(store: AppStore, request: ContextConfigurationSeedIntent): Promise<CatalogMutationProofDto> {let receipt; try {receipt = await store.sharedAgentConnection().seedContextConfiguration(request, store.writingResourceSource(), store.paperReadingSource(), store.paperAnalysisSource());} catch (cause) {if (cause instanceof ContextConfigurationFailure) throw cause; throw new ContextConfigurationFailure('Storage', workerError(request.operationId, 'context-configuration-seed', true));} return seedProof(request.conversationId, receipt);}
+export async function seedConfigurationProven(store: AppStore, request: ContextConfigurationSeedIntent): Promise<CatalogMutationProofDto> {let receipt; try {receipt = await store.sharedAgentConnection().seedContextConfiguration(request);} catch (cause) {if (cause instanceof ContextConfigurationFailure) throw cause; throw new ContextConfigurationFailure('Storage', workerError(request.operationId, 'context-configuration-seed', true));} return seedProof(request.conversationId, receipt);}
 export const agentReadContextConfigurationSeedStatus = (store: AppStore, request: ContextConfigurationSeedIntent) => readConfigurationSeedStatus(store, request);
 export async function readConfigurationSeedStatus(store: AppStore, request: ContextConfigurationSeedIntent): Promise<SaveStatus> {let status; try {status = await store.sharedAgentConnection().contextConfigurationSeedStatus(request);} catch (cause) {throw cause instanceof SqlImmediateFailure ? cause : workerError(request.operationId, 'context-configuration-seed-status', false);} return statusDto(request.conversationId, status, seedProof);}
 export const agentSaveContextConfigurationProven = (store: AppStore, request: ContextConfigurationIntent) => saveConfigurationProven(store, request);
@@ -154,7 +153,7 @@ export async function addCreatedIn(db: Connection, conversation: string, resourc
 }
 export const agentReadContextConfiguration = (store: AppStore, conversation: string, initializeInternal: boolean | null) => readConfiguration(store, conversation, initializeInternal);
 const fallbackResourceSource = (store: AppStore) => store.writingResourceSource();
-export async function readConfiguration(store: AppStore, conversation: string, initializeInternal: boolean | null): Promise<Configuration | null> {const guard = await store.connection(); try {if (await readIn(guard.raw, conversation) === null && (initializeInternal ?? true)) try {await seedExistingStructuredContext(store.paperAnalysisSource(), store.paperReadingSource(), guard.raw, conversation, fallbackResourceSource(store));} catch {throw new Error('Unavailable');} return await readIn(guard.raw, conversation);} finally {await guard.close();}}
+export async function readConfiguration(store: AppStore, conversation: string, _initializeInternal: boolean | null): Promise<Configuration | null> {const guard = await store.connection(); try {return await readIn(guard.raw, conversation);} finally {await guard.close();}}
 export const agentSaveContextConfiguration = (store: AppStore, request: SaveRequest) => saveConfiguration(store, request);
 export async function saveConfiguration(store: AppStore, request: SaveRequest): Promise<Configuration> {
   if (request.expectedRevision < 0n || Buffer.byteLength(json(request.state)) > 1_048_576) throw new Error('InvalidInput');

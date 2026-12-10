@@ -118,14 +118,7 @@ function field(value: JsonValue | undefined, name: string): JsonValue | undefine
 async function currentHash(store: AppStore, item: string, attachment: string): Promise<string> {
   const observed = await observeActivePdfHash(store, item, attachment);
   if (observed !== undefined) return observed;
-  const guard = await store.connection();
-  try {
-    const row = await guard.raw.get<{ content_sha256: string }>(`select a.content_sha256 from attachments a
-      join bibliographic_items i on i.id=a.item_id where a.id=?1 and i.id=?2 and i.trashed_at is null and a.attachment_kind='pdf'`, [attachment, item]);
-    if (!row) throw new DoclingError('Attachment', 'PDF 附件已不可用或不属于当前文献');
-    return row.content_sha256;
-  } catch (cause) { if (cause instanceof DoclingError) throw cause; throw new DoclingError('Database', String(cause), { cause }); }
-  finally { await guard.close(); }
+  throw new DoclingError('Attachment', 'PDF 附件已不可用或不属于当前资源');
 }
 export async function cached(store: AppStore, item: string, attachment: string, hash: string, identity: string | null): Promise<DoclingParseRunDetail | null> {
   const guard = await store.connection();

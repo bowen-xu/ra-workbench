@@ -43,23 +43,13 @@ test('Native Serialize-only entry requires its original owner and preserves i32 
   assert.throws(() => NativeHostErrorSerde.encode(error), TypeError);
 });
 
-test('Native generic diagnostic options retain their original omission and revision validation', () => {
-  const error = NativeHostError.new('synthetic', 'safe');
-  error.evidenceMatrix = {phase: 'synthetic', outcome: 'unknown', objectId: null, revision: null, databaseError: null, rollbackError: null};
-  const body = new TextDecoder().decode(NativeHostErrorSerde.encode(error));
-  assert.equal(body.includes('"evidenceMatrix":{"phase":"synthetic","outcome":"unknown"}'), true);
-  error.evidenceMatrix = {...error.evidenceMatrix, revision: 9223372036854775808n};
-  assert.throws(() => NativeHostErrorSerde.encode(error), TypeError);
-});
-
-test('Native-owned direct and generic safe database fields use their existing integer schema', () => {
+test('Native-owned direct safe database fields use their existing integer schema', () => {
   const error = NativeHostError.new('storage_error', 'safe message');
   const cause = Object.assign(new Error('PRIVATE_SYNTHETIC_SQL'), {errno: 23});
   const diagnostic = SafeDatabaseError.sql('synthetic', cause);
   for (const key of ['saveDatabaseError', 'saveRollbackError', 'queryDatabaseError'] as const) error[key] = diagnostic;
-  error.evidenceMatrix = {phase: 'synthetic', outcome: 'unknown', objectId: null, revision: null, databaseError: diagnostic, rollbackError: diagnostic};
   const body = new TextDecoder().decode(NativeHostErrorSerde.encode(error));
-  assert.equal((body.match(/"sqliteExtendedCode":23/g) ?? []).length, 5);
+  assert.equal((body.match(/"sqliteExtendedCode":23/g) ?? []).length, 3);
   assert.equal(body.includes('"sqliteExtendedCode":23.0'), false); assert.equal(body.includes('PRIVATE_SYNTHETIC_SQL'), false);
   assert.equal(error.saveDatabaseError, diagnostic); assert.doesNotThrow(() => JSON.stringify(error));
 });

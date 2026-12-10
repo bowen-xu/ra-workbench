@@ -2,7 +2,7 @@ import {isFixtureJson} from '../fixture-values.mts';
 import {allArrays as readArrayRows} from '../../../../../src/storage/positional-sql.mts';
 /** Original evidence_matrix.rs Core/real-package fixture, calls, counts and close. */
 import assert from 'node:assert/strict';import type {TestContext} from 'node:test';import {isJsonObject} from '@research-assistant/agent-core/primitives';import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';import {actualPackage,Fixture,withDb,reopenActualFixture} from './actual-package-fixture.mts';import {seed} from './matrix-fixture.mts';
-export {Fixture,withDb,reopenActualFixture};export {draft,cell,statement} from './matrix-fixture.mts';export {scalar,rowValues} from '../../../ai/repository-original/fixture.mts';export {normalizeUuid as parseUuid} from '@research-assistant/workbench-backend-sdk/serde';
+export {Fixture,withDb,reopenActualFixture};export {scalar,rowValues} from '../../../ai/repository-original/fixture.mts';export {normalizeUuid as parseUuid} from '@research-assistant/workbench-backend-sdk/serde';
 export const requiresPackage=process.env.RESEARCH_ASSISTANT_RUN_ACTUAL_LITERATURE==='1'?{}:{skip:'requires the current independent literature package'};
 export function must<T>(value:T|null|undefined):T{assert.ok(value!==null&&value!==undefined);return value;}
 export function object(value:unknown):Record<string,JsonValue>{assert.ok(isFixtureJson(value));assert.ok(isJsonObject(value));return value;}
