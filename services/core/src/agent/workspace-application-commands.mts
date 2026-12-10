@@ -1,4 +1,4 @@
-// Original writing_application_commands.rs: host-only application coordination.
+// Original workspace_application_commands: host-only application coordination.
 import {defineSerde, type Shape, type Field} from '@research-assistant/workbench-backend-sdk/serde';
 import type {AppStore} from '../storage/index.mts';
 import {BufferSerde, Error as WorkspaceCommandError, sourceError, type Buffer} from './workspace-commands.mts';

@@ -1,4 +1,4 @@
-// Original writing_queue_admissions.rs: discovery is not execution admission.
+// Original workspace_queue_admissions: discovery is not execution admission.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {SubmissionPreview, SubmissionPreviewSerde} from './workspace-submission-commands.mts';
 import {CommandError} from './workspace-queue.mts';

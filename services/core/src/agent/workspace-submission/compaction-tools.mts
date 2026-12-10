@@ -1,4 +1,4 @@
-// Reuse the writing catalog; compaction receives a rejecting executor and the same hook workspace.
+// Reuse the workspace catalog; compaction receives a rejecting executor and the same hook workspace.
 import type {AppStore} from '../../storage/index.mts';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import {OwnedToolRegistration} from '@research-assistant/agent-core/tool-registry';

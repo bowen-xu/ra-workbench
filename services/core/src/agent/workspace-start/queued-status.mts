@@ -1,4 +1,4 @@
-// Original writing_start/queued_status.rs: observing frozen admission never starts a task.
+// Original workspace_start/queued_status.rs: observing frozen admission never starts a task.
 import type {SqlImmediateDiagnostic} from '../../data-interface/sql-immediate/types.mts';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';

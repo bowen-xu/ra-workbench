@@ -1,4 +1,4 @@
-// Original core/agent/writing_steering_recovery.rs, c54f796. Terminal input recovery is read-only.
+// Original core/agent/workspace_steering_recovery, c54f796. Terminal input recovery is read-only.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {RecoveredInputSerde, SteerError, type RecoveredInput} from './steering-contract.mts';
 import type {WorkspaceSubmissionService} from './workspace-submission.mts';

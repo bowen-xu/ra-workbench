@@ -1,5 +1,5 @@
 import {toI64} from '@research-assistant/workbench-backend-sdk/integers';
-// Original context_session/sources/materialization.rs: explicit request-local writing reader.
+// Original context_session/sources/materialization.rs: explicit request-local workspace reader.
 import type {ContextText} from '@research-assistant/agent-core/submission';
 import {isJsonObject} from '@research-assistant/agent-core/primitives';
 import {decodeJsonValue, encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -44,7 +44,7 @@ export async function materializeWithContext(db: Connection, store: AppStore, re
         case 'templateCatalog': if (resource.resourceId !== TEMPLATE_CATALOG_ID) throw new Error('InvalidInput'); context.push(catalog.source(resource.resourceId, 'templateCatalog', 'Global reading template directory. Add File creates a private draft; publication requires explicit user confirmation.')); break;
         case 'paper': context.push(...await docling.paper(db, resource.resourceId, resource.attachmentId, resource.pageIndex, descriptors, resource.kind)); break;
         case 'note': {let revision; try {const row = await db.get("select revision from note_pages where id=?1 and status='active'", [resource.resourceId]); if (row === undefined || typeof row.revision !== 'number' && typeof row.revision !== 'bigint') throw new Error('SourceUnavailable'); revision = toI64(row.revision);} catch {throw new Error('SourceUnavailable');} try {context.push(await materializeIn(db, {pageId: resource.resourceId, expectedRevision: revision, blockId: null}));} catch {throw new Error('SourceUnavailable');} break;}
-        case 'manuscriptFile': {let pieces; if (writing !== null) {try {pieces = await writing.currentFile(db, store.workspaceResourceDirectory(), resource.resourceId, resource.path);} catch (cause) {throw writingMaterializationError(cause);}} else {try {pieces = await store.materializeCurrentWritingFileIn(db, resource.resourceId, resource.path);} catch {throw new Error('SourceUnavailable');}} context.push(...pieces); break;}
+        case 'manuscriptFile': {let pieces; if (writing !== null) {try {pieces = await writing.currentFile(db, store.workspaceResourceDirectory(), resource.resourceId, resource.path);} catch (cause) {throw writingMaterializationError(cause);}} else {try {pieces = await store.materializeCurrentWorkspaceFileIn(db, resource.resourceId, resource.path);} catch {throw new Error('SourceUnavailable');}} context.push(...pieces); break;}
       }
       if (context.length > 256 || context.reduce((sum, source) => sum + Buffer.byteLength(source.text), 0) > 8 * 1024 * 1024) throw new Error('Budget');
     }

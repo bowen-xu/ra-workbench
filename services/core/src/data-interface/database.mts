@@ -214,8 +214,8 @@ export class Database implements AsyncDisposable {
   inspectTaskRunSettlement(...args: Tail<Parameters<typeof migrationOperation16.inspectTaskRunSettlement>>) {return migrationOperation16.inspectTaskRunSettlement(this, ...args);}
   taskSettlementStatus(...args: Tail<Parameters<typeof migrationOperation16.taskSettlementStatus>>) {return migrationOperation16.taskSettlementStatus(this, ...args);}
   replayWorkspacePrepare(...args: Tail<Parameters<typeof migrationOperation17.replayWorkspacePrepare>>) {return migrationOperation17.replayWorkspacePrepare(this, ...args);}
-  prepareWriting(...args: Tail<Parameters<typeof migrationOperation17.prepareWriting>>) {return migrationOperation17.prepareWriting(this, ...args);}
-  prepareWritingContext(...args: Tail<Parameters<typeof migrationOperation17.prepareWritingContext>>) {return migrationOperation17.prepareWritingContext(this, ...args);}
+  prepareWorkspaceSubmission(...args: Tail<Parameters<typeof migrationOperation17.prepareWorkspaceSubmission>>) {return migrationOperation17.prepareWorkspaceSubmission(this, ...args);}
+  prepareWorkspaceContext(...args: Tail<Parameters<typeof migrationOperation17.prepareWorkspaceContext>>) {return migrationOperation17.prepareWorkspaceContext(this, ...args);}
   workspacePrepareStatus(...args: Tail<Parameters<typeof migrationOperation17.workspacePrepareStatus>>) {return migrationOperation17.workspacePrepareStatus(this, ...args);}
   logged(): boolean {return this.owner !== undefined;}
   write(command: JournalCommand, options: WriteOptions): Promise<WriteReceipt<bigint>> {

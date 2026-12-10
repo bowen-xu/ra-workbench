@@ -6,7 +6,7 @@ export {existing} from './publication-disk-original-fixture.mts';
 export {sqlCount} from './preparation-original-fixture.mts';
 export const macos = process.platform !== 'darwin';
 export {confirmedScope as confirmed} from '../../../contracts/package-kind-fixture.mts';
-export async function submitted(t: TestContext) {const f = await fixture(t, true), service = WorkspaceSubmissionService.fromAppStore(f.store), submission = await service.prepare(f.models, request(f, v4())), receipt = {conversation_id: f.conversation, request_id: submission.record.request_id, manuscript_id: f.manuscript}, context = submission.record.context_snapshot_id; return {f, service, submission, receipt, context};}
+export async function submitted(t: TestContext) {const f = await fixture(t, true), service = WorkspaceSubmissionService.fromAppStore(f.store), submission = await service.prepare(f.models, request(f, v4())), receipt = {conversation_id: f.conversation, request_id: submission.record.request_id, resource_id: f.manuscript}, context = submission.record.context_snapshot_id; return {f, service, submission, receipt, context};}
 export async function prepared(t: TestContext) {const setup = await submitted(t), {f, service, receipt, context} = setup, copy = await service.prepareWorkspace(receipt, context, {manuscriptId: f.manuscript, buffers: []}); return {...setup, copy};}
 export function sessions(f: Fixture, label: string): AgentSessionService {return new AgentSessionService(new SqliteConversationStore(f.store.sharedAgentConnection(), label));}
 export const leaseConflict = (cause: unknown): boolean => cause instanceof WorkspaceError && cause.kind === 'Lease' && cause.original instanceof LeaseError && cause.original.code === 'Conflict';

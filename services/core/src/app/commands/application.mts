@@ -104,7 +104,7 @@ export const applicationCommands = [
   {order: 419, name: "load_note_index_documents", guard: null, handler: commandSource24.loadNoteIndexDocuments},
   {order: 420, name: "query_note_page_catalog", guard: null, handler: commandSource24.queryNotePageCatalog},
   {order: 421, name: "agent_preview_note_context", guard: null, handler: commandSource25.agentPreviewNoteContext},
-  {order: 453, name: "agent_preview_reading_note_context", guard: null, handler: commandSource27.agentPreviewReadingNoteContext},
+  {order: 453, name: "agent_preview_reading_note_context", guard: null, handler: commandSource27.agentPreviewLinkedNoteContext},
   {order: 466, name: "save_note_document", guard: null, handler: commandSource24.saveNoteDocument},
   {order: 467, name: "resolve_note_conflict", guard: null, handler: commandSource24.resolveNoteConflict},
   {order: 468, name: "load_note_revision", guard: null, handler: commandSource24.loadNoteRevision},

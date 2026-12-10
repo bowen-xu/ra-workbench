@@ -34,7 +34,7 @@ describe('repair_source_link_uses_authorized_identity_and_typed_anchor', () => {
 import type {ContextText, SubmissionRecord} from '@research-assistant/agent-core/submission';
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {ResourceSerde, type Resource} from '../../../../src/agent/context-session/sources/contracts.mts';
-import {selectedWritingPaths, workspacePaths, workspaceScope} from '../../../../src/agent/context-session/permissions.mts';
+import {selectedWorkspacePaths, workspacePaths, workspaceScope} from '../../../../src/agent/context-session/permissions.mts';
 
 function record(context: readonly ContextText[]): SubmissionRecord {
   return {conversation_id: 'conversation', request_id: 'request', turn_id: 'turn', context_snapshot_id: 'snapshot', input: {
@@ -63,14 +63,14 @@ it('repair_owned_grants_preserve_primary_scope_readonly_ceiling_and_supplemental
   ]));
   expect(workspaceScope(frozen)).toEqual(scope);
   expect(workspacePaths(frozen)).toEqual(new Set(['writable.tex']));
-  expect(selectedWritingPaths(frozen)).toEqual(new Set(['writable.tex', 'readonly.tex']));
+  expect(selectedWorkspacePaths(frozen)).toEqual(new Set(['writable.tex', 'readonly.tex']));
   expect(frozen.input.context[1]?.text).toBe('frozen text');
 });
 it('repair_non_object_anchors_do_not_create_writing_authority', () => {
   const frozen = record([source('primitive', 1n), source('array', []), source('string', 'text'), source('null', null)]);
   expect(workspaceScope(frozen)).toBeNull();
   expect(workspacePaths(frozen)).toBeNull();
-  expect(selectedWritingPaths(frozen)).toBeNull();
+  expect(selectedWorkspacePaths(frozen)).toBeNull();
 });
 
 import {Error as ContextError, ContextSessionError} from '../../../../src/agent/context-session/error.mts';

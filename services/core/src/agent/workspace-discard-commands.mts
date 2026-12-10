@@ -1,4 +1,4 @@
-// Original writing_discard_commands.rs: user-owned discard confirmation/recovery.
+// Original workspace_discard_commands: user-owned discard confirmation/recovery.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {decodeJsonValue, isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {AppStore} from '../storage/index.mts';
@@ -11,7 +11,7 @@ export * as actions from './workspace-discard-commands/actions.mts';
 export class DiscardConfirmation {
   constructor(readonly operationId: string, readonly binding: Confirmation, readonly environmentId: string, readonly inventoryHash: string) {}
   native(): discard.Request {const request = new discard.Request(this.operationId, this.binding.binding(), this.environmentId, this.inventoryHash); try {request.validate();} catch {throw new CommandError('InvalidInput');} return request;}
-  static from(request: discard.Request): DiscardConfirmation {const b = request.binding; return new DiscardConfirmation(request.operation_id, new Confirmation(new Scope(b.conversation_id, b.request_id, b.manuscript_id, b.context_snapshot_id), b.turn_id, b.lease_id, b.manifest_hash), request.environment_id, request.inventory_hash);}
+  static from(request: discard.Request): DiscardConfirmation {const b = request.binding; return new DiscardConfirmation(request.operation_id, new Confirmation(new Scope(b.conversation_id, b.request_id, b.resource_id, b.context_snapshot_id), b.turn_id, b.lease_id, b.manifest_hash), request.environment_id, request.inventory_hash);}
 }
 export const DiscardConfirmationSerde = defineSerde<DiscardConfirmation>({kind: 'transform', shape: {kind: 'struct', denyUnknown: true, fields: {operationId: {shape: {kind: 'uuid'}}, binding: {shape: ConfirmationSerde.shape}, environmentId: {shape: {kind: 'string'}}, inventoryHash: {shape: {kind: 'string'}}}}, decode(value) {const v = value as DiscardConfirmation; return new DiscardConfirmation(v.operationId, v.binding, v.environmentId, v.inventoryHash);}, encode(value) {return value;}});
 export type RecoveryState = 'pending' | 'complete';

@@ -1,4 +1,4 @@
-// Original frozen skill identities are checked against current native manuscript trust, without expanding sources.
+// Original frozen skill identities are checked against current native workspace resource trust, without expanding sources.
 import {realpath} from 'node:fs/promises';
 import {join,sep,isAbsolute} from 'node:path';
 import {normalizeUuid as parseUuid} from '@research-assistant/agent-core/conversation';

@@ -1,4 +1,4 @@
-// Original writing_queue_preview/cancel.rs: retain complete retirement intent/proof.
+// Original workspace_queue_preview/cancel.rs: retain complete retirement intent/proof.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {CatalogMutationProofDto, CatalogMutationProofDtoSerde} from '../catalog-commands.mts';

@@ -1,6 +1,6 @@
 import {isJsonObject} from '@research-assistant/agent-core/primitives';
 import {SqlImmediateFailureSerde} from '../data-interface/sql-immediate/types.mts';
-// Original writing_queue_preview.rs: queue preview carries no execution authority.
+// Original workspace_queue_preview: queue preview carries no execution authority.
 import {defineSerde,writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {PreviewError, SubmissionPreview, SubmissionPreviewSerde} from './workspace-submission-commands.mts';

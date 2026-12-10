@@ -1,4 +1,4 @@
-// Original captured native workspace input and finite manuscript index operations.
+// Original captured native workspace input and finite workspace resource index operations.
 import type {WorkspaceInput,WorkspaceLease,WorkspaceStore} from './workspace.mts';
 import type {WorkspaceContextError} from './workspace-context.mts';
 import type {EditorVersion,FileVersion,WorkspaceIdentity,WorkspaceManifest} from '@research-assistant/agent-core/workspace';

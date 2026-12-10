@@ -65,7 +65,7 @@ test('Core commits regular and compact preparation through the reader port and r
   for (const compact of [false, true]) {
     let f = await WritingPreparationFixture.create(compact); t.after(() => f.close());
     f.intent = new WorkspacePrepareIntent({...f.intent.request, retrieval: null}, f.intent.compactRevision);
-    const reader = new SelectedSource(), record = await f.db.prepareWritingContext(f.intent, f.source(), reader);
+    const reader = new SelectedSource(), record = await f.db.prepareWorkspaceContext(f.intent, f.source(), reader);
     assert.equal(reader.reads, 1);
     for (const table of ['agent_submissions', 'agent_turn_resource_grants', 'agent_turn_shell_grants', 'data_sql_operation_receipts']) assert.equal(await f.count(table), 1);
     assert.equal(await f.count('agent_compaction_preparations'), compact ? 1 : 0); assert.equal(await f.trace(), 'previewed');
@@ -73,7 +73,7 @@ test('Core commits regular and compact preparation through the reader port and r
     if (status.kind !== 'committed') throw new Error('committed status expected');
     const proof = status.receipt; assert.equal(proof.sqlFence.position, 0n);
     reader.forbidden = true; await unlink(f.sourceFile);
-    assert.deepEqual(await f.db.prepareWritingContext(f.intent, f.source(), reader), record); assert.equal(reader.reads, 1);
+    assert.deepEqual(await f.db.prepareWorkspaceContext(f.intent, f.source(), reader), record); assert.equal(reader.reads, 1);
     assert.deepEqual(await f.prepare(), record);
     f = await f.reopen();
     const reopened = await f.db.workspacePrepareStatus(f.intent); assert.equal(reopened.kind, 'committed');
@@ -84,7 +84,7 @@ test('Core commits regular and compact preparation through the reader port and r
 
 test('original Waiting reader releases a context need only after original transaction rollback', async t => {
   const f = await WritingPreparationFixture.create(false); t.after(() => f.close());
-  await assert.rejects(f.db.prepareWritingContext(f.intent, f.source(), new Waiting()), cause => cause instanceof Flow && cause.kind === 'need'
+  await assert.rejects(f.db.prepareWorkspaceContext(f.intent, f.source(), new Waiting()), cause => cause instanceof Flow && cause.kind === 'need'
     && cause.need.kind === 'context' && cause.need.input.phase === 'validate');
   assert.equal(f.sql.inTransaction, false);
   assert.equal(await f.count('agent_submissions'), 0); assert.equal(await f.count('data_sql_operation_receipts'), 0);
@@ -94,7 +94,7 @@ test('original Waiting reader releases a context need only after original transa
 test('context budget rejection remains invalid input and leaves the owner usable without a proof', async t => {
   const f = await WritingPreparationFixture.create(false); t.after(() => f.close());
   class Budget extends SelectedSource {override async selected(): Promise<readonly ContextText[]> {throw Flow.original('budget');}}
-  await assert.rejects(f.db.prepareWritingContext(f.intent, f.source(), new Budget()), cause => failed(cause, 'Invalid', 'writing_context_budget_exceeded'));
+  await assert.rejects(f.db.prepareWorkspaceContext(f.intent, f.source(), new Budget()), cause => failed(cause, 'Invalid', 'writing_context_budget_exceeded'));
   assert.equal(f.sql.inTransaction, false); assert.equal(await f.count('data_sql_operation_receipts'), 0);
   await f.db.withGuard(async () => {});
 });
@@ -102,7 +102,7 @@ test('context budget rejection remains invalid input and leaves the owner usable
 test('source and intent mismatch is refused before materialization or publication', async t => {
   const f = await WritingPreparationFixture.create(false); t.after(() => f.close());
   const source = f.source(), reader = new SelectedSource(); source.request.text = 'changed';
-  await assert.rejects(f.db.prepareWritingContext(f.intent, source, reader), cause => cause instanceof Flow && cause.kind === 'fail'
+  await assert.rejects(f.db.prepareWorkspaceContext(f.intent, source, reader), cause => cause instanceof Flow && cause.kind === 'fail'
     && cause.failure.error instanceof SqlImmediateFailure && cause.failure.error.kind === 'Domain'
     && cause.failure.error.reason instanceof CatalogError && cause.failure.error.reason.code === 'InvalidInput');
   assert.equal(reader.reads, 0); assert.equal(await f.count('data_sql_operation_receipts'), 0); assert.equal(f.sql.inTransaction, false);
@@ -119,7 +119,7 @@ test('missing selected domain source stays explicit and never fabricates prepara
 test('original host SQL grants freeze once and require a live bound target and unfinished turn', async t => {
   const f = await WritingPreparationFixture.create(false); t.after(() => f.close());
   f.intent = new WorkspacePrepareIntent({...f.intent.request, retrieval: null}, null);
-  const record = await f.db.prepareWritingContext(f.intent, f.source(), new SelectedSource());
+  const record = await f.db.prepareWorkspaceContext(f.intent, f.source(), new SelectedSource());
   const legacy = await sqlite3.open(':memory:');
   try {await freezeGrantSql(legacy, record); assert.equal(await grant(legacy, record), null);} finally {await legacy.close();}
   const note = '10000000-0000-4000-8000-000000000010';

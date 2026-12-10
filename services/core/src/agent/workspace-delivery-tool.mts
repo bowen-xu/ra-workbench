@@ -1,4 +1,4 @@
-// Original writing_delivery_tool.rs: waiter loss never proves a dispatched write failed.
+// Original workspace_delivery_tool: waiter loss never proves a dispatched write failed.
 import {randomUUID} from 'node:crypto';
 import {defineSerde, type Serde} from '@research-assistant/workbench-backend-sdk/serde';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';

@@ -17,7 +17,7 @@ import * as receipts from './receipts.mts';
 import {SourcePause} from './workspace-source.mts';
 import {identity, WorkspacePrepareIntent, WorkspacePrepareSource} from './workspace-prepare/types.mts';
 import {prepareIn, materializationError} from './workspace-prepare/mutation.mts';
-export {WorkspacePrepareIntent, WorkspacePrepareSource, WRITING_PREPARE_FAMILY} from './workspace-prepare/types.mts';
+export {WorkspacePrepareIntent, WorkspacePrepareSource, WORKSPACE_PREPARE_FAMILY} from './workspace-prepare/types.mts';
 export type {WorkspacePrepareStatus} from './workspace-prepare/types.mts';
 export {workspacePrepareStatus} from './workspace-prepare/status.mts';
 export type PreparedFact = {readonly kind: 'present'; readonly record: SubmissionRecord} | {readonly kind: 'deleted'};
@@ -67,13 +67,13 @@ export async function replayWorkspacePrepare(database: Database, command: Worksp
     }).catch(cause => {if (!(cause instanceof MutexPoisonedError)) throw cause; guard.block(); throw failure(command, fence, 'writing-prepare-replay', 'sql_mutex_poisoned');});
   });} catch (cause) {if (entered || !(cause instanceof DataRuntimeError)) throw cause; throw admissionError(command.operation(), cause);}
 }
-export async function prepareWriting(database: Database, command: WorkspacePrepareIntent, source: WorkspacePrepareSource): Promise<SubmissionRecord> {
+export async function prepareWorkspaceSubmission(database: Database, command: WorkspacePrepareIntent, source: WorkspacePrepareSource): Promise<SubmissionRecord> {
   try {return await prepareWritingAttempt(database, command, source);} catch (flow) {
     if (flow instanceof Flow && flow.kind === 'fail') throw flow.failure.error;
     if (flow instanceof Flow && flow.kind === 'need') throw new Error('static writing preparation cannot need Native'); throw flow;
   }
 }
-export function prepareWritingContext(database: Database, command: WorkspacePrepareIntent, source: WorkspacePrepareSource, writing: WorkspaceContextReader): Promise<SubmissionRecord> {return prepareWritingAttempt(database, command, source, writing);}
+export function prepareWorkspaceContext(database: Database, command: WorkspacePrepareIntent, source: WorkspacePrepareSource, writing: WorkspaceContextReader): Promise<SubmissionRecord> {return prepareWritingAttempt(database, command, source, writing);}
 async function prepareWritingAttempt(database: Database, command: WorkspacePrepareIntent, source: WorkspacePrepareSource, writing?: WorkspaceContextReader): Promise<SubmissionRecord> {
   let intent;
   try {intent = identity(command);} catch (cause) {throw Flow.original(cause);}

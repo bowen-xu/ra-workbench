@@ -5,7 +5,7 @@ export type ContextCatalogEntries = readonly (readonly [string, string])[];
 export class ContextCatalogError extends Error {readonly kind = 'Unavailable'; constructor() {super('Unavailable'); this.name = 'ContextCatalogError';}}
 export type Query = (db: Connection, query: string) => ContextCatalogEntries | Promise<ContextCatalogEntries>;
 export class ContextCatalogSource {
-  constructor(public searchManuscripts: Query | null = null) {}
+  constructor(public searchWorkspaceResources: Query | null = null) {}
 }
 export interface ContextCatalogFailureFields {
   readonly code: string; readonly message: string; readonly packageKey: string; readonly phase: string; readonly safeCause: string;
@@ -38,13 +38,13 @@ export class ContextCatalogReadError extends Error {
 }
 /** A directory lookup neither authorizes a manuscript nor freezes files for later tools. */
 export interface WorkspaceCatalogReader {
-  searchManuscripts(db: Connection, query: string): Promise<ContextCatalogEntries>;
+  searchWorkspaceResources(db: Connection, query: string): Promise<ContextCatalogEntries>;
   listTextPaths(db: Connection, manuscript: string): Promise<readonly string[]>;
 }
-export class StaticManuscriptCatalog implements WorkspaceCatalogReader {
+export class StaticWorkspaceCatalog implements WorkspaceCatalogReader {
   constructor(readonly catalog: ContextCatalogSource, readonly resources: WorkspaceResourceSource | null) {}
-  async searchManuscripts(db: Connection, query: string): Promise<ContextCatalogEntries> {
-    const read = this.catalog.searchManuscripts; if (read === null) throw new ContextCatalogReadError('Unavailable');
+  async searchWorkspaceResources(db: Connection, query: string): Promise<ContextCatalogEntries> {
+    const read = this.catalog.searchWorkspaceResources; if (read === null) throw new ContextCatalogReadError('Unavailable');
     try {return await read(db, query);} catch {throw new ContextCatalogReadError('Unavailable');}
   }
   async listTextPaths(db: Connection, manuscript: string): Promise<readonly string[]> {

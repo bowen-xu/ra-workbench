@@ -25,7 +25,7 @@ export async function confirmScope(self: Service, conversation: string, resource
   try {return scopeOf(conversation, (await askScope(self, conversation, resource)).resource);} catch (cause) {throw refused(cause);}
 }
 /** The same for a receipt or a binding. */
-export const confirmBinding = (self: Service, bound: Bound): Promise<ConfirmedScope> => confirmScope(self, bound.conversation_id, bound.manuscript_id);
+export const confirmBinding = (self: Service, bound: Bound): Promise<ConfirmedScope> => confirmScope(self, bound.conversation_id, bound.resource_id);
 /** A scope the package did not confirm; anything else is not the answer about the scope. */
 export const unbound = (cause: unknown): boolean => cause instanceof WorkspaceSubmissionError && cause.kind === 'Unbound';
 /** The refusal of a queue's transaction, as the authorizations inside them gave it: a scope the package does not confirm is `NotFound`; a check that cannot be made is `Unavailable`. */

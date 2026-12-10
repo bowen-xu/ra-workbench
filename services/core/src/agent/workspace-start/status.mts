@@ -1,4 +1,4 @@
-// Original writing_start/status.rs: historical facts require no current credentials.
+// Original workspace_start/status.rs: historical facts require no current credentials.
 import {rustTrim} from '@research-assistant/agent-core/primitives';
 import {defineSerde, type Serde} from '@research-assistant/workbench-backend-sdk/serde';
 import {SqlImmediateDiagnosticSerde, type SqlImmediateDiagnostic} from '../../data-interface/sql-immediate/types.mts';

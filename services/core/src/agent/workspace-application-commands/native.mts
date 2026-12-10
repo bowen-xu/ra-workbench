@@ -1,4 +1,4 @@
-// Original writing_application_commands/native.rs: all host application branches.
+// Original workspace_application_commands/native.rs: all host application branches.
 import {validatePath} from '@research-assistant/agent-core/workspace';
 import type {AppStore} from '../../storage/index.mts';
 import type {ApplicationScope, StoredApplication} from '../repository/proposal-applications.mts';

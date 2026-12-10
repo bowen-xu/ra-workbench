@@ -1,5 +1,5 @@
 import {isJsonObject} from '@research-assistant/agent-core/primitives';
-// Original native writing submission owner. Prepared credentials never enter serialized state.
+// Original native workspace submission owner. Prepared credentials never enter serialized state.
 import type {AppStore} from '../storage/index.mts';
 import type {Connection} from '../storage/connection.mts';
 import {SubmissionError,type SubmissionInput,type SubmissionRecord} from '@research-assistant/agent-core/submission';
@@ -37,7 +37,7 @@ export {WorkspaceFailure} from './workspace-submission/diagnostics.mts';
 export type {WorkspaceSourceDiagnostic} from './workspace-submission/diagnostics.mts';
 export {workerFailure as prepareWorkerFailure} from './workspace-submission/prepare-owned.mts';
 export {readIn as readCompactionRevisionIn,checkPrepareIn as checkCompactionPrepareIn,freezeIn as freezeCompactionIn} from './workspace-submission/compaction.mts';
-export type {PreparedWritingCompaction} from './workspace-submission/compaction.mts';
+export type {PreparedWorkspaceCompaction} from './workspace-submission/compaction.mts';
 export {materializeSubmissionWithContext} from './workspace-submission/preparation.mts';
 export type {FrozenWorkspaceModel} from './workspace-submission/preparation.mts';
 export {compactionToolCatalog} from './workspace-submission/compaction-tools.mts';
@@ -74,7 +74,7 @@ import * as workspacePart25 from './workspace-submission/workspace/undo-resume.m
 import * as workspacePart26 from './workspace-submission/workspace/undo-rollback-plan.mts';
 import * as workspacePart27 from './workspace-submission/workspace/undo-rollback.mts';
 type WithoutService<T extends readonly unknown[]>=T extends readonly[unknown,...infer Rest]?Rest:never;
-export interface WorkspaceSubmissionReceipt{conversation_id:string;request_id:string;manuscript_id:string}
+export interface WorkspaceSubmissionReceipt{conversation_id:string;request_id:string;resource_id:string}
 export interface WorkspaceSubmissionRequest{conversationId:string;requestId:string;text:string;userInput:UserInput[];context:WorkspaceContextRequest;resources:Resource[];retrieval:RetrievalSelection|null;model:AgentModelSelection|null;sessionConfig:InstructionConfigPatch|null;turnConfig:InstructionConfigPatch|null}
 /** In-memory native model capability; deliberately has no JSON/Serde implementation. */
 export interface PreparedWorkspaceSubmission{record:SubmissionRecord;model:PreparedAgentModel}
@@ -89,10 +89,10 @@ export class WorkspaceSubmissionService{
  clone(){return new WorkspaceSubmissionService(this.store,this.modelResolver,this.retainedWorkers.clone());}
  workerRetention(){return this.retainedWorkers.clone();}
  withModelResolver(models:AgentModelResolver){const cloned=this.clone();cloned.modelResolver=models;return cloned;}
- async restore(models:AgentModelResolver,receipt:WorkspaceSubmissionReceipt):Promise<PreparedWorkspaceSubmission>{const record=await this.restoreRecord(receipt);let model:PreparedAgentModel;try{model=await models.prepareRetained(AgentHost.Writing,{providerId:record.input.model.providerId,modelId:record.input.model.modelId,reasoningEffort:record.input.reasoningEffort,serviceTier:record.input.serviceTier},this.retainedWorkers.clone());}catch(cause){throw new WorkspaceSubmissionError('Model',cause);}if(!Buffer.from(ModelIdentitySerde.encode(model.identity())).equals(Buffer.from(ModelIdentitySerde.encode(record.input.model)))||model.reasoningEffort()!==record.input.reasoningEffort||model.serviceTier()!==record.input.serviceTier)throw new WorkspaceSubmissionError('Input',new SubmissionError('Conflict'));try{await this.retainedWorkers.spawn(async()=>{const db=await this.store.connection().catch(()=>{throw new WorkspaceSubmissionError('Unavailable');});try{await checkBinding(db.raw,receipt.conversation_id,receipt.manuscript_id);}finally{await db.close();}});}catch(cause){if(cause instanceof WorkspaceSubmissionError)throw cause;throw new WorkspaceSubmissionError('Unavailable');}return{record,model};}
+ async restore(models:AgentModelResolver,receipt:WorkspaceSubmissionReceipt):Promise<PreparedWorkspaceSubmission>{const record=await this.restoreRecord(receipt);let model:PreparedAgentModel;try{model=await models.prepareRetained(AgentHost.Writing,{providerId:record.input.model.providerId,modelId:record.input.model.modelId,reasoningEffort:record.input.reasoningEffort,serviceTier:record.input.serviceTier},this.retainedWorkers.clone());}catch(cause){throw new WorkspaceSubmissionError('Model',cause);}if(!Buffer.from(ModelIdentitySerde.encode(model.identity())).equals(Buffer.from(ModelIdentitySerde.encode(record.input.model)))||model.reasoningEffort()!==record.input.reasoningEffort||model.serviceTier()!==record.input.serviceTier)throw new WorkspaceSubmissionError('Input',new SubmissionError('Conflict'));try{await this.retainedWorkers.spawn(async()=>{const db=await this.store.connection().catch(()=>{throw new WorkspaceSubmissionError('Unavailable');});try{await checkBinding(db.raw,receipt.conversation_id,receipt.resource_id);}finally{await db.close();}});}catch(cause){if(cause instanceof WorkspaceSubmissionError)throw cause;throw new WorkspaceSubmissionError('Unavailable');}return{record,model};}
  async restoreRecord(receipt:WorkspaceSubmissionReceipt):Promise<SubmissionRecord>{try{return await this.retainedWorkers.spawn(async()=>{
   // The package that provides the conversation's kind confirms the scope before Core takes its connection; the transaction then checks the binding alone.
-  const scope=await confirmBinding(this,receipt);const db=await this.store.connection().catch(()=>{throw new WorkspaceSubmissionError('Unavailable');});try{await scope.checkBinding(db.raw);let record;try{record=await submissions.read(db.raw,receipt.conversation_id,receipt.request_id);}catch(cause){throw new WorkspaceSubmissionError('Input',cause);}if(record===null)throw new WorkspaceSubmissionError('Input',new SubmissionError('NotFound'));validateScope(record,receipt.manuscript_id);return record;}finally{await db.close();}});}catch(cause){if(cause instanceof WorkspaceSubmissionError)throw cause;throw new WorkspaceSubmissionError('Unavailable');}}
+  const scope=await confirmBinding(this,receipt);const db=await this.store.connection().catch(()=>{throw new WorkspaceSubmissionError('Unavailable');});try{await scope.checkBinding(db.raw);let record;try{record=await submissions.read(db.raw,receipt.conversation_id,receipt.request_id);}catch(cause){throw new WorkspaceSubmissionError('Input',cause);}if(record===null)throw new WorkspaceSubmissionError('Input',new SubmissionError('NotFound'));validateScope(record,receipt.resource_id);return record;}finally{await db.close();}});}catch(cause){if(cause instanceof WorkspaceSubmissionError)throw cause;throw new WorkspaceSubmissionError('Unavailable');}}
  prepare(models:AgentModelResolver,request:WorkspaceSubmissionRequest){return this.prepareWithCompactionFence(models,request,null);}
  async prepareWithCompactionFence(models:AgentModelResolver,request:WorkspaceSubmissionRequest,compactRevision:bigint|null):Promise<PreparedWorkspaceSubmission>{const[record,prepared]=await this.prepareOwned(models,request,compactRevision),model=prepared??await this.modelForRecord(models,record);return{record,model};}
  prepareOwned(models:AgentModelResolver,request:WorkspaceSubmissionRequest,compactRevision:bigint|null){return prepareOwned(this,models,request,compactRevision);}
@@ -108,7 +108,7 @@ export class WorkspaceSubmissionService{
  inspectWorkspaceStart(intent:WritingStartIntent){return startObservation.inspectWorkspaceStart(this,intent);}
  startConfirmed(...args:WithoutService<Parameters<typeof workspacePart0.startConfirmed>>){return workspacePart0.startConfirmed(this,...args);}
  startQueuedConfirmed(...args:WithoutService<Parameters<typeof workspacePart0.startQueuedConfirmed>>){return workspacePart0.startQueuedConfirmed(this,...args);}
- startTransportWithManuscript(...args:WithoutService<Parameters<typeof workspacePart0.startTransportWithManuscript>>){return workspacePart0.startTransportWithManuscript(this,...args);}
+ startTransportWithWorkspace(...args:WithoutService<Parameters<typeof workspacePart0.startTransportWithWorkspace>>){return workspacePart0.startTransportWithWorkspace(this,...args);}
  validateStart(...args:WithoutService<Parameters<typeof workspacePart0.validateStart>>){return workspacePart0.validateStart(this,...args);}
  startTransport(...args:WithoutService<Parameters<typeof workspacePart0.startTransport>>){return workspacePart0.startTransport(this,...args);}
  inspectQueuedStart(...args:WithoutService<Parameters<typeof workspacePart1.inspectQueuedStart>>){return workspacePart1.inspectQueuedStart(this,...args);}

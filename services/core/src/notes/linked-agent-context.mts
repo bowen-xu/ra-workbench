@@ -80,7 +80,7 @@ const GeometrySerde = defineSerde<readonly SourceRect[]>({kind: 'array', item: {
 export function validate(request: Request): void {
   if (request.readingNoteId === '00000000-0000-0000-0000-000000000000' || request.expectedRevision < 0n || request.expectedRevision > MAX_SAFE) throw new NoteContextError('InvalidInput');
 }
-export async function agentPreviewReadingNoteContext(store: AppStore, request: Request): Promise<NoteContextPreview> {
+export async function agentPreviewLinkedNoteContext(store: AppStore, request: Request): Promise<NoteContextPreview> {
   return {schemaVersion: 1, source: await materialize(store, request)};
 }
 /** Frozen evidence neither grants disclosure nor follows references into the library. */

@@ -89,7 +89,7 @@ export async function observeAddressRoots(
   if (providers === null) return undefined;
   const roots = extractAddressRoots(paths);
   if (roots.length === 0) return undefined;
-  const writingsKind = RESOURCE_KINDS.find(kind => providers.provider(kind)?.directory !== undefined);
+  const workspacesKind = RESOURCE_KINDS.find(kind => providers.provider(kind)?.directory !== undefined);
   const libraryKind = RESOURCE_KINDS.find(
     kind => providers.provider(kind)?.ownerNotes !== undefined && providers.provider(kind)?.label !== undefined,
   );
@@ -98,10 +98,10 @@ export async function observeAddressRoots(
     const key = `${root}:${id}`;
     if (root === 'writings') {
       const sessionKinds = store.sessionKinds();
-      if (writingsKind === undefined || sessionKinds?.provider(writingsKind) === null || sessionKinds === null) continue;
+      if (workspacesKind === undefined || sessionKinds?.provider(workspacesKind) === null || sessionKinds === null) continue;
       try {
         signal?.throwIfAborted();
-        await confirmBindingTarget(sessionKinds, {kind: writingsKind, resourceId: id});
+        await confirmBindingTarget(sessionKinds, {kind: workspacesKind, resourceId: id});
         answers.set(key, true);
       } catch (cause) {
         signal?.throwIfAborted();

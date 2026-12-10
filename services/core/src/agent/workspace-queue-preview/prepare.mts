@@ -1,4 +1,4 @@
-// Original writing_queue_preview/prepare.rs: decode first, freeze the complete normalized request.
+// Original workspace_queue_preview/prepare.rs: decode first, freeze the complete normalized request.
 import {defineSerde,writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {AgentModelResolver} from '../model.mts';

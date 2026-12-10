@@ -1,12 +1,12 @@
 // Original finite static file index dispatch and original source failure ownership.
 import type {Connection} from '../../storage/connection.mts';
 import type {FileVersion} from '@research-assistant/agent-core/workspace';
-import {isWorkspaceContextError,writingContextErrorMessage,type WorkspaceContextError} from '../workspace-context.mts';
+import {isWorkspaceContextError,workspaceContextErrorMessage,type WorkspaceContextError} from '../workspace-context.mts';
 import {WorkspaceSubmissionError} from '../workspace-submission.mts';
 import {Error as WorkspaceError} from '../workspace-submission/workspace.mts';
 import {NativeHostError} from '../../runtime-plugins/native/diagnostics.mts';
 import type {ExecutionWorkspaceSource} from '../execution-workspace-capture.mts';
-export class IndexFailure extends Error{constructor(readonly kind:'Original'|'Source',readonly original:WorkspaceContextError|NativeHostError){super(typeof original==='string'?writingContextErrorMessage(original):original.message,{cause:original});}map(original:(cause:WorkspaceContextError)=>WorkspaceError){if(this.kind==='Original'){if(!isWorkspaceContextError(this.original))throw this.original;return original(this.original);}if(!(this.original instanceof NativeHostError))throw this.original;return WorkspaceError.from(WorkspaceSubmissionError.fromNative(this.original));}}
+export class IndexFailure extends Error{constructor(readonly kind:'Original'|'Source',readonly original:WorkspaceContextError|NativeHostError){super(typeof original==='string'?workspaceContextErrorMessage(original):original.message,{cause:original});}map(original:(cause:WorkspaceContextError)=>WorkspaceError){if(this.kind==='Original'){if(!isWorkspaceContextError(this.original))throw this.original;return original(this.original);}if(!(this.original instanceof NativeHostError))throw this.original;return WorkspaceError.from(WorkspaceSubmissionError.fromNative(this.original));}}
 export class FileIndex{
  private constructor(private readonly value:ExecutionWorkspaceSource|null){}
  static original(source:ExecutionWorkspaceSource|null){return new FileIndex(source);}

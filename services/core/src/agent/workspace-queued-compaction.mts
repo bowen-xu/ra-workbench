@@ -1,4 +1,4 @@
-// Original writing_queued_compaction.rs: typed compact preparation, discovery, terminal acknowledgement.
+// Original workspace_queued_compaction: typed compact preparation, discovery, terminal acknowledgement.
 import {defineSerde, writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import {decodeJsonValue, isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {TurnOutcomeSerde, type TurnOutcome} from '@research-assistant/agent-core/protocol';

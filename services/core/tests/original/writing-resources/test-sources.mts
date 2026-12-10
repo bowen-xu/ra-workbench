@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {readTextFile} from '../../../src/scoped-text-files/legacy.mts';
 import {FileKindPolicyV1Serde,fileKindPolicyIsTextPath,type FileKindPolicyV1} from '@research-assistant/workbench-backend-sdk/writing-file';
 import type {ContextText} from '@research-assistant/agent-core/submission';
-import type {WorkspaceContextRequest,WritingContextSource} from '../../../src/agent/workspace-context.mts';
+import type {WorkspaceContextRequest,WorkspaceContextSource} from '../../../src/agent/workspace-context.mts';
 import type {FileVersion,WorkspaceIdentity} from '@research-assistant/agent-core/workspace';
 import type {ExecutionWorkspaceRequest,ExecutionWorkspaceSnapshot,ExecutionWorkspaceSource} from '../../../src/agent/execution-workspace-capture.mts';
 import {fromFiles} from '../../../src/agent/execution-workspace-capture/snapshot.mts';
@@ -22,7 +22,7 @@ export function source(): WorkspaceResourceSource {
 }
 
 /** Static Core-owned context source used by the original test fixture. */
-export function contextSource(): WritingContextSource {
+export function contextSource(): WorkspaceContextSource {
   return {selected: (connection, root, request) => readSelected(connection, root, request),
     currentFile: async (connection, root, manuscript, path) => readSelected(connection, root, {
       manuscriptId: manuscript,

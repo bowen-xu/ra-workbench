@@ -8,7 +8,7 @@ import {validatePath} from '@research-assistant/agent-core/workspace';
 import type {ContextText} from '@research-assistant/agent-core/submission';
 import type {Connection} from '../../storage/connection.mts';
 import type {AppStore} from '../../storage/index.mts';
-import {StaticManuscriptCatalog, type ContextCatalogSource, type WorkspaceCatalogReader} from '../context-catalog.mts';
+import {StaticWorkspaceCatalog, type ContextCatalogSource, type WorkspaceCatalogReader} from '../context-catalog.mts';
 import type {WorkspaceResourceSource, WorkspaceScope} from '../workspace-resources.mts';
 import {Error} from './error.mts';
 import {ResourceSerde, type Part, type Resource, type Selection, materialize} from './sources.mts';
@@ -45,7 +45,7 @@ export async function recommendNote(db: Connection, candidate: Selection, readin
   if (row === undefined || (reading ?? Boolean(row.reading))) return candidate;
   return {label: `笔记 · ${row.title}`, resource: {kind: 'noteGroup', resourceId: id, newMemberAccess: 'readWrite', groupAccess: 'readWrite', parts: [part(candidate.resource, '正文')]}};
 }
-export function search(source: ContextCatalogSource, db: Connection, query: string, writing: WorkspaceResourceSource | null, answered?: CatalogSearchAnswers): Promise<Selection[]> {const manuscripts = new StaticManuscriptCatalog(source, writing); return searchWithReaders(db, query, source.searchManuscripts === null ? null : manuscripts, answered);}
+export function search(source: ContextCatalogSource, db: Connection, query: string, writing: WorkspaceResourceSource | null, answered?: CatalogSearchAnswers): Promise<Selection[]> {const manuscripts = new StaticWorkspaceCatalog(source, writing); return searchWithReaders(db, query, source.searchWorkspaceResources === null ? null : manuscripts, answered);}
 export async function searchWithReaders(db: Connection, query: string, manuscripts: WorkspaceCatalogReader | null, answered?: CatalogSearchAnswers): Promise<Selection[]> {
   if (Buffer.byteLength(query) > 512) throw new Error('InvalidInput'); const rows: Selection[] = [];
   if (answered?.primaryGroups !== undefined) {
@@ -59,7 +59,7 @@ export async function searchWithReaders(db: Connection, query: string, manuscrip
   const noteRows = answered?.independentNotes ?? await pairs(db, "select id,title from note_pages n where status='active' and not exists(select 1 from reading_note_sources s where s.page_id=n.id) and instr(lower(title),lower(?1))>0 order by updated_at desc,id limit 60", [query]);
   for (const [id, title] of noteRows) {let identity; try {identity = normalizeUuid(id);} catch {throw new Error('Unavailable');} rows.push({label: `笔记 · ${title}`, resource: {kind: 'noteGroup', resourceId: id, parts: [part({kind: 'note', resourceId: identity}, '正文')], newMemberAccess: 'readWrite', groupAccess: 'readWrite'}});}
   if (answered?.directoryGroups !== undefined) rows.push(...answered.directoryGroups);
-  else if (manuscripts !== null) for (const [id, title] of await manuscripts.searchManuscripts(db, query)) {const parts: Part[] = []; for (const path of await manuscripts.listTextPaths(db, id)) {let identity; try {identity = normalizeUuid(id);} catch {throw new Error('Unavailable');} parts.push(part({kind: 'manuscriptFile', resourceId: identity, path}, path));} rows.push({label: title, resource: {kind: 'manuscript', resourceId: id, parts, newMemberAccess: 'readWrite', groupAccess: 'readWrite'}});}
+  else if (manuscripts !== null) for (const [id, title] of await manuscripts.searchWorkspaceResources(db, query)) {const parts: Part[] = []; for (const path of await manuscripts.listTextPaths(db, id)) {let identity; try {identity = normalizeUuid(id);} catch {throw new Error('Unavailable');} parts.push(part({kind: 'manuscriptFile', resourceId: identity, path}, path));} rows.push({label: title, resource: {kind: 'manuscript', resourceId: id, parts, newMemberAccess: 'readWrite', groupAccess: 'readWrite'}});}
   if (answered?.primaryGroups !== undefined) {const label = '全局阅读模板（新建草稿）'; if (query === '' || label.includes(query)) rows.push({label, resource: {kind: 'templateCatalog', resourceId: structured.TEMPLATE_CATALOG_ID, access: 'readOnly'}});}
   return rows;
 }

@@ -1,4 +1,4 @@
-// Original core/agent/writing_steer.rs, Workbench c54f796. Same-turn admission accepts no execution override.
+// Original core/agent/workspace_steer, Workbench c54f796. Same-turn admission accepts no execution override.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {UserInputSerde} from '@research-assistant/workbench-backend-sdk/agent-shapes';
 import type {UserInput} from '@research-assistant/agent-api';

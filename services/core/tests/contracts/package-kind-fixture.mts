@@ -145,7 +145,7 @@ function refusal(cause: unknown, fence: {readonly epoch: string; readonly positi
  * the host's own flow had, exercised through the routed path. Its refusals are declared as
  * the writing package declares them: the class, the phase and the cause the host's own
  * materialization reported for the same refusal. */
-async function prepareWriting(db: Connection, context: ParticipantContext, store: AppStore, participants: PluginParticipantRegistry, stated: Stated): Promise<{readonly epoch: string; readonly sqlFence: string; readonly receipt: boolean}> {
+async function prepareWorkspaceSubmission(db: Connection, context: ParticipantContext, store: AppStore, participants: PluginParticipantRegistry, stated: Stated): Promise<{readonly epoch: string; readonly sqlFence: string; readonly receipt: boolean}> {
   const request = stated.request, manuscript = request.context.manuscriptId;
   // Nothing is prepared again: the receipt of the request, then the record it settled.
   const settled = await participants.invoke(context, PARTICIPANT, 'lookupPreparation', {operationId: stated.requestId, family: stated.receipt.kind, version: stated.receipt.version, fingerprint: stated.receipt.fingerprint,
@@ -230,7 +230,7 @@ function preparationRunner(store: AppStore, read: <T>(operation: (db: Connection
         catch (cause) {throw refusal(cause, context.fence);} finally {await db.exec('ROLLBACK').catch(() => undefined);}
       }
       await db.exec('BEGIN IMMEDIATE');
-      try {asked(call.payload); const settled = await prepareWriting(db, context, store, participants, stated); await db.exec('COMMIT'); return settled;}
+      try {asked(call.payload); const settled = await prepareWorkspaceSubmission(db, context, store, participants, stated); await db.exec('COMMIT'); return settled;}
       catch (cause) {await db.exec('ROLLBACK'); throw refusal(cause, context.fence, stated.inputId !== undefined);}
     } finally {await guard.close();}
   };
@@ -250,4 +250,4 @@ export const withPreparation = (store: AppStore): AppStore => store.withSessionK
 
 /** The scope a test supplies directly where it holds the connection itself and so cannot ask before a transaction: the resource, a binding or a receipt naming it, or the scope of an application as its repository states it. Core's transaction checks its own records, and that the scope names the binding's resource. */
 type Named = Bound | {readonly manuscript: string};
-export const confirmedScope = (of: string | Named): ConfirmedWorkspace => ({resource: typeof of === 'string' ? of : 'manuscript' in of ? of.manuscript : of.manuscript_id});
+export const confirmedScope = (of: string | Named): ConfirmedWorkspace => ({resource: typeof of === 'string' ? of : 'manuscript' in of ? of.manuscript : of.resource_id});

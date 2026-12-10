@@ -59,7 +59,7 @@ export class NoteChildTool extends ToolExecutor {
     try {
       const response = this.context.resource.kind === 'page'
         ? await commands.spawnNoteChildWithId(this.context.store, this.context.catalog, this.context.models, this.context.sessions, {parentConversationId: this.context.parentConversationId, parentTurnId: this.context.parentTurnId, pageId: this.context.resource.id(), prompt: args.prompt, approvedServers}, child)
-        : await commands.spawnReadingNoteChildWithId(this.context.store, this.context.catalog, this.context.models, this.context.sessions, {parentConversationId: this.context.parentConversationId, parentTurnId: this.context.parentTurnId, readingNoteId: this.context.resource.id(), prompt: args.prompt, approvedServers}, child);
+        : await commands.spawnLinkedNoteChildWithId(this.context.store, this.context.catalog, this.context.models, this.context.sessions, {parentConversationId: this.context.parentConversationId, parentTurnId: this.context.parentTurnId, readingNoteId: this.context.resource.id(), prompt: args.prompt, approvedServers}, child);
       return {content: Buffer.from(commands.ResponseSerde.encode(response)).toString('utf8'), is_error: false};
     } catch (cause) {
       if (cause instanceof RunError) throw cause;

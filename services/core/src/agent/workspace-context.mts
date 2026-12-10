@@ -12,7 +12,7 @@ export interface WorkspaceContextRequest {
   readonly "files": readonly (WorkspaceContextFile)[];
 }
 
-export const WritingContextRequestSerde: Serde<WorkspaceContextRequest> = defineSerde<WorkspaceContextRequest>({kind:'struct',denyUnknown:true,fields:{
+export const WorkspaceContextRequestSerde: Serde<WorkspaceContextRequest> = defineSerde<WorkspaceContextRequest>({kind:'struct',denyUnknown:true,fields:{
   "manuscriptId": {shape: {kind: 'uuid'}},
   "files": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => WritingContextFileSerde.shape}}}
 }});
@@ -21,7 +21,7 @@ export interface WorkspaceContextFile {
   readonly "relativePath": string;
   readonly "expectedDiskSha256": string;
   readonly "buffer": (WorkspaceContextBuffer | null);
-  readonly "selection": (WritingContextSelection | null);
+  readonly "selection": (WorkspaceContextSelection | null);
 }
 
 export const WritingContextFileSerde: Serde<WorkspaceContextFile> = defineSerde<WorkspaceContextFile>({kind:'struct',denyUnknown:true,fields:{
@@ -41,12 +41,12 @@ export const WritingContextBufferSerde: Serde<WorkspaceContextBuffer> = defineSe
   "text": {shape: {kind: 'string'}}
 }});
 
-export interface WritingContextSelection {
+export interface WorkspaceContextSelection {
   readonly "startUtf16": bigint;
   readonly "endUtf16": bigint;
 }
 
-export const WritingContextSelectionSerde: Serde<WritingContextSelection> = defineSerde<WritingContextSelection>({kind:'struct',denyUnknown:true,fields:{
+export const WritingContextSelectionSerde: Serde<WorkspaceContextSelection> = defineSerde<WorkspaceContextSelection>({kind:'struct',denyUnknown:true,fields:{
   "startUtf16": {shape: {kind: 'usize'}},
   "endUtf16": {shape: {kind: 'usize'}}
 }});
@@ -64,7 +64,7 @@ export const WritingContextErrorSerde: Serde<WorkspaceContextError> = defineSerd
 {name:"budget",shape:{kind:'unit'},unit:true}
 ]});
 
-export function writingContextErrorMessage(value:WorkspaceContextError):string{
+export function workspaceContextErrorMessage(value:WorkspaceContextError):string{
  if(value==="invalidInput")return "invalid writing context selection";
  if(value==="conflict")return "writing context changed; refresh its snapshot";
  if(value==="unavailable")return "writing context source unavailable";
@@ -74,7 +74,7 @@ export function writingContextErrorMessage(value:WorkspaceContextError):string{
 
 export type SelectedWritingContext = (db: Connection, root: string, request: WorkspaceContextRequest) => Promise<readonly ContextText[]>;
 export type CurrentWritingFile = (db: Connection, root: string, manuscript: string, path: string) => Promise<readonly ContextText[]>;
-export interface WritingContextSource {selected: SelectedWritingContext; currentFile: CurrentWritingFile}
+export interface WorkspaceContextSource {selected: SelectedWritingContext; currentFile: CurrentWritingFile}
 export type ContextNeed = unknown;
 /** Suspensions throw the unique Flow<WorkspaceContextError,ContextNeed>; owners settle SQL before awaiting. */
 export type ContextRead<T> = Promise<T>;

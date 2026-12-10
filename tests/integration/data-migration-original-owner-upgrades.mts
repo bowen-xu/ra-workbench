@@ -32,7 +32,7 @@ test('deployed_216_pending_claim_survives_failed_upgrade_and_reopen_without_inte
 test('deleted_workspace_gc_upgrades_229_and_reopens_without_losing_data',async()=>{
  const file=await filename();let db=await sqlite3.open(file);await migrateThrough(db,229);await backfillMigrationChecksums(db);await db.run("insert into agent_conversations(id,title) values('existing','Preserved')");const checksum=await value(db,'select sha256 from migration_checksums where version=229');
  await db.exec("create trigger reject_230 before insert on schema_migrations when new.version=230 begin select raise(abort,'synthetic migration failure');end;");await assert.rejects(migrate(db));assert.equal(await value(db,"select count(*) from sqlite_schema where name='agent_deleted_workspace_gc'"),0);await db.close();
- db=await sqlite3.open(file);await db.exec('drop trigger reject_230;');await migrate(db);await db.run("insert into agent_deleted_workspace_gc(operation_id,conversation_id,turn_id,manuscript_id,lease_id) values('o','c','t','m','l')");await db.close();
+ db=await sqlite3.open(file);await db.exec('drop trigger reject_230;');await migrate(db);await db.run("insert into agent_deleted_workspace_gc(operation_id,conversation_id,turn_id,resource_id,lease_id) values('o','c','t','m','l')");await db.close();
  db=await sqlite3.open(file);await migrate(db);assert.equal(await count(db,'agent_deleted_workspace_gc'),1);assert.equal(await value(db,"select title from agent_conversations where id='existing'"),'Preserved');assert.equal(await value(db,'select sha256 from migration_checksums where version=229'),checksum);await db.close();
 });
 test('object_staging_upgrade_validates_identifiers_and_retains_unowned_intents',async()=>{

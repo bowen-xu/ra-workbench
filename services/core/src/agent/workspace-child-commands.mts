@@ -1,5 +1,5 @@
 import {isJsonObject} from '@research-assistant/agent-core/primitives';
-// Original core/agent/writing_child_commands.rs, c54f796. Children use the ordinary frozen writing submission/runner.
+// Original core/agent/workspace_child_commands, c54f796. Children use the ordinary frozen workspace submission/runner.
 import {randomUUID} from 'node:crypto';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -42,8 +42,8 @@ function objectFields(value:JsonValue):Record<string,JsonValue>{if(!isJsonObject
 export {WorkspaceChildError as Error};
 export const ErrorSerde = defineSerde<WorkspaceChildError>({kind: 'custom', read() {throw new Error('writing child error is serialize-only');}, write(value) {return (value as WorkspaceChildError).toJSON();}});
 export const agentSpawnWritingChild = (store: AppStore, catalog: SqliteConversationCatalog, service: WorkspaceSubmissionService, models: AgentModelResolver, sessions: AgentSessionService, request: Request): Promise<Response> => spawnWritingChild(store, catalog, service, models, sessions, request);
-export async function spawnWritingChild(store: AppStore, catalog: SqliteConversationCatalog, service: WorkspaceSubmissionService, models: AgentModelResolver, sessions: AgentSessionService, request: Request): Promise<Response> {return spawnWritingChildWithId(store, catalog, service, models, sessions, request, randomUUID());}
-export async function spawnWritingChildWithId(store: AppStore, catalog: SqliteConversationCatalog, service: WorkspaceSubmissionService, models: AgentModelResolver, sessions: AgentSessionService, request: Request, childId: string): Promise<Response> {
+export async function spawnWritingChild(store: AppStore, catalog: SqliteConversationCatalog, service: WorkspaceSubmissionService, models: AgentModelResolver, sessions: AgentSessionService, request: Request): Promise<Response> {return spawnWorkspaceChildWithId(store, catalog, service, models, sessions, request, randomUUID());}
+export async function spawnWorkspaceChildWithId(store: AppStore, catalog: SqliteConversationCatalog, service: WorkspaceSubmissionService, models: AgentModelResolver, sessions: AgentSessionService, request: Request, childId: string): Promise<Response> {
   const parent = request.parentConversationId as ConversationId; let active;
   try {active = sessions.tasks().hasActive(parent);} catch {throw new WorkspaceChildError('ExecutionUnavailable');}
   if (!active) throw new WorkspaceChildError('ParentNotRunning');
@@ -75,8 +75,8 @@ export async function spawnWritingChildWithId(store: AppStore, catalog: SqliteCo
   const [parentSpec, childSpec] = runtime.boundedSpecs({parent_conversation_id: request.parentConversationId, child_conversation_id: childId, parent_context_snapshot_id: parentRecord.context_snapshot_id, child_context_snapshot_id: childRecord.context_snapshot_id, parent_depth: bounds.depth, parent_model_calls: bounds.model_calls, parent_tool_calls: bounds.tool_calls, child_model_calls: childModelCalls, child_tool_calls: childToolCalls, parent_approved_servers: new Set(spawn.approved_servers), child_approved_servers: new Set(spawn.approved_servers)});
   try {validateChild(parentSpec, childSpec);} catch {try {await runtime.failAndArchive(store, catalog, childId, requestId);} catch (cause) {throw new WorkspaceChildError('ArchiveMutation', cause);} throw new WorkspaceChildError('ExecutionUnavailable');}
   try {await runtime.persistRunning(store, childSpec);} catch {try {await runtime.failAndArchive(store, catalog, childId, requestId);} catch (cause) {throw new WorkspaceChildError('ArchiveMutation', cause);} throw new WorkspaceChildError('StorageUnavailable');}
-  let prepared; try {prepared = await service.restore(models, {conversation_id: childId, request_id: requestId, manuscript_id: request.manuscriptId});} catch {try {await runtime.failAndArchive(store, catalog, childId, requestId);} catch (cause) {throw new WorkspaceChildError('ArchiveMutation', cause);} throw new WorkspaceChildError('ChildPreparationUnavailable');}
-  const confirmation: WorkspaceExecutionConfirmation = {receipt: {conversation_id: childId, request_id: requestId, manuscript_id: request.manuscriptId}, contextSnapshotId: childRecord.context_snapshot_id, model: structuredClone(childRecord.input.model)}; let admission;
+  let prepared; try {prepared = await service.restore(models, {conversation_id: childId, request_id: requestId, resource_id: request.manuscriptId});} catch {try {await runtime.failAndArchive(store, catalog, childId, requestId);} catch (cause) {throw new WorkspaceChildError('ArchiveMutation', cause);} throw new WorkspaceChildError('ChildPreparationUnavailable');}
+  const confirmation: WorkspaceExecutionConfirmation = {receipt: {conversation_id: childId, request_id: requestId, resource_id: request.manuscriptId}, contextSnapshotId: childRecord.context_snapshot_id, model: structuredClone(childRecord.input.model)}; let admission;
   try {admission = await service.startConfirmed(sessions, prepared, confirmation, profile);} catch {try {await runtime.failAndArchive(store, catalog, childId, requestId);} catch (cause) {throw new WorkspaceChildError('ArchiveMutation', cause);} throw new WorkspaceChildError('ChildAdmissionUnavailable');}
   if (admission.kind !== 'Started') {try {await runtime.failAndArchive(store, catalog, childId, requestId);} catch (cause) {throw new WorkspaceChildError('ArchiveMutation', cause);} throw new WorkspaceChildError('ExecutionUnavailable');}
   const owned = admission.owned, tracking = new runtime.TrackingFailure(childId, requestId, owned.turn_id, childRecord.context_snapshot_id);
@@ -90,9 +90,9 @@ export async function resumeWritingChild(store: AppStore, catalog: SqliteConvers
   profile.limits = withCallBudget(profile.limits, BigInt(childRecord.model_calls), BigInt(childRecord.tool_calls));
   if (profile.limits.model_calls === 0n || profile.limits.tool_calls === 0n) throw new WorkspaceChildError('RecoveryUnavailable');
   let claimed; try {claimed = await runtime.claimResume(store, childConversationId);} catch {throw new WorkspaceChildError('StorageUnavailable');} if (!claimed) throw new WorkspaceChildError('RecoveryUnavailable');
-  // Original writing retry deliberately supplies |_, _| Ok(()): no additional host scope rows are copied here.
+  // Original workspace retry deliberately supplies |_, _| Ok(()): no additional host scope rows are copied here.
   let retry; try {retry = await runtime.createRetrySubmission(store, childConversationId, record, async () => {});} catch {await runtime.releaseResume(store, childConversationId); throw new WorkspaceChildError('RecoverySubmissionUnavailable');}
-  const receipt: WorkspaceSubmissionReceipt = {conversation_id: childConversationId, request_id: retry.request_id, manuscript_id: manuscriptId}; let prepared;
+  const receipt: WorkspaceSubmissionReceipt = {conversation_id: childConversationId, request_id: retry.request_id, resource_id: manuscriptId}; let prepared;
   try {prepared = await service.restore(models, receipt);} catch {await runtime.releaseResume(store, childConversationId); throw new WorkspaceChildError('RecoveryRestoreUnavailable');}
   const confirmation: WorkspaceExecutionConfirmation = {receipt, contextSnapshotId: retry.context_snapshot_id, model: structuredClone(retry.input.model)}; let admission;
   try {admission = await service.startConfirmed(sessions, prepared, confirmation, profile);} catch (cause) {

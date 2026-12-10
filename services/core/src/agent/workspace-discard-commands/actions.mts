@@ -1,4 +1,4 @@
-// Original writing_discard_commands/actions.rs: exact reviewed inventory and retained operation.
+// Original workspace_discard_commands/actions.rs: exact reviewed inventory and retained operation.
 import {createHash, randomUUID} from 'node:crypto';
 import {ownedValueEqual} from '@research-assistant/agent-core/primitives';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';

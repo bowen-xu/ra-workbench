@@ -1,4 +1,4 @@
-// Original agent/writing_instructions.rs, c54f796: trusted source selection freezes instructions, not disclosure grants.
+// Original agent/workspace_instructions, c54f796: trusted source selection freezes instructions, not disclosure grants.
 import {realpath} from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';

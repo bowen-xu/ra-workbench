@@ -54,7 +54,7 @@ test('citation_key_upgrade_preserves_deployed_173_and_reopens', async t => {
   await oldSchema(db, 174); const oldChecksums = await checksums(db);
   await db.run("insert into research_projects(id,title,summary,created_at) values ('p','Project','','now')", []);
   await db.run("insert into manuscripts(id,project_id,title,created_at,updated_at) values ('m','p','Manuscript','now','now')", []);
-  await db.run("insert into manuscript_bibliography_entries(id,manuscript_id,citation_key,original_key,original_bibtex,imported_draft_json,bibtex_entry) values ('entry','m','key','key','original','{}','canonical')", []);
+  await db.run("insert into manuscript_bibliography_entries(id,resource_id,citation_key,original_key,original_bibtex,imported_draft_json,bibtex_entry) values ('entry','m','key','key','original','{}','canonical')", []);
   await migrate(db); await db.close(); db = await openDatabase(filename); await migrate(db); await preservedChecksums(db, oldChecksums);
   assert.equal(await cell(db, "select citation_key from manuscript_bibliography_entries where id='entry'"), 'key'); await db.run("insert into manuscript_citation_key_bases values ('m','entry','key')", []);
   await db.close(); await fs.rm(root, {recursive: true});

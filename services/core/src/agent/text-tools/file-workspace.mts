@@ -1,4 +1,4 @@
-// Borrow the writing turn's existing lazy native owner, never allocate another lease.
+// Borrow the workspace turn's existing lazy native owner, never allocate another lease.
 import type {Binding} from '../repository/execution-workspaces.mts';
 import type {WorkspaceShellHost} from '../shell-tools/workspace-host.mts';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';

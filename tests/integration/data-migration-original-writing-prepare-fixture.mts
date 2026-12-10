@@ -25,7 +25,7 @@ export class WritingPreparationFixture {
  get sourceFile(){return path.join(this.store.workspaceResourceDirectory(),this.intent.manuscript(),'source/main.tex');}
  sourceFor(intent:WorkspacePrepareIntent){return new WorkspacePrepareSource(this.store.clone(),toWritingSubmissionRequest(intent.request),{identity:{providerId:'deepseek',modelId:'fixture-model',revision:null},reasoningEffort:null,serviceTier:null},confirmedScope(intent.request.context.manuscriptId));}
  source(){return this.sourceFor(this.intent);}
- prepare(){return this.db.prepareWriting(this.intent,this.source());}
+ prepare(){return this.db.prepareWorkspaceSubmission(this.intent,this.source());}
  count(table:string){return this.db.raw.run(sql=>count(sql,table));}
  trace(){return this.db.raw.run(sql=>value(sql,"select status from concept_retrieval_traces where id='prepare-trace'"));}
  proof(){return this.db.raw.run(sql=>sql.get('select fingerprint,epoch,sql_fence_position,result_json from data_sql_operation_receipts where operation_id=?1',this.intent.operation()));}

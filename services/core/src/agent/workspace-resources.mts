@@ -1,4 +1,4 @@
-// Original agent/writing_resources.rs, c54f796: fixed locator and finite queries borrow caller-owned SQL.
+// Original agent/workspace_resources, c54f796: fixed locator and finite queries borrow caller-owned SQL.
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {AppStore} from '../storage/index.mts';
 import type {Connection} from '../storage/connection.mts';

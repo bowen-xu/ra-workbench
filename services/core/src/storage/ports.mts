@@ -1,6 +1,6 @@
 import type {AppStoreApplication} from './application.mts';
 import type {ModelTransformSource} from '../plugin-data/model-transforms.mts';
-import type {WritingContextSource} from '../agent/workspace-context.mts';
+import type {WorkspaceContextSource} from '../agent/workspace-context.mts';
 import type {WorkspaceResourceSource} from '../agent/workspace-resources.mts';
 import type {RetrievalTraceSource} from '../agent/retrieval-context.mts';
 import type {ContextCatalogSource} from '../agent/context-catalog.mts';
@@ -34,7 +34,7 @@ export interface AppStoreSources {
   readonly sqlConnectionFactory?: ConnectionFactory;
   /** Borrowed App owner; it must outlive every connection and projection callback. */
   readonly noteProjectionRuntime?: ProjectionRuntime;
-  workspaceContextSource?: WritingContextSource;
+  workspaceContextSource?: WorkspaceContextSource;
   workspaceResourceSource?: WorkspaceResourceSource;
   retrievalTraceSource?: RetrievalTraceSource;
   contextCatalogSource: ContextCatalogSource;

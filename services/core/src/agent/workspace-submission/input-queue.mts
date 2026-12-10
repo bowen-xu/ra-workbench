@@ -1,4 +1,4 @@
-// Original writing_submission/input_queue.rs: scope checks stay inside the shared transaction.
+// Original workspace_submission/input_queue.rs: scope checks stay inside the shared transaction.
 import {WorkspaceSubmissionError, type WorkspaceSubmissionService} from '../workspace-submission.mts';
 import {confirmScope, unbound, type ConfirmedScope} from './scope.mts';
 import {QueueStorageError} from '../repository/input-queue/error.mts';

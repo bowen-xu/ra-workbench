@@ -1,4 +1,4 @@
-// Recheck current host binding and immutable manuscript scope inside steering admission/recovery.
+// Recheck current host binding and immutable workspace resource scope inside steering admission/recovery.
 import {validateScope,WorkspaceSubmissionError,type WorkspaceSubmissionService} from '../workspace-submission.mts';
 import {confirmScope, unbound, type ConfirmedScope, type Service} from './scope.mts';
 import {SqliteSteeringStore} from '../repository/steering.mts';

@@ -1,4 +1,4 @@
-// Original writing_review_commands.rs: read-only changes never grant tool or write access.
+// Original workspace_review_commands: read-only changes never grant tool or write access.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {MAX_FILE_BYTES, validatePath, type FileVersion, type FileChange, type FileChangeKind} from '@research-assistant/agent-core/workspace';
 import type {AppStore} from '../storage/index.mts';

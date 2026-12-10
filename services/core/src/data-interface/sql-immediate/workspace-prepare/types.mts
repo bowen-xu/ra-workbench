@@ -10,7 +10,7 @@ import type {PrepareRequest} from '../../../agent/workspace-submission-commands.
 import type {FrozenWorkspaceModel, WorkspaceSubmissionRequest} from '../../../agent/workspace-submission.mts';
 import type {AppStore} from '../../../storage/app-store.mts';
 import type {ConfirmedWorkspace} from '../../../agent/repository/execution-workspaces.mts';
-export const WRITING_PREPARE_FAMILY = 'agent.writing.submission.prepare';
+export const WORKSPACE_PREPARE_FAMILY = 'agent.writing.submission.prepare';
 export class WorkspacePrepareIntent {
   constructor(readonly request: PrepareRequest, readonly compactRevision: bigint | null) {}
   operation(): string {return this.request.requestId;}
@@ -33,6 +33,6 @@ export function identity(command: WorkspacePrepareIntent): ReceiptIdentity {
     const purpose = command.compactRevision === null ? {type: 'regular'} : {type: 'compact', expectedRevision: command.compactRevision};
     bytes = encodeCanonicalJsonValue({schemaVersion: 1n, request: decodeJsonValue(PrepareRequestSerde.encode(command.request)), purpose});
   } catch {throw new SqlImmediateFailure('Domain', new CatalogError('InvalidInput'));}
-  return {operationId: command.operation(), kind: WRITING_PREPARE_FAMILY, version: 1,
+  return {operationId: command.operation(), kind: WORKSPACE_PREPARE_FAMILY, version: 1,
     fingerprint: createHash('sha256').update('agent.writing.submission.prepare:1:').update(bytes).digest()};
 }

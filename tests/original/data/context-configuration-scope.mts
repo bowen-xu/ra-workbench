@@ -33,7 +33,7 @@ function domain(kind:string):(error:unknown)=>boolean{return error=>error instan
 
 test('actual_scope_saves_original_configuration_and_reads_live_members_with_original_permissions',ignored,async()=>{
  const f=await ConfigurationFixture.create(),{id,intent}=await manuscript(f),scope=await scopeFor(await binding());scope.available();
- const store=(await AppStore.forTestDatabase(f.db,path.join(path.dirname(f.file),'objects'))).withoutStaticWritingContextSources().withNativeWritingContext(await binding());assert.equal(store.workspaceResourceSource(),null);
+ const store=(await AppStore.forTestDatabase(f.db,path.join(path.dirname(f.file),'objects'))).withoutStaticWorkspaceContextSources().withNativeWritingContext(await binding());assert.equal(store.workspaceResourceSource(),null);
  const proof=await configuration.saveConfigurationProven(store,intent);assert.equal(proof.operationId,intent.operationId);
  const replay=await f.db.saveContextConfigurationWithScope(intent,WorkspaceScope.Native(scope));assert.equal(replay.operationId,intent.operationId);
  const group=resource(intent);await f.db.withGuard(async guard=>{

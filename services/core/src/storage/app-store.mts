@@ -45,7 +45,7 @@ interface SharedStoreState {
   readonly connection: SharedDatabase;
   readonly contentIo: AsyncRwLock;
   readonly retained: Set<string>;
-  readonly bibliographyIo: AsyncMutex<void>;
+  readonly publicationIo: AsyncMutex<void>;
   readonly proofs: PublicationProofCache;
   readonly textPatchBoot: string;
   readonly systemDocumentApprovals: Approvals;
@@ -130,7 +130,7 @@ export class AppStore {
       registerDeleteListeners(prepared.connection, plugins, pluginSchemas);
       database = await Database.open(prepared.connection, logPath, prepared.log, undefined, extentAccount);
       return new AppStore(paths, ports, {connection: database, pluginSchemas, pluginDataSelection, contentIo: new AsyncRwLock(), retained: new Set(),
-        bibliographyIo: new AsyncMutex(undefined), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), dataEnvironment});
+        publicationIo: new AsyncMutex(undefined), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), dataEnvironment});
     } catch (cause) {
       const errors: unknown[] = [cause];
       if (database !== undefined) {
@@ -152,12 +152,12 @@ export class AppStore {
   static async forTestDatabase(connection: SharedDatabase, contentDirectory: string): Promise<AppStore> {
     const {attach} = await import('./runtime-test-sources.mts');
     const {sources: coreSources} = await import('../app/core-sources.mts');
-    const {source: testWritingResourceSource, contextSource: testWritingContextSource, workspaceSource: testWritingWorkspaceSource} = await import('../../tests/original/writing-resources/test-sources.mts');
+    const {source: testWorkspaceResourceSource, contextSource: testWorkspaceContextSource, workspaceSource: testExecutionWorkspaceSource} = await import('../../tests/original/writing-resources/test-sources.mts');
     const dataDirectory = path.dirname(contentDirectory); const selected: AppStoreSources = {...coreSources()};
     const store = new AppStore({dataDirectory, agentConfigurationDirectory: path.join(dataDirectory, 'test-config')},
-      {...selected, workspaceContextSource: testWritingContextSource(), workspaceResourceSource: testWritingResourceSource(), executionWorkspaceSource: testWritingWorkspaceSource(),
+      {...selected, workspaceContextSource: testWorkspaceContextSource(), workspaceResourceSource: testWorkspaceResourceSource(), executionWorkspaceSource: testExecutionWorkspaceSource(),
         textEditors: new EditorBarrier(), workspaceDeliveryTools: new DeliveryTools()},
-      {connection, contentIo: new AsyncRwLock(), retained: new Set(), bibliographyIo: new AsyncMutex(undefined),
+      {connection, contentIo: new AsyncRwLock(), retained: new Set(), publicationIo: new AsyncMutex(undefined),
         pluginSchemas: new Map(), pluginDataSelection: {complete: false, keys: new Map()}, proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), dataEnvironment: undefined});
     // The test may supply objects outside the conventional path, as before.
     store.testContentDirectory = contentDirectory;
@@ -166,14 +166,14 @@ export class AppStore {
     return withScope(await attach(store));
   }
   private testContentDirectory: string | undefined;
-  setTestWritingDeliveryTools(tools: DeliveryTools): void {this.ports.workspaceDeliveryTools = tools;}
+  setTestWorkspaceDeliveryTools(tools: DeliveryTools): void {this.ports.workspaceDeliveryTools = tools;}
   withTestContextCatalogSource(source: NonNullable<AppStoreSources['contextCatalogSource']>): AppStore {const copy = this.clone(); copy.ports.contextCatalogSource = source; return copy;}
-  withoutStaticWritingContextSources(): AppStore {
+  withoutStaticWorkspaceContextSources(): AppStore {
     const copy = this.clone();
     delete copy.ports.workspaceContextSource; delete copy.ports.workspaceResourceSource;
-    copy.ports.contextCatalogSource = {...copy.ports.contextCatalogSource, searchManuscripts: null}; return copy;
+    copy.ports.contextCatalogSource = {...copy.ports.contextCatalogSource, searchWorkspaceResources: null}; return copy;
   }
-  withoutStaticWritingWorkspaceSource(): AppStore {const copy = this.clone(); delete copy.ports.executionWorkspaceSource; return copy;}
+  withoutStaticExecutionWorkspaceSource(): AppStore {const copy = this.clone(); delete copy.ports.executionWorkspaceSource; return copy;}
   async connection(): Promise<DatabaseGuard> {
     try {return await this.shared.connection.lock();}
     catch (cause) {if (!(cause instanceof DataError)) throw cause; throw new StorageError('DataInterface', '', cause);}
@@ -224,15 +224,15 @@ export class AppStore {
     try {void Promise.resolve(this.ports.events?.emit(name, payload)).catch(() => undefined);}
     catch { /* Original let _ = emit: delivery failure does not undo committed data. */ }
   }
-  bibliographyIo() {return this.shared.bibliographyIo.acquire();}
+  publicationIo() {return this.shared.publicationIo.acquire();}
   contentRead() {return this.shared.contentIo.read();}
   contentWrite() {return this.shared.contentIo.write();}
   contentDirectory(): string {return this.testContentDirectory ?? path.join(this.paths.dataDirectory, 'objects');}
   pdfObjects(): PdfObjectStore {return PdfObjectStore.forDirectory(this.contentDirectory());}
   workspaceResourceDirectory(): string {return path.join(this.paths.dataDirectory, 'manuscripts');}
-  manuscriptFiles(id: string): ScopedTextFiles {return new ScopedTextFiles(this.workspaceResourceDirectory(), id);}
+  workspaceScopedFiles(id: string): ScopedTextFiles {return new ScopedTextFiles(this.workspaceResourceDirectory(), id);}
   semanticIndexDirectory(): string {return path.join(this.paths.dataDirectory, 'semantic-indexes');}
-  writingCacheDirectory(): string {return path.join(this.paths.dataDirectory, 'cache', 'writing');}
+  workspaceCacheDirectory(): string {return path.join(this.paths.dataDirectory, 'cache', 'writing');}
   agentConfigurationDirectory(): string {return this.paths.agentConfigurationDirectory;}
   agentWorkspaceDirectory(): string {return path.join(this.paths.dataDirectory, 'agent-workspaces');}
   dataDirectory(): string {return this.paths.dataDirectory;}
@@ -256,9 +256,9 @@ export class AppStore {
   }
   retainContentForSession(hash: string): void {this.shared.retained.add(hash);}
   isContentSessionRetained(hash: string): boolean {return this.shared.retained.has(hash);}
-  bibliographyPublicationIsCurrent(id: string, fingerprint: Uint8Array): boolean {return this.shared.proofs.contains(id, fingerprint);}
-  invalidateBibliographyPublication(id: string): void {this.shared.proofs.invalidate(id);}
-  recordBibliographyPublication(id: string, fingerprint: Uint8Array): void {this.shared.proofs.record(id, fingerprint);}
+  publicationProofIsCurrent(id: string, fingerprint: Uint8Array): boolean {return this.shared.proofs.contains(id, fingerprint);}
+  invalidatePublicationProof(id: string): void {this.shared.proofs.invalidate(id);}
+  recordPublicationProof(id: string, fingerprint: Uint8Array): void {this.shared.proofs.record(id, fingerprint);}
   publicationProofs(): PublicationProofs {return new PublicationProofs(this.shared.proofs);}
   contextSourceProviders(): ContextSourceProviders | null {return this.ports.contextSourceProviders ?? null;}
   withContextSourceProviders(providers: ContextSourceProviders | undefined): AppStore {const store = this.clone(); if (providers === undefined) delete store.ports.contextSourceProviders; else store.ports.contextSourceProviders = providers; return store;}
@@ -287,38 +287,38 @@ export class AppStore {
   retrievalTraceSource() {return this.ports.retrievalTraceSource ?? null;}
   contextCatalogSource() {return this.ports.contextCatalogSource;}
   workspaceResourceSource() {return this.ports.workspaceResourceSource ?? null;}
-  writingSourceDirectory() {return this.ports.workspaceResourceSource?.sourceDirectory ?? null;}
+  workspaceSourceDirectory() {return this.ports.workspaceResourceSource?.sourceDirectory ?? null;}
   executionWorkspaceSource() {return this.ports.executionWorkspaceSource ?? null;}
   workspaceCheckpointSource() {return this.ports.executionWorkspaceSource?.readCheckpoint ?? null;}
-  snapshotWritingWorkspaceIn(database: Connection, root: string, scope: WorkspaceIdentity, request: ExecutionWorkspaceRequest,
+  snapshotExecutionWorkspaceIn(database: Connection, root: string, scope: WorkspaceIdentity, request: ExecutionWorkspaceRequest,
     authorize: (scope: WorkspaceIdentity, manuscript: string) => void) {
     authorize(scope, request.manuscriptId);
     const source = this.ports.executionWorkspaceSource;
     if (!source) throw 'unavailable' satisfies WorkspaceContextError;
     return source.snapshot(database, root, scope, request);
   }
-  checkAbsentWritingFile(root: string, manuscript: string, filename: string) {return checkAbsent(root, manuscript, filename);}
-  checkUnregisteredWritingFileIn(database: Connection, manuscript: string, filename: string) {
+  checkAbsentWorkspaceFile(root: string, manuscript: string, filename: string) {return checkAbsent(root, manuscript, filename);}
+  checkUnregisteredWorkspaceFileIn(database: Connection, manuscript: string, filename: string) {
     const source = this.ports.executionWorkspaceSource; if (!source) throw 'unavailable' satisfies WorkspaceContextError;
     return source.checkUnregistered(database, manuscript, filename);
   }
-  checkRegisteredWritingFileIn(database: Connection, manuscript: string, filename: string, before: FileVersion) {
+  checkRegisteredWorkspaceFileIn(database: Connection, manuscript: string, filename: string, before: FileVersion) {
     const source = this.ports.executionWorkspaceSource; if (!source) throw 'unavailable' satisfies WorkspaceContextError;
     return source.checkRegistered(database, manuscript, filename, before);
   }
-  registerCreatedWritingFileIn(database: Connection, manuscript: string, filename: string, version: FileVersion) {
+  registerCreatedWorkspaceFileIn(database: Connection, manuscript: string, filename: string, version: FileVersion) {
     const source = this.ports.executionWorkspaceSource; if (!source) throw 'unavailable' satisfies WorkspaceContextError;
     return source.registerCreated(database, manuscript, filename, version);
   }
-  updateRegisteredWritingFileIn(database: Connection, manuscript: string, filename: string, before: FileVersion, after: FileVersion | null) {
+  updateRegisteredWorkspaceFileIn(database: Connection, manuscript: string, filename: string, before: FileVersion, after: FileVersion | null) {
     const source = this.ports.executionWorkspaceSource; if (!source) throw 'unavailable' satisfies WorkspaceContextError;
     return source.updateRegistered(database, manuscript, filename, before, after);
   }
-  materializeWritingContextIn(database: Connection, request: WorkspaceContextRequest) {
+  materializeWorkspaceContextIn(database: Connection, request: WorkspaceContextRequest) {
     if (!this.ports.workspaceContextSource) throw 'unavailable' satisfies WorkspaceContextError;
     return this.ports.workspaceContextSource.selected(database, this.workspaceResourceDirectory(), request);
   }
-  materializeCurrentWritingFileIn(database: Connection, manuscript: string, filename: string) {
+  materializeCurrentWorkspaceFileIn(database: Connection, manuscript: string, filename: string) {
     if (!this.ports.workspaceContextSource) throw 'unavailable' satisfies WorkspaceContextError;
     return this.ports.workspaceContextSource.currentFile(database, this.workspaceResourceDirectory(), manuscript, filename);
   }

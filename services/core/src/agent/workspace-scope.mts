@@ -11,7 +11,7 @@ import {field} from './text-tools/json.mts';
 /** A service, as the scope needs it: its store. */
 export interface Service {readonly store: AppStore}
 /** A binding or a receipt: the conversation and the resource it names. */
-export interface Bound {readonly conversation_id: string; readonly manuscript_id: string}
+export interface Bound {readonly conversation_id: string; readonly resource_id: string}
 /** The scope a transaction over an execution workspace is given: the resource the package confirmed. */
 export interface ConfirmedScope {readonly resource: string}
 /** The scope of Core's own recovery of a resource. No package is asked: recovery runs at startup, before any package can answer, and settles Core's records alone. */
@@ -43,7 +43,7 @@ export async function confirmWorkspace(self: Service, conversation: string, reso
   try {return await askScope(self, conversation, resource);} catch (cause) {throw repositoryRefusal(cause);}
 }
 /** The same for a binding or a receipt. */
-export const confirmBoundWorkspace = (self: Service, bound: Bound): Promise<ConfirmedScope> => confirmWorkspace(self, bound.conversation_id, bound.manuscript_id);
+export const confirmBoundWorkspace = (self: Service, bound: Bound): Promise<ConfirmedScope> => confirmWorkspace(self, bound.conversation_id, bound.resource_id);
 /** Asks the package that provides the resource's kind whether work Core already admitted on the resource may continue on it. No conversation is named, because the conversation may be archived or unbound by then; the transaction checks Core's own records. Refused as `confirmWorkspace` refuses. */
 export async function confirmAdmitted(self: Service, resourceKind: string, resource: string): Promise<ConfirmedScope> {
   try {await kind.confirmAdmitted(self.store, resourceKind, resource); return {resource};} catch (cause) {throw repositoryRefusal(cause);}

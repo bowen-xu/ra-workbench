@@ -1,4 +1,4 @@
-// Route approved targets without bypassing writing successor or journal recovery barriers.
+// Route approved targets without bypassing workspace successor or journal recovery barriers.
 import type {TextTools} from './index.mts';
 import {READ, PATCH} from './index.mts';
 import type {ToolCall} from '@research-assistant/agent-core/model';

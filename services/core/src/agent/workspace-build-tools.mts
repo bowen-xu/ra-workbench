@@ -135,7 +135,7 @@ export class WorkspaceBuildTools extends ToolExecutor {
           try {saved = await executionWorkspaces.read(db.raw, record.conversation_id, record.request_id, confirmed);} catch (cause) {return refusal(cause);}
           if (saved === null) return {Ok: null} as const;
           const [binding, manifest] = saved;
-          if (binding.turn_id !== record.turn_id || binding.context_snapshot_id !== record.context_snapshot_id || binding.manuscript_id !== resourceId) {
+          if (binding.turn_id !== record.turn_id || binding.context_snapshot_id !== record.context_snapshot_id || binding.resource_id !== resourceId) {
             throw new WorkspaceSubmissionError('Input', new SubmissionError('Conflict'));
           }
           try {

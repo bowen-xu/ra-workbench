@@ -1,5 +1,5 @@
 import {integer as sqlInteger} from '../../storage/sql-values.mts';
-// Original writing_application_commands/discovery.rs: read-only discovery in one original SQL snapshot.
+// Original workspace_application_commands/discovery.rs: read-only discovery in one original SQL snapshot.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {AppStore} from '../../storage/index.mts';
 import type {Connection} from '../../storage/connection.mts';

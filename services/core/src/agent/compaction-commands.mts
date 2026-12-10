@@ -56,7 +56,7 @@ export async function executeRetaining(store: AppStore, models: AgentModelResolv
 }
 export async function restore(store: AppStore, request: StartRequest): Promise<SubmissionRecord> {
   const conversationId = request.conversationId, requestId = request.requestId;
-  try {switch (request.host.kind) {case 'manuscript': return await WorkspaceSubmissionService.fromAppStore(store).restoreRecord({conversation_id: conversationId, request_id: requestId, manuscript_id: request.host.manuscriptId}); case 'note': return await noteSubmission.restore(store, {conversationId, requestId, pageId: request.host.pageId}); case 'readingNote': return await readingNoteSubmission.restore(store, {conversationId, requestId, readingNoteId: request.host.readingNoteId});}} catch {throw new CompactionCommandError('HostUnavailable');}
+  try {switch (request.host.kind) {case 'manuscript': return await WorkspaceSubmissionService.fromAppStore(store).restoreRecord({conversation_id: conversationId, request_id: requestId, resource_id: request.host.manuscriptId}); case 'note': return await noteSubmission.restore(store, {conversationId, requestId, pageId: request.host.pageId}); case 'readingNote': return await readingNoteSubmission.restore(store, {conversationId, requestId, readingNoteId: request.host.readingNoteId});}} catch {throw new CompactionCommandError('HostUnavailable');}
 }
 export type PreparedCompaction = readonly [ModelTransport, PreparedCompactionHooks, OwnedToolRegistration];
 export async function startPreparedRetaining(store: AppStore, sessions: AgentSessionService, request: StartRequest, retention: WorkerRetention, factory: (record: SubmissionRecord, profile: AgentExecutionProfile) => Promise<PreparedCompaction>): Promise<SubmissionAdmission> {

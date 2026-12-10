@@ -1,4 +1,4 @@
-// Original agent/writing_queue.rs, c54f796: user edits cannot prepare or execute.
+// Original agent/workspace_queue, c54f796: user edits cannot prepare or execute.
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import type {InputQueue} from '@research-assistant/agent-core/input-queue';
 import {QueueEditIntent} from '../data-interface/sql-immediate/queue-edit/types.mts';
