@@ -1,13 +1,21 @@
-import { formatBibliography } from "@research-assistant/core/citation";
 import type { SourceLocator } from "@research-assistant/core/source";
+import type { SourceCatalogItem } from "../../services/sourceDomainGateways";
 import type { SourceObject } from "./sourceDirectory";
+
+function formatSourceSummary(item: SourceCatalogItem): string {
+  const names = item.creators?.map(c => c.name).filter(Boolean) ?? item.authors?.filter(Boolean) ?? [];
+  const lead = names.length === 0 ? "" : names.length <= 2 ? names.join(", ") : `${names[0]} et al.`;
+  const venue = item.journal || item.venue || "";
+  const parts = [lead, item.title, venue, item.year !== undefined ? `(${item.year})` : ""].filter(Boolean);
+  return parts.join(". ").replace(/\.\s*\(/gu, " (") || item.id;
+}
 
 /** Display names only; routing continues to use the original object identities. */
 export function sourceLinkHint(object: SourceObject, locator?: SourceLocator, noteTitle?: string): readonly string[] {
   let lines: string[];
   switch (object.kind) {
-    case "paper": lines = [formatBibliography([object.item], "nature").replace(/^\s*1\.\s*/u, "")]; break;
-    case "pdf": lines = [formatBibliography([object.item], "nature").replace(/^\s*1\.\s*/u, ""), object.attachment.displayName]; break;
+    case "paper": lines = [formatSourceSummary(object.item)]; break;
+    case "pdf": lines = [formatSourceSummary(object.item), object.attachment.displayName]; break;
     case "note": {
       const title = object.snapshot.page.title || "未命名笔记";
       return [locator?.kind === "block" ? `block in ${title}` : title];

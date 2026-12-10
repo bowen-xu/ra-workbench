@@ -5,7 +5,7 @@ import type { PdfPageHost } from "./PdfViewAdapter";
 import { usePdfCharacterSelection } from "./usePdfCharacterSelection";
 import { usePdfZoomGestures } from "./usePdfZoomGestures";
 import { normalizedPointRect } from "./pdfCoordinates";
-import type { SourceRect } from "@research-assistant/core/literature";
+import type { PdfRect as SourceRect } from "@research-assistant/core/pdf-view";
 import "./PdfView.css";
 
 import type { PdfViewController } from "./PdfViewController";

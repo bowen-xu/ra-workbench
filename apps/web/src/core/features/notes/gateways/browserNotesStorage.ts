@@ -4,7 +4,26 @@ import {browserHbsRecordKey, type BrowserNoteHbsRecord} from "./browserNoteHbsSt
 import { appStorageEventKey, getAppStorage } from "../../../runtime/appStorage";
 import {flushStorage, storagePersistence} from "../../../runtime/storagePersistence";
 import { createNoteDocumentFromText, noteDocumentPlainText, notePageId, decodeNoteDocument, inferReadingNoteType, noteBlockId, type NoteDocumentV1, type NoteLink, type NotePage, type ReadingNoteBlock, type NoteReadingSource } from "@research-assistant/core/notes";
-import type { LiteratureAnnotation, LiteratureItem } from "@research-assistant/core/literature";
+import type { PdfRect } from "@research-assistant/core/pdf-view";
+import type { SourceCatalogItem } from "../../../services/sourceDomainGateways";
+interface LegacySourceAnnotation {
+  readonly id: string;
+  readonly anchorId: string;
+  readonly itemId: string;
+  readonly attachmentId: string;
+  readonly contentSha256: string;
+  readonly pageIndex: number;
+  readonly pageLabel?: string;
+  readonly rects: readonly PdfRect[];
+  readonly annotationType: "highlight" | "note";
+  readonly quoteExact: string;
+  readonly quotePrefix: string;
+  readonly quoteSuffix: string;
+  readonly body: string;
+  readonly color: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
 import { NotesGatewayError, type NoteIndexDocument, type NoteRevisionSummary } from "@research-assistant/data/notes";
 
 const STORAGE_KEY = "research-assistant.notes.v1";
@@ -43,8 +62,8 @@ export function readJsonArray<T>(key: string): readonly T[] {
 }
 
 function migrateLegacyAnnotations(): readonly ReadingNoteBlock[] {
-  const literature = readJsonArray<LiteratureItem>(LITERATURE_KEY);
-  return readJsonArray<LiteratureAnnotation>(LEGACY_ANNOTATION_KEY).map((annotation) => {
+  const literature = readJsonArray<SourceCatalogItem>(LITERATURE_KEY);
+  return readJsonArray<LegacySourceAnnotation>(LEGACY_ANNOTATION_KEY).map((annotation) => {
     const item = literature.find((candidate) => candidate.id === annotation.itemId);
     const attachment = item?.attachments.find((candidate) => candidate.id === annotation.attachmentId);
     return {

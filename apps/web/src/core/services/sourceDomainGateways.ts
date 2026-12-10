@@ -1,13 +1,33 @@
-import type { LiteratureItem } from "@research-assistant/core/literature";
 import { getOptionalCapability, getOptionalCapabilityProviders } from "../public/domainCapabilities";
 import type {ProjectSourceAccess} from "@research-assistant/workbench-sdk/domain-capabilities";
+
+export interface SourceCatalogAttachment {
+  readonly id: string;
+  readonly displayName: string;
+  readonly mimeType?: string;
+  readonly kind?: string;
+  readonly contentSha256: string;
+  readonly pageCount?: number;
+}
+export interface SourceCatalogItem {
+  readonly id: string;
+  readonly title: string;
+  readonly authors?: readonly string[];
+  readonly creators?: readonly { readonly name: string; readonly role?: string }[];
+  readonly year?: number;
+  readonly journal?: string;
+  readonly venue?: string;
+  readonly doi?: string;
+  readonly attachments: readonly SourceCatalogAttachment[];
+  readonly trashedAt?: string;
+}
 
 /** Domain access is supplied by application assembly through the existing runtime.
  * Missing plugins do not prevent unrelated Core documents from opening.
  */
 export interface SourceCatalogAccess {
-  get(id: string): Promise<LiteratureItem>;
-  list(): Promise<readonly LiteratureItem[]>;
+  get(id: string): Promise<SourceCatalogItem>;
+  list(): Promise<readonly SourceCatalogItem[]>;
 }
 const missing = (name: string): Error => Object.assign(new Error(`source_domain_unavailable：${name}尚未接入当前工作台。`), {code:"source_domain_unavailable"});
 const duplicateProject = (): Error => Object.assign(new Error("source_project_duplicate：同一个项目由多个来源提供。"), {code:"source_project_duplicate"});

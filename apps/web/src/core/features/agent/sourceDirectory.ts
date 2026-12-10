@@ -1,11 +1,10 @@
 import {systemDocumentIds, systemDocumentPath, type SystemDocument, type SystemDocumentGateway} from "@research-assistant/core/agent";
 import { type StructuredResource } from "@research-assistant/core/structured-resources";
 import type { StructuredResourceGateway } from "../../services/structuredResourceGateway";
-import type { AttachmentSummary, LiteratureItem } from "@research-assistant/core/literature";
 import { noteBlockId, notePageId, type ReadingNoteBlock } from "@research-assistant/core/notes";
 import type { NotesGateway, NoteDocumentSnapshot } from "@research-assistant/data/notes";
 import type { SourceDirectoryNode } from "@research-assistant/core/source";
-import type { SourceCatalogAccess } from "../../services/sourceDomainGateways";
+import type { SourceCatalogAccess, SourceCatalogAttachment, SourceCatalogItem } from "../../services/sourceDomainGateways";
 import type {ProjectSourceAccess, ProjectSourceFile, ProjectSourceSummary} from "@research-assistant/workbench-sdk/domain-capabilities";
 
 export type SourceObject = { readonly kind: "root" }
@@ -13,8 +12,8 @@ export type SourceObject = { readonly kind: "root" }
   | { readonly kind: "systemDocument"; readonly document: SystemDocument }
   | { readonly kind: "structuredCatalog" }
   | { readonly kind: "structuredObject"; readonly resource: StructuredResource }
-  | { readonly kind: "paper"; readonly item: LiteratureItem }
-  | { readonly kind: "pdf"; readonly item: LiteratureItem; readonly attachment: AttachmentSummary }
+  | { readonly kind: "paper"; readonly item: SourceCatalogItem }
+  | { readonly kind: "pdf"; readonly item: SourceCatalogItem; readonly attachment: SourceCatalogAttachment }
   | { readonly kind: "note"; readonly snapshot: NoteDocumentSnapshot }
   | { readonly kind: "highlight"; readonly note: ReadingNoteBlock }
   | { readonly kind: "manuscript"; readonly manuscript: ProjectSourceSummary; readonly access?: ProjectSourceAccess }
@@ -48,8 +47,8 @@ export function sourceDirectory(gateways: SourceDirectoryGateways): Node {
       return files.some(file => file.relativePath.startsWith(`${target}/`)) ? writing(manuscript, access, target, pendingFiles) : undefined;
     },
   });
-  const pdf = (item: LiteratureItem, attachment: AttachmentSummary): Node => leaf({kind: "pdf", item, attachment});
-  const paper = (item: LiteratureItem): Node => ({ value: { kind: "paper", item }, child: async id => {
+  const pdf = (item: SourceCatalogItem, attachment: SourceCatalogAttachment): Node => leaf({kind: "pdf", item, attachment});
+  const paper = (item: SourceCatalogItem): Node => ({ value: { kind: "paper", item }, child: async id => {
     const attachment = item.attachments.find(file => file.id === id);
     if (attachment) return pdf(item, attachment);
     const managed=await gateways.structured?.get(id).catch(()=>undefined);

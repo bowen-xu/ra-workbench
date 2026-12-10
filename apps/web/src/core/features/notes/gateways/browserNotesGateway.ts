@@ -26,7 +26,7 @@ import {
   type NotePageId,
   type ReadingNoteBlock,
 } from "@research-assistant/core/notes";
-import type { LiteratureItem } from "@research-assistant/core/literature";
+import type { SourceCatalogItem as StoredSourceItem } from "../../../services/sourceDomainGateways";
 import {browserNoteSourceLabels} from "./browserNoteSourceLabels";
 import {
   NotesGatewayError,
@@ -187,7 +187,7 @@ function semanticLinks(state: BrowserNotesState, document: NoteDocumentV1): read
 function targetExists(state: BrowserNotesState, link: NoteLink): boolean {
   if (link.target.kind === "note_page") return state.pages.some((page) => page.id === link.target.id);
   if (link.target.kind === "reading_note") return state.readingSources.some((note) => note.id === link.target.id);
-  if (link.target.kind === "paper") return readJsonArray<LiteratureItem>(LITERATURE_KEY).some((paper) => paper.id === link.target.id);
+  if (link.target.kind === "paper") return readJsonArray<StoredSourceItem>(LITERATURE_KEY).some((paper) => paper.id === link.target.id);
   return true;
 }
 
@@ -233,7 +233,7 @@ function reparentAndOrder(
 async function createBrowserPage(draft: NotePageDraft, paperId?: string, assignedId?: NotePageId): Promise<NoteDocumentSnapshot> {
     const state = await readState();
     if (assignedId && state.pages.some(page => page.id === assignedId)) return snapshot(state, assignedId);
-    const paper = paperId === undefined ? undefined : readJsonArray<LiteratureItem>(LITERATURE_KEY).find(item => item.id === paperId && item.trashedAt === undefined);
+    const paper = paperId === undefined ? undefined : readJsonArray<StoredSourceItem>(LITERATURE_KEY).find(item => item.id === paperId && item.trashedAt === undefined);
     if (paperId !== undefined && paper === undefined) throw new NotesGatewayError("not_found", "找不到文献项");
     if (draft.parentPageId === undefined && draft.parentBlockPosition !== undefined) {
       throw new NotesGatewayError("invalid_input", "顶层页面不能指定父页面块位置");
@@ -459,7 +459,7 @@ const browserNotesAdapter: NotesGateway = {
     return this.saveDocument({ document: revision.document, expectedRevision, saveReason: "restore" });
   },
   async createReadingNote(draft: ReadingNoteDraft) {
-    const state = await readState(); const timestamp = now(); const literature = readJsonArray<LiteratureItem>(LITERATURE_KEY);
+    const state = await readState(); const timestamp = now(); const literature = readJsonArray<StoredSourceItem>(LITERATURE_KEY);
     const paper = literature.find((item) => item.id === draft.itemId); const attachment = paper?.attachments.find((item) => item.id === draft.attachmentId);
     const anchorId = draft.sourceAnchorId ?? crypto.randomUUID();
     const note: ReadingNoteBlock = {
