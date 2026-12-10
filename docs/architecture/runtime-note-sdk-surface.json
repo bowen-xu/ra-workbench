@@ -22,7 +22,7 @@
     {
       "task": "S3",
       "module": "@research-assistant/data/notes",
-      "runtime": ["catalogMergeOrder", "decodeNotePageCatalogPage", "decodeWritingNoteCatalogPage"],
+      "runtime": ["catalogMergeOrder", "decodeNotePageCatalogPage"],
       "consumers": ["plugins/note_manager/src/features/notes/workspace/UnifiedNoteCatalog.ts"],
       "reason": "The unified catalog moved from the SDK data package into its only consumer. It merges two already ordered sources with the Core note index order and validates each returned source page at the adapter boundary; none of these functions reads a document or grants storage access."
     }
