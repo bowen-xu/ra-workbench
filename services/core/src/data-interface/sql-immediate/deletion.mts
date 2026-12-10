@@ -71,7 +71,7 @@ export async function deleteConversationsBatch(database: Database, prepared: rea
         control.domain = new ConversationDeletionError(new CatalogError('Conflict')); throw new SqlImmediateFailure('Domain', new CatalogError('InvalidInput'));
       }
       if (request.force) {
-        try {await transaction.run('insert into agent_deleted_workspace_gc(operation_id,conversation_id,turn_id,manuscript_id,lease_id) select ?1,conversation_id,turn_id,manuscript_id,lease_id from agent_execution_workspaces where conversation_id=?2', operation, request.conversation_id);}
+        try {await transaction.run('insert into agent_deleted_workspace_gc(operation_id,conversation_id,turn_id,resource_id,lease_id) select ?1,conversation_id,turn_id,resource_id,lease_id from agent_execution_workspaces where conversation_id=?2', operation, request.conversation_id);}
         catch (cause) {throw receipts.storage(operation, fence, 'delete-batch-workspace-queue', cause);}
       }
       await raw(deleteIn(transaction, item), operation, fence, 'delete-batch', control); last = await receipts.insert(transaction, intent, fence);

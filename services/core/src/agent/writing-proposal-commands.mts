@@ -39,6 +39,6 @@ export const agentReviewWritingProposal = (store: AppStore, request: ProposalReq
 export const agentReviewWritingProposalFile = (store: AppStore, request: ProposalFileRequest) => {supported(); return readFile(store, request);};
 export const agentLatestWritingProposal = (store: AppStore, request: Scope) => {supported(); return latest(store, request);};
 
-const SQL_WORKSPACE = "select exists(select 1 from agent_execution_workspaces where conversation_id=?1 and request_id=?2 and manuscript_id=?3 and context_snapshot_id=?4)";
+const SQL_WORKSPACE = "select exists(select 1 from agent_execution_workspaces where conversation_id=?1 and request_id=?2 and resource_id=?3 and context_snapshot_id=?4)";
 
-const SQL_LATEST = "select id from agent_change_sets where conversation_id=?1 and manuscript_id=?2 and request_id=?3 and context_snapshot_id=?4 and turn_id=?5 and lease_id=?6 and manifest_hash=?7 order by created_at desc,id desc limit 1";
+const SQL_LATEST = "select id from agent_change_sets where conversation_id=?1 and resource_id=?2 and request_id=?3 and context_snapshot_id=?4 and turn_id=?5 and lease_id=?6 and manifest_hash=?7 order by created_at desc,id desc limit 1";

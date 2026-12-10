@@ -28,26 +28,8 @@ const aiRunAndStageKindsSql = await readFile(new URL('./migration-definitions/02
 const aiScopeItemKindsSql = await readFile(new URL('./migration-definitions/0247_ai_scope_item_kinds.sql', import.meta.url), 'utf8');
 const opaqueProjectMembersSql = await readFile(new URL('./migration-definitions/0248_opaque_project_members.sql', import.meta.url), 'utf8');
 const aiCandidateKindsSql = await readFile(new URL('./migration-definitions/0249_ai_candidate_kinds.sql', import.meta.url), 'utf8');
-const noteCatalogCollationSql = `
--- Rebuild all derived note and writing-catalog keys for the pinned TypeScript
--- DuckDB/ICU projection. Canonical documents and file revisions are unchanged.
-update note_page_catalog set
- (catalog_title_key,catalog_title_down,catalog_category_key,catalog_category_down,
-  catalog_source_key,catalog_source_down) = (
-    with keys as materialized (
-      select ra_note_sort_key_v1(note_page_catalog.title) as title_key,
-        ra_note_sort_key_v1(case note_page_catalog.category when 'independent' then '独立笔记' else '附属笔记' end) as category_key,
-        ra_note_sort_key_v1(note_page_catalog.source_label) as source_key
-    ) select title_key,ra_note_reverse_key_v1(title_key),category_key,ra_note_reverse_key_v1(category_key),
-      source_key,ra_note_reverse_key_v1(source_key) from keys
- );
-update writing_note_catalog set
- title_key=ra_note_sort_key_v1(title), title_down=ra_note_reverse_key_v1(ra_note_sort_key_v1(title)),
- source_key=ra_note_sort_key_v1(source_label), source_down=ra_note_reverse_key_v1(ra_note_sort_key_v1(source_label)),
- metadata_text=ra_note_fold_v1(title || ' ' || source_label);
-update writing_note_catalog_body set folded_text=ra_note_fold_v1(search_text);
-update note_catalog_order_state set collation_version='duckdb-wasm-1.32.0/icu-66.1/zh-CN/kn-primary/hex-bytes/v1' where id=1;
-`;
+const neutralWorkspaceAgentTablesSql = await readFile(new URL('./migration-definitions/0250_neutral_workspace_agent_tables.sql', import.meta.url), 'utf8');
+const noteCatalogCollationSql = await readFile(new URL('./migration-definitions/0234_note_catalog_collation.sql', import.meta.url), 'utf8');
 export const MIGRATIONS: readonly Migration[] = [...LEGACY_MIGRATIONS, {version: 233, sql: environmentSql,
   sha256: createHash('sha256').update(environmentSql).digest('hex'), foreignKeysDisabled: false},
   {version: 234, sql: noteCatalogCollationSql, sha256: createHash('sha256').update(noteCatalogCollationSql).digest('hex'), foreignKeysDisabled: false},
@@ -65,5 +47,6 @@ export const MIGRATIONS: readonly Migration[] = [...LEGACY_MIGRATIONS, {version:
   {version: 246, sql: aiRunAndStageKindsSql, sha256: createHash('sha256').update(aiRunAndStageKindsSql).digest('hex'), foreignKeysDisabled: true},
   {version: 247, sql: aiScopeItemKindsSql, sha256: createHash('sha256').update(aiScopeItemKindsSql).digest('hex'), foreignKeysDisabled: true},
   {version: 248, sql: opaqueProjectMembersSql, sha256: createHash('sha256').update(opaqueProjectMembersSql).digest('hex'), foreignKeysDisabled: true},
-  {version: 249, sql: aiCandidateKindsSql, sha256: createHash('sha256').update(aiCandidateKindsSql).digest('hex'), foreignKeysDisabled: true}];
+  {version: 249, sql: aiCandidateKindsSql, sha256: createHash('sha256').update(aiCandidateKindsSql).digest('hex'), foreignKeysDisabled: true},
+  {version: 250, sql: neutralWorkspaceAgentTablesSql, sha256: createHash('sha256').update(neutralWorkspaceAgentTablesSql).digest('hex'), foreignKeysDisabled: true}];
 export const MIGRATIONS_WITH_FOREIGN_KEYS_DISABLED = MIGRATIONS.filter(value => value.foreignKeysDisabled).map(value => value.version);

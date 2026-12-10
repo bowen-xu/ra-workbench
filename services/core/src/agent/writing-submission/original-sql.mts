@@ -42,7 +42,7 @@ export const WRITING_SUBMISSION_SQL={
     "select relative_path from content_objects where sha256=?1"
   ],
   "workspace/successor_preparation.rs:prepare": [
-    "select exists(select 1 from writing_agent_workspace_generations where conversation_id=?1 and request_id=?2 and (generation=?3 or lease_id=?4))"
+    "select exists(select 1 from agent_workspace_generations where conversation_id=?1 and request_id=?2 and (generation=?3 or lease_id=?4))"
   ],
   "workspace/undo_preview.rs:preview_with_capture": [
     "select relative_path from content_objects where sha256=?1"

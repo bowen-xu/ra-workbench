@@ -193,7 +193,7 @@ test('a package settles the submission, its grants and the receipt of a preparat
     const resource = '10000000-0000-4000-8000-000000000c01';
     await app.core(`insert into research_projects(id, title, summary, created_at) values ('project-c', 'Synthetic', '', 'now');`);
     await app.core(`insert into manuscripts(id, project_id, title, root_path, created_at, updated_at) values ('${resource}', 'project-c', 'Synthetic document', 'main.tex', 'now', 'now');`);
-    await app.core(`insert into agent_manuscript_instruction_trust(manuscript_id, revision, granted, canonical_path, device, inode, updated_at) values ('${resource}', 1, 1, '/synthetic/workspace', '18446744073709551615', '42', 'now');`);
+    await app.core(`insert into agent_workspace_instruction_trust(resource_id, revision, granted, canonical_path, device, inode, updated_at) values ('${resource}', 1, 1, '/synthetic/workspace', '18446744073709551615', '42', 'now');`);
 
     // The state of the record, as the package matches it against the workspace identity it reads itself.
     assert.deepEqual(json(await read('readInstructionTrust', {resourceId: resource, phase: 'sample-trust'})),

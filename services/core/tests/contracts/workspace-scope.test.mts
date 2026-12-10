@@ -237,7 +237,7 @@ test('the delivery acknowledgement asks once before its first connection; a reso
   await archive(f); asks.length = 0;
   await assert.rejects(delivery.acknowledge(store, turn), refused('Denied'));
   assert.deepEqual(asks.splice(0), [admitted(resourceOf(f))]);
-  assert.equal((await over(f.store, connection => connection.get('select settled from writing_agent_file_deliveries where conversation_id=?1 and request_id=?2', [f.conversation, receipt.request_id])))?.settled, 0);
+  assert.equal((await over(f.store, connection => connection.get('select settled from agent_workspace_file_deliveries where conversation_id=?1 and request_id=?2', [f.conversation, receipt.request_id])))?.settled, 0);
   await assert.rejects(delivery.acknowledge(f.store.withSessionKinds(undefined), turn), refused('Unavailable'));
 });
 

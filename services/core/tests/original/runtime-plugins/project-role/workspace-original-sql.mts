@@ -6,7 +6,7 @@ const resources = {
     "drop table manuscript_files",
     "update manuscripts set title='Changed after first read' where id=?1",
     "update manuscript_files set modified_at='refreshed' where manuscript_id=?1",
-    "select count(*) from writing_agent_workspace_generations"
+    "select count(*) from agent_workspace_generations"
   ],
   "dynamic": [],
   "application": [],
@@ -29,7 +29,7 @@ const resources = {
   "terminal": [
     "update writing_document_checkpoints set checkpoint_json=?2 where manuscript_id=?1 and relative_path='main.tex'",
     "insert into agent_items(conversation_id,ordinal,schema_version,payload_json) values(?1,?2,1,?3)",
-    "select (select count(*) from writing_agent_delivery_proofs)+(select count(*) from writing_agent_delivery_tool_calls)"
+    "select (select count(*) from agent_workspace_delivery_proofs)+(select count(*) from agent_workspace_delivery_tool_calls)"
   ],
   "undo": [
     "create trigger synthetic_undo_index_ack before insert on manuscript_files\n         when new.relative_path='main.tex' begin select raise(abort,'synthetic undo index failure'); end;",

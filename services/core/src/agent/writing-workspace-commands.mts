@@ -82,4 +82,4 @@ export const agentApproveWritingWorkspace = (store: AppStore, request: Confirmat
 export const agentRevokeWritingWorkspace = (store: AppStore, sessions: AgentSessionService, request: Confirmation) => {supported(); return revoke(store, sessions, request);};
 export const agentPrepareNextWritingWorkspace = (store: AppStore, request: PrepareNextRequest) => {supported(); return prepareNext(store, request);};
 export const agentRecoverNextWritingWorkspace = (store: AppStore, request: NextIdentity) => {supported(); return recoverNext(store, request);};
-const SQL_RECOVER = 'select state from writing_agent_workspace_generations where conversation_id=?1 and request_id=?2 and manuscript_id=?3 and context_snapshot_id=?4 and generation=?5 and predecessor_delivery_id=?6 and lease_id=?7';
+const SQL_RECOVER = 'select state from agent_workspace_generations where conversation_id=?1 and request_id=?2 and resource_id=?3 and context_snapshot_id=?4 and generation=?5 and predecessor_delivery_id=?6 and lease_id=?7';
